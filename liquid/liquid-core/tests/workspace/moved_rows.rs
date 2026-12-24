@@ -442,6 +442,39 @@ fn undo_takes_a_move_back_whole_and_redo_moves_again() {
 }
 
 #[test]
+fn a_moved_row_and_one_that_returns_have_one_certain_place() {
+    for _ in 0..8 {
+        let mut s = support();
+        let above = named(&mut s.w, &s.tickets, "Above");
+        let moving = named(&mut s.w, &s.tickets, "Moving");
+        named(&mut s.w, &s.tickets, "Below");
+        let last = named(&mut s.w, &s.requests, "Deleted");
+        let delete = Mutation::RemoveRow {
+            block: s.requests.clone(),
+            row: last,
+        };
+        let deleted = apply(&mut s.w, delete).unwrap().action;
+        let moved = move_rows(&mut s.w, &s.tickets, &[moving], &s.requests, Vec::new());
+        let gone = s.w.history(None, 1).unwrap()[0].id.clone();
+        let add = Mutation::AddRow {
+            block: s.tickets.clone(),
+            place: Place::After(above),
+            cells: vec![(title(&mut s.w, &s.tickets), Cell::Text("Added".into()))],
+        };
+        apply(&mut s.w, add).unwrap();
+        s.w.revert(&owner(), &[deleted]).unwrap();
+        assert_eq!(titles(&mut s.w, &s.requests)[0], "Deleted");
+        s.w.revert(&owner(), from_ref(&gone)).unwrap();
+        let shown = titles(&mut s.w, &s.tickets);
+        assert_eq!(shown, ["Above", "Added", "Moving", "Below"]);
+        s.w.undo(&owner()).unwrap().unwrap();
+        move_rows(&mut s.w, &s.requests, &moved, &s.tickets, Vec::new());
+        let shown = titles(&mut s.w, &s.tickets);
+        assert_eq!(shown, ["Above", "Added", "Below", "Moving"]);
+    }
+}
+
+#[test]
 fn undo_of_a_move_refuses_once_the_row_changed_there_and_offers_the_way_back() {
     let mut s = support();
     let (_, moved, _, weight, page) = moved_with_fields(&mut s);

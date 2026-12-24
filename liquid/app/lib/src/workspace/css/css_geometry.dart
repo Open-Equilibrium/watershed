@@ -189,12 +189,12 @@ Rect placed(Box root, Box box, Rect rect) {
     return MatrixUtils.transformRect(placeOf(root, box), rect);
   }
   if (box.flat && rect == box.rect) {
-    final (text, pieces) = (box.anchor!, box.anchor!.pieces!);
+    final (text, pieces) = (box.anchor!, box.anchor!.drawn);
     return [
       for (final part in text.lines!.parts.whereType<BoxPart>())
         if (identical(pieces[part.piece].host, box))
           placed(root, text, part.place),
-    ].reduce((a, b) => a.expandToInclude(b));
+    ].reduce(united);
   }
   final inner = MatrixUtils.transformRect(placeOf(strip!, box), rect);
   final (first, last) = columns.span(strip, box);

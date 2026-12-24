@@ -15,6 +15,8 @@ mod database;
 #[cfg(feature = "worker")]
 mod database_worker;
 #[cfg(feature = "worker")]
+mod draws;
+#[cfg(feature = "worker")]
 mod engine;
 mod error;
 #[cfg(feature = "worker")]
@@ -34,6 +36,7 @@ mod memory;
 mod names;
 mod protocol;
 mod sandbox;
+mod sent;
 #[cfg(all(test, feature = "worker"))]
 mod tests;
 #[cfg(feature = "worker")]
@@ -57,6 +60,7 @@ pub use limits::*;
 #[cfg(feature = "worker")]
 pub use memory::CappedAllocator;
 pub use sandbox::{Confinement, SEATBELT_PROFILE};
+pub use sent::SentTree;
 #[cfg(feature = "worker")]
 pub use worker::worker_main;
 

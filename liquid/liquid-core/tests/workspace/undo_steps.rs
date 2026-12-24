@@ -379,6 +379,38 @@ fn the_first_value_goes_while_a_later_one_stays() {
 }
 
 #[test]
+fn a_step_that_was_taken_back_is_not_offered_again_after_a_refused_undo() {
+    let (mut w, area, trip) = private_page("Trip");
+    let costs = table_in_area(&mut w, &area, "Costs");
+    let name = w.database(&costs).unwrap().unwrap().fields[0].id.clone();
+    let row = row(&mut w, &costs);
+    let writer = scribe(&mut w, Template::CanManage);
+    let set = |text: &str| Mutation::SetCell {
+        block: costs.clone(),
+        row: row.clone(),
+        field: name.clone(),
+        value: Cell::Text(text.into()),
+    };
+    section(&mut w, &trip, None, "First");
+    section(&mut w, &trip, None, "Second");
+    let changed = apply(&mut w, set("Hotel")).unwrap().action;
+    w.revert(&owner(), &[changed]).unwrap();
+    w.undo(&owner()).unwrap().unwrap();
+    w.redo(&owner()).unwrap().unwrap();
+    let request = Request {
+        actor: writer,
+        origin: Origin::Cli,
+        mutation: set("Train"),
+    };
+    w.apply(request).unwrap();
+    assert_eq!(w.undo(&owner()), Err(Error::Conflict));
+    for left in [1, 0] {
+        w.undo(&owner()).unwrap().unwrap();
+        assert_eq!(views_on(&mut w, &trip), left);
+    }
+}
+
+#[test]
 fn undo_passes_over_what_already_is_as_it_was() {
     let (mut w, area, trip) = private_page("Trip");
     let scribe = scribe(&mut w, liquid_core::Template::CanEdit);
@@ -1273,6 +1305,55 @@ fn a_view_taken_back_after_its_table_returned_does_not_wait_for_it_again() {
 }
 
 #[test]
+fn a_view_whose_adding_is_taken_back_while_it_waits_does_not_return_with_its_table() {
+    let (mut w, area, _) = private_page("Trip");
+    let plan = page(&mut w, &area, "Plan");
+    let costs = table_in_area(&mut w, &area, "Costs");
+    let show = Mutation::AddTableView {
+        page: plan.clone(),
+        after: None,
+        table: costs.clone(),
+        title: String::new(),
+        tabs: Vec::new(),
+    };
+    let added = apply(&mut w, show).unwrap().action;
+    let delete = Mutation::DeleteTable { block: costs };
+    let gone = apply(&mut w, delete).unwrap().action;
+    w.restore(&owner(), &plan, &added).unwrap();
+    let back = w.revert(&owner(), &[gone]).unwrap().action;
+    assert_eq!(views_on(&mut w, &plan), 1);
+    let again = w.revert(&owner(), &[back]).unwrap().action;
+    w.revert(&owner(), &[added]).unwrap();
+    w.revert(&owner(), &[again]).unwrap();
+    assert_eq!(w.tables().unwrap().len(), 1);
+    assert_eq!(views_on(&mut w, &plan), 0);
+}
+
+#[test]
+fn a_view_that_returned_does_not_wait_again_for_the_table_it_shows() {
+    let (mut w, area, _) = private_page("Trip");
+    let plan = page(&mut w, &area, "Plan");
+    let costs = table_in_area(&mut w, &area, "Costs");
+    let show = Mutation::AddTableView {
+        page: plan.clone(),
+        after: None,
+        table: costs.clone(),
+        title: String::new(),
+        tabs: Vec::new(),
+    };
+    let added = apply(&mut w, show).unwrap().action;
+    let delete = Mutation::DeleteTable { block: costs };
+    apply(&mut w, delete).unwrap();
+    w.restore(&owner(), &plan, &added).unwrap();
+    let without = w.undo(&owner()).unwrap().unwrap().action;
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(views_on(&mut w, &plan), 1);
+    let again = w.revert(&owner(), &[without]);
+    assert!(matches!(again, Err(Error::NoChange)), "{again:?}");
+    assert_eq!(views_on(&mut w, &plan), 1);
+}
+
+#[test]
 fn a_version_in_which_a_view_waited_does_not_tell_it_again() {
     let (mut w, area, _) = private_page("Trip");
     let plan = page(&mut w, &area, "Plan");
@@ -1447,4 +1528,39 @@ fn a_value_shows_a_chart_that_was_taken_back_twice_and_returns() {
     w.revert(&owner(), &[gone]).unwrap();
     let text = texts(&mut w, &plan).concat().concat();
     assert_eq!(text, "Sum 1");
+}
+
+#[test]
+fn reverting_a_change_to_a_removed_calculation_line_is_refused_and_leaves_no_step() {
+    let (mut w, _, page) = private_page("Trip");
+    let (block, id) = calculation(&mut w, &page);
+    let line = |label: &str| LineSetup {
+        label: label.into(),
+        formula: "1".into(),
+        style: LineStyle::Plain,
+    };
+    let set = Mutation::SetLine {
+        page: page.clone(),
+        block: block.clone(),
+        line: id.clone(),
+        setup: line("Rent"),
+    };
+    let set = apply(&mut w, set).unwrap().action;
+    let add = Mutation::AddLine {
+        page: page.clone(),
+        block: block.clone(),
+        after: Some(id.clone()),
+        line: line("Food"),
+    };
+    apply(&mut w, add).unwrap();
+    let remove = Mutation::RemoveLine {
+        page,
+        block,
+        line: id,
+    };
+    apply(&mut w, remove).unwrap();
+    let steps = w.history(None, usize::MAX).unwrap().len();
+    let refused = w.revert(&owner(), from_ref(&set)).map(|_| ());
+    assert_eq!(refused, Err(Error::NoChange));
+    assert_eq!(w.history(None, usize::MAX).unwrap().len(), steps);
 }

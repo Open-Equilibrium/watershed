@@ -2,22 +2,33 @@
 
 mod apps;
 mod automations;
+mod brought_rights;
+mod brought_templates;
 mod choices;
 #[path = "../common/mod.rs"]
 mod common;
 mod copies;
 mod from_liquid;
+mod in_place;
+mod in_place_upkeep;
 mod later;
 mod leaving;
 mod liq;
+mod one_order;
 mod own_tables;
+mod page_template;
+mod page_template_copies;
+mod page_template_kinds;
+mod page_template_rights;
+mod page_template_walk;
 mod rows;
+mod wandering;
 
 use common::*;
 use liquid_core::{
     Applied, AreaId, BlockId, BlockKind, Cell, ChartSource, ChartValue, Copied, CopiedPart,
-    Created, Error, FieldId, FieldKind as Kind, Layout, LineSetup, Mutation, Mutation::*,
-    PAGE_LINK, PageId, RowId, SectionEdit, TextMark, Trigger,
+    Created, Error, FieldId, FieldKind as Kind, Layout, LineId, LineSetup, Mutation, Mutation::*,
+    PAGE_LINK, PageId, RowId, SectionEdit, TextMark, Trigger, ViewId,
 };
 
 struct Board {

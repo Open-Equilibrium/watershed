@@ -20,7 +20,8 @@ extension WsThemeContext on BuildContext {
   Look get look => Theme.of(this).extension<WsTheme>()!.look;
 }
 
-ThemeData liquidTheme(Brightness brightness, [Look look = const Look()]) {
+ThemeData liquidTheme(Brightness brightness, [Look chosen = const Look()]) {
+  final look = chosen.drawn;
   final dark = brightness == .dark;
   final palette = look.contrasted(dark ? .dark : .light, dark: dark);
   TextStyle style(

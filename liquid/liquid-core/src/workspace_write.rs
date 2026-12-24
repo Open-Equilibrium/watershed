@@ -494,6 +494,9 @@ impl<S: Store> Workspace<S> {
             Mutation::SetTableIcon { block, icon } => {
                 self.write_table_field(block, ICON, checked_icon(icon)?)
             }
+            Mutation::SetPageTemplate { block, template } => {
+                self.write_page_template(block, template.as_ref())
+            }
             Mutation::AddField {
                 block,
                 place,
@@ -802,6 +805,25 @@ impl<S: Store> Workspace<S> {
                 rows,
             } => self.write_tab(page, view, tab, |setup| {
                 setup.set_limit(field, value, *rows)
+            }),
+            Mutation::SetTabEmptyGroups {
+                page,
+                view,
+                tab,
+                field,
+                shown,
+            } => self.write_tab(page, view, tab, |setup| {
+                setup.set_empty_groups(field, *shown);
+            }),
+            Mutation::SetTabHidden {
+                page,
+                view,
+                tab,
+                field,
+                value,
+                hidden,
+            } => self.write_tab(page, view, tab, |setup| {
+                setup.set_hidden(field, value, *hidden)
             }),
             Mutation::MoveTab {
                 page,

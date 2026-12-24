@@ -48,6 +48,7 @@ struct Past {
     ended: bool,
     at: usize,
     undone: HashSet<ActionId>,
+    skipped: HashSet<ActionId>,
     foreign: HashSet<Document>,
     passed: Vec<ActionId>,
     followed: usize,
@@ -108,6 +109,10 @@ impl Past {
             }
         }
         others
+    }
+
+    fn done_with(&self, id: &ActionId) -> bool {
+        self.undone.contains(id) || self.skipped.contains(id)
     }
 
     fn pass(&mut self) {
@@ -278,6 +283,7 @@ impl<S: Store> Workspace<S> {
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,
+            began: None,
             approver: None,
             quiet: false,
         };
@@ -513,6 +519,7 @@ impl<S: Store> Workspace<S> {
         let unnamed = Database {
             name: String::new(),
             fields: Vec::new(),
+            page_template: None,
         };
         for table in &tables {
             let table = BlockId::stored(table);
@@ -1053,7 +1060,8 @@ impl<S: Store> Workspace<S> {
             } = &action.operation
                 && !past.undone.contains(&action.id)
             {
-                past.undone.extend(reverted.iter().chain(passed).cloned());
+                past.undone.extend(reverted.iter().cloned());
+                past.skipped.extend(passed.iter().cloned());
             }
             if by(action) == actor && action.origin == Origin::Ui {
                 return Ok(Some(action.clone()));
@@ -1066,6 +1074,7 @@ impl<S: Store> Workspace<S> {
 
     pub fn undo(&mut self, actor: &Actor) -> Result<Option<Applied>, Error> {
         self.permit(actor)?;
+        self.not_held()?;
         let mut past = Past::default();
         loop {
             let group = self.newest_to_undo(actor, &mut past)?;
@@ -1089,7 +1098,7 @@ impl<S: Store> Workspace<S> {
         };
         if known {
             let again = self.brought_again(group, past)?;
-            past.undone.extend(again.iter().cloned());
+            past.skipped.extend(again.iter().cloned());
             past.passed.extend(ids().chain(again));
             return Ok(());
         }
@@ -1121,7 +1130,7 @@ impl<S: Store> Workspace<S> {
     fn newest_to_undo(&mut self, actor: &Actor, past: &mut Past) -> Result<Vec<Action>, Error> {
         let mut group: Vec<Action> = Vec::new();
         while let Some(action) = self.next_own(actor, past)? {
-            let undoes = !past.undone.contains(&action.id)
+            let undoes = !past.done_with(&action.id)
                 && match &action.operation {
                     Operation::Mutation(Mutation::FollowConversationTitle { .. }) => false,
                     Operation::Mutation(_) | Operation::Restore { .. } | Operation::App { .. } => {
@@ -1154,6 +1163,7 @@ impl<S: Store> Workspace<S> {
 
     pub fn redo(&mut self, actor: &Actor) -> Result<Option<Applied>, Error> {
         self.permit(actor)?;
+        self.not_held()?;
         let mut past = Past::default();
         while let Some(undo) = self.newest_to_redo(actor, &mut past)? {
             let group = [undo];
@@ -1167,8 +1177,8 @@ impl<S: Store> Workspace<S> {
 
     fn newest_to_redo(&mut self, actor: &Actor, past: &mut Past) -> Result<Option<Action>, Error> {
         while let Some(action) = self.next_own(actor, past)? {
-            let passed = past.undone.contains(&action.id)
-                || matches!(action.operation, Operation::Keep { .. });
+            let passed =
+                past.done_with(&action.id) || matches!(action.operation, Operation::Keep { .. });
             if !passed && !self.kept(&action).unwrap_or(true) {
                 return Ok(None);
             }

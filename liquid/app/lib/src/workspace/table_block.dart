@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../entry_switch.dart';
 import 'agent_cell.dart';
 import 'agent_review.dart';
 import '../menu.dart';
@@ -55,6 +56,7 @@ import 'table_view_parts.dart';
 import 'total_menu.dart';
 import 'follow.dart';
 import 'page_block.dart';
+import 'page_template.dart';
 import 'page_views.dart';
 import 'several_values.dart';
 import 'values_menu.dart';
@@ -477,6 +479,7 @@ class _TableBlockState()
     _cells.days = days;
     final count = _rows.count ?? 0;
     final lineCount = _rows.lines?.lineCount ?? count;
+    final held = _rows.lines?.total ?? count;
     final sorts = _liveSorts;
     final filters = _liveFilters;
     final data = database == null ? null : _data(database, numberFormat, days);
@@ -559,10 +562,13 @@ class _TableBlockState()
                     search: _search.isEmpty ? null : _search,
                     revision: _revision,
                     onAddGroup: () => unawaited(_addGroupField()),
-                    onHide: _toggleFold,
+                    onHide: (group, hidden) =>
+                        _setHidden(_groupOf(database)!, group, hidden),
                     onFold: _toggleSubFold,
                     onLimit: (group, rows) =>
                         _setLimit(_groupOf(database)!.id, group, rows),
+                    onTotal: _setTotal,
+                    formula: _totalFormula,
                     inputs: _state.pendingPlacementsDropped,
                     height: _fixedHeight,
                   )
@@ -614,10 +620,10 @@ class _TableBlockState()
                                   data!,
                                   fields,
                                   constraints.maxWidth,
-                                  footer: count > 0 || filters.isNotEmpty,
+                                  footer: held > 0 || filters.isNotEmpty,
                                   counted: _rowCount(
                                     numberFormat,
-                                    _rows.lines?.total ?? count,
+                                    held,
                                     filters,
                                   ),
                                 ),
@@ -625,18 +631,14 @@ class _TableBlockState()
                             if (fields.isEmpty)
                               _NewRow(onTap: () => unawaited(_addRow())),
                             if (fields.isEmpty &&
-                                (count > 0 || filters.isNotEmpty))
+                                (held > 0 || filters.isNotEmpty))
                               Container(
                                 height: _footerHeight,
                                 color: ws.subtle,
                                 padding: const .symmetric(horizontal: 10),
                                 alignment: .centerLeft,
                                 child: Text(
-                                  _rowCount(
-                                    numberFormat,
-                                    _rows.lines?.total ?? count,
-                                    filters,
-                                  ),
+                                  _rowCount(numberFormat, held, filters),
                                   style: compactStyle(ws.textFaint),
                                 ),
                               ),

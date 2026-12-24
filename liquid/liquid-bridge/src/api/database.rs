@@ -113,6 +113,18 @@ pub struct BridgeGroupLimit {
     pub rows: i64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeEmptyGroups {
+    pub field: String,
+    pub shown: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BridgeHiddenGroup {
+    pub field: String,
+    pub value: BridgeCell,
+}
+
 #[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeTab {
@@ -133,6 +145,10 @@ pub struct BridgeTab {
     pub sub_folded: Vec<BridgeCell>,
     #[frb(default = "const []")]
     pub limits: Vec<BridgeGroupLimit>,
+    #[frb(default = "const []")]
+    pub empty_groups: Vec<BridgeEmptyGroups>,
+    #[frb(default = "const []")]
+    pub hidden: Vec<BridgeHiddenGroup>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -199,6 +215,7 @@ pub struct BridgeRegroup {
 pub struct BridgeDatabase {
     pub name: String,
     pub fields: Vec<BridgeField>,
+    pub page_template: Option<String>,
 }
 
 #[frb]

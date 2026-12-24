@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
 use crate::database::{self, Index};
@@ -7,7 +7,8 @@ use crate::liquid_template::Shipped;
 use crate::order::Order;
 use crate::role::Scope;
 use crate::store::Store;
-use crate::template::{Copied, CopiedPart, Definition};
+use crate::template::{Copied, CopiedPart, Definition, PagePart};
+use crate::template_brought::{Becomes, Nodes, Plan};
 use crate::told_name::quoted;
 use crate::workspace::Workspace;
 use crate::{
@@ -22,11 +23,24 @@ pub struct TemplatePreview {
     pub title: String,
     pub about: String,
     pub pages: Vec<String>,
+    pub templates: Vec<String>,
     pub tables: Vec<PreviewTable>,
     pub shared: Vec<String>,
     pub views: Vec<PreviewView>,
     pub automations: Vec<(String, Vec<Missing>)>,
     pub board: Vec<(SelectOption, Vec<String>)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TemplateAutomation {
+    pub name: String,
+    pub stays: Option<Stays>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TemplateAlong {
+    pub automations: Vec<TemplateAutomation>,
+    pub templates: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,14 +79,17 @@ pub struct TemplateChoice {
 impl<S: Store> Workspace<S> {
     pub fn template_preview(&mut self, template: &PageId) -> Result<TemplatePreview, Error> {
         let about = self.template_about(template)?;
-        let parts = self.template_definition(template, PageId::new()?)?;
+        let copying = self.copies_of(template, None, false)?;
+        let parts = self.template_definition(copying, PageId::new()?)?;
+        let own = own_pages(&parts.pages);
+        let titles = |pages: Vec<&PagePart>| -> Vec<String> {
+            pages.iter().map(|page| page.title.clone()).collect()
+        };
         let mut preview = TemplatePreview {
             title: parts.pages[0].title.clone(),
             about,
-            pages: parts.pages[1..]
-                .iter()
-                .map(|page| page.title.clone())
-                .collect(),
+            pages: titles(own[1..].to_vec()),
+            templates: titles(parts.pages.iter().filter(|page| page.template).collect()),
             tables: Vec::new(),
             shared: Vec::new(),
             views: Vec::new(),
@@ -83,7 +100,7 @@ impl<S: Store> Workspace<S> {
                 .collect(),
             board: Vec::new(),
         };
-        for part in &parts.tables {
+        for part in parts.tables.iter().filter(|part| part.template.is_none()) {
             let known = database::read(&part.doc, &part.id)?.ok_or(Error::NotFound)?;
             let mut links = Vec::new();
             for link in known.fields.iter().filter_map(|field| field.link.as_ref()) {
@@ -95,7 +112,7 @@ impl<S: Store> Workspace<S> {
                 links,
             });
         }
-        for page in &parts.pages {
+        for page in own {
             for view in Order::read(&page.doc).window(0, usize::MAX) {
                 match view.kind {
                     BlockKind::Database => self.preview_tabs(&parts, &view, &mut preview)?,
@@ -129,12 +146,16 @@ impl<S: Store> Workspace<S> {
         reader: &Permission,
         template: &PageId,
     ) -> Result<String, Error> {
-        let (tables, automations) = match self.template_origin(template)? {
-            Shipped::File(file) => file.names(),
+        let [tables, templates, automations] = match self.template_origin(template)? {
+            Shipped::File(file) => {
+                let (tables, automations) = file.names();
+                [tables, Vec::new(), automations]
+            }
             Shipped::Page(page) => self.template_names(reader, &page)?,
         };
         let listed = [
             ("Tables", tables),
+            ("Templates", templates),
             ("Automations, switched off", automations),
         ];
         let listed = listed.into_iter().filter(|(_, names)| !names.is_empty());
@@ -150,13 +171,15 @@ impl<S: Store> Workspace<S> {
         &mut self,
         reader: &Permission,
         template: &PageId,
-    ) -> Result<(Vec<String>, Vec<String>), Error> {
+    ) -> Result<[Vec<String>; 3], Error> {
         self.area_of(template)?;
         if !self.opens(reader, Scope::Page(template.clone()))? {
             return Err(Error::NotFound);
         }
         let with = self.brought(template)?;
-        let chosen = self.chosen(template, &with)?;
+        let becomes = Becomes::Page(None);
+        let plan = self.plan(template, &with, &becomes, &mut Nodes::default())?;
+        let chosen = self.chosen(template, &plan.with)?;
         let mut tables = Vec::new();
         for (table, _) in &chosen.tables {
             if self.shows_table(reader, table)? {
@@ -164,14 +187,36 @@ impl<S: Store> Workspace<S> {
             }
         }
         let mut automations = Vec::new();
-        for (automation, stays) in self.automations_copied(&chosen)? {
-            let mut shown = stays.is_none();
-            for table in automation.setup.tables() {
-                shown = shown && self.shows_table(reader, table)?;
+        let again = plan.again.iter();
+        let again = again.map(|node| (node.root.clone(), node.parts.clone()));
+        for (root, with) in std::iter::once((template.clone(), plan.all())).chain(again) {
+            let chosen = self.chosen(&root, &with)?;
+            for (automation, stays) in self.automations_copied(&chosen)? {
+                let mut shown = stays.is_none();
+                for table in automation.setup.tables() {
+                    shown = shown && self.shows_table(reader, table)?;
+                }
+                automations.extend(shown.then_some(automation.setup.name));
             }
-            automations.extend(shown.then_some(automation.setup.name));
         }
-        Ok((tables, automations))
+        Ok([tables, self.titles_along(reader, &plan)?, automations])
+    }
+
+    fn titles_along(&mut self, reader: &Permission, plan: &Plan) -> Result<Vec<String>, Error> {
+        let mut titles = Vec::new();
+        for node in plan.templates() {
+            let area = self.area_of(&node.root)?;
+            for page in &node.pages {
+                let known = model::page(self.doc(&Document::Area(area.clone()))?, page.as_str());
+                let Some(known) = known.filter(|known| known.template) else {
+                    continue;
+                };
+                if self.opens(reader, Scope::Page(page.clone()))? {
+                    titles.push(known.title);
+                }
+            }
+        }
+        Ok(titles)
     }
 
     fn preview_tabs(
@@ -205,6 +250,7 @@ impl<S: Store> Workspace<S> {
                 Database {
                     name: view.title.clone(),
                     fields: columns.into_iter().map(|column| column.field).collect(),
+                    page_template: None,
                 }
             }
         };
@@ -260,10 +306,18 @@ impl<S: Store> Workspace<S> {
         let change = template.as_ref() == Some(page);
         let pages = self.branch(&area, page)?;
         let doc = self.doc(&Document::Area(area))?;
-        let titles = pages[1..]
-            .iter()
-            .filter_map(|page| Some(model::page(doc, page.as_str())?.title))
-            .collect();
+        let mut inside: HashSet<&PageId> = HashSet::new();
+        let mut titles = Vec::new();
+        for page in &pages[1..] {
+            let Some(entry) = model::page(doc, page.as_str()) else {
+                continue;
+            };
+            if entry.template || entry.parent.is_some_and(|parent| inside.contains(&parent)) {
+                inside.insert(page);
+            } else {
+                titles.push(entry.title);
+            }
+        }
         let mut shown: Vec<(BlockId, String, bool)> = Vec::new();
         for page in &pages {
             for view in self.views(page, 0, usize::MAX)? {
@@ -284,11 +338,10 @@ impl<S: Store> Workspace<S> {
             ..Copied::default()
         };
         if template.is_some() && !change {
-            always = self.with_template_parts(page, &always, false)?;
+            always = self.with_template_parts(page, &always, false, None)?;
         }
         let ids = |parts: Vec<CopiedPart>| parts.into_iter().map(|part| part.part);
         let mut found = Found {
-            pages,
             shown: shown.iter().map(|(block, ..)| block.clone()).collect(),
             always: ids(always.apps).chain(ids(always.tables)).collect(),
             parts: Vec::new(),
@@ -304,12 +357,40 @@ impl<S: Store> Workspace<S> {
         for table in found.always.clone() {
             self.table_choice(&table, None, &mut found)?;
         }
-        found.share_used();
+        self.share_used(page, change, &mut found)?;
         found.parts.retain(|part| !(change && part.app && part.own));
         Ok(TemplateChoices {
             pages: titles,
             parts: found.parts,
         })
+    }
+
+    fn share_used(&mut self, page: &PageId, change: bool, found: &mut Found) -> Result<(), Error> {
+        let (base, becomes) = match change {
+            true => (self.brought(page)?, Becomes::Same(page.clone())),
+            false => (Copied::default(), Becomes::Template(None)),
+        };
+        let mut nodes = Nodes::default();
+        loop {
+            let mut with = base.clone();
+            with.pages = true;
+            for choice in found.parts.iter().filter(|choice| choice.own) {
+                let part = CopiedPart {
+                    part: choice.part.clone(),
+                    rows: true,
+                };
+                match choice.app {
+                    true => with.apps.push(part),
+                    false => with.tables.push(part),
+                }
+            }
+            let plan = self.plan(page, &with, &becomes, &mut nodes)?;
+            let tables = self.copied_tables(&plan.all())?.into_iter();
+            let tables = tables.map(|(table, _)| table).collect();
+            if !found.settle(&plan, &tables) {
+                return Ok(());
+            }
+        }
     }
 
     fn app_choice(
@@ -409,26 +490,30 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    pub fn template_automations(
-        &mut self,
-        page: &PageId,
-        with: &Copied,
-    ) -> Result<Vec<(String, Option<Stays>)>, Error> {
+    pub fn template_along(&mut self, page: &PageId, with: &Copied) -> Result<TemplateAlong, Error> {
         let mut all = Copied::default();
+        let mut becomes = Becomes::Template(None);
         if self.template_of(page)?.as_ref() == Some(page) {
             all = self.brought(page)?;
+            becomes = Becomes::Same(page.clone());
         }
         all.add(with);
-        let chosen = self.chosen(page, &all)?;
+        let plan = self.plan(page, &all, &becomes, &mut Nodes::default())?;
+        let chosen = self.chosen(page, &plan.with)?;
         let new = self.copied_tables(with)?;
-        let mut listed = Vec::new();
+        let mut automations = Vec::new();
         for (automation, stays) in self.automations_copied(&chosen)? {
             let uses = |(table, _): &_| automation.setup.tables().any(|used| used == table);
             if stays.is_some() || new.iter().any(uses) {
-                listed.push((automation.setup.name, stays));
+                let name = automation.setup.name;
+                automations.push(TemplateAutomation { name, stays });
             }
         }
-        Ok(listed)
+        let templates = self.titles_along(&Permission::Owner, &plan)?;
+        Ok(TemplateAlong {
+            automations,
+            templates,
+        })
     }
 }
 
@@ -438,7 +523,6 @@ struct Uses {
 }
 
 struct Found {
-    pages: Vec<PageId>,
     shown: Vec<BlockId>,
     always: Vec<BlockId>,
     parts: Vec<TemplateChoice>,
@@ -446,35 +530,37 @@ struct Found {
 }
 
 impl Found {
-    fn owns(&self, table: &BlockId) -> bool {
-        self.parts.iter().any(|by| by.own && by.part == *table)
-    }
-
-    fn elsewhere(&self, at: usize) -> usize {
-        let part = &self.parts[at].part;
-        let along = |table: &BlockId| table == part || self.owns(table);
-        let shown = self.uses[at].shown.iter().filter(|(page, table)| {
-            !self.pages.contains(page) && !table.as_ref().is_some_and(along)
-        });
-        shown.collect::<BTreeSet<_>>().len()
-    }
-
-    fn comes_along(&self, at: usize) -> bool {
-        let part = &self.parts[at];
-        let linked = || self.uses[at].linked.iter().all(|by| self.owns(by));
-        part.always || self.elsewhere(at) == 0 && (part.under.is_none() || linked())
-    }
-
-    fn share_used(&mut self) {
-        while let Some(at) =
-            (0..self.parts.len()).find(|at| self.parts[*at].own && !self.comes_along(*at))
-        {
-            self.parts[at].own = false;
+    fn settle(&mut self, plan: &Plan, tables: &HashSet<BlockId>) -> bool {
+        let pages = plan.sources();
+        let mut changed = false;
+        for (choice, uses) in self.parts.iter_mut().zip(&self.uses) {
+            let along = |table: &BlockId| *table == choice.part || tables.contains(table);
+            let shown = uses.shown.iter().filter(|(page, table)| {
+                !pages.contains(page) && !table.as_ref().is_some_and(along)
+            });
+            choice.elsewhere = shown.collect::<BTreeSet<_>>().len();
+            let linked = choice.under.is_none() || uses.linked.iter().all(|by| tables.contains(by));
+            if choice.own && !choice.always && (choice.elsewhere > 0 || !linked) {
+                choice.own = false;
+                changed = true;
+            }
         }
-        for at in 0..self.parts.len() {
-            self.parts[at].elsewhere = self.elsewhere(at);
+        changed
+    }
+}
+
+fn own_pages(pages: &[PagePart]) -> Vec<&PagePart> {
+    let mut inside: HashSet<&PageId> = HashSet::new();
+    let mut own = Vec::new();
+    for page in pages {
+        let within = |parent: &PageId| inside.contains(parent);
+        if page.template || page.parent.as_ref().is_some_and(within) {
+            inside.insert(&page.id);
+        } else {
+            own.push(page);
         }
     }
+    own
 }
 
 fn named(database: &Database, field: &FieldId) -> Option<String> {

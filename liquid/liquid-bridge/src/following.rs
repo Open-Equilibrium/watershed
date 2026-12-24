@@ -107,10 +107,30 @@ impl LiquidWorkspace {
 }
 
 impl Inner {
+    fn with_shown(&mut self, changed: &[Changed]) -> Vec<Changed> {
+        let mut all = changed.to_vec();
+        let on_a_page = |change: &Changed| {
+            matches!(
+                change,
+                Changed::Templates | Changed::Views(_) | Changed::Block(..)
+            )
+        };
+        if !changed.iter().any(on_a_page) {
+            return all;
+        }
+        for page in self.subscriptions.pages() {
+            let shown = self.workspace.changed_with_template(&page, changed);
+            let shown = shown.unwrap_or_else(|_| vec![Changed::Views(page)]);
+            all.extend(shown.into_iter().filter(|more| !changed.contains(more)));
+        }
+        all
+    }
+
     pub(crate) fn notify(&mut self, changed: &[Changed]) {
         if let Some(waker) = self.tidy.as_ref().filter(|_| !changed.is_empty()) {
             let _ = waker.send(());
         }
+        let changed = &self.with_shown(changed);
         for change in changed {
             self.subscriptions.notify(BridgeResource::of(change));
             if let Changed::Comments(_, Some(table)) = change {

@@ -1,17 +1,17 @@
 use liquid_core::{
-    Cell, Database, Field, FieldId, FieldKind, FieldTotal, Filter, Group, GroupLimit, GroupUnit,
-    JoinedRow, Layout, LinkedRow, Match, NumberFormat, NumberStyle, Row, RowId, SelectOption, Sort,
-    SubCell, SubGroup, SubGrouping, Tab, TabSetup, Total, Value,
+    Cell, Database, EmptyGroups, Field, FieldId, FieldKind, FieldTotal, Filter, Group, GroupLimit,
+    GroupUnit, HiddenGroup, JoinedRow, Layout, LinkedRow, Match, NumberFormat, NumberStyle, Row,
+    RowId, SelectOption, Sort, SubCell, SubGroup, SubGrouping, Tab, TabSetup, Total, Value,
 };
 
 use super::{Mirror, mirrors, same_kinds};
 use crate::api::calculation::BridgeValueKind;
 use crate::api::database::{
-    BridgeCell, BridgeCellKind, BridgeComputed, BridgeDatabase, BridgeField, BridgeFieldCell,
-    BridgeFieldKind, BridgeFieldTotal, BridgeFilter, BridgeGroup, BridgeGroupLimit,
-    BridgeGroupUnit, BridgeLayout, BridgeLinkedRow, BridgeMatch, BridgeNumberFormat,
-    BridgeNumberStyle, BridgeOption, BridgeRow, BridgeSort, BridgeSubCell, BridgeSubGroup,
-    BridgeSubGrouping, BridgeTab, BridgeTotal,
+    BridgeCell, BridgeCellKind, BridgeComputed, BridgeDatabase, BridgeEmptyGroups, BridgeField,
+    BridgeFieldCell, BridgeFieldKind, BridgeFieldTotal, BridgeFilter, BridgeGroup,
+    BridgeGroupLimit, BridgeGroupUnit, BridgeHiddenGroup, BridgeLayout, BridgeLinkedRow,
+    BridgeMatch, BridgeNumberFormat, BridgeNumberStyle, BridgeOption, BridgeRow, BridgeSort,
+    BridgeSubCell, BridgeSubGroup, BridgeSubGrouping, BridgeTab, BridgeTotal,
 };
 use crate::api::media::BridgeMedia;
 use crate::given::{each, each_given, given, needed, units};
@@ -25,7 +25,7 @@ same_kinds! {
 }
 
 mirrors! {
-    (database: Database) -> BridgeDatabase { name, fields }
+    (database: Database) -> BridgeDatabase { name, fields, page_template }
     (field: Field) -> BridgeField {
         id, name, kind, options, formula, format, link, prefix, several,
     }
@@ -53,6 +53,8 @@ mirrors! {
         id, computed, page, comments,
     }
     (limit: GroupLimit) -> BridgeGroupLimit { field, value, rows }
+    (group: HiddenGroup) -> BridgeHiddenGroup { field, value }
+    (chosen: EmptyGroups) -> BridgeEmptyGroups { field, shown }
     (tab: Tab) -> BridgeTab {
         id,
         name: tab.setup.name,
@@ -69,6 +71,8 @@ mirrors! {
         sub_group: tab.setup.sub_group.mirror(),
         sub_folded: tab.setup.sub_folded.mirror(),
         limits: tab.setup.limits.mirror(),
+        empty_groups: tab.setup.empty_groups.mirror(),
+        hidden: tab.setup.hidden.mirror(),
     }
     (format: BridgeNumberFormat) -> NumberFormat {
         style: match format.style {
@@ -338,6 +342,8 @@ impl BridgeTab {
             sub_group: given(&self.sub_group, "sub-group")?,
             sub_folded: each(&self.sub_folded, BridgeCell::to_core)?,
             limits: each(&self.limits, BridgeGroupLimit::to_core)?,
+            empty_groups: each(&self.empty_groups, BridgeEmptyGroups::to_core)?,
+            hidden: each(&self.hidden, BridgeHiddenGroup::to_core)?,
         })
     }
 }
@@ -348,6 +354,24 @@ impl BridgeGroupLimit {
             field: given(&self.field, "field")?,
             value: self.value.to_core()?,
             rows: limited(self.rows)?,
+        })
+    }
+}
+
+impl BridgeEmptyGroups {
+    fn to_core(&self) -> Result<EmptyGroups, String> {
+        Ok(EmptyGroups {
+            field: given(&self.field, "field")?,
+            shown: self.shown,
+        })
+    }
+}
+
+impl BridgeHiddenGroup {
+    fn to_core(&self) -> Result<HiddenGroup, String> {
+        Ok(HiddenGroup {
+            field: given(&self.field, "field")?,
+            value: self.value.to_core()?,
         })
     }
 }

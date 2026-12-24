@@ -88,8 +88,10 @@ mod damaged;
 mod denied_files;
 mod growing_markdown;
 mod history_entries;
+mod holders;
 mod mention;
 mod moved_rows;
+mod order_key;
 mod past;
 mod review_marks;
 mod root_map;
@@ -100,6 +102,8 @@ mod table_reads;
 mod template;
 mod tidy;
 mod told_names;
+mod typing;
+mod typing_rows;
 mod wander;
 
 #[derive(Default)]
@@ -107,6 +111,8 @@ struct Flaky {
     inner: MemoryStore,
     failing: bool,
     writes_left: Option<usize>,
+    failing_once: bool,
+    read_fails_in: Option<usize>,
     index_failing: bool,
     indexed_failing: bool,
     history_failing: bool,
@@ -118,12 +124,28 @@ struct Flaky {
     actions_read: usize,
     actions_found: Vec<ActionId>,
     chunk_reads: usize,
+    migrated: usize,
     texts_read: usize,
     crowd: Option<(usize, BlockId)>,
 }
 
 impl Flaky {
+    fn read(&mut self) -> Result<(), Error> {
+        let Some(left) = &mut self.read_fails_in else {
+            return Ok(());
+        };
+        if *left > 0 {
+            *left -= 1;
+            return Ok(());
+        }
+        self.read_fails_in = None;
+        Err(Error::Storage("a read failed".into()))
+    }
+
     fn write(&mut self) -> Result<(), Error> {
+        if std::mem::take(&mut self.failing_once) {
+            return Err(Error::Storage("disk busy".into()));
+        }
         match &mut self.writes_left {
             Some(0) => Err(Error::Storage("disk full".into())),
             Some(left) => {
@@ -138,6 +160,7 @@ impl Flaky {
 impl Store for Flaky {
     fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error> {
         self.chunk_reads += 1;
+        self.read()?;
         let once = self.unreadable_once.take_if(|known| known == document);
         if once.is_some() || self.unreadable.as_ref() == Some(document) {
             return Err(Error::Storage("unreadable".into()));
@@ -161,6 +184,7 @@ impl Store for Flaky {
 
     fn migrate(&mut self, writes: &[crate::Write]) -> Result<(), Error> {
         self.write()?;
+        self.migrated += 1;
         self.inner.migrate(writes)
     }
 
@@ -311,6 +335,7 @@ impl Store for Flaky {
         if self.device_failing {
             return Err(Error::Storage("disk full".into()));
         }
+        self.read()?;
         self.inner.kept(kind, id)
     }
 
@@ -605,6 +630,20 @@ fn a_restore_that_fails_after_its_patches_leaves_the_page_as_it_was() {
     );
     workspace.store.indexed_failing = false;
     assert_eq!(text_of(&mut workspace, &page, &later).unwrap(), "Later");
+}
+
+#[test]
+fn an_area_that_cannot_be_read_for_a_moment_loses_no_page() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let within = Document::Area(area.clone());
+    workspace.docs.remove(&within);
+    workspace.store.unreadable_once = Some(within.clone());
+    assert_eq!(workspace.area_of(&page), Ok(area));
+    apply(&mut workspace, Mutation::DeletePage { page: page.clone() }).unwrap();
+    workspace.docs.remove(&within);
+    workspace.store.unreadable_once = Some(within);
+    assert_eq!(workspace.area_of(&page), Err(Error::NotFound));
 }
 
 #[test]
@@ -1781,6 +1820,7 @@ fn a_database_block_from_before_tables_opens_as_a_table_view_with_its_rows() {
         limit: 10,
         search: None,
         totals: Vec::new(),
+        empty_groups: None,
     };
     let rows = opened.rows(&tables[0].id, &query).unwrap().rows;
     assert_eq!(rows.len(), 1);
@@ -2007,6 +2047,7 @@ fn row_query() -> crate::RowQuery {
         limit: 10,
         search: None,
         totals: Vec::new(),
+        empty_groups: None,
     }
 }
 
@@ -2870,8 +2911,7 @@ fn unknown_block<S: Store>(workspace: &mut Workspace<S>, page: &PageId, kind: &s
     let doc = workspace.page_doc(page).unwrap();
     let block = BlockId::new().unwrap();
     let view = ViewId::new().unwrap();
-    let sort =
-        crate::model::sort_after(&crate::model::sorted(doc, crate::model::VIEWS), None).unwrap();
+    let sort = crate::order::Order::read(doc).key_after(None).unwrap();
     crate::model::insert(
         doc,
         crate::model::BLOCKS,
@@ -3023,8 +3063,8 @@ fn an_unknown_block_keeps_its_kind_name_through_copies_templates_duplication_res
     );
 }
 
-fn apply_as(
-    workspace: &mut Workspace<MemoryStore>,
+fn apply_as<S: Store>(
+    workspace: &mut Workspace<S>,
     actor: &Actor,
     mutation: Mutation,
 ) -> Result<(), Error> {

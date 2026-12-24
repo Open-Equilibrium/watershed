@@ -177,7 +177,7 @@ pub(crate) fn together(newer: &Action, older: &Action) -> bool {
     newer.actor == older.actor
         && typing(newer).is_some()
         && typing(newer) == typing(older)
-        && newer.at - older.at <= TYPING_PAUSE_MS
+        && newer.started() - older.at <= TYPING_PAUSE_MS
 }
 
 pub(crate) fn undone(newest_first: &[Action]) -> HashSet<ActionId> {
@@ -778,6 +778,8 @@ impl<S: Store> Workspace<S> {
                 | Mutation::SetTabSubGroup { page: on, .. }
                 | Mutation::SetTabSubFolded { page: on, .. }
                 | Mutation::SetTabLimit { page: on, .. }
+                | Mutation::SetTabEmptyGroups { page: on, .. }
+                | Mutation::SetTabHidden { page: on, .. }
                 | Mutation::MoveTab { page: on, .. }
                 | Mutation::RemoveTab { page: on, .. }
                 | Mutation::RenameView { page: on, .. }
@@ -823,6 +825,9 @@ impl<S: Store> Workspace<S> {
                 }
                 Mutation::SetTableIcon { block, .. } => {
                     format!("Changed the icon of {}", table(block))
+                }
+                Mutation::SetPageTemplate { block, .. } => {
+                    format!("Changed the Page template of {}", table(block))
                 }
                 Mutation::AddField { block, .. }
                 | Mutation::AddIdField { block, .. }
@@ -1395,12 +1400,26 @@ impl<S: Store> Workspace<S> {
         }
         for page in before.without(&after) {
             index.extend(self.uncommented(page)?);
+            changed.extend(self.reckoned(page)?);
         }
         for page in after.without(&before) {
             index.extend(self.comment_writes(page, None)?);
+            changed.extend(self.reckoned(page)?);
         }
         changed.dedup();
         Ok((changed, index))
+    }
+
+    pub(crate) fn reckoned(&mut self, page: &PageId) -> Result<Vec<Changed>, Error> {
+        let views = match self.views(page, 0, usize::MAX) {
+            Err(Error::NotFound) => Vec::new(),
+            views => views?,
+        };
+        let read = [BlockKind::Chart, BlockKind::Calculation];
+        let views = views.into_iter().filter(|view| read.contains(&view.kind));
+        Ok(views
+            .map(|view| Changed::Block(page.clone(), view.block))
+            .collect())
     }
 
     fn rows_reindexed(
@@ -1503,13 +1522,13 @@ impl<S: Store> Workspace<S> {
             Document::App(app) => changed.push(Changed::App(app.clone())),
             Document::Code(_) => {}
             Document::Comments(page) => {
-                if self.area_of(page).is_ok() {
+                if self.page_lives(page)? {
                     changed.push(self.comments_changed(page)?);
                     index.extend(self.comment_writes(page, None)?);
                 }
             }
             Document::Table(table) => {
-                changed.push(Changed::Tables);
+                changed.extend([Changed::Tables, Changed::Templates]);
                 changed.push(Changed::Table(table.clone()));
                 if let Some(Part::Rows { rows, named }) = part {
                     index.extend(self.rows_reindexed(table, rows, *named)?);

@@ -471,6 +471,14 @@ pub(crate) fn set_value(
     mark(doc, text, run.start, run.end, &value)
 }
 
+pub(crate) fn without_shown(marks: &mut Vec<Mark>) {
+    for mark in marks {
+        if let Some(TextMark::Value { formula, .. }) = TextMark::of(mark.name(), mark.value()) {
+            mark.value = ScalarValue::Str(formula.into());
+        }
+    }
+}
+
 fn is_legacy_value(name: &str, value: &ScalarValue) -> bool {
     name == VALUE_MARK
         && matches!(value, ScalarValue::Str(_))
@@ -832,6 +840,7 @@ pub(crate) fn write_spans(
     names: &Names,
 ) -> Result<(), Error> {
     let mut index = 0;
+    let mut inherits = doc.length(to) > 0;
     for span in spans {
         match span {
             Span::Block(map) => {
@@ -863,11 +872,36 @@ pub(crate) fn write_spans(
                     .into_iter()
                     .map(|mark| mark.renamed(names))
                     .collect();
-                exact(doc, to, (at, stop), &marks)?;
+                if inherits || !marks.is_empty() {
+                    exact(doc, to, (at, stop), &marks)?;
+                }
+                inherits |= !marks.is_empty();
             }
         }
     }
     Ok(())
+}
+
+pub(crate) fn rename(doc: &mut AutoCommit, text: &ObjId, names: &Names) -> Result<bool, Error> {
+    let spans: Vec<Span> = doc.spans(text)?.collect();
+    let mut changed = false;
+    let mut start = 0;
+    for span in spans {
+        let Span::Text { text: piece, marks } = span else {
+            start += 1;
+            continue;
+        };
+        let end = start + width(&piece);
+        for held in found(marks.as_deref()) {
+            let new = held.clone().renamed(names);
+            if new != held {
+                mark(doc, text, start, end, &new)?;
+                changed = true;
+            }
+        }
+        start = end;
+    }
+    Ok(changed)
 }
 
 pub(crate) fn found(marks: Option<&automerge::marks::MarkSet>) -> Vec<TextMark> {

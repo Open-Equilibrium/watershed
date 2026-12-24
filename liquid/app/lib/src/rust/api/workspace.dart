@@ -102,6 +102,7 @@ class BridgeAnswer {
   final List<BridgeTable> tables;
   final List<BridgeShown> shown;
   final String? icon;
+  final String? unsaved;
   final List<BridgeLine> lines;
   final List<BridgeComputed> totals;
   final BridgeChart? chart;
@@ -146,6 +147,7 @@ class BridgeAnswer {
     required this.tables,
     required this.shown,
     this.icon,
+    this.unsaved,
     required this.lines,
     required this.totals,
     this.chart,
@@ -192,6 +194,7 @@ class BridgeAnswer {
       tables.hashCode ^
       shown.hashCode ^
       icon.hashCode ^
+      unsaved.hashCode ^
       lines.hashCode ^
       totals.hashCode ^
       chart.hashCode ^
@@ -240,6 +243,7 @@ class BridgeAnswer {
           tables == other.tables &&
           shown == other.shown &&
           icon == other.icon &&
+          unsaved == other.unsaved &&
           lines == other.lines &&
           totals == other.totals &&
           chart == other.chart &&
@@ -1113,6 +1117,8 @@ enum BridgeMutationKind {
   setTabSubGroup,
   setTabSubFolded,
   setTabLimit,
+  setTabEmptyGroups,
+  setTabHidden,
   moveTab,
   removeTab,
   turnIntoCode,
@@ -1152,6 +1158,7 @@ enum BridgeMutationKind {
   deleteTable,
   renameDatabase,
   setTableIcon,
+  setPageTemplate,
   addField,
   addIdField,
   setPrefix,
@@ -1343,6 +1350,7 @@ class BridgeQuery {
   final bool several;
   final String? step;
   final BridgeSubGrouping? sub;
+  final bool? emptyGroups;
 
   const BridgeQuery({
     required this.kind,
@@ -1365,6 +1373,7 @@ class BridgeQuery {
     this.several = false,
     this.step,
     this.sub,
+    this.emptyGroups,
   });
 
   @override
@@ -1388,7 +1397,8 @@ class BridgeQuery {
       fieldKind.hashCode ^
       several.hashCode ^
       step.hashCode ^
-      sub.hashCode;
+      sub.hashCode ^
+      emptyGroups.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1414,7 +1424,8 @@ class BridgeQuery {
           fieldKind == other.fieldKind &&
           several == other.several &&
           step == other.step &&
-          sub == other.sub;
+          sub == other.sub &&
+          emptyGroups == other.emptyGroups;
 }
 
 enum BridgeQueryKind {

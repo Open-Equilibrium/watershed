@@ -11,10 +11,12 @@ use crate::id::{random_bytes, taken};
 use crate::link_index;
 use crate::model::{self, AREAS, NAME, OWNER, PAGES, TABLES};
 use crate::order::Order;
+use crate::page_template::Follows;
 use crate::past::Followed;
 use crate::review::Reviewed;
 use crate::root_map;
 use crate::store::{Store, Write};
+use crate::typing::{Held, Typing};
 use crate::{
     Action, ActionId, Actor, AreaId, BlockId, Changed, Created, Document, Error, INDEX_VERSION,
     IndexWrite, Operation, Origin, PageId, Permission, PersonId, SourceId, comment, database,
@@ -54,6 +56,9 @@ pub struct Workspace<S: Store> {
     pub(crate) row_pages: HashMap<PageId, crate::row_page::Home>,
     pub(crate) told: HashSet<ActionId>,
     pub(crate) pending: Vec<Write>,
+    pub(crate) typing: Option<Typing>,
+    pub(crate) held: Option<Held>,
+    pub(crate) ended: Vec<Changed>,
     pub(crate) reviewed: Reviewed,
     resting_bytes: usize,
     pub(crate) uses: u64,
@@ -75,6 +80,7 @@ pub(crate) struct Loaded {
     pub(crate) fields: Option<(Vec<ChangeHash>, Arc<database::Database>)>,
     pub(crate) added: Vec<&'static str>,
     pub(crate) past: Option<Followed>,
+    pub(crate) follows: Follows,
 }
 
 impl Loaded {
@@ -90,10 +96,11 @@ impl Loaded {
             fields: None,
             added: Vec::new(),
             past: None,
+            follows: Follows::default(),
         }
     }
 
-    fn rests(&self) -> bool {
+    pub(crate) fn rests(&self) -> bool {
         self.chunks > 0 && self.doc.pending_ops() == 0
     }
 
@@ -115,13 +122,18 @@ impl Loaded {
     }
 
     pub(crate) fn unwritten(&mut self, made: ChangeHash) -> Vec<u8> {
+        let mut changes = self.follows.take_unstored();
+        let mut chunk = Vec::new();
         if self.chunks > 0 {
-            return root_map::chunk(&std::mem::take(&mut self.added));
+            chunk = root_map::chunk(&std::mem::take(&mut self.added));
+        } else if changes.is_empty() {
+            changes = self.doc.get_changes(&[]);
+            changes.retain(|change| change.hash() != made);
         }
-        let mut changes = self.doc.get_changes(&[]);
-        changes.retain(|change| change.hash() != made);
-        let chunks = changes.iter().map(automerge::Change::raw_bytes);
-        chunks.collect::<Vec<_>>().concat()
+        for change in &changes {
+            chunk.extend(change.raw_bytes());
+        }
+        chunk
     }
 }
 
@@ -231,6 +243,7 @@ impl<S: Store> Workspace<S> {
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,
+            began: None,
             approver: None,
             quiet: false,
         };
@@ -263,6 +276,9 @@ impl<S: Store> Workspace<S> {
             row_pages: HashMap::new(),
             told: HashSet::new(),
             pending: Vec::new(),
+            typing: None,
+            held: None,
+            ended: Vec::new(),
             reviewed: Reviewed::default(),
             resting_bytes: RESTING_BYTES,
             uses: 0,
@@ -290,7 +306,7 @@ impl<S: Store> Workspace<S> {
         let owner = model::string(this.doc(&Document::Workspace)?, &ROOT, OWNER)
             .ok_or_else(|| Error::Document("the Workspace document names no owner".into()))?;
         this.owner = PersonId::new(owner);
-        this.scanning(prepare).ok();
+        this.resume_typing(prepare);
         this.drop_hostless_agent_grants().ok();
         this.deny_hostless_proposals().ok();
         Ok(this)
@@ -321,6 +337,9 @@ impl<S: Store> Workspace<S> {
 
     pub fn replace_store(&mut self, store: S) -> S {
         self.docs.clear();
+        self.typing = None;
+        self.held = None;
+        self.ended.clear();
         self.joined.clear();
         self.reviewed = Reviewed::default();
         std::mem::replace(&mut self.store, store)
@@ -411,11 +430,13 @@ impl<S: Store> Workspace<S> {
     }
 
     fn unkept(&self, mut keep: impl FnMut(&Document) -> bool) -> Vec<Document> {
+        let typed = self.typing.as_ref().map(|open| &open.page);
         let (kept, mut others): (Vec<&Document>, Vec<&Document>) =
             self.docs.keys().partition(|document| {
                 let read = |loaded: &Loaded| loaded.past.as_ref().is_some_and(Followed::is_read);
                 matches!(document, Document::Workspace | Document::Area(_))
                     || self.docs.get(document).is_some_and(read)
+                    || matches!(document, Document::Page(page) if Some(page) == typed)
                     || keep(document)
             });
         let kept: HashSet<&BlockId> = kept.into_iter().filter_map(table_of).collect();
@@ -489,24 +510,36 @@ impl<S: Store> Workspace<S> {
         Ok(!self.store.chunks(document)?.is_empty())
     }
 
-    pub(crate) fn doc(&mut self, document: &Document) -> Result<&mut AutoCommit, Error> {
-        if !self.docs.contains_key(document) {
-            let chunks = self.store.chunks(document)?;
-            let mut loaded = match document {
-                _ if !chunks.is_empty() => {
-                    let mut doc = model::load(&chunks.concat(), &self.device)?;
-                    Loaded {
-                        bytes: chunks.iter().map(Vec::len).sum(),
-                        uncompressed: doc.save_nocompress().len(),
-                        ..Loaded::new(doc, chunks.len())
-                    }
+    pub(crate) fn begun_doc(&mut self, document: &Document) -> Result<Loaded, Error> {
+        let chunks = self.store.chunks(document)?;
+        let mut loaded = match document {
+            _ if !chunks.is_empty() => {
+                let mut doc = model::load(&chunks.concat(), &self.device)?;
+                Loaded {
+                    bytes: chunks.iter().map(Vec::len).sum(),
+                    uncompressed: doc.save_nocompress().len(),
+                    ..Loaded::new(doc, chunks.len())
                 }
-                Document::Page(page) => self.unwritten_row_page(page)?,
-                Document::Comments(page) => comment::begin(&self.device, page)?,
-                _ => return Err(Error::NotFound),
-            };
-            loaded.added = root_map::complete(&mut loaded.doc, root_map::names(document))?;
+            }
+            Document::Page(page) => self.unwritten_row_page(page)?,
+            Document::Comments(page) => comment::begin(&self.device, page)?,
+            _ => return Err(Error::NotFound),
+        };
+        loaded.added = root_map::complete(&mut loaded.doc, root_map::names(document))?;
+        Ok(loaded)
+    }
+
+    pub(crate) fn doc(&mut self, document: &Document) -> Result<&mut AutoCommit, Error> {
+        let new = !self.docs.contains_key(document);
+        if new {
+            let loaded = self.begun_doc(document)?;
             self.docs.insert(document.clone(), loaded);
+        }
+        if let Document::Page(page) = document {
+            self.follow(page)?;
+        }
+        if new {
+            self.show_draft(document);
         }
         self.uses += 1;
         let loaded = self.docs.get_mut(document).expect("loaded above");
@@ -574,8 +607,18 @@ impl<S: Store> Workspace<S> {
             }
         }
         let found = self.area_of_row_page(page);
-        if found == Err(Error::NotFound) && unread.is_some() {
-            self.area_with(page)?;
+        if found == Err(Error::NotFound)
+            && unread.is_some()
+            && let Some(area) = self.area_with(page)?
+            && self.area_lives(&area)?
+            && model::live(
+                self.doc(&Document::Area(area.clone()))?,
+                PAGES,
+                page.as_str(),
+            )
+            .is_some()
+        {
+            return Ok(area);
         }
         found
     }
@@ -591,6 +634,15 @@ impl<S: Store> Workspace<S> {
             Err(Error::NotFound) => Ok(false),
             Err(unreadable) => Err(unreadable),
         }
+    }
+
+    pub(crate) fn is_gone_from(&mut self, page: &PageId, home: Option<&PageId>) -> bool {
+        if home == Some(page) {
+            return false;
+        }
+        let lives = self.page_lives(page);
+        self.unread_source |= lives.is_err();
+        lives == Ok(false)
     }
 
     fn area_of_row_page(&mut self, page: &PageId) -> Result<AreaId, Error> {

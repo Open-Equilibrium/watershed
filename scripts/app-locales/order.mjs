@@ -8,7 +8,7 @@ export function ordered() {
   for (let code = 0x20; code < 0x1fc00; code++) {
     if (code >= 0x3400 && code < 0xa000 || code >= 0xac00 && code < 0xf900) continue;
     const char = String.fromCodePoint(code);
-    if (/[\p{Cn}\p{Cc}\p{Cs}]/u.test(char) || /[ゝゞヽヾ]/.test(char) || !SCRIPTS.test(char) || char.toLowerCase() !== char) continue;
+    if (/[\p{Cn}\p{Cc}\p{Cs}]/u.test(char) || !SCRIPTS.test(char) && !/[々〆〇〡-〩〸-〻]/.test(char) || char.toLowerCase() !== char) continue;
     known.push(char);
   }
   const blank = known.filter(char => base(char, "") === 0);

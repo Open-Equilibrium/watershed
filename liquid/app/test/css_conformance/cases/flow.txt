@@ -149,3 +149,73 @@ body { background: #fc0; } .page { margin: 0 20px; } p { margin: 17px 0 9px; bac
 body { background: #fc0; padding-top: 1px; } p { margin: 17px 0 9px; background: #39c; width: 60px; }
 ---
 <p>X</p>
+
+=== a-body-with-its-own-margin
+body { margin: 12px; background: #fc0; } p { margin: 0 0 10px; background: #39c; }
+---
+<div><p>one</p><p>two</p></div>
+
+=== a-body-and-a-page-with-margins
+body { margin: 12px; } .page { margin: 5px 20px; background: #39c; } p { margin: 9px 0; background: #fc0; }
+---
+<div className="page"><p>one</p><p>two</p></div>
+
+=== a-narrow-body-in-the-middle
+body { max-width: 200px; margin: 0 auto; } p { margin: 0; background: #39c; }
+---
+<div className="page"><p>one</p></div>
+
+=== a-body-with-margins-of-its-own-beside-loose-boxes
+body { margin: 8px 12px 16px 20px; min-height: 100px; } .page { margin: 5px 0 30px; background: #39c; } .a { position: absolute; left: 0; top: 0; width: 9px; height: 9px; background: #c33; } .f { position: fixed; right: 0; top: 3px; width: 9px; height: 9px; background: #3c3; }
+---
+<div className="page">one<div className="a" /><div className="f" /></div>
+
+=== a-padded-body-with-a-margin
+body { margin: 10px; padding: 6px; border: 2px solid #c33; } p { margin: 7px 0; background: #39c; }
+---
+<div className="page"><p>one</p></div>
+
+=== a-body-with-a-negative-margin
+body { margin: -4px 0 0 -6px; } p { margin: 11px 0; background: #39c; }
+---
+<div className="page"><p>one</p></div>
+
+=== a-body-with-a-share-of-the-page
+html { height: 100%; } body { height: 50%; margin: 0 10px; } p { margin: 0; height: 50%; background: #39c; }
+---
+<p>one</p>
+
+=== a-body-with-a-share-of-no-height
+body { height: 50%; margin: 0 10px; } p { margin: 0; height: 50%; background: #39c; }
+---
+<p>one</p>
+
+=== a-body-in-a-page-of-full-height
+html { height: 100%; } body { display: flex; align-items: center; margin: 0 10px; } p { margin: 0; background: #39c; }
+---
+<p>one</p>
+
+=== a-body-as-high-as-its-page
+html, body { height: 100%; } body { display: flex; align-items: center; margin: 0 10px; } p { margin: 0; background: #39c; }
+---
+<p>one</p>
+
+=== a-body-at-least-half-as-high-as-its-page
+html { height: 100%; } body { display: flex; align-items: center; min-height: 50%; margin: 0 10px; } p { margin: 0; background: #39c; }
+---
+<p>one</p>
+
+=== a-body-at-most-a-share-and-a-step-high
+html { height: 100%; } body { display: flex; align-items: center; height: 100%; max-height: calc(50% + 20px); margin: 0 10px; } p { margin: 0; background: #39c; }
+---
+<p>one</p>
+
+=== a-body-in-a-page-of-a-set-height
+html { height: 300px; } body { height: 50%; margin: 0 10px; } p { margin: 0; height: 50%; background: #39c; }
+---
+<p>one</p>
+
+=== a-body-at-least-half-as-high-as-nothing
+html { min-height: 100%; } body { display: flex; align-items: center; min-height: 50%; margin: 0 10px; } p { margin: 0; background: #39c; }
+---
+<p>one</p>

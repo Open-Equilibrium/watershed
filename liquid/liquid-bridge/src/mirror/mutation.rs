@@ -147,6 +147,8 @@ impl BridgeMutation {
                 page, view, tab, field, value: cell()?,
                 rows: self.limit.map(limited).transpose()?
             }
+            SetTabEmptyGroups { page, view, tab, field, shown: self.on }
+            SetTabHidden { page, view, tab, field, value: cell()?, hidden: self.on }
             MoveTab { page, view, tab, after }
             RemoveTab { page, view, tab }
             TurnIntoCode { page, view, at: at()?, id }
@@ -203,6 +205,7 @@ impl BridgeMutation {
             DeleteTable { block }
             RenameDatabase { block, name = text }
             SetTableIcon { block, icon = text }
+            SetPageTemplate { block, template }
             AddField {
                 block, place: place(self.last, &self.after)?, name = text, kind: kind()?
             }

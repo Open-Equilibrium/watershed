@@ -962,7 +962,7 @@ void main() {
       'device has not opened yet by its folder', () async {
     final workspaces = await Workspaces.load(
       '/workspaces',
-      (dir) async => (state: null, problem: null, missing: null),
+      (dir) async => (state: null, problem: null, unopened: null),
     );
     await workspaces.create();
 

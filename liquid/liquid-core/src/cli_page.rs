@@ -50,7 +50,8 @@ impl<S: Store> Workspace<S> {
         };
         let shown =
             self.row_of(page)?.is_some() || self.areas()?.iter().any(|known| known.id == area);
-        Ok(shown && self.may_read(call, &Scope::Page(page.clone()))?)
+        let place = self.place_scope(page)?;
+        Ok(shown && self.may_read(call, &place)?)
     }
 
     pub(crate) fn pages_listed(&mut self, call: &Call) -> Answer {
@@ -183,7 +184,10 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn page_read(&mut self, call: &Call) -> Answer {
         let page = self.any_page_id(call, call.required("page")?)?;
-        let charts = self.charts_listed(&page)?;
+        let charts = match self.hidden_template(call.permission, &page)? {
+            Some(_) => json!([]),
+            None => self.charts_listed(&page)?,
+        };
         let export = self.export_markdown_as(call.permission, &page, false)?;
         let left_out: Vec<Value> = export
             .left_out
@@ -191,12 +195,16 @@ impl<S: Store> Workspace<S> {
             .map(|left| json!({"kind": left.kind.name(), "name": left.name}))
             .collect();
         let markdown = export.files.first().map_or("", |file| file.text.as_str());
-        Ok(json!({
+        let mut read = json!({
             "page": page.to_string(),
             "markdown": markdown,
             "left_out": left_out,
             "charts": charts,
-        }))
+        });
+        if let Some(note) = self.told_of_template(call.permission, &page)? {
+            read["note"] = json!(note);
+        }
+        Ok(read)
     }
 
     pub(crate) fn page_new(&mut self, call: &mut Call) -> Answer {
@@ -233,7 +241,7 @@ impl<S: Store> Workspace<S> {
     fn usable_templates(&mut self, call: &Call) -> Result<Vec<TemplateEntry>, Failure> {
         let mut usable = Vec::new();
         for entry in self.templates()?.into_iter().filter(|entry| !entry.removed) {
-            let copying = self.copies_of(&entry.id)?;
+            let copying = self.copies_of(&entry.id, None, false)?;
             match self.check_copied(call.permission, copying) {
                 Ok(_) => usable.push(entry),
                 Err(Error::Denied { .. }) => {}
@@ -261,6 +269,7 @@ impl<S: Store> Workspace<S> {
                 "about": makes.about,
                 "area": entry.area.map(|area| area.to_string()),
                 "tables": tables.collect::<Vec<_>>(),
+                "templates": makes.templates,
                 "shares": makes.shared,
                 "automations": automations.collect::<Vec<_>>(),
             }));

@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 
 import 'css_box.dart';
 import 'css_control.dart';
+import 'css_geometry.dart';
 import 'css_input.dart';
 import 'css_kinds.dart';
 import 'css_scene.dart';
@@ -181,6 +182,41 @@ class RenderScene(final Scene scene, final CssInput input, final Guard guard)
         guard(() => scene.paint(context, offset));
       },
       oldLayer: _clip.layer,
+    );
+  }
+
+  @override
+  void showOnScreen({
+    RenderObject? descendant,
+    Rect? rect,
+    Duration duration = .zero,
+    Curve curve = Curves.ease,
+  }) {
+    var child = descendant;
+    while (child != null && !identical(child.parent, this)) {
+      child = child.parent;
+    }
+    final data = child?.parentData;
+    var (from, area) = (descendant, rect);
+    if (data case _PartData(:final box?, :final content)
+        when !scene.relayout && scene.root != null) {
+      input.scrolls.reveal(box, 'nearest', 'nearest', smooth: false);
+      final inner = MatrixUtils.transformRect(
+        descendant!.getTransformTo(child),
+        rect ?? descendant.paintBounds,
+      );
+      from = this;
+      area = placed(
+        scene.root!,
+        box,
+        content ? inner.shift(box.childPlace) : inner,
+      );
+    }
+    super.showOnScreen(
+      descendant: from,
+      rect: area,
+      duration: duration,
+      curve: curve,
     );
   }
 

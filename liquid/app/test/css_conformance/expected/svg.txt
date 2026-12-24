@@ -5567,3 +5567,49 @@ div.page 0 0 400 150
  svg 0 0 300 150
 :
 75x fff*75 369*75
+=== turning-about-a-point-of-a-moved-drawing 16edcac6
+# 400
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+12x eee*100
+1x eee*22 -*16 eee*62
+1x eee*22 - c33*14 - eee*62
+1x eee*22 - c33*6 -*2 c33*6 - eee*62
+1x eee*22 - c33*5 -*4 c33*5 - eee*62
+1x eee*22 - c33*4 -*2 36c -*3 c33*4 - eee*62
+1x eee*22 - c33*3 -*2 36c*3 -*3 c33*3 - eee*62
+1x eee*22 - c33*3 -*2 36c*4 -*3 c33*2 - eee*62
+1x eee*22 - c33*3 -*3 36c*4 -*3 c33 - eee*62
+1x eee*22 - c33*4 -*3 36c*4 -*4 eee*62
+1x eee*22 - c33*5 -*3 36c*4 -*3 eee*62
+1x eee*22 - c33*6 -*3 36c*4 -*3 eee*61
+1x eee*22 - c33*7 -*3 36c*4 -*3 eee*60
+1x eee*22 - c33*8 -*3 36c*4 -*3 eee*59
+1x eee*22 - c33*9 -*3 36c*4 -*2 eee*59
+1x eee*22 - c33*10 -*3 36c*2 -*2 eee*60
+1x eee*22 -*17 eee*61
+1x eee*35 -*3 eee*62
+21x eee*100
+# 400 2x
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+12x eee*100
+1x eee*22 -*16 eee*62
+2x eee*22 - c33*14 - eee*62
+1x eee*22 - c33*6 -*2 c33*6 - eee*62
+1x eee*22 - c33*5 - 36c*2 - c33*5 - eee*62
+1x eee*22 - c33*4 - 36c*4 - c33*4 - eee*62
+1x eee*22 - c33*3 - 36c*6 - c33*3 - eee*62
+1x eee*22 - c33*4 - 36c*6 - c33*2 - eee*62
+1x eee*22 - c33*5 - 36c*6 - c33 - eee*62
+1x eee*22 - c33*6 - 36c*6 -*2 eee*62
+1x eee*22 - c33*7 - 36c*6 - eee*62
+1x eee*22 - c33*8 - 36c*6 - eee*61
+1x eee*22 - c33*9 - 36c*6 - eee*60
+1x eee*22 - c33*10 - 36c*6 - eee*59
+1x eee*22 - c33*11 - 36c*4 - eee*60
+1x eee*22 -*14 36c*2 - eee*61
+1x eee*36 -*2 eee*62
+21x eee*100

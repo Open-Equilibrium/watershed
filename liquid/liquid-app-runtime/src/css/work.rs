@@ -26,12 +26,21 @@ impl Default for Work {
 }
 
 impl Work {
+    pub fn follow(&mut self, before: &Self) {
+        self.left.set(before.left.get());
+    }
+
     pub fn spend(&self, steps: usize) -> bool {
         match self.left.get().checked_sub(steps) {
             Some(left) => self.left.set(left),
             None => self.over.set(true),
         }
         !self.over.get()
+    }
+
+    pub fn turns(&self) -> usize {
+        let left = self.left.get();
+        left / (2 * (MAX_CSS_STEPS - left).max(1))
     }
 
     pub fn blame(&self, place: impl FnOnce() -> String) {

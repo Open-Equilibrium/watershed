@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Arc;
 
 use liquid_core::{AppCall, BlockId, Changed, PageId, read_set_touched};
 use serde_json::Value;
@@ -16,7 +17,7 @@ type Outcome = Result<String, String>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ViewOutcome {
-    Tree(String),
+    Tree(Arc<Value>),
     Refused(String),
     Crashed(String),
 }
@@ -313,6 +314,11 @@ impl Subscriptions {
             .values()
             .any(|(other, _)| other.page() == Some(page.as_str()))
             || self.queries.values().any(|query| query.page == *page)
+    }
+
+    pub(crate) fn pages(&self) -> HashSet<PageId> {
+        let open = self.open.values().filter_map(|(other, _)| other.page());
+        open.filter_map(PageId::parse).collect()
     }
 
     pub(crate) fn follows_table(&self, table: &BlockId) -> bool {

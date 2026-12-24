@@ -42,9 +42,14 @@ fn fill_groups(
     Ok(())
 }
 
-fn also(uses: Vec<Used>, more: Vec<Used>) -> Vec<Used> {
+fn also(uses: Vec<Used>, more: impl IntoIterator<Item = Used>) -> Vec<Used> {
     let all: BTreeSet<Used> = uses.into_iter().chain(more).collect();
     all.into_iter().collect()
+}
+
+fn linked(grouped: &[&Field]) -> impl Iterator<Item = Used> {
+    let targets = grouped.iter().filter_map(|field| field.link.clone());
+    targets.map(Used::Table)
 }
 
 impl<S: Store> Workspace<S> {
@@ -160,6 +165,7 @@ impl<S: Store> Workspace<S> {
         Ok(Some(database::Database {
             name,
             fields: read.fields.clone(),
+            page_template: read.page_template.clone(),
         }))
     }
 
@@ -364,7 +370,7 @@ impl<S: Store> Workspace<S> {
             }
             let (rows, mut uses) =
                 self.formula_rows(&Permission::Owner, table, &database, &query, &grouped)?;
-            let places = self.places(table, grouped[0], query.unit)?;
+            let places = self.places(table, grouped[0], query.unit, query.empty_groups)?;
             let mut groups = database_query::groups(&database, &query, field, places, rows);
             fill_groups(&mut groups, |rows| {
                 let used =
@@ -378,7 +384,7 @@ impl<S: Store> Workspace<S> {
             let gone = self.gone_links(&Permission::Owner, table, links)?;
             let index = self.held_index(table).ok_or(Error::NotFound)?;
             let rows = database_query::matching(&database, query, &gone, index.rows.iter());
-            let places = self.places(table, grouped[0], query.unit)?;
+            let places = self.places(table, grouped[0], query.unit, query.empty_groups)?;
             let mut groups = database_query::groups(&database, query, field, places, rows);
             let mut uses = Vec::new();
             fill_groups(&mut groups, |rows| {
@@ -388,7 +394,10 @@ impl<S: Store> Workspace<S> {
             (groups, uses)
         };
         self.name_groups(&Permission::Owner, &grouped, groups.iter_mut())?;
-        Ok(Groups { groups, uses })
+        Ok(Groups {
+            groups,
+            uses: also(uses, linked(&grouped)),
+        })
     }
 
     pub fn sub_groups(
@@ -406,7 +415,7 @@ impl<S: Store> Workspace<S> {
         let mut found = if database_query::computes(&database, query, &grouped) {
             let (rows, uses) =
                 self.formula_rows(&Permission::Owner, table, &database, query, &grouped)?;
-            let places = self.both_places(table, grouped, query.unit)?;
+            let places = self.both_places(table, grouped, query.unit, query.empty_groups)?;
             let (found, mut rows) =
                 database_query::sub_groups(&database, query.limit, asked, places, &rows);
             let used =
@@ -415,7 +424,7 @@ impl<S: Store> Workspace<S> {
         } else {
             let links = database_query::asked_links(&database, query.asked());
             let gone = self.gone_links(&Permission::Owner, table, links)?;
-            let places = self.both_places(table, grouped, query.unit)?;
+            let places = self.both_places(table, grouped, query.unit, query.empty_groups)?;
             let index = self.held_index(table).ok_or(Error::NotFound)?;
             let rows = database_query::matching(&database, query, &gone, index.rows.iter());
             let (found, mut rows) =
@@ -424,6 +433,7 @@ impl<S: Store> Workspace<S> {
             found.filled(rows, uses)
         };
         self.name_groups(&Permission::Owner, &grouped, found.named())?;
+        found.uses = also(found.uses, linked(&grouped));
         Ok(found)
     }
 

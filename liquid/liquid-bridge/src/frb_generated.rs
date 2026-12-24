@@ -47,7 +47,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -847359891;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 651673502;
 
 // Section: executor
 
@@ -21998,39 +21998,6 @@ fn wire__crate__api__replica__LiquidWorkspace_mention_impl(
         },
     )
 }
-fn wire__crate__api__replica__LiquidWorkspace_missing_file_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "LiquidWorkspace_missing_file",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_dir = <String>::sse_decode(&mut deserializer);
-            deserializer.end();
-            move |context| {
-                transform_result_sse::<_, String>((move || {
-                    let output_ok = crate::api::replica::LiquidWorkspace::missing_file(api_dir)?;
-                    std::result::Result::Ok(output_ok)
-                })())
-            }
-        },
-    )
-}
 fn wire__crate__api__replica__LiquidWorkspace_move_offer_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -22227,7 +22194,7 @@ fn wire__crate__api__replica__LiquidWorkspace_open_impl(
             let api_dir = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, String>((move || {
+                transform_result_sse::<_, crate::api::replica::BridgeUnopened>((move || {
                     let output_ok = crate::api::replica::LiquidWorkspace::open(api_dir)?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -24633,7 +24600,7 @@ fn wire__crate__api__replica__LiquidWorkspace_subscribe_app_query_impl(
         },
     )
 }
-fn wire__crate__api__replica__LiquidWorkspace_template_automations_impl(
+fn wire__crate__api__replica__LiquidWorkspace_tables_showing_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -24641,7 +24608,60 @@ fn wire__crate__api__replica__LiquidWorkspace_template_automations_impl(
 ) {
     FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "LiquidWorkspace_template_automations",
+            debug_name: "LiquidWorkspace_tables_showing",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LiquidWorkspace>,
+            >>::sse_decode(&mut deserializer);
+            let api_template = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::replica::LiquidWorkspace::tables_showing(
+                        &*api_that_guard,
+                        api_template,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__replica__LiquidWorkspace_template_along_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "LiquidWorkspace_template_along",
             port: Some(port_),
             mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
@@ -24677,7 +24697,7 @@ fn wire__crate__api__replica__LiquidWorkspace_template_automations_impl(
                         }
                     }
                     let api_that_guard = api_that_guard.unwrap();
-                    let output_ok = crate::api::replica::LiquidWorkspace::template_automations(
+                    let output_ok = crate::api::replica::LiquidWorkspace::template_along(
                         &*api_that_guard,
                         api_page,
                         api_copied,
@@ -26940,6 +26960,7 @@ impl SseDecode for crate::api::workspace::BridgeAnswer {
         let mut var_tables = <Vec<crate::api::workspace::BridgeTable>>::sse_decode(deserializer);
         let mut var_shown = <Vec<crate::api::workspace::BridgeShown>>::sse_decode(deserializer);
         let mut var_icon = <Option<String>>::sse_decode(deserializer);
+        let mut var_unsaved = <Option<String>>::sse_decode(deserializer);
         let mut var_lines = <Vec<crate::api::calculation::BridgeLine>>::sse_decode(deserializer);
         let mut var_totals = <Vec<crate::api::database::BridgeComputed>>::sse_decode(deserializer);
         let mut var_chart = <Option<crate::api::chart::BridgeChart>>::sse_decode(deserializer);
@@ -26992,6 +27013,7 @@ impl SseDecode for crate::api::workspace::BridgeAnswer {
             tables: var_tables,
             shown: var_shown,
             icon: var_icon,
+            unsaved: var_unsaved,
             lines: var_lines,
             totals: var_totals,
             chart: var_chart,
@@ -28579,9 +28601,11 @@ impl SseDecode for crate::api::database::BridgeDatabase {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_fields = <Vec<crate::api::database::BridgeField>>::sse_decode(deserializer);
+        let mut var_pageTemplate = <Option<String>>::sse_decode(deserializer);
         return crate::api::database::BridgeDatabase {
             name: var_name,
             fields: var_fields,
+            page_template: var_pageTemplate,
         };
     }
 }
@@ -28946,6 +28970,18 @@ impl SseDecode for crate::api::drawing::BridgeElementKind {
             3 => crate::api::drawing::BridgeElementKind::Note,
             4 => crate::api::drawing::BridgeElementKind::Image,
             _ => unreachable!("Invalid variant for BridgeElementKind: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::database::BridgeEmptyGroups {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_field = <String>::sse_decode(deserializer);
+        let mut var_shown = <bool>::sse_decode(deserializer);
+        return crate::api::database::BridgeEmptyGroups {
+            field: var_field,
+            shown: var_shown,
         };
     }
 }
@@ -29920,6 +29956,18 @@ impl SseDecode for crate::api::handoff::BridgeHandoffState {
             2 => crate::api::handoff::BridgeHandoffState::Departed,
             3 => crate::api::handoff::BridgeHandoffState::Failed,
             _ => unreachable!("Invalid variant for BridgeHandoffState: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::database::BridgeHiddenGroup {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_field = <String>::sse_decode(deserializer);
+        let mut var_value = <crate::api::database::BridgeCell>::sse_decode(deserializer);
+        return crate::api::database::BridgeHiddenGroup {
+            field: var_field,
+            value: var_value,
         };
     }
 }
@@ -32067,107 +32115,110 @@ impl SseDecode for crate::api::workspace::BridgeMutationKind {
             28 => crate::api::workspace::BridgeMutationKind::SetTabSubGroup,
             29 => crate::api::workspace::BridgeMutationKind::SetTabSubFolded,
             30 => crate::api::workspace::BridgeMutationKind::SetTabLimit,
-            31 => crate::api::workspace::BridgeMutationKind::MoveTab,
-            32 => crate::api::workspace::BridgeMutationKind::RemoveTab,
-            33 => crate::api::workspace::BridgeMutationKind::TurnIntoCode,
-            34 => crate::api::workspace::BridgeMutationKind::TurnIntoText,
-            35 => crate::api::workspace::BridgeMutationKind::TurnIntoMath,
-            36 => crate::api::workspace::BridgeMutationKind::SetCodeLanguage,
-            37 => crate::api::workspace::BridgeMutationKind::AddMediaBlock,
-            38 => crate::api::workspace::BridgeMutationKind::AddWhiteboardBlock,
-            39 => crate::api::workspace::BridgeMutationKind::AddCalculationBlock,
-            40 => crate::api::workspace::BridgeMutationKind::AddChartBlock,
-            41 => crate::api::workspace::BridgeMutationKind::SetChart,
-            42 => crate::api::workspace::BridgeMutationKind::AddConversationBlock,
-            43 => crate::api::workspace::BridgeMutationKind::SetConversation,
-            44 => crate::api::workspace::BridgeMutationKind::FollowConversationTitle,
-            45 => crate::api::workspace::BridgeMutationKind::SetConversationHeight,
-            46 => crate::api::workspace::BridgeMutationKind::AddLine,
-            47 => crate::api::workspace::BridgeMutationKind::SetLine,
-            48 => crate::api::workspace::BridgeMutationKind::RemoveLine,
-            49 => crate::api::workspace::BridgeMutationKind::SetDrawingStyle,
-            50 => crate::api::workspace::BridgeMutationKind::EditDrawing,
-            51 => crate::api::workspace::BridgeMutationKind::AddDatabaseBlock,
-            52 => crate::api::workspace::BridgeMutationKind::CreateTable,
-            53 => crate::api::workspace::BridgeMutationKind::AddTableView,
-            54 => crate::api::workspace::BridgeMutationKind::AddAppView,
-            55 => crate::api::workspace::BridgeMutationKind::DuplicateTable,
-            56 => crate::api::workspace::BridgeMutationKind::RenameView,
-            57 => crate::api::workspace::BridgeMutationKind::SetViewTable,
-            58 => crate::api::workspace::BridgeMutationKind::SetViewTables,
-            59 => crate::api::workspace::BridgeMutationKind::JoinField,
-            60 => crate::api::workspace::BridgeMutationKind::JoinValue,
-            61 => crate::api::workspace::BridgeMutationKind::NameColumn,
-            62 => crate::api::workspace::BridgeMutationKind::ShowColumn,
-            63 => crate::api::workspace::BridgeMutationKind::OrderValues,
-            64 => crate::api::workspace::BridgeMutationKind::AddColumn,
-            65 => crate::api::workspace::BridgeMutationKind::AddViewRow,
-            66 => crate::api::workspace::BridgeMutationKind::MoveViewRow,
-            67 => crate::api::workspace::BridgeMutationKind::DeleteTable,
-            68 => crate::api::workspace::BridgeMutationKind::RenameDatabase,
-            69 => crate::api::workspace::BridgeMutationKind::SetTableIcon,
-            70 => crate::api::workspace::BridgeMutationKind::AddField,
-            71 => crate::api::workspace::BridgeMutationKind::AddIdField,
-            72 => crate::api::workspace::BridgeMutationKind::SetPrefix,
-            73 => crate::api::workspace::BridgeMutationKind::RenameField,
-            74 => crate::api::workspace::BridgeMutationKind::SetFieldFormula,
-            75 => crate::api::workspace::BridgeMutationKind::SetFieldKind,
-            76 => crate::api::workspace::BridgeMutationKind::SetFieldSeveral,
-            77 => crate::api::workspace::BridgeMutationKind::SetFieldFormat,
-            78 => crate::api::workspace::BridgeMutationKind::RemoveField,
-            79 => crate::api::workspace::BridgeMutationKind::SetFieldLink,
-            80 => crate::api::workspace::BridgeMutationKind::AddOption,
-            81 => crate::api::workspace::BridgeMutationKind::SetOption,
-            82 => crate::api::workspace::BridgeMutationKind::RemoveOption,
-            83 => crate::api::workspace::BridgeMutationKind::AddRow,
-            84 => crate::api::workspace::BridgeMutationKind::RemoveRow,
-            85 => crate::api::workspace::BridgeMutationKind::MoveRow,
-            86 => crate::api::workspace::BridgeMutationKind::MoveRows,
-            87 => crate::api::workspace::BridgeMutationKind::SetCell,
-            88 => crate::api::workspace::BridgeMutationKind::ChangeValues,
-            89 => crate::api::workspace::BridgeMutationKind::LinkRow,
-            90 => crate::api::workspace::BridgeMutationKind::SetFirstCell,
-            91 => crate::api::workspace::BridgeMutationKind::CreateAutomation,
-            92 => crate::api::workspace::BridgeMutationKind::SetAutomation,
-            93 => crate::api::workspace::BridgeMutationKind::SetAutomationOn,
-            94 => crate::api::workspace::BridgeMutationKind::RemoveAutomation,
-            95 => crate::api::workspace::BridgeMutationKind::SetAutomationRole,
-            96 => crate::api::workspace::BridgeMutationKind::CreateRole,
-            97 => crate::api::workspace::BridgeMutationKind::SetRole,
-            98 => crate::api::workspace::BridgeMutationKind::RemoveRole,
-            99 => crate::api::workspace::BridgeMutationKind::ProtectTable,
-            100 => crate::api::workspace::BridgeMutationKind::UnprotectTable,
-            101 => crate::api::workspace::BridgeMutationKind::ProtectPage,
-            102 => crate::api::workspace::BridgeMutationKind::UnprotectPage,
-            103 => crate::api::workspace::BridgeMutationKind::ProtectSource,
-            104 => crate::api::workspace::BridgeMutationKind::UnprotectSource,
-            105 => crate::api::workspace::BridgeMutationKind::SetAgentRole,
-            106 => crate::api::workspace::BridgeMutationKind::PasteMarkdown,
-            107 => crate::api::workspace::BridgeMutationKind::DuplicatePage,
-            108 => crate::api::workspace::BridgeMutationKind::CreatePageFrom,
-            109 => crate::api::workspace::BridgeMutationKind::InsertTemplate,
-            110 => crate::api::workspace::BridgeMutationKind::EditTemplate,
-            111 => crate::api::workspace::BridgeMutationKind::SetTemplateTables,
-            112 => crate::api::workspace::BridgeMutationKind::SetTemplateRemoved,
-            113 => crate::api::workspace::BridgeMutationKind::LeaveAutomationsOff,
-            114 => crate::api::workspace::BridgeMutationKind::DeletePage,
-            115 => crate::api::workspace::BridgeMutationKind::MovePage,
-            116 => crate::api::workspace::BridgeMutationKind::CopyBlock,
-            117 => crate::api::workspace::BridgeMutationKind::BindAppConnection,
-            118 => crate::api::workspace::BridgeMutationKind::UnbindAppConnection,
-            119 => crate::api::workspace::BridgeMutationKind::SetAppDraftConnection,
-            120 => crate::api::workspace::BridgeMutationKind::RemoveAppDraftConnection,
-            121 => crate::api::workspace::BridgeMutationKind::SetAppDraftFile,
-            122 => crate::api::workspace::BridgeMutationKind::RemoveAppDraftFile,
-            123 => crate::api::workspace::BridgeMutationKind::SetAppDraftCheck,
-            124 => crate::api::workspace::BridgeMutationKind::SetAppDraftSummary,
-            125 => crate::api::workspace::BridgeMutationKind::DiscardAppDraft,
-            126 => crate::api::workspace::BridgeMutationKind::ApplyAppDraft,
-            127 => crate::api::workspace::BridgeMutationKind::RestoreAppVersion,
-            128 => crate::api::workspace::BridgeMutationKind::AddComment,
-            129 => crate::api::workspace::BridgeMutationKind::EditComment,
-            130 => crate::api::workspace::BridgeMutationKind::ResolveComment,
-            131 => crate::api::workspace::BridgeMutationKind::DeleteComment,
+            31 => crate::api::workspace::BridgeMutationKind::SetTabEmptyGroups,
+            32 => crate::api::workspace::BridgeMutationKind::SetTabHidden,
+            33 => crate::api::workspace::BridgeMutationKind::MoveTab,
+            34 => crate::api::workspace::BridgeMutationKind::RemoveTab,
+            35 => crate::api::workspace::BridgeMutationKind::TurnIntoCode,
+            36 => crate::api::workspace::BridgeMutationKind::TurnIntoText,
+            37 => crate::api::workspace::BridgeMutationKind::TurnIntoMath,
+            38 => crate::api::workspace::BridgeMutationKind::SetCodeLanguage,
+            39 => crate::api::workspace::BridgeMutationKind::AddMediaBlock,
+            40 => crate::api::workspace::BridgeMutationKind::AddWhiteboardBlock,
+            41 => crate::api::workspace::BridgeMutationKind::AddCalculationBlock,
+            42 => crate::api::workspace::BridgeMutationKind::AddChartBlock,
+            43 => crate::api::workspace::BridgeMutationKind::SetChart,
+            44 => crate::api::workspace::BridgeMutationKind::AddConversationBlock,
+            45 => crate::api::workspace::BridgeMutationKind::SetConversation,
+            46 => crate::api::workspace::BridgeMutationKind::FollowConversationTitle,
+            47 => crate::api::workspace::BridgeMutationKind::SetConversationHeight,
+            48 => crate::api::workspace::BridgeMutationKind::AddLine,
+            49 => crate::api::workspace::BridgeMutationKind::SetLine,
+            50 => crate::api::workspace::BridgeMutationKind::RemoveLine,
+            51 => crate::api::workspace::BridgeMutationKind::SetDrawingStyle,
+            52 => crate::api::workspace::BridgeMutationKind::EditDrawing,
+            53 => crate::api::workspace::BridgeMutationKind::AddDatabaseBlock,
+            54 => crate::api::workspace::BridgeMutationKind::CreateTable,
+            55 => crate::api::workspace::BridgeMutationKind::AddTableView,
+            56 => crate::api::workspace::BridgeMutationKind::AddAppView,
+            57 => crate::api::workspace::BridgeMutationKind::DuplicateTable,
+            58 => crate::api::workspace::BridgeMutationKind::RenameView,
+            59 => crate::api::workspace::BridgeMutationKind::SetViewTable,
+            60 => crate::api::workspace::BridgeMutationKind::SetViewTables,
+            61 => crate::api::workspace::BridgeMutationKind::JoinField,
+            62 => crate::api::workspace::BridgeMutationKind::JoinValue,
+            63 => crate::api::workspace::BridgeMutationKind::NameColumn,
+            64 => crate::api::workspace::BridgeMutationKind::ShowColumn,
+            65 => crate::api::workspace::BridgeMutationKind::OrderValues,
+            66 => crate::api::workspace::BridgeMutationKind::AddColumn,
+            67 => crate::api::workspace::BridgeMutationKind::AddViewRow,
+            68 => crate::api::workspace::BridgeMutationKind::MoveViewRow,
+            69 => crate::api::workspace::BridgeMutationKind::DeleteTable,
+            70 => crate::api::workspace::BridgeMutationKind::RenameDatabase,
+            71 => crate::api::workspace::BridgeMutationKind::SetTableIcon,
+            72 => crate::api::workspace::BridgeMutationKind::SetPageTemplate,
+            73 => crate::api::workspace::BridgeMutationKind::AddField,
+            74 => crate::api::workspace::BridgeMutationKind::AddIdField,
+            75 => crate::api::workspace::BridgeMutationKind::SetPrefix,
+            76 => crate::api::workspace::BridgeMutationKind::RenameField,
+            77 => crate::api::workspace::BridgeMutationKind::SetFieldFormula,
+            78 => crate::api::workspace::BridgeMutationKind::SetFieldKind,
+            79 => crate::api::workspace::BridgeMutationKind::SetFieldSeveral,
+            80 => crate::api::workspace::BridgeMutationKind::SetFieldFormat,
+            81 => crate::api::workspace::BridgeMutationKind::RemoveField,
+            82 => crate::api::workspace::BridgeMutationKind::SetFieldLink,
+            83 => crate::api::workspace::BridgeMutationKind::AddOption,
+            84 => crate::api::workspace::BridgeMutationKind::SetOption,
+            85 => crate::api::workspace::BridgeMutationKind::RemoveOption,
+            86 => crate::api::workspace::BridgeMutationKind::AddRow,
+            87 => crate::api::workspace::BridgeMutationKind::RemoveRow,
+            88 => crate::api::workspace::BridgeMutationKind::MoveRow,
+            89 => crate::api::workspace::BridgeMutationKind::MoveRows,
+            90 => crate::api::workspace::BridgeMutationKind::SetCell,
+            91 => crate::api::workspace::BridgeMutationKind::ChangeValues,
+            92 => crate::api::workspace::BridgeMutationKind::LinkRow,
+            93 => crate::api::workspace::BridgeMutationKind::SetFirstCell,
+            94 => crate::api::workspace::BridgeMutationKind::CreateAutomation,
+            95 => crate::api::workspace::BridgeMutationKind::SetAutomation,
+            96 => crate::api::workspace::BridgeMutationKind::SetAutomationOn,
+            97 => crate::api::workspace::BridgeMutationKind::RemoveAutomation,
+            98 => crate::api::workspace::BridgeMutationKind::SetAutomationRole,
+            99 => crate::api::workspace::BridgeMutationKind::CreateRole,
+            100 => crate::api::workspace::BridgeMutationKind::SetRole,
+            101 => crate::api::workspace::BridgeMutationKind::RemoveRole,
+            102 => crate::api::workspace::BridgeMutationKind::ProtectTable,
+            103 => crate::api::workspace::BridgeMutationKind::UnprotectTable,
+            104 => crate::api::workspace::BridgeMutationKind::ProtectPage,
+            105 => crate::api::workspace::BridgeMutationKind::UnprotectPage,
+            106 => crate::api::workspace::BridgeMutationKind::ProtectSource,
+            107 => crate::api::workspace::BridgeMutationKind::UnprotectSource,
+            108 => crate::api::workspace::BridgeMutationKind::SetAgentRole,
+            109 => crate::api::workspace::BridgeMutationKind::PasteMarkdown,
+            110 => crate::api::workspace::BridgeMutationKind::DuplicatePage,
+            111 => crate::api::workspace::BridgeMutationKind::CreatePageFrom,
+            112 => crate::api::workspace::BridgeMutationKind::InsertTemplate,
+            113 => crate::api::workspace::BridgeMutationKind::EditTemplate,
+            114 => crate::api::workspace::BridgeMutationKind::SetTemplateTables,
+            115 => crate::api::workspace::BridgeMutationKind::SetTemplateRemoved,
+            116 => crate::api::workspace::BridgeMutationKind::LeaveAutomationsOff,
+            117 => crate::api::workspace::BridgeMutationKind::DeletePage,
+            118 => crate::api::workspace::BridgeMutationKind::MovePage,
+            119 => crate::api::workspace::BridgeMutationKind::CopyBlock,
+            120 => crate::api::workspace::BridgeMutationKind::BindAppConnection,
+            121 => crate::api::workspace::BridgeMutationKind::UnbindAppConnection,
+            122 => crate::api::workspace::BridgeMutationKind::SetAppDraftConnection,
+            123 => crate::api::workspace::BridgeMutationKind::RemoveAppDraftConnection,
+            124 => crate::api::workspace::BridgeMutationKind::SetAppDraftFile,
+            125 => crate::api::workspace::BridgeMutationKind::RemoveAppDraftFile,
+            126 => crate::api::workspace::BridgeMutationKind::SetAppDraftCheck,
+            127 => crate::api::workspace::BridgeMutationKind::SetAppDraftSummary,
+            128 => crate::api::workspace::BridgeMutationKind::DiscardAppDraft,
+            129 => crate::api::workspace::BridgeMutationKind::ApplyAppDraft,
+            130 => crate::api::workspace::BridgeMutationKind::RestoreAppVersion,
+            131 => crate::api::workspace::BridgeMutationKind::AddComment,
+            132 => crate::api::workspace::BridgeMutationKind::EditComment,
+            133 => crate::api::workspace::BridgeMutationKind::ResolveComment,
+            134 => crate::api::workspace::BridgeMutationKind::DeleteComment,
             _ => unreachable!("Invalid variant for BridgeMutationKind: {}", inner),
         };
     }
@@ -33601,6 +33652,7 @@ impl SseDecode for crate::api::workspace::BridgeQuery {
         let mut var_step = <Option<String>>::sse_decode(deserializer);
         let mut var_sub =
             <Option<crate::api::database::BridgeSubGrouping>>::sse_decode(deserializer);
+        let mut var_emptyGroups = <Option<bool>>::sse_decode(deserializer);
         return crate::api::workspace::BridgeQuery {
             kind: var_kind,
             area: var_area,
@@ -33622,6 +33674,7 @@ impl SseDecode for crate::api::workspace::BridgeQuery {
             several: var_several,
             step: var_step,
             sub: var_sub,
+            empty_groups: var_emptyGroups,
         };
     }
 }
@@ -35822,6 +35875,10 @@ impl SseDecode for crate::api::database::BridgeTab {
         let mut var_subFolded = <Vec<crate::api::database::BridgeCell>>::sse_decode(deserializer);
         let mut var_limits =
             <Vec<crate::api::database::BridgeGroupLimit>>::sse_decode(deserializer);
+        let mut var_emptyGroups =
+            <Vec<crate::api::database::BridgeEmptyGroups>>::sse_decode(deserializer);
+        let mut var_hidden =
+            <Vec<crate::api::database::BridgeHiddenGroup>>::sse_decode(deserializer);
         return crate::api::database::BridgeTab {
             id: var_id,
             name: var_name,
@@ -35838,6 +35895,8 @@ impl SseDecode for crate::api::database::BridgeTab {
             sub_group: var_subGroup,
             sub_folded: var_subFolded,
             limits: var_limits,
+            empty_groups: var_emptyGroups,
+            hidden: var_hidden,
         };
     }
 }
@@ -36034,6 +36093,19 @@ impl SseDecode for crate::api::role::BridgeTemplate {
     }
 }
 
+impl SseDecode for crate::api::templates::BridgeTemplateAlong {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_automations =
+            <Vec<crate::api::templates::BridgeTemplateAutomation>>::sse_decode(deserializer);
+        let mut var_templates = <Vec<String>>::sse_decode(deserializer);
+        return crate::api::templates::BridgeTemplateAlong {
+            automations: var_automations,
+            templates: var_templates,
+        };
+    }
+}
+
 impl SseDecode for crate::api::templates::BridgeTemplateAutomation {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -36111,6 +36183,7 @@ impl SseDecode for crate::api::templates::BridgeTemplatePreview {
         let mut var_title = <String>::sse_decode(deserializer);
         let mut var_about = <String>::sse_decode(deserializer);
         let mut var_pages = <Vec<String>>::sse_decode(deserializer);
+        let mut var_templates = <Vec<String>>::sse_decode(deserializer);
         let mut var_tables =
             <Vec<crate::api::templates::BridgePreviewTable>>::sse_decode(deserializer);
         let mut var_shared = <Vec<String>>::sse_decode(deserializer);
@@ -36124,6 +36197,7 @@ impl SseDecode for crate::api::templates::BridgeTemplatePreview {
             title: var_title,
             about: var_about,
             pages: var_pages,
+            templates: var_templates,
             tables: var_tables,
             shared: var_shared,
             views: var_views,
@@ -36896,6 +36970,36 @@ impl SseDecode for crate::api::thread::BridgeTurnStatus {
             2 => crate::api::thread::BridgeTurnStatus::Completed,
             3 => crate::api::thread::BridgeTurnStatus::Aborted,
             _ => unreachable!("Invalid variant for BridgeTurnStatus: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::replica::BridgeUnopened {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_why = <crate::api::replica::BridgeUnopenedWhy>::sse_decode(deserializer);
+        let mut var_text = <String>::sse_decode(deserializer);
+        let mut var_untouched = <bool>::sse_decode(deserializer);
+        return crate::api::replica::BridgeUnopened {
+            why: var_why,
+            text: var_text,
+            untouched: var_untouched,
+        };
+    }
+}
+
+impl SseDecode for crate::api::replica::BridgeUnopenedWhy {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::replica::BridgeUnopenedWhy::Missing,
+            1 => crate::api::replica::BridgeUnopenedWhy::Newer,
+            2 => crate::api::replica::BridgeUnopenedWhy::Held,
+            3 => crate::api::replica::BridgeUnopenedWhy::NoKey,
+            4 => crate::api::replica::BridgeUnopenedWhy::WrongKey,
+            5 => crate::api::replica::BridgeUnopenedWhy::Other,
+            _ => unreachable!("Invalid variant for BridgeUnopenedWhy: {}", inner),
         };
     }
 }
@@ -38353,6 +38457,20 @@ impl SseDecode for Vec<crate::api::drawing::BridgeElementChange> {
     }
 }
 
+impl SseDecode for Vec<crate::api::database::BridgeEmptyGroups> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::database::BridgeEmptyGroups>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::history::BridgeEntry> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -38588,6 +38706,20 @@ impl SseDecode for Vec<crate::api::handoff::BridgeHandoffOption> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::handoff::BridgeHandoffOption>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::database::BridgeHiddenGroup> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::database::BridgeHiddenGroup>::sse_decode(
                 deserializer,
             ));
         }
@@ -45478,268 +45610,268 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        408 => wire__crate__api__replica__LiquidWorkspace_missing_file_impl(
+        408 => wire__crate__api__replica__LiquidWorkspace_move_offer_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        409 => wire__crate__api__replica__LiquidWorkspace_move_offer_impl(
+        409 => wire__crate__api__replica__LiquidWorkspace_move_source_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        410 => wire__crate__api__replica__LiquidWorkspace_move_source_impl(
+        410 => wire__crate__api__replica__LiquidWorkspace_move_source_tab_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        411 => wire__crate__api__replica__LiquidWorkspace_move_source_tab_impl(
-            port,
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        412 => {
+        411 => {
             wire__crate__api__replica__LiquidWorkspace_open_impl(port, ptr, rust_vec_len, data_len)
         }
-        413 => wire__crate__api__replica__LiquidWorkspace_open_app_view_impl(
+        412 => wire__crate__api__replica__LiquidWorkspace_open_app_view_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        416 => {
+        415 => {
             wire__crate__api__replica__LiquidWorkspace_press_impl(port, ptr, rust_vec_len, data_len)
         }
-        417 => wire__crate__api__replica__LiquidWorkspace_preview_impl(
+        416 => wire__crate__api__replica__LiquidWorkspace_preview_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        418 => wire__crate__api__replica__LiquidWorkspace_proposed_workers_impl(
+        417 => wire__crate__api__replica__LiquidWorkspace_proposed_workers_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        419 => {
+        418 => {
             wire__crate__api__replica__LiquidWorkspace_purge_impl(port, ptr, rust_vec_len, data_len)
         }
-        420 => {
+        419 => {
             wire__crate__api__replica__LiquidWorkspace_query_impl(port, ptr, rust_vec_len, data_len)
         }
-        421 => wire__crate__api__replica__LiquidWorkspace_read_attachment_impl(
+        420 => wire__crate__api__replica__LiquidWorkspace_read_attachment_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        422 => wire__crate__api__replica__LiquidWorkspace_read_attachment_range_impl(
+        421 => wire__crate__api__replica__LiquidWorkspace_read_attachment_range_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        423 => wire__crate__api__replica__LiquidWorkspace_read_through_impl(
+        422 => wire__crate__api__replica__LiquidWorkspace_read_through_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        424 => {
+        423 => {
             wire__crate__api__replica__LiquidWorkspace_redo_impl(port, ptr, rust_vec_len, data_len)
         }
-        425 => wire__crate__api__replica__LiquidWorkspace_refuse_start_impl(
+        424 => wire__crate__api__replica__LiquidWorkspace_refuse_start_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        426 => wire__crate__api__replica__LiquidWorkspace_remember_impl(
+        425 => wire__crate__api__replica__LiquidWorkspace_remember_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        427 => wire__crate__api__replica__LiquidWorkspace_remembered_impl(
+        426 => wire__crate__api__replica__LiquidWorkspace_remembered_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        428 => wire__crate__api__replica__LiquidWorkspace_remove_source_impl(
+        427 => wire__crate__api__replica__LiquidWorkspace_remove_source_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        429 => wire__crate__api__replica__LiquidWorkspace_remove_source_tab_impl(
+        428 => wire__crate__api__replica__LiquidWorkspace_remove_source_tab_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        430 => wire__crate__api__replica__LiquidWorkspace_rename_source_impl(
+        429 => wire__crate__api__replica__LiquidWorkspace_rename_source_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        431 => wire__crate__api__replica__LiquidWorkspace_restore_impl(
+        430 => wire__crate__api__replica__LiquidWorkspace_restore_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        432 => wire__crate__api__replica__LiquidWorkspace_restore_fields_impl(
+        431 => wire__crate__api__replica__LiquidWorkspace_restore_fields_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        433 => wire__crate__api__replica__LiquidWorkspace_retry_start_impl(
+        432 => wire__crate__api__replica__LiquidWorkspace_retry_start_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        434 => wire__crate__api__replica__LiquidWorkspace_revert_impl(
+        433 => wire__crate__api__replica__LiquidWorkspace_revert_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        435 => wire__crate__api__replica__LiquidWorkspace_review_marks_impl(
+        434 => wire__crate__api__replica__LiquidWorkspace_review_marks_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        436 => wire__crate__api__replica__LiquidWorkspace_revoke_agent_grant_impl(
+        435 => wire__crate__api__replica__LiquidWorkspace_revoke_agent_grant_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        437 => wire__crate__api__replica__LiquidWorkspace_row_of_thread_impl(
+        436 => wire__crate__api__replica__LiquidWorkspace_row_of_thread_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        438 => wire__crate__api__replica__LiquidWorkspace_row_version_impl(
+        437 => wire__crate__api__replica__LiquidWorkspace_row_version_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        439 => wire__crate__api__replica__LiquidWorkspace_run_app_action_impl(
+        438 => wire__crate__api__replica__LiquidWorkspace_run_app_action_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        440 => wire__crate__api__replica__LiquidWorkspace_save_attachment_impl(
+        439 => wire__crate__api__replica__LiquidWorkspace_save_attachment_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        442 => wire__crate__api__replica__LiquidWorkspace_send_app_event_impl(
+        441 => wire__crate__api__replica__LiquidWorkspace_send_app_event_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        443 => wire__crate__api__replica__LiquidWorkspace_send_start_impl(
+        442 => wire__crate__api__replica__LiquidWorkspace_send_start_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        444 => wire__crate__api__replica__LiquidWorkspace_set_read_through_impl(
+        443 => wire__crate__api__replica__LiquidWorkspace_set_read_through_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        445 => wire__crate__api__replica__LiquidWorkspace_set_zone_impl(
+        444 => wire__crate__api__replica__LiquidWorkspace_set_zone_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        446 => wire__crate__api__replica__LiquidWorkspace_source_file_impl(
+        445 => wire__crate__api__replica__LiquidWorkspace_source_file_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        447 => wire__crate__api__replica__LiquidWorkspace_source_folder_impl(
+        446 => wire__crate__api__replica__LiquidWorkspace_source_folder_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        448 => wire__crate__api__replica__LiquidWorkspace_source_path_impl(
+        447 => wire__crate__api__replica__LiquidWorkspace_source_path_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        449 => wire__crate__api__replica__LiquidWorkspace_source_tabs_impl(
+        448 => wire__crate__api__replica__LiquidWorkspace_source_tabs_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        450 => wire__crate__api__replica__LiquidWorkspace_source_users_impl(
+        449 => wire__crate__api__replica__LiquidWorkspace_source_users_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        451 => wire__crate__api__replica__LiquidWorkspace_sources_impl(
+        450 => wire__crate__api__replica__LiquidWorkspace_sources_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        452 => wire__crate__api__replica__LiquidWorkspace_start_order_impl(
+        451 => wire__crate__api__replica__LiquidWorkspace_start_order_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        453 => wire__crate__api__replica__LiquidWorkspace_starts_impl(
+        452 => wire__crate__api__replica__LiquidWorkspace_starts_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        454 => wire__crate__api__replica__LiquidWorkspace_stays_behind_impl(
+        453 => wire__crate__api__replica__LiquidWorkspace_stays_behind_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        455 => wire__crate__api__replica__LiquidWorkspace_subscribe_impl(
+        454 => wire__crate__api__replica__LiquidWorkspace_subscribe_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        456 => wire__crate__api__replica__LiquidWorkspace_subscribe_app_query_impl(
+        455 => wire__crate__api__replica__LiquidWorkspace_subscribe_app_query_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        457 => wire__crate__api__replica__LiquidWorkspace_template_automations_impl(
+        456 => wire__crate__api__replica__LiquidWorkspace_tables_showing_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        457 => wire__crate__api__replica__LiquidWorkspace_template_along_impl(
             port,
             ptr,
             rust_vec_len,
@@ -45913,17 +46045,17 @@ fn pde_ffi_dispatcher_sync_impl(
             rust_vec_len,
             data_len,
         ),
-        414 => wire__crate__api__replica__LiquidWorkspace_pages_reader_impl(
+        413 => wire__crate__api__replica__LiquidWorkspace_pages_reader_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        415 => wire__crate__api__replica__LiquidWorkspace_pending_reader_impl(
+        414 => wire__crate__api__replica__LiquidWorkspace_pending_reader_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        441 => wire__crate__api__replica__LiquidWorkspace_section_reader_impl(
+        440 => wire__crate__api__replica__LiquidWorkspace_section_reader_impl(
             ptr,
             rust_vec_len,
             data_len,
@@ -46488,6 +46620,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeAnswer {
             self.tables.into_into_dart().into_dart(),
             self.shown.into_into_dart().into_dart(),
             self.icon.into_into_dart().into_dart(),
+            self.unsaved.into_into_dart().into_dart(),
             self.lines.into_into_dart().into_dart(),
             self.totals.into_into_dart().into_dart(),
             self.chart.into_into_dart().into_dart(),
@@ -48723,6 +48856,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::database::BridgeDatabase {
         [
             self.name.into_into_dart().into_dart(),
             self.fields.into_into_dart().into_dart(),
+            self.page_template.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -49267,6 +49401,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::drawing::BridgeElementKind>
     for crate::api::drawing::BridgeElementKind
 {
     fn into_into_dart(self) -> crate::api::drawing::BridgeElementKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::database::BridgeEmptyGroups {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.field.into_into_dart().into_dart(),
+            self.shown.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::database::BridgeEmptyGroups
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::database::BridgeEmptyGroups>
+    for crate::api::database::BridgeEmptyGroups
+{
+    fn into_into_dart(self) -> crate::api::database::BridgeEmptyGroups {
         self
     }
 }
@@ -50606,6 +50761,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::handoff::BridgeHandoffState>
     for crate::api::handoff::BridgeHandoffState
 {
     fn into_into_dart(self) -> crate::api::handoff::BridgeHandoffState {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::database::BridgeHiddenGroup {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.field.into_into_dart().into_dart(),
+            self.value.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::database::BridgeHiddenGroup
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::database::BridgeHiddenGroup>
+    for crate::api::database::BridgeHiddenGroup
+{
+    fn into_into_dart(self) -> crate::api::database::BridgeHiddenGroup {
         self
     }
 }
@@ -53211,107 +53387,110 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeMutationKind
             Self::SetTabSubGroup => 28.into_dart(),
             Self::SetTabSubFolded => 29.into_dart(),
             Self::SetTabLimit => 30.into_dart(),
-            Self::MoveTab => 31.into_dart(),
-            Self::RemoveTab => 32.into_dart(),
-            Self::TurnIntoCode => 33.into_dart(),
-            Self::TurnIntoText => 34.into_dart(),
-            Self::TurnIntoMath => 35.into_dart(),
-            Self::SetCodeLanguage => 36.into_dart(),
-            Self::AddMediaBlock => 37.into_dart(),
-            Self::AddWhiteboardBlock => 38.into_dart(),
-            Self::AddCalculationBlock => 39.into_dart(),
-            Self::AddChartBlock => 40.into_dart(),
-            Self::SetChart => 41.into_dart(),
-            Self::AddConversationBlock => 42.into_dart(),
-            Self::SetConversation => 43.into_dart(),
-            Self::FollowConversationTitle => 44.into_dart(),
-            Self::SetConversationHeight => 45.into_dart(),
-            Self::AddLine => 46.into_dart(),
-            Self::SetLine => 47.into_dart(),
-            Self::RemoveLine => 48.into_dart(),
-            Self::SetDrawingStyle => 49.into_dart(),
-            Self::EditDrawing => 50.into_dart(),
-            Self::AddDatabaseBlock => 51.into_dart(),
-            Self::CreateTable => 52.into_dart(),
-            Self::AddTableView => 53.into_dart(),
-            Self::AddAppView => 54.into_dart(),
-            Self::DuplicateTable => 55.into_dart(),
-            Self::RenameView => 56.into_dart(),
-            Self::SetViewTable => 57.into_dart(),
-            Self::SetViewTables => 58.into_dart(),
-            Self::JoinField => 59.into_dart(),
-            Self::JoinValue => 60.into_dart(),
-            Self::NameColumn => 61.into_dart(),
-            Self::ShowColumn => 62.into_dart(),
-            Self::OrderValues => 63.into_dart(),
-            Self::AddColumn => 64.into_dart(),
-            Self::AddViewRow => 65.into_dart(),
-            Self::MoveViewRow => 66.into_dart(),
-            Self::DeleteTable => 67.into_dart(),
-            Self::RenameDatabase => 68.into_dart(),
-            Self::SetTableIcon => 69.into_dart(),
-            Self::AddField => 70.into_dart(),
-            Self::AddIdField => 71.into_dart(),
-            Self::SetPrefix => 72.into_dart(),
-            Self::RenameField => 73.into_dart(),
-            Self::SetFieldFormula => 74.into_dart(),
-            Self::SetFieldKind => 75.into_dart(),
-            Self::SetFieldSeveral => 76.into_dart(),
-            Self::SetFieldFormat => 77.into_dart(),
-            Self::RemoveField => 78.into_dart(),
-            Self::SetFieldLink => 79.into_dart(),
-            Self::AddOption => 80.into_dart(),
-            Self::SetOption => 81.into_dart(),
-            Self::RemoveOption => 82.into_dart(),
-            Self::AddRow => 83.into_dart(),
-            Self::RemoveRow => 84.into_dart(),
-            Self::MoveRow => 85.into_dart(),
-            Self::MoveRows => 86.into_dart(),
-            Self::SetCell => 87.into_dart(),
-            Self::ChangeValues => 88.into_dart(),
-            Self::LinkRow => 89.into_dart(),
-            Self::SetFirstCell => 90.into_dart(),
-            Self::CreateAutomation => 91.into_dart(),
-            Self::SetAutomation => 92.into_dart(),
-            Self::SetAutomationOn => 93.into_dart(),
-            Self::RemoveAutomation => 94.into_dart(),
-            Self::SetAutomationRole => 95.into_dart(),
-            Self::CreateRole => 96.into_dart(),
-            Self::SetRole => 97.into_dart(),
-            Self::RemoveRole => 98.into_dart(),
-            Self::ProtectTable => 99.into_dart(),
-            Self::UnprotectTable => 100.into_dart(),
-            Self::ProtectPage => 101.into_dart(),
-            Self::UnprotectPage => 102.into_dart(),
-            Self::ProtectSource => 103.into_dart(),
-            Self::UnprotectSource => 104.into_dart(),
-            Self::SetAgentRole => 105.into_dart(),
-            Self::PasteMarkdown => 106.into_dart(),
-            Self::DuplicatePage => 107.into_dart(),
-            Self::CreatePageFrom => 108.into_dart(),
-            Self::InsertTemplate => 109.into_dart(),
-            Self::EditTemplate => 110.into_dart(),
-            Self::SetTemplateTables => 111.into_dart(),
-            Self::SetTemplateRemoved => 112.into_dart(),
-            Self::LeaveAutomationsOff => 113.into_dart(),
-            Self::DeletePage => 114.into_dart(),
-            Self::MovePage => 115.into_dart(),
-            Self::CopyBlock => 116.into_dart(),
-            Self::BindAppConnection => 117.into_dart(),
-            Self::UnbindAppConnection => 118.into_dart(),
-            Self::SetAppDraftConnection => 119.into_dart(),
-            Self::RemoveAppDraftConnection => 120.into_dart(),
-            Self::SetAppDraftFile => 121.into_dart(),
-            Self::RemoveAppDraftFile => 122.into_dart(),
-            Self::SetAppDraftCheck => 123.into_dart(),
-            Self::SetAppDraftSummary => 124.into_dart(),
-            Self::DiscardAppDraft => 125.into_dart(),
-            Self::ApplyAppDraft => 126.into_dart(),
-            Self::RestoreAppVersion => 127.into_dart(),
-            Self::AddComment => 128.into_dart(),
-            Self::EditComment => 129.into_dart(),
-            Self::ResolveComment => 130.into_dart(),
-            Self::DeleteComment => 131.into_dart(),
+            Self::SetTabEmptyGroups => 31.into_dart(),
+            Self::SetTabHidden => 32.into_dart(),
+            Self::MoveTab => 33.into_dart(),
+            Self::RemoveTab => 34.into_dart(),
+            Self::TurnIntoCode => 35.into_dart(),
+            Self::TurnIntoText => 36.into_dart(),
+            Self::TurnIntoMath => 37.into_dart(),
+            Self::SetCodeLanguage => 38.into_dart(),
+            Self::AddMediaBlock => 39.into_dart(),
+            Self::AddWhiteboardBlock => 40.into_dart(),
+            Self::AddCalculationBlock => 41.into_dart(),
+            Self::AddChartBlock => 42.into_dart(),
+            Self::SetChart => 43.into_dart(),
+            Self::AddConversationBlock => 44.into_dart(),
+            Self::SetConversation => 45.into_dart(),
+            Self::FollowConversationTitle => 46.into_dart(),
+            Self::SetConversationHeight => 47.into_dart(),
+            Self::AddLine => 48.into_dart(),
+            Self::SetLine => 49.into_dart(),
+            Self::RemoveLine => 50.into_dart(),
+            Self::SetDrawingStyle => 51.into_dart(),
+            Self::EditDrawing => 52.into_dart(),
+            Self::AddDatabaseBlock => 53.into_dart(),
+            Self::CreateTable => 54.into_dart(),
+            Self::AddTableView => 55.into_dart(),
+            Self::AddAppView => 56.into_dart(),
+            Self::DuplicateTable => 57.into_dart(),
+            Self::RenameView => 58.into_dart(),
+            Self::SetViewTable => 59.into_dart(),
+            Self::SetViewTables => 60.into_dart(),
+            Self::JoinField => 61.into_dart(),
+            Self::JoinValue => 62.into_dart(),
+            Self::NameColumn => 63.into_dart(),
+            Self::ShowColumn => 64.into_dart(),
+            Self::OrderValues => 65.into_dart(),
+            Self::AddColumn => 66.into_dart(),
+            Self::AddViewRow => 67.into_dart(),
+            Self::MoveViewRow => 68.into_dart(),
+            Self::DeleteTable => 69.into_dart(),
+            Self::RenameDatabase => 70.into_dart(),
+            Self::SetTableIcon => 71.into_dart(),
+            Self::SetPageTemplate => 72.into_dart(),
+            Self::AddField => 73.into_dart(),
+            Self::AddIdField => 74.into_dart(),
+            Self::SetPrefix => 75.into_dart(),
+            Self::RenameField => 76.into_dart(),
+            Self::SetFieldFormula => 77.into_dart(),
+            Self::SetFieldKind => 78.into_dart(),
+            Self::SetFieldSeveral => 79.into_dart(),
+            Self::SetFieldFormat => 80.into_dart(),
+            Self::RemoveField => 81.into_dart(),
+            Self::SetFieldLink => 82.into_dart(),
+            Self::AddOption => 83.into_dart(),
+            Self::SetOption => 84.into_dart(),
+            Self::RemoveOption => 85.into_dart(),
+            Self::AddRow => 86.into_dart(),
+            Self::RemoveRow => 87.into_dart(),
+            Self::MoveRow => 88.into_dart(),
+            Self::MoveRows => 89.into_dart(),
+            Self::SetCell => 90.into_dart(),
+            Self::ChangeValues => 91.into_dart(),
+            Self::LinkRow => 92.into_dart(),
+            Self::SetFirstCell => 93.into_dart(),
+            Self::CreateAutomation => 94.into_dart(),
+            Self::SetAutomation => 95.into_dart(),
+            Self::SetAutomationOn => 96.into_dart(),
+            Self::RemoveAutomation => 97.into_dart(),
+            Self::SetAutomationRole => 98.into_dart(),
+            Self::CreateRole => 99.into_dart(),
+            Self::SetRole => 100.into_dart(),
+            Self::RemoveRole => 101.into_dart(),
+            Self::ProtectTable => 102.into_dart(),
+            Self::UnprotectTable => 103.into_dart(),
+            Self::ProtectPage => 104.into_dart(),
+            Self::UnprotectPage => 105.into_dart(),
+            Self::ProtectSource => 106.into_dart(),
+            Self::UnprotectSource => 107.into_dart(),
+            Self::SetAgentRole => 108.into_dart(),
+            Self::PasteMarkdown => 109.into_dart(),
+            Self::DuplicatePage => 110.into_dart(),
+            Self::CreatePageFrom => 111.into_dart(),
+            Self::InsertTemplate => 112.into_dart(),
+            Self::EditTemplate => 113.into_dart(),
+            Self::SetTemplateTables => 114.into_dart(),
+            Self::SetTemplateRemoved => 115.into_dart(),
+            Self::LeaveAutomationsOff => 116.into_dart(),
+            Self::DeletePage => 117.into_dart(),
+            Self::MovePage => 118.into_dart(),
+            Self::CopyBlock => 119.into_dart(),
+            Self::BindAppConnection => 120.into_dart(),
+            Self::UnbindAppConnection => 121.into_dart(),
+            Self::SetAppDraftConnection => 122.into_dart(),
+            Self::RemoveAppDraftConnection => 123.into_dart(),
+            Self::SetAppDraftFile => 124.into_dart(),
+            Self::RemoveAppDraftFile => 125.into_dart(),
+            Self::SetAppDraftCheck => 126.into_dart(),
+            Self::SetAppDraftSummary => 127.into_dart(),
+            Self::DiscardAppDraft => 128.into_dart(),
+            Self::ApplyAppDraft => 129.into_dart(),
+            Self::RestoreAppVersion => 130.into_dart(),
+            Self::AddComment => 131.into_dart(),
+            Self::EditComment => 132.into_dart(),
+            Self::ResolveComment => 133.into_dart(),
+            Self::DeleteComment => 134.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -55168,6 +55347,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeQuery {
             self.several.into_into_dart().into_dart(),
             self.step.into_into_dart().into_dart(),
             self.sub.into_into_dart().into_dart(),
+            self.empty_groups.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -58215,6 +58395,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::database::BridgeTab {
             self.sub_group.into_into_dart().into_dart(),
             self.sub_folded.into_into_dart().into_dart(),
             self.limits.into_into_dart().into_dart(),
+            self.empty_groups.into_into_dart().into_dart(),
+            self.hidden.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -58488,6 +58670,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::role::BridgeTemplate>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::templates::BridgeTemplateAlong {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.automations.into_into_dart().into_dart(),
+            self.templates.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::templates::BridgeTemplateAlong
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::templates::BridgeTemplateAlong>
+    for crate::api::templates::BridgeTemplateAlong
+{
+    fn into_into_dart(self) -> crate::api::templates::BridgeTemplateAlong {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::templates::BridgeTemplateAutomation {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -58589,6 +58792,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::templates::BridgeTemplatePrev
             self.title.into_into_dart().into_dart(),
             self.about.into_into_dart().into_dart(),
             self.pages.into_into_dart().into_dart(),
+            self.templates.into_into_dart().into_dart(),
             self.tables.into_into_dart().into_dart(),
             self.shared.into_into_dart().into_dart(),
             self.views.into_into_dart().into_dart(),
@@ -59601,6 +59805,53 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::thread::BridgeTurnStatus>
     for crate::api::thread::BridgeTurnStatus
 {
     fn into_into_dart(self) -> crate::api::thread::BridgeTurnStatus {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::replica::BridgeUnopened {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.why.into_into_dart().into_dart(),
+            self.text.into_into_dart().into_dart(),
+            self.untouched.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::replica::BridgeUnopened
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::replica::BridgeUnopened>
+    for crate::api::replica::BridgeUnopened
+{
+    fn into_into_dart(self) -> crate::api::replica::BridgeUnopened {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::replica::BridgeUnopenedWhy {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Missing => 0.into_dart(),
+            Self::Newer => 1.into_dart(),
+            Self::Held => 2.into_dart(),
+            Self::NoKey => 3.into_dart(),
+            Self::WrongKey => 4.into_dart(),
+            Self::Other => 5.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::replica::BridgeUnopenedWhy
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::replica::BridgeUnopenedWhy>
+    for crate::api::replica::BridgeUnopenedWhy
+{
+    fn into_into_dart(self) -> crate::api::replica::BridgeUnopenedWhy {
         self
     }
 }
@@ -61276,6 +61527,7 @@ impl SseEncode for crate::api::workspace::BridgeAnswer {
         <Vec<crate::api::workspace::BridgeTable>>::sse_encode(self.tables, serializer);
         <Vec<crate::api::workspace::BridgeShown>>::sse_encode(self.shown, serializer);
         <Option<String>>::sse_encode(self.icon, serializer);
+        <Option<String>>::sse_encode(self.unsaved, serializer);
         <Vec<crate::api::calculation::BridgeLine>>::sse_encode(self.lines, serializer);
         <Vec<crate::api::database::BridgeComputed>>::sse_encode(self.totals, serializer);
         <Option<crate::api::chart::BridgeChart>>::sse_encode(self.chart, serializer);
@@ -62475,6 +62727,7 @@ impl SseEncode for crate::api::database::BridgeDatabase {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.name, serializer);
         <Vec<crate::api::database::BridgeField>>::sse_encode(self.fields, serializer);
+        <Option<String>>::sse_encode(self.page_template, serializer);
     }
 }
 
@@ -62772,6 +63025,14 @@ impl SseEncode for crate::api::drawing::BridgeElementKind {
             },
             serializer,
         );
+    }
+}
+
+impl SseEncode for crate::api::database::BridgeEmptyGroups {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.field, serializer);
+        <bool>::sse_encode(self.shown, serializer);
     }
 }
 
@@ -63525,6 +63786,14 @@ impl SseEncode for crate::api::handoff::BridgeHandoffState {
             },
             serializer,
         );
+    }
+}
+
+impl SseEncode for crate::api::database::BridgeHiddenGroup {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.field, serializer);
+        <crate::api::database::BridgeCell>::sse_encode(self.value, serializer);
     }
 }
 
@@ -65013,107 +65282,110 @@ impl SseEncode for crate::api::workspace::BridgeMutationKind {
                 crate::api::workspace::BridgeMutationKind::SetTabSubGroup => 28,
                 crate::api::workspace::BridgeMutationKind::SetTabSubFolded => 29,
                 crate::api::workspace::BridgeMutationKind::SetTabLimit => 30,
-                crate::api::workspace::BridgeMutationKind::MoveTab => 31,
-                crate::api::workspace::BridgeMutationKind::RemoveTab => 32,
-                crate::api::workspace::BridgeMutationKind::TurnIntoCode => 33,
-                crate::api::workspace::BridgeMutationKind::TurnIntoText => 34,
-                crate::api::workspace::BridgeMutationKind::TurnIntoMath => 35,
-                crate::api::workspace::BridgeMutationKind::SetCodeLanguage => 36,
-                crate::api::workspace::BridgeMutationKind::AddMediaBlock => 37,
-                crate::api::workspace::BridgeMutationKind::AddWhiteboardBlock => 38,
-                crate::api::workspace::BridgeMutationKind::AddCalculationBlock => 39,
-                crate::api::workspace::BridgeMutationKind::AddChartBlock => 40,
-                crate::api::workspace::BridgeMutationKind::SetChart => 41,
-                crate::api::workspace::BridgeMutationKind::AddConversationBlock => 42,
-                crate::api::workspace::BridgeMutationKind::SetConversation => 43,
-                crate::api::workspace::BridgeMutationKind::FollowConversationTitle => 44,
-                crate::api::workspace::BridgeMutationKind::SetConversationHeight => 45,
-                crate::api::workspace::BridgeMutationKind::AddLine => 46,
-                crate::api::workspace::BridgeMutationKind::SetLine => 47,
-                crate::api::workspace::BridgeMutationKind::RemoveLine => 48,
-                crate::api::workspace::BridgeMutationKind::SetDrawingStyle => 49,
-                crate::api::workspace::BridgeMutationKind::EditDrawing => 50,
-                crate::api::workspace::BridgeMutationKind::AddDatabaseBlock => 51,
-                crate::api::workspace::BridgeMutationKind::CreateTable => 52,
-                crate::api::workspace::BridgeMutationKind::AddTableView => 53,
-                crate::api::workspace::BridgeMutationKind::AddAppView => 54,
-                crate::api::workspace::BridgeMutationKind::DuplicateTable => 55,
-                crate::api::workspace::BridgeMutationKind::RenameView => 56,
-                crate::api::workspace::BridgeMutationKind::SetViewTable => 57,
-                crate::api::workspace::BridgeMutationKind::SetViewTables => 58,
-                crate::api::workspace::BridgeMutationKind::JoinField => 59,
-                crate::api::workspace::BridgeMutationKind::JoinValue => 60,
-                crate::api::workspace::BridgeMutationKind::NameColumn => 61,
-                crate::api::workspace::BridgeMutationKind::ShowColumn => 62,
-                crate::api::workspace::BridgeMutationKind::OrderValues => 63,
-                crate::api::workspace::BridgeMutationKind::AddColumn => 64,
-                crate::api::workspace::BridgeMutationKind::AddViewRow => 65,
-                crate::api::workspace::BridgeMutationKind::MoveViewRow => 66,
-                crate::api::workspace::BridgeMutationKind::DeleteTable => 67,
-                crate::api::workspace::BridgeMutationKind::RenameDatabase => 68,
-                crate::api::workspace::BridgeMutationKind::SetTableIcon => 69,
-                crate::api::workspace::BridgeMutationKind::AddField => 70,
-                crate::api::workspace::BridgeMutationKind::AddIdField => 71,
-                crate::api::workspace::BridgeMutationKind::SetPrefix => 72,
-                crate::api::workspace::BridgeMutationKind::RenameField => 73,
-                crate::api::workspace::BridgeMutationKind::SetFieldFormula => 74,
-                crate::api::workspace::BridgeMutationKind::SetFieldKind => 75,
-                crate::api::workspace::BridgeMutationKind::SetFieldSeveral => 76,
-                crate::api::workspace::BridgeMutationKind::SetFieldFormat => 77,
-                crate::api::workspace::BridgeMutationKind::RemoveField => 78,
-                crate::api::workspace::BridgeMutationKind::SetFieldLink => 79,
-                crate::api::workspace::BridgeMutationKind::AddOption => 80,
-                crate::api::workspace::BridgeMutationKind::SetOption => 81,
-                crate::api::workspace::BridgeMutationKind::RemoveOption => 82,
-                crate::api::workspace::BridgeMutationKind::AddRow => 83,
-                crate::api::workspace::BridgeMutationKind::RemoveRow => 84,
-                crate::api::workspace::BridgeMutationKind::MoveRow => 85,
-                crate::api::workspace::BridgeMutationKind::MoveRows => 86,
-                crate::api::workspace::BridgeMutationKind::SetCell => 87,
-                crate::api::workspace::BridgeMutationKind::ChangeValues => 88,
-                crate::api::workspace::BridgeMutationKind::LinkRow => 89,
-                crate::api::workspace::BridgeMutationKind::SetFirstCell => 90,
-                crate::api::workspace::BridgeMutationKind::CreateAutomation => 91,
-                crate::api::workspace::BridgeMutationKind::SetAutomation => 92,
-                crate::api::workspace::BridgeMutationKind::SetAutomationOn => 93,
-                crate::api::workspace::BridgeMutationKind::RemoveAutomation => 94,
-                crate::api::workspace::BridgeMutationKind::SetAutomationRole => 95,
-                crate::api::workspace::BridgeMutationKind::CreateRole => 96,
-                crate::api::workspace::BridgeMutationKind::SetRole => 97,
-                crate::api::workspace::BridgeMutationKind::RemoveRole => 98,
-                crate::api::workspace::BridgeMutationKind::ProtectTable => 99,
-                crate::api::workspace::BridgeMutationKind::UnprotectTable => 100,
-                crate::api::workspace::BridgeMutationKind::ProtectPage => 101,
-                crate::api::workspace::BridgeMutationKind::UnprotectPage => 102,
-                crate::api::workspace::BridgeMutationKind::ProtectSource => 103,
-                crate::api::workspace::BridgeMutationKind::UnprotectSource => 104,
-                crate::api::workspace::BridgeMutationKind::SetAgentRole => 105,
-                crate::api::workspace::BridgeMutationKind::PasteMarkdown => 106,
-                crate::api::workspace::BridgeMutationKind::DuplicatePage => 107,
-                crate::api::workspace::BridgeMutationKind::CreatePageFrom => 108,
-                crate::api::workspace::BridgeMutationKind::InsertTemplate => 109,
-                crate::api::workspace::BridgeMutationKind::EditTemplate => 110,
-                crate::api::workspace::BridgeMutationKind::SetTemplateTables => 111,
-                crate::api::workspace::BridgeMutationKind::SetTemplateRemoved => 112,
-                crate::api::workspace::BridgeMutationKind::LeaveAutomationsOff => 113,
-                crate::api::workspace::BridgeMutationKind::DeletePage => 114,
-                crate::api::workspace::BridgeMutationKind::MovePage => 115,
-                crate::api::workspace::BridgeMutationKind::CopyBlock => 116,
-                crate::api::workspace::BridgeMutationKind::BindAppConnection => 117,
-                crate::api::workspace::BridgeMutationKind::UnbindAppConnection => 118,
-                crate::api::workspace::BridgeMutationKind::SetAppDraftConnection => 119,
-                crate::api::workspace::BridgeMutationKind::RemoveAppDraftConnection => 120,
-                crate::api::workspace::BridgeMutationKind::SetAppDraftFile => 121,
-                crate::api::workspace::BridgeMutationKind::RemoveAppDraftFile => 122,
-                crate::api::workspace::BridgeMutationKind::SetAppDraftCheck => 123,
-                crate::api::workspace::BridgeMutationKind::SetAppDraftSummary => 124,
-                crate::api::workspace::BridgeMutationKind::DiscardAppDraft => 125,
-                crate::api::workspace::BridgeMutationKind::ApplyAppDraft => 126,
-                crate::api::workspace::BridgeMutationKind::RestoreAppVersion => 127,
-                crate::api::workspace::BridgeMutationKind::AddComment => 128,
-                crate::api::workspace::BridgeMutationKind::EditComment => 129,
-                crate::api::workspace::BridgeMutationKind::ResolveComment => 130,
-                crate::api::workspace::BridgeMutationKind::DeleteComment => 131,
+                crate::api::workspace::BridgeMutationKind::SetTabEmptyGroups => 31,
+                crate::api::workspace::BridgeMutationKind::SetTabHidden => 32,
+                crate::api::workspace::BridgeMutationKind::MoveTab => 33,
+                crate::api::workspace::BridgeMutationKind::RemoveTab => 34,
+                crate::api::workspace::BridgeMutationKind::TurnIntoCode => 35,
+                crate::api::workspace::BridgeMutationKind::TurnIntoText => 36,
+                crate::api::workspace::BridgeMutationKind::TurnIntoMath => 37,
+                crate::api::workspace::BridgeMutationKind::SetCodeLanguage => 38,
+                crate::api::workspace::BridgeMutationKind::AddMediaBlock => 39,
+                crate::api::workspace::BridgeMutationKind::AddWhiteboardBlock => 40,
+                crate::api::workspace::BridgeMutationKind::AddCalculationBlock => 41,
+                crate::api::workspace::BridgeMutationKind::AddChartBlock => 42,
+                crate::api::workspace::BridgeMutationKind::SetChart => 43,
+                crate::api::workspace::BridgeMutationKind::AddConversationBlock => 44,
+                crate::api::workspace::BridgeMutationKind::SetConversation => 45,
+                crate::api::workspace::BridgeMutationKind::FollowConversationTitle => 46,
+                crate::api::workspace::BridgeMutationKind::SetConversationHeight => 47,
+                crate::api::workspace::BridgeMutationKind::AddLine => 48,
+                crate::api::workspace::BridgeMutationKind::SetLine => 49,
+                crate::api::workspace::BridgeMutationKind::RemoveLine => 50,
+                crate::api::workspace::BridgeMutationKind::SetDrawingStyle => 51,
+                crate::api::workspace::BridgeMutationKind::EditDrawing => 52,
+                crate::api::workspace::BridgeMutationKind::AddDatabaseBlock => 53,
+                crate::api::workspace::BridgeMutationKind::CreateTable => 54,
+                crate::api::workspace::BridgeMutationKind::AddTableView => 55,
+                crate::api::workspace::BridgeMutationKind::AddAppView => 56,
+                crate::api::workspace::BridgeMutationKind::DuplicateTable => 57,
+                crate::api::workspace::BridgeMutationKind::RenameView => 58,
+                crate::api::workspace::BridgeMutationKind::SetViewTable => 59,
+                crate::api::workspace::BridgeMutationKind::SetViewTables => 60,
+                crate::api::workspace::BridgeMutationKind::JoinField => 61,
+                crate::api::workspace::BridgeMutationKind::JoinValue => 62,
+                crate::api::workspace::BridgeMutationKind::NameColumn => 63,
+                crate::api::workspace::BridgeMutationKind::ShowColumn => 64,
+                crate::api::workspace::BridgeMutationKind::OrderValues => 65,
+                crate::api::workspace::BridgeMutationKind::AddColumn => 66,
+                crate::api::workspace::BridgeMutationKind::AddViewRow => 67,
+                crate::api::workspace::BridgeMutationKind::MoveViewRow => 68,
+                crate::api::workspace::BridgeMutationKind::DeleteTable => 69,
+                crate::api::workspace::BridgeMutationKind::RenameDatabase => 70,
+                crate::api::workspace::BridgeMutationKind::SetTableIcon => 71,
+                crate::api::workspace::BridgeMutationKind::SetPageTemplate => 72,
+                crate::api::workspace::BridgeMutationKind::AddField => 73,
+                crate::api::workspace::BridgeMutationKind::AddIdField => 74,
+                crate::api::workspace::BridgeMutationKind::SetPrefix => 75,
+                crate::api::workspace::BridgeMutationKind::RenameField => 76,
+                crate::api::workspace::BridgeMutationKind::SetFieldFormula => 77,
+                crate::api::workspace::BridgeMutationKind::SetFieldKind => 78,
+                crate::api::workspace::BridgeMutationKind::SetFieldSeveral => 79,
+                crate::api::workspace::BridgeMutationKind::SetFieldFormat => 80,
+                crate::api::workspace::BridgeMutationKind::RemoveField => 81,
+                crate::api::workspace::BridgeMutationKind::SetFieldLink => 82,
+                crate::api::workspace::BridgeMutationKind::AddOption => 83,
+                crate::api::workspace::BridgeMutationKind::SetOption => 84,
+                crate::api::workspace::BridgeMutationKind::RemoveOption => 85,
+                crate::api::workspace::BridgeMutationKind::AddRow => 86,
+                crate::api::workspace::BridgeMutationKind::RemoveRow => 87,
+                crate::api::workspace::BridgeMutationKind::MoveRow => 88,
+                crate::api::workspace::BridgeMutationKind::MoveRows => 89,
+                crate::api::workspace::BridgeMutationKind::SetCell => 90,
+                crate::api::workspace::BridgeMutationKind::ChangeValues => 91,
+                crate::api::workspace::BridgeMutationKind::LinkRow => 92,
+                crate::api::workspace::BridgeMutationKind::SetFirstCell => 93,
+                crate::api::workspace::BridgeMutationKind::CreateAutomation => 94,
+                crate::api::workspace::BridgeMutationKind::SetAutomation => 95,
+                crate::api::workspace::BridgeMutationKind::SetAutomationOn => 96,
+                crate::api::workspace::BridgeMutationKind::RemoveAutomation => 97,
+                crate::api::workspace::BridgeMutationKind::SetAutomationRole => 98,
+                crate::api::workspace::BridgeMutationKind::CreateRole => 99,
+                crate::api::workspace::BridgeMutationKind::SetRole => 100,
+                crate::api::workspace::BridgeMutationKind::RemoveRole => 101,
+                crate::api::workspace::BridgeMutationKind::ProtectTable => 102,
+                crate::api::workspace::BridgeMutationKind::UnprotectTable => 103,
+                crate::api::workspace::BridgeMutationKind::ProtectPage => 104,
+                crate::api::workspace::BridgeMutationKind::UnprotectPage => 105,
+                crate::api::workspace::BridgeMutationKind::ProtectSource => 106,
+                crate::api::workspace::BridgeMutationKind::UnprotectSource => 107,
+                crate::api::workspace::BridgeMutationKind::SetAgentRole => 108,
+                crate::api::workspace::BridgeMutationKind::PasteMarkdown => 109,
+                crate::api::workspace::BridgeMutationKind::DuplicatePage => 110,
+                crate::api::workspace::BridgeMutationKind::CreatePageFrom => 111,
+                crate::api::workspace::BridgeMutationKind::InsertTemplate => 112,
+                crate::api::workspace::BridgeMutationKind::EditTemplate => 113,
+                crate::api::workspace::BridgeMutationKind::SetTemplateTables => 114,
+                crate::api::workspace::BridgeMutationKind::SetTemplateRemoved => 115,
+                crate::api::workspace::BridgeMutationKind::LeaveAutomationsOff => 116,
+                crate::api::workspace::BridgeMutationKind::DeletePage => 117,
+                crate::api::workspace::BridgeMutationKind::MovePage => 118,
+                crate::api::workspace::BridgeMutationKind::CopyBlock => 119,
+                crate::api::workspace::BridgeMutationKind::BindAppConnection => 120,
+                crate::api::workspace::BridgeMutationKind::UnbindAppConnection => 121,
+                crate::api::workspace::BridgeMutationKind::SetAppDraftConnection => 122,
+                crate::api::workspace::BridgeMutationKind::RemoveAppDraftConnection => 123,
+                crate::api::workspace::BridgeMutationKind::SetAppDraftFile => 124,
+                crate::api::workspace::BridgeMutationKind::RemoveAppDraftFile => 125,
+                crate::api::workspace::BridgeMutationKind::SetAppDraftCheck => 126,
+                crate::api::workspace::BridgeMutationKind::SetAppDraftSummary => 127,
+                crate::api::workspace::BridgeMutationKind::DiscardAppDraft => 128,
+                crate::api::workspace::BridgeMutationKind::ApplyAppDraft => 129,
+                crate::api::workspace::BridgeMutationKind::RestoreAppVersion => 130,
+                crate::api::workspace::BridgeMutationKind::AddComment => 131,
+                crate::api::workspace::BridgeMutationKind::EditComment => 132,
+                crate::api::workspace::BridgeMutationKind::ResolveComment => 133,
+                crate::api::workspace::BridgeMutationKind::DeleteComment => 134,
                 _ => {
                     unimplemented!("");
                 }
@@ -66114,6 +66386,7 @@ impl SseEncode for crate::api::workspace::BridgeQuery {
         <bool>::sse_encode(self.several, serializer);
         <Option<String>>::sse_encode(self.step, serializer);
         <Option<crate::api::database::BridgeSubGrouping>>::sse_encode(self.sub, serializer);
+        <Option<bool>>::sse_encode(self.empty_groups, serializer);
     }
 }
 
@@ -67815,6 +68088,8 @@ impl SseEncode for crate::api::database::BridgeTab {
         <Option<String>>::sse_encode(self.sub_group, serializer);
         <Vec<crate::api::database::BridgeCell>>::sse_encode(self.sub_folded, serializer);
         <Vec<crate::api::database::BridgeGroupLimit>>::sse_encode(self.limits, serializer);
+        <Vec<crate::api::database::BridgeEmptyGroups>>::sse_encode(self.empty_groups, serializer);
+        <Vec<crate::api::database::BridgeHiddenGroup>>::sse_encode(self.hidden, serializer);
     }
 }
 
@@ -67971,6 +68246,17 @@ impl SseEncode for crate::api::role::BridgeTemplate {
     }
 }
 
+impl SseEncode for crate::api::templates::BridgeTemplateAlong {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::api::templates::BridgeTemplateAutomation>>::sse_encode(
+            self.automations,
+            serializer,
+        );
+        <Vec<String>>::sse_encode(self.templates, serializer);
+    }
+}
+
 impl SseEncode for crate::api::templates::BridgeTemplateAutomation {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -68020,6 +68306,7 @@ impl SseEncode for crate::api::templates::BridgeTemplatePreview {
         <String>::sse_encode(self.title, serializer);
         <String>::sse_encode(self.about, serializer);
         <Vec<String>>::sse_encode(self.pages, serializer);
+        <Vec<String>>::sse_encode(self.templates, serializer);
         <Vec<crate::api::templates::BridgePreviewTable>>::sse_encode(self.tables, serializer);
         <Vec<String>>::sse_encode(self.shared, serializer);
         <Vec<crate::api::templates::BridgePreviewView>>::sse_encode(self.views, serializer);
@@ -68594,6 +68881,35 @@ impl SseEncode for crate::api::thread::BridgeTurnStatus {
                 crate::api::thread::BridgeTurnStatus::Running => 1,
                 crate::api::thread::BridgeTurnStatus::Completed => 2,
                 crate::api::thread::BridgeTurnStatus::Aborted => 3,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::replica::BridgeUnopened {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::replica::BridgeUnopenedWhy>::sse_encode(self.why, serializer);
+        <String>::sse_encode(self.text, serializer);
+        <bool>::sse_encode(self.untouched, serializer);
+    }
+}
+
+impl SseEncode for crate::api::replica::BridgeUnopenedWhy {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::replica::BridgeUnopenedWhy::Missing => 0,
+                crate::api::replica::BridgeUnopenedWhy::Newer => 1,
+                crate::api::replica::BridgeUnopenedWhy::Held => 2,
+                crate::api::replica::BridgeUnopenedWhy::NoKey => 3,
+                crate::api::replica::BridgeUnopenedWhy::WrongKey => 4,
+                crate::api::replica::BridgeUnopenedWhy::Other => 5,
                 _ => {
                     unimplemented!("");
                 }
@@ -69629,6 +69945,16 @@ impl SseEncode for Vec<crate::api::drawing::BridgeElementChange> {
     }
 }
 
+impl SseEncode for Vec<crate::api::database::BridgeEmptyGroups> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::database::BridgeEmptyGroups>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::history::BridgeEntry> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -69805,6 +70131,16 @@ impl SseEncode for Vec<crate::api::handoff::BridgeHandoffOption> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::handoff::BridgeHandoffOption>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::database::BridgeHiddenGroup> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::database::BridgeHiddenGroup>::sse_encode(item, serializer);
         }
     }
 }

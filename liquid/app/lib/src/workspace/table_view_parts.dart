@@ -143,10 +143,19 @@ class const SetupControl({
   }
 }
 
+typedef MenuSetting = ({
+  IconData icon,
+  String label,
+  String value,
+  String? note,
+  VoidCallback onTap,
+});
+
 class const MoreMenu({
   super.key,
   required final List<(IconData, String, VoidCallback)> items,
   final List<(IconData, String, VoidCallback)> plain = const [],
+  final MenuSetting Function()? setting,
   final bool visible = true,
 }) extends StatefulWidget {
   @override
@@ -171,10 +180,23 @@ class _MoreMenuState() extends State<MoreMenu> {
       onTap();
     }
 
-    final entries = <MenuEntry>[
+    List<MenuEntry> entries() => [
+      if (widget.setting?.call() case final setting?)
+        MenuRow(
+          icon: setting.icon,
+          label: setting.label,
+          detail: setting.value,
+          wrap: setting.note != null,
+          description: switch (setting.note) {
+            final note? => '${setting.value}. $note',
+            null => null,
+          },
+          onTap: () => run(setting.onTap),
+        ),
       for (final (icon, label, onTap) in widget.plain)
         MenuRow(icon: icon, label: label, onTap: () => run(onTap)),
-      if (widget.plain.isNotEmpty && widget.items.isNotEmpty)
+      if ((widget.setting != null || widget.plain.isNotEmpty) &&
+          widget.items.isNotEmpty)
         const MenuDivider(),
       for (final (icon, label, onTap) in widget.items)
         MenuRow(
@@ -193,7 +215,7 @@ class _MoreMenuState() extends State<MoreMenu> {
         icon: LucideIcons.ellipsis,
         tooltip: 'More actions',
         width: 220,
-        entries: (_) => entries,
+        entries: (_) => entries(),
         onOpen: _changed,
         onClose: _changed,
       ),

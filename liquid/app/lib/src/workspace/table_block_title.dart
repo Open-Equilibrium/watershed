@@ -242,6 +242,14 @@ extension _TableBlockTitle on _TableBlockState {
             MoreMenu(
               key: const Key('view actions'),
               visible: _hovered || touchFirst,
+              setting: _overTables || database == null
+                  ? null
+                  : () => pageTemplateSetting(
+                      context,
+                      _state,
+                      _block,
+                      template: database.pageTemplate,
+                    ),
               plain: [
                 if (BlockMenuScope.maybeOf(context) case final scope?)
                   (LucideIcons.layoutGrid, 'Arrange', scope.arrange),

@@ -30,6 +30,16 @@ pub(crate) enum Spot<'a> {
     },
 }
 
+fn free(name: &str, taken: &[String]) -> String {
+    let mut free = name.to_owned();
+    let mut next = 2;
+    while !name.is_empty() && taken.contains(&free) {
+        free = format!("{name} {next}");
+        next += 1;
+    }
+    free
+}
+
 impl<S: Store> Workspace<S> {
     pub(crate) fn write_definition(
         &mut self,
@@ -37,7 +47,7 @@ impl<S: Store> Workspace<S> {
         spot: Spot,
     ) -> Result<Written, Error> {
         let mut pages = parts.pages.into_iter();
-        let mut root = pages.next().ok_or(Error::NotFound)?;
+        let mut root = || pages.next().ok_or(Error::NotFound);
         let mut placed: Vec<(PageId, Vec<View>)> = Vec::new();
         let (area, owner, mut written) = match spot {
             Spot::Page {
@@ -46,6 +56,7 @@ impl<S: Store> Workspace<S> {
                 after,
                 template,
             } => {
+                let mut root = root()?;
                 let owner = match (template, parent) {
                     (true, _) => Some(root.id.clone()),
                     (false, Some(parent)) => self.template_of(parent)?,
@@ -60,7 +71,7 @@ impl<S: Store> Workspace<S> {
                 (area.clone(), owner, written)
             }
             Spot::Within { page, after } => {
-                let views = self.place_views(page, after, &root.doc)?;
+                let views = self.place_views(page, after, &root()?.doc)?;
                 let mut written = Written::views(page);
                 written.created = views.first().map(|view| Created::Block {
                     block: view.block.clone(),
@@ -71,23 +82,28 @@ impl<S: Store> Workspace<S> {
             }
             Spot::InPlace { template } => {
                 keep_origins(self.page_doc(template)?, &parts.renamed)?;
-                let written = self.replace_views(root, &mut placed)?;
+                let written = Written::views(template);
                 (self.area_of(template)?, Some(template.clone()), written)
             }
         };
         self.all_stay_in_template(&parts.outside, owner.as_ref())?;
-        for part in pages {
-            if let Spot::InPlace { .. } = spot {
-                written.absorb(self.replace_views(part, &mut placed)?);
-                continue;
+        for mut part in pages {
+            let template = part.template;
+            let mut parent = part.parent.clone();
+            if template && parent.is_none() {
+                parent.clone_from(&owner);
+                if owner.is_none() {
+                    part.title = self.free_template_title(&part.title)?;
+                }
             }
-            let (id, parent) = (part.id.clone(), part.parent.clone());
-            written.absorb(self.hold_page(&area, parent.as_ref(), None, part, false)?);
+            let id = part.id.clone();
+            written.absorb(self.hold_page(&area, parent.as_ref(), None, part, template)?);
             placed.push((id.clone(), self.views(&id, 0, usize::MAX)?));
         }
         let mut tables = Vec::new();
         let mut filled = Vec::new();
         for mut part in parts.tables {
+            let owner = part.template.clone().or_else(|| owner.clone());
             if owner.is_none() && part.app.is_none() {
                 part.name = self.free_name(&part.name)?;
             }
@@ -104,7 +120,6 @@ impl<S: Store> Workspace<S> {
         let came_with = placed.first().filter(|_| owner.is_none());
         self.write_automations(
             parts.automations,
-            &parts.area,
             &area,
             came_with.map(|(page, _)| page),
             &mut written,
@@ -146,25 +161,12 @@ impl<S: Store> Workspace<S> {
         let (touched, changed) = connection::connect(self, connections)?;
         written.touched.extend(touched);
         written.changed.extend(changed);
-        for (page, _) in placed {
-            written.absorb(self.register_page_apps(page)?);
+        for (page, views) in placed {
+            if views.iter().any(|view| view.kind == BlockKind::App) {
+                written.absorb(self.register_page_apps(page)?);
+            }
         }
         Ok(())
-    }
-
-    fn replace_views(
-        &mut self,
-        part: PagePart,
-        placed: &mut Vec<(PageId, Vec<View>)>,
-    ) -> Result<Written, Error> {
-        let page = part.id;
-        let old = self.views(&page, 0, usize::MAX)?;
-        let views = self.place_views(&page, None, &part.doc)?;
-        placed.push((page.clone(), views));
-        match (old.first(), old.last()) {
-            (Some(first), Some(last)) => self.write_remove_views(&page, &first.id, &last.id),
-            _ => Ok(Written::views(&page)),
-        }
     }
 
     pub(crate) fn hold_new(&mut self, written: &mut Written) {
@@ -174,14 +176,13 @@ impl<S: Store> Workspace<S> {
     }
 
     fn free_name(&mut self, name: &str) -> Result<String, Error> {
-        let taken: Vec<String> = self.tables()?.into_iter().map(|table| table.name).collect();
-        let mut free = name.to_owned();
-        let mut next = 2;
-        while !name.is_empty() && taken.contains(&free) {
-            free = format!("{name} {next}");
-            next += 1;
-        }
-        Ok(free)
+        let taken = self.tables()?.into_iter().map(|table| table.name);
+        Ok(free(name, &taken.collect::<Vec<_>>()))
+    }
+
+    fn free_template_title(&mut self, title: &str) -> Result<String, Error> {
+        let taken = self.templates()?.into_iter().map(|entry| entry.title);
+        Ok(free(title, &taken.collect::<Vec<_>>()))
     }
 
     fn hold_page(
@@ -269,7 +270,10 @@ impl<S: Store> Workspace<S> {
                     written
                         .changed
                         .push(Changed::Block(page.clone(), block.clone()));
-                    connections.extend(connection::of_block(self.page_doc(page)?, page, block));
+                    if matches!(view.kind, BlockKind::Calculation | BlockKind::Chart) {
+                        let doc = self.page_doc(page)?;
+                        connections.extend(connection::of_block(doc, page, block));
+                    }
                 }
             }
         }

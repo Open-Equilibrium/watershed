@@ -1,0 +1,188 @@
+use super::brought_templates::{as_template, page};
+use super::page_template::{Customers, sets};
+use super::*;
+use liquid_core::{
+    Actor, AgentProfileId, Allows, CommentId, EntryQuery, Grant, Origin, Permission, Request,
+    Target,
+};
+use serde_json::{Value, json};
+
+fn asks(w: &mut Workspace, agent: &Actor, mutation: Mutation) -> Result<Applied, Error> {
+    w.apply(Request {
+        actor: agent.clone(),
+        origin: Origin::Cli,
+        mutation,
+    })
+}
+
+impl Customers {
+    fn agent(&mut self, targets: Vec<(Target, Allows)>) -> Actor {
+        let grants = targets.into_iter();
+        let grants = grants.map(|(target, allows)| Grant { target, allows });
+        let role = role(&mut self.w, grants.collect(), Vec::new());
+        allow_role(&mut self.w, role);
+        let profile = AgentProfileId::new("scribe");
+        let agent = self.w.agent_actor("desk", "t", Some(&profile), &mut vec![]);
+        agent.unwrap()
+    }
+
+    fn liq(&mut self, agent: &Actor, command: &str, args: Value) -> Result<Value, String> {
+        let answer = self.w.cli(agent.clone(), command, args);
+        let answer = answer.map(|(answer, _)| answer);
+        answer.map_err(|failure| failure.code)
+    }
+
+    fn with_hidden_template() -> Self {
+        let mut c = Self::new();
+        let secret = area(&mut c.w, "Secret");
+        let draft = page(&mut c.w, &secret, None, "Hidden plan");
+        section(&mut c.w, &draft, None, "Raise the price");
+        chart_block(&mut c.w, &draft);
+        c.template = as_template(&mut c.w, &draft, Copied::default());
+        apply(&mut c.w, sets(&c.table, Some(&c.template))).unwrap();
+        c
+    }
+}
+
+#[test]
+fn the_first_write_of_an_agent_is_its_own_words_only() {
+    let mut c = Customers::new();
+    let agent = c.agent(vec![(Target::Area(c.area.clone()), EDIT)]);
+    let add = c.adds("Called on Monday");
+    let done = asks(&mut c.w, &agent, add).unwrap();
+    let Some(Created::Block { block, .. }) = done.created else {
+        panic!("a Block, not {done:?}");
+    };
+    let page = c.page();
+    let marks = c.w.review_marks(&page).unwrap();
+    assert_eq!(marks.blocks, [(block, done.action.clone())]);
+    assert_eq!(marks.created, None);
+    assert_eq!(c.w.to_review().unwrap().len(), 1);
+    let told = |c: &mut Customers, action| {
+        let query = EntryQuery {
+            page: Some(c.page()),
+            actor: None,
+            origin: None,
+            before: None,
+            block: None,
+            agents: false,
+            to_review: false,
+            limit: 10,
+        };
+        let entries = c.w.entries(&query).unwrap().entries.into_iter();
+        let titles: Vec<_> = entries.map(|entry| entry.title).collect();
+        (titles, c.w.changes(&[action]).unwrap().len())
+    };
+    let on_template = told(&mut c, done.action);
+    let table = c.table.clone();
+    apply(&mut c.w, sets(&table, None)).unwrap();
+    c.row = common::row(&mut c.w, &table);
+    let add = c.adds("Called on Monday");
+    let done = asks(&mut c.w, &agent, add).unwrap();
+    assert_eq!(on_template, told(&mut c, done.action));
+}
+
+#[test]
+fn a_proposal_for_a_page_nobody_has_written_on_stores_nothing_until_approved() {
+    let mut c = Customers::new();
+    let agent = c.agent(vec![(Target::Area(c.area.clone()), SUGGEST)]);
+    let add = c.adds("Called on Monday");
+    let asked = asks(&mut c.w, &agent, add).unwrap();
+    let Some(Created::Proposal(proposal)) = asked.created else {
+        panic!("a Proposal, not {asked:?}");
+    };
+    assert_eq!(c.texts(), ["# Contact", "Who calls them"]);
+    assert!(!c.stored() && !c.written());
+    c.change_template("Who writes to them");
+    c.w.approve(&owner(), &Permission::Owner, &proposal)
+        .unwrap();
+    let all = ["# Contact", "Who writes to them", "Called on Monday"];
+    assert_eq!(c.texts(), all);
+    assert!(c.stored() && c.written());
+}
+
+#[test]
+fn a_page_whose_template_a_role_may_not_read_is_empty_for_it() {
+    let mut c = Customers::with_hidden_template();
+    let agent = c.agent(vec![(Target::Area(c.area.clone()), EDIT)]);
+    let row = c.row.clone();
+    let read = c.liq(&agent, "page read", json!({"page": row.as_str()}));
+    let read = read.unwrap();
+    let told = read.to_string();
+    assert!(!told.contains("price") && !told.contains("plan"), "{told}");
+    assert_eq!(read["charts"], json!([]));
+    assert_eq!(
+        read["note"],
+        "This Page shows the Page template of \u{201c}Customers\u{201d}, which this Role may not read."
+    );
+    let named = json!({"page": row.as_str(), "chart": "x"});
+    let code = c.liq(&agent, "chart read", named).unwrap_err();
+    assert_eq!(code, "not_found");
+
+    let add = c.adds("Called on Monday");
+    let refused = asks(&mut c.w, &agent, add).unwrap_err();
+    assert_eq!(
+        refused,
+        Error::Refused(
+            "This Page shows the Page template of \u{201c}Customers\u{201d}, which this Role may not read. Somebody who may read it can write on the Page first, or let this Role read the template."
+                .into()
+        )
+    );
+    let source = c.page();
+    let view = c.w.views(&source, 0, 1).unwrap()[0].id.clone();
+    let area = c.area.clone();
+    let own = page(&mut c.w, &area, None, "Own");
+    let copy = CopyBlock {
+        source,
+        view,
+        page: own,
+        after: None,
+    };
+    assert!(asks(&mut c.w, &agent, copy).is_err());
+    assert!(!c.stored() && !c.written());
+
+    c.write("Called on Tuesday");
+    let read = c.liq(&agent, "page read", json!({"page": row.as_str()}));
+    let told = read.unwrap().to_string();
+    assert!(told.contains("Called on Tuesday"), "{told}");
+}
+
+#[test]
+fn comments_on_a_page_with_a_hidden_template_still_work() {
+    let mut c = Customers::with_hidden_template();
+    let agent = c.agent(vec![(
+        Target::Area(c.area.clone()),
+        Allows {
+            comment: true,
+            ..EDIT
+        },
+    )]);
+    let row = c.row.clone();
+    let said = json!({"row": row.as_str(), "text": "Who calls them?"});
+    let said = c.liq(&agent, "comment add", said).unwrap();
+    let comment = CommentId::parse(said["comment"].as_str().unwrap()).unwrap();
+    let listed = c.liq(&agent, "comment list", json!({"row": row.as_str()}));
+    assert!(listed.unwrap().to_string().contains(comment.as_str()));
+    assert!(!c.stored() && !c.written());
+}
+
+#[test]
+fn an_agent_is_told_that_a_page_comes_from_its_template() {
+    let mut c = Customers::new();
+    let agent = c.agent(vec![(Target::Area(c.area.clone()), EDIT)]);
+    let row = json!({"page": c.row.as_str()});
+    let read = c.liq(&agent, "page read", row.clone()).unwrap();
+    assert!(
+        read["markdown"]
+            .as_str()
+            .unwrap()
+            .contains("Who calls them")
+    );
+    assert_eq!(
+        read["note"],
+        "From the Page template \u{201c}Customer\u{201d}, not written yet."
+    );
+    c.write("Called on Monday");
+    let read = c.liq(&agent, "page read", row).unwrap();
+    assert_eq!(read.get("note"), None);
+}

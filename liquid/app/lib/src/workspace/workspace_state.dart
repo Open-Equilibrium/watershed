@@ -225,6 +225,7 @@ BridgeQuery query(
   bool several = false,
   String? step,
   BridgeSubGrouping? sub,
+  bool? emptyGroups,
 }) => BridgeQuery(
   kind: kind,
   area: area,
@@ -246,6 +247,7 @@ BridgeQuery query(
   several: several,
   step: step,
   sub: sub,
+  emptyGroups: emptyGroups,
 );
 
 typedef CopiedView = ({
@@ -1536,6 +1538,9 @@ class WorkspaceState(
 
   Future<void> _readNamed() async {
     final answer = await read(query(.workspace));
+    if (answer.unsaved case final why?) {
+      report('Liquid did not save this change: $why');
+    }
     if (!_disposed) {
       named.value = (name: answer.text ?? '', icon: answer.icon ?? '');
     }
