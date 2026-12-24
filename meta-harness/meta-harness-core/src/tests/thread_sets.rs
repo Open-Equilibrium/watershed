@@ -2220,6 +2220,40 @@ async fn a_thread_never_turns_on_what_a_person_added_to_t3_or_switched_off_there
 }
 
 #[test]
+fn a_person_lifts_the_limits_of_an_arrived_thread_one_by_one_on_a_host_without_sets() {
+    let draw = [("SKILL.md".to_owned(), String::new())];
+    let blocks = Blocks {
+        skills: ["draw", "liquid-apps"]
+            .map(|name| (name.to_owned(), draw.clone().into()))
+            .into(),
+        ..Default::default()
+    };
+    let managed = Managed {
+        servers: ["mail".to_owned(), "wiki".to_owned()].into(),
+        ..Managed::default()
+    };
+    let offers = Offered::of(None, &blocks, managed, Ceilings::default());
+    let arrived = Binding {
+        confined: true,
+        ..Binding::default()
+    };
+    let off = changes(&[("draw", false)], &[("mail", false), ("wiki", false)]);
+    assert_eq!(offers.tools(&arrived), off);
+    let mail = changes(&[], &[("mail", true)]);
+    let turned = mail.servers.clone();
+    let lifted = offers.switched(Some(&arrived), &SetChoice::Default, mail, &turned);
+    let one = changes(&[("draw", false)], &[("mail", true), ("wiki", false)]);
+    assert_eq!(offers.tools(&lifted.unwrap()), one);
+    let kept = offers.switched(
+        Some(&arrived),
+        &SetChoice::Default,
+        changes(&[], &[]),
+        &[].into(),
+    );
+    assert_eq!(offers.tools(&kept.unwrap()), off);
+}
+
+#[test]
 fn a_moved_thread_keeps_a_set_its_new_host_knows_and_otherwise_says_that_it_has_none() {
     let (_dir, store) = opened();
     let stopped = "CREATE TRIGGER stopped BEFORE UPDATE ON thread_set
@@ -2241,7 +2275,11 @@ fn a_moved_thread_keeps_a_set_its_new_host_knows_and_otherwise_says_that_it_has_
     let known = carried("w1", Some("everyday"));
     let (nothing, left) = (Some(Binding::default()), Some(2));
     let without_sets = arrive(&offered, "t", known.clone());
-    assert_eq!(without_sets, (nothing.clone(), left));
+    let confined = Binding {
+        confined: true,
+        ..Binding::default()
+    };
+    assert_eq!(without_sets, (Some(confined), left));
 
     offered.sets = Some(sets(None, &[("everyday", &[], &["alpha"])]));
     let own = |set: Option<&str>| Binding {

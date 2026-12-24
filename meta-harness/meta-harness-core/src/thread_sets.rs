@@ -27,6 +27,7 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
         ("copied", "INTEGER NOT NULL DEFAULT 0"),
         ("ceilings", "TEXT NOT NULL DEFAULT '[]'"),
         ("given", "TEXT"),
+        ("confined", "INTEGER NOT NULL DEFAULT 0"),
     ];
     crate::store::add_columns(db, "thread_set", &added).map(|_| ())
 }
@@ -62,6 +63,7 @@ pub(crate) struct Binding {
     pub set: Option<String>,
     pub changes: ToolChanges,
     pub ceilings: Ceilings,
+    pub confined: bool,
 }
 
 pub(crate) fn to_t3(tools: &ToolChanges) -> Value {
@@ -108,6 +110,7 @@ pub(crate) struct Offered {
     pub sets: Option<Sets>,
     named: BTreeMap<String, String>,
     managed: Managed,
+    skills: BTreeSet<String>,
     limited: BTreeMap<String, String>,
     pub servers: Servers,
     ceilings: Ceilings,
@@ -152,13 +155,15 @@ impl Offered {
         }
         let mut limited = sets.as_ref().map(Sets::limited_servers).unwrap_or_default();
         limited.retain(|name, _| managed.servers.contains(name));
-        let gives = !managed.servers.is_empty() || may_be_off(&blocks.skills);
+        let skills = may_be_off(&blocks.skills);
+        let gives = !managed.servers.is_empty() || !skills.is_empty();
         Self {
             gives_all: sets.is_none() && gives,
             servers: Servers::of(sets.as_ref(), blocks),
             sets,
             named,
             managed,
+            skills,
             limited,
             ceilings,
         }
@@ -199,8 +204,10 @@ impl Offered {
             ceilings.lift(&self.servers.identity(name));
         }
         let binding = self.chosen(choice, changes);
-        (binding.is_some() || !ceilings.is_empty()).then(|| Binding {
+        let confined = earlier.confined;
+        (binding.is_some() || confined || !ceilings.is_empty()).then(|| Binding {
             ceilings,
+            confined,
             ..binding.unwrap_or_default()
         })
     }
@@ -245,7 +252,16 @@ impl Offered {
         let named = named.filter(|(folder, _)| skills.contains_key(*folder));
         let named: Vec<_> = named.map(|(_, name)| (name.clone(), true)).collect();
         skills.extend(named);
+        let confined = bound.confined && self.sets.is_none();
+        let off = self
+            .skills
+            .iter()
+            .filter(|name| !skills.contains_key(*name));
+        let off: Vec<_> = off.map(|name| (name.clone(), false)).collect();
         skills.retain(|name, _| self.managed.skills.contains(name));
+        if confined {
+            skills.extend(off);
+        }
         let mut servers = BTreeMap::new();
         for (name, _) in on(set.map(|set| &set.servers), &bound.changes.servers) {
             let limit = set.and_then(|set| set.limit(&name));
@@ -268,6 +284,9 @@ impl Offered {
                 (None, None) => name,
             };
             servers.insert(entry, true);
+        }
+        for name in self.managed.servers.iter().filter(|_| confined) {
+            servers.entry(name.clone()).or_insert(false);
         }
         ToolChanges { skills, servers }
     }
@@ -382,9 +401,10 @@ pub(crate) fn bound(db: &Connection, thread: &str) -> Result<Option<Binding>, St
 
 fn recorded(db: &Connection, thread: &str, copied: bool) -> Result<Option<Binding>, String> {
     db.query_row(
-        "SELECT set_id, changes, ceilings FROM thread_set WHERE thread = ?1 AND copied = ?2",
+        "SELECT set_id, changes, ceilings, confined FROM thread_set
+         WHERE thread = ?1 AND copied = ?2",
         params![thread, copied],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
     )
     .optional()
     .map_err(failed)?
@@ -420,11 +440,14 @@ pub(crate) fn all_brought(db: &Connection) -> Result<BTreeMap<String, Ceilings>,
 
 fn all_recorded(db: &Connection, copied: bool) -> Result<BTreeMap<String, Binding>, String> {
     let mut query = db
-        .prepare("SELECT thread, set_id, changes, ceilings FROM thread_set WHERE copied = ?1")
+        .prepare(
+            "SELECT thread, set_id, changes, ceilings, confined FROM thread_set WHERE copied = ?1",
+        )
         .map_err(failed)?;
     let rows = query
         .query_map([copied], |row| {
-            Ok((row.get(0)?, (row.get(1)?, row.get(2)?, row.get(3)?)))
+            let columns = (row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?);
+            Ok((row.get(0)?, columns))
         })
         .map_err(failed)?;
     rows.map(|row| {
@@ -457,13 +480,14 @@ pub(crate) fn counted(
     Ok(threads)
 }
 
-type Columns = (Option<String>, String, String);
+type Columns = (Option<String>, String, String, bool);
 
-fn read((set, changes, ceilings): Columns) -> Result<Binding, String> {
+fn read((set, changes, ceilings, confined): Columns) -> Result<Binding, String> {
     Ok(Binding {
         set,
         changes: serde_json::from_str(&changes).map_err(|e| e.to_string())?,
         ceilings: serde_json::from_str(&ceilings).map_err(|e| e.to_string())?,
+        confined,
     })
 }
 
@@ -474,13 +498,14 @@ fn bind(
     notice: Option<u64>,
 ) -> Result<(), String> {
     db.execute(
-        "INSERT OR REPLACE INTO thread_set (thread, set_id, changes, ceilings, notice)
-         VALUES (?1, ?2, ?3, ?4, ?5)",
+        "INSERT OR REPLACE INTO thread_set (thread, set_id, changes, ceilings, confined, notice)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![
             thread,
             binding.set,
             text_of(&binding.changes),
             text_of(&binding.ceilings),
+            binding.confined,
             notice.map(crate::store::sql)
         ],
     )
@@ -501,13 +526,14 @@ pub(crate) fn inherit(
     made: &Binding,
 ) -> Result<Option<Binding>, String> {
     db.execute(
-        "INSERT OR IGNORE INTO thread_set (thread, set_id, changes, ceilings)
-         VALUES (?1, ?2, ?3, ?4)",
+        "INSERT OR IGNORE INTO thread_set (thread, set_id, changes, ceilings, confined)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
         params![
             thread,
             made.set,
             text_of(&made.changes),
-            text_of(&made.ceilings)
+            text_of(&made.ceilings),
+            made.confined
         ],
     )
     .map_err(failed)?;
@@ -626,6 +652,7 @@ pub(crate) fn follow(
                 servers: servers.follow(&was.changes.servers),
             },
             ceilings,
+            confined: was.confined,
         };
         if now != was {
             db.execute(
@@ -694,11 +721,12 @@ pub(crate) fn arrive(
         ..
     } = carried;
     ceilings.spread(&offered.servers);
+    let confined = offered.sets.is_none();
     let known = bound(db, thread)?;
     let mut binding = Binding {
         set,
         changes,
-        ceilings: Ceilings::default(),
+        ..Binding::default()
     };
     let knows = binding.set.is_none() || offered.set(&binding).is_some();
     let stays = known.is_none() && here && knows;
@@ -709,14 +737,15 @@ pub(crate) fn arrive(
         save_host_ceilings(db, &host)?;
     }
     if let Some(mut known) = known {
-        let before = known.ceilings.clone();
+        let before = known.clone();
         known.ceilings.extend(ceilings);
-        if known.ceilings == before {
+        known.confined |= confined;
+        if known == before {
             return Ok(());
         }
         db.execute(
-            "UPDATE thread_set SET ceilings = ?2 WHERE thread = ?1",
-            params![thread, text_of(&known.ceilings)],
+            "UPDATE thread_set SET ceilings = ?2, confined = ?3 WHERE thread = ?1",
+            params![thread, text_of(&known.ceilings), known.confined],
         )
         .map_err(failed)?;
         return Ok(());
@@ -726,7 +755,7 @@ pub(crate) fn arrive(
     if !stays {
         binding = nothing;
     }
-    binding.ceilings = ceilings;
+    (binding.ceilings, binding.confined) = (ceilings, confined);
     bind(db, thread, &binding, notice)?;
     if given {
         let sql = "UPDATE thread_set SET given = set_id WHERE thread = ?1";
