@@ -7,7 +7,7 @@ use common::{KEY, Replica, apply, create, edit, owner, page, section};
 use liquid_core::{
     ActionId, Actor, AgentProfileId, AttachmentId, BlockId, Created, Document, EntryQuery, Error,
     Found, IndexMatch, KeptKind, MAX_KEPT_ROWS, MarkdownFile, MemoryStore, Mutation, Operation,
-    Origin, PageId, Place, Purge, Request, ReviewState, SourceId, Store, Template, Write,
+    Origin, PageId, Place, Purge, Request, ReviewState, SourceId, Store, Template, Unopened, Write,
 };
 use liquid_storage::Sqlite;
 use rusqlite::Connection;
@@ -54,9 +54,8 @@ fn openssl_file_is_readable_and_intact() {
 #[test]
 fn only_one_session_can_hold_the_replica() {
     let first = store();
-    assert!(
-        matches!(Sqlite::open(&path(), &KEY), Err(Error::Storage(e)) if e.contains("holds this replica"))
-    );
+    let held = Sqlite::open(&path(), &KEY).err();
+    assert_eq!(held, Some(Error::Unopened(Unopened::Held)));
     drop(first);
     drop(store());
 }
@@ -99,10 +98,8 @@ fn encrypted_replica_is_searchable_after_compaction() {
             assert!(!bytes.windows(plain.len()).any(|w| w == plain));
         }
     }
-    assert!(matches!(
-        Sqlite::open(&path(), &[8; 32]),
-        Err(Error::Storage(_))
-    ));
+    let refused = Sqlite::open(&path(), &[8; 32]).err();
+    assert_eq!(refused, Some(Error::Unopened(Unopened::WrongKey)));
     let copy = path().with_extension("copy");
     Sqlite::snapshot(&path(), &KEY, &copy).unwrap();
     assert!(Sqlite::open(&copy, &[8; 32]).is_err());
@@ -121,6 +118,32 @@ fn encrypted_replica_is_searchable_after_compaction() {
         db.search("lisb", Found::Page, 10).unwrap()[0].text,
         "Lisbon"
     );
+}
+
+#[test]
+fn a_file_that_is_refused_keeps_its_bytes_and_its_log() {
+    let mut db = create(&path());
+    page(&mut db);
+    drop(db);
+    let session = keyed();
+    session
+        .execute_batch("PRAGMA journal_mode = WAL; PRAGMA user_version = 99;")
+        .unwrap();
+    let copy = path().with_extension("copy");
+    let log = copy.with_extension("copy-wal");
+    fs::copy(path(), &copy).unwrap();
+    fs::copy(path().with_extension("db-wal"), &log).unwrap();
+    let bytes = || [&copy, &log].map(|file| fs::read(file).unwrap());
+    let before = bytes();
+    assert!(!before[1].is_empty());
+    for (key, why) in [
+        (KEY, Unopened::Newer { version: 99 }),
+        ([8; 32], Unopened::WrongKey),
+    ] {
+        let refused = Sqlite::open(&copy, &key).err();
+        assert_eq!(refused, Some(Error::Unopened(why)));
+        assert!(bytes() == before, "{why:?} left the file as it was");
+    }
 }
 
 fn copy_of_the_files(name: &str) -> Sqlite {
