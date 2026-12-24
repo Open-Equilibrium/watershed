@@ -9,7 +9,7 @@ use liquid_core::{
     LineStyle::{self, *},
     MAX_DEPTH, MAX_FORMULA, MAX_NESTING,
     Mutation::{self, *},
-    PageId, SectionEdit, Shown, Used,
+    PageId, Purge, SectionEdit, Shown, Used,
 };
 
 fn budget() -> (Workspace, PageId, PageId, BlockId, FieldId) {
@@ -576,10 +576,19 @@ fn a_chart_whose_table_or_source_is_deleted_has_no_sum_until_it_returns() {
     w.undo(&owner()).unwrap().unwrap();
     watch.shows(&mut w, &["900"; 2]);
 
-    apply(&mut w, RemoveSource { source }).unwrap();
+    let told = Changed::Block(page.clone(), of_source);
+    let remove = RemoveSource {
+        source: source.clone(),
+    };
+    let left = apply(&mut w, remove.clone()).unwrap();
+    assert!(left.changed.contains(&told));
     watch.shows(&mut w, &["900", "#REF!"]);
-    w.undo(&owner()).unwrap().unwrap();
+    let back = w.undo(&owner()).unwrap().unwrap();
+    assert!(back.changed.contains(&told));
     watch.shows(&mut w, &["900"; 2]);
+    apply(&mut w, remove).unwrap();
+    let purged = w.purge(&owner(), &Purge::Source(source)).unwrap();
+    assert!(purged.changed.contains(&told));
 }
 
 #[test]

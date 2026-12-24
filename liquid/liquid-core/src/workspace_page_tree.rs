@@ -41,6 +41,9 @@ impl<S: Store> Workspace<S> {
             .chain(sources.iter().map(|source| Target::Source(source.clone())))
             .collect();
         self.grants_left(&gone, &mut written)?;
+        for source in &sources {
+            written.changed.extend(self.drawn_from(source));
+        }
         for id in &pages {
             written.index.push(removed(Found::Page, id.as_str()));
             self.leave_page(id, &mut written)?;

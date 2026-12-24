@@ -1388,6 +1388,11 @@ impl<S: Store> Workspace<S> {
                 index.extend(self.unindexed_page(&PageId::stored(id))?);
             }
         }
+        for (found, id) in before.ids.symmetric_difference(&after.ids) {
+            if *found == crate::Found::Source {
+                changed.extend(self.drawn_from(&SourceId::stored(id)));
+            }
+        }
         for page in after.pages.keys() {
             if after.holds_anew(page, &before) {
                 index.extend(self.page_text(page)?);
