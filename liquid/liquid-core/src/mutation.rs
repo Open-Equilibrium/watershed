@@ -1556,6 +1556,25 @@ pub struct Limit {
     pub value: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unopened {
+    Newer { version: i64 },
+    Held,
+    WrongKey,
+}
+
+impl std::fmt::Display for Unopened {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Newer { version } => {
+                write!(f, "schema version {version} is newer than this Liquid")
+            }
+            Self::Held => f.write_str("another Liquid session holds this replica"),
+            Self::WrongKey => f.write_str("wrong key, or not a Liquid database"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
     NotAllowed,
@@ -1584,6 +1603,7 @@ pub enum Error {
     NoGrant,
     Purged,
     Random,
+    Unopened(Unopened),
     Refused(String),
     Document(String),
     Storage(String),

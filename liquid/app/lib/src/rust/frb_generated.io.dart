@@ -2673,6 +2673,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeTurnStatus dco_decode_bridge_turn_status(dynamic raw);
 
   @protected
+  BridgeUnopened dco_decode_bridge_unopened(dynamic raw);
+
+  @protected
+  BridgeUnopenedWhy dco_decode_bridge_unopened_why(dynamic raw);
+
+  @protected
   BridgeUnusedHome dco_decode_bridge_unused_home(dynamic raw);
 
   @protected
@@ -7669,6 +7675,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeTurnStatus sse_decode_bridge_turn_status(SseDeserializer deserializer);
+
+  @protected
+  BridgeUnopened sse_decode_bridge_unopened(SseDeserializer deserializer);
+
+  @protected
+  BridgeUnopenedWhy sse_decode_bridge_unopened_why(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BridgeUnusedHome sse_decode_bridge_unused_home(SseDeserializer deserializer);
@@ -14345,6 +14359,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_turn_status(
     BridgeTurnStatus self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_unopened(
+    BridgeUnopened self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_unopened_why(
+    BridgeUnopenedWhy self,
     SseSerializer serializer,
   );
 

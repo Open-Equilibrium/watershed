@@ -188,13 +188,14 @@ final class ContentPainter(final BoxMeasure measure) {
       canvas
         ..save()
         ..clipRRect(_filled(at, box));
-      final size = concrete(measure.natural(drawing)!, space.size);
+      final size = concrete(measure.natural(box)!, space.size);
       final placed = fitted(space, size, fit, box);
-      SvgPainter(
+      SvgDrawing(
         drawing,
-        measure.shaper,
+        ink,
+        shaper: measure.shaper,
         away: seatOf(box) - at,
-      ).paint(canvas, placed);
+      ).paint(canvas, placed, box.style.zoom);
       canvas.restore();
     } else if (ink.images('${box.props['src']}') case final image?) {
       _picture(canvas, space, at, box, image);

@@ -30,6 +30,7 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
         "animation-name" => json!(layers(value, animation_name)?),
         "animation-iteration-count" => json!(layers(value, |layer| count(layer, context))?),
         "animation-direction" => json!(layers(value, |layer| choice(layer, DIRECTIONS))?),
+        "animation-timeline" => json!(layers(value, timeline)?),
         "animation-fill-mode" => json!(layers(value, |layer| choice(layer, FILLS))?),
         _ => json!(layers(value, |layer| choice(layer, STATES))?),
     };
@@ -147,9 +148,7 @@ fn transitioned(value: &[Token]) -> Outcome<Json> {
     match value {
         [Token::Ident(all)] if all == "all" => Ok(json!("all")),
         [Token::Ident(none)] if none == "none" => Ok(json!([])),
-        [Token::Ident(custom)] if custom.starts_with("--") => {
-            Err("custom properties cannot be animated; name the property that uses it".into())
-        }
+        [Token::Ident(custom)] if custom.starts_with("--") => Ok(json!([custom])),
         [Token::Ident(name)] if UNMOVED.split(' ').any(|still| still == name) => Ok(json!([])),
         [Token::Ident(name)] => longhands(name)
             .map(|names| json!(names))
@@ -198,6 +197,29 @@ fn animation_name(value: &[Token]) -> Outcome<Json> {
         [Token::Ident(name)] | [Token::Text(name)] => Ok(json!(name)),
         _ => Err("it names a @keyframes rule".into()),
     }
+}
+
+fn timeline(value: &[Token]) -> Outcome<Json> {
+    const HINT: &str = "use auto, none or scroll(), for example scroll(root)";
+    let [Token::Function(name, args)] = value else {
+        return choice(value, "auto none").map_err(|_| HINT.into());
+    };
+    if name == "view" {
+        return Err("use scroll(), or an IntersectionObserver that sets a class".into());
+    }
+    if name != "scroll" {
+        return Err(HINT.into());
+    }
+    let (mut scroller, mut axis) = (None, None);
+    for word in words(args) {
+        let word = std::slice::from_ref(word);
+        match choice(word, "root nearest self") {
+            Ok(found) => once(&mut scroller, found, word)?,
+            Err(_) => once(&mut axis, choice(word, "block inline x y")?, word)?,
+        }
+    }
+    let scroller = scroller.unwrap_or(json!("nearest"));
+    Ok(json!([scroller, axis.unwrap_or(json!("block"))]))
 }
 
 fn count(value: &[Token], context: &Context) -> Outcome<Json> {
@@ -270,5 +292,6 @@ fn animation(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     for (name, column) in names.into_iter().zip(columns) {
         out.push((name, json!(column)));
     }
+    out.push(("animation-timeline", json!(["auto"])));
     Ok(())
 }

@@ -1,5 +1,5 @@
 use crate::MAX_LAYOUT_STEPS;
-use crate::tree::{Node, Pass};
+use crate::tree::{LayoutTree, Node, Pass};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use taffy::prelude::*;
@@ -680,7 +680,8 @@ impl Pass<'_, '_, '_> {
             return self.leading(id, inputs).unwrap_or(LayoutOutput::HIDDEN);
         }
         self.bare(id);
-        if self.any_turns(id) {
+        let mut kids = self.node(id).children.iter();
+        if kids.any(|kid| self.tree.nodes[*kid].leans) {
             return self.turned(id, inputs);
         }
         self.gridded(id, inputs)
@@ -789,6 +790,18 @@ fn wide(inputs: LayoutInput, width: f32) -> LayoutInput {
             ..inputs.known_dimensions
         },
         ..inputs
+    }
+}
+
+impl LayoutTree {
+    pub(crate) fn lean(&mut self) {
+        for index in (0..self.nodes.len()).rev() {
+            let node = &self.nodes[index];
+            let mut kids = node.children.iter();
+            let around =
+                node.style.display == Display::Grid && kids.any(|kid| self.nodes[*kid].leans);
+            self.nodes[index].leans = around || node.turns() || node.ratio.is_some();
+        }
     }
 }
 

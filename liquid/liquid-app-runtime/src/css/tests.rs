@@ -108,10 +108,23 @@ fn media_queries_follow_the_apps_width_the_theme_and_reduced_motion() {
 }
 
 #[test]
+fn a_reading_stands_only_straight_inside_ruby() {
+    let reading = node("rt", "", json!(["b"]));
+    let inside = node("ruby", "", json!(["a", reading]));
+    let around = Surroundings::default();
+    let tree = styled("", &inside, &around).expect("a ruby");
+    assert_eq!(at(&tree, &[1])["display"], "ruby-text");
+    let error = styled("", &node("p", "", json!([reading])), &around).unwrap_err();
+    assert!(error.contains("<ruby>漢字<rt>"), "{error}");
+    let error = styled("ruby { display: inline-block; }", &inside, &around).unwrap_err();
+    assert!(error.contains("without another display"), "{error}");
+}
+
+#[test]
 fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
     for case in [
         "a.css:2:3|offset-path|@keyframes|.a {\n  offset-path: circle(9px);\n}",
-        "a.css:1:6|ruby|inline-table|.a { display: ruby; }",
+        "a.css:1:6|math|inline-table|.a { display: math; }",
         "a.css:1:1|@import|import|@import \"b.css\";",
         "a.css:1:1|@scope|@scope|@scope (.a) { p { top: 0 } }",
         "a.css:1:13|--nope|not defined|       .a { color: var(--nope); }",
@@ -268,10 +281,30 @@ fn an_app_view_spends_bounded_work_on_effects_variables_and_styles() {
         json!(vec![node("p", "a", json!([])); MAX_CSS_EFFECTS + 1]),
     );
     let error = styled(".a { filter: blur(1px) }", &blurred, &around).unwrap_err();
-    assert!(error.contains("at most 64"), "{error}");
+    assert!(
+        error.contains("at most 64 can; put one effect on"),
+        "{error}"
+    );
+    for free in [
+        ".a { filter: grayscale(1) sepia(0.5) }",
+        "@keyframes dim { to { filter: brightness(0.5) } } .a { animation: dim 1s }",
+    ] {
+        assert!(styled(free, &blurred, &around).is_ok(), "{free}");
+    }
+    for costly in [
+        "filter: grayscale(1) blur(1px)",
+        "filter: invert(1) invert(1) invert(1) invert(1) invert(1)",
+        "backdrop-filter: grayscale(1)",
+    ] {
+        let error = styled(&format!(".a {{ {costly} }}"), &blurred, &around).unwrap_err();
+        assert!(error.contains("at most 64 can"), "{costly}: {error}");
+    }
     let css = "@keyframes glow { to { filter: blur(1px) } } .a { animation: glow 1s }";
     let error = styled(css, &blurred, &around).unwrap_err();
-    assert!(error.contains("at most 64"), "{error}");
+    assert!(
+        error.contains("at most 64 can; put one effect on"),
+        "{error}"
+    );
 
     let rows = |value: &dyn Fn(usize) -> String| {
         let row =
@@ -318,7 +351,7 @@ fn what_no_browser_reads_is_left_out_and_named() {
             "{one}"
         );
     }
-    let kept = "display: ruby|visibility: collapse|corner-top-shape: bevel|width: -webkit-min-content|\
+    let kept = "display: math|visibility: collapse|corner-top-shape: bevel|width: -webkit-min-content|\
         appearance: button|rule-color: red|text-transform: math-auto|empty-cells: hide";
     for one in kept.split('|') {
         let css = format!(".a {{ {one} }}");
@@ -423,6 +456,18 @@ fn scrollbar_parts_colour_the_thumb_and_say_what_does_not_show() {
 }
 
 #[test]
+fn a_drawing_gives_the_size_of_its_words_without_a_unit() {
+    for size in [json!("34"), json!(34), json!(" 34px ")] {
+        let mut text = node("text", "", json!([]));
+        text["props"] = json!({"fontSize": size, "letterSpacing": "-1.5"});
+        let made = styled("", &text, &Surroundings::default()).unwrap();
+        let style = at(&made, &[]);
+        assert_eq!(style["font-size"], 34.0, "{size}");
+        assert_eq!(style["letter-spacing"], -1.5, "{size}");
+    }
+}
+
+#[test]
 fn hostile_svg_files_are_refused() {
     for (svg, part) in [
         ("<svg a=é></svg>", "quotes"),
@@ -503,7 +548,7 @@ fn colours_inline_styles_and_files_are_checked() {
     );
     let drawing =
         parse_svg("<svg viewBox='0 0 2 2'><path d='M0 0' stroke-width='2'/></svg>").unwrap();
-    assert_eq!(drawing["children"][0]["props"]["strokeWidth"], "2");
+    assert_eq!(drawing.0["children"][0]["props"]["strokeWidth"], "2");
     assert!(
         parse_svg("<svg><script/></svg>")
             .unwrap_err()
@@ -622,7 +667,10 @@ fn a_control_keeps_the_browsers_look_until_its_author_draws_it() {
     for kind in ["checkbox", "radio", "range"] {
         let drawn = look("background: red; border: 1px solid", "input", kind, false);
         assert_eq!(drawn["appearance"], "auto");
-        assert!(drawn.get("background-color").is_none() && drawn.get("border-top-width").is_none());
+        assert!(drawn.get("background-color").is_none());
+        let edge = drawn.get("border-top-width").is_some();
+        assert_eq!(edge, kind == "range");
+        assert!(!edge || drawn["border-top-color"] == "#00000000");
     }
     let bare = look("appearance: none", "input", "range", true);
     assert_eq!(bare["appearance"], "none dark");
@@ -710,6 +758,31 @@ fn a_missing_font_file_gives_way_to_the_next_source() {
     assert_eq!(
         (&font["file"], &font["local"][0]),
         (&Value::Null, &json!("arial"))
+    );
+}
+
+#[test]
+fn a_local_font_keeps_the_file_named_after_it() {
+    let chosen = |src: &str| {
+        let css = format!("@font-face {{ font-family: x; src: {src}; }}");
+        let mut styles = Styles::new(&[("a.css", css.as_str())]).unwrap();
+        styles.learn(&with_font("a.ttf", b"")).unwrap();
+        let made = style(
+            &styles,
+            &node("div", "a", json!([])),
+            &Surroundings::default(),
+        );
+        let font = &made.unwrap()["css"]["fonts"][0];
+        (font["local"][0].clone(), font["file"].clone())
+    };
+    let both = (json!("klee"), json!("a.ttf"));
+    let gone = "local(\"Klee\"), url(\"./gone.ttf\")";
+    assert_eq!(chosen("local(\"Klee\"), url(\"./a.ttf\")"), both);
+    assert_eq!(chosen(&format!("{gone}, url(\"./a.ttf\")")), both);
+    assert_eq!(chosen(gone), (json!("klee"), Value::Null));
+    assert_eq!(
+        chosen("url(\"./a.ttf\"), local(\"Klee\")"),
+        (Value::Null, json!("a.ttf"))
     );
 }
 
@@ -877,7 +950,6 @@ fn a_field_part_is_styled_through_its_field_and_counts_as_no_child() {
         ),
         ("input::-liquid-row { color: red }", "belong to Liquid"),
         ("select:-liquid-list { color: red }", "belong to Liquid"),
-        ("p::first-line { color: red }", "::before"),
     ] {
         assert!(refused(css).contains(hint), "{css}: {}", refused(css));
     }
@@ -1062,4 +1134,23 @@ fn html_and_body_size_and_colour_apart() {
         (&body["width"], &body["height"]),
         (&json!(20.0), &json!(10.0))
     );
+}
+
+#[test]
+fn the_short_form_of_an_animation_takes_its_scroll_timeline_back() {
+    let moves = "@keyframes a { to { opacity: 0 } }";
+    let shown = |rules: &str| {
+        let css = format!(
+            "{moves} .a {{ animation: a 1s; animation-timeline: scroll(); }} div.a {{ {rules} }}"
+        );
+        let tree = styled(&css, &node("div", "a", json!([])), &Surroundings::default());
+        at(&tree.expect("styles"), &[])["animation-timeline"].clone()
+    };
+    assert_eq!(
+        shown("animation-range: normal normal"),
+        json!([["nearest", "block"]])
+    );
+    assert_eq!(shown("animation: a 2s"), json!(["auto"]));
+    assert!(refused(".a { animation-range: normal 50% }").contains("percentages of @keyframes"));
+    assert!(refused(".a { animation-range-start: normal normal }").contains("not supported"));
 }

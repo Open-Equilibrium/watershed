@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:liquid/src/workspace/workspaces.dart';
@@ -31,7 +32,7 @@ void main() {
     if (core.bridge.isDisposed) core.reopen();
     final state = WorkspaceState(core.bridge);
     state.open.value = await state.start();
-    return (state: state, problem: null, missing: null);
+    return (state: state, problem: null, unopened: null);
   }
 
   Future<Workspaces> load() async {
@@ -62,12 +63,17 @@ void main() {
   test('choosing no file keeps the Workspace missing', () async {
     final original = SourcePlatform.pick;
     addTearDown(() => SourcePlatform.pick = original);
+    const missing = BridgeUnopened(
+      why: .missing,
+      text: '/Workspace/replica.db',
+      untouched: false,
+    );
     SourcePlatform.pick = ({bool multiple = false}) async => const [];
     final workspaces = await Workspaces.load(
       dir.path,
-      (path) async => (state: null, problem: null, missing: '$path/replica.db'),
+      (path) async => (state: null, problem: null, unopened: missing),
     );
     await workspaces.chooseMissingFile();
-    expect(workspaces.missing, '${dir.path}/Workspace/replica.db');
+    expect(workspaces.unopened, missing);
   });
 }

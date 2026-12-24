@@ -1,0 +1,209 @@
+=== plain widths=120,390 paint=4
+.page { font-size: 16px; line-height: 26px; } p { margin: 0; }
+---
+<div className="page">
+<p>One <ruby>word<rt>up</rt></ruby> and <ruby>it<rt>reading</rt></ruby> then <ruby>equal<rt>equal</rt></ruby> some more words that wrap to the next line <ruby>base<rt>above it</rt></ruby> end.</p>
+</div>
+
+=== tight widths=120,390 paint=4
+.page { font-size: 16px; line-height: 26px; } p { margin: 0; }
+---
+<div className="page">
+<p>a<ruby>i<rt>reading</rt></ruby>b<ruby>i<rt>reading</rt></ruby><ruby>i<rt>reading</rt></ruby>c</p><p><ruby>i<rt>reading</rt></ruby>x</p><p>x<ruby>i<rt>reading</rt></ruby></p>
+</div>
+
+=== lines widths=120,390 paint=4
+.page { font-size: 16px; line-height: 26px; } p { margin: 0; } .a { line-height: 20px; } .b { line-height: 32px; } .c { line-height: normal; } .d { line-height: 1.8; }
+---
+<div className="page">
+<p className="a">ab<br /><ruby>word<rt>top</rt></ruby> cd<br />ab<br /><ruby>word<rt>top</rt></ruby></p><p className="b">ab<br /><ruby>word<rt>top</rt></ruby> cd<br />ab<br /><ruby>word<rt>top</rt></ruby></p><p className="c">ab<br /><ruby>word<rt>top</rt></ruby> cd<br />ab<br /><ruby>word<rt>top</rt></ruby></p><p className="d">ab<br /><ruby>word<rt>top</rt></ruby> cd<br />ab<br /><ruby>word<rt>top</rt></ruby></p>
+</div>
+
+=== under widths=120,390 paint=4
+.page { font-size: 16px; line-height: 26px; } p { margin: 0; } .u { ruby-position: under; } .b { line-height: 32px; }
+---
+<div className="page">
+<div className="u"><p><ruby>word<rt>down</rt></ruby> x<br />then <ruby>word<rt>down</rt></ruby></p><p className="b"><ruby>word<rt>down</rt></ruby> x<br />then</p></div><p><ruby className="u">word<rt>down</rt></ruby> and <ruby>word<rt>up</rt></ruby></p>
+</div>
+
+=== align-start widths=120,390 paint=4
+.page { font-size: 16px; line-height: 26px; } p { margin: 0; } ruby { ruby-align: start; }
+---
+<div className="page">
+<p>One <ruby>base<rt>up it</rt></ruby> b <ruby>it<rt>longer reading</rt></ruby> c <ruby>abcd<rt>xy</rt></ruby> <ruby>z<rt>uvw</rt></ruby></p>
+</div>
+
+=== align-center widths=120,390 paint=4
+.page { font-size: 16px; line-height: 26px; } p { margin: 0; } ruby { ruby-align: center; }
+---
+<div className="page">
+<p>One <ruby>base<rt>up it</rt></ruby> b <ruby>it<rt>longer reading</rt></ruby> c <ruby>abcd<rt>xy</rt></ruby> <ruby>z<rt>uvw</rt></ruby></p>
+</div>
+
+=== align-space-between widths=120,390 paint=4
+.page { font-size: 16px; line-height: 26px; } p { margin: 0; } ruby { ruby-align: space-between; }
+---
+<div className="page">
+<p>One <ruby>base<rt>up it</rt></ruby> b <ruby>it<rt>longer reading</rt></ruby> c <ruby>abcd<rt>xy</rt></ruby> <ruby>z<rt>uvw</rt></ruby></p>
+</div>
+
+=== align-space-around widths=120,390 paint=4
+.page { font-size: 16px; line-height: 26px; } p { margin: 0; } ruby { ruby-align: space-around; }
+---
+<div className="page">
+<p>One <ruby>base<rt>up it</rt></ruby> b <ruby>it<rt>longer reading</rt></ruby> c <ruby>abcd<rt>xy</rt></ruby> <ruby>z<rt>uvw</rt></ruby></p>
+</div>
+
+=== overhang widths=120,390 paint=4
+.page { font-size: 16px; line-height: 26px; } p { margin: 0; } .n { ruby-overhang: none; } .s { font-size: 12px; } .l { font-size: 20px; }
+---
+<div className="page">
+<p>ab<ruby>i<rt>reading</rt></ruby>cd</p><p className="n">ab<ruby>i<rt>reading</rt></ruby>cd</p><p><span className="s">ab</span><ruby>i<rt>reading</rt></ruby><span className="s">cd</span></p><p><span className="l">ab</span><ruby>i<rt>reading</rt></ruby><span className="l">cd</span></p>
+</div>
+
+=== rp widths=120,390 paint=4
+.page { font-size: 16px; line-height: 26px; } p { margin: 0; }
+---
+<div className="page">
+<p>One <ruby>two<rp>(</rp><rt>2</rt><rp>)</rp></ruby> three</p>
+</div>
+
+=== many widths=120,390 paint=4
+.page { font-size: 16px; line-height: 26px; } p { margin: 0; }
+---
+<div className="page">
+<p>a <ruby>one<rt>1</rt>two<rt>second</rt>three<rt>3</rt></ruby> b</p><p><ruby>no reading</ruby> c <ruby><rt>alone</rt></ruby> d</p>
+</div>
+
+=== styled widths=120,390 paint=4
+.page { font-size: 16px; line-height: 26px; } p { margin: 0; } rt { font-size: 9px; color: red; font-weight: 400; } .p rt { padding: 2px 4px; border: 1px solid blue; background: gold; } .m rt { margin: 3px; } .l rt { line-height: 30px; }
+---
+<div className="page">
+<p>a <ruby>word<rt>small</rt></ruby></p><p className="p">a <ruby>word<rt>small</rt></ruby> b</p><p className="m">a <ruby>word<rt>small</rt></ruby> b</p><p className="l">a <ruby>word<rt>small</rt></ruby> b</p>
+</div>
+
+=== looks widths=120,390 paint=4
+.page { font-size: 16px; line-height: 26px; } p { margin: 0; } ruby { color: teal; background: gold; } .b { padding: 4px; border: 1px solid red; margin: 0 5px; }
+---
+<div className="page">
+<p>a <ruby>word<rt>small</rt></ruby> b</p><p>a <ruby className="b">word<rt>small</rt></ruby> b</p><p>a <b><ruby>word<rt>small</rt></ruby></b> <em><ruby>w <b>b</b><rt>small</rt></ruby></em> b</p>
+</div>
+
+=== blocks widths=120,390 paint=4
+.page { font-size: 16px; line-height: 26px; } p { margin: 0; } .a { padding-top: 3px; } .b { margin-top: 12px; } .c { overflow: hidden; } .f { display: flex; gap: 4px; } .g { display: grid; grid-template-columns: 1fr 1fr; } .h { line-height: 18px; }
+---
+<div className="page">
+<div className="h"><p>ab</p><p><ruby>word<rt>up</rt></ruby></p><p className="a"><ruby>word<rt>up</rt></ruby></p><p className="b"><ruby>word<rt>up</rt></ruby></p><p className="c"><ruby>word<rt>up</rt></ruby></p><div className="f"><p><ruby>word<rt>up</rt></ruby></p><p>ab</p></div><div className="f"><ruby>word<rt>up</rt></ruby><span>ab</span></div><div className="g"><p><ruby>word<rt>up</rt></ruby></p><p>ab</p></div><ul><li><ruby>word<rt>up</rt></ruby></li><li><ruby>word<rt>up</rt></ruby></li></ul><h2><ruby>Head<rt>up</rt></ruby></h2></div>
+</div>
+
+=== table widths=120,390 paint=4
+.page { font-size: 16px; line-height: 26px; } p { margin: 0; } td { border: 1px solid; }
+---
+<div className="page">
+<table><tbody><tr><td><ruby>word<rt>up</rt></ruby></td><td>ab</td></tr></tbody></table>
+</div>
+
+=== float widths=120,390 paint=4
+.page { font-size: 16px; line-height: 26px; } p { margin: 0; } .f { float: right; width: 40px; height: 30px; background: teal; }
+---
+<div className="page">
+<p><span className="f"></span>Al <ruby>word<rt>up</rt></ruby> be some <ruby>word<rt>up</rt></ruby> and more to read</p>
+</div>
+
+=== upright widths=390 paint=4
+.page { font-size: 16px; line-height: 26px; } p { margin: 0; } .v { writing-mode: vertical-rl; height: 160px; }
+---
+<div className="page">
+<p className="v">One <ruby>word<rt>up</rt></ruby> and <ruby>i<rt>reading</rt></ruby> then more words</p>
+</div>
+
+=== min widths=120,390 paint=4
+.page { font-size: 16px; line-height: 26px; } p { margin: 0; } .m { width: min-content; } .x { width: max-content; } .m, .x { border: 1px solid; }
+---
+<div className="page">
+<p className="m">a <ruby>a wo<rt>up</rt></ruby> b</p><p className="x">a <ruby>a wo<rt>up</rt></ruby> b</p><p className="m"><ruby>i<rt>longer reading</rt></ruby></p>
+</div>
+
+=== nowrap widths=120,390 paint=4
+.page { font-size: 16px; line-height: 26px; } p { margin: 0; } .a { text-align: center; } .j { text-align: justify; } .r { text-align: right; }
+---
+<div className="page">
+<p className="a">Some words with a <ruby>base<rt>reading</rt></ruby> and further words after it</p><p className="j">Some words with a <ruby>base<rt>reading</rt></ruby> and further words after it</p><p className="r">Some words with a <ruby>base<rt>reading</rt></ruby> and further words after it</p>
+</div>
+
+=== nested widths=120,390 paint=4
+.page { font-size: 16px; line-height: 26px; } p { margin: 0; }
+---
+<div className="page">
+<p>a <ruby><ruby>in<rt>one</rt></ruby><rt>two</rt></ruby> b</p>
+</div>
+
+=== spare widths=120,390 paint=4
+.page { font-size: 16px; line-height: 26px; } p { margin: 0; } .a { border-top: 1px solid; } .b { border-bottom: 1px solid; } .c { margin-top: 2px; } .d { margin-top: 20px; } .e { padding-bottom: 3px; } .n { line-height: 18px; } .t td { border: 0; }
+---
+<div className="page">
+<div className="n"><p className="a"><ruby>word<rt>up</rt></ruby></p><p>ab</p><p className="a"><ruby>word<rt>up</rt></ruby></p><p className="b">ab</p><p><ruby>word<rt>up</rt></ruby></p><p>ab</p><div className="c"><p><ruby>word<rt>up</rt></ruby></p></div><div className="d"><div><p><ruby>word<rt>up</rt></ruby></p></div></div><div><p>ab</p></div><p><ruby>word<rt>up</rt></ruby></p><div><div className="e"><p>ab</p></div></div><p><ruby>word<rt>up</rt></ruby></p><table className="t"><tbody><tr><td><ruby>word<rt>up</rt></ruby></td></tr></tbody></table></div>
+</div>
+
+=== sizes widths=120,390 paint=4
+.page { font-size: 16px; line-height: 26px; } p { margin: 0; } .a { font-size: 30px; line-height: 30px; } .b { font-size: 10px; } .c { font-size: 24px; line-height: 40px; } rt.x { font-size: 1em; }
+---
+<div className="page">
+<p className="a">ab <ruby>word<rt>up</rt></ruby> cd</p><p className="b">ab <ruby>word<rt>up</rt></ruby> cd</p><p className="c">ab <ruby>word<rt>up</rt></ruby> cd</p><p>ab <ruby>word<rt className="x">up</rt></ruby> <span className="a"><ruby>word<rt>up</rt></ruby></span></p>
+</div>
+
+=== level widths=120,390 paint=4
+.page { font-size: 16px; line-height: 26px; } p { margin: 0; } .b { font-size: 24px; } .u { ruby-position: under; } rt.x { font-size: 20px; } rt.y { padding-bottom: 9px; } .p { padding: 3px; background: gold; }
+---
+<div className="page">
+<p><ruby>word<rt>up</rt></ruby> <span className="b"><ruby>word<rt>up</rt></ruby></span> <ruby>word<rt className="x">up</rt></ruby></p><p><ruby>word<rt className="y">up</rt></ruby> <ruby>word<rt>up</rt></ruby></p><p className="u"><ruby>word<rt>up</rt></ruby> <span className="b"><ruby>word<rt>up</rt></ruby></span></p><p>ab</p>
+</div>
+
+=== wide widths=120,390 paint=4
+.page { font-size: 16px; line-height: 26px; } p { margin: 0; } .w { width: 200px; }
+---
+<div className="page">
+<p className="w">Take <ruby>word<rt>up</rt></ruby><ruby>word<rt>up</rt></ruby><ruby>word<rt>up</rt></ruby>, <ruby>word<rt>up</rt></ruby>. End</p>
+</div>
+
+=== readings-in-a-font-with-a-gap
+@font-face { font-family: Near; src: url("./ahem-rtl.ttf"); unicode-range: U+61-6d, U+20; }
+@font-face { font-family: Gap; src: url("./ahem-rtl.ttf"); line-gap-override: 60%; }
+@font-face { font-family: Tall; src: url("./ahem-rtl.ttf"); ascent-override: 130%; }
+.page { font: 16px Near, Gap; } p { margin: 0 0 9px; } .t { font-family: Near, Tall; } .g { font-family: Gap; }
+---
+<div className="page"><p>a <ruby>abc<rt>xyz</rt></ruby> b</p><p>a <ruby>abc<rt>abc</rt></ruby> b</p><p className="t">a <ruby>abc<rt>xyz</rt></ruby> b</p><p className="g">a <ruby>abc<rt>xyz</rt></ruby> b</p></div>
+
+=== readings-in-a-button
+.page { font: 16px/1.8 Ahem; } button { font: inherit; border: 0; padding: 3px; background: #cde; display: block; margin-bottom: 9px; } .v { writing-mode: vertical-rl; display: flex; flex-direction: column; align-items: flex-start; } .n { line-height: normal; } .z { padding: 0; } .d { background: #eec; }
+---
+<div className="page"><button><ruby>abc<rt>xy</rt></ruby> b</button><button className="n"><ruby>abc<rt>xy</rt></ruby> b</button><button className="n z"><ruby>abc<rt>xy</rt></ruby> b</button><div className="v"><button><ruby>abc<rt>xy</rt></ruby> b</button><button className="n"><ruby>abc<rt>xy</rt></ruby> b</button><p className="d"><ruby>abc<rt>xy</rt></ruby> b</p></div></div>
+
+=== readings-keep-clear-of-lines widths=300 paint=2
+.page { font: 20px/40px Ahem; } p { margin: 0 0 10px; text-decoration-skip-ink: none; color: #0000; text-decoration: underline #f00; } .v { display: inline-block; writing-mode: vertical-rl; margin-right: 6px; vertical-align: top; } .o { text-decoration-line: overline; } .u { ruby-position: under; } .g { text-underline-offset: 6px; } .k { text-decoration-thickness: 5px; } .d { text-decoration-style: double; } .n { text-underline-offset: -9px; } .t { text-decoration-line: line-through; } .e { text-underline-offset: 6.3px; } .q { text-decoration: none; } .q ruby { text-decoration: underline #f00; text-underline-offset: 4px; }
+---
+<div className="page">
+  <p className="u"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="u g k"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="u d"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="u n"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="u t"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="u q">d<ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="o k"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="o d"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="g"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="v" lang="ja"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="v g k" lang="ja"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="v e" lang="ja"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="v e u" lang="zh"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="v n" lang="ko"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="v g" lang="zh"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="v u g" lang="zh"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="v o k" lang="zh"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="v o k u" lang="ja"><ruby>ab<rt>x</rt></ruby>c</p>
+</div>
+
+=== usual-words-said-aloud widths=200 paint=2
+.page { font: 16px/30px Ahem; } p { margin: 0 0 6px; } .u { ruby-position: under; } .o { ruby-position: over; ruby-overhang: auto; } .r { display: ruby; } .t { display: ruby-text; font-size: 8px; } .s { background: #cde; padding: 0 5px; } .c { box-decoration-break: clone; } .c .s { box-decoration-break: slice; }
+---
+<div className="page"><div className="u"><p className="o">d<ruby>ab<rt>wxyz</rt></ruby>c</p></div><p>d<span className="r">ab<span className="t">wx</span></span>c</p><p className="c"><span className="s">ab cd ef gh ij kl mn</span></p></div>

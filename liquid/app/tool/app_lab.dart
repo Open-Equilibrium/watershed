@@ -44,6 +44,7 @@ Future<void> _run(List<String> args) async {
     dark: options.contains('--dark'),
     reduced: options.contains('--reduced'),
     width: double.parse(option('width', '760')),
+    full: mode != 'measure',
   );
   runApp(stage.widget);
   final view = await shownView(app);
