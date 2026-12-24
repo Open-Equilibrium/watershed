@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../addressed_text.dart';
 import '../format.dart' show plural;
 import '../highlight.dart';
 import '../rust/api/capabilities_area.dart';
@@ -82,6 +83,7 @@ class const MetaLine(final TextSpan line, {super.key}) extends StatelessWidget {
 };
 
 List<TextSpan> editedBy(
+  BuildContext context,
   CapabilitiesState caps,
   BridgeCapabilityEdit? edited,
   List<HostAgent> agents,
@@ -92,7 +94,7 @@ List<TextSpan> editedBy(
   return [
     TextSpan(text: ' · edited ${editedWhen(edited.at)} by '),
     TextSpan(
-      text: name,
+      children: addressedSpans(context, name),
       style: TextStyle(color: color, fontWeight: WsMetrics.fwSemibold),
     ),
   ];
@@ -121,7 +123,7 @@ class const AreaMeta({
             if (item.edited == null)
               const TextSpan(text: '${dot}new')
             else
-              ...editedBy(caps, item.edited, agents, ws),
+              ...editedBy(context, caps, item.edited, agents, ws),
         ],
       ),
     );

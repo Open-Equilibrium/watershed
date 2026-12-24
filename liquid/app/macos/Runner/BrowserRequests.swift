@@ -304,7 +304,7 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
   private var asked: [(url: URL?, main: Bool, frame: PageFrame?, resumable: Bool)] = []
   private var explained = false
   private var first: URL?
-  private var held: [HeldNavigation]?
+  private(set) var held: [HeldNavigation]?
   private var refused: Set<Bool> = []
 
   init(_ sites: BrowserSites, report: @escaping (BrowserRequest, _ main: Bool) -> Void) {

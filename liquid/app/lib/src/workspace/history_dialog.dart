@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../addressed_text.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import '../editing/line_field.dart' show inTextField;
@@ -15,9 +16,11 @@ import '../theme/tokens.g.dart';
 import 'automations.dart' show DialogHeader;
 import '../session/agents_state.dart' show HostAgent;
 import 'confirm_danger.dart';
+import 'host_names.dart';
 import 'lookup.dart';
 import 'moved_rows.dart';
 import 'page_icon.dart';
+import 'roles.dart' show otherAgents;
 import 'test_plan.dart' show skippedSteps;
 import 'workspace_state.dart';
 import '../format.dart';
@@ -60,10 +63,31 @@ String agentName(
   WorkspaceState state,
   BridgeActor actor,
   List<HostAgent> agents,
-) => actor.id == state.builtInAgent
-    ? 'Tide'
-    : agents.where((hosted) => hosted.agent.id == actor.id).firstOrNull?.name ??
-          'An agent';
+) {
+  final host = actor.host;
+  final name = switch (actor.id) {
+    final id when id == state.builtInAgent => 'Tide',
+    otherAgents => 'An agent',
+    _ when host != null && _isLinked(state, host) => 'An agent',
+    final id =>
+      agents
+              .where(
+                (hosted) => hosted.address == null && hosted.agent.id == id,
+              )
+              .firstOrNull
+              ?.name ??
+          'An agent',
+  };
+  if (host == null || !_isLinked(state, host)) return name;
+  return '$name on ${state.hostShown(host.id, host.name, ended: true)}';
+}
+
+bool _isLinked(WorkspaceState state, BridgeActorHost host) {
+  final known = state.agentWork.knownHosts.value;
+  return host.name.isNotEmpty ||
+      host.id != known.thisComputer &&
+          known.linked.any((linked) => linked.id == host.id);
+}
 
 String byLine(WorkspaceState state, BridgeEntry entry, List<HostAgent> agents) {
   final by = actorName(state, entry.actor, agents);
@@ -115,12 +139,16 @@ class _HistoryDialogState() extends State<HistoryDialog> {
   @override
   void initState() {
     super.initState();
+    _state.agentWork.knownHosts.addListener(_linksChanged);
     unawaited(_read(fresh: true));
     afterBuild(_root.requestFocus);
   }
 
+  void _linksChanged() => setState(() {});
+
   @override
   void dispose() {
+    _state.agentWork.knownHosts.removeListener(_linksChanged);
     _root.dispose();
     super.dispose();
   }
@@ -416,6 +444,10 @@ class _HistoryDialogState() extends State<HistoryDialog> {
   Widget _list(BuildContext context) {
     final ws = context.ws;
     final now = DateTime.now();
+    final gone = {
+      for (final host in _state.agentWork.knownHosts.value.linked)
+        if (!host.linked) host.id,
+    };
     final rows = <Widget>[];
     String? day;
     for (final entry in _entries) {
@@ -444,6 +476,10 @@ class _HistoryDialogState() extends State<HistoryDialog> {
             if (entry.quiet) 'started no Automation',
             if (entry.skipped.isNotEmpty) skippedSteps(entry.skipped.length),
           ].join(' · '),
+          hostId: switch (entry.actor.host) {
+            final host? when gone.contains(host.id) => host.id,
+            _ => null,
+          },
           review: _review(entry),
           onTap: () => _choose(entry),
         ),
@@ -581,7 +617,7 @@ class _HistoryDialogState() extends State<HistoryDialog> {
                   width: 120,
                   child: Text(label, style: TextStyle(color: ws.textMuted)),
                 ),
-                Expanded(child: Text(value)),
+                Expanded(child: AddressedText(value)),
               ],
             ),
           ),
@@ -616,6 +652,7 @@ class const _EntryRow({
   required final BridgeEntry entry,
   required final bool chosen,
   required final String by,
+  required final String? hostId,
   required final String? review,
   required final VoidCallback onTap,
 }) extends StatelessWidget {
@@ -623,6 +660,12 @@ class const _EntryRow({
   Widget build(BuildContext context) {
     final ws = context.ws;
     final faint = smallStyle(ws.textFaint);
+    final by = AddressedText(
+      '${this.by} · ${originName(entry.origin)}',
+      maxLines: 1,
+      overflow: .ellipsis,
+      style: faint,
+    );
     return InkWell(
       onTap: onTap,
       child: Container(
@@ -659,12 +702,9 @@ class const _EntryRow({
                     spacing: WsMetrics.space2,
                     children: [
                       Flexible(
-                        child: Text(
-                          '$by · ${originName(entry.origin)}',
-                          maxLines: 1,
-                          overflow: .ellipsis,
-                          style: faint,
-                        ),
+                        child: hostId == null
+                            ? by
+                            : Tooltip(message: 'Host ID: $hostId', child: by),
                       ),
                       if (entry.undone) Text('Undone', style: faint),
                       if (review case final review?)

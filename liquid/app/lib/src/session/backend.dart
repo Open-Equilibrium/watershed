@@ -18,8 +18,10 @@ import '../rust/api/github.dart';
 import '../rust/api/github_accounts.dart';
 import '../rust/api/handoff.dart' as handoff;
 import '../rust/api/host_notices.dart';
+import '../rust/api/hosts.dart';
 import '../rust/api/project_settings.dart';
 import '../rust/api/provider_setup.dart';
+import '../rust/api/replica.dart';
 import '../rust/api/scheduled_tasks.dart';
 import '../rust/api/session.dart';
 import '../rust/api/terminal.dart';
@@ -63,6 +65,11 @@ class HostBackend(AgentHost host) {
   Future<List<BridgeHostThread>> threads() => _host.threads();
 
   Future<String> environmentId() => _host.environmentId();
+
+  String? get pairing => _host.pairing();
+
+  Future<BridgeHostAccess> answerTo(LiquidWorkspace workspace, String name) =>
+      workspace.answerHost(host: _host, name: name);
 
   Future<List<handoff.BridgeHandoffOption>> handoffOptions(
     String root,
@@ -392,6 +399,7 @@ class HostBackend(AgentHost host) {
     List<BridgeThreadReference> threads = const [],
     BridgeSetChoice choice = defaultSet,
     BridgeToolChanges changes = noToolChanges,
+    bool passesCalls = false,
   }) async => SessionBackend._of(
     _live,
     await _projects.use(
@@ -424,6 +432,7 @@ class HostBackend(AgentHost host) {
               threads: threads,
               choice: choice,
               changes: changes,
+              passesCalls: passesCalls,
             ),
     ),
   );

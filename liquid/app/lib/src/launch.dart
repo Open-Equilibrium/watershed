@@ -21,6 +21,7 @@ import 'session/sidebar_settings.dart';
 import 'session/thread_folders.dart';
 import 'workspace/workspace_state.dart';
 import 'workspace/workspaces.dart';
+import 'text.dart';
 
 class const Launch(final SessionState state, {final String? problem});
 

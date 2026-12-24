@@ -16,6 +16,7 @@ import 'database.dart';
 import 'drawing.dart';
 import 'handoff.dart';
 import 'history.dart';
+import 'hosts.dart';
 import 'joined.dart';
 import 'markdown.dart';
 import 'media.dart';
@@ -38,7 +39,7 @@ import 'workspace.dart';
 abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<bool> acceptMention({required String start});
 
-  Future<BridgeRan?> acceptStart({required String start});
+  Future<BridgeRan?> acceptStart({required String start, String? over});
 
   Future<String> addBytes({required List<int> bytes});
 
@@ -77,6 +78,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String role,
     String? area,
     PlatformInt64? expires,
+  });
+
+  Future<BridgeHostAccess> answerHost({
+    required AgentHost host,
+    required String name,
   });
 
   Future<List<String>> appDrops({
@@ -251,6 +257,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<String?> channelNotice();
 
+  Future<void> choosePairing({required String automation});
+
   Future<void> close({required PlatformInt64 subscription});
 
   Future<void> closeAppView({required PlatformInt64 view});
@@ -303,6 +311,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<void> knowAgents({required BridgeKnownAgents agents});
 
   Future<BridgeKnownAgents?> knownAgents();
+
+  Future<BridgeKnownHosts> knownHosts();
 
   Future<String?> liqNotice();
 
@@ -446,7 +456,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String value,
   });
 
-  Future<bool> sendStart({required String start, required String thread});
+  Future<bool> sendStart({
+    required String start,
+    required String thread,
+    String? over,
+  });
 
   Future<void> setReadThrough({required String sourceId, String? host});
 
@@ -470,7 +484,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<List<BridgeSource>> sources({required String area});
 
-  Future<BridgeOrder?> startOrder({required String start});
+  Future<BridgeOrder?> startOrder({required String start, String? over});
 
   Future<List<BridgeStart>> starts();
 
@@ -510,6 +524,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<List<BridgePending>> toReview();
 
   Future<BridgeLeft?> undo();
+
+  Future<void> unlinkForgottenHosts();
 
   Future<bool> unsendStart({required String start, required String thread});
 
