@@ -26,6 +26,7 @@ same_fields! {
 
 mirrors! {
     (chart: Chart) -> BridgeChart {
+        problem: chart.gone.map(|gone| gone.says(true)),
         setup, source: chart.source_name, points, axis, columns, used_by, drawn_at,
     }
     (at: DrawnAt) -> BridgeDrawnAt { days, last_change }
