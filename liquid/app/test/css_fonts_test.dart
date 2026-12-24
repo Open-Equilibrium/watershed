@@ -45,7 +45,7 @@ List<Object?> _in(int index) => [
 
 extension on CssKit {
   String shown(int index) =>
-      state.scene.ink.fonts.pick([_own(index), 'Next'], 0x20).families.first;
+      state.scene.ink.fonts.pick([_own(index), 'Georgia'], 0x20).families.first;
 
   Future<void> settle() =>
       answer(tester, 'The end of every font check', () => !state.loading);
@@ -77,6 +77,14 @@ void main() {
     expect(weight('helvetica neue', 600), weight('Helvetica Neue', 600));
     expect(weight('Helvetica Neue', 600), 700);
   });
+
+  test('a font that macOS only offers for download counts as missing', () {
+    String shown(String family) =>
+        const CssFonts().pick([family, 'Menlo'], 0x41).families.first;
+    expect(shown('Nanum Pen Script'), 'Menlo');
+    expect(shown('ヒラギノ角ゴ ProN'), 'ヒラギノ角ゴ ProN');
+    expect(shown('gill sans'), 'Gill Sans');
+  }, skip: !Platform.isMacOS);
 
   test('a letter and its vowel sign keep one space between them', () {
     final style = CssStyle(const {
@@ -177,7 +185,7 @@ void main() {
       ['b.ttf'],
     ]);
     expect(find.byKey(const Key('refused')), findsNothing);
-    expect(kit.shown(0), 'Next');
+    expect(kit.shown(0), 'Georgia');
     checked.complete(BridgeAppFonts(key: 'mark', fonts: [_ahem]));
     await kit.settle();
     expect(kit.shown(0), startsWith('app-font-'));
@@ -233,7 +241,7 @@ void main() {
     );
     await kit.settle();
     for (final index in [0, 1, 2, maxAppFonts]) {
-      expect(kit.shown(index), 'Next');
+      expect(kit.shown(index), 'Georgia');
     }
     expect(kit.shown(3), startsWith('app-font-'));
   });
@@ -247,7 +255,7 @@ void main() {
         ? throw 'its check took longer than 5000 ms'
         : BridgeAppFonts(key: 'slow', fonts: [_ahem]);
     await kit.show(_text, _in(0), fonts: [_face('Slow', 'slow.ttf')]);
-    expect((tries, kit.shown(0)), (1, 'Next'));
+    expect((tries, kit.shown(0)), (1, 'Georgia'));
     await tester.pump(const Duration(seconds: 5));
     await tester.pump(const Duration(seconds: 10));
     await kit.settle();

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'css_families.dart';
 import 'css_limits.dart';
 import 'css_symbols.dart';
 import 'css_value.dart';
@@ -465,10 +466,11 @@ final class const CssFonts([
     if (_present.length > maxShapes) _present.clear();
     return _present[family] ??=
         _generic.containsValue(family) ||
-        _wide(family, 'Courier') == _wide(family, last) ||
-        _scripts.any(
-          (text) => _wide(family, last, sample: text) != _bare(text),
-        );
+        Families.system.holds(family) &&
+            (_wide(family, 'Courier') == _wide(family, last) ||
+                _scripts.any(
+                  (text) => _wide(family, last, sample: text) != _bare(text),
+                ));
   }
 
   static const _scripts = [
