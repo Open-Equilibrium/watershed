@@ -126,3 +126,6 @@ optional = false
 
 [profile.release]
 debug = 2
+
+[lints.rust]
+unused_imports = "allow"

@@ -171,3 +171,29 @@ fn the_estimate_of_a_loaded_table_is_near_the_memory_it_takes() {
         assert!(near.contains(&estimate), "{name}: {estimate} for {live}");
     }
 }
+
+#[test]
+fn edits_not_yet_packed_take_little_memory_in_any_order() {
+    let (rows, edits) = (2_000, 240);
+    type Order = (&'static str, fn(usize) -> usize);
+    let orders: [Order; 4] = [
+        ("downwards", |at| at * 2_000 / 240),
+        ("upwards", |at| 1_999 - at * 2_000 / 240),
+        ("anywhere", |at| at * 7_919 % 2_000),
+        ("in one row", |_| 1_000),
+    ];
+    for (name, row) in orders {
+        let mut costs = Costs::new(rows, |at| format!("Cell {at} of the costs of this year"));
+        costs.pack();
+        let (packed, _) = costs.held();
+        let before = LIVE.get();
+        for at in 0..edits {
+            costs.edit(row(at), format!("Edit {at}"));
+        }
+        let edited = packed + usize::try_from(LIVE.get() - before).unwrap_or(0);
+        let (loaded, _) = costs.held();
+        for (way, live) in [("edited", edited), ("loaded", loaded)] {
+            assert!(live < packed * 2, "{way} {name}: {live} for {packed}");
+        }
+    }
+}

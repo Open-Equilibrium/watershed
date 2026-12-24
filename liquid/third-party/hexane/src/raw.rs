@@ -537,6 +537,7 @@ fn splice_slab(
     // saves the in-place suffix memmove that a post-splice split would do.
     let suffix = slab.data.split_off(index + local_del);
     slab.data.truncate(index); // drop the deleted bytes
+    slab.data.shrink_to(index + values.len());
 
     let right_data = if split_at == index {
         // Split *before* the inserted bytes: left = prefix, right = values + suffix.
