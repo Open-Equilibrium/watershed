@@ -217,7 +217,6 @@ final class const CssFonts([
   }
 
   static const _heavier = {
-    'Helvetica': {100: 400, 200: 400, 300: 400},
     'Helvetica Neue': {600: 700},
     'Seravek': {600: 700},
     'Futura': {600: 700},

@@ -76,7 +76,7 @@ void main() {
     expect(weight('gill sans', 900), 900);
     expect(weight('helvetica neue', 600), weight('Helvetica Neue', 600));
     expect(weight('Helvetica Neue', 600), 700);
-    expect(weight('Helvetica', 300), 400);
+    expect(weight('Helvetica', 300), 300);
     expect(weight('Seravek', 500), 500);
     expect(weight('Seravek', 600), 700);
     expect(weight('Superclarendon', 800), 900);
