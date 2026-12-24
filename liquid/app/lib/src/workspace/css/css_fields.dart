@@ -10,6 +10,7 @@ import 'css_control.dart';
 import 'css_input.dart';
 import 'css_kinds.dart';
 import 'css_layers.dart';
+import 'css_paste.dart';
 import 'css_shape.dart';
 import 'css_suggestions.dart';
 import 'css_value.dart';
@@ -94,6 +95,7 @@ class _TextState() extends State<_Text> implements CssTextControl {
       _changed(value);
     },
   );
+  late final _paste = CssPaste(_input, () => widget.box);
   final _scroll = ScrollController();
   TextSelection? _selection;
   int _sent = 0;
@@ -240,7 +242,7 @@ class _TextState() extends State<_Text> implements CssTextControl {
     final long = box.tag == 'textarea';
     final (:style, :hint) = _dressed(long: long);
     final split = splitsDots(box, widget.shaper);
-    final field = TextField(
+    final written = TextField(
       controller: _text,
       focusNode: _focus,
       scrollController: _scroll,
@@ -274,9 +276,11 @@ class _TextState() extends State<_Text> implements CssTextControl {
       onTapOutside: (event) {
         if (!_input.owns(event)) _focus.unfocus();
       },
+      contextMenuBuilder: _paste.menu,
       onEditingComplete: long ? null : _text.clearComposing,
       onSubmitted: long ? null : (_) => _input.submitted(box),
     );
+    final field = Actions(actions: _paste.actions, child: written);
     final label = box.word('aria-label');
     final lined = split
         ? CustomPaint(
