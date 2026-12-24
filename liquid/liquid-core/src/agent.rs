@@ -403,8 +403,9 @@ impl<S: Store> Workspace<S> {
             && let Some((doc, _)) = known(self.page(&page))?
             && let Some(setup) = chart::stored(doc, &block)
         {
-            walk.found.push(Scope::Page(page.clone()));
-            walk.pending.push(Root::Chart(page, setup));
+            if self.page_scope(&page, walk)? {
+                walk.pending.push(Root::Chart(page, setup));
+            }
             return Ok(());
         }
         if let Some(table) = BlockId::parse(first) {
@@ -415,6 +416,11 @@ impl<S: Store> Workspace<S> {
             Some(source) => self.source_scope(source, walk),
             None => Ok(()),
         }
+    }
+
+    fn page_scope(&mut self, page: &PageId, walk: &mut Walk) -> Result<bool, Error> {
+        walk.found.push(Scope::Page(page.clone()));
+        self.page_lives(page)
     }
 
     pub(crate) fn chart_scopes(
@@ -474,8 +480,11 @@ impl<S: Store> Workspace<S> {
         let Some((doc, _)) = known(self.page(&page))? else {
             return Ok(());
         };
-        walk.found.push(Scope::Page(page.clone()));
-        for formula in calculation::formulas(doc, &block) {
+        let formulas = calculation::formulas(doc, &block);
+        if !self.page_scope(&page, walk)? {
+            return Ok(());
+        }
+        for formula in formulas {
             walk.pending.push(Root::Formula(
                 Context::Line(page.clone(), block.clone()),
                 formula,

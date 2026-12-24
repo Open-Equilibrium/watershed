@@ -306,14 +306,22 @@ pub(crate) fn read<S: Store>(
             }
             Err(_) => (workspace.source_name(source).ok(), Vec::new()),
         },
-        Some(ChartSource::Calculation { page, block }) => {
+        Some(ChartSource::Calculation { page: on, block }) => {
             let name = workspace
-                .views(page, 0, usize::MAX)
+                .views(on, 0, usize::MAX)
                 .ok()
                 .and_then(|views| views.into_iter().find(|view| view.block == *block))
                 .map(|view| view.title);
-            match workspace.calculation(page, block)? {
-                None => (None, Vec::new()),
+            uses.push(Used::Block(on.clone(), block.clone()));
+            let calculation = match workspace.is_gone_from(on, Some(page)) {
+                true => None,
+                false => workspace.calculation(on, block)?,
+            };
+            match calculation {
+                None => {
+                    broken = true;
+                    (None, Vec::new())
+                }
                 Some(calculation) => (
                     {
                         broken = calculation.lines.iter().any(|line| {
@@ -321,7 +329,6 @@ pub(crate) fn read<S: Store>(
                                 && line.value == Value::Error(Failure::Ref)
                         });
                         uses.extend(calculation.uses);
-                        uses.push(Used::Block(page.clone(), block.clone()));
                         name
                     },
                     calculation

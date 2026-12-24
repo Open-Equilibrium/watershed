@@ -407,98 +407,127 @@ fn charts_group_table_values_and_plot_plain_lines_and_track_formula_readers() {
     assert_eq!(read(&mut w).used_by, expected);
 }
 
+struct Watch {
+    totals: BlockId,
+    page: PageId,
+    stored: Vec<BlockId>,
+}
+
+impl Watch {
+    fn new(w: &mut Workspace, page: &PageId, formulas: &[String]) -> Self {
+        let totals = common::table(w, page, "Totals").0;
+        row(w, &totals);
+        for (at, formula) in formulas.iter().enumerate() {
+            let set = SetFieldFormula {
+                block: totals.clone(),
+                field: field(w, &totals, &format!("Total {at}"), FieldKind::Formula),
+                formula: formula.clone(),
+            };
+            apply(w, set).unwrap();
+        }
+        let stored = formulas.iter().map(|formula| value(w, page, formula));
+        Self {
+            stored: stored.collect(),
+            totals,
+            page: page.clone(),
+        }
+    }
+
+    fn shows(&self, w: &mut Workspace, expected: &[&str]) {
+        let computed = w.rows(&self.totals, &all()).unwrap().rows[0]
+            .computed
+            .clone();
+        let computed = computed.iter().map(|(_, value)| value.to_string());
+        assert_eq!(computed.collect::<Vec<_>>(), expected);
+        let texts = self.stored.iter();
+        let texts = texts.map(|text| paragraphs(w, &self.page, text).unwrap().concat());
+        assert_eq!(texts.collect::<Vec<_>>(), expected);
+    }
+}
+
+fn value(w: &mut Workspace, page: &PageId, formula: &str) -> BlockId {
+    let block = section(w, page, None, "").0;
+    let value = SectionEdit::Value {
+        at: 1,
+        formula: formula.into(),
+    };
+    let edit = EditSection {
+        page: page.clone(),
+        block: block.clone(),
+        edits: vec![value],
+    };
+    apply(w, edit).unwrap();
+    block
+}
+
 #[test]
-fn a_chart_on_a_deleted_page_reads_as_a_deleted_table_does_until_it_returns() {
+fn what_is_on_a_deleted_page_reads_as_a_deleted_table_does_until_it_returns() {
     let (mut w, page, other, table, amount) = budget();
     let source = ChartSource::Table(table.clone());
-    let sum = ChartValue::Sum(amount.clone());
-    let own = chart(&mut w, &page, source.clone(), sum.clone());
+    let value_of = ChartValue::Sum(amount.clone());
+    let own = chart(&mut w, &page, source.clone(), value_of.clone());
+    let report = Report::new(&mut w, &page);
+    let spent = line("Spent", &format!("SUM({{{table}.{amount}}})"), Plain);
+    report.set(&mut w, &report.first, spent);
+    let lines = ChartSource::Calculation {
+        page: page.clone(),
+        block: report.block.clone(),
+    };
+    let over_lines = chart(&mut w, &other, lines, ChartValue::Count);
     let tasks = common::table(&mut w, &other, "Tasks").0;
     let task = row(&mut w, &tasks);
     let of_task = w.row_page(&tasks, &task).unwrap();
-    let on_task = chart(&mut w, &of_task, source, sum);
+    let on_task = chart(&mut w, &of_task, source, value_of);
     let old = common::table(&mut w, &other, "Old").0;
     let cost = field(&mut w, &old, "Cost", FieldKind::Number);
     let paid = row(&mut w, &old);
     set_cell(&mut w, &old, &paid, &cost, Cell::Number(1284.5));
-    let totals = common::table(&mut w, &other, "Totals").0;
-    row(&mut w, &totals);
     let reads = [
         format!("SUM({{{page}.{own}}})"),
+        report.reference(&report.first),
+        format!("SUM({{{other}.{over_lines}}})"),
         format!("SUM({{{of_task}.{on_task}}})"),
         format!("SUM({{{old}.{cost}}})"),
     ];
-    for (name, formula) in ["Page", "Row", "Table"].iter().zip(&reads) {
-        let id = field(&mut w, &totals, name, FieldKind::Formula);
-        let set = SetFieldFormula {
-            block: totals.clone(),
-            field: id,
-            formula: formula.clone(),
-        };
-        apply(&mut w, set).unwrap();
-    }
-    let value = |w: &mut Workspace, on: &PageId, formula: &str| {
-        let text = section(w, on, None, "").0;
-        let value = SectionEdit::Value {
-            at: 1,
-            formula: formula.into(),
-        };
-        let edit = EditSection {
-            page: on.clone(),
-            block: text.clone(),
-            edits: vec![value],
-        };
-        apply(w, edit).unwrap();
-        text
-    };
-    let beside = value(&mut w, &page, &reads[0]);
-    let stored = reads.each_ref().map(|read| value(&mut w, &other, read));
-    let expect = |w: &mut Workspace, shown: [&str; 3]| {
-        let computed = w.rows(&totals, &all()).unwrap().rows[0].computed.clone();
-        let computed: Vec<String> = computed
-            .iter()
-            .map(|(_, value)| value.to_string())
-            .collect();
-        assert_eq!(computed, shown);
-        let texts = stored
-            .each_ref()
-            .map(|text| paragraphs(w, &other, text).unwrap());
-        assert_eq!(texts, shown.map(|text| [text.to_string()]));
-    };
-    let drawn = [(&page, &own), (&of_task, &on_task)]
-        .map(|(page, chart)| Changed::Block(page.clone(), chart.clone()));
+    let beside = [&reads[0], &reads[1]].map(|read| value(&mut w, &page, read));
+    let watch = Watch::new(&mut w, &other, &reads);
+    let told = |page: &PageId, block: &BlockId| Changed::Block(page.clone(), block.clone());
     let sum = "1284.5";
-    expect(&mut w, [sum; 3]);
+    let gone = "#REF!";
+    watch.shows(&mut w, &[sum; 5]);
     let steps = [
         (
             RemoveRow {
                 block: tasks.clone(),
                 row: task.clone(),
             },
-            Some(&drawn[1]),
-            [sum, "#REF!", sum],
+            vec![told(&of_task, &on_task)],
+            [sum, sum, sum, gone, sum],
         ),
         (
             DeleteTable { block: old.clone() },
-            None,
-            [sum, sum, "#REF!"],
+            vec![Changed::Table(old)],
+            [sum, sum, sum, sum, gone],
         ),
         (
             DeletePage { page: page.clone() },
-            Some(&drawn[0]),
-            ["#REF!", sum, sum],
+            vec![told(&page, &own), told(&page, &report.block)],
+            [gone, gone, gone, sum, sum],
         ),
     ];
     for (mutation, told, shown) in steps {
-        let gone = apply(&mut w, mutation).unwrap();
-        assert!(told.is_none_or(|told| gone.changed.contains(told)));
-        expect(&mut w, shown);
+        let left = apply(&mut w, mutation).unwrap();
+        assert!(told.iter().all(|told| left.changed.contains(told)));
+        watch.shows(&mut w, &shown);
         let back = w.undo(&owner()).unwrap().unwrap();
-        assert!(told.is_none_or(|told| back.changed.contains(told)));
-        expect(&mut w, [sum; 3]);
+        assert!(told.iter().all(|told| back.changed.contains(told)));
+        watch.shows(&mut w, &[sum; 5]);
     }
     apply(&mut w, DeletePage { page: page.clone() }).unwrap();
-    assert_eq!(paragraphs(&mut w, &page, &beside).unwrap(), [sum]);
+    for block in beside {
+        assert_eq!(paragraphs(&mut w, &page, &block).unwrap(), [sum]);
+    }
+    assert_eq!(report.read(&mut w).lines[0].value.to_string(), sum);
 }
 
 #[test]

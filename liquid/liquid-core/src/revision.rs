@@ -1392,25 +1392,24 @@ impl<S: Store> Workspace<S> {
         }
         for page in before.without(&after) {
             index.extend(self.uncommented(page)?);
-            changed.extend(self.drawn(page)?);
+            changed.extend(self.reckoned(page)?);
         }
         for page in after.without(&before) {
             index.extend(self.comment_writes(page, None)?);
-            changed.extend(self.drawn(page)?);
+            changed.extend(self.reckoned(page)?);
         }
         changed.dedup();
         Ok((changed, index))
     }
 
-    pub(crate) fn drawn(&mut self, page: &PageId) -> Result<Vec<Changed>, Error> {
+    pub(crate) fn reckoned(&mut self, page: &PageId) -> Result<Vec<Changed>, Error> {
         let views = match self.views(page, 0, usize::MAX) {
             Err(Error::NotFound) => Vec::new(),
             views => views?,
         };
-        let charts = views
-            .into_iter()
-            .filter(|view| view.kind == BlockKind::Chart);
-        Ok(charts
+        let read = [BlockKind::Chart, BlockKind::Calculation];
+        let views = views.into_iter().filter(|view| read.contains(&view.kind));
+        Ok(views
             .map(|view| Changed::Block(page.clone(), view.block))
             .collect())
     }

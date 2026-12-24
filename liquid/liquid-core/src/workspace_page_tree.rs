@@ -83,7 +83,7 @@ impl<S: Store> Workspace<S> {
                 )),
             }
         }
-        written.changed.extend(self.drawn(page)?);
+        written.changed.extend(self.reckoned(page)?);
         let (touched, changed) = connection::disconnect(self, connections)?;
         written.touched.extend(touched);
         written.changed.extend(changed);

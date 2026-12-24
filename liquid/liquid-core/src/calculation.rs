@@ -285,12 +285,7 @@ impl<'w, S: Store> Values<'w, S> {
     }
 
     fn is_gone(&mut self, page: &PageId) -> bool {
-        if self.home.as_ref() == Some(page) {
-            return false;
-        }
-        let lives = self.workspace.page_lives(page);
-        self.workspace.unread_source |= lives.is_err();
-        lives == Ok(false)
+        self.workspace.is_gone_from(page, self.home.as_ref())
     }
 
     fn index(&mut self, table: &BlockId) -> Option<&crate::database::Index> {
@@ -372,9 +367,12 @@ impl<'w, S: Store> Values<'w, S> {
     fn lines(&mut self, page: &PageId, block: &BlockId) -> Option<Rc<[Stored]>> {
         let key = (page.clone(), block.clone());
         if !self.cache.lines.contains_key(&key) {
-            let read = match self.workspace.doc(&Document::Page(page.clone())) {
-                Ok(doc) => stored(doc, block).map(Rc::from),
-                Err(_) => None,
+            let read = match self.is_gone(page) {
+                true => None,
+                false => match self.workspace.doc(&Document::Page(page.clone())) {
+                    Ok(doc) => stored(doc, block).map(Rc::from),
+                    Err(_) => None,
+                },
             };
             self.cache.lines.insert(key.clone(), read);
         }
