@@ -47,7 +47,7 @@ class const UnopenedWorkspace({
                       'is damaged. Put the right key or a good copy of the '
                       'file back, then try again.',
                 .other => unopened.text,
-              }, style: body),
+              }, style: compactStyle(ws.text)),
               if (missing) ...[
                 SelectableText(
                   unopened.text,
@@ -64,26 +64,36 @@ class const UnopenedWorkspace({
                 Text('The file was not changed.', style: body),
               if (problem case final problem?)
                 WarningNotice(problem, danger: true),
-              Wrap(
-                spacing: WsMetrics.space2,
-                runSpacing: WsMetrics.space2,
-                children: [
-                  if (missing)
-                    PrimaryButton(
-                      label: 'Choose the file…',
-                      onPressed: onChoose,
-                    )
-                  else if (unopened.why != .newer)
-                    PrimaryButton(label: 'Try again', onPressed: onTryAgain),
-                  if (missing) ...[
-                    SecondaryButton(label: 'Try again', onPressed: onTryAgain),
-                    SecondaryButton(
-                      label: 'Start a new, empty Workspace',
-                      onPressed: () => _confirmStartNew(context),
-                    ),
-                  ],
-                ],
-              ),
+              if (unopened.why != .newer)
+                Padding(
+                  padding: const .only(top: WsMetrics.space2),
+                  child: Wrap(
+                    spacing: WsMetrics.space2,
+                    runSpacing: WsMetrics.space2,
+                    children: [
+                      if (missing)
+                        PrimaryButton(
+                          label: 'Choose the file…',
+                          onPressed: onChoose,
+                        )
+                      else
+                        PrimaryButton(
+                          label: 'Try again',
+                          onPressed: onTryAgain,
+                        ),
+                      if (missing) ...[
+                        SecondaryButton(
+                          label: 'Try again',
+                          onPressed: onTryAgain,
+                        ),
+                        SecondaryButton(
+                          label: 'Start a new, empty Workspace',
+                          onPressed: () => _confirmStartNew(context),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
             ],
           ),
         ),
