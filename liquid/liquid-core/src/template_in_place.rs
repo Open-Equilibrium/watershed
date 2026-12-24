@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use automerge::{AutoCommit, ObjId, ROOT, ReadDoc};
 
@@ -23,8 +23,9 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn rename_staying(&mut self, staying: &Staying) -> Result<Written, Error> {
         let names = &staying.names;
         let mut written = Written::default();
+        let mut left = Vec::new();
         for page in &staying.pages {
-            written.absorb(self.rename_on_page(page, names)?);
+            written.absorb(self.rename_on_page(page, names, &mut left)?);
         }
         for table in &staying.tables {
             written.absorb(self.rename_in_table(table, names)?);
@@ -33,6 +34,16 @@ impl<S: Store> Workspace<S> {
             written.absorb(self.rename_in_app(app, names)?);
         }
         written.absorb(self.rename_automations(&staying.automations)?);
+        let mut last = BTreeSet::new();
+        for (page, app) in left {
+            match self.leave_app(&page, &app)? {
+                Some(registry) => written.absorb(registry),
+                None => drop(last.insert(app)),
+            }
+        }
+        for app in last {
+            written.absorb(self.delete_app_tables(&app)?);
+        }
         Ok(written)
     }
 
@@ -58,7 +69,12 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    fn rename_on_page(&mut self, page: &PageId, names: &Names) -> Result<Written, Error> {
+    fn rename_on_page(
+        &mut self,
+        page: &PageId,
+        names: &Names,
+        left: &mut Vec<(PageId, BlockId)>,
+    ) -> Result<Written, Error> {
         let views = self.views(page, 0, usize::MAX)?;
         let mut turned = Vec::new();
         for view in &views {
@@ -81,8 +97,13 @@ impl<S: Store> Workspace<S> {
             if shown {
                 changed.push(Changed::Views(page.clone()));
             }
-            if matches!(view.kind, BlockKind::Database | BlockKind::App) {
-                continue;
+            match view.kind {
+                BlockKind::App if names.renames(view.block.as_str()) => {
+                    left.push((page.clone(), view.block.clone()));
+                    continue;
+                }
+                BlockKind::Database | BlockKind::App => continue,
+                _ => {}
             }
             let block = model::live(doc, BLOCKS, view.block.as_str()).ok_or(Error::NotFound)?;
             let keys = taken(&view.kind, Threads::LeftOut);

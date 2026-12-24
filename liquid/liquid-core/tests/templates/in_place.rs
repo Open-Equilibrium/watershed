@@ -26,7 +26,7 @@ fn joins(b: &Board, template: &PageId) -> Mutation {
     }
 }
 
-fn state(b: &mut Board, template: &PageId) -> Vec<String> {
+pub(super) fn state(b: &mut Board, template: &PageId) -> Vec<String> {
     let w = &mut b.w;
     let templates = w.templates().unwrap();
     let mut state = vec![format!("{:?} {templates:?}", w.automations().unwrap())];
@@ -50,7 +50,7 @@ fn state(b: &mut Board, template: &PageId) -> Vec<String> {
     state
 }
 
-fn merged(one: Workspace, other: Workspace, documents: &[Document]) -> Workspace {
+pub(super) fn merged(one: Workspace, other: Workspace, documents: &[Document]) -> Workspace {
     let [mut store, mut others] = [one.into_store(), other.into_store()];
     let read = |store: &mut MemoryStore, document: &Document| {
         AutoCommit::load(&store.chunks(document).unwrap().concat()).unwrap()
@@ -67,7 +67,7 @@ fn merged(one: Workspace, other: Workspace, documents: &[Document]) -> Workspace
     Workspace::open(store).unwrap()
 }
 
-fn own_automation(b: &mut Board, template: &PageId) -> Automation {
+pub(super) fn own_automation(b: &mut Board, template: &PageId) -> Automation {
     let mut own = b.w.automations().unwrap();
     own.retain(|automation| automation.template.as_ref() == Some(template));
     assert_eq!(own.len(), 1);
@@ -145,7 +145,7 @@ fn one_undo_takes_a_table_that_joined_out_again() {
     assert_eq!(state(&mut b, &template), before);
 }
 
-fn asks(b: &mut Board, actor: &Actor, mutation: Mutation) -> Result<Applied, Error> {
+pub(super) fn asks(b: &mut Board, actor: &Actor, mutation: Mutation) -> Result<Applied, Error> {
     b.w.apply(Request {
         actor: actor.clone(),
         origin: Origin::Ui,
@@ -189,10 +189,21 @@ fn an_agent_lets_no_table_join_a_template_with_a_table_it_may_not_change() {
     assert_eq!(state(&mut b, &template), before);
 }
 
-fn below(b: &mut Board, table: &BlockId, area: &AreaId, parent: &PageId) {
+pub(super) fn below(b: &mut Board, table: &BlockId, area: &AreaId, parent: &PageId) {
     let draft = page(&mut b.w, area, None, "Notes");
+    let notes = as_template(&mut b.w, &draft, copied(&[], true));
+    makes_below(b, table, notes, area, parent);
+}
+
+pub(super) fn makes_below(
+    b: &mut Board,
+    table: &BlockId,
+    template: PageId,
+    area: &AreaId,
+    parent: &PageId,
+) {
     let step = Step::CreatePage {
-        template: as_template(&mut b.w, &draft, copied(&[], true)),
+        template,
         area: area.clone(),
         parent: Some(parent.clone()),
         title: None,

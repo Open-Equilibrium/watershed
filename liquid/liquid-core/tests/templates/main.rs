@@ -10,6 +10,7 @@ mod common;
 mod copies;
 mod from_liquid;
 mod in_place;
+mod in_place_upkeep;
 mod later;
 mod leaving;
 mod liq;
