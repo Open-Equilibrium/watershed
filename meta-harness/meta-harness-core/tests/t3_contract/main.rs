@@ -6,7 +6,7 @@ use meta_harness_core::{
     Access, Agent, AgentCarry, AgentChange, AgentChangeKind, Blocks, CONNECTION_FILE,
     CapabilitySet, CarriedFile, Change, ChatEventKind, ClientKind, Delivery, Follows, GitAction,
     GitActionRequest, GitProgress, Host, HostConfig, InstructionOrigin, InstructionSource,
-    ItemDetail, McpServer, NewAgent, NewRoutine, NewTask, Permissions, PullRequestQuery,
+    ItemDetail, McpServer, NewAgent, NewRoutine, NewTask, Permissions, PullRequestQuery, Reach,
     ReviewVerdict, Schedule, ScheduleKind, ScheduledTask, Secret, Service, ServiceConfig,
     SetChoice, Sets, Snapshot, StartThread, TaskChange, TaskEdit, ThreadChange, ThreadSet,
     ThreadSummary, ThreadTools, ToolChanges, TurnStatus, ValueKind, Workspace, remote, t3_version,
@@ -25,6 +25,7 @@ mod accounts;
 mod agents;
 mod annotations;
 mod deleted;
+mod device_calls;
 mod files;
 mod git;
 mod handoff;
@@ -41,6 +42,7 @@ mod settings;
 mod support;
 mod terminal;
 mod threads;
+mod window;
 
 use support::*;
 

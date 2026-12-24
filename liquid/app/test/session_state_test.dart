@@ -146,10 +146,10 @@ void main() {
   BridgeEvent replyStarted(int sequence) =>
       event(.itemStarted, sequence, turn: 1, item: item(1, .assistantMessage));
 
-  BridgeEvent textDelta(int sequence, String text) => event(
+  BridgeEvent textDelta(int sequence, String text, {int of = 1}) => event(
     .contentDelta,
     sequence,
-    item: item(1, .assistantMessage),
+    item: item(of, .assistantMessage),
     text: text,
   );
 
@@ -500,6 +500,7 @@ void main() {
       final delayed = _DelayedReads()..snapshotGate = Completer();
       await switchTo(delayed);
       await emit(event(.fellBehind, 1));
+      await emit(event(.threadChanged, 1));
       await emit(replyStarted(2));
       await emit(textDelta(3, 'newer'));
       await emit(requestOpened(4, approvalOf('a1')));
@@ -512,6 +513,67 @@ void main() {
       expect(state.thread.items.value.single.text.value, 'newer');
       expect(state.thread.request.value?.id, 'a1');
       expect(state.agents.list.value.single.agent.title, 'Avalon');
+      expect(delayed.confirmed.last, 6, reason: 'the overtaken one too');
+    });
+
+    test('told before a page was read change nothing when they come after '
+        'it', () async {
+      session
+        ..turnList = [turnOf(1, status: .running, checkpoint: false)]
+        ..earlierItems['before'] = BridgeEarlierItems(
+          transcript: [chatItem(item(7, .assistantMessage), 1, 'one two')],
+          earlier: 'more',
+          start: 7,
+          sequence: 5,
+        )
+        ..current = snapshotOf(
+          turns: session.turnList,
+          earlier: 'before',
+          start: 9,
+        );
+      await open();
+      await emit(
+        event(
+          .itemStarted,
+          3,
+          turn: 1,
+          place: 6,
+          item: item(6, .assistantMessage),
+        ),
+      );
+      await emit(textDelta(5, ' two', of: 7));
+      await emit(textDelta(6, ' three', of: 7));
+      expect(state.thread.items.value.single.text.value, 'one two three');
+    });
+
+    test('from before the window wait for their page, also while the window '
+        'is empty', () async {
+      session
+        ..turnList = [for (var turn = 1; turn <= 3; turn++) turnOf(turn)]
+        ..failures['earlier'] = StateError('the connection was lost')
+        ..current = snapshotOf(
+          turns: session.turnList,
+          earlier: 'before',
+          start: 3000,
+        );
+      await open();
+      BridgeEvent started(int sequence, int place) => event(
+        .itemStarted,
+        sequence,
+        turn: 3,
+        place: place,
+        item: item(sequence, .assistantMessage),
+      );
+      await emit(started(1, 2999));
+      expect(state.thread.items.value, isEmpty);
+      await emit(started(2, 3000));
+      expect(
+        [
+          for (final row in state.thread.items.value)
+            if (row.turnEnd == null) row.id,
+        ],
+        [2],
+      );
     });
 
     test('change only the turn they belong to', () async {
@@ -552,6 +614,7 @@ void main() {
       );
       expect(state.thread.request.value?.id, 'a1');
       expect(state.thread.items.value, isEmpty);
+      expect(delayed.confirmed.last, 4);
       await emit(replyStarted(6));
       await emit(textDelta(7, 'next'));
       delayed.snapshotGate!.complete(snapshotOf(sequence: 1));
@@ -559,6 +622,27 @@ void main() {
       expect(state.thread.items.value.single.text.value, 'next');
       expect(state.thread.request.value?.id, 'a1');
       expect(delayed.snapshots, 1, reason: 'only the first gap asked for one');
+    });
+
+    test('go on after a snapshot that came while the thread was read for a '
+        'second gap', () async {
+      final delayed = _DelayedReads()..snapshotGate = Completer();
+      await switchTo(delayed);
+      await emit(event(.fellBehind, 1));
+      await emit(event(.fellBehind, 2));
+      await emit(
+        BridgeEvent(
+          kind: .fellBehind,
+          sequence: 0,
+          turns: const [],
+          snapshot: snapshotOf(sequence: 5),
+        ),
+      );
+      delayed.snapshotGate!.complete(snapshotOf(sequence: 1));
+      await pumpEventQueue();
+      await emit(replyStarted(6));
+      await emit(textDelta(7, 'next'));
+      expect(state.thread.items.value.single.text.value, 'next');
     });
 
     test('whose reads a lost connection cut off are read again once the stream '

@@ -65,10 +65,14 @@ impl Thread {
 
     fn mcp_sign_ins(&self, server: &str) -> Vec<String> {
         let state = self.state();
-        let items = state.projection.turn_items.iter();
-        items
+        let items = state.reads.passed().chain(&state.projection.turn_items);
+        let mut asked: Vec<_> = items
             .filter(|item| mcp_sign_in(item).is_some_and(|asked| asked.server == server))
-            .filter_map(|item| item["providerThreadId"].as_str().map(str::to_owned))
+            .collect();
+        asked.sort_by_key(|item| (item["inherited"] != true, item["ordinal"].as_u64()));
+        let threads = asked.into_iter().map(|item| &item["providerThreadId"]);
+        threads
+            .filter_map(|id| id.as_str().map(str::to_owned))
             .collect()
     }
 }

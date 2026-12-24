@@ -130,7 +130,14 @@ fn compactable(projection: &Projection) -> Compactable {
         .inherited
         .iter()
         .chain(&projection.turn_items)
-        .filter(|item| item["type"] == "user_message" && projection.visible(item))
+        .filter(|item| item["type"] == "user_message")
+        .chain(
+            projection
+                .messages
+                .iter()
+                .filter(|told| told["role"] == "user"),
+        )
+        .filter(|item| projection.visible(item))
         .any(|item| {
             let text = item["text"].as_str().unwrap_or_default().trim();
             !text.eq_ignore_ascii_case("/compact")

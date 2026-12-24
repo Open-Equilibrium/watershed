@@ -342,6 +342,7 @@ pub enum AgentEvent {
     ItemStarted {
         turn: TurnId,
         item: ItemId,
+        place: u64,
         kind: ItemKind,
         detail: ItemDetail,
         #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -4,13 +4,14 @@ use serde_json::Value;
 use tokio::time::Instant;
 
 use super::activity::{activity, may_change};
+use super::earlier::{Edge, ITEM, beyond, keep_unheld, news};
 use super::record::{
     at, attached as attached_to, describe, duration, ended, status_of, text_of, turn_of, turns,
     usage_of,
 };
 use super::requests::pending;
 use super::setup::stopped_setup;
-use super::{ChatItem, Snapshot, State, ThreadActivity, ThreadEvent, Turn};
+use super::{ChatItem, Snapshot, State, ThreadEvent, Turn};
 use crate::event::{AgentEvent, ItemDetail, ItemId, PendingRequest, RequestId, TurnId};
 use crate::t3::{Change, Projection};
 use crate::util::json_size;
@@ -22,9 +23,20 @@ pub(super) fn item_id(items: &mut HashMap<String, ItemId>, forgotten: u64, id: &
         .or_insert(next)
 }
 
-pub(super) fn restore(state: &mut State, snapshot: &mut Value) {
+pub(super) fn restore(state: &mut State, snapshot: &mut Value, records: Value) {
+    state.edge = Edge::of(snapshot);
+    state.reads.unheld.clear();
+    let said = state.projection.prompts().into_iter();
+    let said = said.map(|(id, text)| (id.to_owned(), text.to_owned()));
+    let said: Vec<_> = said.collect();
     state.projection = Projection::from_snapshot(snapshot["projection"].take());
+    state.projection.complete(records);
+    state.projection.say(said);
+    if state.edge.cursor.is_some() {
+        state.projection.arrange();
+    }
     state.sequence = snapshot["snapshotSequence"].as_u64().unwrap_or_default();
+    state.clock = state.clock.max(state.sequence);
     state.subscribers.clear();
     state.told = None;
     state.metadata += 1;
@@ -41,25 +53,63 @@ pub(super) fn apply(state: &mut State, message: &mut Value) -> bool {
     if sequence <= state.sequence {
         return true;
     }
+    let names = ["id", "mirrorItemId"];
+    if delta
+        && names
+            .iter()
+            .any(|name| is_known(state, &message[*name], sequence))
+    {
+        advance(state, sequence);
+        grow_message(state, message);
+        return true;
+    }
     if delta && let Some(change) = state.projection.append(message) {
-        state.sequence = sequence;
+        advance(state, sequence);
         changed(state, change);
         return true;
     }
     let events = if delta {
-        let Some(events) = state.projection.written_out(message) else {
-            return false;
-        };
-        events
+        match state.projection.written_out(message) {
+            Some(events) => events,
+            None if keep_unheld(state, message, sequence) => {
+                advance(state, sequence);
+                grow_message(state, message);
+                return true;
+            }
+            None => return false,
+        }
     } else {
         vec![message["event"].take()]
     };
-    state.sequence = sequence;
+    advance(state, sequence);
     for event in events {
+        if let Some(events) = beyond(state, &event, sequence) {
+            tell(state, events);
+            continue;
+        }
         let change = state.projection.apply(event);
         changed(state, change);
     }
     true
+}
+
+fn grow_message(state: &mut State, delta: &mut Value) {
+    delta["mirrorItemId"].take();
+    if delta["target"] == "message"
+        && let Some(change) = state.projection.append(delta)
+    {
+        changed(state, change);
+    }
+}
+
+pub(super) fn is_known(state: &mut State, item: &Value, sequence: u64) -> bool {
+    state.projection.read_at(ITEM, item) >= Some(sequence)
+}
+
+fn advance(state: &mut State, sequence: u64) {
+    state.sequence = sequence;
+    state.clock = sequence.max(state.clock + 1);
+    state.moved.notify_waiters();
 }
 
 fn changed(state: &mut State, change: Change) {
@@ -140,7 +190,7 @@ pub(super) fn followed(state: &mut State, now: Instant) -> bool {
 
 pub(super) fn refresh(state: &mut State) {
     let events = reconsider(state).into_iter().collect();
-    tell(state, events);
+    tell_now(state, events);
 }
 
 fn reconsider(state: &mut State) -> Option<AgentEvent> {
@@ -158,7 +208,6 @@ fn activity_news(state: &mut State) -> Option<AgentEvent> {
 }
 
 fn update_activity(state: &mut State) -> bool {
-    let revision = state.activity.revision;
     let State {
         projection,
         items,
@@ -166,25 +215,24 @@ fn update_activity(state: &mut State) -> bool {
         around,
         ..
     } = &mut *state;
-    let now = ThreadActivity {
-        revision,
-        ..activity(projection, around, |id| item_id(items, *forgotten, id))
-    };
+    let now = activity(projection, around, |id| item_id(items, *forgotten, id));
     let changed = state.activity != now;
-    if changed {
-        state.activity = ThreadActivity {
-            revision: revision + 1,
-            ..now
-        };
-    }
+    state.activity = now;
     changed
+}
+
+pub(super) fn tell_now(state: &mut State, events: Vec<AgentEvent>) {
+    if !events.is_empty() {
+        state.clock += 1;
+        tell(state, events);
+    }
 }
 
 fn tell(state: &mut State, events: Vec<AgentEvent>) {
     if events.is_empty() || !followed(state, Instant::now()) {
         return;
     }
-    let sequence = state.sequence;
+    let sequence = state.clock;
     let events = events.into_iter().map(|event| {
         let event = ThreadEvent { sequence, event };
         let bytes = json_size(&event);
@@ -268,6 +316,7 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
                 None => events.push(AgentEvent::ItemStarted {
                     turn,
                     item,
+                    place: place_of(payload),
                     kind,
                     detail,
                     at_ms: at(payload),
@@ -380,38 +429,23 @@ pub(super) fn requests(projection: &Projection) -> Vec<PendingRequest> {
 }
 
 pub(super) fn snapshot(state: &mut State) -> Snapshot {
-    let sequence = state.sequence;
     let news = activity_news(state).into_iter().collect();
-    tell(state, news);
+    tell_now(state, news);
+    let sequence = state.clock;
     let State {
         projection,
         items,
         forgotten,
+        edge,
         ..
     } = state;
+    let own = projection.turn_items.iter();
+    let own = own.filter(|item| !edge.is_above(item) && projection.visible(item));
     let transcript = projection
         .inherited
         .iter()
-        .chain(
-            projection
-                .turn_items
-                .iter()
-                .filter(|item| projection.visible(item)),
-        )
-        .filter_map(|item| {
-            let (kind, detail) = describe(item)?;
-            Some(ChatItem {
-                id: item_id(items, *forgotten, &item["id"]),
-                turn: turn_of(projection, item),
-                kind,
-                detail,
-                text: text_of(item).into_owned(),
-                status: ended(item).then(|| status_of(item)),
-                duration_ms: duration(item),
-                at_ms: at(item),
-                attached: attached_to(item),
-            })
-        })
+        .chain(own)
+        .filter_map(|item| chat_item(projection, items, *forgotten, item))
         .collect();
     Snapshot {
         sequence,
@@ -423,5 +457,46 @@ pub(super) fn snapshot(state: &mut State) -> Snapshot {
         instructions: Vec::new(),
         activity: state.activity.clone(),
         point: None,
+        earlier: edge.cursor.clone(),
+        start: edge.start(),
     }
+}
+
+pub(super) fn place_of(item: &Value) -> u64 {
+    item["ordinal"].as_u64().unwrap_or_default()
+}
+
+pub(super) fn chat_item(
+    projection: &Projection,
+    items: &mut HashMap<String, ItemId>,
+    forgotten: u64,
+    item: &Value,
+) -> Option<ChatItem> {
+    let (kind, detail) = describe(item)?;
+    Some(ChatItem {
+        id: item_id(items, forgotten, &item["id"]),
+        turn: turn_of(projection, item),
+        kind,
+        detail,
+        text: text_of(item).into_owned(),
+        status: ended(item).then(|| status_of(item)),
+        duration_ms: duration(item),
+        at_ms: at(item),
+        attached: attached_to(item),
+        place: (item["inherited"] != true).then(|| place_of(item)),
+    })
+}
+
+pub(super) fn remembered(state: &mut State, open: Vec<Value>, read_at: Option<u64>) {
+    let mut events: Vec<_> = open.iter().flat_map(|item| news(state, item)).collect();
+    let asked = open.iter();
+    let asked = asked.filter_map(|item| pending(&state.projection, item));
+    events.extend(asked.map(|request| AgentEvent::RequestOpened { request }));
+    for item in open {
+        state.projection.hold(item, read_at);
+    }
+    state.projection.arrange();
+    events.extend(changed_turns(state, false));
+    events.extend(reconsider(state));
+    tell_now(state, events);
 }
