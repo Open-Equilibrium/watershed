@@ -223,6 +223,32 @@ void main() {
       await answerOutside('the service', () => launch.state.answers(null));
     });
 
+    test('a remote host is asked at once who it is and what it runs on, and '
+        'removing it meanwhile ends the attempt', () async {
+      final kind = Completer<String>();
+      final id = Completer<void>();
+      final host = FakeAgentHost()..gates['environmentId'] = id;
+      var kinds = 0;
+      final (:launch, :links) = windowFor(
+        environment,
+        answers: {studio: host},
+        machineOf: (_) {
+          kinds++;
+          return kind.future;
+        },
+      );
+      final linked = links.connect(studio);
+      await pumpEventQueue();
+      expect((kinds, host.reads['environmentId']), (1, 1));
+
+      links.disconnect(studio);
+      kind.complete('laptop');
+      id.complete();
+      await linked;
+      expect(host.closed, isTrue);
+      expect(launch.state.answers(studio), isFalse);
+    });
+
     testWidgets(
       'a changed network probes the connected remote hosts and connects the lost ones at once',
       (tester) async {

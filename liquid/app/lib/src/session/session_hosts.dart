@@ -207,8 +207,9 @@ extension SessionHosts on SessionState {
     try {
       final view = draft.viewHost;
       if (view != null) {
+        final favorites = view.favorites()..ignore();
         final listed = await view.providers();
-        final starred = await view.favorites();
+        final starred = await favorites;
         if (read < draft._startShown) return;
         draft._startShown = read;
         draft.providers.value = listed;
@@ -293,19 +294,24 @@ extension SessionHosts on SessionState {
     }, address: address);
   }
 
+  Future<void> _readName(String? address, HostBackend host) async {
+    if (_agents.hasName(address)) return;
+    try {
+      _agents.setName(address, await host.environmentName());
+    } on Object catch (_) {}
+  }
+
   Future<List<HostThread>> _listSessions(
     String? address,
     HostBackend host,
     String environment,
   ) async {
-    if (!_agents.hasName(address)) {
-      try {
-        _agents.setName(address, await host.environmentName());
-      } on Object catch (_) {}
-    }
+    final named = _readName(address, host);
     try {
+      final threads = await host.threads();
+      await named;
       return [
-        for (final listed in await host.threads())
+        for (final listed in threads)
           HostThread(
             host: host,
             address: address,
@@ -326,27 +332,33 @@ extension SessionHosts on SessionState {
   Future<void> addHost(
     String? address,
     HostBackend host, {
-    String? machine,
+    FutureOr<String?> machine,
+    bool Function()? wanted,
   }) async {
     final String environment;
+    final String? kind;
     try {
       environment = await host.environmentId();
+      kind = machine is Future<String?> ? await machine : machine;
     } on Object {
       host.close();
       rethrow;
     }
+    if (wanted != null && !wanted()) return host.close();
     if (_threadLists[address]?.environment != environment) {
       _threadLists.remove(address);
     }
-    _agents.put(address, host, machine, environment);
+    _agents.put(address, host, kind, environment);
     _setProblem(address, null);
     for (final state in together) {
       state._hostAnswers(address, host, environment);
     }
-    await loadStart();
+    unawaited(readSnoozePresets());
+    unawaited(agents.load());
     for (final state in _beside) {
       unawaited(state._readStart());
     }
+    await Future.wait([loadThreadsOf(address), _readStart()]);
   }
 
   void _hostAnswers(String? address, HostBackend host, String environment) {

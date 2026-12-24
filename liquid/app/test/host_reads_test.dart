@@ -121,4 +121,36 @@ void main() {
         if (listed(id).thread.placement.settled) id,
     }, many.toSet().difference({'far2', 'far5'}));
   });
+
+  test('A new host is asked at once for all that needs no other answer, and '
+      'alone', () async {
+    final studio = _BusyHost(['studio'])..environment = 'env-studio';
+    await state.startOn('studio');
+    state.chooseStartRoot('/work/acme-api');
+    await pumpEventQueue();
+    for (final call in ['environmentName', 'threads', 'providers']) {
+      studio.gates[call] = Completer();
+    }
+    final asked = {...studio.gates};
+    final before = {...mac.reads};
+    final linked = state.addHost('studio', studio, machine: 'laptop');
+    await pumpEventQueue();
+    expect(
+      studio.reads.keys,
+      containsAll([
+        'environmentName',
+        'threads',
+        'providers',
+        'favorites',
+        'agents',
+      ]),
+    );
+    for (final one in asked.values) {
+      one.complete();
+    }
+    await linked;
+    expect(listed('studio').machine, 'laptop');
+    expect(mac.reads['threads'], before['threads']);
+    expect(mac.reads['providers'], before['providers']);
+  });
 }

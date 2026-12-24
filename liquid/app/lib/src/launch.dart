@@ -113,12 +113,13 @@ class RustAgentHostLinks(
         state.failHost(address, refusal);
       } else {
         final host = await _open(address);
-        final machine = address == null ? null : await _kindOf(host);
-        if (!current()) {
-          host.close();
-          return;
-        }
-        await state.addHost(address, host, machine: machine);
+        await state.addHost(
+          address,
+          host,
+          machine: address == null ? null : _kindOf(host),
+          wanted: current,
+        );
+        if (!current()) return;
         if (address == null) {
           _ownStart?.cancel();
           _ownStart = null;
