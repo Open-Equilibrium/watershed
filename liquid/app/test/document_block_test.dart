@@ -291,15 +291,18 @@ void main() {
 
   testWidgets('a PDF over 100 MiB takes no notes into a copy', (tester) async {
     final asked = <String>[];
-    final chooser = MediaPlatform.saveLocation;
+    final (chooser, limit) = (MediaPlatform.saveLocation, maxShown);
     addTearDown(() => MediaPlatform.saveLocation = chooser);
+    addTearDown(() => maxShown = limit);
+    expect(limit, 100 << 20);
+    maxShown = 1000;
     MediaPlatform.saveLocation = (name) async {
       asked.add(name);
       return null;
     };
     await showPdf(
       tester,
-      bytes: Uint8List(maxShown + 1),
+      bytes: Uint8List(1001),
       ink: [
         newElement(
           .note,
