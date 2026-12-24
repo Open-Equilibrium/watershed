@@ -6,6 +6,7 @@ import 'package:flutter/painting.dart';
 
 import '../rust/api/replica.dart';
 import '../rust/api/workspace.dart';
+import 'app_tree.dart';
 
 TextStyle appType(
   double size,
@@ -34,6 +35,7 @@ class AppView(
   final int view;
 
   Map<String, Object?>? tree;
+  final _sent = AppTree();
   String? error;
   StreamSubscription<BridgeAppView>? _stream;
   int _received = 0;
@@ -80,7 +82,7 @@ class AppView(
         final framed = sent['type'] == 'frame';
         if (framed ? sent['tree'] : sent case final Map<String, Object?> next) {
           if (next['css'] case {'turn': null}) ran = drew = 0;
-          tree = next;
+          tree = _sent.take(next);
           error = null;
           notifyListeners();
         }

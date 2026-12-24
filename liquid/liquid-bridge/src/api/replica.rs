@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use liquid_app_runtime::SentTree;
 use liquid_core::{
     AgentProfileId, AppCall, Applied, BlockId, Mutation, Origin, PageId, Permission, ProposalId,
 };
@@ -213,8 +214,9 @@ impl LiquidWorkspace {
         sink: StreamSink<BridgeAppView>,
     ) -> Result<(), String> {
         attach_results(sink, |mut deliver| {
+            let mut sent = SentTree::default();
             self.watch_app_view(view, page, block, role, move |outcome| {
-                deliver(Ok(outcome.mirror()))
+                deliver(Ok(outcome.mirror(&mut sent)))
             })
         })
     }
