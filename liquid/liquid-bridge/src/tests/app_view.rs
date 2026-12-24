@@ -112,18 +112,15 @@ fn watch(
 
 fn tree_of(seen: &Seen) -> Option<Value> {
     let seen = seen.lock().unwrap();
-    let last = seen.iter().rev().find_map(|item| match item {
-        ViewOutcome::Tree(text) => Some(text),
+    seen.iter().rev().find_map(|item| match item {
+        ViewOutcome::Tree(tree) => Some(Value::clone(tree)),
         _ => None,
-    })?;
-    serde_json::from_str(last).ok()
+    })
 }
 
 fn shown_loading(seen: &Seen) -> bool {
     seen.lock().unwrap().iter().any(|item| match item {
-        ViewOutcome::Tree(text) => {
-            serde_json::from_str::<Value>(text).is_ok_and(|tree| shows_text(&tree, "Loading"))
-        }
+        ViewOutcome::Tree(tree) => shows_text(tree, "Loading"),
         _ => false,
     })
 }
@@ -703,6 +700,6 @@ fn a_drawing_and_a_tree_that_wait_survive_the_answers_that_follow_them() {
     assert_eq!(joined(drawn.clone(), failure()), failure().unwrap());
     let mut whole = drawn;
     whole["tree"] = tree;
-    let shown = ViewOutcome::Tree(whole.to_string());
+    let shown = ViewOutcome::Tree(Arc::new(whole.clone()));
     assert_eq!(joined(whole, failure()), shown);
 }

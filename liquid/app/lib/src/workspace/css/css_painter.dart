@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart';
 
 import 'css_background.dart';
@@ -14,12 +16,15 @@ import 'css_geometry.dart';
 import 'css_glass.dart';
 import 'css_ink.dart';
 import 'css_record.dart';
+import 'css_seen.dart';
 import 'css_space.dart';
 import 'css_style.dart';
 import 'css_svg.dart';
 import 'css_svg_effects.dart';
 import 'css_transform.dart';
 import 'css_value.dart';
+
+const _margin = 2000.0;
 
 final class ScenePainter(final ContentPainter content) {
   Slice? _inColumn;
@@ -28,9 +33,29 @@ final class ScenePainter(final ContentPainter content) {
 
   AppInk get ink => content.ink;
   late Box _root;
+  Rect? _seen;
+  var _full = false;
 
-  void paint(PaintingContext context, Offset offset, Box root) {
+  void _over(Rect? seen, void Function() paint) {
+    final outer = _seen;
+    _seen = seen;
+    try {
+      paint();
+    } finally {
+      _seen = outer;
+    }
+  }
+
+  void paint(
+    PaintingContext context,
+    Offset offset,
+    Box root, {
+    Rect? seen,
+    bool full = false,
+  }) {
     _root = root;
+    _full = full;
+    _seen = full ? null : seen?.shift(offset);
     final grouped = root.layers.any((layer) => layer.style.blend != null);
     ink.paint(context, (context, _) => _group(context, offset, root, grouped));
   }
@@ -45,17 +70,22 @@ final class ScenePainter(final ContentPainter content) {
   void _context(PaintingContext context, Offset at, Box box) {
     final style = box.style;
     if (style.opacity <= 0 && !box.heavy) return;
-    if (style.deepens) return _space(context, at, box);
+    if (style.deepens) {
+      return _over(null, () => _space(context, at, box));
+    }
     if (turnedAway(box)) return;
     final matrix = boxMatrix(box);
     if (matrix == null) return _effects(context, at, box);
     if (!inverts(matrix)) return;
-    context.pushTransform(
-      box.heavy,
-      at + seated(box),
-      matrix,
-      (context, at) => _effects(context, at, box),
-    );
+    final seat = at + seated(box);
+    _over(unmoved(_seen, matrix, seat), () {
+      context.pushTransform(
+        box.heavy,
+        seat,
+        matrix,
+        (context, at) => _effects(context, at, box),
+      );
+    });
   }
 
   void _space(PaintingContext context, Offset at, Box root) {
@@ -121,7 +151,9 @@ final class ScenePainter(final ContentPainter content) {
 
     if (_veil(style) >= 1 && style.blend == null) return masked(context, at);
     if (box.heavy) {
-      context.pushOpacity(at, (style.opacity * 255).round(), masked);
+      _over(_seen?.shift(-at), () {
+        context.pushOpacity(at, (style.opacity * 255).round(), masked);
+      });
       return;
     }
     if (style.blend == null &&
@@ -166,10 +198,12 @@ final class ScenePainter(final ContentPainter content) {
       ..translateByDouble(at.dx, at.dy, 0, 1);
     final back = Matrix4.tryInvert(here);
     if (back == null) return;
-    ink.beneath(
-      placeOf(_root, box).multiplied(back),
-      () => paint(painter.effects, (bounds: area, view: area, place: place)),
-    );
+    _over(null, () {
+      ink.beneath(
+        placeOf(_root, box).multiplied(back),
+        () => paint(painter.effects, (bounds: area, view: area, place: place)),
+      );
+    });
   }
 
   bool _folded(CssStyle style) =>
@@ -184,9 +218,18 @@ final class ScenePainter(final ContentPainter content) {
   double _veil(CssStyle style) => _folded(style) ? 1 : style.opacity;
 
   void _filtered(PaintingContext context, Offset at, Box box) {
-    final style = box.style;
-    final filters = style.filters;
+    final filters = box.style.filters;
     if (filters.isEmpty) return _backed(context, at, box);
+    _over(spilt(_seen, filters), () => _through(context, at, box, filters));
+  }
+
+  void _through(
+    PaintingContext context,
+    Offset at,
+    Box box,
+    List<Object?> filters,
+  ) {
+    final style = box.style;
     if (filters.any(namesFilter) && !box.heavy) {
       return _named(context, at, box, (effects, space) {
         effects.filter(
@@ -288,50 +331,59 @@ final class ScenePainter(final ContentPainter content) {
     _content(context, at, box);
   }
 
-  bool _fits(Record? held, Box box) =>
+  bool _fits(Record? held, Box box, Rect? seen) =>
       held != null &&
+      (held.seen == null || seen != null && holds(held.seen!, seen)) &&
       (held.space == null ||
           ink.upright(placeOf(_root, box).storage).matches(held.space!));
 
-  Record _record(Box box) {
+  Record _record(Box box, Offset at) {
     final slice = _inColumn;
+    final reach = reachOf(box);
+    var seen = _seen?.shift(-at);
+    if (seen != null && reach != null) seen = seen.intersect(reach);
+    final wide = seen?.inflate(math.min(seen.shortestSide, _margin) / 2);
+    final all = wide == null || reach != null && holds(wide, reach);
+    Record made([Slice? slice]) => recordOf(
+      box,
+      content,
+      placeOf(_root, box),
+      slice: slice,
+      seen: all ? null : wide,
+      full: _full,
+    );
     if (!identical(slice?.strip, box)) {
       final held = box.record;
-      if (_fits(held, box)) return held!;
-      return box.record = recordOf(box, content, placeOf(_root, box));
+      if (_fits(held, box, seen)) return held!;
+      return box.record = made();
     }
     final columns = box.columns!;
     if (box.record == null) {
-      box.record = (self: const [], flow: const [], space: null);
+      box.record = (self: const [], flow: const [], space: null, seen: null);
       columns.forget();
     }
     final records = columns.records;
     final held = records[slice!.column];
-    if (_fits(held, box)) return held!;
+    if (_fits(held, box, seen)) return held!;
     release(held);
-    return records[slice.column] = recordOf(
-      box,
-      content,
-      placeOf(_root, box),
-      slice,
-    );
+    return records[slice.column] = made(slice);
   }
 
   void _content(PaintingContext context, Offset at, Box box) {
-    final record = _record(box);
+    final record = unseen(box, at, _seen) ? null : _record(box, at);
     final layers = box.style.deepens
         ? box.layers.where((layer) => !identical(layer.parent, box))
         : box.layers;
     final below = layers.takeWhile((layer) => (layer.z ?? 0) < 0);
-    _draw(context, at, record.self);
+    if (record != null) _draw(context, at, record.self);
     for (final layer in below) {
       _layer(context, at, box, layer);
     }
-    _draw(context, at, record.flow);
+    if (record != null) _draw(context, at, record.flow);
     for (final layer in layers.skipWhile((layer) => (layer.z ?? 0) < 0)) {
       _layer(context, at, box, layer);
     }
-    if (box.clips) content.bars(context.canvas, at, box);
+    if (record != null && box.clips) content.bars(context.canvas, at, box);
   }
 
   void _draw(PaintingContext context, Offset at, List<Entry> entries) {
@@ -375,6 +427,7 @@ final class ScenePainter(final ContentPainter content) {
   }
 
   void _layer(PaintingContext context, Offset at, Box owner, Box layer) {
+    if (layer.cutAway) return;
     final clips = <BoxClip>[];
     final start = owner.global;
     for (var up = layer.anchor; up != null; up = up.anchor) {
@@ -392,19 +445,35 @@ final class ScenePainter(final ContentPainter content) {
         case .all:
       }
     }
-    final place = layer.global - start + stuck(layer);
-    _clipped(
-      context,
-      at,
-      clips,
-      layer.heavy,
-      (context) => layer.columns != null
-          ? _columns(context, at + place, layer, layer.columns!)
-          : layer.stacks
-          ? _context(context, at + place, layer)
-          : _content(context, at + place, layer),
-    );
+    final place = at + layer.global - start + stuck(layer);
+    var seen = _seen;
+    if (!_full) {
+      for (final (box, by) in clips) {
+        seen = cutTo(seen, box, at + by);
+      }
+    }
+    if (_plain(layer) && unseen(layer, place, seen)) return;
+    _over(seen, () {
+      _clipped(
+        context,
+        at,
+        clips,
+        layer.heavy,
+        (context) => layer.columns != null
+            ? _columns(context, place, layer, layer.columns!)
+            : layer.stacks
+            ? _context(context, place, layer)
+            : _content(context, place, layer),
+      );
+    });
   }
+
+  bool _plain(Box layer) =>
+      layer.layers.isEmpty &&
+      !inSpace(layer) &&
+      !layer.style.deepens &&
+      layer.style.filters.isEmpty &&
+      boxMatrix(layer) == null;
 
   void _columns(
     PaintingContext context,

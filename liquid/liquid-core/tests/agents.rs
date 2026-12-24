@@ -547,7 +547,7 @@ fn a_chart_on_a_page_that_is_gone_or_unreadable_tells_an_agent_nothing_of_its_ta
         let secret = table_in_area(&mut w, &payroll, "Salaries");
         let amount = field(&mut w, &secret, "Amount", FieldKind::Number);
         let paid = row(&mut w, &secret);
-        set_cell(&mut w, &secret, &paid, &amount, Cell::Number(4711.));
+        set_cell(&mut w, &secret, &paid, &amount, Cell::Number(4711.5));
         let archive = area(&mut w, "Archive");
         let made = w.history(None, 1).unwrap()[0].id.clone();
         let plan = common::page(&mut w, &archive, "Plan");
@@ -587,7 +587,7 @@ fn a_chart_on_a_page_that_is_gone_or_unreadable_tells_an_agent_nothing_of_its_ta
         let listed = w.cli(agent.clone(), "table rows", json!({"table": "Costs"}));
         match listed {
             Ok((listed, _)) => {
-                assert!(!unknown && !listed.to_string().contains("4711"), "{fate}");
+                assert!(!unknown && !listed.to_string().contains("4711.5"), "{fate}");
                 assert_eq!(listed["hidden"], json!(["Paid"]), "{fate}");
             }
             Err(error) => assert!(unknown, "{fate}: {error:?}"),
@@ -1088,7 +1088,7 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
     fields.insert("setup".into(), setup);
     let joined = json!({
         "tables": [other], "column": any, "option": any, "value": null, "values": [any],
-        "shown": true, "kind": "Text", "row": bug,
+        "shown": true, "hidden": true, "kind": "Text", "row": bug,
     });
     fields.extend(joined.as_object().unwrap().clone());
     let mut changes = Vec::new();
@@ -1098,7 +1098,7 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
         if name.ends_with("Line") && name != "AddLine" {
             given["line"] = json!(any);
         }
-        if name == "SetTabLimit" {
+        if ["SetTabLimit", "SetTabHidden"].contains(&name.as_str()) {
             given["value"] = json!("Empty");
         }
         if name == "DuplicatePage" {

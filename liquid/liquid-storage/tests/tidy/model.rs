@@ -3,7 +3,7 @@ use std::fs;
 
 use liquid_core::{
     Action, ActionId, Actor, AgentProfileId, Commit, Document, Error, MemoryStore, Mutation,
-    Operation, Origin, PageId, Permission, PersonId, RevertKind, Store, Workspace, Write,
+    Operation, Origin, PageId, Permission, PersonId, RevertKind, Store, Unopened, Workspace, Write,
 };
 use liquid_storage::Sqlite;
 
@@ -105,6 +105,7 @@ impl Twins {
             changes: documents.into_iter().map(|one| (one, hash)).collect(),
             heads: Vec::new(),
             at: 7,
+            began: None,
             approver: None,
             quiet: false,
         }
@@ -199,10 +200,8 @@ impl Twins {
 
     fn open_again(&mut self) {
         if self.done.refused_handles == 0 && self.dice.below(2) == 0 {
-            assert!(matches!(
-                Sqlite::open(&path(), &KEY),
-                Err(Error::Storage(_))
-            ));
+            let held = Sqlite::open(&path(), &KEY).err();
+            assert_eq!(held, Some(Error::Unopened(Unopened::Held)));
             self.done.refused_handles += 1;
             return;
         }

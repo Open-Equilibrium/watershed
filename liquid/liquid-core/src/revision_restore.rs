@@ -60,6 +60,7 @@ pub struct RowVersion {
 struct Step {
     after: ActionId,
     at: i64,
+    started: i64,
     actor: Actor,
     begun: bool,
     there: Option<bool>,
@@ -102,6 +103,7 @@ impl VersionWalk {
         } = told;
         if self.own.is_none() || concerned {
             self.steps.push(Step {
+                started: action.started(),
                 after: action.id,
                 at: action.at,
                 actor: action.actor,
@@ -152,7 +154,7 @@ impl VersionWalk {
                 .newer
                 .as_ref()
                 .is_some_and(|(at, _)| at - step.at >= SAVE_POINT_GAP_MS);
-            let newer = self.newer.replace((step.at, step.actor.clone()));
+            let newer = self.newer.replace((step.started, step.actor.clone()));
             if gap || newer.is_none_or(|(_, actor)| actor != step.actor) {
                 versions.push(Version {
                     after: step.after,
@@ -763,6 +765,7 @@ impl<S: Store> Workspace<S> {
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,
+            began: None,
             approver: None,
             quiet: false,
         };

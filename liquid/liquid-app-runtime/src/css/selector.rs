@@ -27,6 +27,7 @@ pub enum Generated {
     Backdrop,
     Selection,
     FirstLetter,
+    FirstLine,
 }
 
 #[derive(Clone, Debug)]
@@ -604,6 +605,7 @@ fn generated(token: &Token) -> Option<Generated> {
         Token::Ident(name) if name == "backdrop" => Some(Generated::Backdrop),
         Token::Ident(name) if name == "selection" => Some(Generated::Selection),
         Token::Ident(name) if name == "first-letter" => Some(Generated::FirstLetter),
+        Token::Ident(name) if name == "first-line" => Some(Generated::FirstLine),
         _ => None,
     }
 }

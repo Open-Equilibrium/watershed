@@ -70,6 +70,7 @@ fn record<S: Store>(workspace: &mut Workspace<S>, document: &Document) {
         changes: Vec::new(),
         heads: Vec::new(),
         at: 0,
+        began: None,
         approver: None,
         quiet: false,
     };

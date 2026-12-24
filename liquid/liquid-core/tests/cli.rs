@@ -661,7 +661,7 @@ fn history_never_tells_a_title_that_reads_a_table_out_of_reach() {
     let deal = Cell::Text("Secret deal".into());
     set_cell(&mut w, &secrets, &secret, &name, deal);
     let worth = field(&mut w, &secrets, "Worth", FieldKind::Number);
-    set_cell(&mut w, &secrets, &secret, &worth, Cell::Number(4711.0));
+    set_cell(&mut w, &secrets, &secret, &worth, Cell::Number(4711.5));
     let actor = scribe(&mut w, Template::CanEdit);
     let mut on = Vec::new();
     for kind in [FieldKind::Link, FieldKind::Formula] {
@@ -708,7 +708,10 @@ fn history_never_tells_a_title_that_reads_a_table_out_of_reach() {
     let listed = w.cli(actor, "history", json!({"mine": true})).unwrap().0;
     let told = listed.to_string();
     assert_eq!(told.matches("on “Untitled”").count(), 2, "{told}");
-    assert!(!told.contains("Secret") && !told.contains("4711"), "{told}");
+    assert!(
+        !told.contains("Secret") && !told.contains("4711.5"),
+        "{told}"
+    );
 }
 
 fn told_to(w: &mut Workspace, actor: &Actor) -> String {

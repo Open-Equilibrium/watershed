@@ -538,7 +538,9 @@ impl Index {
     fn set(&mut self, row: &RowId, field: &FieldId, cell: &Cell) {
         self.stamp = stamp();
         if let Some(&index) = self.positions.get(row) {
-            if matches!(cell, Cell::Links(_)) {
+            let links = |cell: Option<&Cell>| matches!(cell, Some(Cell::Links(_)));
+            let held = self.rows[index].cells.get(field.as_str());
+            if links(Some(cell)) || links(held) {
                 self.links = self.stamp;
             }
             self.rows[index].set(field, cell.clone());
@@ -1990,6 +1992,51 @@ pub(crate) fn copy(
         }
     }
     Ok(())
+}
+
+pub(crate) struct Relinked {
+    pub(crate) changed: bool,
+    pub(crate) emptied: bool,
+}
+
+pub(crate) fn rename(
+    doc: &mut AutoCommit,
+    block: &BlockId,
+    names: &Names,
+) -> Result<Relinked, Error> {
+    let source = entry(doc, block)?;
+    let fields = map(doc, &source, FIELDS)?;
+    let mut changed = false;
+    let mut emptied = Vec::new();
+    for field in model::sorted_in(doc, &fields) {
+        let entry = model::live_in(doc, &fields, &field.id).ok_or(Error::NotFound)?;
+        for key in [FORMULA, LINK] {
+            let Some(held) = field.get(key) else { continue };
+            let new = names.within(held);
+            if new != held {
+                doc.put(&entry, key, new)?;
+                changed = true;
+                if key == LINK && !names.keeps_rows(held) {
+                    emptied.push(field.id.clone());
+                }
+            }
+        }
+    }
+    if !emptied.is_empty() {
+        let rows = map(doc, &source, ROWS)?;
+        for row in model::sorted_in(doc, &rows) {
+            let row = model::live_in(doc, &rows, &row.id).ok_or(Error::NotFound)?;
+            if let Some(cells) = model::child(doc, &row, CELLS) {
+                for field in &emptied {
+                    values::clear(doc, &cells, field)?;
+                }
+            }
+        }
+    }
+    Ok(Relinked {
+        changed,
+        emptied: !emptied.is_empty(),
+    })
 }
 
 pub(crate) fn live(doc: &AutoCommit, block: &BlockId) -> Result<Database, Error> {

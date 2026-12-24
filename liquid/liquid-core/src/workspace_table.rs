@@ -299,6 +299,7 @@ impl<S: Store> Workspace<S> {
             name: name.to_owned(),
             icon: String::new(),
             app: None,
+            template: None,
             doc,
             pages: Vec::new(),
         })
@@ -326,6 +327,7 @@ impl<S: Store> Workspace<S> {
             name,
             icon,
             app,
+            template: _,
             mut doc,
             pages: _,
         } = part;

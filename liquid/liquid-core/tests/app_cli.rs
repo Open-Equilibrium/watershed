@@ -359,6 +359,97 @@ export default () => {
 }
 
 #[test]
+fn a_check_counts_filters_where_a_pointer_can_be_and_not_everywhere_at_once() {
+    let mut session = Session::new();
+    let ui = r#"import "./look.css";
+export default () => <main>{Array.from({ length: 90 }, (_, at) =>
+  <section key={at}><button className={"key k" + at % 10}>{at}</button></section>)}</main>;"#;
+    session.write("ui.tsx", ui).unwrap();
+    let mut errors = |css: &str| {
+        session.write("look.css", css).unwrap();
+        session.run("app check", json!({})).unwrap()["errors"].clone()
+    };
+    assert_eq!(
+        errors(".key:hover, section:active { filter: blur(2px) }"),
+        json!([])
+    );
+    for css in [
+        "main:hover .key { filter: blur(2px) }",
+        "main:has(.key:active) section { filter: blur(2px) }",
+        "main:has(.k7:hover) .key { filter: blur(2px) }",
+        ".key { filter: blur(2px) }",
+    ] {
+        let found = errors(css);
+        let said = found[0].as_str().unwrap_or_default();
+        assert!(said.contains("at most 64 can"), "{css}: {found}");
+    }
+}
+
+#[test]
+fn a_check_tries_a_parent_alone_and_the_largest_of_alike_sections() {
+    let mut session = Session::new();
+    let mut check = |css: &str, counts: &str| {
+        let ui = format!(
+            r#"import "./look.css";
+export default () => <main>{{{counts}.map((count, key) => <section key={{key}}>
+  {{Array.from({{ length: count }}, (_, at) => <i key={{at}}>{{at}}</i>)}}<button>a</button></section>)}}</main>;"#
+        );
+        session.write("look.css", css).unwrap();
+        session.write("ui.tsx", &ui).unwrap();
+        session.run("app check", json!({})).unwrap()
+    };
+    let parent = "section:hover i { filter: blur(2px) } section:has(button:hover) i { filter: none } button:hover { color: red }";
+    for (css, counts) in [
+        (parent, "[70]"),
+        ("section:hover i { filter: blur(2px) }", "[5, 70, 9]"),
+    ] {
+        let found = check(css, counts);
+        let said = found["errors"][0].as_str().unwrap_or_default();
+        assert!(said.contains("at most 64 can"), "{css}: {found}");
+    }
+    let found = check("section:hover i { filter: blur(3px) }", "[60, 5, 9]");
+    assert_eq!(found["errors"], json!([]));
+    assert!(!found["notes"].to_string().contains("tried the pointer"));
+}
+
+#[test]
+fn a_check_names_the_pointer_places_it_left_untried_and_only_those() {
+    let mut session = Session::new();
+    let css = ".key:hover { filter: blur(2px) }";
+    session.write("look.css", css).unwrap();
+    let mut untried = |kinds: usize| {
+        let ui = format!(
+            r#"import "./look.css";
+export default () => <main>{{Array.from({{ length: 90 }}, (_, at) =>
+  <button key={{at}} className={{"key k" + at % {kinds}}}>{{at}}</button>)}}</main>;"#
+        );
+        session.write("ui.tsx", &ui).unwrap();
+        let check = session.run("app check", json!({})).unwrap();
+        assert_eq!(check["errors"], json!([]));
+        let notes = check["notes"].as_array().unwrap().clone();
+        let mut notes = notes.into_iter().filter_map(|note| {
+            let note = note.as_str()?.to_owned();
+            note.contains("tried the pointer").then_some(note)
+        });
+        notes.next()
+    };
+    assert_eq!(untried(32), None);
+    let note = untried(33).unwrap();
+    assert!(note.contains("32 of 33 kinds"), "{note}");
+    assert!(note.contains("more than 64 elements"), "{note}");
+    session
+        .write(
+            "look.css",
+            "main:has(.key:hover) .key { filter: blur(2px) }",
+        )
+        .unwrap();
+    let check = session.run("app check", json!({})).unwrap();
+    assert!(check["errors"][0].is_string(), "{check}");
+    let notes = check["notes"].to_string();
+    assert!(notes.contains("tried the pointer on 1 of 33"), "{notes}");
+}
+
+#[test]
 fn a_check_refuses_what_only_a_hidden_branch_holds_and_notes_what_is_hard_to_read() {
     let mut session = Session::new();
     let ui = r#"import { useState } from "liquid:app";

@@ -20,6 +20,12 @@ pub(crate) struct Turn {
     pub(crate) prelude: Written,
 }
 
+pub(crate) struct Stamp {
+    pub(crate) id: ActionId,
+    pub(crate) began: i64,
+    pub(crate) at: i64,
+}
+
 const COMPACT_AFTER: usize = 1_000;
 const COMPACT_CHANGE: usize = 10_000;
 pub const MAX_PAGE_BYTES: usize = 64 * 1024 * 1024;
@@ -177,7 +183,23 @@ impl<S: Store> Workspace<S> {
         })
     }
 
+    pub(crate) fn admit(&mut self, mutation: &Mutation) -> Result<(), Error> {
+        if let Some(page) = mutation.page() {
+            self.area_of(page)?;
+        }
+        self.refuse_fixed(mutation)?;
+        self.refuse_row_page(mutation)
+    }
+
     pub(crate) fn commit(&mut self, turn: Turn) -> Result<Applied, Error> {
+        self.commit_stamped(turn, None)
+    }
+
+    pub(crate) fn commit_stamped(
+        &mut self,
+        turn: Turn,
+        stamp: Option<Stamp>,
+    ) -> Result<Applied, Error> {
         let Turn {
             actor,
             origin,
@@ -186,22 +208,22 @@ impl<S: Store> Workspace<S> {
             mutation,
             prelude,
         } = turn;
-        if let Some(page) = mutation.page()
-            && let Err(error) = self.area_of(page)
-        {
-            self.rollback();
-            return Err(error);
-        }
         if let Err(error) = self
-            .refuse_fixed(&mutation)
-            .and_then(|()| self.refuse_row_page(&mutation))
+            .admit(&mutation)
             .and_then(|()| self.refuse_foreign_comment(&mutation, &actor))
         {
             self.rollback();
             return Err(error);
         }
         let arming = self.arming(&actor, approver.as_ref(), &mutation)?;
-        let id = ActionId::new()?;
+        let Stamp { id, began, at } = match stamp {
+            Some(stamp) => stamp,
+            None => Stamp {
+                id: ActionId::new()?,
+                began: 0,
+                at: 0,
+            },
+        };
         let leaving = self.leaving(&mutation);
         let mut written = match self.write(&mutation) {
             Ok(written) => written,
@@ -270,7 +292,8 @@ impl<S: Store> Workspace<S> {
             operation: Operation::Mutation(mutation.recorded()),
             changes: Vec::new(),
             heads: Vec::new(),
-            at: 0,
+            at,
+            began: (began < at).then_some(began),
             approver,
             quiet,
         };
@@ -361,15 +384,31 @@ impl<S: Store> Workspace<S> {
         index: Vec<IndexWrite>,
         recorded: Recorded,
     ) -> Result<(), Error> {
+        debug_assert!(
+            self.typing.is_none() || self.held.is_some(),
+            "typing is finished before a write"
+        );
         self.changes += 1;
-        let elapsed = clock::since_epoch();
-        action.at = elapsed.as_millis() as i64;
+        if action.at == 0 {
+            action.at = clock::now_ms();
+        }
         for (document, doc) in new {
             self.docs.insert(document, Loaded::new(doc, 0));
         }
+        let merged = recorded.merged.iter().map(|(document, ..)| document);
+        let written = recorded.writes.iter().filter_map(Write::document);
+        let named = touched.iter().chain(&recorded.dropped).chain(merged);
+        if let Some(error) = self.refused_by_draft(&action.operation, named.clone().chain(written))
+        {
+            self.rollback();
+            for document in named {
+                self.docs.remove(document);
+            }
+            return Err(error);
+        }
         self.release_absent_apps();
         let message = header(&action);
-        let time = elapsed.as_secs() as i64;
+        let time = action.at / 1000;
         let mut writes = recorded.writes;
         writes.append(&mut self.pending);
         let mut oversized = false;

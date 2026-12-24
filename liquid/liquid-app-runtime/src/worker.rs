@@ -15,10 +15,14 @@ use crate::{
     transform::{self, Modules},
     view::View,
 };
+use rustix::{
+    fd::{AsRawFd, RawFd},
+    fs::{Dir, Mode, OFlags, open},
+};
 use serde_json::Value;
 use std::{
     cell::RefCell,
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     io::{self, Read, Write},
     process::ExitCode,
     rc::Rc,
@@ -66,6 +70,10 @@ pub fn worker_main(args: impl IntoIterator<Item = String>) -> ExitCode {
         );
         return ExitCode::from(2);
     }
+    if let Err(error) = close_what_the_host_left_open() {
+        eprintln!("liquid-app-worker: its open files are unknown: {error}");
+        return ExitCode::FAILURE;
+    }
     let served = match args.next().as_deref() {
         Some(FONT_FLAG) => font::serve(&mut io::stdin().lock(), &mut io::stdout().lock()),
         Some(DATABASE_FLAG) => {
@@ -83,6 +91,26 @@ pub fn worker_main(args: impl IntoIterator<Item = String>) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn close_what_the_host_left_open() -> rustix::io::Result<()> {
+    let (_list, files) = left_open()?;
+    for file in files {
+        unsafe { rustix::io::close(file) };
+    }
+    Ok(())
+}
+
+fn left_open() -> rustix::io::Result<(Dir, BTreeSet<RawFd>)> {
+    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC;
+    let mut list = Dir::new(open("/dev/fd", flags, Mode::empty())?)?;
+    let mut files = BTreeSet::new();
+    while let Some(file) = list.read() {
+        files.extend(file?.file_name().to_string_lossy().parse::<RawFd>());
+    }
+    let own = list.fd()?.as_raw_fd();
+    files.retain(|file| *file > 2 && *file != own);
+    Ok((list, files))
 }
 
 fn last_words() -> Vec<u8> {
@@ -197,5 +225,19 @@ impl Session {
             *held = Err(error.clone());
         }
         outcome
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_the_host_left_open_leaves_out_the_list_itself() {
+        let inherited = open("/etc/hosts", OFlags::RDONLY, Mode::empty()).unwrap();
+        let (list, files) = left_open().unwrap();
+        assert!(files.contains(&inherited.as_raw_fd()), "{files:?}");
+        assert!(!files.contains(&list.fd().unwrap().as_raw_fd()));
+        assert!(files.iter().all(|file| *file > 2), "{files:?}");
     }
 }

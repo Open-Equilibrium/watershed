@@ -81,6 +81,17 @@ void main() {
       [_block, _glass],
       null,
     ),
+    'long rows of tints on too many elements': (
+      _many(maxEffects + 1, 1),
+      [
+        _block,
+        {
+          ..._block,
+          'filter': List.filled(maxTints + 1, ['invert', 1]),
+        },
+      ],
+      null,
+    ),
     'glass that arrives with keyframes': (
       _many(maxEffects + 1, 1),
       [_block, _moving(_glass)],
@@ -200,6 +211,26 @@ void main() {
       null,
     ),
     'a style that is not in the table': (el('p', 0, 9), [_block], null),
+    for (final MapEntry(key: name, value: (times, steps)) in {
+      'more steps than allowed': (
+        [for (var at = 0; at <= maxGlideSteps + 1; at++) at],
+        List.filled(maxGlideSteps + 1, 0),
+      ),
+      'no step': (const [0], const <int>[]),
+      'times that fall': (const [0, 2, 1], const [0, 0]),
+      'a time beyond every number': (const [0, '1e999'], const [0]),
+      'a time too few': (const [0, 1], const [0, 0]),
+      'a late start': (const [1, 2], const [0]),
+      'a style that is not in the table': (const [0, 1], const [9]),
+    }.entries)
+      'a slow change with $name': (
+        {
+          ...el('p', 0, 0),
+          'mv': [times, steps, const []],
+        },
+        [_block],
+        null,
+      ),
     'a transform of the wrong shape': (
       el('html', 0, 0, [el('p', 1, 1)]),
       [

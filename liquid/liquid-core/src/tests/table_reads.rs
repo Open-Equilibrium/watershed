@@ -142,6 +142,7 @@ impl Tasks {
             limit: 10,
             search: None,
             totals: Vec::new(),
+            empty_groups: None,
         }
     }
 

@@ -204,6 +204,7 @@ impl TemplateFile {
             parent: None,
             title: self.title.clone(),
             icon: self.icon.clone(),
+            template: false,
             doc: self.page(device, &given, &tables)?,
         };
         let mut automations = Vec::new();
@@ -214,18 +215,16 @@ impl TemplateFile {
                 is_table(&tables, table, &place)?;
             }
             automations.push(AutomationPart {
+                area: AreaId::stored(""),
                 setup,
                 role: Template::CanEdit.id(),
             });
         }
         Ok(Definition {
-            area: AreaId::stored(""),
             pages: vec![page],
             tables,
-            apps: Vec::new(),
             automations,
-            outside: Default::default(),
-            renamed: Vec::new(),
+            ..Definition::default()
         })
     }
 
@@ -340,6 +339,7 @@ impl FileTable {
             name: self.name.clone(),
             icon: self.icon.clone(),
             app: None,
+            template: None,
             doc,
             pages: Vec::new(),
         })

@@ -56,6 +56,8 @@ pub enum BridgeMutationKind {
     SetTabSubGroup,
     SetTabSubFolded,
     SetTabLimit,
+    SetTabEmptyGroups,
+    SetTabHidden,
     MoveTab,
     RemoveTab,
     TurnIntoCode,
@@ -352,6 +354,7 @@ pub struct BridgeQuery {
     pub several: bool,
     pub step: Option<String>,
     pub sub: Option<BridgeSubGrouping>,
+    pub empty_groups: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -633,6 +636,7 @@ pub struct BridgeAnswer {
     pub tables: Vec<BridgeTable>,
     pub shown: Vec<BridgeShown>,
     pub icon: Option<String>,
+    pub unsaved: Option<String>,
     pub lines: Vec<BridgeLine>,
     pub totals: Vec<BridgeComputed>,
     pub chart: Option<BridgeChart>,

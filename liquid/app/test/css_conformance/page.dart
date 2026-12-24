@@ -37,12 +37,14 @@ AppFiles filesOf(Case item) {
       ('photo.png', '$folder/photo.png'),
       ('liquid-serif-bold.ttf', 'assets/fonts/liquid-serif-bold.ttf'),
       ('excalifont.ttf', 'assets/fonts/excalifont.ttf'),
+      ('lucide.ttf', 'assets/fonts/lucide.ttf'),
     ])
       if (name == 'Ahem.ttf' || whole.contains(name))
         name: _read[path] ??= File(path).readAsBytesSync(),
   };
   final texts = {
-    if (whole.contains('icon.svg')) 'icon.svg': text('$folder/icon.svg'),
+    for (final name in const ['icon.svg', 'styled.svg', 'sized.svg'])
+      if (whole.contains(name)) name: text('$folder/$name'),
     'app.ts':
         'import { app } from "liquid:app";\n'
         'export default app({ tables: {}, queries: {}, actions: {} });',

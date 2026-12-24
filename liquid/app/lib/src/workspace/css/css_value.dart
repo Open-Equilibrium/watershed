@@ -19,6 +19,11 @@ bool same(Object? a, Object? b) {
   return false;
 }
 
+Rect united(Rect a, Rect b) {
+  if (b.isEmpty) return a;
+  return a.isEmpty ? b : a.expandToInclude(b);
+}
+
 double number(Object? value, [double fallback = 0]) {
   final made = switch (value) {
     num() => value.toDouble(),

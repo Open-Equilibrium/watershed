@@ -158,3 +158,11 @@ async fn the_http_path_reads_only_t3s_own_api_routes() {
         assert!(error.contains("own"), "{address}: {error}");
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_of_a_fake_t3_that_is_gone_does_not_come_back_to_its_address() {
+    let fake = Fake::start(|_, _, _| Vec::new()).await;
+    let client = fake.client().await;
+    drop(fake);
+    assert!(client.open().is_err());
+}

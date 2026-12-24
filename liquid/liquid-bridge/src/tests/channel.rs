@@ -351,6 +351,7 @@ fn a_grant_ends_and_is_announced_when_a_later_host_listing_lacks_its_thread() {
     assert!(served.status("kept").is_ok());
     assert!(heard() > before);
     assert_eq!(served.status("gone").unwrap_err().code, "no_grant");
+    threads::forget();
 }
 
 #[test]
@@ -396,12 +397,13 @@ fn closing_the_channel_ends_its_accept_thread_even_when_the_socket_path_is_gone(
     let mut served = Served::new("teardown");
     std::fs::remove_file(&served.path).unwrap();
     let inner = Arc::clone(&served.workspace.inner);
-    let tidying = {
+    let working = {
         let mut inner = crate::state::locked(&inner);
         inner.tidy = None;
+        inner.typing = None;
         std::mem::take(&mut inner.threads)
     };
-    for thread in tidying {
+    for thread in working {
         thread.join().unwrap();
     }
     served.workspace.channel = None;

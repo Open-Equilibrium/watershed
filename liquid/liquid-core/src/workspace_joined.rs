@@ -108,7 +108,7 @@ impl<S: Store> Workspace<S> {
         let query = &database_query::usable(&plan.database, query.clone());
         let at = self.held_answer(plan, page, query, &[field])?;
         let held = &self.joined[at];
-        let places = self.joined_places(plan, field, query.unit)?;
+        let places = self.joined_places(plan, field, query.unit, query.empty_groups)?;
         let cells = held.grouped().map(|([cell], pick)| (cell, pick));
         let buckets = grouping::groups(places, query, cells);
         let read = held.uses.clone();
@@ -132,6 +132,7 @@ impl<S: Store> Workspace<S> {
         }
         let (rows, mut uses) = self.picked(plan, &windows)?;
         uses.extend(read.into_iter().chain(summed));
+        uses.extend(linked(plan, &[field]));
         uses.sort();
         uses.dedup();
         let mut rows = rows.into_iter();
@@ -161,13 +162,13 @@ impl<S: Store> Workspace<S> {
         let at = self.held_answer(&plan, page, query, &[field, &sub.field])?;
         let held = &self.joined[at];
         let places = (
-            self.joined_places(&plan, field, query.unit)?,
-            self.joined_places(&plan, &sub.field, query.unit)?,
+            self.joined_places(&plan, field, query.unit, query.empty_groups)?,
+            self.joined_places(&plan, &sub.field, query.unit, Some(false))?,
         );
         let found = grouping::sub_groups(places, query.limit, sub, held.grouped());
         let read = held.uses.clone();
         let (rows, mut uses) = self.picked(&plan, &found.picks())?;
-        uses.extend(read);
+        uses.extend(read.into_iter().chain(linked(&plan, &[field, &sub.field])));
         uses.sort();
         uses.dedup();
         let mut found = found.filled(rows, uses);
@@ -180,9 +181,10 @@ impl<S: Store> Workspace<S> {
         plan: &Plan,
         column: &FieldId,
         unit: GroupUnit,
+        empty: Option<bool>,
     ) -> Result<Places<'_>, Error> {
-        let linking = plan.linking(column);
-        Places::new(plan.database.field(column)?, unit, self.positions(linking))
+        let linking = self.positions(plan.linking(column));
+        Places::new(plan.database.field(column)?, unit, linking, empty)
     }
 
     fn name_joined<'a>(
@@ -443,6 +445,7 @@ impl<S: Store> Workspace<S> {
             limit: usize::MAX,
             search: None,
             totals: Vec::new(),
+            empty_groups: None,
         };
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let all = self.all_rows(reader, table, &database, &plain, false)?;
@@ -573,6 +576,11 @@ impl<S: Store> Workspace<S> {
             .databases
             .get(table)
     }
+}
+
+fn linked<'a>(plan: &'a Plan, columns: &'a [&FieldId]) -> impl Iterator<Item = Used> + 'a {
+    let linking = columns.iter().flat_map(|column| plan.linking(column));
+    linking.filter_map(|(_, field)| field.link.clone().map(Used::Table))
 }
 
 fn same_order(a: Option<&Arc<joined::Joined>>, b: Option<&Arc<joined::Joined>>) -> bool {

@@ -38,6 +38,17 @@ pub enum Write {
     },
 }
 
+impl Write {
+    pub(crate) fn document(&self) -> Option<&Document> {
+        match self {
+            Self::Append { document, .. }
+            | Self::Replace { document, .. }
+            | Self::Remove { document } => Some(document),
+            Self::Forget { .. } | Self::Remember { .. } | Self::Keep { .. } => None,
+        }
+    }
+}
+
 pub const MAX_KEPT_ROWS: usize = 100_000;
 pub const MAX_ARMED: usize = 10_000;
 const MAX_HOST_LINKS: usize = 1_000;
@@ -51,6 +62,7 @@ pub enum KeptKind {
     Link,
     Known,
     Value,
+    Typing,
 }
 
 impl KeptKind {
@@ -63,6 +75,7 @@ impl KeptKind {
             Self::Link => "link",
             Self::Known => "known",
             Self::Value => "value",
+            Self::Typing => "typing",
         }
     }
 
@@ -97,6 +110,11 @@ impl KeptKind {
                 kinds: &[Self::Value],
                 most: usize::MAX,
                 of: "Values over files",
+            },
+            Self::Typing => Room {
+                kinds: &[Self::Typing],
+                most: 1,
+                of: "text in typing",
             },
         }
     }

@@ -118,7 +118,9 @@ impl<S: Store> Workspace<S> {
             None => None,
         };
         if from.as_ref() == Some(page) {
-            if parent.is_some() {
+            let doc = self.doc(&Document::Area(area.clone()))?;
+            let under = model::page(doc, page.as_str()).and_then(|entry| entry.parent);
+            if under.as_ref() != parent {
                 return Err(Error::NotAllowed);
             }
         } else if from.is_some() && from != to {
@@ -126,11 +128,9 @@ impl<S: Store> Workspace<S> {
                 pages: true,
                 ..Copied::default()
             };
-            let parts = self.read_definition(page, &below, Threads::Kept, PageId::new()?)?;
-            if self
-                .all_stay_in_template(&parts.outside, to.as_ref())
-                .is_err()
-            {
+            let pages = self.pages_copied(page, &below)?;
+            let outside = self.outside(&pages, &below, Threads::Kept)?;
+            if self.all_stay_in_template(&outside, to.as_ref()).is_err() {
                 return Err(Error::Refused(
                     "this Page or one below it uses a Table of its template".into(),
                 ));

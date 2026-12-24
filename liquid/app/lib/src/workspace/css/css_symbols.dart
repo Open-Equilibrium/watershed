@@ -134,6 +134,8 @@ bool isLeading(int code) => const {
   ...{0xb47, 0xb48, 0xb4b, 0xb4c},
 }.contains(code);
 
+bool isJoined(int code) => code >= 0x300 && code < 0x370;
+
 bool isAccented(int code) => code >= 0x1e00 && code < 0x2000;
 
 bool isPolytonic(int code) => code >= 0x1efa && code < 0x2000;
@@ -202,3 +204,47 @@ String? symbolFont(int code, String family, {required bool system}) => (system
     : serifFonts.contains(family)
     ? _serifs
     : _plains)[code];
+
+bool isSign(int code) => code >= 0x2100 && code < 0x2e00;
+
+final _scripts = [
+  RegExp(r'\p{Script=Latin}', unicode: true),
+  RegExp(r'\p{Script=Greek}', unicode: true),
+  RegExp(r'\p{Script=Cyrillic}', unicode: true),
+  RegExp(
+    r'\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}',
+    unicode: true,
+  ),
+  RegExp(r'\p{Script=Hangul}', unicode: true),
+  RegExp(r'\p{Script=Arabic}', unicode: true),
+  RegExp(r'\p{Script=Hebrew}', unicode: true),
+  RegExp(r'\p{Script=Thai}', unicode: true),
+  RegExp(r'\p{Script=Devanagari}', unicode: true),
+];
+const _shownAsEmoji = r'\p{Emoji_Presentation}|\ufe0f';
+final _emoji = RegExp(_shownAsEmoji, unicode: true);
+
+bool _isLetter(int code) => !isSign(code);
+
+Iterable<Set<int>> scriptRuns(String text) sync* {
+  if (!text.codeUnits.any(isSign)) return;
+  var (run, script) = (<int>{}, -1);
+  final codes = text.runes.toList();
+  for (final (index, code) in codes.indexed) {
+    if (code < 0x21) continue;
+    final letter = String.fromCharCode(code);
+    final own = _scripts.indexWhere((script) => script.hasMatch(letter));
+    if (own >= 0 && script >= 0 && own != script) {
+      yield run;
+      run = {};
+    }
+    if (own >= 0) script = own;
+    final emoji =
+        index + 1 < codes.length && codes[index + 1] == 0xfe0f ||
+        _emoji.hasMatch(letter);
+    if (isSign(code) ? !emoji : code >= 0x300 && !run.any(_isLetter)) {
+      run.add(code);
+    }
+  }
+  yield run;
+}

@@ -349,6 +349,7 @@ impl<S: Store> Workspace<S> {
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,
+            began: None,
             approver,
             quiet: self.stays_quiet(&call.actor, &fired),
         };
@@ -679,6 +680,7 @@ impl<'a, S: Store> Access<'a, S> {
             limit,
             search: None,
             totals: Vec::new(),
+            empty_groups: None,
         };
         let page = self.workspace.rows_for(self.permission, table, &query)?;
         let rows: Vec<Value> = page
