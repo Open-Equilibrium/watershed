@@ -189,6 +189,7 @@ fn taken_back(
 struct Own {
     id: ActionId,
     ends: Vec<ActionId>,
+    passed: Vec<ActionId>,
     counts: bool,
 }
 
@@ -667,8 +668,12 @@ impl Shop {
     }
 
     fn owns(&mut self, id: &ActionId, ends: Vec<ActionId>, counts: bool) {
-        let id = id.clone();
-        self.own.push(Own { id, ends, counts });
+        self.own.push(Own {
+            id: id.clone(),
+            ends,
+            passed: Vec::new(),
+            counts,
+        });
     }
 
     fn values(&mut self) -> HashMap<(RowId, FieldId), Cell> {
@@ -2046,17 +2051,23 @@ impl Shop {
             self.kinds.insert(reverted.action.clone());
         }
         self.becomes(&reverted.action, known);
-        let ends = ids.into_iter().chain(passed).collect();
-        self.owns(&reverted.action, ends, counts);
+        self.own.push(Own {
+            id: reverted.action.clone(),
+            ends: ids,
+            passed,
+            counts,
+        });
     }
 
     fn undo(&mut self) -> Result<(), Error> {
         let mut ended: HashSet<&ActionId> = HashSet::new();
+        let mut passed: HashSet<&ActionId> = HashSet::new();
         let mut open = Vec::new();
         for own in self.own.iter().rev() {
             if !ended.contains(&own.id) {
                 ended.extend(&own.ends);
-                if own.counts {
+                passed.extend(&own.passed);
+                if own.counts && !passed.contains(&own.id) {
                     open.push(own.id.clone());
                 }
             }
@@ -2152,6 +2163,7 @@ impl Shop {
         };
         self.w.store.device_failing = false;
         self.w.store.writes_left = None;
+        self.w.finish_typing().unwrap();
         let finished = outcome.is_ok();
         match outcome {
             Ok(()) | Err(Error::Refused(_)) => {}
