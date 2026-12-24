@@ -344,7 +344,10 @@ impl<'w, S: Store> Values<'w, S> {
                     )
                 }
             }
-            _ => Operand::Value(MISSING),
+            _ => {
+                self.uses.insert(Used::Block(page.clone(), chart.clone()));
+                Operand::Value(MISSING)
+            }
         };
         if is_cut {
             self.workspace.reading_cut = true;
@@ -458,23 +461,53 @@ impl<'w, S: Store> Values<'w, S> {
         value
     }
 
+    fn table_with(&self, field: &str) -> Option<BlockId> {
+        let mut tables = self.cache.fields.iter();
+        let held = |fields: &[Rc<Field>]| fields.iter().any(|one| one.id.as_str() == field);
+        tables.find_map(|(table, fields)| held(fields).then(|| table.clone()))
+    }
+
+    fn use_link(&mut self, link: &Reference, field: &Reference) {
+        let (table, link) = match link.ids() {
+            [link] => (self.table_with(link), link),
+            [table, link] => (BlockId::parse(table), link),
+            _ => return,
+        };
+        let link = table.and_then(|table| self.field(&table, link));
+        let target = link.and_then(|link| link.link.clone());
+        if let (Some(target), [field]) = (target, field.ids()) {
+            self.column(target.as_str(), field);
+        }
+    }
+
     fn use_unevaluated(&mut self, formula: &Formula) {
         let of_file = |used: &Used| matches!(used, Used::Source(_));
         if !self.uses.iter().any(of_file) {
             return;
         }
         let unread = self.workspace.unread_source;
-        let mut references: Vec<Reference> = formula.references().cloned().collect();
+        let mut formulas = vec![formula.clone()];
         let mut followed = HashSet::new();
-        while !references.is_empty() {
-            for reference in references.drain(..) {
-                self.resolve(&reference);
+        while !formulas.is_empty() {
+            for formula in formulas.drain(..) {
+                let references: Vec<&Reference> = formula.references().collect();
+                for (link, field) in formula.links() {
+                    self.use_link(references[*link], references[*field]);
+                }
+                for reference in references {
+                    match reference.ids() {
+                        [field] => {
+                            if let Some(table) = self.table_with(field) {
+                                self.column(table.as_str(), field);
+                            }
+                        }
+                        _ => drop(self.resolve(reference)),
+                    }
+                }
             }
             for (source, formula) in &self.cache.parsed {
-                if followed.insert(source.clone())
-                    && let Some(formula) = formula
-                {
-                    references.extend(formula.references().cloned());
+                if followed.insert(source.clone()) {
+                    formulas.extend(formula.as_deref().cloned());
                 }
             }
         }
@@ -636,6 +669,7 @@ impl<'w, S: Store> Values<'w, S> {
     }
 
     fn field(&mut self, table: &BlockId, field: &str) -> Option<Rc<Field>> {
+        self.uses.insert(Used::Table(table.clone()));
         if !self.cache.fields.contains_key(table) {
             let database = self.workspace.database(table).ok()??;
             self.cache.fields.insert(
@@ -643,7 +677,6 @@ impl<'w, S: Store> Values<'w, S> {
                 database.fields.into_iter().map(Rc::new).collect(),
             );
         }
-        self.uses.insert(Used::Table(table.clone()));
         self.cache.fields[table]
             .iter()
             .find(|known| known.id.as_str() == field)

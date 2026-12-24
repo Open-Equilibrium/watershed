@@ -118,7 +118,10 @@ struct Turned {
     pages: HashSet<PageId>,
     structure: bool,
     restored: bool,
+    brought: Results,
 }
+
+pub(crate) type Results = BTreeSet<(Section, String, String)>;
 
 impl Turned {
     fn reaches(&self, value: &Reads) -> bool {
@@ -126,6 +129,11 @@ impl Turned {
             let of_page = |page: &PageId| self.pages.contains(page);
             self.objects.contains(used) || matches!(used, Used::Block(page, _) if of_page(page))
         })
+    }
+
+    fn brings_back(&self, section: &Section, formula: &str) -> bool {
+        let mut brought = self.brought.iter();
+        brought.any(|(on, of, _)| on == section && of == formula)
     }
 }
 
@@ -154,6 +162,18 @@ fn blocks_in(changed: &[Changed]) -> Vec<Section> {
 fn runs_of(doc: &AutoCommit, block: &BlockId) -> Result<Vec<ValueRun>, Error> {
     let text = model::section_object(doc, block.as_str()).ok_or(Error::NotFound)?;
     section::value_runs(doc, &text)
+}
+
+fn by_formula(runs: &[ValueRun]) -> Vec<(String, Vec<&ValueRun>)> {
+    let mut found: Vec<(String, Vec<&ValueRun>)> = Vec::new();
+    for run in runs {
+        let formula = digest(&run.formula);
+        match found.iter_mut().find(|(known, _)| *known == formula) {
+            Some((_, same)) => same.push(run),
+            None => found.push((formula, vec![run])),
+        }
+    }
+    found
 }
 
 fn shown_section(doc: &AutoCommit, block: &BlockId) -> bool {
@@ -386,7 +406,7 @@ impl<S: Store> Workspace<S> {
         if now.unread { String::new() } else { now.shown }
     }
 
-    fn reads_of(&mut self, run: &ValueRun, now: &Evaluated, home: &PageId) -> Reads {
+    fn reads_of(&mut self, formula: &str, now: &Evaluated, home: &PageId) -> Reads {
         let files = now.reads.iter().any(|used| matches!(used, Used::Source(_)));
         let mut of = BTreeMap::new();
         for used in &now.reads {
@@ -394,7 +414,7 @@ impl<S: Store> Workspace<S> {
             of.insert(used.clone(), there);
         }
         Reads {
-            formula: digest(&run.formula),
+            formula: formula.to_owned(),
             of,
         }
     }
@@ -409,10 +429,10 @@ impl<S: Store> Workspace<S> {
         if runs.is_empty() {
             return self.unregister(&section);
         }
-        let mut values = Vec::with_capacity(runs.len());
-        for run in &runs {
-            let now = self.evaluated(&run.formula, Some(page));
-            values.push(self.reads_of(run, &now, page));
+        let mut values = Vec::new();
+        for (formula, runs) in by_formula(&runs) {
+            let now = self.evaluated(&runs[0].formula, Some(page));
+            values.push(self.reads_of(&formula, &now, page));
         }
         self.register(&section, &values)
     }
@@ -537,6 +557,40 @@ impl<S: Store> Workspace<S> {
         self.store.migrate(&writes)
     }
 
+    pub(crate) fn results_on(&mut self, documents: &[Document]) -> Result<Results, Error> {
+        let mut results = Results::new();
+        for Known { section, .. } in self.known()? {
+            let document = Document::Page(section.0.clone());
+            if !documents.contains(&document) {
+                continue;
+            }
+            let Ok(runs) = runs_of(self.doc(&document)?, &section.1) else {
+                continue;
+            };
+            let runs = runs.into_iter();
+            results.extend(runs.map(|run| (section.clone(), digest(&run.formula), run.stored)));
+        }
+        Ok(results)
+    }
+
+    pub(crate) fn refresh_undone_values(
+        &mut self,
+        touched: &mut Vec<Document>,
+        changed: &[Changed],
+        before: &Results,
+    ) -> Result<(), Error> {
+        if changed.is_empty() {
+            return Ok(());
+        }
+        let pages: BTreeSet<_> = before.iter().map(|((page, _), ..)| page.clone()).collect();
+        let pages: Vec<_> = pages.into_iter().map(Document::Page).collect();
+        let now = self.results_on(&pages)?;
+        let mut turned = self.turned(touched, Some(changed))?;
+        turned.brought = now.difference(before).cloned().collect();
+        self.refresh_turned(&turned, touched)?;
+        Ok(())
+    }
+
     pub(crate) fn refresh_section_values(
         &mut self,
         touched: &mut Vec<Document>,
@@ -546,6 +600,14 @@ impl<S: Store> Workspace<S> {
             return Ok(Vec::new());
         }
         let turned = self.turned(touched, changed)?;
+        self.refresh_turned(&turned, touched)
+    }
+
+    fn refresh_turned(
+        &mut self,
+        turned: &Turned,
+        touched: &mut Vec<Document>,
+    ) -> Result<Vec<Changed>, Error> {
         let mut sections = turned.own.clone();
         for known in self.known()? {
             let reached = known.values.is_none_or(|values| {
@@ -556,7 +618,7 @@ impl<S: Store> Workspace<S> {
                 sections.insert(known.section);
             }
         }
-        let (changed, _) = self.refresh_sections(sections, Some(&turned), touched)?;
+        let (changed, _) = self.refresh_sections(sections, Some(turned), touched)?;
         Ok(changed)
     }
 
@@ -611,42 +673,40 @@ impl<S: Store> Workspace<S> {
         }
         let away = matches!(self.area_of(page), Err(error) if error != Error::NotFound);
         let known = self.notes(section)?;
-        let mut left = self.known_of(section)?.unwrap_or_default();
+        let registered = self.known_of(section)?.unwrap_or_default();
         let mut notes = Notes::new();
-        let mut values = Vec::with_capacity(runs.len());
-        let mut fresh: BTreeMap<String, Evaluated> = BTreeMap::new();
+        let mut values = Vec::new();
+        let mut evaluated = false;
         let mut computed = Vec::new();
-        for run in &runs {
-            let formula = digest(&run.formula);
-            let at = left.iter().position(|value| value.formula == formula);
-            let mut value = at.map(|at| left.remove(at));
+        for (formula, runs) in by_formula(&runs) {
+            let mut value = registered
+                .iter()
+                .find(|value| value.formula == formula)
+                .cloned();
             let mut note = known.get(&formula).cloned();
-            let due = self.is_due(section, run, value.as_ref(), note.as_ref(), turned);
-            let value_was_unknown = value.is_none();
-            if due || value_was_unknown {
-                if !fresh.contains_key(&formula) {
-                    #[cfg(test)]
-                    RECALCULATED.with(|count| count.set(count.get() + 1));
-                    let now = self.evaluated(&run.formula, Some(page));
-                    fresh.insert(formula.clone(), now);
-                }
-                let now = &fresh[&formula];
-                let mut reads = self.reads_of(run, now, page);
+            let due = self.is_due(section, &runs, value.as_ref(), note.as_ref(), turned);
+            let unknown = value.is_none();
+            if due || unknown {
+                #[cfg(test)]
+                RECALCULATED.with(|count| count.set(count.get() + 1));
+                evaluated = true;
+                let now = self.evaluated(&runs[0].formula, Some(page));
+                let mut reads = self.reads_of(&formula, &now, page);
                 if now.unread {
                     for (used, there) in value.into_iter().flat_map(|value| value.of) {
                         let there = self.is_there(&used, page).unwrap_or(there);
                         reads.of.entry(used).or_insert(there);
                     }
                 }
-                let due = due || turned.is_some() && value_was_unknown && !reads.has_files();
-                let unread = now.unread || away;
-                if due && unread && !run.stored.is_empty() {
-                    note.get_or_insert_default().owed = true;
-                } else if due && !unread {
-                    note = Some(Note::default());
-                    if run.stored != now.shown {
-                        computed.push((run, now.shown.clone()));
+                let due = due || turned.is_some() && unknown && !reads.has_files();
+                if due && (now.unread || away) {
+                    if runs.iter().any(|run| !run.stored.is_empty()) {
+                        note.get_or_insert_default().owed = true;
                     }
+                } else if due {
+                    note = Some(Note::default());
+                    let stale = runs.into_iter().filter(|run| run.stored != now.shown);
+                    computed.extend(stale.map(|run| (run, now.shown.clone())));
                 }
                 value = Some(reads);
             }
@@ -674,7 +734,7 @@ impl<S: Store> Workspace<S> {
         let wrote = !computed.is_empty();
         self.note(section, notes)?;
         Ok(Refreshed {
-            computed: !fresh.is_empty(),
+            computed: evaluated,
             wrote,
             registered: self.register(section, &values)?,
         })
@@ -682,26 +742,28 @@ impl<S: Store> Workspace<S> {
 
     fn is_due(
         &mut self,
-        (page, block): &Section,
-        run: &ValueRun,
+        section: &Section,
+        runs: &[&ValueRun],
         value: Option<&Reads>,
         note: Option<&Note>,
         turned: Option<&Turned>,
     ) -> bool {
         if let Some(turned) = turned {
-            let own = turned.own.contains(&(page.clone(), block.clone()));
+            let own = turned.own.contains(section);
             let input = match value {
                 None => own,
                 Some(value) if own && turned.restored || turned.reaches(value) => true,
+                Some(value) if own && turned.brings_back(section, &value.formula) => true,
                 Some(_) if !turned.structure => false,
-                Some(value) => !value.has_files() || self.comes_or_goes(value, page),
+                Some(value) => !value.has_files() || self.comes_or_goes(value, &section.0),
             };
             if input {
                 return true;
             }
         }
+        let empty = runs.iter().any(|run| run.stored.is_empty());
         let Some(value) = value else {
-            return run.stored.is_empty();
+            return empty;
         };
         let mut differs = false;
         for source in value.sources() {
@@ -713,9 +775,10 @@ impl<S: Store> Workspace<S> {
                 FileState::Gone => {}
             }
         }
-        let due = run.stored.is_empty() || differs || note.is_some_and(|note| note.owed);
+        let apart = runs.iter().any(|run| run.stored != runs[0].stored);
+        let due = empty || apart || differs || note.is_some_and(|note| note.owed);
         if due && turned.is_some() && value.has_files() {
-            self.files_due.insert((page.clone(), block.clone()));
+            self.files_due.insert(section.clone());
             return false;
         }
         due

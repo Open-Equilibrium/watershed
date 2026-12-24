@@ -10,6 +10,7 @@ use crate::inverse_staying::Others;
 use crate::model::{self, APPS, AREAS, PAGES, TABLES, VIEWS};
 use crate::revision::{Listed, Part, Parts, batch_after, holds, revertable, together};
 use crate::revision_hidden::by;
+use crate::section_value::Results;
 use crate::source::SOURCES;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
@@ -242,6 +243,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         let before = self.indexed(&stepped, &parts)?;
+        let results = self.results_on(&stepped)?;
         let rows = self.rows_of(&stepped, &parts)?;
         let shown = self.shown_in(&stepped, &parts)?;
         let held = self.live_connections(&stepped, &parts)?;
@@ -296,7 +298,8 @@ impl<S: Store> Workspace<S> {
                     if let Some(repositories) = &repositories {
                         self.refuse_repository_clash(repositories)?;
                     }
-                    let mut written = self.reconnect(&stepped, &shown, held, &mut parts)?;
+                    let mut written =
+                        self.reconnect(&stepped, (&shown, &results), held, &mut parts)?;
                     if let Some(grants) = &grants {
                         self.refuse_unread_grants(grants)?;
                     }
@@ -766,7 +769,7 @@ impl<S: Store> Workspace<S> {
     fn reconnect(
         &mut self,
         stepped: &[Document],
-        shown: &HashSet<Document>,
+        (shown, results): (&HashSet<Document>, &Results),
         held: Vec<Connection>,
         parts: &mut Parts,
     ) -> Result<Written, Error> {
@@ -839,7 +842,7 @@ impl<S: Store> Workspace<S> {
                 _ => {}
             }
         }
-        self.refresh_section_values(&mut written.touched, Some(&changed))?;
+        self.refresh_undone_values(&mut written.touched, &changed, results)?;
         written.touched.sort_by_key(Document::key);
         written.touched.dedup();
         for (document, before) in stepped.iter().zip(earlier) {

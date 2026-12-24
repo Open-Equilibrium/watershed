@@ -6,7 +6,8 @@ use std::path::PathBuf;
 
 use common::*;
 use liquid_core::{
-    Actor, AreaId, BlockId, ChartSource, ChartValue, Created, Document, MemoryStore,
+    Actor, AreaId, BlockId, Cell, ChartSource, ChartValue, Created, Document, FieldKind,
+    MemoryStore,
     Mutation::{self, *},
     PageId, Purge, SectionEdit, Shown, SourceId, Template,
 };
@@ -58,16 +59,16 @@ impl Ledger {
 
     fn value(&self, w: &mut Workspace) -> BlockId {
         let block = section(w, &self.page, None, "").0;
-        apply(w, self.add_value(&block)).unwrap();
+        apply(w, self.add_value(&block, 1)).unwrap();
         block
     }
 
-    fn add_value(&self, block: &BlockId) -> Mutation {
+    fn add_value(&self, block: &BlockId, at: usize) -> Mutation {
         EditSection {
             page: self.page.clone(),
             block: block.clone(),
             edits: vec![SectionEdit::Value {
-                at: 1,
+                at,
                 formula: self.sum.clone(),
             }],
         }
@@ -175,7 +176,7 @@ fn a_page_shown_after_its_file_changed_computes_its_values() {
 fn an_undo_after_a_file_changed_takes_back_the_last_step_of_the_person() {
     let (mut w, ledger) = Ledger::new("file-undo");
     let block = section(&mut w, &ledger.page, None, "").0;
-    let add = ledger.add_value(&block);
+    let add = ledger.add_value(&block, 1);
     let paid = ledger.type_after(&block, " paid");
     let remove = splice(&ledger.page, &block, 1, 1, "");
     let turn = |sum: &str, w: &mut Workspace| {
@@ -206,7 +207,7 @@ fn a_file_that_changed_is_nobodys_work_to_review() {
     let (mut w, ledger) = Ledger::new("file-review");
     let scribe = scribe(&mut w, Template::CanEdit);
     let block = section(&mut w, &ledger.page, None, "").0;
-    let written = apply_as(&mut w, &scribe, ledger.add_value(&block));
+    let written = apply_as(&mut w, &scribe, ledger.add_value(&block, 1));
     let paid = apply_as(&mut w, &scribe, ledger.type_after(&block, " paid"));
     let marks = |w: &mut Workspace| {
         let waiting = w.to_review().unwrap().len();
@@ -278,6 +279,87 @@ fn two_devices_with_two_files_do_not_write_over_each_other() {
     assert_eq!(look(&mut desk), "950");
     ledger.share(&mut laptop, &mut desk);
     assert_eq!(look(&mut laptop), "950");
+}
+
+#[test]
+fn a_value_over_a_file_and_a_table_follows_the_table_after_it_came_back() {
+    let (mut w, ledger) = Ledger::new("file-table");
+    let (table, _) = table(&mut w, &ledger.page, "Trips");
+    let price = field(&mut w, &table, "Price", FieldKind::Number);
+    let row = row(&mut w, &table);
+    let block = section(&mut w, &ledger.page, None, "").0;
+    let costs = |w: &mut Workspace, price_now: f64| {
+        set_cell(w, &table, &row, &price, Cell::Number(price_now));
+        ledger.shows(w, &block)
+    };
+    costs(&mut w, 10.0);
+    let edits = vec![SectionEdit::Value {
+        at: 1,
+        formula: format!("{}+SUM({{{table}.{price}}})", ledger.sum),
+    }];
+    let (page, value) = (ledger.page.clone(), block.clone());
+    let add = EditSection {
+        page,
+        block: value,
+        edits,
+    };
+    apply(&mut w, add).unwrap();
+    assert_eq!(ledger.shows(&mut w, &block), "910");
+    let delete = DeleteTable {
+        block: table.clone(),
+    };
+    apply(&mut w, delete).unwrap();
+    assert_eq!(ledger.shows(&mut w, &block), "#REF!");
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(ledger.shows(&mut w, &block), "910");
+    assert_eq!(costs(&mut w, 20.0), "920");
+}
+
+#[test]
+fn a_result_an_undo_brings_back_is_checked_against_what_is_there_now() {
+    let (mut w, ledger) = Ledger::new("file-brought-back");
+    let elsewhere = common::area(&mut w, "Elsewhere");
+    let made = w.history(None, 1).unwrap()[0].id.clone();
+    let trips = table_in_area(&mut w, &elsewhere, "Trips");
+    let price = field(&mut w, &trips, "Price", FieldKind::Number);
+    let row = row(&mut w, &trips);
+    set_cell(&mut w, &trips, &row, &price, Cell::Number(10.0));
+    let block = section(&mut w, &ledger.page, None, "").0;
+    let add = EditSection {
+        page: ledger.page.clone(),
+        block: block.clone(),
+        edits: vec![SectionEdit::Value {
+            at: 1,
+            formula: format!("{}+SUM({{{trips}.{price}}})", ledger.sum),
+        }],
+    };
+    apply(&mut w, add).unwrap();
+    assert_eq!(ledger.shows(&mut w, &block), "910");
+    let delete = DeleteTable { block: trips };
+    let deleted = apply(&mut w, delete).unwrap().action;
+    let away = w.revert(&owner(), &[made]).unwrap().action;
+    assert_eq!(ledger.shows(&mut w, &block), "#REF!");
+    w.revert(&owner(), &[deleted]).unwrap();
+    assert_eq!(ledger.shows(&mut w, &block), "#REF!");
+    w.revert(&owner(), &[away]).unwrap();
+    assert_eq!(ledger.shows(&mut w, &block), "910");
+}
+
+#[test]
+fn two_values_of_one_formula_in_a_text_show_one_result() {
+    let (mut w, ledger) = Ledger::new("file-twice");
+    let block = ledger.value(&mut w);
+    ledger.write("950");
+    apply(&mut w, ledger.add_value(&block, 2)).unwrap();
+    assert_eq!(ledger.shows(&mut w, &block), "950950");
+    ledger.lose();
+    apply(&mut w, ledger.add_value(&block, 3)).unwrap();
+    assert_eq!(ledger.shows(&mut w, &block), "950950–");
+    ledger.write("950");
+    w.source_changed(&ledger.source).unwrap();
+    assert_eq!(ledger.shows(&mut w, &block), "950950950");
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(ledger.shows(&mut w, &block), "950950");
 }
 
 #[test]
