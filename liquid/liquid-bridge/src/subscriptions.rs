@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Arc;
 
 use liquid_core::{AppCall, BlockId, Changed, PageId, read_set_touched};
 use serde_json::Value;
@@ -16,7 +17,7 @@ type Outcome = Result<String, String>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ViewOutcome {
-    Tree(String),
+    Tree(Arc<Value>),
     Refused(String),
     Crashed(String),
 }
