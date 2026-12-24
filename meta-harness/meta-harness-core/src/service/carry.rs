@@ -40,11 +40,15 @@ pub(super) fn once_departed(
     });
 }
 
-pub(super) fn detach(shared: &Shared, task: impl Future<Output = ()> + Send + 'static) {
+pub(super) fn detach(
+    shared: &Shared,
+    task: impl Future<Output = ()> + Send + 'static,
+) -> tokio::task::JoinHandle<()> {
     let task = tokio::spawn(task);
     let mut detached = crate::util::lock(&shared.detached);
     detached.retain(|task| !task.is_finished());
     detached.push(task.abort_handle());
+    task
 }
 
 pub(super) fn resume(shared: &Arc<Shared>) {
@@ -74,10 +78,15 @@ async fn rearm_pass(shared: &Arc<Shared>, armed: &Mutex<HashSet<String>>) -> Res
             Err(error) => waiting.push(format!("{}: {error}", agent.name)),
         }
     }
-    let bound = crate::thread_sets::all(&shared.store.db())?;
+    let bound = {
+        let db = shared.store.db();
+        let limited = crate::thread_sets::all_brought(&db)?.into_keys();
+        let bound = crate::thread_sets::all(&db)?.into_keys();
+        bound.chain(limited).collect::<HashSet<_>>()
+    };
     for (thread, root) in shared.host.leaving().await? {
         let agent = crate::agents::of_thread(&shared.store.db(), &shared.home, &thread)?;
-        let skipped = agent.is_some() || !bound.contains_key(&thread);
+        let skipped = agent.is_some() || !bound.contains(&thread);
         if skipped || crate::util::lock(armed).contains(&thread) {
             continue;
         }

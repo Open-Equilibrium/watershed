@@ -238,8 +238,7 @@ async fn a_webhook_task_runs_without_an_agent_and_changes_afterwards() {
 }
 
 async fn moved_off_its_thread(host: &remote::Host, home: &Path, project: &str) {
-    let dir = tempdir::Dir::new();
-    let repo = dir.path().join("moved-to");
+    let repo = home.with_file_name("moved-to");
     seed_repo(&repo);
     host.project(&repo).await.unwrap();
     let projects = host.task_projects().await.unwrap();

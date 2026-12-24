@@ -5,6 +5,10 @@ use meta_harness_core::{AcpAgent, Service, ServiceConfig};
 
 use crate::api::session::{AgentHost, BridgeModelChoice, RUNTIME};
 
+#[path = "../../../../meta-harness/meta-harness-core/tests/common/running.rs"]
+#[allow(dead_code)]
+mod running;
+
 pub(super) struct Home(pub(super) PathBuf);
 
 impl Home {
@@ -19,6 +23,7 @@ impl Home {
 
 impl Drop for Home {
     fn drop(&mut self) {
+        running::end_all(&self.0);
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
