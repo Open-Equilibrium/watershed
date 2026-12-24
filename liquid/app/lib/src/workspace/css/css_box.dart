@@ -87,6 +87,8 @@ typedef Window = ({double from, double view, double tall});
 
 typedef CrossedRoom = ({double? along, double? across, EdgeInsets padding});
 
+const rubyTag = '#ruby';
+
 final class Box(
   final String tag,
   final Json props,

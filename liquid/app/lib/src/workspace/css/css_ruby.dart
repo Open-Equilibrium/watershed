@@ -6,11 +6,11 @@ import 'css_box.dart';
 import 'css_control.dart';
 import 'css_inline.dart';
 import 'css_lines.dart';
+import 'css_ruled.dart';
 import 'css_shape.dart';
 import 'css_style.dart';
 import 'css_value.dart';
 
-const rubyTag = '#ruby';
 const baseTag = '#base';
 
 typedef Ruby = ({
@@ -76,14 +76,26 @@ bool isWhole(Box block, TextShaper shaper) {
 
 Reach _reachOf(Box block, TextShaper shaper) {
   Reach? reach;
+  final around = rulesAround(block);
   for (final text in block.children) {
+    final open = Map<Box, BoxPart>.identity();
     for (final part in text.lines?.parts ?? const <Part>[]) {
+      if (part is BoxPart) open[text.drawn[part.piece].host] = part;
       final baseline = switch (part) {
         TextPart(:final baseline) || AtomicPart(:final baseline) => baseline,
         _ => null,
       };
       if (baseline == null) continue;
-      final (up, down) = reachIn(part, text.drawn, shaper);
+      var (up, down) = reachIn(part, text.drawn, shaper);
+      if (part is TextPart) {
+        final host = part.ellipsis ? block : text.drawn[part.piece].host;
+        final rules = [...rulesOn(host, text), ...around];
+        for (final line in ruled(shaper, text, part, rules, open)) {
+          final (top, bottom) = bandOf(line);
+          up = math.min(up, top);
+          down = math.max(down, bottom);
+        }
+      }
       reach = (
         up: math.max(reach?.up ?? 0, baseline - up),
         down: math.max(reach?.down ?? 0, down - baseline),

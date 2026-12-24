@@ -178,3 +178,25 @@
 .page { font: 16px/1.8 Ahem; } button { font: inherit; border: 0; padding: 3px; background: #cde; display: block; margin-bottom: 9px; } .v { writing-mode: vertical-rl; display: flex; flex-direction: column; align-items: flex-start; } .n { line-height: normal; } .z { padding: 0; } .d { background: #eec; }
 ---
 <div className="page"><button><ruby>abc<rt>xy</rt></ruby> b</button><button className="n"><ruby>abc<rt>xy</rt></ruby> b</button><button className="n z"><ruby>abc<rt>xy</rt></ruby> b</button><div className="v"><button><ruby>abc<rt>xy</rt></ruby> b</button><button className="n"><ruby>abc<rt>xy</rt></ruby> b</button><p className="d"><ruby>abc<rt>xy</rt></ruby> b</p></div></div>
+
+=== readings-keep-clear-of-lines widths=300 paint=2
+.page { font: 20px/40px Ahem; } p { margin: 0 0 10px; text-decoration-skip-ink: none; color: #0000; text-decoration: underline #f00; } .v { display: inline-block; writing-mode: vertical-rl; margin-right: 6px; vertical-align: top; } .o { text-decoration-line: overline; } .u { ruby-position: under; } .g { text-underline-offset: 6px; } .k { text-decoration-thickness: 5px; } .d { text-decoration-style: double; } .n { text-underline-offset: -9px; } .t { text-decoration-line: line-through; } .q { text-decoration: none; } .q ruby { text-decoration: underline #f00; text-underline-offset: 4px; }
+---
+<div className="page">
+  <p className="u"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="u g k"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="u d"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="u n"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="u t"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="u q">d<ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="o k"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="o d"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="g"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="v" lang="ja"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="v g k" lang="ja"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="v n" lang="ko"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="v g" lang="zh"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="v u g" lang="zh"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="v o k" lang="zh"><ruby>ab<rt>x</rt></ruby>c</p>
+  <p className="v o k u" lang="ja"><ruby>ab<rt>x</rt></ruby>c</p>
+</div>
