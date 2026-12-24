@@ -2229,6 +2229,7 @@ abstract class RustLibApi extends BaseApi {
     required String table,
     required String field,
     required BridgeFieldKind kind,
+    required BridgeRegion region,
   });
 
   Future<void> crateApiReplicaLiquidWorkspaceChoosePairing({
@@ -18257,6 +18258,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String table,
     required String field,
     required BridgeFieldKind kind,
+    required BridgeRegion region,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -18269,6 +18271,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(table, serializer);
           sse_encode_String(field, serializer);
           sse_encode_bridge_field_kind(kind, serializer);
+          sse_encode_box_autoadd_bridge_region(region, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -18281,7 +18284,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReplicaLiquidWorkspaceChooseFoundKindConstMeta,
-        argValues: [that, table, field, kind],
+        argValues: [that, table, field, kind, region],
         apiImpl: this,
       ),
     );
@@ -18290,7 +18293,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiReplicaLiquidWorkspaceChooseFoundKindConstMeta =>
       const TaskConstMeta(
         debugName: "LiquidWorkspace_choose_found_kind",
-        argNames: ["that", "table", "field", "kind"],
+        argNames: ["that", "table", "field", "kind", "region"],
       );
 
   @override
@@ -72139,11 +72142,13 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
     required String table,
     required String field,
     required BridgeFieldKind kind,
+    required BridgeRegion region,
   }) => RustLib.instance.api.crateApiReplicaLiquidWorkspaceChooseFoundKind(
     that: this,
     table: table,
     field: field,
     kind: kind,
+    region: region,
   );
 
   Future<void> choosePairing({required String automation}) =>

@@ -265,6 +265,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String table,
     required String field,
     required BridgeFieldKind kind,
+    required BridgeRegion region,
   });
 
   Future<void> choosePairing({required String automation});
