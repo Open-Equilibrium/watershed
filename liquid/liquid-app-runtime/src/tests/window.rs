@@ -28,8 +28,7 @@ export default function View() {{
 }
 
 fn drawn(answer: &Value) -> Vec<Value> {
-    let asks = css(answer)["asks"].as_array().into_iter().flatten();
-    asks.filter(|ask| ask[2] == "draw").cloned().collect()
+    css(answer)["draws"].as_array().cloned().unwrap_or_default()
 }
 
 #[test]
@@ -49,13 +48,12 @@ fn a_canvas_from_a_ref_keeps_its_state_and_sends_what_was_drawn_once() {
     let first = json!([
         1,
         1,
-        "draw",
         60,
         40,
         [50, 1, 0xff01_0203_u32, 23, 4, 0.5, 25, 0, 0, 1, 2, 24, 3, 3]
     ]);
     assert_eq!(drawn(&seen[2]), std::slice::from_ref(&first));
-    let next = json!([2, 1, "draw", 60, 40, [25, 4, 4, 1, 1]]);
+    let next = json!([2, 1, 60, 40, [25, 4, 4, 1, 1]]);
     assert_eq!(drawn(&seen[3]), [first, next]);
 }
 
@@ -405,7 +403,7 @@ fn pixels_reach_the_canvas_packed_and_once() {
     );
     let seen = run(&ui, &[styled(400, 300), measured()]);
     assert_eq!(shown(&seen[2]), "2,1,8,255,true", "{:?}", seen[2]);
-    let sent = &drawn(&seen[2])[0][5];
+    let sent = &drawn(&seen[2])[0][4];
     assert_eq!(
         sent.as_array().unwrap()[..6],
         [50, 51, 1, -1, 2, 1].map(|part| json!(part))
@@ -440,7 +438,7 @@ fn every_canvas_gets_its_drawing_and_what_was_not_sent_yet_is_joined() {
     assert_eq!(drawn(&seen[2]).len(), 100, "{:?}", seen[2]);
     let all = drawn(&seen[3]);
     assert_eq!(all.len(), 200);
-    assert_eq!(all[199][5], json!([25, 2, 0, 1, 1, 25, 3, 0, 1, 1]));
+    assert_eq!(all[199][4], json!([25, 2, 0, 1, 1, 25, 3, 0, 1, 1]));
 }
 
 #[test]
@@ -526,7 +524,7 @@ fn a_canvas_out_of_sight_is_drawn_as_it_was_when_another_took_it() {
     let seen = run(STAMPS, &[styled(400, 300), measured()]);
     let said: Vec<Value> = drawn(&seen[2])
         .iter()
-        .map(|ask| json!([ask[1], ask[3], ask[4], ask[5]]))
+        .map(|ask| json!([ask[1], ask[2], ask[3], ask[4]]))
         .collect();
     let wanted = json!([
         [-1, 8, 6, [50, 25, 1, 0, 1, 1]],
@@ -574,14 +572,21 @@ fn canvases_out_of_sight_have_the_bounds_of_shown_ones_and_leave_when_unused() {
     );
     assert_eq!(shown(&many), "all", "{many}");
     let mut alive = std::collections::BTreeSet::new();
-    let mut most = 0;
-    for ask in drawn(&many) {
-        match (ask[1].as_i64().unwrap(), ask[3] == 0) {
+    let (mut most, mut taken) = (0, 0);
+    for draw in drawn(&many) {
+        for part in draw[4].as_array().unwrap().chunk_by(|_, next| *next != 57) {
+            if part[0] == 57 {
+                assert!(alive.contains(&part[1].as_i64().unwrap()), "{draw}");
+                taken += 1;
+            }
+        }
+        match (draw[1].as_i64().unwrap(), draw[2] == 0) {
             (id, true) => assert!(alive.remove(&id)),
             (id, false) => _ = alive.insert(id),
         }
         most = most.max(alive.len());
     }
+    assert_eq!(taken, 1200);
     assert!((2..=65).contains(&most), "{most} canvases at once");
 }
 

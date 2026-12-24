@@ -42,15 +42,27 @@ int after(List<Object?> commands, int at) =>
       final code => throw StateError('an App canvas sent an unknown $code'),
     };
 
-Iterable<String> picturesOf(List<Object?> commands) sync* {
-  for (var at = 0; at < commands.length; at = after(commands, at)) {
-    if (commands[at] == 47) yield '${commands[at + 1]}';
-  }
-}
-
-Iterable<int> canvasesOf(List<Object?> commands) sync* {
-  for (var at = 0; at < commands.length; at = after(commands, at)) {
-    if (commands[at] == 57) yield number(commands[at + 1]).toInt();
+final class DrawParts._(
+  final Set<String> pictures,
+  final Set<int> canvases,
+  final int count,
+  final int bytes,
+) {
+  factory of(List<Object?> commands) {
+    final (pictures, canvases) = (<String>{}, <int>{});
+    var (count, bytes) = (1, 0);
+    for (var at = 0; at < commands.length; at = after(commands, at)) {
+      count++;
+      switch (commands[at]) {
+        case 47:
+          pictures.add('${commands[at + 1]}');
+        case 51:
+          bytes += '${commands[at + 5]}'.length;
+        case 57:
+          canvases.add(number(commands[at + 1]).toInt());
+      }
+    }
+    return ._(pictures, canvases, count, bytes);
   }
 }
 

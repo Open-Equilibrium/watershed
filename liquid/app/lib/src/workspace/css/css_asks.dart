@@ -24,27 +24,27 @@ final class CssAsks({
   required final CssFiles files,
   required final CanvasDraws draws,
 }) {
-  bool get told => _told == app.ran;
-  int _told = 0;
+  bool get told => _told == (app.ran, app.drew);
+  (int, int) _told = (0, 0);
 
-  void tell() => _told = app.ran;
+  void tell() => _told = (app.ran, app.drew);
 
-  void draw(List<Object?> asks) {
+  void draw(List<Object?> asked) {
     elements.scene.ink.renew();
-    for (final ask in asks.cast<List<Object?>>()) {
-      final [turn as int, id, what, ...rest] = ask;
-      if (turn <= app.ran) continue;
-      if (what != 'draw') break;
-      app.ran = turn;
-      _draw(id! as int, rest);
+    var (count, bytes) = (0, 0);
+    for (final draw in asked.cast<List<Object?>>()) {
+      final [turn as int, id as int, width, height, commands as List] = draw;
+      if (turn <= app.drew) continue;
+      app.drew = turn;
+      final size = Size(number(width), number(height));
+      final parts = draws.add(id, size, commands);
+      count += parts.count;
+      bytes += parts.bytes;
+      if (count > maxDrawCommands || bytes > maxDrawBytes) {
+        throw const AppRefused('Its canvases draw too much at once.');
+      }
     }
     settled();
-  }
-
-  void _draw(int id, List<Object?> rest) {
-    final [width, height, commands] = rest;
-    final size = Size(number(width), number(height));
-    draws.add(id, size, commands! as List<Object?>);
   }
 
   void settled() {
@@ -65,18 +65,15 @@ final class CssAsks({
   }
 
   void run(List<Object?> asks) {
-    elements.scene.ink.renew();
     for (final ask in asks.cast<List<Object?>>()) {
       final [turn as int, id, what as String, ...rest] = ask;
       if (turn <= app.ran) continue;
       app.ran = turn;
       _run(id, what, rest);
     }
-    settled();
   }
 
   void _run(Object? id, String what, List<Object?> rest) {
-    if (what == 'draw') return _draw(id! as int, rest);
     if (what == 'failed') return _failed('${rest.firstOrNull}');
     final busy = AppLinks.asking || CssFiles.asking;
     if (busy && _taking.contains(what)) return;

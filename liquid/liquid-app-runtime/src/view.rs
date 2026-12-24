@@ -5,6 +5,7 @@ use crate::{
     contrast,
     css::parts::is_part,
     css::{Moves, Surroundings, page},
+    draws::Draws,
     engine::Engine,
     error::run,
     labels,
@@ -45,6 +46,7 @@ pub struct View {
     timers: Value,
     notes: Vec<Value>,
     asks: Asks,
+    draws: Draws,
     themes: Value,
     animate: Value,
     window: Value,
@@ -90,6 +92,7 @@ impl View {
             timers: json!([]),
             notes: Vec::new(),
             asks: Asks::default(),
+            draws: Draws::default(),
             themes: json!([[], []]),
             animate: json!(false),
             window: json!([]),
@@ -225,17 +228,14 @@ impl View {
             };
             if ask.get(1).is_some_and(|what| what == "draw") {
                 self.canvas.theme(self.around.screen());
-                let sized = ask.len() == 5 && ask[2].is_number() && ask[3].is_number();
-                let drawn = match sized {
-                    true => self.canvas.check(&mut ask[4], &self.look),
-                    false => Err(run("a <canvas> has a width and a height in whole pixels")),
+                let checked = match ask.get_mut(4) {
+                    Some(commands) => self.canvas.check(commands, &self.look),
+                    None => Err(run("a <canvas> frame is not readable")),
                 };
-                match drawn {
-                    Ok(weight) => self.asks.draw(ask, weight)?,
-                    Err(error) => {
-                        self.survive(Err(error))?;
-                        continue;
-                    }
+                let drawn = checked.and_then(|weight| self.draws.push(&mut ask, weight));
+                if let Err(error) = drawn {
+                    self.survive(Err(error))?;
+                    continue;
                 }
             } else {
                 self.asks.push(ask);
@@ -264,7 +264,7 @@ impl View {
 
     fn state(&mut self) -> Value {
         json!({
-            "timers": self.timers, "asks": self.asks.send(), "heard": self.heard, "held": self.held,
+            "timers": self.timers, "asks": self.asks.send(), "draws": self.draws.send(), "heard": self.heard, "held": self.held,
             "render": self.rendered, "wait": self.wait, "animate": self.animate, "window": self.window, "beat": self.beat,
             "read": self.read, "notes": self.notes,
         })
@@ -382,6 +382,9 @@ impl View {
     fn control(&mut self, message: &Value) -> Result<Value, AppError> {
         if let Some(ran) = message["ran"].as_u64() {
             self.asks.ran(ran);
+        }
+        if let Some(drew) = message["drew"].as_u64() {
+            self.draws.drew(drew);
         }
         match message["op"].as_str() {
             Some("style") => self.surround(message),
@@ -506,7 +509,7 @@ impl View {
         let mut first = json!({"on": sent["on"], "target": sent["target"], "value": value});
         first["value"]
             .as_object_mut()
-            .map(|value| ["sent", "op", "ran"].map(|name| value.remove(name)));
+            .map(|value| ["sent", "op", "ran", "drew"].map(|name| value.remove(name)));
         let at = ["x", "y", "width", "height"].map(|name| &value[name]);
         let mut path = match handler {
             Value::Null => Vec::new(),

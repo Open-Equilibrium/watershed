@@ -334,11 +334,11 @@ void main() {
   ) async {
     final kit = CssKit(tester);
     Map<String, Object?> drawn(int turn, int x) => {
-      'asks': [
+      'draws': [
         [
           turn,
           7,
-          'draw',
+
           100,
           40,
           [1, 0xffff0000, 4, 0.5, 25, x, 0, 20, 40],
@@ -367,11 +367,11 @@ void main() {
       el('html', 0, 0, [canvas]),
       [_block],
       state: {
-        'asks': [
+        'draws': [
           [
             1,
             -1,
-            'draw',
+
             2,
             1,
             [1, 0xffff0000, 25, 0, 0, 1, 1, 1, 0xff0000ff, 25, 1, 0, 1, 1],
@@ -379,7 +379,6 @@ void main() {
           [
             2,
             7,
-            'draw',
             100,
             40,
             [13, 0, 57, -1, 0, 0, 40, 40],
@@ -387,7 +386,6 @@ void main() {
           [
             3,
             -1,
-            'draw',
             2,
             1,
             [1, 0xff00ff00, 25, 0, 0, 2, 1],
@@ -395,12 +393,11 @@ void main() {
           [
             4,
             7,
-            'draw',
             100,
             40,
             [57, -1, 60, 0, 40, 40, 57, 7, 0, 20, 0, 0],
           ],
-          [5, -1, 'draw', 0, 0, <Object?>[]],
+          [5, -1, 0, 0, <Object?>[]],
         ],
       },
     );
@@ -414,6 +411,61 @@ void main() {
     expect(none.a, 0);
     expect((green.g, green.a), (1, 1));
     expect(kit.reported, isEmpty);
+  });
+
+  testWidgets('a canvas may be drawn on and taken again many times at once', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    final canvas = el('canvas', 1, 0, [], {'ref': 7});
+    final draws = [
+      for (var at = 0; at < 60; at++) ...[
+        [
+          at * 2 + 1,
+          -1,
+          1,
+          1,
+          [1, at.isEven ? 0xffff0000 : 0xff0000ff, 25, 0, 0, 1, 1],
+        ],
+        [
+          at * 2 + 2,
+          7,
+          100,
+          40,
+          [57, -1, at, 0, 1, 40],
+        ],
+      ],
+      for (var id = 2; id < 80; id++) [119 + id, -id, 1, 1, <Object?>[]],
+    ];
+    await kit.show(
+      el('html', 0, 0, [canvas]),
+      [_block],
+      state: {'draws': draws, 'wait': true},
+    );
+    await tester.pump();
+    await tester.pump();
+    for (final at in [0, 1, 58, 59]) {
+      final colour = await kit.pixel(at, 46);
+      expect((colour.r, colour.b), at.isEven ? (1, 0) : (0, 1), reason: '$at');
+    }
+    final told = kit.asked('measure').last;
+    expect((told['ran'], told['drew']), (0, 198));
+  });
+
+  testWidgets('canvases that draw too much at once are refused', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    await kit.show(el('html', 0, 0), [_block]);
+    kit.tell({
+      'draws': [
+        for (var turn = 1; turn < 4; turn++)
+          [turn, -1, 1, 1, List.filled(maxDrawCommands ~/ 3, 20)],
+      ],
+    });
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const Key('refused')), findsOneWidget);
   });
 
   String packed(List<int> pixels) => base64.encode(zlib.encode(pixels));
@@ -430,11 +482,11 @@ void main() {
       el('html', 0, 0, [canvas]),
       [_block],
       state: {
-        'asks': [
+        'draws': [
           [
             1,
             7,
-            'draw',
+
             100,
             40,
             [
@@ -489,8 +541,8 @@ void main() {
       final canvas = el('canvas', 1, 0, [], {'ref': 7});
       await kit.show(el('html', 0, 0, [canvas]), [_block]);
       kit.tell({
-        'asks': [
-          [1, 7, 'draw', 100, 40, put],
+        'draws': [
+          [1, 7, 100, 40, put],
         ],
       });
       await tester.pump();
@@ -509,8 +561,8 @@ void main() {
       final canvas = el('canvas', 1, 0, [], {'ref': 7});
       await kit.show(el('html', 0, 0, [canvas]), [_block]);
       kit.tell({
-        'asks': [
-          [1, 7, 'draw', width, height, <Object?>[]],
+        'draws': [
+          [1, 7, width, height, <Object?>[]],
         ],
       });
       await tester.pump();

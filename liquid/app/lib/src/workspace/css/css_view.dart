@@ -317,7 +317,7 @@ class CssViewState()
     _timers.want((css['timers'] as List?) ?? const []);
     _events.heard(css);
     unawaited(_files.read(css['read']));
-    _asks.draw((css['asks'] as List?) ?? const []);
+    _asks.draw((css['draws'] as List?) ?? const []);
     if (css['beat'] == _beat) _beating = false;
     _run();
     _settle();
@@ -369,7 +369,7 @@ class CssViewState()
 
   void _control(Json message) {
     _asks.tell();
-    widget.app.send(0, {...message, 'ran': widget.app.ran});
+    widget.app.send(0, {...message, ...widget.app.done});
   }
 
   void _restyle({bool fresh = false}) {
