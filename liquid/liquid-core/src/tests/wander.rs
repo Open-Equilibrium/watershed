@@ -442,3 +442,35 @@ fn undo_takes_back_a_conflict_with_the_change_that_settled_it() {
         assert_eq!(here.row_title(&table, &row).unwrap(), "Open");
     }
 }
+
+#[test]
+fn a_long_group_that_was_redone_is_reverted_in_steps_that_grow_with_it() {
+    let steps = |count: usize| {
+        let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+        let (_, page) = new_page(&mut w);
+        let (block, _) = add_text(&mut w, &page, None, "Beds");
+        let owner = Actor::Person(PersonId::new("benni"));
+        let mut typed = Vec::new();
+        for _ in 0..count {
+            let splice = SectionEdit::Splice {
+                at: 1,
+                delete: 0,
+                insert: "x".into(),
+            };
+            let edit = Mutation::EditSection {
+                page: page.clone(),
+                block: block.clone(),
+                edits: vec![splice],
+            };
+            typed.push(apply(&mut w, edit).unwrap().action);
+        }
+        w.undo(&owner).unwrap().unwrap();
+        w.redo(&owner).unwrap().unwrap();
+        let (reverted, steps) = work_of(|| w.revert(&owner, &typed));
+        reverted.unwrap();
+        assert_eq!(text_of(&mut w, &page, &block).unwrap(), "Beds");
+        steps
+    };
+    let (short, long) = (steps(8), steps(80));
+    assert!(short > 8 && long < short * 11, "{short} {long}");
+}

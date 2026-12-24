@@ -78,51 +78,65 @@ impl Past {
     }
 }
 
-fn reverter<'a>(recent: &'a [Action], id: &ActionId) -> Option<&'a Action> {
-    recent.iter().find(|action| {
-        matches!(&action.operation, Operation::Revert { reverted, .. } if reverted.contains(id))
-    })
+struct Undos<'a> {
+    reverted: HashMap<&'a ActionId, &'a [ActionId]>,
+    by: HashMap<&'a ActionId, &'a ActionId>,
+    within: HashMap<&'a ActionId, bool>,
 }
 
-fn undone_by<'a>(recent: &'a [Action], id: &ActionId) -> Option<&'a Vec<ActionId>> {
-    let action = recent.iter().find(|action| action.id == *id)?;
-    match &action.operation {
-        Operation::Revert { reverted, .. } => Some(reverted),
-        _ => None,
-    }
-}
-
-fn brought_back<'a>(recent: &'a [Action], id: &'a ActionId) -> HashSet<&'a ActionId> {
-    let mut found = HashSet::new();
-    let mut open = vec![id];
-    while let Some(id) = open.pop() {
-        let undone = undone_by(recent, id).into_iter().flatten();
-        let undone: Option<Vec<_>> = undone.map(|undo| undone_by(recent, undo)).collect();
-        match undone.filter(|undone| !undone.is_empty()) {
-            Some(undone) => open.extend(undone.into_iter().flatten()),
-            None => {
-                found.insert(id);
+impl<'a> Undos<'a> {
+    fn of(recent: &'a [Action]) -> Self {
+        let mut undos = Self {
+            reverted: HashMap::new(),
+            by: HashMap::new(),
+            within: HashMap::new(),
+        };
+        for action in recent {
+            if let Operation::Revert { reverted, .. } = &action.operation {
+                undos.reverted.insert(&action.id, reverted);
+                for id in reverted {
+                    undos.by.entry(id).or_insert(&action.id);
+                }
             }
         }
+        undos
     }
-    found
-}
 
-fn carrier(recent: &[Action], id: &ActionId, wanted: &HashSet<&ActionId>) -> ActionId {
-    let mut current = id.clone();
-    for _ in 0..recent.len() {
-        let Some(undo) = reverter(recent, &current) else {
-            break;
-        };
-        let Some(redo) = reverter(recent, &undo.id) else {
-            break;
-        };
-        if !brought_back(recent, &redo.id).is_subset(wanted) {
-            break;
+    fn brought_back(&self, id: &'a ActionId) -> HashSet<&'a ActionId> {
+        let mut found = HashSet::new();
+        let mut open = vec![id];
+        while let Some(id) = open.pop() {
+            #[cfg(test)]
+            crate::tests::worked(1);
+            let undone = self.reverted.get(id).copied().unwrap_or_default().iter();
+            let undone: Option<Vec<_>> = undone.map(|undo| self.reverted.get(undo)).collect();
+            match undone.filter(|undone| !undone.is_empty()) {
+                Some(undone) => open.extend(undone.into_iter().copied().flatten()),
+                None => {
+                    found.insert(id);
+                }
+            }
         }
-        current = redo.id.clone();
+        found
     }
-    current
+
+    fn carrier(&mut self, id: &'a ActionId, wanted: &HashSet<&ActionId>) -> ActionId {
+        let mut current = id;
+        for _ in 0..self.reverted.len() {
+            let redo = self.by.get(current).and_then(|undo| self.by.get(undo));
+            let Some(redo) = redo.copied() else {
+                break;
+            };
+            let known = self.within.get(redo).copied();
+            let within = known.unwrap_or_else(|| self.brought_back(redo).is_subset(wanted));
+            self.within.insert(redo, within);
+            if !within {
+                break;
+            }
+            current = redo;
+        }
+        current.clone()
+    }
 }
 
 fn oldest_first<'a>(
@@ -222,10 +236,11 @@ impl<S: Store> Workspace<S> {
         let mut past = Past::default();
         self.reach(&mut past, ids)?;
         let mut carriers: Vec<ActionId> = Vec::new();
-        let wanted = ids.iter().flat_map(|id| brought_back(&past.actions, id));
+        let mut undos = Undos::of(&past.actions);
+        let wanted = ids.iter().flat_map(|id| undos.brought_back(id));
         let wanted: HashSet<&ActionId> = wanted.collect();
         for id in ids {
-            let carried = carrier(&past.actions, id, &wanted);
+            let carried = undos.carrier(id, &wanted);
             if !carriers.contains(&carried) {
                 carriers.push(carried);
             }
