@@ -37,6 +37,14 @@ fn japanese_words_have_the_order_of_their_characters() {
 }
 
 #[test]
+fn words_without_a_letter_of_their_own_are_ordered_everywhere() {
+    let sorted = shown(
+        r#"["en", "fr-CA"].flatMap((tag) => [["", "­"], ["ゝ", "か"], ["1", "〇"]].map(([one, other]) => new Intl.Collator(tag, { numeric: true }).compare(one, other))).join(" ")"#,
+    );
+    assert_eq!(sorted["value"], "0 -1 -1 0 -1 -1", "{sorted}");
+}
+
+#[test]
 fn a_language_or_format_that_apps_lack_says_what_to_write() {
     let lacking = [
         (
