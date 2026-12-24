@@ -384,6 +384,49 @@ async fn an_edited_set_reaches_an_idle_thread_now_and_a_busy_one_when_its_turn_e
     assert_eq!(without, nothing);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_set_brought_by_an_adoption_reaches_t3_only_once_the_agent_exists() {
+    let fake = Fake::start(answering(vec![
+        row("moved", json!({}), Value::Null),
+        row("other", json!({}), Value::Null),
+    ]))
+    .await;
+    let both: &[(&str, &[&str], &[&str])] =
+        &[("everyday", &[], &["mail"]), ("hiring", &[], &["wiki"])];
+    let following = Following::start(&fake, &[], Some(sets(None, both))).await;
+    fake.received(SHELL, 1).await;
+    let store = &following.store;
+    let arrive = || {
+        let carried = CarriedTools {
+            workspace: north().workspace,
+            set: Some("hiring".to_owned()),
+            changes: ToolChanges::default(),
+            ceilings: Ceilings::default(),
+        };
+        store.arrive("moved", 1, carried, true).unwrap();
+    };
+    let refuse = || thread_sets::empty_copy(&store.db(), "moved").unwrap();
+    let (mail, wiki) = (json!({"mail": true}), json!({"wiki": true}));
+    let mut sent = Vec::new();
+    for (step, set, servers) in [
+        (&arrive as &dyn Fn(), "everyday", &mail),
+        (&refuse, "hiring", &wiki),
+        (&arrive, "everyday", &mail),
+    ] {
+        step();
+        thread_sets::set(&store.db(), "other", Some(&to(set))).unwrap();
+        following.tools.wake();
+        sent.push(("other".to_owned(), servers.clone()));
+        fake.received(COMMAND, sent.len()).await;
+        assert_eq!(pushed(&fake), sent);
+    }
+    thread_sets::keep_copy(&store.db(), "moved").unwrap();
+    following.tools.wake();
+    sent.push(("moved".to_owned(), wiki));
+    fake.received(COMMAND, sent.len()).await;
+    assert_eq!(pushed(&fake), sent);
+}
+
 fn made_by(thread: &Value) -> Value {
     let parent = thread.as_str().and_then(|id| id.strip_prefix("copy-of-"));
     json!({"kind": "snapshot", "projection": {

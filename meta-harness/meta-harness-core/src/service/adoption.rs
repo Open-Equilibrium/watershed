@@ -41,6 +41,8 @@ pub(super) async fn adopt(
         }
         return Err(error);
     }
+    shared.settle_threads().await;
+    shared.thread_sets.wake();
     shared.agents.start(shared, &id);
     agents::announce(shared);
     Ok(())

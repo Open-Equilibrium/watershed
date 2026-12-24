@@ -691,6 +691,14 @@ pub(crate) fn mark_copy(db: &Connection, thread: &str) -> Result<(), String> {
     .map(|_| ())
 }
 
+pub(crate) fn arriving(db: &Connection) -> Result<BTreeSet<String>, String> {
+    let copied = "SELECT thread FROM thread_set
+         WHERE copied AND (set_id IS NOT NULL OR changes != '{}')";
+    let mut query = db.prepare(copied).map_err(failed)?;
+    let rows = query.query_map([], |row| row.get(0)).map_err(failed)?;
+    rows.map(|row| row.map_err(failed)).collect()
+}
+
 pub(crate) fn notice(db: &Connection, thread: &str) -> Result<Option<u64>, String> {
     let sql = "SELECT notice FROM thread_set WHERE thread = ?1";
     let turn: Option<Option<i64>> = db

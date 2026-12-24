@@ -172,7 +172,9 @@ impl ThreadSets {
             }
             let mut next: Option<Instant> = None;
             let (offered, bound) = (&threads.offered, &threads.bound);
-            for (thread, row) in threads.rows.iter_mut().filter(|(_, row)| row.idle) {
+            let arriving = &threads.arriving;
+            let rows = threads.rows.iter_mut();
+            for (thread, row) in rows.filter(|(id, row)| row.idle && !arriving.contains(*id)) {
                 let wanted = match bound.get(thread) {
                     Some(bound) => offered.tools(bound),
                     None => {
@@ -239,6 +241,7 @@ struct Threads {
     removed: BTreeSet<String>,
     offered: Offered,
     bound: BTreeMap<String, Binding>,
+    arriving: BTreeSet<String>,
 }
 
 impl Threads {
@@ -250,6 +253,7 @@ impl Threads {
             thread_sets::bind_existing(&mut store.db(), sets, plain)?;
         }
         self.bound = thread_sets::all(&store.db())?;
+        self.arriving = thread_sets::arriving(&store.db())?;
         Ok(())
     }
 

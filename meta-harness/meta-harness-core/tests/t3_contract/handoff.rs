@@ -538,10 +538,12 @@ async fn a_refused_adoption_leaves_no_capability_set_and_the_next_one_brings_its
         )
         .unwrap();
     assert!(carrier.adopt_agent(&id, profile.clone()).await.is_err());
+    assert_eq!(overrides(&thread).await, json!({}));
     on_set(&thread, ThreadSet::None, &[]).await;
     store.execute_batch("DROP TRIGGER refuse_agent").unwrap();
     profile.set = on("everyday");
     carrier.adopt_agent(&id, profile).await.unwrap();
+    assert_eq!(overrides(&thread).await, json!({"alpha": true}));
     on_set(&thread, ThreadSet::Id("everyday".to_owned()), &["alpha"]).await;
     let agents = host.agents().await.unwrap();
     assert_eq!(agents[0].set.as_deref(), Some("everyday"));
