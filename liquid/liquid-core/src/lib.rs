@@ -1,5 +1,6 @@
 mod agent;
 mod agent_grant;
+mod agent_link;
 mod ai_mark;
 mod app;
 mod app_check;
@@ -131,7 +132,8 @@ mod waiting_run;
 mod workspace;
 mod workspace_commit;
 pub use agent::{LIQUID_AI, OTHER_AGENTS, sensitive_kind};
-pub use agent_grant::{AgentGrant, GrantState, MAX_AGENT_GRANTS};
+pub use agent_grant::{AgentGrant, GrantState, Lister, MAX_AGENT_GRANTS};
+pub use agent_link::{ChosenPairing, HeldLink, LinkedHost, callable, link_of, no_access};
 pub use liquid_template::TemplateEntry;
 pub use template_automation::{Missing, Stays};
 pub use template_preview::{

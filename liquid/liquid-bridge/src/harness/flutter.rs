@@ -8,8 +8,8 @@ use flutter_rust_bridge::for_generated::{DartAbi, rust_auto_opaque_encode};
 
 use liquid_channel::{Failure, Request};
 use liquid_core::{
-    AgentProfileId, AppRuntime, BlockId, Cell, Changed, Created, Error, FieldId, LIQUID_AI,
-    ModelFailure, ModelState, Progress,
+    Actor, AgentProfileId, AppRuntime, BlockId, Cell, Changed, Created, Error, FieldId, HeldLink,
+    LIQUID_AI, ModelFailure, ModelState, Progress, Workspace,
 };
 use liquid_storage::Sqlite;
 use serde_json::{Map, Value, json};
@@ -20,7 +20,8 @@ use crate::frb_generated::MoiArc;
 use crate::keys::DATABASE_FILE;
 use crate::message::message;
 use crate::opening::SessionLock;
-use crate::state::{Inner, locked, state_of};
+use crate::replica_store::Replica;
+use crate::state::{Inner, LINKS, locked, state_of};
 
 const EXTERNAL_TYPED_DATA: i32 = 8;
 const COMPUTER: &str = "Test Mac";
@@ -153,6 +154,25 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
         inner.notify(&[Changed::Table(received.0), Changed::Asks]);
         return Ok(json!({ "row": row.map_err(message)? }));
     }
+    if let Some(host) = asked.remove("links") {
+        let text = |key: &str| host.get(key).and_then(Value::as_str);
+        let host = text("host").ok_or("no host")?;
+        let held = HeldLink {
+            address: host.to_owned(),
+            link: text("over").ok_or("no link")?.to_owned(),
+        };
+        return linking(&workspace, |known| {
+            known.link_host(host, &held, text("name").unwrap_or(host), text("liq"))
+        });
+    }
+    if let Some(host) = asked.remove("local") {
+        let host = host.as_str().ok_or("no host")?;
+        return linking(&workspace, |known| known.local_host(host));
+    }
+    if let Some(link) = asked.remove("unlinks") {
+        let link = link.as_str().ok_or("no link")?;
+        return linking(&workspace, |known| known.unlink_host(link).map(|()| true));
+    }
     if let Some(Value::String(here)) = asked.remove("here") {
         crate::threads::set_host(here);
         return Ok(Value::Null);
@@ -165,13 +185,36 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
         inner.notify(&[Changed::Views(page)]);
         return Ok(Value::Null);
     }
-    let request = asked.remove("agent").ok_or("neither person nor agent")?;
-    let request = serde_json::from_value(request).map_err(|error| error.to_string())?;
+    let request: Request = asked
+        .remove("agent")
+        .map(serde_json::from_value)
+        .ok_or("neither person nor agent")?
+        .map_err(|error| error.to_string())?;
+    if let Some(link) = asked.get("over") {
+        let link = link.as_str().ok_or("no link")?;
+        return agent(&workspace, request, |known, thread, _| {
+            known.linked_agent_actor(link, thread)
+        })
+        .map_err(|failure| failure.error);
+    }
     let host = asked.get("host").and_then(Value::as_str);
     let host = host.unwrap_or(super::AGENT_HOST);
     let profile = asked.get("profile").and_then(Value::as_str);
     let profile = AgentProfileId::new(profile.unwrap_or(LIQUID_AI));
-    agent(&workspace, host, &profile, request).map_err(|failure| failure.error)
+    agent(&workspace, request, |known, thread, changed| {
+        known.agent_actor(host, thread, Some(&profile), changed)
+    })
+    .map_err(|failure| failure.error)
+}
+
+fn linking(
+    workspace: &LiquidWorkspace,
+    change: impl FnOnce(&mut Workspace<Replica>) -> Result<bool, Error>,
+) -> Result<Value, String> {
+    let mut inner = state_of(&workspace.inner)?;
+    let done = change(&mut inner.workspace).map_err(message)?;
+    inner.notify(&LINKS);
+    Ok(json!(done))
 }
 
 fn tell(model: &FakeModel, told: &Value) -> Result<(), String> {
@@ -222,15 +265,12 @@ fn failure(told: &Value) -> Option<ModelFailure> {
 
 fn agent(
     workspace: &LiquidWorkspace,
-    host: &str,
-    profile: &AgentProfileId,
     request: Request,
+    actor: impl FnOnce(&mut Workspace<Replica>, &str, &mut Vec<Changed>) -> Result<Actor, Failure>,
 ) -> Result<Value, Failure> {
     let mut inner = state_of(&workspace.inner).map_err(|error| Failure::new("stopped", error))?;
     let mut changed = Vec::new();
-    let actor = inner
-        .workspace
-        .agent_actor(host, &request.thread, Some(profile), &mut changed);
+    let actor = actor(&mut inner.workspace, &request.thread, &mut changed);
     inner.notify(&changed);
     let (answer, changed) = inner
         .workspace

@@ -40,6 +40,10 @@ class AppView(
   var _closed = false;
   int events = 0;
   int ran = 0;
+  int drew = 0;
+
+  Map<String, Object?> get done => {'ran': ran, 'drew': drew};
+
   void Function(Map<String, Object?> frame)? onFrame;
 
   Future<BridgeAppPicture?> picture(String path) =>
@@ -75,7 +79,7 @@ class AppView(
         final sent = jsonDecode(event.text) as Map<String, Object?>;
         final framed = sent['type'] == 'frame';
         if (framed ? sent['tree'] : sent case final Map<String, Object?> next) {
-          if (next['css'] case {'turn': null}) ran = 0;
+          if (next['css'] case {'turn': null}) ran = drew = 0;
           tree = next;
           error = null;
           notifyListeners();

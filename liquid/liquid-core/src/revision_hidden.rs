@@ -2,6 +2,7 @@ use std::collections::HashSet;
 
 use automerge::{AutoCommit, ChangeHash, ROOT};
 
+use crate::comment::COMMENTS;
 use crate::inverse::{self, Gone};
 use crate::model::{self, APPS, AREAS, BLOCKS, PAGES, TABLES};
 use crate::revision_undo::left_standing;
@@ -9,8 +10,8 @@ use crate::source::SOURCES;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
-    Action, Actor, AreaId, BlockId, Cell, Document, Error, PageId, RowId, SourceId, connection,
-    database, row_move, values,
+    Action, Actor, AreaId, BlockId, Cell, CommentId, Document, Error, PageId, RowId, SourceId,
+    connection, database, row_move, values,
 };
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -19,6 +20,7 @@ pub(crate) enum Spot {
     Row(BlockId, RowId),
     Field(BlockId, String, Option<String>),
     Value(BlockId, RowId, String, Option<String>),
+    Comment(PageId, CommentId),
 }
 
 fn spot(document: &Document, path: &[String]) -> Option<Spot> {
@@ -54,6 +56,9 @@ fn spot(document: &Document, path: &[String]) -> Option<Spot> {
         (Document::Workspace, [APPS, app, ..]) => Document::App(BlockId::stored(app)),
         (Document::Workspace, [AREAS, area, ..]) => Document::Area(AreaId::stored(area)),
         (Document::Workspace | Document::Area(_), _) => return None,
+        (Document::Comments(page), [COMMENTS, comment, ..]) => {
+            return Some(Spot::Comment(page.clone(), CommentId::stored(comment)));
+        }
         (document, _) => document.clone(),
     };
     Some(Spot::Document(entry))
@@ -91,7 +96,10 @@ impl<S: Store> Workspace<S> {
         let holds = |document: &Document| {
             matches!(
                 document,
-                Document::Workspace | Document::Area(_) | Document::Table(_)
+                Document::Workspace
+                    | Document::Area(_)
+                    | Document::Table(_)
+                    | Document::Comments(_)
             )
         };
         if !stepped.iter().any(holds) || later.iter().all(|action| by(action) == actor) {
@@ -199,6 +207,10 @@ impl<S: Store> Workspace<S> {
                     let holds = |id: &String| values::ids(cell).contains(&id.as_str());
                     id.as_ref().is_none_or(holds)
                 }))
+            }
+            Spot::Comment(page, comment) => {
+                let within = Spot::Document(Document::Comments(page.clone()));
+                Ok(self.shows(&within)? && self.comment(page, comment)?.is_some())
             }
             Spot::Document(Document::Page(page)) => self.page_lives(page),
             Spot::Document(Document::Comments(page)) => match self.row_of(page)? {

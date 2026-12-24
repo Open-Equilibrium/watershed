@@ -2479,9 +2479,9 @@ fn an_agent_starts_only_while_conditions_on_fields_ai_did_not_fill_hold() {
     let start = d.w.starts().unwrap().remove(0).id;
     d.w.confirm_starts(std::slice::from_ref(&start), &[])
         .unwrap();
-    assert_eq!(d.w.start_order(&start).unwrap().unwrap().stale, None);
+    assert_eq!(d.w.start_order(&start, None).unwrap().unwrap().stale, None);
     d.set(&d.points.clone(), Number(3.0));
-    let stale = d.w.start_order(&start).unwrap().unwrap().stale;
+    let stale = d.w.start_order(&start, None).unwrap().unwrap().stale;
     assert_eq!(
         stale.as_deref(),
         Some("the row no longer meets the conditions")
@@ -2506,9 +2506,9 @@ fn an_agent_starts_no_more_once_a_person_changed_what_ai_filled_in() {
         d.add("Nobody can sign in");
         d.answers(&[&[95, 5]]).outcome.unwrap();
         let start = d.w.starts().unwrap().remove(0).id;
-        assert_eq!(d.w.start_order(&start).unwrap().unwrap().stale, None);
+        assert_eq!(d.w.start_order(&start, None).unwrap().unwrap().stale, None);
         d.choose(&if confirms { &d.high } else { &d.low }.clone());
-        let stale = d.w.start_order(&start).unwrap().unwrap().stale;
+        let stale = d.w.start_order(&start, None).unwrap().unwrap().stale;
         assert_eq!(
             stale.as_deref(),
             Some("the row no longer meets the conditions")
@@ -2533,11 +2533,11 @@ fn an_agent_starts_only_after_the_answer_and_only_when_it_says_so() {
         };
         d.w.confirm_starts(std::slice::from_ref(&start), &[])
             .unwrap();
-        let order = d.w.start_order(&start).unwrap().unwrap();
+        let order = d.w.start_order(&start, None).unwrap().unwrap();
         assert_eq!(order.stale, None);
         assert!(order.message.contains("Priority: \"High\"") || order.message.contains("High"));
-        assert!(d.w.send_start(&start, "t1").unwrap());
-        d.w.accept_start(&start, None)
+        assert!(d.w.send_start(&start, "t1", None).unwrap());
+        d.w.accept_start(&start, None, None)
             .unwrap()
             .unwrap()
             .outcome

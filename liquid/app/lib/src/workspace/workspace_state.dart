@@ -699,6 +699,15 @@ class WorkspaceState(
         : started.firstOrNull?.id;
   }
 
+  Future<void> choosePairing(String automation) => track(() async {
+    await settled;
+    try {
+      await workspace.choosePairing(automation: automation);
+    } on Object catch (error) {
+      report('Liquid did not save this: $error');
+    }
+  }());
+
   Future<void> testAutomation(String automation) =>
       track(_tested(() => workspace.test(automation: automation)));
 

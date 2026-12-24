@@ -5,6 +5,7 @@ void main() => conform(const [
   'float',
   'columns',
   'letters',
+  'ruby',
   'hyphens',
   'parts',
   'snap',

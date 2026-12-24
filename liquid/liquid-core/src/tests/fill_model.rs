@@ -1711,7 +1711,7 @@ impl Shop {
             }
             StartState::Asked => self.w.confirm_starts(&ids, &[])?,
             StartState::Ready => {
-                let order = self.w.start_order(&start.id)?.unwrap();
+                let order = self.w.start_order(&start.id, None)?.unwrap();
                 if order.stale.is_none() {
                     let StartFor::Row {
                         automation, row, ..
@@ -1720,7 +1720,8 @@ impl Shop {
                         panic!("{start:?}");
                     };
                     self.may_start(row, automation);
-                    self.w.send_start(&start.id, &format!("t{}", self.names))?;
+                    self.w
+                        .send_start(&start.id, &format!("t{}", self.names), None)?;
                 } else {
                     self.w.cancel_start(&start.id)?;
                 }
@@ -1729,7 +1730,7 @@ impl Shop {
                 self.w.refuse_start(&start.id, "no")?;
             }
             StartState::Sending => {
-                self.w.accept_start(&start.id, None)?;
+                self.w.accept_start(&start.id, None, None)?;
             }
             StartState::Refused(_) => {
                 self.w.retry_start(&start.id)?;

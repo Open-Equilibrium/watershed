@@ -266,8 +266,8 @@ impl<S: Store> Workspace<S> {
         if crate::review::awaits_review(&action) {
             written.changed.push(Changed::Reviews);
         }
-        if let Some((automation, on)) = arming
-            && let Err(error) = self.arm(&automation, on)
+        if let Some(arming) = arming
+            && let Err(error) = self.arm(arming, written.created.as_ref())
         {
             self.rollback();
             return Err(error);

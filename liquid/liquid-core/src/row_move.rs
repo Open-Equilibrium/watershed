@@ -838,6 +838,7 @@ impl<S: Store> Workspace<S> {
             written.index.extend(self.unindexed_page(page)?);
         }
         written.index.extend(self.uncommented(page)?);
+        written.changed.extend(self.reckoned(page)?);
         Ok(now)
     }
 

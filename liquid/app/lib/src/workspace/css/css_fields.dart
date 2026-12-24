@@ -10,6 +10,7 @@ import 'css_control.dart';
 import 'css_input.dart';
 import 'css_kinds.dart';
 import 'css_layers.dart';
+import 'css_paste.dart';
 import 'css_shape.dart';
 import 'css_suggestions.dart';
 import 'css_value.dart';
@@ -94,7 +95,9 @@ class _TextState() extends State<_Text> implements CssTextControl {
       _changed(value);
     },
   );
+  late final _paste = CssPaste(_input, () => widget.box);
   final _scroll = ScrollController();
+  TextSelection? _selection;
   int _sent = 0;
 
   CssInput get _input => widget.input;
@@ -112,9 +115,21 @@ class _TextState() extends State<_Text> implements CssTextControl {
     _input.texts[widget.box.token] = this;
     _input.events.answered.addListener(_follow);
     _focus.addListener(_focused);
+    _text.addListener(_moved);
   }
 
-  void _focused() => _input.focused(widget.box, on: _focus.hasFocus);
+  void _moved() {
+    final held = _text.selection;
+    if (held == _selection || !held.isValid || !_focus.hasFocus) return;
+    _selection = held;
+    _input.selected(widget.box);
+  }
+
+  void _focused() {
+    _input.focused(widget.box, on: _focus.hasFocus);
+    _selection = null;
+    _moved();
+  }
 
   void _follow() {
     final value = _value;
@@ -227,7 +242,7 @@ class _TextState() extends State<_Text> implements CssTextControl {
     final long = box.tag == 'textarea';
     final (:style, :hint) = _dressed(long: long);
     final split = splitsDots(box, widget.shaper);
-    final field = TextField(
+    final written = TextField(
       controller: _text,
       focusNode: _focus,
       scrollController: _scroll,
@@ -261,9 +276,11 @@ class _TextState() extends State<_Text> implements CssTextControl {
       onTapOutside: (event) {
         if (!_input.owns(event)) _focus.unfocus();
       },
+      contextMenuBuilder: _paste.menu,
       onEditingComplete: long ? null : _text.clearComposing,
       onSubmitted: long ? null : (_) => _input.submitted(box),
     );
+    final field = Actions(actions: _paste.actions, child: written);
     final label = box.word('aria-label');
     final lined = split
         ? CustomPaint(

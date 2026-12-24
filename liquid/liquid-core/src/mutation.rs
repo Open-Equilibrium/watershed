@@ -16,6 +16,8 @@ pub enum Actor {
         for_person: PersonId,
         #[serde(default, skip_serializing_if = "String::is_empty")]
         host: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        host_name: String,
         thread: String,
     },
     App {
@@ -1080,6 +1082,9 @@ pub enum Mutation {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         host: String,
         thread: String,
+    },
+    UnlinkAgentGrants {
+        link: String,
     },
     CreateCapabilities {
         #[serde(default, skip_serializing_if = "Option::is_none")]

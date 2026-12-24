@@ -79,6 +79,7 @@ fn text_of<S: Store>(
     Some(lines.join("\n"))
 }
 
+mod agent_link;
 #[path = "../tests/common/before.rs"]
 mod before;
 mod commands;
@@ -90,6 +91,7 @@ mod growing_markdown;
 mod history_entries;
 mod mention;
 mod moved_rows;
+mod order_key;
 mod past;
 mod review_marks;
 mod root_map;
@@ -624,6 +626,20 @@ fn a_restore_that_fails_after_its_patches_leaves_the_page_as_it_was() {
     );
     workspace.store.indexed_failing = false;
     assert_eq!(text_of(&mut workspace, &page, &later).unwrap(), "Later");
+}
+
+#[test]
+fn an_area_that_cannot_be_read_for_a_moment_loses_no_page() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let within = Document::Area(area.clone());
+    workspace.docs.remove(&within);
+    workspace.store.unreadable_once = Some(within.clone());
+    assert_eq!(workspace.area_of(&page), Ok(area));
+    apply(&mut workspace, Mutation::DeletePage { page: page.clone() }).unwrap();
+    workspace.docs.remove(&within);
+    workspace.store.unreadable_once = Some(within);
+    assert_eq!(workspace.area_of(&page), Err(Error::NotFound));
 }
 
 #[test]
@@ -2436,6 +2452,7 @@ fn a_legacy_database_on_a_protected_page_migrates_to_a_table_with_the_same_write
         profile: scribe.clone(),
         for_person: PersonId::new("benni"),
         host: "desk".into(),
+        host_name: String::new(),
         thread: thread.into(),
     };
     for (thread, role) in [("area", &area_writer), ("page", &page_writer)] {
@@ -2888,8 +2905,7 @@ fn unknown_block<S: Store>(workspace: &mut Workspace<S>, page: &PageId, kind: &s
     let doc = workspace.page_doc(page).unwrap();
     let block = BlockId::new().unwrap();
     let view = ViewId::new().unwrap();
-    let sort =
-        crate::model::sort_after(&crate::model::sorted(doc, crate::model::VIEWS), None).unwrap();
+    let sort = crate::order::Order::read(doc).key_after(None).unwrap();
     crate::model::insert(
         doc,
         crate::model::BLOCKS,
@@ -3064,6 +3080,7 @@ fn a_proposal_whose_agent_has_no_host_is_denied_on_open() {
             profile: AgentProfileId::new("scribe"),
             for_person: owner.clone(),
             host: host.into(),
+            host_name: String::new(),
             thread: "t1".into(),
         };
         let actor = if in_app {
@@ -3122,6 +3139,7 @@ fn an_agent_never_changes_history_or_an_app_version_directly_or_through_a_propos
         profile: AgentProfileId::new("scribe"),
         for_person: PersonId::new("benni"),
         host: "desk".into(),
+        host_name: String::new(),
         thread: "t1".into(),
     };
     let page = PageId::stored(&"a".repeat(32));

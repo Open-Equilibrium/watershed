@@ -394,11 +394,14 @@ pub enum BridgeGrantState {
     Allowed,
     Denied,
     Revoked,
+    Unlinked,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeAgentGrant {
     pub host: String,
+    pub host_name: String,
+    pub linked: bool,
     pub thread: String,
     pub profile: String,
     pub role: Option<String>,

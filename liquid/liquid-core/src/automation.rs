@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use liquid_channel::MAX_CHANGE_BYTES;
 
 use crate::Capability::{Apply, Read};
+use crate::agent_grant::{HostLink, Through};
 use crate::clock;
 use crate::database::Database;
 use crate::database_query;
@@ -24,8 +25,8 @@ use crate::waiting_run::WaitingRun;
 use crate::workspace::Written;
 use crate::{
     Action, ActionId, Actor, AreaId, AutomationId, AutomationStep, BlockId, Broken, Cell, Changed,
-    Created, Document, Error, FieldId, FieldKind, Filter, Limit, Match, Mutation, Operation,
-    OptionId, Origin, OutsideState, PageId, Permission, Place, RowId, Skipped, StepKind,
+    ChosenPairing, Created, Document, Error, FieldId, FieldKind, Filter, Limit, Match, Mutation,
+    Operation, OptionId, Origin, OutsideState, PageId, Permission, Place, RowId, Skipped, StepKind,
     ValueChange, Workspace, database,
 };
 
@@ -160,6 +161,8 @@ pub(crate) struct Told {
 
 pub(crate) struct Assigned {
     pub(crate) grant: Option<crate::AgentProfileId>,
+    pub(crate) over: Option<HostLink>,
+    pub(crate) pairing: Option<String>,
     pub(crate) worker: crate::Worker,
 }
 
@@ -264,6 +267,7 @@ pub struct Automation {
     pub role: crate::RoleId,
     pub template: Option<PageId>,
     pub came_with: Option<PageId>,
+    pub pairing: ChosenPairing,
 }
 
 impl Automation {
@@ -529,6 +533,7 @@ fn from_entry(doc: &AutoCommit, listed: model::Entry) -> Option<Automation> {
             .get(ROLE)
             .map_or_else(|| crate::Template::CanEdit.id(), crate::RoleId::stored),
         came_with: listed.get(CAME_WITH).map(PageId::stored),
+        pairing: ChosenPairing::Same,
         template,
         setup,
     })
@@ -596,7 +601,7 @@ impl<S: Store> Workspace<S> {
     pub fn automations(&mut self) -> Result<Vec<Automation>, Error> {
         let mut listed = read(self.doc(&Document::Workspace)?);
         for automation in &mut listed {
-            automation.on = automation.on && self.armed(automation)?;
+            self.on_this_device(automation)?;
         }
         Ok(listed)
     }
@@ -606,8 +611,14 @@ impl<S: Store> Workspace<S> {
         let mut found = model::entry(doc, AUTOMATIONS, automation.as_str())
             .and_then(|listed| from_entry(doc, listed))
             .ok_or(Error::NotFound)?;
-        found.on = found.on && self.armed(&found)?;
+        self.on_this_device(&mut found)?;
         Ok(found)
+    }
+
+    fn on_this_device(&mut self, automation: &mut Automation) -> Result<(), Error> {
+        automation.on = automation.on && self.armed(automation)?;
+        automation.pairing = self.chosen_pairing(automation)?;
+        Ok(())
     }
 
     fn check(&mut self, setup: &AutomationSetup) -> Result<(), Error> {
@@ -1305,9 +1316,13 @@ impl<S: Store> Workspace<S> {
 
     pub fn test(&mut self, actor: &Actor, automation: &AutomationId) -> Result<Ran, Error> {
         self.permit(actor)?;
-        let automation = self.automation(automation)?;
+        let mut automation = self.automation(automation)?;
         automation.check_runs()?;
         automation.setup.check_complete()?;
+        if automation.pairing == ChosenPairing::Missing {
+            self.choose_pairing(&automation.id)?;
+            automation.pairing = ChosenPairing::Same;
+        }
         let (_, row) = self.test_row(&automation)?;
         let top = self.broken_condition(&automation);
         let stopped = self.stopped(&automation, None, top);
@@ -1649,7 +1664,12 @@ impl<S: Store> Workspace<S> {
                     last.notified += 1;
                 }
                 Step::Assign(assign) => {
-                    let Assigned { grant, worker } = match given {
+                    let Assigned {
+                        grant,
+                        over,
+                        pairing,
+                        worker,
+                    } = match given {
                         Given::Worker(assigned) => *assigned,
                         Given::Plan => continue,
                         _ if *alone => continue,
@@ -1668,11 +1688,13 @@ impl<S: Store> Workspace<S> {
                             profile,
                             &access.role,
                             access.area.as_ref(),
-                            None,
+                            &over
+                                .as_ref()
+                                .map_or(Through::Here { expires: None }, Through::Link),
                         )?;
                         changed.push(Changed::Workspace);
                     } else if worker.agent.is_none()
-                        && self.granted(&worker.host, &worker.thread)?
+                        && self.granted_through(worker, pairing.as_deref())?
                     {
                         self.write_agent_grant_state(
                             &worker.host,

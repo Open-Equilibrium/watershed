@@ -824,7 +824,7 @@ fn an_agent_starts_only_when_its_step_runs() {
     d.set(&d.priority.clone(), Select(d.high.clone()));
     assert_eq!(d.press().outcome, Ok(None));
     let start = d.w.starts().unwrap().remove(0).id;
-    let order = d.w.start_order(&start).unwrap().unwrap();
+    let order = d.w.start_order(&start, None).unwrap().unwrap();
     assert_eq!(order.stale, None);
     assert!(
         order.message.contains("\"Points\": \"3\"\n"),
@@ -834,16 +834,16 @@ fn an_agent_starts_only_when_its_step_runs() {
     assert_eq!(d.cell(&d.points.clone()), Empty, "until the host took it");
 
     d.set(&d.priority.clone(), Select(d.low.clone()));
-    let order = d.w.start_order(&start).unwrap().unwrap();
+    let order = d.w.start_order(&start, None).unwrap().unwrap();
     let stale = "“assign to a new thread” runs only if “Priority” is “High”";
     assert_eq!(order.stale.as_deref(), Some(stale));
     d.set(&d.priority.clone(), Select(d.high.clone()));
 
     d.w.confirm_starts(std::slice::from_ref(&start), &[])
         .unwrap();
-    assert!(d.w.send_start(&start, "t1").unwrap());
+    assert!(d.w.send_start(&start, "t1", None).unwrap());
     d.set(&d.priority.clone(), Select(d.low.clone()));
-    let ran = d.w.accept_start(&start, None).unwrap().unwrap();
+    let ran = d.w.accept_start(&start, None, None).unwrap().unwrap();
     ran.outcome.unwrap().unwrap();
     assert!(d.skipped().is_empty(), "the agent already has the row");
     assert_eq!(d.cell(&d.points.clone()), Number(3.));
@@ -917,7 +917,7 @@ fn a_waiting_start_says_that_its_formula_shows_an_error() {
     assert_eq!(d.press().outcome, Ok(None));
     let start = d.w.starts().unwrap().remove(0).id;
     d.set(&d.points.clone(), Number(0.));
-    let order = d.w.start_order(&start).unwrap().unwrap();
+    let order = d.w.start_order(&start, None).unwrap().unwrap();
     let stale = "“assign to a new thread” was skipped: “Ratio” shows an error";
     assert_eq!(order.stale.as_deref(), Some(stale));
 }
@@ -1079,9 +1079,9 @@ fn a_waiting_start_is_not_sent_when_a_later_step_broke() {
     d.on();
     assert_eq!(d.press().outcome, Ok(None));
     let start = d.w.starts().unwrap().remove(0).id;
-    assert_eq!(d.w.start_order(&start).unwrap().unwrap().stale, None);
+    assert_eq!(d.w.start_order(&start, None).unwrap().unwrap().stale, None);
     d.w.revert(&owner(), &[added]).unwrap();
-    let order = d.w.start_order(&start).unwrap().unwrap();
+    let order = d.w.start_order(&start, None).unwrap().unwrap();
     let gone = "step 2 uses a field that was deleted";
     assert_eq!(order.stale.as_deref(), Some(gone));
 }
@@ -1112,16 +1112,16 @@ fn a_waiting_start_whose_condition_broke_is_not_sent() {
     d.on();
     assert_eq!(d.press().outcome, Ok(None));
     let start = d.w.starts().unwrap().remove(0).id;
-    assert_eq!(d.w.start_order(&start).unwrap().unwrap().stale, None);
+    assert_eq!(d.w.start_order(&start, None).unwrap().unwrap().stale, None);
     d.w.confirm_starts(std::slice::from_ref(&start), &[])
         .unwrap();
-    assert!(d.w.send_start(&start, "t1").unwrap());
+    assert!(d.w.send_start(&start, "t1", None).unwrap());
     d.w.revert(&owner(), &[added]).unwrap();
-    let order = d.w.start_order(&start).unwrap().unwrap();
+    let order = d.w.start_order(&start, None).unwrap().unwrap();
     let gone = "its condition uses a field that was deleted";
     assert_eq!(order.stale.as_deref(), Some(gone));
 
-    let ran = d.w.accept_start(&start, None).unwrap().unwrap();
+    let ran = d.w.accept_start(&start, None, None).unwrap().unwrap();
     d.stops(ran, gone);
     assert_eq!(d.cell(&d.points.clone()), Empty);
     let shown = d.w.row_of_thread("desk", "t1").unwrap().unwrap();

@@ -90,6 +90,8 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
 
   bool _over = false;
 
+  void Function()? forgets;
+
   void dispose() {
     _over = true;
     if (!bridge.isDisposed) bridge.dispose();
@@ -165,11 +167,34 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
     String thread = 'thread-1',
     String host = 'desk',
     String? profile,
+    String? over,
   }) => CoreLibrary.instance.ask(bridge, {
     'host': host,
     'profile': ?profile,
+    'over': ?over,
     'agent': {'thread': thread, 'command': command, 'args': args},
   });
+
+  bool link(
+    String host, {
+    String? liq = '/usr/local/bin/liq',
+    String name = 'Build server',
+    String? over,
+  }) => CoreLibrary.instance.ask(bridge, {
+    'links': {
+      'host': host,
+      'over': over ?? 'link of $host',
+      'name': name,
+      'liq': ?liq,
+    },
+  }) as bool;
+
+  void unlink(String host) => unlinkOver('link of $host');
+
+  void unlinkOver(String link) =>
+      CoreLibrary.instance.ask(bridge, {'unlinks': link});
+
+  void isHere(String host) => CoreLibrary.instance.ask(bridge, {'local': host});
 
   void onHost(String host) => CoreLibrary.instance.ask(bridge, {'here': host});
 
@@ -313,8 +338,15 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
     _ when _over => Completer<T>().future,
     'LiquidWorkspace_apply' => _apply(args['mutation'], run),
     'LiquidWorkspace_query' => _query(args['query'], run),
+    'LiquidWorkspace_unlink_forgotten_hosts' => _unlinksNone(),
     _ => _call(name.replaceFirst('LiquidWorkspace_', ''), args, run),
   };
+
+  Future<T> _unlinksNone<T>() async {
+    calls.add((name: 'unlink_forgotten_hosts', args: const {}));
+    forgets?.call();
+    return null as T;
+  }
 
   Future<T> _call<T>(
     String name,

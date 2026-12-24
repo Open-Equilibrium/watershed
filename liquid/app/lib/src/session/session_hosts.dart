@@ -157,14 +157,15 @@ extension SessionHosts on SessionState {
   bool lastAnsweredAt(String? address, String environment) =>
       _agents.lastEnvironmentOf(address) == environment;
 
-  ({String? address, HostBackend host})? hostIn(String environment) {
-    for (final address in _agents.connected) {
-      if (hostOf(address, environment) case final host?) {
-        return (address: address, host: host);
-      }
-    }
-    return null;
-  }
+  Iterable<({String? address, HostBackend host})> hostsIn(String environment) =>
+      [
+        for (final address in _agents.connected)
+          if (hostOf(address, environment) case final host?)
+            (address: address, host: host),
+      ];
+
+  ({String? address, HostBackend host})? hostIn(String environment) =>
+      hostsIn(environment).firstOrNull;
 
   Future<HostThread?> findThread(String environment, String id) async {
     final found = hostIn(environment);

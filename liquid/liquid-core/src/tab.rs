@@ -3,7 +3,7 @@ use automerge::{AutoCommit, ObjId, ObjType, ReadDoc};
 use serde::{Deserialize, Serialize};
 
 use crate::joined::table_column;
-use crate::model::{self, NAME, ROW_FILTER, ROW_SORT, SORT};
+use crate::model::{self, NAME, ROW_FILTER, ROW_SORT, SORT, Siblings};
 use crate::template::Names;
 use crate::{
     Cell, Database, Error, Field, FieldId, FieldKind, Filter, GroupUnit, MAX_OPTIONS, Place, Sort,
@@ -216,7 +216,7 @@ pub(crate) fn start(
     setup: &TabSetup,
 ) -> Result<(), Error> {
     let tabs = begin(doc, view)?;
-    let sort = model::sort_at(&[], Place::First)?;
+    let sort = crate::sort_key::between(None, None)?;
     let entry = model::insert_in(doc, &tabs, id, &[(SORT, &sort)])?;
     write(doc, &entry, None, setup)
 }
@@ -435,11 +435,11 @@ pub(crate) fn add(
     setup: &TabSetup,
 ) -> Result<TabId, Error> {
     let tabs = model::child(doc, view, TABS).ok_or(Error::NotFound)?;
-    let siblings = model::sorted_in(doc, &tabs);
-    if siblings.len() >= MAX_TABS {
+    let siblings = Siblings::read(doc, &tabs, |_| true);
+    if siblings.living.len() >= MAX_TABS {
         return Err(Error::TooMany);
     }
-    let sort = model::sort_at(&siblings, place.map(|tab| tab.as_str()))?;
+    let sort = siblings.key(place.map(|tab| tab.as_str()))?;
     let tab = TabId::new()?;
     let entry = model::insert_in(doc, &tabs, tab.as_str(), &[(SORT, &sort)])?;
     write(doc, &entry, None, setup)?;
@@ -464,11 +464,9 @@ pub(crate) fn move_after(
 ) -> Result<(), Error> {
     let entry = entry(doc, view, tab)?;
     let tabs = model::child(doc, view, TABS).ok_or(Error::NotFound)?;
-    let siblings: Vec<_> = model::sorted_in(doc, &tabs)
-        .into_iter()
-        .filter(|sibling| sibling.id != tab.as_str())
-        .collect();
-    let sort = model::sort_after(&siblings, after.map(TabId::as_str))?;
+    let siblings = Siblings::read(doc, &tabs, |sibling| sibling.id != tab.as_str());
+    let place = after.map_or(Place::First, Place::After);
+    let sort = siblings.key(place.map(TabId::as_str))?;
     Ok(doc.put(&entry, SORT, sort)?)
 }
 

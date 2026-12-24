@@ -2,6 +2,7 @@ use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 
+use crate::agent::OTHER_AGENTS;
 use crate::assign::{MAX_NAME, agent_field, fingerprint, known, on_one_line};
 use crate::automation::{Assigned, Course, Given, Told, encode};
 use crate::skipped_step::{SkipReason, StepKind};
@@ -9,8 +10,8 @@ use crate::store::{KeptKind, Store, Write};
 use crate::told_name::quoted;
 use crate::{
     ActionId, Actor, AgentProfileId, Assign, Assignee, Automation, AutomationId, BlockId, Broken,
-    Cell, Changed, CommentId, Document, Error, FieldId, PageId, Permission, Ran, RoleId, RowId,
-    Worker, Workspace,
+    Cell, Changed, ChosenPairing, CommentId, Document, Error, FieldId, PageId, Permission, Ran,
+    RoleId, RowId, Worker, Workspace,
 };
 
 const THREAD: &str = "thread row ";
@@ -47,6 +48,8 @@ pub struct Start {
     pub title: String,
     pub to: Assign,
     pub thread: Option<String>,
+    pub over: Option<String>,
+    pub held: bool,
     pub state: StartState,
     pub outside: bool,
 }
@@ -56,6 +59,8 @@ pub struct Order {
     pub title: String,
     pub message: String,
     pub previous: Option<Worker>,
+    pub calls: bool,
+    pub fresh: bool,
     pub stale: Option<String>,
 }
 
@@ -107,6 +112,10 @@ pub(crate) struct Kept {
     pub(crate) id: String,
     pub(crate) to: Assign,
     pub(crate) thread: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) link: Option<String>,
+    #[serde(default)]
+    pub(crate) calls: bool,
     pub(crate) state: StartState,
     #[serde(flatten)]
     pub(crate) what: What,
@@ -200,6 +209,10 @@ pub(crate) fn interrupted(error: &Error) -> bool {
     )
 }
 
+fn sent_elsewhere() -> Error {
+    Error::Refused("the start is on its way over another pairing".into())
+}
+
 impl<S: Store> Workspace<S> {
     fn kept_starts(&mut self) -> Result<Vec<Kept>, Error> {
         let stored = self.store.kept_under(KeptKind::Start, "")?;
@@ -228,6 +241,11 @@ impl<S: Store> Workspace<S> {
         let mut found = Vec::new();
         for kept in self.kept_starts()? {
             let outside = kept.outside();
+            let over = kept.link.filter(|_| kept.thread.is_some());
+            let held = match &over {
+                Some(link) => self.holds(&kept.to.host, link)?,
+                None => false,
+            };
             let (title, what) = match kept.what {
                 What::Row(row) => (
                     known(self.title_for(&row.role, &row.table, &row.row))?,
@@ -249,6 +267,8 @@ impl<S: Store> Workspace<S> {
                 what,
                 to: kept.to,
                 thread: kept.thread,
+                over,
+                held,
                 state: kept.state,
                 outside,
             });
@@ -274,17 +294,19 @@ impl<S: Store> Workspace<S> {
         let earlier = earlier
             .into_iter()
             .find(|kept| kept.row().is_some_and(of_row));
-        let (thread, id) = match earlier {
+        let (sent, id) = match earlier {
             Some(kept) if !matches!(kept.state, StartState::Refused(_)) => {
                 let title = self.shown_title(&Permission::Owner, table, row)?;
                 let busy = format!("{} is already being assigned", quoted(&title));
                 return Err(Error::Refused(busy));
             }
             Some(kept) if kept.row().is_some_and(|row| row.setup == setup) => {
-                (kept.thread, kept.id)
+                let sent = (kept.thread, kept.link, kept.calls);
+                (sent, kept.id)
             }
-            _ => (None, ActionId::new()?.to_string()),
+            _ => ((None, None, false), ActionId::new()?.to_string()),
         };
+        let (thread, link, calls) = sent;
         let kept = Kept {
             id,
             to: Assign {
@@ -292,6 +314,8 @@ impl<S: Store> Workspace<S> {
                 ..assign.clone()
             },
             thread,
+            link,
+            calls,
             state: StartState::Asked,
             what: What::Row(Box::new(ForRow {
                 automation: automation.id.clone(),
@@ -381,24 +405,68 @@ impl<S: Store> Workspace<S> {
         })
     }
 
-    pub fn start_order(&mut self, id: &str) -> Result<Option<Order>, Error> {
-        let Some(kept) = self.current(id)? else {
-            return Ok(None);
-        };
-        match &kept.what {
-            What::Row(row) => self.row_order(&kept.id, row).map(Some),
-            What::Comment { page, comment } => self
-                .mention_order(&kept.id, &kept.to, page, comment)
-                .map(Some),
-        }
+    fn other_pairing(&mut self, kept: &Kept, over: Option<&str>) -> Result<bool, Error> {
+        Ok(match kept.link.as_deref() {
+            link if over == link => false,
+            Some(link) => self.holds(&kept.to.host, link)?,
+            None => kept.thread.is_some() && self.is_here(&kept.to.host)?,
+        })
     }
 
-    fn row_order(&mut self, id: &str, row: &ForRow) -> Result<Order, Error> {
+    pub fn start_order(&mut self, id: &str, over: Option<&str>) -> Result<Option<Order>, Error> {
+        let Some(mut kept) = self.current(id)? else {
+            return Ok(None);
+        };
+        let liq = match (over, &kept.what) {
+            (Some(link), What::Row(row)) if kept.to.access().is_some() => {
+                let automation = known(self.automation(&row.automation))?;
+                let chosen = automation.is_some_and(|known| known.pairing == ChosenPairing::Same);
+                match chosen {
+                    true => self.liq_over(&kept.to.host, link)?,
+                    false => None,
+                }
+            }
+            _ => None,
+        };
+        let open = matches!(kept.state, StartState::Asked | StartState::Ready);
+        let elsewhere = kept.link.as_deref() != over;
+        let bound = !open || kept.thread.is_some() && self.other_pairing(&kept, over)?;
+        if elsewhere && bound {
+            return Err(sent_elsewhere());
+        }
+        let mut changed = false;
+        if open {
+            changed = elsewhere || kept.calls != liq.is_some();
+            kept.calls = liq.is_some();
+            if elsewhere {
+                (kept.link, kept.thread) = (over.map(str::to_owned), None);
+            }
+        }
+        let liq = liq.filter(|_| kept.calls);
+        let mut order = match &kept.what {
+            What::Row(row) => self.row_order(&kept.id, row, liq.as_deref())?,
+            What::Comment { page, comment } => {
+                self.mention_order(&kept.id, &kept.to, page, comment)?
+            }
+        };
+        order.calls = kept.calls;
+        if let (Some(link), Some(previous)) = (over.filter(|_| order.calls), &order.previous) {
+            order.fresh = !self.granted_over(&kept.to.host, &previous.thread, link)?;
+        }
+        if changed && order.stale.is_none() {
+            self.store.migrate(&[kept.write()?])?;
+        }
+        Ok(Some(order))
+    }
+
+    fn row_order(&mut self, id: &str, row: &ForRow, liq: Option<&str>) -> Result<Order, Error> {
         let title = known(self.title_for(&row.role, &row.table, &row.row))?;
         let mut order = Order {
             title: title.unwrap_or_default(),
             message: String::new(),
             previous: self.worker_of(row)?,
+            calls: false,
+            fresh: false,
             stale: None,
         };
         let automation = known(self.automation(&row.automation))?;
@@ -419,7 +487,7 @@ impl<S: Store> Workspace<S> {
             order.stale = stale;
             return Ok(order);
         };
-        match self.ordered(&automation, row, id) {
+        match self.ordered(&automation, row, id, liq) {
             Ok((title, message)) => (order.title, order.message) = (title, message),
             Err(error) if interrupted(&error) => return Err(error),
             Err(Error::Refused(reason)) => order.stale = Some(reason),
@@ -455,6 +523,7 @@ impl<S: Store> Workspace<S> {
         automation: &Automation,
         kept: &ForRow,
         id: &str,
+        liq: Option<&str>,
     ) -> Result<(String, String), Error> {
         let (table, row) = (&kept.table, &kept.row);
         let (at, step) = automation.setup.assign_step().ok_or(Error::NotFound)?;
@@ -470,7 +539,8 @@ impl<S: Store> Workspace<S> {
                 return Err(Error::Refused(format!("{} {does} {reason}", quoted(&what))));
             }
             let title = this.title_for(&automation.role, table, row)?;
-            Ok((title, this.assign_message(automation, table, row, id)?))
+            let message = this.assign_message(automation, table, row, id, liq)?;
+            Ok((title, message))
         })
     }
 
@@ -523,18 +593,32 @@ impl<S: Store> Workspace<S> {
         Ok(None)
     }
 
-    pub fn send_start(&mut self, id: &str, thread: &str) -> Result<bool, Error> {
-        self.advance(id, |kept| {
-            let sends = match kept.state {
-                StartState::Ready => true,
-                StartState::Sending => kept.thread.as_deref() == Some(thread),
-                _ => false,
-            };
-            if sends {
+    pub fn send_start(
+        &mut self,
+        id: &str,
+        thread: &str,
+        over: Option<&str>,
+    ) -> Result<bool, Error> {
+        let Some(kept) = self.current(id)? else {
+            return Ok(false);
+        };
+        if self.other_pairing(&kept, over)? {
+            return Err(sent_elsewhere());
+        }
+        self.advance(id, |kept| match kept.state {
+            StartState::Ready => {
+                if kept.link.as_deref() != over {
+                    kept.link = over.map(str::to_owned);
+                    kept.calls = false;
+                }
                 kept.thread = Some(thread.to_owned());
                 kept.state = StartState::Sending;
+                true
             }
-            sends
+            StartState::Sending => {
+                kept.thread.as_deref() == Some(thread) && kept.link.as_deref() == over
+            }
+            _ => false,
         })
     }
 
@@ -588,12 +672,16 @@ impl<S: Store> Workspace<S> {
     pub fn accept_start(
         &mut self,
         id: &str,
+        over: Option<&str>,
         grant: Option<&AgentProfileId>,
     ) -> Result<Option<Ran>, Error> {
         let kept = self.current(id)?;
         let Some(kept) = kept.filter(|kept| kept.state == StartState::Sending) else {
             return Ok(None);
         };
+        if self.other_pairing(&kept, over)? {
+            return Err(sent_elsewhere());
+        }
         let Some(row) = kept.row() else {
             return Err(Error::WrongKind);
         };
@@ -615,8 +703,18 @@ impl<S: Store> Workspace<S> {
         };
         let mut ran = match ready {
             Ok(automation) => {
+                let link = match over.filter(|_| kept.calls && kept.link.as_deref() == over) {
+                    Some(link) => self.current_link(&worker.host, &worker.host_name, link)?,
+                    None => None,
+                };
+                let remote = link.is_some().then(|| AgentProfileId::new(OTHER_AGENTS));
+                let grant = remote
+                    .as_ref()
+                    .or(grant.filter(|_| kept.link.is_none() && over.is_none()));
                 let assigned = Assigned {
                     grant: grant.cloned(),
+                    over: link,
+                    pairing: over.map(str::to_owned),
                     worker: worker.clone(),
                 };
                 self.pending = kept.settled(&worker)?;
@@ -744,10 +842,24 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn starting(&mut self, host: &str, thread: &str) -> Result<bool, Error> {
         Ok(self.kept_starts()?.iter().any(|kept| {
             kept.to.host == host
+                && kept.link.is_none()
                 && kept.to.access().is_some()
                 && kept.state == StartState::Sending
                 && kept.thread.as_deref() == Some(thread)
         }))
+    }
+
+    pub(crate) fn starting_over(&mut self, link: &str, thread: &str) -> Result<bool, Error> {
+        let sent = self.kept_starts()?.into_iter().find(|kept| {
+            kept.link.as_deref() == Some(link)
+                && kept.calls
+                && kept.state == StartState::Sending
+                && kept.thread.as_deref() == Some(thread)
+        });
+        match sent {
+            Some(kept) => self.holds(&kept.to.host, link),
+            None => Ok(false),
+        }
     }
 
     pub(crate) fn refuse_starting(

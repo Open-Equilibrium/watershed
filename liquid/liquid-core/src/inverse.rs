@@ -7,10 +7,12 @@ use automerge::{AutoCommit, Change, ChangeHash, ObjId, ObjType, Prop, ROOT, Read
 use crate::ai_mark::{
     AiMark, Choice, MARK, MarkState, NOT_SORTED, beside_cell, is_open_mark, keys_beside,
 };
+use crate::calculation::LINES;
 use crate::copies::{Copies, Heads, Held, Made, Open, Units, alike, fields, pair_copies, places};
 use crate::inverse_sequence::{Aligned, Rewrite, put};
 use crate::inverse_staying::{Others, Staying};
 use crate::patch::{self, object};
+use crate::sort_key::{compare, usable};
 use crate::source::SOURCES;
 use crate::{
     BlockId, CopiedRun, Document, Error, FieldId, FieldKind, automation, connection, database,
@@ -490,7 +492,15 @@ fn shown(
         {
             chosen.retain(|chosen| *chosen != filled);
         }
-        chosen.sort_by_cached_key(|chosen| place_of(doc, path, (key, chosen), heads));
+        let spot = |chosen| (place_of(doc, path, (key, &chosen), heads), chosen);
+        let mut placed: Vec<_> = chosen.into_iter().map(spot).collect();
+        placed.sort_by(|(one, _), (other, _)| match (one, other) {
+            (Some((one, a)), Some((other, b))) => {
+                compare((one.as_deref(), a), (other.as_deref(), b))
+            }
+            _ => one.is_none().cmp(&other.is_none()),
+        });
+        return placed.into_iter().next().map(|(_, chosen)| chosen);
     }
     chosen.into_iter().next()
 }
@@ -509,24 +519,23 @@ fn place_of(
     path: &[Step],
     (field, chosen): (&str, &Held),
     heads: Heads,
-) -> Option<(bool, String, String)> {
+) -> Option<(Option<String>, String)> {
     let Held::Scalar(chosen) = chosen else {
         return None;
     };
     let chosen = chosen.as_str()?.to_owned();
     match kind_of(doc, path, field, heads)? {
-        FieldKind::Link => Some((false, String::new(), chosen)),
+        FieldKind::Link => Some((None, chosen)),
         FieldKind::Select => {
             let mut entry = path[..2].to_vec();
             let below = [database::FIELDS, field, database::OPTIONS, &chosen];
             entry.extend(below.map(|key| Step::Key(key.to_owned())));
-            let option = by_keys(doc, &entry, heads);
-            let text = |key: &str| match held(doc, option.as_ref()?, key, heads)? {
-                Held::Scalar(value) => value.as_str().map(str::to_owned),
-                Held::Object(..) => None,
+            let option = by_keys(doc, &entry, heads)?;
+            let sort = match held(doc, &option, model::SORT, heads) {
+                Some(Held::Scalar(value)) => usable(value.as_str()).map(str::to_owned),
+                _ => None,
             };
-            let sort = text(model::SORT);
-            Some((sort.is_none(), sort.unwrap_or_default(), chosen))
+            Some((sort, chosen))
         }
         _ => None,
     }
@@ -849,6 +858,9 @@ impl Inverse {
             if found.made && (placed(doc, document, &found.path) || concealed(doc, &found.path)) {
                 continue;
             }
+            if sets_removed_line(doc, found, &here) {
+                continue;
+            }
             for key in &found.keys {
                 if cell(&found.path, key).is_some_and(|cell| left.cells.contains_key(&cell)) {
                     continue;
@@ -877,8 +889,16 @@ impl Inverse {
                 }
                 let now = shown(doc, (&here, &found.path), key, None);
                 let hides = |obj, heads| held(doc, obj, model::DELETED, heads) == Some(HIDDEN);
-                let visible = key == model::LOST && was.is_some() && !hides(id, Some(&after[..]));
-                if visible && now.is_none() && hides(&here, None) {
+                let ended = key == model::LOST && was.is_some() && now.is_none();
+                if ended && hides(id, Some(&after[..])) != hides(&here, None) {
+                    continue;
+                }
+                let lost = |obj, heads| held(doc, obj, model::LOST, heads).is_some();
+                let waited = key == model::DELETED
+                    && was != Some(HIDDEN)
+                    && lost(id, Some(&after[..]))
+                    && now == Some(HIDDEN);
+                if waited && !lost(&here, None) {
                     continue;
                 }
                 let open = |held: &Option<Held>| is_open_or_empty(key, held.as_ref());
@@ -988,6 +1008,12 @@ impl Inverse {
         }
         Ok(copies)
     }
+}
+
+fn sets_removed_line(doc: &AutoCommit, found: &Touched, here: &ObjId) -> bool {
+    let line = matches!(&found.path[..], [_, _, Step::Key(lines), _] if lines == LINES);
+    line && !found.keys.contains(model::DELETED)
+        && held(doc, here, model::DELETED, None) == Some(HIDDEN)
 }
 
 fn concealed(doc: &AutoCommit, path: &[Step]) -> bool {

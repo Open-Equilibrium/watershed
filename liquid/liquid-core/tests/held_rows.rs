@@ -365,7 +365,7 @@ fn a_clean_check_starts_the_automation_and_an_old_answer_does_nothing() {
     d.checked(&received, 97).unwrap();
     let ids = [d.w.starts().unwrap().remove(0).id];
     d.w.confirm_starts(&ids, &[]).unwrap();
-    assert!(!d.w.send_start(&ids[0], "t1").unwrap());
+    assert!(!d.w.send_start(&ids[0], "t1", None).unwrap());
     let starts = d.w.starts().unwrap();
     assert_eq!((starts.len(), starts[0].outside), (1, true));
     let late = d.w.checked(&d.table, &received, &ask, &[clean]);
@@ -387,13 +387,13 @@ fn a_row_from_outside_starts_an_agent_only_when_a_person_says_so() {
         assert_eq!(start.outside, !allowed);
         let ids = [start.id.clone()];
         d.w.confirm_starts(&ids, &[]).unwrap();
-        let waits = !d.w.send_start(&start.id, "t1").unwrap();
+        let waits = !d.w.send_start(&start.id, "t1", None).unwrap();
         assert_eq!(waits, !allowed);
         if waits {
             let agent = scribe(&mut d.w, Template::CanManage);
             assert_eq!(d.w.start_outside(&agent, &start.id), Err(Error::NotAllowed));
             assert!(d.w.start_outside(&owner(), &start.id).unwrap());
-            assert!(d.w.send_start(&start.id, "t1").unwrap());
+            assert!(d.w.send_start(&start.id, "t1", None).unwrap());
         }
     }
 }

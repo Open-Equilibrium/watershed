@@ -5,7 +5,7 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType};
 use serde::{Deserialize, Serialize};
 
-use crate::model::{self, BLOCKS, KIND, SORT, STYLE};
+use crate::model::{self, BLOCKS, KIND, SORT, STYLE, Siblings};
 use crate::store::Store;
 use crate::{
     BlockId, BlockKind, Cell, Document, Error, Field, FieldId, FieldKind, Formula, LineId, Operand,
@@ -79,7 +79,7 @@ pub(crate) fn create(doc: &mut AutoCommit, block: &BlockId) -> Result<(), Error>
     let entry = model::insert(doc, BLOCKS, block.as_str(), &[(KIND, "calculation")])?;
     let lines = doc.put_object(&entry, LINES, ObjType::Map)?;
     let empty = LineSetup::default();
-    let sort = model::sort_at(&[], Place::First)?;
+    let sort = crate::sort_key::between(None, None)?;
     write(doc, &lines, &LineId::new()?, &sort, &empty)
 }
 
@@ -148,18 +148,15 @@ pub(crate) fn add_line(
 ) -> Result<LineId, Error> {
     check(setup)?;
     let lines = lines_of(doc, block).ok_or(Error::NotFound)?;
-    let siblings = model::sorted_in(doc, &lines);
-    if siblings.len() >= MAX_LINES {
+    let siblings = Siblings::read(doc, &lines, |_| true);
+    if siblings.living.len() >= MAX_LINES {
         return Err(Error::TooMany);
     }
     let place = match after {
         Some(after) => Place::After(after.as_str()),
         None => Place::First,
     };
-    if after.is_some_and(|after| !siblings.iter().any(|line| line.id == after.as_str())) {
-        return Err(Error::NotFound);
-    }
-    let sort = model::sort_at(&siblings, place)?;
+    let sort = siblings.key(place)?;
     let id = LineId::new()?;
     write(doc, &lines, &id, &sort, setup)?;
     Ok(id)
@@ -202,6 +199,7 @@ pub(crate) fn read<S: Store>(
 ) -> Result<Option<Calculation>, Error> {
     workspace.doc(&Document::Page(page.clone()))?;
     let mut values = Values::new(workspace);
+    values.home = Some(page.clone());
     let Some(lines) = values.lines(page, block) else {
         return Ok(None);
     };
@@ -238,6 +236,7 @@ struct Values<'w, S: Store> {
     workspace: &'w mut Workspace<S>,
     cache: Cache,
     context: Option<Context>,
+    home: Option<PageId>,
     uses: BTreeSet<Used>,
 }
 
@@ -280,8 +279,13 @@ impl<'w, S: Store> Values<'w, S> {
             workspace,
             cache,
             context: None,
+            home: None,
             uses: BTreeSet::new(),
         }
+    }
+
+    fn is_gone(&mut self, page: &PageId) -> bool {
+        self.workspace.is_gone_from(page, self.home.as_ref())
     }
 
     fn index(&mut self, table: &BlockId) -> Option<&crate::database::Index> {
@@ -363,9 +367,12 @@ impl<'w, S: Store> Values<'w, S> {
     fn lines(&mut self, page: &PageId, block: &BlockId) -> Option<Rc<[Stored]>> {
         let key = (page.clone(), block.clone());
         if !self.cache.lines.contains_key(&key) {
-            let read = match self.workspace.doc(&Document::Page(page.clone())) {
-                Ok(doc) => stored(doc, block).map(Rc::from),
-                Err(_) => None,
+            let read = match self.is_gone(page) {
+                true => None,
+                false => match self.workspace.doc(&Document::Page(page.clone())) {
+                    Ok(doc) => stored(doc, block).map(Rc::from),
+                    Err(_) => None,
+                },
             };
             self.cache.lines.insert(key.clone(), read);
         }
@@ -589,7 +596,7 @@ impl<'w, S: Store> Values<'w, S> {
             .ok()?
             .into_iter()
             .find(|view| view.block == *chart)?;
-        if view.kind != BlockKind::Chart {
+        if view.kind != BlockKind::Chart || self.is_gone(page) {
             return None;
         }
         Some(if view.title.is_empty() {
@@ -656,7 +663,9 @@ impl<'w, S: Store> Values<'w, S> {
         let Some(field) = self.field(&table, field) else {
             let gone = chart.map(|(page, chart)| Used::Block(page, chart));
             self.uses.extend(gone);
-            return Operand::Value(MISSING);
+            let missing = Operand::Value(MISSING);
+            self.cache.read_columns.insert(read_as, missing.clone());
+            return missing;
         };
         let reading = (table.clone(), field.id.clone());
         let Some(index) = self.index(&table) else {
@@ -692,16 +701,18 @@ impl<'w, S: Store> Values<'w, S> {
 }
 
 pub(crate) fn evaluate<S: Store>(workspace: &mut Workspace<S>, source: &str) -> Value {
-    evaluate_uses(workspace, source).0
+    evaluate_uses(workspace, source, None).0
 }
 
 pub(crate) fn evaluate_uses<S: Store>(
     workspace: &mut Workspace<S>,
     source: &str,
+    home: Option<&PageId>,
 ) -> (Value, BTreeSet<Used>) {
     match Formula::parse(source) {
         Ok(formula) => {
             let mut values = Values::new(workspace);
+            values.home = home.cloned();
             let value = values.deeper(&formula, None);
             (value, values.uses)
         }

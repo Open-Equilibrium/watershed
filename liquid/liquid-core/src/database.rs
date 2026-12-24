@@ -13,11 +13,12 @@ use serde::{Deserialize, Serialize};
 use crate::ai_mark::{
     AiMark, MARK, MarkState, NOT_SORTED, beside_cell, choices, mark_key, not_sorted_key,
 };
-use crate::model::{self, BLOCKS, KIND, NAME, SORT, WRITTEN};
+use crate::model::{self, BLOCKS, KIND, NAME, SORT, Siblings, WRITTEN};
 use crate::numbering::{self, GIVEN, NUMBER, PREFIX};
 use crate::outside_row::{Outside, OutsideState, names_each_once};
 use crate::row_move::{self, Kept, RowAt};
 use crate::shown_id::{self, MAX_NUMBER, NumberedId};
+use crate::sort_key::{Gone, Ordered, Spot, order};
 use crate::template::{self, Names};
 use crate::values::{self, Held, Shape};
 use crate::{BlockId, Cell, Error, FieldId, FieldKind, OptionId, Place, RowId};
@@ -252,6 +253,7 @@ pub(crate) struct Index {
     pub(crate) unlinked: HashMap<FieldId, Unlinked>,
     ids: Vec<(FieldId, String)>,
     unnumbered: bool,
+    pub(crate) gone: Vec<Gone>,
     pub(crate) moved: HashMap<RowId, RowAt>,
     pub(crate) away: HashMap<FieldId, Away>,
 }
@@ -285,14 +287,22 @@ pub(crate) struct Indexed {
     pub(crate) kept: Option<Box<Kept>>,
 }
 
+impl Ordered for Indexed {
+    fn spot(&self) -> Spot<'_> {
+        (Some(&self.sort), self.id.as_str())
+    }
+}
+
 impl Index {
     pub(crate) fn read(doc: &AutoCommit, block: &BlockId) -> Result<Self, Error> {
         let entry = entry(doc, block)?;
         let shapes = shapes(doc, &map(doc, &entry, FIELDS)?);
         let rows_map = map(doc, &entry, ROWS)?;
         let number_key = numbering::number_key(doc, &entry);
+        let (rows, gone) = Walk::rows(doc, &rows_map, &shapes, &number_key);
         let mut index = Self {
-            rows: Walk::rows(doc, &rows_map, &shapes, &number_key),
+            rows,
+            gone,
             positions: HashMap::new(),
             stamp: stamp(),
             links: stamp(),
@@ -321,6 +331,12 @@ impl Index {
         let mut renumbered = false;
         let mut placed: HashMap<&RowId, Indexed> = HashMap::new();
         let mut from = self.rows.len();
+        let beside = rows.iter().filter(|row| !self.positions.contains_key(row));
+        let beside: HashSet<&str> = beside.map(RowId::as_str).collect();
+        if !beside.is_empty() {
+            self.gone.retain(|(_, row)| !beside.contains(row.as_str()));
+        }
+        let kept = self.gone.len();
         for row in rows {
             match row_move::moved(doc, block, row) {
                 Some(moved) => self.moved.insert(row.clone(), moved.to),
@@ -328,13 +344,15 @@ impl Index {
             };
             let known = self.positions.get(row).map(|&at| &self.rows[at]);
             let shared = known.is_some_and(Indexed::shares_id);
-            let read = model::child(doc, &rows_map, row.as_str())
-                .and_then(|stored| model::entry_of(doc, row.as_str(), &stored))
-                .map(|stored| {
-                    let mut read = Indexed::read(doc, &rows_map, &stored, &shapes, &number_key);
-                    read.show_ids(&self.ids, shared);
-                    read
-                });
+            let stored = model::stored_in(doc, &rows_map, row.as_str());
+            let read = stored.as_ref().filter(|row| row.is_live()).map(|stored| {
+                let mut read = Indexed::read(doc, &rows_map, stored, &shapes, &number_key);
+                read.show_ids(&self.ids, shared);
+                read
+            });
+            if read.is_none() {
+                self.gone.extend(stored.and_then(|row| row.gone()));
+            }
             renumbered |= known.map(|row| row.number) != read.as_ref().map(|row| row.number);
             match (self.positions.get(row), read) {
                 (Some(&at), Some(read)) if self.rows[at].sort == read.sort => self.rows[at] = read,
@@ -348,16 +366,19 @@ impl Index {
                 }
             }
         }
+        if self.gone.len() > kept {
+            self.gone.sort_by(order);
+            self.gone.dedup();
+        }
         self.rows
             .extract_if(from.., |row| !self.positions.contains_key(&row.id))
             .for_each(drop);
         for row in placed.values() {
-            from = from.min(self.spot(&row.sort, &row.id));
+            from = from.min(self.spot(row));
         }
         if !placed.is_empty() {
             self.rows.extend(placed.into_values());
-            self.rows[from..]
-                .sort_by(|one, other| (&one.sort, &one.id).cmp(&(&other.sort, &other.id)));
+            self.rows[from..].sort_by(order);
         }
         self.reposition(from);
         self.links = self.stamp;
@@ -481,7 +502,7 @@ impl Index {
     }
 
     pub(crate) fn key_at(&self, place: Place<&RowId>) -> Result<String, Error> {
-        crate::sort_key::at(&self.rows, place, |row| &row.id, |row| Some(&row.sort))
+        crate::sort_key::at(&self.rows, &self.gone, place.map(RowId::as_str))
     }
 
     fn insert(&mut self, sort: String, id: RowId, number: Option<u64>) {
@@ -501,20 +522,20 @@ impl Index {
     }
 
     fn place(&mut self, placed: Indexed) {
-        let index = self.spot(&placed.sort, &placed.id);
+        let index = self.spot(&placed);
         self.rows.insert(index, placed);
         self.reposition(index);
         self.members = self.stamp;
     }
 
-    fn spot(&self, sort: &str, id: &RowId) -> usize {
-        self.rows
-            .partition_point(|row| (row.sort.as_str(), &row.id) < (sort, id))
+    fn spot(&self, placed: &Indexed) -> usize {
+        let above = |row: &Indexed| order(row, placed).is_lt();
+        self.rows.partition_point(above)
     }
 
     fn move_to(&mut self, row: &RowId, place: Place<&RowId>) -> Result<String, Error> {
         let &at = self.positions.get(row).ok_or(Error::NotFound)?;
-        let moved = self.rows.remove(at);
+        let mut moved = self.rows.remove(at);
         let sort = match self.key_at(place) {
             Ok(sort) => sort,
             Err(error) => {
@@ -522,14 +543,9 @@ impl Index {
                 return Err(error);
             }
         };
-        let index = self.spot(&sort, &moved.id);
-        self.rows.insert(
-            index,
-            Indexed {
-                sort: sort.clone(),
-                ..moved
-            },
-        );
+        moved.sort.clone_from(&sort);
+        let index = self.spot(&moved);
+        self.rows.insert(index, moved);
         self.reposition(at.min(index));
         Ok(sort)
     }
@@ -543,7 +559,14 @@ impl Index {
             let gone = self.rows.remove(index);
             self.reposition(index);
             self.members = self.stamp;
-            if gone.shares_id() {
+            let shared = gone.shares_id();
+            if !gone.sort.is_empty() {
+                let gone = (gone.sort, gone.id.to_string());
+                let above = |known: &Gone| order(known, &gone).is_lt();
+                let index = self.gone.partition_point(above);
+                self.gone.insert(index, gone);
+            }
+            if shared {
                 self.fill_ids();
             }
         }
@@ -586,7 +609,7 @@ impl<'a> Walk<'a> {
         rows: &ObjId,
         shapes: &'a HashMap<String, Shape>,
         number_key: &str,
-    ) -> Vec<Indexed> {
+    ) -> (Vec<Indexed>, Vec<Gone>) {
         let mut walk = Self {
             doc,
             shapes,
@@ -611,16 +634,23 @@ impl<'a> Walk<'a> {
                 _ => {}
             }
         }
-        let mut rows: Vec<Indexed> = walk
-            .rows
-            .into_iter()
-            .filter(|(row, _)| row.is_live())
-            .map(|(row, cells)| {
-                Indexed::of((doc, rows), &row, cells.read(shapes), (shapes, number_key))
-            })
-            .collect();
-        rows.sort_by(|one, other| (&one.sort, &one.id).cmp(&(&other.sort, &other.id)));
-        rows
+        let mut gone = Vec::new();
+        let mut living = Vec::with_capacity(walk.rows.len());
+        for (row, cells) in walk.rows {
+            if row.is_live() {
+                living.push(Indexed::of(
+                    (doc, rows),
+                    &row,
+                    cells.read(shapes),
+                    (shapes, number_key),
+                ));
+            } else {
+                gone.extend(row.gone());
+            }
+        }
+        living.sort_by(order);
+        gone.sort_by(order);
+        (living, gone)
     }
 
     fn part(&self, obj: &ObjId) -> Option<Part> {
@@ -955,7 +985,9 @@ fn fitted(
         let option = model::live_in(doc, &options, id).ok_or(Error::NotFound)?;
         placed.push((model::string(doc, &option, SORT), id));
     }
-    placed.sort_unstable();
+    placed.sort_unstable_by(|(one, a), (other, b)| {
+        crate::sort_key::compare((one.as_deref(), a), (other.as_deref(), b))
+    });
     let ids: Vec<&str> = placed.into_iter().map(|(_, id)| id).collect();
     Ok(values::holding(kind, several, &ids))
 }
@@ -990,18 +1022,19 @@ fn add_field_to(
     name: &str,
     kind: FieldKind,
 ) -> Result<(), Error> {
-    let siblings = model::sorted_in(doc, fields);
-    if siblings.len() >= MAX_FIELDS {
+    let siblings = Siblings::read(doc, fields, |_| true);
+    if siblings.living.len() >= MAX_FIELDS {
         return Err(Error::TooMany);
     }
     if kind == FieldKind::Agent
         && siblings
+            .living
             .iter()
             .any(|field| self::kind(field.get(KIND)) == Some(FieldKind::Agent))
     {
         return Err(Error::TooMany);
     }
-    let sort = model::sort_at(&siblings, place.map(|after| after.as_str()))?;
+    let sort = siblings.key(place.map(|after| after.as_str()))?;
     let entry = model::insert_in(
         doc,
         fields,
@@ -1479,11 +1512,11 @@ pub(crate) fn add_option(
     color: u8,
 ) -> Result<OptionId, Error> {
     let options = select_options(doc, block, field_id)?;
-    let siblings = model::sorted_in(doc, &options);
-    if siblings.len() >= MAX_OPTIONS {
+    let siblings = Siblings::read(doc, &options, |_| true);
+    if siblings.living.len() >= MAX_OPTIONS {
         return Err(Error::TooMany);
     }
-    let sort = model::sort_at(&siblings, Place::Last)?;
+    let sort = siblings.key(Place::Last)?;
     let option = OptionId::new()?;
     model::insert_in(
         doc,
@@ -2116,10 +2149,7 @@ fn waits_in(
         return Ok(Vec::new());
     };
     let rows = map(doc, &table, ROWS)?;
-    let entry = |row: &RowId| {
-        let stored = model::live_in(doc, &rows, row.as_str())?;
-        model::entry_of(doc, row.as_str(), &stored)
-    };
+    let entry = |row: &RowId| model::entry_in(doc, &rows, row.as_str());
     let listed: Vec<model::Entry> = match only {
         Some(only) => only.iter().filter_map(entry).collect(),
         None => model::sorted_in(doc, &rows),

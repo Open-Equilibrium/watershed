@@ -34,8 +34,8 @@ Matrix4? _turned(Box box, Rect view, Rect? Function() bounds) =>
 
 Rect _held(Box box, Rect view, Rect? Function() bounds) =>
     const {'fill-box', 'content-box'}.contains(box.style.str('transform-box'))
-    ? bounds() ?? view
-    : view;
+    ? bounds() ?? Offset.zero & view.size
+    : Offset.zero & view.size;
 
 Rect? boundsOf(Box box, Rect view, [WordBounds? worded]) {
   if (undrawnShapes.contains(box.tag) || box.style.display == 'none') {

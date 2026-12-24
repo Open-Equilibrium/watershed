@@ -85,6 +85,10 @@ impl Space {
 
     pub(super) fn keyed(name: &str, keys: &Memory) -> Self {
         let (folder, workspace) = open_keyed(name, keys);
+        Self::filled(folder, workspace)
+    }
+
+    pub(super) fn filled(folder: Folder, workspace: LiquidWorkspace) -> Self {
         let area = workspace.make(mutation!(CreateArea, text = "Trips"));
         let area = area.area.unwrap();
         let page = workspace.make(mutation!(CreatePage, area = &area, text = "Lisbon"));
@@ -185,6 +189,7 @@ fn scribe(owner: PersonId) -> Actor {
         profile: AgentProfileId::new("scribe"),
         for_person: owner,
         host: "desk".into(),
+        host_name: String::new(),
         thread: "thread-scribe".into(),
     }
 }

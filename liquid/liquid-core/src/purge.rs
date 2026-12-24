@@ -545,6 +545,7 @@ impl<S: Store> Workspace<S> {
         let mut unwritten = false;
         let (document, removed) = match target {
             Purge::Page(page) => {
+                self.row_of(page)?;
                 self.doc(&Document::Page(page.clone()))?;
                 let said = Document::Comments(page.clone());
                 comments = self.is_stored(&said)?.then_some(said);

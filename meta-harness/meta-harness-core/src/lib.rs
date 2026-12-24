@@ -22,6 +22,7 @@ mod hosts;
 mod instruction_sources;
 mod platform;
 pub mod relay;
+pub mod release;
 pub mod remote;
 mod review;
 mod service;
@@ -137,7 +138,8 @@ pub use instruction_sources::{InstructionOrigin, InstructionSource};
 pub use platform::{owner_only, write_atomic};
 pub use remote::{DeviceLine, DeviceReader, DeviceWriter, LineageChanges};
 pub use review::ReviewComment;
-pub use service::{CONNECTION_FILE, Service, ServiceConfig, default_home};
+pub use service::undo::{settle, undo};
+pub use service::{CONNECTION_FILE, Service, ServiceConfig, Trial, default_home};
 pub use statistics::{ModelUsage, Statistics, ToolCalls, TurnStatistics};
 pub use t3::{Watch, t3_version};
 pub(crate) use thread::Thread;
@@ -173,7 +175,11 @@ mod tests;
 pub(crate) fn spawn(
     command: &mut tokio::process::Command,
 ) -> std::io::Result<tokio::process::Child> {
+    spawn_alone(|| command.spawn())
+}
+
+pub(crate) fn spawn_alone<T>(spawn: impl FnOnce() -> T) -> T {
     static SPAWNING: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _alone = util::lock(&SPAWNING);
-    command.spawn()
+    spawn()
 }
