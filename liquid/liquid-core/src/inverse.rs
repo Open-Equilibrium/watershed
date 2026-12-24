@@ -617,6 +617,11 @@ impl Inverse {
                     return Err(Error::Conflict);
                 }
                 if !found.made {
+                    if key == model::DELETED && was != Some(HIDDEN) {
+                        let marks = [model::LOST, model::UNDONE].into_iter();
+                        let stale = marks.filter(|mark| held(doc, &here, mark, None).is_some());
+                        maps.extend(stale.map(|mark| (here.clone(), mark.to_owned(), None)));
+                    }
                     entries.insert(entry_of(&under(&found.path, key)));
                     maps.push((here.clone(), key.clone(), was));
                 }
