@@ -307,6 +307,9 @@ impl Known {
                 vec![key.clone(), Key::Row(table.clone(), row.clone())]
             }
             Key::Placed(source) => vec![Key::Source(source.clone())],
+            Key::Said(page, comment) | Key::Closed(page, comment) => {
+                vec![Key::Comment(page.clone(), comment.clone())]
+            }
             _ => vec![key.clone()],
         }
     }
@@ -620,12 +623,11 @@ impl Model {
     }
 
     fn done_with(&self) -> HashSet<usize> {
-        let mut done = HashSet::new();
-        for (at, act) in self.acts.iter().enumerate().rev() {
-            if !done.contains(&at) {
-                done.extend(act.kind.reverted().iter().chain(&act.passed).copied());
-            }
-        }
+        let mut done = self.undone();
+        let standing = self.acts.iter().enumerate();
+        let standing = standing.filter(|(at, _)| !done.contains(at));
+        let passed: Vec<usize> = standing.flat_map(|(_, act)| act.passed.clone()).collect();
+        done.extend(passed);
         done
     }
 
@@ -827,9 +829,14 @@ impl Model {
             _ => {}
         }
         let seen = self.observe();
-        let state = self.absorbed(&seen);
-        let delta = differences(&self.state, &state);
+        let mut state = self.absorbed(&seen);
         let (named, gone, ended) = on;
+        for key in ended.iter().filter(|key| matches!(key, Key::Comment(..))) {
+            if let Some(held) = state.get_mut(key) {
+                held.gone = true;
+            }
+        }
+        let delta = differences(&self.state, &state);
         if let Some(gone) = &gone {
             assert_same(&self.seen(gone), &seen);
         }
@@ -942,6 +949,14 @@ impl Model {
                 }
                 continue;
             }
+            let there = |held: &Option<Held>| held.as_ref().is_some_and(|held| !held.gone);
+            if matches!(key, Key::Line(..))
+                && there(before)
+                && there(after)
+                && state.get(key).is_some_and(|held| held.gone)
+            {
+                continue;
+            }
             let within = before.is_none() && holders.iter().any(|holder| made.contains(holder));
             let lost = |holder: &Key| made.contains(holder) && start[holder].gone;
             let hidden = within
@@ -960,11 +975,14 @@ impl Model {
                 .iter()
                 .any(|then| *then == state.get(key) || shown.is_some() && *then == shown.as_ref());
             let away = before.as_ref().is_some_and(|held| held.lost)
-                && state.get(key).is_some_and(|held| held.gone)
+                && state
+                    .get(key)
+                    .is_some_and(|held| held.gone || !there(after))
                 && state.get(key) != after.as_ref();
-            let waits = before.as_ref().is_some_and(|held| held.lost)
-                && state.get(key).is_some_and(|held| !held.gone);
-            if away || waits {
+            let taken = after.as_ref().is_some_and(|held| held.lost)
+                && there(before)
+                && state.get(key).is_some_and(|held| held.gone && !held.lost);
+            if away || taken {
                 continue;
             }
             let back = before.as_ref().is_some_and(|held| held.gone && !held.lost)
@@ -1321,7 +1339,7 @@ impl Model {
                 Some(_) => {}
             }
             let expected = self.taken_back(&group);
-            passed.extend(group.iter().copied());
+            passed.extend(self.with_again(&group));
             let nothing = self.passes(&group, &expected);
             candidates.push((group, expected));
             if !nothing {
@@ -1343,7 +1361,7 @@ impl Model {
                     if group == took {
                         break state;
                     }
-                    passed.extend(group);
+                    passed.extend(self.with_again(&group));
                 };
                 let state = state.unwrap_or_else(|key| panic!("a conflict at {key:?}"));
                 self.settle_left(Kind::Undo(took), state, &done.left);
@@ -1365,6 +1383,15 @@ impl Model {
                 panic!("undo {error:?}, expected {:?}", last.1.as_ref().err())
             }
         }
+    }
+
+    fn with_again(&self, group: &[usize]) -> Vec<usize> {
+        let again = group.iter().flat_map(|at| match &self.acts[*at].kind {
+            Kind::Redo(undos) => undos.as_slice(),
+            _ => &[],
+        });
+        let again = again.flat_map(|undo| self.acts[*undo].kind.reverted());
+        group.iter().chain(again).copied().collect()
     }
 
     fn took(&mut self) -> Vec<usize> {
@@ -1484,11 +1511,14 @@ impl Model {
                 offered.push(entry.actions);
             }
         }
-        let Some(ids) = self.dice.pick(&offered) else {
-            return;
-        };
+        if let Some(ids) = self.dice.pick(&offered) {
+            self.take_back(&ids);
+        }
+    }
+
+    fn take_back(&mut self, ids: &[ActionId]) {
         let mut group: Vec<usize> = Vec::new();
-        for id in &ids {
+        for id in ids {
             let carrier = self.carrier(self.position(id));
             if !group.contains(&carrier) {
                 group.push(carrier);
@@ -1496,7 +1526,7 @@ impl Model {
         }
         group.sort_unstable_by(|a, b| b.cmp(a));
         self.say("revert", format!("{group:?}"));
-        let done = self.stepped(&[], |w| w.revert(&owner(), &ids).map(Some));
+        let done = self.stepped(&[], |w| w.revert(&owner(), ids).map(Some));
         match (done.map(Option::unwrap), self.taken_back(&group)) {
             (Ok(done), Ok(taken)) => {
                 self.settle_left(Kind::Revert(group), taken, &done.left);
@@ -1517,11 +1547,39 @@ impl Model {
             }
             (Err(Error::Conflict), Err(_)) => {
                 self.unrecorded();
-                assert!(self.w.later_change(&ids).unwrap().is_some());
+                assert!(self.w.later_change(ids).unwrap().is_some());
                 *self.counts.entry("later change").or_default() += 1;
             }
             (result, expected) => panic!("revert {result:?}, expected {:?}", expected.err()),
         }
+    }
+
+    fn wait_for_table(&mut self) {
+        self.unread = None;
+        let views = self.views(|kind| kind.starts_with("Table "));
+        let Some((page, view, shown)) = self.dice.pick(&views) else {
+            return;
+        };
+        let Some(Key::Table(table)) = shown_block(&shown) else {
+            return;
+        };
+        let owned = self.known.owned.values().flatten();
+        let versions = self.w.versions(&page).unwrap();
+        let on = Key::View(page.to_string(), view.to_string());
+        let there = |after: &ActionId| lives(&self.acts[self.position(after)].state, &on);
+        let version = versions.iter().find(|version| there(&version.after));
+        let Some(version) = version.filter(|_| owned.clone().all(|owned| *owned != table)) else {
+            return;
+        };
+        let after = version.after.clone();
+        let block = BlockId::parse(&table).unwrap();
+        let delete = Mutation::DeleteTable { block };
+        let deleted = self.act("delete table", &owner(), delete).action;
+        if !self.any_pages().contains(&page) {
+            return;
+        }
+        self.restore_to(&page, &after);
+        self.take_back(&[deleted]);
     }
 
     fn aged(&self, keys: impl Iterator<Item = Key>) -> Vec<Key> {
@@ -2293,6 +2351,45 @@ impl Model {
         state
     }
 
+    fn taken_away(&self, before: usize, key: &Key) -> bool {
+        let of = |act: &'_ Act| act.delta.iter().position(|(on, ..)| on == key);
+        let gone = |held: &Option<Held>| held.as_ref().is_some_and(|held| held.gone);
+        let turned = |act: &Act| of(act).is_some_and(|at| gone(&act.delta[at].2));
+        let Some(at) = self.acts[..before].iter().rposition(turned) else {
+            return false;
+        };
+        let act = &self.acts[at];
+        if act.kind == Kind::Restore {
+            let to = self.version_of(act);
+            return !self.acts[to].state.contains_key(key) || self.taken_away(to + 1, key);
+        }
+        act.kind.reverted().iter().any(|on| {
+            let changed = of(&self.acts[*on]).map(|at| &self.acts[*on].delta[at].1);
+            changed
+                .is_some_and(|before| before.is_none() || gone(before) && self.taken_away(*on, key))
+        })
+    }
+
+    fn version_of(&self, restore: &Act) -> usize {
+        let named = |act: &Act| restore.operation.contains(act.id.as_str());
+        self.acts.iter().position(named).unwrap()
+    }
+
+    fn marks(&self, at: usize, documents: &BTreeSet<String>) -> bool {
+        let to = self.version_of(&self.acts[at]);
+        let then = &self.acts[to].state;
+        let now = &self.acts[at].state;
+        let touched = &self.acts[at].touched;
+        then.iter().any(|(key, held)| {
+            let document = self.known.document(key);
+            held.gone
+                && now.get(key).is_some_and(|held| held.gone)
+                && touched.contains(&document)
+                && documents.contains(&document)
+                && self.taken_away(to + 1, key) != self.taken_away(at, key)
+        })
+    }
+
     fn restore(&mut self) {
         let pages = self.any_pages();
         let Some(page) = self.dice.pick(&pages) else {
@@ -2308,23 +2405,26 @@ impl Model {
         for version in &versions {
             self.w.version_marks(&page, &version.after).unwrap();
         }
-        let Some(version) = self.dice.pick(&versions) else {
-            return;
-        };
-        let to = self.position(&version.after);
+        if let Some(version) = self.dice.pick(&versions) {
+            self.restore_to(&page, &version.after);
+        }
+    }
+
+    fn restore_to(&mut self, page: &PageId, after: &ActionId) {
+        let to = self.position(after);
         self.say("restore", format!("{page} to {to}"));
-        let state = self.restored(&page, to);
-        let mut shown = self.w.preview(&page, &version.after).unwrap();
+        let state = self.restored(page, to);
+        let mut shown = self.w.preview(page, after).unwrap();
         let on_page = |seen: Seen| -> Seen {
             let prefix = format!("page/{page}");
             seen.into_iter()
                 .filter(|(key, _)| self.known.document(key) == prefix)
                 .collect()
         };
-        let preview = observe_page(&mut shown, &page);
+        let preview = observe_page(&mut shown, page);
         assert_same(&on_page(self.seen(&state)), &on_page(preview));
         let done = self.stepped(&[&page.to_string()], |w| {
-            w.restore(&owner(), &page, &version.after).map(Some)
+            w.restore(&owner(), page, after).map(Some)
         });
         match done.map(Option::unwrap) {
             Ok(done) => {
@@ -2483,6 +2583,10 @@ impl Model {
             Purge::Page(_) => Some(Key::Page(id.clone())),
             _ => None,
         };
+        let marked: BTreeSet<ActionId> = (self.acts.iter().enumerate())
+            .filter(|(at, act)| act.kind == Kind::Restore && self.marks(*at, &gone))
+            .map(|(_, act)| act.id.clone())
+            .collect();
         for act in self.acts.iter_mut().filter(|act| !act.stripped) {
             let touches = act.touched.iter().any(|document| gone.contains(document));
             let changes = act.documents.iter().any(|document| gone.contains(document));
@@ -2501,7 +2605,8 @@ impl Model {
                         .any(|(key, before, _)| key == page && before.is_none())
                 });
             let names = mutation || act.kind == Kind::Restore;
-            act.stripped = (touches && (changes || (names && mentions)))
+            act.stripped = (touches
+                && (changes || marked.contains(&act.id) || (names && mentions)))
                 || (mutation
                     && (created || on || anywhere.iter().any(|id| act.operation.contains(id))));
             act.touched.retain(|document| !gone.contains(document));
@@ -2979,7 +3084,8 @@ impl Model {
             86..=90 => self.restore(),
             91..=96 => self.purge(),
             97..=98 => self.reopen(),
-            _ => self.tidy(),
+            _ if self.dice.below(2) == 0 => self.tidy(),
+            _ => self.wait_for_table(),
         }
         self.check_beside();
         self.check();
@@ -3109,7 +3215,7 @@ fn number(name: &str, usual: u64) -> u64 {
 fn nothing_living_is_lost_and_nothing_purged_comes_back() {
     let (first, seeds) = (
         number("PURGE_MODEL_FIRST", 1),
-        number("PURGE_MODEL_SEEDS", 4),
+        number("PURGE_MODEL_SEEDS", 10),
     );
     let steps = number("PURGE_MODEL_STEPS", 60);
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
