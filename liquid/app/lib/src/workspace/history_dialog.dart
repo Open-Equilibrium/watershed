@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../addressed_text.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import '../editing/line_field.dart' show inTextField;
@@ -66,7 +67,7 @@ String agentName(
   final name = switch (actor.id) {
     final id when id == state.builtInAgent => 'Tide',
     otherAgents => 'An agent',
-    _ when host != null => 'An agent',
+    _ when host != null && _isLinked(state, host) => 'An agent',
     final id =>
       agents
               .where(
@@ -76,8 +77,15 @@ String agentName(
               ?.name ??
           'An agent',
   };
-  if (host == null) return name;
+  if (host == null || !_isLinked(state, host)) return name;
   return '$name on ${state.hostShown(host.id, host.name, ended: true)}';
+}
+
+bool _isLinked(WorkspaceState state, BridgeActorHost host) {
+  final known = state.agentWork.knownHosts.value;
+  return host.name.isNotEmpty ||
+      host.id != known.thisComputer &&
+          known.linked.any((linked) => linked.id == host.id);
 }
 
 String byLine(WorkspaceState state, BridgeEntry entry, List<HostAgent> agents) {
@@ -597,7 +605,7 @@ class _HistoryDialogState() extends State<HistoryDialog> {
                   width: 120,
                   child: Text(label, style: TextStyle(color: ws.textMuted)),
                 ),
-                Expanded(child: Text(value)),
+                Expanded(child: AddressedText(value)),
               ],
             ),
           ),
@@ -640,7 +648,7 @@ class const _EntryRow({
   Widget build(BuildContext context) {
     final ws = context.ws;
     final faint = smallStyle(ws.textFaint);
-    final by = Text(
+    final by = AddressedText(
       '${this.by} · ${originName(entry.origin)}',
       maxLines: 1,
       overflow: .ellipsis,

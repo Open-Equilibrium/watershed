@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'addressed_text.dart';
 import 'editing/line_field.dart' show inTextField;
 import 'shortcuts/keymap.dart';
 import 'shortcuts/shortcut_reveal.dart';
@@ -587,8 +588,8 @@ class const WarningNotice(
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final shown = SelectableText(
-      text,
+    final shown = SelectableText.rich(
+      TextSpan(children: addressedSpans(context, text)),
       style: TextStyle(
         color: info
             ? ws.textMuted

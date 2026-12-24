@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../addressed_text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -63,7 +64,9 @@ class const CardLine(final String text, {super.key, final Widget? action})
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      Expanded(child: Text(text, style: compactStyle(context.ws.textMuted))),
+      Expanded(
+        child: AddressedText(text, style: compactStyle(context.ws.textMuted)),
+      ),
       ?action,
     ],
   );

@@ -84,7 +84,7 @@ impl Mirror<BridgeActor> for Actor {
                 host_name,
                 ..
             } => {
-                on = (!host_name.is_empty()).then(|| BridgeActorHost {
+                on = (!host.is_empty()).then(|| BridgeActorHost {
                     id: host,
                     name: visible_name(&host_name),
                 });

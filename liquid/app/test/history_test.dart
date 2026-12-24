@@ -8,6 +8,7 @@ import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
+import 'package:liquid/src/workspace/host_names.dart';
 import 'package:liquid/src/workspace/field_panel.dart' show fieldKindName;
 import 'package:liquid/src/workspace/section/section_model.dart';
 
@@ -251,10 +252,63 @@ void main() {
 
     core.link('env-other', name: ' build  Server ');
     await tester.pumpAndSettle();
-    isNamed('An agent on Build server ($desk)');
+    isNamed('An agent on “Build server” at address $desk');
     core.unlink(desk);
     await tester.pumpAndSettle();
-    isNamed('An agent on Build server ($desk, no longer linked)');
+    isNamed('An agent on “Build server” at address $desk (no longer linked)');
+  });
+
+  testWidgets('a linked host without a usable name is known by its address', (
+    tester,
+  ) async {
+    final kit = CoreKit();
+    await kit.show(tester, const [TablePart([], fields: assigningFields)]);
+    final core = kit.core..link(desk, name: '“”');
+    AssigningTable(core, kit.blockAt(0))
+      ..automate(assignOf(hostName: '“”', role: canEdit))
+      ..accept('r1', 'thread-1', over: 'link of $desk');
+    core.agent('row add', {'table': 'Expenses'}, over: 'link of $desk');
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    expectOne(inHistory(find.text('An agent on $desk for you · CLI')));
+  });
+
+  testWidgets('a name that imitates another host stands beside its address', (
+    tester,
+  ) async {
+    final kit = CoreKit();
+    await kit.show(tester, const [TablePart([])]);
+    final shown = kit.workspace.hostShown;
+    kit.core
+      ..link('real', name: 'Build server')
+      ..link('fake', name: 'any');
+    await tester.pumpAndSettle();
+    for (final name in [
+      'Build server',
+      'build  server at real',
+      '“Build server” at real',
+      'Mine at REAL',
+      'Attic (no longer linked)',
+      'This Mac 2',
+    ]) {
+      kit.core.link('fake', name: name);
+      await tester.pumpAndSettle();
+      final plain = name.replaceAll(RegExp('[“”]'), '');
+      expect(
+        shown('fake', name),
+        '“${plain.replaceAll('  ', ' ')}” at \u2068fake\u2069',
+      );
+      expect(shown('real', 'Build server'), isNot(shown('fake', name)));
+    }
+    final long = 'Build server${' and on' * 9}';
+    kit.core.link('fake', name: long);
+    await tester.pumpAndSettle();
+    expect(
+      shown('fake', long),
+      '“${long.substring(0, 40)}…” at \u2068fake\u2069',
+    );
+    kit.core.link('fake', name: 'Attic');
+    await tester.pumpAndSettle();
+    expect(shown('fake', 'Attic'), 'Attic');
   });
 
   testWidgets('a change that would have started an Automation says that it '
