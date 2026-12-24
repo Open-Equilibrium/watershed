@@ -1,4 +1,5 @@
-use super::live::{control, css, run, shown};
+use super::live::{control, css, find, run, shown};
+use super::{BARE, exchange_values, load};
 use serde_json::{Value, json};
 
 fn view(body: &str) -> String {
@@ -121,4 +122,112 @@ fn code_gives_a_shown_canvas_its_size() {
     let draws = css(last)["draws"].to_string();
     assert!(draws.contains("40,20"), "{draws}");
     assert!(shown(last).contains("40x20"));
+}
+
+fn laid() -> Value {
+    control(json!({"op": "measure", "render": 99, "boxes": []}))
+}
+
+fn asked(ui: &str, messages: &[Value]) -> String {
+    let mut all = vec![control(json!({"op": "style", "around": {}})), laid()];
+    all.extend_from_slice(messages);
+    let seen = run(ui, &all);
+    let told = seen.iter().rev().map(shown).find(|said| said != "same");
+    told.expect("an answer")
+}
+
+#[test]
+fn a_long_selector_on_a_deep_tree_looks_at_each_ancestor_a_few_times() {
+    let sdk = crate::transform::sdk_for(&Default::default()).replace("export ", "");
+    let code = format!(
+        r#"(() => {{ {sdk}
+        {{ let looks = 0;
+        const under = (host) => ({{ host, props: {{}}, get type() {{ if (++looks > 100000) throw new Error("too many"); return "div"; }} }});
+        let at = null;
+        for (let deep = 0; deep < 200; deep++) at = under(at);
+        const met = ["i div div div div div div div div div div div", "i > div div > div div > div div > div div > div div > div", "div > div div div div > div div div div div > div"]
+            .map((text) => meets(at, selectorOf(text), null));
+        return [met.join(), looks < 5000].join(); }}
+        }})()"#
+    );
+    let runtime = rquickjs::Runtime::new().expect("a runtime");
+    let context = rquickjs::Context::full(&runtime).expect("a context");
+    let answer = context.with(|held| held.eval::<String, _>(code));
+    assert_eq!(answer.ok().as_deref(), Some("false,false,true,true"));
+}
+
+#[test]
+fn a_choice_is_checked_and_disabled_as_its_list_says() {
+    let ui = r#"import { useEffect, useState } from "liquid:app";
+export default function View() {
+  const [said, say] = useState("");
+  useEffect(() => say([":checked", "option:disabled", "option:enabled", "optgroup:disabled", "optgroup:enabled"].map((name) =>
+    [...document.querySelectorAll("option, optgroup")].filter((at) => at.matches(name)).map((at) => at.id).join("")).join()), []);
+  document.querySelector("option");
+  return <main><input list="all" /><datalist id="all"><option id="a" value="x" /></datalist>
+    <select defaultValue="c"><option id="b" disabled>b</option><option id="c">c</option><optgroup id="d" disabled label="d"><option id="e">e</option></optgroup><optgroup id="f" label="f"><option id="g">g</option></optgroup></select><p>{said}</p></main>;
+}"#;
+    let answer = asked(ui, &[]);
+    assert!(answer.ends_with("c,be,acg,d,f"), "{answer}");
+}
+
+#[test]
+fn an_attribute_is_the_same_for_code_and_for_the_stylesheet() {
+    let names = [
+        "[readonly]",
+        "[readOnly]",
+        "[contenteditable='true']",
+        "[colspan='2']",
+        "[colSpan]",
+        "[tabindex='0']",
+        "[maxlength='5']",
+        "[contenteditable='']",
+        "[spellcheck='false']",
+        "[disabled]",
+        "[disabled='']",
+        "[checked]",
+        "[hidden]",
+        "[aria-hidden='false']",
+        "[aria-busy='true']",
+        "[data-on='true']",
+        "[data-n='3']",
+        "[class~='x']",
+        "[for='q']",
+        "[open]",
+        "[style]",
+        "[title]",
+        "[type='text']",
+    ];
+    let ui = r#"import { useEffect, useState } from "liquid:app";
+export default function View() {
+  const [said, say] = useState("");
+  useEffect(() => say("<" + NAMES.map((name) => document.querySelectorAll(`main ${name}`).map((at) => at.id).join("")).join()), []);
+  document.querySelector("main *");
+  return <main><input id="a" readOnly type="text" maxLength={5} value="v" /><input id="b" disabled type="checkbox" checked={false} onChange={() => {}} /><i id="c" tabIndex={0} aria-hidden={false} aria-busy data-on data-n={3} />
+    <table id="d"><tbody id="e"><tr id="f"><td id="g" colSpan={2} style={{ color: "red" }} className="w x" title="">t</td></tr></tbody></table>
+    <label id="h" htmlFor="q" hidden={false}>l</label><details id="i" open><summary id="j">s</summary></details><details id="k"><summary id="l">s</summary></details><u id="m" hidden contentEditable suppressContentEditableWarning spellCheck={false}>u</u><p>{said}</p></main>;
+}"#
+        .replace("NAMES", &json!(names).to_string());
+    let answer = asked(&ui, &[]);
+
+    let of_code = answer[answer.rfind('<').expect("the names") + 1..].split(',');
+    for (name, by_code) in names.iter().zip(of_code) {
+        let ui = format!("import \"./ui.css\";\n{ui}");
+        let sheet = format!("main {name} {{ margin-top: 7px; }}");
+        let seen = exchange_values(&[
+            load(
+                "app.ts",
+                &[("app.ts", BARE), ("ui.tsx", &ui), ("ui.css", &sheet)],
+            ),
+            json!({"op": "open_view", "view": 1}),
+            control(json!({"op": "style", "around": {}})),
+        ]);
+        let value = &seen[2]["value"];
+        let styled = |id: &char| {
+            let place = find(value, &id.to_string())["s"].as_u64();
+            value["css"]["styles"][place.unwrap_or(0) as usize]["margin-top"] == 7.0
+        };
+        let by_sheet: String = ('a'..='m').filter(styled).collect();
+        assert_eq!(by_code, by_sheet, "{name}");
+    }
 }

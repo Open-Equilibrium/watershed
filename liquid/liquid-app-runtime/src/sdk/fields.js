@@ -1,6 +1,7 @@
 const LIVE = words("input textarea select option optgroup button fieldset form details dialog");
 const TICKS = words("checkbox radio"), PRESSED = words("submit reset button image");
 const LISTED = words("input textarea select button output fieldset");
+const turnsOff = (type) => LISTED.has(type) || type === "option" || type === "optgroup";
 const FREE = words("range color file hidden submit reset button image checkbox radio");
 const CHOICES = 500;
 const RESTS = ["value", "checked"];
@@ -144,7 +145,7 @@ function flagsOf(node, fault, off, holds, groups) {
   const { props, own, type } = node;
   const kind = kindOf(node);
   const flags = [];
-  if (LISTED.has(type) || type === "option" || type === "optgroup") flags.push(off ? "disabled" : "enabled");
+  if (turnsOff(type)) flags.push(off ? "disabled" : "enabled");
   if (type === "form" || type === "fieldset") flags.push(holds ? "invalid" : "valid");
   if (starts(node)) flags.push("default");
   if (type === "details" || type === "dialog") flags.push(...own.open ? ["open"] : [], ...own.modal ? ["modal"] : []);

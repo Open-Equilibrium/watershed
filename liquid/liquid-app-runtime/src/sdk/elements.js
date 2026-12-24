@@ -102,8 +102,7 @@ class AppElement {
   set style(_) { throw new Error("set each property, for example element.style.color, or use the prop style"); }
   get parentElement() { return this.#node.host ? handle(this.#node.host) : null; }
   getAttribute(name) {
-    const value = this.#node.props[ALIAS[name] ?? name];
-    return value === undefined || value === null || typeof value === "function" ? null : `${value}`;
+    return attributeOf(this.#node, this.#node.props, name);
   }
   matches(selector) { return meets(this.#node, selectorOf(`${selector}`), this.#node); }
   closest(selector) {

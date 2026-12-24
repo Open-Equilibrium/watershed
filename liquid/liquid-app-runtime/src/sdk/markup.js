@@ -61,6 +61,7 @@ const INPUT_HINTS = {
   datetime: "use datetime-local",
 };
 const WORDY = /^(aria|data)-/;
+const SPELLED = words("draggable contentEditable spellCheck");
 const KEPT = words("checked open");
 const TRUTHS = words("autoFocus checked default defaultChecked disabled hidden inert loop multiple muted noValidate formNoValidate open readOnly required reversed selected");
 const UNITLESS = words("opacity zIndex flex flexGrow flexShrink order fontWeight lineHeight lineClamp WebkitLineClamp gridRow gridColumn gridRowStart gridRowEnd gridColumnStart gridColumnEnd gridArea aspectRatio scale strokeWidth fillOpacity strokeOpacity stopOpacity floodOpacity animationIterationCount strokeDashoffset strokeDasharray");

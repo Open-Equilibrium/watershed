@@ -4,17 +4,34 @@ const TAG = new RegExp(`^(?:\\*|${NAME})`);
 const SOUGHT = new Map();
 const JOINED = {
   "=": (own, value) => own === value,
-  "~=": (own, value) => value !== "" && own.split(/\s+/).includes(value),
+  "~=": (own, value) => value !== "" && own.includes(value) && own.split(/\s+/).includes(value),
   "|=": (own, value) => own === value || own.startsWith(`${value}-`),
   "^=": (own, value) => value !== "" && own.startsWith(value),
   "$=": (own, value) => value !== "" && own.endsWith(value),
   "*=": (own, value) => value !== "" && own.includes(value),
 };
-const ALIAS = { class: "className", for: "htmlFor", tabindex: "tabIndex" };
+const ALIAS = { class: "className", for: "htmlFor" };
+const LOWER = new Map();
 
-function attributeOf(props, name) {
-  const value = props[ALIAS[name] ?? name];
-  return value === undefined || value === null || typeof value === "function" ? null : `${value === true && !WORDY.test(name) ? "" : value}`;
+function lowerOf(name) {
+  if (LOWER.size > 1000) LOWER.clear();
+  if (!LOWER.has(name)) LOWER.set(name, name.toLowerCase());
+  return LOWER.get(name);
+}
+
+function propOf(props, name) {
+  if (Object.hasOwn(props, name)) return name;
+  const low = lowerOf(name);
+  for (const prop in props) if (lowerOf(prop) === low) return prop;
+  return null;
+}
+
+function attributeOf({ own, type }, props, name) {
+  const prop = propOf(props, ALIAS[name] ?? name);
+  const value = prop === "open" && (type === "details" || type === "dialog") ? own?.open ?? props.open : props[prop];
+  if (value === true) return WORDY.test(prop) || SPELLED.has(prop) ? "true" : "";
+  if (value === false) return WORDY.test(prop) || SPELLED.has(prop) ? "false" : null;
+  return typeof value === "string" || typeof value === "number" ? `${value}` : null;
 }
 
 function selectorOf(text) {
@@ -64,28 +81,31 @@ function passes(node, props, tests, scope) {
     switch (kind) {
       case "tag": return node.type.toLowerCase() === name;
       case "[]": {
-        const own = attributeOf(props, name);
+        const own = attributeOf(node, props, name);
         return own !== null && (how === undefined || JOINED[how](own, value));
       }
       case "scope": return node === scope;
-      case "checked": return node.own?.checked === true || node.type === "option" && handle(node).selected;
-      case "disabled": case "enabled": return LISTED.has(node.type) && isOff(node) === (kind === "disabled");
+      case "checked": return node.own?.checked === true || node.type === "option" && node.pick !== null && handle(node).selected;
+      case "disabled": case "enabled": return turnsOff(node.type) && isOff(node) === (kind === "disabled");
       default: return !passes(node, props, name, scope);
     }
   });
 }
 
-function reaches(node, [{ tests, child }, ...rest], scope) {
-  if (!passes(node, node.props, tests, scope)) return false;
-  if (rest.length === 0) return true;
+const MET = 1, MISSED = 0, ENDED = -1;
+
+function reaches(node, chain, at, scope) {
+  const { tests, child } = chain[at];
+  if (!passes(node, node.props, tests, scope)) return MISSED;
+  if (at + 1 === chain.length) return MET;
   for (let up = node.host; up; up = up.host) {
-    if (reaches(up, rest, scope)) return true;
-    if (child) return false;
+    const got = reaches(up, chain, at + 1, scope);
+    if (got !== MISSED || child) return got;
   }
-  return false;
+  return ENDED;
 }
 
-const meets = (node, all, scope) => all.some((chain) => reaches(node, chain, scope));
+const meets = (node, all, scope) => all.some((chain) => reaches(node, chain, 0, scope) === MET);
 
 function sought(selector) {
   if (FINDS.picks.length === 0) throw new Error('Liquid finds elements by a selector only when the App writes the call out; write element.querySelectorAll(".name")');
@@ -101,8 +121,9 @@ function found(selector, root) {
 
 function finds(text) {
   if (text === null) return FINDS.picks.push(null);
-  try { FINDS.picks.push(selectorOf(text)); } catch { FINDS.picks.push([]); }
+  const lasting = ([{ tests }]) => tests.filter(([kind]) => kind === "tag" || kind === "[]");
+  try { FINDS.picks.push(selectorOf(text).map(lasting)); } catch { FINDS.picks.push([]); }
 }
 
 const awaited = (node, props) => FINDS.ids && props.id
-  || FINDS.picks.some((all) => all === null || all.some(([{ tests }]) => passes(node, props, tests.filter(([kind]) => kind === "tag" || kind === "[]"))));
+  || FINDS.picks.some((all) => all === null || all.some((tests) => passes(node, props, tests)));
