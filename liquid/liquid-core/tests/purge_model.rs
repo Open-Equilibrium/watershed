@@ -1492,11 +1492,14 @@ impl Model {
                 offered.push(entry.actions);
             }
         }
-        let Some(ids) = self.dice.pick(&offered) else {
-            return;
-        };
+        if let Some(ids) = self.dice.pick(&offered) {
+            self.take_back(&ids);
+        }
+    }
+
+    fn take_back(&mut self, ids: &[ActionId]) {
         let mut group: Vec<usize> = Vec::new();
-        for id in &ids {
+        for id in ids {
             let carrier = self.carrier(self.position(id));
             if !group.contains(&carrier) {
                 group.push(carrier);
@@ -1504,7 +1507,7 @@ impl Model {
         }
         group.sort_unstable_by(|a, b| b.cmp(a));
         self.say("revert", format!("{group:?}"));
-        let done = self.stepped(&[], |w| w.revert(&owner(), &ids).map(Some));
+        let done = self.stepped(&[], |w| w.revert(&owner(), ids).map(Some));
         match (done.map(Option::unwrap), self.taken_back(&group)) {
             (Ok(done), Ok(taken)) => {
                 self.settle_left(Kind::Revert(group), taken, &done.left);
@@ -1525,11 +1528,39 @@ impl Model {
             }
             (Err(Error::Conflict), Err(_)) => {
                 self.unrecorded();
-                assert!(self.w.later_change(&ids).unwrap().is_some());
+                assert!(self.w.later_change(ids).unwrap().is_some());
                 *self.counts.entry("later change").or_default() += 1;
             }
             (result, expected) => panic!("revert {result:?}, expected {:?}", expected.err()),
         }
+    }
+
+    fn wait_for_table(&mut self) {
+        self.unread = None;
+        let views = self.views(|kind| kind.starts_with("Table "));
+        let Some((page, view, shown)) = self.dice.pick(&views) else {
+            return;
+        };
+        let Some(Key::Table(table)) = shown_block(&shown) else {
+            return;
+        };
+        let owned = self.known.owned.values().flatten();
+        let versions = self.w.versions(&page).unwrap();
+        let on = Key::View(page.to_string(), view.to_string());
+        let there = |after: &ActionId| lives(&self.acts[self.position(after)].state, &on);
+        let version = versions.iter().find(|version| there(&version.after));
+        let Some(version) = version.filter(|_| owned.clone().all(|owned| *owned != table)) else {
+            return;
+        };
+        let after = version.after.clone();
+        let block = BlockId::parse(&table).unwrap();
+        let delete = Mutation::DeleteTable { block };
+        let deleted = self.act("delete table", &owner(), delete).action;
+        if !self.any_pages().contains(&page) {
+            return;
+        }
+        self.restore_to(&page, &after);
+        self.take_back(&[deleted]);
     }
 
     fn aged(&self, keys: impl Iterator<Item = Key>) -> Vec<Key> {
@@ -2316,23 +2347,26 @@ impl Model {
         for version in &versions {
             self.w.version_marks(&page, &version.after).unwrap();
         }
-        let Some(version) = self.dice.pick(&versions) else {
-            return;
-        };
-        let to = self.position(&version.after);
+        if let Some(version) = self.dice.pick(&versions) {
+            self.restore_to(&page, &version.after);
+        }
+    }
+
+    fn restore_to(&mut self, page: &PageId, after: &ActionId) {
+        let to = self.position(after);
         self.say("restore", format!("{page} to {to}"));
-        let state = self.restored(&page, to);
-        let mut shown = self.w.preview(&page, &version.after).unwrap();
+        let state = self.restored(page, to);
+        let mut shown = self.w.preview(page, after).unwrap();
         let on_page = |seen: Seen| -> Seen {
             let prefix = format!("page/{page}");
             seen.into_iter()
                 .filter(|(key, _)| self.known.document(key) == prefix)
                 .collect()
         };
-        let preview = observe_page(&mut shown, &page);
+        let preview = observe_page(&mut shown, page);
         assert_same(&on_page(self.seen(&state)), &on_page(preview));
         let done = self.stepped(&[&page.to_string()], |w| {
-            w.restore(&owner(), &page, &version.after).map(Some)
+            w.restore(&owner(), page, after).map(Some)
         });
         match done.map(Option::unwrap) {
             Ok(done) => {
@@ -2987,7 +3021,8 @@ impl Model {
             86..=90 => self.restore(),
             91..=96 => self.purge(),
             97..=98 => self.reopen(),
-            _ => self.tidy(),
+            _ if self.dice.below(2) == 0 => self.tidy(),
+            _ => self.wait_for_table(),
         }
         self.check_beside();
         self.check();
