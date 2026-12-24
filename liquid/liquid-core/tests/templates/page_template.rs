@@ -248,6 +248,7 @@ fn an_automation_puts_its_own_template_on_a_page_nobody_has_written_on() {
         trigger: Some(Trigger::RowAdded(c.table.clone())),
         conditions: Vec::new(),
         steps: vec![step.into()],
+        outside: false,
     });
     apply(&mut c.w, CreateAutomation { setup }).unwrap();
     c.row = common::row(&mut c.w, &c.table);

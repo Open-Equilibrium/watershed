@@ -65,7 +65,7 @@ class CssViewState()
     scene,
     (box) => input.texts[box.token],
   );
-  late final _events = CssEvents(
+  late final CssEvents _events = CssEvents(
     scene: scene,
     app: widget.app,
     fresh: elements.fresh,
