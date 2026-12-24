@@ -108,11 +108,11 @@ void main() {
         await unmoved('$name with control');
       }
       await tester.longPressAt(places['r']!);
-    await app.rest();
-    app.page.input.focusOf(app.box('r')).requestFocus();
-    await app.keys([LogicalKeyboardKey.arrowRight]);
-    expect(app.text('c'), '51');
-    for (final (name, told) in [('r', '100'), ('p', 'two'), ('n', '6')]) {
+      await app.rest();
+      app.page.input.focusOf(app.box('r')).requestFocus();
+      await app.keys([LogicalKeyboardKey.arrowRight]);
+      expect(app.text('c'), '51');
+      for (final (name, told) in [('r', '100'), ('p', 'two'), ('n', '6')]) {
         await tester.tapAt(places[name]!);
         await app.rest();
         expect(app.text('c'), told, reason: name);
