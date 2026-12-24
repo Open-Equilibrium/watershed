@@ -412,9 +412,7 @@ class _TableImportDialogState() extends State<TableImportDialog> {
                       if (cell.old.isNotEmpty)
                         TextSpan(
                           text: _shown(context, cell.kind, cell.old),
-                          style: faint.copyWith(
-                            decoration: TextDecoration.lineThrough,
-                          ),
+                          style: faint.copyWith(decoration: .lineThrough),
                         ),
                       TextSpan(
                         text:

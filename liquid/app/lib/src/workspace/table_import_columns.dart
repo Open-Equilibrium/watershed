@@ -65,7 +65,7 @@ class _ImportColumnState() extends State<ImportColumn> {
       for (final (at, sheet) in sheets.indexed)
         if (at != model.at && !sheet.skip && sheet.columns.isNotEmpty)
           (
-            kind: BridgeFieldKind.link,
+            kind: .link,
             several: false,
             table: sheet.id,
             label: 'Link to ${titled(sheet.table)}',
