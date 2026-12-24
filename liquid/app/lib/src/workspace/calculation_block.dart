@@ -43,7 +43,7 @@ class _CalculationBlockState() extends NamedBlockState<CalculationBlock> {
   List<Suggestion> _references = const [];
   Map<String, List<Suggestion>> _linkTargets = const {};
   late final FollowedSources _sourcesFollowed = FollowedSources(
-    _state.workspace,
+    _state,
     changed: () => unawaited(_read()),
     failed: _report,
   );

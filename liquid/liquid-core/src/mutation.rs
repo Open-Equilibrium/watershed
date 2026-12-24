@@ -1541,6 +1541,7 @@ pub enum Changed {
     Proposals,
     Reviews,
     Capabilities,
+    Source(crate::SourceId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
