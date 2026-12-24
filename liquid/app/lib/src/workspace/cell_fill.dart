@@ -9,7 +9,9 @@ import 'reread.dart';
 import 'table_range.dart';
 
 class CellFill({
-  required final Future<({BridgeCellFill fill, CellRange at})> Function(int rows)
+  required final Future<({BridgeCellFill fill, CellRange at})> Function(
+    int rows,
+  )
   read,
   required final Future<List<List<BridgeFilledCell?>>> Function(
     BridgeCellFill fill,
