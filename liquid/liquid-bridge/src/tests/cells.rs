@@ -3,7 +3,7 @@ use super::typing::each_ends_typing;
 use crate::api::cells::{
     BridgeAnswers, BridgeCellRange, BridgeClipboard, BridgeFill, BridgeMisfit, BridgePasteAnswer,
     BridgePasteAnswerKind, BridgePasteTarget, BridgeRangeRow, BridgeRangeTable, BridgeRegion,
-    BridgeTypedCell,
+    BridgeTypedCell, cells_for_table,
 };
 use crate::api::database::{BridgeCellKind, BridgeFieldKind};
 
@@ -101,7 +101,7 @@ fn a_range_is_pasted_filled_copied_and_cleared_through_one_call_each() {
     assert_eq!((summary.cells, summary.sum), (3, Some(6.0)));
     let clipboard = space.copy_cells(whole(), None, region()).unwrap();
     assert_eq!(clipboard.text.as_deref(), Some("1,5\n2\n2,5\n"));
-    assert!(space.holds_cells(clipboard.clone()));
+    assert!(cells_for_table(clipboard.clone()).is_some());
     let cut = || space.cut_cells(whole(), region(), clipboard.clone());
     paste("7", None);
     assert!(cut().is_err());
@@ -167,7 +167,7 @@ fn cells_pasted_into_a_page_come_back_as_its_new_table() {
         space.page.clone(),
         after,
         "Table".into(),
-        clipboard,
+        cells_for_table(clipboard).unwrap(),
         region(),
     );
     let made = made.unwrap();
@@ -252,7 +252,8 @@ fn a_call_about_cells_ends_typing_first() {
         }),
         ("cells as a Table", &|| {
             let (page, name) = (space.page.clone(), "Table".to_owned());
-            let made = space.paste_table(page, None, name, copied("A\tB\n1\t2\n"), region());
+            let cells = cells_for_table(copied("A\tB\n1\t2\n")).unwrap();
+            let made = space.paste_table(page, None, name, cells, region());
             assert_eq!(made.unwrap().rows, 1);
         }),
         ("dependents", &|| {

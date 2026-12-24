@@ -204,7 +204,8 @@ pub use chart_past::{ChartRead, DrawnAt, MAX_PAST_BYTES, OverTime};
 pub use cli_chart::ChartName;
 pub use cli_search::PageSearch;
 pub use clipboard_cells::{
-    Clipboard, MAX_PASTED_BYTES, MAX_PASTED_CELLS, MAX_PASTED_ROWS, holds_cells, read_cells,
+    Clipboard, MAX_PASTED_BYTES, MAX_PASTED_CELLS, MAX_PASTED_ROWS, TableCells, cells_for_table,
+    read_cells,
 };
 pub use comment::{Comment, MAX_COMMENT, MAX_COMMENTS};
 pub use conversation::{

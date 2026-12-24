@@ -201,6 +201,13 @@ pub struct BridgeTyped {
     pub first: bool,
 }
 
+#[frb(opaque)]
+pub struct BridgeTableCells(liquid_core::TableCells);
+
+pub fn cells_for_table(clipboard: BridgeClipboard) -> Option<BridgeTableCells> {
+    liquid_core::cells_for_table(&clipboard.mirror()).map(BridgeTableCells)
+}
+
 impl LiquidWorkspace {
     pub fn row_ids(&self, query: BridgeQuery) -> Result<Vec<BridgeRowId>, String> {
         let asked = Asked::every(&query)?;
@@ -311,26 +318,20 @@ impl LiquidWorkspace {
         Ok(rows.mirror())
     }
 
-    #[flutter_rust_bridge::frb(sync)]
-    pub fn holds_cells(&self, clipboard: BridgeClipboard) -> bool {
-        liquid_core::holds_cells(&clipboard.mirror())
-    }
-
     pub fn paste_table(
         &self,
         page: String,
         after: Option<String>,
         name: String,
-        clipboard: BridgeClipboard,
+        cells: BridgeTableCells,
         region: BridgeRegion,
     ) -> Result<BridgeMadeTable, String> {
         let (page, after) = (given(&page, "page")?, given(&after, "after")?);
-        let (clipboard, region) = (clipboard.mirror(), region.mirror());
+        let region = region.mirror();
         self.change_with(|workspace, owner| {
             let (actor, after): (_, Option<liquid_core::ViewId>) = (owner.clone(), after);
             let place = (&page, after.as_ref());
-            let made =
-                workspace.paste_table(actor, Origin::Ui, place, &name, &clipboard, &region)?;
+            let made = workspace.paste_table(actor, Origin::Ui, place, &name, cells.0, &region)?;
             Ok((Some(made.applied.clone()), made.mirror()))
         })
     }

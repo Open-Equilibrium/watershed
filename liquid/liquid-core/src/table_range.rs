@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::clipboard_cells::{Clipboard, one_change};
+use crate::clipboard_cells::{Clipboard, few_bytes, one_change};
 use crate::store::Store;
 use crate::typed_text::serial;
 use crate::{
@@ -333,10 +333,12 @@ impl<S: Store> Workspace<S> {
             columns,
             rows: own,
         };
+        let own = serde_json::to_string(&own).map_err(|_| Error::WrongKind)?;
+        few_bytes(&own)?;
         Ok(Clipboard {
             text: Some(written.text),
             html: Some(format!("{HTML_HEAD}{}</table></body></html>", written.html)),
-            own: Some(serde_json::to_string(&own).map_err(|_| Error::WrongKind)?),
+            own: Some(own),
         })
     }
 }
@@ -346,6 +348,12 @@ const HTML_HEAD: &str = "<html xmlns:x=\"urn:schemas-microsoft-com:office:excel\
 
 impl From<Given> for OwnCell {
     fn from(given: Given) -> Self {
+        let said = matches!(&given.own, Some(Cell::Text(text)) if *text == given.text)
+            && given.filled().is_some();
+        let given = Given {
+            own: given.own.filter(|_| !said),
+            ..given
+        };
         Self {
             text: given.text,
             cell: given.own,
@@ -397,6 +405,8 @@ pub(crate) fn told(field: &Field, row: &Row, region: &Region) -> (String, Exact)
             let exact = serial(day).map(|day| Exact::Number(day as f64, "yyyy\\-mm\\-dd"));
             (day.clone(), exact.unwrap_or(Exact::Text))
         }
+        Some(Cell::Checkbox(false)) if !field.found => (String::new(), Exact::Text),
+        Some(Cell::Checkbox(ticked)) => (ticked.to_string(), Exact::Text),
         Some(cell) => (cell.text(field), Exact::Text),
         None => match row.computed(&field.id) {
             Some(Value::Number(value)) => number(*value),
@@ -405,8 +415,6 @@ pub(crate) fn told(field: &Field, row: &Row, region: &Region) -> (String, Exact)
         },
     }
 }
-        Some(Cell::Checkbox(false)) if !field.found => (String::new(), Exact::Text),
-        Some(Cell::Checkbox(ticked)) => (ticked.to_string(), Exact::Text),
 
 #[derive(Default)]
 struct Written {

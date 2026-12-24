@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::clipboard_cells::{copied, limit, one_change};
+use crate::clipboard_cells::{TableCells, limit, one_change};
 use crate::database::MAX_FIELDS;
 use crate::paste_fit::{Column, Fit, Linked, Names, Orders};
 use crate::store::Store;
@@ -8,9 +8,8 @@ use crate::table_paste::{FIRST_FIELD, field_change, looks_like_names, new_field,
 use crate::table_range::unique_name;
 use crate::workspace::Written;
 use crate::{
-    Actor, Applied, BlockId, Cell, Clipboard, Created, Error, FieldId, FieldKind, Given, Mutation,
-    Origin, PageId, Region, Request, RowChange, RowId, TableChange, ViewId, Workspace, find_kind,
-    values,
+    Actor, Applied, BlockId, Cell, Created, Error, FieldId, FieldKind, Given, Mutation, Origin,
+    PageId, Region, Request, RowChange, RowId, TableChange, ViewId, Workspace, find_kind, values,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,10 +25,9 @@ impl<S: Store> Workspace<S> {
         origin: Origin,
         (page, after): (&PageId, Option<&ViewId>),
         name: &str,
-        clipboard: &Clipboard,
+        TableCells(copied): TableCells,
         region: &Region,
     ) -> Result<MadeTable, Error> {
-        let copied = copied(clipboard)?;
         let mut rows = copied.rows;
         let named = rows.len() > 1
             && copied

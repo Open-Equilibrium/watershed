@@ -961,8 +961,13 @@ fn a_page_paste_makes_a_table_of_every_value_and_undo_takes_it_away() {
         let views = s.w.views(&s.page, 0, 100).unwrap();
         let place = (&s.page.clone(), None);
         let region = s.region.clone();
+        let Some(cells) = liquid_core::cells_for_table(&clipboard) else {
+            let one = grid.iter().map(Vec::len).sum::<usize>() < 2;
+            assert!(one || clipboard.own.is_none(), "{seed}");
+            continue;
+        };
         let made =
-            s.w.paste_table(owner(), Origin::Ui, place, "Table", &clipboard, &region);
+            s.w.paste_table(owner(), Origin::Ui, place, "Table", cells, &region);
         let made = made.unwrap_or_else(|error| panic!("{seed}: {error:?}"));
         let Some(Created::Block { block, .. }) = made.applied.created else {
             panic!("{seed}: no Table")

@@ -180,13 +180,17 @@ fn only_a_clipboard_that_is_a_table_and_nothing_else_makes_one() {
         (html("<table><tr><td>a</table>"), false),
         (html("<span>a b</span>"), true),
     ] {
-        assert_eq!(liquid_core::holds_cells(&clipboard), holds, "{clipboard:?}");
+        assert_eq!(
+            liquid_core::cells_for_table(&clipboard).is_some(),
+            holds,
+            "{clipboard:?}"
+        );
     }
     let alone = Clipboard {
         html: Some(cells.into()),
         ..Clipboard::default()
     };
-    assert!(liquid_core::holds_cells(&alone));
+    assert!(liquid_core::cells_for_table(&alone).is_some());
 }
 
 #[test]
@@ -217,6 +221,6 @@ fn a_line_over_the_limit_is_refused_before_all_of_it_is_read() {
     assert!(long < fair * 20, "{long:?} after {fair:?}");
     let page = html(&format!("{tabs}<td>").repeat(4));
     let start = std::time::Instant::now();
-    assert!(!liquid_core::holds_cells(&page));
+    assert!(liquid_core::cells_for_table(&page).is_none());
     assert!(start.elapsed() < fair * 20);
 }

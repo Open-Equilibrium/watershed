@@ -4,9 +4,10 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Answers, AreaId, BlockId, Cell, CellRange, Clipboard, Created, Error, FieldId, FieldKind,
-    Limit, MAX_PASTED_ROWS, Misfit, Mutation, NumberFormat, NumberStyle, Paste, PasteAnswer,
-    PasteReport, PasteTarget, Pasted, Question, RangeRow, RangeTable, Region, RowId,
+    Answers, AreaId, BlockId, Cell, CellRange, Clipboard, Created, Error, FieldChange, FieldId,
+    FieldKind, Limit, MAX_PASTED_BYTES, MAX_PASTED_CELLS, MAX_PASTED_ROWS, Misfit, Mutation,
+    NumberFormat, NumberStyle, Paste, PasteAnswer, PasteReport, PasteTarget, Pasted, Question,
+    RangeRow, RangeTable, Region, RowChange, RowId, TableChange,
 };
 
 struct Sheet {
@@ -896,8 +897,9 @@ fn cells_pasted_into_a_page_make_a_table_there_in_one_step() {
     let make = |s: &mut Sheet, clipboard: &Clipboard| {
         let ui = liquid_core::Origin::Ui;
         let place = (&page, None);
+        let cells = liquid_core::cells_for_table(clipboard).unwrap();
         let made =
-            s.w.paste_table(owner(), ui, place, "Table", clipboard, &region());
+            s.w.paste_table(owner(), ui, place, "Table", cells, &region());
         let made = made.unwrap();
         let Some(Created::Block { block, .. }) = made.applied.created else {
             panic!("{made:?}");
@@ -987,8 +989,9 @@ fn a_column_that_does_not_fit_its_own_kind_arrives_in_a_page_as_text() {
     let area = s.area.clone();
     let page = page(&mut s.w, &area, "Notes");
     let (ui, place) = (liquid_core::Origin::Ui, (&page, None));
+    let cells = liquid_core::cells_for_table(&clipboard).unwrap();
     let made =
-        s.w.paste_table(owner(), ui, place, "Table", &clipboard, &region());
+        s.w.paste_table(owner(), ui, place, "Table", cells, &region());
     let Some(Created::Block { block, .. }) = made.unwrap().applied.created else {
         panic!("a Table")
     };
@@ -1024,6 +1027,126 @@ fn one_value_over_more_rows_than_the_limit_is_refused() {
     assert_eq!(refused, Err(Error::Limit(limit)));
     s.w.paste_cells(owner(), liquid_core::Origin::Ui, &pastes[1])
         .unwrap();
+}
+
+#[test]
+fn added_linked_rows_count_towards_the_limit_of_one_paste() {
+    let mut s = sheet(&[("Customer", FieldKind::Link)], 1);
+    let (customers, ..) = s.customers(&["Aster"]);
+    s.link(1, &customers);
+    let paste = |s: &mut Sheet, rows: usize| {
+        let lines = (0..rows).map(|at| format!("{at}\tName {at}\n"));
+        let text: String = lines.collect();
+        let (asked, _) = s.asked(s.target(0, 0), &text);
+        let answers = vec![PasteAnswer::AddRows];
+        let paste = Paste {
+            clipboard: copied(&text),
+            target: s.target(0, 0),
+            region: region(),
+            answers: Some(Answers { asked, answers }),
+        };
+        s.w.paste_cells(owner(), liquid_core::Origin::Ui, &paste)
+    };
+    let before = s.texts();
+    let limit = Limit {
+        name: "rows",
+        value: MAX_PASTED_ROWS,
+    };
+    let refused = paste(&mut s, MAX_PASTED_ROWS / 2 + 1);
+    assert_eq!(refused, Err(Error::Limit(limit)));
+    assert_eq!(s.texts(), before);
+    paste(&mut s, MAX_PASTED_ROWS / 2).unwrap();
+}
+
+#[test]
+fn a_copy_of_the_most_cells_can_be_pasted_and_one_too_large_is_refused_at_once() {
+    let mut s = sheet(&[], 0);
+    let columns = 25;
+    let rows = MAX_PASTED_CELLS / columns;
+    let euros = NumberFormat {
+        style: NumberStyle::Currency("CHF".into()),
+        decimals: Some(2),
+        thousands: true,
+    };
+    let fields: Vec<FieldChange> = (0..columns)
+        .map(|at| FieldChange {
+            field: FieldId::new().unwrap(),
+            added: true,
+            name: format!("Field {at}"),
+            kind: [FieldKind::Number, FieldKind::Date, FieldKind::Text][at % 3],
+            several: false,
+            format: euros.clone(),
+            link: None,
+            formula: String::new(),
+            found: false,
+        })
+        .collect();
+    let change = TableChange {
+        rows: (0..rows)
+            .map(|_| RowChange {
+                row: RowId::new().unwrap(),
+                added: true,
+                cells: fields
+                    .iter()
+                    .map(|field| {
+                        let cell = match field.kind {
+                            FieldKind::Number => Cell::Number(-123_456_789_012.34),
+                            FieldKind::Date => Cell::Date("2026-12-24".into()),
+                            _ => Cell::Text("Nordwind & Daughters, Vienna".into()),
+                        };
+                        (field.field.clone(), cell)
+                    })
+                    .collect(),
+            })
+            .collect(),
+        fields,
+        ..TableChange::of(s.table.clone())
+    };
+    let tables = vec![change];
+    apply(&mut s.w, Mutation::ChangeTables { tables }).unwrap();
+    let range = |s: &mut Sheet, rows: usize| {
+        let fields = s.w.database(&s.table).unwrap().unwrap().fields;
+        let shown = s.w.rows(&s.table, &all()).unwrap().rows;
+        let shown = shown.into_iter().take(rows);
+        CellRange {
+            tables: vec![RangeTable {
+                table: s.table.clone(),
+                fields: fields[1..].iter().map(|it| Some(it.id.clone())).collect(),
+            }],
+            rows: shown
+                .map(|row| RangeRow {
+                    table: 0,
+                    row: row.id,
+                })
+                .collect(),
+        }
+    };
+    let whole = range(&mut s, rows);
+    let copied = s.w.copy_cells(&whole, None, &region()).unwrap();
+    let read = liquid_core::read_cells(&copied).unwrap();
+    assert_eq!((read.len(), read[0].len()), (rows, columns));
+    assert!(liquid_core::cells_for_table(&copied).is_some());
+
+    let long = range(&mut s, 11);
+    let rows = long.rows.iter().map(|row| RowChange {
+        row: row.row.clone(),
+        added: false,
+        cells: vec![(
+            long.tables[0].fields[2].clone().unwrap(),
+            Cell::Text("a".repeat(MAX_PASTED_BYTES / 10)),
+        )],
+    });
+    let tables = vec![TableChange {
+        rows: rows.collect(),
+        ..TableChange::of(s.table.clone())
+    }];
+    apply(&mut s.w, Mutation::ChangeTables { tables }).unwrap();
+    let limit = Limit {
+        name: "bytes",
+        value: MAX_PASTED_BYTES,
+    };
+    let refused = s.w.copy_cells(&long, None, &region());
+    assert_eq!(refused, Err(Error::Limit(limit)));
 }
 
 #[test]

@@ -21,19 +21,21 @@ pub(crate) fn limit(name: &'static str, value: usize) -> Error {
 }
 
 pub(crate) fn one_change(rows: usize, width: usize) -> Result<(), Error> {
+    one_change_of(rows, rows.saturating_mul(width))
+}
+
+pub(crate) fn one_change_of(rows: usize, cells: usize) -> Result<(), Error> {
     if rows > MAX_PASTED_ROWS {
         return Err(limit("rows", MAX_PASTED_ROWS));
     }
-    if rows.saturating_mul(width) > MAX_PASTED_CELLS {
+    if cells > MAX_PASTED_CELLS {
         return Err(limit("cells", MAX_PASTED_CELLS));
     }
     Ok(())
 }
 
-fn few_bytes(clipboard: &Clipboard) -> Result<(), Error> {
-    let parts = [&clipboard.own, &clipboard.html, &clipboard.text];
-    let bytes = parts.into_iter().flatten().map(String::len).max();
-    match bytes.is_some_and(|bytes| bytes > MAX_PASTED_BYTES) {
+pub(crate) fn few_bytes(text: &str) -> Result<(), Error> {
+    match text.len() > MAX_PASTED_BYTES {
         true => Err(limit("bytes", MAX_PASTED_BYTES)),
         false => Ok(()),
     }
@@ -76,27 +78,29 @@ pub fn read_cells(clipboard: &Clipboard) -> Result<Vec<Vec<Given>>, Error> {
     Ok(copied(clipboard)?.rows)
 }
 
-pub fn holds_cells(clipboard: &Clipboard) -> bool {
-    if few_bytes(clipboard).is_err() {
-        return false;
-    }
-    let html = clipboard.html.as_deref().map(html_cells);
-    let apart = match (&clipboard.own, html) {
-        (Some(_), _) => true,
-        (None, Some(Ok(html))) if !html.rows.is_empty() => html.alone,
-        _ => {
-            let text = clipboard.text.as_deref().unwrap_or_default();
-            text_cells(text).is_ok_and(|sheet| {
+pub struct TableCells(pub(crate) Copied);
+
+pub fn cells_for_table(clipboard: &Clipboard) -> Option<TableCells> {
+    let cells = match own_cells(clipboard).ok()? {
+        Some(own) => own,
+        None => match page_cells(clipboard).ok()? {
+            Some(page) => page.alone.then(|| plain_rows(page.rows))?,
+            None => {
+                let text = clipboard.text.as_deref().unwrap_or_default();
+                few_bytes(text).ok()?;
+                let sheet = text_cells(text).ok()?;
                 let even = |row: &Vec<Given>| row.len() == sheet.width;
                 let first = |row: &Vec<Given>| !row[0].text.trim().is_empty();
-                sheet.width > 1
+                let table = sheet.width > 1
                     && sheet.rows.len() > 1
                     && sheet.rows.iter().all(even)
-                    && sheet.rows.iter().all(first)
-            })
-        }
+                    && sheet.rows.iter().all(first);
+                table.then(|| plain_rows(sheet.even()))?
+            }
+        },
     };
-    apart && read_cells(clipboard).is_ok_and(|rows| rows.iter().map(Vec::len).sum::<usize>() > 1)
+    let count: usize = cells.rows.iter().map(Vec::len).sum();
+    (count > 1).then_some(TableCells(cells))
 }
 
 fn plain_rows(rows: Vec<Vec<Given>>) -> Copied {
@@ -106,36 +110,50 @@ fn plain_rows(rows: Vec<Vec<Given>>) -> Copied {
     }
 }
 
-pub(crate) fn copied(clipboard: &Clipboard) -> Result<Copied, Error> {
-    few_bytes(clipboard)?;
-    if let Some(own) = &clipboard.own
-        && let Ok(read) = serde_json::from_str::<OwnCells>(own)
-    {
-        let mut sheet = Sheet::default();
-        for row in read.rows {
-            let cells = row.into_iter().map(|cell| Given {
-                text: cell.text,
-                exact: None,
-                own: cell.cell,
-                currency: cell.currency,
-            });
-            sheet.row(cells.collect())?;
-        }
-        let mut columns = read.columns;
-        columns.truncate(sheet.width);
-        return Ok(Copied {
-            named: Some(read.named && columns.len() == sheet.width),
-            columns,
-            rows: sheet.even(),
+fn own_cells(clipboard: &Clipboard) -> Result<Option<Copied>, Error> {
+    let Some(own) = &clipboard.own else {
+        return Ok(None);
+    };
+    few_bytes(own)?;
+    let Ok(read) = serde_json::from_str::<OwnCells>(own) else {
+        return Ok(None);
+    };
+    let mut sheet = Sheet::default();
+    for row in read.rows {
+        let cells = row.into_iter().map(|cell| Given {
+            text: cell.text,
+            exact: None,
+            own: cell.cell,
+            currency: cell.currency,
         });
+        sheet.row(cells.collect())?;
     }
-    if let Some(html) = &clipboard.html {
-        let rows = html_cells(html)?.rows;
-        if !rows.is_empty() {
-            return Ok(plain_rows(rows));
-        }
+    let mut columns = read.columns;
+    columns.truncate(sheet.width);
+    Ok(Some(Copied {
+        named: Some(read.named && columns.len() == sheet.width),
+        columns,
+        rows: sheet.even(),
+    }))
+}
+
+fn page_cells(clipboard: &Clipboard) -> Result<Option<HtmlCells>, Error> {
+    let Some(html) = &clipboard.html else {
+        return Ok(None);
+    };
+    few_bytes(html)?;
+    Ok(Some(html_cells(html)?).filter(|page| !page.rows.is_empty()))
+}
+
+pub(crate) fn copied(clipboard: &Clipboard) -> Result<Copied, Error> {
+    if let Some(own) = own_cells(clipboard)? {
+        return Ok(own);
+    }
+    if let Some(page) = page_cells(clipboard)? {
+        return Ok(plain_rows(page.rows));
     }
     let text = clipboard.text.as_deref().unwrap_or_default();
+    few_bytes(text)?;
     Ok(plain_rows(text_cells(text)?.even()))
 }
 

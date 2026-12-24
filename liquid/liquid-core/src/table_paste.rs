@@ -1,7 +1,7 @@
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use crate::clipboard_cells::{Copied, copied, one_change};
+use crate::clipboard_cells::{Copied, copied, one_change, one_change_of};
 use crate::database::MAX_FIELDS;
 use crate::paste_fit::{Column, Fit, Linked, Orders};
 use crate::paste_questions::{Placed, Plan};
@@ -594,11 +594,13 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
+        let linked: usize = others.values().map(Vec::len).sum();
+        let written = report.rows * report.columns;
+        one_change_of(report.rows + linked, written + linked)?;
         let mut before = Vec::new();
         for (table, rows) in others {
             let name = links.get(&table).map(|names| names.table.clone());
             report.linked.push((name.unwrap_or_default(), rows.len()));
-            one_change(rows.len(), 1)?;
             before.push(TableChange {
                 rows,
                 ..TableChange::of(table)
