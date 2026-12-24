@@ -14,7 +14,7 @@ use crate::workspace_index::removed as removed_index;
 use crate::{
     Action, ActionId, Actor, Applied, AreaId, AttachmentId, BlockId, Changed, Document, Error,
     Found, Mutation, Operation, Origin, PageId, Permission, ProposalId, Purge, SourceId, Workspace,
-    clock, connection, patch,
+    clock, comment, connection, patch,
 };
 
 const PAGE: usize = 1_000;
@@ -297,7 +297,7 @@ impl<S: Store> Workspace<S> {
             return Ok(Vec::new());
         }
         let pending: Vec<String> = self
-            .proposals()?
+            .stored_proposals()?
             .iter()
             .filter(|proposal| Some(&proposal.id) != denied)
             .filter_map(|proposal| serde_json::to_string(&proposal.steps).ok())
@@ -388,7 +388,10 @@ impl<S: Store> Workspace<S> {
                 self.docs.remove(document);
             }
             let document = match target {
-                Purge::Page(page) => Document::Page(page.clone()),
+                Purge::Page(page) => {
+                    self.docs.remove(&Document::Comments(page.clone()));
+                    Document::Page(page.clone())
+                }
                 Purge::Table(table) => Document::Table(table.clone()),
                 Purge::Source(source) => Document::Source(source.clone()),
                 Purge::App(app) => Document::App(app.clone()),
@@ -529,14 +532,18 @@ impl<S: Store> Workspace<S> {
         target: &Purge,
         documents: &mut Vec<Document>,
     ) -> Result<Applied, Error> {
+        let mut comments = None;
+        let mut unwritten = false;
         let (document, removed) = match target {
             Purge::Page(page) => {
                 self.doc(&Document::Page(page.clone()))?;
-                if self
+                let said = Document::Comments(page.clone());
+                comments = self.is_stored(&said)?.then_some(said);
+                unwritten = self
                     .docs
                     .get(&Document::Page(page.clone()))
-                    .is_some_and(|loaded| loaded.chunks == 0)
-                {
+                    .is_some_and(|loaded| loaded.chunks == 0);
+                if unwritten && comments.is_none() {
                     return Err(Error::NoChange);
                 }
                 let removed = !self.page_lives(page)?;
@@ -595,12 +602,12 @@ impl<S: Store> Workspace<S> {
             Purge::App(app) => self.app_tables(app)?,
             _ => Vec::new(),
         };
-        let mut row_pages = Vec::new();
+        let mut rows = Vec::new();
         for table in owned.iter().chain(match target {
             Purge::Table(table) => Some(table),
             _ => None,
         }) {
-            row_pages.extend(self.pages_of_gone_rows(table)?);
+            rows.extend(self.documents_of_gone_rows(table)?);
         }
         let mut under = Vec::new();
         for table in owned.iter().cloned().map(Document::Table) {
@@ -608,7 +615,8 @@ impl<S: Store> Workspace<S> {
                 under.push(table);
             }
         }
-        under.extend(row_pages.iter().cloned().map(Document::Page));
+        under.extend(rows.iter().cloned());
+        under.extend(comments.clone());
         let mut candidates = attachments(self.doc(&document)?, None);
         for kept in &under {
             let held = self.visiting(kept.clone(), |w| {
@@ -626,6 +634,11 @@ impl<S: Store> Workspace<S> {
         };
         for table in tables {
             recorded.writes.extend(self.forget_starts(table, removed)?);
+        }
+        for document in &under {
+            if let Document::Comments(page) = document {
+                recorded.writes.extend(self.forget_mentions(page)?);
+            }
         }
         let mut marks = match target {
             Purge::Table(table) if removed => Marks {
@@ -646,7 +659,7 @@ impl<S: Store> Workspace<S> {
         };
         marks.anywhere.extend(sources.iter().map(SourceId::as_str));
         let ids: Vec<&str> = marks.anywhere.iter().chain(&marks.pages).copied().collect();
-        let own: Vec<&str> = row_pages.iter().map(PageId::as_str).collect();
+        let own: Vec<&str> = rows.iter().filter_map(Document::id).collect();
         marks.pages.extend(own.iter().copied());
         let scanned = match target {
             Purge::Table(_) if !removed => {
@@ -655,6 +668,7 @@ impl<S: Store> Workspace<S> {
             }
             Purge::Page(page) if sources.is_empty() => {
                 let mut scanned = vec![document.clone()];
+                scanned.extend(comments.clone());
                 let area = self.area_with(page)?;
                 scanned.extend(area.map(Document::Area));
                 scanned.push(Document::Workspace);
@@ -680,7 +694,16 @@ impl<S: Store> Workspace<S> {
                     touched.push(area);
                 }
             }
-            Purge::Page(_) => rebuilt.push(document.clone()),
+            Purge::Page(_) => {
+                if !unwritten {
+                    rebuilt.push(document.clone());
+                }
+                if let Some(comments) = &comments
+                    && comment::sweep(self.doc(comments)?)?
+                {
+                    rebuilt.push(comments.clone());
+                }
+            }
             Purge::Table(table) if removed => {
                 bury(
                     self.doc(&Document::Workspace)?,
@@ -730,7 +753,7 @@ impl<S: Store> Workspace<S> {
             let doc = self.doc(&document)?;
             commit_step(doc, &message, &document, documents, &mut recorded)?;
         }
-        let doomed = gone.iter().filter(|kept| removed || **kept != document);
+        let doomed = gone.iter().filter(|gone| !rebuilt.contains(gone));
         let doomed: HashSet<Document> = doomed.cloned().collect();
         for gone in &doomed {
             recorded.writes.push(Write::Remove {
@@ -744,6 +767,7 @@ impl<S: Store> Workspace<S> {
                 Document::Page(page) if self.row_of(page)?.is_some() => {
                     self.unwritten_row_page(page)?.doc
                 }
+                Document::Comments(page) => comment::begin(&self.device, page)?.doc,
                 _ => root_map::document(root_map::names(&kept), &self.device),
             };
             let doc = self.doc(&kept)?;
@@ -811,6 +835,9 @@ impl<S: Store> Workspace<S> {
             changed.extend(owned.iter().cloned().map(Changed::Table));
         }
         self.record_with(action, &[], Vec::new(), index, recorded)?;
+        for gone in &doomed {
+            self.docs.remove(gone);
+        }
         changed.dedup();
         Ok(Applied {
             action: id,

@@ -261,8 +261,8 @@ impl Store for Replica {
         each!(self, store => store.indexed(found, id))
     }
 
-    fn text_entries(&mut self) -> Result<Vec<(String, Option<PageId>)>, Error> {
-        each!(self, store => store.text_entries())
+    fn indexed_of(&mut self, found: Found) -> Result<Vec<(String, Option<PageId>)>, Error> {
+        each!(self, store => store.indexed_of(found))
     }
 
     fn matched(

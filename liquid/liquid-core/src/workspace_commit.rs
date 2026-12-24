@@ -64,6 +64,10 @@ pub(crate) fn trigger(
             .iter()
             .flat_map(|(rows, cells)| rows.iter().flat_map(|row| changed(block, row, cells)))
             .collect(),
+        (Mutation::MoveRows { to, .. }, Some(Created::Rows(rows))) => rows
+            .iter()
+            .map(|row| (crate::Trigger::RowAdded(to.clone()), row.clone()))
+            .collect(),
         (Mutation::SetCells { block, row, cells }, _) => changed(block, row, cells),
         (
             Mutation::ChangeValues {
@@ -175,7 +179,10 @@ impl<S: Store> Workspace<S> {
             mutation,
             prelude,
         } = turn;
-        if let Err(error) = self.admit(&mutation) {
+        if let Err(error) = self
+            .admit(&mutation)
+            .and_then(|()| self.refuse_foreign_comment(&mutation, &actor))
+        {
             self.rollback();
             return Err(error);
         }
@@ -219,7 +226,10 @@ impl<S: Store> Workspace<S> {
         }
         written.touched.sort_by_key(Document::key);
         written.touched.dedup();
-        if let Err(error) = self.stamp_app(&mutation, written.created.as_ref(), &id, &actor) {
+        if let Err(error) = self
+            .stamp_app(&mutation, written.created.as_ref(), &id, &actor)
+            .and_then(|()| self.stamp_comment(&mutation, written.created.as_ref(), &actor))
+        {
             self.rollback();
             return Err(error);
         }
@@ -368,7 +378,11 @@ impl<S: Store> Workspace<S> {
                     .with_time(time)
             };
             let is_new = loaded.chunks == 0
-                && !matches!(document, Document::Page(page) if self.row_pages.contains_key(page));
+                && match document {
+                    Document::Page(page) => !self.row_pages.contains_key(page),
+                    Document::Comments(_) => false,
+                    _ => true,
+                };
             let hash = match loaded.doc.commit_with(options()) {
                 Some(hash) => hash,
                 None if is_new => loaded.doc.empty_change(options()),
@@ -422,6 +436,10 @@ impl<S: Store> Workspace<S> {
         } else {
             self.store.commit(&commit)
         };
+        match (&stored, &mut self.commented) {
+            (Ok(()), Some(commented)) => commented.write(&commit.index),
+            _ => self.commented = None,
+        }
         if let Err(error) = stored {
             for document in touched.iter().chain(&recorded.dropped).chain(&merged) {
                 self.docs.remove(document);

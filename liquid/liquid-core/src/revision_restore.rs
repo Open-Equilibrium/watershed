@@ -10,12 +10,13 @@ use crate::joined;
 use crate::model;
 use crate::order::Order;
 use crate::revision::{HISTORY_BATCH, Parts, RowPage, SAVE_POINT_GAP_MS, Version};
+use crate::row_move::{self, RowAt};
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
     Action, ActionId, Actor, Applied, BlockId, BlockKind, Cell, ChartSource, Document, Error,
-    FieldId, MemoryStore, Mutation, Operation, Origin, PageId, Permission, Purge, Request, RowId,
-    chart, database, inverse, root_map, section, source,
+    Field, FieldId, FieldKind, FieldMove, MemoryStore, Mutation, Operation, Origin, PageId,
+    Permission, Purge, Request, RowId, chart, database, inverse, root_map, section, source,
 };
 
 fn all_gone(
@@ -63,13 +64,14 @@ struct Step {
     actor: Actor,
     begun: bool,
     there: Option<bool>,
+    absent: usize,
 }
 
 struct Told {
     action: Action,
     written: bool,
     concerned: bool,
-    row_there: Option<Option<bool>>,
+    row_there: Vec<Option<Option<bool>>>,
 }
 
 #[derive(Clone)]
@@ -78,10 +80,10 @@ pub struct VersionWalk {
     documents: Vec<Document>,
     own: Option<RowPage>,
     row: Option<RowPage>,
-    of_row: Option<(BlockId, RowId)>,
+    places: Vec<RowAt>,
     steps: Vec<Step>,
     owned: usize,
-    waiting: usize,
+    waiting: Vec<usize>,
     before: Option<ActionId>,
     newer: Option<(i64, Actor)>,
     ended: bool,
@@ -106,7 +108,8 @@ impl VersionWalk {
                 at: action.at,
                 actor: action.actor,
                 begun: concerned,
-                there: self.of_row.is_none().then_some(true),
+                there: self.places.is_empty().then_some(true),
+                absent: 0,
             });
         }
         if written {
@@ -114,13 +117,20 @@ impl VersionWalk {
                 step.there.get_or_insert(true);
             }
             self.owned = self.steps.len();
-            self.waiting = self.steps.len();
+            self.waiting.fill(self.steps.len());
         }
-        if let Some(there) = row_there {
-            for step in &mut self.steps[self.waiting..] {
-                step.there = there;
+        let places = self.places.len();
+        for (waiting, there) in self.waiting.iter_mut().zip(row_there) {
+            let Some(there) = there else {
+                continue;
+            };
+            for step in &mut self.steps[*waiting..] {
+                step.absent += usize::from(there == Some(false));
+                if there == Some(true) || step.there.is_none() && step.absent == places {
+                    step.there = there;
+                }
             }
-            self.waiting = self.steps.len();
+            *waiting = self.steps.len();
         }
     }
 
@@ -132,7 +142,9 @@ impl VersionWalk {
             .rposition(|step| step.begun && step.there == Some(true));
         let ready = begun.map_or(0, |last| last + 1);
         self.owned = self.owned.saturating_sub(ready);
-        self.waiting = self.waiting.saturating_sub(ready);
+        for waiting in &mut self.waiting {
+            *waiting = waiting.saturating_sub(ready);
+        }
         let mut versions = Vec::new();
         for step in self.steps.drain(..ready) {
             if step.there != Some(true) {
@@ -289,24 +301,23 @@ impl<S: Store> Workspace<S> {
 
     pub fn walk_versions(&mut self, page: &PageId) -> Result<VersionWalk, Error> {
         let (documents, own) = self.page_history(page)?;
-        let of_row = self.row_of(page)?;
-        let row = match (&own, &of_row) {
-            (None, Some((table, row))) => Some(RowPage {
-                table: table.clone(),
-                row: row.clone(),
-                text: vec![Document::Page(page.clone())],
-            }),
-            _ => None,
+        let places = match self.row_of(page)? {
+            Some((table, row)) => self.places_of(&table, &row)?,
+            None => Vec::new(),
         };
+        let row = (own.is_none() && !places.is_empty()).then(|| RowPage {
+            places: places.clone(),
+            text: vec![Document::Page(page.clone())],
+        });
         Ok(VersionWalk {
             page: page.clone(),
             documents,
             own,
             row,
-            of_row,
+            waiting: vec![0; places.len()],
+            places,
             steps: Vec::new(),
             owned: 0,
-            waiting: 0,
             before: None,
             newer: None,
             ended: false,
@@ -357,16 +368,16 @@ impl<S: Store> Workspace<S> {
             (None, Some(row)) => written || self.concerns_row_page(&action, row)?,
             (None, None) => written,
         };
-        let mut row_there = None;
-        if let Some((table, row)) = &walk.of_row {
+        let mut row_there = Vec::with_capacity(walk.places.len());
+        for (table, row) in &walk.places {
             let document = Document::Table(table.clone());
-            if let Some(heads) = heads_of(&action, &document) {
-                let doc = self.doc(&document)?;
-                row_there = Some(
+            row_there.push(match heads_of(&action, &document) {
+                Some(heads) => Some(self.held(&document)?.and_then(|doc| {
                     model::has_all(doc, &heads)
-                        .then(|| database::row_existed(doc, table, row, &heads)),
-                );
-            }
+                        .then(|| database::row_existed(doc, table, row, &heads))
+                })),
+                None => None,
+            });
         }
         Ok(Told {
             action,
@@ -377,7 +388,7 @@ impl<S: Store> Workspace<S> {
     }
 
     fn look_ahead(&mut self, walk: &mut VersionWalk) -> Result<(), Error> {
-        if walk.ended || walk.of_row.is_some() {
+        if walk.ended || !walk.places.is_empty() {
             return Ok(());
         }
         let (Some(newest), Some(before)) = (walk.steps.last_mut(), &walk.before) else {
@@ -449,55 +460,111 @@ impl<S: Store> Workspace<S> {
             .collect())
     }
 
-    fn row_then(&mut self, page: &PageId, to: &Action) -> Result<Option<AutoCommit>, Error> {
+    fn row_then(
+        &mut self,
+        page: &PageId,
+        to: &Action,
+    ) -> Result<Option<(RowAt, AutoCommit)>, Error> {
         let Some((table, row)) = self.row_of(page)? else {
             return Ok(None);
         };
-        let document = Document::Table(table.clone());
-        let heads = self.heads_at(std::slice::from_ref(&document), to)?;
-        let Some((_, heads)) = heads.into_iter().next() else {
-            return Ok(None);
-        };
-        let doc = self.doc(&document)?;
-        if !model::has_all(doc, &heads) {
-            return Err(Error::Purged);
+        let mut purged = false;
+        for (table, row) in self.places_of(&table, &row)? {
+            let document = Document::Table(table.clone());
+            let heads = self.heads_at(std::slice::from_ref(&document), to)?;
+            let Some((_, heads)) = heads.into_iter().next() else {
+                continue;
+            };
+            let doc = self.doc(&document)?;
+            if !model::has_all(doc, &heads) {
+                purged = true;
+                continue;
+            }
+            let then = model::as_of(doc, &heads)?;
+            match database::row_exists(&then, &table, &row) {
+                Err(Error::NotFound) => {}
+                found => return found.map(|()| Some(((table, row), then))),
+            }
         }
-        let then = model::as_of(doc, &heads)?;
-        match database::row_exists(&then, &table, &row) {
-            Err(Error::NotFound) => Ok(None),
-            found => found.map(|_| Some(then)),
+        match purged {
+            true => Err(Error::Purged),
+            false => Ok(None),
         }
+    }
+
+    fn cells_then(
+        &mut self,
+        (table, row): &RowAt,
+        then: &AutoCommit,
+        now: &RowAt,
+    ) -> Result<Vec<(FieldId, Cell)>, Error> {
+        let doc = self.table_doc(&now.0)?;
+        let target = database::live(doc, &now.0)?;
+        let fields = &target.fields;
+        let held =
+            |field: &Field| database::any_cell(then, table, row, field).unwrap_or(Cell::Empty);
+        if *table == now.0 {
+            return Ok(fields
+                .iter()
+                .map(|field| (field.id.clone(), held(field)))
+                .collect());
+        }
+        let source = database::live(then, table)?;
+        let doc = self.doc(&Document::Table(table.clone()))?;
+        let matching = row_move::moved(doc, table, row).map_or_else(Vec::new, |moved| moved.fields);
+        let mut cells = Vec::new();
+        for from in &source.fields {
+            let known = matching.iter().find(|(known, _)| *known == from.id);
+            let (into, options) = match known.map(|(_, how)| how) {
+                _ if source.title().is_some_and(|title| title.id == from.id) => {
+                    (target.title(), &[][..])
+                }
+                Some(FieldMove::Into { field, options }) => {
+                    let into = fields.iter().find(|known| known.id == *field);
+                    (into, &options[..])
+                }
+                _ => continue,
+            };
+            let Some(into) = into else {
+                continue;
+            };
+            let cell = match held(from) {
+                Cell::Empty => Some(Cell::Empty),
+                Cell::Links(_) if into.kind != FieldKind::Link => None,
+                cell => row_move::carried((from, &cell, &cell.text(from)), (into, options)).taken,
+            };
+            cells.extend(cell.map(|cell| (into.id.clone(), cell)));
+        }
+        Ok(cells)
     }
 
     fn row_at(&mut self, page: &PageId, to: &ActionId) -> Result<RowThen, Error> {
         let (table, row) = self.row_of(page)?.ok_or(Error::NotFound)?;
         let target = self.target(to)?;
-        let then = self.row_then(page, &target)?.ok_or(Error::NotFound)?;
+        let (place, then) = self.row_then(page, &target)?.ok_or(Error::NotFound)?;
         let now = self
             .table_index(&table)?
             .1
             .cells(&row)
             .cloned()
             .ok_or(Error::NotFound)?;
-        let doc = self.table_doc(&table)?;
-        let fields = database::read(doc, &table)?.map_or_else(Vec::new, |read| read.fields);
+        let at = (table, row);
         let mut changed = Vec::new();
-        for field in fields {
-            let before = database::any_cell(&then, &table, &row, &field).unwrap_or(Cell::Empty);
-            let held = now.get(field.id.as_str()).map_or(0, crate::values::count);
-            if now.get(field.id.as_str()).unwrap_or(&Cell::Empty) == &before
-                || database::check_cell(self.table_doc(&table)?, &table, &field.id, &before, held)
+        for (field, before) in self.cells_then(&place, &then, &at)? {
+            let held = now.get(field.as_str()).map_or(0, crate::values::count);
+            if now.get(field.as_str()).unwrap_or(&Cell::Empty) == &before
+                || database::check_cell(self.table_doc(&at.0)?, &at.0, &field, &before, held)
                     .is_err()
             {
                 continue;
             }
-            match self.held_cell(&table, &field.id, &before) {
-                Ok(_) => changed.push((field.id, before)),
+            match self.held_cell(&at.0, &field, &before) {
+                Ok(_) => changed.push((field, before)),
                 Err(Error::NotFound | Error::WrongKind) => {}
                 Err(error) => return Err(error),
             }
         }
-        Ok((table, row, changed))
+        Ok((at.0, at.1, changed))
     }
 
     pub fn row_version(&mut self, page: &PageId, to: &ActionId) -> Result<RowVersion, Error> {
@@ -597,7 +664,11 @@ impl<S: Store> Workspace<S> {
                 Document::Page(_) => lost_views(doc, &target, &gone),
                 _ => Vec::new(),
             };
-            copied.extend(inverse::restore(doc, (&document, &Gone::new()), target)?);
+            let mut apart = Gone::new();
+            if let Document::Table(table) = &document {
+                apart.extend(row_move::moved_since(doc, table, &target)?);
+            }
+            copied.extend(inverse::restore(doc, (&document, &apart), target)?);
             hides.extend(hide(doc, hidden)?);
             touched.push(document);
         }
@@ -793,11 +864,17 @@ impl<S: Store> Workspace<S> {
             documents.extend(held.into_iter().map(Document::Source));
             documents.push(area);
         }
-        let own = self.row_of(page)?.map(|(table, _)| Document::Table(table));
         let action = self.target(to)?;
         let mut shown = self.page_then(page, &action)?;
         documents.extend(self.page_documents_at(page, shown.as_ref())?);
-        documents.extend(own.filter(|own| !documents.contains(own)));
+        if let Some((table, row)) = self.row_of(page)? {
+            for (table, _) in self.places_of(&table, &row)? {
+                let table = Document::Table(table);
+                if self.held(&table)?.is_some() && !documents.contains(&table) {
+                    documents.push(table);
+                }
+            }
+        }
         let mut targets: HashMap<Document, Vec<ChangeHash>> =
             self.heads_at(&documents, &action)?.into_iter().collect();
         let gone = self.gone_at(shown.as_ref())?;

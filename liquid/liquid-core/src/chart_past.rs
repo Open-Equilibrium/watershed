@@ -10,6 +10,7 @@ use crate::database::{self, CELLS, FIELDS, OPTIONS, ROWS, valid_date};
 use crate::database_query::{Match, asks_for_links, matches};
 use crate::model::{BLOCKS, DELETED, KIND, NAME};
 use crate::past::{Entry, Followed, Follower, Held, Past, Reading, STILL, Wanted};
+use crate::row_move::MovedOn;
 use crate::store::Store;
 use crate::values::{self, Shape};
 use crate::workspace::Loaded;
@@ -40,6 +41,7 @@ pub struct OverTime {
     zone: Zone,
     now: i64,
     tables: BTreeMap<BlockId, Follower>,
+    moved: MovedOn,
 }
 
 fn stored(kind: FieldKind) -> bool {
@@ -73,11 +75,16 @@ fn plan<S: Store>(
     chart.uses.dedup();
     let now = clock::since_epoch().as_secs() as i64;
     let mut wanted: BTreeMap<BlockId, Wanted> = BTreeMap::new();
+    let mut moved = MovedOn::new();
     let linking = filters.iter();
     for filter in linking.filter(|filter| asks_for_links(&database, filter)) {
         if let Some(link) = &database.field(&filter.field)?.link {
             wanted.entry(link.clone()).or_default();
+            moved.extend(workspace.moved_on(link)?);
         }
+    }
+    for (there, _) in moved.values().flatten() {
+        wanted.entry(there.clone()).or_default();
     }
     let value = chart.setup.value.field();
     let read = filters.iter().map(|filter| &filter.field).chain(value);
@@ -104,6 +111,7 @@ fn plan<S: Store>(
         zone: workspace.zone.clone(),
         now,
         tables,
+        moved,
     })))
 }
 
@@ -284,12 +292,45 @@ impl OverTime {
 }
 
 struct Target<'a> {
+    own: Home<'a>,
+    others: HashMap<&'a BlockId, Home<'a>>,
+    moved: &'a MovedOn,
+}
+
+impl<'a> Target<'a> {
+    fn homes<'b>(&'b self, row: &'b str) -> impl Iterator<Item = (&'b Home<'a>, &'b str)> {
+        let moved = self.moved.get(row).into_iter().flatten();
+        let others = moved.filter_map(|(there, now)| Some((self.others.get(there)?, now.as_str())));
+        [(&self.own, row)].into_iter().chain(others)
+    }
+
+    fn lives(&self, row: &str, end: i64) -> bool {
+        self.homes(row).any(|(home, row)| home.lives(row, end))
+    }
+
+    fn changes(&self, row: &str, times: &mut Vec<i64>) {
+        for (home, row) in self.homes(row) {
+            home.changes(row, times);
+        }
+    }
+}
+
+struct Home<'a> {
     past: &'a Past,
     rows: u32,
     deleted: Option<u32>,
 }
 
-impl Target<'_> {
+impl<'a> Home<'a> {
+    fn of(pasts: &HashMap<&BlockId, &'a Past>, table: &BlockId) -> Option<Self> {
+        let past = *pasts.get(table)?;
+        Some(Self {
+            past,
+            rows: past.within(&[BLOCKS, table.as_str(), ROWS])?,
+            deleted: past.key_of(DELETED),
+        })
+    }
+
     fn lives(&self, row: &str, end: i64) -> bool {
         let known = self.past.begins().map_or(end, |begins| begins + 1);
         let end = end.max(known);
@@ -434,11 +475,13 @@ impl<'a> Reader<'a> {
             let column = reader.column(table, field, &mut times);
             if asks_for_links(&plan.database, filter) {
                 let target = field.link.as_ref().and_then(|link| {
-                    let past = *pasts.get(link)?;
+                    let others = plan.moved.values().flatten().map(|(there, _)| there);
                     Some(Target {
-                        past,
-                        rows: past.within(&[BLOCKS, link.as_str(), ROWS])?,
-                        deleted: past.key_of(DELETED),
+                        own: Home::of(pasts, link)?,
+                        others: others
+                            .filter_map(|on| Some((on, Home::of(pasts, on)?)))
+                            .collect(),
+                        moved: &plan.moved,
                     })
                 });
                 reader.columns[column].links = target.map_or(Links::Gone, Links::To);

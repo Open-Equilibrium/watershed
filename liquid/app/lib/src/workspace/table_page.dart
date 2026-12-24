@@ -11,6 +11,7 @@ import 'confirm_danger.dart';
 import 'explorer.dart' show untitled;
 import 'follow.dart';
 import 'lookup.dart';
+import 'moved_rows.dart' show staysBehindText;
 import 'page_icon.dart';
 import 'page_views.dart';
 import 'stored_name.dart';
@@ -111,6 +112,14 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
 
   Future<void> _purge() async {
     final name = titled(_table?.name ?? '');
+    final String stays;
+    try {
+      stays = await staysBehindText(widget.state, widget.table);
+    } on Object catch (error) {
+      widget.state.readFailed(error);
+      return;
+    }
+    if (!mounted) return;
     final confirmed = await confirmDanger(
       context,
       title: 'Delete the earlier versions of “$name”?',
@@ -119,7 +128,7 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
           'The Table stays as it is now. Its earlier versions, and the '
           'rows, their Pages and the values only they still hold, leave '
           'this device for good. History keeps its entries without their content, and none '
-          'of them can be reverted afterwards.',
+          'of them can be reverted afterwards.$stays',
     );
     if (!confirmed || !mounted) return;
     await widget.state.purge('the earlier versions', table: widget.table);

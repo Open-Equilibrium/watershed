@@ -89,7 +89,7 @@ fn encrypted_replica_is_searchable_after_compaction() {
     sql.migrate(&several).unwrap();
     assert_eq!(sql.remembered("two").unwrap().as_deref(), Some("two"));
     assert_eq!(sql.index_version().unwrap(), liquid_core::INDEX_VERSION);
-    assert_eq!(sql.text_entries().unwrap()[0].1.as_ref(), Some(&p));
+    assert_eq!(sql.indexed_of(Found::Text).unwrap()[0].1.as_ref(), Some(&p));
     let wal = fs::read(path().with_extension("db-wal")).unwrap();
     assert!(!wal.is_empty());
     drop(sql);

@@ -383,6 +383,16 @@ impl<S: Store> Workspace<S> {
         Ok(doc.text(&text)?)
     }
 
+    pub(crate) fn is_capability(&mut self, item: &CapabilityRef) -> Result<bool, Error> {
+        let area = self.capabilities_area()?.ok_or(Error::NotFound)?;
+        let doc = self.doc(&Document::Area(area))?;
+        let map = match item {
+            CapabilityRef::Page(_) => PAGES,
+            CapabilityRef::Code(_) => CODES,
+        };
+        Ok(model::live(doc, map, item.as_str()).is_some())
+    }
+
     pub(crate) fn capability_label(
         &mut self,
         item: &CapabilityRef,

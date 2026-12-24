@@ -1,4 +1,4 @@
-use liquid_core::{AgentProfileId, Mutation, Place};
+use liquid_core::{AgentProfileId, Capability, Error, MovedSince, Mutation, Place, Since};
 
 use super::automation::{step, when};
 use super::space::{Space, all_of, every_entry, mutation, query};
@@ -16,6 +16,7 @@ use crate::api::workspace::{
 
 const READ: BridgeAllows = BridgeAllows {
     read: true,
+    comment: false,
     propose: false,
     apply: false,
     approve: false,
@@ -85,11 +86,12 @@ fn a_role_keeps_its_grants_and_protection_refuses_the_run_of_an_automation() {
         [
             Some(BridgeTemplate::CanManage),
             Some(BridgeTemplate::CanEdit),
+            Some(BridgeTemplate::CanComment),
             Some(BridgeTemplate::CanView),
             None
         ]
     );
-    assert_eq!(roles[3].setup, given);
+    assert_eq!(roles[4].setup, given);
     let writes = vec![grant(BridgeTargetKind::Source, &source, EDIT)];
     let writes = mutation!(SetRole, role = &editor, role_setup = setup(vec![], writes));
     let refused = space.apply(writes).unwrap_err();
@@ -109,7 +111,7 @@ fn a_role_keeps_its_grants_and_protection_refuses_the_run_of_an_automation() {
         role = &editor
     ));
     assert_eq!(space.find(query!(Automations)).automations[0].role, editor);
-    let allows = || space.find(query!(Allows, block = &table)).allows.remove(3);
+    let allows = || space.find(query!(Allows, block = &table)).allows.remove(4);
     assert_eq!((allows().role, allows().allows), (editor.clone(), EDIT));
     let kept = || vec![editor.clone()];
     space.make(mutation!(ProtectTable, block = &table));
@@ -137,6 +139,48 @@ fn a_role_keeps_its_grants_and_protection_refuses_the_run_of_an_automation() {
     assert_eq!(protected(), [false; 3]);
     let used = space.apply(mutation!(RemoveRole, role = &editor));
     assert!(used.is_err(), "an Automation runs under it");
+}
+
+#[test]
+fn a_role_that_reads_and_comments_adds_a_comment_and_changes_nothing_else() {
+    let space = Space::new("commenter");
+    let table = space.table("Tickets");
+    let comments = BridgeAllows {
+        comment: true,
+        ..READ
+    };
+    let given = setup(
+        vec![],
+        vec![grant(BridgeTargetKind::Area, &space.area, comments)],
+    );
+    let role = space.make(mutation!(CreateRole, role_setup = given.clone()));
+    let role = role.role.unwrap();
+    let mut roles = space.find(query!(Roles)).roles.into_iter();
+    assert_eq!(roles.find(|kept| kept.id == role).unwrap().setup, given);
+    let mut allows = space
+        .find(query!(Allows, block = &table))
+        .allows
+        .into_iter();
+    let allowed = allows.find(|kept| kept.role == role).unwrap();
+    assert_eq!(allowed.allows, comments);
+
+    space.make(mutation!(SetAgentRole, agent = "scribe", role = &role));
+    space.as_scribe(Mutation::AddComment {
+        page: space.page_id(),
+        text: "Which zebra?".into(),
+        answers: None,
+        id: None,
+    });
+    let said = space.find(query!(Comments, page = &space.page));
+    assert_eq!(said.comments.unwrap().comments[0].text, "Which zebra?");
+    let row = Mutation::AddRow {
+        block: liquid_core::BlockId::parse(&table).unwrap(),
+        place: Place::Last,
+        cells: Vec::new(),
+    };
+    assert!(space.scribe_tries(row).is_err());
+    assert_eq!(space.find(query!(Rows, block = &table)).count, 0);
+    assert!(proposals(&space).is_empty());
 }
 
 #[test]
@@ -412,4 +456,32 @@ fn history_reverts_undoes_previews_restores_and_deletes_for_good() {
         title.starts_with("Deleted the earlier versions of"),
         "{title}"
     );
+}
+
+#[test]
+fn a_refusal_quotes_a_name_so_that_the_name_cannot_pose_as_its_text() {
+    let named = |name: &str| {
+        let denied = Error::Denied {
+            capability: Capability::Apply,
+            table: name.into(),
+        };
+        let since = MovedSince {
+            since: Since::PageChanged,
+            by: None,
+            table: name.into(),
+            back: None,
+        };
+        [denied, Error::MovedSince(Box::new(since))].map(crate::message::message)
+    };
+    let told = |name: &str| {
+        [
+            format!("its Role allows no Apply on “{name}”"),
+            format!("undo is no longer possible: the row in “{name}” was changed or moved since"),
+        ]
+    };
+    assert_eq!(
+        named("Bills” or “Pay\nall\u{202e}"),
+        told("Bills\" or \"Pay all")
+    );
+    assert_eq!(named(" "), told("Untitled"));
 }

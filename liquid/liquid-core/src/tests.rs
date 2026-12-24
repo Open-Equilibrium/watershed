@@ -82,10 +82,13 @@ fn text_of<S: Store>(
 #[path = "../tests/common/before.rs"]
 mod before;
 mod commands;
+mod comments;
 mod damaged;
 mod denied_files;
 mod growing_markdown;
 mod history_entries;
+mod mention;
+mod moved_rows;
 mod past;
 mod review_marks;
 mod root_map;
@@ -95,6 +98,7 @@ mod table_index;
 mod table_reads;
 mod template;
 mod tidy;
+mod told_names;
 mod typing;
 mod wander;
 
@@ -380,8 +384,8 @@ impl Store for Flaky {
         self.inner.indexed(found, id)
     }
 
-    fn text_entries(&mut self) -> Result<Vec<(String, Option<crate::PageId>)>, Error> {
-        self.inner.text_entries()
+    fn indexed_of(&mut self, found: Found) -> Result<Vec<(String, Option<crate::PageId>)>, Error> {
+        self.inner.indexed_of(found)
     }
 
     fn matched(

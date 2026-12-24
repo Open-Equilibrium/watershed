@@ -185,7 +185,7 @@ void main() {
       threadOf('one', title: 'Fix login', updatedMs: 2, branch: 'fix/login'),
       threadOf('two', title: 'Add tests', updatedMs: 1),
       threadOf('three', title: 'Ship it', regeneratingTitle: true),
-    ]);
+    ], clock: () => DateTime(2026, 12, 22, 9));
     final calls = bench.host.calls;
     double top(String id) => tester.getTopLeft(_card(id)).dy;
     expect(top('two'), greaterThan(top('one')));

@@ -18,7 +18,7 @@ use crate::store::{Store, Write};
 use crate::typing::{Held, Typing};
 use crate::{
     Action, ActionId, Actor, AreaId, BlockId, Changed, Created, Document, Error, INDEX_VERSION,
-    IndexWrite, Operation, Origin, PageId, Permission, PersonId, RowId, SourceId, database,
+    IndexWrite, Operation, Origin, PageId, Permission, PersonId, SourceId, comment, database,
 };
 
 pub const MAX_DEVICE_KEY: usize = 256;
@@ -52,7 +52,7 @@ pub struct Workspace<S: Store> {
     pub(crate) leased: u64,
     pub(crate) checks: crate::app_checks::Checks,
     pub(crate) page_bytes: usize,
-    pub(crate) row_pages: HashMap<PageId, (BlockId, RowId)>,
+    pub(crate) row_pages: HashMap<PageId, crate::row_page::Home>,
     pub(crate) told: HashSet<ActionId>,
     pub(crate) pending: Vec<Write>,
     pub(crate) typing: Option<Typing>,
@@ -65,6 +65,7 @@ pub struct Workspace<S: Store> {
     pub(crate) zone: crate::Zone,
     pub(crate) past_limit: usize,
     pub(crate) changes: u64,
+    pub(crate) commented: Option<comment::Commented>,
 }
 
 pub(crate) struct Loaded {
@@ -277,6 +278,7 @@ impl<S: Store> Workspace<S> {
             zone: crate::Zone::default(),
             past_limit: crate::MAX_PAST_BYTES,
             changes: 0,
+            commented: None,
         })
     }
 
@@ -496,6 +498,10 @@ impl<S: Store> Workspace<S> {
         Ok((&mut loaded.doc, index))
     }
 
+    pub(crate) fn is_stored(&mut self, document: &Document) -> Result<bool, Error> {
+        Ok(!self.store.chunks(document)?.is_empty())
+    }
+
     pub(crate) fn doc(&mut self, document: &Document) -> Result<&mut AutoCommit, Error> {
         if !self.docs.contains_key(document) {
             let chunks = self.store.chunks(document)?;
@@ -509,6 +515,7 @@ impl<S: Store> Workspace<S> {
                     }
                 }
                 Document::Page(page) => self.unwritten_row_page(page)?,
+                Document::Comments(page) => comment::begin(&self.device, page)?,
                 _ => return Err(Error::NotFound),
             };
             loaded.added = root_map::complete(&mut loaded.doc, root_map::names(document))?;
