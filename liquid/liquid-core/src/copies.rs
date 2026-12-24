@@ -102,15 +102,24 @@ impl Units {
 }
 
 pub(crate) fn fields(doc: &AutoCommit, map: &ObjId, heads: Heads) -> Vec<(String, Held)> {
+    first_fields(doc, map, heads, usize::MAX)
+}
+
+pub(crate) fn first_fields(
+    doc: &AutoCommit,
+    map: &ObjId,
+    heads: Heads,
+    most: usize,
+) -> Vec<(String, Held)> {
     let read = match heads {
         Some(heads) => doc.map_range_at(map, .., heads),
         None => doc.map_range(map, ..),
     };
-    read.map(|item| {
+    let read = read.map(|item| {
         let id = item.id();
         (item.key.to_string(), Held::of(item.value, || id))
-    })
-    .collect()
+    });
+    read.take(most).collect()
 }
 
 pub(crate) fn alike(

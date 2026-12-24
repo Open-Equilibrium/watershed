@@ -589,7 +589,8 @@ impl Inverse {
                 Ok(false) => continue,
                 Err(open) => return Ok(Err(open)),
             }
-            if found.made && (placed(doc, document, &found.path) || concealed(doc, &found.path)) {
+            if found.made && (placed(doc, document, &found.path) || concealed(current, &found.path))
+            {
                 continue;
             }
             if sets_removed_line(doc, found, &here) {
@@ -602,8 +603,8 @@ impl Inverse {
                 if idle.contains(&under(&found.path, key)) {
                     continue;
                 }
-                let made = held(doc, id, key, Some(&after));
-                let was = held(doc, id, key, Some(&before));
+                let made = since.held(id, key);
+                let was = (!found.made).then(|| then.held(id, key)).flatten();
                 if !found.made && was == made {
                     continue;
                 }
@@ -621,7 +622,7 @@ impl Inverse {
                     maps.push((here.clone(), model::LOST.to_owned(), None));
                     continue;
                 }
-                let now = held(doc, &here, key, None);
+                let now = current.held(&here, key);
                 let hides = |obj, heads| held(doc, obj, model::DELETED, heads) == Some(HIDDEN);
                 let ended = key == model::LOST && was.is_some() && now.is_none();
                 if ended && hides(id, Some(&after[..])) != hides(&here, None) {
@@ -715,11 +716,9 @@ fn sets_removed_line(doc: &AutoCommit, found: &Touched, here: &ObjId) -> bool {
         && held(doc, here, model::DELETED, None) == Some(HIDDEN)
 }
 
-fn concealed(doc: &AutoCommit, path: &[Step]) -> bool {
-    let within = (1..=path.len()).filter_map(|end| by_keys(doc, &path[..end], None));
-    within
-        .into_iter()
-        .any(|map| held(doc, &map, model::DELETED, None) == Some(Held::Scalar(true.into())))
+fn concealed(now: &Moment, path: &[Step]) -> bool {
+    let mut within = (1..=path.len()).filter_map(|end| now.at(&path[..end]));
+    within.any(|map| now.held(&map, model::DELETED) == Some(HIDDEN))
 }
 
 fn placed(doc: &AutoCommit, document: &Document, path: &[Step]) -> bool {
