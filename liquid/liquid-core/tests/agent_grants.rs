@@ -329,43 +329,14 @@ fn a_listing_of_one_host_ends_only_its_own_grant_of_a_shared_thread_id() {
 }
 
 #[test]
-fn a_request_is_withdrawn_only_while_the_person_has_not_decided_it() {
+fn looking_whether_a_thread_is_known_asks_the_person_nothing() {
     let mut w = workspace();
     let scribe = AgentProfileId::new("scribe");
-    let ask = |w: &mut Workspace| {
-        let mut changed = Vec::new();
-        let refused = w.agent_actor("desk", "t", Some(&scribe), &mut changed);
-        (refused.err().map(|error| error.code), !changed.is_empty())
-    };
-    let no_grant = || Some("no_grant".to_owned());
-    let state = |w: &mut Workspace| w.agent_grants().unwrap()[0].state;
-    let refused = w.known_agent("desk", "t", Some(&scribe)).unwrap_err();
-    assert_eq!(refused.code, "no_grant");
-    assert!(w.agent_grants().unwrap().is_empty(), "looking asks nothing");
-    assert!(!w.withdraw_agent_request("desk", "t").unwrap());
-
-    assert_eq!(ask(&mut w), (no_grant(), true));
-    assert!(!w.withdraw_agent_request("laptop", "t").unwrap());
-    assert!(!w.withdraw_agent_request("desk", "another").unwrap());
-    assert_eq!(state(&mut w), GrantState::Requested);
-    assert!(w.withdraw_agent_request("desk", "t").unwrap());
-    assert_eq!(state(&mut w), GrantState::Revoked);
-    let newest = entries(&mut w).remove(0);
-    assert_eq!(
-        newest.title,
-        "Withdrew an agent thread's request for access"
-    );
-    assert_eq!(actor_label(&newest.actor), "scribe for benni");
-    assert!(!w.withdraw_agent_request("desk", "t").unwrap());
-
-    assert_eq!(ask(&mut w), (no_grant(), true), "it can ask again");
+    let known = |w: &mut Workspace| w.known_agent("desk", "t", Some(&scribe));
+    assert_eq!(known(&mut w).unwrap_err().code, "no_grant");
+    assert!(w.agent_grants().unwrap().is_empty());
     allow_grant(&mut w, "t", CanView, None, None);
-    assert!(!w.withdraw_agent_request("desk", "t").unwrap());
-    assert_eq!(ask(&mut w), (None, false));
-    let (host, thread) = ("desk".to_owned(), "t".to_owned());
-    apply(&mut w, Mutation::DenyAgentGrant { host, thread }).unwrap();
-    assert!(!w.withdraw_agent_request("desk", "t").unwrap());
-    assert_eq!(state(&mut w), GrantState::Denied);
+    assert!(known(&mut w).is_ok());
 }
 
 #[test]

@@ -5,12 +5,6 @@ use crate::waiting::{Awaited, Waiting};
 
 const SECOND: Duration = Duration::from_secs(1);
 
-fn grant(thread: &str) -> Awaited {
-    Awaited::Grant {
-        thread: thread.into(),
-    }
-}
-
 fn proposal(thread: usize) -> Awaited {
     Awaited::Proposal {
         thread: thread.to_string(),
@@ -19,27 +13,16 @@ fn proposal(thread: usize) -> Awaited {
 }
 
 #[test]
-fn a_request_is_given_up_once_its_command_asks_no_more() {
-    let waiting = Waiting::new(SECOND / 10);
+fn a_pause_counts_those_who_still_ask() {
+    let waiting = Waiting::new(SECOND);
     let start = Instant::now();
-    let after = |seconds: u32| start + SECOND * seconds;
-    let given_up = |at: u32| waiting.given_up(after(at));
-    assert_eq!(waiting.again(grant("kept"), false, start), 1_000);
-    assert!(!waiting.holds_requests(), "it was there before");
-    assert_eq!(waiting.again(grant("asks"), true, start), 1_000);
-    assert!(waiting.holds_requests());
-    waiting.again(grant("asks"), false, after(4));
-    assert!(given_up(9).is_empty());
-    assert_eq!(given_up(10), ["asks"]);
-
-    let asking = waiting.hears(grant("asks"));
-    assert!(given_up(60).is_empty(), "it is being answered");
-    drop(asking);
-    waiting.turned_away(after(60));
-    assert!(given_up(64).is_empty(), "it may be who found no place");
-    assert_eq!(given_up(65), ["asks"]);
-    waiting.ended(&grant("asks"));
-    assert!(given_up(65).is_empty() && !waiting.holds_requests());
+    assert_eq!(waiting.again(proposal(1), start), 1_000);
+    assert_eq!(waiting.again(proposal(1), start), 1_000, "it is the same");
+    assert_eq!(waiting.again(proposal(2), start), 2_000);
+    assert_eq!(waiting.again(proposal(3), start), 3_000);
+    waiting.ended(&proposal(3));
+    assert_eq!(waiting.again(proposal(2), start + SECOND * 5), 2_000);
+    assert_eq!(waiting.again(proposal(2), start + SECOND * 6), 1_000);
 }
 
 #[test]
@@ -54,7 +37,7 @@ fn those_who_wait_over_a_pairing_leave_half_of_its_calls_to_the_others() {
         for (at, due) in next.iter_mut().enumerate() {
             if *due <= now {
                 limits.admit(|| now).unwrap();
-                let pause = limits.waiting.again(proposal(at), false, now);
+                let pause = limits.waiting.again(proposal(at), now);
                 let pause = Duration::from_millis(pause);
                 longest = longest.max(pause);
                 *due = now + pause;

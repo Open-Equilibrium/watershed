@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixListener;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
@@ -159,29 +159,26 @@ fn a_command_waits_for_the_person_and_does_nothing_before_the_yes() {
 }
 
 #[test]
-fn a_request_leaves_with_a_stopped_command_and_stays_after_one_that_gave_up() {
+fn a_thread_asks_the_person_once_however_often_its_commands_stop() {
     let desk = Desk::new();
-    let patient = desk.liq("patient", 60, "status");
-    let gave_up = desk.liq("gave-up", 2, "row add T").answer().unwrap_err();
+    for _ in 0..20 {
+        let stopped = desk.liq("asks", 60, "row add T");
+        let since = Instant::now();
+        until("it asks", || since.elapsed() > Duration::from_millis(200));
+        desk.requested("asks");
+        stopped.stopped();
+    }
+    let gave_up = desk.liq("asks", 2, "row add T").answer().unwrap_err();
     assert_eq!(gave_up["code"], "no_grant");
     let said = gave_up["error"].as_str().unwrap();
     assert!(said.starts_with("Allow this thread in Liquid's Chat first."));
     assert!(said.ends_with("run the command again once the person allowed it."));
-
-    let stopped = desk.liq("stopped", 60, "row add T");
-    desk.requested("stopped");
-    stopped.stopped();
-    until("the request leaves", || {
-        desk.state("stopped") == Some(GrantState::Revoked)
-    });
-    desk.requested("gave-up");
-    desk.requested("patient");
-    assert_eq!(desk.told("Withdrew an agent thread's request"), 1);
-    desk.allow("patient");
-    assert_eq!(patient.answer().unwrap()["agent"], "other-agents");
-    desk.allow("gave-up");
+    desk.requested("asks");
+    assert_eq!(desk.host.grants().unwrap().len(), 1);
+    assert_eq!(desk.told("agent thread"), 1);
+    desk.allow("asks");
     assert_eq!(desk.told("Added a row"), 0, "a later call does it");
-    desk.liq("gave-up", 60, "row add T").answer().unwrap();
+    desk.liq("asks", 60, "row add T").answer().unwrap();
 }
 
 #[test]
@@ -247,29 +244,45 @@ fn ten_agents_wait_at_once_and_leave_the_channel_to_the_others() {
     assert_eq!(desk.told("Asked for an agent thread's access"), 10);
 }
 
-#[test]
-fn a_call_that_finds_no_place_is_made_again_whole() {
-    let home = Home::new();
-    let socket = liquid_channel::socket_path_in(&home.0);
-    std::fs::create_dir_all(socket.parent().unwrap()).unwrap();
-    let listener = UnixListener::bind(socket).unwrap();
-    let text = "x".repeat(250 * 1024);
-    std::fs::write(home.0.join("large.ts"), &text).unwrap();
-    let write = "app draft write A x.ts --file large.ts";
-    listener.set_nonblocking(true).unwrap();
-    let called = || {
+struct Channel(UnixListener);
+
+impl Channel {
+    fn new(home: &Home) -> Self {
+        let socket = liquid_channel::socket_path_in(&home.0);
+        std::fs::create_dir_all(socket.parent().unwrap()).unwrap();
+        let listener = UnixListener::bind(socket).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        Self(listener)
+    }
+
+    fn called(&self) -> UnixStream {
         let mut call = None;
         until("a call", || {
-            call = listener.accept().ok();
+            call = self.0.accept().ok();
             call.is_some()
         });
         let (stream, _) = call.unwrap();
         stream.set_nonblocking(false).unwrap();
         stream.set_read_timeout(Some(SOON)).unwrap();
         stream
-    };
+    }
+}
+
+fn heard(stream: &UnixStream) -> Value {
+    let mut line = String::new();
+    BufReader::new(stream).read_line(&mut line).unwrap();
+    serde_json::from_str(&line).unwrap()
+}
+
+#[test]
+fn a_call_that_finds_no_place_is_made_again_whole() {
+    let home = Home::new();
+    let channel = Channel::new(&home);
+    let text = "x".repeat(250 * 1024);
+    std::fs::write(home.0.join("large.ts"), &text).unwrap();
+    let write = "app draft write A x.ts --file large.ts";
     let turn_away = || {
-        let mut stream = called();
+        let mut stream = channel.called();
         let busy = r#"{"ok":false,"error":{"code":"busy","error":"full","limit":4}}"#;
         writeln!(stream, "{busy}").unwrap();
     };
@@ -280,10 +293,8 @@ fn a_call_that_finds_no_place_is_made_again_whole() {
     let again = liq(&home, "t", 60, write);
     turn_away();
     turn_away();
-    let mut stream = called();
-    let mut line = String::new();
-    BufReader::new(&stream).read_line(&mut line).unwrap();
-    let request: Value = serde_json::from_str(&line).unwrap();
+    let mut stream = channel.called();
+    let request = heard(&stream);
     assert_eq!(request["args"]["text"], text);
     let written = json!({"proposal": "p", "state": "waiting"});
     writeln!(stream, "{}", json!({"ok": true, "result": written})).unwrap();

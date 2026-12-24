@@ -286,26 +286,6 @@ impl<S: Store> Workspace<S> {
         known
     }
 
-    pub fn withdraw_agent_request(&mut self, host: &str, thread: &str) -> Result<bool, Error> {
-        let known = self.agent_grant(&agent_grant::key(host, thread))?;
-        let Some(asked) = known.filter(|grant| grant.state == GrantState::Requested) else {
-            return Ok(false);
-        };
-        let permission = Permission::Role(self.agent_role(&asked.profile)?);
-        self.commit(Turn {
-            actor: self.agent_on(host, thread, Some(&asked.profile)),
-            origin: Origin::Cli,
-            permission,
-            approver: None,
-            mutation: Mutation::WithdrawAgentGrant {
-                host: host.to_owned(),
-                thread: thread.to_owned(),
-            },
-            prelude: Written::default(),
-        })?;
-        Ok(true)
-    }
-
     fn request_agent_grant(&mut self, actor: &Actor) -> Result<bool, Failure> {
         let Actor::Agent {
             profile,

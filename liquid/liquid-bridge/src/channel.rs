@@ -13,7 +13,7 @@ use liquid_channel::{
     Waits, off_path,
 };
 use liquid_core::{Actor, CheckRun, Lister, PageSearch};
-use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::event::{PollFd, PollFlags, poll};
 use serde_json::Value;
 
 use crate::api::replica::LiquidWorkspace;
@@ -21,7 +21,7 @@ use crate::life::Life;
 use crate::linked::Link;
 use crate::state::{Door, Inner, State, locked};
 use crate::threads;
-use crate::waiting::{Awaited, PAUSE, Waiting, withdraw_given_up};
+use crate::waiting::{Awaited, Waiting};
 
 const FAILED_WAIT: Duration = Duration::from_millis(20);
 const EACH_WAITING: Duration = Duration::from_millis(100);
@@ -91,16 +91,12 @@ pub(crate) fn stop_signal() -> std::io::Result<(UnixStream, UnixStream)> {
     Ok((stop, stopped))
 }
 
-fn until_ready(
-    listener: &UnixListener,
-    stopped: &UnixStream,
-    longest: Option<&Timespec>,
-) -> rustix::io::Result<()> {
+fn until_ready(listener: &UnixListener, stopped: &UnixStream) -> rustix::io::Result<()> {
     let mut ready = [
         PollFd::new(listener, PollFlags::IN),
         PollFd::new(stopped, PollFlags::IN),
     ];
-    poll(&mut ready, longest).map(|_| ())
+    poll(&mut ready, None).map(|_| ())
 }
 
 pub(crate) fn runs_on(mut stopped: &UnixStream, wait: impl Fn() -> rustix::io::Result<()>) -> bool {
@@ -136,19 +132,12 @@ fn accept_loop(listener: UnixListener, door: Door, stopped: UnixStream, folder: 
     let clients = Arc::new(AtomicUsize::new(0));
     let life = Life::new();
     let waiting = Arc::new(Waiting::new(EACH_WAITING));
-    let pause = Timespec::try_from(PAUSE).ok();
-    let longest = || {
-        let looks = clients.load(Ordering::SeqCst) > 0 || waiting.holds_requests();
-        pause.as_ref().filter(|_| looks)
-    };
     let mut serving: Vec<(Weak<UnixStream>, JoinHandle<()>)> = Vec::new();
-    while runs_on(&stopped, || until_ready(&listener, &stopped, longest())) {
-        withdraw_given_up(&door, &waiting);
+    while runs_on(&stopped, || until_ready(&listener, &stopped)) {
         match listener.accept() {
             Ok((stream, _)) => {
                 let _ = stream.set_nonblocking(false);
                 let Some(client) = Client::of(&clients) else {
-                    waiting.turned_away(Instant::now());
                     let busy = Failure::limit(
                         "busy",
                         format!("The channel serves at most {MAX_CLIENTS} clients at once."),
@@ -346,7 +335,7 @@ impl Caller<'_> {
             return;
         };
         match value["state"] == "waiting" {
-            true => value["again"] = self.waiting().again(awaited, false, Instant::now()).into(),
+            true => value["again"] = self.waiting().again(awaited, Instant::now()).into(),
             false => self.waiting().ended(&awaited),
         }
     }
@@ -400,8 +389,7 @@ impl Caller<'_> {
                 };
                 match actor {
                     Err(mut failure) if waits.is_some() && failure.code == "no_grant" => {
-                        let raised = !announced.is_empty();
-                        failure.again = Some(waiting.again(awaited, raised, Instant::now()));
+                        failure.again = Some(waiting.again(awaited, Instant::now()));
                         Err(failure)
                     }
                     decided => {
@@ -448,9 +436,6 @@ pub(crate) fn call<W: Write>(
     })?;
     let who = |inner: &mut Inner| caller.actor(inner, &request.thread, request.waits);
     let awaited = caller.awaits(&request);
-    let _asking = awaited
-        .clone()
-        .map(|awaited| caller.waiting().hears(awaited));
     let (command, args) = (request.command.as_str(), &request.args);
     match command {
         "page import" => {
