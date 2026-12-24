@@ -50,6 +50,11 @@ fn decode(text: &str) -> Option<Vec<Used>> {
     }
 }
 
+struct Evaluated {
+    shown: String,
+    unread: bool,
+}
+
 struct Known {
     page: PageId,
     block: BlockId,
@@ -206,13 +211,21 @@ impl<S: Store> Workspace<S> {
         Ok(true)
     }
 
-    fn evaluate_runs(&mut self, page: &PageId, runs: &[ValueRun]) -> (Vec<String>, BTreeSet<Used>) {
+    fn evaluate_runs(
+        &mut self,
+        page: &PageId,
+        runs: &[ValueRun],
+    ) -> (Vec<Evaluated>, BTreeSet<Used>) {
         let mut reads = BTreeSet::new();
         let mut texts = Vec::with_capacity(runs.len());
         for run in runs {
+            self.unread_source = false;
             let (value, run_reads) = calculation::evaluate_uses(self, &run.formula, Some(page));
             reads.extend(run_reads);
-            texts.push(shown(value.to_string()));
+            texts.push(Evaluated {
+                shown: shown(value.to_string()),
+                unread: self.unread_source,
+            });
         }
         (texts, reads)
     }
@@ -368,19 +381,17 @@ impl<S: Store> Workspace<S> {
             }
             #[cfg(test)]
             RECALCULATED.with(|count| count.set(count.get() + 1));
-            self.unread_source = false;
             let (texts, reads) = self.evaluate_runs(&page, &runs);
             let mut turned: Vec<_> = runs.iter().zip(&texts).collect();
-            turned.retain(|(run, shown)| run.stored != **shown);
+            turned.retain(|(run, now)| run.stored != now.shown);
             let page_unread =
                 |w: &mut Self| matches!(w.area_of(&page), Err(error) if error != Error::NotFound);
-            if self.unread_source || !turned.is_empty() && page_unread(self) {
-                turned.retain(|(run, _)| run.stored.is_empty());
-            }
+            let unread = !turned.is_empty() && page_unread(self);
+            turned.retain(|(run, now)| run.stored.is_empty() || !unread && !now.unread);
             let doc = self.doc(&Document::Page(page.clone()))?;
             let object = model::section_object(doc, block.as_str()).ok_or(Error::NotFound)?;
-            for (run, shown) in &turned {
-                section::set_value(doc, &object, run, shown)?;
+            for (run, now) in &turned {
+                section::set_value(doc, &object, run, &now.shown)?;
             }
             if !turned.is_empty() {
                 wrote.push(page.clone());

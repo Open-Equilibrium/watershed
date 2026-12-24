@@ -309,7 +309,7 @@ pub(crate) fn read<S: Store>(
                 (Some(name), points)
             }
             Err(_) => {
-                broken = workspace.area_of_source(source) == Err(Error::NotFound);
+                broken = true;
                 (workspace.source_name(source).ok(), Vec::new())
             }
         },

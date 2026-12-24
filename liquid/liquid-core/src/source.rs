@@ -283,11 +283,13 @@ impl<S: Store> Workspace<S> {
         &mut self,
         source: &SourceId,
     ) -> Result<(String, SourceTable), Error> {
-        let file = self.source_file(source, "")?;
-        match file.shown {
+        let file = self.source_file(source, "");
+        let table = file.and_then(|file| match file.shown {
             Shown::Table(table) => Ok((file.name, table)),
             _ => Err(Error::WrongKind),
-        }
+        });
+        self.unread_source |= table.is_err() && self.area_of_source(source) != Err(Error::NotFound);
+        table
     }
 
     pub fn source_users(&mut self, source: &SourceId) -> Result<Vec<SourceUser>, Error> {
