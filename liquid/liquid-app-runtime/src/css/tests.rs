@@ -1110,3 +1110,22 @@ fn html_and_body_size_and_colour_apart() {
         (&json!(20.0), &json!(10.0))
     );
 }
+
+#[test]
+fn the_short_form_of_an_animation_takes_its_scroll_timeline_back() {
+    let moves = "@keyframes a { to { opacity: 0 } }";
+    let shown = |rules: &str| {
+        let css = format!(
+            "{moves} .a {{ animation: a 1s; animation-timeline: scroll(); }} div.a {{ {rules} }}"
+        );
+        let tree = styled(&css, &node("div", "a", json!([])), &Surroundings::default());
+        at(&tree.expect("styles"), &[])["animation-timeline"].clone()
+    };
+    assert_eq!(
+        shown("animation-range: normal normal"),
+        json!([["nearest", "block"]])
+    );
+    assert_eq!(shown("animation: a 2s"), json!(["auto"]));
+    assert!(refused(".a { animation-range: normal 50% }").contains("percentages of @keyframes"));
+    assert!(refused(".a { animation-range-start: normal normal }").contains("not supported"));
+}

@@ -87,6 +87,10 @@ pub fn declare(name: &str, value: &[Token], context: &Context, out: &mut Props) 
     }
     if let Some((words, hint)) = only(name) {
         let given = print(value).to_ascii_lowercase();
+        let given = match name {
+            "animation-range" if given == "normal normal" => "normal".to_owned(),
+            _ => given,
+        };
         return match words.split(' ').any(|word| word == given) {
             true => Ok(()),
             false => Err(format!("{name}: {given} is not supported; {hint}")),

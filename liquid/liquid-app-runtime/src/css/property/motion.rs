@@ -292,5 +292,6 @@ fn animation(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     for (name, column) in names.into_iter().zip(columns) {
         out.push((name, json!(column)));
     }
+    out.push(("animation-timeline", json!(["auto"])));
     Ok(())
 }
