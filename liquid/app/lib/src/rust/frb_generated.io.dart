@@ -1826,6 +1826,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeMention dco_decode_bridge_mention(dynamic raw);
 
   @protected
+  BridgeMisfit dco_decode_bridge_misfit(dynamic raw);
+
+  @protected
   BridgeMissing dco_decode_bridge_missing(dynamic raw);
 
   @protected
@@ -3176,6 +3179,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeMention> dco_decode_list_bridge_mention(dynamic raw);
+
+  @protected
+  List<BridgeMisfit> dco_decode_list_bridge_misfit(dynamic raw);
 
   @protected
   List<BridgeMissing> dco_decode_list_bridge_missing(dynamic raw);
@@ -6590,6 +6596,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeMention sse_decode_bridge_mention(SseDeserializer deserializer);
 
   @protected
+  BridgeMisfit sse_decode_bridge_misfit(SseDeserializer deserializer);
+
+  @protected
   BridgeMissing sse_decode_bridge_missing(SseDeserializer deserializer);
 
   @protected
@@ -8436,6 +8445,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeMention> sse_decode_list_bridge_mention(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeMisfit> sse_decode_list_bridge_misfit(
     SseDeserializer deserializer,
   );
 
@@ -12917,6 +12931,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bridge_mention(BridgeMention self, SseSerializer serializer);
 
   @protected
+  void sse_encode_bridge_misfit(BridgeMisfit self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bridge_missing(BridgeMissing self, SseSerializer serializer);
 
   @protected
@@ -15352,6 +15369,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_mention(
     List<BridgeMention> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_misfit(
+    List<BridgeMisfit> self,
     SseSerializer serializer,
   );
 

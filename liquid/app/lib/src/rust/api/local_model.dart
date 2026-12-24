@@ -11,21 +11,25 @@ import 'media.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `attach_model`, `built_in_model`, `done`, `failed`, `failed`, `of`, `ready_model`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeHeldRow {
   final String row;
   final PlatformInt64 at;
   final bool checked;
+  final bool harmless;
   final bool readable;
   final List<BridgeFieldCell> cells;
+  final List<BridgeMisfit> leftOut;
 
   const BridgeHeldRow({
     required this.row,
     required this.at,
     required this.checked,
+    this.harmless = false,
     this.readable = true,
     required this.cells,
+    this.leftOut = const [],
   });
 
   @override
@@ -33,8 +37,10 @@ class BridgeHeldRow {
       row.hashCode ^
       at.hashCode ^
       checked.hashCode ^
+      harmless.hashCode ^
       readable.hashCode ^
-      cells.hashCode;
+      cells.hashCode ^
+      leftOut.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -44,8 +50,10 @@ class BridgeHeldRow {
           row == other.row &&
           at == other.at &&
           checked == other.checked &&
+          harmless == other.harmless &&
           readable == other.readable &&
-          cells == other.cells;
+          cells == other.cells &&
+          leftOut == other.leftOut;
 }
 
 class BridgeLocalModel {
@@ -121,6 +129,30 @@ class BridgeLocalModel {
           secondsLeft == other.secondsLeft &&
           needs == other.needs &&
           has == other.has;
+}
+
+class BridgeMisfit {
+  final String field;
+  final String name;
+  final String text;
+
+  const BridgeMisfit({
+    required this.field,
+    required this.name,
+    required this.text,
+  });
+
+  @override
+  int get hashCode => field.hashCode ^ name.hashCode ^ text.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeMisfit &&
+          runtimeType == other.runtimeType &&
+          field == other.field &&
+          name == other.name &&
+          text == other.text;
 }
 
 enum BridgeModelStage {

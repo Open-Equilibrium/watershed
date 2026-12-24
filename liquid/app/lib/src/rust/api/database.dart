@@ -513,7 +513,7 @@ class BridgeOption {
           color == other.color;
 }
 
-enum BridgeOutside { unchecked, held, passed, letThrough }
+enum BridgeOutside { unchecked, held, unfit, passed, letThrough }
 
 class BridgeRegroup {
   final String field;

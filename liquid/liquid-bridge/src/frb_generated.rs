@@ -30575,14 +30575,19 @@ impl SseDecode for crate::api::local_model::BridgeHeldRow {
         let mut var_row = <String>::sse_decode(deserializer);
         let mut var_at = <i64>::sse_decode(deserializer);
         let mut var_checked = <bool>::sse_decode(deserializer);
+        let mut var_harmless = <bool>::sse_decode(deserializer);
         let mut var_readable = <bool>::sse_decode(deserializer);
         let mut var_cells = <Vec<crate::api::database::BridgeFieldCell>>::sse_decode(deserializer);
+        let mut var_leftOut =
+            <Vec<crate::api::local_model::BridgeMisfit>>::sse_decode(deserializer);
         return crate::api::local_model::BridgeHeldRow {
             row: var_row,
             at: var_at,
             checked: var_checked,
+            harmless: var_harmless,
             readable: var_readable,
             cells: var_cells,
+            left_out: var_leftOut,
         };
     }
 }
@@ -32279,6 +32284,20 @@ impl SseDecode for crate::api::agents::BridgeMention {
     }
 }
 
+impl SseDecode for crate::api::local_model::BridgeMisfit {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_field = <String>::sse_decode(deserializer);
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_text = <String>::sse_decode(deserializer);
+        return crate::api::local_model::BridgeMisfit {
+            field: var_field,
+            name: var_name,
+            text: var_text,
+        };
+    }
+}
+
 impl SseDecode for crate::api::templates::BridgeMissing {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -33170,8 +33189,9 @@ impl SseDecode for crate::api::database::BridgeOutside {
         return match inner {
             0 => crate::api::database::BridgeOutside::Unchecked,
             1 => crate::api::database::BridgeOutside::Held,
-            2 => crate::api::database::BridgeOutside::Passed,
-            3 => crate::api::database::BridgeOutside::LetThrough,
+            2 => crate::api::database::BridgeOutside::Unfit,
+            3 => crate::api::database::BridgeOutside::Passed,
+            4 => crate::api::database::BridgeOutside::LetThrough,
             _ => unreachable!("Invalid variant for BridgeOutside: {}", inner),
         };
     }
@@ -39936,6 +39956,20 @@ impl SseDecode for Vec<crate::api::agents::BridgeMention> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::agents::BridgeMention>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::local_model::BridgeMisfit> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::local_model::BridgeMisfit>::sse_decode(
                 deserializer,
             ));
         }
@@ -51665,8 +51699,10 @@ impl flutter_rust_bridge::IntoDart for crate::api::local_model::BridgeHeldRow {
             self.row.into_into_dart().into_dart(),
             self.at.into_into_dart().into_dart(),
             self.checked.into_into_dart().into_dart(),
+            self.harmless.into_into_dart().into_dart(),
             self.readable.into_into_dart().into_dart(),
             self.cells.into_into_dart().into_dart(),
+            self.left_out.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -53762,6 +53798,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::agents::BridgeMention>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::local_model::BridgeMisfit {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.field.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
+            self.text.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::local_model::BridgeMisfit
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::local_model::BridgeMisfit>
+    for crate::api::local_model::BridgeMisfit
+{
+    fn into_into_dart(self) -> crate::api::local_model::BridgeMisfit {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::templates::BridgeMissing {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -54830,8 +54888,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::database::BridgeOutside {
         match self {
             Self::Unchecked => 0.into_dart(),
             Self::Held => 1.into_dart(),
-            Self::Passed => 2.into_dart(),
-            Self::LetThrough => 3.into_dart(),
+            Self::Unfit => 2.into_dart(),
+            Self::Passed => 3.into_dart(),
+            Self::LetThrough => 4.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -64845,8 +64904,10 @@ impl SseEncode for crate::api::local_model::BridgeHeldRow {
         <String>::sse_encode(self.row, serializer);
         <i64>::sse_encode(self.at, serializer);
         <bool>::sse_encode(self.checked, serializer);
+        <bool>::sse_encode(self.harmless, serializer);
         <bool>::sse_encode(self.readable, serializer);
         <Vec<crate::api::database::BridgeFieldCell>>::sse_encode(self.cells, serializer);
+        <Vec<crate::api::local_model::BridgeMisfit>>::sse_encode(self.left_out, serializer);
     }
 }
 
@@ -66033,6 +66094,15 @@ impl SseEncode for crate::api::agents::BridgeMention {
     }
 }
 
+impl SseEncode for crate::api::local_model::BridgeMisfit {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.field, serializer);
+        <String>::sse_encode(self.name, serializer);
+        <String>::sse_encode(self.text, serializer);
+    }
+}
+
 impl SseEncode for crate::api::templates::BridgeMissing {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -66701,8 +66771,9 @@ impl SseEncode for crate::api::database::BridgeOutside {
             match self {
                 crate::api::database::BridgeOutside::Unchecked => 0,
                 crate::api::database::BridgeOutside::Held => 1,
-                crate::api::database::BridgeOutside::Passed => 2,
-                crate::api::database::BridgeOutside::LetThrough => 3,
+                crate::api::database::BridgeOutside::Unfit => 2,
+                crate::api::database::BridgeOutside::Passed => 3,
+                crate::api::database::BridgeOutside::LetThrough => 4,
                 _ => {
                     unimplemented!("");
                 }
@@ -71642,6 +71713,16 @@ impl SseEncode for Vec<crate::api::agents::BridgeMention> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::agents::BridgeMention>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::local_model::BridgeMisfit> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::local_model::BridgeMisfit>::sse_encode(item, serializer);
         }
     }
 }
