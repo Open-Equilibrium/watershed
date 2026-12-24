@@ -17,32 +17,35 @@ MenuSetting pageTemplateSetting(
   String table, {
   required String? template,
 }) {
-  final (:value, :note) = _shownBy(state, table, template);
+  final (:value, :note, :shown) = _shownBy(state, table, template);
   return (
     icon: LucideIcons.file,
     label: 'Page template',
     value: value,
     note: note,
+    further: shown ? () => _outgrown(state, template!) : null,
     onTap: () => _choose(context, state, table).ignore(),
   );
 }
 
-({String value, String? note}) _shownBy(
+({String value, String? note, bool shown}) _shownBy(
   WorkspaceState state,
   String table,
   String? template,
 ) {
-  if (template == null) return (value: 'None', note: null);
+  if (template == null) return (value: 'None', note: null, shown: false);
   final area = state.areaOfPage(template);
   final page = area == null ? null : state.pages(area).value.byId(template);
   if (page == null) {
     return (
       value: 'Deleted',
       note: 'The Pages of rows that nobody has written on are empty.',
+      shown: false,
     );
   }
+  final own = state.tables.value.any((known) => known.template == template);
   final String? note;
-  if (state.tables.value.any((known) => known.template == template)) {
+  if (own) {
     note =
         'Not shown, because it has Tables of its own. Keep one Table and show '
         'it on the template, filtered by “this row”.';
@@ -53,8 +56,14 @@ MenuSetting pageTemplateSetting(
   } else {
     note = null;
   }
-  return (value: titled(page.title), note: note);
+  return (value: titled(page.title), note: note, shown: !own);
 }
+
+Future<String?> _outgrown(WorkspaceState state, String template) async =>
+    await state.workspace.templateOutgrown(template: template)
+    ? 'It has more than 200 Blocks now. The Pages still show all of them, but '
+          'open more slowly.'
+    : null;
 
 Future<void> _choose(
   BuildContext context,

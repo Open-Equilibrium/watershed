@@ -104,6 +104,25 @@ void main() {
     expectOne(find.textContaining('Deleted. The Pages of rows'));
   });
 
+  testWidgets('the menu says that a template has outgrown the limit, and the '
+      'Pages go on showing it', (tester) async {
+    await begin(tester);
+    await choose(tester, template);
+    for (var more = 0; more < 199; more++) {
+      kit.change(mutation(.addSection, page: template, text: 'More $more'));
+    }
+    await menu(tester);
+    expectNone(find.textContaining('more than 200 Blocks'));
+    await key(tester, .escape);
+
+    kit.change(mutation(.addSection, page: template, text: 'One too many'));
+    await menu(tester);
+    expectOne(find.textContaining('Report. It has more than 200 Blocks now.'));
+    await key(tester, .escape);
+    await kit.openRow(tester, kit.tickets, 't2');
+    expectOne(sectionText('One too many'));
+  });
+
   testWidgets('the first keystroke on a Page that shows its template moves '
       'neither the caret nor the page', (tester) async {
     await begin(tester);

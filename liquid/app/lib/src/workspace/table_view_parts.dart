@@ -148,6 +148,7 @@ typedef MenuSetting = ({
   String label,
   String value,
   String? note,
+  Future<String?> Function()? further,
   VoidCallback onTap,
 });
 
@@ -164,9 +165,16 @@ class const MoreMenu({
 
 class _MoreMenuState() extends State<MoreMenu> {
   final _menu = OverlayPortalController();
+  String? _further;
 
   void _close() {
     if (mounted && _menu.isShowing) setState(_menu.hide);
+  }
+
+  Future<void> _opened() async {
+    setState(() => _further = null);
+    final further = await widget.setting?.call().further?.call();
+    if (mounted && further != null) setState(() => _further = further);
   }
 
   void _changed() {
@@ -186,10 +194,10 @@ class _MoreMenuState() extends State<MoreMenu> {
           icon: setting.icon,
           label: setting.label,
           detail: setting.value,
-          wrap: setting.note != null,
-          description: switch (setting.note) {
-            final note? => '${setting.value}. $note',
-            null => null,
+          wrap: setting.note != null || _further != null,
+          description: switch ([?setting.note, ?_further]) {
+            [] => null,
+            final notes => '${setting.value}. ${notes.join(' ')}',
           },
           onTap: () => run(setting.onTap),
         ),
@@ -216,7 +224,7 @@ class _MoreMenuState() extends State<MoreMenu> {
         tooltip: 'More actions',
         width: 220,
         entries: (_) => entries(),
-        onOpen: _changed,
+        onOpen: () => _opened().ignore(),
         onClose: _changed,
       ),
     );
