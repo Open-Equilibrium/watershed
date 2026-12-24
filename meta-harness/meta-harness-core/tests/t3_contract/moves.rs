@@ -2,10 +2,9 @@ use super::handoff::{
     LARGE, answer_lost, depart, depart_by_t3, departed, departing_bot, destination_at, finished,
     gives_all, hiring_thread, moved_once, point_at, store, tried, unfinished, without_sets,
 };
-use super::leftover::t3_pid;
+use super::leftover::{signal, t3_pid};
 use super::*;
 use meta_harness_core::UnfinishedMove;
-use std::io::Write as _;
 
 const SETS: usize = 0;
 const EMPTY: usize = 1;
@@ -40,8 +39,19 @@ impl Place {
 
     async fn restart(&mut self) {
         self.service.take().unwrap().stop().await;
+        self.freed().await;
         let (service, host) = start_service(&self.home).await;
         (self.service, self.host) = (Some(service), host);
+    }
+
+    async fn freed(&self) {
+        let lock = std::fs::File::open(self.home.join("service.lock")).unwrap();
+        let free = tokio::time::timeout(Duration::from_secs(30), async {
+            while lock.try_lock().is_err() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        });
+        free.await.expect("the ended service lets go of its home");
     }
 
     fn store(&self) -> rusqlite::Connection {
@@ -323,33 +333,29 @@ async fn an_agent_removed_after_its_move_failed_leaves_no_unfinished_move() {
     assert_eq!(a.unfinished_moves().await.unwrap(), []);
 }
 
-fn end_t3_once_an_agent_arrives(home: &Path) -> tokio::task::JoinHandle<()> {
+fn end_t3_while_an_agent_arrives(home: &Path) -> tokio::task::JoinHandle<()> {
     let store = rusqlite::Connection::open(home.join("meta-harness.sqlite")).unwrap();
-    let mut kill = Command::new("sh")
-        .args(["-c", "read now && kill -KILL $0", &t3_pid(home)])
-        .stdin(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
+    let slow = "CREATE TRIGGER slow_agent BEFORE INSERT ON agent_profile BEGIN SELECT (
+         WITH RECURSIVE count(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM count WHERE n < 3000000)
+         SELECT max(n) FROM count); END";
+    store.execute_batch(slow).unwrap();
+    store.busy_timeout(Duration::from_millis(300)).unwrap();
+    let t3 = t3_pid(home);
     tokio::task::spawn_blocking(move || {
-        let arrived = || {
-            let agents = "SELECT count(*) FROM agent_profile";
-            store
-                .query_row(agents, [], |row| row.get::<_, i64>(0))
-                .unwrap()
-        };
-        while arrived() == 0 {
-            std::thread::yield_now();
+        while store.execute_batch("BEGIN IMMEDIATE; ROLLBACK").is_ok() {
+            std::thread::sleep(Duration::from_millis(5));
         }
-        kill.stdin.take().unwrap().write_all(b"\n").unwrap();
-        assert!(kill.wait().unwrap().success());
+        signal("-KILL", &t3);
+        store.busy_timeout(Duration::from_secs(60)).unwrap();
+        store.execute_batch("DROP TRIGGER slow_agent").unwrap();
     })
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_agent_that_arrived_is_not_refused_when_t3_ends_right_after() {
+async fn an_agent_that_arrived_is_not_refused_when_t3_ended_meanwhile() {
     let dir = tempdir::Dir::new();
     let (link, thread) = departing_bot(dir.path()).await;
-    let ends = end_t3_once_an_agent_arrives(&dir.path().join("b"));
+    let ends = end_t3_while_an_agent_arrives(&dir.path().join("b"));
     depart(&link, &thread).await;
     ends.await.unwrap();
     let a = &link.a.1;
@@ -636,7 +642,7 @@ impl Moves {
     async fn step(&mut self, dice: &mut Dice) -> String {
         let (at, to) = (self.at, dice.other(self.at));
         let way = format!("{} to {}", NAMES[at], NAMES[to]);
-        match dice.roll(17) {
+        match dice.roll(16) {
             0..=2 => {
                 self.rests().await;
                 let went = moved(&self.places[at], &self.places[to], &self.thread).await;
@@ -659,13 +665,9 @@ impl Moves {
                 format!("a move by T3 from {way}")
             }
             6 => self.lose_the_answer(to, dice).await,
-            12 => self.end_t3_after_the_adoption(to).await,
+            12 => self.end_t3_during_an_adoption(to).await,
             13 | 14 => self.delete_a_copy(dice).await,
-            15 => {
-                without_sets(&self.places[EMPTY].host).await;
-                self.tooled = true;
-                "empty gets tools".to_owned()
-            }
+            15 => self.empty_gets_tools(dice).await,
             7 => {
                 let refuse = dice.roll(2) == 0;
                 self.places[to].refuse_agents(refuse);
@@ -702,11 +704,35 @@ impl Moves {
         }
     }
 
+    async fn empty_gets_tools(&mut self, dice: &mut Dice) -> String {
+        let from = NAMES[self.at];
+        let arrives = !self.tooled && self.at != EMPTY && dice.roll(3) > 0;
+        if arrives {
+            self.rests().await;
+            let (here, empty) = (&self.places[self.at], &self.places[EMPTY]);
+            let thread = moved_by_t3(here, empty, &self.thread).await;
+            self.goes(EMPTY, thread);
+            self.holds("a move by T3 to empty").await;
+        }
+        without_sets(&self.places[EMPTY].host).await;
+        self.tooled = true;
+        match arrives {
+            true => format!("empty gets tools after a move by T3 from {from}"),
+            false => "empty gets tools".to_owned(),
+        }
+    }
+
     async fn delete_a_copy(&mut self, dice: &mut Dice) -> String {
         if self.copies.is_empty() {
             return "no copy to delete".to_owned();
         }
-        let (at, copy) = self.copies.remove(dice.roll(self.copies.len()));
+        let newest = self.copies.len() - 1;
+        let chosen = if dice.roll(3) == 0 {
+            dice.roll(newest + 1)
+        } else {
+            newest
+        };
+        let (at, copy) = self.copies.remove(chosen);
         let agents = self.places[at].host.agents().await.unwrap();
         if agents.iter().any(|agent| agent.thread == copy) {
             self.apart = Some(at);
@@ -729,17 +755,17 @@ impl Moves {
         false
     }
 
-    async fn end_t3_after_the_adoption(&mut self, to: usize) -> String {
+    async fn end_t3_during_an_adoption(&mut self, to: usize) -> String {
         if !self.leaves_with_its_agent(to).await {
-            return "no adoption to end T3 after".to_owned();
+            return "no adoption to end T3 in".to_owned();
         }
-        let ends = end_t3_once_an_agent_arrives(&self.places[to].home);
+        let ends = end_t3_while_an_agent_arrives(&self.places[to].home);
         let from = &self.places[self.at];
         let thread = moved_by_t3(from, &self.places[to], &self.thread).await;
         ends.await.unwrap();
         self.goes(to, thread);
         self.restart(to).await;
-        format!("T3 of {} ends right after the adoption", NAMES[to])
+        format!("T3 of {} ends while the agent arrives", NAMES[to])
     }
 
     async fn lose_the_answer(&mut self, to: usize, dice: &mut Dice) -> String {
@@ -820,5 +846,5 @@ fn from_env(name: &str, otherwise: u64) -> u64 {
 #[tokio::test(flavor = "multi_thread")]
 async fn any_order_of_moves_keeps_one_agent_and_the_limits_or_says_what_is_left() {
     let steps = usize::try_from(from_env("MOVES_STEPS", 8)).unwrap();
-    any_moves(from_env("MOVES_SEED", 2), steps).await;
+    any_moves(from_env("MOVES_SEED", 7), steps).await;
 }

@@ -18,7 +18,7 @@ pub(super) fn t3_pid(home: &Path) -> String {
     json_file(&home.join("t3/userdata/server-runtime.json"))["pid"].to_string()
 }
 
-fn signal(how: &str, pid: &str) {
+pub(super) fn signal(how: &str, pid: &str) {
     let sent = Command::new("kill").args([how, pid]).status().unwrap();
     assert!(sent.success());
 }
