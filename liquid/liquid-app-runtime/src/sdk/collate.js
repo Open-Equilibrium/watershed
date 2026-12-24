@@ -52,6 +52,17 @@ const [SIGNS, ZERO, LETTERS] = ["`", "0", "a"].map((char) => WEIGHTS.get(char)[0
 
 const DIGITS = [..."0123456789"].map((char) => WEIGHTS.get(char)[0]);
 const ROWS = ["あかさたなはまやらわぁゃゎゕ", "いきしちにひみりゐぃ", "うくすつぬふむゆるぅっゅ", "えけせてねへめれゑぇゖ", "おこそとのほもよろをぉょ"];
+const AGAIN = "\ue000";
+const plainly = (text) => text.replace(/[ァ-ヶヽヾ]/g, (one) => String.fromCharCode(one.charCodeAt(0) - 0x60));
+const bare = (letter) => letter.normalize("NFD")[0];
+const kana = (text) => plainly(
+  text.replace(/[\uff01-\uff6f\uff71-\uff9d\uffa0-\uffee]+/g, (wide) => wide.replaceAll("￣", " ").normalize("NFKC")).normalize("NFC")
+    .replace(/(?<=([ぁ-ゖ]))[ゝゞ]|(?<=([ァ-ヺ]))[ヽヾ]/g, (sign, one, other) => AGAIN + bare(one ?? other) + sign.normalize("NFD").slice(1))
+    .replace(/([ぁ-ゖァ-ヺ])ー/g, (both, one) => {
+      const vowel = ROWS.find((row) => row.includes(plainly(bare(one))))?.[0];
+      return vowel ? one + AGAIN + vowel : both;
+    }),
+);
 const collations = new Map();
 function collationOf(language) {
   if (collations.has(language)) return collations.get(language);
@@ -65,6 +76,7 @@ function collationOf(language) {
       own.set(steps[at + 1], weight);
     }
   }
+  if (language === "ja") own.set("ゝ", [WEIGHTS.get("ー")[0] - 0.01, 1, 0]);
   if (language === "ja") [...KANJI()].forEach((char, at) => own.set(char, [HANS[0] + at, 1, 0]));
   const long = [...own.keys()].filter((text) => text.length > 1).sort((one, other) => other.length - one.length);
   const ranges = (FIRST[language] ?? []).map((ends) => ends.map((end) => (typeof end === "string" ? WEIGHTS.get(end)[0] : end)));
@@ -98,7 +110,7 @@ class Key {
   upper = "";
   han = false;
   #hidden = false;
-  #vowel = -1;
+  #again = 0;
 
   constructor(collation, ignorePunctuation) {
     Object.assign(this, { collation, ignorePunctuation });
@@ -126,16 +138,18 @@ class Key {
 
   write(char, kind) {
     const { language, spread, own } = this.collation;
-    const row = char === "ー" && language === "ja" ? this.#vowel : -1;
-    const plain = String.fromCharCode(char.charCodeAt(0) - (/[ァ-ヶ]/.test(char) ? 0x60 : 0));
-    if (language === "ja" && char !== "ー" && !/\p{M}/u.test(char)) this.#vowel = ROWS.findIndex((kana) => kana.includes(plain));
-    if (row >= 0) return this.add(this.known(ROWS[row][0]), 0, LONG);
+    if (char === AGAIN) {
+      this.#again = LONG;
+      return;
+    }
     const lower = lowered(char, language);
     const weight = own.get(lower) ?? (spread.has(lower) ? undefined : WEIGHTS.get(lower));
     const upper = lower === char ? 0 : 1;
     if (weight === null) return;
-    if (weight) this.add(weight, upper, kind);
-    else if (spread.has(lower)) {
+    if (weight) {
+      this.add(weight, upper, kind + this.#again);
+      this.#again = 0;
+    } else if (spread.has(lower)) {
       const [one, other] = spread.get(lower);
       this.add(this.known(one), upper, 2);
       if (SPREAD.has(lower)) this.add([0, SPLIT, 0], 0, 2);
@@ -193,7 +207,7 @@ function keyOf(collation, given, { numeric, ignorePunctuation }) {
   const name = `${numeric ? 1 : 0}${ignorePunctuation ? 1 : 0}${given}`;
   const kept = keys.get(name);
   if (kept) return kept;
-  const text = given.normalize("NFC");
+  const text = language === "ja" ? kana(given) : given.normalize("NFC");
   const key = new Key(collation, ignorePunctuation);
   for (let at = 0; at < text.length; ) {
     const code = text.charCodeAt(at);

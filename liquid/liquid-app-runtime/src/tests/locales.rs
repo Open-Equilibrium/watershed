@@ -30,6 +30,10 @@ fn japanese_words_have_the_order_of_their_characters() {
     );
     let wanted = "abc カタカナ ひらがな 亜 大阪 東京 日本 弌 龠 㐂";
     assert_eq!(sorted["value"], wanted, "{sorted}");
+    let same = shown(
+        r#"[["さくら", "サクラ"], ["ｶｲ", "カイ"], ["ｶﾞｽ", "ガス"], ["Ａ１", "A1"], ["カー", "カア"], ["いすゝ", "いすす"], ["佐々木", "佐藤"]].map(([one, other]) => new Intl.Collator("ja").compare(one, other)).join(" ")"#,
+    );
+    assert_eq!(same["value"], "0 0 1 0 -1 -1 -1", "{same}");
 }
 
 #[test]
