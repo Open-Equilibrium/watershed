@@ -1,0 +1,193 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/rail.dart';
+import 'package:liquid/src/app.dart';
+import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/launch.dart';
+import 'package:liquid/src/rust/api/replica.dart';
+import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/unopened_workspace.dart';
+import 'package:liquid/src/workspace/workspaces.dart';
+
+import 'core_library.dart';
+import 'focus_kit.dart';
+
+const title = 'This Workspace did not open';
+const unchanged = 'The file was not changed.';
+
+class _Told() extends Fake implements Stdout {
+  final lines = <String>[];
+
+  @override
+  void writeln([Object? line = '']) => lines.add('$line');
+}
+
+void main() {
+  final core = CoreLibrary.instance;
+  final retry = find.widgetWithText(PrimaryButton, 'Try again');
+  final rightKey = core.keychain;
+  late String root;
+  late String folder;
+  late _Told told;
+
+  setUp(() {
+    root = Directory.systemTemp.createTempSync('liquid-unopened-').path;
+    folder = '$root/Workspace';
+    Directory(folder).createSync();
+    told = _Told();
+    core.open(folder, rightKey).dispose();
+    addTearDown(() {
+      core.keychain = rightKey;
+      Directory(root).deleteSync(recursive: true);
+    });
+  });
+
+  Future<Workspaces> show(WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    late final Workspaces workspaces;
+    await IOOverrides.runZoned(
+      () => tester.runAsync(() async {
+        workspaces = await Workspaces.load(
+          root,
+          (dir) => openWorkspace(dir, show: true),
+        );
+      }),
+      stderr: () => told,
+    );
+    await tester.pumpWidget(
+      LiquidApp(
+        launch: ValueNotifier(Launch(SessionState(null), problem: null)),
+        workspaces: workspaces,
+      ),
+    );
+    await tester.pumpAndSettle();
+    return workspaces;
+  }
+
+  Future<void> tryAgain(WidgetTester tester, Workspaces workspaces) async {
+    await tester.tap(retry);
+    await answer(tester, 'The Workspace', () => workspaces.current != null);
+    await tester.pumpAndSettle();
+    expectNone(find.text(title));
+    addTearDown(() => workspaces.current!.workspace.dispose());
+  }
+
+  testWidgets('a file a newer Liquid saved says to update, and stays as it is; '
+      'the Chat goes on', (tester) async {
+    core.saveByANewerLiquid(folder);
+    final file = File('$folder/replica.db');
+    final before = file.readAsBytesSync();
+    await show(tester);
+
+    expectOne(find.text(title));
+    expectOne(
+      find.text(
+        'It was last saved by a newer Liquid. Update Liquid to open it.',
+      ),
+    );
+    expectOne(find.text(unchanged));
+    expectNone(find.text('Try again'));
+    expect(file.readAsBytesSync(), before);
+    expect(told.lines.single, contains('newer than this Liquid'));
+
+    await tap(tester, find.text(RailItem.messages.label));
+    expectNone(find.text(title));
+    await tap(tester, find.byKey(const Key('current workspace')));
+    expectOne(find.text(title));
+    await chord(tester, .meta, .keyT);
+    expectNone(find.text(title));
+  });
+
+  testWidgets('a file another Liquid holds opens once that one is closed', (
+    tester,
+  ) async {
+    final other = core.open(folder, rightKey);
+    final workspaces = await show(tester);
+    expectOne(
+      find.text(
+        'It is open in another Liquid. Close it there, then try again.',
+      ),
+    );
+    expectNone(find.text(unchanged));
+
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expectOne(find.text(title));
+
+    other.dispose();
+    await tryAgain(tester, workspaces);
+  });
+
+  testWidgets('a wrong key says so, and the right one opens the file', (
+    tester,
+  ) async {
+    core.keychain = Uint8List(32)..fillRange(0, 32, 9);
+    final workspaces = await show(tester);
+    expectOne(find.textContaining('The key in the keychain does not open'));
+    expectOne(find.text(unchanged));
+
+    core.keychain = rightKey;
+    await tryAgain(tester, workspaces);
+  });
+
+  Future<int Function()> card(
+    WidgetTester tester,
+    BridgeUnopened unopened, [
+    String? problem,
+  ]) async {
+    var started = 0;
+    await pumpApp(
+      tester,
+      UnopenedWorkspace(
+        unopened: unopened,
+        problem: problem,
+        onTryAgain: () {},
+        onChoose: () {},
+        onStartNew: () => started++,
+      ),
+    );
+    return () => started;
+  }
+
+  testWidgets('a missing key and any other reason are told too', (
+    tester,
+  ) async {
+    await card(
+      tester,
+      const .new(why: .noKey, text: 'no key', untouched: true),
+    );
+    expectOne(find.textContaining('Its key is missing from the keychain.'));
+    await card(
+      tester,
+      const .new(why: .other, text: 'disk I/O error', untouched: false),
+    );
+    expectOne(find.text('disk I/O error'));
+    expectNone(find.text(unchanged));
+    expectOne(retry);
+  });
+
+  testWidgets('a missing file shows its place and why a chosen one was not '
+      'taken; starting a new Workspace asks first', (tester) async {
+    const path = '/Liquid/Workspace/replica.db';
+    final started = await card(
+      tester,
+      const .new(why: .missing, text: path, untouched: false),
+      'The file was not taken',
+    );
+    expectOne(find.text(path));
+    expectOne(find.text('The file was not taken'));
+
+    const start = 'Start a new, empty Workspace';
+    await tap(tester, find.widgetWithText(SecondaryButton, start));
+    expectOne(find.text('Start a new, empty Workspace?'));
+    await tap(tester, find.text('Cancel'));
+    expect(started(), 0);
+
+    await tap(tester, find.widgetWithText(SecondaryButton, start));
+    await tap(tester, find.widgetWithText(DangerButton, start));
+    expect(started(), 1);
+  });
+}

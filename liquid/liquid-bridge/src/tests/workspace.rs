@@ -134,6 +134,7 @@ pub(super) fn query(kind: BridgeQueryKind) -> BridgeQuery {
         several: false,
         step: None,
         sub: None,
+        empty_groups: None,
     }
 }
 

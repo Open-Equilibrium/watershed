@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../menu.dart';
 import '../rust/api/database.dart';
+import 'table_cells.dart' show fieldNumberText;
+import 'joined_data.dart' show tableColumn;
 
 String totalName(BridgeTotal total) => switch (total) {
   .sum => 'Sum',
@@ -14,12 +17,38 @@ String totalName(BridgeTotal total) => switch (total) {
   .formula => 'Formula',
 };
 
+bool calculable(BridgeField field) =>
+    field.kind != .button && field.kind != .id && field.id != tableColumn;
+
+bool numericField(BridgeField field) =>
+    field.kind == .number || field.kind == .formula;
+
+String totalText(
+  BridgeField field,
+  BridgeTotal total,
+  BridgeComputed? value,
+  NumberFormat numbers, {
+  required bool mixesCurrencies,
+}) => switch (value) {
+  null || BridgeComputed(kind: .blank)
+      when mixesCurrencies && total != .empty && total != .filled =>
+    'Several currencies',
+  null => '',
+  BridgeComputed(kind: .number) => fieldNumberText(
+    field.format,
+    numbers,
+    value.number,
+  ),
+  _ => value.value,
+};
+
 class const TotalMenu({
   super.key,
   required final bool numeric,
   required final BridgeTotal? chosen,
   required final ValueChanged<BridgeTotal?> onPick,
   final bool formula = true,
+  final String? heading,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -37,6 +66,7 @@ class const TotalMenu({
       key: const Key('total menu'),
       width: 180,
       entries: [
+        if (heading case final heading?) MenuHeading(heading),
         for (final total in choices)
           MenuRow(
             label: total == null ? 'None' : totalName(total),

@@ -8,6 +8,7 @@ import 'css_box.dart';
 import 'css_kinds.dart';
 import 'css_content.dart';
 import 'css_metered.dart';
+import 'css_seen.dart';
 import 'css_upright.dart';
 
 typedef BoxClip = (Box, Offset);
@@ -24,7 +25,12 @@ final class Live(
   final bool front = false,
 }) extends Entry;
 
-typedef Record = ({List<Entry> self, List<Entry> flow, Upright? space});
+typedef Record = ({
+  List<Entry> self,
+  List<Entry> flow,
+  Upright? space,
+  Rect? seen,
+});
 
 void release(Record? record) {
   if (record == null) return;
@@ -57,17 +63,20 @@ final class Slice(final Box strip, final int column) {
 Record recordOf(
   Box box,
   ContentPainter content,
-  Matrix4 place, [
+  Matrix4 place, {
   Slice? slice,
-]) {
+  Rect? seen,
+  bool full = false,
+}) {
   final ink = content.ink..under = place;
   return ink.ahead(() {
-    final self = _Recorder(content, box, slice);
-    final flow = _Recorder(content, box, slice);
+    final self = _Recorder(content, box, slice, seen, full);
+    final flow = _Recorder(content, box, slice, seen, full);
     return (
       self: self._made(() => self._back(.zero, box)),
       flow: flow._made(() => flow._whole(.zero, box)),
       space: ink.leave(),
+      seen: seen,
     );
   });
 }
@@ -76,7 +85,10 @@ final class _Recorder(
   final ContentPainter _content,
   final Box _owner,
   final Slice? _slice,
+  var Rect? _seen,
+  final bool _full,
 ) {
+  final _outer = <Rect?>[];
   final _entries = <Entry>[];
   final _clips = <BoxClip>[];
   final _outlined = <(Box, Offset, List<BoxClip>)>[];
@@ -94,6 +106,8 @@ final class _Recorder(
   }
 
   void _push(Box box, Offset at) {
+    _outer.add(_seen);
+    if (!_full) _seen = cutTo(_seen, box, at);
     _clips.add((box, at));
     _open?.canvas
       ?..save()
@@ -116,6 +130,7 @@ final class _Recorder(
   }
 
   void _pop() {
+    _seen = _outer.removeLast();
     _clips.removeLast();
     _open?.canvas.restore();
   }
@@ -202,8 +217,9 @@ final class _Recorder(
         ? at + home.global - home.scroll - box.global
         : at - box.scroll;
     for (final child in home.children) {
-      if (child.layered) continue;
+      if (child.layered || child.anchor == null) continue;
       if (!child.isText && !identical(child.owner, _owner)) continue;
+      if (unseen(child, start + child.pos, _seen)) continue;
       visit(start + child.pos, child);
     }
     if (box.clips) _pop();

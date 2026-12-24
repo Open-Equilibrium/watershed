@@ -4,9 +4,10 @@ use std::sync::Arc;
 use crate::database::{Away, Field, Index, Unlinked};
 use crate::database_query::{Gone, GroupUnit, asked_links};
 use crate::grouping::{Group, Places, Positions};
+use crate::model::{self, TABLES};
 use crate::role::Scope;
 use crate::store::Store;
-use crate::{BlockId, Cell, ChartSetup, Error, FieldKind, Permission, RowId, Workspace};
+use crate::{BlockId, Cell, ChartSetup, Document, Error, FieldKind, Permission, RowId, Workspace};
 
 impl<S: Store> Workspace<S> {
     fn linking(
@@ -116,10 +117,16 @@ impl<S: Store> Workspace<S> {
         &self,
         linking: impl IntoIterator<Item = (&'t BlockId, &'t Field)>,
     ) -> Vec<Positions<'_>> {
+        let workspace = self.docs.get(&Document::Workspace);
+        let lives = |target: &BlockId| {
+            workspace.is_some_and(|held| model::live(&held.doc, TABLES, target.as_str()).is_some())
+        };
         let mut known = Vec::new();
         for (table, field) in linking {
-            let target = field.link.as_ref().and_then(|link| self.held_index(link));
-            known.extend(target.map(|target| &target.positions));
+            let Some(target) = field.link.as_ref().filter(|target| lives(target)) else {
+                continue;
+            };
+            known.extend(self.held_index(target).map(|target| &target.positions));
             let own = self.held_index(table);
             known.extend(own.and_then(|own| Some(&own.away.get(&field.id)?.rows)));
         }
@@ -131,8 +138,9 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         field: &Field,
         unit: GroupUnit,
+        empty: Option<bool>,
     ) -> Result<Places<'_>, Error> {
-        Places::new(field, unit, self.positions([(table, field)]))
+        Places::new(field, unit, self.positions([(table, field)]), empty)
     }
 
     pub(crate) fn both_places(
@@ -140,11 +148,10 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         [group, sub]: [&Field; 2],
         unit: GroupUnit,
+        empty: Option<bool>,
     ) -> Result<(Places<'_>, Places<'_>), Error> {
-        Ok((
-            self.places(table, group, unit)?,
-            self.places(table, sub, unit)?,
-        ))
+        let sub = self.places(table, sub, unit, Some(false))?;
+        Ok((self.places(table, group, unit, empty)?, sub))
     }
 
     pub(crate) fn name_groups<'a, R: 'a>(

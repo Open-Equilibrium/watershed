@@ -71,6 +71,7 @@ impl Old {
             limit: 1,
             search: None,
             totals: vec![],
+            empty_groups: None,
         };
         let rename = Mutation::SetCell {
             block: self.places.clone(),
@@ -167,7 +168,7 @@ fn a_workspace_of_schema_6_goes_through_every_migration_in_one_open() {
     let mut db = reopen();
     let old = Old::of(&mut db);
     drop(db);
-    assert_eq!(count("PRAGMA user_version"), 7);
+    assert_eq!(count("PRAGMA user_version"), 8);
     assert_eq!(store().index_version().unwrap(), INDEX_VERSION);
     old.check(&mut reopen());
 }

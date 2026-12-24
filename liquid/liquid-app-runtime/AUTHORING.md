@@ -20,7 +20,7 @@ Write TSX and CSS as for a web page. Liquid draws them itself, with the look of 
 
 ## What an App cannot do
 
-- It has no internet, storage, clipboard, sound, video or printing. What must last goes into a table; state ends when the App closes.
+- It has no internet, storage, sound, video or printing, and code cannot read or fill the clipboard; `onPaste` gets the plain text a person pastes. What must last goes into a table; state ends when the App closes.
 - Code cannot open an address. Only a press on `<a href="https://…">` asks the person, then opens the browser. `<a href="#id">` scrolls.
 - Only a person's press on `<input type="file">` or its `<label>` opens the file dialog. Read with `await file.text()`, `.bytes()` or `.arrayBuffer()`; a chosen picture cannot be shown.
 - `Date` and `Intl` use the time zone of the person's computer. The only other one is `timeZone: "UTC"`.

@@ -199,7 +199,7 @@ impl<S: Store> Workspace<S> {
         let id = self.fresh_id(id, Document::Code, BlockId::new)?;
         let doc = self.doc(&Document::Area(area.clone()))?;
         let map = model::top(doc, CODES)?;
-        let held = model::sorted_in(doc, &map);
+        let held = model::Siblings::read(doc, &map, |_| true);
         let entry = model::insert_at(doc, &map, &held, Place::Last, id.as_str(), &[])?;
         if let Some(parent) = parent {
             doc.put(&entry, PARENT, parent.as_str())?;

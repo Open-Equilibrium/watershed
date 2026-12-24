@@ -4,11 +4,12 @@ use std::path::Path;
 
 use liquid_core::{
     Action, ActionId, AttachmentId, Commit, Document, Error, Found, IndexMatch, IndexWrite,
-    KeptKind, LOOSE_CHUNKS, MAX_DEVICE_VALUES, MAX_LOOSE_BYTES, PageId, SourceId, Store, Write,
-    check_kept, is_chunk_of,
+    KeptKind, LOOSE_CHUNKS, MAX_DEVICE_VALUES, MAX_LOOSE_BYTES, PageId, SourceId, Store, Unopened,
+    Write, check_kept, is_chunk_of,
 };
 use rusqlite::{
-    Connection, ErrorCode, OpenFlags, OptionalExtension, Params, params, types::FromSql,
+    Connection, ErrorCode, OpenFlags, OptionalExtension, Params, config::DbConfig, params,
+    types::FromSql,
 };
 
 mod records;
@@ -16,7 +17,7 @@ mod search;
 use records::{Changing, Records, index_documents, newest_first, pack_next, seq_of};
 use search::write_index;
 
-const VERSION: i64 = 7;
+const VERSION: i64 = 8;
 
 const MIGRATIONS: [&str; VERSION as usize] = [
     "CREATE TABLE chunks (seq INTEGER PRIMARY KEY, document TEXT NOT NULL, bytes BLOB NOT NULL);
@@ -34,6 +35,7 @@ const MIGRATIONS: [&str; VERSION as usize] = [
                                                 PRIMARY KEY (target, seq)) WITHOUT ROWID;
      CREATE INDEX IF NOT EXISTS action_targets_by_seq ON action_targets (seq);",
     records::SCHEMA,
+    "",
 ];
 
 const DEVICE: &str = "
@@ -64,10 +66,16 @@ fn failed(error: impl std::fmt::Display) -> Error {
     Error::Storage(error.to_string())
 }
 
+fn keep_log(db: &Connection, keep: bool) -> Result<(), Error> {
+    db.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, keep)
+        .map(drop)
+        .map_err(failed)
+}
+
 fn open_error(error: rusqlite::Error) -> Error {
     match error.sqlite_error_code() {
-        Some(ErrorCode::DatabaseBusy) => failed("another Liquid session holds this replica"),
-        Some(ErrorCode::NotADatabase) => failed("wrong key, or not a Liquid database"),
+        Some(ErrorCode::DatabaseBusy) => Error::Unopened(Unopened::Held),
+        Some(ErrorCode::NotADatabase) => Error::Unopened(Unopened::WrongKey),
         _ => failed(error),
     }
 }
@@ -103,17 +111,22 @@ fn collect<T, C: FromIterator<T>>(
 impl Sqlite {
     pub fn open(path: &Path, key: &[u8; 32]) -> Result<Self, Error> {
         let mut connection = Connection::open(path).map_err(failed)?;
+        keep_log(&connection, true)?;
         keyed(&connection, key)?;
         let db = &connection;
         db.execute_batch("PRAGMA locking_mode = EXCLUSIVE;")
             .map_err(failed)?;
         let version: i64 = scalar(db, "PRAGMA user_version", []).map_err(open_error)?;
+        let migrations = MIGRATIONS
+            .get(version as usize..)
+            .ok_or(Error::Unopened(Unopened::Newer { version }))?;
         if version == 0 {
             db.execute_batch("PRAGMA auto_vacuum = INCREMENTAL")
                 .map_err(failed)?;
         }
         db.execute_batch("BEGIN EXCLUSIVE; COMMIT;")
             .map_err(open_error)?;
+        keep_log(db, false)?;
         let mode: String = scalar(db, "PRAGMA journal_mode = WAL", []).map_err(failed)?;
         if mode != "wal" {
             return Err(failed(format!("journal mode {mode}, not WAL")));
@@ -124,11 +137,6 @@ impl Sqlite {
              PRAGMA secure_delete = ON;",
         )
         .map_err(failed)?;
-        let migrations = MIGRATIONS.get(version as usize..).ok_or_else(|| {
-            failed(format!(
-                "schema version {version} is newer than this Liquid"
-            ))
-        })?;
         free_pages_in_steps(db).ok();
         let tx = connection.transaction().map_err(failed)?;
         for sql in migrations {
@@ -169,6 +177,13 @@ impl Sqlite {
             .execute_batch("PRAGMA synchronous = OFF;")
             .map_err(failed)?;
         Ok(self)
+    }
+
+    #[cfg(feature = "test-unsynced")]
+    pub fn saved_by_a_newer_liquid(self) -> Result<(), Error> {
+        self.connection
+            .pragma_update(None, "user_version", VERSION + 1)
+            .map_err(failed)
     }
 
     pub fn snapshot(source: &Path, key: &[u8; 32], target: &Path) -> Result<(), Error> {
