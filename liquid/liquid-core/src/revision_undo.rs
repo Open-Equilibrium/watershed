@@ -150,6 +150,13 @@ impl<S: Store> Workspace<S> {
         if actions.iter().any(|action| !revertable(action)) {
             return Err(Error::Purged);
         }
+        let wrote = |action: &Action| {
+            !matches!(action.operation, Operation::Revert { .. }) || !action.changes.is_empty()
+        };
+        let actions: Vec<Action> = actions.into_iter().filter(wrote).collect();
+        if actions.is_empty() {
+            return Err(Error::NoChange);
+        }
         self.revert_actions(actor, &actions, RevertKind::Revert, &mut past)
     }
 
@@ -201,6 +208,11 @@ impl<S: Store> Workspace<S> {
         let before = self.indexed(&stepped, &parts)?;
         let rows = self.rows_of(&stepped, &parts)?;
         let repositories = self.repositories()?;
+        let runs: Vec<&ActionId> = match kind {
+            RevertKind::Redo => Vec::new(),
+            _ => actions.iter().filter_map(run_of).collect(),
+        };
+        let ends = self.still_goes(&runs)?;
         let id = ActionId::new()?;
         let passed = past.passed.clone();
         let action = |copied| Action {
@@ -220,25 +232,21 @@ impl<S: Store> Workspace<S> {
             approver: None,
             quiet: false,
         };
-        let written =
-            self.take_back(actions, past, &stepped, &parts)
-                .and_then(|(mut touched, taken)| {
-                    if !taken.changed && kind == RevertKind::Revert {
-                        return Err(taken.unwritten());
-                    }
-                    self.refuse_repository_clash(&repositories)?;
-                    touched.extend(self.remark_row_pages(&stepped, &rows, &mut parts)?);
-                    let runs: Vec<&ActionId> = match kind {
-                        RevertKind::Redo => Vec::new(),
-                        _ => actions.iter().filter_map(run_of).collect(),
-                    };
-                    let stopped = self.stop_reverted(&runs, &mut touched)?;
-                    let left = Left { cells: taken.left };
-                    let action = action(taken.copied);
-                    let mut applied = self.settle((action, left), touched, before, &parts)?;
-                    applied.changed.extend(stopped);
-                    Ok(applied)
-                });
+        let written = self
+            .take_back(actions, past, (&stepped, ends), &parts)
+            .and_then(|(mut touched, taken)| {
+                if !taken.changed && !ends && kind == RevertKind::Revert {
+                    return Err(taken.unwritten());
+                }
+                self.refuse_repository_clash(&repositories)?;
+                touched.extend(self.remark_row_pages(&stepped, &rows, &mut parts)?);
+                let stopped = self.stop_reverted(&runs, &mut touched)?;
+                let left = Left { cells: taken.left };
+                let action = action(taken.copied);
+                let mut applied = self.settle((action, left), touched, before, &parts)?;
+                applied.changed.extend(stopped);
+                Ok(applied)
+            });
         written.inspect_err(|_| self.rollback())
     }
 
@@ -246,14 +254,14 @@ impl<S: Store> Workspace<S> {
         &mut self,
         actions: &[Action],
         past: &mut Past,
-        documents: &[Document],
+        (documents, ends): (&[Document], bool),
         parts: &Parts,
     ) -> Result<TakenIn, Error> {
         loop {
             past.follow();
-            match self.taken_back(actions, &past.copies, documents, parts)? {
+            match self.taken_back(actions, (&past.copies, ends), documents, parts)? {
                 Ok((touched, mut taken)) => {
-                    if !self.written(&touched) {
+                    if !ends && !self.written(&touched) {
                         let unwritten = taken.unwritten();
                         past.stand(taken.copied);
                         return Err(unwritten);
@@ -272,7 +280,7 @@ impl<S: Store> Workspace<S> {
     fn taken_back(
         &mut self,
         actions: &[Action],
-        copies: &HashMap<Document, Copies>,
+        (copies, ends): (&HashMap<Document, Copies>, bool),
         documents: &[Document],
         parts: &Parts,
     ) -> Result<Result<TakenIn, OpenIn>, Error> {
@@ -299,7 +307,7 @@ impl<S: Store> Workspace<S> {
                 }
                 _ => None,
             };
-            let taken = match inverse::take_back(doc, document, &changes, copies)? {
+            let taken = match inverse::take_back(doc, document, &changes, (copies, ends))? {
                 Ok(taken) => taken,
                 Err(open) => return Ok(Err((document.clone(), open))),
             };
@@ -501,7 +509,9 @@ impl<S: Store> Workspace<S> {
                     Operation::Mutation(_) | Operation::Restore { .. } | Operation::App { .. } => {
                         true
                     }
-                    Operation::Revert { kind, .. } => *kind != RevertKind::Undo,
+                    Operation::Revert { kind, .. } => {
+                        *kind != RevertKind::Undo && !action.changes.is_empty()
+                    }
                     _ => false,
                 }
                 && self.kept(&action);

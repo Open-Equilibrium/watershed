@@ -6,7 +6,7 @@ use automerge::{
     ActorId, AutoCommit, ChangeHash, ObjId, ObjType, ReadDoc, ScalarValue, ScalarValueRef, ValueRef,
 };
 
-use crate::{CopiedRun, Document, Error};
+use crate::{CopiedRun, Document, Error, inverse};
 
 pub(crate) type Heads<'a> = Option<&'a [ChangeHash]>;
 
@@ -107,7 +107,11 @@ pub(crate) fn fields(doc: &AutoCommit, map: &ObjId, heads: Heads) -> Vec<(String
     };
     read.map(|item| {
         let id = item.id();
-        (item.key.to_string(), Held::of(item.value, || id))
+        let several = (item.conflict)
+            .then(|| inverse::shown_in(doc, map, &item.key, heads))
+            .flatten();
+        let held = several.unwrap_or_else(|| Held::of(item.value, || id));
+        (item.key.to_string(), held)
     })
     .collect()
 }

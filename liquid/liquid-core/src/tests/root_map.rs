@@ -289,7 +289,8 @@ fn neither_undo_nor_an_older_version_removes_a_map() {
     );
 
     let mut undone = doc.clone();
-    let taken = inverse::take_back(&mut undone, &table, &[first], &Copies::none()).unwrap();
+    let taken =
+        inverse::take_back(&mut undone, &table, &[first], (&Copies::none(), false)).unwrap();
     assert!(taken.is_ok());
     assert_eq!(model::top(&undone, "blocks").unwrap(), blocks);
     assert!(keys(&undone, "blocks").is_empty());
@@ -532,14 +533,14 @@ fn an_app_apply_from_before_is_taken_back_inside_the_map_that_is_there() {
     let pair = |alias: &str, table: &String| (alias.to_owned(), table.clone());
 
     let mut copies = Copies::none();
-    let taken = inverse::take_back(&mut doc, &app, &[applied], &copies).unwrap();
+    let taken = inverse::take_back(&mut doc, &app, &[applied], (&copies, false)).unwrap();
     let Ok(taken) = taken else { panic!("settled") };
     doc.commit().unwrap();
     assert_eq!(model::top(&doc, "connections").unwrap(), applied_map);
     assert_eq!(held(&doc), [pair("notes", &first), pair("tasks", &second)]);
 
     taken.copied.iter().for_each(|run| copies.follow_newer(run));
-    let taken = inverse::take_back(&mut doc, &app, &[edited], &copies).unwrap();
+    let taken = inverse::take_back(&mut doc, &app, &[edited], (&copies, false)).unwrap();
     assert!(taken.is_ok());
     assert_eq!(model::top(&doc, "connections").unwrap(), applied_map);
     assert_eq!(held(&doc), [pair("notes", &first), pair("tasks", &first)]);

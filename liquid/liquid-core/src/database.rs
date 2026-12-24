@@ -704,9 +704,11 @@ impl Indexed {
             }
         }
         for choice in new {
+            let key = not_sorted_key(field, choice);
+            drop_key(doc, entry, &key)?;
+            doc.put(entry, key, "1")?;
             let note = (field.to_owned(), (*choice).to_owned());
             if !known.contains(&note) {
-                doc.put(entry, not_sorted_key(field, choice), "1")?;
                 known.push(note);
             }
         }
@@ -1061,7 +1063,10 @@ pub(crate) fn set_kind(
     index.stamp = stamp();
     for row in &mut index.rows {
         let noted = row.noted(field_id);
+        let entry = model::child(doc, &rows, row.id.as_str()).ok_or(Error::NotFound)?;
+        let cells = map(doc, &entry, CELLS)?;
         let Some(cell) = row.cells.get(key) else {
+            put_cell(doc, &cells, key, &Cell::Empty)?;
             continue;
         };
         let text = display(cell, &names);
@@ -1075,8 +1080,7 @@ pub(crate) fn set_kind(
         } else {
             converted(cell, &text, to, &by_name)
         };
-        let entry = model::child(doc, &rows, row.id.as_str()).ok_or(Error::NotFound)?;
-        put_cell(doc, &map(doc, &entry, CELLS)?, key, &converted)?;
+        put_cell(doc, &cells, key, &converted)?;
         drop_key(doc, &entry, &mark_key(field_id))?;
         if noted {
             row.note(doc, &entry, field_id, (&[], &choices(&converted)))?;
@@ -1696,7 +1700,12 @@ fn write_cell(
     let was = known.cloned().unwrap_or(Cell::Empty);
     let same = was == stored;
     let several = holds_several(doc, &field_entry, kind);
-    if same && by_person && !several && !index.chosen_by_person(row_id, field_id) {
+    if same && !by_person && !several && stored != Cell::Empty {
+        return Ok(());
+    }
+    let confirms = same && by_person && !index.chosen_by_person(row_id, field_id);
+    let settles = (by_person || !same) && doc.get_all(&cells, key)?.len() > 1;
+    if !several && (confirms || settles) {
         drop_key(doc, &cells, key)?;
     }
     let shown = put_values(

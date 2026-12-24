@@ -557,6 +557,15 @@ impl<S: Store> Workspace<S> {
         )
     }
 
+    pub(crate) fn still_goes(&mut self, runs: &[&ActionId]) -> Result<bool, Error> {
+        if runs.is_empty() {
+            return Ok(false);
+        }
+        let mut waiting = self.waiting_runs("")?.into_iter();
+        let starts = self.stopped_starts(|_, run| run.is_some_and(|run| runs.contains(&run)))?;
+        Ok(!starts.is_empty() || waiting.any(|run| runs.contains(&&run.first)))
+    }
+
     pub(crate) fn stop_reverted(
         &mut self,
         runs: &[&ActionId],

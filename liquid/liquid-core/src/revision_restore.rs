@@ -4,6 +4,7 @@ use automerge::{AutoCommit, ChangeHash, ObjId, ROOT, ReadDoc, Value};
 
 use crate::app::OWNING_APP;
 use crate::connection::{self, Connection};
+use crate::database::Waiting;
 use crate::entry_map;
 use crate::joined;
 use crate::model;
@@ -390,7 +391,14 @@ impl<S: Store> Workspace<S> {
                 Document::Page(_) => views_of(doc, &target, &deleted),
                 _ => Vec::new(),
             };
+            let waiting = match &document {
+                Document::Table(table) => Some((table, Waiting::of(doc, table, None)?)),
+                _ => None,
+            };
             copied.extend(inverse::restore(doc, &document, target)?);
+            if let Some((table, waiting)) = waiting {
+                waiting.drop_others(doc, table, None)?;
+            }
             hide(doc, &hidden)?;
             touched.push(document);
         }
