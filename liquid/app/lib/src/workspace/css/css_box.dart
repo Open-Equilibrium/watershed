@@ -101,13 +101,14 @@ final class Box(
   final String tag,
   final Json props,
   var CssStyle base, {
-  final int? id,
+  final Json? origin,
   final List<Piece>? pieces,
 }) {
   this : style = base;
 
   CssStyle style;
   CssStyle? placeholder;
+  int? id;
   int sensitive = 0;
   int touch = 0;
   bool picked = false;
@@ -229,12 +230,13 @@ final class Box(
 
   Box get home => flat ? anchor!.anchor! : this;
 
-  bool get cutAway {
-    var top = this;
-    while (top.anchor != null) {
-      top = top.anchor!;
+  bool gone = false;
+
+  Box? get cutBy {
+    for (Box? up = this; up != null; up = up.anchor) {
+      if (up.gone) return up.anchor;
     }
-    return top.parent != null;
+    return null;
   }
 
   Offset get global {

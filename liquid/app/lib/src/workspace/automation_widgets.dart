@@ -3,13 +3,14 @@ part of 'automation_editor.dart';
 String lastRun(BridgeLastRun? last) {
   if (last == null) return 'Not run yet';
   final at = DateTime.fromMillisecondsSinceEpoch(last.at.toInt() * 1000);
-  final now = DateTime.now();
-  final day = DateUtils.isSameDay(at, now)
-      ? 'today'
-      : DateFormat.yMMMd('en_US').format(at);
   String rows(int count, String verb) =>
       '$verb $count ${count == 1 ? 'row' : 'rows'}';
   final did = [
+    if (last.filled > 0)
+      '${rows(last.filled.toInt(), 'filled in')} with AI'
+          '${last.unsure > 0 ? ', ${last.unsure} not sure' : ''}'
+    else if (last.unsure > 0)
+      'AI was not sure in ${plural(last.unsure.toInt(), 'row')}',
     if (last.assigned > 0) rows(last.assigned.toInt(), 'assigned'),
     if (last.set_ > 0) rows(last.set_.toInt(), 'set'),
     if (last.added > 0) rows(last.added.toInt(), 'added'),
@@ -22,7 +23,7 @@ String lastRun(BridgeLastRun? last) {
     if (last.skipped > 0) skippedSteps(last.skipped.toInt()),
   ];
   return [
-    '$day ${formatClock(at)}',
+    dayAndClock(at),
     if (last.stopped case final reason?)
       'stopped: $reason'
     else if (did.isEmpty)

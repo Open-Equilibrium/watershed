@@ -385,6 +385,79 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('a part that its line cuts away is reached inside its text', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final kit = CssKit(tester);
+    var id = 1;
+    Map<String, Object?> cut(int style, String name) => el('p', id++, style, [
+      'some words ' * 9,
+      el('button', id++, 3, const [], {
+        'aria-label': name,
+        'onClick': {'handler': 7},
+      }),
+      el('input', id++, 3, const [], {'aria-label': '$name field'}),
+    ]);
+    await kit.show(el('main', 0, 0, [cut(1, 'Clamped'), cut(2, 'Shortened')]), [
+      {'display': 'block'},
+      {'display': 'block', 'width': 90, 'line-clamp': 2},
+      {
+        'display': 'block',
+        'width': 90,
+        'white-space': 'nowrap',
+        'overflow-x': 'hidden',
+        'overflow-y': 'hidden',
+        'text-overflow': 'ellipsis',
+      },
+      {'display': 'inline-block', 'width': 30, 'height': 12},
+    ]);
+    final texts = kit.state.scene.root!.children;
+    for (final (at, name) in ['Clamped', 'Shortened'].indexed) {
+      final around = texts[at].global & texts[at].size;
+      for (final label in [name, '$name field']) {
+        final found = find.bySemanticsLabel(label);
+        final rect = tester
+            .getRect(found.first)
+            .shift(-tester.getTopLeft(find.byType(CssView)));
+        expect(around.expandToInclude(rect), around, reason: label);
+      }
+    }
+    final reached = <Object?>[];
+    for (var at = 0; at < 4; at++) {
+      await tester.sendKeyEvent(.tab);
+      await tester.pump();
+      reached.add(kit.state.input.states['focus']);
+    }
+    expect(reached, [2, 3, 5, 6]);
+    semantics.dispose();
+  });
+
+  testWidgets('the keyboard goes through the App in its own order', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    await kit.show(
+      el('main', 0, 0, [
+        el('button', 1, 1, const [], const {'aria-label': 'Last seen'}),
+        el('input', 2, 2),
+        el('button', 3, 2, const [], const {'aria-label': 'First seen'}),
+      ]),
+      [
+        {'display': 'flex'},
+        {'display': 'block', 'width': 30, 'height': 12, 'order': 1},
+        {'display': 'block', 'width': 30, 'height': 12},
+      ],
+    );
+    final reached = <Object?>[];
+    for (var at = 0; at < 3; at++) {
+      await tester.sendKeyEvent(.tab);
+      await tester.pump();
+      reached.add(kit.state.input.states['focus']);
+    }
+    expect(reached, [1, 2, 3]);
+  });
+
   testWidgets('a screen reader hears a table with its columns', (tester) async {
     final semantics = tester.ensureSemantics();
     final kit = CssKit(tester);

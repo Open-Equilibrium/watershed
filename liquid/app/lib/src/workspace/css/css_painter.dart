@@ -427,7 +427,7 @@ final class ScenePainter(final ContentPainter content) {
   }
 
   void _layer(PaintingContext context, Offset at, Box owner, Box layer) {
-    if (layer.cutAway) return;
+    if (layer.cutBy != null) return;
     final clips = <BoxClip>[];
     final start = owner.global;
     for (var up = layer.anchor; up != null; up = up.anchor) {

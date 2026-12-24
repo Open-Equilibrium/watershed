@@ -58,9 +58,13 @@ impl Marks<'_> {
                 .iter()
                 .map(String::as_str)
                 .any(|target| self.anywhere.contains(&target) || self.pages.contains(target)),
-            Operation::Run { skipped, .. } => skipped
-                .iter()
-                .any(|skip| self.anywhere.contains(&skip.table.as_str())),
+            Operation::Run {
+                skipped, filled, ..
+            } => {
+                let filled = filled.iter().map(|filled| &filled.table);
+                let mut tables = skipped.iter().map(|skip| &skip.table).chain(filled);
+                tables.any(|table| self.anywhere.contains(&table.as_str()))
+            }
             _ => false,
         }
     }
@@ -143,7 +147,12 @@ fn redacted(
         .heads
         .retain(|(document, _)| !gone.contains(document));
     match &mut action.operation {
-        Operation::Run { skipped, .. } => skipped.clear(),
+        Operation::Run {
+            skipped, filled, ..
+        } => {
+            skipped.clear();
+            *filled = None;
+        }
         Operation::Revert { copied, .. } | Operation::Restore { copied, .. } => {
             copied.retain(|run| !gone.contains(&run.document));
         }
@@ -837,7 +846,7 @@ impl<S: Store> Workspace<S> {
             changed.push(Changed::App(app.clone()));
             changed.extend(owned.iter().cloned().map(Changed::Table));
         }
-        self.record_with(action, &[], Vec::new(), index, recorded)?;
+        self.record_with(action, &[], Vec::new(), index, recorded, &mut changed)?;
         for gone in &doomed {
             self.docs.remove(gone);
         }

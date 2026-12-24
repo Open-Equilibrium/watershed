@@ -6,6 +6,7 @@ import '../rust/api/database.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_cell.dart';
+import 'ai_value.dart';
 import 'card_layout.dart' show spokenTitle;
 import 'cell_values.dart';
 import 'comments.dart' show CommentCount;
@@ -38,6 +39,7 @@ class const BoardCard({
           row: row.id,
           title: title,
           worker: workerOn(row),
+          fields: data.database.fields,
           onRemove: () => unawaited(own.setCell(row.id, field.id, emptyValue)),
         ),
       );
@@ -46,14 +48,18 @@ class const BoardCard({
       padding: gap,
       child: DefaultTextStyle.merge(
         style: const TextStyle(fontSize: WsMetrics.fsSmall),
-        child: CellView(
-          cell: cellOf(row, field.id),
-          kind: field.kind,
-          options: own.options,
-          numbers: data.numbers,
-          days: data.dayFormat,
-          moved: movedLinks(data.views.state, field),
-          wrap: true,
+        child: AiValue(
+          state: data.views.state,
+          mark: markOn(row, field.id),
+          child: CellView(
+            cell: cellOf(row, field.id),
+            kind: field.kind,
+            options: own.options,
+            numbers: data.numbers,
+            days: data.dayFormat,
+            moved: movedLinks(data.views.state, field),
+            wrap: true,
+          ),
         ),
       ),
     );
@@ -69,7 +75,8 @@ class const BoardCard({
         if (data.fieldIn(row, column) case final field?)
           if (field.kind == .button ||
               field.kind == .agent ||
-              cellOf(row, field.id) != null)
+              cellOf(row, field.id) != null ||
+              isOpen(row, field.id))
             field,
     ];
     return Container(

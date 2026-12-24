@@ -5,11 +5,13 @@ use automerge::{AutoCommit, Change, ChangeHash, ObjId, ROOT};
 
 use crate::connection::{self, Connection};
 use crate::copies::{Copies, Open};
+use crate::database::Waiting;
 use crate::inverse::{self, Gone, Taken};
 use crate::inverse_staying::Others;
 use crate::model::{self, APPS, AREAS, PAGES, TABLES, VIEWS};
-use crate::revision::{Listed, Part, Parts, batch_after, revertable, together};
+use crate::revision::{Listed, Part, Parts, batch_after, taking_back, together};
 use crate::revision_hidden::by;
+use crate::run_history::run_of;
 use crate::source::SOURCES;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
@@ -191,10 +193,9 @@ impl<S: Store> Workspace<S> {
                 carriers.push(carried);
             }
         }
-        let actions = past.chosen(&carriers)?;
-        if actions.iter().any(|action| !revertable(action)) {
-            return Err(Error::Purged);
-        }
+        let chosen = past.chosen(&carriers)?;
+        let actions = taking_back(chosen.iter().collect())?;
+        let actions: Vec<Action> = actions.into_iter().cloned().collect();
         self.revert_actions(actor, &actions, RevertKind::Revert, &mut past)
     }
 
@@ -274,10 +275,15 @@ impl<S: Store> Workspace<S> {
         let oldest = |kept: &Action| actions.iter().any(|action| action.id == kept.id);
         let since = past.actions.iter().rposition(oldest).unwrap_or(0);
         self.refuse_moved_since(actions, &past.actions[..since])?;
-        let others = self.others_since(actor, &stepped, &past.actions[..since])?;
+        let others = self.others_since(actor, &stepped, (actions, &past.actions[..since]))?;
         let purged = self.staying_gone(actions, &stepped)?;
         past.others = past.others_than(&replayed, since);
         let earlier = self.views_on(&stepped)?;
+        let runs: Vec<&ActionId> = match kind {
+            RevertKind::Redo => Vec::new(),
+            _ => actions.iter().filter_map(run_of).collect(),
+        };
+        let ends = self.still_goes(&runs)?;
         let id = ActionId::new()?;
         let passed = past.passed.clone();
         let action = |copied| Action {
@@ -299,8 +305,8 @@ impl<S: Store> Workspace<S> {
             approver: None,
             quiet: false,
         };
-        let (touched, taken) = self.take_back(actions, past, &stepped, &parts)?;
-        if !taken.changed && kind == RevertKind::Revert {
+        let (touched, taken) = self.take_back(actions, past, (&stepped, ends), &parts)?;
+        if !taken.changed && !ends && kind == RevertKind::Revert {
             return Err(taken.unwritten());
         }
         if let Some(repositories) = &repositories {
@@ -329,8 +335,11 @@ impl<S: Store> Workspace<S> {
             app_views: waiting.app_views,
             ..taken.left
         };
+        let stopped = self.stop_reverted(&runs, &mut written.touched)?;
         let action = action(taken.copied);
-        self.settle((action, left), written, before, &parts)
+        let mut applied = self.settle((action, left), written, before, &parts)?;
+        applied.changed.extend(stopped);
+        Ok(applied)
     }
 
     fn all_kept(&mut self, actions: &[Action]) -> Result<(), Error> {
@@ -867,14 +876,14 @@ impl<S: Store> Workspace<S> {
         &mut self,
         actions: &[Action],
         past: &mut Past,
-        documents: &[Document],
+        (documents, ends): (&[Document], bool),
         parts: &Parts,
     ) -> Result<TakenIn, Error> {
         loop {
             past.follow();
-            match self.taken_back(actions, past, documents, parts)? {
+            match self.taken_back(actions, (&*past, ends), documents, parts)? {
                 Ok((touched, mut taken)) => {
-                    if !self.written(&touched) {
+                    if !ends && !self.written(&touched) {
                         let unwritten = taken.unwritten();
                         past.stand(taken.copied);
                         return Err(unwritten);
@@ -893,7 +902,7 @@ impl<S: Store> Workspace<S> {
     fn taken_back(
         &mut self,
         actions: &[Action],
-        past: &Past,
+        (past, ends): (&Past, bool),
         documents: &[Document],
         parts: &Parts,
     ) -> Result<Result<TakenIn, OpenIn>, Error> {
@@ -916,11 +925,25 @@ impl<S: Store> Workspace<S> {
             let others = past.others.get(document).map_or(&[][..], Vec::as_slice);
             let others = Others::of(doc, others);
             let copies = past.copies.get(document).unwrap_or(&none);
-            let taken = inverse::take_back(doc, (document, &gone), &changes, (&others, copies))?;
+            let waiting = match document {
+                Document::Table(table) => {
+                    let only = match parts.get(document) {
+                        Some(Part::Rows { rows, .. }) => Some(rows.as_slice()),
+                        _ => None,
+                    };
+                    Some((table, only, Waiting::of(doc, table, only)?))
+                }
+                _ => None,
+            };
+            let taken =
+                inverse::take_back(doc, (document, &gone), &changes, (&others, copies), ends)?;
             let taken = match taken {
                 Ok(taken) => taken,
                 Err(open) => return Ok(Err((document.clone(), open))),
             };
+            if let Some((table, only, waiting)) = waiting {
+                waiting.drop_others(doc, table, only)?;
+            }
             all.copied.extend(taken.copied);
             all.changed |= taken.changed;
             all.left.cells += taken.left.cells;
@@ -1007,7 +1030,7 @@ impl<S: Store> Workspace<S> {
         touched.sort_by_key(Document::key);
         touched.dedup();
         let id = action.id.clone();
-        self.record(action, &touched, Vec::new(), index)?;
+        self.record(action, &touched, Vec::new(), index, &mut changed)?;
         Ok(Applied {
             action: id,
             created: None,
@@ -1149,7 +1172,9 @@ impl<S: Store> Workspace<S> {
                     Operation::Mutation(_) | Operation::Restore { .. } | Operation::App { .. } => {
                         true
                     }
-                    Operation::Revert { kind, .. } => *kind != RevertKind::Undo,
+                    Operation::Revert { kind, .. } => {
+                        *kind != RevertKind::Undo && !action.changes.is_empty()
+                    }
                     _ => false,
                 };
             let counts = undoes

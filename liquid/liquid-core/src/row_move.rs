@@ -5,6 +5,7 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, Change, ChangeHash, ObjId, ReadDoc};
 use serde::{Deserialize, Serialize};
 
+use crate::ai_mark::{AiMark, Chance, Choice, MarkState, choices};
 use crate::database::CELLS;
 use crate::database::{self, Database, Index};
 use crate::markdown::Line;
@@ -319,6 +320,81 @@ pub(crate) fn carried(
 
 pub(crate) fn has_room(field: &Field, values: usize) -> bool {
     values <= if field.several { values::MAX_VALUES } else { 1 }
+}
+
+pub(crate) struct Landing {
+    pub(crate) field: FieldId,
+    pub(crate) cell: Cell,
+    pub(crate) by_ai: Vec<String>,
+    pub(crate) mark: Option<AiMark>,
+}
+
+impl Landing {
+    pub(crate) fn empty(field: &FieldId) -> Self {
+        Self {
+            field: field.clone(),
+            cell: Cell::Empty,
+            by_ai: Vec::new(),
+            mark: None,
+        }
+    }
+
+    pub(crate) fn of(
+        (from, by_ai, mark): (&Field, &[String], Option<&AiMark>),
+        (to, options): (&Field, &[(OptionId, OptionId)]),
+        cell: Cell,
+    ) -> Self {
+        let chosen = |choice: &Choice| match choice {
+            Choice::Option(_) => {
+                let landed = carried((from, &choice.cell(), ""), (to, options)).taken?;
+                let option = values::ids(&landed).first().copied()?;
+                Some(Choice::Option(OptionId::stored(option)))
+            }
+            Choice::Checked(_) => (to.kind == FieldKind::Checkbox).then(|| choice.clone()),
+        };
+        let from_option = from.kind == FieldKind::Select && to.kind == FieldKind::Select;
+        let landed: Vec<String> = match from_option {
+            true => by_ai
+                .iter()
+                .filter_map(
+                    |option| match chosen(&Choice::Option(OptionId::stored(option)))? {
+                        Choice::Option(landed) => Some(landed.to_string()),
+                        Choice::Checked(_) => None,
+                    },
+                )
+                .collect(),
+            false if by_ai.is_empty() => Vec::new(),
+            false => choices(&cell).into_iter().map(str::to_owned).collect(),
+        };
+        let mark = mark.filter(|mark| !mark.open() && !to.several && to.kind != FieldKind::Text);
+        let mark = mark.and_then(|mark| {
+            let MarkState::Filled(filled) = &mark.state else {
+                return None;
+            };
+            let mut chances: Vec<Chance> = Vec::new();
+            for chance in &mark.chances {
+                let Some(choice) = chosen(&chance.choice) else {
+                    continue;
+                };
+                let percent = chance.percent;
+                match chances.iter_mut().find(|known| known.choice == choice) {
+                    Some(known) => known.percent = known.percent.saturating_add(percent).min(100),
+                    None => chances.push(Chance { choice, percent }),
+                }
+            }
+            Some(AiMark {
+                state: MarkState::Filled(chosen(filled)?),
+                chances,
+                ..mark.clone()
+            })
+        });
+        Self {
+            field: to.id.clone(),
+            cell,
+            by_ai: landed,
+            mark,
+        }
+    }
 }
 
 fn composed(first: Matching, then: &[(FieldId, FieldMove)]) -> Matching {
@@ -785,11 +861,13 @@ impl<S: Store> Workspace<S> {
         let kept = indexed.kept.clone();
         let shown_id = indexed.shown_id(source);
         let mut shown = indexed.stored_row();
-        self.link_names(&Permission::Owner, from, std::slice::from_mut(&mut shown))?;
+        let fields_by_ai = source.fields.iter().map(|field| indexed.by_ai(&field.id));
+        let by_ai: Vec<Vec<String>> = fields_by_ai.collect();
+        self.finish_rows(&Permission::Owner, from, std::slice::from_mut(&mut shown))?;
 
         let mut cells = Vec::new();
         let mut left = Vec::new();
-        for field in &source.fields {
+        for (field, by_ai) in source.fields.iter().zip(&by_ai) {
             if leaves_nothing(field.kind) {
                 continue;
             }
@@ -808,7 +886,7 @@ impl<S: Store> Workspace<S> {
             };
             let Some(cell) = shown.cell(&field.id).cloned() else {
                 if let Some((to, _)) = &into {
-                    cells.push((to.id.clone(), Cell::Empty));
+                    cells.push(Landing::empty(&to.id));
                 }
                 continue;
             };
@@ -822,7 +900,12 @@ impl<S: Store> Workspace<S> {
                 continue;
             };
             let carried = carried((field, &cell, &text), (to, options));
-            cells.push((to.id.clone(), carried.taken.unwrap_or(Cell::Empty)));
+            let mark = shown.marks.iter().find(|(known, _)| *known == field.id);
+            let made = (field, &by_ai[..], mark.map(|(_, mark)| mark));
+            cells.push(match carried.taken {
+                Some(taken) => Landing::of(made, (to, options), taken),
+                None => Landing::empty(&to.id),
+            });
             if let Some(cell) = carried.left {
                 let parts = self.shown_parts(field, &shown, &cell)?;
                 left.push((field, cell, parts));
@@ -862,6 +945,8 @@ impl<S: Store> Workspace<S> {
         };
         let (doc, index) = self.table_index(to)?;
         let made = take_in(doc, index, to, known.as_ref(), &keeping, had_text && !apart)?;
+        database::clear_open_marks(doc, index, to, &made)?;
+        self.keep_origin((from, row), (to, &made))?;
         for (table, row) in &trail {
             let at = (to.clone(), made.clone());
             let (doc, _) = match self.database_index(table) {
@@ -885,13 +970,22 @@ impl<S: Store> Workspace<S> {
             pointed.entry(table.clone()).or_default().push(row.clone());
         }
         for field in emptied {
-            if !cells.iter().any(|(known, _)| *known == field) {
-                cells.push((field, Cell::Empty));
+            if !cells.iter().any(|landing| landing.field == field) {
+                cells.push(Landing::empty(&field));
             }
         }
-        for (field, cell) in cells {
+        for landing in cells {
             let (doc, index) = self.table_index(to)?;
-            database::carry_cell(doc, index, to, &made, &field, &cell)?;
+            let made_by = (&landing.by_ai[..], landing.mark.as_ref());
+            database::carry_cell(
+                doc,
+                index,
+                to,
+                &made,
+                &landing.field,
+                &landing.cell,
+                made_by,
+            )?;
         }
         let now = match apart {
             true => self.leave_page_closed(&page, had_text, (to, &made), written)?,

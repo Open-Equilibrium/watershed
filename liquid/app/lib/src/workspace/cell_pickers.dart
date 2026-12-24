@@ -9,6 +9,7 @@ import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'ai_value.dart';
 import 'cell_values.dart';
 import 'table_cells.dart';
 
@@ -31,16 +32,22 @@ class const SelectPicker({
   required final VoidCallback onClose,
   required final ValueChanged<bool> onTab,
   final void Function(KeyEventResult Function(KeyEvent event)? keys)? onKeys,
+  final BridgeAiMark? mark,
+  final VoidCallback? onClear,
   final List<String>? chosen,
 }) extends StatefulWidget {
   static const _filterHeight = 34.0;
   static const _labelHeight = 22.0;
 
-  static double heightFor(int options, {bool several = false}) =>
+  static double heightFor(
+    int options, {
+    BridgeAiMark? mark,
+    bool several = false,
+  }) =>
       (several ? 2 : 1) * _filterHeight +
       2 * WsMetrics.space2 +
-      _labelHeight +
-      options * WsMetrics.rowMenu;
+      (mark == null ? _labelHeight : MarkNote.heightOf(mark)) +
+      (options + (mark?.state == .filled ? 1 : 0)) * WsMetrics.rowMenu;
 
   @override
   State<SelectPicker> createState() => _SelectPickerState();
@@ -81,18 +88,23 @@ class _SelectPickerState() extends State<SelectPicker> {
         (option) => option.name.toLowerCase() == _typed.toLowerCase(),
       );
 
+  bool get _clears =>
+      _typed.isEmpty && widget.onClear != null && widget.mark?.state == .filled;
+
   List<BridgeOption> get _held => [
     for (final option in widget.field.options)
       if (widget.chosen?.contains(option.id) ?? false) option,
   ];
 
-  int get _count => _options.length + (_creates ? 1 : 0);
+  int get _count => _options.length + (_creates || _clears ? 1 : 0);
 
   void _take(int index) {
     final options = _options;
     if (index < options.length) {
       if (widget.chosen != null) _text.clear();
       widget.onPick(options[index]);
+    } else if (_clears) {
+      widget.onClear!();
     } else if (_creates) {
       final name = _typed;
       if (widget.chosen != null) _text.clear();
@@ -106,11 +118,14 @@ class _SelectPickerState() extends State<SelectPicker> {
     onChoose: _choose,
     onTake: _take,
     before: {
-      0: MenuHeading(
-        widget.chosen == null
-            ? 'Choose an option or create one'
-            : 'Choose options or create one',
-      ),
+      0: switch (widget.mark) {
+        final mark? => markEntry(mark),
+        null => MenuHeading(
+          widget.chosen == null
+              ? 'Choose an option or create one'
+              : 'Choose options or create one',
+        ),
+      },
     },
     field: _text,
     onEscape: widget.onClose,
@@ -139,7 +154,7 @@ class _SelectPickerState() extends State<SelectPicker> {
     final options = _options;
     return FloatingPanel(
       key: const Key('select picker'),
-      width: 240,
+      width: widget.mark?.chances.isEmpty ?? true ? 240 : 300,
       child: Column(
         mainAxisSize: .min,
         crossAxisAlignment: .stretch,
@@ -177,9 +192,27 @@ class _SelectPickerState() extends State<SelectPicker> {
                         checked: widget.chosen!.contains(options[index].id),
                       ),
                 child: index < options.length
-                    ? Align(
-                        alignment: .centerLeft,
-                        child: OptionTag(options[index]),
+                    ? Row(
+                        spacing: WsMetrics.space2,
+                        children: [
+                          Expanded(
+                            child: Align(
+                              alignment: .centerLeft,
+                              child: OptionTag(options[index]),
+                            ),
+                          ),
+                          if (chanceOf(widget.mark, options[index].id)
+                              case final percent?)
+                            ChanceBar(percent),
+                        ],
+                      )
+                    : _clears
+                    ? Row(
+                        spacing: WsMetrics.space2,
+                        children: [
+                          Icon(LucideIcons.x, size: 14, color: ws.textMuted),
+                          const Text('Clear'),
+                        ],
                       )
                     : Row(
                         spacing: WsMetrics.space2,

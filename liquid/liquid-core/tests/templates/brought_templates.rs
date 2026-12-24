@@ -24,6 +24,7 @@ pub(super) fn on_new_row(b: &mut Board, table: &BlockId, step: Step) {
 
 pub(super) fn on_new_row_all(b: &mut Board, table: &BlockId, steps: Vec<Step>) {
     let setup = AutomationSetup {
+        outside: false,
         name: "Begin the report".into(),
         trigger: Some(Trigger::RowAdded(table.clone())),
         conditions: Vec::new(),

@@ -61,6 +61,7 @@ enum BridgeActorKind { person, automation, agent }
 
 class BridgeEntry {
   final List<String> actions;
+  final String cursor;
   final PlatformInt64 at;
   final BridgeActor actor;
   final BridgeActor? approver;
@@ -82,6 +83,7 @@ class BridgeEntry {
 
   const BridgeEntry({
     required this.actions,
+    required this.cursor,
     required this.at,
     required this.actor,
     this.approver,
@@ -105,6 +107,7 @@ class BridgeEntry {
   @override
   int get hashCode =>
       actions.hashCode ^
+      cursor.hashCode ^
       at.hashCode ^
       actor.hashCode ^
       approver.hashCode ^
@@ -130,6 +133,7 @@ class BridgeEntry {
       other is BridgeEntry &&
           runtimeType == other.runtimeType &&
           actions == other.actions &&
+          cursor == other.cursor &&
           at == other.at &&
           actor == other.actor &&
           approver == other.approver &&
