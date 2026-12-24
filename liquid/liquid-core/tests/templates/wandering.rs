@@ -1283,18 +1283,19 @@ fn check(
                     true => again.get(meant),
                     false => copies.get(meant).or_else(|| others.get(meant)),
                 };
-                let parent = match stays {
+                let above = match stays {
                     true => parent.as_ref().map(new),
                     false => parent.as_ref().and_then(copy_of),
                 };
-                let area = match stays {
-                    true => area.clone(),
-                    false => match parent.is_some() || area == home {
-                        true => copy.area.clone(),
-                        false => area.clone(),
-                    },
+                let moves = match stays {
+                    true => above != *parent,
+                    false => above.is_some() || area == home,
                 };
-                makes.push((made.unwrap_or(meant).clone(), area, parent));
+                let area = match moves {
+                    true => copy.area.clone(),
+                    false => area.clone(),
+                };
+                makes.push((made.unwrap_or(meant).clone(), area, above));
             }
             assert_eq!(after.tables[made].makes, makes, "what {from} makes");
         }

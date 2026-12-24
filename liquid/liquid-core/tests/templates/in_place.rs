@@ -230,8 +230,8 @@ fn a_page_step_goes_to_the_area_of_the_row_that_joined() {
     let plan = common::row(&mut b.w, &plans);
     let plan = b.w.row_page(&plans, &plan).unwrap();
     let template = b.save(copied(&[(&tickets, true)], true));
-    show(&mut b.w, &template, &plans);
     let own = b.shown(&template, BlockKind::Database);
+    show(&mut b.w, &template, &plans);
     below(&mut b, &own, &away, &plan);
     let joins = SetTemplateTables {
         page: template.clone(),

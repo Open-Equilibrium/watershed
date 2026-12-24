@@ -197,6 +197,18 @@ impl AutomationSetup {
         Ok(renamed)
     }
 
+    pub(crate) fn beside_parents(mut self, before: &Self, home: &AreaId) -> Self {
+        for (step, known) in self.steps.iter_mut().zip(&before.steps) {
+            if let (Step::CreatePage { area, parent, .. }, Step::CreatePage { parent: old, .. }) =
+                (&mut step.act, &known.act)
+                && parent != old
+            {
+                area.clone_from(home);
+            }
+        }
+        self
+    }
+
     fn moved(&mut self, from: &AreaId, to: &AreaId) {
         for step in &mut self.steps {
             if let Step::CreatePage { area, parent, .. } = &mut step.act

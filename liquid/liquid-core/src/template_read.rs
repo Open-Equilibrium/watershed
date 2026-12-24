@@ -696,9 +696,11 @@ impl<S: Store> Workspace<S> {
                     made.insert(asked, copy);
                 }
             }
+            let area = self.area_of(automation.template.as_ref().unwrap_or(root))?;
             if own {
                 parts.outside.extend(names.outside());
                 let setup = automation.setup.clone().renamed(names, &made)?;
+                let setup = setup.beside_parents(&automation.setup, &area);
                 let named = names.outside();
                 if setup != automation.setup {
                     parts.outside.extend(named);
@@ -706,7 +708,6 @@ impl<S: Store> Workspace<S> {
                 }
                 continue;
             }
-            let area = self.area_of(automation.template.as_ref().unwrap_or(root))?;
             parts.automations.push(automation.part(area, names, &made)?);
         }
         parts.outside.extend(named.names.outside());
