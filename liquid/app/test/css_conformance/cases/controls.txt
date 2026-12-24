@@ -610,6 +610,7 @@ input { font: inherit; } .a { padding: 0 12px; } .b { border: 1px solid; } .c { 
 === a-look-named-is-the-usual-look paint=1
 main { padding: 10px; font: 10px Ahem; } input, button, textarea, select, progress { display: block; margin: 4px; font: inherit; }
 .a > * { appearance: textfield; } .b > * { -webkit-appearance: button; } .c > * { appearance: searchfield; } .d > * { appearance: checkbox; } .e > * { appearance: menulist; }
+.f > * { appearance: button; } .g > * { appearance: listbox; } .h > * { appearance: meter; } .i > * { appearance: progress-bar; } .j > * { appearance: radio; } .k > * { appearance: textarea; }
 ---
 <main>
 <div className="a"><input type="number" defaultValue="12" /><input type="checkbox" defaultChecked={true} /><p>x</p></div>
@@ -617,4 +618,6 @@ main { padding: 10px; font: 10px Ahem; } input, button, textarea, select, progre
 <div className="c"><progress value="0.3" /><textarea defaultValue="x" /></div>
 <div className="d"><input type="range" /><input type="radio" /></div>
 <div className="e"><select><option>x</option></select><b>x</b></div>
+<div className="f"><button>x</button></div><div className="g"><select><option>x</option></select></div><div className="h"><progress value="0.3" /></div>
+<div className="i"><progress value="0.3" /></div><div className="j"><input type="radio" /></div><div className="k"><textarea defaultValue="x" /></div>
 </main>
