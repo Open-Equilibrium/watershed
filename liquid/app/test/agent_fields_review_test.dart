@@ -86,6 +86,31 @@ void main() {
     );
   });
 
+  testWidgets('Revert of an added field tells that people group by it', (
+    tester,
+  ) async {
+    await show(tester);
+    agent('field add', {'name': 'Stage', 'kind': 'select'});
+    await tester.pumpAndSettle();
+    final shown = kit.views.firstWhere((view) => view.kind == .database);
+    kit.change(
+      mutation(
+        .setTabGroup,
+        page: kit.page,
+        view: shown.id,
+        tab: shown.tabs.first.id,
+        field: field('Stage'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('review revert')));
+    expectOne(
+      find.text(
+        'You used it in 1 place since Tide added it. That place loses it.',
+      ),
+    );
+  });
+
   for (final from in ['the Page', 'History']) {
     testWidgets('Revert from $from asks again when more was filled in '
         'meanwhile', (tester) async {

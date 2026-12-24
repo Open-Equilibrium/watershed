@@ -51,8 +51,16 @@ String workText(WorkspaceState state, BridgeWork work, String by) {
     .app => ('worked on it', 'That leaves the Page with the App.'),
     .page => ('worked on it', 'That goes with the Page.'),
   };
+  final own = work.values > 0 || work.shaped;
+  final used = work.uses == 1 ? '1 place' : '${work.uses} places';
+  final all = [if (own) did, if (work.uses > 0) 'used it in $used'];
+  final lost = [
+    if (own) goes,
+    if (work.uses > 0)
+      work.uses == 1 ? 'That place loses it.' : 'Those places lose it.',
+  ];
   final done = work.what == .kind ? 'changed' : 'added';
-  return '$people $did since $by $done it. $goes';
+  return '$people ${all.join(' and ')} since $by $done it. ${lost.join(' ')}';
 }
 
 class const _RevertOfWork({
