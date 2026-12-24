@@ -9,10 +9,14 @@ fn read_again(workspace: &mut Workspace<Flaky>, read: impl Fn(&mut Workspace<Fla
 }
 
 pub(super) fn agent(workspace: &mut Workspace<Flaky>, role: RoleId) -> Actor {
+    agent_in(workspace, "t", role)
+}
+
+pub(super) fn agent_in(workspace: &mut Workspace<Flaky>, thread: &str, role: RoleId) -> Actor {
     let profile = AgentProfileId::new("scribe");
     let allow = Mutation::AllowAgentGrant {
         host: "desk".into(),
-        thread: "t".into(),
+        thread: thread.into(),
         profile: profile.clone(),
         role,
         area: None,
@@ -20,11 +24,11 @@ pub(super) fn agent(workspace: &mut Workspace<Flaky>, role: RoleId) -> Actor {
     };
     apply(workspace, allow).unwrap();
     workspace
-        .agent_actor("desk", "t", Some(&profile), &mut Vec::new())
+        .agent_actor("desk", thread, Some(&profile), &mut Vec::new())
         .unwrap()
 }
 
-fn role(workspace: &mut Workspace<Flaky>, targets: Vec<Target>) -> RoleId {
+pub(super) fn role(workspace: &mut Workspace<Flaky>, targets: Vec<Target>) -> RoleId {
     let allows = Allows {
         read: true,
         ..Allows::default()

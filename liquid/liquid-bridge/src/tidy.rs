@@ -5,7 +5,7 @@ use std::time::Duration;
 use liquid_core::{Document, Error};
 
 use crate::message::message;
-use crate::state::{Inner, STOPPED, locked};
+use crate::state::{Inner, locked, state_of};
 
 const BETWEEN: Duration = Duration::from_millis(20);
 
@@ -117,9 +117,7 @@ fn with<T>(
     step: impl FnOnce(&mut Inner) -> Result<T, Error>,
 ) -> Result<T, Stop> {
     let shared = shared.upgrade().ok_or(Stop::Closed)?;
-    let step = match shared.lock() {
-        Ok(mut inner) => step(&mut inner),
-        Err(_) => Err(Error::Storage(STOPPED.into())),
-    };
-    step.map_err(Stop::Failed)
+    let state = state_of(&shared).map_err(Error::Storage);
+    let stepped = state.and_then(|mut inner| step(&mut inner));
+    stepped.map_err(Stop::Failed)
 }
