@@ -8,6 +8,8 @@ import '../theme/tokens.g.dart';
 import 'cell_values.dart';
 import 'lookup.dart';
 import 'table_cells.dart';
+import 'table_tabs.dart' show copiedTab;
+import 'table_view_parts.dart' show touchFirst;
 
 final _iso = DateFormat('yyyy-MM-dd');
 
@@ -107,6 +109,72 @@ List<BridgeCell> foldedToggled(List<BridgeCell> folded, BridgeCell value) =>
       ]
     : [...folded, unnamed(value)];
 
+bool? _emptyGroups(BridgeTab tab, BridgeField field) => tab.emptyGroups
+    .where((chosen) => chosen.field == field.id)
+    .firstOrNull
+    ?.shown;
+
+bool showsEmptyGroups(BridgeTab tab, BridgeField field) =>
+    _emptyGroups(tab, field) ?? field.kind != .link;
+
+bool? emptyGroupsUnder(String? search, BridgeTab tab, BridgeField field) {
+  final chosen = _emptyGroups(tab, field);
+  return search != null && chosen == true ? null : chosen;
+}
+
+BridgeTab showingEmptyGroups(BridgeTab tab, String field, bool shown) =>
+    copiedTab(
+      tab,
+      emptyGroups: [
+        for (final chosen in tab.emptyGroups)
+          if (chosen.field != field) chosen,
+        BridgeEmptyGroups(field: field, shown: shown),
+      ],
+    );
+
+bool hidesGroup(BridgeTab tab, BridgeField field, BridgeCell value) =>
+    tab.hidden.any(
+      (group) => group.field == field.id && sameGroup(group.value, value),
+    ) ||
+    tab.layout == .board && folds(tab.folded, value);
+
+BridgeTab hidingGroup(
+  BridgeTab tab,
+  String field,
+  BridgeCell value, {
+  required bool hidden,
+}) => copiedTab(
+  tab,
+  hidden: [
+    for (final group in tab.hidden)
+      if (group.field != field || !sameGroup(group.value, value)) group,
+    if (hidden) BridgeHiddenGroup(field: field, value: unnamed(value)),
+  ],
+  folded: !hidden && folds(tab.folded, value)
+      ? foldedToggled(tab.folded, value)
+      : null,
+);
+
+List<BridgeGroup> withTotals(
+  List<BridgeGroup> groups,
+  List<BridgeGroup> whole,
+) {
+  final totals = {
+    for (final group in whole) groupKey(group.value): group.totals,
+  };
+  return [
+    for (final group in groups)
+      BridgeGroup(
+        value: group.value,
+        count: group.count,
+        again: group.again,
+        spread: group.spread,
+        rows: group.rows,
+        totals: totals[groupKey(group.value)] ?? const [],
+      ),
+  ];
+}
+
 int? limitOf(BridgeTab tab, String field, BridgeCell value) => tab.limits
     .where((limit) => limit.field == field && sameGroup(limit.value, value))
     .firstOrNull
@@ -142,6 +210,7 @@ class GroupLines(
   final bool subtotals = false,
   final List<BridgeSubGroup> subs = const [],
   bool Function(BridgeCell value)? subFolded,
+  bool Function(BridgeCell value)? hides,
 }) {
   this {
     final split = [for (final _ in groups) <(int sub, int count)>[]];
@@ -151,6 +220,11 @@ class GroupLines(
       }
     }
     for (final (index, group) in groups.indexed) {
+      total += group.count - group.again;
+      if (hides?.call(group.value) ?? false) {
+        hidden.add(group);
+        continue;
+      }
       final shut = folded(group.value);
       final nested = split[index];
       final count = shut || nested.isNotEmpty ? 0 : group.count;
@@ -166,7 +240,6 @@ class GroupLines(
           );
         }
       }
-      total += group.count - group.again;
     }
   }
 
@@ -190,6 +263,7 @@ class GroupLines(
     rowCount += count;
   }
 
+  final hidden = <BridgeGroup>[];
   final _segments = <_Segment>[];
   int lineCount = 0;
   int rowCount = 0;
@@ -252,6 +326,35 @@ class GroupLines(
   }
 }
 
+String _dayName(String text, DateFormat days, BridgeGroupUnit unit) {
+  final day = DateTime.tryParse(text);
+  if (day == null) return text;
+  return switch (unit) {
+    .day => days.format(day),
+    .week => 'Week of ${days.format(day)}',
+    .month => DateFormat.yMMMM(days.locale).format(day),
+  };
+}
+
+String groupName(
+  BridgeField field,
+  BridgeCell value, {
+  required DateFormat days,
+  required NumberFormat numbers,
+  required BridgeGroupUnit unit,
+}) => switch (value.kind) {
+  .empty => 'No ${field.name}',
+  .links => [
+    ?value.links.first.shownId,
+    titled(value.links.first.name),
+  ].join('  '),
+  .checkbox => '${field.name}: ${value.checked ? 'Yes' : 'No'}',
+  .date => _dayName(value.text ?? '', days, unit),
+  .select => titled(field.options.byId(value.text)?.name),
+  .number => numberText(numbers, value.number),
+  _ => value.text ?? '',
+};
+
 class const GroupLabel({
   super.key,
   required final BridgeField field,
@@ -261,33 +364,18 @@ class const GroupLabel({
   required final BridgeGroupUnit unit,
   final FontWeight? weight,
 }) extends StatelessWidget {
-  String _dateLabel(String text) {
-    final day = DateTime.tryParse(text);
-    if (day == null) return text;
-    return switch (unit) {
-      .day => days.format(day),
-      .week => 'Week of ${days.format(day)}',
-      .month => DateFormat.yMMMM(days.locale).format(day),
-    };
-  }
-
-  static String _linkLabel(BridgeLinkedRow link) =>
-      [?link.shownId, titled(link.name)].join('  ');
-
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    Widget name(Color color) => Text(
+      groupName(field, value, days: days, numbers: numbers, unit: unit),
+      maxLines: 1,
+      overflow: .ellipsis,
+      style: compactStyle(color, weight),
+    );
     return switch (value.kind) {
-      .empty => Text(
-        'No ${field.name}',
-        style: compactStyle(ws.textFaint, weight),
-      ),
-      .links => Text(
-        _linkLabel(value.links.first),
-        maxLines: 1,
-        overflow: .ellipsis,
-        style: compactStyle(ws.text, weight),
-      ),
+      .empty => name(ws.textFaint),
+      .links || .date => name(ws.text),
       .checkbox => Row(
         mainAxisSize: .min,
         children: [
@@ -301,10 +389,6 @@ class const GroupLabel({
           const SizedBox(width: WsMetrics.space2),
           Text(field.name, style: compactStyle(ws.textMuted)),
         ],
-      ),
-      .date => Text(
-        _dateLabel(value.text ?? ''),
-        style: compactStyle(ws.text, weight),
       ),
       _ => CellView(
         cell: value,
@@ -326,11 +410,55 @@ class const GroupHeader({
   required final NumberFormat numbers,
   final String? note,
   final bool nested = false,
-}) extends StatelessWidget {
+  final VoidCallback? onHide,
+}) extends StatefulWidget {
+  @override
+  State<GroupHeader> createState() => _GroupHeaderState();
+}
+
+class _GroupHeaderState() extends State<GroupHeader> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  Widget _hide(VoidCallback onHide) => Semantics(
+    button: true,
+    label: 'Hide group',
+    child: Tooltip(
+      message: 'Hide group',
+      excludeFromSemantics: true,
+      child: InkWell(
+        key: const Key('hide group'),
+        borderRadius: .circular(WsMetrics.radius),
+        onFocusChange: (focused) => setState(() => _focused = focused),
+        onTap: onHide,
+        child: SizedBox.square(
+          dimension: 24,
+          child: Icon(
+            LucideIcons.eyeOff,
+            size: 14,
+            color: _hovered || _focused || touchFirst
+                ? context.ws.textMuted
+                : const Color(0x00000000),
+          ),
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return Container(
+    final GroupHeader(
+      :label,
+      :count,
+      :folded,
+      :onToggle,
+      :numbers,
+      :note,
+      :nested,
+      :onHide,
+    ) = widget;
+    final line = Container(
       key: Key(nested ? 'sub-group header' : 'group header'),
       height: WsMetrics.rowTable,
       padding: .only(
@@ -361,7 +489,7 @@ class const GroupHeader({
           Flexible(child: label),
           const SizedBox(width: WsMetrics.space2),
           Text(numbers.format(count), style: compactStyle(ws.textFaint)),
-          if (note case final note?) ...[
+          if (note != null) ...[
             const SizedBox(width: WsMetrics.space3),
             Flexible(
               child: Text(
@@ -372,7 +500,78 @@ class const GroupHeader({
               ),
             ),
           ],
+          if (onHide != null) ...[
+            const SizedBox(width: WsMetrics.space2),
+            _hide(onHide),
+          ],
         ],
+      ),
+    );
+    return onHide == null
+        ? line
+        : MouseRegion(
+            onEnter: (_) => setState(() => _hovered = true),
+            onExit: (_) => setState(() => _hovered = false),
+            child: line,
+          );
+  }
+}
+
+class const HiddenGroup({
+  super.key,
+  required final BridgeField field,
+  required final BridgeGroup group,
+  required final DateFormat days,
+  required final NumberFormat numbers,
+  required final BridgeGroupUnit unit,
+  required final String tooltip,
+  required final VoidCallback onShow,
+  final bool over = false,
+  final String? refused,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        borderRadius: .circular(WsMetrics.radius),
+        onTap: onShow,
+        child: Container(
+          height: 28,
+          decoration: over ? roundedBox(ws.accentSubtle) : null,
+          child: Row(
+            mainAxisSize: .min,
+            children: [
+              Icon(LucideIcons.eyeOff, size: 14, color: ws.textFaint),
+              const SizedBox(width: WsMetrics.space2),
+              Flexible(
+                child: GroupLabel(
+                  field: field,
+                  value: group.value,
+                  days: days,
+                  numbers: numbers,
+                  unit: unit,
+                ),
+              ),
+              const SizedBox(width: WsMetrics.space2),
+              if (refused case final refused?)
+                Flexible(
+                  child: Text(
+                    refused,
+                    maxLines: 1,
+                    overflow: .ellipsis,
+                    style: compactStyle(ws.textMuted),
+                  ),
+                )
+              else
+                Text(
+                  numbers.format(group.count),
+                  style: compactStyle(ws.textFaint),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

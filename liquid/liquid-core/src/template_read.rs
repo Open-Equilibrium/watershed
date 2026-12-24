@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ROOT, ReadDoc, Value};
@@ -15,10 +15,12 @@ use crate::root_map;
 use crate::row_page::id_of;
 use crate::store::Store;
 use crate::template::{
-    AppPart, Copied, Definition, Kept, Names, PagePart, Renamed, RowPart, TablePart,
+    AppPart, Copied, Definition, Kept, Names, PagePart, Renamed, RowPart, Staying, TablePart,
 };
+use crate::template_automation::Stays;
+use crate::template_brought::{Becomes, Node, Nodes, Plan};
 use crate::workspace::Workspace;
-use crate::{AreaId, BlockId, BlockKind, Document, Error, PageId, RowId, View, ViewId, patch};
+use crate::{BlockId, BlockKind, Document, Error, PageEntry, PageId, RowId, View, ViewId, patch};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Threads {
@@ -26,7 +28,14 @@ pub(crate) enum Threads {
     LeftOut,
 }
 
-fn taken(kind: &BlockKind, threads: Threads) -> Option<&'static [&'static str]> {
+fn of_brought(brought: bool, threads: Threads) -> Threads {
+    match brought {
+        true => Threads::LeftOut,
+        false => threads,
+    }
+}
+
+pub(crate) fn taken(kind: &BlockKind, threads: Threads) -> Option<&'static [&'static str]> {
     Some(match kind {
         BlockKind::Section | BlockKind::Math => &[KIND, TEXT],
         BlockKind::Code => &[KIND, TEXT, LANGUAGE],
@@ -51,7 +60,7 @@ fn taken(kind: &BlockKind, threads: Threads) -> Option<&'static [&'static str]> 
     })
 }
 
-const VIEW: &[&str] = &[
+pub(crate) const VIEW: &[&str] = &[
     TITLE,
     TILE,
     crate::tab::TABS,
@@ -87,7 +96,9 @@ const PAST_ORIGIN: &str = "origin0";
 
 pub(crate) fn keep_origins(doc: &mut AutoCommit, renamed: &[Renamed]) -> Result<(), Error> {
     let mut kept = BTreeMap::new();
-    for part in renamed.iter().filter(|part| part.origin != part.new) {
+    let parts = renamed.iter().filter(|part| part.origin != part.new);
+    let (now, before): (Vec<_>, Vec<_>) = parts.partition(|part| part.origin == part.old);
+    for part in before.into_iter().chain(now) {
         kept.insert(part.origin.clone(), part.new.clone());
     }
     let held = read_origins(doc);
@@ -117,35 +128,127 @@ struct RowShown {
     views: Vec<View>,
 }
 
-fn name_views(names: &mut Names, views: &[View]) -> Result<(), Error> {
+fn name_views(names: &mut Names, views: &[View], stay: bool) -> Result<(), Error> {
     for view in views {
-        if !matches!(view.kind, BlockKind::Database | BlockKind::App) {
-            names.block(&view.block)?;
+        match view.kind {
+            BlockKind::Database | BlockKind::App => {}
+            _ if stay => names.keep(view.block.as_str()),
+            _ => names.block(&view.block)?,
         }
     }
     Ok(())
 }
 
-fn name_rows(names: &mut Names, table: &BlockId, rows: &[RowShown]) -> Result<(), Error> {
-    let copy = BlockId::stored(&names.of(table.as_str()));
-    for shown in rows {
-        let page = id_of(&copy, &shown.row);
-        names.set(shown.page.as_str(), page.as_str());
-        name_views(names, &shown.views)?;
-    }
-    Ok(())
-}
-
 pub(crate) struct Chosen {
-    template: Option<PageId>,
     origins: BTreeMap<String, String>,
     pub(crate) tables: Vec<(BlockId, bool)>,
     pub(crate) own: Vec<(BlockId, Kept)>,
     pub(crate) all: Vec<(BlockId, Kept)>,
 }
 
+impl Chosen {
+    pub(crate) fn origins(&self) -> impl Iterator<Item = (&str, &str)> {
+        let known = self.origins.iter();
+        known.map(|(origin, copy)| (origin.as_str(), copy.as_str()))
+    }
+}
+
+#[derive(Default)]
+struct Group {
+    pages: Vec<PageId>,
+    shown: Vec<Vec<View>>,
+    with: Copied,
+    brought: HashMap<PageId, PageId>,
+    far: HashSet<PageId>,
+    stays: HashSet<String>,
+    rows: Vec<Vec<RowShown>>,
+    row_ids: Vec<Vec<RowId>>,
+}
+
+struct Named {
+    group: Group,
+    chosen: Chosen,
+    names: Names,
+    origin_names: Names,
+}
+
+#[derive(Default)]
+pub(crate) struct Uses {
+    pub(crate) pages: Vec<PageId>,
+    pub(crate) tables: Vec<BlockId>,
+    pub(crate) shares: Vec<BlockId>,
+}
+
+impl Named {
+    fn new(group: Group, chosen: Chosen, names: Names, rows: &BTreeMap<String, String>) -> Self {
+        let mut origins = chosen.origins.clone();
+        origins.extend(rows.clone());
+        Self {
+            origin_names: names.with_origins(&origins),
+            group,
+            chosen,
+            names,
+        }
+    }
+
+    fn near(&self, own: Option<&PageId>) -> bool {
+        own.is_some_and(|own| !self.group.far.contains(own))
+    }
+
+    fn names(&self, near: bool) -> &Names {
+        match near {
+            true => &self.names,
+            false => &self.origin_names,
+        }
+    }
+
+    fn names_on(&self, page: &PageId) -> &Names {
+        self.names(!self.group.far.contains(page))
+    }
+}
+
+impl Group {
+    fn row_origins(&self, chosen: &Chosen) -> BTreeMap<String, String> {
+        let mut origins = BTreeMap::new();
+        for ((table, _), rows) in chosen.tables.iter().zip(&self.row_ids) {
+            let held = chosen.origins.iter();
+            for (origin, _) in held.filter(|(_, copy)| *copy == table.as_str()) {
+                let origin = BlockId::stored(origin);
+                let page = |table, row| id_of(table, row).to_string();
+                let rows = rows.iter();
+                origins.extend(rows.map(|row| (page(&origin, row), page(table, row))));
+            }
+        }
+        origins
+    }
+
+    fn renamed(&self, chosen: &Chosen, names: &Names) -> Vec<Renamed> {
+        let in_rows = self.rows.iter().flatten().flat_map(|row| &row.views);
+        let referred = self.shown.iter().flatten().chain(in_rows);
+        let referred =
+            referred.filter(|view| matches!(view.kind, BlockKind::Chart | BlockKind::Calculation));
+        let mut first = BTreeMap::new();
+        for (origin, copy) in chosen.origins() {
+            first.entry(copy).or_insert(origin);
+        }
+        let pages = self.pages.iter().map(PageId::as_str);
+        let tables = chosen.tables.iter().map(|(table, _)| table.as_str());
+        let apps = self.with.apps.iter().map(|app| app.part.as_str());
+        pages
+            .chain(tables)
+            .chain(apps)
+            .chain(referred.map(|view| view.block.as_str()))
+            .map(|old| Renamed {
+                origin: (*first.get(old).unwrap_or(&old)).to_owned(),
+                new: names.of(old),
+                old: old.to_owned(),
+            })
+            .collect()
+    }
+}
+
 impl<S: Store> Workspace<S> {
-    fn origins(&mut self, template: &PageId) -> Result<BTreeMap<String, String>, Error> {
+    pub(crate) fn origins(&mut self, template: &PageId) -> Result<BTreeMap<String, String>, Error> {
         Ok(read_origins(self.page_doc(template)?))
     }
 
@@ -156,6 +259,7 @@ impl<S: Store> Workspace<S> {
             None => BTreeMap::new(),
         };
         let tables = self.copied_tables(with)?;
+        let known: HashMap<BlockId, bool> = tables.iter().cloned().collect();
         let own: Vec<_> = tables
             .iter()
             .map(|(table, rows)| (table.clone(), if *rows { Kept::All } else { Kept::None }))
@@ -163,10 +267,10 @@ impl<S: Store> Workspace<S> {
         let mut all = own.clone();
         for (origin, copy) in &origins {
             let (origin, copy) = (BlockId::stored(origin), BlockId::stored(copy));
-            let Some((_, rows)) = tables.iter().find(|(table, _)| *table == copy) else {
+            let Some(rows) = known.get(&copy) else {
                 continue;
             };
-            if Kept::of(&own, &origin).is_none() {
+            if !known.contains_key(&origin) {
                 let kept = match rows {
                     true => Kept::Rows(self.table_index(&copy)?.1.row_ids().into_iter().collect()),
                     false => Kept::None,
@@ -175,7 +279,6 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(Chosen {
-            template,
             origins,
             tables,
             own,
@@ -189,39 +292,54 @@ impl<S: Store> Workspace<S> {
         with: &Copied,
         threads: Threads,
         id: PageId,
+        becomes: &Becomes,
     ) -> Result<Definition, Error> {
-        let area = self.area_of(root)?;
-        let pages = if with.pages {
-            self.branch(&area, root)?
-        } else {
-            vec![root.clone()]
-        };
+        let (plan, shown) = self.planned(root, with, becomes)?;
         let mut ids = vec![id];
-        for _ in &pages[1..] {
-            ids.push(PageId::new()?);
+        for page in &plan.pages[1..] {
+            ids.push(match becomes {
+                Becomes::Same(_) => page.clone(),
+                _ => PageId::new()?,
+            });
         }
-        self.read_pages(&area, &pages, with, threads, &ids)
+        self.read_plan(&plan, shown, threads, &ids)
     }
 
-    pub(crate) fn read_pages(
+    pub(crate) fn outside(
         &mut self,
-        area: &AreaId,
         pages: &[PageId],
         with: &Copied,
         threads: Threads,
-        ids: &[PageId],
-    ) -> Result<Definition, Error> {
+    ) -> Result<BTreeSet<String>, Error> {
+        let plan = Plan::alone(pages.to_vec(), with.clone());
         let mut shown = Vec::new();
+        let mut ids = Vec::new();
         for page in pages {
             shown.push(self.views(page, 0, usize::MAX)?);
+            ids.push(PageId::new()?);
         }
-        self.read_parts(area, pages, shown, with, threads, ids)
+        Ok(self.read_plan(&plan, shown, threads, &ids)?.outside)
+    }
+
+    fn planned(
+        &mut self,
+        root: &PageId,
+        with: &Copied,
+        becomes: &Becomes,
+    ) -> Result<(Plan, Vec<Vec<View>>), Error> {
+        let plan = self.plan(root, with, becomes, &mut Nodes::default())?;
+        let mut shown = Vec::new();
+        for page in &plan.pages {
+            shown.push(self.views(page, 0, usize::MAX)?);
+        }
+        Ok((plan, shown))
     }
 
     pub(crate) fn copied_tables(&mut self, with: &Copied) -> Result<Vec<(BlockId, bool)>, Error> {
         let mut tables: Vec<(BlockId, bool)> = Vec::new();
+        let mut seen = HashSet::new();
         let mut own = |table: BlockId, rows| {
-            if !tables.iter().any(|(known, _)| *known == table) {
+            if seen.insert(table.clone()) {
                 tables.push((table, rows));
             }
         };
@@ -242,7 +360,6 @@ impl<S: Store> Workspace<S> {
         view: View,
         id: PageId,
     ) -> Result<Definition, Error> {
-        let area = self.area_of(page)?;
         let mut with = Copied::default();
         if view.kind == BlockKind::App {
             with.apps.push(crate::CopiedPart {
@@ -250,15 +367,14 @@ impl<S: Store> Workspace<S> {
                 rows: true,
             });
         }
-        let shown = vec![vec![view]];
-        self.read_parts(
-            &area,
-            std::slice::from_ref(page),
-            shown,
-            &with,
-            Threads::Kept,
-            &[id],
-        )
+        let plan = Plan::alone(vec![page.clone()], with);
+        self.read_plan(&plan, vec![vec![view]], Threads::Kept, &[id])
+    }
+
+    pub(crate) fn read_page(&mut self, page: &PageId, id: &PageId) -> Result<Definition, Error> {
+        let shown = vec![self.views(page, 0, usize::MAX)?];
+        let plan = Plan::alone(vec![page.clone()], Copied::default());
+        self.read_plan(&plan, shown, Threads::Kept, std::slice::from_ref(id))
     }
 
     pub(crate) fn read_table(
@@ -269,138 +385,339 @@ impl<S: Store> Workspace<S> {
         let mut names = Names::default();
         names.block(table)?;
         let rows = self.rows_shown(table)?;
-        name_rows(&mut names, table, &rows)?;
+        self.name_rows(&mut names, table, &rows)?;
         let threads = Threads::Kept;
         let mut part = self.table_part(table, Some(&[]), &rows, threads, &names)?;
         part.name = name.to_owned();
-        part.app = None;
         Ok((part, names.outside()))
     }
 
-    fn read_parts(
+    fn read_plan(
         &mut self,
-        area: &AreaId,
-        pages: &[PageId],
+        plan: &Plan,
         shown: Vec<Vec<View>>,
-        with: &Copied,
         threads: Threads,
         ids: &[PageId],
     ) -> Result<Definition, Error> {
+        let (main, again) = self.named(plan, shown, ids)?;
+        let mut parts = Definition {
+            renamed: main.group.renamed(&main.chosen, &main.names),
+            ..Definition::default()
+        };
+        let old = |renamed: &[Renamed]| -> Vec<String> {
+            renamed.iter().map(|part| part.old.clone()).collect()
+        };
+        parts.sources.extend(old(&parts.renamed));
+        self.read_group(&mut parts, plan, main, threads)?;
+        if let Some(again) = again {
+            let renamed = again.group.renamed(&again.chosen, &again.names);
+            parts.sources.extend(old(&renamed));
+            self.read_group(&mut parts, plan, again, Threads::LeftOut)?;
+        }
+        Ok(parts)
+    }
+
+    fn named(
+        &mut self,
+        plan: &Plan,
+        shown: Vec<Vec<View>>,
+        ids: &[PageId],
+    ) -> Result<(Named, Option<Named>), Error> {
+        let root = &plan.pages[0];
+        let mut main = Group {
+            pages: plan.pages.clone(),
+            shown,
+            with: plan.all(),
+            ..Group::default()
+        };
         let mut names = Names::default();
-        for (page, id) in pages.iter().zip(ids) {
+        for (page, id) in plan.pages.iter().zip(ids) {
             names.set(page.as_str(), id.as_str());
         }
-        for views in &shown {
-            name_views(&mut names, views)?;
+        for node in &plan.brought {
+            if !node.near {
+                main.far.extend(node.pages.iter().cloned());
+            }
+            self.bring(&mut main, node, &mut names)?;
         }
-        let chosen = self.chosen(&pages[0], with)?;
+        if let Some(stays) = &plan.stays {
+            let own = self.copied_tables(stays)?.into_iter();
+            let own = own.map(|(table, _)| table.to_string());
+            main.stays.extend(own);
+            let apps = stays.apps.iter().map(|app| app.part.to_string());
+            main.stays.extend(apps);
+            main.stays.extend(plan.pages.iter().map(PageId::to_string));
+            main.stays.iter().for_each(|part| names.keep(part));
+        }
+        let chosen = self.chosen(root, &main.with)?;
+        self.name(&mut main, &chosen, &mut names)?;
+        let own = self.template_of(root)?;
+        for (table, _) in &chosen.tables {
+            let template = self.table_template(table)?;
+            if !self.near(own.as_ref(), template.as_ref())? {
+                main.far.extend(template);
+            }
+        }
+        if !plan.moves_root {
+            names.set_template(root, root);
+        }
+        let mut rows = main.row_origins(&chosen);
+        let mut again = None;
+        if let Some(node) = &plan.again {
+            let mut group = Group {
+                with: node.parts.clone(),
+                ..Group::default()
+            };
+            let mut own = Names::default();
+            self.bring(&mut group, node, &mut own)?;
+            let chosen = self.chosen(&node.root, &node.parts)?;
+            self.name(&mut group, &chosen, &mut own)?;
+            let alone = names.clone();
+            names.set_template(root, &own.template(root));
+            names.or(&own, &self.kept_inside(&chosen, &group.with)?);
+            own.or(&alone, &HashSet::new());
+            rows.extend(group.row_origins(&chosen));
+            again = Some((group, chosen, own));
+        }
+        let again = again.map(|(group, chosen, own)| Named::new(group, chosen, own, &rows));
+        Ok((Named::new(main, chosen, names, &rows), again))
+    }
+
+    fn kept_inside(&mut self, chosen: &Chosen, with: &Copied) -> Result<HashSet<BlockId>, Error> {
+        let tables = chosen.tables.iter().map(|(table, _)| table.clone());
+        let mut kept: HashSet<BlockId> = tables.collect();
         for app in &with.apps {
+            for table in self.app_uses(&app.part)? {
+                if self.table_template(&table)?.is_some() {
+                    kept.insert(app.part.clone());
+                }
+            }
+        }
+        Ok(kept)
+    }
+
+    pub(crate) fn uses(
+        &mut self,
+        root: &PageId,
+        with: &Copied,
+        becomes: &Becomes,
+    ) -> Result<Uses, Error> {
+        let (plan, shown) = self.planned(root, with, becomes)?;
+        let mut ids = Vec::new();
+        for _ in &plan.pages {
+            ids.push(PageId::new()?);
+        }
+        let (main, again) = self.named(&plan, shown, &ids)?;
+        let mut uses = Uses::default();
+        for named in std::iter::once(main).chain(again) {
+            let group = &named.group;
+            let mut shows = |names: &Names, views: &[View]| {
+                let shown = views.iter().flat_map(View::tables);
+                let shares = shown.filter(|table| !names.knows(table.as_str()));
+                uses.shares.extend(shares.cloned());
+            };
+            for (page, views) in group.pages.iter().zip(&group.shown) {
+                shows(named.names_on(page), views);
+            }
+            for ((table, _), rows) in named.chosen.tables.iter().zip(&group.rows) {
+                let template = self.table_template(table)?;
+                let names = named.names(named.near(template.as_ref()));
+                rows.iter().for_each(|row| shows(names, &row.views));
+                uses.tables.push(table.clone());
+            }
+            uses.pages.extend(named.group.pages);
+        }
+        Ok(uses)
+    }
+
+    fn bring(&mut self, group: &mut Group, node: &Node, names: &mut Names) -> Result<(), Error> {
+        for page in &node.pages {
+            names.set(page.as_str(), PageId::new()?.as_str());
+            group.shown.push(self.views(page, 0, usize::MAX)?);
+            group.pages.push(page.clone());
+            group.brought.insert(page.clone(), node.root.clone());
+        }
+        Ok(())
+    }
+
+    fn name(&mut self, group: &mut Group, chosen: &Chosen, names: &mut Names) -> Result<(), Error> {
+        for (page, views) in group.pages.iter().zip(&group.shown) {
+            name_views(names, views, group.stays.contains(page.as_str()))?;
+        }
+        for app in &group.with.apps {
             names.block(&app.part)?;
         }
         for (table, _) in &chosen.tables {
             names.block(table)?;
         }
-        let mut rows = Vec::new();
         for (table, kept) in &chosen.tables {
-            let shown = match kept {
-                true => self.rows_shown(table)?,
-                false => {
-                    names.without_rows(table);
-                    Vec::new()
-                }
-            };
-            name_rows(&mut names, table, &shown)?;
-            rows.push(shown);
-        }
-        let in_rows = rows.iter().flatten().flat_map(|row| &row.views);
-        let referred = shown.iter().flatten().chain(in_rows).filter_map(|view| {
-            let refers = matches!(view.kind, BlockKind::Chart | BlockKind::Calculation);
-            refers.then(|| view.block.as_str().to_owned())
-        });
-        let renamed = pages
-            .iter()
-            .map(|page| page.as_str().to_owned())
-            .chain(chosen.tables.iter().map(|(table, _)| table.to_string()))
-            .chain(referred)
-            .map(|old| {
-                let first = chosen.origins.iter().find(|(_, copy)| **copy == old);
-                Renamed {
-                    origin: first.map_or_else(|| old.clone(), |(origin, _)| origin.clone()),
-                    new: names.of(&old),
-                    old,
-                }
-            })
-            .collect();
-        let mut origins = chosen.origins.clone();
-        for ((table, _), rows) in chosen.tables.iter().zip(&rows) {
-            let held = chosen.origins.iter();
-            for (origin, _) in held.filter(|(_, copy)| *copy == table.as_str()) {
-                let origin = BlockId::stored(origin);
-                let page = |row: &RowShown| id_of(&origin, &row.row).to_string();
-                origins.extend(rows.iter().map(|row| (page(row), row.page.to_string())));
+            let mut shown = Vec::new();
+            let mut ids = Vec::new();
+            if *kept {
+                shown = self.rows_shown(table)?;
+                ids = self.name_rows(names, table, &shown)?;
+            } else {
+                names.without_rows(table);
             }
+            group.rows.push(shown);
+            group.row_ids.push(ids);
         }
-        let origin_names = names.with_origins(&origins);
-        let mut parts = Definition {
-            area: area.clone(),
-            pages: Vec::new(),
-            tables: Vec::new(),
-            apps: Vec::new(),
-            automations: Vec::new(),
-            outside: BTreeSet::new(),
-            renamed,
-        };
-        let entries = model::pages(self.doc(&Document::Area(area.clone()))?);
-        for (page, views) in pages.iter().zip(shown) {
-            let (title, icon, parent) = match self.row_page_title(page)? {
-                Some(title) => (title, String::new(), None),
+        Ok(())
+    }
+
+    fn name_rows(
+        &mut self,
+        names: &mut Names,
+        table: &BlockId,
+        shown: &[RowShown],
+    ) -> Result<Vec<RowId>, Error> {
+        let copy = BlockId::stored(&names.of(table.as_str()));
+        let rows = self.table_index(table)?.1.row_ids();
+        for row in &rows {
+            names.set(id_of(table, row).as_str(), id_of(&copy, row).as_str());
+        }
+        for shown in shown {
+            name_views(names, &shown.views, copy == *table)?;
+        }
+        Ok(rows)
+    }
+
+    fn read_group(
+        &mut self,
+        parts: &mut Definition,
+        plan: &Plan,
+        named: Named,
+        threads: Threads,
+    ) -> Result<(), Error> {
+        let (group, chosen) = (&named.group, &named.chosen);
+        let root = &group.pages[0];
+        let stays = |part: &str| group.stays.contains(part);
+        let mut staying = Staying::default();
+        for (page, views) in group.pages.iter().zip(&group.shown) {
+            if stays(page.as_str()) {
+                staying.pages.push(page.clone());
+                continue;
+            }
+            let entry = match self.row_page_title(page)? {
+                Some(title) => PageEntry {
+                    id: page.clone(),
+                    parent: None,
+                    title,
+                    icon: String::new(),
+                    template: false,
+                    protected: false,
+                },
                 None => {
-                    let entry = entries
-                        .iter()
-                        .find(|entry| entry.id == *page)
-                        .ok_or(Error::NotFound)?;
-                    let parent = entry.parent.clone().filter(|_| *page != pages[0]);
-                    (entry.title.clone(), entry.icon.clone(), parent)
+                    let area = self.area_of(page)?;
+                    let doc = self.doc(&Document::Area(area))?;
+                    model::page(doc, page.as_str()).ok_or(Error::NotFound)?
                 }
             };
+            let with = group.brought.get(page);
+            let top = page == root || with == Some(page);
+            let brought = with.is_some();
+            let parent = entry.parent.filter(|_| !top);
+            let names = named.names_on(page);
             parts.pages.push(PagePart {
                 id: PageId::stored(&names.of(page.as_str())),
                 parent: parent.map(|parent| PageId::stored(&names.of(parent.as_str()))),
-                title,
-                icon,
-                doc: self.page_part(page, &views, threads, &names)?,
+                title: entry.title,
+                icon: entry.icon,
+                template: entry.template && (brought || page != root),
+                doc: self.page_part(page, views, of_brought(brought, threads), names)?,
             });
         }
-        for ((table, kept), rows) in chosen.tables.iter().zip(&rows) {
+        let pages: HashSet<&PageId> = group.pages.iter().collect();
+        for ((table, kept), rows) in chosen.tables.iter().zip(&group.rows) {
+            if stays(table.as_str()) {
+                staying.tables.push(table.clone());
+                staying
+                    .pages
+                    .extend(rows.iter().map(|row| row.page.clone()));
+                continue;
+            }
             let template = self.table_template(table)?;
-            let (with, names) = match template.is_some() && template == chosen.template {
-                true => (&chosen.own, &names),
-                false => (&chosen.all, &origin_names),
+            let near = named.near(template.as_ref());
+            let names = named.names(near);
+            let with = match near {
+                true => &chosen.own,
+                false => &chosen.all,
             };
             let with = kept.then_some(with.as_slice());
-            let part = self.table_part(table, with, rows, threads, names)?;
+            let brought = template
+                .as_ref()
+                .is_some_and(|own| group.brought.contains_key(own));
+            let threads = of_brought(brought, threads);
+            let mut part = self.table_part(table, with, rows, threads, names)?;
+            let workspace = self.doc(&Document::Workspace)?;
+            let entry = model::entry(workspace, model::TABLES, table.as_str());
+            let app = entry.as_ref().and_then(|e| e.get(crate::app::OWNING_APP));
+            let along = |app: &&str| {
+                group
+                    .with
+                    .apps
+                    .iter()
+                    .any(|with| with.part.as_str() == *app)
+            };
+            part.app = app.filter(along).map(|app| BlockId::stored(&names.of(app)));
+            let moved = |own: &PageId| brought || own != root && pages.contains(own);
+            part.template = template
+                .filter(moved)
+                .map(|own| PageId::stored(&names.of(own.as_str())));
             parts.tables.push(part);
         }
-        for app in &with.apps {
-            let template = self.app_template(&app.part)?;
-            let names = match template.is_some() && template == chosen.template {
-                true => &names,
-                false => &origin_names,
-            };
+        for app in &group.with.apps {
+            if stays(app.part.as_str()) {
+                staying.apps.push(app.part.clone());
+                continue;
+            }
+            let near = named.near(self.app_template(&app.part)?.as_ref());
+            let names = named.names(near);
             parts.apps.push(self.app_part(&app.part, names)?);
         }
-        for (automation, stays) in self.automations_copied(&chosen)? {
-            if stays.is_none() {
-                let names = match automation.template {
-                    Some(_) => &names,
-                    None => &origin_names,
-                };
-                parts.automations.push(automation.part(names)?);
+        for (automation, left) in self.automations_copied(chosen)? {
+            let own = automation.template.as_ref();
+            let own = own.is_some_and(|own| stays(own.as_str()));
+            if let Some(left) = left {
+                if own && matches!(left, Stays::RowsStay(_)) {
+                    staying.automations.push((automation.id, None));
+                }
+                continue;
             }
+            let near = named.near(automation.template.as_ref());
+            let names = named.names(near);
+            let top = |page: &PageId| group.brought.get(page);
+            let within = automation.template.as_ref().and_then(top);
+            let mut made = HashMap::new();
+            for (asked, page) in self.page_templates(&automation.setup)? {
+                let beside = within.is_some() && within == top(&page);
+                let copy = named.names.template(&plan.meant(&page, near || beside));
+                if copy != page {
+                    made.insert(asked, copy);
+                }
+            }
+            let area = self.area_of(automation.template.as_ref().unwrap_or(root))?;
+            if own {
+                parts.outside.extend(names.outside());
+                let kept = self.without_left_rows(automation.setup.clone(), names)?;
+                let setup = kept.clone().renamed(names, &made)?;
+                let setup = setup.beside_parents(&kept, &area);
+                let named = names.outside();
+                if setup != automation.setup {
+                    parts.outside.extend(named);
+                    staying.automations.push((automation.id, Some(setup)));
+                }
+                continue;
+            }
+            parts.automations.push(automation.part(area, names, &made)?);
         }
-        parts.outside = names.outside();
-        parts.outside.extend(origin_names.outside());
-        Ok(parts)
+        parts.outside.extend(named.names.outside());
+        parts.outside.extend(named.origin_names.outside());
+        if !staying.pages.is_empty() {
+            staying.names = named.names;
+            parts.stays = staying;
+        }
+        Ok(())
     }
 
     fn rows_shown(&mut self, table: &BlockId) -> Result<Vec<RowShown>, Error> {
@@ -427,6 +744,7 @@ impl<S: Store> Workspace<S> {
             joined.push(self.whole_joined(page, view)?);
         }
         let source = self.page_doc(page)?;
+        let mut last = None;
         for (view, joined) in views.iter().zip(joined) {
             let id = names.of(view.block.as_str());
             let field = match view.kind {
@@ -456,12 +774,13 @@ impl<S: Store> Workspace<S> {
             };
             let from = model::live(source, VIEWS, view.id.as_str()).ok_or(Error::NotFound)?;
             let made = ViewId::new()?;
-            let sort = model::string(source, &from, SORT).unwrap_or_default();
+            let sort = crate::sort_key::between(last.as_deref(), None)?;
             let fields = [(field, id.as_str()), (SORT, sort.as_str())];
             let to = model::insert(&mut target, VIEWS, made.as_str(), &fields)?;
+            last = Some(sort);
             take(source, &from, &mut target, &to, VIEW, names)?;
             if let Some(joined) = joined {
-                joined::write(&mut target, &to, None, &joined.renamed(names))?;
+                joined::write(&mut target, &to, None, &joined.of_shown().renamed(names)?)?;
             }
         }
         Ok(target)
@@ -480,10 +799,6 @@ impl<S: Store> Workspace<S> {
             model::entry(workspace, model::TABLES, table.as_str()).ok_or(Error::NotFound)?;
         let text = |key| entry.get(key).unwrap_or_default().to_owned();
         let id = BlockId::stored(&names.of(table.as_str()));
-        let app = entry
-            .get(crate::app::OWNING_APP)
-            .filter(|app| names.knows(app))
-            .map(|app| BlockId::stored(&names.of(app)));
         let mut doc = root_map::document(root_map::TABLE, &self.device);
         database::copy(
             self.table_doc(table)?,
@@ -503,7 +818,8 @@ impl<S: Store> Workspace<S> {
             id,
             name: text(NAME),
             icon: text(model::ICON),
-            app,
+            app: None,
+            template: None,
             doc,
             pages,
         })

@@ -106,6 +106,7 @@ impl<'a> Asked<'a> {
                 .map_or(GroupUnit::default(), Mirror::mirror),
             search,
             totals: totals(&query.totals)?,
+            empty_groups: query.empty_groups,
         })
     }
 
@@ -613,6 +614,7 @@ fn nothing() -> BridgeAnswer {
         tables: Vec::new(),
         shown: Vec::new(),
         icon: None,
+        unsaved: None,
         lines: Vec::new(),
         totals: Vec::new(),
         chart: None,

@@ -42,6 +42,7 @@ pub(crate) struct Inner {
     pub(crate) answering: HashMap<String, Arc<Answering>>,
     pub(crate) charted: HashMap<BlockId, Charted>,
     pub(crate) tidy: Option<Waker>,
+    pub(crate) typing: Option<Waker>,
     lock: Option<SessionLock>,
 }
 
@@ -57,12 +58,32 @@ impl Inner {
             answering: HashMap::new(),
             charted: HashMap::new(),
             tidy: None,
+            typing: None,
             lock,
         }
     }
 
     pub(crate) fn owner(&self) -> Actor {
         Actor::Person(self.workspace.owner().clone())
+    }
+
+    pub(crate) fn finish_typing(&mut self) -> Result<(), Error> {
+        let finished = self.workspace.finish_typing();
+        self.announce_typing();
+        finished
+    }
+
+    pub(crate) fn try_finish_typing(&mut self) {
+        if self.workspace.typing_may_end() {
+            self.finish_typing().ok();
+        }
+    }
+
+    fn announce_typing(&mut self) {
+        let ended = self.workspace.take_ended();
+        if !ended.is_empty() {
+            self.notify(&ended);
+        }
     }
 
     pub(crate) fn owner_call(&self) -> AppCall {
@@ -112,6 +133,10 @@ impl Inner {
     }
 
     pub(crate) fn settle<T: Settles>(&mut self, outcome: Result<T, Error>) -> Result<T, Error> {
+        if self.workspace.typing_held() == outcome.as_ref().err() {
+            self.workspace.tell_held();
+        }
+        self.announce_typing();
         if let Ok(done) = &outcome {
             self.notify(&done.changes());
         }
@@ -155,6 +180,12 @@ pub(crate) fn locked<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 pub(crate) fn state_of(shared: &Arc<Mutex<Inner>>) -> Result<State<'_>, String> {
+    let mut state = open_state(shared)?;
+    state.try_finish_typing();
+    Ok(state)
+}
+
+pub(crate) fn open_state(shared: &Arc<Mutex<Inner>>) -> Result<State<'_>, String> {
     let guard = shared.lock().map_err(|_| STOPPED.to_string())?;
     Ok(State {
         guard: Some(guard),
@@ -225,7 +256,9 @@ impl LiquidWorkspace {
         if self.read_only {
             return Err(Error::Refused(READ_ONLY.into()));
         }
-        self.state().map_err(Error::Storage)
+        let mut state = open_state(&self.inner).map_err(Error::Storage)?;
+        state.finish_typing().ok();
+        Ok(state)
     }
 
     pub(crate) fn ask<T>(
@@ -291,13 +324,25 @@ impl LiquidWorkspace {
     }
 
     pub(crate) fn mutate(&self, mutation: Mutation) -> Result<Applied, Error> {
-        self.change(|workspace, owner| {
-            workspace.apply(Request {
-                actor: owner.clone(),
-                origin: Origin::Ui,
-                mutation,
-            })
-        })
+        if self.read_only {
+            return Err(Error::Refused(READ_ONLY.into()));
+        }
+        let mut inner = open_state(&self.inner).map_err(Error::Storage)?;
+        let resting = inner.workspace.typing_rests_in().is_none();
+        let request = Request {
+            actor: inner.owner(),
+            origin: Origin::Ui,
+            mutation,
+        };
+        let applied = inner.workspace.type_into(request);
+        match &inner.typing {
+            Some(waker) if resting && inner.workspace.typing_rests_in().is_some() => {
+                let _ = waker.send(());
+            }
+            Some(_) => {}
+            None => drop(inner.finish_typing()),
+        }
+        inner.settle(applied)
     }
 }
 
@@ -313,6 +358,7 @@ impl Drop for LiquidWorkspace {
         let views = {
             let mut inner = locked(&self.inner);
             inner.tidy = None;
+            inner.typing = None;
             inner.take_views()
         };
         for view in &views {
@@ -331,6 +377,7 @@ impl Drop for LiquidWorkspace {
             }
         }
         let mut inner = locked(&self.inner);
+        let _ = inner.finish_typing();
         drop(inner.workspace.replace_store(Replica::Closed));
         inner.lock = None;
     }

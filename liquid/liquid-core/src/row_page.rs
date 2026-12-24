@@ -1,7 +1,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
-use automerge::{ActorId, AutoCommit, ROOT};
+use automerge::{ActorId, AutoCommit, ROOT, ReadDoc};
 
 use crate::database::{Index, Indexed};
 use crate::model::{self, BLOCKS, TABLE, TABLES, VIEWS, WRITTEN};
@@ -26,11 +26,8 @@ fn digest(table: &BlockId, row: &RowId) -> [u8; 16] {
 }
 
 pub(crate) fn id_of(table: &BlockId, row: &RowId) -> PageId {
-    let hex: String = digest(table, row)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    PageId::stored(&hex)
+    let digest = u128::from_be_bytes(digest(table, row));
+    PageId::stored(&format!("{digest:032x}"))
 }
 
 fn begin(device: &ActorId, table: &BlockId, row: &RowId) -> Result<Loaded, Error> {
@@ -362,6 +359,27 @@ impl<S: Store> Workspace<S> {
         }
     }
 
+    pub(crate) fn was_row_page(&mut self, page: &PageId) -> Result<bool, Error> {
+        let mut unread = None;
+        for (table, _) in model::children(self.doc(&Document::Workspace)?, TABLES) {
+            let table = BlockId::stored(&table);
+            let within = Document::Table(table.clone());
+            let found = self.visiting(within.clone(), |w| {
+                let doc = w.doc(&within)?;
+                let entry = database::any_entry(doc, &table);
+                let rows = entry.and_then(|entry| model::child(doc, &entry, database::ROWS));
+                let mut rows = rows.map(|rows| doc.keys(&rows)).into_iter().flatten();
+                Ok::<_, Error>(rows.any(|row| id_of(&table, &RowId::stored(&row)) == *page))
+            });
+            match found {
+                Ok(true) => return Ok(true),
+                Ok(false) | Err(Error::NotFound) => {}
+                Err(error) => unread = Some(error),
+            }
+        }
+        unread.map_or(Ok(false), Err)
+    }
+
     pub(crate) fn live_row_page(&mut self, page: &PageId) -> Result<Option<BlockId>, Error> {
         match self.table_of_row_page(page) {
             Err(Error::NotFound) => Ok(None),
@@ -422,10 +440,15 @@ impl<S: Store> Workspace<S> {
         Ok(Some(table))
     }
 
+    pub(crate) fn is_closed(&mut self, page: &PageId) -> Result<bool, Error> {
+        let at = self.row_of(page)?;
+        let closed = at.map(|at| self.closed(&at)).transpose()?.flatten();
+        Ok(closed.as_ref() == Some(page))
+    }
+
     pub(crate) fn refuse_row_page(&mut self, mutation: &Mutation) -> Result<(), Error> {
         if let Some(page) = mutation.page()
-            && let Some(at) = self.row_of(page)?
-            && self.closed(&at)?.as_ref() == Some(page)
+            && self.is_closed(page)?
         {
             return Err(Error::Refused(CLOSED.into()));
         }

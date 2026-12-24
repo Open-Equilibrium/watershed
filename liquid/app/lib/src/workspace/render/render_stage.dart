@@ -1,21 +1,26 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 
 import '../../theme/theme.dart';
 import '../app_view.dart';
 import '../css/css_box.dart';
 import '../css/css_view.dart';
 import '../css/css_words.dart';
+import 'render_clipboard.dart';
 
 const _edge = 16.0;
 const _tallest = 16000.0;
 const _heaviest = 5 << 20;
 
 final class AwakeBinding() extends WidgetsFlutterBinding {
+  @override
+  BinaryMessenger createBinaryMessenger() =>
+      WithoutClipboard(super.createBinaryMessenger());
+
   @override
   void handleAppLifecycleStateChanged(AppLifecycleState state) =>
       super.handleAppLifecycleStateChanged(.resumed);
@@ -26,6 +31,7 @@ class RenderStage({
   final bool dark = false,
   final bool reduced = false,
   final double width = 760,
+  final bool full = true,
 }) {
   final scroll = ScrollController();
   final _picture = GlobalKey();
@@ -54,7 +60,11 @@ class RenderStage({
                     listenable: app,
                     builder: (_, _) => app.tree == null
                         ? const SizedBox(height: 40)
-                        : CssView(app: app, height: size.maxHeight - 2 * _edge),
+                        : CssView(
+                            app: app,
+                            height: size.maxHeight - 2 * _edge,
+                            full: full,
+                          ),
                   ),
                 ),
               ),

@@ -18,7 +18,7 @@ Use the [milestone criteria](PLAN.md) plus these checks.
 
 Use [Node](.node-version) and [pnpm](package.json) pins for development and CI. Watershed ships no Node runtime of its own (ADR-0001). T3 supplies its own runtime. Ubuntu also tests tooling and HTML rendering at the declared Node minimum. [The Python launcher](scripts/run-python.mjs) checks for Python ≥3.11 (TOML) without installing it.
 
-Run from the root with a private target directory. Stop if any prerequisite fails. [The runner](scripts/run-isolated-rust-test.mjs) gives each executable a temporary private `WATERSHED_TEST_USER_HOME`, preserves the parent environment and cleans up. For Cargo tests pass `--config .cargo/test-isolation.toml`. Nextest needs the runner inline. Build the App worker into the same target before core, bridge and Flutter tests.
+Run from the root with a private target directory. Stop if any prerequisite fails. [The runner](scripts/run-isolated-rust-test.mjs) gives each executable a temporary private `WATERSHED_TEST_USER_HOME`, preserves the parent environment and cleans up. For Cargo tests pass `--config .cargo/test-isolation.toml`. Nextest needs the runner inline; it [ends a test](.config/nextest.toml) that runs far longer than the longest, and the runner ends what that test started. Build the App worker into the same target before core, bridge and Flutter tests.
 
 ```sh
 export CARGO_TARGET_DIR="$PWD/target"

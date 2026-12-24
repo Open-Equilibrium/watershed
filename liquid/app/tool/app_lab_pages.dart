@@ -51,6 +51,18 @@ Future<void> drawPages() async {
 
 Future<_Json> _judged(_Json job) async {
   final [width, theme] = '${job['shot']}'.split('-');
+  if (job['scrolled'] == true) {
+    return {
+      'apart': await _onStage(
+        '${job['app']}',
+        double.parse(width),
+        dark: theme == 'dark',
+        full: false,
+        refused: (_) {},
+        _scrolled,
+      ),
+    };
+  }
   final want = await _read('${job['want']}');
   final watch = Stopwatch()..start();
   final said = <String>{};
@@ -308,10 +320,90 @@ Future<void> _write(String path, _Shot shot) async {
   File('$path.txt').writeAsStringSync('${lines.join('\n')}\n');
 }
 
+typedef _Stage = ({
+  CssViewState view,
+  AppView app,
+  LabWorkspace workspace,
+  GlobalKey frame,
+  double width,
+});
+
+Future<List<_Json>> _scrolled(_Stage stage) async {
+  final (:view, :app, :workspace, :frame, :width) = stage;
+  final scene = view.scene;
+  final page = Scrollable.of(view.context).position;
+  final held = frame.currentContext!.findRenderObject()! as _RenderFrame;
+  Future<Bitmap> drawn({required bool full}) async {
+    scene
+      ..full = full
+      ..painted();
+    await WidgetsBinding.instance.endOfFrame;
+    return _bitmap(
+      await held.held.taken(.fromLTWH(0, page.pixels, width, _screen)),
+    );
+  }
+
+  final apart = <_Json>[];
+  for (final share in const [0.3, 0.5, 1.0]) {
+    page.jumpTo(page.maxScrollExtent * share);
+    for (final box in scene.root!.all.where((box) => box.style.scrolls)) {
+      final range = box.scrollRange;
+      view.input.scrolls.to(
+        box,
+        box.leftmost + range.width * share,
+        range.height * share,
+        smooth: false,
+      );
+    }
+    await _rest(view, app, workspace);
+    final (seen, all) = (await drawn(full: false), await drawn(full: true));
+    final off = [
+      for (var at = 0; at < all.bytes.length; at++)
+        if (seen.bytes[at] != all.bytes[at]) at ~/ 4,
+    ];
+    if (off.isEmpty) continue;
+    final first = off.first;
+    apart.add({
+      'share': share,
+      'pixels': off.toSet().length,
+      'first': [first % all.width / _ratio, first ~/ all.width / _ratio],
+    });
+  }
+  return apart;
+}
+
 Future<(_Shot, _Json)> _draw(
   String folder,
   double width, {
   required bool dark,
+  required void Function(String) refused,
+}) => _onStage(folder, width, dark: dark, full: true, refused: refused, (
+  stage,
+) async {
+  final (:view, :app, :workspace, :frame, :width) = stage;
+  final page = (
+    head: '$width${dark ? ' dark' : ''}',
+    elements: drawnOf(view.scene, app.tree!),
+    paint: null,
+  );
+  final strips = await _strips(
+    frame,
+    width,
+    view.scene.root!.size.height / view.scene.scale,
+  );
+  final around = workspace.style['around']! as _Json;
+  return (
+    (page: page, strips: strips, colours: _coloursOf(view, app)),
+    around['theme']! as _Json,
+  );
+});
+
+Future<T> _onStage<T>(
+  String folder,
+  double width,
+  Future<T> Function(_Stage stage) use, {
+  required bool dark,
+  required bool full,
   required void Function(String) refused,
 }) async {
   final workspace = await LabWorkspace.start(folder);
@@ -320,28 +412,27 @@ Future<(_Shot, _Json)> _draw(
     app.open();
     final frame = GlobalKey();
     runApp(
-      _Page(key: UniqueKey(), frame: frame, app: app, width: width, dark: dark),
+      _Page(
+        key: UniqueKey(),
+        frame: frame,
+        app: app,
+        width: width,
+        dark: dark,
+        full: full,
+      ),
     );
     final view = await shownView(app);
     view.scene.addListener(workspace.active.reset);
     await _rest(view, app, workspace);
     view.scene.step(_held);
     await _rest(view, app, workspace);
-    final page = (
-      head: '$width${dark ? ' dark' : ''}',
-      elements: drawnOf(view.scene, app.tree!),
-      paint: null,
-    );
-    final strips = await _strips(
-      frame,
-      width,
-      view.scene.root!.size.height / view.scene.scale,
-    );
-    final around = workspace.style['around']! as _Json;
-    return (
-      (page: page, strips: strips, colours: _coloursOf(view, app)),
-      around['theme']! as _Json,
-    );
+    return await use((
+      view: view,
+      app: app,
+      workspace: workspace,
+      frame: frame,
+      width: width,
+    ));
   } finally {
     runApp(const SizedBox());
     await WidgetsBinding.instance.endOfFrame;
@@ -428,6 +519,7 @@ class const _Page({
   required final AppView app,
   required final double width,
   required final bool dark,
+  required final bool full,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -460,7 +552,7 @@ class const _Page({
                   listenable: app,
                   builder: (_, _) => app.tree == null
                       ? const SizedBox(height: 40)
-                      : CssView(app: app, height: _screen),
+                      : CssView(app: app, height: _screen, full: full),
                 ),
               ),
             ),

@@ -10,6 +10,7 @@ import 'css_metered.dart';
 import 'css_upright.dart';
 
 typedef ImageSource = ui.Image? Function(String name);
+typedef CanvasSource = ui.Image? Function(int id);
 
 abstract interface class Drawing() {
   Size? natural(Size room, double zoom);
@@ -48,6 +49,7 @@ const canvasCut =
 final class AppInk({
   required var CssFonts fonts,
   required final ImageSource images,
+  final CanvasSource canvases = _blank,
   final bool Function(String name) settled = _always,
   final void Function(String notice)? cut,
 }) {
@@ -69,6 +71,8 @@ final class AppInk({
   final _passing = <ui.Picture>[];
 
   static bool _always(String name) => true;
+
+  static ui.Image? _blank(int id) => null;
 
   void spend(int cost) => _work.spend(cost);
 

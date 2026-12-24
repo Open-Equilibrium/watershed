@@ -15,6 +15,7 @@ import 'css_layout_native.dart';
 import 'css_lines.dart';
 import 'css_marker.dart';
 import 'css_replaced.dart';
+import 'css_ruby.dart';
 import 'css_shape.dart';
 import 'css_spots.dart';
 import 'css_value.dart';
@@ -34,7 +35,7 @@ final class BoxMeasure(final AppInk ink) implements LayoutHost {
     if (box.flow case final flow? when basis == null || flow.basis == basis) {
       return flow;
     }
-    final height = basis ?? maxContent;
+    final height = box.basis = basis ?? box.basis ?? maxContent;
     return box.flow = TextFlow(
       box,
       shaper,
@@ -130,8 +131,14 @@ final class BoxMeasure(final AppInk ink) implements LayoutHost {
       flow.basis,
       standing: standing,
     );
-    final pieces = box.pieces!;
+    final pieces = box.drawn;
     final bounds = Map<Box, Rect>.identity();
+    for (final piece in pieces) {
+      if (!piece.atomic) continue;
+      piece.host
+        ..anchor = null
+        ..pos = .zero;
+    }
     lead(
       box,
       standing ? Size(flow.basis, height) : Size(width, flow.basis),
@@ -141,16 +148,17 @@ final class BoxMeasure(final AppInk ink) implements LayoutHost {
       part.stood = standing ? stoodIn(width, part.rect) : null;
       final rect = part.place;
       switch (part) {
-        case AtomicPart():
+        case AtomicPart(:final lift, :final ruby):
           final inner = pieces[part.piece].host;
           around.atomic(inner);
+          if (lift > 0) lifted(inner, ruby!, lift, standing: standing);
           inner
             ..anchor = box
             ..pos = rect.topLeft;
         case BoxPart():
           final inner = pieces[part.piece].host;
           bounds[inner] = switch (bounds[inner]) {
-            final held? => held.expandToInclude(rect),
+            final held? => united(held, rect),
             null when pieces[part.piece].edge => rect,
             null => continued(inner, box, rect),
           };
@@ -228,6 +236,17 @@ final class _Around(
       height >= 0 ? height : maxContent,
       fit: true,
     );
+    if (isRuby(box)) {
+      final ruby = arrangeRuby(
+        box,
+        measure.shaper,
+        (part) =>
+            baselineOf(part, measure.shaper, last: true, standing: standing),
+        standing: standing,
+      );
+      final size = standing ? box.size.flipped : box.size;
+      return (size: size, rise: ruby.rise, margin: .zero, ruby: ruby);
+    }
     final full = margin.inflateSize(size);
     final found = baselineOf(
       box,
@@ -238,7 +257,7 @@ final class _Around(
     final rise = found == null
         ? (standing ? full.height / 2 : full.height)
         : margin.top + found;
-    return (size: full, rise: rise, margin: margin);
+    return (size: full, rise: rise, margin: margin, ruby: null);
   }
 }
 

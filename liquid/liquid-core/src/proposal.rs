@@ -117,8 +117,8 @@ fn read(doc: &AutoCommit) -> Vec<Proposal> {
 
 fn put(doc: &mut AutoCommit, proposal: &Proposal) -> Result<(), Error> {
     let map = model::top(doc, PROPOSALS)?;
-    let held = model::sorted_in(doc, &map);
-    if held.len() >= MAX_PROPOSALS {
+    let held = model::Siblings::read(doc, &map, |_| true);
+    if held.living.len() >= MAX_PROPOSALS {
         return Err(Error::TooMany);
     }
     let actor = serde_json::to_string(&proposal.actor).map_err(|_| Error::WrongKind)?;
@@ -423,6 +423,7 @@ impl<S: Store> Workspace<S> {
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,
+            began: None,
             approver: None,
             quiet: false,
         };
@@ -577,6 +578,7 @@ impl<S: Store> Workspace<S> {
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,
+            began: None,
             approver: Some(approver.clone()),
             quiet: false,
         };

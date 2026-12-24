@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use liquid_app_runtime::SentTree;
 use liquid_core::{
     AgentProfileId, AppCall, Applied, BlockId, Mutation, Origin, PageId, Permission, ProposalId,
 };
@@ -36,8 +37,25 @@ pub struct LiquidWorkspace {
     pub(crate) owns_threads: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BridgeUnopenedWhy {
+    Missing,
+    Newer,
+    Held,
+    NoKey,
+    WrongKey,
+    Other,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BridgeUnopened {
+    pub why: BridgeUnopenedWhy,
+    pub text: String,
+    pub untouched: bool,
+}
+
 impl LiquidWorkspace {
-    pub fn open(dir: String) -> Result<LiquidWorkspace, String> {
+    pub fn open(dir: String) -> Result<LiquidWorkspace, BridgeUnopened> {
         let dir = Path::new(&dir);
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
         let mut workspace = Self::open_with(dir, &REPLICA_KEYS)?;
@@ -57,10 +75,6 @@ impl LiquidWorkspace {
     #[flutter_rust_bridge::frb(sync)]
     pub fn built_in_agent(&self) -> String {
         liquid_core::LIQUID_AI.to_owned()
-    }
-
-    pub fn missing_file(dir: String) -> Result<Option<String>, String> {
-        Self::missing_with(Path::new(&dir), &REPLICA_KEYS)
     }
 
     pub fn adopt_file(dir: String, file: String) -> Result<(), String> {
@@ -164,7 +178,10 @@ impl LiquidWorkspace {
             _ => {}
         }
         let mut inner = self.state()?;
-        let answer = asked.answer(&mut inner.workspace, self.registry.as_deref());
+        let mut answer = asked.answer(&mut inner.workspace, self.registry.as_deref());
+        if let (BridgeQueryKind::Workspace, Ok(answer)) = (query.kind, &mut answer) {
+            answer.unsaved = inner.workspace.tell_held().map(message);
+        }
         inner.release_unfollowed();
         answer
     }
@@ -213,8 +230,9 @@ impl LiquidWorkspace {
         sink: StreamSink<BridgeAppView>,
     ) -> Result<(), String> {
         attach_results(sink, |mut deliver| {
+            let mut sent = SentTree::default();
             self.watch_app_view(view, page, block, role, move |outcome| {
-                deliver(Ok(outcome.mirror()))
+                deliver(Ok(outcome.mirror(&mut sent)))
             })
         })
     }

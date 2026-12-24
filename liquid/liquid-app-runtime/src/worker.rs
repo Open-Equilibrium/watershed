@@ -66,6 +66,10 @@ pub fn worker_main(args: impl IntoIterator<Item = String>) -> ExitCode {
         );
         return ExitCode::from(2);
     }
+    if let Err(error) = close_what_the_host_left_open() {
+        eprintln!("liquid-app-worker: its open files are unknown: {error}");
+        return ExitCode::FAILURE;
+    }
     let served = match args.next().as_deref() {
         Some(FONT_FLAG) => font::serve(&mut io::stdin().lock(), &mut io::stdout().lock()),
         Some(DATABASE_FLAG) => {
@@ -83,6 +87,17 @@ pub fn worker_main(args: impl IntoIterator<Item = String>) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn close_what_the_host_left_open() -> io::Result<()> {
+    let mut open = Vec::new();
+    for file in std::fs::read_dir("/dev/fd")? {
+        open.extend(file?.file_name().to_string_lossy().parse::<i32>());
+    }
+    for file in open.into_iter().filter(|file| *file > 2) {
+        unsafe { rustix::io::close(file) };
+    }
+    Ok(())
 }
 
 fn last_words() -> Vec<u8> {
