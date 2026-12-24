@@ -7,6 +7,7 @@ use taffy::{CalcHandle, MaybeResolve, ResolveOrZero, SizingMode};
 
 const DEFAULT_WIDTH: f32 = 300.0;
 const DEFAULT_HEIGHT: f32 = 150.0;
+const SAME: f32 = 1e-5;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Natural {
@@ -136,8 +137,12 @@ impl Natural {
         stretched: f32,
         edges: Size<f32>,
     ) -> Size<f32> {
-        let own = Option::zip(self.width, self.height)
-            .filter(|(width, height)| !self.own_ratio && *width > 0.0 && *height > 0.0);
+        let same = |width: f32, height: f32| {
+            let ratio = self.ratio.filter(|_| !self.own_ratio && height > 0.0);
+            ratio.is_some_and(|ratio| (width / height / ratio - 1.0).abs() < SAME)
+        };
+        let own =
+            Option::zip(self.width, self.height).filter(|(width, height)| same(*width, *height));
         let tall = |width: f32, ratio: f32| match own {
             Some((whole, part)) => shared(width, part, whole),
             None => (cut((width + edges.width) / ratio) - edges.height).max(0.0),

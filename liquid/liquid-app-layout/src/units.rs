@@ -19,9 +19,12 @@ pub fn cut(px: f32) -> f32 {
 }
 
 pub fn shared(px: f32, part: f32, whole: f32) -> f32 {
-    kept(px, |units| {
-        (f64::from(units) * f64::from(part) / f64::from(whole)).trunc() as f32
-    })
+    let made = f64::from(px) * f64::from(part) / f64::from(whole);
+    if px.abs() < WHOLE {
+        ((made * f64::from(UNITS)).trunc() / f64::from(UNITS)) as f32
+    } else {
+        made as f32
+    }
 }
 
 pub fn raised(px: f32) -> f32 {
