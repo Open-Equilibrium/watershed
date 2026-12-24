@@ -8,6 +8,7 @@ use flate2::bufread::GzDecoder;
 use super::windows_device;
 
 const BLOCK: usize = 512;
+const INFO_FILE: &str = "bundle-info";
 const MOST_FILLING: u64 = 64 * 1024;
 
 pub(crate) struct Contents {
@@ -22,25 +23,28 @@ pub(crate) fn unpack(
     folder: &Path,
     contents: &Contents,
 ) -> Result<PathBuf, String> {
-    let failed = |e: String| format!("Could not create {}: {e}", folder.display());
-    fs::create_dir(folder).map_err(|e| failed(e.to_string()))?;
-    let place = folder.canonicalize().map_err(|e| failed(e.to_string()))?;
-    let unpacked = crate::platform::owner_only(&place, true).and_then(|()| {
-        Reader {
+    let failed = |e: std::io::Error| format!("Could not create {}: {e}", folder.display());
+    fs::create_dir(folder).map_err(failed)?;
+    let unpacked = folder.canonicalize().map_err(failed).and_then(|place| {
+        crate::platform::owner_only(&place, true)?;
+        let reader = Reader {
             tar: GzDecoder::new(BufReader::new(archive)),
             place: &place,
             contents,
             left: contents.size,
             folders: HashSet::new(),
             names: HashSet::new(),
-        }
-        .unpack()
-        .map_err(|what| format!("The archive cannot be unpacked: {what}."))
+            has_info: false,
+        };
+        reader
+            .unpack()
+            .map_err(|what| format!("The archive cannot be unpacked: {what}."))?;
+        Ok(place.join(&contents.root))
     });
-    if unpacked.is_err() {
-        let _ = fs::remove_dir_all(&place);
-    }
-    unpacked.map(|()| place.join(&contents.root))
+    unpacked.map_err(|why| match fs::remove_dir_all(folder) {
+        Ok(()) => why,
+        Err(e) => format!("{why} {} could not be removed: {e}", folder.display()),
+    })
 }
 
 struct Reader<'a, R> {
@@ -50,6 +54,7 @@ struct Reader<'a, R> {
     left: u64,
     folders: HashSet<String>,
     names: HashSet<String>,
+    has_info: bool,
 }
 
 struct Entry {
@@ -75,6 +80,7 @@ impl<R: Read> Reader<'_, R> {
                 self.folders.insert(entry.path);
             } else {
                 self.write(&entry)?;
+                self.has_info |= entry.path == format!("{}/{INFO_FILE}", self.contents.root);
             }
         }
         self.end()?;
@@ -161,11 +167,11 @@ impl<R: Read> Reader<'_, R> {
     }
 
     fn check_info(&self) -> Result<(), String> {
-        let info = self.place.join(&self.contents.root).join("bundle-info");
+        let info = self.place.join(&self.contents.root).join(INFO_FILE);
         let mut told = Vec::new();
         let most = self.contents.info.len() as u64 + 1;
         let read = File::open(info).and_then(|info| info.take(most).read_to_end(&mut told));
-        if read.is_err() || told != self.contents.info.as_bytes() {
+        if !self.has_info || read.is_err() || told != self.contents.info.as_bytes() {
             return Err("its bundle-info does not name this version and platform".to_owned());
         }
         Ok(())

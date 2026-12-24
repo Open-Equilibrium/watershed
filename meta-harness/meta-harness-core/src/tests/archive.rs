@@ -236,6 +236,12 @@ fn an_archive_with_anything_but_plain_files_and_folders_is_refused() {
         (named("1.4.0\nwin32-x64\n"), "bundle-info"),
         (named(&format!("{INFO}more")), "bundle-info"),
         (empty().folder(ROOT), "bundle-info"),
+        (
+            empty()
+                .folder(ROOT)
+                .file(&format!("{ROOT}/Bundle-Info"), 0o644, INFO.as_bytes()),
+            "bundle-info",
+        ),
         (empty(), "bundle-info"),
     ];
     for kind in [0, b'7', b'S', b'x', b'g', b'L', b'K'] {
@@ -324,21 +330,28 @@ fn only_the_released_bytes_are_unpacked_from_their_start() {
     let dir = Dir::new();
     let archive = good().packed();
     let folder = dir.join("new");
-    let file = |bytes: &[u8]| {
+    let file = |size: usize, bytes: &[u8]| {
         json!({
             "name": "x",
-            "size": bytes.len(),
+            "size": size,
             "unpacked": good().size,
             "sha256": hex(&sha2::Sha256::digest(bytes)),
         })
     };
-    let other = release("1.4.0", json!({PLATFORM: file(b"other")}));
-    let refused = other.unpack(PLATFORM, &mut Cursor::new(&archive), &folder);
-    assert!(refused.unwrap_err().contains("not the file"));
-    assert!(!folder.exists());
+    let size = archive.len();
+    for file in [
+        file(size, b"other"),
+        file(size - 1, &archive),
+        file(size + 1, &archive),
+    ] {
+        let other = release("1.4.0", json!({PLATFORM: file}));
+        let refused = other.unpack(PLATFORM, &mut Cursor::new(&archive), &folder);
+        assert!(refused.unwrap_err().contains("not the file"));
+        assert!(!folder.exists());
+    }
     let mut half_read = Cursor::new(&archive);
     half_read.set_position(20);
-    let release = release("1.4.0", json!({PLATFORM: file(&archive)}));
+    let release = release("1.4.0", json!({PLATFORM: file(size, &archive)}));
     release.unpack(PLATFORM, &mut half_read, &folder).unwrap();
 }
 
@@ -359,6 +372,39 @@ fn a_folder_that_is_there_already_is_neither_used_nor_removed() {
     }
     assert_eq!(super::read(&dir.join("new/kept")), "kept");
     assert!(!dir.join("away").exists());
+}
+
+#[cfg(unix)]
+struct Locks<'a>(&'a Path);
+
+#[cfg(unix)]
+impl std::io::Read for Locks<'_> {
+    fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(self.0, std::fs::Permissions::from_mode(0o500))?;
+        Err(std::io::Error::other("the disk is gone"))
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_that_could_not_be_removed_is_named_beside_the_failure() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = Dir::new();
+    let parent = dir.join("parent");
+    std::fs::create_dir(&parent).unwrap();
+    let folder = parent.join("new");
+    let contents = Contents {
+        root: ROOT.to_owned(),
+        info: INFO.to_owned(),
+        size: 0,
+        most_entries: 1,
+    };
+    let refused = archive::unpack(Locks(&parent), &folder, &contents).unwrap_err();
+    std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(refused.contains("the disk is gone"), "{refused}");
+    let left = format!("{} could not be removed", folder.display());
+    assert!(refused.contains(&left), "{refused}");
 }
 
 #[cfg(unix)]
@@ -514,7 +560,18 @@ fn what_the_packaging_writes_is_what_an_update_reads() {
         let lib = format!("lib/meta-harness/t3-{}-{platform}", crate::t3_version());
         let files = found(&bundle);
         let read = |path: &str| files[path].as_deref();
-        assert_eq!(read(&format!("{lib}/t3")), Some(&b"t3"[..]));
+        for t3 in ["t3", "t3.exe"] {
+            assert_eq!(read(&format!("{lib}/{t3}")), Some(t3.as_bytes()));
+        }
+        let suffix = if platform == "win32-x64" { ".exe" } else { "" };
+        for (program, given) in [
+            ("meta", "meta"),
+            ("meta-launcher", "launcher"),
+            ("liq", "liq"),
+        ] {
+            let packed = read(&format!("bin/{program}{suffix}"));
+            assert_eq!(packed, Some(given.as_bytes()), "{program} on {platform}");
+        }
         let deep = format!("{lib}/{deep}/{}", "c".repeat(90));
         assert_eq!(read(&deep), Some(&b"deep"[..]));
         let info = format!("{version}\n{platform}\n");

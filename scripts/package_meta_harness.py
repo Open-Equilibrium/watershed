@@ -14,13 +14,23 @@ ROOT = Path(__file__).resolve().parents[1]
 META = ROOT / "meta-harness"
 NOT_ON_WINDOWS = re.compile(
     r"""[^ -~]|[\\:*?"<>|]|[. ]$|^(con|prn|aux|nul|com\d|lpt\d|conin\$|conout\$) *(\.|$)""", re.I)
+MOST_ENTRIES = 20_000
+LARGEST_ARCHIVE = 1024 ** 3
+LARGEST_UNPACKED = 2 * LARGEST_ARCHIVE
+LIMITS = ["MOST_ENTRIES", "LARGEST_ARCHIVE", "LARGEST_UNPACKED"]
 
 
-def check_names(stage):
+def check_limits(entries, size, unpacked):
+    for what, found, most in [("entries", entries, MOST_ENTRIES), ("bytes", size, LARGEST_ARCHIVE),
+                              ("unpacked bytes", unpacked, LARGEST_UNPACKED)]:
+        if found > most:
+            raise ValueError(f"the archive has {found} {what}, more than an update unpacks ({most})")
+
+
+def check_names(names):
     seen = {}
-    for file in sorted(stage.rglob("*")):
-        name = file.relative_to(stage).as_posix()
-        if NOT_ON_WINDOWS.search(file.name):
+    for name in sorted(names):
+        if NOT_ON_WINDOWS.search(name.rsplit("/", 1)[-1]):
             raise ValueError(f"{name} has a name that an update refuses")
         if (other := seen.setdefault(name.lower(), name)) != name:
             raise ValueError(f"{name} and {other} differ only in case, which an update refuses")
@@ -33,6 +43,7 @@ def write_tar(archive, stage):
         info.uid = info.gid = 0
         info.uname = info.gname = ""
         info.mtime = now
+        info.mode &= 0o777
         try:
             info.tobuf(tarfile.USTAR_FORMAT, "ascii", "strict")
         except ValueError as error:
@@ -71,11 +82,12 @@ def package(args):
             binary.chmod(0o755)
         (stage / "bundle-info").write_bytes(f"{version}\n{platform}\n".encode())
         shutil.copytree(source, stage / "lib/meta-harness" / args.t3.name, symlinks=True)
-        for file in stage.rglob("*"):
+        files = list(stage.rglob("*"))
+        for file in files:
             mode = file.lstat().st_mode
             if not stat.S_ISREG(mode) and not stat.S_ISDIR(mode):
                 raise ValueError(f"{file} is neither a file nor a folder, which meta install refuses")
-        check_names(stage)
+        check_names(file.relative_to(stage).as_posix() for file in files)
         if windows:
             archives.append(output / (bundle_name + ".zip"))
             with zipfile.ZipFile(archives[1], "x", zipfile.ZIP_DEFLATED) as bundle:
@@ -86,7 +98,9 @@ def package(args):
             shutil.copyfile(META / "install.sh", stage / "install.sh")
             (stage / "install.sh").chmod(0o755)
         write_tar(archives[0], stage)
-        unpacked = sum(file.stat().st_size for file in stage.rglob("*") if file.is_file())
+        files = [stage, *stage.rglob("*")]
+        unpacked = sum(file.stat().st_size for file in files if file.is_file())
+        check_limits(len(files), archives[0].stat().st_size, unpacked)
         shutil.rmtree(stage)
         sums = {}
         for archive in archives:

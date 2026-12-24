@@ -10,6 +10,8 @@ import tomllib
 import unittest
 from pathlib import Path
 
+from scripts import package_meta_harness as packaging
+
 VERSION = tomllib.loads(Path("Cargo.toml").read_text())["workspace"]["package"]["version"]
 T3 = re.search(r"^version (\S+)$", Path("meta-harness/t3.lock").read_text(), re.M)[1]
 HOST = {("Darwin", "arm64"): "darwin-arm64", ("Linux", "x86_64"): "linux-x64"}.get((platform.system(), platform.machine()))
@@ -90,11 +92,12 @@ class Distribution(unittest.TestCase):
         folder.mkdir()
         (folder / "t3").write_bytes(b"program")
         for path, why in [("a" * 101, "does not fit"), ("/".join(["f" * 50, "g" * 50, "h" * 60]), "does not fit"),
-                          ("ä", "refuses"), ("a:b", "refuses"), ("aux.js", "refuses"), ("com1", "refuses"), ("end.", "refuses")]:
+                          ("ä", "refuses")]:
             file = folder / path
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(b"")
             refused = self.package("linux-x64", folder)
+            self.assertNotEqual(refused.returncode, 0)
             self.assertIn(why, refused.stderr)
             self.assertIn(path, refused.stderr)
             self.assertFalse(self.out.exists())
@@ -102,6 +105,39 @@ class Distribution(unittest.TestCase):
         shutil.rmtree(folder / ("f" * 50))
         result = self.package("linux-x64", folder)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_names_that_an_update_would_refuse_are_refused(self):
+        packaging.check_names(["bin", "bin/meta", "lib/$_a+b@c 1.js", "lib/console"])
+        for name in ["a:b", "a\\b", "what?", "aux.js", "com1", "con .txt", "CONIN$", "end.", "end ", "a\tb", "ä"]:
+            with self.assertRaisesRegex(ValueError, "refuses"):
+                packaging.check_names(["bin", f"bin/{name}"])
+        with self.assertRaisesRegex(ValueError, "bin/meta and bin/Meta differ only in case"):
+            packaging.check_names(["bin", "bin/meta", "bin/Meta"])
+
+    def test_the_packaging_refuses_what_is_larger_than_an_update_unpacks(self):
+        source = Path("meta-harness/meta-harness-core/src/release.rs").read_text()
+        reader = {}
+        for name, value in re.findall(r"^const ((?:MOST|LARGEST)_\w+): \w+ = ([\w* ]+);$", source, re.M):
+            reader[name] = eval(value, {}, reader)
+        self.assertEqual(reader, {name: getattr(packaging, name) for name in packaging.LIMITS})
+        most = [reader[name] for name in packaging.LIMITS]
+        packaging.check_limits(*most)
+        for at in range(len(most)):
+            with self.assertRaisesRegex(ValueError, "more than an update unpacks"):
+                packaging.check_limits(*(limit + (at == index) for index, limit in enumerate(most)))
+
+    @unittest.skipIf(os.name == "nt", "Windows has no such rights")
+    def test_special_rights_of_the_build_folder_stay_out_of_the_archive(self):
+        folder = self.root / f"t3-{T3}-linux-x64"
+        (folder / "client").mkdir(parents=True)
+        (folder / "t3").write_bytes(b"program")
+        for path, mode in [(folder / "client", 0o3755), (folder / "t3", 0o4755)]:
+            path.chmod(mode)
+            self.assertEqual(path.stat().st_mode & 0o7777, mode)
+        result = self.package("linux-x64", folder)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with tarfile.open(next(self.out.glob("*.tar.gz"))) as update:
+            self.assertEqual([file.name for file in update if file.mode & 0o7000], [])
 
     def test_bad_download_never_reaches_extraction(self):
         script = """globalThis.fetch = async () => new Response('corrupt');
