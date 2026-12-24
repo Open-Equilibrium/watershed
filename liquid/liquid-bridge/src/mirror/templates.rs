@@ -1,13 +1,13 @@
 use liquid_core::{
-    Copied, CopiedPart, Missing, PreviewTable, PreviewView, SelectOption, Stays, TemplateChoice,
-    TemplateChoices, TemplateEntry, TemplatePreview,
+    Copied, CopiedPart, Missing, PreviewTable, PreviewView, SelectOption, Stays, TemplateAlong,
+    TemplateAutomation, TemplateChoice, TemplateChoices, TemplateEntry, TemplatePreview,
 };
 
 use super::{mirrors, same_kinds};
 use crate::api::templates::{
     BridgeCopied, BridgeMissing, BridgePreviewAutomation, BridgePreviewColumn, BridgePreviewTable,
-    BridgePreviewView, BridgeTemplateAutomation, BridgeTemplateChoice, BridgeTemplateChoices,
-    BridgeTemplateEntry, BridgeTemplatePreview,
+    BridgePreviewView, BridgeTemplateAlong, BridgeTemplateAutomation, BridgeTemplateChoice,
+    BridgeTemplateChoices, BridgeTemplateEntry, BridgeTemplatePreview,
 };
 use crate::given::given;
 
@@ -28,20 +28,21 @@ mirrors! {
         cards: column.1,
     }
     (preview: TemplatePreview) -> BridgeTemplatePreview {
-        title, about, pages, tables, shared, views, automations, board,
+        title, about, pages, templates, tables, shared, views, automations, board,
     }
     (choice: TemplateChoice) -> BridgeTemplateChoice {
         id: choice.part.mirror(),
         name, icon, app, rows, own, always, elsewhere, under,
     }
     (choices: TemplateChoices) -> BridgeTemplateChoices { pages, parts }
-    (automation: (String, Option<Stays>)) -> BridgeTemplateAutomation {
-        name: automation.0,
-        for_rows: matches!(automation.1, Some(Stays::RowsStay(_))),
-        stays_for: automation.1.map(|stays| match stays {
+    (automation: TemplateAutomation) -> BridgeTemplateAutomation {
+        name: automation.name,
+        for_rows: matches!(automation.stays, Some(Stays::RowsStay(_))),
+        stays_for: automation.stays.map(|stays| match stays {
             Stays::TableStays(table) | Stays::RowsStay(table) => table,
         }),
     }
+    (along: TemplateAlong) -> BridgeTemplateAlong { automations, templates }
 }
 
 impl BridgeCopied {

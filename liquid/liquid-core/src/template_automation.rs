@@ -1,11 +1,16 @@
+use std::collections::{HashMap, HashSet};
+
 use automerge::AutoCommit;
 use automerge::transaction::Transactable;
 
-use crate::automation::{AUTOMATIONS, CAME_WITH, MAX_AUTOMATIONS, ON, ROLE, SETUP, encode, read};
+use crate::automation::{
+    AUTOMATIONS, CAME_WITH, MAX_AUTOMATIONS, ON, ROLE, SETUP, encode, read, template_of,
+};
 use crate::liquid_template::Shipped;
 use crate::model;
 use crate::store::Store;
 use crate::template::{AutomationPart, Copied, Kept, Names};
+use crate::template_brought::Becomes;
 use crate::template_file::TemplateFile;
 use crate::template_read::Chosen;
 use crate::workspace::{Workspace, Written};
@@ -30,7 +35,7 @@ pub enum Missing {
 
 pub(crate) enum Copying {
     File(TemplateFile),
-    Page(PageId, Copied),
+    Page(PageId, Copied, Becomes),
 }
 
 impl Assign {
@@ -130,31 +135,81 @@ impl AutomationSetup {
         cells
     }
 
-    fn renamed(mut self, names: &Names) -> Result<Self, Error> {
+    pub(crate) fn parents(&self) -> impl Iterator<Item = &PageId> {
+        self.steps.iter().filter_map(|step| match &step.act {
+            Step::CreatePage { parent, .. } => parent.as_ref(),
+            _ => None,
+        })
+    }
+
+    pub(crate) fn templates(&self) -> impl Iterator<Item = &PageId> {
+        self.steps.iter().filter_map(|step| match &step.act {
+            Step::CreatePage { template, .. } => Some(template),
+            _ => None,
+        })
+    }
+
+    fn templates_mut(&mut self) -> impl Iterator<Item = &mut PageId> {
+        self.steps
+            .iter_mut()
+            .filter_map(|step| match &mut step.act {
+                Step::CreatePage { template, .. } => Some(template),
+                _ => None,
+            })
+    }
+
+    fn without_places(mut self, names: &Names) -> Self {
         for step in &mut self.steps {
-            match &mut step.act {
-                Step::Assign(assign) => **assign = assign.without_place(),
-                Step::CreatePage { parent, .. } => {
-                    if parent
-                        .as_ref()
-                        .is_some_and(|page| !names.knows(page.as_str()))
-                    {
-                        *parent = None;
-                    }
-                }
-                Step::Set { .. }
-                | Step::Change { .. }
-                | Step::AddRow { .. }
-                | Step::Notify { .. } => {}
+            if let Step::Assign(assign) = &mut step.act {
+                **assign = assign.without_place();
             }
         }
-        serde_json::from_str(&names.within(&encode(&self)?)).map_err(|_| Error::WrongKind)
+        self.keep_parents(|page| names.knows(page.as_str()));
+        self
+    }
+
+    fn keep_parents(&mut self, kept: impl Fn(&PageId) -> bool) {
+        for step in &mut self.steps {
+            if let Step::CreatePage { parent, .. } = &mut step.act {
+                *parent = parent.take().filter(&kept);
+            }
+        }
+    }
+
+    pub(crate) fn renamed(
+        mut self,
+        names: &Names,
+        made: &HashMap<PageId, PageId>,
+    ) -> Result<Self, Error> {
+        let mut templates = Vec::new();
+        for template in self.templates_mut() {
+            templates.push(made.get(template).unwrap_or(template).clone());
+            *template = PageId::stored("");
+        }
+        let text = names.within(&encode(&self)?);
+        let mut renamed: Self = serde_json::from_str(&text).map_err(|_| Error::WrongKind)?;
+        for (template, known) in renamed.templates_mut().zip(templates) {
+            *template = known;
+        }
+        Ok(renamed)
+    }
+
+    pub(crate) fn beside_parents(mut self, before: &Self, home: &AreaId) -> Self {
+        for (step, known) in self.steps.iter_mut().zip(&before.steps) {
+            if let (Step::CreatePage { area, parent, .. }, Step::CreatePage { parent: old, .. }) =
+                (&mut step.act, &known.act)
+                && parent != old
+            {
+                area.clone_from(home);
+            }
+        }
+        self
     }
 
     fn moved(&mut self, from: &AreaId, to: &AreaId) {
         for step in &mut self.steps {
-            if let Step::CreatePage { area, .. } = &mut step.act
-                && area == from
+            if let Step::CreatePage { area, parent, .. } = &mut step.act
+                && (area == from || parent.is_some())
             {
                 *area = to.clone();
             }
@@ -163,9 +218,15 @@ impl AutomationSetup {
 }
 
 impl Automation {
-    pub(crate) fn part(self, names: &Names) -> Result<AutomationPart, Error> {
+    pub(crate) fn part(
+        self,
+        area: AreaId,
+        names: &Names,
+        made: &HashMap<PageId, PageId>,
+    ) -> Result<AutomationPart, Error> {
         Ok(AutomationPart {
-            setup: self.setup.renamed(names)?,
+            area,
+            setup: self.setup.without_places(names).renamed(names, made)?,
             role: Template::kept(&self.role),
         })
     }
@@ -217,6 +278,24 @@ impl<S: Store> Workspace<S> {
         Ok(None)
     }
 
+    pub(crate) fn without_left_rows(
+        &mut self,
+        mut setup: AutomationSetup,
+        names: &Names,
+    ) -> Result<AutomationSetup, Error> {
+        let mut left = HashSet::new();
+        for page in setup.parents() {
+            if let Some((table, row)) = self.row_of(page)? {
+                let (table, _) = self.living(&table, &row)?;
+                if !names.keeps_rows(table.as_str()) {
+                    left.insert(page.clone());
+                }
+            }
+        }
+        setup.keep_parents(|page| !left.contains(page));
+        Ok(setup)
+    }
+
     pub(crate) fn automations_copied(
         &mut self,
         chosen: &Chosen,
@@ -241,7 +320,6 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn write_automations(
         &mut self,
         parts: Vec<AutomationPart>,
-        from: &AreaId,
         area: &AreaId,
         came_with: Option<&PageId>,
         written: &mut Written,
@@ -251,9 +329,11 @@ impl<S: Store> Workspace<S> {
         }
         let doc = self.doc(&Document::Workspace)?;
         for mut part in parts {
-            part.setup.moved(from, area);
+            part.setup.moved(&part.area, area);
             let mut fields = vec![(ROLE, part.role.as_str())];
-            fields.extend(came_with.map(|page| (CAME_WITH, page.as_str())));
+            if template_of(doc, &part.setup).is_none() {
+                fields.extend(came_with.map(|page| (CAME_WITH, page.as_str())));
+            }
             insert(doc, &part.setup, &fields, false)?;
         }
         written.touched.push(Document::Workspace);
@@ -301,6 +381,25 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
+    pub(crate) fn rename_automations(
+        &mut self,
+        staying: &[(AutomationId, Option<AutomationSetup>)],
+    ) -> Result<Written, Error> {
+        if staying.is_empty() {
+            return Ok(Written::default());
+        }
+        let doc = self.doc(&Document::Workspace)?;
+        for (automation, setup) in staying {
+            let entry =
+                model::live(doc, AUTOMATIONS, automation.as_str()).ok_or(Error::NotFound)?;
+            match setup {
+                Some(setup) => doc.put(&entry, SETUP, encode(setup)?)?,
+                None => model::mark_deleted(doc, &entry)?,
+            }
+        }
+        Ok(Written::new(Document::Workspace, Changed::Automations))
+    }
+
     pub(crate) fn copies(&mut self, mutation: &Mutation) -> Result<Option<Copying>, Error> {
         Ok(match mutation {
             Mutation::DuplicatePage {
@@ -309,26 +408,52 @@ impl<S: Store> Workspace<S> {
                 with,
                 ..
             } => {
-                let with = self.all_copied(page, *template, with)?;
-                Some(Copying::Page(page.clone(), with))
+                let (with, becomes) = self.duplicated(page, *template, with)?;
+                Some(Copying::Page(page.clone(), with, becomes))
             }
             Mutation::SetTemplateTables { page, with } => {
                 let mut all = self.brought(page)?;
                 all.add(with);
-                Some(Copying::Page(page.clone(), all))
+                let becomes = Becomes::Same(page.clone());
+                Some(Copying::Page(page.clone(), all, becomes))
             }
-            Mutation::CreatePageFrom { template, .. }
-            | Mutation::InsertTemplate { template, .. } => Some(self.copies_of(template)?),
+            Mutation::CreatePageFrom {
+                template, parent, ..
+            } => {
+                let within = self.template_above(parent.as_ref())?;
+                Some(self.copies_of(template, within, false)?)
+            }
+            Mutation::InsertTemplate { page, template, .. } => {
+                Some(self.copies_onto(page, template)?)
+            }
             _ => None,
         })
     }
 
-    pub(crate) fn copies_of(&mut self, template: &PageId) -> Result<Copying, Error> {
+    pub(crate) fn copies_onto(
+        &mut self,
+        page: &PageId,
+        template: &PageId,
+    ) -> Result<Copying, Error> {
+        let within = self.template_of(page)?;
+        let row = self.row_of(page)?.is_some();
+        self.copies_of(template, within, row)
+    }
+
+    pub(crate) fn copies_of(
+        &mut self,
+        template: &PageId,
+        within: Option<PageId>,
+        row: bool,
+    ) -> Result<Copying, Error> {
         Ok(match self.template_origin(template)? {
             Shipped::File(file) => Copying::File(file),
             Shipped::Page(page) => {
-                let with = self.brought(&page)?;
-                Copying::Page(page, with)
+                let with = match row {
+                    true => self.shown_with(&page, within.as_ref())?,
+                    false => self.brought(&page)?,
+                };
+                Copying::Page(page, with, Becomes::Page(within))
             }
         })
     }

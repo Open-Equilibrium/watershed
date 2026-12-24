@@ -4,13 +4,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use liquid_app_runtime::Confinement;
-use liquid_core::{AppRuntime, Document, Error, MemoryStore, PersonId, Workspace};
+use liquid_core::{AppRuntime, Document, Error, MemoryStore, PersonId, Unopened, Workspace};
 use liquid_storage::Sqlite;
 
-use crate::api::replica::LiquidWorkspace;
-use crate::keys::{
-    DATABASE_FILE, Keys, end_creation, held_key, is_creating, random_hex, replica_key,
-};
+use crate::api::replica::{BridgeUnopened, BridgeUnopenedWhy, LiquidWorkspace};
+use crate::keys::{DATABASE_FILE, Keys, end_creation, held_key, random_hex, replica_key};
 use crate::message::message;
 use crate::replica_store::Replica;
 use crate::state::Inner;
@@ -21,18 +19,16 @@ const CHOSEN: &str = ".chosen-";
 pub(crate) struct SessionLock(File);
 
 impl SessionLock {
-    pub(crate) fn take(path: &Path, what: &str) -> Result<Self, String> {
+    pub(crate) fn take(path: &Path) -> Result<Option<Self>, String> {
         let lock = open_lock(path)?;
         let since = Instant::now();
         loop {
             match lock.try_lock() {
-                Ok(()) => return Ok(Self(lock)),
+                Ok(()) => return Ok(Some(Self(lock))),
                 Err(TryLockError::WouldBlock) if since.elapsed() < LOCK_PATIENCE => {
                     std::thread::sleep(Duration::from_millis(10));
                 }
-                Err(TryLockError::WouldBlock) => {
-                    return Err(format!("another Liquid session holds {what}"));
-                }
+                Err(TryLockError::WouldBlock) => return Ok(None),
                 Err(TryLockError::Error(error)) => return Err(error.to_string()),
             }
         }
@@ -137,17 +133,36 @@ fn stage(staging: &Path, file: &Path, key: &[u8; 32], path: &Path) -> Result<(),
     std::fs::rename(&staged, path).map_err(|error| error.to_string())
 }
 
-impl LiquidWorkspace {
-    pub(crate) fn missing_with(dir: &Path, keys: &dyn Keys) -> Result<Option<String>, String> {
-        let path = dir.join(DATABASE_FILE);
-        if has_data(&path) || is_creating(dir)? || held_key(dir, keys)?.is_none() {
-            return Ok(None);
+impl From<String> for BridgeUnopened {
+    fn from(text: String) -> Self {
+        Self {
+            why: BridgeUnopenedWhy::Other,
+            text,
+            untouched: true,
         }
-        Ok(Some(path.display().to_string()))
     }
+}
 
+impl From<Error> for BridgeUnopened {
+    fn from(error: Error) -> Self {
+        let (why, untouched) = match &error {
+            Error::Unopened(Unopened::Newer { .. }) => (BridgeUnopenedWhy::Newer, true),
+            Error::Unopened(Unopened::Held) => (BridgeUnopenedWhy::Held, false),
+            Error::Unopened(Unopened::WrongKey) => (BridgeUnopenedWhy::WrongKey, true),
+            _ => (BridgeUnopenedWhy::Other, false),
+        };
+        Self {
+            why,
+            text: message(error),
+            untouched,
+        }
+    }
+}
+
+impl LiquidWorkspace {
     pub(crate) fn adopt_with(dir: &Path, file: &Path, keys: &dyn Keys) -> Result<(), String> {
-        let _lock = SessionLock::take(&dir.join("replica.lock"), "this replica")?;
+        let _lock = SessionLock::take(&dir.join("replica.lock"))?
+            .ok_or_else(|| Unopened::Held.to_string())?;
         sweep_staging(dir, Some(file));
         let path = dir.join(DATABASE_FILE);
         if has_data(&path) {
@@ -162,22 +177,29 @@ impl LiquidWorkspace {
         adopted
     }
 
-    pub(crate) fn open_with(dir: &Path, keys: &dyn Keys) -> Result<LiquidWorkspace, String> {
-        Self::open_at(dir, keys, installed_app_runtime)
+    pub(crate) fn open_with(
+        dir: &Path,
+        keys: &dyn Keys,
+    ) -> Result<LiquidWorkspace, BridgeUnopened> {
+        Self::open_at(dir, keys, installed_app_runtime).map_err(|unopened| BridgeUnopened {
+            untouched: unopened.untouched && has_data(&dir.join(DATABASE_FILE)),
+            ..unopened
+        })
     }
 
     pub(crate) fn open_at(
         dir: &Path,
         keys: &dyn Keys,
         runtime: impl Fn() -> Result<AppRuntime, Error> + Send + Sync + 'static,
-    ) -> Result<LiquidWorkspace, String> {
+    ) -> Result<LiquidWorkspace, BridgeUnopened> {
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
-        let lock = SessionLock::take(&dir.join("replica.lock"), "this replica")?;
+        let lock =
+            SessionLock::take(&dir.join("replica.lock"))?.ok_or(Error::Unopened(Unopened::Held))?;
         sweep_staging(dir, None);
         let path = dir.join(DATABASE_FILE);
         let key = replica_key(dir, keys, has_data(&path))?;
         let opened = Self::open_replica(|| Sqlite::open(&path, &key), lock, runtime)?;
-        end_creation(dir)?;
+        end_creation(dir).map_err(Error::Storage)?;
         Ok(opened)
     }
 
@@ -185,19 +207,20 @@ impl LiquidWorkspace {
         store: impl Fn() -> Result<Sqlite, Error>,
         lock: SessionLock,
         runtime: impl Fn() -> Result<AppRuntime, Error> + Send + Sync + 'static,
-    ) -> Result<LiquidWorkspace, String> {
+    ) -> Result<LiquidWorkspace, Error> {
         let disk = || store().map(Replica::Disk);
         let opened = match disk().and_then(Workspace::open) {
             Err(Error::NotFound) => {
-                let owner = PersonId::new(random_hex()?);
+                let owner = PersonId::new(random_hex().map_err(Error::Storage)?);
                 disk().and_then(|disk| Workspace::create(owner, disk))
             }
             opened => opened,
         };
-        let mut workspace = opened.map_err(message)?;
+        let mut workspace = opened?;
         workspace.set_app_runtime_source(runtime);
         let opened = Self::around(Inner::new(workspace, Some(lock)), false);
         crate::tidy::start(&opened.inner).ok();
+        crate::typing::start(&opened.inner).ok();
         Ok(opened)
     }
 
@@ -208,7 +231,7 @@ impl LiquidWorkspace {
         Ok(Self::around(Inner::new(workspace, None), true))
     }
 
-    fn around(inner: Inner, read_only: bool) -> Self {
+    pub(crate) fn around(inner: Inner, read_only: bool) -> Self {
         let mut workspace = Self::shared(Arc::new(Mutex::new(inner)));
         workspace.read_only = read_only;
         workspace.owns_threads = true;

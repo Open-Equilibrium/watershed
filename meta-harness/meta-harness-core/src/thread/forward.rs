@@ -60,7 +60,11 @@ impl Thread {
                 self.set_delivery(&routine, delivery).await?;
                 return Ok(Value::Null);
             }
-            RunAutomationNow(id) => ("scheduledTasks.runNow", json!({"id":id})),
+            RunAutomationNow(id) => {
+                let using = self.using().await?;
+                let run = using.call("scheduledTasks.runNow", json!({"id":id}));
+                return run.await.map(|_| Value::Null);
+            }
             Editors => {
                 return Ok(json!(editor_ids(
                     &self.client.call("server.getConfig", json!({})).await?

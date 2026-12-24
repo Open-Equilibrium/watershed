@@ -370,7 +370,9 @@ async fn a_start_with_tools_launches_into_the_empty_thread_an_interrupted_one_le
             "model": {"instance": "scripted", "model": "scripted", "options": []},
         }))
         .unwrap();
-        project.launch_as(thread, left, start, &tools).await
+        let using = project.client.using("scripted").await?;
+        project.launch(using, &thread, left, start, &tools).await?;
+        project.open_started(&thread).await
     };
     assert!(start().await.is_err());
     start().await.unwrap();
@@ -433,15 +435,16 @@ async fn a_thread_that_started_but_cannot_be_followed_is_no_failed_launch() {
     let tools = crate::ToolChanges::default();
 
     let (_fake, dead) = project(LAUNCH).await;
-    assert!(dead.launch("t", None, start(), &tools).await.is_err());
+    let using = dead.client.using("scripted").await.unwrap();
+    let launched = dead.launch(using, "t", None, start(), &tools).await;
+    assert!(launched.is_err());
 
     let (_fake, deaf) = project(super::thread::SUBSCRIBE).await;
-    deaf.launch("t", None, start(), &tools).await.unwrap();
-    let error = deaf
-        .launch_as("t".to_owned(), None, start(), &tools)
+    let using = deaf.client.using("scripted").await.unwrap();
+    deaf.launch(using, "t", None, start(), &tools)
         .await
-        .err()
         .unwrap();
+    let error = deaf.open_started("t").await.err().unwrap();
     assert!(error.starts_with("The thread t started"), "{error}");
 }
 

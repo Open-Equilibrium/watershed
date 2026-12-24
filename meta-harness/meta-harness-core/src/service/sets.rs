@@ -12,8 +12,9 @@ use super::{Shared, agents, carry, carry::LAST_RETRY, to, tools};
 use crate::device_threads::{Pairing, Starting};
 use crate::instruction_sources::{self, Found};
 use crate::store::Store;
-use crate::t3::Client;
+use crate::t3::{Client, Using};
 use crate::thread_sets::{self, Binding, MARK, Offered};
+use crate::unfinished_moves::{self, State};
 use crate::util::TIMEOUT;
 use crate::{
     CarriedTools, Ceilings, ChatItem, ItemDetail, ItemId, ItemKind, Project, SetChoice, Snapshot,
@@ -249,7 +250,8 @@ impl Threads {
     fn renew(&mut self, store: &Store) -> Result<(), String> {
         self.offered = store.offered()?;
         if let Some(sets) = &self.offered.sets {
-            let plain = self.rows.iter().filter(|(_, row)| row.tools.is_empty());
+            let plain = self.rows.iter();
+            let plain = plain.filter(|(_, row)| row.tools.is_empty() && !row.departed);
             let plain = plain.map(|(thread, _)| thread.as_str());
             thread_sets::bind_existing(&mut store.db(), sets, plain)?;
         }
@@ -358,6 +360,7 @@ struct Row {
     tools: ToolChanges,
     sequence: u64,
     idle: bool,
+    departed: bool,
     ask: Option<Ask>,
     retry: Option<Instant>,
 }
@@ -377,19 +380,8 @@ fn id_of(thread: &Value) -> String {
 }
 
 fn row(thread: &Value, sequence: u64, before: Option<Row>) -> Row {
-    let free = |key: &str| thread[key].is_null();
     let tools = thread_sets::from_t3(&thread["toolOverrides"]);
-    let idle = [
-        "activeRunId",
-        "activityRunStatus",
-        "pendingRuntimeRequest",
-        "handoff",
-    ]
-    .into_iter()
-    .all(free)
-        && crate::host::each(&thread["pendingBackgroundTasks"])
-            .next()
-            .is_none();
+    let idle = thread["handoff"].is_null() && !crate::thread_state::at_work(thread);
     let before = before.filter(|before| before.tools == tools && before.idle == idle);
     Row {
         ask: match &before {
@@ -400,6 +392,7 @@ fn row(thread: &Value, sequence: u64, before: Option<Row>) -> Row {
         tools,
         sequence,
         idle,
+        departed: thread["handoff"]["state"] == "departed",
     }
 }
 
@@ -480,10 +473,11 @@ pub(super) async fn start(
     start: StartThread,
     device: Option<Pairing>,
 ) -> Result<(String, Option<Thread>), String> {
+    let using = project.client.using(&start.model.instance).await?;
     let (done, started) = oneshot::channel();
     let (own, project) = (shared.clone(), project.clone());
     carry::detach(shared, async move {
-        let _ = done.send(launched(&own, &project, start, device).await);
+        let _ = done.send(launched(&own, &project, using, start, device).await);
     });
     let ended = |_| "Meta-Harness ended while the thread started.";
     started.await.map_err(ended)?
@@ -492,11 +486,12 @@ pub(super) async fn start(
 async fn launched(
     shared: &Shared,
     project: &Project,
+    using: Using,
     start: StartThread,
     device: Option<Pairing>,
 ) -> Result<(String, Option<Thread>), String> {
     let (mut starting, id, left) = placed(shared, project, start.thread.as_deref(), device).await?;
-    let error = match launch(shared, project, &id, left, start).await {
+    let error = match launch(shared, project, using, &id, left, start).await {
         Ok(thread) => return Ok((id, thread)),
         Err(error) => error,
     };
@@ -512,6 +507,7 @@ async fn launched(
 async fn launch(
     shared: &Shared,
     project: &Project,
+    using: Using,
     id: &str,
     left: Option<Thread>,
     mut start: StartThread,
@@ -525,7 +521,7 @@ async fn launch(
     shared.thread_sets.wake();
     let binding = bound?;
     let tools = tools(shared, id)?;
-    if let Err(error) = project.launch(id, left, start, &tools).await {
+    if let Err(error) = project.launch(using, id, left, start, &tools).await {
         unlaunched(shared, project, id, binding.as_ref(), earlier).await;
         return Err(error);
     }
@@ -565,12 +561,13 @@ async fn instructions(shared: &Shared, thread: &Thread, id: &str) -> Result<Vec<
 
 pub(super) fn carried(shared: &Shared, thread: &str) -> Result<Option<CarriedTools>, String> {
     let (offered, bound) = shared.store.offered_after(thread)?;
-    let (Some(follows), Some(_)) = (shared.store.follows()?, &offered.sets) else {
-        return Ok(None);
-    };
+    let bound = bound.or_else(|| offered.sets.is_some().then(Binding::default));
+    let follows = shared.store.follows()?;
+    let given = thread_sets::only_given(&shared.store.db(), thread)?;
     Ok(bound.map(|bound| CarriedTools {
-        workspace: follows.workspace,
+        workspace: follows.map(|follows| follows.workspace).unwrap_or_default(),
         set: offered.set(&bound).map(|set| set.id.clone()),
+        given,
         ceilings: offered.seen(&bound),
         changes: bound.changes,
     }))
@@ -642,13 +639,24 @@ pub(super) async fn counted(shared: &Shared) -> Result<BTreeMap<String, u64>, St
 }
 
 pub(super) fn removed(store: &Store, thread: &str) -> Result<(), String> {
-    instruction_sources::forget(&store.db(), thread)?;
-    thread_sets::drop_removed(&store.db(), thread)
+    let db = store.db();
+    instruction_sources::forget(&db, thread)?;
+    if unfinished_moves::unfinished(&db, thread)?.is_some() {
+        return Ok(());
+    }
+    unfinished_moves::forget(&db, thread)?;
+    thread_sets::drop_removed(&db, thread)
+}
+
+pub(super) fn limits_hold(shared: &Shared) -> Result<bool, String> {
+    Ok(offered(shared)?.holds_limits())
 }
 
 pub(super) fn forget(shared: &Shared, thread: &str) -> Result<(), String> {
-    instruction_sources::forget(&shared.store.db(), thread)?;
-    thread_sets::forget(&shared.store.db(), thread)
+    let db = shared.store.db();
+    unfinished_moves::tell(&db, thread, State::Done, "")?;
+    instruction_sources::forget(&db, thread)?;
+    thread_sets::forget(&db, thread)
 }
 
 pub(crate) fn set_missing(turn: u64) -> ChatItem {

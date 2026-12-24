@@ -191,6 +191,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   Object? gitProjectsError;
   final projectSettingsByRoot = <String, BridgeProjectSettings>{};
   List<BridgeHandoffOption> handoffOptionList = [];
+  List<BridgeUnfinishedMove> unfinishedMoveList = [];
   String hostName = 'Mac mini';
   bool closed = false;
 
@@ -1282,6 +1283,18 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     final started = agentOf('agent-1', named: false, thread: thread);
     agentList = [...agentList, started];
     return started;
+  }
+
+  @override
+  Future<List<BridgeUnfinishedMove>> unfinishedMoves() async {
+    await hook('unfinishedMoves');
+    return unfinishedMoveList;
+  }
+
+  @override
+  Future<void> finishMove(String thread) async {
+    calls.add('finish move $thread');
+    await hook('finishMove');
   }
 
   @override

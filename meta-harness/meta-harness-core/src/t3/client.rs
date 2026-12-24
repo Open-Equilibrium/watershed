@@ -11,6 +11,7 @@ use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::http::{Fetched, FilePart, Http, Socket};
+use super::instances::Instances;
 use super::shell::{Shell, Write};
 use crate::util::lock;
 
@@ -86,6 +87,7 @@ pub(crate) struct Client {
     next: Arc<AtomicU64>,
     pub(crate) http: Arc<Http>,
     pub(super) shell: Arc<Shell>,
+    pub(super) instances: Arc<Instances>,
 }
 
 struct Waiting {
@@ -148,6 +150,11 @@ impl Drop for Subscription {
     }
 }
 
+pub(super) fn with_id(mut command: Value) -> Value {
+    command["commandId"] = json!(super::fresh_id("cmd"));
+    command
+}
+
 impl Client {
     pub async fn connect(
         origin: &str,
@@ -164,6 +171,7 @@ impl Client {
             next: Arc::new(AtomicU64::new(1)),
             http,
             shell: Arc::default(),
+            instances: Arc::default(),
         })
     }
 
@@ -233,6 +241,11 @@ impl Client {
     }
 
     pub async fn call(&self, tag: &str, payload: Value) -> Result<Value, String> {
+        super::instances::check_free(tag, &payload)?;
+        self.send(tag, payload).await
+    }
+
+    pub(super) async fn send(&self, tag: &str, payload: Value) -> Result<Value, String> {
         let _write = self.shell.writes(tag);
         let id = self.next_id();
         let (reply, answer) = oneshot::channel();
@@ -244,9 +257,8 @@ impl Client {
         answer.await.map_err(|_| LOST_CALL.to_owned())?
     }
 
-    pub async fn command(&self, tag: &str, mut payload: Value) -> Result<Value, String> {
-        payload["commandId"] = json!(super::fresh_id("cmd"));
-        self.call(tag, payload).await
+    pub async fn command(&self, tag: &str, payload: Value) -> Result<Value, String> {
+        self.call(tag, with_id(payload)).await
     }
 
     pub async fn stream(&self, tag: &str, payload: Value) -> Result<Subscription, String> {
@@ -294,7 +306,7 @@ impl Client {
         lock(&self.link).closed
     }
 
-    pub(super) async fn rest(&self, pause: &mut Pause) {
+    pub(super) async fn gone(&self) {
         let gone = {
             let state = lock(&self.link);
             if state.closed {
@@ -302,8 +314,12 @@ impl Client {
             }
             state.gone.clone().notified_owned()
         };
+        gone.await;
+    }
+
+    pub(super) async fn rest(&self, pause: &mut Pause) {
         tokio::select! {
-            () = gone => {}
+            () = self.gone() => {}
             () = pause.wait() => {}
         }
     }

@@ -81,6 +81,9 @@ impl Host {
         environment_machine() -> String => Call::Host(HostCall::EnvironmentMachine);
         editors() -> Vec<String> => Call::Host(HostCall::Editors);
         environment_id() -> String => Call::Host(HostCall::EnvironmentId);
+        unfinished_moves() -> Vec<crate::UnfinishedMove> => Call::Host(HostCall::UnfinishedMoves);
+        finish_move(thread: &str) -> () =>
+            Call::Host(HostCall::FinishMove(thread.to_owned()));
         projects() -> Vec<HostProject> => Call::Host(HostCall::Projects);
         git_projects() -> Vec<HostProject> => Call::Host(HostCall::GitProjects);
         github_status() -> GitHubStatus => Call::Host(HostCall::GitHubStatus);
@@ -288,6 +291,7 @@ impl Host {
             });
         free_device_calls(thread: &str) -> () =>
             Call::Hosts(HostsCall::FreeDeviceCalls(thread.to_owned()));
+        holds_limits() -> bool => Call::Hosts(HostsCall::HoldsLimits);
         revoke_client(name: &str) -> () => Call::Hosts(HostsCall::Revoke(name.to_owned()));
         host_add(address: &str, code: &str, access: Option<Access>) -> (String, Access) =>
             Call::Hosts(HostsCall::Add {

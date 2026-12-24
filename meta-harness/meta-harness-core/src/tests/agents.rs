@@ -490,8 +490,7 @@ fn what_was_sent_before_is_known_before_it_is_replaced_or_nothing_is_written() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_routine_added_or_changed_after_it_was_sent_stays_on_the_host_the_agent_left() {
-    use super::fake_t3::{chunk, ok};
-    use super::thread::{follow_answering, projection};
+    use super::fake_t3::{Fake, chunk, ok};
     let task = |id: &str, prompt: &str| serde_json::json!({"id": id, "title": id, "prompt": prompt, "threadId": "thread-1"});
     let copy = |id: &str, prompt: &str| agents::routine_copy(&task(id, prompt));
     let home = Dir::new();
@@ -531,18 +530,16 @@ async fn a_routine_added_or_changed_after_it_was_sent_stays_on_the_host_the_agen
         task("edited", "new"),
         task("added", "poll"),
     ];
-    let (fake, thread) = follow_answering(
-        projection(serde_json::json!({})),
-        1,
-        move |tag, _, id| match tag {
-            "scheduledTasks.subscribe" => {
-                vec![chunk(id, vec![serde_json::json!({"tasks": tasks})])]
-            }
-            _ => vec![ok(id, serde_json::json!({}))],
-        },
-    )
+    let fake = Fake::start(move |tag, _, id| match tag {
+        "scheduledTasks.subscribe" => {
+            vec![chunk(id, vec![serde_json::json!({"tasks": tasks})])]
+        }
+        _ => vec![ok(id, serde_json::json!({}))],
+    })
     .await;
-    thread.remove_sent_routines(&sent.routines).await.unwrap();
+    let client = fake.client().await;
+    let removing = crate::thread::details::remove_sent(&client, "thread-1", &sent.routines);
+    removing.await.unwrap();
     let removed = fake.payloads("scheduledTasks.delete");
     assert_eq!(removed, [serde_json::json!({"id": "kept"})]);
 }

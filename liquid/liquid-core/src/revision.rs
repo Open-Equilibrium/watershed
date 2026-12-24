@@ -177,7 +177,7 @@ pub(crate) fn together(newer: &Action, older: &Action) -> bool {
     newer.actor == older.actor
         && typing(newer).is_some()
         && typing(newer) == typing(older)
-        && newer.at - older.at <= TYPING_PAUSE_MS
+        && newer.started() - older.at <= TYPING_PAUSE_MS
 }
 
 pub(crate) fn undone(newest_first: &[Action]) -> HashSet<ActionId> {
@@ -778,6 +778,8 @@ impl<S: Store> Workspace<S> {
                 | Mutation::SetTabSubGroup { page: on, .. }
                 | Mutation::SetTabSubFolded { page: on, .. }
                 | Mutation::SetTabLimit { page: on, .. }
+                | Mutation::SetTabEmptyGroups { page: on, .. }
+                | Mutation::SetTabHidden { page: on, .. }
                 | Mutation::MoveTab { page: on, .. }
                 | Mutation::RemoveTab { page: on, .. }
                 | Mutation::RenameView { page: on, .. }

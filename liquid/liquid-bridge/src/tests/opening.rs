@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use super::space::{mutation, query};
 use super::workspace::Folder;
-use crate::api::replica::LiquidWorkspace;
+use crate::api::replica::{BridgeUnopened, BridgeUnopenedWhy, LiquidWorkspace};
 use crate::keys::{KEY_NAME_FILE, Keys, path_name, replica_key};
 
 #[derive(Default)]
@@ -69,7 +69,7 @@ impl Keys for Memory {
     }
 }
 
-fn reopen(folder: &Folder, keys: &dyn Keys) -> Result<i64, String> {
+fn reopen(folder: &Folder, keys: &dyn Keys) -> Result<i64, BridgeUnopened> {
     let workspace = LiquidWorkspace::open_with(&folder.0, keys)?;
     Ok(workspace.find(query!(Areas)).count)
 }
@@ -83,31 +83,34 @@ fn seeded(name: &str) -> (Folder, Memory) {
 }
 
 fn is_missing(folder: &Folder, keys: &Memory) -> bool {
-    let missing = LiquidWorkspace::missing_with(&folder.0, keys).unwrap();
-    missing.is_some()
+    let opened = LiquidWorkspace::open_with(&folder.0, keys);
+    opened.is_err_and(|refused| refused.why == BridgeUnopenedWhy::Missing)
 }
 
 #[test]
 fn a_replica_opens_with_its_own_key_in_one_session_at_a_time() {
     let (folder, keys) = seeded("key");
     let refused = |keys: &dyn Keys| reopen(&folder, keys).unwrap_err();
+    let told = |refused: BridgeUnopened| (refused.why, refused.untouched);
     assert_eq!(
-        refused(&Memory::default()),
-        "the replica's key is missing from the keychain"
+        told(refused(&Memory::default())),
+        (BridgeUnopenedWhy::NoKey, true)
     );
-    refused(&Scripted {
+    let wrong = refused(&Scripted {
         key: Some([9; 32]),
         ..Scripted::default()
     });
+    assert_eq!(told(wrong), (BridgeUnopenedWhy::WrongKey, true));
 
     let session = LiquidWorkspace::open_with(&folder.0, &keys).unwrap();
-    let held = "another Liquid session holds this replica";
-    assert_eq!(refused(&keys), held);
+    assert_eq!(told(refused(&keys)), (BridgeUnopenedWhy::Held, false));
     drop(session);
     assert_eq!(reopen(&folder, &keys), Ok(1));
 
     std::fs::write(folder.0.join(KEY_NAME_FILE), "not a key name").unwrap();
-    assert!(refused(&keys).contains("malformed"));
+    let odd = refused(&keys);
+    assert!(odd.text.contains("malformed"));
+    assert_eq!(told(odd), (BridgeUnopenedWhy::Other, true));
 }
 
 #[cfg(unix)]
@@ -125,7 +128,7 @@ fn a_key_name_that_is_no_regular_file_is_refused_without_waiting_for_a_writer() 
         });
         let answer = receiver.recv_timeout(std::time::Duration::from_secs(5));
         let error = answer.expect("the open returns").expect("it is refused");
-        assert!(error.contains("no plain file"), "{error}");
+        assert!(error.text.contains("no plain file"), "{error:?}");
     };
     std::fs::remove_file(&name).unwrap();
     std::os::unix::fs::symlink(&pipe, &name).unwrap();
@@ -221,7 +224,6 @@ fn a_creation_cut_off_before_the_workspace_file_existed_is_finished_by_the_next_
 
     std::fs::remove_file(folder.0.join("replica.db")).unwrap();
     assert!(is_missing(&folder, &keys));
-    assert!(reopen(&folder, &keys).unwrap_err().contains("is missing"));
 }
 
 #[test]

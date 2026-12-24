@@ -40,6 +40,23 @@ pub(crate) fn activity(thread: &Value) -> Option<&str> {
         .or_else(|| thread["status"].as_str())
 }
 
+pub(crate) fn at_work(thread: &Value) -> bool {
+    ["activeRunId", "activityRunStatus", "pendingRuntimeRequest"]
+        .into_iter()
+        .any(|key| !thread[key].is_null())
+        || each(&thread["pendingBackgroundTasks"]).next().is_some()
+}
+
+pub(crate) fn works_on(shell: &Value, instance: &str) -> bool {
+    each(&shell["snapshot"]["threads"]).any(|thread| {
+        let on = [
+            &thread["providerInstanceId"],
+            &thread["modelSelection"]["instanceId"],
+        ];
+        on.into_iter().any(|on| *on == instance) && at_work(thread)
+    })
+}
+
 pub(crate) fn waits_on_person(thread: &Value) -> bool {
     each(&thread["pendingBackgroundTasks"]).any(|task| task["needsUserAction"] == true)
 }

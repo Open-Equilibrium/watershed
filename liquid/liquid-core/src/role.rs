@@ -322,6 +322,15 @@ pub(crate) struct Protection {
     grants: Vec<(Allows, RoleId)>,
 }
 
+impl Protection {
+    pub(crate) fn owner_only() -> Self {
+        Self {
+            protected: true,
+            grants: Vec::new(),
+        }
+    }
+}
+
 fn direct(role: &Role, target: &Target) -> Option<Allows> {
     role.setup
         .grants
@@ -662,11 +671,19 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         table: &BlockId,
     ) -> Result<(), Error> {
+        let held = self.page_protection(area, page)?;
+        self.protect_as(&Scope::Table(table.clone()), &held)?;
+        Ok(())
+    }
+
+    pub(crate) fn page_protection(
+        &mut self,
+        area: &AreaId,
+        page: &PageId,
+    ) -> Result<Protection, Error> {
         let doc = self.doc(&Document::Area(area.clone()))?;
         let protected = protected_in(doc, PAGES, page.as_str());
-        let held = self.protection(&Target::Page(page.clone()), protected)?;
-        self.protect_as(table, &held)?;
-        Ok(())
+        self.protection(&Target::Page(page.clone()), protected)
     }
 
     fn protection(&mut self, target: &Target, protected: bool) -> Result<Protection, Error> {
@@ -686,7 +703,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn protect_as(
         &mut self,
-        table: &BlockId,
+        scope: &Scope,
         held: &Protection,
     ) -> Result<Written, Error> {
         let mut written = Written::default();
@@ -697,19 +714,23 @@ impl<S: Store> Workspace<S> {
                 return Err(Error::TooMany);
             }
             setup.grants.push(Grant {
-                target: Target::Table(table.clone()),
+                target: scope.target(),
                 allows: *allows,
             });
             put(doc, role, &setup)?;
             written = Written::new(Document::Workspace, Changed::Roles);
         }
         if held.protected {
-            written.absorb(self.set_protected(&Scope::Table(table.clone()), true)?);
+            written.absorb(self.set_protected(scope, true)?);
         }
         Ok(written)
     }
 
-    fn set_protected(&mut self, scope: &Scope, protected: bool) -> Result<Written, Error> {
+    pub(crate) fn set_protected(
+        &mut self,
+        scope: &Scope,
+        protected: bool,
+    ) -> Result<Written, Error> {
         match scope {
             Scope::Table(table) => {
                 let doc = self.doc(&Document::Workspace)?;

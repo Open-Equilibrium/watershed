@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use super::thread::{COMMAND, SUBSCRIBE, event, follow, projection, run, until_sequence};
 use crate::{AgentEvent, Revertible};
 
-fn records(worktree: Value) -> Value {
+pub(super) fn records(worktree: Value) -> Value {
     let kept = |turn: u64, status: &str| {
         let of_turn = |value: Value| if turn == 0 { Value::Null } else { value };
         json!({"id": format!("root-{turn}"), "scopeId": "root", "status": status, "files": [],
