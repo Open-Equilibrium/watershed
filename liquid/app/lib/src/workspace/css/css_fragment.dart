@@ -152,9 +152,7 @@ final class Fragments._(final Box strip, final double height) {
     if (box.isText) {
       final rows = box.lines?.rows ?? const [];
       if (rows.isEmpty) return 0;
-      final (first, last) = (_count(box, 'orphans'), _count(box, 'widows'));
-      final whole = rows.length < first + last;
-      return rows[(whole ? rows.length : first) - 1].bottom;
+      return rows[math.min(_count(box, 'orphans'), rows.length) - 1].bottom;
     }
     if (_whole(box)) return box.size.height;
     final kids = _kids(box);
@@ -233,10 +231,11 @@ final class Fragments._(final Box strip, final double height) {
       final limit = _below(top + rows[from].top + by[from]);
       final over = at + row.bottom - row.top - limit;
       if (over > _slack) {
-        final cut = math.min(index, rows.length - last);
+        final kept = math.min(index, rows.length - last);
+        final cut = math.max(from + first, kept);
         _short = math.min(_short, over);
-        _torn |= cut < from + first;
-        if (cut >= from + first) {
+        _torn |= index < from + first;
+        if (index >= from + first) {
           extra += limit - (top + rows[cut].top + extra);
           for (var moved = cut; moved < index; moved++) {
             by[moved] = extra;
