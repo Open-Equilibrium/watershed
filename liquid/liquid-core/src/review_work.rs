@@ -7,20 +7,25 @@ use sha2::{Digest, Sha256};
 
 use crate::app::ENTRY;
 use crate::database::{FIELDS, OPTIONS, ROWS};
+use crate::joined::{own_column, own_value};
 use crate::model::{self, APP, BLOCK, BLOCKS, NAME, PAGES, SORT, TABLE, TITLE, VIEWS};
 use crate::patch::is_mark_key;
 use crate::review::Compared;
 use crate::review_lines::thread_of;
+use crate::review_moves::{blocks_written, moves_of};
 use crate::review_stand::{Path, Standing, cell_of, of_cell, rewritten_fields, value_in};
-use crate::review_uses::{Id, ids_in};
+use crate::review_uses::{Sought, ids_in};
 use crate::revision::batch_after;
-use crate::revision_changes::{object, written_paths};
+use crate::revision_changes::written_paths;
 use crate::revision_undo::left_standing;
 use crate::row_page::id_of;
 use crate::store::Store;
 use crate::tab::TABS;
 use crate::workspace::Workspace;
-use crate::{Action, ActionId, Actor, Applied, BlockId, Document, Error, Operation, PageId, RowId};
+use crate::{
+    Action, ActionId, Actor, Applied, BlockId, Document, Error, FieldId, Operation, OptionId,
+    PageId, RowId,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WorkedOn {
@@ -74,11 +79,38 @@ struct Later {
     written: Written,
 }
 
+struct Taken {
+    at: usize,
+    id: ActionId,
+    document: Document,
+    hash: ChangeHash,
+    change: Arc<Compared>,
+}
+
 pub(crate) struct Since {
     pub(crate) chosen: Vec<(usize, Action)>,
     made: HashMap<ActionId, Vec<Made>>,
     later: Vec<Later>,
-    taken: Vec<(usize, Document, ChangeHash, Arc<Compared>)>,
+    taken: Vec<Taken>,
+}
+
+impl Since {
+    fn moves(&self) -> impl Iterator<Item = (usize, &ActionId, &Document, &ChangeHash)> {
+        let chosen = self.chosen.iter().map(|(_, action)| &action.id);
+        let chosen: HashSet<&ActionId> = chosen.collect();
+        let taken = self.taken.iter().map(|taken| {
+            let of = (taken.at, &taken.id, &taken.document, &taken.hash);
+            (of, &taken.change.paths)
+        });
+        let taken = taken.filter(move |((_, id, ..), _)| !chosen.contains(id));
+        let later = self.later.iter().filter(|later| is_agent(&later.by));
+        let later = later.flat_map(|later| {
+            let written = later.written.iter();
+            written.map(|(document, hash, paths)| ((later.at, &later.id, document, hash), paths))
+        });
+        let moves = taken.chain(later);
+        moves.filter_map(|(of, paths)| (blocks_written(paths).len() > 1).then_some(of))
+    }
 }
 
 #[derive(Default)]
@@ -126,11 +158,15 @@ fn add(by: &mut Vec<Actor>, actor: &Actor) {
     }
 }
 
+fn is_agent(by: &Actor) -> bool {
+    matches!(thread_of(by), Actor::Agent { .. })
+}
+
 fn shown_first(a: &Work, b: &Work) -> Ordering {
     (&a.name, a.values).cmp(&(&b.name, b.values))
 }
 
-fn is_work(path: &[String], on: &[String]) -> bool {
+pub(crate) fn is_work(path: &[String], on: &[String]) -> bool {
     !path[on.len()..]
         .iter()
         .any(|key| key == SORT || is_mark_key(key))
@@ -294,7 +330,13 @@ impl<S: Store> Workspace<S> {
                 let known = action.changes.iter();
                 for (document, hash) in known.filter(|(known, _)| documents.contains(known)) {
                     let change = self.compared(document, hash)?;
-                    taken.push((at, document.clone(), *hash, change));
+                    taken.push(Taken {
+                        at,
+                        id: action.id.clone(),
+                        document: document.clone(),
+                        hash: *hash,
+                        change,
+                    });
                 }
                 if is_chosen {
                     chosen.push((at, action));
@@ -352,9 +394,13 @@ impl<S: Store> Workspace<S> {
             }
         }
         let mut standing: HashMap<&Document, Standing> = HashMap::new();
-        for (at, document, hash, change) in &since.taken {
-            let known = standing.entry(document).or_default();
-            known.add(*at, hash, &change.paths);
+        for taken in &since.taken {
+            let known = standing.entry(&taken.document).or_default();
+            known.add(taken.at, &taken.hash, &taken.change.paths);
+        }
+        let reverted = since.chosen.iter().flat_map(|(_, action)| &action.changes);
+        for (document, hash) in reverted {
+            standing.entry(document).or_default().revert(hash);
         }
         for later in &since.later {
             for (document, hash, written) in &later.written {
@@ -362,8 +408,12 @@ impl<S: Store> Workspace<S> {
                 known.add(later.at, hash, written);
             }
         }
-        let by_agent = |later: &&Later| matches!(thread_of(&later.by), Actor::Agent { .. });
-        for later in since.later.iter().rev().filter(|later| !by_agent(later)) {
+        for later in since
+            .later
+            .iter()
+            .rev()
+            .filter(|later| !is_agent(&later.by))
+        {
             for (document, hash, written) in &later.written {
                 let none = HashMap::new();
                 let places = places.get(document).unwrap_or(&none);
@@ -410,17 +460,43 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
-        if let Some((_, oldest)) = since.chosen.last() {
-            self.read_mentions(&oldest.id)?;
+        for (at, id, document, hash) in since.moves() {
+            let (Some(places), Document::Page(_)) = (places.get(document), document) else {
+                continue;
+            };
+            for (block, behind) in moves_of(self.doc(document)?, hash) {
+                let path = [BLOCKS.to_owned(), block];
+                let within = (0..=path.len()).filter_map(|end| places.get(&path[..end]));
+                let on = within.flatten().copied().filter(|made| all[*made].0 > at);
+                let on: Vec<usize> = on.collect();
+                if on.is_empty() || standing[document].is_gone(self.doc(document)?, &path) {
+                    continue;
+                }
+                let Some((from, by)) = self.person_behind(document, id, behind)? else {
+                    continue;
+                };
+                for made in on {
+                    let worked = &mut all[made].3;
+                    add(&mut worked.by, &by);
+                    worked.from.insert(from.clone());
+                    worked.shaped = true;
+                }
+            }
+        }
+        let sought = all.iter().map(|(_, _, made, _)| self.sought(made));
+        let sought = sought.collect::<Result<Vec<Sought>, Error>>()?;
+        let named = all.iter().zip(&sought).rev();
+        let mut named = named.filter(|(_, sought)| !sought.is_empty());
+        if let Some(((_, oldest, _, _), _)) = named.next() {
+            self.read_mentions(oldest)?;
         }
         let mut found: HashMap<ActionId, Vec<Counted>> = HashMap::new();
-        for (_, action, made, mut worked) in all {
+        for ((_, action, made, mut worked), sought) in all.into_iter().zip(sought) {
             let mut uses: HashSet<(Document, Path)> = HashSet::new();
-            let ids = self.ids_of(made)?;
-            for found in self.uses_of(&ids)? {
+            for found in self.uses_of(&sought)? {
                 if !made.holds(&found.document, &found.place) {
-                    add(&mut worked.by, &found.mention.by);
-                    worked.from.insert(found.mention.id.clone());
+                    add(&mut worked.by, &found.writer.by);
+                    worked.from.insert(found.writer.id.clone());
                     uses.insert((found.document, found.place));
                 }
             }
@@ -428,6 +504,13 @@ impl<S: Store> Workspace<S> {
                 continue;
             }
             let (document, path) = &made.place;
+            let doc = self.doc(document)?;
+            if standing
+                .get(document)
+                .is_some_and(|known| known.is_gone(doc, path))
+            {
+                continue;
+            }
             if let Some(name) = self.name_of(document, made.on, path)? {
                 let work = Work {
                     on: made.on,
@@ -448,34 +531,63 @@ impl<S: Store> Workspace<S> {
         Ok(found)
     }
 
-    fn ids_of(&mut self, made: &Made) -> Result<HashSet<Id>, Error> {
+    fn sought(&mut self, made: &Made) -> Result<Sought, Error> {
         let (document, path) = &made.place;
-        let mut ids: HashSet<Id> = HashSet::new();
-        match (made.on, document) {
-            (WorkedOn::Kind, _) => return Ok(ids),
-            (_, Document::App(app)) => ids.extend(ids_in(app.as_str())),
-            _ => ids.extend(path.last().into_iter().flat_map(|id| ids_in(id))),
+        let mut sought = Sought::default();
+        if made.on == WorkedOn::Kind {
+            return Ok(sought);
         }
-        for (document, _) in &made.within {
-            if let Document::Page(page) = document {
-                ids.extend(ids_in(page.as_str()));
-            }
+        for (document, path) in &made.within {
+            let id = match (document, path.as_slice()) {
+                (Document::Page(page), []) => page.as_str(),
+                (Document::App(app), []) => app.as_str(),
+                (_, [views, view]) if views == VIEWS => view,
+                _ => continue,
+            };
+            sought.own.extend(ids_in(id));
         }
-        if made.on == WorkedOn::Table {
-            let table = BlockId::stored(&path[1]);
-            let doc = self.doc(document)?;
-            for part in [FIELDS, ROWS] {
-                let entries = object(doc, &[BLOCKS, &path[1], part]);
-                let entries = entries.map(|entries| doc.keys(&entries).collect::<Vec<_>>());
-                for id in entries.into_iter().flatten() {
-                    ids.extend(ids_in(&id));
-                    if part == ROWS {
-                        ids.extend(ids_in(id_of(&table, &RowId::stored(&id)).as_str()));
+        let own = path.last().map_or("", String::as_str);
+        let Document::Table(table) = document else {
+            sought.own.extend(ids_in(own));
+            return Ok(sought);
+        };
+        sought.table = Some(table.clone());
+        match made.on {
+            WorkedOn::Table => {
+                sought.own.extend(ids_in(own));
+                let doc = self.doc(document)?;
+                for part in [FIELDS, ROWS] {
+                    let entries = [BLOCKS, own, part].map(str::to_owned);
+                    let entries = value_in(doc, &entries, None).into_iter();
+                    let ids = entries.flat_map(|(_, entries)| doc.keys(&entries));
+                    for id in ids {
+                        let (known, shown) = match part {
+                            ROWS => {
+                                let page = id_of(table, &RowId::stored(&id));
+                                (&mut sought.rows, page.to_string())
+                            }
+                            _ => {
+                                let column = own_column(table, &FieldId::stored(&id));
+                                (&mut sought.shape, column.to_string())
+                            }
+                        };
+                        known.extend(ids_in(&id));
+                        sought.own.extend(ids_in(&shown));
                     }
                 }
             }
+            WorkedOn::Row => sought.rows.extend(ids_in(own)),
+            on => {
+                sought.shape.extend(ids_in(own));
+                let column = match on {
+                    WorkedOn::Field => own_column(table, &FieldId::stored(own)).to_string(),
+                    WorkedOn::Option => own_value(table, &OptionId::stored(own)).to_string(),
+                    _ => String::new(),
+                };
+                sought.own.extend(ids_in(&column));
+            }
         }
-        Ok(ids)
+        Ok(sought)
     }
 
     fn app_title(&mut self, app: &BlockId) -> Result<Option<String>, Error> {
@@ -500,9 +612,8 @@ impl<S: Store> Workspace<S> {
         if let Document::App(app) = document {
             return self.app_title(app);
         }
-        let keys: Vec<&str> = path.iter().map(String::as_str).collect();
         let doc = self.doc(document)?;
-        let Some(entry) = object(doc, &keys) else {
+        let Some((_, entry)) = value_in(doc, path, None) else {
             return Ok(None);
         };
         let name = match on {
@@ -518,7 +629,10 @@ impl<S: Store> Workspace<S> {
             WorkedOn::Table => self.any_table_name(&BlockId::stored(&path[1])),
             WorkedOn::Row => {
                 let (table, row) = (BlockId::stored(&path[1]), RowId::stored(&path[3]));
-                Some(self.row_title(&table, &row)?)
+                match self.row_title(&table, &row) {
+                    Err(Error::NotFound) => None,
+                    title => Some(title?),
+                }
             }
             WorkedOn::Block | WorkedOn::App => None,
         };
@@ -565,8 +679,7 @@ impl<S: Store> Workspace<S> {
 
     pub fn work_reverted_with(&mut self, ids: &[ActionId]) -> Result<Option<WorkTaken>, Error> {
         let chosen = self.actions(ids)?.into_iter();
-        let by_agents =
-            chosen.filter(|action| matches!(thread_of(&action.actor), Actor::Agent { .. }));
+        let by_agents = chosen.filter(|action| is_agent(&action.actor));
         let by_agents: Vec<ActionId> = by_agents.map(|action| action.id).collect();
         if by_agents.is_empty() {
             return Ok(None);
@@ -601,19 +714,44 @@ impl<S: Store> Workspace<S> {
 
     pub fn revert_all(&mut self, actor: &Actor, ids: &[ActionId]) -> Result<RevertedAll, Error> {
         self.permit(actor)?;
-        let since = self.since(ids)?;
-        let work = self.work_since(&since)?;
+        let mut since = self.since(ids)?;
         let over = self.written_over(&since)?;
-        let mut stayed = Vec::new();
-        let mut open: Vec<ActionId> = Vec::new();
-        for (_, action) in &since.chosen {
+        let chosen = since.chosen.iter().map(|(_, action)| action.id.clone());
+        let chosen: Vec<ActionId> = chosen.collect();
+        since.chosen.retain(|(_, action)| {
             let over = over.get(&action.id);
-            let stays = work.contains_key(&action.id)
-                || !self.kept(action)
-                || over.is_some_and(|over| over.places > 0 && over.lost == over.places);
-            let part = if stays { &mut stayed } else { &mut open };
-            part.push(action.id.clone());
-        }
+            self.kept(action) && over.is_none_or(|over| over.places == 0 || over.lost < over.places)
+        });
+        let fits = loop {
+            let count = since.chosen.len();
+            let work = self.work_since(&since)?;
+            since
+                .chosen
+                .retain(|(_, action)| !work.contains_key(&action.id));
+            if since.chosen.len() == count {
+                let open = since.chosen.iter().map(|(_, action)| action.id.clone());
+                let fits = self.fitting(open.collect())?;
+                since.chosen.retain(|(_, action)| fits.contains(&action.id));
+                if since.chosen.len() == count {
+                    break fits;
+                }
+            }
+        };
+        let applied = match fits.is_empty() {
+            true => None,
+            false => match self.revert(actor, &fits) {
+                Err(Error::NoChange) => None,
+                applied => Some(applied?),
+            },
+        };
+        let stayed = chosen.into_iter().filter(|id| !fits.contains(id));
+        Ok(RevertedAll {
+            applied,
+            stayed: stayed.collect(),
+        })
+    }
+
+    fn fitting(&mut self, open: Vec<ActionId>) -> Result<Vec<ActionId>, Error> {
         let mut fits: Vec<ActionId> = Vec::new();
         let mut parts = vec![open];
         while let Some(mut part) = parts.pop() {
@@ -627,17 +765,10 @@ impl<S: Store> Workspace<S> {
                     let older = part.split_off(part.len() / 2);
                     parts.extend([older, part]);
                 }
-                Err(Error::Conflict) => stayed.append(&mut part),
+                Err(Error::Conflict) => {}
                 Err(error) => return Err(error),
             }
         }
-        let applied = match fits.is_empty() {
-            true => None,
-            false => match self.revert(actor, &fits) {
-                Err(Error::NoChange) => None,
-                applied => Some(applied?),
-            },
-        };
-        Ok(RevertedAll { applied, stayed })
+        Ok(fits)
     }
 }

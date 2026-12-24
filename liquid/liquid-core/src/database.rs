@@ -24,7 +24,7 @@ pub(crate) const OPTIONS: &str = "options";
 const COLOR: &str = "color";
 const FORMULA: &str = "formula";
 const FORMAT: &str = "format";
-const LINK: &str = "link";
+pub(crate) const LINK: &str = "link";
 pub(crate) const SEVERAL: &str = "several";
 const FROM_APP: &str = "from_app";
 

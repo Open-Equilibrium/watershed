@@ -19,6 +19,7 @@ const NAMES: &str = "names";
 const SHOWN: &str = "shown";
 const VALUES: &str = "values";
 const RANKS: &str = "ranks";
+pub(crate) const RANKED: &str = "ranks/";
 
 const GROUPS: [&str; 7] = [TABLES, FIELDS, OPTIONS, NAMES, SHOWN, VALUES, RANKS];
 

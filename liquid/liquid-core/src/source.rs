@@ -21,7 +21,7 @@ const FILE: &str = "file";
 const FOLDER: &str = "folder";
 pub(crate) const REPOSITORY: &str = "repository";
 pub(crate) const REPO_OWNER: &str = "repository-owner";
-const USED: &str = "used:";
+pub(crate) const USED: &str = "used:";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SourceKind {

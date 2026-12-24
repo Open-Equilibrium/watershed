@@ -85,6 +85,13 @@ fn add_text<S: Store>(
     (block, view)
 }
 
+fn run_apps<S: Store>(workspace: &mut Workspace<S>) {
+    workspace.set_app_runtime(crate::AppRuntime {
+        program: worker::worker_program(),
+        confinement: worker::confinement(),
+    });
+}
+
 fn text_of<S: Store>(
     workspace: &mut Workspace<S>,
     page: &PageId,
@@ -102,6 +109,7 @@ mod forked_undo;
 mod growing_markdown;
 mod history_entries;
 mod people_work;
+mod references;
 mod review_marks;
 mod root_map;
 mod start;
@@ -110,6 +118,8 @@ mod table_reads;
 mod template;
 mod value_links;
 mod wander;
+#[path = "../tests/common/worker.rs"]
+mod worker;
 
 #[derive(Default)]
 struct Flaky {

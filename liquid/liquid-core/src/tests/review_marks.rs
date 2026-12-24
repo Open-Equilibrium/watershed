@@ -341,3 +341,37 @@ fn what_people_used_is_read_once_and_then_only_the_new() {
     }
     assert_eq!(read(&mut w), 3);
 }
+
+#[test]
+fn a_change_that_made_nothing_reads_nobodys_changes() {
+    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (_, page) = new_page(&mut w);
+    let table = commands::table_on(&mut w, &page, "Costs");
+    let field = w.database(&table).unwrap().unwrap().fields[0].id.clone();
+    let add = Mutation::AddRow {
+        block: table.clone(),
+        place: Place::Last,
+        cells: Vec::new(),
+    };
+    let Created::Row(row) = created(&mut w, add.clone()) else {
+        panic!("a row")
+    };
+    let scribe = commands::agent(&mut w, Template::CanEdit.id());
+    let set = Mutation::SetCell {
+        block: table,
+        row,
+        field,
+        value: crate::Cell::Text("Rent".into()),
+    };
+    let request = Request {
+        actor: scribe,
+        origin: Origin::Cli,
+        mutation: set,
+    };
+    let set = [w.apply(request).unwrap().action];
+    for _ in 0..9 {
+        apply(&mut w, add.clone()).unwrap();
+    }
+    let (work, steps) = work_of(|| w.work_reverted_with(&set));
+    assert_eq!((work.unwrap(), steps), (None, 0));
+}

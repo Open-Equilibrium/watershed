@@ -56,21 +56,15 @@ pub(crate) fn value_in(doc: &AutoCommit, path: &[String], heads: Heads) -> Optio
     Some(found)
 }
 
-pub(crate) fn is_gone(doc: &AutoCommit, path: &[String]) -> bool {
-    let mut entry = ROOT;
-    for key in path {
-        let Some((Value::Object(ObjType::Map | ObjType::Table), next)) =
-            read(doc, &entry, key.as_str(), None)
-        else {
-            return false;
-        };
-        let deleted = read(doc, &next, DELETED, None);
-        if deleted.is_some_and(|(deleted, _)| deleted.as_bool() == Some(true)) {
-            return true;
-        }
-        entry = next;
-    }
-    false
+pub(crate) fn deletions(doc: &AutoCommit, path: &[String], heads: Heads) -> Vec<(Path, ObjId)> {
+    let entries = (1..=path.len()).filter_map(|end| {
+        let (_, entry) =
+            value_in(doc, &path[..end], heads).filter(|(value, _)| value.is_object())?;
+        let (deleted, by) = read(doc, &entry, DELETED, heads)?;
+        let of = [&path[..end], &[DELETED.to_owned()]].concat();
+        (deleted.as_bool() == Some(true)).then_some((of, by))
+    });
+    entries.collect()
 }
 
 pub(crate) fn rewritten_fields(paths: &[Path]) -> HashSet<&[String]> {
@@ -221,6 +215,7 @@ pub(crate) struct Standing<'a> {
     cells: HashMap<CellKey<'a>, Vec<(&'a str, &'a ChangeHash)>>,
     kinds: HashMap<&'a [String], Vec<&'a ChangeHash>>,
     others: HashMap<&'a [String], Vec<&'a ChangeHash>>,
+    reverted: HashSet<&'a ChangeHash>,
 }
 
 impl<'a> Standing<'a> {
@@ -243,6 +238,19 @@ impl<'a> Standing<'a> {
                 known.push((&path[CELL], hash));
             }
         }
+    }
+
+    pub(crate) fn revert(&mut self, hash: &'a ChangeHash) {
+        self.reverted.insert(hash);
+    }
+
+    pub(crate) fn is_gone(&self, doc: &AutoCommit, path: &[String]) -> bool {
+        deletions(doc, path, None).into_iter().any(|(of, by)| {
+            let writes = self.others.get(&of[..]).into_iter().flatten();
+            let mut reverted = writes.filter(|by| self.reverted.contains(**by));
+            !reverted
+                .any(|hash| value_in(doc, &of, Some(&[**hash])).is_some_and(|(_, id)| id == by))
+        })
     }
 
     fn saw(&self, doc: &mut AutoCommit, later: &ChangeHash, earlier: &ChangeHash) -> bool {
@@ -307,7 +315,7 @@ impl<'a> Standing<'a> {
     }
 
     pub(crate) fn other(&self, doc: &mut AutoCommit, path: &[String], hash: &ChangeHash) -> bool {
-        if path.last().is_some_and(|key| key == DELETED) || is_gone(doc, path) {
+        if path.last().is_some_and(|key| key == DELETED) || self.is_gone(doc, path) {
             return false;
         }
         let wrote = value_in(doc, path, Some(&[*hash]));

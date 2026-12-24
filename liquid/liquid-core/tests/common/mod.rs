@@ -1,16 +1,18 @@
 #![allow(dead_code)]
 
 pub mod desk;
+mod worker;
 
 use std::path::PathBuf;
 
-use liquid_app_runtime::Confinement;
 use liquid_core::{
     Actor, AgentProfileId, Allows, AppRuntime, Applied, AreaId, BlockId, Cell, ChartSetup,
     ChartSource, ChartValue, Created, Entry, EntryQuery, Error, FieldId, FieldKind, Grant,
     GroupUnit, Layout, LineId, MemoryStore, Mutation, OptionId, Origin, PageId, PersonId, Place,
     Request, RoleId, RoleSetup, RowId, RowQuery, SectionEdit, Sensitive, Store, Template, ViewId,
 };
+
+pub use worker::{confinement, worker_program};
 
 pub type Workspace = liquid_core::Workspace<MemoryStore>;
 
@@ -77,28 +79,6 @@ pub fn page(workspace: &mut Workspace, area: &AreaId, title: &str) -> PageId {
         panic!("a Page")
     };
     page
-}
-
-pub fn worker_program() -> PathBuf {
-    let exe = std::env::current_exe().expect("the test executable");
-    let program = exe
-        .parent()
-        .and_then(std::path::Path::parent)
-        .expect("the target directory")
-        .join("liquid-app-worker");
-    assert!(
-        program.exists(),
-        "build the App worker first: cargo build -p liquid-app-runtime --features worker,unconfined-for-tests"
-    );
-    program
-}
-
-pub fn confinement() -> Confinement {
-    if cfg!(target_os = "macos") {
-        Confinement::Seatbelt
-    } else {
-        Confinement::UnconfinedForTests
-    }
 }
 
 pub fn app_workspace() -> (Workspace, AreaId, PageId) {

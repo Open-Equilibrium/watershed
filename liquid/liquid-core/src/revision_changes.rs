@@ -115,12 +115,15 @@ pub(crate) fn places(
     (change.deps().to_vec(), found)
 }
 
-pub(crate) fn written_paths(doc: &mut AutoCommit, hash: &ChangeHash) -> HashSet<Vec<String>> {
+pub(crate) fn written_by(
+    doc: &mut AutoCommit,
+    hash: &ChangeHash,
+    mut each: impl FnMut(&[String], Option<&str>, &OpType),
+) {
     let Some(change) = doc.get_change_by_hash(hash) else {
-        return HashSet::new();
+        return;
     };
     let mut above: HashMap<ObjectId, Vec<String>> = HashMap::new();
-    let mut found = HashSet::new();
     for (id, operation) in (change.start_op().get()..).zip(change.decode().operations) {
         let path = above.entry(operation.obj).or_insert_with_key(|object| {
             let parents = doc.parents_at(patch::object(object), change.deps());
@@ -128,18 +131,32 @@ pub(crate) fn written_paths(doc: &mut AutoCommit, hash: &ChangeHash) -> HashSet<
             path.reverse();
             path.iter().map(|parent| key(&parent.prop)).collect()
         });
-        let mut path = path.clone();
-        if let Key::Map(last) = &operation.key {
-            path.push(last.to_string());
-        }
-        found.insert(path.clone());
+        let last = match &operation.key {
+            Key::Map(last) => Some(last.as_str()),
+            Key::Seq(_) => None,
+        };
+        each(path, last, &operation.action);
         if matches!(operation.action, OpType::Make(_)) {
-            if matches!(operation.key, Key::Seq(_)) {
-                path.push(String::new());
-            }
+            let mut path = path.clone();
+            path.push(last.unwrap_or_default().to_owned());
             above.insert(ObjectId::Id(OpId(id, change.actor_id().clone())), path);
         }
     }
+}
+
+pub(crate) fn written_paths(doc: &mut AutoCommit, hash: &ChangeHash) -> HashSet<Vec<String>> {
+    let mut found = HashSet::new();
+    written_by(doc, hash, |map, key, _| {
+        if key.is_some() || !found.contains(map) {
+            found.insert(
+                map.iter()
+                    .map(String::as_str)
+                    .chain(key)
+                    .map(str::to_owned)
+                    .collect(),
+            );
+        }
+    });
     found
 }
 

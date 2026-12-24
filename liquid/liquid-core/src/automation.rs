@@ -25,8 +25,8 @@ use crate::{
 pub(crate) const AUTOMATIONS: &str = "automations";
 pub(crate) const SETUP: &str = "setup";
 pub(crate) const ON: &str = "on";
-const ATTENTION: &str = "attention";
-const LAST: &str = "last";
+pub(crate) const ATTENTION: &str = "attention";
+pub(crate) const LAST: &str = "last";
 pub(crate) const ROLE: &str = "role";
 pub(crate) const CAME_WITH: &str = "came_with";
 const SWITCHED: &str = "switched";

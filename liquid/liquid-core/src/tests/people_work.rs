@@ -2,9 +2,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::wander::{Dice, joined_by};
 use super::*;
+use crate::formula::Formula;
 use crate::{
     Cell, Filter, Match, NewField, OptionId, RowId, RowQuery, SectionEdit, Sort, TabId, TabSetup,
-    View, Work, WorkedOn,
+    TextMark, View, Work, WorkedOn,
 };
 
 const PEOPLE: usize = 1_000;
@@ -21,6 +22,8 @@ const APP: &str = r#"
 import { app, connection } from "liquid:app";
 export default app({ connections: { ours: connection(), theirs: connection() }, actions: {} });
 "#;
+
+const PEOPLES: [char; 5] = ['p', 'm', 'o', 'r', 'e'];
 
 const TICK: &str = "a tick";
 
@@ -56,6 +59,7 @@ struct Crew {
     typed: HashMap<OptionId, String>,
     stranded: HashSet<String>,
     linked: HashSet<String>,
+    referred: HashSet<String>,
     kinds: HashMap<ActionId, usize>,
     apps: usize,
 }
@@ -107,7 +111,10 @@ fn stays(facts: &Facts, fact: &str) -> bool {
     let ticked = fact.ends_with(TICK);
     let cell = cell_of(fact).filter(|_| ticked);
     let of_cell = |cell| facts.keys().any(|known| cell_of(known) == Some(cell));
-    facts.contains_key(fact) || cell.is_some_and(of_cell)
+    let mut in_text = ["/link/", "/word/"].into_iter();
+    let in_text = in_text.find_map(|part| fact.find(part).map(|at| &fact[at..]));
+    let elsewhere = |part| facts.keys().any(|known| known.ends_with(part));
+    facts.contains_key(fact) || cell.is_some_and(of_cell) || in_text.is_some_and(elsewhere)
 }
 
 fn is_named(name: &str) -> bool {
@@ -130,6 +137,7 @@ fn at(path: &[&dyn std::fmt::Display]) -> String {
 impl Crew {
     fn new(seed: u64) -> Self {
         let mut here = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+        run_apps(&mut here);
         let (_, page) = new_page(&mut here);
         let tables = ["Tasks", "Clients"].map(|name| {
             let table = commands::table_on(&mut here, &page, name);
@@ -176,6 +184,7 @@ impl Crew {
             typed: HashMap::new(),
             stranded: HashSet::new(),
             linked: HashSet::new(),
+            referred: HashSet::new(),
             kinds: HashMap::new(),
             apps: 0,
         }
@@ -215,7 +224,19 @@ impl Crew {
                 .flatten()
             {
                 for word in our_words(&paragraph.text()) {
-                    facts.insert(at(&[&view.block, &word]), inside.clone().into());
+                    facts.insert(at(&[&view.block, &"word", &word]), inside.clone().into());
+                }
+                let marks = paragraph.runs.iter();
+                let marks = marks.flat_map(|run| run.marks.iter().map(|mark| (&run.text, mark)));
+                for (_, mark) in marks.filter(|(words, _)| words.contains(PEOPLES)) {
+                    if let TextMark::Link(link) = mark
+                        && let Some(page) = link.strip_prefix(crate::PAGE_LINK)
+                        && let Some(uses) = self.named_page(&PageId::stored(page))
+                    {
+                        let known = facts.entry(at(&[&view.block, &"link", &page])).or_default();
+                        known.within.extend(inside.clone());
+                        known.uses.extend(uses);
+                    }
                 }
             }
             inside.push((WorkedOn::View, view.title.clone()));
@@ -261,6 +282,9 @@ impl Crew {
                     facts.insert(key(&at(&[&"->", &field.id])), fact);
                 }
             }
+            if view.joined.is_some() {
+                self.joined_facts((page, &view), &inside, facts);
+            }
             if view.kind != BlockKind::App {
                 continue;
             }
@@ -279,6 +303,50 @@ impl Crew {
         }
     }
 
+    fn named_page(&mut self, page: &PageId) -> Option<Within> {
+        let known = |title: String| vec![(WorkedOn::Page, title)];
+        if let Some((table, row)) = self.here.row_of(page).unwrap() {
+            let title = self.here.row_title(&table, &row).ok()?;
+            let name = self.here.any_table_name(&table).unwrap_or_default();
+            let live = self.here.live_row_page(page).unwrap().is_some();
+            return live.then(|| vec![(WorkedOn::Row, title), (WorkedOn::Table, name)]);
+        }
+        let area = self.here.area_of(page).ok()?;
+        let entry = self.here.page_entry(&area, page).unwrap();
+        entry.map(|entry| known(entry.title))
+    }
+
+    fn joined_facts(&mut self, (page, view): (&PageId, &View), within: &Within, facts: &mut Facts) {
+        let shown = self.here.joined_tables(&Permission::Owner, page, &view.id);
+        let shown = shown.unwrap();
+        for table in shown.tables.iter().filter(|table| table.id != view.block) {
+            let fact = Fact {
+                within: within.clone(),
+                uses: vec![(WorkedOn::Table, table.name.clone())],
+            };
+            facts.insert(at(&[&view.id, &"joins", &table.id]), fact);
+        }
+        for column in shown
+            .columns
+            .iter()
+            .filter(|column| is_ours(&column.field.name))
+        {
+            let mut uses = Within::new();
+            for member in column.members.iter().filter(|_| column.named) {
+                let fields = self.here.database(&member.table).unwrap().unwrap().fields;
+                let name = fields.into_iter().find(|field| field.id == member.field);
+                uses.extend(name.map(|field| (WorkedOn::Field, field.name)));
+                let table = self.here.any_table_name(&member.table).unwrap_or_default();
+                uses.push((WorkedOn::Table, table));
+            }
+            if !uses.is_empty() {
+                let within = within.clone();
+                let key = at(&[&view.id, &"column", &column.field.name]);
+                facts.insert(key, Fact { within, uses });
+            }
+        }
+    }
+
     fn facts(&mut self) -> Facts {
         self.here.docs.clear();
         let mut facts = Facts::new();
@@ -289,6 +357,13 @@ impl Crew {
             let within = vec![(WorkedOn::Page, title.clone())];
             if is_ours(&title) {
                 facts.insert(at(&[&page, &title]), within.clone().into());
+            }
+            let above = self.here.page_entry(&area, &page).unwrap().unwrap().parent;
+            let above = above.map(|above| (at(&[&page, &"under", &above]), above));
+            if let Some((key, above)) = above.filter(|(key, _)| self.referred.contains(key)) {
+                let uses = self.named_page(&above).unwrap_or_default();
+                let within = within.clone();
+                facts.insert(key, Fact { within, uses });
             }
             self.text_facts(&page, &within, &mut facts);
         }
@@ -306,6 +381,20 @@ impl Crew {
                 let of = (WorkedOn::Field, &*field.name);
                 if is_ours(&field.name) {
                     facts.insert(at(&[&table, &field.id, &field.name]), inside(&[of]).into());
+                }
+                let formula = Formula::parse(&field.formula);
+                let named = formula.iter().flat_map(|formula| formula.references());
+                for id in named.flat_map(|named| named.ids()) {
+                    let used = read.fields.iter().find(|known| known.id.as_str() == *id);
+                    let key = at(&[&field.id, &table, &"reads", id]);
+                    let (_, number) = field.formula.rsplit_once(' ').unwrap_or_default();
+                    if let Some(used) = used.filter(|_| is_ours(number)) {
+                        let fact = Fact {
+                            within: inside(&[of]),
+                            uses: vec![(WorkedOn::Field, used.name.clone())],
+                        };
+                        facts.insert(key, fact);
+                    }
                 }
                 for option in field.options.iter().filter(|known| is_named(&known.name)) {
                     let kind = (WorkedOn::Kind, &*field.name);
@@ -419,7 +508,9 @@ impl Crew {
             Mutation::DuplicateTable { table, .. } => Some(table.clone()),
             _ => None,
         };
-        let before = copies.is_some().then(|| self.facts());
+        let before = copies
+            .is_some()
+            .then(|| (self.facts(), self.shown().tables));
         if let Mutation::SetCell {
             block,
             row,
@@ -429,6 +520,14 @@ impl Crew {
         {
             let links = to.iter().map(|to| at(&[block, row, field, &"=", to]));
             self.linked.extend(links);
+        }
+        if let Mutation::MovePage {
+            page,
+            parent: Some(above),
+            ..
+        } = &mutation
+        {
+            self.referred.insert(at(&[page, &"under", above]));
         }
         if let Mutation::SetOption {
             block,
@@ -450,6 +549,7 @@ impl Crew {
                 self.renamed.insert(name.clone());
             }
         }
+        let is_new = above_in(&mutation);
         let request = Request {
             actor: [self.agent.clone(), person()][usize::from(by_person)].clone(),
             origin: Origin::Ui,
@@ -468,21 +568,59 @@ impl Crew {
             Ok(Some(Created::Row(row))) if by_person => {
                 self.rows.insert(row);
             }
+            Ok(Some(Created::Page(page))) if by_person => {
+                let under = is_new.map(|above| at(&[&page, &"under", &above]));
+                self.referred.extend(under);
+            }
             _ => {}
         }
-        if let (Some(before), Some(from)) = (before, copies) {
+        if let (Some((before, known)), Some(from)) = (before, copies) {
             let copied = self.facts().into_keys();
             let copied = copied.filter(|fact| !before.contains_key(fact));
             self.copied.extend(copied);
             let tables = self.shown().tables.into_iter();
-            let tables =
-                tables.filter(|table| !before.keys().any(|fact| fact.starts_with(table.as_str())));
-            for table in tables {
+            for table in tables.filter(|table| !known.contains(table)) {
                 let links = self.linked.iter();
                 let links = links.filter_map(|link| link.strip_prefix(from.as_str()));
                 self.copied
                     .extend(links.map(|link| format!("{table}{link}")));
             }
+        }
+    }
+
+    fn run(&mut self) {
+        for table in self.shown().tables {
+            let read = self.here.database(&table).unwrap().unwrap();
+            let links = read.fields.iter().filter(|field| field.link.is_some());
+            let links: Vec<_> = links.collect();
+            let rows = self.here.rows(&table, &everything()).unwrap().rows;
+            let (Some(field), Some(row)) = (self.dice.one_of(&links), self.dice.one_of(&rows))
+            else {
+                continue;
+            };
+            let target = field.link.clone().unwrap();
+            let Ok(found) = self.here.rows(&target, &everything()) else {
+                continue;
+            };
+            let Some(to) = self.dice.one_of(&found.rows).map(|row| row.id.clone()) else {
+                continue;
+            };
+            let (doc, index) = self.here.database_index(&table).unwrap();
+            let to_cell = Cell::Links(vec![to.clone()]);
+            crate::database::set_cell(doc, index, &table, &row.id, &field.id, &to_cell, &[])
+                .unwrap();
+            self.linked
+                .insert(at(&[&table, &row.id, &field.id, &"=", &to]));
+            let run = self.here.record_run(
+                &crate::AutomationId::new().unwrap(),
+                Permission::Owner,
+                None,
+                vec![Document::Table(table)],
+                Vec::new(),
+                crate::automation::Told::default(),
+            );
+            run.unwrap();
+            return;
         }
     }
 
@@ -535,8 +673,9 @@ impl Crew {
         let options: Vec<OptionId> = options.map(|known| known.id.clone()).collect();
         let dice = &mut self.dice;
         let row = dice.one_of(&rows).map(|row| row.id.clone());
+        let read_block = block.clone();
         let mut page = dice.one_of(&pages)?.clone();
-        let choice = dice.below(24);
+        let choice = dice.below(31);
         match choice {
             0..=6 => {
                 let (field, row) = (field?, row?);
@@ -642,7 +781,57 @@ impl Crew {
                     kind: *dice.one_of(&kinds)?,
                 });
             }
+            24 => {
+                let known = read.fields.iter();
+                let known = known.filter(|field| field.kind == FieldKind::Formula);
+                let known: Vec<_> = known.collect();
+                let Some(set) = dice.one_of(&known) else {
+                    return by_person.then_some(Mutation::AddField {
+                        block,
+                        place: Place::Last,
+                        name,
+                        kind: FieldKind::Formula,
+                    });
+                };
+                let read = field.filter(|field| field.kind != FieldKind::Formula)?;
+                return Some(Mutation::SetFieldFormula {
+                    block,
+                    field: set.id.clone(),
+                    formula: format!("{{{}}} & {number}", read.id),
+                });
+            }
+            25 if by_person => {
+                let above = dice.one_of(&pages)?.clone();
+                return Some(match dice.below(2) {
+                    0 => Mutation::MovePage {
+                        page,
+                        parent: Some(above),
+                        place: Place::Last,
+                    },
+                    _ if pages.len() > 6 => return None,
+                    _ => Mutation::CreatePage {
+                        area: self.here.area_of(&above).unwrap(),
+                        parent: Some(above),
+                        title: name,
+                        id: None,
+                        table: None,
+                    },
+                });
+            }
+            25 if pages.len() < 5 => {
+                return Some(Mutation::CreatePage {
+                    area: self.here.area_of(&page).unwrap(),
+                    parent: None,
+                    title: name,
+                    id: None,
+                    table: None,
+                });
+            }
             _ => {}
+        }
+        let mut to = self.dice.one_of(&pages)?.clone();
+        if let Some(row) = some_row(&mut self.dice, &rows) {
+            to = self.here.row_page(&read_block, &row).unwrap();
         }
         let views = self.here.views(&page, 0, 50).unwrap_or_default();
         let view = self.dice.one_of(&views).cloned();
@@ -690,6 +879,7 @@ impl Crew {
             }),
             (18 | 19, _) if view.as_ref()?.kind == BlockKind::App => {
                 let block = view?.block;
+                let versions = self.here.app_versions(&block).unwrap_or_default().len();
                 Some(match (by_person, self.dice.below(2)) {
                     (true, 0) => Mutation::BindAppConnection {
                         page,
@@ -700,14 +890,75 @@ impl Crew {
                     (true, _) => Mutation::ApplyAppDraft {
                         page,
                         block,
-                        number: 0,
+                        number: u32::try_from(versions).unwrap() + 1,
                         confirm: false,
+                    },
+                    (false, 0) => Mutation::SetAppDraftCheck {
+                        page,
+                        block,
+                        summary: "Works".into(),
                     },
                     _ => Mutation::SetAppDraftFile {
                         page,
                         block,
                         path: "notes.ts".into(),
                         text: format!("export const note = {number};"),
+                    },
+                })
+            }
+            (26, true) if view.as_ref()?.kind == BlockKind::Section => {
+                let block = view?.block;
+                let text = text_of(&mut self.here, &page, &block)?;
+                let lines: Vec<&str> = text.split('\n').collect();
+                let line = self.dice.below(lines.len());
+                let above = lines[..line].iter().map(|line| 1 + line.chars().count());
+                let above: usize = above.sum();
+                let end = above + 1 + lines[line].chars().count();
+                let start = above + 1 + self.dice.below(end - above);
+                Some(Mutation::EditSection {
+                    page,
+                    block,
+                    edits: vec![SectionEdit::Mark {
+                        start: start.min(end - 1).max(above + 1),
+                        end,
+                        mark: TextMark::Link(format!("{}{to}", crate::PAGE_LINK)),
+                    }],
+                })
+            }
+            (27, _) if view.as_ref()?.kind == BlockKind::Section => {
+                let view = view?;
+                let text = text_of(&mut self.here, &page, &view.block)?;
+                let starts = text.chars().enumerate().filter(|(_, ch)| *ch == '\n');
+                let starts: Vec<usize> = starts.map(|(at, _)| at + 1).collect();
+                Some(Mutation::BreakSection {
+                    page,
+                    view: view.id,
+                    at: *self.dice.one_of(&starts)?,
+                    id: None,
+                })
+            }
+            (28, _) if view.as_ref()?.kind == BlockKind::Section => Some(Mutation::JoinSection {
+                page,
+                view: view?.id,
+            }),
+            (29 | 30, true) if view.as_ref()?.kind == BlockKind::Database => {
+                let view = view?;
+                let shown = self.here.joined_tables(&Permission::Owner, &page, &view.id);
+                let column = shown.ok().and_then(|shown| {
+                    let column = self.dice.one_of(&shown.columns)?;
+                    Some(column.field.id.clone())
+                });
+                Some(match column.filter(|_| view.joined.is_some()) {
+                    Some(column) => Mutation::NameColumn {
+                        page,
+                        view: view.id,
+                        column,
+                        name,
+                    },
+                    None => Mutation::SetViewTables {
+                        page,
+                        view: view.id,
+                        tables: vec![view.block, block],
                     },
                 })
             }
@@ -725,7 +976,7 @@ impl Crew {
                     return Some(Mutation::AddSection {
                         page,
                         after: None,
-                        text: name,
+                        text: format!("more\n{name}"),
                         id: None,
                     });
                 };
@@ -806,16 +1057,18 @@ impl Crew {
 
     fn meet(&mut self) {
         let base = self.here.store.inner.clone();
-        let there = Workspace::open(Flaky {
+        let mut there = Workspace::open(Flaky {
             inner: base.clone(),
             ..Flaky::default()
-        });
+        })
+        .unwrap();
+        run_apps(&mut there);
         for _ in 0..3 {
             let by_person = self.dice.below(2) == 0;
             self.change(by_person);
         }
         let mut written = self.facts();
-        let here = std::mem::replace(&mut self.here, there.unwrap());
+        let here = std::mem::replace(&mut self.here, there);
         for _ in 0..3 {
             let by_person = self.dice.below(2) == 0;
             self.change(by_person);
@@ -838,6 +1091,18 @@ impl Crew {
         }
         chosen
     }
+}
+
+fn above_in(mutation: &Mutation) -> Option<PageId> {
+    match mutation {
+        Mutation::CreatePage { parent, .. } => parent.clone(),
+        _ => None,
+    }
+}
+
+fn some_row(dice: &mut Dice, rows: &[crate::Row]) -> Option<RowId> {
+    let row = dice.one_of(rows)?.id.clone();
+    (dice.below(2) == 0).then_some(row)
 }
 
 fn names(work: &[Work], fact: &Fact) -> bool {
@@ -908,7 +1173,7 @@ fn reverts_take_no_work_untold(seed: u64) -> HashMap<&'static str, usize> {
     let mut crew = Crew::new(seed);
     let mut done: HashMap<&'static str, usize> = HashMap::new();
     let mut count = |what| *done.entry(what).or_default() += 1;
-    for step in 0..60 {
+    for step in 0..75 {
         match crew.dice.below(12) {
             0 => {
                 if matches!(crew.here.undo(&person()), Ok(Some(_))) {
@@ -989,8 +1254,13 @@ fn reverts_take_no_work_untold(seed: u64) -> HashMap<&'static str, usize> {
                 });
             }
             5 if crew.dice.below(3) == 0 => crew.assign(),
+            6 if crew.dice.below(3) == 0 => crew.run(),
             choice => crew.change(choice % 2 == 0),
         }
+    }
+    let of_app = |fact: &String| ["/ours", "/kept"].iter().any(|part| fact.ends_with(part));
+    if crew.facts().keys().any(of_app) {
+        count("in an App");
     }
     done
 }
@@ -1008,4 +1278,5 @@ fn nothing_a_person_wrote_goes_with_a_revert_that_did_not_name_it() {
     ] {
         assert!(done.get(what).is_some_and(|times| *times > 9), "{done:?}");
     }
+    assert!(done.contains_key("in an App"), "{done:?}");
 }

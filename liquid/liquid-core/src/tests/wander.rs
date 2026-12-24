@@ -465,7 +465,10 @@ fn a_long_group_that_was_redone_is_reverted_in_steps_that_grow_with_it() {
             typed.push(apply(&mut w, edit).unwrap().action);
         }
         w.undo(&owner).unwrap().unwrap();
+        assert_eq!(text_of(&mut w, &page, &block).unwrap(), "Beds");
         w.redo(&owner).unwrap().unwrap();
+        let typed_again = format!("{}Beds", "x".repeat(count));
+        assert_eq!(text_of(&mut w, &page, &block).unwrap(), typed_again);
         let (reverted, steps) = work_of(|| w.revert(&owner, &typed));
         reverted.unwrap();
         assert_eq!(text_of(&mut w, &page, &block).unwrap(), "Beds");

@@ -335,6 +335,9 @@ impl<S: Store> Workspace<S> {
         if self.reviewed.actions.len() > ids.len() || self.reviewed.compared.len() > changes {
             self.reviewed.keep_only(&ids);
         }
+        if ids.is_empty() {
+            self.reviewed.mentions = Mentions::default();
+        }
         let actions = &self.reviewed.actions;
         Ok(ids
             .iter()

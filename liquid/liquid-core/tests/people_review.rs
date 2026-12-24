@@ -5,8 +5,9 @@ mod common;
 use common::desk::{Desk, text};
 use common::*;
 use liquid_core::{
-    ActionId, Cell, Created, FieldId, FieldKind, Filter, Layout, Match, Mutation, PageId, Place,
-    Reverted, RowId, Sort, TabId, ViewId, WorkedOn,
+    ActionId, Actor, BlockId, Cell, Created, FieldId, FieldKind, Filter, Layout, Match, Mutation,
+    PageId, Permission, Place, Reverted, RowId, SectionEdit, Sort, TabId, TextMark, ViewId,
+    WorkedOn,
 };
 
 fn retyped(desk: &mut Desk, field: &FieldId, kind: FieldKind) -> ActionId {
@@ -228,4 +229,328 @@ fn a_link_in_text_and_a_formula_that_use_what_an_agent_added_are_told() {
         assert_eq!(desk.work(&id).unwrap().work[0].uses, 1);
         is_asked(&mut desk, &[id]);
     }
+}
+
+fn customer(desk: &mut Desk) -> (BlockId, FieldId) {
+    let (tickets, _) = table(&mut desk.w, &desk.page.clone(), "Tickets");
+    let customer = field(&mut desk.w, &tickets, "Customer", FieldKind::Link);
+    desk.person(Mutation::SetFieldLink {
+        block: tickets.clone(),
+        field: customer.clone(),
+        table: Some(desk.table.clone()),
+    });
+    (tickets, customer)
+}
+
+fn link_new_tickets(tickets: &BlockId, customer: &FieldId, to: &RowId) -> Mutation {
+    let step = serde_json::json!({"Set": {"field": customer, "value": {"Links": [to]}}});
+    let setup = serde_json::json!({"name": "Link", "conditions": [], "steps": [step],
+        "trigger": {"RowAdded": tickets}});
+    Mutation::CreateAutomation {
+        setup: serde_json::from_value(setup).unwrap(),
+    }
+}
+
+#[test]
+fn a_row_that_an_automation_linked_is_told() {
+    let mut desk = Desk::new();
+    let (tickets, customer) = customer(&mut desk);
+    let (added, mara) = agents_row(&mut desk);
+    desk.person(link_new_tickets(&tickets, &customer, &mara));
+    assert_eq!(desk.work(&added).unwrap().work[0].uses, 1);
+    row(&mut desk.w, &tickets);
+    let work = desk.work(&added).unwrap().work.remove(0);
+    assert_eq!((work.on, work.uses), (WorkedOn::Row, 2));
+    assert!(work.by.iter().any(|by| matches!(by, Actor::Automation(_))));
+}
+
+#[test]
+fn a_person_who_rewrites_an_agents_formula_or_filter_uses_what_it_names() {
+    let mut desk = Desk::new();
+    let (added, price) = desk.add_field("Price", FieldKind::Number);
+    let page = desk.page.clone();
+    let table = desk.table.clone();
+    let twice = field(&mut desk.w, &table, "Twice", FieldKind::Formula);
+    let times = |times: u8| Mutation::SetFieldFormula {
+        block: table.clone(),
+        field: twice.clone(),
+        formula: format!("{{{price}}} * {times}"),
+    };
+    let (view, tab) = first_view(&mut desk);
+    let above = |least: f64| Mutation::SetTabFilter {
+        page: page.clone(),
+        view: view.clone(),
+        tab: tab.clone(),
+        filters: vec![Filter {
+            field: price.clone(),
+            matches: Match::Above(Cell::Number(least)),
+        }],
+    };
+    desk.act(times(2));
+    desk.act(above(1.));
+    assert_eq!(desk.work(&added), None);
+    desk.person(times(3));
+    assert_eq!(desk.work(&added).unwrap().work[0].uses, 1);
+    desk.person(above(2.));
+    assert_eq!(desk.work(&added).unwrap().work[0].uses, 2);
+    desk.act(times(4));
+    assert_eq!(desk.work(&added).unwrap().work[0].uses, 2);
+}
+
+fn noted(desk: &mut Desk) -> (ActionId, PageId) {
+    let create = Mutation::CreatePage {
+        area: desk.w.areas().unwrap().remove(0).id,
+        parent: None,
+        title: "Notes".into(),
+        id: None,
+        table: None,
+    };
+    let (made, Some(Created::Page(notes))) = desk.act(create) else {
+        panic!("a Page")
+    };
+    (made, notes)
+}
+
+fn linked_to(desk: &Desk, (block, at): (&BlockId, usize), to: &PageId) -> Mutation {
+    Mutation::EditSection {
+        page: desk.page.clone(),
+        block: block.clone(),
+        edits: vec![SectionEdit::Mark {
+            start: at,
+            end: at + 5,
+            mark: TextMark::Link(format!("liquid://page/{to}")),
+        }],
+    }
+}
+
+#[test]
+fn a_link_that_moves_to_another_section_stays_its_persons() {
+    let mut desk = Desk::new();
+    let page = desk.page.clone();
+    let (made, notes) = noted(&mut desk);
+    let (_, view) = section(&mut desk.w, &page, None, "First");
+    let (_, lower) = section(&mut desk.w, &page, Some(&view), "Then\nSee the notes");
+    let views = desk.w.views(&page, 0, 50).unwrap();
+    let second = views.into_iter().find(|view| view.id == lower).unwrap();
+    let link = linked_to(&desk, (&second.block, 14), &notes);
+    desk.person(link);
+    let uses = |desk: &mut Desk| desk.work(&made).map(|taken| taken.work[0].uses);
+    desk.act(Mutation::JoinSection {
+        page: page.clone(),
+        view: lower,
+    });
+    assert_eq!(uses(&mut desk), Some(1));
+    desk.act(Mutation::BreakSection {
+        page,
+        view,
+        at: 6,
+        id: None,
+    });
+    assert_eq!(uses(&mut desk), Some(1));
+}
+
+#[test]
+fn a_person_who_breaks_a_section_uses_the_links_that_move() {
+    let mut desk = Desk::new();
+    let page = desk.page.clone();
+    let (made, notes) = noted(&mut desk);
+    let (text, view) = section(&mut desk.w, &page, None, "First\nThen\nSee the notes");
+    let link = linked_to(&desk, (&text, 20), &notes);
+    desk.act(link);
+    assert_eq!(desk.work(&made), None);
+    desk.person(Mutation::BreakSection {
+        page,
+        view,
+        at: 6,
+        id: None,
+    });
+    assert_eq!(desk.work(&made).unwrap().work[0].uses, 1);
+}
+
+#[test]
+fn a_view_that_joins_an_added_table_or_names_an_added_column_is_told() {
+    let mut desk = Desk::new();
+    let page = desk.page.clone();
+    let add = Mutation::AddTableBlock {
+        page: page.clone(),
+        name: "Leads".into(),
+        fields: Vec::new(),
+    };
+    let (made, Some(Created::Block { block: leads, .. })) = desk.act(add) else {
+        panic!("a Table")
+    };
+    let views = desk.w.views(&page, 0, 9).unwrap().into_iter();
+    let mut views = views.filter(|view| view.block == desk.table);
+    let view = views.next().unwrap().id;
+    desk.person(Mutation::SetViewTables {
+        page: page.clone(),
+        view: view.clone(),
+        tables: vec![desk.table.clone(), leads],
+    });
+    assert_eq!(desk.work(&made).unwrap().work[0].uses, 1);
+    let (added, _) = desk.add_field("Price", FieldKind::Number);
+    assert_eq!(desk.work(&added), None);
+    let columns = desk
+        .w
+        .joined_tables(&Permission::Owner, &page, &view)
+        .unwrap()
+        .columns;
+    let price = columns.iter().find(|column| column.field.name == "Price");
+    desk.person(Mutation::NameColumn {
+        page,
+        view,
+        column: price.unwrap().field.id.clone(),
+        name: "Cost".into(),
+    });
+    assert_eq!(desk.work(&added).unwrap().work[0].uses, 1);
+}
+
+#[test]
+fn a_person_whose_only_link_an_agent_replaced_uses_nothing() {
+    let mut desk = Desk::new();
+    let page = desk.page.clone();
+    let add = Mutation::AddTableBlock {
+        page: page.clone(),
+        name: "Clients".into(),
+        fields: Vec::new(),
+    };
+    let (made, Some(Created::Block { block: clients, .. })) = desk.act(add) else {
+        panic!("a Table")
+    };
+    let of = field(&mut desk.w, &desk.table.clone(), "Of", FieldKind::Link);
+    let link = |table: &BlockId| Mutation::SetFieldLink {
+        block: desk.table.clone(),
+        field: of.clone(),
+        table: Some(table.clone()),
+    };
+    let link = link(&clients);
+    desk.act(link);
+    let mut client = || {
+        let add = Mutation::AddRow {
+            block: clients.clone(),
+            place: Place::Last,
+            cells: Vec::new(),
+        };
+        let (_, Some(Created::Row(row))) = desk.act(add) else {
+            panic!("a row")
+        };
+        row
+    };
+    let [mara, noor] = [client(), client()];
+    let set = desk.set(0, &of, Cell::Links(vec![mara]));
+    desk.person(set);
+    assert_eq!(desk.work(&made).unwrap().work[0].uses, 1);
+    let set = desk.set(0, &of, Cell::Links(vec![noor]));
+    desk.act(set);
+    assert_eq!(desk.work(&made), None);
+}
+
+#[test]
+fn a_link_to_the_page_is_no_use_of_a_block_on_it() {
+    let mut desk = Desk::new();
+    let page = desk.page.clone();
+    let add = Mutation::AddSection {
+        page: page.clone(),
+        after: None,
+        text: "From the agent".into(),
+        id: None,
+    };
+    let (added, _) = desk.act(add);
+    let (text, _) = section(&mut desk.w, &page, None, "See the notes");
+    let link = linked_to(&desk, (&text, 9), &page);
+    desk.person(link);
+    assert_eq!(desk.work(&added), None);
+}
+
+#[test]
+fn work_that_did_not_change_keeps_its_mark() {
+    let mut desk = Desk::new();
+    let (tickets, customer) = customer(&mut desk);
+    let page = desk.page.clone();
+    let add = Mutation::DuplicateTable {
+        page,
+        after: None,
+        table: desk.table.clone(),
+        name: "Guests".into(),
+        tabs: Vec::new(),
+        id: None,
+    };
+    let (made, Some(Created::Block { block: guests, .. })) = desk.act(add) else {
+        panic!("a Table")
+    };
+    desk.person(Mutation::SetFieldLink {
+        block: tickets.clone(),
+        field: customer.clone(),
+        table: Some(guests.clone()),
+    });
+    let guests = [row(&mut desk.w, &guests), row(&mut desk.w, &guests)];
+    let linked = row(&mut desk.w, &tickets);
+    let to = Cell::Links(vec![guests[0].clone()]);
+    set_cell(&mut desk.w, &tickets, &linked, &customer, to);
+    desk.person(link_new_tickets(&tickets, &customer, &guests[1]));
+    row(&mut desk.w, &tickets);
+    let first = desk.work(&made).unwrap();
+    assert!(first.work[0].by.len() > 1);
+    for _ in 0..20 {
+        assert_eq!(desk.work(&made).unwrap(), first);
+    }
+}
+
+#[test]
+fn text_a_person_typed_in_a_section_that_an_agent_broke_off_and_joined_again_is_told() {
+    let mut desk = Desk::new();
+    let page = desk.page.clone();
+    let (_, view) = section(&mut desk.w, &page, None, "First\nThen\nLast");
+    let broke = Mutation::BreakSection {
+        page: page.clone(),
+        view,
+        at: 6,
+        id: None,
+    };
+    let (broke, Some(Created::Block { block, view })) = desk.act(broke) else {
+        panic!("a section")
+    };
+    desk.person(Mutation::EditSection {
+        page: page.clone(),
+        block,
+        edits: vec![SectionEdit::Splice {
+            at: 1,
+            delete: 0,
+            insert: "At ".into(),
+        }],
+    });
+    let (joined, _) = desk.act(Mutation::JoinSection { page, view });
+    assert_eq!(desk.work(&joined), None);
+    let taken = desk.w.work_reverted_with(&[joined, broke]).unwrap();
+    assert_eq!(taken.unwrap().work[0].on, WorkedOn::Block);
+}
+
+#[test]
+fn text_of_a_person_that_an_agent_joined_to_its_own_section_is_told() {
+    let mut desk = Desk::new();
+    let page = desk.page.clone();
+    let (_, first) = section(&mut desk.w, &page, None, "First");
+    let (_, view) = section(&mut desk.w, &page, Some(&first), "From a person");
+    let add = Mutation::AddSection {
+        page: page.clone(),
+        after: Some(first),
+        text: "From the agent".into(),
+        id: None,
+    };
+    let (added, _) = desk.act(add);
+    assert_eq!(desk.work(&added), None);
+    let (joined, _) = desk.act(Mutation::JoinSection { page, view });
+    let taken = desk.work(&added).unwrap();
+    assert_eq!(taken.work[0].on, WorkedOn::Block);
+    assert_eq!(taken.work[0].by, [owner()]);
+    assert_eq!(desk.work(&joined), None);
+    let both = [joined, added];
+    assert_eq!(desk.w.work_reverted_with(&both).unwrap(), None);
+    assert!(
+        desk.w
+            .revert_all(&owner(), &both)
+            .unwrap()
+            .stayed
+            .is_empty()
+    );
 }
