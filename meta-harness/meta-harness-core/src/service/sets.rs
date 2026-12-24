@@ -564,7 +564,9 @@ pub(super) fn carried(shared: &Shared, thread: &str) -> Result<Option<CarriedToo
     let bound = bound.or_else(|| offered.sets.is_some().then(Binding::default));
     let follows = shared.store.follows()?;
     let given = thread_sets::only_given(&shared.store.db(), thread)?;
+    let assumed = thread_sets::assumed(&shared.store.db(), thread)?;
     Ok(bound.map(|bound| CarriedTools {
+        assumed,
         workspace: follows.map(|follows| follows.workspace).unwrap_or_default(),
         set: offered.set(&bound).map(|set| set.id.clone()),
         given,

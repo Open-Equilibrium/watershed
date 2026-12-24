@@ -237,6 +237,46 @@ async fn what_arrives_for_a_thread_that_moved_on_goes_after_it() {
     assert!(empty.host.agents().await.unwrap().is_empty());
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_that_came_back_is_another_one_and_its_agent_and_set_follow_it() {
+    let dir = tempdir::Dir::new();
+    let [sets, empty, open] = &three(dir.path()).await;
+    let created = sets.host.agent_create(hiring_bot(&sets.repo)).await;
+    let thread = created.unwrap().thread;
+    wait(&sets.open(&thread).await, completed(1)).await;
+    for place in [empty, open] {
+        apply_sets(&place.host, "w1", both_sets()).await;
+    }
+    empty.refuse_agents(true);
+    let there = moved_by_t3(sets, empty, &thread).await;
+    unfinished(&sets.host, &thread).await;
+    let back = moved_by_t3(empty, sets, &there).await;
+    assert_ne!(back, thread);
+    let again = json!({"threadId": thread, "environmentId": open.environment});
+    let home = sets.home.clone();
+    let started = async move { t3_call(&home, "threadHandoff.start", again).await };
+    let refused = tokio::spawn(started).await.unwrap_err().into_panic();
+    let refused = refused.downcast::<String>().unwrap();
+    assert!(refused.contains("move is already departed"), "{refused}");
+    let last = moved_by_t3(sets, open, &back).await;
+    let left = unfinished(&sets.host, &thread).await;
+    assert_eq!(left.arrived_as, there);
+    empty.refuse_agents(false);
+    sets.host.finish_move(&thread).await.unwrap();
+    settle("the agent is where its thread is", async || {
+        let agents = open.host.agents().await.unwrap();
+        (agents.first()?.thread == last).then_some(())
+    })
+    .await;
+    for place in [sets, empty, open] {
+        finished(&place.host).await;
+    }
+    let hiring = ThreadSet::Id("hiring".to_owned());
+    on_set(&open.open(&last).await, hiring, &["beta"]).await;
+    assert!(sets.host.agents().await.unwrap().is_empty());
+    assert!(empty.host.agents().await.unwrap().is_empty());
+}
+
 async fn trying(host: &remote::Host, thread: &str) -> UnfinishedMove {
     settle("the waiting move is told", async || {
         let moves = host.unfinished_moves().await.unwrap().into_iter();

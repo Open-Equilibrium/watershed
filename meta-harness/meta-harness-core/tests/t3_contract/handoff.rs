@@ -205,6 +205,7 @@ async fn only_the_paired_origin_can_retry_a_failed_carry_and_introduce_the_renam
         "did not arrive from",
     );
     let tools = CarriedTools {
+        assumed: false,
         workspace: "w1".to_owned(),
         given: false,
         set: None,
@@ -549,6 +550,7 @@ async fn a_refused_adoption_leaves_no_capability_set_and_the_next_one_brings_its
     let mut profile = news_carry();
     let on = |set: &str| {
         Some(CarriedTools {
+            assumed: false,
             workspace: "w1".to_owned(),
             given: false,
             set: Some(set.to_owned()),
@@ -588,6 +590,7 @@ async fn an_agent_that_arrived_starts_with_its_tools_although_the_link_drops() {
     let profile = AgentCarry {
         handoff: "this-move".to_owned(),
         set: Some(CarriedTools {
+            assumed: false,
             workspace: "w1".to_owned(),
             given: false,
             set: Some("everyday".to_owned()),

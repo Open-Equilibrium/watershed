@@ -13,7 +13,6 @@ use crate::handoff::Handoff;
 use crate::hosts;
 use crate::remote;
 use crate::thread::{Thread, details};
-use crate::thread_sets::Binding;
 use crate::unfinished_moves::{self, Departed, State, UnfinishedMove};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -196,7 +195,7 @@ fn new_among(shared: &Shared, departed: freed::Departed) -> Result<Vec<Departed>
             Some(State::Waits | State::Failed) => {}
             _ if brings => {
                 if !recorded {
-                    crate::thread_sets::inherit(&tx, thread, &Binding::default())?;
+                    crate::thread_sets::assume(&tx, thread)?;
                 }
                 unfinished_moves::note(&tx, &departed, State::Waits)?;
                 new.push(departed);
