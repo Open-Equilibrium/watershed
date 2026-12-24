@@ -129,7 +129,8 @@ final class CssKit(final WidgetTester tester) {
     List<Object?> fonts = const [],
     Map<String, Object?> state = const {},
   }) {
-    final turn = asked('style').last['turn'];
+    final question = asked('style').last;
+    final around = question['around']! as Map<String, Object?>;
     arrive(
       jsonEncode({
         ...tree['since'] == null ? relative(tree) : tree,
@@ -137,13 +138,20 @@ final class CssKit(final WidgetTester tester) {
           'styles': styles,
           'fonts': fonts,
           'version': 1,
-          'turn': turn,
+          'turn': question['turn'],
           'timers': timers,
+          'containers': around['containers'],
           ...state,
         },
       }).replaceAll('"1e999"', '1e999'),
     );
   }
+
+  void reopen(Map<String, Object?> tree, List<Object?> styles) => answer(
+    tree,
+    styles,
+    state: const {'turn': null, 'containers': <String, Object?>{}},
+  );
 
   void draw(List<Object?> commands) => arrive(
     jsonEncode({

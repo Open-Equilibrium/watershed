@@ -101,11 +101,11 @@ class CssViewState()
   });
   Json? _tree;
   Json _state = const {};
+  Object get _held => _state['containers'] ?? const <String, Object?>{};
   int _measured = 0;
   var _settling = false;
   var _steadied = Duration.zero;
   Json _around = const {};
-  var _containers = const <Object, List<Object>>{};
   var _passes = 0;
   double _width = 0;
   double _window = 0;
@@ -266,6 +266,7 @@ class CssViewState()
     final version = number(css['version']).toInt();
     if (version != _events.version) _passes = 0;
     _events.version = version;
+    _state = css;
     scene.update(tree);
     input.rebind();
     _waited();
@@ -317,7 +318,7 @@ class CssViewState()
     _awaiting = false;
     _framing = false;
     _beating = false;
-    _measured = 0;
+    _measured = _passes = 0;
     _notices.clear();
     _timers.clear();
     elements.reset();
@@ -328,7 +329,6 @@ class CssViewState()
   }
 
   void _accept(Json css) {
-    _state = css;
     _timers.want((css['timers'] as List?) ?? const []);
     _events.heard(css);
     unawaited(_files.read(css['read']));
@@ -368,16 +368,17 @@ class CssViewState()
   }
 
   void _contain() {
-    if (_passes >= _mostPasses) return;
+    if (_awaiting || _passes >= _mostPasses) return;
     final sizes = {
       for (final box in scene.containers)
-        box.token: [
-          for (final side in [box.contentRect.width, box.contentRect.height])
-            tidy(side / box.style.zoom),
-        ],
+        if (box.id case final id?)
+          '$id': [
+            for (final side in [box.contentRect.width, box.contentRect.height])
+              tidy(side / box.style.zoom),
+          ],
     };
-    if (same(sizes, _containers)) return;
-    _containers = sizes;
+    if (same(sizes, _held)) return;
+    _state = {..._state, 'containers': sizes};
     _passes++;
     _restyle();
   }
@@ -401,11 +402,7 @@ class CssViewState()
       'version': _tree == null ? 0 : _css['version'],
       'around': {
         ..._around,
-        'containers': {
-          if (_shown)
-            for (final box in scene.containers)
-              '${box.id}': ?_containers[box.token],
-        },
+        'containers': _shown ? _held : const {},
         'width': _width,
         'ratio': scene.ink.ratio,
         'height': scene.view = _height = _visibleHeight(),
@@ -519,7 +516,7 @@ class CssViewState()
   void _framed(Json frame) {
     if (frame['css'] case final Json css) {
       admitState(css);
-      _accept(css);
+      _accept(_state = css);
     }
     if (frame['canvas'] == null) return;
     _framing = false;

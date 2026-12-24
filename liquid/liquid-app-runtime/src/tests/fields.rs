@@ -434,6 +434,35 @@ export default function View() {
 }
 
 #[test]
+fn the_app_names_the_container_sizes_it_still_knows() {
+    let ui = r#"import { useState } from "liquid:app";
+export default function View() {
+  const [step, go] = useState(0);
+  return <main>{step === 1 && <p>new</p>}<button id="on" onClick={() => go(step + 1)} />{step < 2 ? <section id="a" /> : <p />}{step < 2 ? null : <section id="b" />}</main>;
+}"#;
+    let first = run(ui, &[]);
+    let id = |answer: &Value, name: &str| find(tree(answer), name)["id"].to_string();
+    let mut told = json!({});
+    told[id(&first[0], "a")] = json!([200.5, 30.0]);
+    let mut requests = vec![control(
+        json!({"op": "style", "turn": 1, "version": 1, "around": {"containers": told}}),
+    )];
+    let go = tree(&first[0]);
+    let path = heard(go, "on", "onClick").expect("a way");
+    for _ in 0..2 {
+        let press = sent("onClick", find(go, "on"), path.clone(), 1, &json!({}));
+        requests.push(press);
+    }
+    let seen = run(ui, &requests);
+    let known = |at: usize| css(&seen[at])["containers"].clone();
+    assert_eq!(known(0), json!({}));
+    assert_eq!(known(1), told);
+    assert_ne!(id(&seen[2], "a"), id(&first[0], "a"));
+    assert_eq!(known(2), json!({id(&seen[2], "a"): [200.5, 30.0]}));
+    assert_eq!(known(3), json!({}));
+}
+
+#[test]
 fn what_the_pointer_is_over_survives_a_new_field_before_it() {
     let source = r#"
 import { useState } from "liquid:app";

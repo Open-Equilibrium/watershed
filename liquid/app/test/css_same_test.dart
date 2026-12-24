@@ -398,6 +398,8 @@ void main() {
         case 6 when !picture.isCompleted:
           picture.complete();
           await _arrived(tester, kit);
+        case 7:
+          kit.reopen({...last, 'sent': ++sent}, _styles);
       }
       await kit.place(light ? .light : .dark, width: width);
       await tester.pump();
@@ -405,17 +407,32 @@ void main() {
         model.change();
       }
       final next = model.now;
-      if (whole) {
-        kit.answer({...next, 'sent': ++sent}, _styles, state: state);
-      } else {
-        kit.answer(
-          {'since': sent, 'sent': ++sent, 'root': _root(last, next)},
-          const [],
-          state: state,
-        );
+      void answer() {
+        final told = {...state, 'version': turn + 2};
+        if (whole) {
+          kit.answer({...next, 'sent': ++sent}, _styles, state: told);
+        } else {
+          final root = _root(last, next);
+          final tree = {'since': sent, 'sent': ++sent, 'root': root};
+          kit.answer(tree, const [], state: told);
+        }
+        last = next;
       }
-      last = next;
+
+      answer();
       await tester.pump();
+      if (outside.nextBool()) {
+        for (var asked = 0; asked != kit.asked('style').length;) {
+          asked = kit.asked('style').length;
+          answer();
+          await tester.pump();
+        }
+        final around = kit.asked('style').last['around']! as Json;
+        expect((around['containers']! as Json).keys.toSet(), {
+          for (final box in kit.state.scene.containers)
+            if (box.id case final id?) '$id',
+        }, reason: 'seed $seed turn $turn');
+      }
       expect(kit.app.error, isNull);
       await tester.pump(const Duration(milliseconds: 40));
       final all = kit.state.scene.root!.all;
@@ -586,17 +603,59 @@ void main() {
       await tester.pump();
     }
     final asked = kit.asked('style').length;
-    kit.answer({
-      'since': 1,
-      'sent': 2,
-      'root': _root(tree('ab'), tree('nab')),
-    }, const []);
+    kit.answer(
+      {'since': 1, 'sent': 2, 'root': _root(tree('ab'), tree('nab'))},
+      const [],
+      state: {
+        'containers': {
+          '2': [150, 30],
+        },
+      },
+    );
     final again = kit.asked('style').skip(asked).single['around']! as Json;
     expect(again['hover'], containsAll([0, 2]));
     expect((again['containers']! as Json).keys, ['2']);
     await mouse.removePointer();
     await tester.pumpWidget(const SizedBox());
   });
+
+  for (final (name, reopens) in const [
+    ('a reopened App hears the sizes of its containers', true),
+    ('a container that took the place of another is measured', false),
+  ]) {
+    testWidgets(name, (tester) async {
+      final kit = CssKit(tester);
+      Json tree(int at) => el('main', 0, 0, [
+        for (var id = 1; id < 3; id++)
+          {...el(id == at ? 'section' : 'p', id, 1), if (id == at) 'ct': true},
+      ]);
+      const styles = [
+        {'display': 'block'},
+        {'display': 'block', 'height': 30},
+      ];
+      Object? held() =>
+          (kit.asked('style').last['around']! as Json)['containers'];
+      await kit.show({...tree(1), 'sent': 1}, styles);
+      await tester.pump();
+      const size = [200, 30];
+      expect(held(), {'1': size});
+      kit.answer({...tree(1), 'sent': 2}, styles);
+      await tester.pump();
+      final asked = kit.asked('style').length;
+      if (reopens) {
+        kit.reopen({...tree(1), 'sent': 3}, styles);
+        expect(held(), isEmpty);
+        kit.answer({...tree(1), 'sent': 4}, styles);
+      } else {
+        const lost = {'version': 2, 'containers': <String, Object?>{}};
+        kit.answer({...tree(2), 'sent': 3}, styles, state: lost);
+      }
+      await tester.pump();
+      expect(kit.asked('style').length, greaterThan(asked));
+      expect(held(), {reopens ? '1' : '2': size});
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   for (final gone in [false, true]) {
     testWidgets('a late event of a ${gone ? 'gone' : 'changed'} part', (
