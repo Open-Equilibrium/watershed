@@ -729,6 +729,7 @@ class CellSelection({
     final keys = HardwareKeyboard.instance;
     if (pressed(event, .insertRowBelow)) {
       if (event is! KeyRepeatEvent) insertBelow(_keyAt(selected!.$1)!);
+    if (!cellsFocus.hasPrimaryFocus) return .ignored;
       return .handled;
     }
     final column = fields().elementAtOrNull(selected!.$2);

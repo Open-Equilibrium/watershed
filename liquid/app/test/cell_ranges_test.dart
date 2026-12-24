@@ -693,4 +693,74 @@ void main() {
     await tap(tester, find.text('Dogwood'));
     expectNone(bar);
   });
+
+  testWidgets('keys pressed in a field of the header or the footer leave the '
+      'selected cells alone', (tester) async {
+    const twice = BridgeField(
+      id: 'twice',
+      name: 'Twice',
+      kind: .formula,
+      options: [],
+      formula: '{amount} * 2',
+    );
+    await show(tester, fields: const [_customer, _amount, _status, twice]);
+    held = const Pasted(text: 'lost');
+    final before = stored();
+    final menu = find.byKey(const Key('field menu'));
+    Finder typing(Finder place) =>
+        find.descendant(of: place, matching: find.byType(TextField)).last;
+    Future<void> open(String field) => tap(
+      tester,
+      find
+          .descendant(
+            of: find
+                .ancestor(
+                  of: kit.inTable(find.text(field)),
+                  matching: find.byType(Row),
+                )
+                .first,
+            matching: find.byKey(const Key('column menu')),
+          )
+          .first,
+    );
+    Future<void> press(Finder field) async {
+      await tap(tester, field);
+      final selected = status(tester);
+      expect(selected, startsWith('4 cells'));
+      for (final pressed in <LogicalKeyboardKey>[
+        .keyC,
+        .keyX,
+        .keyV,
+        .keyD,
+        .keyA,
+      ]) {
+        await command(tester, pressed);
+      }
+      await shifted(tester, .arrowDown);
+      await shifted(tester, .arrowRight);
+      await key(tester, .backspace);
+      expect(status(tester), selected);
+      expect(stored(), before);
+      expect(held.text, 'lost');
+    }
+
+    await drag(tester, at(tester, 0, 0), at(tester, 1, 1));
+    await open('Status');
+    await press(typing(menu));
+    await tap(tester, inside(menu, find.text('Options')));
+    await tap(tester, inside(menu, find.text('Open')));
+    await press(inside(menu, find.byKey(const Key('option name'))));
+    await key(tester, .escape);
+    await open('Twice');
+    await press(typing(menu));
+    await key(tester, .escape);
+    await tap(tester, find.byKey(ValueKey('total ${kit.id('amount')}')));
+    await tap(
+      tester,
+      inside(find.byKey(const Key('total menu')), find.text('Formula')),
+    );
+    await press(
+      typing(find.byKey(ValueKey('footer formula ${kit.id('amount')}'))),
+    );
+  });
 }
