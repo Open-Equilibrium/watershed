@@ -217,10 +217,15 @@ final class const CssFonts([
   }
 
   static const _heavier = {
+    'Helvetica': {100: 400, 200: 400, 300: 400},
     'Helvetica Neue': {600: 700},
+    'Seravek': {600: 700},
     'Futura': {600: 700},
     'YuGothic': {600: 700},
+    'YuKyokasho': {600: 700},
+    'YuKyokasho Yoko': {600: 700},
     'YuMincho': {700: 800},
+    'YuMincho +36p Kana': {700: 800},
     'Avenir': {600: 900, 700: 900, 800: 900, 900: 800},
     'Avenir Next': {300: 200},
     'Avenir Next Condensed': {300: 200},
@@ -228,6 +233,8 @@ final class const CssFonts([
     'Gill Sans': {800: 900},
     'Optima': {800: 900},
     'Snell Roundhand': {800: 900},
+    'Iowan Old Style': {800: 900},
+    'Superclarendon': {800: 900},
     'Hiragino Sans': {
       300: 400,
       400: 500,

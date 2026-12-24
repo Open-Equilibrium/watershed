@@ -52,6 +52,20 @@ extension on CssKit {
 }
 
 void main() {
+  test('a weight a family lacks takes the cut Chromium takes', () {
+    final taken = [
+      for (final (family, weight) in const [
+        ('Helvetica', 300.0),
+        ('Helvetica', 700.0),
+        ('Seravek', 600.0),
+        ('Seravek', 500.0),
+        ('Iowan Old Style', 800.0),
+        ('Superclarendon', 800.0),
+      ])
+        CssFonts.hundreds(family, weight),
+    ];
+    expect(taken, [400, 700, 700, 500, 900, 900]);
+  });
   test('letters of other scripts are spaced as their system font is', () {
     final spaces = {
       for (final letter in ['ж', 'א', 'ა', 'क', 'ক', 'ಕ', 'ب', 'ก', '水'])
