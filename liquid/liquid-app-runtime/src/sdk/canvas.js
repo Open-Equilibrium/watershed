@@ -38,7 +38,7 @@ globalThis.ImageData = class ImageData {
 
 class Drawing2D {
   constructor(width, height, canvas = null) {
-    Object.assign(this, { width, height, canvas, out: [], held: { ...START }, saved: [] });
+    Object.assign(this, { width, height, canvas, out: [], reads: new Set(), held: { ...START }, saved: [] });
     Object.seal(this);
   }
   reset() {
@@ -62,10 +62,11 @@ class Drawing2D {
   }
 }
 const SETTERS = Object.keys(START);
+START.smooth = true;
 const MISSING = {
   filter: "use the CSS property filter on the canvas", shadowOffsetX: "draw the shadow as its own shape",
   shadowOffsetY: "draw the shadow as its own shape", lineDashOffset: "start the line elsewhere",
-  miterLimit: "use lineJoin", imageSmoothingEnabled: "draw at the size of the picture",
+  miterLimit: "use lineJoin",
   letterSpacing: "draw each letter", direction: "use textAlign",
 };
 for (const [name, hint] of Object.entries(MISSING)) {
@@ -73,6 +74,13 @@ for (const [name, hint] of Object.entries(MISSING)) {
     set() { throw new Error(`the canvas has no ${name}; ${hint}`); },
   });
 }
+Object.defineProperty(Drawing2D.prototype, "imageSmoothingEnabled", {
+  get() { return this.held.smooth; },
+  set(value) {
+    this.held.smooth = Boolean(value);
+    this.out.push(13, value ? 1 : 0);
+  },
+});
 SETTERS.forEach((name, at) => {
   Object.defineProperty(Drawing2D.prototype, name, {
     get() { return this.held[name]; },
@@ -120,8 +128,17 @@ Object.assign(Drawing2D.prototype, {
   },
   strokeText(text, x, y) { this.out.push(46, `${text}`, round(x), round(y)); },
   drawImage(given, x, y, w, h, ...rest) {
-    const image = given instanceof AppElement ? given.getAttribute("src") : given;
+    const source = given instanceof AppElement ? nodeOf(given) : null;
+    const image = source ? given.getAttribute("src") : given;
     if (rest.length > 0) throw new Error("drawImage takes image, x, y, width, height; put one picture in each file");
+    if (source?.type === "canvas") {
+      if (typeof source.props.draw === "function") throw new Error("drawImage takes a <canvas> drawn with getContext, not one with the prop draw");
+      if (!source.pen) return;
+      flushed(source);
+      this.reads.add(source);
+      this.out.push(57, source.id, round(x), round(y), round(w ?? 0), round(h ?? 0));
+      return;
+    }
     if (/\.svg$/i.test(image)) throw new Error("drawImage takes PNG, JPEG, GIF, WebP and BMP files, not SVG; draw the shapes, or show the file in <img>");
     this.out.push(47, image, round(x), round(y), round(w ?? 0), round(h ?? 0));
   },
@@ -166,6 +183,55 @@ function pathAnd(given) {
 }
 
 const LARGEST = 16777216;
+const TOGETHER = LARGEST * 4;
+const COLLECT = globalThis.__liquid_collect;
+const HIDDEN = new Set();
+const SAID = [];
+let hidden = 0;
+let painting = null;
+let area = 0;
+
+function hiddenCanvas() {
+  const node = new Node("canvas", null);
+  Object.assign(node, { props: {}, id: --hidden });
+  HIDDEN.add(node.entry = { id: node.id, held: new WeakRef(node), area: 0 });
+  weigh(node);
+  return handle(node);
+}
+
+const hiddenNodes = () => [...HIDDEN].map(({ held }) => held.deref()).filter(Boolean);
+const drawnNodes = () => [...view?.pens ?? [], ...hiddenNodes()];
+const watched = () => (view?.follows ?? 0) + HIDDEN.size;
+
+function crowded() {
+  if (watched() > WATCHED) return `an App uses at most ${WATCHED} elements through ref or canvases out of sight; put the ref on the element around them, and make such a canvas once and draw on it again`;
+  return area > TOGETHER ? "the canvases of an App have at most 67,108,864 pixels together; make them smaller, or make one once and draw on it again" : null;
+}
+
+function weigh(node) {
+  const [width, height] = sizeOf(node);
+  area += width * height - node.entry.area;
+  node.entry.area = width * height;
+  fit();
+}
+
+function fit() {
+  if (!crowded()) return;
+  drawings();
+  COLLECT();
+  swept();
+  const problem = crowded();
+  if (problem) throw new Error(problem);
+}
+
+function swept() {
+  for (const entry of HIDDEN) {
+    if (entry.held.deref()) continue;
+    HIDDEN.delete(entry);
+    area -= entry.area;
+    SAID.push([entry.id, "draw", 0, 0, []]);
+  }
+}
 
 function sizeOf(node) {
   const [width, height] = [["width", 300], ["height", 150]].map(([name, usual]) => {
@@ -184,7 +250,11 @@ function penOf(node, kind) {
     node.pen = new Drawing2D(...sizeOf(node), handle(node));
     node.pen.reset();
   }
-  view.pens.add(track(node));
+  if (node.id >= 0 && !view.pens.has(node)) {
+    view.pens.add(track(node));
+    node.entry ??= { area: 0 };
+    weigh(node);
+  }
   return node.pen;
 }
 
@@ -193,13 +263,26 @@ function resized(node) {
   if (node.pen.width === width && node.pen.height === height) return;
   Object.assign(node.pen, { width, height });
   node.pen.reset();
+  if (view.pens.has(node)) weigh(node);
+}
+
+function flushed(node) {
+  if (node.pen.out.length === 0) return;
+  if (painting?.reads.has(node)) throw new Error("the prop draw shows one state of a canvas in each frame; draw on it before the first drawImage, or use getContext through a ref");
+  for (const other of drawnNodes()) if (other !== node && other.pen?.reads.has(node)) flushed(other);
+  const { width, height, out, reads } = node.pen;
+  reads.clear();
+  SAID.push([node.id, "draw", width, height, out.splice(0)]);
 }
 
 function drawings() {
-  for (const node of view.pens) {
-    if (node.order < 0) view.pens.delete(node);
-    else if (node.pen.out.length > 0) ask(node, "draw", node.pen.width, node.pen.height, node.pen.out.splice(0));
+  for (const node of view?.pens ?? []) {
+    if (node.order >= 0) continue;
+    view.pens.delete(node);
+    area -= node.entry.area;
+    node.entry.area = 0;
   }
+  for (const node of drawnNodes()) if (node.pen) flushed(node);
 }
 
 globalThis.getComputedStyle = (element) => {

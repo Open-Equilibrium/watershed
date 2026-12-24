@@ -21,6 +21,7 @@ const CSS_GLOBAL: &str = "__liquid_css";
 const COLOUR_GLOBAL: &str = "__liquid_colour";
 const PIXELS_GLOBAL: &str = "__liquid_pixels";
 const FILE_GLOBAL: &str = "__liquid_file";
+const COLLECT_GLOBAL: &str = "__liquid_collect";
 
 #[derive(Clone)]
 struct AppModules(Rc<Modules>);
@@ -109,6 +110,8 @@ impl Engine {
                 ctx.globals().set(PIXELS_GLOBAL, pixels)?;
                 let file = Function::new(ctx.clone(), handing(hand))?;
                 ctx.globals().set(FILE_GLOBAL, file)?;
+                let collect = Function::new(ctx.clone(), |ctx: Ctx<'_>| ctx.run_gc())?;
+                ctx.globals().set(COLLECT_GLOBAL, collect)?;
                 let (module, promise) =
                     Module::declare(ctx.clone(), entry, code.code.as_str())?.eval()?;
                 promise.finish::<()>()?;
@@ -118,6 +121,7 @@ impl Engine {
                 ctx.globals().remove(COLOUR_GLOBAL)?;
                 ctx.globals().remove(PIXELS_GLOBAL)?;
                 ctx.globals().remove(FILE_GLOBAL)?;
+                ctx.globals().remove(COLLECT_GLOBAL)?;
                 let declaration = default_export(&namespace)?.get::<_, Value>("declaration")?;
                 Ok((
                     Persistent::save(&ctx, namespace),

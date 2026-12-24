@@ -1,5 +1,6 @@
 const LIST = Symbol("list");
 const ORDERS = 8, WATCHED = 500;
+const FINDS = { ids: false };
 const HANDLES = 0, LAYOUT = 1, LATE = 2;
 let view = null;
 let owner = null;
@@ -9,7 +10,7 @@ class Node {
     Object.assign(this, {
       type, parent, props: null, kids: null, seen: 0, turn: 0, order: -1, cells: null, at: 0,
       ids: null, id: 0, heard: null, key: "", ref: null, element: null, box: null, held: null, given: null,
-      host: null, form: null, pick: null, options: [], legend: null, out: null, inner: [], own: null, pen: null, shown: "", looks: null, styled: null,
+      host: null, form: null, pick: null, options: [], legend: null, out: null, inner: [], own: null, pen: null, entry: null, shown: "", looks: null, styled: null,
     });
   }
 }
@@ -49,9 +50,9 @@ function listen(node, name) {
 }
 
 function follow(node) {
-  if (view.follows >= WATCHED) throw new Error(`an App uses at most ${WATCHED} elements through ref; put the ref on the element around them`);
   node.id = ++view.tracked;
   view.follows++;
+  if (watched() > WATCHED) fit();
 }
 
 function track(node) {
@@ -92,7 +93,8 @@ function hosted(child, node, key) {
   }
   for (const [on, held] of node.heard ?? []) if (held.length > 0) props[on] ??= { handler: listen(node, on) };
   if (type === "canvas") view.canvases.push(node);
-  if ((child.props.ref || child.props.onScroll) && node.id === 0) follow(node);
+  const wanted = child.props.ref || child.props.onScroll || FINDS.ids && child.props.id && watched() < WATCHED / 2;
+  if (wanted && node.id === 0) follow(node);
   if (node.id !== 0) props.ref = node.id;
   if (key) props.key = key;
   if (props.autoFocus && node.props === null) view.first = node;
@@ -243,7 +245,7 @@ globalThis.__liquid_view = {
     if (typeof component !== "function") throw new Error("ui.tsx exports its view as the default function");
     view = {
       component, top: new Node(null, null), turn: view?.turn ?? 0, dirty: true, fault: null, moved: true, handlers: view?.handlers ?? 0, tracked: 0, follows: 0,
-      cells: 0, placed: false, waits: false, first: null, look: false, tree: null, themes: [], asks: [], gone: [], pending: [], orders: [], spare: [],
+      cells: 0, placed: false, waits: false, first: null, look: false, tree: null, themes: [], asks: SAID, gone: [], pending: [], orders: [], spare: [],
       host: null, last: null, stale: false, told: false, restore: new Set(), queue: [], layers: [],
       canvases: [], order: [], refs: [], effects: [], referred: new Set(), listeners: new Map(), slots: new Map(),
       coded: false, reads: [], readings: view?.readings ?? 0, timers: new Map(), frames: new Map(), window: new Map(), muted: false, focused: null, pens: new Set(), observers: new Set(),
@@ -289,6 +291,7 @@ globalThis.__liquid_view = {
   seen,
   take() {
     drawings();
+    swept();
     const { tree, moved, turn, pending, timers } = view;
     if (tree !== null) Object.assign(view, { tree: null, moved: false });
     return {
@@ -328,7 +331,8 @@ globalThis.__liquid_view = {
     const context = new Drawing2D(info.width, info.height);
     const held = view.themes[index] ?? {};
     const style = { getPropertyValue: (name) => held[name] ?? "" };
-    node.props.draw(context, { ...info, style });
+    painting = context;
+    try { node.props.draw(context, { ...info, style }); } finally { painting = null; }
     return context.out;
   },
   push: (slot, value) => answered(slot, { value, error: null }),

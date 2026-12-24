@@ -274,6 +274,64 @@ void main() {
     expect((await kit.pixel(30, 60)).a, 0);
   });
 
+  testWidgets('a canvas shows another as it was when it took it', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    final canvas = el('canvas', 1, 0, [], {'ref': 7});
+    await kit.show(
+      el('html', 0, 0, [canvas]),
+      [_block],
+      state: {
+        'asks': [
+          [
+            1,
+            -1,
+            'draw',
+            2,
+            1,
+            [1, 0xffff0000, 25, 0, 0, 1, 1, 1, 0xff0000ff, 25, 1, 0, 1, 1],
+          ],
+          [
+            2,
+            7,
+            'draw',
+            100,
+            40,
+            [13, 0, 57, -1, 0, 0, 40, 40],
+          ],
+          [
+            3,
+            -1,
+            'draw',
+            2,
+            1,
+            [1, 0xff00ff00, 25, 0, 0, 2, 1],
+          ],
+          [
+            4,
+            7,
+            'draw',
+            100,
+            40,
+            [57, -1, 60, 0, 40, 40, 57, 7, 0, 20, 0, 0],
+          ],
+          [5, -1, 'draw', 0, 0, <Object?>[]],
+        ],
+      },
+    );
+    await tester.pump();
+    await tester.pump();
+    final [red, blue, none, green] = [
+      for (final x in [18, 22, 50, 80]) await kit.pixel(x, 46),
+    ];
+    expect((red.r, red.b), (1, 0));
+    expect((blue.r, blue.b), (0, 1));
+    expect(none.a, 0);
+    expect((green.g, green.a), (1, 1));
+    expect(kit.reported, isEmpty);
+  });
+
   String packed(List<int> pixels) => base64.encode(zlib.encode(pixels));
 
   testWidgets('pixels replace what the canvas showed, whatever its state', (

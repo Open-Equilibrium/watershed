@@ -18,6 +18,7 @@ const NOT_A_NUMBER: &str = "a <canvas> command got a value that is not a finite 
 pub struct Weight {
     commands: usize,
     bytes: usize,
+    reads: bool,
 }
 
 impl Weight {
@@ -25,7 +26,12 @@ impl Weight {
         Self {
             commands: self.commands + other.commands,
             bytes: self.bytes + other.bytes,
+            reads: self.reads || other.reads,
         }
+    }
+
+    pub fn reads(self) -> bool {
+        self.reads
     }
 
     pub fn heavy(self) -> bool {
@@ -55,7 +61,7 @@ impl Canvas {
         };
         let (mut at, mut commands) = (0, 0);
         let (mut pixels, mut bytes) = (0, 0);
-        let mut aside = false;
+        let (mut aside, mut reads) = (false, false);
         while at < list.len() {
             commands += 1;
             if commands > MAX_DRAW_COMMANDS {
@@ -103,6 +109,11 @@ impl Canvas {
                     args[0] = json!(look.file(name)?);
                     numbers(&args[1..])?;
                 }
+                57 if args[0].is_i64() => {
+                    reads = true;
+                    numbers(args)?;
+                }
+                57 => return Err(run("a <canvas> frame is not readable")),
                 48 => {
                     let dashes = args[0].as_array().map(Vec::as_slice).unwrap_or_default();
                     if dashes.len() > MAX_CSS_LIST {
@@ -131,7 +142,11 @@ impl Canvas {
         if aside {
             return Err(run("a <canvas> frame ends early"));
         }
-        Ok(Weight { commands, bytes })
+        Ok(Weight {
+            commands,
+            bytes,
+            reads,
+        })
     }
 
     fn font(&mut self, value: &mut Value, look: &Look) {
@@ -201,13 +216,13 @@ fn numbers(values: &[Value]) -> Result<(), AppError> {
 fn arity(code: u64) -> Option<usize> {
     const CALLS: [usize; 16] = [0, 0, 0, 0, 0, 4, 4, 4, 4, 2, 2, 4, 6, 2, 1, 2];
     match code {
-        1..=12 => Some(1),
+        1..=13 => Some(1),
         20..=35 => Some(CALLS[code as usize - 20]),
         40 | 48 | 54 | 55 => Some(1),
         41 | 50 | 52 | 56 => Some(0),
         42 | 49 | 53 => Some(6),
         43 => Some(8),
-        44 | 47 | 51 => Some(5),
+        44 | 47 | 51 | 57 => Some(5),
         45 | 46 => Some(3),
         _ => None,
     }

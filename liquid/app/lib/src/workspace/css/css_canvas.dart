@@ -31,13 +31,13 @@ int after(List<Object?> commands, int at) =>
     at +
     1 +
     switch (commands[at]) {
-      final int code when code >= 1 && code <= 12 => 1,
+      final int code when code >= 1 && code <= 13 => 1,
       40 || 48 || 54 || 55 => 1,
       final int code when code >= 20 && code <= 35 => _counts[code - 20],
       41 || 52 || 56 || resetCommand => 0,
       42 || 49 || 53 => 6,
       43 => 8,
-      44 || 47 || 51 => 5,
+      44 || 47 || 51 || 57 => 5,
       45 || 46 => 3,
       final code => throw StateError('an App canvas sent an unknown $code'),
     };
@@ -45,6 +45,12 @@ int after(List<Object?> commands, int at) =>
 Iterable<String> picturesOf(List<Object?> commands) sync* {
   for (var at = 0; at < commands.length; at = after(commands, at)) {
     if (commands[at] == 47) yield '${commands[at + 1]}';
+  }
+}
+
+Iterable<int> canvasesOf(List<Object?> commands) sync* {
+  for (var at = 0; at < commands.length; at = after(commands, at)) {
+    if (commands[at] == 57) yield number(commands[at + 1]).toInt();
   }
 }
 
@@ -62,6 +68,7 @@ final class _State(var CssStyle font) {
     ..strokeMiterLimit = 10;
   double alpha = 1;
   double blur = 0;
+  bool smooth = true;
   Color shadow = const Color(0x00000000);
   BlendMode blend = .srcOver;
   String align = 'start';
@@ -78,6 +85,7 @@ final class _State(var CssStyle font) {
     ..stroke = .from(stroke)
     ..alpha = alpha
     ..blur = blur
+    ..smooth = smooth
     ..shadow = shadow
     ..blend = blend
     ..align = align
@@ -335,6 +343,18 @@ final class Replay(var AppInk _ink) {
     }
   }
 
+  void _image(ui.Image? image) {
+    final (x, y, w, h) = (_next(), _next(), _next(), _next());
+    if (image == null) return;
+    final natural = Size(image.width.toDouble(), image.height.toDouble());
+    _canvas.drawImageRect(
+      image,
+      Offset.zero & natural,
+      .fromLTWH(x, y, w > 0 ? w : natural.width, h > 0 ? h : natural.height),
+      _ready(Paint()..filterQuality = _state.smooth ? .medium : .none),
+    );
+  }
+
   void _put(ui.Image image, Offset at) {
     _inked = isolated = true;
     _canvas
@@ -438,6 +458,8 @@ final class Replay(var AppInk _ink) {
             'source-atop' => .srcATop,
             final name => blendOf(name),
           };
+        case 13:
+          _state.smooth = _next() != 0;
         case 20:
           _begin();
         case 21:
@@ -535,25 +557,11 @@ final class Replay(var AppInk _ink) {
         case 46:
           _text(false);
         case 47:
-          final image = _ink.images('${_list[_at++]}');
-          final (x, y, w, h) = (_next(), _next(), _next(), _next());
-          if (image != null) {
-            final natural = Size(
-              image.width.toDouble(),
-              image.height.toDouble(),
-            );
-            _canvas.drawImageRect(
-              image,
-              Offset.zero & natural,
-              .fromLTWH(
-                x,
-                y,
-                w > 0 ? w : natural.width,
-                h > 0 ? h : natural.height,
-              ),
-              _ready(Paint()..filterQuality = .medium),
-            );
-          }
+          _image(_ink.images('${_list[_at++]}'));
+        case 57:
+          final id = _next().toInt();
+          _inked = true;
+          _image(_ink.canvases(id));
         case 51:
           final (x, y) = (_next(), _next());
           final (width, height) = (_next().toInt(), _next().toInt());

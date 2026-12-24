@@ -703,3 +703,60 @@ div.page 0 0 400 200
 1x eee*97 -*2 808 -*2 eee*18
 1x eee*98 -*3 eee*19
 5x eee*120
+=== a-canvas-out-of-sight dd558b29
+# 400
+div.page 0 0 400 160
+ canvas 0 0 240 160
+:
+2x eee*60
+4x eee*2 c22*12 eee*24 c22*6 eee*16
+2x eee*2 c22*12 22c*12 eee*12 c22*6 22c*12 eee*4
+10x eee*2 c22*12 22c*12 eee*6 c22*6 762*6 267*6 22c*6 eee*4
+3x eee*60
+1x eee*13 - eee*46
+1x eee*12 - d88 -*2 eee*16 000 eee*27
+1x eee*6 -*2 eee*3 - d88*4 - eee*16 e80*2 eee*2 e80*2 eee*21
+1x eee*6 d88*3 - eee - d88*4 - eee*16 e80*2 eee*2 e80*2 eee*21
+1x eee*5 - d88*4 -*2 d88*3 - eee*44
+1x eee*4 - d88*5 b3aa88*2 - d88*2 - eee*24 000 eee*19
+1x eee*4 - d88*4 - b3aa88*4 - 88d*2 - eee*23 e80*2 eee*2 e80*2 eee*13
+1x eee*3 - d88*5 b3aa88*5 88aab3*2 - 88d*2 - eee*21 e80*2 eee*2 e80*2 eee*13
+1x eee*3 - d88*4 - b3aa88*4 - 88aab3*3 -*2 88d -*2 eee*38
+1x eee*4 - d88*2 - b3aa88*5 88aab3*5 - 88d*3 - eee*37
+1x eee*6 -*2 b3aa88*4 - 88aab3*4 - 88d*4 - eee*37
+1x eee*7 -*2 b3aa88*2 - 88aab3*5 88d*5 - eee*11 c22*12 eee*14
+1x eee*9 -*3 88aab3*4 - 88d*4 - eee*12 c22*12 eee*14
+1x eee*11 - 88aab3*3 - 88d*5 eee*13 c22*12 eee*14
+1x eee*13 - 88aab3 - 88d*4 - eee*13 c22*12 eee*14
+1x eee*14 -*2 88d*3 - eee*14 c22*12 22c*4 eee*5 22c*3 eee*2
+1x eee*16 -*2 88d - eee*14 c22*12 22c*4 -*5 22c*3 eee*2
+1x eee*18 - eee*15 c22*12 22c*12 eee*2
+1x eee*34 c22*12 22c*12 eee*2
+# 400 2x
+div.page 0 0 400 160
+ canvas 0 0 240 160
+:
+2x eee*60
+4x eee*2 c22*12 eee*24 c22*6 eee*16
+2x eee*2 c22*12 22c*12 eee*12 c22*6 22c*12 eee*4
+10x eee*2 c22*12 22c*12 eee*6 c22*6 762*6 267*6 22c*6 eee*4
+3x eee*60
+1x eee*13 - eee*46
+1x eee*12 - d88 - eee*17 000 eee*27
+1x eee*6 -*2 eee*4 d88*4 - eee*16 e80*2 eee*2 e80*2 eee*21
+1x eee*6 dd8989 d88*2 - eee - d88*4 - eee*16 e80*2 eee*2 e80*2 eee*21
+1x eee*5 - d88*10 eee*44
+1x eee*5 d88*5 b3aa88*2 - d88*2 - eee*24 000 eee*19
+1x eee*4 - d88*4 - b3aa88*4 - 88d*2 - eee*23 e80*2 eee*2 e80*2 eee*13
+1x eee*3 - d88*5 b3aa88*5 88aab3*2 88d*3 - eee*21 e80*2 eee*2 e80*2 eee*13
+1x eee*3 - d88*4 - b3aa88*5 88aab3*4 88d*3 eee*39
+1x eee*4 - d88*3 b3aa88*5 88aab3*5 888ada 88d*3 - eee*37
+1x eee*6 - b5a788 b3aa88*4 - 88aab3*5 88d*5 eee*37
+1x eee*7 ededed - b3aa88*3 88aab3*5 88d*5 - eee*11 c22*12 eee*14
+1x eee*9 - b3aa88 - 88aab3*4 - 88d*4 - eee*12 c22*12 eee*14
+1x eee*11 - 88aab3*4 88d*5 ededee eee*12 c22*12 eee*14
+1x eee*13 - 88aab3 888ada 88d*4 - eee*13 c22*12 eee*14
+1x eee*14 -*2 88d*4 eee*14 c22*12 22c*4 eee*5 22c*3 eee*2
+1x eee*16 - 88d*2 - eee*14 c22*12 22c*4 -*5 22c*3 eee*2
+1x eee*18 - eee*15 c22*12 22c*12 eee*2
+1x eee*34 c22*12 22c*12 eee*2

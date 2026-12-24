@@ -110,7 +110,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
         ..record = null
         ..columns?.forget();
       final (bitmap, drawing) = (box.bitmap, box.drawing?.$1);
-      if (!kept.contains(bitmap)) bitmap?.dispose();
+      if (!kept.contains(bitmap)) bitmap?.clear();
       if (!kept.contains(drawing)) drawing?.dispose();
     }
   }

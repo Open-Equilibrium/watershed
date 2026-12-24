@@ -11,7 +11,7 @@ import '../app_address.dart';
 import '../app_view.dart';
 import 'css_asks.dart';
 import 'css_assets.dart';
-import 'css_box.dart';
+import 'css_bitmap.dart';
 import 'css_canvas.dart';
 import 'css_elements.dart';
 import 'css_events.dart';
@@ -49,9 +49,16 @@ class CssViewState()
     AppInk(
       fonts: CssFonts(),
       images: _assets.image,
+      canvases: _draws.image,
       settled: _assets.settled,
       cut: _cut,
     ),
+  );
+  late final CanvasDraws _draws = CanvasDraws(
+    shown: (id) => switch (elements[id]) {
+      final box? when box.tag == 'canvas' => box.bitmap ??= CanvasBitmap(),
+      _ => null,
+    },
   );
   late final elements = CssElements(scene);
   late final _events = CssEvents(
@@ -83,6 +90,7 @@ class CssViewState()
     input: input,
     scrolls: _scrolls,
     files: _files,
+    draws: _draws,
   );
   late final _timers = CssTimers((id) => widget.app.send(id, null));
   late final _parts = SceneParts(scene, input);
@@ -190,6 +198,7 @@ class CssViewState()
     _scrolls.dispose();
     input.dispose();
     _assets.dispose();
+    _draws.clear();
     scene.dispose();
     super.dispose();
   }
@@ -224,9 +233,7 @@ class CssViewState()
     scene.ink
       ..fonts = fonts
       ..renew();
-    for (final box in scene.root?.all ?? const <Box>[]) {
-      if (box.bitmap?.flush(scene.ink) ?? false) box.owner.record = null;
-    }
+    if (scene.root != null) _asks.settled();
     scene.forget();
   }
 
@@ -294,6 +301,7 @@ class CssViewState()
     _notices.clear();
     _timers.clear();
     elements.reset();
+    _draws.clear();
     _files.release();
     _events.release();
     _restyle(fresh: true);
@@ -506,7 +514,12 @@ class CssViewState()
         box,
         replay(
           frame['draw']! as List<Object?>,
-          AppInk(fonts: scene.ink.fonts, images: _assets.image, cut: _cut),
+          AppInk(
+            fonts: scene.ink.fonts,
+            images: _assets.image,
+            canvases: _draws.image,
+            cut: _cut,
+          ),
         ),
       );
     }

@@ -191,3 +191,29 @@ c.beginPath(); c.rect(10, 140, 60, 40); c.stroke(ring); c.fillStyle = "#808"; c.
 c.save(); c.beginPath(); c.rect(100, 130, 80, 60); c.rect(120, 145, 40, 30); c.clip("evenodd"); c.fillRect(90, 140, 100, 40); c.restore();
 c.save(); c.scale(2, 0.5); const bent = new Path2D("M95 280 c10 -60 20 60 24 20 S 110 340 100 380 q-8 -20 -5 -100"); c.fill(bent); c.restore();
 c.fill(new Path2D()); c.fill(new Path2D("not a path"));
+
+=== a-canvas-out-of-sight paint=4
+canvas { display: block; background: #eee; }
+---
+<div className="page"><canvas width="240" height="160" /></div>
+---
+---
+const c = canvas.getContext("2d");
+const off = document.createElement("canvas");
+off.width = 12; off.height = 8;
+const pen = off.getContext("2d");
+pen.fillStyle = "#c22"; pen.fillRect(0, 0, 6, 8); pen.fillStyle = "#22c"; pen.fillRect(6, 2, 6, 6);
+c.imageSmoothingEnabled = false;
+c.drawImage(off, 8, 8, 96, 64);
+pen.clearRect(0, 0, 3, 3); pen.globalAlpha = 0.5; pen.fillStyle = "#2a2"; pen.fillRect(3, 3, 6, 5);
+c.drawImage(off, 128, 8, 96, 64);
+c.save(); c.translate(56, 116); c.rotate(Math.PI / 6); c.globalAlpha = 0.5; c.drawImage(off, -36, -24, 72, 48); c.restore();
+const tile = document.createElement("canvas");
+tile.width = tile.height = 16;
+const dots = tile.getContext("2d");
+dots.fillStyle = "#e80"; dots.fillRect(4, 4, 8, 8);
+off.width = 32; off.height = 16;
+pen.drawImage(tile, 0, 0); pen.drawImage(tile, 16, 0); pen.fillRect(0, 0, 4, 4);
+c.drawImage(off, 128, 88); c.drawImage(off, 160, 104);
+c.drawImage(canvas, 128, 120);
+c.clearRect(200, 130, 20, 20);

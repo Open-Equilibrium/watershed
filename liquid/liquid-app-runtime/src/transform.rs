@@ -43,6 +43,7 @@ const LOCALES: &str = concat!(
 );
 
 const ORDER: &str = concat!(include_str!("sdk/order.js"), include_str!("sdk/collate.js"));
+const FINDING: &str = "FINDS.ids = true;\n";
 
 pub type Modules = BTreeMap<String, Rc<Built>>;
 
@@ -68,10 +69,21 @@ pub fn sdk_for(modules: &Modules) -> Cow<'static, str> {
             .iter()
             .any(|name| built.code.contains(name))
     };
-    match (modules.values().any(sorts), modules.values().any(speaks)) {
-        (true, _) => Cow::Owned([SDK_SOURCE, LOCALES, ORDER].concat()),
-        (false, true) => Cow::Owned([SDK_SOURCE, LOCALES].concat()),
-        _ => Cow::Borrowed(SDK_SOURCE),
+    let finds = |built: &Rc<Built>| built.code.contains("getElementById");
+    let sorted = modules.values().any(sorts);
+    let mut parts = vec![SDK_SOURCE];
+    if sorted || modules.values().any(speaks) {
+        parts.push(LOCALES);
+    }
+    if sorted {
+        parts.push(ORDER);
+    }
+    if modules.values().any(finds) {
+        parts.push(FINDING);
+    }
+    match parts.len() {
+        1 => Cow::Borrowed(SDK_SOURCE),
+        _ => Cow::Owned(parts.concat()),
     }
 }
 
