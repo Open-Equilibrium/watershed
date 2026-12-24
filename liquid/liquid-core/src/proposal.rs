@@ -423,6 +423,7 @@ impl<S: Store> Workspace<S> {
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,
+            began: None,
             approver: None,
             quiet: false,
         };
@@ -592,6 +593,7 @@ impl<S: Store> Workspace<S> {
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,
+            began: None,
             approver: Some(approver.clone()),
             quiet: false,
         };

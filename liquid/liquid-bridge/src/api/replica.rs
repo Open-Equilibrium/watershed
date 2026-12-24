@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use liquid_app_runtime::SentTree;
 use liquid_core::{
     AgentProfileId, AppCall, Applied, BlockId, Error, Mutation, Origin, PageId, Permission,
     ProposalId,
@@ -187,7 +188,10 @@ impl LiquidWorkspace {
             _ => {}
         }
         let mut inner = self.state()?;
-        let answer = asked.answer(&mut inner.workspace, self.registry.as_deref());
+        let mut answer = asked.answer(&mut inner.workspace, self.registry.as_deref());
+        if let (BridgeQueryKind::Workspace, Ok(answer)) = (query.kind, &mut answer) {
+            answer.unsaved = inner.workspace.tell_held().map(message);
+        }
         inner.release_unfollowed();
         answer
     }
@@ -236,8 +240,9 @@ impl LiquidWorkspace {
         sink: StreamSink<BridgeAppView>,
     ) -> Result<(), String> {
         attach_results(sink, |mut deliver| {
+            let mut sent = SentTree::default();
             self.watch_app_view(view, page, block, role, move |outcome| {
-                deliver(Ok(outcome.mirror()))
+                deliver(Ok(outcome.mirror(&mut sent)))
             })
         })
     }

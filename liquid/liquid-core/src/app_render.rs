@@ -1,7 +1,7 @@
-use std::io;
+use std::{io, sync::Arc};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use liquid_app_runtime::{AppError, AppWorker};
+use liquid_app_runtime::{AppError, AppWorker, SentTree};
 use liquid_channel::Failure;
 use serde_json::{Value, json};
 
@@ -52,6 +52,7 @@ impl AppRender {
             given: self.given,
             worker,
             tree,
+            sent: SentTree::default(),
             refreshed: 0,
         })
     }
@@ -65,6 +66,7 @@ pub struct OpenRender {
     given: Vec<Vec<u8>>,
     worker: AppWorker,
     tree: Value,
+    sent: SentTree,
     refreshed: usize,
 }
 
@@ -132,9 +134,10 @@ impl OpenRender {
         answer: Result<Value, AppError>,
         say: &mut impl FnMut(&str, &str) -> io::Result<()>,
     ) -> io::Result<()> {
+        let sent = &mut self.sent;
         let mut tell = |answer: Result<Value, AppError>| match answer {
             Ok(tree) if tree["type"] == "same" => Ok(()),
-            Ok(tree) => say("tree", &tree.to_string()),
+            Ok(tree) => say("tree", &sent.text(&Arc::new(tree))),
             Err(error) => say("crashed", error.message()),
         };
         tell(answer)?;

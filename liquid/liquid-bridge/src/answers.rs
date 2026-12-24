@@ -621,6 +621,7 @@ fn nothing() -> BridgeAnswer {
         tables: Vec::new(),
         shown: Vec::new(),
         icon: None,
+        unsaved: None,
         lines: Vec::new(),
         totals: Vec::new(),
         chart: None,

@@ -64,8 +64,8 @@ pub(crate) enum Step {
 }
 
 #[derive(Default)]
-struct Touched {
-    path: Vec<Step>,
+pub(crate) struct Touched {
+    pub(crate) path: Vec<Step>,
     made: bool,
     items: bool,
     keys: BTreeSet<String>,
@@ -137,7 +137,7 @@ fn align(
     ))
 }
 
-fn touched(doc: &AutoCommit, changes: &[Change]) -> BTreeMap<ObjId, Touched> {
+pub(crate) fn touched(doc: &AutoCommit, changes: &[Change]) -> BTreeMap<ObjId, Touched> {
     let mut all: BTreeMap<ObjId, Touched> = BTreeMap::new();
     let mut holders = Holders::default();
     for change in changes {

@@ -1,17 +1,18 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use automerge::{AutoCommit, ObjId, ROOT, ReadDoc};
 
 use crate::app::{put_connections, read_connections};
 use crate::app_draft::{DRAFTS, connect};
 use crate::connection::{self, Connection};
+use crate::joined::Joined;
 use crate::model::{self, APP, BLOCKS, TABLE, VIEWS};
 use crate::store::Store;
 use crate::template::{Names, Staying};
 use crate::template_read::{Threads, VIEW, taken};
 use crate::workspace::{Workspace, Written};
 use crate::workspace_table::table_changed;
-use crate::{BlockId, BlockKind, Changed, Document, Error, PageId, database, joined, patch};
+use crate::{BlockId, BlockKind, Changed, Document, Error, PageId, View, database, joined, patch};
 
 fn drafts(doc: &AutoCommit) -> Vec<ObjId> {
     let drafts = model::child(doc, &ROOT, DRAFTS);
@@ -20,11 +21,34 @@ fn drafts(doc: &AutoCommit) -> Vec<ObjId> {
 }
 
 impl<S: Store> Workspace<S> {
+    pub(crate) fn apps_without_view(
+        &mut self,
+        staying: &Staying,
+    ) -> Result<BTreeSet<BlockId>, Error> {
+        let mut away = BTreeSet::new();
+        for page in &staying.pages {
+            for view in self.views(page, 0, usize::MAX)? {
+                if view.kind == BlockKind::App && staying.names.renames(view.block.as_str()) {
+                    away.insert(view.block);
+                }
+            }
+        }
+        let mut gone = BTreeSet::new();
+        for app in away {
+            let views = self.app_views(&app)?;
+            if views.iter().all(|(_, page)| staying.pages.contains(page)) {
+                gone.insert(app);
+            }
+        }
+        Ok(gone)
+    }
+
     pub(crate) fn rename_staying(&mut self, staying: &Staying) -> Result<Written, Error> {
         let names = &staying.names;
         let mut written = Written::default();
+        let mut left = Vec::new();
         for page in &staying.pages {
-            written.absorb(self.rename_on_page(page, names)?);
+            written.absorb(self.rename_on_page(page, names, &mut left)?);
         }
         for table in &staying.tables {
             written.absorb(self.rename_in_table(table, names)?);
@@ -33,6 +57,16 @@ impl<S: Store> Workspace<S> {
             written.absorb(self.rename_in_app(app, names)?);
         }
         written.absorb(self.rename_automations(&staying.automations)?);
+        let mut last = BTreeSet::new();
+        for (page, app) in left {
+            match self.leave_app(&page, &app)? {
+                Some(registry) => written.absorb(registry),
+                None => drop(last.insert(app)),
+            }
+        }
+        for app in last {
+            written.absorb(self.delete_app_tables(&app)?);
+        }
         Ok(written)
     }
 
@@ -58,14 +92,40 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    fn rename_on_page(&mut self, page: &PageId, names: &Names) -> Result<Written, Error> {
+    fn joined_renamed(
+        &mut self,
+        page: &PageId,
+        view: &View,
+        names: &Names,
+    ) -> Result<Option<Joined>, Error> {
+        let Some(joined) = &view.joined else {
+            return Ok(None);
+        };
+        let mut whole = Joined::clone(joined);
+        let turns = |table: &BlockId| names.renames(table.as_str());
+        if joined.tables.iter().any(turns)
+            && let Some(held) = self.whole_joined(page, view)?
+        {
+            let turns = |key: &str| key.split_once('/').is_some_and(|(id, _)| names.renames(id));
+            let fields = held.fields.into_iter().filter(|(key, _)| turns(key));
+            whole.fields.extend(fields);
+            let options = held.options.into_iter().filter(|(key, _)| turns(key));
+            whole.options.extend(options);
+        }
+        let renamed = whole.renamed(names)?;
+        Ok((renamed != **joined).then_some(renamed))
+    }
+
+    fn rename_on_page(
+        &mut self,
+        page: &PageId,
+        names: &Names,
+        left: &mut Vec<(PageId, BlockId)>,
+    ) -> Result<Written, Error> {
         let views = self.views(page, 0, usize::MAX)?;
         let mut turned = Vec::new();
         for view in &views {
-            let whole = self.whole_joined(page, view)?;
-            let renamed = whole.as_ref().map(|whole| whole.renamed(names));
-            let renamed = renamed.transpose()?;
-            turned.push(renamed.filter(|renamed| whole.as_ref() != Some(renamed)));
+            turned.push(self.joined_renamed(page, view, names)?);
         }
         let doc = self.page_doc(page)?;
         let before = connection::of_page(doc, page);
@@ -81,8 +141,13 @@ impl<S: Store> Workspace<S> {
             if shown {
                 changed.push(Changed::Views(page.clone()));
             }
-            if matches!(view.kind, BlockKind::Database | BlockKind::App) {
-                continue;
+            match view.kind {
+                BlockKind::App if names.renames(view.block.as_str()) => {
+                    left.push((page.clone(), view.block.clone()));
+                    continue;
+                }
+                BlockKind::Database | BlockKind::App => continue,
+                _ => {}
             }
             let block = model::live(doc, BLOCKS, view.block.as_str()).ok_or(Error::NotFound)?;
             let keys = taken(&view.kind, Threads::LeftOut);

@@ -129,6 +129,7 @@ mod text_diff;
 mod tidy;
 mod told_name;
 mod total;
+mod typing;
 mod value_link;
 mod values;
 mod workspace;

@@ -5,9 +5,10 @@ mod tidy;
 
 use common::{KEY, Replica, apply, create, edit, owner, page, section};
 use liquid_core::{
-    ActionId, Actor, AgentProfileId, AttachmentId, BlockId, Created, Document, EntryQuery, Error,
-    Found, IndexMatch, KeptKind, MAX_KEPT_ROWS, MarkdownFile, MemoryStore, Mutation, Operation,
-    Origin, PageId, Place, Purge, Request, ReviewState, SourceId, Store, Template, Unopened, Write,
+    Action, ActionId, Actor, AgentProfileId, AttachmentId, BlockId, Created, Document, EntryQuery,
+    Error, Found, IndexMatch, KeptKind, MAX_KEPT_ROWS, MarkdownFile, MemoryStore, Mutation,
+    Operation, Origin, PageId, Place, Purge, Request, ReviewState, SourceId, Store, Template,
+    Unopened, Write,
 };
 use liquid_storage::Sqlite;
 use rusqlite::Connection;
@@ -289,6 +290,46 @@ fn both_stores_refuse_to_keep_more_than_the_limit_and_drop_nothing() {
     what_is_kept_is_refused_at_the_limit_and_never_dropped(&mut MemoryStore::default());
     what_is_kept_is_refused_at_the_limit_and_never_dropped(&mut store());
     assert_eq!(store().kept_under(KeptKind::Start, "").unwrap().len(), 1);
+}
+
+#[test]
+fn text_typed_before_a_crash_is_one_action_after_it_and_an_older_liquid_stays_out() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    let b = section(&mut db, &p);
+    let before = db.history(None, 100).unwrap();
+    let mut typed = Vec::new();
+    for (n, key) in ["a", "b", "🙂", "c"].into_iter().enumerate() {
+        let at = [1, 2, 3, 5][n];
+        let request = Request {
+            actor: owner(),
+            origin: Origin::Ui,
+            mutation: edit(&p, &b, at, 0, key),
+        };
+        typed.push(db.type_into(request).unwrap().action);
+    }
+    let copy = copy_of_the_files("crash");
+    drop(db);
+    let version: i64 = keyed()
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 8, "an older Liquid would overwrite the draft");
+    let mut db = Replica::open(copy).unwrap();
+    assert_eq!(db.section(&p, &b).unwrap().unwrap()[0].text(), "ab🙂c");
+    let crashed = db.history(None, 100).unwrap();
+    let mut db = reopen();
+    assert_eq!(db.section(&p, &b).unwrap().unwrap()[0].text(), "ab🙂c");
+    let now = db.history(None, 100).unwrap();
+    assert_eq!(now[0].id, typed[3]);
+    assert_eq!(now[1..], before, "all keys are one Action");
+    let told = |all: &[Action]| -> Vec<_> {
+        let one = |one: &Action| (one.id.clone(), one.at, one.operation.clone());
+        all.iter().map(one).collect()
+    };
+    assert_eq!(told(&crashed), told(&now), "as a copy of the open files");
+    drop(db);
+    assert_eq!(store().kept(KeptKind::Typing, "section").unwrap(), None);
+    assert_eq!(reopen().history(None, 100).unwrap(), now);
 }
 
 #[test]

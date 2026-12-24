@@ -151,6 +151,10 @@ impl Names {
         self.fresh.contains_key(name)
     }
 
+    pub(crate) fn renames(&self, name: &str) -> bool {
+        self.fresh.get(name).is_some_and(|id| id != name)
+    }
+
     pub(crate) fn without_rows(&mut self, table: &BlockId) {
         self.rowless.insert(table.to_string());
     }

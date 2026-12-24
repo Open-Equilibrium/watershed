@@ -35,7 +35,7 @@ final class BoxMeasure(final AppInk ink) implements LayoutHost {
     if (box.flow case final flow? when basis == null || flow.basis == basis) {
       return flow;
     }
-    final height = basis ?? maxContent;
+    final height = box.basis = basis ?? box.basis ?? maxContent;
     return box.flow = TextFlow(
       box,
       shaper,
@@ -133,6 +133,12 @@ final class BoxMeasure(final AppInk ink) implements LayoutHost {
     );
     final pieces = box.drawn;
     final bounds = Map<Box, Rect>.identity();
+    for (final piece in pieces) {
+      if (!piece.atomic) continue;
+      piece.host
+        ..anchor = null
+        ..pos = .zero;
+    }
     lead(
       box,
       standing ? Size(flow.basis, height) : Size(width, flow.basis),

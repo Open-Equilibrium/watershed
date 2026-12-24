@@ -333,6 +333,20 @@ fn protected_in(doc: &AutoCommit, map: &str, id: &str) -> bool {
     model::entry(doc, map, id).is_some_and(|entry| entry.get(PROTECTED) == Some("true"))
 }
 
+pub(crate) struct Protection {
+    protected: bool,
+    grants: Vec<(Allows, RoleId)>,
+}
+
+impl Protection {
+    pub(crate) fn owner_only() -> Self {
+        Self {
+            protected: true,
+            grants: Vec::new(),
+        }
+    }
+}
+
 fn direct(role: &Role, target: &Target) -> Option<Allows> {
     role.setup
         .grants
@@ -749,30 +763,66 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         table: &BlockId,
     ) -> Result<(), Error> {
-        let doc = self.doc(&Document::Area(area.clone()))?;
-        let protected = protected_in(doc, PAGES, page.as_str());
-        let from = Target::Page(page.clone());
-        let doc = self.doc(&Document::Workspace)?;
-        for mut role in read(doc) {
-            let Some(allows) = direct(&role, &from) else {
-                continue;
-            };
-            if role.setup.grants.len() >= MAX_GRANTS {
-                return Err(Error::TooMany);
-            }
-            role.setup.grants.push(Grant {
-                target: Target::Table(table.clone()),
-                allows,
-            });
-            put(doc, &role.id, &role.setup)?;
-        }
-        if protected {
-            self.set_protected(&Scope::Table(table.clone()), true)?;
-        }
+        let held = self.page_protection(area, page)?;
+        self.protect_as(&Scope::Table(table.clone()), &held)?;
         Ok(())
     }
 
-    fn set_protected(&mut self, scope: &Scope, protected: bool) -> Result<Written, Error> {
+    pub(crate) fn page_protection(
+        &mut self,
+        area: &AreaId,
+        page: &PageId,
+    ) -> Result<Protection, Error> {
+        let doc = self.doc(&Document::Area(area.clone()))?;
+        let protected = protected_in(doc, PAGES, page.as_str());
+        self.protection(&Target::Page(page.clone()), protected)
+    }
+
+    fn protection(&mut self, target: &Target, protected: bool) -> Result<Protection, Error> {
+        let roles = read(self.doc(&Document::Workspace)?);
+        let allows = |role: Role| Some((direct(&role, target)?, role.id));
+        Ok(Protection {
+            protected,
+            grants: roles.into_iter().filter_map(allows).collect(),
+        })
+    }
+
+    pub(crate) fn table_protection(&mut self, table: &BlockId) -> Result<Protection, Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        let protected = protected_in(doc, TABLES, table.as_str());
+        self.protection(&Target::Table(table.clone()), protected)
+    }
+
+    pub(crate) fn protect_as(
+        &mut self,
+        scope: &Scope,
+        held: &Protection,
+    ) -> Result<Written, Error> {
+        let mut written = Written::default();
+        let doc = self.doc(&Document::Workspace)?;
+        for (allows, role) in &held.grants {
+            let mut setup = read_role(doc, role.clone()).ok_or(Error::NotFound)?.setup;
+            if setup.grants.len() >= MAX_GRANTS {
+                return Err(Error::TooMany);
+            }
+            setup.grants.push(Grant {
+                target: scope.target(),
+                allows: *allows,
+            });
+            put(doc, role, &setup)?;
+            written = Written::new(Document::Workspace, Changed::Roles);
+        }
+        if held.protected {
+            written.absorb(self.set_protected(scope, true)?);
+        }
+        Ok(written)
+    }
+
+    pub(crate) fn set_protected(
+        &mut self,
+        scope: &Scope,
+        protected: bool,
+    ) -> Result<Written, Error> {
         match scope {
             Scope::Table(table) => {
                 let doc = self.doc(&Document::Workspace)?;
