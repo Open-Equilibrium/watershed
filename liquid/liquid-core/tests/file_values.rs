@@ -6,10 +6,11 @@ use std::path::PathBuf;
 
 use common::*;
 use liquid_core::{
-    Actor, AreaId, BlockId, Cell, ChartSource, ChartValue, Created, Document, FieldKind,
-    MemoryStore,
+    Actor, Answer, AreaId, Ask, Asking, AutomationSetup, BlockId, BlockKind, Cell, Changed,
+    ChartSource, ChartValue, Choice, Created, Document, Error, FieldKind, Fill, LineSetup,
+    LineStyle, MarkState, MemoryStore,
     Mutation::{self, *},
-    PageId, Purge, SectionEdit, Shown, SourceId, Template,
+    PageId, Purge, SectionEdit, Shown, SourceId, Step, Template, Trigger, Unsure,
 };
 use serde_json::json;
 
@@ -430,4 +431,163 @@ fn only_a_recorded_purge_says_that_data_was_deleted_for_good() {
         problem(&mut w),
         "The Source this Chart shows was deleted for good."
     );
+}
+
+fn automation(w: &mut Workspace, table: &BlockId, step: Step) {
+    let setup = Box::new(AutomationSetup {
+        name: "Triage".into(),
+        trigger: Some(Trigger::RowAdded(table.clone())),
+        conditions: Vec::new(),
+        steps: vec![step.into()],
+        outside: false,
+    });
+    let Created::Automation(automation) = created(w, CreateAutomation { setup }) else {
+        panic!("an Automation")
+    };
+    let on = true;
+    let switched = apply(w, SetAutomationOn { automation, on });
+    assert!(matches!(switched, Ok(_) | Err(Error::NoChange)));
+}
+
+fn asked(w: &mut Workspace) -> (String, u64, Ask) {
+    let asks = w.asks().unwrap().into_iter();
+    let ids: Vec<_> = asks.map(|waiting| waiting.id).collect();
+    w.confirm_asks(&ids, &[]).unwrap();
+    match w.ask(&ids[0]).unwrap() {
+        Asking::Ask(question, ask) => (ids[0].clone(), question, ask),
+        other => panic!("a question, not {other:?}"),
+    }
+}
+
+#[test]
+fn what_ai_fills_in_reaches_a_value_and_stays_what_ai_filled_in() {
+    let (mut w, ledger) = Ledger::new("file-filled");
+    let (tickets, _) = table(&mut w, &ledger.page, "Tickets");
+    let name = w.database(&tickets).unwrap().unwrap().fields[0].id.clone();
+    let level = field(&mut w, &tickets, "Priority", FieldKind::Select);
+    let high = option(&mut w, &tickets, &level, "High");
+    option(&mut w, &tickets, &level, "Low");
+    let fill = Fill {
+        read: vec![name.clone()],
+        fill: vec![level.clone()],
+        instruction: "High when customers are waiting".into(),
+        like: 10,
+        unsure: Unsure::default(),
+    };
+    automation(&mut w, &tickets, Step::Fill(Box::new(fill)));
+    let formula = format!("{}+COUNTIF({{{tickets}.{level}}}, \"High\")", ledger.sum);
+    let block = section(&mut w, &ledger.page, None, "").0;
+    let edits = vec![SectionEdit::Value { at: 1, formula }];
+    let add = EditSection {
+        page: ledger.page.clone(),
+        block: block.clone(),
+        edits,
+    };
+    apply(&mut w, add).unwrap();
+
+    let first = row(&mut w, &tickets);
+    set_cell(&mut w, &tickets, &first, &name, Cell::Text("Down".into()));
+    assert_eq!(ledger.shows(&mut w, &block), "900");
+    let answers = [Answer {
+        percents: vec![88, 12],
+        unsure: None,
+    }];
+    let (id, question, _) = asked(&mut w);
+    let ran = w.answer(&id, question, &answers).unwrap().unwrap();
+    let changed = Changed::Block(ledger.page.clone(), block.clone());
+    assert!(ran.changed.contains(&changed), "{:?}", ran.changed);
+    assert_eq!(ledger.shows(&mut w, &block), "901");
+    let run = w.history(None, 1).unwrap().remove(0);
+    assert!(matches!(run.actor, Actor::Automation(_)), "{run:?}");
+
+    let filled = |w: &mut Workspace| {
+        let rows = w.rows(&tickets, &all()).unwrap().rows;
+        let one = rows.into_iter().find(|one| one.id == first).unwrap();
+        let mark = one.marks.first().map(|(_, mark)| mark.state.clone());
+        (one.cell(&level).cloned(), mark)
+    };
+    let by_ai = MarkState::Filled(Choice::Option(high.clone()));
+    let as_filled = (Some(Cell::Select(high.clone())), Some(by_ai));
+    assert_eq!(filled(&mut w), as_filled);
+    ledger.write("950");
+    w.source_changed(&ledger.source).unwrap();
+    assert_eq!(ledger.shows(&mut w, &block), "951");
+    assert_eq!(filled(&mut w), as_filled);
+    assert_eq!(w.history(None, 1).unwrap()[0].id, run.id);
+    let second = row(&mut w, &tickets);
+    set_cell(&mut w, &tickets, &second, &name, Cell::Text("Slow".into()));
+    assert_eq!(asked(&mut w).2.examples, []);
+
+    ledger.lose();
+    w.revert(&owner(), std::slice::from_ref(&run.id)).unwrap();
+    assert_eq!(filled(&mut w).0, None);
+    assert_eq!(ledger.shows(&mut w, &block), "951");
+    ledger.write("970");
+    w.source_changed(&ledger.source).unwrap();
+    assert_eq!(ledger.shows(&mut w, &block), "970");
+}
+
+#[test]
+fn what_an_automation_made_comes_back_with_the_results_of_today() {
+    let (mut w, ledger) = Ledger::new("file-made");
+    let template = common::page(&mut w, &ledger.area, "Month");
+    let (lines, line) = calculation(&mut w, &template);
+    let five = SetLine {
+        page: template.clone(),
+        block: lines,
+        line,
+        setup: LineSetup {
+            label: "Fixed".into(),
+            formula: "5".into(),
+            style: LineStyle::Plain,
+        },
+    };
+    apply(&mut w, five).unwrap();
+    let text = section(&mut w, &template, None, "").0;
+    let value = |page: &PageId, block: &BlockId, formula: String| EditSection {
+        page: page.clone(),
+        block: block.clone(),
+        edits: vec![SectionEdit::Value { at: 1, formula }],
+    };
+    apply(&mut w, value(&template, &text, ledger.sum.clone())).unwrap();
+    let (tickets, _) = table(&mut w, &ledger.page, "Tickets");
+    let make = Step::CreatePage {
+        template: template.clone(),
+        area: ledger.area.clone(),
+        parent: None,
+        title: None,
+        row: false,
+    };
+    automation(&mut w, &tickets, make);
+    let known: Vec<_> = w.pages(&ledger.area).unwrap();
+    row(&mut w, &tickets);
+    let run = w.history(None, 1).unwrap().remove(0);
+    assert!(matches!(run.actor, Actor::Automation(_)), "{run:?}");
+    let mut pages = w.pages(&ledger.area).unwrap();
+    pages.retain(|page| known.iter().all(|known| known.id != page.id));
+    let made = pages.remove(0).id;
+    let blocks = w.views(&made, 0, 100).unwrap();
+    let of = |kind| {
+        let mut views = blocks.iter();
+        views.find(|view| view.kind == kind).unwrap().block.clone()
+    };
+    let (lines, text) = (of(BlockKind::Calculation), of(BlockKind::Section));
+    let line = w.calculation(&made, &lines).unwrap().unwrap().lines[0]
+        .id
+        .clone();
+    let total = section(&mut w, &ledger.page, None, "").0;
+    let formula = format!("{}+{{{made}.{lines}.{line}}}", ledger.sum);
+    apply(&mut w, value(&ledger.page, &total, formula)).unwrap();
+    let inside = |w: &mut Workspace| paragraphs(w, &made, &text).unwrap().concat();
+    assert_eq!(inside(&mut w), "900");
+    assert_eq!(ledger.shows(&mut w, &total), "905");
+
+    w.revert(&owner(), std::slice::from_ref(&run.id)).unwrap();
+    assert_eq!(ledger.shows(&mut w, &total), "#REF!");
+    ledger.write("950");
+    w.source_changed(&ledger.source).unwrap();
+    assert_eq!(ledger.shows(&mut w, &total), "#REF!");
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(ledger.shows(&mut w, &total), "955");
+    assert_eq!(inside(&mut w), "950");
 }
