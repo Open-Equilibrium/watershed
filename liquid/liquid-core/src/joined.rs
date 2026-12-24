@@ -7,7 +7,7 @@ use automerge::{AutoCommit, ChangeHash, ObjId, ReadDoc, ScalarValueRef, ValueRef
 use serde::{Deserialize, Serialize};
 
 use crate::database::{Database, Field, NumberFormat, SelectOption};
-use crate::sort_key::{Gone, Spot, WITHIN, order};
+use crate::sort_key::{Gone, Spot, order};
 use crate::template::Names;
 use crate::{BlockId, Error, FieldId, FieldKind, Formula, OptionId, Place, RowId};
 
@@ -116,7 +116,7 @@ impl Joined {
         }
     }
 
-    pub(crate) fn renamed(&self, names: &Names) -> Self {
+    pub(crate) fn renamed(&self, names: &Names) -> Result<Self, Error> {
         let mut renamed = self.clone();
         let entry = |key: &str| {
             let (table, item) = key.split_once('/')?;
@@ -131,29 +131,43 @@ impl Joined {
         renamed.options = (self.options.iter())
             .filter_map(|(key, value)| Some((entry(key)?.1, value.clone())))
             .collect();
-        renamed.ranks = (self.ranks.iter())
-            .filter_map(|(key, rank)| {
-                let (table, key) = entry(key)?;
-                let kept = names.keeps_rows(&table)
-                    && names.keeps_rows(rank.table.as_str())
-                    && self.tables.contains(&rank.table);
-                let table = kept.then(|| new(&rank.table))?;
-                let named = |part: &str| match part.split_once('/') {
-                    Some((row, table)) => format!("{row}/{}", names.of(table)),
-                    None => part.to_owned(),
+        let mut near: HashMap<(BlockId, Spot<'_>), Vec<(Gone, Gone)>> = HashMap::new();
+        for (key, rank) in &self.ranks {
+            let Some((table, row)) = key.split_once('/') else {
+                continue;
+            };
+            let shown = [table, rank.table.as_str()].into_iter().all(|table| {
+                names.keeps_rows(table) && self.tables.iter().any(|known| known.as_str() == table)
+            });
+            if shown {
+                let spot = |table: &str| (rank.key.clone(), format!("{row}/{table}"));
+                let spots = (spot(table), spot(&names.of(table)));
+                let anchor = (new(&rank.table), rank.anchor());
+                near.entry(anchor).or_default().push(spots);
+            }
+        }
+        renamed.ranks.clear();
+        for ((table, (sort, anchor)), mut placed) in near {
+            placed.sort_by(|(one, _), (other, _)| order(one, other));
+            let ordered = placed.is_sorted_by(|(_, one), (_, other)| order(one, other).is_le());
+            let mut last: Option<String> = None;
+            for (_, (kept, id)) in placed {
+                let key = match ordered {
+                    true => kept,
+                    false => crate::sort_key::between(last.as_deref(), None)?,
                 };
-                let place: Vec<String> = rank.key.split(WITHIN).map(named).collect();
-                Some((
+                last = Some(key.clone());
+                let rank = Rank {
+                    table: table.clone(),
+                    sort: sort.unwrap_or_default().to_owned(),
+                    row: RowId::stored(anchor),
                     key,
-                    Rank {
-                        table,
-                        key: place.join(&WITHIN.to_string()),
-                        ..rank.clone()
-                    },
-                ))
-            })
-            .collect();
-        renamed
+                };
+                let (row, own) = id.split_once('/').ok_or(Error::NotFound)?;
+                renamed.ranks.insert(format!("{own}/{row}"), rank);
+            }
+        }
+        Ok(renamed)
     }
 
     pub(crate) fn anchors(&self, at: &ViewRow) -> bool {

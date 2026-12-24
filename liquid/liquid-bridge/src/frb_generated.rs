@@ -47,7 +47,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -224401050;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 136178807;
 
 // Section: executor
 
@@ -24600,7 +24600,7 @@ fn wire__crate__api__replica__LiquidWorkspace_subscribe_app_query_impl(
         },
     )
 }
-fn wire__crate__api__replica__LiquidWorkspace_template_automations_impl(
+fn wire__crate__api__replica__LiquidWorkspace_template_along_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -24608,7 +24608,7 @@ fn wire__crate__api__replica__LiquidWorkspace_template_automations_impl(
 ) {
     FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "LiquidWorkspace_template_automations",
+            debug_name: "LiquidWorkspace_template_along",
             port: Some(port_),
             mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
@@ -24644,7 +24644,7 @@ fn wire__crate__api__replica__LiquidWorkspace_template_automations_impl(
                         }
                     }
                     let api_that_guard = api_that_guard.unwrap();
-                    let output_ok = crate::api::replica::LiquidWorkspace::template_automations(
+                    let output_ok = crate::api::replica::LiquidWorkspace::template_along(
                         &*api_that_guard,
                         api_page,
                         api_copied,
@@ -36001,6 +36001,19 @@ impl SseDecode for crate::api::role::BridgeTemplate {
     }
 }
 
+impl SseDecode for crate::api::templates::BridgeTemplateAlong {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_automations =
+            <Vec<crate::api::templates::BridgeTemplateAutomation>>::sse_decode(deserializer);
+        let mut var_templates = <Vec<String>>::sse_decode(deserializer);
+        return crate::api::templates::BridgeTemplateAlong {
+            automations: var_automations,
+            templates: var_templates,
+        };
+    }
+}
+
 impl SseDecode for crate::api::templates::BridgeTemplateAutomation {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -36078,6 +36091,7 @@ impl SseDecode for crate::api::templates::BridgeTemplatePreview {
         let mut var_title = <String>::sse_decode(deserializer);
         let mut var_about = <String>::sse_decode(deserializer);
         let mut var_pages = <Vec<String>>::sse_decode(deserializer);
+        let mut var_templates = <Vec<String>>::sse_decode(deserializer);
         let mut var_tables =
             <Vec<crate::api::templates::BridgePreviewTable>>::sse_decode(deserializer);
         let mut var_shared = <Vec<String>>::sse_decode(deserializer);
@@ -36091,6 +36105,7 @@ impl SseDecode for crate::api::templates::BridgeTemplatePreview {
             title: var_title,
             about: var_about,
             pages: var_pages,
+            templates: var_templates,
             tables: var_tables,
             shared: var_shared,
             views: var_views,
@@ -45730,7 +45745,7 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        456 => wire__crate__api__replica__LiquidWorkspace_template_automations_impl(
+        456 => wire__crate__api__replica__LiquidWorkspace_template_along_impl(
             port,
             ptr,
             rust_vec_len,
@@ -58479,6 +58494,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::role::BridgeTemplate>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::templates::BridgeTemplateAlong {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.automations.into_into_dart().into_dart(),
+            self.templates.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::templates::BridgeTemplateAlong
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::templates::BridgeTemplateAlong>
+    for crate::api::templates::BridgeTemplateAlong
+{
+    fn into_into_dart(self) -> crate::api::templates::BridgeTemplateAlong {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::templates::BridgeTemplateAutomation {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -58580,6 +58616,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::templates::BridgeTemplatePrev
             self.title.into_into_dart().into_dart(),
             self.about.into_into_dart().into_dart(),
             self.pages.into_into_dart().into_dart(),
+            self.templates.into_into_dart().into_dart(),
             self.tables.into_into_dart().into_dart(),
             self.shared.into_into_dart().into_dart(),
             self.views.into_into_dart().into_dart(),
@@ -68009,6 +68046,17 @@ impl SseEncode for crate::api::role::BridgeTemplate {
     }
 }
 
+impl SseEncode for crate::api::templates::BridgeTemplateAlong {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::api::templates::BridgeTemplateAutomation>>::sse_encode(
+            self.automations,
+            serializer,
+        );
+        <Vec<String>>::sse_encode(self.templates, serializer);
+    }
+}
+
 impl SseEncode for crate::api::templates::BridgeTemplateAutomation {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -68058,6 +68106,7 @@ impl SseEncode for crate::api::templates::BridgeTemplatePreview {
         <String>::sse_encode(self.title, serializer);
         <String>::sse_encode(self.about, serializer);
         <Vec<String>>::sse_encode(self.pages, serializer);
+        <Vec<String>>::sse_encode(self.templates, serializer);
         <Vec<crate::api::templates::BridgePreviewTable>>::sse_encode(self.tables, serializer);
         <Vec<String>>::sse_encode(self.shared, serializer);
         <Vec<crate::api::templates::BridgePreviewView>>::sse_encode(self.views, serializer);

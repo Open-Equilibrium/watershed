@@ -2529,6 +2529,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeTemplate dco_decode_bridge_template(dynamic raw);
 
   @protected
+  BridgeTemplateAlong dco_decode_bridge_template_along(dynamic raw);
+
+  @protected
   BridgeTemplateAutomation dco_decode_bridge_template_automation(dynamic raw);
 
   @protected
@@ -7456,6 +7459,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeTemplate sse_decode_bridge_template(SseDeserializer deserializer);
+
+  @protected
+  BridgeTemplateAlong sse_decode_bridge_template_along(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BridgeTemplateAutomation sse_decode_bridge_template_automation(
@@ -14046,6 +14054,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_template(
     BridgeTemplate self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_template_along(
+    BridgeTemplateAlong self,
     SseSerializer serializer,
   );
 
