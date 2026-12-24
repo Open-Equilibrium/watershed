@@ -390,28 +390,30 @@ class _Changes(int seed, final String home) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('Whatever order hosts join, stall, fail and return in, at rest Liquid '
-      'shows what they hold', () async {
-    final home = Directory.systemTemp.createTempSync('liquid-hosts-');
-    addTearDown(() => home.deleteSync(recursive: true));
-    for (var seed = 0; seed < 60; seed++) {
-      final changes = _Changes(seed, home.path);
-      try {
-        await changes.start();
-        for (var round = 0; round < 4; round++) {
-          for (var step = 0; step < 40; step++) {
-            changes.step();
-            await pumpEventQueue(times: 3);
+  for (var first = 0; first < 60; first += 10) {
+    test('Whatever order hosts join, stall, fail and return in, at rest Liquid '
+        'shows what they hold, orders $first to ${first + 9}', () async {
+      final home = Directory.systemTemp.createTempSync('liquid-hosts-');
+      addTearDown(() => home.deleteSync(recursive: true));
+      for (var seed = first; seed < first + 10; seed++) {
+        final changes = _Changes(seed, home.path);
+        try {
+          await changes.start();
+          for (var round = 0; round < 4; round++) {
+            for (var step = 0; step < 40; step++) {
+              changes.step();
+              await pumpEventQueue(times: 3);
+            }
+            await changes.rest();
+            changes.check();
+            changes.keepTabs();
           }
-          await changes.rest();
-          changes.check();
-          changes.keepTabs();
+        } on Object {
+          printOnFailure('seed $seed:\n${changes.log.join('\n')}');
+          rethrow;
         }
-      } on Object {
-        printOnFailure('seed $seed:\n${changes.log.join('\n')}');
-        rethrow;
+        changes.tabs.dispose();
       }
-      changes.tabs.dispose();
-    }
-  });
+    });
+  }
 }
