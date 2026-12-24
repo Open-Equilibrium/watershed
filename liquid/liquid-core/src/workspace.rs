@@ -617,6 +617,15 @@ impl<S: Store> Workspace<S> {
         }
     }
 
+    pub(crate) fn is_gone_from(&mut self, page: &PageId, home: Option<&PageId>) -> bool {
+        if home == Some(page) {
+            return false;
+        }
+        let lives = self.page_lives(page);
+        self.unread_source |= lives.is_err();
+        lives == Ok(false)
+    }
+
     fn area_of_row_page(&mut self, page: &PageId) -> Result<AreaId, Error> {
         let table = self.table_of_row_page(page)?.ok_or(Error::NotFound)?;
         self.live_table_area(&table)

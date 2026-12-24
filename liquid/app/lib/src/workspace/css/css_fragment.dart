@@ -5,6 +5,7 @@ import 'package:flutter/painting.dart';
 import 'css_box.dart';
 import 'css_kinds.dart';
 import 'css_layout.dart';
+import 'css_limits.dart';
 import 'css_lines.dart';
 
 const _slack = 0.01;
@@ -249,6 +250,24 @@ final class Fragments._(final Box strip, final double height) {
     return extra;
   }
 
+  void _refuseClones() {
+    void visit(Box box, double top) {
+      for (final child in _kids(box)) {
+        if (child.isText || _whole(child)) continue;
+        final at = top + child.pos.dy;
+        if (child.clones && at + child.size.height > _below(at) + _slack) {
+          throw const AppRefused(
+            'box-decoration-break: clone does not reach over columns; '
+            'use break-inside: avoid.',
+          );
+        }
+        visit(child, at);
+      }
+    }
+
+    visit(strip, 0);
+  }
+
   void commit(LayoutHost host) {
     for (final MapEntry(key: box, value: by) in _moved.entries) {
       box.pos += Offset(0, by);
@@ -256,6 +275,7 @@ final class Fragments._(final Box strip, final double height) {
     for (final MapEntry(key: box, value: by) in _grown.entries) {
       box.size += Offset(0, by);
     }
+    _refuseClones();
     strip.size = Size(strip.size.width, end);
     for (final MapEntry(key: box, value: by) in _rows.entries) {
       _shift(box.lines!, by);

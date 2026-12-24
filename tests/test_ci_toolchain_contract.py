@@ -66,7 +66,7 @@ STUB_RUSTC = """#!/bin/sh
 echo "$(dirname "$0")/sysroot"
 """
 STUB_PROFDATA = """#!/bin/sh
-cat "$5" > "$4"
+[ "$2" = --failure-mode=all ] && cat "$6" > "$5"
 """
 GATES = {
     "Check lints": ("checks", RUST, CLIPPY),
@@ -330,7 +330,7 @@ class CiWorkflowContractTest(unittest.TestCase):
                 "|llvm-cov show-env --sh", "1|llvm-cov clean --workspace",
                 "1|build -p liquid-app-runtime --features worker,unconfined-for-tests --locked",
                 f"1|{nextest} --workspace --all-features",
-                f"1|llvm-cov report --fail-under-lines 85 --ignore-filename-regex {EXCLUSIONS} --show-missing-lines"]))
+                f"1|llvm-cov report --failure-mode all --fail-under-lines 85 --ignore-filename-regex {EXCLUSIONS} --show-missing-lines"]))
             liq = "|build --locked -p liquid-cli"
             worker = "|build --locked -p liquid-app-runtime --features worker,unconfined-for-tests"
             self.assertEqual(gate("windows"), (0, [liq, f"|{nextest} -p meta-harness-core"]))
@@ -359,7 +359,7 @@ class CiWorkflowContractTest(unittest.TestCase):
                 return gate("rust-coverage", **env)
 
             self.assertEqual(rust_coverage(), (0, [
-                "|llvm-cov show-env --sh", f"1|llvm-cov report --fail-under-lines 85 --ignore-filename-regex {EXCLUSIONS} --show-missing-lines",
+                "|llvm-cov show-env --sh", f"1|llvm-cov report --failure-mode all --fail-under-lines 85 --ignore-filename-regex {EXCLUSIONS} --show-missing-lines",
                 "object", "1/2", "2/2"]))
             for name in kept:
                 self.assertNotEqual(rust_coverage(name)[0], 0)

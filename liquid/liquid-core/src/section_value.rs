@@ -206,11 +206,11 @@ impl<S: Store> Workspace<S> {
         Ok(true)
     }
 
-    fn evaluate_runs(&mut self, runs: &[ValueRun]) -> (Vec<String>, BTreeSet<Used>) {
+    fn evaluate_runs(&mut self, page: &PageId, runs: &[ValueRun]) -> (Vec<String>, BTreeSet<Used>) {
         let mut reads = BTreeSet::new();
         let mut texts = Vec::with_capacity(runs.len());
         for run in runs {
-            let (value, run_reads) = calculation::evaluate_uses(self, &run.formula);
+            let (value, run_reads) = calculation::evaluate_uses(self, &run.formula, Some(page));
             reads.extend(run_reads);
             texts.push(shown(value.to_string()));
         }
@@ -226,7 +226,7 @@ impl<S: Store> Workspace<S> {
         if runs.is_empty() {
             return self.unregister(page, block);
         }
-        let (_, reads) = self.evaluate_runs(&runs);
+        let (_, reads) = self.evaluate_runs(page, &runs);
         self.register(page, block, &reads)
     }
 
@@ -369,7 +369,7 @@ impl<S: Store> Workspace<S> {
             #[cfg(test)]
             RECALCULATED.with(|count| count.set(count.get() + 1));
             self.unread_source = false;
-            let (texts, reads) = self.evaluate_runs(&runs);
+            let (texts, reads) = self.evaluate_runs(&page, &runs);
             let mut turned: Vec<_> = runs.iter().zip(&texts).collect();
             turned.retain(|(run, shown)| run.stored != **shown);
             let page_unread =

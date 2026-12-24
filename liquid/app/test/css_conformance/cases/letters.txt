@@ -59,3 +59,87 @@ p { margin: 0; }
 .g::after { content: open-quote; }
 ---
 <div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="d" /><div className="e" /><div className="f" /><div className="g" /></div>
+
+=== first-line-size paint=2
+p { width: 240px; margin: 0 0 6px; } p::first-line { font-size: 26px; color: red; letter-spacing: 1px; }
+---
+<div className="page">
+<p>Alpha beta gamma delta epsilon zeta eta theta iota kappa</p><p>Hi</p><p></p><p>Alpha beta gamma delt<br />Alpha beta gamma delta epsilon zeta eta theta iota kappa</p>
+</div>
+
+=== first-line-case paint=2
+p { width: 240px; margin: 0 0 6px; } p::first-line { text-transform: uppercase; font-weight: 700; word-spacing: 4px; text-shadow: 1px 1px red; }
+---
+<div className="page">
+<p>Alpha beta gamma delta epsilon zeta eta theta iota kappa</p><p>aAlpha beta gamma delta epsilon zeta eta theta iota kappa <b>Alpha beta gamma delta epsilon zeta eta theta iota kappa</b></p>
+</div>
+
+=== first-line-height paint=2
+p { width: 240px; margin: 0 0 6px; } p { line-height: 1.2; } p::first-line { line-height: 2.5; }
+---
+<div className="page">
+<p>Alpha beta gamma delta epsilon zeta eta theta iota kappa</p>
+</div>
+
+=== first-line-blocks paint=2
+p { width: 240px; margin: 0 0 6px; } div { width: 240px; } .b::first-line { color: red; font-size: 24px; } .d::first-line { color: blue; }
+---
+<div className="page">
+<div className="b"><p>Alpha beta gamma delta epsilon zeta eta theta iota kappa</p><p>Alpha beta gamma delta epsilon zeta eta theta iota kappa</p></div><div className="b">ab<p>Alpha beta gamma delta epsilon zeta eta theta iota kappa</p></div><div className="b"><p className="d">Alpha beta gamma delta epsilon zeta eta theta iota kappa</p></div><div className="b"><span></span><p>Alpha beta gamma delta epsilon zeta eta theta iota kappa</p></div><div className="b"><div><p>Alpha beta gamma delta epsilon zeta eta theta iota kappa</p></div>cd</div>
+</div>
+
+=== first-line-letter paint=2
+p { width: 240px; margin: 0 0 6px; } p::first-line { color: red; font-size: 22px; } p::first-letter { font-size: 2em; } .f::first-letter { float: left; }
+---
+<div className="page">
+<p>Alpha beta gamma delta epsilon zeta eta theta iota kappa</p><p className="f">Alpha beta gamma delta epsilon zeta eta theta iota kappa Alpha beta gamma delta epsilon zeta eta theta iota kappa</p>
+</div>
+
+=== first-line-generated paint=2
+p { width: 240px; margin: 0 0 6px; } p::first-line { color: red; font-size: 22px; } p::before { content: 'Go on'; font-style: italic; } p::after { content: 'end'; }
+---
+<div className="page">
+<p>Alpha beta gamma delta epsilon zeta eta theta iota kappa</p><p>Hi</p>
+</div>
+
+=== first-line-beside paint=2
+p { width: 240px; margin: 0 0 6px; } p::first-line { font-size: 24px; } .f { float: left; width: 50px; height: 40px; background: gold; } .g { float: right; width: 30px; height: 20px; background: teal; }
+---
+<div className="page">
+<p><span className="f"></span>Alpha beta gamma delta epsilon zeta eta theta iota kappa</p><p>Al be<span className="g"></span>Alpha beta gamma delta epsilon zeta eta theta iota kappa Alpha beta gamma delta epsilon zeta eta theta iota kappa</p>
+</div>
+
+=== first-line-sizes paint=2
+p { width: 240px; margin: 0 0 6px; } p { float: left; clear: left; } p::first-line { font-size: 26px; } .n { width: min-content; } .x { width: max-content; }
+---
+<div className="page">
+<p className="n">Alpha beta gamma delta epsilon zeta eta theta iota kappa</p><p className="x">ab cd<br />ef gh</p><p>Alpha bet</p>
+</div>
+
+=== first-line-tear paint=2
+p { width: 240px; margin: 0 0 6px; } p { width: 100px; overflow-wrap: anywhere; } p::first-line { font-size: 26px; }
+---
+<div className="page">
+<p>abcdefghijklmnopqrst uv</p>
+</div>
+
+=== first-line-align paint=2
+p { width: 240px; margin: 0 0 6px; } p { text-align: right; } p::first-line { font-size: 24px; } .d { direction: rtl; } .j { text-align: justify; } .i { text-indent: 1em; text-align: left; } .b { text-wrap: balance; text-align: left; }
+---
+<div className="page">
+<p className="a">Alpha beta gamma delta epsilon zeta eta theta iota kappa</p><p className="d">Alpha beta gamma delta epsilon zeta eta theta iota kappa</p><p className="j">Alpha beta gamma delta epsilon zeta eta theta iota kappa</p><p className="i">Alpha beta gamma delta epsilon zeta eta theta iota kappa</p><p className="b">Alpha beta gamma delta epsilon zeta eta theta iota kappa</p>
+</div>
+
+=== first-line-clamp paint=2
+p { width: 240px; margin: 0 0 6px; } p { overflow: hidden; } p::first-line { font-size: 24px; color: red; } .e { white-space: nowrap; text-overflow: ellipsis; } .k { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+---
+<div className="page">
+<p className="e">Alpha beta gamma delta epsilon zeta eta theta iota kappa</p><p className="k">Alpha beta gamma delta epsilon zeta eta theta iota kappa Alpha beta gamma delta epsilon zeta eta theta iota kappa</p>
+</div>
+
+=== first-line-item paint=2
+p { width: 240px; margin: 0 0 6px; } div { display: flex; } p { flex: 1; } p::first-line, .n::first-line { color: red; font-size: 24px; } .i { display: inline-block; width: 200px; }
+---
+<div className="page">
+<div className="n"><p>Alpha beta gamma delta epsilon zeta eta theta iota kappa</p><span>Alpha beta gamma delta epsilon zeta eta theta iota kappa</span></div><section className="n">ab <span className="i">Alpha beta gamma delta epsilon zeta eta theta iota kappa</span></section>
+</div>
