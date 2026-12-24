@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_kit.dart';
@@ -101,6 +102,61 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('table actions')));
     expectOne(find.textContaining('Deleted. The Pages of rows'));
+  });
+
+  testWidgets('the first keystroke on a Page that shows its template moves '
+      'neither the caret nor the page', (tester) async {
+    await begin(tester);
+    await choose(tester, template);
+    for (var more = 60; more > 0; more--) {
+      kit.change(mutation(.addSection, page: template, text: 'Step $more'));
+    }
+    await kit.openRow(tester, kit.tickets, 't2');
+    final page = tester.widget<CustomScrollView>(
+      find.byWidgetPredicate(
+        (widget) => widget is CustomScrollView && widget.controller != null,
+      ),
+    );
+    final scroll = page.controller!.position;
+    scroll.jumpTo(600);
+    await tester.pumpAndSettle();
+    final middle = tester.getCenter(find.byWidget(page)).dy;
+    final editor = tester
+        .stateList<SectionEditorState>(find.byType(SectionEditor))
+        .firstWhere(
+          (editor) =>
+              tester.getTopLeft(find.byWidget(editor.widget)).dy > middle,
+        );
+    final block = find.byKey(editor.widget.key!);
+    final line = editor.model.field.text;
+    editor.place((para: 0, offset: 4));
+    editor.focus.requestFocus();
+    await tester.pumpAndSettle();
+    expect(kit.placeOf('t2').written, isFalse);
+    final (at, top) = (scroll.pixels, tester.getTopLeft(block));
+    final caret = editor.caretRect()!;
+
+    void stays() {
+      expect(scroll.pixels, at);
+      expect(tester.state<SectionEditorState>(block), same(editor));
+      expect(tester.getTopLeft(block), top);
+      expect(editor.focus.hasFocus, isTrue);
+      final now = editor.caretRect()!;
+      expect((now.top, now.height), (caret.top, caret.height));
+      expect(now.left, greaterThan(caret.left));
+    }
+
+    strike(tester, 's');
+    for (var frame = 0; frame < 10; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      stays();
+    }
+    await tester.pumpAndSettle();
+    stays();
+    expect(kit.placeOf('t2').written, isTrue);
+    await typeIn(tester, '!');
+    stays();
+    expectOne(sectionText(line.replaceFirst('Step', 'Steps!')));
   });
 
   testWidgets('deleting a template names the Tables that show it', (
