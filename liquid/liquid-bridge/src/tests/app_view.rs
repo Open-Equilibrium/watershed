@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use super::access::every_kind;
 use super::app::{app_on_new_page, test_app_runtime};
+use super::reach::Progress;
 use super::workspace::{Folder, mutation, open};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeTargetKind};
@@ -142,7 +143,8 @@ fn wait_for(
     seen: &Seen,
     condition: impl Fn(&Value) -> bool,
 ) -> Value {
-    let deadline = Instant::now() + Duration::from_secs(20);
+    let reached = || (seen.lock().unwrap().len(), workspace.newest_action());
+    let mut progress = Progress::from(reached());
     loop {
         workspace.settle_reruns();
         let delivered = seen.lock().unwrap().len();
@@ -155,7 +157,7 @@ fn wait_for(
             return tree;
         }
         assert!(
-            Instant::now() < deadline,
+            !progress.stopped(reached),
             "the view never showed what was expected: {:?}",
             seen.lock().unwrap()
         );
