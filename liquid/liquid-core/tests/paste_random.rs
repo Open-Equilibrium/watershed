@@ -6,14 +6,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use common::*;
 use liquid_core::{
-    Answers, BlockId, Cell, CellRange, Clipboard, Created, Database, Field, FieldId, FieldKind,
-    Fill, Given, Misfit, Mutation, NumberFormat, NumberStyle, OptionId, Origin, PageId, Paste,
-    PasteAnswer, PasteReport, PasteTarget, Pasted, Question, RangeRow, RangeTable, Region, RowId,
-    read_cells,
+    Answers, BlockId, Cell, CellRange, Clipboard, Created, Database, Field, FieldChange, FieldId,
+    FieldKind, Fill, Given, Misfit, Mutation, NewOption, NumberFormat, NumberStyle, OptionId,
+    Origin, PageId, Paste, PasteAnswer, PasteReport, PasteTarget, Pasted, Question, RangeRow,
+    RangeTable, Region, RowChange, RowId, TableChange, TypedCell, read_cells,
 };
 
 const ROUNDS: u64 = 60;
-const TEXTS: [&str; 20] = [
+const TEXTS: [&str; 21] = [
     "Aster",
     "Birch",
     "12",
@@ -33,8 +33,10 @@ const TEXTS: [&str; 20] = [
     "=1+2",
     "two\nlines",
     "a \"b\"",
+    "12345678901234567890",
     "",
 ];
+const LONG: [f64; 6] = [5.0, 1240.5, -3.0, 0.05, 3.456, 1_234_567_890_123_456.0];
 const KINDS: [FieldKind; 9] = [
     FieldKind::Text,
     FieldKind::Number,
@@ -192,7 +194,7 @@ impl Sheets {
             let cell = match kind {
                 FieldKind::Text => Cell::Text((*random.one(&TEXTS)).into()),
                 FieldKind::Number if even => Cell::Number(1.25 * (at + 1) as f64),
-                FieldKind::Number => Cell::Number(*random.one(&[5.0, 1240.5, -3.0, 0.05, 3.456])),
+                FieldKind::Number => Cell::Number(*random.one(&LONG)),
                 FieldKind::Date => Cell::Date((*random.one(&["2026-05-02", "2026-12-31"])).into()),
                 FieldKind::Checkbox => Cell::Checkbox(random.below(2) == 0),
                 FieldKind::Select if several => Cell::Options(options.clone()),
@@ -987,4 +989,322 @@ fn a_page_paste_makes_a_table_of_every_value_and_undo_takes_it_away() {
         assert_eq!(s.w.views(&s.page, 0, 100).unwrap(), views, "{seed}");
         assert!(s.every_table() == whole, "{seed}");
     }
+}
+
+type Said = (
+    &'static str,
+    [Option<f64>; 2],
+    Option<&'static str>,
+    Option<bool>,
+);
+const SAID: [Said; 14] = [
+    ("Aster", [None, None], None, None),
+    ("7", [Some(7.0), Some(7.0)], None, None),
+    ("5%", [Some(0.05), Some(0.05)], None, None),
+    ("-3", [Some(-3.0), Some(-3.0)], None, None),
+    ("007", [None, None], None, None),
+    ("1,50", [None, Some(1.5)], None, None),
+    ("2.25", [Some(2.25), None], None, None),
+    ("1.240,5", [None, Some(1240.5)], None, None),
+    ("1234567890123456", [None, None], None, None),
+    ("12345678901234567890", [None, None], None, None),
+    ("2026-05-02", [None, None], Some("2026-05-02"), None),
+    ("03.04.2026", [None, None], Some("2026-04-03"), None),
+    ("yes", [None, None], None, Some(true)),
+    ("no", [None, None], None, Some(false)),
+];
+const SOURCES: [FieldKind; 8] = [
+    FieldKind::Text,
+    FieldKind::Number,
+    FieldKind::Date,
+    FieldKind::Checkbox,
+    FieldKind::Select,
+    FieldKind::Select,
+    FieldKind::Link,
+    FieldKind::Formula,
+];
+
+struct Turning {
+    cells: Vec<Cell>,
+    texts: Vec<String>,
+    number: Option<f64>,
+    several: bool,
+}
+
+impl Sheets {
+    fn spelled(&self, number: f64) -> String {
+        let text = number.to_string();
+        let (whole, decimals) = text.split_once('.').unwrap_or((&text, ""));
+        let (sign, whole) = whole.strip_prefix('-').map_or(("", whole), |it| ("-", it));
+        let mut told = String::new();
+        for (at, digit) in whole.chars().enumerate() {
+            if at > 0 && (whole.len() - at).is_multiple_of(3) {
+                told.push(self.region.group);
+            }
+            told.push(digit);
+        }
+        match decimals {
+            "" => format!("{sign}{told}"),
+            _ => format!("{sign}{told}{}{decimals}", self.region.decimal),
+        }
+    }
+
+    fn turning(&mut self, random: &mut Random, field: &FieldId, kind: FieldKind) -> Turning {
+        let count = self.sides[0].rows.len();
+        let mut said: Vec<&str> = (0..count).map(|_| random.one(&SAID).0).collect();
+        let several = matches!(kind, FieldKind::Select | FieldKind::Link) && random.below(2) == 0;
+        let table = self.sides[0].table.clone();
+        let mut change = FieldChange {
+            field: field.clone(),
+            added: true,
+            name: "Found".into(),
+            kind,
+            several,
+            format: NumberFormat::default(),
+            link: None,
+            formula: String::new(),
+            found: true,
+        };
+        let mut options = Vec::new();
+        let mut number = None;
+        let one = |text: &str| (Cell::Text(text.into()), text.to_owned());
+        let told: Vec<(Cell, String)> = match kind {
+            FieldKind::Number => {
+                let numbers = said.iter().map(|_| *random.one(&LONG));
+                let numbers: Vec<f64> = numbers.collect();
+                let told = numbers
+                    .iter()
+                    .map(|it| (Cell::Number(*it), self.spelled(*it)));
+                told.collect()
+            }
+            FieldKind::Date => {
+                let days = said
+                    .iter()
+                    .map(|_| *random.one(&["2026-05-02", "2026-12-31"]));
+                days.map(|day| (Cell::Date(day.into()), day.into()))
+                    .collect()
+            }
+            FieldKind::Checkbox => {
+                let ticks = said.iter().map(|_| random.below(2) == 0);
+                let told = ticks.map(|tick| (Cell::Checkbox(tick), tick.to_string()));
+                told.collect()
+            }
+            FieldKind::Select => {
+                let named = said.iter().map(|text| {
+                    let known = options.iter().find(|it: &&NewOption| it.name == *text);
+                    let option = known.cloned().unwrap_or_else(|| NewOption {
+                        field: field.clone(),
+                        option: OptionId::new().unwrap(),
+                        name: (*text).into(),
+                        color: 0,
+                    });
+                    options.push(option.clone());
+                    (option.option, *text)
+                });
+                let named: Vec<_> = named.collect();
+                let mut seen = BTreeSet::new();
+                options.retain(|it| seen.insert(it.name.clone()));
+                let held = |id: OptionId| match several {
+                    true => Cell::Options(vec![id]),
+                    false => Cell::Select(id),
+                };
+                let name = |text: &str| match several && text.contains(',') {
+                    true => format!("\"{text}\""),
+                    false => text.to_owned(),
+                };
+                let told = named.into_iter().map(|(id, text)| (held(id), name(text)));
+                told.collect()
+            }
+            FieldKind::Link => {
+                let area = area(&mut self.w, "Names");
+                said.sort_unstable();
+                said.dedup();
+                let names = listed(&mut self.w, &area, "Names", &said);
+                change.link = Some(names.table.clone());
+                let rows = (0..count).map(|_| random.below(names.rows.len()));
+                let name = |text: &str| match text.contains(',') {
+                    true => format!("\"{text}\""),
+                    false => text.to_owned(),
+                };
+                rows.map(|at| (Cell::Links(vec![names.rows[at].clone()]), name(said[at])))
+                    .collect()
+            }
+            FieldKind::Formula => {
+                let text = said[0];
+                let told = match random.below(2) {
+                    0 => {
+                        let long = *random.one(&LONG);
+                        number = Some(long);
+                        change.formula = long.to_string();
+                        self.spelled(long)
+                    }
+                    _ => {
+                        change.formula = format!("\"{text}\"");
+                        text.to_owned()
+                    }
+                };
+                change.added = false;
+                (0..count).map(|_| (Cell::Empty, told.clone())).collect()
+            }
+            _ => said.iter().map(|text| one(text)).collect(),
+        };
+        let rows = self.sides[0].rows.iter().zip(&told);
+        let rows = rows.filter(|(_, (cell, _))| *cell != Cell::Empty);
+        let rows = rows.map(|(row, (cell, _))| RowChange {
+            row: row.clone(),
+            added: false,
+            cells: vec![(field.clone(), cell.clone())],
+        });
+        let rows = rows.collect();
+        let mut fields = vec![change];
+        if kind == FieldKind::Formula {
+            fields.insert(
+                0,
+                FieldChange {
+                    added: true,
+                    kind: FieldKind::Text,
+                    formula: String::new(),
+                    ..fields[0].clone()
+                },
+            );
+        }
+        let tables = vec![TableChange {
+            fields,
+            options,
+            rows,
+            ..TableChange::of(table)
+        }];
+        apply(&mut self.w, Mutation::ChangeTables { tables }).unwrap();
+        let (cells, texts) = told.into_iter().unzip();
+        Turning {
+            cells,
+            texts,
+            number,
+            several,
+        }
+    }
+
+    fn said(&self, texts: &[String], to: FieldKind) -> Vec<Cell> {
+        let own = usize::from(self.region.day_first);
+        let known = |text: &String| SAID.iter().find(|it| it.0 == text);
+        let spelled = |text: &String, order: usize| known(text).and_then(|it| it.1[order]);
+        let count = |order: usize| {
+            texts
+                .iter()
+                .filter(|it| spelled(it, order).is_some())
+                .count()
+        };
+        let order = if count(1 - own) > count(own) {
+            1 - own
+        } else {
+            own
+        };
+        let read = |text: &String| match to {
+            FieldKind::Number => spelled(text, order).map(Cell::Number),
+            FieldKind::Date => {
+                let day = known(text).and_then(|it| it.2);
+                let day = day.or_else(|| (text == "2026-12-31").then_some("2026-12-31"));
+                day.map(|day| Cell::Date(day.into()))
+            }
+            FieldKind::Checkbox => {
+                let tick = known(text).and_then(|it| it.3);
+                tick.or_else(|| text.parse().ok()).map(Cell::Checkbox)
+            }
+            _ => None,
+        };
+        let read = texts.iter().map(|text| {
+            let kept = || Cell::Text(text.clone());
+            read(text).unwrap_or_else(kept)
+        });
+        read.collect()
+    }
+
+    fn held(&mut self, field: &FieldId) -> Vec<Cell> {
+        let table = self.sides[0].table.clone();
+        let rows = self.w.rows(&table, &all()).unwrap().rows;
+        let held = rows.iter().map(|row| row.cell(field).cloned());
+        held.map(|cell| cell.unwrap_or(Cell::Empty)).collect()
+    }
+}
+
+#[test]
+fn a_found_field_of_any_kind_keeps_or_reads_what_each_cell_says() {
+    let kinds = [
+        FieldKind::Text,
+        FieldKind::Number,
+        FieldKind::Date,
+        FieldKind::Checkbox,
+        FieldKind::Select,
+    ];
+    let mut wrong = Vec::new();
+    for seed in 1..=ROUNDS * 5 {
+        let mut random = Random::of(seed);
+        let random = &mut random;
+        let mut s = Sheets::new(random);
+        let table = s.sides[0].table.clone();
+        let from = *random.one(&SOURCES);
+        let to = *random.one(&kinds);
+        let field = FieldId::new().unwrap();
+        let held = s.turning(random, &field, from);
+        let whole = s.every_table();
+        let region = s.region.clone();
+        let typed = to == FieldKind::Text && from != FieldKind::Formula && random.below(2) == 0;
+        let mut wanted = match to {
+            _ if from == to => held.cells.clone(),
+            FieldKind::Number if held.number.is_some() => {
+                vec![Cell::Number(held.number.unwrap()); held.cells.len()]
+            }
+            FieldKind::Text | FieldKind::Select => s.said(&held.texts, FieldKind::Text),
+            _ => s.said(&held.texts, to),
+        };
+        if typed && from != to {
+            let cell = TypedCell {
+                table: table.clone(),
+                row: s.sides[0].rows[0].clone(),
+                field: field.clone(),
+                text: "perhaps so".into(),
+            };
+            s.w.type_found(owner(), Origin::Ui, &cell, &region).unwrap();
+            wanted[0] = Cell::Text("perhaps so".into());
+        } else {
+            s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, to, &region)
+                .unwrap();
+        }
+        let database = s.w.database(&table).unwrap().unwrap();
+        let read = database.fields.iter().find(|it| it.id == field).unwrap();
+        assert_eq!(read.kind, to, "{seed}");
+        let mut cells = s.held(&field);
+        if to == FieldKind::Select && from != to {
+            let name = |id: &OptionId| {
+                let option = read.options.iter().find(|it| it.id == *id);
+                option.unwrap().name.clone()
+            };
+            for cell in &mut cells {
+                match cell {
+                    Cell::Select(id) => *cell = Cell::Text(name(id)),
+                    Cell::Options(ids) if ids.len() == 1 => *cell = Cell::Text(name(&ids[0])),
+                    _ => {}
+                }
+            }
+            if held.several {
+                wanted = wanted
+                    .into_iter()
+                    .map(|cell| match cell {
+                        Cell::Text(text) => Cell::Text(text.trim_matches('"').into()),
+                        cell => cell,
+                    })
+                    .collect();
+            }
+        }
+        if cells != wanted {
+            let german = region.day_first;
+            wrong.push(format!(
+                "{seed}: {from:?} to {to:?}, typed {typed}, German {german}: {:?} became {cells:?}, not {wanted:?}",
+                held.texts
+            ));
+        }
+        s.w.undo(&owner()).unwrap().unwrap();
+        assert!(s.every_table() == whole, "{seed}");
+    }
+    assert!(wrong.is_empty(), "{}\n{}", wrong.len(), wrong.join("\n"));
 }

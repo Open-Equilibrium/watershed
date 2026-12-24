@@ -955,11 +955,10 @@ pub(crate) fn change_field(
     change: &crate::FieldChange,
 ) -> Result<(), Error> {
     let id = &change.field;
-    let holds_text = convertible(change.kind);
     let given = match change.kind {
         FieldKind::File | FieldKind::Link => true,
         FieldKind::Formula | FieldKind::Button => !change.added,
-        _ => holds_text,
+        kind => convertible(kind),
     };
     if !given {
         return Err(Error::WrongKind);
@@ -975,10 +974,7 @@ pub(crate) fn change_field(
         let to = (change.kind, change.several);
         let held = holds(doc, block, id)?;
         if held != to {
-            match holds_text && convertible(held.0) || held.0 == change.kind {
-                true => set_kind(doc, index, block, id, to)?,
-                false => replace_kind(doc, index, block, id, to)?,
-            }
+            replace_kind(doc, index, block, id, to)?;
         }
         rename_field(doc, block, id, &change.name)?;
     }
@@ -1035,24 +1031,6 @@ fn replace_kind(
         }
     }
     Ok(doc.put(&field_entry, KIND, kind_name(to))?)
-}
-
-pub(crate) fn turn_into_text(
-    doc: &mut AutoCommit,
-    index: &mut Index,
-    block: &BlockId,
-    id: &FieldId,
-    texts: Vec<(RowId, String)>,
-) -> Result<(), Error> {
-    replace_kind(doc, index, block, id, (FieldKind::Text, false))?;
-    let rows = map(doc, &entry(doc, block)?, ROWS)?;
-    for (row, text) in texts {
-        let entry = model::child(doc, &rows, row.as_str()).ok_or(Error::NotFound)?;
-        let text = Cell::Text(text);
-        put_plain(doc, &map(doc, &entry, CELLS)?, id.as_str(), &text)?;
-        index.set(&row, id, &text);
-    }
-    Ok(())
 }
 
 pub(crate) fn mark_from_app(
@@ -1327,6 +1305,15 @@ fn option_names(
         }
     }
     (names, by_name)
+}
+
+pub(crate) fn named_options(
+    doc: &AutoCommit,
+    block: &BlockId,
+    field_id: &FieldId,
+) -> Result<HashMap<String, String>, Error> {
+    let (entry, _) = field(doc, block, field_id)?;
+    Ok(option_names(doc, &entry).1)
 }
 
 fn fresh_options<'a>(

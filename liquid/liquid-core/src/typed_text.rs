@@ -229,7 +229,10 @@ impl Region {
             NumberStyle::Currency(code) => (self.sign_of(code), false, 2),
         };
         let least = format.decimals.map_or(least, usize::from);
-        let digits = format!("{:.*e}", MAX_DIGITS - 1, number.abs());
+        let digits = match number.fract() == 0.0 {
+            true => format!("{:e}", number.abs()),
+            false => format!("{:.*e}", MAX_DIGITS - 1, number.abs()),
+        };
         let power = if percent { 2 } else { 0 };
         let moved = digits.split_once('e').and_then(|(digits, at)| {
             let at = at.parse::<i32>().ok()? + power;

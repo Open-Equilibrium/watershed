@@ -85,7 +85,7 @@ impl<S: Store> Workspace<S> {
             }
             let (mut column, values) = whole.ok_or(Error::WrongKind)?;
             for (row, value) in made.iter_mut().zip(values) {
-                if !matches!(value, Cell::Empty | Cell::Checkbox(false)) {
+                if value != Cell::Empty {
                     row.cells.push((column.field.id.clone(), value));
                 }
             }

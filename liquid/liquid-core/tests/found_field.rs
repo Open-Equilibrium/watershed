@@ -412,9 +412,7 @@ fn every_found_kind_turns_into_every_kind_a_person_chooses() {
                         assert_eq!(s.shown(0), text, "{told}");
                         cell.clone()
                     }
-                    (FieldKind::Checkbox, FieldKind::Number) => Cell::Number(1.0),
                     (FieldKind::Formula, FieldKind::Number) => Cell::Number(6.0),
-                    (FieldKind::Number, FieldKind::Checkbox) => Cell::Checkbox(true),
                     (
                         _,
                         FieldKind::Text | FieldKind::Number | FieldKind::Date | FieldKind::Checkbox,

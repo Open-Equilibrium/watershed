@@ -156,19 +156,20 @@ impl<S: Store> Workspace<S> {
         let mut tables: Vec<TableChange> = Vec::new();
         for (at, RangeTable { table, fields }) in range.tables.iter().enumerate() {
             let database = &shown[at].database;
-            let known = |id: &&FieldId| {
-                let field = database.fields.iter().find(|field| field.id == **id);
-                field.is_some_and(|field| writable(field.kind))
+            let known = |id: &FieldId| {
+                let field = database.fields.iter().find(|field| field.id == *id);
+                field.filter(|field| writable(field.kind))
             };
-            let fields: Vec<&FieldId> = fields.iter().flatten().filter(known).collect();
+            let fields: Vec<&Field> = fields.iter().flatten().filter_map(known).collect();
             let rows = range.distinct().into_iter().filter(|row| row.table == at);
             let rows = rows.filter_map(|RangeRow { row, .. }| {
-                let filled = |id: &&FieldId| {
-                    let cell = shown[at].rows[row].cell(id);
-                    cell.is_some_and(|cell| !matches!(cell, Cell::Empty | Cell::Checkbox(false)))
+                let filled = |field: &&&Field| match shown[at].rows[row].cell(&field.id) {
+                    None | Some(Cell::Empty) => false,
+                    Some(Cell::Checkbox(false)) => field.found,
+                    Some(_) => true,
                 };
-                let fields = fields.iter().copied().filter(filled);
-                let cells: Vec<_> = fields.map(|id| (id.clone(), Cell::Empty)).collect();
+                let fields = fields.iter().filter(filled);
+                let cells: Vec<_> = fields.map(|it| (it.id.clone(), Cell::Empty)).collect();
                 (!cells.is_empty()).then(|| RowChange {
                     row: row.clone(),
                     added: false,
@@ -404,6 +405,8 @@ pub(crate) fn told(field: &Field, row: &Row, region: &Region) -> (String, Exact)
         },
     }
 }
+        Some(Cell::Checkbox(false)) if !field.found => (String::new(), Exact::Text),
+        Some(Cell::Checkbox(ticked)) => (ticked.to_string(), Exact::Text),
 
 #[derive(Default)]
 struct Written {

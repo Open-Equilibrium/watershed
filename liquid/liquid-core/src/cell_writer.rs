@@ -8,6 +8,7 @@ use crate::{BlockId, Cell, Error, FieldId, FieldKind, RowId, model, values};
 struct Column {
     kind: FieldKind,
     several: bool,
+    turned: bool,
     options: HashSet<String>,
 }
 
@@ -23,7 +24,11 @@ pub(crate) struct RowCells<'a> {
 }
 
 impl CellWriter {
-    pub(crate) fn new(doc: &AutoCommit, table: &BlockId) -> Result<Self, Error> {
+    pub(crate) fn new(
+        doc: &AutoCommit,
+        table: &BlockId,
+        turned: HashSet<&FieldId>,
+    ) -> Result<Self, Error> {
         let entry = database::entry(doc, table)?;
         let fields = database::map(doc, &entry, FIELDS)?;
         let mut columns = HashMap::new();
@@ -37,6 +42,7 @@ impl CellWriter {
             let column = Column {
                 kind,
                 several: database::holds(doc, table, &id)?.1,
+                turned: turned.contains(&id),
                 options: options.into_iter().map(|option| option.id).collect(),
             };
             columns.insert(field.id, column);
@@ -84,6 +90,11 @@ impl CellWriter {
             (_, Cell::Empty)
             | (FieldKind::Text, Cell::Text(_))
             | (FieldKind::Checkbox, Cell::Checkbox(_)) => value.clone(),
+            (FieldKind::Number | FieldKind::Date | FieldKind::Checkbox, Cell::Text(_))
+                if column.turned =>
+            {
+                value.clone()
+            }
             (FieldKind::Number, Cell::Number(number)) if number.is_finite() => {
                 Cell::Number(number + 0.0)
             }

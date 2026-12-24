@@ -661,7 +661,8 @@ fn copied_cells_come_back_with_the_very_same_values() {
         ..region()
     };
     let clipboard = s.w.copy_cells(&range, None, &german).unwrap();
-    let text = "\"two\nlines \"\"x\"\"\"\t1240,0625\t2026-04-03\tOpen\t\"\"\"Miller, Jr\"\"\"\tx\n";
+    let text =
+        "\"two\nlines \"\"x\"\"\"\t1240,0625\t2026-04-03\tOpen\t\"\"\"Miller, Jr\"\"\"\ttrue\n";
     assert_eq!(clipboard.text.as_deref(), Some(text));
     let held = |s: &mut Sheet, at: usize| {
         let rows = s.w.rows(&s.table, &all()).unwrap().rows;

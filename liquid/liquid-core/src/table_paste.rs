@@ -124,8 +124,12 @@ pub struct PasteReport {
     pub rows_left: usize,
 }
 
-fn same(now: Option<&Cell>, cell: &Cell) -> bool {
-    let blank = |cell: &Cell| matches!(cell, Cell::Empty | Cell::Checkbox(false));
+fn same(now: Option<&Cell>, cell: &Cell, found: bool) -> bool {
+    let blank = |cell: &Cell| match cell {
+        Cell::Empty => true,
+        Cell::Checkbox(ticked) => !ticked && !found,
+        _ => false,
+    };
     match now {
         None => blank(cell),
         Some(now) => now == cell || blank(now) && blank(cell),
@@ -561,7 +565,7 @@ impl<S: Store> Workspace<S> {
                 .as_ref()
                 .and_then(|target| shown[target.table].rows.get(&target.row)?.cell(id));
             let lost = column.changed || column.added;
-            if !same(now.filter(|_| !lost), &value) {
+            if !same(now.filter(|_| !lost), &value, column.field.found) {
                 cells[row].push((id.clone(), value));
             }
         }
