@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::transaction::Transactable;
@@ -11,7 +11,7 @@ use crate::review_stand::Order;
 use crate::{BlockId, CopiedRun, Document, Error, FieldId, database, model, section_value, values};
 use crate::{app_draft, entry_map, root_map};
 
-const MARK: &str = "ai.";
+pub(crate) const MARK: &str = "ai.";
 
 type Settled<T> = Result<Result<T, Open>, Error>;
 
@@ -162,37 +162,45 @@ struct Together<'a> {
 fn runs<'a>(doc: &mut AutoCommit, changes: &'a [Change]) -> Vec<Together<'a>> {
     let mut order: Option<Order> = None;
     let mut runs: Vec<Together> = Vec::new();
-    let mut members: Vec<ChangeHash> = Vec::new();
+    let mut members: HashSet<ChangeHash> = HashSet::new();
+    let mut first: Vec<ChangeHash> = Vec::new();
     for (at, change) in changes.iter().enumerate() {
+        let deps = change.deps();
         let mut begins = runs.is_empty();
-        for dep in change.deps().iter().filter(|_| at > 0) {
+        for dep in deps.iter().filter(|_| at > 0) {
             let known = runs.last().is_some_and(|run| run.before.contains(dep));
             if !known && !members.contains(dep) {
-                let from = changes[0].deps();
-                let order = order.get_or_insert_with(|| Order::of(doc, from));
-                begins |= members.iter().any(|member| order.saw(dep, member));
+                let order = order.get_or_insert_with(|| Order::of(doc, changes[0].deps()));
+                begins |= first.iter().any(|member| order.saw(dep, member));
             }
         }
         if begins {
+            let mut unseen = runs.last().map_or_else(Vec::new, |run| run.after.clone());
+            if let Some(order) = &order {
+                unseen.retain(|head| !deps.iter().any(|dep| dep == head || order.saw(dep, head)));
+            }
             members.clear();
+            first.clear();
             runs.push(Together {
                 changes: &changes[at..at],
-                before: Vec::new(),
-                after: Vec::new(),
+                before: unseen.clone(),
+                after: unseen,
             });
         }
         if let Some(run) = runs.last_mut() {
-            let first = at - run.changes.len();
-            run.changes = &changes[first..=at];
-            for dep in change.deps() {
+            run.changes = &changes[at - run.changes.len()..=at];
+            for dep in deps {
                 if !members.contains(dep) && !run.before.contains(dep) {
                     run.before.push(*dep);
                 }
             }
-            run.after.retain(|head| !change.deps().contains(head));
+            run.after.retain(|head| !deps.contains(head));
             run.after.push(change.hash());
         }
-        members.push(change.hash());
+        if !deps.iter().any(|dep| members.contains(dep)) {
+            first.push(change.hash());
+        }
+        members.insert(change.hash());
     }
     runs
 }
