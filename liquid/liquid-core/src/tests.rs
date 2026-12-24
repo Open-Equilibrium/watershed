@@ -111,6 +111,7 @@ mod history_entries;
 mod people_work;
 mod references;
 mod review_marks;
+mod review_reads;
 mod root_map;
 mod start;
 mod table_index;
@@ -126,6 +127,7 @@ struct Flaky {
     inner: MemoryStore,
     failing: bool,
     writes_left: Option<usize>,
+    reads_left: Option<usize>,
     index_failing: bool,
     indexed_failing: bool,
     history_failing: bool,
@@ -150,11 +152,23 @@ impl Flaky {
             None => Ok(()),
         }
     }
+
+    fn read(&mut self) -> Result<(), Error> {
+        match &mut self.reads_left {
+            Some(0) => Err(Error::Storage("unreadable".into())),
+            Some(left) => {
+                *left -= 1;
+                Ok(())
+            }
+            None => Ok(()),
+        }
+    }
 }
 
 impl Store for Flaky {
     fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error> {
         self.chunk_reads += 1;
+        self.read()?;
         let once = self.unreadable_once.take_if(|known| known == document);
         if once.is_some() || self.unreadable.as_ref() == Some(document) {
             return Err(Error::Storage("unreadable".into()));
@@ -182,6 +196,7 @@ impl Store for Flaky {
     }
 
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error> {
+        self.read()?;
         let read = self.inner.history(before, limit)?;
         self.actions_read += read.len();
         Ok(read)
@@ -189,22 +204,26 @@ impl Store for Flaky {
 
     fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error> {
         self.actions_found.push(id.clone());
+        self.read()?;
         self.inner.action(id)
     }
 
     fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        self.read()?;
         let read = self.inner.actions(ids)?;
         self.actions_read += read.len();
         Ok(read)
     }
 
     fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        self.read()?;
         let read = self.inner.targeting(ids)?;
         self.actions_read += read.len();
         Ok(read)
     }
 
     fn review_ids(&mut self) -> Result<Vec<ActionId>, Error> {
+        self.read()?;
         self.inner.review_ids()
     }
 
@@ -217,6 +236,7 @@ impl Store for Flaky {
         if self.history_failing {
             return Err(Error::Storage("disk full".into()));
         }
+        self.read()?;
         let read = self.inner.history_of(documents, before, limit)?;
         self.actions_read += read.len();
         Ok(read)

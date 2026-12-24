@@ -5,9 +5,9 @@ mod common;
 use common::desk::{Desk, text};
 use common::*;
 use liquid_core::{
-    ActionId, Actor, BlockId, Cell, Created, FieldId, FieldKind, Filter, Layout, Match, Mutation,
-    PageId, Permission, Place, Reverted, RowId, SectionEdit, Sort, TabId, TextMark, ViewId,
-    WorkedOn,
+    ActionId, Actor, BlockId, Cell, ChartSetup, ChartSource, ChartValue, Created, FieldId,
+    FieldKind, Filter, Layout, LineSetup, LineStyle, Match, Mutation, PageId, Permission, Place,
+    Reverted, RowId, SectionEdit, Sort, TabId, TextMark, ViewId, WorkedOn,
 };
 
 fn retyped(desk: &mut Desk, field: &FieldId, kind: FieldKind) -> ActionId {
@@ -494,4 +494,141 @@ fn work_that_did_not_change_keeps_its_mark() {
     for _ in 0..20 {
         assert_eq!(desk.work(&made).unwrap(), first);
     }
+}
+
+fn price_uses(table: &BlockId, price: &FieldId) -> [(&'static str, Option<ChartSetup>, String); 3] {
+    let chart = ChartSetup {
+        source: Some(ChartSource::Table(table.clone())),
+        value: ChartValue::Sum(price.clone()),
+        ..ChartSetup::default()
+    };
+    let sum = format!("SUM({{{table}.{price}}})");
+    [
+        ("chart", Some(chart), String::new()),
+        ("line", None, sum.clone()),
+        ("text", None, sum),
+    ]
+}
+
+fn used_by_a_person(desk: &mut Desk, (kind, chart, formula): (&str, Option<ChartSetup>, String)) {
+    let page = desk.page.clone();
+    match (kind, chart) {
+        (_, Some(setup)) => {
+            let add = Mutation::AddChartBlock {
+                page: page.clone(),
+                after: None,
+                id: None,
+            };
+            let (block, _) = block(&mut desk.w, add);
+            desk.person(Mutation::SetChart { page, block, setup });
+        }
+        ("line", _) => {
+            let (block, line) = calculation(&mut desk.w, &page);
+            let setup = LineSetup {
+                label: "Sum".into(),
+                formula,
+                style: LineStyle::Plain,
+            };
+            desk.person(Mutation::SetLine {
+                page,
+                block,
+                line,
+                setup,
+            });
+        }
+        _ => {
+            let (block, _) = section(&mut desk.w, &page, None, "Total ");
+            let value = SectionEdit::Value { at: 7, formula };
+            desk.person(Mutation::EditSection {
+                page,
+                block,
+                edits: vec![value],
+            });
+        }
+    }
+}
+
+#[test]
+fn what_uses_a_table_is_no_use_of_its_copy() {
+    let mut desk = Desk::new();
+    let price = field(&mut desk.w, &desk.table.clone(), "Price", FieldKind::Number);
+    let (tickets, customer) = customer(&mut desk);
+    let add = Mutation::DuplicateTable {
+        page: desk.page.clone(),
+        after: None,
+        table: desk.table.clone(),
+        name: "Copy".into(),
+        tabs: Vec::new(),
+        id: None,
+    };
+    let (made, Some(Created::Block { block: copy, .. })) = desk.act(add) else {
+        panic!("a Table")
+    };
+    let on_price = |table: &BlockId| {
+        let condition = serde_json::json!({"field": price, "matches": "NotEmpty"});
+        let setup = serde_json::json!({"name": "Price", "conditions": [condition], "steps": [],
+            "trigger": {"RowAdded": table}});
+        Mutation::CreateAutomation {
+            setup: serde_json::from_value(setup).unwrap(),
+        }
+    };
+    let views = desk.w.views(&desk.page, 0, 9).unwrap().into_iter();
+    let mut views = views.filter(|view| view.block == tickets);
+    let view = views.next().unwrap();
+    let to_first = Mutation::SetTabFilter {
+        page: desk.page.clone(),
+        view: view.id,
+        tab: view.tabs[0].id.clone(),
+        filters: vec![Filter {
+            field: customer.clone(),
+            matches: Match::Is(Cell::Links(vec![desk.rows[0].clone()])),
+        }],
+    };
+    for used in price_uses(&desk.table.clone(), &price) {
+        used_by_a_person(&mut desk, used);
+    }
+    desk.person(on_price(&desk.table));
+    desk.person(to_first.clone());
+    let first = desk.rows[0].clone();
+    desk.person(link_new_tickets(&tickets, &customer, &first));
+    assert_eq!(desk.work(&made), None);
+
+    let uses = |desk: &mut Desk| desk.work(&made).map_or(0, |taken| taken.work[0].uses);
+    for (at, used) in price_uses(&copy, &price).into_iter().enumerate() {
+        used_by_a_person(&mut desk, used);
+        assert_eq!(uses(&mut desk), at + 1);
+    }
+    desk.person(on_price(&copy));
+    assert_eq!(uses(&mut desk), 4);
+    desk.person(Mutation::SetFieldLink {
+        block: tickets,
+        field: customer,
+        table: Some(copy),
+    });
+    assert!(uses(&mut desk) > 5);
+}
+
+#[test]
+fn a_reference_a_person_removed_and_an_agent_wrote_again_is_the_agents() {
+    let mut desk = Desk::new();
+    let (tickets, customer) = customer(&mut desk);
+    let (added, mara) = agents_row(&mut desk);
+    let ticket = row(&mut desk.w, &tickets);
+    let to = |value: Cell| Mutation::SetCell {
+        block: tickets.clone(),
+        row: ticket.clone(),
+        field: customer.clone(),
+        value,
+    };
+    let mara = Cell::Links(vec![mara]);
+    desk.person(to(mara.clone()));
+    assert_eq!(desk.work(&added).unwrap().work[0].uses, 1);
+    let removed = apply(&mut desk.w, to(Cell::Empty)).unwrap().action;
+    assert_eq!(desk.work(&added), None);
+    let (again, _) = desk.act(to(mara));
+    assert_eq!(desk.work(&added), None);
+    desk.w.revert(&owner(), &[again]).unwrap();
+    assert_eq!(desk.work(&added), None);
+    desk.w.revert(&owner(), &[removed]).unwrap();
+    assert_eq!(desk.work(&added).unwrap().work[0].uses, 1);
 }
