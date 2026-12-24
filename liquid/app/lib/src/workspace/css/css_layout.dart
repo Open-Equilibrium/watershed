@@ -179,9 +179,12 @@ final class BoxLayout(
       if (!box.crosses) {
         box.scroll = box.bounded(box.scroll);
       }
-      if (box.isText || box.tag == columnsTag || box.crosses) {
-        host.settle(box);
+      for (final inline in box.inlines) {
+        inline.anchor = null;
       }
+    }
+    for (final box in boxes) {
+      if (box.isText || box.tag == columnsTag || box.crosses) host.settle(box);
     }
     for (final box in boxes) {
       box.grid?.place();
