@@ -6,6 +6,7 @@ use automerge::{AutoCommit, ChangeHash, ROOT, ReadDoc};
 use sha2::{Digest, Sha256};
 
 use crate::app::ENTRY;
+use crate::copies::Copies;
 use crate::database::{FIELDS, OPTIONS, ROWS};
 use crate::joined::{own_column, own_value};
 use crate::model::{self, APP, BLOCK, BLOCKS, NAME, PAGES, SORT, TABLE, TITLE, VIEWS};
@@ -92,6 +93,7 @@ pub(crate) struct Since {
     made: HashMap<ActionId, Vec<Made>>,
     later: Vec<Later>,
     taken: Vec<Taken>,
+    copies: HashMap<Document, Copies>,
 }
 
 impl Since {
@@ -321,6 +323,16 @@ impl<S: Store> Workspace<S> {
         let ids: HashSet<&ActionId> = ids.iter().collect();
         let oldest = all.iter().rposition(|action| ids.contains(&action.id));
         all.truncate(oldest.map_or(0, |at| at + 1));
+        let mut copies: HashMap<Document, Copies> = HashMap::new();
+        for action in &all {
+            if let Operation::Revert { copied, .. } | Operation::Restore { copied, .. } =
+                &action.operation
+            {
+                for run in copied {
+                    copies.entry(run.document.clone()).or_default().follow(run);
+                }
+            }
+        }
         let documents: HashSet<Document> = documents.into_iter().collect();
         let (mut chosen, mut later) = (Vec::new(), Vec::new());
         let mut taken = Vec::new();
@@ -366,6 +378,7 @@ impl<S: Store> Workspace<S> {
             made,
             later,
             taken,
+            copies,
         })
     }
 
@@ -460,19 +473,21 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
+        let none = Copies::none();
         for (at, id, document, hash) in since.moves() {
+            let copies = since.copies.get(document).unwrap_or(&none);
             let (Some(places), Document::Page(_)) = (places.get(document), document) else {
                 continue;
             };
-            for (block, behind) in moves_of(self.doc(document)?, hash) {
-                let path = [BLOCKS.to_owned(), block];
+            for moved in moves_of(self.doc(document)?, hash) {
+                let path = [BLOCKS.to_owned(), moved.into.clone()];
                 let within = (0..=path.len()).filter_map(|end| places.get(&path[..end]));
                 let on = within.flatten().copied().filter(|made| all[*made].0 > at);
                 let on: Vec<usize> = on.collect();
                 if on.is_empty() || standing[document].is_gone(self.doc(document)?, &path) {
                     continue;
                 }
-                let Some((from, by)) = self.person_behind(document, id, behind)? else {
+                let Some((from, by)) = self.person_behind(document, id, moved, copies)? else {
                     continue;
                 };
                 for made in on {
