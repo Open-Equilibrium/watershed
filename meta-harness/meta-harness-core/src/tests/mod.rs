@@ -2,6 +2,7 @@ mod account;
 mod activity;
 mod agents;
 mod apply;
+mod archive;
 mod arrival;
 mod attachments;
 mod capabilities;

@@ -4,6 +4,7 @@ import platform
 import re
 import subprocess
 import shutil
+import tarfile
 import tempfile
 import tomllib
 import unittest
@@ -56,9 +57,11 @@ class Distribution(unittest.TestCase):
         (source / "client/index.html").write_bytes(b"client")
         result = self.package(target, folder)
         self.assertEqual(result.returncode, 0, result.stderr)
-        archive = self.out / (name + (".zip" if windows else ".tar.gz"))
-        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-        self.assertEqual((self.out / "SHA256SUMS").read_text(), f"{digest}  {archive.name}\n")
+        archives = [self.out / (name + suffix) for suffix in ([".tar.gz", ".zip"] if windows else [".tar.gz"])]
+        digests = [f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n" for archive in archives]
+        self.assertEqual((self.out / "SHA256SUMS").read_text(), "".join(digests))
+        with tarfile.open(archives[0]) as update:
+            self.assertEqual({(file.uid, file.gid, file.uname, file.gname) for file in update}, {(0, 0, "", "")})
         bundle = self.root / name
         lib = f"lib/meta-harness/{folder.name}"
         expected = {p.name: p.read_bytes() for p in NOTICES}
@@ -66,13 +69,39 @@ class Distribution(unittest.TestCase):
                          "bin/liq" + suffix: b"liq",
                          f"{lib}/client/index.html": b"client", f"{lib}/{program.name}": b"program",
                          "bundle-info": f"{VERSION}\n{target}\n".encode()})
-        shutil.unpack_archive(archive, self.root, **({} if windows else {"filter": "data"}))
+        if windows:
+            shutil.unpack_archive(archives[0], self.root / "update", filter="data")
+            self.assertEqual({p: data and data[0] for p, data in snapshot(self.root / "update" / name).items()},
+                             self.unzipped(archives[1], name))
+        shutil.unpack_archive(archives[-1], self.root, **({} if windows else {"filter": "data"}))
         if not windows:
             expected["install.sh"] = Path("meta-harness/install.sh").read_bytes()
             for path in ["install.sh", "bin/liq", "bin/meta", "bin/meta-launcher", lib + "/t3"]:
                 self.assertTrue(os.access(bundle / path, os.X_OK))
         self.assertEqual({p.as_posix(): data[0] for p, data in snapshot(bundle).items() if data}, expected)
         return bundle
+
+    def unzipped(self, archive, name):
+        shutil.unpack_archive(archive, self.root / "by-hand")
+        return {p: data and data[0] for p, data in snapshot(self.root / "by-hand" / name).items()}
+
+    def test_a_file_that_an_update_would_refuse_stops_the_packaging(self):
+        folder = self.root / f"t3-{T3}-linux-x64"
+        folder.mkdir()
+        (folder / "t3").write_bytes(b"program")
+        for path, why in [("a" * 101, "does not fit"), ("/".join(["f" * 50, "g" * 50, "h" * 60]), "does not fit"),
+                          ("ä", "refuses"), ("a:b", "refuses"), ("aux.js", "refuses"), ("com1", "refuses"), ("end.", "refuses")]:
+            file = folder / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(b"")
+            refused = self.package("linux-x64", folder)
+            self.assertIn(why, refused.stderr)
+            self.assertIn(path, refused.stderr)
+            self.assertFalse(self.out.exists())
+            file.unlink()
+        shutil.rmtree(folder / ("f" * 50))
+        result = self.package("linux-x64", folder)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_bad_download_never_reaches_extraction(self):
         script = """globalThis.fetch = async () => new Response('corrupt');
