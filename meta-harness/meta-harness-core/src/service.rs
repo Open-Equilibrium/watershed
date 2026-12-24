@@ -1144,6 +1144,11 @@ impl Session {
         if calls::starts_turn(&call) {
             sets::before_turn(&self.shared, id).await?;
         }
+        if let ThreadCall::RunAutomationNow(task) = &call {
+            let tasks = self.shared.host.scheduled_tasks().await?;
+            let task = crate::host::scheduled_tasks::find(&tasks, task)?;
+            sets::before_run(&self.shared, &task).await?;
+        }
         match call {
             ThreadCall::HandoffStart {
                 environment_id,

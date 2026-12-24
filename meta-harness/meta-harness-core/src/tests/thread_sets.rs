@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -23,12 +23,12 @@ use crate::{
     Sent, SetChoice, Sets, ThreadSet, ThreadTools, ToolChanges, ToolChoice,
 };
 
-const SHELL: &str = "orchestration.subscribeShell";
-const COMMAND: &str = "orchestration.dispatchCommand";
-const MADE: &str = "orchestration.subscribeThread";
-const BUSY: &str = "Tools can change once the thread's current work finishes.";
+pub(super) const SHELL: &str = "orchestration.subscribeShell";
+pub(super) const COMMAND: &str = "orchestration.dispatchCommand";
+pub(super) const MADE: &str = "orchestration.subscribeThread";
+pub(super) const BUSY: &str = "Tools can change once the thread's current work finishes.";
 
-fn sets(default: Option<&str>, listed: &[(&str, &[&str], &[&str])]) -> Sets {
+pub(super) fn sets(default: Option<&str>, listed: &[(&str, &[&str], &[&str])]) -> Sets {
     let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
     Sets {
         default: default.map(str::to_owned),
@@ -46,7 +46,7 @@ fn sets(default: Option<&str>, listed: &[(&str, &[&str], &[&str])]) -> Sets {
     }
 }
 
-fn changes(skills: &[(&str, bool)], servers: &[(&str, bool)]) -> ToolChanges {
+pub(super) fn changes(skills: &[(&str, bool)], servers: &[(&str, bool)]) -> ToolChanges {
     let map = |switches: &[(&str, bool)]| {
         switches
             .iter()
@@ -59,18 +59,18 @@ fn changes(skills: &[(&str, bool)], servers: &[(&str, bool)]) -> ToolChanges {
     }
 }
 
-fn to(set: &str) -> Binding {
+pub(super) fn to(set: &str) -> Binding {
     Binding {
         set: Some(set.to_owned()),
         ..Binding::default()
     }
 }
 
-fn row(id: &str, overrides: Value, run: Value) -> Value {
+pub(super) fn row(id: &str, overrides: Value, run: Value) -> Value {
     json!({"id": id, "projectId": "p", "toolOverrides": overrides, "activeRunId": run})
 }
 
-fn listed(threads: Vec<Value>) -> Value {
+pub(super) fn listed(threads: Vec<Value>) -> Value {
     json!({"kind": "snapshot", "snapshot": {"threads": threads}})
 }
 
@@ -266,14 +266,14 @@ fn a_limited_server_is_on_only_behind_the_relay_and_its_mark_changes_with_the_ch
     assert_eq!(offers.choice(&own, "mail"), None);
 }
 
-fn north() -> Follows {
+pub(super) fn north() -> Follows {
     Follows {
         workspace: "w1".to_owned(),
         name: "North".to_owned(),
     }
 }
 
-fn apply(store: &Store, sets: &Sets) {
+pub(super) fn apply(store: &Store, sets: &Sets) {
     let (north, blocks) = (north(), Blocks::default());
     let (written, placed) = (|_: &Blocks| Ok(()), |_: &Catalog| managed(sets));
     store
@@ -281,22 +281,22 @@ fn apply(store: &Store, sets: &Sets) {
         .unwrap();
 }
 
-fn opened() -> (Dir, Store) {
+pub(super) fn opened() -> (Dir, Store) {
     let dir = Dir::new();
     let store = Store::open(&dir.join("meta-harness.sqlite")).unwrap();
     (dir, store)
 }
 
-struct Following {
+pub(super) struct Following {
     _dir: Dir,
-    store: Arc<Store>,
-    tools: Arc<ThreadSets>,
-    client: Client,
+    pub(super) store: Arc<Store>,
+    pub(super) tools: Arc<ThreadSets>,
+    pub(super) client: Client,
     task: tokio::task::JoinHandle<Result<(), String>>,
 }
 
 impl Following {
-    async fn start(fake: &Fake, bound: &[(&str, &str)], first: Option<Sets>) -> Self {
+    pub(super) async fn start(fake: &Fake, bound: &[(&str, &str)], first: Option<Sets>) -> Self {
         let (dir, store) = opened();
         let store = Arc::new(store);
         for (thread, set) in bound {
@@ -340,7 +340,7 @@ fn answering(threads: Vec<Value>) -> impl Fn(&str, &Value, &str) -> Vec<Message>
     }
 }
 
-fn pushed(fake: &Fake) -> Vec<(String, Value)> {
+pub(super) fn pushed(fake: &Fake) -> Vec<(String, Value)> {
     fake.payloads(COMMAND)
         .into_iter()
         .map(|command| {
@@ -386,88 +386,6 @@ async fn an_edited_set_reaches_an_idle_thread_now_and_a_busy_one_when_its_turn_e
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_thread_starts_no_turn_with_tools_it_lost_while_it_worked() {
-    let everyday = |skills: &[&str], servers: &[&str]| sets(None, &[("everyday", skills, servers)]);
-    let mut limited = everyday(&["notes"], &["mail"]);
-    limited.sets[0].tools = [("mail".to_owned(), ToolChoice::ReadOnly)].into();
-    let own = json!({"mcpServers": {"mail": true}, "skills": {"notes": true}});
-    let reading = json!({"mail": true, "mail#read-only": true});
-    let bound = |store: &Store| {
-        thread_sets::set(&store.db(), "moved", Some(&to("everyday"))).unwrap();
-    };
-    let arrived = |store: &Store| bring(store, &north().workspace, None, &["mail"]);
-    let notes = json!({"notes": true});
-    let mail = json!({"mail": true});
-    type Case<'a> = (&'a str, &'a dyn Fn(&Store), Sets, bool, Value, Value);
-    let cases: [Case; 5] = [
-        ("a limit", &bound, limited, true, reading, notes.clone()),
-        (
-            "a removed server",
-            &bound,
-            everyday(&["notes"], &[]),
-            true,
-            json!({}),
-            notes.clone(),
-        ),
-        (
-            "a removed Skill",
-            &bound,
-            everyday(&[], &["mail"]),
-            true,
-            mail.clone(),
-            json!({}),
-        ),
-        (
-            "a move that brings a limit",
-            &arrived,
-            everyday(&["notes"], &["mail"]),
-            true,
-            json!({}),
-            notes.clone(),
-        ),
-        (
-            "one more server",
-            &bound,
-            everyday(&["notes"], &["mail", "wiki"]),
-            false,
-            json!({"mail": true, "wiki": true}),
-            notes,
-        ),
-    ];
-    for (what, bind, next, loses, servers, skills) in cases {
-        let works = Arc::new(AtomicBool::new(true));
-        let working = works.clone();
-        let threads = vec![row("moved", own.clone(), json!("run-1"))];
-        let refusal = json!([{"_tag": "Fail", "error": {"message": BUSY}}]);
-        let fake = Fake::start(move |tag, _, id| match tag {
-            SHELL => vec![chunk(id, vec![listed(threads.clone())])],
-            _ if working.load(Ordering::SeqCst) => vec![fail(id, refusal.clone())],
-            _ => vec![ok(id, json!({}))],
-        })
-        .await;
-        let first = everyday(&["notes"], &["mail"]);
-        let following = Following::start(&fake, &[], Some(first)).await;
-        bind(&following.store);
-        following.apply(next);
-        let turn = || {
-            let (tools, client) = (&following.tools, &following.client);
-            tools.before_turn(client, &following.store, "moved")
-        };
-        let early = turn().await;
-        assert_eq!(early.is_err(), loses, "{what}: {early:?}");
-        assert!(early.is_ok() || early.unwrap_err().ends_with(BUSY));
-        works.store(false, Ordering::SeqCst);
-        assert_eq!(turn().await, Ok(()), "{what}");
-        let given = fake.payloads(COMMAND).pop().unwrap()["toolOverrides"].clone();
-        let wanted = json!({"mcpServers": servers, "skills": skills});
-        assert_eq!(given, wanted, "{what}");
-        let sent = fake.payloads(COMMAND).len();
-        assert_eq!(turn().await, Ok(()), "{what}");
-        assert_eq!(fake.payloads(COMMAND).len(), sent, "{what}");
-    }
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn a_set_brought_by_an_adoption_reaches_t3_only_once_the_agent_exists() {
     let fake = Fake::start(answering(vec![
         row("moved", json!({}), Value::Null),
@@ -502,7 +420,7 @@ async fn a_set_brought_by_an_adoption_reaches_t3_only_once_the_agent_exists() {
     assert_eq!(pushed(&fake), sent);
 }
 
-fn bring(store: &Store, workspace: &str, set: Option<&str>, limited: &[&str]) {
+pub(super) fn bring(store: &Store, workspace: &str, set: Option<&str>, limited: &[&str]) {
     let mut ceilings = Ceilings::default();
     for server in limited {
         ceilings.record(&store.offered().unwrap().servers.identity(server), None);

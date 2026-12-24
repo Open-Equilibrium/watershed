@@ -105,16 +105,46 @@ pub(crate) fn from_t3(overrides: &Value) -> ToolChanges {
 pub(crate) const MARK: char = '#';
 
 impl ToolChanges {
-    pub(crate) fn only_grows_to(&self, next: &Self) -> bool {
-        let grows = |now: &BTreeMap<String, bool>, next: &BTreeMap<String, bool>| {
-            let stays =
-                |(name, on): (&String, &bool)| next.get(name).is_some_and(|next| *next || !*on);
-            let added = |(name, on): (&String, &bool)| {
-                now.contains_key(name) || *on && !name.contains(MARK)
-            };
-            now.iter().all(stays) && next.iter().all(added)
+    fn reach(&self) -> BTreeMap<&str, bool> {
+        let on = || self.servers.iter().filter(|(_, on)| **on);
+        let plain = on().filter(|(name, _)| !name.contains(MARK));
+        let mut reach: BTreeMap<_, _> = plain.map(|(name, _)| (name.as_str(), true)).collect();
+        for (name, _) in on() {
+            if let Some((server, direct)) = name.split_once(DIRECT) {
+                if reach.remove(direct).is_some() {
+                    reach.insert(server, true);
+                }
+            } else if let Some((server, _)) = name.split_once(MARK)
+                && let Some(whole) = reach.get_mut(server)
+            {
+                *whole = false;
+            }
+        }
+        reach
+    }
+
+    pub(crate) fn may_lose(&self, next: &Self, sets: bool) -> bool {
+        if self == next {
+            return false;
+        }
+        let switches = [(&self.skills, &next.skills), (&self.servers, &next.servers)];
+        let from_before_sets =
+            self.is_empty() || switches.iter().any(|(now, _)| now.values().any(|on| !on));
+        let turned_off = |(now, next): &(&BTreeMap<String, bool>, &BTreeMap<String, bool>)| {
+            let mut off = next.iter().filter(|(_, on)| !**on);
+            off.any(|(name, _)| now.get(name) != Some(&false))
         };
-        grows(&self.skills, &next.skills) && grows(&self.servers, &next.servers)
+        if sets && from_before_sets || switches.iter().any(turned_off) {
+            return true;
+        }
+        let mut skills = self.skills.iter().filter(|(_, on)| **on);
+        let reach = next.reach();
+        let mut servers = self.reach().into_iter();
+        sets && skills.any(|(name, _)| !next.skills.contains_key(name))
+            || servers.any(|(server, whole)| match reach.get(server) {
+                Some(still_whole) => whole && !still_whole,
+                None => sets,
+            })
     }
 }
 

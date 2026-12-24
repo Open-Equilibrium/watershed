@@ -12,7 +12,10 @@ pub(super) fn starts_turn(call: &ThreadCall) -> bool {
         ThreadCall::Send { .. }
             | ThreadCall::SendQueuedNow(_)
             | ThreadCall::RetrySetup(_)
-            | ThreadCall::RecoverFromLimit { .. }
+            | ThreadCall::RecoverFromLimit {
+                resume: Some(true),
+                ..
+            }
             | ThreadCall::HandoffStart { .. }
     )
 }

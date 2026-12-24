@@ -5,9 +5,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use meta_harness_core::{
-    Access, Blocks, CapabilitySet, ClientKind, Follows, McpServer, NewAgent, Permissions, Service,
-    ServiceConfig, SetChoice, Sets, StartThread, ToolChoice, TurnStatus, ValueKind, Workspace,
-    remote,
+    Access, Blocks, CapabilitySet, ClientKind, Delivery, Follows, McpServer, NewAgent, NewTask,
+    Permissions, Schedule, ScheduleKind, Service, ServiceConfig, SetChoice, Sets, StartThread,
+    TaskChange, TaskDestination, TaskSetup, TaskWorkspace, ToolChoice, TurnStatus, ValueKind,
+    Workspace, remote,
 };
 use meta_harness_launcher::{Installation, Launcher, Limits};
 use serde_json::{Value, json};
@@ -33,6 +34,7 @@ const EVERY: Tools = (
 const READING: Tools = (&["read_thing"], &["read_thing", "twin"]);
 const WRITING: Tools = (&["write_thing"], &["write_thing"]);
 const NOTHING: Tools = (&[], &[]);
+const OWED: &str = "may still reach tools it no longer has";
 
 fn script() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../meta-harness-core/tests/fixtures/mcp_server.py")
@@ -335,28 +337,43 @@ async fn a_thread_starts_no_turn_with_tools_it_lost_while_it_worked() {
     let say = |text: &'static str| thread.send_with(text, false, Default::default());
     contract.limit(ToolChoice::ReadOnly).await;
     let early = say("tools").await;
+    let canceled = thread.recover_from_limit(Some(false), None).await;
+    assert!(!canceled.is_err_and(|error| error.contains(OWED)));
     thread.decline_secret(&request).await.unwrap();
     if early.is_err() {
         ended(&thread, 1).await;
         say("tools").await.unwrap();
     }
     contract.uses(true, READING, "the turn after a limit").await;
-    assert!(early.unwrap_err().contains("lost access to some tools"));
+    assert!(early.unwrap_err().contains(OWED));
     ended(&thread, 2).await;
 
     say("secret").await.unwrap();
     let request = asked(&thread, 3).await;
-    say("tools").await.unwrap();
-    wait(&thread, |s| s.turns.len() == 4).await;
     contract
         .limit(ToolChoice::Selected(Default::default()))
         .await;
-    assert!(thread.send_queued_now(4).await.is_err());
-    thread.cancel_queued(4).await.unwrap();
-    thread.decline_secret(&request).await.unwrap();
-    ended(&thread, 3).await;
     say("tools").await.unwrap();
-    contract.uses(true, NOTHING, "the turn after no tool").await;
+    thread.decline_secret(&request).await.unwrap();
+    let narrowed = "a message queued after the relay had less to give";
+    contract.uses(true, NOTHING, narrowed).await;
+    ended(&thread, 4).await;
+
+    contract.limit(ToolChoice::All).await;
+    say("secret").await.unwrap();
+    let request = asked(&thread, 5).await;
+    say("tools").await.unwrap();
+    wait(&thread, |s| s.turns.len() == 6).await;
+    contract.limit(ToolChoice::ReadOnly).await;
+    let queued = thread.send_queued_now(6).await.unwrap_err();
+    assert!(queued.contains(OWED), "{queued}");
+    thread.cancel_queued(6).await.unwrap();
+    thread.decline_secret(&request).await.unwrap();
+    ended(&thread, 5).await;
+    say("tools").await.unwrap();
+    contract.uses(true, READING, "the message sent again").await;
+
+    contract.limit(ToolChoice::All).await;
 
     let agent = contract.host.agent_create(NewAgent {
         name: Some("scout".to_owned()),
@@ -379,11 +396,79 @@ async fn a_thread_starts_no_turn_with_tools_it_lost_while_it_worked() {
             .agent_mention(&agent.id, &root, thread.id(), "Go")
     };
     let early = mention().await.unwrap_err();
-    assert!(early.contains("lost access to some tools"), "{early}");
+    assert!(early.contains(OWED), "{early}");
     scout.decline_secret(&request).await.unwrap();
     ended(&scout, 1).await;
     mention().await.unwrap();
+
+    contract.limit(ToolChoice::All).await;
+    let projects = contract.host.task_projects().await.unwrap();
+    let id = projects.into_iter().next().unwrap().id;
+    let routine = contract.host.add_task(secrets(id)).await.unwrap().id;
+    let run = || contract.host.change_task(&routine, TaskChange::RunNow);
+    let mut tasks = contract.host.watch_scheduled_tasks().await.unwrap();
+    run().await.unwrap();
+    let bound = async {
+        let mut listed = tasks.current();
+        loop {
+            let task = listed
+                .into_iter()
+                .find(|task| task.automation.id == routine);
+            if let Some(thread) = task.and_then(|task| task.thread) {
+                return thread;
+            }
+            listed = tasks.changed().await.unwrap();
+        }
+    };
+    let bound = soon("the thread of the routine", bound).await;
+    let bound = project.open(&bound).await.unwrap();
+    let request = asked(&bound, 1).await;
+    bound.decline_secret(&request).await.unwrap();
+    ended(&bound, 1).await;
+    let hiring = SetChoice::Id("hiring".to_owned());
+    let set = bound.set_tools(hiring, Default::default(), Default::default());
+    set.await.unwrap();
+    bound.run_automation_now(&routine).await.unwrap();
+    let request = asked(&bound, 2).await;
+    contract.limit(ToolChoice::ReadOnly).await;
+    let run = || contract.host.change_task(&routine, TaskChange::RunNow);
+    let refusals = [
+        run().await.map(drop).unwrap_err(),
+        bound.run_automation_now(&routine).await.unwrap_err(),
+    ];
+    for refused in refusals {
+        assert!(refused.contains(OWED), "{refused}");
+    }
+    bound.decline_secret(&request).await.unwrap();
+    ended(&bound, 2).await;
+    run().await.unwrap();
+    asked(&bound, 3).await;
     service.stop().await;
+}
+
+fn secrets(project: String) -> NewTask {
+    NewTask {
+        id: None,
+        title: "Secrets".to_owned(),
+        prompt: "secret".to_owned(),
+        schedule: Schedule {
+            kind: ScheduleKind::Interval,
+            every_ms: Some(3_600_000),
+            time_of_day: None,
+            weekdays: Vec::new(),
+            run_at: None,
+        },
+        delivery: Delivery::Queue,
+        filters: Vec::new(),
+        signature: None,
+        setup: TaskSetup {
+            project,
+            destination: TaskDestination::Continue,
+            workspace: TaskWorkspace::Checkout,
+            model: model(),
+            permissions: Permissions::FullAccess,
+        },
+    }
 }
 
 async fn listed(host: &remote::Host) -> Vec<String> {

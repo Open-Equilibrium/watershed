@@ -229,6 +229,9 @@ pub(super) async fn change_task(
         }
         staying(shared, &agent.id).await?;
     }
+    if matches!(change, TaskChange::RunNow) {
+        sets::before_run(shared, &task).await?;
+    }
     let (changed, webhook) = scheduled_tasks::change(&shared.host, &task, change).await?;
     if let Some(agent) = agent {
         absorb_task(shared, &agent, id, &changed)?;
