@@ -570,8 +570,8 @@ impl<S: Store> Workspace<S> {
         let forgotten = self
             .forgotten(files, &HashSet::new(), Some(&stored.id))
             .unwrap_or_default();
-        let written = self.unpropose(&stored.id)?;
         let id = ActionId::new()?;
+        let written = self.unpropose(&stored.id)?;
         let action = Action {
             id: id.clone(),
             actor: stored.actor,

@@ -364,29 +364,86 @@ fn a_row_moves_once_its_agent_has_started_and_takes_the_agent_along() {
 }
 
 #[test]
-fn a_refused_let_through_leaves_nothing_staged() {
+fn a_change_that_fails_before_it_is_written_leaves_nothing_staged() {
+    for failing in [false, true] {
+        let mut shop = Shop::sending();
+        let table = shop.table.clone();
+        let (doc, index) = shop.w.table_index(&table).unwrap();
+        let added = database::add_row(doc, index, &table, Place::Last).unwrap();
+        let owner = crate::Actor::Person(PersonId::new("benni"));
+        let document = Document::Table(table.clone());
+        let mutation = if failing {
+            Mutation::SetAutomationRole {
+                automation: shop.automation.clone(),
+                role: shop.role.clone(),
+            }
+        } else {
+            Mutation::SetOutsideRow {
+                block: table,
+                row: added,
+                state: OutsideState::LetThrough,
+                left_out: Vec::new(),
+            }
+        };
+        shop.w.store.device_failing = failing;
+        let refused = shop.w.commit(Turn {
+            actor: owner.clone(),
+            origin: Origin::Ui,
+            permission: Permission::Owner,
+            approver: (!failing).then_some(owner),
+            mutation,
+            prelude: Written::default(),
+        });
+        match failing {
+            true => assert!(matches!(refused, Err(Error::Storage(_))), "{refused:?}"),
+            false => assert_eq!(refused, Err(Error::NotAllowed)),
+        }
+        assert!(!shop.w.written(&[document]));
+        shop.w.store.device_failing = false;
+        assert_eq!(shop.rows(), 1);
+    }
+}
+
+#[test]
+fn an_approval_that_fails_leaves_the_proposal_open() {
     let mut shop = Shop::sending();
-    let table = shop.table.clone();
-    let (doc, index) = shop.w.table_index(&table).unwrap();
-    let added = database::add_row(doc, index, &table, Place::Last).unwrap();
     let owner = crate::Actor::Person(PersonId::new("benni"));
-    let document = Document::Table(table.clone());
-    let refused = shop.w.commit(Turn {
-        actor: owner.clone(),
-        origin: Origin::Ui,
-        permission: Permission::Owner,
-        approver: Some(owner),
-        mutation: Mutation::SetOutsideRow {
-            block: table,
-            row: added,
-            state: OutsideState::LetThrough,
-            left_out: Vec::new(),
-        },
-        prelude: Written::default(),
-    });
-    assert_eq!(refused, Err(Error::NotAllowed));
-    assert!(!shop.w.written(&[document]));
-    assert_eq!(shop.rows(), 1);
+    let setup = RoleSetup {
+        name: "Wide".into(),
+        grants: vec![Grant {
+            target: Target::Workspace,
+            allows: Allows::ALL,
+        }],
+        sensitive: Vec::new(),
+    };
+    let Created::Role(role) = created(&mut shop.w, Mutation::CreateRole { setup }) else {
+        panic!("a Role")
+    };
+    let actor = super::commands::agent(&mut shop.w, role);
+    let automation = shop.automation.clone();
+    let mut setup = Box::new(shop.w.automations().unwrap().remove(0).setup);
+    setup.name = "Renamed".into();
+    let mutation = Mutation::SetAutomation { automation, setup };
+    let request = crate::Request {
+        actor,
+        origin: Origin::Cli,
+        mutation,
+    };
+    shop.w.apply(request).unwrap();
+    let proposal = shop.w.proposals().unwrap().remove(0).id;
+    shop.w.store.device_failing = true;
+    let refused = shop.w.approve(&owner, &Permission::Owner, &proposal);
+    assert!(matches!(refused, Err(Error::Storage(_))), "{refused:?}");
+    shop.w.store.device_failing = false;
+    let area = Mutation::CreateArea {
+        id: None,
+        name: "Later".into(),
+    };
+    created(&mut shop.w, area);
+    let mut w = Workspace::open(shop.w.into_store()).unwrap();
+    assert_eq!(w.proposals().unwrap().len(), 1);
+    w.approve(&owner, &Permission::Owner, &proposal).unwrap();
+    assert_eq!(w.automations().unwrap()[0].setup.name, "Renamed");
 }
 
 #[test]

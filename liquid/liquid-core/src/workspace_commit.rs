@@ -184,9 +184,11 @@ impl<S: Store> Workspace<S> {
             self.rollback();
             return Err(Error::NotAllowed);
         }
-        let released = self.releasing(&mutation).inspect_err(|_| self.rollback())?;
-        let arming = self.arming(&actor, approver.as_ref(), &mutation)?;
-        let id = ActionId::new()?;
+        let ready = self.releasing(&mutation).and_then(|released| {
+            let arming = self.arming(&actor, approver.as_ref(), &mutation)?;
+            Ok((released, arming, ActionId::new()?))
+        });
+        let (released, arming, id) = ready.inspect_err(|_| self.rollback())?;
         let leaving = self.leaving(&mutation);
         let written = self.write(&mutation, by_person);
         let mut written = match written.and_then(|written| settle(self).map(|()| written)) {
