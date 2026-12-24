@@ -93,7 +93,7 @@ String _counted(String kind, int number) {
   if (_digits[kind] case final zero?) {
     return '$number'.replaceAllMapped(
       RegExp('[0-9]'),
-      (digit) => String.fromCharCode(zero + int.parse(digit[0]!)),
+      (digit) => .fromCharCode(zero + int.parse(digit[0]!)),
     );
   }
   if (number < 1) return '$number';

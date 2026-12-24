@@ -72,7 +72,7 @@ const _texted = {
   'Hiragino Mincho ProN': '☝',
 };
 
-enum EmojiWay {
+enum EmojiWay() {
   text,
   emoji,
   unicode;
