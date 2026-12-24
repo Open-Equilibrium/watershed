@@ -241,9 +241,11 @@ function margins(given) {
   return { top, right, bottom, left, none: sides.every(([, size = 0]) => Number(size) === 0) };
 }
 
+const near = (side, whole) => Math.abs(side - whole) < 1 / 64 ? whole : side;
+
 function shared([x, y, width, height], [left, top, wide, tall]) {
   const [fromX, fromY] = [Math.max(x, left), Math.max(y, top)];
-  const size = [Math.min(x + width, left + wide) - fromX, Math.min(y + height, top + tall) - fromY];
+  const size = [Math.min(x + width, left + wide) - fromX, Math.min(y + height, top + tall) - fromY].map((side) => near(side, 0));
   return size.some((side) => side < 0) ? [0, 0, -1, -1] : [fromX, fromY, ...size];
 }
 
@@ -267,7 +269,8 @@ globalThis.IntersectionObserver = class IntersectionObserver extends Observer {
     return shared(box, [x - left(width), y - top(height), width + left(width) + right(width), height + top(height) + bottom(height)]);
   }
   changed(box) {
-    const seen = this.#seen(box);
+    const [x, y, wide, tall] = this.#seen(box);
+    const seen = [x, y, near(wide, box[2]), near(tall, box[3])];
     const touches = seen[2] >= 0;
     const area = box[2] * box[3];
     const ratio = !touches ? 0 : area > 0 ? Math.min(1, seen[2] * seen[3] / area) : 1;
