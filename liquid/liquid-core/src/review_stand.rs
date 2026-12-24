@@ -138,7 +138,7 @@ impl Order {
     }
 }
 
-fn is_later(one: &ObjId, other: &ObjId) -> bool {
+pub(crate) fn is_later(one: &ObjId, other: &ObjId) -> bool {
     match (one, other) {
         (ObjId::Id(one, by, _), ObjId::Id(other, with, _)) => (one, by) > (other, with),
         _ => false,

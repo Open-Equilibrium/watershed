@@ -8,7 +8,7 @@ use automerge::{ActorId, AutoCommit, Change, ChangeHash, ObjId, Prop, ROOT, Read
 use crate::copies::{Copies, Heads, Held, Made, Open, Units, alike, fields, pair_copies, places};
 use crate::inverse_sequence::{Aligned, Rewrite, put};
 use crate::patch::{self, object};
-use crate::review_stand::Order;
+use crate::review_stand::{Order, is_later};
 use crate::{BlockId, CopiedRun, Document, Error, FieldId, database, model, section_value, values};
 use crate::{app_draft, entry_map, root_map};
 
@@ -41,11 +41,11 @@ fn held(doc: &AutoCommit, map: &ObjId, key: &str, heads: Heads) -> Option<Held> 
 
 struct Chosen<'a> {
     made: HashMap<&'a ActorId, Vec<RangeInclusive<u64>>>,
-    start: Vec<ChangeHash>,
+    start: Option<Vec<ChangeHash>>,
 }
 
 impl<'a> Chosen<'a> {
-    fn of(changes: &'a [Change], start: Vec<ChangeHash>) -> Self {
+    fn of(changes: &'a [Change], start: Option<Vec<ChangeHash>>) -> Self {
         let mut made: HashMap<&ActorId, Vec<RangeInclusive<u64>>> = HashMap::new();
         for change in changes {
             let known = made.entry(change.actor_id()).or_default();
@@ -62,6 +62,18 @@ impl<'a> Chosen<'a> {
         known.into_iter().any(|made| made.contains(counter))
     }
 
+    fn other_at(
+        &self,
+        doc: &AutoCommit,
+        map: &ObjId,
+        key: &str,
+        heads: &[ChangeHash],
+    ) -> Option<(Held, ObjId)> {
+        let all = doc.get_all_at(map, key, heads).ok()?;
+        let (value, id) = all.into_iter().rfind(|(_, id)| !self.made(id))?;
+        Some((held_as(value, id.clone()), id))
+    }
+
     fn before(
         &self,
         doc: &AutoCommit,
@@ -69,20 +81,24 @@ impl<'a> Chosen<'a> {
         key: &str,
         heads: &[ChangeHash],
     ) -> Option<Held> {
-        let mut all = doc.get_all_at(map, key, heads).unwrap_or_default();
-        let other = all.iter().rposition(|(_, id)| !self.made(id));
-        let (value, id) = match other {
-            Some(at) => all.swap_remove(at),
-            None => all.pop()?,
-        };
-        Some(held_as(value, id))
+        let other = self.other_at(doc, map, key, heads);
+        let other = other.map(|(held, _)| held);
+        other.or_else(|| held(doc, map, key, Some(heads)))
     }
 
-    fn hidden(&self, doc: &AutoCommit, map: &ObjId, key: &str) -> Option<Held> {
-        let mut all = doc.get_all_at(map, key, &self.start).ok()?;
-        all.pop_if(|(_, id)| self.made(id))?;
-        let (value, id) = all.into_iter().rfind(|(_, id)| !self.made(id))?;
-        Some(held_as(value, id))
+    fn hidden(
+        &self,
+        doc: &AutoCommit,
+        (then, here): (&ObjId, &ObjId),
+        key: &str,
+        before: &[ChangeHash],
+    ) -> Option<Held> {
+        let start = self.start.as_deref()?;
+        let (_, shown) = doc.get_at(here, key, start).ok()??;
+        let (hidden, by) = self.other_at(doc, here, key, start)?;
+        let was = self.other_at(doc, then, key, before);
+        let is_hidden = self.made(&shown) && !was.is_some_and(|(_, was)| is_later(&was, &by));
+        is_hidden.then_some(hidden)
     }
 }
 
@@ -289,7 +305,7 @@ pub(crate) fn take_back(
         let of = |change: &Change| (change.start_op(), change.actor_id().clone());
         of(one).cmp(&of(other))
     });
-    let chosen = Chosen::of(&changes, start.clone());
+    let chosen = Chosen::of(&changes, Some(start.clone()));
     let runs = runs(doc, &changes);
     for run in runs.iter().rev() {
         let heads = (run.before.clone(), run.after.clone());
@@ -349,7 +365,7 @@ pub(crate) fn restore(
     let mut since = doc.get_changes(&then);
     since.retain(|change| !root_map::is_fixed(&change.hash()));
     let heads = (then, doc.get_heads());
-    let chosen = Chosen::of(&since, heads.1.clone());
+    let chosen = Chosen::of(&since, None);
     let changes = (&chosen, &since[..]);
     let inverse = Inverse::of(doc, changes, heads, &Copies::none(), &mut Left::new())?;
     let made = inverse.map(|inverse| inverse.write(doc)).ok().transpose()?;
@@ -563,7 +579,7 @@ impl Inverse {
                 }
                 let made = held(doc, id, key, Some(&after));
                 let was = chosen.before(doc, id, key, &before);
-                let hidden = chosen.hidden(doc, &here, key);
+                let hidden = chosen.hidden(doc, (id, &here), key, &before);
                 if !found.made && was == made && hidden.is_none() {
                     continue;
                 }
@@ -610,7 +626,7 @@ impl Inverse {
         Ok(Ok(Self {
             entries,
             maps,
-            start: chosen.start.clone(),
+            start: chosen.start.clone().unwrap_or_default(),
             sequences,
             before,
         }))

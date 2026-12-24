@@ -217,6 +217,10 @@ impl Fleet {
     }
 
     fn written_by_both(&self, row: usize, undone: &HashSet<usize>) -> bool {
+        let kept = (0..self.steps.len()).filter(|step| !undone.contains(step));
+        if self.values_of(row, kept).is_empty() {
+            return false;
+        }
         let taken = self.values_of(row, undone.iter().copied());
         !taken.is_disjoint(&self.standing(row, undone))
     }
@@ -269,35 +273,64 @@ impl Fleet {
         (self.values(on), self.words(on))
     }
 
-    fn undone_elsewhere(&mut self, order: impl Iterator<Item = usize>, ids: &[ActionId]) -> Shown {
-        let mut stores = order.map(|on| self.devices[on].workspace.store.inner.clone());
-        let mut open = || {
-            let inner = stores.next()?;
+    fn undone_elsewhere(
+        &mut self,
+        order: impl Iterator<Item = usize>,
+        ids: &[ActionId],
+    ) -> (Shown, Result<ActionId, Error>) {
+        let mut met = order.map(|on| {
             let store = Flaky {
-                inner,
+                inner: self.devices[on].workspace.store.inner.clone(),
                 ..Flaky::default()
             };
-            Workspace::open(store).ok()
-        };
-        let mut workspace = open().unwrap();
-        while let Some(mut other) = open() {
+            Workspace::open(store).unwrap()
+        });
+        let mut workspace = met.next().unwrap();
+        for mut other in met {
             sent(&mut other, &mut workspace);
         }
-        let _ = workspace.revert(&Actor::Person(PersonId::new("benni")), ids);
+        let done = workspace.revert(&Actor::Person(PersonId::new("benni")), ids);
         self.devices.push(Device {
             workspace,
             seen: HashSet::new(),
         });
         let shown = self.shown(self.devices.len() - 1);
         self.devices.pop();
-        shown
+        (shown, done.map(|done| done.action))
+    }
+
+    fn wrong_in(
+        &self,
+        (held, now, read): (&[String], &[String], &[String]),
+        undone: &HashSet<usize>,
+    ) -> Option<String> {
+        for (row, (held, now)) in held.iter().zip(now).enumerate() {
+            let may = self.may_hold(row, held, undone);
+            if !may.contains(now) {
+                return Some(format!("row {row} holds {now}, not one of {may:?}"));
+            }
+        }
+        let typed = self.steps.iter().filter_map(|step| match &step.wrote {
+            Wrote::Word(word) => Some(word.as_str()),
+            _ => None,
+        });
+        let known: Vec<&str> = typed.chain(["Beds"]).collect();
+        if read.iter().any(|word| !known.contains(&word.as_str())) {
+            return Some(format!("reads {read:?}"));
+        }
+        known.into_iter().find_map(|word| {
+            let shown = read.iter().filter(|shown| *shown == word).count();
+            let may = self.reads(word, undone);
+            let is_wrong = shown > 1 || may.is_some_and(|may| may != (shown == 1));
+            is_wrong.then(|| format!("reads {read:?}, {word}: {may:?}"))
+        })
     }
 
     fn undo(&mut self, undone: &HashSet<usize>) -> String {
         let count = self.devices.len();
         let ids = undone.iter().map(|step| self.steps[*step].action.clone());
         let ids: Vec<ActionId> = ids.collect();
-        let backwards = self.undone_elsewhere((0..count).rev(), &ids);
+        let (backwards, elsewhere) = self.undone_elsewhere((0..count).rev(), &ids);
         for from in 1..count {
             self.meet(from, 0);
         }
@@ -327,36 +360,31 @@ impl Fleet {
             )
         };
         let mut wrong = String::new();
+        let same = |one: &Error, other: &Error| {
+            one == other && matches!(one, Error::NoChange | Error::Conflict)
+        };
+        let is_same = match (&done, &elsewhere) {
+            (Ok(_), Ok(_)) => true,
+            (Err(one), Err(other)) => same(one, other),
+            _ => false,
+        };
+        if !is_same {
+            wrong = told(&format!("another order of arrival ends with {elsewhere:?}"));
+        }
         let ours = (now.clone(), read.clone());
         if self.known(backwards.clone(), undone) != self.known(ours, undone) {
             wrong = told(&format!("another order of arrival shows {backwards:?}"));
+        }
+        for (now, read) in [(&now, &read), (&backwards.0, &backwards.1)] {
+            if let Some(what) = self.wrong_in((&values, now, read), undone) {
+                wrong = told(&what);
+            }
         }
         if let Some(shown) = after
             .iter()
             .find(|shown| **shown != (now.clone(), read.clone()))
         {
             wrong = told(&format!("another device shows {shown:?}"));
-        }
-        for (row, (held, now)) in values.iter().zip(&now).enumerate() {
-            let may = self.may_hold(row, held, undone);
-            if !may.contains(now) {
-                wrong = told(&format!("row {row} holds {now}, not one of {may:?}"));
-            }
-        }
-        let typed = self.steps.iter().filter_map(|step| match &step.wrote {
-            Wrote::Word(word) => Some(word.as_str()),
-            _ => None,
-        });
-        let known: Vec<&str> = typed.chain(["Beds"]).collect();
-        if read.iter().any(|word| !known.contains(&word.as_str())) {
-            wrong = told(&format!("reads {read:?}"));
-        }
-        for word in known {
-            let shown = read.iter().filter(|shown| *shown == word).count();
-            let may = self.reads(word, undone);
-            if shown > 1 || may.is_some_and(|may| may != (shown == 1)) {
-                wrong = told(&format!("reads {read:?}, {word}: {may:?}"));
-            }
         }
         wrong
     }
@@ -468,4 +496,53 @@ fn undo_of_one_write_shows_the_write_that_stood_behind_it() {
     let wrong = fleet.undo(&HashSet::from([shown]));
     assert!(wrong.is_empty(), "{wrong}");
     assert_ne!(fleet.values(0)[0], VALUES[0]);
+}
+
+#[test]
+fn undo_shows_the_write_that_every_device_shows_without_it() {
+    let dice = &mut Dice(0);
+    let value = |row: usize, value: &str| Wrote::Value(row, value.to_owned());
+    let mut fleet = Fleet::new(3);
+    fleet.write(1, value(0, "There"), dice);
+    fleet.write(0, value(1, "Here"), dice);
+    fleet.write(0, value(0, "Here"), dice);
+    fleet.meet(0, 2);
+    fleet.write(2, value(0, "Settled"), dice);
+    let wrong = fleet.undo(&HashSet::from([3]));
+    assert!(wrong.is_empty(), "{wrong}");
+    assert_eq!(fleet.values(0)[0], "Here");
+}
+
+#[test]
+fn a_restored_version_shows_what_it_showed_and_no_write_hidden_then() {
+    let mut fleet = Fleet::new(4);
+    let (page, table) = (fleet.page.clone(), fleet.table.clone());
+    let titled = |fleet: &mut Fleet, on: usize| {
+        let views = fleet.devices[on].workspace.views(&page, 0, 9).unwrap();
+        views.into_iter().find(|view| view.block == table).unwrap()
+    };
+    let rename = |fleet: &mut Fleet, on: usize, title: &str| {
+        let rename = Mutation::RenameView {
+            page: page.clone(),
+            view: titled(fleet, on).id,
+            title: title.into(),
+        };
+        apply(&mut fleet.devices[on].workspace, rename).unwrap();
+    };
+    rename(&mut fleet, 1, "There");
+    add_text(&mut fleet.devices[0].workspace, &page, None, "First");
+    rename(&mut fleet, 0, "Here");
+    fleet.meet(0, 3);
+    rename(&mut fleet, 3, "Settled");
+    fleet.meet(0, 2);
+    fleet.meet(1, 2);
+    add_text(&mut fleet.devices[2].workspace, &page, None, "Then");
+    assert_eq!(titled(&mut fleet, 2).title, "Here");
+    let version = fleet.devices[2].workspace.history(None, 1).unwrap();
+    fleet.meet(3, 2);
+    assert_eq!(titled(&mut fleet, 2).title, "Settled");
+    let person = Actor::Person(PersonId::new("benni"));
+    let there = &mut fleet.devices[2].workspace;
+    there.restore(&person, &page, &version[0].id).unwrap();
+    assert_eq!(titled(&mut fleet, 2).title, "Here");
 }
