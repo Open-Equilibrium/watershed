@@ -1,7 +1,7 @@
 use liquid_core::{
     ActionId, Actor, AreaId, BlockId, Cell, Comment, CommentId, Created, Document, EntryQuery,
-    Error, Found, IndexWrite, MAX_COMMENT, MemoryStore, Mutation, PageId, Place, Purge, Request,
-    RowId, Store, Template, Write,
+    Error, Found, IndexWrite, MAX_COMMENT, MemoryStore, Mutation, Origin, PageId, Place, Purge,
+    Request, RowId, Store, Template, Write,
 };
 
 use super::entries;
@@ -697,4 +697,42 @@ fn undoing_a_comment_on_a_deleted_row_works_beside_an_area_that_cannot_be_read()
     w.revert(&owner(), &[said]).unwrap();
     w.revert(&owner(), &[gone]).unwrap();
     assert!(w.comments(&b.ticket).unwrap().is_empty());
+}
+
+#[test]
+fn undoing_a_comment_tells_that_an_answer_of_another_goes_with_it() {
+    let mut b = board();
+    let writer = scribe(&mut b.w, Template::CanEdit);
+    let top = say(&mut b.w, &b.page, "Check this", None);
+    let answer = Request {
+        actor: writer,
+        origin: Origin::Cli,
+        mutation: comment(&b.page, "Checked", Some(&top)),
+    };
+    b.w.apply(answer).unwrap();
+    let undone = b.w.undo(&owner()).unwrap().unwrap();
+    assert!(b.w.comments(&b.page).unwrap().is_empty());
+    assert_eq!(undone.left.hidden, 1);
+}
+
+#[test]
+fn undoing_a_comment_tells_that_another_resolved_and_reopened_it() {
+    let mut b = board();
+    let writer = scribe(&mut b.w, Template::CanEdit);
+    let top = say(&mut b.w, &b.page, "Check this", None);
+    for resolved in [true, false] {
+        let turn = Request {
+            actor: writer.clone(),
+            origin: Origin::Cli,
+            mutation: Mutation::ResolveComment {
+                page: b.page.clone(),
+                comment: top.clone(),
+                resolved,
+            },
+        };
+        b.w.apply(turn).unwrap();
+    }
+    let undone = b.w.undo(&owner()).unwrap().unwrap();
+    assert!(b.w.comments(&b.page).unwrap().is_empty());
+    assert_eq!(undone.left.hidden, 2);
 }

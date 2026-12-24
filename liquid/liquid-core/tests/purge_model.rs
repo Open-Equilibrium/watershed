@@ -307,6 +307,9 @@ impl Known {
                 vec![key.clone(), Key::Row(table.clone(), row.clone())]
             }
             Key::Placed(source) => vec![Key::Source(source.clone())],
+            Key::Said(page, comment) | Key::Closed(page, comment) => {
+                vec![Key::Comment(page.clone(), comment.clone())]
+            }
             _ => vec![key.clone()],
         }
     }
