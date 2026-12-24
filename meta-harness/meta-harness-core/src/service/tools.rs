@@ -47,7 +47,11 @@ pub(crate) async fn inherited(
         };
         let db = store.db();
         if let Some(bound) = thread_sets::bound(&db, &parent)? {
-            return thread_sets::inherit(&db, thread, &bound).map(Some);
+            return thread_sets::inherit(&db, thread, &bound);
+        }
+        if let Some(limits) = thread_sets::earlier(&db, &parent)? {
+            let new = thread_sets::copy_limits(&db, &parent, thread)?;
+            return Ok(new.then_some(limits));
         }
         from = parent;
     }

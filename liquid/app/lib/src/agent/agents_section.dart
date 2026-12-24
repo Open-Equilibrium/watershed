@@ -305,9 +305,7 @@ class const AgentIcon({
 String nextRun(int at, DateTime now) {
   final time = DateTime.fromMillisecondsSinceEpoch(at);
   final clock = formatClock(time);
-  final today = DateTime(now.year, now.month, now.day);
-  final day = DateTime(time.year, time.month, time.day);
-  final days = day.difference(today).inDays;
+  final days = calendarDay(time) - calendarDay(now);
   if (days <= 0) return clock;
   if (days == 1) return 'tomorrow $clock';
   const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
