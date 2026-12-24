@@ -178,12 +178,16 @@ class DiagramPage() {
           close();
           return _failed;
         case {'message': final String message}:
+          final again = said['again'] == true;
+          if (again) close();
           return UndrawnDiagram(
             message.substring(0, math.min(message.length, _longestMessage)),
+            again: again,
           );
       }
       final drawn = DrawnDiagram(said);
-      return drawn.width > 0 && drawn.height > 0 ? drawn : _failed;
+      final shown = drawn.width > 0 && drawn.height > 0;
+      return shown && drawn.image.isNotEmpty ? drawn : _failed;
     } on FormulasTooLarge {
       return UndrawnDiagram('Its formulas are too large to show.');
     } on TimeoutException {
