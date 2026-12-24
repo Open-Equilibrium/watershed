@@ -28,18 +28,26 @@ class WorkspaceTemplates(final WorkspaceState _state) {
     ];
   }
 
-  List<BridgeTemplateEntry> get own => _sorted([
-    for (final area in _state.areas.value)
-      for (final page in _state.pages(area.id).value)
-        if (page.template)
-          BridgeTemplateEntry(
-            id: page.id,
-            title: page.title,
-            icon: page.icon,
-            area: area.id,
-            removed: false,
-          ),
-  ]);
+  List<BridgeTemplateEntry> _under(bool Function(String? parent) shown) =>
+      _sorted([
+        for (final area in _state.areas.value)
+          for (final page in _state.pages(area.id).value)
+            if (page.template && shown(page.parent))
+              BridgeTemplateEntry(
+                id: page.id,
+                title: page.title,
+                icon: page.icon,
+                area: area.id,
+                removed: false,
+              ),
+      ]);
+
+  List<BridgeTemplateEntry> get own => _under((parent) => parent == null);
+
+  List<BridgeTemplateEntry> usableIn(String? template) => [
+    if (template != null) ..._under((parent) => parent == template),
+    ...listed,
+  ];
 
   List<BridgeTemplateEntry> get shipped => _sorted([
     for (final entry in fromLiquid.value)
@@ -69,16 +77,29 @@ class WorkspaceTemplates(final WorkspaceState _state) {
     return _state.tables.value.byId(table)?.template;
   }
 
+  List<String> around(String area, String? page) {
+    final pages = _state.pages(area).value;
+    final found = <String>[];
+    var at = holding(area, page);
+    while (at != null && !found.contains(at)) {
+      found.add(at);
+      final parent = pages.byId(at)?.parent;
+      at = parent == null ? null : holding(area, parent);
+    }
+    return found;
+  }
+
   String? holdingPage(String page) => switch (_state.areaOfPage(page)) {
     final area? => holding(area, page),
     null => null,
   };
 
   List<BridgeTable> offered(Iterable<BridgeTable> tables, {String? page}) {
-    final template = page == null ? null : holdingPage(page);
+    final area = page == null ? null : _state.areaOfPage(page);
+    final templates = area == null ? const <String>[] : around(area, page);
     return [
       for (final table in tables)
-        if (table.template == null || table.template == template) table,
+        if (table.template == null || templates.contains(table.template)) table,
     ];
   }
 
@@ -108,6 +129,8 @@ class WorkspaceTemplates(final WorkspaceState _state) {
     if (preview == null) return;
     final brought = [
       if (preview.tables.isNotEmpty) plural(preview.tables.length, 'Table'),
+      if (preview.templates.isNotEmpty)
+        plural(preview.templates.length, 'template'),
       if (preview.automations.isNotEmpty)
         plural(preview.automations.length, 'Automation'),
     ];

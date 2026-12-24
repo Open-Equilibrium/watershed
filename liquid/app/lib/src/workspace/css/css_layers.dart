@@ -20,6 +20,8 @@ final _room = CssStyle(const {
 final class TopLayer() {
   final _held = <(num, Box?, Box)>[];
 
+  int get length => _held.length;
+
   void add(num order, Box dialog, CssStyle? backdrop) => _held.add((
     order,
     backdrop == null

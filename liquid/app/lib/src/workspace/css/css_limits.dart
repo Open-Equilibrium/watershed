@@ -82,7 +82,7 @@ void admit(Json tree) {
 int _parts(Json tree) {
   final css = tree['css']! as Json;
   final styles = (css['styles']! as List).cast<Json>();
-  final heavy = [for (final style in styles) _checked(style)];
+  final heavy = [for (final style in styles) _heavy[style] ??= _checked(style)];
   admitState(css);
   var (parts, effects, watched) = (0, 0, 0);
   void visit(Json node, int depth) {
@@ -207,6 +207,8 @@ const _layered = {
   'box-shadow',
   'text-shadow',
 };
+
+final _heavy = Expando<bool>();
 
 bool _checked(Json style) {
   var moved = false;

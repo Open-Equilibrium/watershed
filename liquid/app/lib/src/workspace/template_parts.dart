@@ -60,8 +60,13 @@ class const TemplateParts(
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final BridgeTemplatePreview(:pages, :tables, :shared, :automations) =
-        preview;
+    final BridgeTemplatePreview(
+      :pages,
+      :tables,
+      :shared,
+      :templates,
+      :automations,
+    ) = preview;
     final rows = <(IconData, String, String)>[
       if (pages.isNotEmpty)
         (
@@ -83,6 +88,13 @@ class const TemplateParts(
           LucideIcons.kanban,
           plural(preview.views.length, 'View'),
           preview.views.map(_view).join(', '),
+        ),
+      if (templates.isNotEmpty)
+        (
+          LucideIcons.filePlus,
+          plural(templates.length, 'template'),
+          '${templates.map(titled).join(', ')}, for the Pages its '
+              'Automations make.',
         ),
       if (automations.isNotEmpty)
         (
