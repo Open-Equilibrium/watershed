@@ -13,6 +13,7 @@ use tokio_tungstenite::accept_async;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::until;
+use crate::t3::Client;
 
 pub fn frame(value: Value) -> Message {
     Message::Text(value.to_string().into())
@@ -51,7 +52,14 @@ pub struct Fake {
     hung_up: Arc<AtomicUsize>,
     out: mpsc::UnboundedSender<Out>,
     stop: Arc<Notify>,
+    clients: Mutex<Vec<Client>>,
     listeners: Listeners,
+}
+
+impl Drop for Fake {
+    fn drop(&mut self) {
+        self.clients.lock().unwrap().iter().for_each(Client::close);
+    }
 }
 
 struct Listeners(Vec<AbortHandle>);
@@ -194,15 +202,17 @@ impl Fake {
             hung_up,
             out,
             stop,
+            clients: Mutex::default(),
             listeners: Listeners(vec![listening.abort_handle()]),
         }
     }
 
     #[cfg(test)]
-    pub(crate) async fn client(&self) -> crate::t3::Client {
-        crate::t3::Client::connect(&self.origin, || Box::pin(async { Ok("token".to_owned()) }))
-            .await
-            .unwrap()
+    pub(crate) async fn client(&self) -> Client {
+        let issue = || -> BoxFuture<'static, _> { Box::pin(async { Ok("token".to_owned()) }) };
+        let client = Client::connect(&self.origin, issue).await.unwrap();
+        self.clients.lock().unwrap().push(client.clone());
+        client
     }
 
     pub fn push(&self, tag: &str, values: Vec<Value>) {

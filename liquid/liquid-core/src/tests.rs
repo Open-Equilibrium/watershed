@@ -89,6 +89,7 @@ mod denied_files;
 mod fill_model;
 mod growing_markdown;
 mod history_entries;
+mod holders;
 mod mention;
 mod moved_rows;
 mod order_key;
