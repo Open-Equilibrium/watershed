@@ -166,17 +166,39 @@ bool isCursive(int code) =>
 
 final _strong = RegExp(r'\p{L}', unicode: true);
 
+const _narrow = 0x202f;
+
+final _latin = RegExp(r'\p{Script=Latin}', unicode: true);
+
+bool isJoining(int code) => code == _narrow || isCursive(code);
+
 List<bool> flowing(String text) {
   final flows = <bool?>[];
+  var latin = false;
+  int? narrow;
+  void settle(bool joins) {
+    if (narrow case final from?) {
+      flows.fillRange(from, flows.length, joins);
+      narrow = null;
+    }
+  }
+
   for (final code in text.runes) {
     final letter = String.fromCharCode(code);
+    final strong = _strong.hasMatch(letter);
+    if (strong) {
+      latin = _latin.hasMatch(letter);
+      settle(!latin);
+    }
+    if (code == _narrow && !latin) narrow ??= flows.length;
     final own = isCursive(code)
         ? true
-        : _strong.hasMatch(letter)
+        : strong
         ? false
         : flows.lastOrNull;
     flows.addAll(List.filled(letter.length, own));
   }
+  settle(true);
   final first = flows.firstWhere((flow) => flow != null, orElse: () => false)!;
   return [for (final flow in flows) flow ?? first];
 }

@@ -843,7 +843,10 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   @override
-  Future<List<BridgeModelFavorite>> favorites() async => favoriteList;
+  Future<List<BridgeModelFavorite>> favorites() async {
+    await hook('favorites');
+    return favoriteList;
+  }
 
   @override
   Future<BridgeCatalog> catalog(
@@ -901,7 +904,10 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   @override
-  Future<String> environmentName() async => hostName;
+  Future<String> environmentName() async {
+    await hook('environmentName');
+    return hostName;
+  }
 
   @override
   void close() => closed = true;

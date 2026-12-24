@@ -129,7 +129,8 @@ impl AutomationSetup {
                         }
                     }
                 }
-                Step::CreatePage { .. } | Step::Notify { .. } | Step::Assign(_) => {}
+                Step::CreatePage { .. } | Step::Notify { .. } | Step::Assign(_) | Step::Fill(_) => {
+                }
             }
         }
         cells
@@ -165,6 +166,7 @@ impl AutomationSetup {
             }
         }
         self.keep_parents(|page| names.knows(page.as_str()));
+        self.outside = false;
         self
     }
 

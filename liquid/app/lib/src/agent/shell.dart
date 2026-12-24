@@ -33,6 +33,7 @@ import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../session/update_rows.dart';
 import '../session/turn_scope.dart';
+import 'local_model_pane.dart';
 import '../settings/client_pages.dart';
 import '../settings/first_start.dart';
 import '../settings/host_pages.dart';
@@ -56,6 +57,7 @@ import '../workspace/automations.dart';
 import '../workspace/chat_code.dart';
 import '../workspace/command_center.dart';
 import '../workspace/history_dialog.dart';
+import '../workspace/fill_dialogs.dart';
 import '../workspace/moved_rows.dart' show offerMoveBack;
 import '../workspace/moved_rows_notice.dart';
 import '../workspace/open_aside.dart';
@@ -234,6 +236,13 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     if (mounted) many.assign(count ?? 0);
   }
 
+  Future<void> _askManyFills() async {
+    final many = widget.workspace!.localModel.asking.value;
+    if (many == null) return;
+    final count = await askManyFills(context, widget.workspace!, many);
+    if (mounted) many.answer(count ?? 0);
+  }
+
   void _tellMovedSince(BridgeMovedSince since) {
     if (mounted) offerMoveBack(context, widget.workspace!, since);
   }
@@ -354,6 +363,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     listen(_diffSettings, _hideWhitespace);
     _hideWhitespace();
     widget.workspace?.showAutomation = _showAutomations;
+    listen(widget.workspace?.localModel.asking, _askManyFills);
     widget.workspace?.movedSince = _tellMovedSince;
     if (widget.state case final state?) {
       state.hostLabel = _hostName;
@@ -1659,7 +1669,11 @@ class _AgentShellState() extends State<AgentShell> with Listening {
   }
 
   Widget _withSettings(Widget child) => ListenableBuilder(
-    listenable: .merge([_settings, ?widget.state?.hostProblems]),
+    listenable: .merge([
+      _settings,
+      ?widget.state?.hostProblems,
+      ?widget.workspace?.localModel,
+    ]),
     builder: (context, _) {
       _followHost();
       return Stack(
@@ -1741,6 +1755,17 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                       title: 'General',
                       children: [notifications, const LicensesSection()],
                     ),
+                    _ => null,
+                  },
+                  localModel: switch (widget.workspace) {
+                    final workspace? when workspace.localModel.model != null =>
+                      LocalModelPane(
+                        state: workspace,
+                        onAutomation: (automation) {
+                          _toggleSettings();
+                          _showAutomations(automation);
+                        },
+                      ),
                     _ => null,
                   },
                   roles: _pane(

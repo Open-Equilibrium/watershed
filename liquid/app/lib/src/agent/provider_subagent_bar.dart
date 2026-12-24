@@ -57,7 +57,8 @@ class const ProviderSubagentBar({super.key, required final SessionState state})
           icon: LucideIcons.bot,
           title: [?model?.chipName ?? slug, 'Runs on its own'].join(' · '),
           below: Ticking(
-            active: turn?.status == .running,
+            active: turn?.status == .running && turn?.startedMs != null,
+            since: turn?.startedMs,
             builder: (context) => NoticeBox.detail(context, _status(turn)),
           ),
           actions: [

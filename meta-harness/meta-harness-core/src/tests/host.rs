@@ -331,6 +331,9 @@ async fn a_start_with_tools_launches_into_the_empty_thread_an_interrupted_one_le
                 "projects": [{"id": "p", "workspaceRoot": "/repo"}], "threads": threads}})],
             )]
         }
+        "orchestration.getThreadLinkMetadata" if seen.load(Ordering::SeqCst) != 0 => {
+            vec![ok(id, json!({ID: {"title": "Old"}}))]
+        }
         COMMAND if payload["type"] == "thread.create" => {
             seen.store(1, Ordering::SeqCst);
             vec![ok(id, json!({}))]

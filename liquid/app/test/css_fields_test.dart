@@ -272,6 +272,62 @@ void main() {
     }
     expect(app.box('a').size.width, app.box('b').size.width);
   });
+  testWidgets('a textarea tells how high its text is', (tester) async {
+    final app = await apps.open(
+      tester,
+      '<div><textarea className="a" rows={1} value={said} onChange={(event) => {'
+      ' const area = event.target; say(area.value); area.style.height = "auto";'
+      r' area.style.height = `${area.scrollHeight}px`; }} /></div>',
+      css:
+          'textarea { display: block; width: 100px; padding: 5px; border: 0; '
+          'font: 20px/20px Ahem; box-sizing: border-box; }',
+    );
+    expect(app.box('a').size.height, 30);
+    for (final (words, high) in [
+      ('x x x x x x', 70.0),
+      ('x\nx\n', 70.0),
+      ('x', 30.0),
+    ]) {
+      await tester.enterText(find.byType(EditableText), words);
+      await app.rest();
+      expect(app.box('a').size.height, high, reason: words);
+    }
+  });
+  testWidgets('code scrolls a textarea and hears it', (tester) async {
+    final app = await apps.open(
+      tester,
+      '<div><textarea id="area" defaultValue="x&#10;x&#10;x&#10;x&#10;x" '
+      r'onScroll={(event) => say(`${event.currentTarget.scrollTop}/'
+      r'${event.currentTarget.scrollHeight}`)} />'
+      '<button className="b" onClick={() => { document.getElementById("area").scrollTop = 500; }}>'
+      'x</button><p className="c">{said}</p></div>',
+      css:
+          'textarea { display: block; width: 100px; height: 40px; padding: 0; '
+          'border: 0; font: 20px/20px Ahem; }',
+    );
+    await app.press('b');
+    expect(app.text('c'), '60/100');
+  });
+  testWidgets('code reads and moves how far a long line is scrolled', (
+    tester,
+  ) async {
+    const at = 'const at = document.getElementById("at");';
+    const say = r'say(`${at.scrollLeft}/${at.scrollTop}/${at.scrollWidth}`)';
+    final app = await apps.open(
+      tester,
+      '<div><input id="at" defaultValue="${'x' * 20}" />'
+      '<button className="b" onClick={() => { $at at.scrollTop = 9; at.scrollLeft = 30; }}>x</button>'
+      '<button className="d" onClick={() => { $at $say; }}>x</button><p className="c">{said}</p></div>',
+      css:
+          'input { display: block; width: 100px; padding: 0; border: 0; '
+          'font: 20px/20px Ahem; }',
+    );
+    await app.press('d');
+    expect(app.text('c'), '0/0/400');
+    await app.press('b');
+    await app.press('d');
+    expect(app.text('c'), '30/0/400');
+  });
   testWidgets('text an App makes editable is written in its place', (
     tester,
   ) async {

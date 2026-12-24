@@ -9,7 +9,7 @@ import 'host_pins.dart';
 import 'unfinished_moves.dart';
 
 class AgentHostSet(
-  final void Function() _announced,
+  final void Function(String? address) _announced,
   final void Function(String? address) _threadsChanged,
 ) {
   final _hosts =
@@ -83,7 +83,7 @@ class AgentHostSet(
       environment: environment,
       heard: [
         host.agentAnnouncements().listen((_) {
-          _announced();
+          _announced(address);
           unawaited(unfinishedMoves.read(address));
         }),
         host.threadChanges().listen((_) => _threadsChanged(address)),

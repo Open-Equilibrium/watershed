@@ -1,6 +1,6 @@
 const LIST = Symbol("list");
 const ORDERS = 8, WATCHED = 500;
-const FINDS = { ids: false };
+const FINDS = { ids: false, picks: [] };
 const HANDLES = 0, LAYOUT = 1, LATE = 2;
 let view = null;
 let owner = null;
@@ -10,7 +10,7 @@ class Node {
     Object.assign(this, {
       type, parent, props: null, kids: null, seen: 0, turn: 0, order: -1, cells: null, at: 0,
       ids: null, id: 0, heard: null, key: "", ref: null, element: null, box: null, held: null, given: null,
-      host: null, form: null, pick: null, options: [], legend: null, out: null, inner: [], own: null, pen: null, entry: null, shown: "", looks: null, styled: null,
+      host: null, form: null, pick: null, options: [], legend: null, out: null, inner: [], own: null, pen: null, entry: null, shown: "", looks: null, styled: null, sides: null,
     });
   }
 }
@@ -52,16 +52,35 @@ function listen(node, name) {
 function follow(node) {
   node.id = ++view.tracked;
   view.follows++;
-  if (watched() > WATCHED) fit();
 }
 
 function track(node) {
+  view.spared.delete(node);
   if (node.id === 0 && node.order >= 0) {
     follow(node);
     node.out.props.ref = node.id;
     view.stale = view.told = true;
+    if (watched() > WATCHED) fit();
   }
   return node;
+}
+
+function spare(node) {
+  view.spared.delete(node);
+  view.follows--;
+  node.id = 0;
+  delete node.out.props.ref;
+  view.stale = view.told = true;
+}
+
+function share() {
+  if (watched() > WATCHED) fit();
+  for (const node of view.eager) {
+    if (watched() >= WATCHED) return;
+    follow(node);
+    view.spared.add(node);
+    node.out.props.ref = node.id;
+  }
 }
 
 function component(child, node, out) {
@@ -93,13 +112,20 @@ function hosted(child, node, key) {
   }
   for (const [on, held] of node.heard ?? []) if (held.length > 0) props[on] ??= { handler: listen(node, on) };
   if (type === "canvas") view.canvases.push(node);
-  const wanted = child.props.ref || child.props.onScroll || FINDS.ids && child.props.id && watched() < WATCHED / 2;
-  if (wanted && node.id === 0) follow(node);
+  if (child.props.ref || child.props.onScroll) {
+    view.spared.delete(node);
+    if (node.id === 0) follow(node);
+  } else if (node.id === 0 && view.eager.length < WATCHED && (type === "textarea" || awaited(node, child.props))) view.eager.push(node);
   if (node.id !== 0) props.ref = node.id;
   if (key) props.key = key;
   if (props.autoFocus && node.props === null) view.first = node;
   node.props = child.props;
   if (node.looks) props.style = worn(node);
+  for (const side in node.sides) {
+    const { value, base } = node.sides[side];
+    if (base === node.props[side]) props[side] = value;
+    else delete node.sides[side];
+  }
   if (node.pen) resized(node);
   dwell(node, view.host);
   if (OWNED.has(type)) begin(node);
@@ -156,6 +182,7 @@ function unmount(node) {
   }
   for (const id of Object.values(node.ids ?? {})) view.listeners.delete(id);
   if (node.id !== 0) view.follows--;
+  view.spared.delete(node);
   if (node.ref) refer(node, null);
   for (const observer of view.observers) observer.forget(node);
   view.layers = view.layers.filter((layer) => layer !== node);
@@ -197,6 +224,7 @@ function flush(turn, rank = LATE) {
 
 function commit() {
   for (const node of view.gone.splice(0)) unmount(node);
+  share();
   view.orders = [...view.orders, [view.turn, view.order]].slice(-ORDERS);
   if (view.placed) enact();
   else view.waits = true;
@@ -221,7 +249,7 @@ function enact() {
 function render() {
   for (let turn = 0; ; turn++) {
     if (turn > 25) throw new Error("an effect sets state on every render; give useEffect its dependencies");
-    Object.assign(view, { dirty: false, host: null, canvases: [], order: [], refs: [], effects: [] });
+    Object.assign(view, { dirty: false, host: null, canvases: [], order: [], refs: [], effects: [], eager: [] });
     view.turn++;
     view.top.seen = 0;
     const root = encode([{ type: view.component, props: {}, children: [] }], view.top, []);
@@ -248,7 +276,7 @@ globalThis.__liquid_view = {
       cells: 0, placed: false, waits: false, first: null, look: false, tree: null, themes: [], asks: SAID, gone: [], pending: [], orders: [], spare: [],
       host: null, last: null, stale: false, told: false, restore: new Set(), queue: [], layers: [],
       canvases: [], order: [], refs: [], effects: [], referred: new Set(), listeners: new Map(), slots: new Map(),
-      coded: false, reads: [], readings: view?.readings ?? 0, timers: new Map(), frames: new Map(), window: new Map(), muted: false, focused: null, pens: new Set(), observers: new Set(),
+      coded: false, reads: [], readings: view?.readings ?? 0, timers: new Map(), frames: new Map(), window: new Map(), muted: false, focused: null, pens: new Set(), observers: new Set(), spared: new Set(), eager: [],
     };
   },
   notify() {

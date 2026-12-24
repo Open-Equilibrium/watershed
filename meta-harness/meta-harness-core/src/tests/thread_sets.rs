@@ -425,6 +425,7 @@ fn bring(store: &Store, workspace: &str, set: Option<&str>, limited: &[&str]) {
         ceilings.record(&store.offered().unwrap().servers.identity(server), None);
     }
     let carried = CarriedTools {
+        assumed: false,
         workspace: workspace.to_owned(),
         given: false,
         set: set.map(str::to_owned),
@@ -503,6 +504,7 @@ fn a_set_only_given_by_an_earlier_host_makes_way_for_the_one_the_thread_had() {
     apply(&store, &sets(Some("everyday"), both));
     let arrives = |set: &str, given: bool| {
         let carried = CarriedTools {
+            assumed: false,
             workspace: store.follows().unwrap().unwrap().workspace,
             set: Some(set.to_owned()),
             given,
@@ -545,6 +547,7 @@ fn a_refused_adoption_leaves_the_set_the_host_had_given_the_thread() {
     thread_sets::keep_copy(&store.db(), "moved").unwrap();
     assert_eq!(bound().unwrap().set.as_deref(), Some("hiring"));
     let again = CarriedTools {
+        assumed: false,
         workspace: north().workspace,
         given: false,
         set: Some("everyday".to_owned()),
@@ -1420,6 +1423,7 @@ fn a_copied_a_sub_agents_and_a_carried_thread_keep_what_limits_them() {
     let carried = |set: &str| {
         let bound = chosen(&store);
         CarriedTools {
+            assumed: false,
             workspace: "south".to_owned(),
             given: false,
             set: Some(set.to_owned()),
@@ -1895,6 +1899,7 @@ fn a_thread_arrives_in_one_state_of_the_host_whenever_the_host_moves_meanwhile()
             }
         }));
         let carried = CarriedTools {
+            assumed: false,
             workspace: "north".to_owned(),
             given: false,
             set: Some("s1".to_owned()),
@@ -2254,12 +2259,57 @@ fn a_person_lifts_the_limits_of_an_arrived_thread_one_by_one_on_a_host_without_s
 }
 
 #[test]
+fn a_set_that_arrives_late_replaces_an_assumed_no_set_but_no_choice_of_a_person() {
+    let (_dir, store) = opened();
+    let studio = Studio::of("w1", &[("alpha", "a1", "gh"), ("beta", "b1", "gh")]);
+    let hiring = studio.set("hiring", &[("beta", ToolChoice::All)]);
+    hiring.apply(&store, &[]);
+    let offered = store.offered().unwrap();
+    let carried = |set: Option<&str>| {
+        let set = set.map(str::to_owned);
+        let bound = Binding {
+            set: set.clone(),
+            ..Binding::default()
+        };
+        CarriedTools {
+            workspace: "w1".to_owned(),
+            assumed: set.is_none(),
+            set,
+            given: false,
+            changes: changes(&[], &[]),
+            ceilings: offered.seen(&bound),
+        }
+    };
+    let on = |thread: &str| {
+        let bound = thread_sets::bound(&store.db(), thread).unwrap().unwrap();
+        (bound.set.clone(), offered.choice(&bound, "beta"))
+    };
+    for thread in ["left", "chosen"] {
+        store.arrive(thread, 1, carried(None), false).unwrap();
+        assert_eq!(on(thread), (None, None));
+    }
+    let nothing = |_: &Offered, bound: Option<&Binding>| Ok(bound.cloned());
+    store.rebind("chosen", nothing).unwrap();
+    for thread in ["left", "chosen"] {
+        store
+            .arrive(thread, 2, carried(Some("hiring")), false)
+            .unwrap();
+    }
+    let hiring = Some("hiring".to_owned());
+    assert_eq!(on("left"), (hiring.clone(), Some(ToolChoice::All)));
+    assert_eq!(on("chosen"), (None, None));
+    store.arrive("left", 3, carried(None), false).unwrap();
+    assert_eq!(on("left").0, hiring);
+}
+
+#[test]
 fn a_moved_thread_keeps_a_set_its_new_host_knows_and_otherwise_says_that_it_has_none() {
     let (_dir, store) = opened();
     let stopped = "CREATE TRIGGER stopped BEFORE UPDATE ON thread_set
          BEGIN SELECT RAISE(ABORT, 'the host stops after its first write'); END";
     store.db().execute_batch(stopped).unwrap();
     let carried = |workspace: &str, set: Option<&str>| CarriedTools {
+        assumed: false,
         workspace: workspace.to_owned(),
         given: false,
         set: set.map(str::to_owned),

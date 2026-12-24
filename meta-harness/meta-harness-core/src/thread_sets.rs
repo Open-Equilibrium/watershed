@@ -28,6 +28,7 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
         ("ceilings", "TEXT NOT NULL DEFAULT '[]'"),
         ("given", "TEXT"),
         ("confined", "INTEGER NOT NULL DEFAULT 0"),
+        ("assumed", "INTEGER NOT NULL DEFAULT 0"),
     ];
     crate::store::add_columns(db, "thread_set", &added).map(|_| ())
 }
@@ -56,6 +57,8 @@ pub struct CarriedTools {
     pub changes: ToolChanges,
     #[serde(default)]
     pub ceilings: Ceilings,
+    #[serde(default)]
+    pub assumed: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -540,6 +543,27 @@ pub(crate) fn inherit(
     bound(db, thread)
 }
 
+pub(crate) fn assume(db: &Connection, thread: &str) -> Result<(), String> {
+    inherit(db, thread, &Binding::default())?;
+    mark_assumed(db, thread)
+}
+
+fn mark_assumed(db: &Connection, thread: &str) -> Result<(), String> {
+    let sql = "UPDATE thread_set SET assumed = 1 WHERE thread = ?1";
+    db.execute(sql, [thread]).map_err(failed).map(|_| ())
+}
+
+pub(crate) fn assumed(db: &Connection, thread: &str) -> Result<bool, String> {
+    let sql = "SELECT 1 FROM thread_set WHERE thread = ?1 AND NOT assumed";
+    let known = db.query_row(sql, [thread], |_| Ok(())).optional();
+    Ok(known.map_err(failed)?.is_none())
+}
+
+pub(crate) fn drop_assumed(db: &Connection, thread: &str) -> Result<(), String> {
+    let sql = "DELETE FROM thread_set WHERE thread = ?1 AND assumed AND NOT copied";
+    db.execute(sql, [thread]).map_err(failed).map(|_| ())
+}
+
 struct Names<'a, T> {
     ids: [&'a Ids; 2],
     names: [BTreeMap<&'a String, &'a String>; 2],
@@ -718,6 +742,7 @@ pub(crate) fn arrive(
         given,
         changes,
         mut ceilings,
+        assumed,
         ..
     } = carried;
     ceilings.spread(&offered.servers);
@@ -760,6 +785,9 @@ pub(crate) fn arrive(
     if given {
         let sql = "UPDATE thread_set SET given = set_id WHERE thread = ?1";
         db.execute(sql, [thread]).map_err(failed)?;
+    }
+    if assumed {
+        mark_assumed(db, thread)?;
     }
     Ok(())
 }

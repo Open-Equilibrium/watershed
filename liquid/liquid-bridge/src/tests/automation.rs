@@ -28,6 +28,7 @@ pub(super) fn step(kind: BridgeStepKind) -> BridgeStep {
         row: false,
         assign: None,
         only_if: Vec::new(),
+        fill: None,
     }
 }
 
@@ -46,6 +47,7 @@ pub(super) fn when(
         }),
         conditions: Vec::new(),
         steps,
+        outside: false,
     }
 }
 

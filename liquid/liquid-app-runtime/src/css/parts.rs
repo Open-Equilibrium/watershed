@@ -1,6 +1,6 @@
 use super::tokens::Token;
 
-const NAMES: [&str; 38] = [
+const NAMES: [&str; 39] = [
     "-webkit-datetime-edit",
     "-webkit-datetime-edit-fields-wrapper",
     "-webkit-datetime-edit-text",
@@ -20,6 +20,7 @@ const NAMES: [&str; 38] = [
     "-webkit-color-swatch-wrapper",
     "-webkit-color-swatch",
     "-webkit-slider-container",
+    "-liquid-marks",
     "-webkit-slider-runnable-track",
     "-webkit-slider-thumb",
     "-webkit-progress-inner-element",
