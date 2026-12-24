@@ -446,8 +446,8 @@ impl<S: Store> Workspace<S> {
             main.stays.extend(own);
             let apps = stays.apps.iter().map(|app| app.part.to_string());
             main.stays.extend(apps);
-            main.stays.iter().for_each(|part| names.keep(part));
             main.stays.extend(plan.pages.iter().map(PageId::to_string));
+            main.stays.iter().for_each(|part| names.keep(part));
         }
         let chosen = self.chosen(root, &main.with)?;
         self.name(&mut main, &chosen, &mut names)?;
@@ -697,8 +697,10 @@ impl<S: Store> Workspace<S> {
                 }
             }
             if own {
-                let setup = automation.setup.renamed(names, &made)?;
-                staying.automations.push((automation.id, Some(setup)));
+                let setup = automation.setup.clone().renamed(names, &made)?;
+                if setup != automation.setup {
+                    staying.automations.push((automation.id, Some(setup)));
+                }
                 continue;
             }
             let area = self.area_of(automation.template.as_ref().unwrap_or(root))?;

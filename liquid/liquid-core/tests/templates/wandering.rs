@@ -467,7 +467,8 @@ fn brought(state: &State, copy: &Copy, origins: &HashMap<String, Copies>) -> Exp
     }
     let mut copied = copy.base.clone();
     if copy.makes == Makes::Same {
-        copied.retain(|id| !state.pages.contains_key(id) || state.row_table(id).is_some());
+        let stays = state.whole(&copy.root);
+        copied.retain(|id| !stays.contains(id));
     }
     let mut taken = Ids::new();
     loop {
@@ -1020,10 +1021,14 @@ impl Walk {
         let here = |id: &String| state.area(id).is_none_or(|area| *area == self.areas[0]);
         let copies = || main.iter().chain(&again);
         let own = copy.area == self.areas[0] && copies().all(|(from, _)| here(from));
-        let new = copies().filter_map(|(_, made)| after.pages.get(made));
+        let fresh = || copies().filter(|(from, made)| from != made);
+        let new = fresh().filter_map(|(_, made)| after.pages.get(made));
         let shows = new.clone().flat_map(|page| &page.shows).all(here);
         let links = new.flat_map(|page| &page.links).all(here);
-        let tables = copies().filter_map(|(_, made)| after.tables.get(made));
+        let tables = copies().filter_map(|(from, made)| {
+            let (before, after) = (state.tables.get(from)?, after.tables.get(made)?);
+            (from != made || before.makes != after.makes).then_some(after)
+        });
         let mut makes = tables.flat_map(|table| &table.makes).peekable();
         let brings = makes.peek().is_some();
         let steps = makes.all(|(template, _, parent)| parent.iter().chain([template]).all(here));
@@ -1048,6 +1053,7 @@ impl Walk {
             assert_eq!(said, templates, "the templates a Page brings");
         }
         let mut apps: Vec<_> = copies()
+            .filter(|(from, made)| from != made)
             .filter_map(|(from, made)| Some((state.apps.get(from)?, made)))
             .collect();
         apps.sort_by_key(|(app, made)| (&app.name, again.values().any(|own| own == *made)));
@@ -1135,8 +1141,8 @@ fn check(
     let mut main = Copies::new();
     let mut again = Copies::new();
     if copy.makes == Makes::Same {
-        let same = before.below(root).into_iter();
-        main.extend(same.map(|page| (page.clone(), page)));
+        let same = before.whole(root).into_iter();
+        main.extend(same.map(|part| (part.clone(), part)));
     } else {
         main.insert(copy.root.clone(), root.to_owned());
     }
@@ -1265,6 +1271,7 @@ fn check(
                 Some(own) => &before.pages[own].area,
                 None => &before.pages[&copy.root].area,
             };
+            let stays = from == made;
             let mut makes = Vec::new();
             for (template, area, parent) in &table.makes {
                 let mut wholes = expected.wholes.iter();
@@ -1276,27 +1283,26 @@ fn check(
                     true => again.get(meant),
                     false => copies.get(meant).or_else(|| others.get(meant)),
                 };
-                let parent = parent.as_ref().and_then(copy_of);
-                let area = match parent.is_some() || area == home {
-                    true => copy.area.clone(),
-                    false => area.clone(),
+                let parent = match stays {
+                    true => parent.as_ref().map(new),
+                    false => parent.as_ref().and_then(copy_of),
+                };
+                let area = match stays {
+                    true => area.clone(),
+                    false => match parent.is_some() || area == home {
+                        true => copy.area.clone(),
+                        false => area.clone(),
+                    },
                 };
                 makes.push((made.unwrap_or(meant).clone(), area, parent));
             }
             assert_eq!(after.tables[made].makes, makes, "what {from} makes");
         }
     }
-    for (id, table) in &after.tables {
+    for table in after.tables.values() {
         for (template, area, parent) in &table.makes {
             assert!(after.pages[template].template, "{template} is a template");
-            let dead = |page: &String| {
-                let table = before.row_table(page);
-                !before.pages.contains_key(page)
-                    || table.is_some_and(|table| !after.tables.contains_key(table))
-            };
-            let kept = before.tables.contains_key(id);
-            let parent = parent.as_ref().filter(|parent| !kept || !dead(parent));
-            let above = parent.map(|parent| &after.pages[parent].area);
+            let above = parent.as_ref().map(|parent| &after.pages[parent].area);
             assert!(above.is_none_or(|above| above == area), "beside its parent");
         }
     }
