@@ -241,3 +241,28 @@ fn an_undo_stores_no_block_of_the_template_however_far_back_it_reads() {
         assert_eq!(c.texts(), ["World"], "{actions_since}");
     }
 }
+
+#[test]
+fn a_purged_table_leaves_nothing_of_a_page_that_only_keeps_a_reader_or_a_comment() {
+    let mut s = Spending::new();
+    s.reads_the_chart();
+    let said = AddComment {
+        page: s.page.clone(),
+        text: "Who is this?".into(),
+        answers: None,
+        id: None,
+    };
+    apply(&mut s.c.w, said).unwrap();
+    assert!(s.c.stored());
+    let table = s.c.table.clone();
+    let gone = DeleteTable {
+        block: table.clone(),
+    };
+    apply(&mut s.c.w, gone).unwrap();
+    s.c.w.purge(&owner(), &Purge::Table(table)).unwrap();
+    let store = std::mem::replace(&mut s.c.w, workspace()).into_store();
+    let mut store = store;
+    for document in [Document::Page(s.page.clone()), Document::Comments(s.page)] {
+        assert!(store.chunks(&document).unwrap().is_empty(), "{document:?}");
+    }
+}

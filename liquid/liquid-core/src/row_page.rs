@@ -705,11 +705,12 @@ impl<S: Store> Workspace<S> {
         &mut self,
         table: &BlockId,
     ) -> Result<Vec<Document>, Error> {
-        let EverRows { added, written } = self.ever_rows(table)?;
-        let pages = self.pages_belonging(table, written)?.into_iter();
-        let mut documents: Vec<Document> = pages.map(Document::Page).collect();
-        let added = self.pages_belonging(table, added)?.into_iter();
-        documents.extend(added.map(Document::Comments));
+        let EverRows { mut added, written } = self.ever_rows(table)?;
+        added.extend(written);
+        let pages = self.pages_belonging(table, added)?.into_iter();
+        let mut documents: Vec<Document> = pages
+            .flat_map(|page| [Document::Page(page.clone()), Document::Comments(page)])
+            .collect();
         if self.table_name(table)?.is_some() {
             let live: HashSet<PageId> = self.table_index(table)?.1.pages(table).collect();
             documents.retain(|document| match document {
