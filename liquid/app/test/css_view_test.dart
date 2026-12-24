@@ -51,6 +51,52 @@ void main() {
     expect(await kit.pixel(100, 95), isNot(const Color(0xffff0000)));
   });
 
+  testWidgets('an App whose change cannot be read fails and shows again', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    const styles = [
+      {'display': 'block'},
+    ];
+    Map<String, Object?> page(int sent, String word) => {
+      ...el('html', 0, 0, [word]),
+      'sent': sent,
+    };
+    await kit.show(page(1, 'one'), styles);
+    final broken = <Map<String, Object?>>[
+      {'since': 7, 'root': null},
+      {
+        'since': 1,
+        'root': el('html', 0, 0, [
+          {
+            'same': [0, 9],
+          },
+        ]),
+      },
+      {
+        'since': 1,
+        'root': el('html', 0, 0, [
+          {...el('p', 1, 0), 'from': 4},
+        ]),
+      },
+    ];
+    for (final change in broken) {
+      kit.answer({...change, 'sent': 2}, const []);
+      await tester.pump();
+      expect(find.byKey(const Key('refused')), findsOneWidget);
+      expect(kit.app.tree, isNull);
+      kit.arrive('5');
+      kit.arrive('{');
+      await tester.pump();
+      expect(kit.app.error, startsWith('Liquid cannot draw this App'));
+      kit.answer(page(1, 'two'), styles);
+      await tester.pump();
+      await tester.pump();
+      expect(kit.app.error, isNull);
+      expect(find.byType(CssView), findsOneWidget);
+    }
+  });
+
   testWidgets('grid, text and absolute boxes land where CSS puts them', (
     tester,
   ) async {
@@ -339,6 +385,79 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('a part that its line cuts away is reached inside its text', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final kit = CssKit(tester);
+    var id = 1;
+    Map<String, Object?> cut(int style, String name) => el('p', id++, style, [
+      'some words ' * 9,
+      el('button', id++, 3, const [], {
+        'aria-label': name,
+        'onClick': {'handler': 7},
+      }),
+      el('input', id++, 3, const [], {'aria-label': '$name field'}),
+    ]);
+    await kit.show(el('main', 0, 0, [cut(1, 'Clamped'), cut(2, 'Shortened')]), [
+      {'display': 'block'},
+      {'display': 'block', 'width': 90, 'line-clamp': 2},
+      {
+        'display': 'block',
+        'width': 90,
+        'white-space': 'nowrap',
+        'overflow-x': 'hidden',
+        'overflow-y': 'hidden',
+        'text-overflow': 'ellipsis',
+      },
+      {'display': 'inline-block', 'width': 30, 'height': 12},
+    ]);
+    final texts = kit.state.scene.root!.children;
+    for (final (at, name) in ['Clamped', 'Shortened'].indexed) {
+      final around = texts[at].global & texts[at].size;
+      for (final label in [name, '$name field']) {
+        final found = find.bySemanticsLabel(label);
+        final rect = tester
+            .getRect(found.first)
+            .shift(-tester.getTopLeft(find.byType(CssView)));
+        expect(around.expandToInclude(rect), around, reason: label);
+      }
+    }
+    final reached = <Object?>[];
+    for (var at = 0; at < 4; at++) {
+      await tester.sendKeyEvent(.tab);
+      await tester.pump();
+      reached.add(kit.state.input.states['focus']);
+    }
+    expect(reached, [2, 3, 5, 6]);
+    semantics.dispose();
+  });
+
+  testWidgets('the keyboard goes through the App in its own order', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    await kit.show(
+      el('main', 0, 0, [
+        el('button', 1, 1, const [], const {'aria-label': 'Last seen'}),
+        el('input', 2, 2),
+        el('button', 3, 2, const [], const {'aria-label': 'First seen'}),
+      ]),
+      [
+        {'display': 'flex'},
+        {'display': 'block', 'width': 30, 'height': 12, 'order': 1},
+        {'display': 'block', 'width': 30, 'height': 12},
+      ],
+    );
+    final reached = <Object?>[];
+    for (var at = 0; at < 3; at++) {
+      await tester.sendKeyEvent(.tab);
+      await tester.pump();
+      reached.add(kit.state.input.states['focus']);
+    }
+    expect(reached, [1, 2, 3]);
+  });
+
   testWidgets('a screen reader hears a table with its columns', (tester) async {
     final semantics = tester.ensureSemantics();
     final kit = CssKit(tester);
@@ -490,4 +609,61 @@ void main() {
       [7],
     );
   });
+
+  for (final (name, cut) in <(String, Map<String, Object?>)>[
+    ('a clamp', {'line-clamp': 1}),
+    ('an ellipsis', {'white-space': 'nowrap', 'text-overflow': 'ellipsis'}),
+  ]) {
+    testWidgets('what $name cuts away is not drawn or pressed', (tester) async {
+      const red = {'width': 40, 'height': 12, 'background-color': '#ff0000ff'};
+      final kit = CssKit(tester);
+      Map<String, Object?> row(
+        int id,
+        int style, [
+        List<Object?> inside = const [],
+      ]) => el('p', id, 1, [
+        'some words here ',
+        el('b', id + 1, style, inside, {
+          'onClick': {'handler': 7},
+        }),
+      ]);
+      await kit.show(
+        el('main', 0, 0, [
+          row(1, 2),
+          row(3, 3, ['words']),
+          row(5, 2, [el('i', 7, 4)]),
+          row(8, 5),
+        ]),
+        [
+          {'display': 'block'},
+          {
+            'display': 'block',
+            'width': 100,
+            'height': 20,
+            'color': '#ffffffff',
+            'background-color': '#ffffffff',
+            'overflow-x': 'hidden',
+            'overflow-y': 'hidden',
+            ...cut,
+          },
+          {'display': 'inline-block', ...red},
+          {'display': 'inline', 'position': 'relative', ...red},
+          {'display': 'block', 'position': 'relative', ...red},
+          {'display': 'inline-block', 'position': 'relative', ...red},
+        ],
+      );
+      expect(tester.takeException(), isNull);
+      for (var row = 0; row < 4; row++) {
+        final at = Offset(3, 40 + row * 20 + 4);
+        expect(
+          await kit.pixel(at.dx.toInt(), at.dy.toInt()),
+          const Color(0xffffffff),
+          reason: 'row $row',
+        );
+        await tester.tapAt(at);
+        await tester.pump();
+      }
+      expect(kit.workspace.sent.where((sent) => sent.$1 == 7), isEmpty);
+    });
+  }
 }

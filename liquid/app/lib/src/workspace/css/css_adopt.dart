@@ -7,6 +7,7 @@ import 'css_svg_shape.dart';
 import 'css_value.dart';
 
 void adopt(Box old, Box next, double now) {
+  if (identical(old, next)) return;
   next
     ..token = old.token
     ..scroll = old.scroll * (next.base.zoom / old.base.zoom)
@@ -27,30 +28,61 @@ void adopt(Box old, Box next, double now) {
     next.motion = Motion();
   }
   next.motion?.retarget(old.base, next.base, now);
+  if (next.glide != null) next.motion ??= Motion();
+  next.motion?.glide(next.glide, next.base, now);
   _pair(old.children, next.children, now);
   if (old.inlines.isNotEmpty) _pair(old.inlines, next.inlines, now);
 }
 
 void _pair(List<Box> old, List<Box> next, double now) {
-  final known = <(String, Object?), Box>{};
-  final counts = <String, int>{};
-  (String, Object?) name(Box box) {
-    if (box.props['key'] case final key?) return (box.tag, 'key $key');
-    return (box.tag, counts.update(box.tag, (n) => n + 1, ifAbsent: () => 0));
+  for (final (before, after) in _matches(old, next)) {
+    adopt(before, after, now);
+  }
+}
+
+List<(Box, Box)> _matches(List<Box> old, List<Box> next) {
+  final known = <(Object, int), Box>{};
+  final counts = <Object, int>{};
+  (Object, int) name(Box box) {
+    final name = (box.tag, box.props['key']);
+    return (name, counts.update(name, (n) => n + 1, ifAbsent: () => 0));
   }
 
   for (final box in old) {
     known[name(box)] = box;
   }
   counts.clear();
-  for (final box in next) {
-    if (known.remove(name(box)) case final match?) adopt(match, box, now);
+  return [
+    for (final box in next)
+      if (known.remove(name(box)) case final match?) (match, box),
+  ];
+}
+
+bool pairs(Box old, Box next, Set<Box> reused) {
+  var found = 0;
+  bool alike(Box a, Box b) {
+    if (identical(a, b)) {
+      found++;
+      return true;
+    }
+    if (reused.contains(a) || reused.contains(b)) return false;
+    return [
+      ..._matches(a.children, b.children),
+      if (a.inlines.isNotEmpty) ..._matches(a.inlines, b.inlines),
+    ].every((pair) => alike(pair.$1, pair.$2));
   }
+
+  return alike(old, next) && found == reused.length;
 }
 
 bool keepLayout(Box old, Box next) {
   final pairs = <(Box, Box)>[];
+  final held = <Box>[];
   bool walk(Box a, Box b) {
+    if (identical(a, b)) {
+      held.add(a);
+      return true;
+    }
     if (a.tag != b.tag ||
         a.children.length != b.children.length ||
         a.inlines.length != b.inlines.length ||
@@ -69,7 +101,7 @@ bool keepLayout(Box old, Box next) {
   }
 
   if (!walk(old, next)) return false;
-  var changed = false;
+  var changed = held.any((box) => !same(box.placedBefore, box.tabled));
   for (final (a, b) in pairs) {
     if (a.isText && !_sameText(a, b)) return false;
     if (!same(a.choosing, b.choosing)) return false;
@@ -92,8 +124,10 @@ bool keepLayout(Box old, Box next) {
       ..border = a.border
       ..padding = a.padding
       ..inset = a.inset
+      ..gone = a.gone
       ..columns = a.columns
       ..lines = a.lines
+      ..basis = a.basis
       ..node = a.node;
     if (a.layout case final layout?) {
       b.layout = layout;
@@ -103,7 +137,10 @@ bool keepLayout(Box old, Box next) {
   final renewed = Map<Box, Box>.identity()
     ..addEntries([for (final (a, b) in pairs) MapEntry(a, b)]);
   for (final (a, b) in pairs) {
-    b.anchor = renewed[a.anchor];
+    b.anchor = renewed[a.anchor] ?? a.anchor;
+  }
+  for (final box in held.expand((box) => box.all)) {
+    box.anchor = renewed[box.anchor] ?? box.anchor;
   }
   return true;
 }
@@ -120,7 +157,8 @@ const _sizing = {
 };
 
 bool _sameText(Box a, Box b) {
-  final (old, next) = (a.pieces!, b.pieces!);
+  final (old, next) = (a.drawn, b.drawn);
+  if (!same(a.parent!.leading?.words, b.parent!.leading?.words)) return false;
   if (old.length != next.length) return false;
   if (!same(a.parent!.style.words, b.parent!.style.words)) return false;
   for (final (index, piece) in old.indexed) {
@@ -128,6 +166,7 @@ bool _sameText(Box a, Box b) {
     if (piece.kind != other.kind ||
         piece.edge != other.edge ||
         piece.text != other.text ||
+        !same(piece.look?.words, other.look?.words) ||
         !same(piece.host.style.words, other.host.style.words)) {
       return false;
     }

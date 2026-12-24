@@ -1,3 +1,4 @@
+use super::smil::{self, Moves};
 use crate::MAX_VIEW_NODES;
 use serde_json::{Map, Value as Json, json};
 
@@ -46,11 +47,14 @@ pub const ELEMENTS: &[&str] = &[
 pub const WORDED: &[&str] = &["text", "tspan", "textPath"];
 const SKIPPED: &[&str] = &["title", "desc", "metadata"];
 
-pub fn parse(source: &str) -> Result<Json, String> {
+pub fn parse(source: &str) -> Result<(Json, String), String> {
     let mut reader = Reader {
         source,
         at: 0,
         nodes: 0,
+        rules: String::new(),
+        moves: Vec::new(),
+        moving: 0,
     };
     loop {
         reader.space();
@@ -63,17 +67,29 @@ pub fn parse(source: &str) -> Result<Json, String> {
         };
         reader.past(end)?;
     }
-    let root = reader.element(0)?.ok_or("it has no <svg> element")?;
+    let mut root = reader.element(0)?.ok_or("it has no <svg> element")?;
     if root["type"] != "svg" {
         return Err("it has no <svg> element".into());
     }
-    Ok(root)
+    for Moves {
+        animation, target, ..
+    } in &reader.moves
+    {
+        if !smil::moved(&mut root, target.as_deref(), animation) {
+            let id = target.as_deref().unwrap_or_default();
+            return Err(format!("it moves #{id}, which it does not have"));
+        }
+    }
+    Ok((root, reader.rules))
 }
 
 struct Reader<'s> {
     source: &'s str,
     at: usize,
     nodes: usize,
+    rules: String,
+    moves: Vec<Moves>,
+    moving: usize,
 }
 
 impl<'s> Reader<'s> {
@@ -85,9 +101,49 @@ impl<'s> Reader<'s> {
         self.at += self.rest().len() - self.rest().trim_start().len();
     }
 
+    fn line(&self) -> usize {
+        self.source[..self.at].matches('\n').count() + 1
+    }
+
     fn fail<T>(&self, message: impl std::fmt::Display) -> Result<T, String> {
-        let line = self.source[..self.at].matches('\n').count() + 1;
-        Err(format!("line {line}: {message}"))
+        Err(format!("line {}: {message}", self.line()))
+    }
+
+    fn level(&mut self) {
+        let missing = (self.line() - 1).saturating_sub(self.rules.matches('\n').count());
+        self.rules.extend(std::iter::repeat_n('\n', missing));
+    }
+
+    fn moves(&mut self, kind: &str, props: &Map<String, Json>) -> Result<(), String> {
+        self.moving += 1;
+        let made = smil::moves(kind, props, &format!("svg-moves-{}", self.moving));
+        let made = made.or_else(|problem| self.fail(problem))?;
+        self.level();
+        self.rules += &made.rule;
+        self.moves.push(made);
+        Ok(())
+    }
+
+    fn look(&mut self) -> Result<(), String> {
+        self.level();
+        loop {
+            let rest = self.rest();
+            let end = rest.find('<').unwrap_or(rest.len());
+            self.rules += &entities(&rest[..end]);
+            self.at += end;
+            if self.rest().starts_with("<![CDATA[") {
+                self.at += "<![CDATA[".len();
+                let plain = self.past("]]>")?;
+                self.rules += plain;
+            } else if self.rest().starts_with("<!--") {
+                self.past("-->")?;
+            } else if self.rest().starts_with("</style") {
+                self.past(">")?;
+                return Ok(());
+            } else {
+                return self.fail("<style> is not closed, or holds an element");
+            }
+        }
     }
 
     fn past(&mut self, end: &str) -> Result<&'s str, String> {
@@ -121,12 +177,15 @@ impl<'s> Reader<'s> {
         self.at += 1;
         let start = self.at;
         let kind = self.name();
-        let skipped = SKIPPED.contains(&kind) || kind.contains(':');
+        let looks = kind == "style";
+        let moves = smil::ELEMENTS.contains(&kind);
+        let first = self.moves.len();
+        let skipped = looks || moves || SKIPPED.contains(&kind) || kind.contains(':');
         if !skipped && !ELEMENTS.contains(&kind) {
             self.at = start;
             return self.fail(format!(
                 "<{kind}> is not supported in SVG files; use {}",
-                ELEMENTS.join(", ")
+                [ELEMENTS, smil::ELEMENTS].concat().join(", ")
             ));
         }
         let mut props = Map::new();
@@ -135,6 +194,9 @@ impl<'s> Reader<'s> {
             if self.rest().starts_with("/>") {
                 self.at += 2;
                 refused(kind, &props).map_or(Ok(()), |problem| self.fail(problem))?;
+                if moves {
+                    self.moves(kind, &props)?;
+                }
                 return Ok(
                     (!skipped).then(|| json!({"type": kind, "props": props, "children": []}))
                 );
@@ -173,7 +235,15 @@ impl<'s> Reader<'s> {
             }
         }
         refused(kind, &props).map_or(Ok(()), |problem| self.fail(problem))?;
+        if looks {
+            return self.look().map(|()| None);
+        }
+        if moves {
+            self.moves(kind, &props)?;
+        }
+        let inner = self.moves.len();
         let mut children = Vec::new();
+        let own = |moves: &mut Moves| moves.target.is_none();
         loop {
             let text = match self.rest().find('<') {
                 Some(length) => &self.rest()[..length],
@@ -187,9 +257,15 @@ impl<'s> Reader<'s> {
                 self.past("-->")?;
             } else if self.rest().starts_with("</") {
                 self.past(">")?;
-                return Ok(
-                    (!skipped).then(|| json!({"type": kind, "props": props, "children": children}))
-                );
+                if skipped {
+                    self.moves.extract_if(inner.., own).for_each(drop);
+                    return Ok(None);
+                }
+                let mut made = json!({"type": kind, "props": props, "children": children});
+                for Moves { animation, .. } in self.moves.extract_if(first.., own) {
+                    smil::moved(&mut made, None, &animation);
+                }
+                return Ok(Some(made));
             } else {
                 children.extend(self.element(depth + 1)?);
             }

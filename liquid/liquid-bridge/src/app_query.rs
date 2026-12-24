@@ -5,7 +5,7 @@ use liquid_core::{BlockId, QueryLease};
 use serde_json::Value;
 
 use crate::message::message;
-use crate::state::{Inner, STOPPED, locked};
+use crate::state::{Inner, locked, state_of};
 use crate::subscriptions::{Rerun, Settled};
 
 const ABANDONED: &str = "the App query stopped";
@@ -67,21 +67,18 @@ impl Drop for Taken<'_> {
 
 fn execute(shared: &Arc<Mutex<Inner>>, rerun: &Rerun) -> Settled {
     let query = rerun.query.as_str();
-    let leased = shared
-        .lock()
-        .map_err(|_| STOPPED.to_owned())
-        .and_then(|mut inner| {
-            inner
-                .workspace
-                .lease_query(
-                    &rerun.page,
-                    &rerun.block,
-                    &rerun.call,
-                    query,
-                    rerun.args.clone(),
-                )
-                .map_err(message)
-        });
+    let leased = state_of(shared).and_then(|mut inner| {
+        inner
+            .workspace
+            .lease_query(
+                &rerun.page,
+                &rerun.block,
+                &rerun.call,
+                query,
+                rerun.args.clone(),
+            )
+            .map_err(message)
+    });
     let mut lease = match leased {
         Ok(lease) => lease,
         Err(error) => return (None, Err(error)),
@@ -102,15 +99,12 @@ fn execute(shared: &Arc<Mutex<Inner>>, rerun: &Rerun) -> Settled {
         )
     };
     let reads = lease.reads().to_vec();
-    let finished = shared
-        .lock()
-        .map_err(|_| STOPPED.to_owned())
-        .and_then(|mut inner| {
-            inner
-                .workspace
-                .finish_query(lease, Some(worker), outcome)
-                .map_err(message)
-        });
+    let finished = state_of(shared).and_then(|mut inner| {
+        inner
+            .workspace
+            .finish_query(lease, Some(worker), outcome)
+            .map_err(message)
+    });
     match finished {
         Ok(run) => (Some(run.reads), Ok(run.value.to_string())),
         Err(error) => (Some(reads), Err(error)),
@@ -124,10 +118,8 @@ struct Reads<'a> {
 
 impl Host for Reads<'_> {
     fn request(&mut self, request: &Value) -> Result<Value, AppError> {
-        let mut inner = self
-            .shared
-            .lock()
-            .map_err(|_| AppError::new(AppErrorKind::Worker, STOPPED))?;
+        let mut inner =
+            state_of(self.shared).map_err(|error| AppError::new(AppErrorKind::Worker, error))?;
         inner.workspace.query_read(self.lease, request)
     }
 }

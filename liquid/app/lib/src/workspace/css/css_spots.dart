@@ -40,8 +40,8 @@ Offset ledBy(Box? inline, Size around, {Box? own}) {
 }
 
 void lead(Box text, Size around, {required bool standing}) {
-  final pieces = text.pieces!;
-  for (final part in text.lines!.parts) {
+  final pieces = text.drawn;
+  for (final part in text.lines!.placed) {
     if (part.piece < 0) continue;
     final piece = pieces[part.piece];
     final host = piece.host;
@@ -66,8 +66,8 @@ Rect continued(Box inline, Box text, Rect rect) {
 }
 
 void placeHeld(Box text, LayoutHost host) {
-  final parts = text.lines!.parts;
-  final pieces = text.pieces!;
+  final parts = text.lines!.placed;
+  final pieces = text.drawn;
   for (final inline in text.inlines) {
     final held = inline.held;
     if (held == null) continue;
@@ -95,14 +95,14 @@ void placeHeld(Box text, LayoutHost host) {
 }
 
 void placeSpots(Box text) {
-  for (final part in text.lines!.parts.whereType<SpotPart>()) {
-    final box = text.pieces![part.piece].host;
+  for (final part in text.lines!.placed.whereType<SpotPart>()) {
+    final box = text.drawn[part.piece].host;
     final around = box.anchor;
     if (around == null || box.tag == heldTag) continue;
     final style = box.style;
     bool free(String near, String far) =>
         [near, far].every((side) => (style.map[side] ?? 'auto') == 'auto');
-    final inline = style.display.startsWith('inline');
+    final inline = style.inlined;
     final standing = part.stood != null;
     final rect = part.place;
     final back = inline ? part.back : text.style.rtl;

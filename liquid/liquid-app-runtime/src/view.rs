@@ -4,7 +4,8 @@ use crate::{
     canvas::Canvas,
     contrast,
     css::parts::is_part,
-    css::{Surroundings, page},
+    css::{Moves, Surroundings, page},
+    draws::Draws,
     engine::Engine,
     error::run,
     labels,
@@ -16,6 +17,7 @@ use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     rc::Rc,
+    time::Instant,
 };
 
 const CONTROL: u64 = 0;
@@ -44,6 +46,7 @@ pub struct View {
     timers: Value,
     notes: Vec<Value>,
     asks: Asks,
+    draws: Draws,
     themes: Value,
     animate: Value,
     window: Value,
@@ -55,19 +58,20 @@ pub struct View {
     held: VecDeque<Value>,
     read: Value,
     placed: bool,
+    moves: Moves,
+    began: Instant,
 }
 
-fn places(node: &Value, drawn: bool, next: &mut u32, made: &mut Vec<Option<u32>>) {
-    made.push((!drawn).then_some(*next));
-    *next += u32::from(!drawn);
-    let drawn = drawn || node["type"] == "img";
+fn places(node: &Value, next: &mut u32, made: &mut Vec<Option<u32>>) {
+    made.push(Some(*next));
+    *next += 1;
     let children = node["children"].as_array().into_iter().flatten();
     let elements = children.filter(|child| {
         let tag = child["type"].as_str();
         tag.is_some_and(|tag| !is_part(tag))
     });
     for child in elements {
-        places(child, drawn, next, made);
+        places(child, next, made);
     }
 }
 
@@ -88,6 +92,7 @@ impl View {
             timers: json!([]),
             notes: Vec::new(),
             asks: Asks::default(),
+            draws: Draws::default(),
             themes: json!([[], []]),
             animate: json!(false),
             window: json!([]),
@@ -99,6 +104,8 @@ impl View {
             held: VecDeque::new(),
             read: Value::Null,
             placed: false,
+            moves: Moves::default(),
+            began: Instant::now(),
         };
         view.engine.mount()?;
         let tree = view.settled(false)?;
@@ -221,17 +228,14 @@ impl View {
             };
             if ask.get(1).is_some_and(|what| what == "draw") {
                 self.canvas.theme(self.around.screen());
-                let sized = ask.len() == 5 && ask[2].is_number() && ask[3].is_number();
-                let drawn = match sized {
-                    true => self.canvas.check(&mut ask[4], &self.look),
-                    false => Err(run("a <canvas> has a width and a height in whole pixels")),
+                let checked = match ask.get_mut(4) {
+                    Some(commands) => self.canvas.check(commands, &self.look),
+                    None => Err(run("a <canvas> frame is not readable")),
                 };
-                match drawn {
-                    Ok(weight) => self.asks.draw(ask, weight)?,
-                    Err(error) => {
-                        self.survive(Err(error))?;
-                        continue;
-                    }
+                let drawn = checked.and_then(|weight| self.draws.push(&mut ask, weight));
+                if let Err(error) = drawn {
+                    self.survive(Err(error))?;
+                    continue;
                 }
             } else {
                 self.asks.push(ask);
@@ -260,9 +264,9 @@ impl View {
 
     fn state(&mut self) -> Value {
         json!({
-            "timers": self.timers, "asks": self.asks.send(), "heard": self.heard, "held": self.held,
+            "timers": self.timers, "asks": self.asks.send(), "draws": self.draws.send(), "heard": self.heard, "held": self.held,
             "render": self.rendered, "wait": self.wait, "animate": self.animate, "window": self.window, "beat": self.beat,
-            "read": self.read, "notes": self.notes,
+            "read": self.read, "notes": self.notes, "containers": self.around.containers,
         })
     }
 
@@ -276,14 +280,14 @@ impl View {
         tree["timers"] = self.timers.clone();
         tree::check(&tree)?;
         tree.as_object_mut().map(|tree| tree.remove("timers"));
-        self.look.embed(&mut tree, 1)?;
+        self.look.embed(&mut tree)?;
         let mut page = Page {
             version: self.version + 1,
             turn: self.rendered,
             places: Vec::with_capacity(MAX_VIEW_NODES),
         };
         page.places.push(None);
-        places(&tree, false, &mut 0, &mut page.places);
+        places(&tree, &mut 0, &mut page.places);
         let before = self.pages.back();
         if self.moved || before.is_some_and(|before| before.places != page.places) {
             let around = std::mem::take(&mut self.around);
@@ -353,7 +357,9 @@ impl View {
     }
 
     fn styled(&mut self) -> Result<Value, AppError> {
-        let mut tree = self.look.styled(&self.raw, &self.around)?;
+        let now = self.began.elapsed().as_secs_f64();
+        let moves = Some((&mut self.moves, now));
+        let mut tree = self.look.moved(&self.raw, &self.around, moves)?;
         self.note(tree["css"]["notes"].take());
         let themes = tree["css"]["canvases"].take();
         if themes != self.themes {
@@ -376,6 +382,9 @@ impl View {
     fn control(&mut self, message: &Value) -> Result<Value, AppError> {
         if let Some(ran) = message["ran"].as_u64() {
             self.asks.ran(ran);
+        }
+        if let Some(drew) = message["drew"].as_u64() {
+            self.draws.drew(drew);
         }
         match message["op"].as_str() {
             Some("style") => self.surround(message),
@@ -500,7 +509,7 @@ impl View {
         let mut first = json!({"on": sent["on"], "target": sent["target"], "value": value});
         first["value"]
             .as_object_mut()
-            .map(|value| ["sent", "op", "ran"].map(|name| value.remove(name)));
+            .map(|value| ["sent", "op", "ran", "drew"].map(|name| value.remove(name)));
         let at = ["x", "y", "width", "height"].map(|name| &value[name]);
         let mut path = match handler {
             Value::Null => Vec::new(),

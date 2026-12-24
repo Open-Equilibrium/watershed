@@ -50,6 +50,7 @@ pub struct BridgeTemplatePreview {
     pub title: String,
     pub about: String,
     pub pages: Vec<String>,
+    pub templates: Vec<String>,
     pub tables: Vec<BridgePreviewTable>,
     pub shared: Vec<String>,
     pub views: Vec<BridgePreviewView>,
@@ -96,6 +97,12 @@ pub struct BridgeTemplateAutomation {
     pub for_rows: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeTemplateAlong {
+    pub automations: Vec<BridgeTemplateAutomation>,
+    pub templates: Vec<String>,
+}
+
 impl LiquidWorkspace {
     pub fn templates(&self) -> Result<Vec<BridgeTemplateEntry>, String> {
         self.ask(|workspace| workspace.templates())
@@ -114,14 +121,14 @@ impl LiquidWorkspace {
             .map(Mirror::mirror)
     }
 
-    pub fn template_automations(
+    pub fn template_along(
         &self,
         page: String,
         copied: BridgeCopied,
-    ) -> Result<Vec<BridgeTemplateAutomation>, String> {
+    ) -> Result<BridgeTemplateAlong, String> {
         let page = given(&page, "page")?;
         let copied = copied.to_core()?;
-        self.ask(|workspace| workspace.template_automations(&page, &copied))
+        self.ask(|workspace| workspace.template_along(&page, &copied))
             .map(Mirror::mirror)
     }
 }

@@ -16,6 +16,7 @@ import 'table_data.dart';
 import 'table_groups.dart';
 import 'table_query.dart';
 import 'table_view_parts.dart' show touchFirst;
+import 'total_menu.dart';
 
 const mostRowsOfALimit = 100000;
 
@@ -30,6 +31,10 @@ class const ColumnHead({
   required final ValueListenable<String?> entered,
   required final VoidCallback onHide,
   required final ValueChanged<int?> onLimit,
+  required final List<BridgeFieldTotal> totals,
+  required final void Function(BridgeField field, BridgeTotal? total) onTotal,
+  required final Widget Function(BridgeField field, VoidCallback onDone)
+  formula,
 }) extends StatefulWidget {
   @override
   State<ColumnHead> createState() => _ColumnHeadState();
@@ -37,9 +42,16 @@ class const ColumnHead({
 
 class _ColumnHeadState() extends State<ColumnHead> with TabName<ColumnHead> {
   bool _hovered = false;
+  BridgeField? _totalled;
+  BridgeField? _formula;
 
   @override
   String get focusLabel => 'Column name';
+
+  BridgeTotal? _totalOf(BridgeField field) => widget.totals
+      .where((total) => total.field == field.id)
+      .firstOrNull
+      ?.total;
 
   BridgeOption? get _option =>
       widget.data is JoinedData || widget.group.value.kind != .select
@@ -90,6 +102,62 @@ class _ColumnHeadState() extends State<ColumnHead> with TabName<ColumnHead> {
     );
   }
 
+  Widget _totalMenu(BridgeField field, VoidCallback close) => TotalMenu(
+    heading: field.name,
+    numeric: numericField(field),
+    formula: widget.data is! JoinedData,
+    chosen: _totalOf(field),
+    onPick: (total) {
+      close();
+      if (total == .formula) {
+        setState(() => _formula = field);
+      } else {
+        widget.onTotal(field, total);
+      }
+    },
+  );
+
+  Widget _total(BridgeField field) {
+    if (_formula?.id == field.id) {
+      return widget.formula(field, () => setState(() => _formula = null));
+    }
+    final ws = context.ws;
+    final total = _totalOf(field)!;
+    final value = widget.group.totals
+        .where((value) => value.field == field.id)
+        .firstOrNull;
+    final text = totalText(
+      field,
+      total,
+      value,
+      widget.data.numbers,
+      mixesCurrencies: switch (widget.data) {
+        final JoinedData joined => joined.mixesCurrencies(field.id),
+        _ => false,
+      },
+    );
+    final name = total == .sum
+        ? field.name
+        : '${totalName(total)} ${field.name}';
+    return Text.rich(
+      key: ValueKey('column total ${field.id}'),
+      TextSpan(
+        children: [
+          TextSpan(text: '$name ', style: smallStyle(ws.textFaint)),
+          TextSpan(
+            text: text.isEmpty ? '–' : text,
+            style: compactStyle(
+              ws.text,
+              WsMetrics.fwSemibold,
+            ).copyWith(fontFeatures: const [.tabularFigures()]),
+          ),
+        ],
+      ),
+      maxLines: 1,
+      overflow: .ellipsis,
+    );
+  }
+
   Widget _menu(VoidCallback close) => queryMenu([
     if (_option case final option?)
       queryChoice(
@@ -100,6 +168,22 @@ class _ColumnHeadState() extends State<ColumnHead> with TabName<ColumnHead> {
       ),
     queryChoice(close, LucideIcons.eyeOff, 'Hide column', widget.onHide),
     const MenuDivider(),
+    MenuRow.submenu(
+      icon: LucideIcons.sigma,
+      label: 'Calculate',
+      submenu: [
+        for (final field in widget.data.database.fields.where(calculable))
+          MenuRow(
+            label: field.name,
+            detail: switch (_totalOf(field)) {
+              final total? => totalName(total),
+              null => null,
+            },
+            onTap: () => setState(() => _totalled = field),
+          ),
+      ],
+    ),
+    const MenuDivider(),
     MenuWidget(
       LimitField(limit: widget.limit, onLimit: widget.onLimit, onClose: close),
     ),
@@ -108,9 +192,8 @@ class _ColumnHeadState() extends State<ColumnHead> with TabName<ColumnHead> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
+    final head = SizedBox(
+      height: 28,
       child: Row(
         children: [
           Expanded(
@@ -141,10 +224,36 @@ class _ColumnHeadState() extends State<ColumnHead> with TabName<ColumnHead> {
           QueryAnchor(
             anchor: (toggle, open) => _HeadButton(
               shown: _hovered || open || touchFirst,
-              onTap: toggle,
+              onTap: () {
+                setState(() => _totalled = null);
+                toggle();
+              },
             ),
-            menu: _menu,
+            menu: (close) => switch (_totalled) {
+              final field? => _totalMenu(field, close),
+              null => _menu(close),
+            },
           ),
+        ],
+      ),
+    );
+    final totals = [
+      for (final field in widget.data.database.fields)
+        if (_totalOf(field) != null || field.id == _formula?.id) field,
+    ];
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Column(
+        crossAxisAlignment: .start,
+        mainAxisSize: .min,
+        children: [
+          head,
+          for (final field in totals)
+            Padding(
+              padding: const .only(bottom: WsMetrics.space1),
+              child: _total(field),
+            ),
         ],
       ),
     );
@@ -267,6 +376,11 @@ class const HiddenColumns({
   required final BridgeGroupUnit unit,
   required final List<BridgeGroup> groups,
   required final ValueChanged<BridgeCell> onShow,
+  required final Widget Function(
+    BridgeGroup group,
+    Widget Function(bool over, String? refused) shown,
+  )
+  target,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -285,34 +399,20 @@ class const HiddenColumns({
             ),
           ),
           for (final group in groups)
-            Tooltip(
-              message: 'Show column',
-              child: InkWell(
-                key: ValueKey('hidden column ${groupKey(group.value)}'),
-                borderRadius: .circular(WsMetrics.radius),
-                onTap: () => onShow(group.value),
-                child: SizedBox(
-                  height: 28,
-                  child: Row(
-                    children: [
-                      Icon(LucideIcons.eyeOff, size: 14, color: ws.textFaint),
-                      const SizedBox(width: WsMetrics.space2),
-                      Flexible(
-                        child: GroupLabel(
-                          field: field,
-                          value: group.value,
-                          days: data.dayFormat,
-                          numbers: data.numbers,
-                          unit: unit,
-                        ),
-                      ),
-                      const SizedBox(width: WsMetrics.space2),
-                      Text(
-                        data.numbers.format(group.count),
-                        style: compactStyle(ws.textFaint),
-                      ),
-                    ],
-                  ),
+            KeyedSubtree(
+              key: ValueKey('hidden column ${groupKey(group.value)}'),
+              child: target(
+                group,
+                (over, refused) => HiddenGroup(
+                  field: field,
+                  group: group,
+                  days: data.dayFormat,
+                  numbers: data.numbers,
+                  unit: unit,
+                  tooltip: 'Show column',
+                  onShow: () => onShow(group.value),
+                  over: over,
+                  refused: refused,
                 ),
               ),
             ),

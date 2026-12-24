@@ -12,7 +12,7 @@ use crate::given::given;
 use crate::message::message;
 use crate::mirror::Mirror;
 use crate::replica_store::Replica;
-use crate::state::{Inner, locked, state_of};
+use crate::state::{Inner, locked, open_state};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct BridgePart {
@@ -71,7 +71,11 @@ impl BridgeReader {
     fn step(&self) -> Result<Option<BridgePart>, String> {
         let shared = self.inner.upgrade().ok_or("the Workspace is closed")?;
         let mut given = locked(&self.given);
-        let mut inner = state_of(&shared)?;
+        let mut inner = open_state(&shared)?;
+        let typing = inner.workspace.typing_rests_in().is_some();
+        if !(typing && matches!(*given, Given::Section(..))) {
+            inner.try_finish_typing();
+        }
         let changes = inner.subscriptions.changes();
         let workspace = &mut inner.workspace;
         let read = match &mut *given {

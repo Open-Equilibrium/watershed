@@ -1,9 +1,11 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ReadDoc};
 use serde::{Deserialize, Serialize};
 
 use crate::joined::table_column;
-use crate::model::{self, NAME, ROW_FILTER, ROW_SORT, SORT};
+use crate::model::{self, NAME, ROW_FILTER, ROW_SORT, SORT, Siblings};
 use crate::template::Names;
 use crate::{
     Cell, Database, Error, Field, FieldId, FieldKind, Filter, GroupUnit, MAX_OPTIONS, Place, Sort,
@@ -24,6 +26,10 @@ const TOTALS: &str = "totals";
 const SUB_GROUP: &str = "sub-group";
 const SUB_FOLDED: &str = "sub-folded";
 const LIMIT: &str = "limit/";
+const HIDDEN: &str = "hidden/";
+const FOLDED_EACH: &str = "folded/";
+const SUB_FOLDED_EACH: &str = "sub-folded/";
+const EMPTY_GROUPS: &str = "empty-groups/";
 const MAX_LIMIT: u32 = 100_000;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,6 +66,18 @@ pub struct GroupLimit {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HiddenGroup {
+    pub field: FieldId,
+    pub value: Cell,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EmptyGroups {
+    pub field: FieldId,
+    pub shown: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TabSetup {
     pub name: String,
     pub layout: Layout,
@@ -80,6 +98,10 @@ pub struct TabSetup {
     pub sub_folded: Vec<Cell>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub limits: Vec<GroupLimit>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub empty_groups: Vec<EmptyGroups>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden: Vec<HiddenGroup>,
 }
 
 impl TabSetup {
@@ -104,6 +126,8 @@ impl TabSetup {
             sub_group: None,
             sub_folded: Vec::new(),
             limits: Vec::new(),
+            empty_groups: Vec::new(),
+            hidden: Vec::new(),
         }
     }
 
@@ -124,6 +148,34 @@ impl TabSetup {
         }));
     }
 
+    pub(crate) fn set_empty_groups(&mut self, field: &FieldId, shown: bool) {
+        self.empty_groups.retain(|known| known.field != *field);
+        self.empty_groups.push(EmptyGroups {
+            field: field.clone(),
+            shown,
+        });
+        self.empty_groups.sort_by(|a, b| a.field.cmp(&b.field));
+    }
+
+    pub fn shows_empty_groups(&self, field: &FieldId) -> Option<bool> {
+        let mut chosen = self.empty_groups.iter();
+        let known = chosen.find(|known| known.field == *field);
+        known.map(|known| known.shown)
+    }
+
+    pub(crate) fn set_hidden(&mut self, field: &FieldId, value: &Cell, hidden: bool) {
+        let group = HiddenGroup {
+            field: field.clone(),
+            value: value.clone(),
+        };
+        self.hidden.retain(|known| *known != group);
+        if hidden {
+            self.hidden.push(group);
+        } else {
+            self.folded.retain(|known| known != value);
+        }
+    }
+
     pub(crate) fn limit(&self, field: &FieldId, value: &Cell) -> Option<u32> {
         let mut limits = self.limits.iter();
         let known = limits.find(|known| known.field == *field && known.value == *value);
@@ -131,24 +183,52 @@ impl TabSetup {
     }
 }
 
-fn limit_key(limit: &GroupLimit) -> Result<String, Error> {
-    Ok(format!("{LIMIT}{}/{}", limit.field, encode(&limit.value)?))
+fn group_key(kind: &str, field: &FieldId, value: &Cell) -> Result<String, Error> {
+    Ok(format!("{kind}{field}/{}", encode(value)?))
+}
+
+fn stored_group(kind: &str, key: &str) -> Option<(FieldId, Cell)> {
+    let (field, value) = key.strip_prefix(kind)?.split_once('/')?;
+    Some((FieldId::stored(field), stored(Some(value))?))
 }
 
 pub(crate) fn copied(key: String, names: &Names) -> String {
-    if key.starts_with(LIMIT) {
+    let kinds = [LIMIT, HIDDEN, EMPTY_GROUPS, FOLDED_EACH, SUB_FOLDED_EACH];
+    if kinds.iter().any(|kind| key.starts_with(kind)) {
         names.within(&key)
     } else {
         key
     }
 }
 
+fn stored_folds(entry: &model::Entry, list: &str, each: &str) -> Vec<Cell> {
+    let mut folds: Vec<Cell> = stored(entry.get(list)).unwrap_or_default();
+    for (key, folded) in entry.fields() {
+        if let Some(value) = key.strip_prefix(each).and_then(|value| stored(Some(value))) {
+            folds.retain(|known| *known != value);
+            if folded == "true" {
+                folds.push(value);
+            }
+        }
+    }
+    folds
+}
+
 fn stored_limit((key, rows): (&str, &str)) -> Option<GroupLimit> {
-    let (field, value) = key.strip_prefix(LIMIT)?.split_once('/')?;
-    Some(GroupLimit {
-        field: FieldId::stored(field),
-        value: stored(Some(value))?,
-        rows: rows.parse().ok()?,
+    let (field, value) = stored_group(LIMIT, key)?;
+    let rows = rows.parse().ok()?;
+    Some(GroupLimit { field, value, rows })
+}
+
+fn stored_hidden((key, _): (&str, &str)) -> Option<HiddenGroup> {
+    let (field, value) = stored_group(HIDDEN, key)?;
+    Some(HiddenGroup { field, value })
+}
+
+fn stored_empty((key, shown): (&str, &str)) -> Option<EmptyGroups> {
+    Some(EmptyGroups {
+        field: FieldId::stored(key.strip_prefix(EMPTY_GROUPS)?),
+        shown: stored(Some(shown))?,
     })
 }
 
@@ -174,11 +254,13 @@ pub(crate) fn read(doc: &AutoCommit, view: &ObjId, id: &str) -> Vec<Tab> {
                     week: entry.get(WEEK) == Some("true"),
                     sorts: stored_list(entry.get(ROW_SORT)),
                     filters: stored_list(entry.get(ROW_FILTER)),
-                    folded: stored(entry.get(FOLDED)).unwrap_or_default(),
+                    folded: stored_folds(&entry, FOLDED, FOLDED_EACH),
                     totals: stored(entry.get(TOTALS)).unwrap_or_default(),
                     sub_group: entry.get(SUB_GROUP).map(FieldId::stored),
-                    sub_folded: stored(entry.get(SUB_FOLDED)).unwrap_or_default(),
+                    sub_folded: stored_folds(&entry, SUB_FOLDED, SUB_FOLDED_EACH),
                     limits: entry.fields().filter_map(stored_limit).collect(),
+                    empty_groups: entry.fields().filter_map(stored_empty).collect(),
+                    hidden: entry.fields().filter_map(stored_hidden).collect(),
                 },
             })
             .collect()
@@ -216,7 +298,7 @@ pub(crate) fn start(
     setup: &TabSetup,
 ) -> Result<(), Error> {
     let tabs = begin(doc, view)?;
-    let sort = model::sort_at(&[], Place::First)?;
+    let sort = crate::sort_key::between(None, None)?;
     let entry = model::insert_in(doc, &tabs, id, &[(SORT, &sort)])?;
     write(doc, &entry, None, setup)
 }
@@ -255,15 +337,20 @@ pub(crate) fn live(database: &Database, setup: &TabSetup) -> TabSetup {
     let group = setup.group.clone().filter(|group| !gone(field(group)));
     let sub_group = setup.sub_group.clone();
     let sub_group = sub_group.filter(|sub| !gone(field(sub)) && Some(sub) != group.as_ref());
-    let stands = |limit: &&GroupLimit| {
-        database
-            .field(&limit.field)
-            .is_ok_and(|field| match &limit.value {
-                Cell::Select(value) => field.options.iter().any(|known| known.id == *value),
-                _ => true,
-            })
+    let stands = |field: &FieldId, value: &Cell| {
+        database.field(field).is_ok_and(|field| match value {
+            Cell::Select(value) => field.options.iter().any(|known| known.id == *value),
+            _ => true,
+        })
     };
+    let limits = setup.limits.iter();
+    let limits = limits.filter(|limit| stands(&limit.field, &limit.value));
+    let hidden = setup.hidden.iter();
+    let hidden = hidden.filter(|group| stands(&group.field, &group.value));
+    let empty_groups = setup.empty_groups.iter();
+    let empty_groups = empty_groups.filter(|chosen| !gone(field(&chosen.field)));
     TabSetup {
+        empty_groups: empty_groups.cloned().collect(),
         folded: if group.is_some() {
             setup.folded.clone()
         } else {
@@ -276,7 +363,8 @@ pub(crate) fn live(database: &Database, setup: &TabSetup) -> TabSetup {
             Vec::new()
         },
         sub_group,
-        limits: setup.limits.iter().filter(stands).cloned().collect(),
+        limits: limits.cloned().collect(),
+        hidden: hidden.cloned().collect(),
         date: setup.date.clone().filter(|date| !gone(field(date))),
         week: setup.week,
         cards: setup.cards.as_ref().map(|cards| {
@@ -393,13 +481,27 @@ pub(crate) fn check(
         }
     }
     if !kept(|a, b| a.folded == b.folded) {
-        check_values(after.folded.iter())?;
+        check_values(before.map_or(0, |b| b.folded.len()), after.folded.iter())?;
     }
     if !kept(|a, b| a.sub_folded == b.sub_folded) {
-        check_values(after.sub_folded.iter())?;
+        check_values(
+            before.map_or(0, |b| b.sub_folded.len()),
+            after.sub_folded.iter(),
+        )?;
+    }
+    if !kept(|a, b| a.hidden == b.hidden) {
+        let hidden = after.hidden.iter().map(|group| &group.value);
+        check_values(before.map_or(0, |b| b.hidden.len()), hidden)?;
+    }
+    for chosen in &after.empty_groups {
+        let known = before.is_some_and(|before| before.empty_groups.contains(chosen));
+        if !known && !groups(&chosen.field)? {
+            return Err(Error::WrongKind);
+        }
     }
     if !kept(|a, b| a.limits == b.limits) {
-        check_values(after.limits.iter().map(|limit| &limit.value))?;
+        let limits = after.limits.iter().map(|limit| &limit.value);
+        check_values(before.map_or(0, |b| b.limits.len()), limits)?;
         for limit in &after.limits {
             if !(1..=MAX_LIMIT).contains(&limit.rows) {
                 return Err(Error::OutOfRange);
@@ -409,8 +511,11 @@ pub(crate) fn check(
     Ok(())
 }
 
-fn check_values<'a>(values: impl ExactSizeIterator<Item = &'a Cell>) -> Result<(), Error> {
-    if values.len() > MAX_OPTIONS + 1 {
+fn check_values<'a>(
+    before: usize,
+    values: impl ExactSizeIterator<Item = &'a Cell>,
+) -> Result<(), Error> {
+    if values.len() > before.max(MAX_OPTIONS + 1) {
         return Err(Error::TooMany);
     }
     for value in values {
@@ -435,11 +540,11 @@ pub(crate) fn add(
     setup: &TabSetup,
 ) -> Result<TabId, Error> {
     let tabs = model::child(doc, view, TABS).ok_or(Error::NotFound)?;
-    let siblings = model::sorted_in(doc, &tabs);
-    if siblings.len() >= MAX_TABS {
+    let siblings = Siblings::read(doc, &tabs, |_| true);
+    if siblings.living.len() >= MAX_TABS {
         return Err(Error::TooMany);
     }
-    let sort = model::sort_at(&siblings, place.map(|tab| tab.as_str()))?;
+    let sort = siblings.key(place.map(|tab| tab.as_str()))?;
     let tab = TabId::new()?;
     let entry = model::insert_in(doc, &tabs, tab.as_str(), &[(SORT, &sort)])?;
     write(doc, &entry, None, setup)?;
@@ -464,11 +569,9 @@ pub(crate) fn move_after(
 ) -> Result<(), Error> {
     let entry = entry(doc, view, tab)?;
     let tabs = model::child(doc, view, TABS).ok_or(Error::NotFound)?;
-    let siblings: Vec<_> = model::sorted_in(doc, &tabs)
-        .into_iter()
-        .filter(|sibling| sibling.id != tab.as_str())
-        .collect();
-    let sort = model::sort_after(&siblings, after.map(TabId::as_str))?;
+    let siblings = Siblings::read(doc, &tabs, |sibling| sibling.id != tab.as_str());
+    let place = after.map_or(Place::First, Place::After);
+    let sort = siblings.key(place.map(TabId::as_str))?;
     Ok(doc.put(&entry, SORT, sort)?)
 }
 
@@ -502,21 +605,73 @@ fn write(
             None => {}
         }
     }
-    let was = before.map_or(&[][..], |before| &before.limits);
-    for limit in was.iter().chain(&after.limits) {
-        let known = |limits: &[GroupLimit]| limits.contains(limit);
-        match (known(was), known(&after.limits)) {
-            (false, _) => doc.put(entry, limit_key(limit)?, limit.rows.to_string())?,
-            (true, false) if after.limit(&limit.field, &limit.value).is_none() => {
-                doc.delete(entry, limit_key(limit)?)?;
-            }
-            _ => {}
+    let nothing = TabSetup::of(after.layout);
+    let before = before.unwrap_or(&nothing);
+    if (&before.limits, &before.hidden, &before.empty_groups)
+        != (&after.limits, &after.hidden, &after.empty_groups)
+    {
+        let (was, now) = (group_entries(before)?, group_entries(after)?);
+        for key in was.keys().filter(|key| !now.contains_key(*key)) {
+            doc.delete(entry, key.as_str())?;
+        }
+        for (key, value) in now
+            .iter()
+            .filter(|(key, value)| was.get(*key) != Some(value))
+        {
+            doc.put(entry, key.as_str(), value.as_str())?;
+        }
+    }
+    write_folds(
+        doc,
+        entry,
+        (FOLDED, FOLDED_EACH),
+        [&before.folded, &after.folded],
+    )?;
+    let sub_folded = [&before.sub_folded, &after.sub_folded];
+    write_folds(doc, entry, (SUB_FOLDED, SUB_FOLDED_EACH), sub_folded)
+}
+
+fn group_entries(setup: &TabSetup) -> Result<BTreeMap<String, String>, Error> {
+    let limits = setup.limits.iter().map(|limit| {
+        let key = group_key(LIMIT, &limit.field, &limit.value)?;
+        Ok((key, limit.rows.to_string()))
+    });
+    let hidden = setup.hidden.iter().map(|group| {
+        let key = group_key(HIDDEN, &group.field, &group.value)?;
+        Ok((key, "true".to_string()))
+    });
+    let empty = setup.empty_groups.iter().map(|chosen| {
+        let key = format!("{EMPTY_GROUPS}{}", chosen.field);
+        Ok((key, chosen.shown.to_string()))
+    });
+    limits.chain(hidden).chain(empty).collect()
+}
+
+fn write_folds(
+    doc: &mut AutoCommit,
+    entry: &ObjId,
+    (list, each): (&str, &str),
+    [was, now]: [&Vec<Cell>; 2],
+) -> Result<(), Error> {
+    if was == now {
+        return Ok(());
+    }
+    let keys = |folds: &[Cell]| folds.iter().map(encode).collect::<Result<BTreeSet<_>, _>>();
+    let listed: Vec<Cell> = stored(model::string(doc, entry, list).as_deref()).unwrap_or_default();
+    let (listed, was, now) = (keys(&listed)?, keys(was)?, keys(now)?);
+    for value in was.symmetric_difference(&now) {
+        let key = format!("{each}{value}");
+        let folded = now.contains(value);
+        if folded != listed.contains(value) {
+            doc.put(entry, key, folded.to_string())?;
+        } else if doc.get(entry, key.as_str())?.is_some() {
+            doc.delete(entry, key)?;
         }
     }
     Ok(())
 }
 
-fn values(setup: &TabSetup) -> Result<[(&'static str, Option<String>); 13], Error> {
+fn values(setup: &TabSetup) -> Result<[(&'static str, Option<String>); 11], Error> {
     let id = |field: &Option<FieldId>| field.as_ref().map(|field| field.as_str().to_string());
     Ok([
         (NAME, Some(setup.name.clone())),
@@ -544,24 +699,12 @@ fn values(setup: &TabSetup) -> Result<[(&'static str, Option<String>); 13], Erro
                 .transpose()?,
         ),
         (
-            FOLDED,
-            (!setup.folded.is_empty())
-                .then(|| encode(&setup.folded))
-                .transpose()?,
-        ),
-        (
             TOTALS,
             (!setup.totals.is_empty())
                 .then(|| encode(&setup.totals))
                 .transpose()?,
         ),
         (SUB_GROUP, id(&setup.sub_group)),
-        (
-            SUB_FOLDED,
-            (!setup.sub_folded.is_empty())
-                .then(|| encode(&setup.sub_folded))
-                .transpose()?,
-        ),
     ])
 }
 
@@ -571,11 +714,12 @@ fn encode<T: Serialize>(value: &T) -> Result<String, Error> {
 
 #[cfg(test)]
 mod tests {
-    use automerge::{ActorId, ReadDoc};
+    use automerge::transaction::Transactable;
+    use automerge::{ActorId, AutoCommit, ReadDoc};
 
     use super::{Layout, TabSetup};
     use crate::model::{self, ROW_FILTER, ROW_SORT, TABLE, VIEWS};
-    use crate::{FieldId, Filter, Match, Sort, TabId};
+    use crate::{Cell, FieldId, Filter, Match, OptionId, Sort, TabId};
 
     #[test]
     fn a_view_stored_before_tabs_reads_as_one_table_tab_and_keeps_it_on_write() {
@@ -620,5 +764,34 @@ mod tests {
         let kept = super::read(&doc, &view, "v");
         assert_eq!((kept.len(), &kept[0].setup), (1, &renamed));
         assert!(doc.get(&view, ROW_SORT).unwrap().is_none());
+    }
+
+    #[test]
+    fn two_devices_show_two_columns_of_a_list_stored_before() {
+        let mut doc = crate::root_map::document(crate::root_map::PAGE, &ActorId::random());
+        let view = model::insert(&mut doc, VIEWS, "v", &[(TABLE, "t")]).unwrap();
+        super::keep(&mut doc, &view, "v").unwrap();
+        let tab = TabId::stored("v");
+        let columns = ["a", "b", "c"].map(|id| Cell::Select(OptionId::stored(id)));
+        let entry = super::entry(&doc, &view, &tab).unwrap();
+        let list = serde_json::to_string(&columns[..2]).unwrap();
+        doc.put(&entry, "folded", list).unwrap();
+        let folded = |doc: &AutoCommit| super::read(doc, &view, "v")[0].setup.folded.clone();
+        assert_eq!(folded(&doc), columns[..2]);
+        let set = |doc: &mut AutoCommit, shown: &[Cell]| {
+            let before = super::read(doc, &view, "v")[0].setup.clone();
+            let after = TabSetup {
+                folded: shown.to_vec(),
+                ..before.clone()
+            };
+            super::set(doc, &view, &tab, &before, &after).unwrap();
+        };
+        let mut other = doc.fork();
+        set(&mut doc, &columns[1..]);
+        set(&mut other, &columns[..1]);
+        doc.merge(&mut other).unwrap();
+        assert_eq!(folded(&doc), columns[2..]);
+        set(&mut doc, &columns[..1]);
+        assert_eq!(folded(&doc), columns[..1]);
     }
 }

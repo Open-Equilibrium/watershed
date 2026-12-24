@@ -24,6 +24,7 @@ fn words(_: usize, asked: Asked) -> Measured {
         width,
         height: 10.0 * (100.0 / width.max(1.0)).ceil(),
         reach: 0.0,
+        deep: 0.0,
         baseline: Some(8.0),
         floats: Vec::new(),
     }
@@ -112,6 +113,31 @@ fn text_reaching_out_of_its_box_can_be_scrolled_to_in_either_direction() {
     }
 }
 
+#[test]
+fn lines_hidden_below_a_text_can_be_scrolled_to() {
+    let deep = |deep: f32, outer: Value| {
+        let nodes = json!([{"s": outer, "c": [1]}, {"s": {}, "c": [2]},
+            {"s": {}, "c": [], "m": true}]);
+        let mut tree = LayoutTree::new(&nodes).unwrap();
+        let mut cut = |node: usize, asked: Asked| Measured {
+            deep,
+            ..words(node, asked)
+        };
+        let room = [Available::Definite(200.0), Available::MaxContent];
+        tree.compute(room, false, &mut cut).unwrap();
+        let mut out = vec![0.0; tree.len() * FIELDS];
+        tree.write(&mut out);
+        [out[4], out[6]]
+    };
+    let found = [70.0, 5.0, f32::INFINITY, f32::NAN].map(|px| deep(px, json!({})));
+    assert_eq!(
+        found,
+        [[10.0, 70.0], [10.0, 10.0], [10.0, 10.0], [10.0, 10.0]]
+    );
+    let padded = json!({"padding-top": 5, "padding-bottom": 5});
+    assert_eq!(deep(70.0, padded), [20.0, 75.0]);
+}
+
 fn pictured(outer: Value, natural: Value, style: Value) -> [f32; 2] {
     let mut style = style;
     style["natural"] = natural;
@@ -156,6 +182,36 @@ fn a_picture_takes_the_size_css_gives_replaced_elements() {
             json!({"width": 60, "padding-left": 20, "box-sizing": "border-box"}),
             [60.0, 20.0],
         ),
+        (
+            &block,
+            &json!([2800, 1574, 2800.0 / 1574.0, 2]),
+            json!({"width": 744}),
+            [744.0, 418.218_75],
+        ),
+        (
+            &block,
+            &photo,
+            json!({"width": 131_071}),
+            [131_071.0, 65_535.5],
+        ),
+        (
+            &block,
+            &photo,
+            json!({"width": 131_072}),
+            [131_072.0, 65_536.0],
+        ),
+        (
+            &block,
+            &json!([4e6, 1e6, 4]),
+            json!({"width": 60}),
+            [60.0, 15.0],
+        ),
+        (
+            &block,
+            &json!([3, 2, 1.6]),
+            json!({"height": 50}),
+            [80.0, 50.0],
+        ),
         (&block, &drawing, json!({}), [60.0, 30.0]),
         (&block, &drawing, json!({"height": 30}), [60.0, 30.0]),
         (&block, &bare, json!({}), [300.0, 150.0]),
@@ -183,6 +239,17 @@ fn a_picture_takes_the_size_css_gives_replaced_elements() {
     ] {
         let found = pictured(outer.clone(), natural.clone(), style.clone());
         assert_eq!(found, size, "{natural} {style} in {outer}");
+    }
+}
+
+#[test]
+fn a_weight_far_above_the_others_leaves_every_part_a_real_size() {
+    for weights in [[1.0, 1.0, 1e24], [1e24, 1.0, 1.0], [1.0, 1e24, 1.0]] {
+        for grows in [true, false] {
+            let parts = crate::parts::flexed(&[10.3, 20.3, 50.4], &weights, grows);
+            let sum: f32 = parts.iter().sum();
+            assert!((sum - 81.0).abs() < 0.05, "{weights:?} {parts:?}");
+        }
     }
 }
 

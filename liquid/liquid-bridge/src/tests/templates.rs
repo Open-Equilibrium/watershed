@@ -80,8 +80,10 @@ fn saving_a_page_as_a_template_copies_what_was_chosen() {
                 rows,
             }],
         };
-        let brought = space.template_automations(space.page.clone(), copied.clone());
-        assert!(brought.unwrap().is_empty());
+        let brought = space
+            .template_along(space.page.clone(), copied.clone())
+            .unwrap();
+        assert!(brought.automations.is_empty() && brought.templates.is_empty());
         let save = mutation!(
             DuplicatePage,
             page = &space.page,

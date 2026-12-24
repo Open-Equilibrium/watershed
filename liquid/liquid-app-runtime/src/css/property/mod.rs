@@ -21,7 +21,7 @@ mod transform;
 
 use super::colour;
 use super::tokens::{Token, print, split, trimmed, words};
-use super::value::{Context, Expr, Quantity, UNWRITTEN, evaluate};
+use super::value::{Context, Expr, Quantity, UNWRITTEN, evaluate, unbounded};
 use crate::{MAX_CSS_LAYERS, MAX_CSS_LIST};
 use aliases::canonical;
 use idle::{is_ignored, only};
@@ -87,6 +87,10 @@ pub fn declare(name: &str, value: &[Token], context: &Context, out: &mut Props) 
     }
     if let Some((words, hint)) = only(name) {
         let given = print(value).to_ascii_lowercase();
+        let given = match name {
+            "animation-range" if given == "normal normal" => "normal".to_owned(),
+            _ => given,
+        };
         return match words.split(' ').any(|word| word == given) {
             true => Ok(()),
             false => Err(format!("{name}: {given} is not supported; {hint}")),
@@ -138,7 +142,7 @@ fn declare_known(name: &str, value: &[Token], context: &Context, out: &mut Props
     }
     if let Some((name, low, high)) = names::NUMBERS.iter().find(|(known, ..)| *known == name) {
         let auto = matches!(value, [Token::Ident(word)] if word == "auto" || word == "none");
-        let json = match evaluate(value, context) {
+        let json = match unbounded(value, context) {
             _ if auto
                 && (matches!(*name, "z-index" | "column-count")
                     || name.ends_with("line-clamp")) =>

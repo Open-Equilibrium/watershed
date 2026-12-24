@@ -21,6 +21,7 @@ final class CssEvents({
   required final Scene scene,
   required final AppView app,
   required final List<Object> Function() fresh,
+  required final Box Function(Box box) now,
 }) {
   final _waiting = <int, Settled>{};
   final answered = ValueNotifier(0);
@@ -44,25 +45,25 @@ final class CssEvents({
   };
 
   var _window = const <Object?>{};
-  final _later = <(Object, String), Box>{};
+  final _later = <(Object, String), (Box, Json Function()?)>{};
 
   bool airs(String name) => _window.contains(name);
 
   bool hears(Box? box, String on) =>
       airs(on) || (_path(CssStep(on, box))?.isNotEmpty ?? false);
 
-  void later(Box box, String on) {
-    if (box.handler(on) == null) return;
+  void later(Box box, String on, {Json Function()? value}) {
+    if (value == null ? box.handler(on) == null : !hears(box, on)) return;
     if (_later.isEmpty) {
       SchedulerBinding.instance.scheduleFrameCallback((_) {
-        final due = _later.values.toList();
+        final due = {..._later};
         _later.clear();
-        for (final box in due) {
-          send([CssStep(on, box)]);
+        for (final MapEntry(key: (_, on), value: (box, value)) in due.entries) {
+          send([CssStep(on, box, value: value?.call() ?? const {})]);
         }
       });
     }
-    _later[(box.token, on)] = box;
+    _later[(box.token, on)] = (box, value);
   }
 
   bool _matters(CssStep step, List<Object?> path) =>
@@ -76,7 +77,15 @@ final class CssEvents({
               ) ??
               false);
 
-  int send(List<CssStep> steps, {Settled? then, bool reply = false}) {
+  int send(List<CssStep> given, {Settled? then, bool reply = false}) {
+    final steps = given.map(
+      (step) => CssStep(
+        step.on,
+        step.box == null ? null : now(step.box!),
+        at: step.at,
+        value: step.value,
+      ),
+    );
     final heard = [
       for (final (index, step) in steps.indexed)
         if (_path(step) case final path? when _matters(step, path))

@@ -627,3 +627,104 @@ p { margin: 0 0 6px; font: 32px/40px Ahem; color: rgb(0 0 0 / .3); text-decorati
 p { margin: 0 0 6px; font: 30px/40px Ahem; color: rgb(0 0 0 / .3); text-decoration: underline #000; text-underline-offset: -8px; }
 ---
 <main><p>Xp/p_pX</p></main>
+
+=== inherit-zoomed
+.o { font-size: 20px; line-height: 30px; letter-spacing: 1px; text-indent: 4px; } .z { zoom: 2; } .f { font: inherit; } .s { font-size: inherit; } .l { letter-spacing: inherit; line-height: inherit; } .a { all: unset; display: block; zoom: 2; } .r { line-height: 1.5; } .b { border-spacing: inherit; } .t { zoom: 0.5; font: inherit; }
+---
+<div className="page">
+<div className="o"><p className="z">Hi you</p></div><div className="o"><p className="z f">Hi you</p></div><div className="o"><p className="z s">Hi you</p></div><div className="o"><p className="z l">Hi you</p></div><div className="o"><p className="a">Hi you</p></div><div className="o"><p className="t">Hi you</p></div><div className="o r"><p className="z">Hi you</p></div><div className="o r"><p className="z f">Hi you</p></div><div className="o r"><p className="z s">Hi you</p></div><div className="o r"><p className="z l">Hi you</p></div><div className="o r"><p className="a">Hi you</p></div><div className="o r"><p className="t">Hi you</p></div>
+</div>
+
+=== spaces-around-signs
+.r { position: relative; font-size: 12px; line-height: 20px; padding: 0 10px 0 22px; } .p { white-space: pre-wrap; } .q { white-space: pre; } .l { white-space: pre-line; } .s { position: absolute; left: 8px; background: teal; } .f { float: left; background: red; } .i { display: inline-block; background: gold; }
+---
+<div className="page">
+<div className="r p"><span className="s"> </span>text here</div>
+<div className="r p"><span className="s">  </span>text here</div>
+<div className="r p"><span className="s">+ </span>text here</div>
+<div className="r p"><span className="s"> +</span>text here</div>
+<div className="r p"><span className="f"> </span>text here</div>
+<div className="r p"><span className="f">  </span>text here</div>
+<div className="r p"><span className="f">+ </span>text here</div>
+<div className="r p"><span className="f"> +</span>text here</div>
+<div className="r p"><span className="i"> </span>text here</div>
+<div className="r p"><span className="i">  </span>text here</div>
+<div className="r p"><span className="i">+ </span>text here</div>
+<div className="r p"><span className="i"> +</span>text here</div>
+<div className="r q"><span className="s"> </span>text here</div>
+<div className="r q"><span className="s">  </span>text here</div>
+<div className="r q"><span className="s">+ </span>text here</div>
+<div className="r q"><span className="s"> +</span>text here</div>
+<div className="r q"><span className="f"> </span>text here</div>
+<div className="r q"><span className="f">  </span>text here</div>
+<div className="r q"><span className="f">+ </span>text here</div>
+<div className="r q"><span className="f"> +</span>text here</div>
+<div className="r q"><span className="i"> </span>text here</div>
+<div className="r q"><span className="i">  </span>text here</div>
+<div className="r q"><span className="i">+ </span>text here</div>
+<div className="r q"><span className="i"> +</span>text here</div>
+<div className="r l"><span className="s"> </span>text here</div>
+<div className="r l"><span className="s">  </span>text here</div>
+<div className="r l"><span className="s">+ </span>text here</div>
+<div className="r l"><span className="s"> +</span>text here</div>
+<div className="r l"><span className="f"> </span>text here</div>
+<div className="r l"><span className="f">  </span>text here</div>
+<div className="r l"><span className="f">+ </span>text here</div>
+<div className="r l"><span className="f"> +</span>text here</div>
+<div className="r l"><span className="i"> </span>text here</div>
+<div className="r l"><span className="i">  </span>text here</div>
+<div className="r l"><span className="i">+ </span>text here</div>
+<div className="r l"><span className="i"> +</span>text here</div>
+</div>
+
+=== parts-a-line-cuts-away paint=1
+i { font-style: normal; } .page { padding: 4px; font: 10px Ahem; line-height: 14px; color: #369; } .page > * { width: 90px; margin-bottom: 6px; overflow: hidden; background: #eee; } .b { display: inline-block; width: 24px; height: 8px; background: #c33; } .r { position: relative; top: 1px; background: #3c3; } .a { position: absolute; width: 6px; height: 6px; background: #000; } .i { background: #cc3; } .e { white-space: nowrap; text-overflow: ellipsis; } .c { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } .t { direction: rtl; }
+---
+<div className="page">
+<div className="e">XXX XXX XXX <b className="b" /></div>
+<div className="e">XXX XXX XXX <b className="r">XX</b></div>
+<div className="e">XXX XXX XXX <b className="b r"><i className="a" /></b></div>
+<div className="e">XXX <i className="i">XX XXXXX <b className="b" /></i></div>
+<div className="e t">XXX XXX XXX <b className="b" /></div>
+<div className="c">XXX XXX XXX XXX XXX <b className="b" /></div>
+<div className="c">XXX XXX XXX XXX XXX <b className="r">XX XXXX XX</b></div>
+<div className="c">XXX XXX <i className="i">XXX XXX XXX <b className="b" /> XXX</i> XX <b className="b r"><i className="a" /></b></div>
+<div className="c">XXX XXX XXX XXX XXX <i className="a" /></div>
+</div>
+
+=== what-an-ellipsis-hides paint=1
+@font-face { font-family: "Ahem RTL"; src: url("./ahem-rtl.ttf"); }
+i { font-style: normal; } .page { padding: 4px; font: 10px Ahem, "Ahem RTL"; line-height: 14px; color: #369; } .page > * { width: 90px; margin-bottom: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; background: #eee; } .b { display: inline-block; width: 24px; height: 8px; background: #c33; } .w { width: 120px; } .r { position: relative; background: #cc3; } .i { background: #3c3; padding: 0 3px; } .a { position: absolute; left: 0; bottom: 100%; width: 6px; height: 6px; background: #000; } .m { margin: 0 10px; } .t { direction: rtl; } u { text-decoration: none; }
+---
+<div className="page">
+<div className="e">XXXXXX <b className="b" /></div>
+<div className="e">XXXXXX <b className="b" /> XXX</div>
+<div className="e">XXXXX<b className="b" /><b className="b" /></div>
+<div className="e"><b className="b" /><b className="b" /><b className="b" /><b className="b" /></div>
+<div className="e"><b className="b w" /> XXX</div>
+<div className="e"><i className="i"><b className="b w" /></i> XXX</div>
+<div className="e">XXXXXX <i className="i"><b className="b" /></i></div>
+<div className="e">XXXXXX <i className="i">XX <b className="b" /></i> XX</div>
+<div className="e">XXXXXXXXXX <i className="i">XX</i></div>
+<div className="e">XXX <b className="b m" /> XXX</div>
+<div className="e"><b className="b m" /><b className="b m" /></div>
+<div className="e t">XXXXXX <b className="b" /></div>
+<div className="e t">XXXXXX <b className="b" /> XXX</div>
+<div className="e t"><b className="b" /><b className="b" /><b className="b" /><b className="b" /></div>
+<div className="e t"><b className="b w" /> XXX</div>
+<div className="e t"><i className="r">אבגד אבג <u>אבגד</u></i></div>
+<div className="e t"><i className="i">אבגד אב <u>אבגד</u></i></div>
+<div className="e t">XXXX <i className="i">אב <u>אבגד</u></i></div>
+<div className="e t">XXXXXX <i className="i">אב <b className="b" /></i> XX</div>
+<div className="e t">XXXXXXXXXX <i className="i">XX</i></div>
+</div>
+
+=== parts-inside-a-hidden-inline paint=1
+i { font-style: normal; } .page { padding: 4px; font: 10px Ahem; line-height: 14px; color: #369; } .page > * { width: 90px; margin-bottom: 6px; background: #eee; } .r { position: relative; background: #cc3; } .a { position: absolute; left: 0; bottom: 100%; width: 6px; height: 6px; background: #000; } .c { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; } .e { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .l { bottom: 2px; left: -60px; } .b { display: inline-block; } .f { left: 60px; bottom: 100%; }
+---
+<div className="page">
+<div className="c">XXX XXX <b className="r">XXXX<i className="a f" /></b></div>
+<div className="c">XXX XXX <b className="r">XXXX<i className="a"><i className="a" /></i></b></div>
+<div className="e">XXX XXXXXXXX <b className="r">XXXX<i className="a l" /></b></div>
+<div className="e">XXX XXXXXXXX <b className="r b">XX<i className="a l" /></b></div>
+</div>

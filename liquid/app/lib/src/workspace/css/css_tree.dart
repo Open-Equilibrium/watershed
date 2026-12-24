@@ -5,23 +5,71 @@ import 'css_crossed.dart';
 import 'css_inner.dart';
 import 'css_kinds.dart';
 import 'css_layers.dart';
+import 'css_limits.dart';
 import 'css_marker.dart';
+import 'css_motion.dart';
+import 'css_ruby.dart';
 import 'css_spots.dart';
 import 'css_style.dart';
 import 'css_svg_shape.dart';
 import 'css_table.dart';
 import 'css_value.dart';
 
-Box boxesOf(Json tree, List<CssStyle> styles) {
-  final builder = _Builder(styles);
+final class KeptBoxes() {
+  var _of = Map<Json, Box>.identity();
+  final reused = Set<Box>.identity();
+  var fresh = false;
+
+  Box? _take(Json node, int number, bool standing) {
+    final box = fresh ? null : _of[node];
+    if (box == null || box.number != number) return null;
+    if (box.source!.standing != standing) return null;
+    reused.add(box);
+    return box..leave();
+  }
+
+  Iterable<Box> get boxes => _of.values;
+
+  void hold(Iterable<Box> boxes) {
+    _of = .identity();
+    for (final box in boxes) {
+      if (box.source case (:final node, standing: _)) _of[node] = box;
+    }
+  }
+}
+
+Box boxesOf(Json tree, List<CssStyle> styles, [KeptBoxes? kept]) {
+  final builder = _Builder(styles, kept);
   final root = builder._element(tree);
   builder._top.settle(root);
   return root;
 }
 
+Map<Json, int> numbersOf(Json tree) {
+  final numbers = Map<Json, int>.identity();
+  var next = 0;
+  void count(Json node) {
+    if (node case {'id': null}) {
+    } else {
+      final at = numbers[node] = next + ((node['id'] as int?) ?? 0);
+      if (at < 0 || at >= maxNodes) {
+        throw const AppRefused('It has too many elements.');
+      }
+      next = at + 1;
+    }
+    for (final child in (node['children'] as List?) ?? const []) {
+      if (child is Json) count(child);
+    }
+  }
+
+  count(tree);
+  return numbers;
+}
+
 const _mostCount = 0x7fffffff;
 
-final class _Builder(final List<CssStyle> styles) implements BoxMaker {
+final class _Builder(final List<CssStyle> styles, final KeptBoxes? _kept)
+    implements BoxMaker {
   late final _tables = TableMaker(this);
   final _top = TopLayer();
   var _standing = false;
@@ -44,12 +92,49 @@ final class _Builder(final List<CssStyle> styles) implements BoxMaker {
           node['type']! as String,
           node['props']! as Json,
           _style(node),
-          id: node['id'] as int?,
+          origin: node,
         )
         ..sensitive = (node['d'] as int?) ?? 0
+        ..leading = _leading(node)
+        ..glide = _glide(node)
         ..contains = node['ct'] == true;
 
+  Glide? _glide(Json node, {bool flat = false}) {
+    if (node['mv'] case [
+      final List<Object?> times,
+      final List<Object?> steps,
+      final List<Object?> ends,
+    ]) {
+      return Glide(
+        [for (final time in times) number(time)],
+        [
+          for (final step in steps)
+            flat ? styles[step! as int].flat : styles[step! as int],
+        ],
+        [
+          for (final end in ends.cast<List<Object?>>())
+            ('${end[0]}', number(end[1])),
+        ],
+      );
+    }
+    return null;
+  }
+
+  CssStyle? _leading(Json node) =>
+      node['f'] is int ? styles[node['f']! as int] : null;
+
   Box _element(Json node, [int number = 1]) {
+    final known = _kept?._take(node, number, _standing);
+    if (known != null) return known;
+    final lifted = _top.length;
+    final box = _built(node, number);
+    if (_kept != null && lifted == _top.length) {
+      box.source = (node: node, standing: _standing);
+    }
+    return box;
+  }
+
+  Box _built(Json node, int number) {
     final box = bare(node)..number = number;
     final tag = box.tag;
     if (node['ph'] case final int hint) box.placeholder = styles[hint];
@@ -81,7 +166,10 @@ final class _Builder(final List<CssStyle> styles) implements BoxMaker {
     if (isTable(box.base)) {
       _tables.make(box, children);
     } else if (box.slides) {
+      final fresh = _kept?.fresh;
+      _kept?.fresh = true;
       _held(box.base.vertical, () => fill(box, children));
+      _kept?.fresh = fresh!;
       _thumb(box);
     } else if (box.base.vertical != _standing) {
       _cross(box, children);
@@ -180,7 +268,7 @@ final class _Builder(final List<CssStyle> styles) implements BoxMaker {
               child['type']! as String,
               child['props']! as Json,
               _style(child),
-              id: child['id'] as int?,
+              origin: child,
             )
             ..shape = true
             ..sensitive = (child['d'] as int?) ?? 0;
@@ -271,8 +359,9 @@ final class _Builder(final List<CssStyle> styles) implements BoxMaker {
         const {'ol', stripTag}.contains(box.tag) &&
         box.props['reversed'] == true;
     var count = _counts(box, children, back: back);
+    final flat = items ? _flat(box, children) : _grouped(box, children);
     for (final child
-        in items ? _flat(box, children) : _grouped(box, children)) {
+        in box.base.display == 'ruby' ? run.rubies(box, flat) : flat) {
       if (child is Box) {
         run.end();
         _adopt(box, child);
@@ -284,10 +373,7 @@ final class _Builder(final List<CssStyle> styles) implements BoxMaker {
       }
       final style = _style(child);
       if (!items && style.floats && run.float(child, box)) continue;
-      if (!items &&
-          !style.loose &&
-          !style.floats &&
-          style.display.startsWith('inline')) {
+      if (!items && !style.loose && !style.floats && style.inlined) {
         run.element(child, style, box);
         continue;
       }
@@ -325,6 +411,7 @@ final class _Run(final _Builder builder, final Box box) {
   var pieces = <Piece>[];
   var inlines = <Box>[];
   final open = <Box>[];
+  final _leads = <int, String>{};
   var spaced = true;
   String? last;
 
@@ -345,7 +432,8 @@ final class _Run(final _Builder builder, final Box box) {
       spaced = text.endsWith(' ') || text.endsWith('\n');
     }
     final given = text;
-    text = style.cased(text, before: last);
+    final before = last;
+    text = style.cased(text, before: before);
     if (given.isNotEmpty) last = .fromCharCode(given.runes.last);
     if (pieces.lastOrNull case final Piece piece
         when piece.kind == .text && identical(piece.host, host)) {
@@ -353,6 +441,10 @@ final class _Run(final _Builder builder, final Box box) {
     } else {
       pieces.add(Piece(.text, host, text: text));
     }
+    if (box.leading == null) return;
+    final led = (host.leading ?? style).cased(given, before: before);
+    final at = pieces.length - 1;
+    _leads[at] = (_leads[at] ?? '') + (led.length == text.length ? led : text);
   }
 
   void marker() {
@@ -390,10 +482,13 @@ final class _Run(final _Builder builder, final Box box) {
     final tag = node['type']! as String;
     if (tag == 'br') {
       pieces.add(Piece(.text, owner, text: '\n'));
+      if (box.leading != null) _leads[pieces.length - 1] = '\n';
       spaced = true;
       return;
     }
-    final whole = style.display != 'inline' || _whole.contains(tag);
+    final whole =
+        !const {'inline', 'ruby'}.contains(style.display) ||
+        _whole.contains(tag);
     if (whole) {
       final made = builder._element(node)
         ..atomic = true
@@ -402,23 +497,25 @@ final class _Run(final _Builder builder, final Box box) {
       spaced = false;
       return;
     }
-    final made =
-        Box(tag, node['props']! as Json, style.flat, id: node['id'] as int?)
-          ..flat = true
-          ..sensitive = (node['d'] as int?) ?? 0
-          ..parent = owner;
+    final made = Box(tag, node['props']! as Json, style.flat, origin: node)
+      ..flat = true
+      ..sensitive = (node['d'] as int?) ?? 0
+      ..leading = builder._leading(node)?.flat
+      ..glide = builder._glide(node, flat: true)
+      ..parent = owner;
     inlines.add(made);
     open.add(made);
     pieces.add(Piece(.open, made));
     final children = (node['children'] as List?) ?? const [];
-    for (final child in builder._flat(made, children)) {
+    final flat = builder._flat(made, children);
+    for (final child in style.display == 'ruby' ? rubies(made, flat) : flat) {
       if (child is! Json) {
         text('$child', made);
         continue;
       }
       final style = builder._style(child);
       if (style.floats && float(child, made)) continue;
-      if (style.loose || !style.display.startsWith('inline')) {
+      if (style.loose || !style.inlined) {
         block(builder._element(child), made);
       } else {
         element(child, style, made);
@@ -426,6 +523,29 @@ final class _Run(final _Builder builder, final Box box) {
     }
     open.removeLast();
     pieces.add(Piece(.close, made));
+  }
+
+  Iterable<Object?> rubies(Box owner, Iterable<Object?> children) {
+    final group = <Object?>[];
+    for (final child in children) {
+      if (child is! Json || !builder._style(child).reads) {
+        group.add(child);
+        continue;
+      }
+      final words = [...group];
+      final made =
+          rubyOf(
+              owner.base,
+              (base) => builder.fill(base, words),
+              builder._element(child),
+            )
+            ..atomic = true
+            ..parent = owner;
+      pieces.add(.atomic(made, wordsOf(made)));
+      spaced = false;
+      group.clear();
+    }
+    return group;
   }
 
   bool float(Json node, Box owner) {
@@ -440,13 +560,13 @@ final class _Run(final _Builder builder, final Box box) {
   void block(Box made, Box owner) {
     if (made.base.loose) return loose(made, owner);
     for (final inline in open.reversed) {
-      pieces.add(Piece(.close, inline, edge: false));
+      pieces.add(Piece(.close, inline, edge: inline.clones));
     }
     end();
     builder._adopt(box, made);
     made.parent = owner;
     for (final inline in open) {
-      pieces.add(Piece(.open, inline, edge: false));
+      pieces.add(Piece(.open, inline, edge: inline.clones));
     }
   }
 
@@ -465,7 +585,8 @@ final class _Run(final _Builder builder, final Box box) {
   }
 
   void end() {
-    final (list, held) = (pieces, inlines);
+    final (list, held, leads) = (pieces, inlines, {..._leads});
+    _leads.clear();
     pieces = [];
     inlines = [];
     spaced = true;
@@ -477,6 +598,20 @@ final class _Run(final _Builder builder, final Box box) {
         for (final piece in list)
           if (piece.holds || piece.host.tag == heldTag) piece.host,
       ];
+    if (box.leading != null &&
+        !box.children.any(
+          (child) => !child.style.loose && !child.style.floats,
+        )) {
+      CssStyle look(Piece piece) {
+        final host = piece.atomic ? piece.host.parent! : piece.host;
+        return host.leading ?? host.style;
+      }
+
+      made.leads = [
+        for (final (index, piece) in list.indexed)
+          .leading(piece, look(piece), leads[index]),
+      ];
+    }
     builder._adopt(box, made);
   }
 }

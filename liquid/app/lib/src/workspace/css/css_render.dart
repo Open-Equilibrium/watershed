@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 
 import 'css_box.dart';
 import 'css_control.dart';
+import 'css_geometry.dart';
 import 'css_input.dart';
 import 'css_kinds.dart';
 import 'css_scene.dart';
@@ -157,15 +158,25 @@ class RenderScene(final Scene scene, final CssInput input, final Guard guard)
     for (final child in getChildrenAsList()) {
       final data = child.parentData! as _PartData;
       final box = data.box!;
+      final cut = box.cutBy;
+      final own = data.content ? box.fieldRect.size : box.size;
+      final room = BoxConstraints.tight(own);
       child.layout(
-        BoxConstraints.tight(data.content ? box.fieldRect.size : box.size),
-        parentUsesSize: data.content,
+        cut == null ? room : room.enforce(.loose(cut.size)),
+        parentUsesSize: true,
       );
       if (data.content) {
         box.childPlace = fieldPlace(box, child, scene.measure.shaper);
       }
-      data.offset = box.global + (data.content ? box.childPlace : .zero);
+      final at = box.global + (data.content ? box.childPlace : .zero);
+      data.offset = cut == null ? at : _inside(cut, at, child.size);
     }
+  }
+
+  Offset _inside(Box text, Offset at, Size size) {
+    final (start, room) = (text.global, text.size - size as Offset);
+    final by = at - start;
+    return start + Offset(by.dx.clamp(0, room.dx), by.dy.clamp(0, room.dy));
   }
 
   @override
@@ -181,6 +192,41 @@ class RenderScene(final Scene scene, final CssInput input, final Guard guard)
         guard(() => scene.paint(context, offset));
       },
       oldLayer: _clip.layer,
+    );
+  }
+
+  @override
+  void showOnScreen({
+    RenderObject? descendant,
+    Rect? rect,
+    Duration duration = .zero,
+    Curve curve = Curves.ease,
+  }) {
+    var child = descendant;
+    while (child != null && !identical(child.parent, this)) {
+      child = child.parent;
+    }
+    final data = child?.parentData;
+    var (from, area) = (descendant, rect);
+    if (data case _PartData(:final box?, :final content)
+        when !scene.relayout && scene.root != null) {
+      input.scrolls.reveal(box, 'nearest', 'nearest', smooth: false);
+      final inner = MatrixUtils.transformRect(
+        descendant!.getTransformTo(child),
+        rect ?? descendant.paintBounds,
+      );
+      from = this;
+      area = placed(
+        scene.root!,
+        box,
+        content ? inner.shift(box.childPlace) : inner,
+      );
+    }
+    super.showOnScreen(
+      descendant: from,
+      rect: area,
+      duration: duration,
+      curve: curve,
     );
   }
 

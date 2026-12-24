@@ -73,6 +73,30 @@
   <img src="./icon.svg" alt="" />
 </div>
 
+=== svg-file-with-its-own-style paint=1
+.page { color: #f0f; fill: #f0f; } svg, .a { opacity: 0.2; width: 10px; } rect { fill: #f0f; } img { display: block; margin: 0 0 4px; } .z { zoom: 2; } .f { width: 60px; height: 60px; object-fit: contain; } .g { width: 80px; height: 20px; background: url(./styled.svg); }
+---
+<div className="page">
+  <img src="./styled.svg" alt="" />
+  <img className="z" src="./styled.svg" alt="" />
+  <img className="f" src="./styled.svg" alt="" />
+  <img className="f" src="./icon.svg" alt="" />
+  <div className="g" />
+</div>
+
+=== svg-file-without-view-box paint=5
+img { display: block; margin: 0 0 4px; } .a { width: 60px; } .b { width: 60px; height: 20px; } .c { width: 80px; height: 60px; object-fit: contain; } .d { width: 80px; height: 60px; object-fit: none; } .z { zoom: 2; } .g { width: 80px; height: 40px; background: url(./sized.svg) 0 0 / 40px 40px; }
+---
+<div className="page">
+  <img src="./sized.svg" alt="" />
+  <img className="a" src="./sized.svg" alt="" />
+  <img className="b" src="./sized.svg" alt="" />
+  <img className="c" src="./sized.svg" alt="" />
+  <img className="d" src="./sized.svg" alt="" />
+  <img className="z" src="./sized.svg" alt="" />
+  <div className="g" />
+</div>
+
 === radius paint=5
 .a { width: 60px; height: 60px; border-radius: 50%; object-fit: cover; display: block; }
 ---

@@ -59,6 +59,7 @@ pub struct Measured {
     pub width: f32,
     pub height: f32,
     pub reach: f32,
+    pub deep: f32,
     pub baseline: Option<f32>,
     pub floats: Vec<Floated>,
 }
@@ -80,12 +81,13 @@ pub(crate) struct Node {
     pub(crate) asked: Option<Box<Style>>,
     pub(crate) sized: Cell<bool>,
     natural: Option<Natural>,
-    ratio: Option<f32>,
+    pub(crate) ratio: Option<f32>,
+    pub(crate) leans: bool,
     pub(crate) limits: Option<Limits>,
     pub(crate) unlimited: bool,
     centers: bool,
     squeezes: bool,
-    crosses: bool,
+    pub(crate) crosses: bool,
     contained: Size<Option<f32>>,
     room: Option<f32>,
     pub(crate) calcs: Calcs,
@@ -108,6 +110,10 @@ pub(crate) struct Node {
 }
 
 impl Node {
+    pub(crate) fn keeps(&self) -> bool {
+        self.ratio.is_some() || self.natural.is_some()
+    }
+
     fn dressed(index: usize, given: &Map<String, Value>) -> Self {
         let (style, mut calcs) = style::read(index, given);
         let natural = Natural::read(given);
@@ -118,6 +124,7 @@ impl Node {
             asked: seen::asked(&style, seen.as_deref()),
             seen,
             sized: Cell::new(false),
+            leans: false,
             ratio: own.filter(|_| natural.is_none()),
             natural,
             limits: Limits::read(given, &mut calcs),
@@ -285,6 +292,7 @@ impl LayoutTree {
         let room = Size { width, height };
         let floats = |node: &Node| node.floats > 0 || node.style.float.is_floated();
         self.floating = self.nodes.iter().any(floats);
+        self.lean();
         if self.floating {
             for node in &mut self.nodes {
                 node.forget();
@@ -625,7 +633,7 @@ impl Pass<'_, '_, '_> {
 
     fn fitting(&mut self, id: NodeId, mut inputs: LayoutInput) -> LayoutInput {
         let node = self.node(id);
-        let style = &node.style;
+        let (style, leans) = (&node.style, node.leans);
         let boxes = style.display != Display::None && !node.children.is_empty();
         let calc = |handle, basis| self.tree.resolve(handle, basis);
         let sized = style
@@ -651,7 +659,10 @@ impl Pass<'_, '_, '_> {
             };
             self.child(id, inputs, None).size.width
         };
-        let most = wide(AvailableSpace::MaxContent);
+        let mut most = wide(AvailableSpace::MaxContent);
+        if leans {
+            most = most.max(wide(AvailableSpace::MinContent));
+        }
         inputs.known_dimensions.width = Some(match most <= room {
             true => most,
             false => wide(AvailableSpace::MinContent).max(room),
@@ -683,7 +694,8 @@ impl Pass<'_, '_, '_> {
         }
         let node = &self.tree.nodes[usize::from(id)];
         let (measure, steps) = (&mut *self.measure, &mut self.steps);
-        let (mut baseline, mut tall, mut reach, mut placed) = (None, 0.0, 0.0, Vec::new());
+        let (mut baseline, mut tall, mut placed) = (None, 0.0, Vec::new());
+        let (mut reach, mut hidden) = (0.0, 0.0);
         let fixed = match node.crosses {
             true => {
                 let resolve = |handle, basis| self.tree.resolve(handle, basis);
@@ -730,7 +742,7 @@ impl Pass<'_, '_, '_> {
                 );
                 baseline = measured.baseline.map(extent);
                 tall = extent(measured.height);
-                reach = extent(measured.reach);
+                (reach, hidden) = (extent(measured.reach), extent(measured.deep));
                 let deep = match around {
                     Some(_) => tall,
                     None => tall.max(extent(floats::bottom(&measured.floats))),
@@ -756,8 +768,8 @@ impl Pass<'_, '_, '_> {
             };
             output.baselines = Baselines::from_first(Some(from + baseline));
         }
-        if reach > output.size.width {
-            output.scrollable_overflow_rect = reached(&output, self.direction(node), reach);
+        if reach > output.size.width || hidden > output.size.height {
+            output.scrollable_overflow_rect = reached(&output, self.direction(node), reach, hidden);
         }
         if let Some(block) = block {
             floats::place(block, &placed);
@@ -766,9 +778,15 @@ impl Pass<'_, '_, '_> {
     }
 }
 
-fn reached(output: &LayoutOutput, direction: Direction, reach: f32) -> ScrollableOverflow {
+fn reached(
+    output: &LayoutOutput,
+    direction: Direction,
+    reach: f32,
+    deep: f32,
+) -> ScrollableOverflow {
     let held = output.scrollable_overflow_rect;
     let mut rect = held.rect();
+    rect.bottom = rect.bottom.max(deep);
     match direction {
         Direction::Ltr => rect.right = rect.right.max(reach),
         Direction::Rtl => rect.left = rect.left.min(output.size.width - reach),

@@ -290,20 +290,26 @@ impl<S: Store> Workspace<S> {
         if let Some(entry) = model::live(shown, VIEWS, view.as_str()) {
             model::mark_deleted(shown, &entry)?;
         }
-        let left = self.app_views(app)?;
         let mut touched = vec![Document::Page(page.clone()), Document::App(app.clone())];
         let mut changed = vec![Changed::App(app.clone())];
-        if left.is_empty() {
-            return Ok((touched, changed, Some(app.clone())));
+        let registry = self.leave_app(page, app)?;
+        let last = registry.is_none().then(|| app.clone());
+        if let Some(registry) = registry {
+            touched.extend(registry.touched);
+            changed.extend(registry.changed);
         }
-        if let Some((_, next)) = left.first() {
-            let registry = self.repoint_app(app, page, next)?;
-            if !registry.touched.is_empty() {
-                touched.push(Document::Workspace);
-                changed.extend(registry.changed);
-            }
+        Ok((touched, changed, last))
+    }
+
+    pub(crate) fn leave_app(
+        &mut self,
+        page: &PageId,
+        app: &BlockId,
+    ) -> Result<Option<Written>, Error> {
+        match self.app_views(app)?.first() {
+            Some((_, next)) => self.repoint_app(app, page, next).map(Some),
+            None => Ok(None),
         }
-        Ok((touched, changed, None))
     }
 
     pub(crate) fn write_tile(
@@ -349,7 +355,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         for view in &run {
-            order.remove(&view.id);
+            order.lift(&view.id);
         }
         let mut previous = after.cloned();
         for view in run {

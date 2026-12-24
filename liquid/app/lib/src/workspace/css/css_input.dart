@@ -446,6 +446,9 @@ final class CssInput({
     ], reply: true);
   }
 
+  void selected(Box field) =>
+      events.later(now(field), 'onSelect', value: () => marks(field));
+
   void step(Box field, int count) => events.send([
     CssStep('onStep', now(field), value: {'count': count}),
   ], reply: true);

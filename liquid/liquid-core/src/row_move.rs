@@ -12,15 +12,14 @@ use crate::model::{self, DELETED, SORT};
 use crate::numbering;
 use crate::shown_id::NumberedId;
 use crate::store::Store;
-use crate::template_read::Threads;
 use crate::template_write::Spot;
 use crate::values;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_markdown::PAGE_LINK;
 use crate::workspace_table::table_changed;
 use crate::{
-    BlockId, Cell, Changed, Copied, Created, Document, Error, Field, FieldId, FieldKind, Match,
-    OptionId, PageId, Permission, Place, RowId, RowPlace, TextMark, TextStyle, ViewId,
+    BlockId, Cell, Changed, Created, Document, Error, Field, FieldId, FieldKind, Match, OptionId,
+    PageId, Permission, Place, RowId, RowPlace, TextMark, TextStyle, ViewId,
 };
 
 pub const MAX_MOVED_ROWS: usize = 1_000;
@@ -751,9 +750,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<PageId, Error> {
         let now = self.row_page(table, row)?;
         if had_text {
-            let area = self.area_of(page)?;
-            let (from, to) = (std::slice::from_ref(page), std::slice::from_ref(&now));
-            let parts = self.read_pages(&area, from, &Copied::default(), Threads::Kept, to)?;
+            let parts = self.read_page(page, &now)?;
             let within = Spot::Within {
                 page: &now,
                 after: None,
@@ -762,6 +759,7 @@ impl<S: Store> Workspace<S> {
             written.index.extend(self.unindexed_page(page)?);
         }
         written.index.extend(self.uncommented(page)?);
+        written.changed.extend(self.reckoned(page)?);
         Ok(now)
     }
 

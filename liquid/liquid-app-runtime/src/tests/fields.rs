@@ -400,6 +400,69 @@ fn drawings_take_patterns_and_filters_and_name_what_is_missing() {
 }
 
 #[test]
+fn a_press_on_its_way_reaches_its_own_row_after_the_rows_change() {
+    let ui = r#"import { useState } from "liquid:app";
+export default function View() {
+  const [rows, setRows] = useState(["a", "b", "c"]);
+  const [said, say] = useState("");
+  return <main><i id="new" onClick={() => setRows(["n", ...rows])} /><i id="cut" onClick={() => setRows(rows.slice(1))} /><i id="turn" onClick={() => setRows([...rows].reverse())} />
+    <ul onClick={(event) => say(`pressed ${event.target.id}`)}>{rows.map((row) => <li key={row} id={row}>{row}</li>)}</ul><p id="said">{said}</p></main>;
+}"#;
+    let first = run(ui, &[]);
+    let old = tree(&first[0]);
+    let version = css(&first[0])["version"].as_u64().expect("a version");
+    let press = |id: &str, version: u64| {
+        let path = heard(old, id, "onClick").expect(id);
+        sent("onClick", find(old, id), path, version, &json!({}))
+    };
+    for (change, row, said) in [
+        ("new", "b", "pressed b"),
+        ("cut", "b", "pressed b"),
+        ("turn", "a", "pressed a"),
+        ("turn", "c", "pressed c"),
+    ] {
+        let seen = run(ui, &[press(change, version), press(row, version)]);
+        assert_eq!(
+            find(tree(&seen[2]), "said")["children"][0],
+            said,
+            "{change}"
+        );
+        let seen = run(ui, &[press(change, version), press(row, version + 9)]);
+        let said = &find(tree(&seen[2]), "said")["children"][0];
+        assert_eq!(said, "pressed ", "{change}");
+    }
+}
+
+#[test]
+fn the_app_names_the_container_sizes_it_still_knows() {
+    let ui = r#"import { useState } from "liquid:app";
+export default function View() {
+  const [step, go] = useState(0);
+  return <main>{step === 1 && <p>new</p>}<button id="on" onClick={() => go(step + 1)} />{step < 2 ? <section id="a" /> : <p />}{step < 2 ? null : <section id="b" />}</main>;
+}"#;
+    let first = run(ui, &[]);
+    let id = |answer: &Value, name: &str| find(tree(answer), name)["id"].to_string();
+    let mut told = json!({});
+    told[id(&first[0], "a")] = json!([200.5, 30.0]);
+    let mut requests = vec![control(
+        json!({"op": "style", "turn": 1, "version": 1, "around": {"containers": told}}),
+    )];
+    let go = tree(&first[0]);
+    let path = heard(go, "on", "onClick").expect("a way");
+    for _ in 0..2 {
+        let press = sent("onClick", find(go, "on"), path.clone(), 1, &json!({}));
+        requests.push(press);
+    }
+    let seen = run(ui, &requests);
+    let known = |at: usize| css(&seen[at])["containers"].clone();
+    assert_eq!(known(0), json!({}));
+    assert_eq!(known(1), told);
+    assert_ne!(id(&seen[2], "a"), id(&first[0], "a"));
+    assert_eq!(known(2), json!({id(&seen[2], "a"): [200.5, 30.0]}));
+    assert_eq!(known(3), json!({}));
+}
+
+#[test]
 fn what_the_pointer_is_over_survives_a_new_field_before_it() {
     let source = r#"
 import { useState } from "liquid:app";
