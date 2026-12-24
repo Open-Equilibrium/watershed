@@ -74,20 +74,20 @@ class AgentsState(final SessionState _state) {
 
   Future<void> loadOf(String? address) async {
     if (_state.main case final main?) return main.agents.loadOf(address);
-    final answered = await _told.ask(address, (host) async {
-      try {
-        return await host.agents();
-      } on Object catch (_) {
-        return null;
-      }
-    });
-    if (answered) {
-      final agents = _told.last(address)!;
-      _listed[_state.environmentOf(address)!] = (
+    await _told.ask(
+      address,
+      (host) async {
+        try {
+          return await host.agents();
+        } on Object catch (_) {
+          return null;
+        }
+      },
+      (agents) => _listed[_state.environmentOf(address)!] = (
         agents: agents,
         threads: {for (final agent in agents) ...agent.threads},
-      );
-    }
+      ),
+    );
     _show();
   }
 

@@ -6,21 +6,22 @@ class HostAnswers<T extends Object>(
   final _newest = <String?, ({int asked, HostBackend host, T told})>{};
   int _asked = 0;
 
-  Future<bool> ask(
+  Future<void> ask(
     String? address,
     Future<T?> Function(HostBackend host) read,
+    void Function(T told) kept,
   ) async {
     final host = _hostAt(address);
-    if (host == null) return false;
+    if (host == null) return;
     final asked = ++_asked;
     final told = await read(host);
     if (told == null ||
         !identical(_hostAt(address), host) ||
         asked < (_newest[address]?.asked ?? 0)) {
-      return false;
+      return;
     }
     _newest[address] = (asked: asked, host: host, told: told);
-    return true;
+    kept(told);
   }
 
   T? last(String? address) => _newest[address]?.told;

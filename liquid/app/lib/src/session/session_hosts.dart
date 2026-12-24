@@ -277,14 +277,13 @@ extension SessionHosts on SessionState {
   }
 
   Future<void> _rereadThreads(String? address) async {
-    if (await _threadLists.ask(
+    await _threadLists.ask(
       address,
       (host) => _listSessions(address, host),
-    )) {
-      panelMemory.retain(environmentOf(address)!, {
-        for (final listed in _threadLists.last(address)!) listed.thread.id,
-      }, address: address);
-    }
+      (threads) => panelMemory.retain(environmentOf(address)!, {
+        for (final listed in threads) listed.thread.id,
+      }, address: address),
+    );
     _showThreads();
   }
 
