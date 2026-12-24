@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'css_lerp.dart';
 import 'css_style.dart';
+import 'css_timeline.dart';
 import 'css_turns.dart';
 import 'css_value.dart';
 
@@ -207,7 +208,7 @@ final class Motion() {
     CssStyle base,
     double now, {
     bool still = false,
-    double? Function(List<Object?> timeline)? along,
+    Along? along,
   }) {
     final over = <String, Object?>{};
     _running = false;
@@ -235,7 +236,13 @@ final class Motion() {
           _animate(base, index, 0, over, held: true);
           continue;
         case final List<Object?> timeline:
-          if (along != null) _shares[name] = along(timeline);
+          if (along != null) {
+            _shares[name] = along(
+              timeline,
+              base.cycled('animation-range-start', index),
+              base.cycled('animation-range-end', index),
+            );
+          }
           final share = _shares[name];
           if (share != null) _scrolled(base, index, share, over);
           continue;
@@ -274,10 +281,16 @@ final class Motion() {
     final length = number(base.cycled('animation-duration', index));
     final count = number(base.cycled('animation-iteration-count', index), 1);
     final delay = number(base.cycled('animation-delay', index));
-    if (count < 0) return;
-    if (length <= 0) return _placed(base, index, share * count, count, over);
-    final time = share * (delay + length * count) - delay;
     final fill = base.cycled('animation-fill-mode', index);
+    if (count < 0 ||
+        share < 0 && fill != 'backwards' && fill != 'both' ||
+        share > 1 && fill != 'forwards' && fill != 'both') {
+      return;
+    }
+    if (length <= 0) {
+      return _placed(base, index, share.clamp(0, 1) * count, count, over);
+    }
+    final time = share.clamp(0, 1) * (delay + length * count) - delay;
     if (time < 0 && fill != 'backwards' && fill != 'both') return;
     _placed(base, index, math.max(0, time) / length, count, over);
   }

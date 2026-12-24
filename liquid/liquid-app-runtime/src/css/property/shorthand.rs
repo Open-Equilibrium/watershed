@@ -180,7 +180,11 @@ const SHORTHANDS: &[(&str, &str)] = &[
     ),
     (
         "animation",
-        "animation-name animation-duration animation-timing-function animation-delay animation-iteration-count animation-direction animation-fill-mode animation-play-state animation-timeline",
+        "animation-name animation-duration animation-timing-function animation-delay animation-iteration-count animation-direction animation-fill-mode animation-play-state animation-timeline animation-range-start animation-range-end",
+    ),
+    (
+        "animation-range",
+        "animation-range-start animation-range-end",
     ),
 ];
 

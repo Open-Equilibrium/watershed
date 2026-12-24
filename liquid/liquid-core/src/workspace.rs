@@ -18,7 +18,8 @@ use crate::store::{Store, Write};
 use crate::typing::{Held, Typing};
 use crate::{
     Action, ActionId, Actor, AreaId, BlockId, Changed, Created, Document, Error, INDEX_VERSION,
-    IndexWrite, Operation, Origin, PageId, Permission, PersonId, SourceId, comment, database,
+    IndexWrite, Operation, Origin, PageId, Permission, PersonId, RowId, SourceId, comment,
+    database,
 };
 
 pub const MAX_DEVICE_KEY: usize = 256;
@@ -55,6 +56,9 @@ pub struct Workspace<S: Store> {
     pub(crate) row_pages: HashMap<PageId, crate::row_page::Home>,
     pub(crate) told: HashSet<ActionId>,
     pub(crate) pending: Vec<Write>,
+    pub(crate) computer: String,
+    pub(crate) replica: Option<String>,
+    pub(crate) failed_checks: HashMap<(BlockId, RowId), u32>,
     pub(crate) typing: Option<Typing>,
     pub(crate) held: Option<Held>,
     pub(crate) ended: Vec<Changed>,
@@ -244,6 +248,7 @@ impl<S: Store> Workspace<S> {
             &[Document::Workspace],
             vec![(Document::Workspace, doc)],
             Vec::new(),
+            &mut Vec::new(),
         )?;
         this.store.index(&[], Some(INDEX_VERSION)).ok();
         Ok(this)
@@ -268,6 +273,9 @@ impl<S: Store> Workspace<S> {
             row_pages: HashMap::new(),
             told: HashSet::new(),
             pending: Vec::new(),
+            computer: String::new(),
+            replica: None,
+            failed_checks: HashMap::new(),
             typing: None,
             held: None,
             ended: Vec::new(),

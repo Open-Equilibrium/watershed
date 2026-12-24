@@ -180,6 +180,7 @@ impl BridgeEntry {
     pub(crate) fn of(entry: Entry, roles: &[Role]) -> Self {
         Self {
             actions: entry.actions.mirror(),
+            cursor: entry.cursor.mirror(),
             at: entry.at,
             actor: entry.actor.mirror(),
             approver: entry.approver.mirror(),

@@ -52,6 +52,10 @@ fn a_language_or_format_that_apps_lack_says_what_to_write() {
             "Apps know the languages ar, ar-EG",
         ),
         (
+            r#"(1).toLocaleString("hi-IN-u-nu-deva")"#,
+            r#"write "hi-IN"; Apps know one calendar"#,
+        ),
+        (
             r#"(1).toLocaleString("en", { style: "unit", unit: "liter" })"#,
             r#"use "decimal", "percent", "currency""#,
         ),

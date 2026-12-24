@@ -12,39 +12,15 @@ use liquid_core::{
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::{fs::PermissionsExt, net::UnixListener};
-use std::time::{Duration, Instant};
 use std::{
     fs,
-    path::PathBuf,
     process::{Command, Output, Stdio},
 };
 
-struct Home(PathBuf);
-
-impl Drop for Home {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
+mod kit;
+use kit::{Home, ended};
 
 impl Home {
-    fn new() -> Self {
-        let tid = std::thread::current().id();
-        let path = PathBuf::from(format!("/tmp/liq-{}-{tid:?}", std::process::id()));
-        fs::create_dir(&path).unwrap();
-        Self(path)
-    }
-
-    fn liq(&self, args: &str) -> Command {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_liq"));
-        cmd.current_dir(&self.0)
-            .env("HOME", &self.0)
-            .env_remove("T3CODE_THREAD_ID")
-            .env_remove("META_HARNESS_HOME")
-            .args(args.split_ascii_whitespace());
-        cmd
-    }
-
     fn call(&self, args: &str, input: &str, ok: bool) -> Value {
         let mut cmd = self.liq(args);
         if !input.is_empty() {
@@ -61,31 +37,7 @@ impl Home {
 }
 
 fn bounded(cmd: &mut Command, args: &str) -> Output {
-    let mut child = cmd.stdout(Stdio::piped()).spawn().unwrap();
-    let mut stdout = child.stdout.take().unwrap();
-    let reading = std::thread::spawn(move || {
-        let mut held = Vec::new();
-        stdout.read_to_end(&mut held).map(|_| held)
-    });
-    let start = Instant::now();
-    let status = loop {
-        if let Some(status) = child.try_wait().unwrap() {
-            break status;
-        }
-        if start.elapsed() >= Duration::from_secs(20) {
-            let _ = child.kill();
-            let _ = child.wait();
-            panic!("blocked on {args}");
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    };
-    let stdout = reading.join().unwrap().unwrap();
-    let stderr = Vec::new();
-    Output {
-        status,
-        stdout,
-        stderr,
-    }
+    ended(cmd.stdout(Stdio::piped()).spawn().unwrap(), args)
 }
 
 #[test]
@@ -294,7 +246,7 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         "row move": ["--row R --row S --to U --map x=y --add z --page n --leave-out s --dry-run",
             {"row":["R","S"],"to":"U","map":["x=y"],"add":["z"],"page":["n"],"leave-out":["s"],
              "without-history":false,"dry-run":true}],
-        "proposals": ["", {}],
+        "proposals": ["--wait P", {"wait":"P"}],
         "history": ["--mine --limit 2", {"mine":true,"limit":2}],
         "apps": ["", {}],
         "app new": ["P List", {"page":"P","name":"List"}],

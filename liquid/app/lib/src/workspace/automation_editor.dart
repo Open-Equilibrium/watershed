@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../addressed_text.dart';
 import '../after_build.dart';
@@ -27,9 +26,14 @@ import 'automation_role.dart';
 import 'automation_tokens.dart';
 import 'automations.dart';
 import 'explorer.dart' show untitled;
+import 'fill_dialogs.dart';
+import 'fill_trial.dart';
 import 'follow.dart';
 import 'host_names.dart';
+import 'local_model.dart';
+import 'local_model_status.dart';
 import 'lookup.dart';
+import 'model_offer.dart';
 import 'pending_setup.dart';
 import 'assign_choices.dart';
 import 'row_agents.dart';
@@ -42,6 +46,7 @@ import '../format.dart';
 
 part 'automation_assign.dart';
 part 'automation_cells.dart';
+part 'automation_fill.dart';
 part 'automation_only_if.dart';
 part 'automation_sentence.dart';
 part 'automation_values.dart';
@@ -98,13 +103,19 @@ class _AutomationEditorState() extends State<AutomationEditor> {
   Map<String, BridgeComputed> get _lastResults =>
       _formulaLast[_table] ?? const {};
 
+  late final _trial = FillTrial(_state);
+
   void _update(VoidCallback change) => setState(change);
+
+  void _refresh() => setState(() {});
 
   @override
   void initState() {
     super.initState();
     _state.automations.addListener(_changed);
     _state.tables.addListener(_changed);
+    _state.localModel.addListener(_refresh);
+    _trial.addListener(_refresh);
     _hosts?.addListener(_changed);
     _sync();
   }
@@ -113,6 +124,8 @@ class _AutomationEditorState() extends State<AutomationEditor> {
   void dispose() {
     _state.automations.removeListener(_changed);
     _state.tables.removeListener(_changed);
+    _state.localModel.removeListener(_refresh);
+    _trial.dispose();
     _hosts?.removeListener(_changed);
     _role.dispose();
     _name.dispose();
@@ -300,21 +313,24 @@ class _AutomationEditorState() extends State<AutomationEditor> {
             ],
           ),
           actions: [
-            SecondaryButton(
-              label: 'Test',
-              icon: LucideIcons.play,
-              onPressed:
-                  template != null ||
-                      automation.setup.trigger == null ||
-                      missing.isNotEmpty
-                  ? null
-                  : () => unawaited(_test()),
-              disabledReason: template != null
-                  ? stays
-                  : missing.isEmpty
-                  ? 'Choose a trigger first'
-                  : 'Choose ${missingText(missing)} first',
-            ),
+            if (_fillNow case final fill? when template == null)
+              _tryIt(fill)
+            else
+              SecondaryButton(
+                label: 'Test',
+                icon: LucideIcons.play,
+                onPressed:
+                    template != null ||
+                        automation.setup.trigger == null ||
+                        missing.isNotEmpty
+                    ? null
+                    : () => unawaited(_test()),
+                disabledReason: template != null
+                    ? stays
+                    : missing.isEmpty
+                    ? 'Choose a trigger first'
+                    : 'Choose ${missingText(missing)} first',
+              ),
             Text(
               automation.on_ ? 'On' : 'Off',
               style: TextStyle(color: ws.textMuted),
@@ -323,23 +339,23 @@ class _AutomationEditorState() extends State<AutomationEditor> {
               width: 36,
               height: 24,
               child: FittedBox(
-                child: Switch(
-                  key: const Key('automation on'),
-                  value: automation.on_,
-                  onChanged: automation.on_ || stays == null
-                      ? (on) => _mutate(
-                          mutation(
-                            .setAutomationOn,
-                            automation: widget.automation,
-                            on: on,
-                          ),
-                        )
-                      : null,
+                child: Tooltip(
+                  message: automation.on_ || stays != null ? '' : _notYet ?? '',
+                  child: Switch(
+                    key: const Key('automation on'),
+                    value: automation.on_,
+                    onChanged:
+                        automation.on_ || stays == null && _notYet == null
+                        ? (on) => unawaited(_switch(on))
+                        : null,
+                  ),
                 ),
               ),
             ),
             MoreMenu(
               key: const Key('automation actions'),
+              width: _fillNow == null ? 220 : 300,
+              plain: _fillActions,
               items: [
                 (
                   LucideIcons.trash,
@@ -417,6 +433,12 @@ class _AutomationEditorState() extends State<AutomationEditor> {
                         label: 'action',
                         add: true,
                         choices: [
+                          if (_canFill)
+                            (
+                              'fill in fields with AI',
+                              false,
+                              () => unawaited(_addFill()),
+                            ),
                           (
                             'set a field',
                             false,
@@ -502,6 +524,16 @@ class _AutomationEditorState() extends State<AutomationEditor> {
                       ),
                     ],
                   ),
+                  if (_offered case final fields?)
+                    ModelOffer(
+                      state: _state,
+                      place: .automation,
+                      text:
+                          'AI can fill in ${namesOf(_database, fields)} of '
+                          'each new row, on $thisComputer.',
+                      action: 'Add step',
+                      onAction: () => unawaited(_addFill()),
+                    ),
                 ],
                 const SizedBox(height: WsMetrics.space2),
                 _Facts(

@@ -413,7 +413,7 @@ impl<S: Store> Workspace<S> {
         let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
         let (_, index) = self.table_index(table)?;
         let mut rows = database_query::search_rows(index, &live, only);
-        self.link_names(&Permission::Owner, table, &mut rows)?;
+        self.finish_rows(&Permission::Owner, table, &mut rows)?;
         let mut writes: Vec<IndexWrite> = rows
             .iter()
             .map(|row| {
@@ -762,7 +762,10 @@ impl<S: Store> Workspace<S> {
                 named.extend(left.iter().map(|row| (from.clone(), row.clone())));
                 named.extend(made.iter().map(|row| (to.clone(), row.clone())));
             }
-            (Mutation::RemoveRow { block, row }, _) => {
+            (
+                Mutation::RemoveRow { block, row } | Mutation::SetOutsideRow { block, row, .. },
+                _,
+            ) => {
                 rows.push((block.clone(), row.clone()));
                 named.push((block.clone(), row.clone()));
             }

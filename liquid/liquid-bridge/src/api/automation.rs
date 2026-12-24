@@ -32,6 +32,23 @@ pub enum BridgeStepKind {
     CreatePage,
     Notify,
     Assign,
+    Fill,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeUnsure {
+    FillAll,
+    Below60,
+    Below90,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeFill {
+    pub read: Vec<String>,
+    pub fill: Vec<String>,
+    pub instruction: String,
+    pub like: u8,
+    pub unsure: BridgeUnsure,
 }
 
 #[frb]
@@ -102,6 +119,7 @@ pub struct BridgeStartComment {
     pub comment: String,
 }
 
+#[flutter_rust_bridge::frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeStart {
     pub id: String,
@@ -114,6 +132,8 @@ pub struct BridgeStart {
     pub held: bool,
     pub state: BridgeStartState,
     pub refused: Option<String>,
+    #[frb(default = false)]
+    pub outside: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -159,14 +179,18 @@ pub struct BridgeStep {
     pub assign: Option<BridgeAssign>,
     #[frb(default = "const []")]
     pub only_if: Vec<BridgeFilter>,
+    pub fill: Option<BridgeFill>,
 }
 
+#[flutter_rust_bridge::frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeAutomationSetup {
     pub name: String,
     pub trigger: Option<BridgeTrigger>,
     pub conditions: Vec<BridgeFilter>,
     pub steps: Vec<BridgeStep>,
+    #[frb(default = false)]
+    pub outside: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -200,6 +224,10 @@ pub struct BridgeLastRun {
     pub assigned: i64,
     #[frb(default = 0)]
     pub skipped: i64,
+    #[frb(default = 0)]
+    pub filled: i64,
+    #[frb(default = 0)]
+    pub unsure: i64,
     pub stopped: Option<String>,
 }
 
@@ -238,6 +266,7 @@ pub struct BridgeRan {
 pub struct BridgePlannedStep {
     pub what: String,
     pub skipped: Option<String>,
+    pub waits: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -309,6 +338,11 @@ impl LiquidWorkspace {
 
     pub fn cancel_start(&self, start: String) -> Result<bool, String> {
         self.change_start(|workspace| workspace.cancel_start(&start))
+    }
+
+    pub fn start_outside(&self, start: String) -> Result<bool, String> {
+        let owner = self.state()?.owner();
+        self.change_start(|workspace| workspace.start_outside(&owner, &start))
     }
 
     pub fn drop_start(&self, start: String) -> Result<bool, String> {

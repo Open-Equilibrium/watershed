@@ -57,7 +57,7 @@ impl<S: Store> Workspace<S> {
         then: impl FnOnce(&mut Self, &mut Seen, &mut Staged) -> Result<T, Error>,
     ) -> Result<T, Error> {
         let mut staged = Staged::default();
-        let staging = self.stage(steps, |workspace, mutation, made| {
+        let staging = self.stage_all(steps, |workspace, mutation, made| {
             before(workspace, mutation, made, seen)
         });
         let found = staging.and_then(|staging| {
@@ -68,7 +68,7 @@ impl<S: Store> Workspace<S> {
         found
     }
 
-    fn stage(
+    fn stage_all(
         &mut self,
         steps: &[Step],
         mut before: impl FnMut(&mut Self, &Mutation, &Made) -> Result<(), Error>,
@@ -81,7 +81,7 @@ impl<S: Store> Workspace<S> {
                 renamed(&mut mutation, from, to);
             }
             before(self, &mutation, &made)?;
-            let written = self.write(&mutation)?;
+            let written = self.write(&mutation, false)?;
             add_new(&mut touched, written.touched);
             add_new(&mut changed, written.changed);
             if let (Some(from), Some(Created::Row(to))) = (&step.made, written.created) {

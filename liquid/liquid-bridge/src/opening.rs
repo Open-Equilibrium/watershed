@@ -10,6 +10,7 @@ use liquid_storage::Sqlite;
 use crate::api::replica::{BridgeUnopened, BridgeUnopenedWhy, LiquidWorkspace};
 use crate::keys::{DATABASE_FILE, Keys, end_creation, held_key, random_hex, replica_key};
 use crate::message::message;
+use crate::pieces::Pieces;
 use crate::replica_store::Replica;
 use crate::state::Inner;
 
@@ -247,6 +248,8 @@ impl LiquidWorkspace {
             liq_notice: None,
             registry: None,
             owns_threads: false,
+            model: None,
+            pieces: Pieces::default(),
         }
     }
 

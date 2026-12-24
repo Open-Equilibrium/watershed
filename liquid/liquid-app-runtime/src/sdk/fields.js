@@ -1,6 +1,7 @@
 const LIVE = words("input textarea select option optgroup button fieldset form details dialog");
 const TICKS = words("checkbox radio"), PRESSED = words("submit reset button image");
 const LISTED = words("input textarea select button output fieldset");
+const turnsOff = (type) => LISTED.has(type) || type === "option" || type === "optgroup";
 const FREE = words("range color file hidden submit reset button image checkbox radio");
 const CHOICES = 500;
 const RESTS = ["value", "checked"];
@@ -144,7 +145,7 @@ function flagsOf(node, fault, off, holds, groups) {
   const { props, own, type } = node;
   const kind = kindOf(node);
   const flags = [];
-  if (LISTED.has(type) || type === "option" || type === "optgroup") flags.push(off ? "disabled" : "enabled");
+  if (turnsOff(type)) flags.push(off ? "disabled" : "enabled");
   if (type === "form" || type === "fieldset") flags.push(holds ? "invalid" : "valid");
   if (starts(node)) flags.push("default");
   if (type === "details" || type === "dialog") flags.push(...own.open ? ["open"] : [], ...own.modal ? ["modal"] : []);
@@ -167,9 +168,24 @@ function flagsOf(node, fault, off, holds, groups) {
   return flags;
 }
 
-function choicesOf({ type, props }) {
+function listOf({ type, props }) {
   if (type !== "input" || !given(props.list)) return undefined;
-  const list = view.order.find((other) => other.type === "datalist" && other.props.id === props.list);
+  return view.order.find((other) => other.type === "datalist" && other.props.id === props.list);
+}
+
+function marksOf(node) {
+  if (!listOf(node)) return [];
+  const rules = steps(node.props);
+  const marks = choicesOf(node).map(([value]) => amount("range", value))
+    .filter((value) => value >= rules.least && value <= rules.most && fits(value, rules))
+    .map((value) => rules.most > rules.least ? (value - rules.least) / (rules.most - rules.least) : 0);
+  return [part("-liquid-marks", [], { marks })];
+}
+
+function choicesOf(node) {
+  const { type, props } = node;
+  if (type !== "input" || !given(props.list)) return undefined;
+  const list = listOf(node);
   return view.order.filter((node) => list && node.type === "option" && node.props.disabled !== true && inside(node, list))
     .slice(0, CHOICES).map((option) => [optionValue(option), `${option.props.label ?? said(option.out).trim()}`]);
 }

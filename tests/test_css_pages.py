@@ -169,6 +169,18 @@ class CssPages(unittest.TestCase):
         self.assertEqual([line.split()[0] for line in lines["lines"]], lines["tags"])
         self.assertEqual(lines["lines"][-1].split()[3:5], ["40", "20"])
 
+    def test_a_paused_animation_stays_where_it_is(self):
+        moves = "@keyframes go { to { translate: 100px; } } p, b { display: block; width: 10px; animation: go 4s linear -0.5s infinite; } p { animation-play-state: paused; }"
+        app = self.app("a/p001", '''import "./a.css"; export default () => <div><p>a</p><b>b</b></div>;''')
+        (app / "a.css").write_text(moves)
+        lines = node(READ + '''import { browserOf, record, stageOf } from "./scripts/css-pages/chromium.mjs";
+            const held = await browserOf("reference"); await record(await stageOf(held), given.app, given.out, { shots: ["390-light"] });
+            await held.browser.close(); say(readFileSync(`${given.out}/390-light.txt`, "utf8").trim().split("\\n").slice(1));''',
+                     {"app": str(app), "out": str(self.out)})
+        left = {line.split()[0]: float(line.split()[1]) for line in lines}
+        self.assertEqual(left["p"], 12.5)
+        self.assertEqual(left["b"], 62.5)
+
 
 class CssReference(unittest.TestCase):
     def test_unknown_cases_and_options_are_refused(self):

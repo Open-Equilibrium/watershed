@@ -9,6 +9,8 @@ use super::{until, within};
 use crate::host::{fresh_shell, shell_snapshot, thread_changes};
 use crate::t3::{Client, SHELL};
 
+const KNOWN: &str = "orchestration.getThreadLinkMetadata";
+
 fn thread(id: &str, title: &str) -> Value {
     json!({"id": id, "title": title})
 }
@@ -27,6 +29,13 @@ async fn listing(threads: Vec<Value>) -> (Fake, Arc<Mutex<Vec<Value>>>) {
     let read = there.clone();
     let fake = Fake::start(move |tag, _, id| match tag {
         SHELL => vec![chunk(id, vec![snapshot(&read.lock().unwrap())])],
+        KNOWN => {
+            let there = read.lock().unwrap();
+            let known = there
+                .iter()
+                .map(|t| (t["id"].as_str().unwrap().to_owned(), t.clone()));
+            vec![ok(id, Value::Object(known.collect()))]
+        }
         _ => vec![ok(id, json!({}))],
     })
     .await;
@@ -242,6 +251,17 @@ async fn whether_a_thread_exists_is_asked_of_t3_even_while_a_shell_is_kept() {
     *there.lock().unwrap() = vec![arrived];
     let taken = crate::host::pick_thread_id(&client, Some(id)).await;
     assert_eq!(taken.unwrap_err(), format!("Thread {id} already exists."));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_free_thread_id_is_taken_without_reading_the_whole_list() {
+    let (fake, _) = listing(vec![thread("a", "another")]).await;
+    let client = fake.client().await;
+    let id = "thread-0123456789abcdef01234567";
+    let taken = crate::host::pick_thread_id(&client, Some(id)).await;
+    assert_eq!(taken.unwrap(), id);
+    assert_eq!(fake.payloads(KNOWN), [json!({"threadIds": [id]})]);
+    assert!(fake.payloads(SHELL).is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]

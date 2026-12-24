@@ -706,6 +706,19 @@ extension _TableBlockGrid on _TableBlockState {
                             row != null) {
                           return _cells.editor(context, field);
                         }
+                        if (index == 0 && row != null) {
+                          if (_heldRows[row.id] case final held?) {
+                            return HeldTitle(
+                              title: switch (held.cells
+                                  .where((cell) => cell.field == field.id)
+                                  .firstOrNull) {
+                                final cell? => _heldText(field, cell.value),
+                                null => '',
+                              },
+                              onOpen: () => _showHeld(held),
+                            );
+                          }
+                        }
                         if (field.kind == .button && row != null) {
                           return Align(
                             alignment: .centerLeft,
@@ -731,6 +744,7 @@ extension _TableBlockGrid on _TableBlockState {
                                 row: row.id,
                                 title: rowTitle(row, data.of(row).database),
                                 worker: workerOn(row),
+                                fields: data.of(row).database.fields,
                                 onRemove: () => unawaited(
                                   data
                                       .of(row)
@@ -755,11 +769,15 @@ extension _TableBlockGrid on _TableBlockState {
                                   block,
                                   row.id,
                                   field.id,
-                                  content(
-                                    field,
-                                    cellOf(row, field.id),
-                                    _cells.uploadsOf(rowKey(row), field.id),
-                                    data.optionsIn(row, column),
+                                  AiValue(
+                                    state: _state,
+                                    mark: markOn(row, field.id),
+                                    child: content(
+                                      field,
+                                      cellOf(row, field.id),
+                                      _cells.uploadsOf(rowKey(row), field.id),
+                                      data.optionsIn(row, column),
+                                    ),
                                   ),
                                   kind: field.kind,
                                   value: cellOf(row, field.id),
