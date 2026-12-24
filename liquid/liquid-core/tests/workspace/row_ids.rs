@@ -370,6 +370,7 @@ fn an_agent_and_an_automation_add_rows_with_numbers() {
                 }
                 .into(),
             ],
+            outside: false,
         }),
     };
     let refused = Mutation::CreateAutomation {
@@ -384,6 +385,7 @@ fn an_agent_and_an_automation_add_rows_with_numbers() {
                 }
                 .into(),
             ],
+            outside: false,
         }),
     };
     assert_eq!(apply(&mut t.w, refused).unwrap_err(), Error::WrongKind);
@@ -773,6 +775,7 @@ fn a_filter_by_id_is_kept_as_its_number_and_refused_when_it_is_no_id() {
                 },
                 only_if: asked(step),
             }],
+            outside: false,
         }),
     };
     created(&mut t.w, reacting("app2", "req 2"));
@@ -1156,6 +1159,7 @@ fn an_oversized_setup_is_refused_before_its_ids_are_read() {
         trigger: Some(Trigger::RowAdded(t.table.clone())),
         conditions: vec![condition; MAX_CONDITIONS + 1],
         steps: Vec::new(),
+        outside: false,
     };
     let refused = apply(
         &mut t.w,

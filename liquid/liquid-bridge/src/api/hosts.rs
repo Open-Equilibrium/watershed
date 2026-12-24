@@ -78,8 +78,8 @@ pub(crate) fn tag() -> Result<String, String> {
     Ok(random_hex()?[..4].to_owned())
 }
 
-fn computer_name() -> String {
-    if cfg!(target_os = "macos") {
+pub(crate) fn computer_name() -> String {
+    let name = if cfg!(target_os = "macos") {
         Command::new("scutil")
             .args(["--get", "ComputerName"])
             .output()
@@ -89,7 +89,8 @@ fn computer_name() -> String {
         std::env::var("COMPUTERNAME").unwrap_or_default()
     } else {
         std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default()
-    }
+    };
+    name.trim().to_owned()
 }
 
 pub fn forget_agent_host(address: String) -> Result<(), String> {

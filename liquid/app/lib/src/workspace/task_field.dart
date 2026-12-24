@@ -12,6 +12,8 @@ class const TaskField({
   required final TextEditingController controller,
   required final List<BridgeField> fields,
   required final ValueChanged<bool> onFocus,
+  final String hint = 'What should the agent do with the row?',
+  final int longest = 3_800,
 }) extends StatefulWidget {
   @override
   State<TaskField> createState() => _TaskFieldState();
@@ -134,11 +136,11 @@ class _TaskFieldState() extends State<TaskField> {
             inputFormatters: [keys],
             minLines: 3,
             maxLines: 10,
-            maxLength: 3_800,
+            maxLength: widget.longest,
             maxLengthEnforcement: .enforced,
             style: uiStyle(ws.text),
             decoration: .collapsed(
-              hintText: 'What should the agent do with the row?',
+              hintText: widget.hint,
               hintStyle: TextStyle(color: ws.textFaint),
             ).copyWith(counterText: ''),
           ),

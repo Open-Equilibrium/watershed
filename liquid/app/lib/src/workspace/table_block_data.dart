@@ -155,12 +155,47 @@ extension _TableBlockData on _TableBlockState {
       _report(error);
       return;
     }
+    unawaited(_readHeld());
     await _rows.reread();
     if (mounted && _rowAdded && _rowsWriting == 0 && read > _readsAtRowAdd) {
       _rowAdded = false;
       _update(() => _toLastRow = true);
     }
   }
+
+  Future<void> _readHeld() async {
+    try {
+      final held = await _state.workspace.heldRows(table: _block);
+      if (!mounted || held.isEmpty && _heldRows.isEmpty) return;
+      _update(() => _heldRows = {for (final row in held) row.row: row});
+    } on Object catch (error) {
+      _report(error);
+    }
+  }
+
+  void _showHeld(BridgeHeldRow held) => unawaited(
+    showHeldRow(
+      context,
+      state: _state,
+      table: _block,
+      held: held,
+      database: _database!,
+      textOf: _heldText,
+    ),
+  );
+
+  String _heldText(BridgeField field, BridgeCell cell) =>
+      cellPlainText(field, cell, _cells.numbers, shownDays(_cells.days));
+
+  Widget _modelLine(BridgeDatabase database, [Widget? note]) => TableModelLine(
+    state: _state,
+    table: _block,
+    database: database,
+    revision: _revision,
+    held: _heldRows.values.toList(),
+    onHeld: _showHeld,
+    note: note,
+  );
 
   Future<void> _write(BridgeMutation change) =>
       _table.write(change).then((_) {}, onError: (Object _) {});

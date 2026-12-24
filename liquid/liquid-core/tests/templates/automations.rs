@@ -1,8 +1,9 @@
 use super::*;
 use liquid_core::{
     Access, Actor, AgentProfileId, Assign, Assignee, Automation, AutomationId, AutomationSetup,
-    AutomationStep, Document, Filter, Match, Missing, ModelPick, NewThread, Origin, Permission,
-    Request, RoleId, Sensitive, Step, Store, Template, ThreadPermissions, Write,
+    AutomationStep, Document, Fill, Filter, Match, Missing, ModelPick, NewThread, Origin,
+    Permission, Request, RoleId, Sensitive, Step, Store, Template, ThreadPermissions, Unsure,
+    Write,
 };
 
 struct Ready {
@@ -67,6 +68,7 @@ impl Ready {
             trigger: Some(trigger),
             conditions: Vec::new(),
             steps: steps.into_iter().map(Into::into).collect(),
+            outside: false,
         };
         let create = CreateAutomation {
             setup: Box::new(setup),
@@ -189,6 +191,45 @@ fn an_automation_that_uses_a_table_that_stays_stays_too() {
 }
 
 #[test]
+fn a_step_that_fills_in_fields_comes_along_without_the_permission_for_outside_rows() {
+    let mut r = Ready::new();
+    let own = r.b.w.automations().unwrap().remove(0);
+    let mut setup = own.setup.clone();
+    let fill = Fill {
+        read: vec![r.b.title.clone()],
+        fill: vec![r.b.status.clone()],
+        instruction: "Ready when nothing is missing".into(),
+        like: 10,
+        unsure: Unsure::default(),
+    };
+    let steps = &mut setup.steps;
+    steps.insert(0, Step::Fill(Box::new(fill.clone())).into());
+    setup.outside = true;
+    let change = SetAutomation {
+        automation: own.id.clone(),
+        setup: Box::new(setup),
+    };
+    apply(&mut r.b.w, change).unwrap();
+    assert!(r.b.w.automations().unwrap().remove(0).setup.outside);
+
+    let template = r.b.save(r.b.whole());
+    let page = r.b.from(&template);
+    for page in [&template, &page] {
+        let copy = r.of(page).remove(0);
+        assert!(!copy.on && !copy.setup.outside);
+        let Step::Fill(copied) = &copy.setup.steps[0].act else {
+            panic!("the step that fills in fields")
+        };
+        let table = r.b.shown(page, BlockKind::Database);
+        let fields = r.b.w.database(&table).unwrap().unwrap().fields;
+        for used in copied.read.iter().chain(&copied.fill) {
+            assert!(fields.iter().any(|field| field.id == *used));
+        }
+        assert_eq!(copied.instruction, fill.instruction);
+    }
+}
+
+#[test]
 fn an_automation_of_a_template_never_runs() {
     let mut r = Ready::new();
     let template = r.b.save(r.b.whole());
@@ -264,6 +305,7 @@ fn an_automation_never_uses_the_tables_of_two_templates() {
     let own = r.b.shown(&template, BlockKind::Database);
     assert_eq!(r.of(&template).len(), 1);
     let adds = |from: &BlockId, to: &[&BlockId]| AutomationSetup {
+        outside: false,
         name: "Add".into(),
         trigger: Some(Trigger::RowAdded(from.clone())),
         conditions: Vec::new(),

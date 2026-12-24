@@ -176,6 +176,7 @@ impl World {
                 trigger: Some(Trigger::RowAdded(table.clone())),
                 conditions: Vec::new(),
                 steps: vec![step.into()],
+                outside: false,
             };
             let setup = Box::new(setup);
             created(&mut w, CreateAutomation { setup });
@@ -482,6 +483,7 @@ fn what_leads_to_a_row_of_the_template_still_does_when_another_table_joins_it() 
         trigger: Some(Trigger::RowAdded(world.people.clone())),
         conditions: Vec::new(),
         steps: vec![step.into()],
+        outside: false,
     });
     apply(&mut world.b.w, CreateAutomation { setup }).unwrap();
 

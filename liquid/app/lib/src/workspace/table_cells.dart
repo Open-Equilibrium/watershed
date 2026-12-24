@@ -116,6 +116,7 @@ class const CellButton({
   super.key,
   required final String label,
   required final VoidCallback onPressed,
+  final IconData icon = LucideIcons.mousePointerClick,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -130,7 +131,7 @@ class const CellButton({
         child: Row(
           mainAxisSize: .min,
           children: [
-            Icon(LucideIcons.mousePointerClick, size: 12, color: ws.textMuted),
+            Icon(icon, size: 12, color: ws.textMuted),
             const SizedBox(width: WsMetrics.space1),
             Flexible(
               child: cellText(
