@@ -449,6 +449,9 @@ impl<S: Store> Workspace<S> {
                 for field in setup.group.iter().chain(value).chain(filtered) {
                     walk.pending.push(Root::Field(table.clone(), field.clone()));
                 }
+                for home in self.counted_homes(table, &setup)? {
+                    self.table_scope(home, walk)?;
+                }
             }
             Some(ChartSource::Source(source)) => self.source_scope(source.clone(), walk),
             Some(ChartSource::Calculation { page, block }) => walk
