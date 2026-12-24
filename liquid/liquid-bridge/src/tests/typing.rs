@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use liquid_core::{
-    Action, Document, Mutation, Operation, Origin, PageId, PersonId, Store, Workspace,
+    Action, Document, Mutation, Operation, Origin, PageId, PersonId, Request, Store, Workspace,
 };
 
 use super::opening::Memory;
@@ -329,10 +329,13 @@ fn other_places_are_written_while_a_draft_waits_and_its_failure_is_told_once() {
         page: PageId::parse(page).unwrap(),
         title: title.into(),
     };
-    let owner = locked(&failing.workspace.inner).owner();
-    let applied = failing
-        .workspace
-        .apply_as(owner, Origin::Ui, rename(&failing.other, "Braga"));
+    let applied = failing.workspace.change(|workspace, owner| {
+        workspace.apply(Request {
+            actor: owner.clone(),
+            origin: Origin::Ui,
+            mutation: rename(&failing.other, "Braga"),
+        })
+    });
     applied.unwrap();
     assert_eq!(failing.told().as_deref(), Some("the disk is full"));
     assert_eq!(failing.told(), None);
