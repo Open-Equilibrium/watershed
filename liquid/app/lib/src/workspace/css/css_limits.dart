@@ -8,7 +8,6 @@ const maxPlanes = 256;
 const maxPlaneSteps = 20000;
 const maxLiveClips = 64;
 const maxSavedStates = 1024;
-const maxWaitingDraws = 64;
 const maxDrawnPixels = 1048576;
 const maxNodes = 3000;
 const maxParts = maxNodes * 3;
@@ -29,7 +28,8 @@ const maxChoices = 500;
 const maxAskText = 8192;
 const maxWatched = 500;
 const maxBlur = 800;
-const maxDrawCommands = 20000;
+const maxDrawCommands = 40000;
+const maxDrawBytes = 640 * 1024;
 const maxDashes = 100000;
 const maxMarks = 20000;
 const maxGlows = 400;
@@ -150,6 +150,7 @@ bool _rise(List<Object?> times, int steps) {
 void admitState(Json css) {
   _timers((css['timers'] as List?) ?? const []);
   _asks((css['asks'] as List?) ?? const []);
+  _draws((css['draws'] as List?) ?? const []);
   if (css['read'] case final read?) {
     if (read case [final int _, final int _, final int from] when from >= 0) {
       return;
@@ -162,10 +163,6 @@ void _asks(List<Object?> asks) {
   if (asks.length > maxAsks) throw const AppRefused('It asks for too much.');
   for (final ask in asks) {
     final [turn, id, what, ...rest] = ask! as List;
-    if (what == 'draw' && turn is int && id is int) {
-      _bitmap(rest);
-      continue;
-    }
     final sound = rest.every(
       (part) =>
           part == null ||
@@ -179,12 +176,14 @@ void _asks(List<Object?> asks) {
   }
 }
 
-void _bitmap(List<Object?> asked) {
-  if (asked case [final int width, final int height, List<Object?>()]
-      when width >= 0 && height >= 0 && width * height <= maxImagePixels) {
-    if (width <= maxCanvasSide && height <= maxCanvasSide) return;
+void _draws(List<Object?> draws) {
+  for (final draw in draws) {
+    if (draw case [int(), int(), final int width, final int height, List()]
+        when width >= 0 && height >= 0 && width * height <= maxImagePixels) {
+      if (width <= maxCanvasSide && height <= maxCanvasSide) continue;
+    }
+    throw const AppRefused('A canvas has too many pixels.');
   }
-  throw const AppRefused('A canvas has too many pixels.');
 }
 
 void _timers(List<Object?> timers) {

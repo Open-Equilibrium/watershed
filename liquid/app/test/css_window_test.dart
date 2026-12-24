@@ -205,18 +205,20 @@ void main() {
         },
       ],
     };
+    final styles = [
+      {'display': 'block'},
+      {'display': 'block', 'width': 40, 'height': 40},
+      {'display': 'block', 'height': 3000},
+      moving,
+      {...moving, 'display': 'none'},
+      {'display': 'block', 'height': 100, 'overflow-y': 'auto'},
+    ];
     void show(int style) => kit.answer(
       el('html', 0, 0, [
         el('img', 1, 1, [file(style)], {'src': 'a.svg'}),
         el('div', 2, 2),
       ]),
-      [
-        {'display': 'block'},
-        {'display': 'block', 'width': 40, 'height': 40},
-        {'display': 'block', 'height': 3000},
-        moving,
-        {...moving, 'display': 'none'},
-      ],
+      styles,
     );
     Future<bool> awake() async {
       for (var turn = 0; turn < 4; turn++) {
@@ -235,8 +237,90 @@ void main() {
     expect(await awake(), isFalse);
     show(3);
     expect(await awake(), isTrue);
+    kit.answer(
+      el('html', 0, 0, [
+        el('div', 1, 5, [
+          el('div', 2, 2),
+          el('img', 3, 1, [file(3)], {'src': 'a.svg'}),
+        ]),
+      ]),
+      styles,
+    );
+    expect(await awake(), isFalse);
+    final list = kit.state.scene.root!.children.single;
+    final scrolls = tester
+        .widget<SceneView>(find.byType(SceneView))
+        .input
+        .scrolls;
+    scrolls.to(list, null, 3000, smooth: false);
+    expect(await awake(), isTrue);
     await tester.pumpWidget(page(still: true));
     expect(await awake(), isFalse);
+  });
+
+  testWidgets('an App that its surroundings move into view is drawn there', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    final above = ValueNotifier<double>(3000);
+    final screen = ValueNotifier<double>(600);
+    addTearDown(above.dispose);
+    addTearDown(screen.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: liquidTheme(.light),
+        home: RepaintBoundary(
+          key: const Key('page'),
+          child: Material(
+            color: Colors.white,
+            child: Align(
+              alignment: .topLeft,
+              child: ListenableBuilder(
+                listenable: Listenable.merge([above, screen]),
+                builder: (_, _) => AnimatedContainer(
+                  duration: const Duration(milliseconds: 100),
+                  height: screen.value,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        SizedBox(height: above.value),
+                        CssView(app: kit.app),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    kit.answer(
+      el('html', 0, 0, [for (var id = 1; id < 50; id++) el('div', id, 1)]),
+      [
+        {'display': 'block'},
+        {..._block, 'height': 100, 'background-color': '#336699ff'},
+      ],
+    );
+    await tester.pumpAndSettle();
+    Future<List<double>> seen() async => [
+      for (final y in [5, 290, 590]) (await kit.pixel(10, y)).b,
+    ];
+    expect(await seen(), [1, 1, 1]);
+    above.value = 0;
+    await tester.pumpAndSettle();
+    expect(await seen(), [0.6, 0.6, 0.6]);
+    screen.value = 300;
+    await tester.pumpAndSettle();
+    expect(kit.asked('style').last['around'], containsPair('height', 300));
+    above.value = 2600;
+    screen.value = 600;
+    await tester.pumpAndSettle();
+    expect(await seen(), [1, 1, 1]);
+    above.value = 300;
+    await tester.pumpAndSettle();
+    expect(await seen(), [1, 1, 0.6]);
   });
 
   testWidgets('a refused mouse press moves no focus', (tester) async {
@@ -350,11 +434,11 @@ void main() {
   ) async {
     final kit = CssKit(tester);
     Map<String, Object?> drawn(int turn, int x) => {
-      'asks': [
+      'draws': [
         [
           turn,
           7,
-          'draw',
+
           100,
           40,
           [1, 0xffff0000, 4, 0.5, 25, x, 0, 20, 40],
@@ -383,11 +467,11 @@ void main() {
       el('html', 0, 0, [canvas]),
       [_block],
       state: {
-        'asks': [
+        'draws': [
           [
             1,
             -1,
-            'draw',
+
             2,
             1,
             [1, 0xffff0000, 25, 0, 0, 1, 1, 1, 0xff0000ff, 25, 1, 0, 1, 1],
@@ -395,7 +479,6 @@ void main() {
           [
             2,
             7,
-            'draw',
             100,
             40,
             [13, 0, 57, -1, 0, 0, 40, 40],
@@ -403,7 +486,6 @@ void main() {
           [
             3,
             -1,
-            'draw',
             2,
             1,
             [1, 0xff00ff00, 25, 0, 0, 2, 1],
@@ -411,12 +493,11 @@ void main() {
           [
             4,
             7,
-            'draw',
             100,
             40,
             [57, -1, 60, 0, 40, 40, 57, 7, 0, 20, 0, 0],
           ],
-          [5, -1, 'draw', 0, 0, <Object?>[]],
+          [5, -1, 0, 0, <Object?>[]],
         ],
       },
     );
@@ -430,6 +511,61 @@ void main() {
     expect(none.a, 0);
     expect((green.g, green.a), (1, 1));
     expect(kit.reported, isEmpty);
+  });
+
+  testWidgets('a canvas may be drawn on and taken again many times at once', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    final canvas = el('canvas', 1, 0, [], {'ref': 7});
+    final draws = [
+      for (var at = 0; at < 60; at++) ...[
+        [
+          at * 2 + 1,
+          -1,
+          1,
+          1,
+          [1, at.isEven ? 0xffff0000 : 0xff0000ff, 25, 0, 0, 1, 1],
+        ],
+        [
+          at * 2 + 2,
+          7,
+          100,
+          40,
+          [57, -1, at, 0, 1, 40],
+        ],
+      ],
+      for (var id = 2; id < 80; id++) [119 + id, -id, 1, 1, <Object?>[]],
+    ];
+    await kit.show(
+      el('html', 0, 0, [canvas]),
+      [_block],
+      state: {'draws': draws, 'wait': true},
+    );
+    await tester.pump();
+    await tester.pump();
+    for (final at in [0, 1, 58, 59]) {
+      final colour = await kit.pixel(at, 46);
+      expect((colour.r, colour.b), at.isEven ? (1, 0) : (0, 1), reason: '$at');
+    }
+    final told = kit.asked('measure').last;
+    expect((told['ran'], told['drew']), (0, 198));
+  });
+
+  testWidgets('canvases that draw too much at once are refused', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    await kit.show(el('html', 0, 0), [_block]);
+    kit.tell({
+      'draws': [
+        for (var turn = 1; turn < 4; turn++)
+          [turn, -1, 1, 1, List.filled(maxDrawCommands ~/ 3, 20)],
+      ],
+    });
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const Key('refused')), findsOneWidget);
   });
 
   String packed(List<int> pixels) => base64.encode(zlib.encode(pixels));
@@ -446,11 +582,11 @@ void main() {
       el('html', 0, 0, [canvas]),
       [_block],
       state: {
-        'asks': [
+        'draws': [
           [
             1,
             7,
-            'draw',
+
             100,
             40,
             [
@@ -505,8 +641,8 @@ void main() {
       final canvas = el('canvas', 1, 0, [], {'ref': 7});
       await kit.show(el('html', 0, 0, [canvas]), [_block]);
       kit.tell({
-        'asks': [
-          [1, 7, 'draw', 100, 40, put],
+        'draws': [
+          [1, 7, 100, 40, put],
         ],
       });
       await tester.pump();
@@ -525,8 +661,8 @@ void main() {
       final canvas = el('canvas', 1, 0, [], {'ref': 7});
       await kit.show(el('html', 0, 0, [canvas]), [_block]);
       kit.tell({
-        'asks': [
-          [1, 7, 'draw', width, height, <Object?>[]],
+        'draws': [
+          [1, 7, width, height, <Object?>[]],
         ],
       });
       await tester.pump();

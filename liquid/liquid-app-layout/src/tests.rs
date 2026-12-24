@@ -162,6 +162,30 @@ fn a_picture_takes_the_size_css_gives_replaced_elements() {
             json!({"width": 744}),
             [744.0, 418.218_75],
         ),
+        (
+            &block,
+            &photo,
+            json!({"width": 131_071}),
+            [131_071.0, 65_535.5],
+        ),
+        (
+            &block,
+            &photo,
+            json!({"width": 131_072}),
+            [131_072.0, 65_536.0],
+        ),
+        (
+            &block,
+            &json!([4e6, 1e6, 4]),
+            json!({"width": 60}),
+            [60.0, 15.0],
+        ),
+        (
+            &block,
+            &json!([3, 2, 1.6]),
+            json!({"height": 50}),
+            [80.0, 50.0],
+        ),
         (&block, &drawing, json!({}), [60.0, 30.0]),
         (&block, &drawing, json!({"height": 30}), [60.0, 30.0]),
         (&block, &bare, json!({}), [300.0, 150.0]),
@@ -189,6 +213,17 @@ fn a_picture_takes_the_size_css_gives_replaced_elements() {
     ] {
         let found = pictured(outer.clone(), natural.clone(), style.clone());
         assert_eq!(found, size, "{natural} {style} in {outer}");
+    }
+}
+
+#[test]
+fn a_weight_far_above_the_others_leaves_every_part_a_real_size() {
+    for weights in [[1.0, 1.0, 1e24], [1e24, 1.0, 1.0], [1.0, 1e24, 1.0]] {
+        for grows in [true, false] {
+            let parts = crate::parts::flexed(&[10.3, 20.3, 50.4], &weights, grows);
+            let sum: f32 = parts.iter().sum();
+            assert!((sum - 81.0).abs() < 0.05, "{weights:?} {parts:?}");
+        }
     }
 }
 

@@ -179,7 +179,7 @@ class Key {
 
   number(digits) {
     const value = [...digits].map((digit) => Math.max(DIGITS.indexOf(this.known(digit.normalize("NFKD"))?.[0]), 0)).join("").replace(/^0+/, "");
-    this.first += units(ZERO) + String.fromCharCode(value.length) + value;
+    this.first += units(ZERO - 0.01) + String.fromCharCode(value.length) + value;
     this.second += fine(1);
     this.third += "\0";
     this.upper += "0";
@@ -266,7 +266,7 @@ function ordered(one, other, rules) {
     if ([mine, theirs].every(({ first }) => at < first.length && (first.charCodeAt(at + 1) << 15) + first.charCodeAt(at + 2) >= HANS[0])) absent(`order for ${PLACED[collation.language]} characters`, "sort by a reading written beside them");
   }
   const cased = ({ upper }) => (caseFirst === "upper" ? upper.replace(/./gs, (big) => String.fromCharCode(0x7f - big.charCodeAt(0))) : upper);
-  const seconds = ({ second }) => (rules.backwards ? second.match(/../gs).reverse().join("") : second);
+  const seconds = ({ second }) => (rules.backwards ? (second.match(/../gs) ?? []).reverse().join("") : second);
   return apart(mine.first, theirs.first)
     || (sensitivity === "accent" || sensitivity === "variant" ? apart(seconds(mine), seconds(theirs)) : 0)
     || (sensitivity === "case" || (sensitivity === "variant" && caseFirst !== "false") ? apart(cased(mine), cased(theirs)) : 0)

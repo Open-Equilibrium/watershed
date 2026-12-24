@@ -16,9 +16,9 @@ const NOT_A_NUMBER: &str = "a <canvas> command got a value that is not a finite 
 
 #[derive(Clone, Copy, Default)]
 pub struct Weight {
-    commands: usize,
-    bytes: usize,
-    reads: bool,
+    pub commands: usize,
+    pub bytes: usize,
+    pub reads: bool,
 }
 
 impl Weight {
@@ -30,8 +30,12 @@ impl Weight {
         }
     }
 
-    pub fn reads(self) -> bool {
-        self.reads
+    pub fn less(self, other: Self) -> Self {
+        Self {
+            commands: self.commands - other.commands,
+            bytes: self.bytes - other.bytes,
+            reads: self.reads,
+        }
     }
 
     pub fn heavy(self) -> bool {
@@ -143,7 +147,7 @@ impl Canvas {
             return Err(run("a <canvas> frame ends early"));
         }
         Ok(Weight {
-            commands,
+            commands: commands + 1,
             bytes,
             reads,
         })

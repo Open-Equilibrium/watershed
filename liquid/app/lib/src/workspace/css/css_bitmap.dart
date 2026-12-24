@@ -39,13 +39,7 @@ final class CanvasBitmap() {
   }
 }
 
-typedef _Draw = ({
-  int id,
-  Size size,
-  List<Object?> commands,
-  List<String> pictures,
-  Set<int> sources,
-});
+typedef _Draw = ({int id, Size size, List<Object?> commands, DrawParts parts});
 
 final class CanvasDraws({required final CanvasBitmap? Function(int id) shown}) {
   final _hidden = <int, CanvasBitmap>{};
@@ -56,33 +50,33 @@ final class CanvasDraws({required final CanvasBitmap? Function(int id) shown}) {
   int get hiddenPixels =>
       _hidden.values.fold(0, (sum, bitmap) => sum + bitmap.pixels);
 
-  void add(int id, Size size, List<Object?> commands) => _waiting.add((
-    id: id,
-    size: size,
-    commands: commands,
-    pictures: picturesOf(commands).toList(),
-    sources: canvasesOf(commands).toSet(),
-  ));
+  DrawParts add(int id, Size size, List<Object?> commands) {
+    final parts = DrawParts.of(commands);
+    _waiting.add((id: id, size: size, commands: commands, parts: parts));
+    return parts;
+  }
 
   Set<int> flush(AppInk ink) {
     final waiting = _waiting;
     _waiting = [];
-    final many = <int, int>{};
-    for (final draw in waiting) {
-      many.update(draw.id, (times) => times + 1, ifAbsent: () => 1);
-    }
+    int over(int Function(DrawParts parts) of, int most) =>
+        waiting.fold(0, (sum, draw) => sum + of(draw.parts)) - most;
+    var commands = over((parts) => parts.count, maxDrawCommands);
+    var bytes = over((parts) => parts.bytes, maxDrawBytes);
     final (drawn, held) = (<int>{}, <int>{});
     for (final draw in waiting) {
-      final (:id, :sources, :pictures, size: _, commands: _) = draw;
-      final free = !held.contains(id) && !sources.any(held.contains);
-      if (many[id]! > maxWaitingDraws || free && pictures.every(ink.settled)) {
-        many[id] = many[id]! - 1;
+      final (:id, :parts, size: _, commands: _) = draw;
+      final free = !held.contains(id) && !parts.canvases.any(held.contains);
+      final late = commands > 0 || bytes > 0;
+      if (late || free && parts.pictures.every(ink.settled)) {
+        commands -= parts.count;
+        bytes -= parts.bytes;
         _draw(draw, ink);
         drawn.add(id);
       } else {
         held
           ..add(id)
-          ..addAll(sources);
+          ..addAll(parts.canvases);
         _waiting.add(draw);
       }
     }
