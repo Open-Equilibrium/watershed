@@ -30,6 +30,7 @@ bool assignsRows(BridgeAutomationSetup setup) =>
   final ws = context.ws;
   final session = agents.session;
   return switch (work) {
+    RowWork(stage: .asks) => ('Waits for you', ws.textMuted),
     RowWork(stage: .starting) => ('Starting', ws.textMuted),
     RowWork(stage: .waiting) => ('Waiting for ${work.hostName}', ws.textMuted),
     RowWork(stage: .canceling) => ('Canceling', ws.textMuted),
@@ -87,6 +88,7 @@ class const AgentCell({
   required final String row,
   required final String title,
   required final BridgeWorker? worker,
+  required final List<BridgeField> fields,
   final VoidCallback? onRemove,
   final EdgeInsets gap = .zero,
   final Widget empty = const SizedBox.shrink(),
@@ -96,7 +98,10 @@ class const AgentCell({
     final agents = state.rowAgents;
     if (agents == null) {
       return switch (worker) {
-        null => empty,
+        null => ListenableBuilder(
+          listenable: state.localModel,
+          builder: (context, _) => _unassigned(context),
+        ),
         final worker => Padding(
           padding: gap,
           child: _face(context, worker.agent, '', context.ws.textMuted),
@@ -104,14 +109,52 @@ class const AgentCell({
       };
     }
     return ListenableBuilder(
-      listenable: agents,
+      listenable: .merge([agents, state.localModel]),
       builder: (context, _) {
         final work = agents.follow(table, row, worker, title);
-        if (work == null) return empty;
-        return Padding(padding: gap, child: _button(context, agents, work));
+        if (work == null) return _unassigned(context);
+        return Padding(
+          padding: gap,
+          child: work.stage == .asks
+              ? _start(context, work.start!)
+              : _button(context, agents, work),
+        );
       },
     );
   }
+
+  Widget _unassigned(BuildContext context) {
+    final needs = [
+      for (final id in state.localModel.needsOf(table, row))
+        ?fields.byId(id)?.name,
+    ];
+    if (needs.isEmpty) return empty;
+    return Padding(
+      padding: gap,
+      child: cellText(
+        'Waits for ${needs.join(', ')}',
+        style: TextStyle(color: context.ws.textFaint),
+      ),
+    );
+  }
+
+  Widget _start(BuildContext context, BridgeStart start) => Row(
+    mainAxisSize: .min,
+    spacing: WsMetrics.space2,
+    children: [
+      Flexible(
+        child: cellText(
+          'Waits for you',
+          style: TextStyle(color: context.ws.textMuted),
+        ),
+      ),
+      CellButton(
+        label: 'Start',
+        icon: LucideIcons.play,
+        onPressed: () => unawaited(state.localModel.startOutside(start)),
+      ),
+    ],
+  );
 
   Widget _button(BuildContext context, RowAgents agents, RowWork work) =>
       Ticking(

@@ -469,7 +469,7 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         row: &RowId,
         field: &FieldId,
-        kind: FieldKind,
+        kind: (FieldKind, bool),
         value: &Cell,
     ) -> Result<Written, Error> {
         let (doc, index) = self.table_index(block)?;
@@ -524,6 +524,7 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         row: &RowId,
         change: &ValueChange,
+        by_person: bool,
     ) -> Result<Written, Error> {
         let field = &change.field;
         let mut add = change.add.clone();
@@ -558,7 +559,8 @@ impl<S: Store> Workspace<S> {
                 added.contains(&known.as_str()) || database::linkable(doc, &target, known).is_ok()
             });
         }
-        self.write_seen(block, row, field, &value, &values::ids(&change.remove))
+        let seen = values::ids(&change.remove);
+        self.write_seen(block, row, field, (&value, by_person), &seen)
     }
 
     pub(crate) fn write_drag(
@@ -567,19 +569,19 @@ impl<S: Store> Workspace<S> {
         row: &RowId,
         field: &FieldId,
         from: Option<&Cell>,
-        to: &Cell,
+        (to, by_person): (&Cell, bool),
     ) -> Result<Written, Error> {
         let (doc, index) = self.table_index(block)?;
         let holds = database::holds(doc, block, field)?;
         let Some(from) = from.filter(|_| holds.1) else {
-            return self.write_set_cell(block, row, field, to);
+            return self.write_set_cell(block, row, field, to, by_person);
         };
         let now = index.cells(row).ok_or(Error::NotFound)?.get(field.as_str());
         let left = values::changed(holds, now, to, from);
         if *to == Cell::Empty && left != Cell::Empty {
             return Err(Error::Refused("The row has other values.".into()));
         }
-        self.write_set_cell(block, row, field, &left)
+        self.write_set_cell(block, row, field, &left, by_person)
     }
 
     pub fn surplus(
@@ -594,7 +596,7 @@ impl<S: Store> Workspace<S> {
         let live = |id: &str| known.as_ref().is_none_or(|known| known.contains(id));
         let (_, index) = self.table_index(table)?;
         let mut found = database::surplus(index, &database, field, &live, (start, limit))?;
-        self.link_names(&Permission::Owner, table, &mut found.shown)?;
+        self.finish_rows(&Permission::Owner, table, &mut found.shown)?;
         Ok(found)
     }
 
@@ -654,11 +656,11 @@ impl<S: Store> Workspace<S> {
         &mut self,
         block: &BlockId,
         place: Place<&RowId>,
-        cells: &[(FieldId, Cell)],
+        (cells, by_person): (&[(FieldId, Cell)], bool),
     ) -> Result<RowId, Error> {
         let (doc, index) = self.table_index(block)?;
         let row = database::add_row(doc, index, block, place)?;
-        self.write_cells(block, &row, cells)?;
+        self.write_cells(block, &row, (cells, by_person))?;
         Ok(row)
     }
 
@@ -666,10 +668,10 @@ impl<S: Store> Workspace<S> {
         &mut self,
         block: &BlockId,
         row: &RowId,
-        cells: &[(FieldId, Cell)],
+        (cells, by_person): (&[(FieldId, Cell)], bool),
     ) -> Result<(), Error> {
         for (field, value) in cells {
-            self.write_set_cell(block, row, field, value)?;
+            self.write_set_cell(block, row, field, value, by_person)?;
         }
         Ok(())
     }
@@ -696,8 +698,9 @@ impl<S: Store> Workspace<S> {
         row: &RowId,
         field: &FieldId,
         value: &Cell,
+        by_person: bool,
     ) -> Result<Written, Error> {
-        self.write_seen(block, row, field, value, &[])
+        self.write_seen(block, row, field, (value, by_person), &[])
     }
 
     fn write_seen(
@@ -705,7 +708,7 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         row: &RowId,
         field: &FieldId,
-        value: &Cell,
+        (value, by_person): (&Cell, bool),
         seen: &[&str],
     ) -> Result<Written, Error> {
         let value = self.held_cell(block, field, value)?;
@@ -727,7 +730,8 @@ impl<S: Store> Workspace<S> {
             }
         }
         let (doc, index) = self.table_index(block)?;
-        database::set_cell(doc, index, block, row, field, &value, &gone)?;
+        let written = (by_person, gone.as_slice());
+        database::set_cell(doc, index, block, row, field, &value, written)?;
         Ok(table_changed(block, None))
     }
 

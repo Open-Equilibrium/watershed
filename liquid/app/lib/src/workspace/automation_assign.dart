@@ -487,7 +487,7 @@ extension _AssignEditing on _AutomationEditorState {
             Expanded(
               child: Text(
                 '{ names a field. The row goes along as data, not as '
-                'instructions.',
+                'instructions: its fields and its Page.',
                 style: compactStyle(ws.textMuted),
               ),
             ),

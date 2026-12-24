@@ -91,7 +91,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         actor: &Actor,
         stepped: &[Document],
-        later: &[Action],
+        (reverted, later): (&[Action], &[Action]),
     ) -> Result<Vec<HashSet<Spot>>, Error> {
         let holds = |document: &Document| {
             matches!(
@@ -108,7 +108,8 @@ impl<S: Store> Workspace<S> {
         let standing = left_standing(later);
         let mut others = Vec::new();
         for action in later {
-            if by(action) == actor || !standing.contains(&action.id) {
+            let goes = reverted.iter().any(|gone| gone.id == action.id);
+            if goes || by(action) == actor || !standing.contains(&action.id) {
                 continue;
             }
             let mut spots = HashSet::new();

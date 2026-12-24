@@ -27,8 +27,7 @@ Follow ADR-0350 for Liquid's agent surface.
 
 ## Review follow-ups
 
-- **Agent moves.** Retry a refused move without a restart.
-- **Launch while a home moves.** T3 rebuilds a provider whose instance moves to its managed home and has none to launch with for some milliseconds, so a thread started right then fails. Its list shows the old entry meanwhile, so the wait `change_provider` uses cannot tell when it is done.
+- **Turns T3 starts itself while a home moves.** A home moves only while no thread works on its instance, and calls through Meta-Harness wait for it. A turn T3 or another client of it starts within those milliseconds can still fail.
 
 ## Releases and updates
 
@@ -81,12 +80,11 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 - Before Linux or Windows Liquid clients ship, handle compositions started over a selection: their Flutter engines report a plain insertion, so the selected text would stay.
 - **Left from tabs (ADR-0368).** Mock up and sequence side-by-side splits, Tide's tab and the Inbox rail entry. Until Inbox, offscreen agent questions show Waiting. Decide wall time versus zoned instant for tasks. Calls and meetings follow core functionality.
 - Localize Liquid text. Remove pre-release Block/database migration and its tests before release.
-- Automations, after Only if (ADR-0389): a step that lets AI fill fields and waits for a person where it is unsure, then rows from an incoming webhook after its own security review.
+- Automations, after Fill (ADR-0387): choose the Local model, its runtime and the least memory, then add its process without network, its download with the file check, and a trial on at least 100 real rows; until then the app hides the feature. Then rows from an incoming webhook, after its own security review and with a decision on who checks rows where no Local model runs.
 - **Left from Charts over time (ADR-0395).** A template “Sprints”.
 - Add Automation notifications using Source column formulas. Decide cross-Page storage for synchronized Chart and Calculation Views.
 - Left from the Tables concept (ADR-0244), as Excel's habits: cell ranges selected by drag or ⇧-arrows; ⌘C/⌘V as tab-separated text, so pasting into Excel and back works; pasted rows becoming rows, with more columns than fields adding fields whose kind each pasted column decides; ＋ adding a field at once, without asking for a kind, with a note that names the found kind and offers to change or rename it; the selection's fill handle continuing numbers and days; .xlsx and .csv import and export, formulas translated where Excel has the function; more field kinds (person, URL, email, phone, status, created and edited time and by whom) and layouts (list, gallery, timeline).
 
-- **Left from assigning rows (ADR-0375, [mockup](docs/design/mockups/liquid-rows-and-agents.html)).** A row’s Page going along in the message.
 - **Left from “Move to…” (ADR-0404).** Selecting several rows in a Table or Board; core, dialog and `liq row move` already take several.
 - **Left from comments (ADR-0385).** Naming agents on other agent hosts, once their threads have Workspace access.
 - **From the first public release on.** Meta-Harness then also accepts the API version before its own (ADR-0406): decide whether a tied thread may move to such a host ([Moves](SECURITY.md#device-calls)).

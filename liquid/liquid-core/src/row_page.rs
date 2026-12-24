@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::{ActorId, AutoCommit, ROOT, ReadDoc};
@@ -101,6 +101,10 @@ impl Indexed {
             page: self.written,
             kept_page: None,
             comments: 0,
+            marks: (self.marks.iter())
+                .map(|(field, mark)| (FieldId::stored(field), mark.clone()))
+                .collect(),
+            outside: self.outside,
         }
     }
 
@@ -315,10 +319,14 @@ impl<S: Store> Workspace<S> {
             Err(Error::NotFound) => self.row_named(page)?,
             Err(error) => return Err(error),
         };
-        let Some((table, row)) = found else {
+        let Some(at) = found else {
             return Ok(None);
         };
-        let at = (table, row);
+        let home = self.meet(page, at)?;
+        self.home(page, &home)
+    }
+
+    fn meet(&mut self, page: &PageId, at: RowAt) -> Result<Home, Error> {
         let home = match self.held(&Document::Table(at.0.clone()))? {
             Some(_) => {
                 self.know(page, &at.0, &at.1)?;
@@ -330,32 +338,68 @@ impl<S: Store> Workspace<S> {
             },
         };
         self.row_pages.insert(page.clone(), home.clone());
-        self.home(page, &home)
+        Ok(home)
     }
 
-    fn row_named(&mut self, page: &PageId) -> Result<Option<(BlockId, RowId)>, Error> {
+    pub(crate) fn meet_row_pages(
+        &mut self,
+        pages: BTreeSet<PageId>,
+    ) -> Result<BTreeSet<PageId>, Error> {
+        let mut unknown = BTreeSet::new();
+        for page in pages {
+            let known = self.row_pages.contains_key(&page) || self.any_page(&page).is_some();
+            if !known && self.held(&Document::Page(page.clone()))?.is_none() {
+                unknown.insert(page);
+            }
+        }
+        for (page, at) in self.rows_behind(&unknown)? {
+            unknown.remove(&page);
+            self.meet(&page, at)?;
+        }
+        Ok(unknown)
+    }
+
+    fn row_named(&mut self, page: &PageId) -> Result<Option<RowAt>, Error> {
+        Ok(self.rows_behind(&[page.clone()].into())?.remove(page))
+    }
+
+    fn rows_behind(&mut self, pages: &BTreeSet<PageId>) -> Result<BTreeMap<PageId, RowAt>, Error> {
         let mut unread = None;
-        let mut closed = None;
+        let mut closed = BTreeMap::new();
+        let mut found = BTreeMap::new();
+        let mut sought = pages.clone();
         for table in self.every_table()? {
-            let found = self.visiting(Document::Table(table.id.clone()), |w| {
+            if sought.is_empty() {
+                break;
+            }
+            let read = self.visiting(Document::Table(table.id.clone()), |w| {
                 let (doc, index) = w.table_index(&table.id)?;
-                let mut rows = index.rows.iter();
-                let named = rows.find(|row| row.page_in(&table.id) == *page);
-                Ok(match named {
-                    Some(row) => (Some(row.id.clone()), None),
-                    None => (None, row_move::closed_as(doc, &table.id, page)),
-                })
+                for row in &index.rows {
+                    let page = row.page_in(&table.id);
+                    if sought.remove(&page) {
+                        found.insert(page, (table.id.clone(), row.id.clone()));
+                    }
+                }
+                for page in &sought {
+                    if let Some(row) = row_move::closed_as(doc, &table.id, page) {
+                        let at = (table.id.clone(), row);
+                        closed.entry(page.clone()).or_insert(at);
+                    }
+                }
+                Ok(())
             });
-            match found {
-                Ok((Some(row), _)) => return Ok(Some((table.id, row))),
-                Ok((None, row)) => closed = closed.or(row.map(|row| (table.id, row))),
-                Err(Error::NotFound) => {}
+            match read {
+                Ok(()) | Err(Error::NotFound) => {}
                 Err(error) => unread = Some(error),
             }
         }
-        match closed {
-            Some(at) => Ok(Some(at)),
-            None => unread.map_or(Ok(None), Err),
+        closed.retain(|page, _| sought.contains(page));
+        match unread {
+            Some(error) if closed.len() < sought.len() => Err(error),
+            _ => {
+                found.append(&mut closed);
+                Ok(found)
+            }
         }
     }
 

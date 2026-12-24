@@ -90,6 +90,7 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::ChangeValues { block: table, .. }
         | Mutation::SetFieldSeveral { block: table, .. }
         | Mutation::SetFirstCell { block: table, .. }
+        | Mutation::SetOutsideRow { block: table, .. }
         | Mutation::ProtectTable { table, .. }
         | Mutation::UnprotectTable { table } => Scope::Table(table.clone()),
         Mutation::CreateApp { .. }
@@ -180,6 +181,7 @@ struct Walk {
     pending: Vec<Root>,
     seen: HashSet<String>,
     found: Vec<Scope>,
+    gone: Vec<String>,
 }
 
 impl<S: Store> Workspace<S> {
@@ -199,17 +201,44 @@ impl<S: Store> Workspace<S> {
             .iter()
             .filter(|field| matches!(field.kind, FieldKind::Formula | FieldKind::Link))
         {
-            for scope in self.reads(Root::Field(table.clone(), field.id.clone()))? {
-                if matches!(&scope, Scope::Table(known) if readable.contains(known)) {
-                    continue;
-                }
-                if !self.reads_scope(permission, &scope)? {
-                    hidden.push(field.id.clone());
-                    break;
-                }
+            let root = Root::Field(table.clone(), field.id.clone());
+            if self.hides(permission, root, readable)? {
+                hidden.push(field.id.clone());
             }
         }
         Ok(hidden)
+    }
+
+    pub(crate) fn hides_value(
+        &mut self,
+        permission: &Permission,
+        page: &PageId,
+        block: &BlockId,
+        formula: &str,
+    ) -> Result<bool, Error> {
+        let context = Context::Line(page.clone(), block.clone());
+        self.hides(permission, Root::Formula(context, formula.to_owned()), &[])
+    }
+
+    fn hides(
+        &mut self,
+        permission: &Permission,
+        root: Root,
+        readable: &[BlockId],
+    ) -> Result<bool, Error> {
+        let walk = self.walk(root)?;
+        for scope in walk.found {
+            let given = matches!(&scope, Scope::Table(known) if readable.contains(known));
+            if !given && !self.reads_scope(permission, &scope)? {
+                return Ok(true);
+            }
+        }
+        for gone in walk.gone {
+            if !self.could_read(permission, &gone)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     pub(crate) fn derived_reads(&mut self, mutation: &Mutation) -> Result<Vec<Scope>, Error> {
@@ -261,6 +290,12 @@ impl<S: Store> Workspace<S> {
                     let field = condition.field.clone();
                     found.extend(self.reads(Root::Field(trigger.table().clone(), field))?);
                 }
+                for field in setup.steps.iter().flat_map(|step| match &step.act {
+                    crate::Step::Fill(fill) => fill.read.clone(),
+                    _ => Vec::new(),
+                }) {
+                    found.extend(self.reads(Root::Field(trigger.table().clone(), field))?);
+                }
                 return Ok(found);
             }
             _ => return Ok(Vec::new()),
@@ -269,6 +304,10 @@ impl<S: Store> Workspace<S> {
     }
 
     fn reads(&mut self, root: Root) -> Result<Vec<Scope>, Error> {
+        Ok(self.walk(root)?.found)
+    }
+
+    fn walk(&mut self, root: Root) -> Result<Walk, Error> {
         let mut walk = Walk {
             pending: vec![root],
             ..Walk::default()
@@ -282,19 +321,21 @@ impl<S: Store> Workspace<S> {
                 Root::Calculation(page, block) => self.calculation_reads(page, block, &mut walk)?,
             }
         }
-        Ok(walk.found)
+        Ok(walk)
     }
 
     fn table_scope(&mut self, table: BlockId, walk: &mut Walk) -> Result<(), Error> {
-        if self.table_name(&table)?.is_some() {
-            walk.found.push(Scope::Table(table));
+        match self.table_name(&table)? {
+            Some(_) => walk.found.push(Scope::Table(table)),
+            None => walk.gone.push(table.to_string()),
         }
         Ok(())
     }
 
     fn source_scope(&mut self, source: SourceId, walk: &mut Walk) -> Result<(), Error> {
-        if known(self.area_of_source(&source))?.is_some() {
-            walk.found.push(Scope::Source(source));
+        match known(self.area_of_source(&source))? {
+            Some(_) => walk.found.push(Scope::Source(source)),
+            None => walk.gone.push(source.to_string()),
         }
         Ok(())
     }
@@ -309,6 +350,7 @@ impl<S: Store> Workspace<S> {
             return Ok(());
         }
         let Some(database) = self.database(&table)? else {
+            walk.gone.push(table.to_string());
             return Ok(());
         };
         walk.found.push(Scope::Table(table.clone()));
@@ -479,6 +521,7 @@ impl<S: Store> Workspace<S> {
             return Ok(());
         }
         let Some((doc, _)) = known(self.page(&page))? else {
+            walk.gone.push(page.to_string());
             return Ok(());
         };
         let formulas = calculation::formulas(doc, &block);
@@ -638,6 +681,9 @@ impl<S: Store> Workspace<S> {
             self.check_derived_reads(permission, mutation)?;
             return Ok(gate);
         };
+        if matches!(mutation, Mutation::SetOutsideRow { .. }) {
+            return Err(Error::NotAllowed);
+        }
         let mut gate = self.scope_gate(permission, &scope)?;
         for table in mutation.writes_through_view() {
             if self.scope_gate(permission, &Scope::Table(table.clone()))? == Gate::Propose {
@@ -666,11 +712,11 @@ impl<S: Store> Workspace<S> {
             Some(kind) => self.sensitive_in(permission, kind)?,
             None => false,
         };
-        let starts_agents = self.starts_agents(mutation)?;
-        if starts_agents && matches!(mutation, Mutation::SetAutomationOn { on: true, .. }) {
+        let needs_person = self.needs_person(mutation)?;
+        if needs_person && matches!(mutation, Mutation::SetAutomationOn { on: true, .. }) {
             return Err(Error::NotAllowed);
         }
-        Ok(if sensitive || starts_agents || automations {
+        Ok(if sensitive || needs_person || automations {
             Gate::Propose
         } else {
             gate
@@ -739,7 +785,11 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    fn reads_scope(&mut self, permission: &Permission, scope: &Scope) -> Result<bool, Error> {
+    pub(crate) fn reads_scope(
+        &mut self,
+        permission: &Permission,
+        scope: &Scope,
+    ) -> Result<bool, Error> {
         let allows = known(self.permission_allows(permission, scope))?;
         Ok(allows.is_some_and(|allows| allows.read))
     }

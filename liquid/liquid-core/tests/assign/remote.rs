@@ -5,7 +5,7 @@ use super::*;
 
 const LINK: &str = "link-of-this-device";
 const OTHER_LINK: &str = "link-of-another-host";
-const LIQ: Option<&str> = Some("/home/build/.local/bin/liq");
+pub(super) const LIQ: Option<&str> = Some("/home/build/.local/bin/liq");
 const WEEK: i64 = 7 * 24 * 60 * 60 * 1000;
 
 fn held(link: &str) -> HeldLink {
@@ -15,7 +15,7 @@ fn held(link: &str) -> HeldLink {
     }
 }
 
-fn linked() -> Tickets {
+pub(super) fn linked() -> Tickets {
     let mut t = Tickets::new();
     pair(&mut t, HOST, LINK);
     t.switch(true);

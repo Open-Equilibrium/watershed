@@ -6,6 +6,7 @@ use visible_text::hides_in_name;
 use crate::Capability::Read;
 use crate::automation::{encode, field_text, fill};
 use crate::database::Database;
+use crate::row_data::{MAX_VALUE, quoted_within};
 use crate::store::{KeptKind, Store, Write};
 use crate::told_name::{self, ToldName};
 use crate::{
@@ -16,7 +17,6 @@ use crate::{
 pub const MAX_TASK: usize = 4_000;
 pub(crate) const MAX_NAME: usize = 200;
 pub(crate) const MAX_FIELD_NAME: usize = 80;
-const MAX_ROW_VALUE: usize = 4_000;
 const MAX_ROW_TEXT: usize = 40_000;
 
 const DATA_NOTE: &str = "You are assigned one row of a Table in the person's Liquid Workspace. \
@@ -107,6 +107,18 @@ impl AutomationSetup {
             _ => None,
         })
     }
+
+    pub fn fills(&self) -> bool {
+        (self.steps.iter()).any(|step| matches!(step.act, Step::Fill(_)))
+    }
+
+    pub(crate) fn passes_outside(&self) -> bool {
+        self.outside && self.fills() && self.assigns().is_some()
+    }
+
+    pub(crate) fn asks_first(&self) -> bool {
+        self.fills() || self.assigns().is_some()
+    }
 }
 
 impl Assign {
@@ -148,37 +160,12 @@ impl Assign {
 
 pub(crate) fn fingerprint(automation: &Automation) -> Result<String, Error> {
     let setup = encode(&automation.setup)?;
-    let mut hasher = Sha256::new();
-    hasher.update(automation.role.as_str());
-    hasher.update(setup);
-    Ok(hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect())
+    Ok(digest(&format!("{}{setup}", automation.role)))
 }
 
-fn quoted(text: &str) -> String {
-    let mut shown: String = text.chars().take(MAX_ROW_VALUE).collect();
-    if shown.len() < text.len() {
-        shown.push_str(" … (shortened)");
-    }
-    let mut out = String::from("\"");
-    for letter in shown.chars() {
-        match letter {
-            '\n' => out.push_str("\\n"),
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            letter if hides_in_name(letter) => {
-                for unit in letter.encode_utf16(&mut [0; 2]) {
-                    out.push_str(&format!("\\u{unit:04x}"));
-                }
-            }
-            letter => out.push(letter),
-        }
-    }
-    out.push('"');
-    out
+pub(crate) fn digest(text: &str) -> String {
+    let hash = Sha256::digest(text);
+    hash.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 pub(crate) fn on_one_line(text: &str, most: usize) -> String {
@@ -212,25 +199,25 @@ pub(crate) struct Arming {
 
 impl<S: Store> Workspace<S> {
     pub(crate) fn armed(&mut self, automation: &Automation) -> Result<bool, Error> {
-        if automation.setup.assigns().is_none() {
+        if !automation.setup.asks_first() {
             return Ok(true);
         }
         let print = self.store.kept(KeptKind::Armed, automation.id.as_str())?;
         Ok(print.as_deref() == Some(&fingerprint(automation)?))
     }
 
-    fn assigned_by(&mut self, automation: &AutomationId) -> Result<bool, Error> {
-        Ok(self.automation(automation)?.setup.assigns().is_some())
+    fn asking_first(&mut self, automation: &AutomationId) -> Result<bool, Error> {
+        Ok(self.automation(automation)?.setup.asks_first())
     }
 
-    pub(crate) fn starts_agents(&mut self, mutation: &Mutation) -> Result<bool, Error> {
+    pub(crate) fn needs_person(&mut self, mutation: &Mutation) -> Result<bool, Error> {
         match mutation {
-            Mutation::CreateAutomation { setup } => Ok(setup.assigns().is_some()),
+            Mutation::CreateAutomation { setup } => Ok(setup.asks_first()),
             Mutation::SetAutomation { automation, setup } => {
-                Ok(setup.assigns().is_some() || self.assigned_by(automation)?)
+                Ok(setup.asks_first() || self.asking_first(automation)?)
             }
             Mutation::SetAutomationOn { automation, .. }
-            | Mutation::SetAutomationRole { automation, .. } => self.assigned_by(automation),
+            | Mutation::SetAutomationRole { automation, .. } => self.asking_first(automation),
             _ => Ok(false),
         }
     }
@@ -287,7 +274,7 @@ impl<S: Store> Workspace<S> {
         }
         let (kind, id) = (KeptKind::Armed, automation.to_string());
         let (on, stored) = (arming.on, self.automation(&automation)?);
-        let print = match on && stored.setup.assigns().is_some() {
+        let print = match on && stored.setup.asks_first() {
             true => Some(fingerprint(&stored)?),
             false => None,
         };
@@ -331,14 +318,14 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    fn shown_row(
+    pub(crate) fn shown_row(
         &mut self,
         reader: &Permission,
         table: &BlockId,
         row: &RowId,
     ) -> Result<Row, Error> {
         let mut shown = self.calculated_row(table, row)?;
-        self.link_names(reader, table, std::slice::from_mut(&mut shown))?;
+        self.finish_rows(reader, table, std::slice::from_mut(&mut shown))?;
         Ok(shown)
     }
 
@@ -346,7 +333,7 @@ impl<S: Store> Workspace<S> {
         let automation = self.automation(automation)?;
         let (table, row) = self.test_row(&automation)?;
         let (at, _) = automation.setup.assign_step().ok_or(Error::NotFound)?;
-        self.rehearse(&automation, &table, &row, at, |this| {
+        self.rehearse(&automation, &table, &row, 0..at, |this| {
             let title = this.title_for(&automation.role, &table, &row)?;
             let host = automation.setup.assigns().map(|assign| &*assign.host);
             let liq = match automation.pairing {
@@ -369,35 +356,16 @@ impl<S: Store> Workspace<S> {
         let assign = automation.setup.assigns().ok_or(Error::NotFound)?;
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let role = Permission::Role(automation.role.clone());
-        let hidden = self.hidden_fields(&role, table, &database, &[])?;
-        let shown = self.shown_row(&role, table, row)?;
         let name = self.table_name(table)?.unwrap_or_default();
-        let mut text = format!(
-            "{DATA_NOTE}\n\nRow\nTable: {} ({table})\nRow: {row}\n",
-            quoted(&name)
-        );
-        for field in &database.fields {
-            if matches!(field.kind, FieldKind::Button | FieldKind::Agent) {
-                continue;
-            }
-            let value = if hidden.contains(&field.id) {
-                "(hidden from this Automation's Role)".to_owned()
-            } else {
-                quoted(&field_text(field, &shown))
-            };
-            let line = format!("{}: {value}\n", quoted(&field.name));
-            if text.chars().count() + line.chars().count() > MAX_ROW_TEXT {
-                text.push_str("(More fields do not fit; read them in the Table.)\n");
-                break;
-            }
-            text.push_str(&line);
-        }
+        let (name, _) = quoted_within(&name, MAX_VALUE);
+        let mut text = format!("{DATA_NOTE}\n\nRow\nTable: {name} ({table})\n");
+        let room = MAX_ROW_TEXT.saturating_sub(text.chars().count());
+        let liq = liq.filter(|_| assign.access().is_some());
+        text.push_str(&self.row_data(&role, table, row, room, liq)?);
         if !message.is_empty() {
             text.push_str(&format!("Assignment: {message}\n"));
         }
-        if assign.access().is_some()
-            && let Some(liq) = liq
-        {
+        if let Some(liq) = liq {
             text.push_str(&format!(
                 "\nWorkspace\nThe person lets this thread use their Liquid Workspace. \
                  Start with: \"{liq}\" help workspace\n"

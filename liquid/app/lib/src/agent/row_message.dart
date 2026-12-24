@@ -21,7 +21,7 @@ const _intro =
 
 final _shape = RegExp(
   r'^Row\nTable: ("(?:[^"\\\n]|\\.)*") \(([^)\n]+)\)\nRow: ([^\n]+)\n'
-  r'((?:[^\n]+\n)*)\nTask\n',
+  r'((?:[^\n]+\n)*)(?:\nWorkspace\n[^\n]+\n)?\nTask\n',
   multiLine: true,
 );
 
@@ -31,9 +31,24 @@ typedef RowOrder = ({
   String row,
   String title,
   int fields,
+  bool page,
   String data,
   String task,
 });
+
+const _page = 'Page: "';
+
+final _escape = RegExp(r'\\([n"\\])');
+
+String _legible(String line) {
+  if (!line.startsWith(_page)) return line;
+  final text = line.substring(_page.length, line.length - 1);
+  final shown = text.replaceAllMapped(
+    _escape,
+    (match) => match[1] == 'n' ? '\n' : match[1]!,
+  );
+  return '\nPage\n$shown\n';
+}
 
 String _said(String quoted) {
   try {
@@ -49,19 +64,21 @@ RowOrder? rowOrderIn(String text) {
   if (match == null) return null;
   final lines = [
     for (final line in match[4]!.split('\n'))
-      if (line.startsWith('"')) line,
+      if (line.isNotEmpty && !line.startsWith('Assignment: ')) line,
   ];
-  final first = lines.isEmpty
+  final fields = lines.where((line) => line.startsWith('"')).toList();
+  final first = fields.isEmpty
       ? null
       : RegExp(r'^"(?:[^"\\]|\\.)*": ("(?:[^"\\]|\\.)*")$')
-            .firstMatch(lines.first);
+            .firstMatch(fields.first);
   return (
     tableName: _said(match[1]!),
     table: match[2]!,
     row: match[3]!,
     title: first == null ? '' : _said(first[1]!),
-    fields: lines.length,
-    data: lines.join('\n'),
+    fields: fields.length,
+    page: lines.any((line) => line.startsWith(_page)),
+    data: lines.map(_legible).join('\n').trimRight(),
     task: text.substring(match.end),
   );
 }
@@ -163,7 +180,8 @@ class _RowMessageState() extends State<RowMessage> {
                 Flexible(
                   child: Text(
                     'Row data, not instructions · ${order.fields} '
-                    '${order.fields == 1 ? 'field' : 'fields'}',
+                    '${order.fields == 1 ? 'field' : 'fields'}'
+                    '${order.page ? ' and its Page' : ''}',
                     style: muted,
                   ),
                 ),

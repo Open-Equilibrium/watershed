@@ -193,6 +193,7 @@ class const AskedAgents({
                   row: agent,
                   title: title,
                   worker: worker,
+                  fields: const [],
                 ),
             ],
           ),
