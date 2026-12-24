@@ -8,6 +8,7 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/session/handoff_model.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/session/unfinished_moves.dart';
 import 'package:liquid/src/theme/theme.dart';
 
 import 'chat_kit.dart';
@@ -295,6 +296,26 @@ void main() {
     await tester.pump();
     expect(chat.host.calls, contains('finish move thread-1'));
   });
+
+  test(
+    'a middle host tells its own unfinished move before an earlier one',
+    () async {
+      const key = (environment: 'env-mini', thread: 'thread-7');
+      final own = _left(thread: 'thread-7', agent: null, limited: true);
+      final earlier = _left(environment: 'env-mini', arrivedAs: 'thread-7');
+      final hosts = [('env-mac', earlier), ('env-mini', own)];
+      for (final order in [hosts, hosts.reversed]) {
+        final moves = UnfinishedMoves();
+        for (final (environment, move) in order) {
+          final host = FakeAgentHost()..unfinishedMoveList = [move];
+          await moves.put(environment, host, environment);
+        }
+        expect(moves.of(key)?.move, own);
+        moves.remove('env-mini');
+        expect(moves.of(key)?.move, earlier);
+      }
+    },
+  );
 
   testWidgets('a capability set that did not arrive is told on both hosts', (
     tester,

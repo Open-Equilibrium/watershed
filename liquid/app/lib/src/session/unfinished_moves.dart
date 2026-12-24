@@ -19,22 +19,24 @@ class UnfinishedMoves() extends ChangeNotifier {
 
   UnfinishedMove? of(({String? environment, String thread}) key) {
     final (:environment, :thread) = key;
+    UnfinishedMove? came;
     for (final MapEntry(key: address, value: host) in _hosts.entries) {
       for (final move in _moves[address] ?? const <BridgeUnfinishedMove>[]) {
-        final left = host.environment == environment && move.thread == thread;
-        final arrived =
-            move.environment == environment && move.arrivedAs == thread;
-        if (left || arrived) {
-          return (
-            address: address,
-            host: host.backend,
-            move: move,
-            arrived: arrived,
-          );
+        UnfinishedMove told({required bool arrived}) => (
+          address: address,
+          host: host.backend,
+          move: move,
+          arrived: arrived,
+        );
+        if (host.environment == environment && move.thread == thread) {
+          return told(arrived: false);
+        }
+        if (move.environment == environment && move.arrivedAs == thread) {
+          came ??= told(arrived: true);
         }
       }
     }
-    return null;
+    return came;
   }
 
   Future<void> put(String? address, HostBackend host, String environment) {
