@@ -30,12 +30,12 @@ Observational evidence for `liquid-core`'s mutation pipeline, `liquid-storage`'s
 
 ## Observations
 
-Large pastes on 2026-12-23 at `a1b73126e`, load average about 15, four runs, in seconds. More than half of an undo is Automerge writing.
+Large pastes on 2026-12-24 at `1f4308c4d`, load average 27 to 30, four runs of 10,000 rows and three of 1,000, in seconds. An undo also counts the cells changed since; in ten alternating runs with 3,000 rows that took 15% longer than `e3f68275b`, which does not count them, and undoing added rows 1.7 s instead of 0.8 s.
 
 | Rows of 10 columns | Add | Change | Undo the change | Undo adding | Redo adding |
 |---|---:|---:|---:|---:|---:|
-| 1,000 | 0.16 | 0.21 | 0.36 | 0.10 | 0.23 |
-| 10,000 | 2.0–2.1 | 2.7–2.8 | 4.5–4.8 | 1.3–3.5 | 2.8–5.3 |
+| 1,000 | 0.2–0.5 | 0.4–0.7 | 1.3–1.8 | 0.5–0.8 | 0.4–0.6 |
+| 10,000 | 2.5–6.3 | 3.3–7.6 | 9.9–21.4 | 4.5–11.2 | 2.8–8.0 |
 
 Typing in the app before and after a Section became one line field, on 2026-12-23, one run of 300 keystrokes each, after at `f931d1f77`, profile build, 60 Hz display, load average 14 to 21, in milliseconds. From key to built frame, most of which is the wait for the next vsync, p95 was at most 17.9 ms after.
 
