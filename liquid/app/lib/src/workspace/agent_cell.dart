@@ -158,7 +158,11 @@ class const AgentCell({
 
   Widget _button(BuildContext context, RowAgents agents, RowWork work) =>
       Ticking(
-        active: work.stage == .working,
+        active:
+            work.stage == .working &&
+            work.listed?.thread.placement.workingSinceMs != null,
+        since: work.listed?.thread.placement.workingSinceMs,
+        clock: agents.session.clock,
         builder: (context) {
           final (label, color) = rowWorkLabel(context, agents, work);
           return Tooltip(

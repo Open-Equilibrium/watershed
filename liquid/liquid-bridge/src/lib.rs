@@ -38,6 +38,7 @@ mod threads;
 mod tidy;
 mod turns;
 mod typing;
+mod waiting;
 mod wire;
 
 pub use liquid_app_layout;

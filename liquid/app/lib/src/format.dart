@@ -31,6 +31,11 @@ String formatWorkingDuration(int ms) {
   return '${minutes ~/ 60}h ${minutes % 60}m';
 }
 
+int untilWorkingDurationChanges(int ms) {
+  final unit = ms < 60000 ? 1000 : 60000;
+  return unit - ms % unit;
+}
+
 String formatTimeLeft(Duration left) {
   final hours = (left.inMinutes / 60).ceil().clamp(1, 24 * 365);
   final (count, unit) = hours < 24
