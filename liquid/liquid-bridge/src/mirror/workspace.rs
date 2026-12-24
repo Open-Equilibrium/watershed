@@ -1,3 +1,4 @@
+use liquid_app_runtime::SentTree;
 use liquid_core::{
     Actor, AgentGrant, AgentProfileId, AppAction, AppConnection, AppDraft, AppEntry, AppFontFamily,
     AppSummary, AppVersion, Applied, Area, BlockKind, ChangeKind, Created, Dependent, DraftChange,
@@ -182,10 +183,10 @@ impl Mirror<BridgeDependent> for Dependent {
     }
 }
 
-impl Mirror<BridgeAppView> for ViewOutcome {
-    fn mirror(self) -> BridgeAppView {
+impl ViewOutcome {
+    pub(crate) fn mirror(self, sent: &mut SentTree) -> BridgeAppView {
         let (kind, text) = match self {
-            Self::Tree(text) => (BridgeAppViewKind::Tree, text),
+            Self::Tree(tree) => (BridgeAppViewKind::Tree, sent.text(&tree)),
             Self::Refused(text) => (BridgeAppViewKind::Refused, text),
             Self::Crashed(text) => (BridgeAppViewKind::Crashed, text),
         };
