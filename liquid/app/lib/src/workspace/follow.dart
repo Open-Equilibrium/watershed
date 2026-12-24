@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../rust/api/replica.dart';
 import '../rust/api/workspace.dart';
+import 'workspace_state.dart';
 
 int _next = 0;
 
@@ -31,7 +32,7 @@ Stream<BridgeChange> follow(
 }
 
 class FollowedSources(
-  final LiquidWorkspace workspace, {
+  final WorkspaceState state, {
   required final void Function() changed,
   required final void Function(Object error) failed,
 }) {
@@ -46,14 +47,15 @@ class FollowedSources(
       for (final followed in _followed.keys)
         if (!wanted.contains(followed)) followed,
     ]) {
-      unawaited(_followed.remove(gone)!.cancel());
+      _end(gone);
     }
     for (final resource in wanted) {
       if (_followed.containsKey(resource)) continue;
+      if (resource.kind == .source) state.sourceFiles.follow(resource.block!);
       final drawn = drawnFrom.where((from) => from.resource == resource);
       final seq = drawn.firstOrNull?.seq;
       var standing = true;
-      _followed[resource] = follow(workspace, resource).listen((change) {
+      _followed[resource] = follow(state.workspace, resource).listen((change) {
         final known = standing && (seq == null || change.seq == seq);
         standing = false;
         if (!known) changed();
@@ -61,10 +63,10 @@ class FollowedSources(
     }
   }
 
-  void dispose() {
-    for (final followed in _followed.values) {
-      unawaited(followed.cancel());
-    }
-    _followed.clear();
+  void _end(BridgeResource resource) {
+    unawaited(_followed.remove(resource)!.cancel());
+    if (resource.kind == .source) state.sourceFiles.leave(resource.block!);
   }
+
+  void dispose() => [..._followed.keys].forEach(_end);
 }

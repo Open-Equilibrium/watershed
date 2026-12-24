@@ -1513,6 +1513,7 @@ enum BridgeResourceKind {
   asks,
   localModel,
   comments,
+  source,
 }
 
 class BridgeRowPage {

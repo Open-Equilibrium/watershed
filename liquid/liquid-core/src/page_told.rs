@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::calculation::Used;
 use crate::page_template::fixed_id;
-use crate::section_value::{Known, turned};
+use crate::section_value::{Known, Turned};
 use crate::store::Store;
 use crate::workspace::{Loaded, Workspace};
 use crate::{BlockId, Changed, Document, Error, PageId};
@@ -52,20 +52,11 @@ impl<S: Store> Workspace<S> {
         let Some(loaded) = self.docs.get_mut(&document) else {
             return Ok(found);
         };
-        let valued = &mut loaded.follows.valued;
-        let known = valued.iter().map(|(block, reads)| Known {
-            page: page.clone(),
-            block: block.clone(),
-            reads: reads.clone(),
-        });
-        let known: Vec<Known> = known.collect();
-        for (on, block) in turned(&known, &[changed, &found].concat()) {
-            if on != *page {
-                continue;
-            }
-            if let Some(reads) = valued.get_mut(&block) {
+        let turned = Turned::of(&[changed, &found].concat());
+        for (block, reads) in &mut loaded.follows.valued {
+            if turned.turns(&(page.clone(), block.clone()), reads.as_ref()) {
                 *reads = None;
-                let told = Changed::Block(on, block);
+                let told = Changed::Block(page.clone(), block.clone());
                 if !found.contains(&told) {
                     found.push(told);
                 }
@@ -111,7 +102,7 @@ impl<S: Store> Workspace<S> {
         changed: Option<&[Changed]>,
     ) -> Result<Vec<Changed>, Error> {
         let mut read = Heard::new();
-        for used in known.iter().flat_map(|known| known.reads.iter().flatten()) {
+        for used in known.iter().flat_map(Known::reads) {
             if let Used::Block(page, block) = used {
                 read.entry(page.clone()).or_default().insert(block.clone());
             }
@@ -120,10 +111,14 @@ impl<S: Store> Workspace<S> {
             return Ok(Vec::new());
         }
         let Some(changed) = changed else {
-            for page in read.keys() {
+            let mut told = Vec::new();
+            for (page, blocks) in &read {
                 self.follow_anew(page);
+                if self.only_shown(page).unwrap_or(true) {
+                    told.extend(all_of(page, blocks));
+                }
             }
-            return Ok(Vec::new());
+            return Ok(told);
         };
         let mut on_template = changed.contains(&Changed::Templates);
         let pages: BTreeSet<&PageId> = changed.iter().filter_map(page_in).collect();

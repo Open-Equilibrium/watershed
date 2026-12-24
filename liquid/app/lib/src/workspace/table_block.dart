@@ -227,7 +227,7 @@ class _TableBlockState()
   var _toLastField = false;
   StreamSubscription<BridgeChange>? _followed;
   late final _followedTables = FollowedSources(
-    _state.workspace,
+    _state,
     changed: () => unawaited(_read()),
     failed: _report,
   );

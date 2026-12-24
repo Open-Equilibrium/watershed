@@ -472,6 +472,11 @@ impl<S: Store> Workspace<S> {
         Some(Stands { area, closed })
     }
 
+    pub(crate) fn waits_for_draft(&self, page: &PageId) -> bool {
+        let open = self.typing.as_ref();
+        self.held.is_some() && open.is_none_or(|open| open.page == *page)
+    }
+
     pub(crate) fn puts_off(&self, work: &str) -> bool {
         self.held
             .as_ref()

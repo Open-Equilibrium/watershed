@@ -755,6 +755,7 @@ impl<S: Store> Workspace<S> {
             let area = Document::Area(self.area_holding_source(source)?);
             model::mark_purged(self.doc(&area)?, SOURCES, source.as_str())?;
             touched.push(area);
+            self.forget_file(source)?;
         }
         if proposals {
             touched.push(Document::Workspace);
@@ -837,6 +838,7 @@ impl<S: Store> Workspace<S> {
             index.push(removed_index(Found::Source, source.as_str()));
             let area = self.area_holding_source(source)?;
             changed.push(Changed::Pages(area));
+            changed.extend(self.drawn_from(source));
         }
         if let (true, Purge::Table(table)) = (removed, target) {
             changed.push(Changed::Table(table.clone()));

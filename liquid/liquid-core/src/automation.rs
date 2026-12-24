@@ -1775,6 +1775,7 @@ impl<S: Store> Workspace<S> {
         };
         let by = &run.automation.id;
         self.record_run(by, role, run.touched, writes, told, &mut changed)?;
+        self.settle_files(&mut changed);
         Ok((id, run.notices, changed))
     }
 

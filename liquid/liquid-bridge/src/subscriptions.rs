@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
-use liquid_core::{AppCall, BlockId, Changed, Heard, PageId, read_set_touched};
+use liquid_core::{AppCall, BlockId, Changed, Heard, PageId, SourceId, read_set_touched};
 use serde_json::Value;
 
 use crate::api::workspace::{BridgeChange, BridgeResource};
@@ -336,6 +336,11 @@ impl Subscriptions {
                 .queries
                 .values()
                 .any(|query| query.reads.contains(table))
+    }
+
+    pub(crate) fn follows_source(&self, source: &SourceId) -> bool {
+        let mut open = self.open.values();
+        open.any(|(other, _)| other.source() == Some(source.as_str()))
     }
 
     pub(crate) fn follows_app(&self, block: &BlockId) -> bool {

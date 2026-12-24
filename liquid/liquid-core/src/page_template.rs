@@ -38,7 +38,7 @@ pub(crate) struct Follows {
     pub(crate) shows: Option<PageId>,
     unstored: Vec<(Option<Entry>, Change)>,
     tied: bool,
-    pub(crate) valued: BTreeMap<BlockId, Option<Vec<Used>>>,
+    pub(crate) valued: BTreeMap<BlockId, Option<BTreeSet<Used>>>,
 }
 
 pub(crate) fn fixed_id(page: &PageId, part: &str) -> String {
