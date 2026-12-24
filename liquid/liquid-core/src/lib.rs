@@ -59,6 +59,7 @@ mod grouping;
 mod history;
 mod id;
 mod inverse;
+mod inverse_moment;
 mod inverse_sequence;
 mod inverse_staying;
 mod joined;
