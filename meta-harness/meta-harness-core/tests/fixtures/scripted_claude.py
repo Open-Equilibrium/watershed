@@ -49,6 +49,8 @@ def keep(message):
 
 def answer(prompt):
     known = resumed is not None and transcript.exists()
+    if prompt.startswith("wait for "):
+        Path(prompt.removeprefix("wait for ").splitlines()[0]).read_text(encoding="utf-8")
     keep({"type": "user", "uuid": str(uuid.uuid4()), "message": {"role": "user", "content": prompt}})
     say({"type": "system", "subtype": "init", "apiKeySource": "none", "cwd": os.getcwd(),
          "claude_code_version": "2.1.329", "tools": [], "mcp_servers": [], "model": "sonnet",

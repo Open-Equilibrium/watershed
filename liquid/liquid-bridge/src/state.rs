@@ -134,10 +134,15 @@ impl Inner {
         ended.map(drop)
     }
 
-    pub(crate) fn settle<T: Settles>(&mut self, outcome: Result<T, Error>) -> Result<T, Error> {
+    pub(crate) fn said<T>(&mut self, outcome: Result<T, Error>) -> Result<T, Error> {
         if self.workspace.typing_held() == outcome.as_ref().err() {
             self.workspace.tell_held();
         }
+        outcome
+    }
+
+    pub(crate) fn settle<T: Settles>(&mut self, outcome: Result<T, Error>) -> Result<T, Error> {
+        let outcome = self.said(outcome);
         self.announce_typing();
         if let Ok(done) = &outcome {
             self.notify(&done.changes());
@@ -160,6 +165,12 @@ impl Settles for Ran {
 impl Settles for Option<Ran> {
     fn changes(&self) -> Vec<Changed> {
         self.as_ref().map(Settles::changes).unwrap_or_default()
+    }
+}
+
+impl<T> Settles for (Option<Applied>, T) {
+    fn changes(&self) -> Vec<Changed> {
+        self.0.as_ref().map(Settles::changes).unwrap_or_default()
     }
 }
 
@@ -280,12 +291,26 @@ impl LiquidWorkspace {
         inner.settle(outcome)
     }
 
+    pub(crate) fn change_with<T>(
+        &self,
+        change: impl FnOnce(&mut Workspace<Replica>, &Actor) -> Result<(Option<Applied>, T), Error>,
+    ) -> Result<T, String> {
+        let mut inner = self.writable().map_err(message)?;
+        let owner = inner.owner();
+        let outcome = change(&mut inner.workspace, &owner);
+        inner
+            .settle(outcome)
+            .map(|(_, shown)| shown)
+            .map_err(message)
+    }
+
     pub(crate) fn change_start<T>(
         &self,
         change: impl FnOnce(&mut Workspace<Replica>) -> Result<T, Error>,
     ) -> Result<T, String> {
         let mut inner = self.writable().map_err(message)?;
-        let changed = change(&mut inner.workspace).map_err(message)?;
+        let changed = change(&mut inner.workspace);
+        let changed = inner.said(changed).map_err(message)?;
         inner.notify(&[Changed::Starts]);
         Ok(changed)
     }

@@ -24,6 +24,7 @@ import 'css_stacking.dart';
 import 'css_style.dart';
 import 'css_svg.dart';
 import 'css_svg_shape.dart';
+import 'css_timeline.dart';
 import 'css_tree.dart';
 import 'css_value.dart';
 
@@ -112,8 +113,13 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     drawings = [];
     _follows = false;
     final all = next.all;
+    for (final box in old?.all ?? const <Box>[]) {
+      box.id = null;
+    }
     kept.hold(all);
+    final numbers = numbersOf(tree);
     for (final box in all) {
+      box.id = numbers[box.origin];
       final before = box.style;
       _move(box);
       anew |=
@@ -208,28 +214,8 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     if (_followers.isNotEmpty && !relayout) step(now);
   }
 
-  double? Function(List<Object?> timeline) _along(Box box) => (timeline) {
-    final [who, axis] = timeline;
-    Box? up = who == 'self' ? box : null;
-    if (who == 'nearest') {
-      up = box.anchor;
-      while (up != null && !up.style.scrolls) {
-        up = up.anchor;
-      }
-    }
-    if (who == 'self' && !box.style.scrolls) return null;
-    final stands = (up ?? root)?.style.vertical ?? false;
-    final down = axis == 'y' || axis == (stands ? 'inline' : 'block');
-    if (up == null) {
-      final range = down ? tall - view * scale : 0.0;
-      return range > 0 ? (_from / range).clamp(0.0, 1.0) : null;
-    }
-    final (range, at) = (up.scrollRange, up.scroll);
-    final far = down ? range.height : range.width;
-    return far > 0
-        ? ((down ? at.dy : at.dx).abs() / far).clamp(0.0, 1.0)
-        : null;
-  };
+  Along _along(Box box) =>
+      alongOf(box, (root: root, at: _from, view: view * scale, tall: tall));
 
   void step(double time) {
     now = time;

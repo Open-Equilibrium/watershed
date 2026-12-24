@@ -6,9 +6,10 @@ import '../text.dart';
 import 'backend.dart';
 import 'host_notices.dart';
 import 'host_pins.dart';
+import 'unfinished_moves.dart';
 
 class AgentHostSet(
-  final void Function() _announced,
+  final void Function(String? address) _announced,
   final void Function(String? address) _threadsChanged,
 ) {
   final _hosts =
@@ -27,6 +28,8 @@ class AgentHostSet(
   final notices = HostNotices();
 
   final pins = HostPins();
+
+  final unfinishedMoves = UnfinishedMoves();
 
   final problems = ValueNotifier<Map<String?, String>>(const {});
 
@@ -79,7 +82,10 @@ class AgentHostSet(
       backend: host,
       environment: environment,
       heard: [
-        host.agentAnnouncements().listen((_) => _announced()),
+        host.agentAnnouncements().listen((_) {
+          _announced(address);
+          unawaited(unfinishedMoves.read(address));
+        }),
         host.threadChanges().listen((_) => _threadsChanged(address)),
         host.notices().listen(
           (told) => notices.put(address, told),
@@ -87,6 +93,7 @@ class AgentHostSet(
         ),
       ],
     );
+    unawaited(unfinishedMoves.put(address, host, environment));
     if (machine == null) {
       _machines.remove(address);
     } else {
@@ -98,6 +105,7 @@ class AgentHostSet(
     final host = _hosts.remove(address);
     if (host == null) return;
     notices.remove(address);
+    unfinishedMoves.remove(address);
     for (final heard in host.heard) {
       heard.cancel();
     }

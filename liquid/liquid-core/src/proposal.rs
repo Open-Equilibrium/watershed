@@ -6,8 +6,10 @@ use liquid_channel::MAX_CHANGE_BYTES;
 use serde::{Deserialize, Serialize};
 
 use crate::agent::{scope_of, sensitive_kind};
+use crate::agent_grant;
 use crate::assign::assign_summary;
 use crate::clock::now_ms;
+use crate::fill::filling;
 use crate::model;
 use crate::references::{attachments, references};
 use crate::revision::Known;
@@ -28,6 +30,9 @@ const AT: &str = "at";
 const DESCRIPTION: &str = "description";
 const MUTATION: &str = "mutation";
 const RUN: &str = "run";
+const ASKED_BY: &str = "asked_by";
+const ENDED: &str = "ended";
+const WAITING: &str = "waiting";
 
 pub const MAX_PROPOSALS: usize = 500;
 
@@ -43,6 +48,23 @@ impl Staged {
         Self {
             mutation,
             made: None,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Ended {
+    Allowed,
+    Denied,
+    Withdrawn,
+}
+
+impl Ended {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Allowed => "allowed",
+            Self::Denied => "denied",
+            Self::Withdrawn => "withdrawn",
         }
     }
 }
@@ -142,7 +164,19 @@ fn put(doc: &mut AutoCommit, proposal: &Proposal) -> Result<(), Error> {
     Ok(())
 }
 
-fn retire(doc: &mut AutoCommit, entry: &ObjId) -> Result<(), Error> {
+fn asked_by(actor: &str) -> Option<String> {
+    match serde_json::from_str(actor).ok()? {
+        Actor::Agent { host, thread, .. } => Some(agent_grant::key(&host, &thread)),
+        _ => None,
+    }
+}
+
+fn retire(doc: &mut AutoCommit, entry: &ObjId, ended: Ended) -> Result<(), Error> {
+    let actor = model::string(doc, entry, ACTOR);
+    if let Some(thread) = actor.as_deref().and_then(asked_by) {
+        doc.put(entry, ASKED_BY, thread)?;
+        doc.put(entry, ENDED, ended.name())?;
+    }
     doc.put(entry, ACTOR, "")?;
     doc.put(entry, DESCRIPTION, "")?;
     doc.put(entry, MUTATION, "")?;
@@ -224,7 +258,11 @@ fn assigning(setup: &AutomationSetup) -> String {
         }
         _ => String::new(),
     };
-    format!("; it {}{when}", assign_summary(assign))
+    let outside = match setup.passes_outside() {
+        true => ", also rows from outside without asking",
+        false => "",
+    };
+    format!("; it {}{when}{outside}", assign_summary(assign))
 }
 
 impl<S: Store> Workspace<S> {
@@ -343,6 +381,7 @@ impl<S: Store> Workspace<S> {
             match &step.mutation {
                 Mutation::CreateAutomation { setup } | Mutation::SetAutomation { setup, .. } => {
                     summary.push_str(&assigning(setup));
+                    summary.push_str(&filling(setup));
                 }
                 Mutation::CreatePageFrom {
                     template, parent, ..
@@ -427,21 +466,44 @@ impl<S: Store> Workspace<S> {
             approver: None,
             quiet: false,
         };
-        self.record(action, &[Document::Workspace], Vec::new(), Vec::new())?;
+        let mut changed = vec![Changed::Proposals];
+        let touched = [Document::Workspace];
+        self.record(action, &touched, Vec::new(), Vec::new(), &mut changed)?;
         Ok(Applied {
             action: id,
             created: Some(Created::Proposal(proposal.id)),
-            changed: vec![Changed::Proposals],
+            changed,
             ran: Vec::new(),
             left: crate::Left::default(),
         })
     }
 
-    fn unpropose(&mut self, id: &ProposalId) -> Result<Written, Error> {
+    pub(crate) fn proposal_state(
+        &mut self,
+        host: &str,
+        thread: &str,
+        id: &str,
+    ) -> Result<String, Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        let kept = model::child(doc, &ROOT, PROPOSALS)
+            .and_then(|map| model::stored_in(doc, &map, id))
+            .ok_or(Error::NotFound)?;
+        let text = |key| kept.get(key).unwrap_or_default();
+        let (by, state) = match kept.is_live() {
+            true => (asked_by(text(ACTOR)), WAITING),
+            false => (Some(text(ASKED_BY).to_owned()), text(ENDED)),
+        };
+        if by != Some(agent_grant::key(host, thread)) {
+            return Err(Error::NotFound);
+        }
+        Ok(state.to_owned())
+    }
+
+    fn unpropose(&mut self, id: &ProposalId, ended: Ended) -> Result<Written, Error> {
         let doc = self.doc(&Document::Workspace)?;
         let map = model::child(doc, &ROOT, PROPOSALS).ok_or(Error::NotFound)?;
         let entry = model::live_in(doc, &map, id.as_str()).ok_or(Error::NotFound)?;
-        retire(doc, &entry)?;
+        retire(doc, &entry, ended)?;
         Ok(Written::new(Document::Workspace, Changed::Proposals))
     }
 
@@ -471,7 +533,7 @@ impl<S: Store> Workspace<S> {
             .collect();
         for id in &stale {
             if let Some(entry) = model::live_in(doc, &map, id) {
-                retire(doc, &entry)?;
+                retire(doc, &entry, Ended::Withdrawn)?;
             }
         }
         Ok((!stale.is_empty()).then_some(files))
@@ -487,9 +549,9 @@ impl<S: Store> Workspace<S> {
         if matches!(by, Permission::Owner) {
             return Ok(());
         }
-        let mut scopes = vec![self.scope_of(mutation)?.ok_or(Error::NotAllowed)?];
-        if let Mutation::MoveRows { to, .. } = mutation {
-            scopes.push(Scope::Table(to.clone()));
+        let scopes = self.scopes_of(mutation)?;
+        if scopes.is_empty() {
+            return Err(Error::NotAllowed);
         }
         for scope in scopes {
             if !self.permission_allows(by, &scope)?.approve {
@@ -515,7 +577,7 @@ impl<S: Store> Workspace<S> {
                 .and_then(|()| self.check_still_named(&stored.actor, &step.mutation))
                 .map_err(|error| gone(error, &missing))?;
         }
-        let prelude = self.unpropose(proposal)?;
+        let prelude = self.unpropose(proposal, Ended::Allowed)?;
         if let Some(run) = stored.run {
             return self
                 .approve_run(stored.actor, approver, by, &run, &stored.steps, prelude)
@@ -563,8 +625,8 @@ impl<S: Store> Workspace<S> {
         let forgotten = self
             .forgotten(files, &HashSet::new(), Some(&stored.id))
             .unwrap_or_default();
-        let written = self.unpropose(&stored.id)?;
         let id = ActionId::new()?;
+        let written = self.unpropose(&stored.id, Ended::Denied)?;
         let action = Action {
             id: id.clone(),
             actor: stored.actor,
@@ -583,11 +645,13 @@ impl<S: Store> Workspace<S> {
             quiet: false,
         };
         self.pending.extend(forgotten);
-        self.record(action, &written.touched, Vec::new(), Vec::new())?;
+        let mut changed = vec![Changed::Proposals];
+        let touched = &written.touched;
+        self.record(action, touched, Vec::new(), Vec::new(), &mut changed)?;
         Ok(Applied {
             action: id,
             created: None,
-            changed: vec![Changed::Proposals],
+            changed,
             ran: Vec::new(),
             left: crate::Left::default(),
         })

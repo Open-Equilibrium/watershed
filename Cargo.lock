@@ -1206,8 +1206,6 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 [[package]]
 name = "hexane"
 version = "1.0.0-alpha.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3cbb0427b8b047790023c70cf9952a4e5da70c2322634d82d6be5896a8843529"
 dependencies = [
  "leb128",
  "thiserror",
@@ -1919,6 +1917,7 @@ version = "0.0.0"
 dependencies = [
  "aws-lc-rs",
  "base64",
+ "flate2",
  "futures-util",
  "getrandom 0.4.4",
  "jiff",

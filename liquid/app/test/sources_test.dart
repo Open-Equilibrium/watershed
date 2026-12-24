@@ -239,8 +239,13 @@ void main() {
     await settle(tester);
     kit.workspace.open.value = OpenPage(area(), kit.page);
     await settle(tester);
-    expectOne(find.text(says));
-    expectNone(inSidebar(says));
+    expectOne(
+      find.text(
+        'The Source this Chart shows was deleted for good. '
+        'Choose other data.',
+      ),
+    );
+    expectNone(find.text(says));
     expect(kit.workspace.sources(area()).value, isEmpty);
     await tester.tap(find.byKey(const Key('disclosure')).first);
     await settle(tester);

@@ -150,4 +150,22 @@ void main() {
       closeTo(wide(['Avenir Next'], '✎', 400), .01),
     );
   });
+
+  test('upright signs take half their room only in a font that has halves', () {
+    final shaper = TextShaper(
+      AppInk(fonts: const CssFonts(), images: (_) => null),
+    );
+    double tall(String family) => shaper
+        .shape(
+          '、「',
+          CssStyle({
+            'font-size': 20,
+            'font-faces': [family],
+            'writing-mode': 'vertical-rl',
+          }),
+        )
+        .width;
+    expect(tall('Hiragino Sans'), 30);
+    expect(tall('Songti SC'), 40);
+  });
 }

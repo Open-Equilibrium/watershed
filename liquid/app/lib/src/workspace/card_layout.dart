@@ -56,7 +56,7 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
   }
 
   late final _followed = FollowedSources(
-    widget.data.views.state.workspace,
+    widget.data.views.state,
     changed: () => unawaited(load()),
     failed: widget.data.views.state.readFailed,
   );

@@ -9,9 +9,9 @@ use crate::root_map;
 use crate::store::{Store, Write};
 use crate::workspace::Written;
 use crate::{
-    Actor, Applied, AreaId, BlockId, ChartSource, Created, Document, Error, IndexEntry, IndexWrite,
-    Mutation, Origin, PageId, Place, Request, Shown, SourceFile, SourceId, SourceTable, Target,
-    Workspace, read_source,
+    Actor, Applied, AreaId, BlockId, Changed, ChartSource, Created, Document, Error, IndexEntry,
+    IndexWrite, Mutation, Origin, PageId, Place, Request, SourceFile, SourceId, Target, Workspace,
+    read_source,
 };
 
 const MAX_HOST: usize = 256;
@@ -279,32 +279,10 @@ impl<S: Store> Workspace<S> {
         read_source(&self.source_root(source)?, inside)
     }
 
-    pub(crate) fn source_table(
-        &mut self,
-        source: &SourceId,
-    ) -> Result<(String, SourceTable), Error> {
-        let file = self.source_file(source, "")?;
-        match file.shown {
-            Shown::Table(table) => Ok((file.name, table)),
-            _ => Err(Error::WrongKind),
-        }
-    }
-
     pub fn source_users(&mut self, source: &SourceId) -> Result<Vec<SourceUser>, Error> {
         self.area_of_source(source)?;
-        let doc = self.doc(&Document::Source(source.clone()))?;
-        let used: Vec<(BlockId, PageId)> = doc
-            .map_range(&ROOT, ..)
-            .filter_map(|item| {
-                let block = item.key.strip_prefix(USED)?;
-                let ValueRef::Scalar(ScalarValueRef::Str(page)) = item.value else {
-                    return None;
-                };
-                Some((BlockId::stored(block), PageId::stored(&page)))
-            })
-            .collect();
         let mut users = Vec::new();
-        for (block, page) in used {
+        for (block, page) in self.named_users(source)? {
             let reads = match self.chart(&page, &block) {
                 Ok(Some(chart)) => chart.setup.source == Some(ChartSource::Source(source.clone())),
                 _ => false,
@@ -318,6 +296,27 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(users)
+    }
+
+    fn named_users(&mut self, source: &SourceId) -> Result<Vec<(BlockId, PageId)>, Error> {
+        let doc = self.doc(&Document::Source(source.clone()))?;
+        let named = doc.map_range(&ROOT, ..).filter_map(|item| {
+            let block = item.key.strip_prefix(USED)?;
+            let ValueRef::Scalar(ScalarValueRef::Str(page)) = item.value else {
+                return None;
+            };
+            Some((BlockId::stored(block), PageId::stored(&page)))
+        });
+        Ok(named.collect())
+    }
+
+    pub(crate) fn drawn_from(
+        &mut self,
+        source: &SourceId,
+    ) -> impl Iterator<Item = Changed> + use<S> {
+        let users = self.named_users(source).unwrap_or_default().into_iter();
+        let charts = users.map(|(block, page)| Changed::Block(page, block));
+        std::iter::once(Changed::Source(source.clone())).chain(charts)
     }
 
     pub(crate) fn area_holding_source(&mut self, source: &SourceId) -> Result<AreaId, Error> {
@@ -409,6 +408,7 @@ impl<S: Store> Workspace<S> {
         model::mark_deleted(doc, &entry)?;
         let mut written = Written::pages(&area);
         written.index.push(source_entry(source, None));
+        written.changed.extend(self.drawn_from(source));
         self.grants_left(&[Target::Source(source.clone())], &mut written)?;
         Ok(written)
     }

@@ -55,6 +55,27 @@ impl<S: Store> Workspace<S> {
         self.planned_rows(&plan, page, &query)
     }
 
+    pub fn joined_row_ids(
+        &mut self,
+        reader: &Permission,
+        page: &PageId,
+        view: &ViewId,
+        query: &RowQuery,
+    ) -> Result<Vec<(BlockId, RowId)>, Error> {
+        let plan = self.joined_plan(reader, page, view)?;
+        let query = database_query::usable(&plan.database, query.clone());
+        let at = self.held_answer(&plan, page, &query, &[])?;
+        let picks = self.joined[at].picks().skip(query.start).take(query.limit);
+        let picks: Vec<Pick> = picks.collect();
+        let mut found = Vec::with_capacity(picks.len());
+        for (table, row) in picks {
+            let table = &plan.members[table].id;
+            let index = self.held_index(table).ok_or(Error::NotFound)?;
+            found.push((table.clone(), index.rows[row].id.clone()));
+        }
+        Ok(found)
+    }
+
     pub(crate) fn planned_rows(
         &mut self,
         plan: &Arc<Plan>,
@@ -562,6 +583,8 @@ impl<S: Store> Workspace<S> {
                             .collect(),
                         computed: Vec::new(),
                         links: Vec::new(),
+                        marks: Vec::new(),
+                        outside: None,
                         page: false,
                         kept_page: None,
                         comments: 0,

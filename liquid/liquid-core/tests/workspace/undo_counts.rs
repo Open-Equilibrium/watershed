@@ -72,6 +72,20 @@ fn a_value_others_wrote_in_a_row_without_a_page_is_counted_when_it_is_hidden() {
 }
 
 #[test]
+fn what_a_revert_takes_back_is_not_counted_as_hidden_with_it() {
+    let (mut g, area, _) = Guest::new();
+    let costs = table_in_area(&mut g.w, &area, "Costs");
+    let name = first_field(&mut g.w, &costs);
+    let rows = [(); 2].map(|()| row(&mut g.w, &costs));
+    for row in &rows {
+        fills(&mut g, &costs, row, &name, Cell::Text("Hotel".into()));
+    }
+    let both: Vec<_> = g.w.history(None, 2).unwrap();
+    let both: Vec<_> = both.into_iter().map(|action| action.id).collect();
+    assert_eq!(g.w.revert(&owner(), &both).unwrap().left, NOTHING);
+}
+
+#[test]
 fn the_count_of_rewritten_words_does_not_depend_on_their_order() {
     for (partly, wholly) in [(7, 18), (18, 7)] {
         let (mut g, _, trip) = Guest::new();

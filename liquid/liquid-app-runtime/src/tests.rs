@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 mod fields;
 mod files;
+mod find;
 mod live;
 mod locales;
 mod looks;

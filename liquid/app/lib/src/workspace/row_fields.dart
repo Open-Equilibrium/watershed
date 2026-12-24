@@ -10,12 +10,14 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_cell.dart';
 import 'agent_review.dart';
+import 'ai_value.dart';
 import 'cell_pickers.dart';
 import 'cell_values.dart';
 import 'field_panel.dart' show fieldKindIcon;
 import 'link_menu.dart';
 import 'lookup.dart';
 import 'moved_rows.dart' show movedLinks;
+import 'same_content.dart';
 import 'table_cells.dart';
 import 'table_data.dart';
 import 'values_menu.dart';
@@ -71,18 +73,45 @@ class _RowFieldsState() extends State<RowFields> {
 
   void _write(BridgeField field, BridgeCell cell) {
     final (data, row) = (_data, widget.row);
+    _save(
+      field,
+      cell,
+      (next) => data.views.write(
+        data.change(
+          .setCell,
+          row: row.id,
+          field: field.id,
+          cell: next ?? emptyValue,
+        ),
+        const [],
+        shouldReport: unreported,
+      ),
+    );
+  }
+
+  void _save(
+    BridgeField field,
+    BridgeCell cell,
+    Future<void> Function(BridgeCell? next) write,
+  ) {
+    final (data, row) = (_data, widget.row);
     data
         .cell(row, field.id)
-        .edit(
-          (_) => cell.kind == .empty ? null : cell,
-          (next) async => data.views.write(
-            await data.typedCell(row.id, field, next ?? emptyValue),
-            const [],
-            shouldReport: unreported,
-          ),
-        )
+        .edit((_) => cell.kind == .empty ? null : cell, write)
         .then((_) => _changed(), onError: (Object _) => _refused(field.id));
     _changed();
+  }
+
+  BridgeAiMark? _mark(BridgeField field) =>
+      sameContent(_held(field), cellOf(widget.row, field.id))
+      ? markOn(widget.row, field.id)
+      : null;
+
+  void _choose(BridgeField field, BridgeCell cell) {
+    _mark(field) != null && sameContent(_held(field), cell)
+        ? _data.setCell(widget.row.id, field.id, cell).ignore()
+        : _write(field, cell);
+    _closePick();
   }
 
   void _changed() {
@@ -95,9 +124,24 @@ class _RowFieldsState() extends State<RowFields> {
     _changed();
   }
 
+  void _typeFound(BridgeField field, String text) {
+    final (data, row) = (_data, widget.row.id);
+    _save(
+      field,
+      text.isEmpty ? emptyValue : textValue(.text, text),
+      (_) => data.typeFound(row, field.id, text),
+    );
+  }
+
   void _typed(BridgeField field, String text) {
     final trimmed = text.trim();
     final held = _held(field);
+    if (field.found) {
+      if (trimmed != typedText(field, held, _data.numbers)) {
+        _typeFound(field, trimmed);
+      }
+      return;
+    }
     if (field.kind == .number) {
       final number = trimmed.isEmpty ? null : _data.numbers.tryParse(trimmed);
       if (trimmed.isNotEmpty && number == null) return;
@@ -220,7 +264,14 @@ class _RowFieldsState() extends State<RowFields> {
         value: held,
       );
 
-  Widget _shown(BridgeField field, BridgeCell? held) {
+  Widget _shown(BridgeField field, BridgeCell? held) => AiValue(
+    state: _data.views.state,
+    mark: _mark(field),
+    named: true,
+    child: _plain(field, held),
+  );
+
+  Widget _plain(BridgeField field, BridgeCell? held) {
     final empty = switch (field.kind) {
       .checkbox || .formula => false,
       .link => held == null || held.links.isEmpty,
@@ -272,11 +323,7 @@ class _RowFieldsState() extends State<RowFields> {
     final ws = context.ws;
     final text = _texts.putIfAbsent(
       field.id,
-      () => TextEditingController(
-        text: field.kind == .number
-            ? (held == null ? '' : numberText(_data.numbers, held.number))
-            : held?.text ?? '',
-      ),
+      () => TextEditingController(text: typedText(field, held, _data.numbers)),
     );
     return Focus(
       onFocusChange: (focused) {
@@ -329,9 +376,11 @@ class _RowFieldsState() extends State<RowFields> {
           onEnter: () {
             final typed = _pickText.text.trim();
             final day = parseDay(typed, _data.days);
-            day != null || (typed.isEmpty && held != null)
-                ? _pickDay(field, day)
-                : _closePick();
+            if (day != null || (typed.isEmpty && held != null)) {
+              return _pickDay(field, day);
+            }
+            if (field.found && typed.isNotEmpty) _typeFound(field, typed);
+            _closePick();
           },
           onClear: () => _pickDay(field, null),
           onClose: _closePick,
@@ -356,14 +405,16 @@ class _RowFieldsState() extends State<RowFields> {
       .select => _picked(
         field,
         held,
-        height: SelectPicker.heightFor(field.options.length),
+        height: SelectPicker.heightFor(
+          field.options.length,
+          mark: _mark(field),
+        ),
         menu: () => SelectPicker(
           field: field,
           text: _pickText,
-          onPick: (option) {
-            _write(field, textValue(.select, option.id));
-            _closePick();
-          },
+          mark: _mark(field),
+          onClear: () => _choose(field, emptyValue),
+          onPick: (option) => _choose(field, textValue(.select, option.id)),
           onCreate: (name) {
             unawaited(_create(field, name));
             _closePick();
@@ -396,6 +447,7 @@ class _RowFieldsState() extends State<RowFields> {
         AgentCell(
           state: _data.views.state,
           table: _data.block,
+          fields: _data.database.fields,
           row: widget.row.id,
           title: rowTitle(widget.row, _data.database),
           worker: workerOn(widget.row),

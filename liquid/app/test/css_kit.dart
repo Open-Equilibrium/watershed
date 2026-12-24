@@ -84,6 +84,25 @@ Map<String, Object?> el(
   if (states != 0) 'd': states,
 };
 
+Map<String, Object?> relative(Map<String, Object?> tree) {
+  var next = 0;
+  Object? told(Object? node) {
+    if (node is! Map<String, Object?> || node['type'] == null) return node;
+    final id = node['id'] as int?;
+    final by = id == null ? null : id - next;
+    if (id != null) next = id + 1;
+    return {
+      for (final MapEntry(:key, :value) in node.entries)
+        if (key != 'id') key: value,
+      if (by != 0) 'id': by,
+      if (node['children'] case final List<Object?> children)
+        'children': children.map(told).toList(),
+    };
+  }
+
+  return told(tree)! as Map<String, Object?>;
+}
+
 final class CssKit(final WidgetTester tester) {
   final workspace = CssWorkspace();
   final reported = <String>[];
@@ -110,21 +129,29 @@ final class CssKit(final WidgetTester tester) {
     List<Object?> fonts = const [],
     Map<String, Object?> state = const {},
   }) {
-    final turn = asked('style').last['turn'];
+    final question = asked('style').last;
+    final around = question['around']! as Map<String, Object?>;
     arrive(
       jsonEncode({
-        ...tree,
+        ...tree['since'] == null ? relative(tree) : tree,
         'css': {
           'styles': styles,
           'fonts': fonts,
           'version': 1,
-          'turn': turn,
+          'turn': question['turn'],
           'timers': timers,
+          'containers': around['containers'],
           ...state,
         },
       }).replaceAll('"1e999"', '1e999'),
     );
   }
+
+  void reopen(Map<String, Object?> tree, List<Object?> styles) => answer(
+    tree,
+    styles,
+    state: const {'turn': null, 'containers': <String, Object?>{}},
+  );
 
   void draw(List<Object?> commands) => arrive(
     jsonEncode({

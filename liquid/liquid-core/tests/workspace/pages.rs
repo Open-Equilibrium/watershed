@@ -275,6 +275,7 @@ fn a_table_outlives_its_last_view_and_its_deletion_takes_its_views_and_dependent
             trigger: Some(trigger),
             conditions: Vec::new(),
             steps,
+            outside: false,
         }),
     };
     created(

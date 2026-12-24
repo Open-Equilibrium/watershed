@@ -138,8 +138,8 @@ extension SessionHosts on SessionState {
   String _unanswered(String? address) =>
       hostProblems.value[address] ?? _notConnected;
 
-  void _agentsAnnounced() {
-    unawaited(agents.agentChanged());
+  void _agentsAnnounced(String? address) {
+    unawaited(agents.agentChanged(address));
     for (final SessionState(:thread) in together) {
       if (thread.draft) unawaited(thread.tools.read());
     }
@@ -175,45 +175,45 @@ extension SessionHosts on SessionState {
         (await _listSessions(
           address,
           host,
-          environment,
-        )).where((listed) => listed.thread.id == id).firstOrNull;
+        ))?.where((listed) => listed.thread.id == id).firstOrNull;
   }
 
   Future<bool> loadThreads() async {
     if (main case final main?) return main.loadThreads();
-    final listing = ++_listings;
-    for (final address in _agents.connected) {
-      unawaited(
-        _readGitProjects(
-          address,
-          _agents[address]!,
-        ).onError((_, _) => const []),
-      );
+    final read = {for (final at in _agents.connected) at: _agents[at]};
+    unawaited(agents.load());
+    await Future.wait(read.keys.map(loadThreadsOf));
+    return _agents.connected.every((at) => identical(_agents[at], read[at]));
+  }
+
+  Future<void> loadThreadsOf(String? address) async {
+    if (main case final main?) return main.loadThreadsOf(address);
+    if (_agents[address] case final host?) {
+      unawaited(_readGitProjects(address, host).onError((_, _) => const []));
     }
-    await Future.wait([
-      for (final address in _agents.connected) _readThreads(address),
-    ]);
-    if (listing == _listings) {
-      _showThreads();
-      unawaited(agents.load());
-    }
-    return listing == _listings;
+    await _rereadThreads(address);
   }
 
   Future<void> loadStart() async {
     unawaited(readSnoozePresets());
-    await loadThreads();
-    await _readStart();
+    await Future.wait([loadThreads(), _readStart()]);
   }
 
   Future<void> _readStart() async {
     final draft = thread;
+    final read = ++draft._startReads;
     if (draft.draft) unawaited(draft.tools.read());
+    final view = draft.viewHost;
+    final address = draft.draft ? draft.startHostAddress : draft.address;
     try {
-      final view = draft.viewHost;
       if (view != null) {
+        final favorites = view.favorites()..ignore();
         final listed = await view.providers();
-        final starred = await view.favorites();
+        final starred = await favorites;
+        if (!identical(draft.viewHost, view) || read < draft._startShown) {
+          return;
+        }
+        draft._startShown = read;
         draft.providers.value = listed;
         draft.favorites.value = starred;
         draft.model.value ??= startModel(listed);
@@ -227,6 +227,10 @@ extension SessionHosts on SessionState {
         draft.base.value = await defaultRef(git.backend);
       }
     } on Object catch (error) {
+      if (view != null) {
+        if (identical(draft.viewHost, view)) await loadThreadsOf(address);
+        if (!identical(draft.viewHost, view)) return;
+      }
       notify(.error, 'Could not read the threads: $error');
     }
   }
@@ -244,6 +248,7 @@ extension SessionHosts on SessionState {
     if (!draft.draft ||
         draft._modelPicked ||
         draft.startRoot.value != root ||
+        !identical(draft.viewHost, host) ||
         !identical(draft.wantedModel, wanted)) {
       return;
     }
@@ -261,7 +266,7 @@ extension SessionHosts on SessionState {
     final sorted =
         [
           for (final address in _agents.addresses)
-            ...?_threadLists[address]?.threads,
+            ...?_threadLists.last(address),
         ].indexed.toList()..sort((left, right) {
           final newer = (right.$2.thread.updatedMs ?? 0).compareTo(
             left.$2.thread.updatedMs ?? 0,
@@ -272,43 +277,34 @@ extension SessionHosts on SessionState {
   }
 
   Future<void> _rereadThreads(String? address) async {
-    await _readThreads(address);
+    await _threadLists.ask(
+      address,
+      (host) => _listSessions(address, host),
+      (threads) => panelMemory.retain(environmentOf(address)!, {
+        for (final listed in threads) listed.thread.id,
+      }, address: address),
+    );
     _showThreads();
   }
 
-  Future<void> _readThreads(String? address) async {
-    final host = _agents[address];
-    if (host == null) return;
-    final read = ++_threadReads;
-    final environment = _agents.environmentOf(address)!;
-    final threads = await _listSessions(address, host, environment);
-    if (!identical(_agents[address], host) ||
-        read < (_threadLists[address]?.read ?? 0)) {
-      return;
-    }
-    _threadLists[address] = (
-      read: read,
-      environment: environment,
-      threads: threads,
-    );
-    panelMemory.retain(environment, {
-      for (final listed in threads) listed.thread.id,
-    }, address: address);
+  Future<void> _readName(String? address, HostBackend host) async {
+    if (_agents.hasName(address)) return;
+    try {
+      _agents.setName(address, await host.environmentName());
+    } on Object catch (_) {}
   }
 
-  Future<List<HostThread>> _listSessions(
+  Future<List<HostThread>?> _listSessions(
     String? address,
     HostBackend host,
-    String environment,
   ) async {
-    if (!_agents.hasName(address)) {
-      try {
-        _agents.setName(address, await host.environmentName());
-      } on Object catch (_) {}
-    }
+    final environment = _agents.environmentAt(host)!;
+    final named = _readName(address, host);
     try {
+      final threads = await host.threads();
+      await named;
       return [
-        for (final listed in await host.threads())
+        for (final listed in threads)
           HostThread(
             host: host,
             address: address,
@@ -322,34 +318,41 @@ extension SessionHosts on SessionState {
       if (identical(_agents[address], host)) {
         failHost(address, hostProblem(address, error));
       }
-      return const [];
+      return null;
     }
   }
 
   Future<void> addHost(
     String? address,
     HostBackend host, {
-    String? machine,
+    FutureOr<String?> machine,
+    bool Function()? wanted,
   }) async {
     final String environment;
+    final String? kind;
     try {
       environment = await host.environmentId();
+      kind = machine is Future<String?> ? await machine : machine;
     } on Object {
       host.close();
       rethrow;
     }
-    if (_threadLists[address]?.environment != environment) {
-      _threadLists.remove(address);
+    if (wanted != null && !wanted()) return host.close();
+    if (_agents.lastEnvironmentOf(address) != environment) {
+      _threadLists.forget(address);
     }
-    _agents.put(address, host, machine, environment);
+    _agents.put(address, host, kind, environment);
     _setProblem(address, null);
     for (final state in together) {
       state._hostAnswers(address, host, environment);
     }
-    await loadStart();
-    for (final state in _beside) {
-      unawaited(state._readStart());
-    }
+    unawaited(readSnoozePresets());
+    unawaited(agents.load());
+    await Future.wait([
+      loadThreadsOf(address),
+      for (final state in together)
+        if (identical(state.thread.viewHost, host)) state._readStart(),
+    ]);
   }
 
   void _hostAnswers(String? address, HostBackend host, String environment) {
@@ -466,7 +469,8 @@ extension SessionHosts on SessionState {
         panelMemory.forget(environment);
       }
     }
-    _threadLists.remove(address);
+    _threadLists.forget(address);
+    _showThreads();
     _setProblem(address, null);
     unawaited(sidebar.forgetHost(address, hostAddresses));
     _gitProjects.remove(address);

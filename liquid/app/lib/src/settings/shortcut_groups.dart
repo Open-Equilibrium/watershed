@@ -129,6 +129,12 @@ const List<ShortcutGroup> leftGroups = [
       ShortcutEntry(.openRowInNewTab),
       ShortcutEntry(.insertRowBelow),
       ShortcutEntry(.deleteRow),
+      .fixed(.extendSelection),
+      .fixed(.extendToEnd),
+      .fixed(.selectRows),
+      .fixed(.selectColumn),
+      ShortcutEntry(.fillDown),
+      .fixed(.clearCells),
     ],
   ),
 ];

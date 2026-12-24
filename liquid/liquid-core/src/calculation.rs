@@ -1,5 +1,6 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType};
@@ -228,6 +229,7 @@ pub(crate) fn read<S: Store>(
 pub enum Used {
     Table(BlockId),
     Block(PageId, BlockId),
+    Source(SourceId),
 }
 
 type Key = (String, String, String);
@@ -250,7 +252,7 @@ struct Cache {
     columns: HashSet<(BlockId, FieldId)>,
     read_columns: HashMap<[String; 2], Operand>,
     results: HashMap<String, Result<Value, crate::Failure>>,
-    sources: HashMap<SourceId, Option<Rc<(String, SourceTable)>>>,
+    sources: HashMap<SourceId, Option<(String, Arc<SourceTable>)>>,
     cut_series: HashMap<(PageId, BlockId), (usize, Operand)>,
     depth: usize,
     cuts: usize,
@@ -293,10 +295,14 @@ impl<'w, S: Store> Values<'w, S> {
         Some(index)
     }
 
-    fn source(&mut self, id: &str) -> Option<Rc<(String, SourceTable)>> {
+    fn source(&mut self, id: &str) -> Option<(String, Arc<SourceTable>)> {
         let source = SourceId::parse(id)?;
         if !self.cache.sources.contains_key(&source) {
-            let read = self.workspace.source_table(&source).ok().map(Rc::new);
+            let read = self.workspace.source_table(&source).ok();
+            let document = crate::Document::Source(source.clone());
+            if read.is_some() || !matches!(self.workspace.held(&document), Ok(None)) {
+                self.uses.insert(Used::Source(source.clone()));
+            }
             self.cache.sources.insert(source.clone(), read);
         }
         self.cache.sources[&source].clone()
@@ -338,7 +344,10 @@ impl<'w, S: Store> Values<'w, S> {
                     )
                 }
             }
-            _ => Operand::Value(MISSING),
+            _ => {
+                self.uses.insert(Used::Block(page.clone(), chart.clone()));
+                Operand::Value(MISSING)
+            }
         };
         if is_cut {
             self.workspace.reading_cut = true;
@@ -450,6 +459,59 @@ impl<'w, S: Store> Values<'w, S> {
             self.cache.cut.insert(key, cut);
         }
         value
+    }
+
+    fn table_with(&self, field: &str) -> Option<BlockId> {
+        let mut tables = self.cache.fields.iter();
+        let held = |fields: &[Rc<Field>]| fields.iter().any(|one| one.id.as_str() == field);
+        tables.find_map(|(table, fields)| held(fields).then(|| table.clone()))
+    }
+
+    fn use_link(&mut self, link: &Reference, field: &Reference) {
+        let (table, link) = match link.ids() {
+            [link] => (self.table_with(link), link),
+            [table, link] => (BlockId::parse(table), link),
+            _ => return,
+        };
+        let link = table.and_then(|table| self.field(&table, link));
+        let target = link.and_then(|link| link.link.clone());
+        if let (Some(target), [field]) = (target, field.ids()) {
+            self.column(target.as_str(), field);
+        }
+    }
+
+    fn use_unevaluated(&mut self, formula: &Formula) {
+        let of_file = |used: &Used| matches!(used, Used::Source(_));
+        if !self.uses.iter().any(of_file) {
+            return;
+        }
+        let unread = self.workspace.unread_source;
+        let mut formulas = vec![formula.clone()];
+        let mut followed = HashSet::new();
+        while !formulas.is_empty() {
+            for formula in formulas.drain(..) {
+                let references: Vec<&Reference> = formula.references().collect();
+                for (link, field) in formula.links() {
+                    self.use_link(references[*link], references[*field]);
+                }
+                for reference in references {
+                    match reference.ids() {
+                        [field] => {
+                            if let Some(table) = self.table_with(field) {
+                                self.column(table.as_str(), field);
+                            }
+                        }
+                        _ => drop(self.resolve(reference)),
+                    }
+                }
+            }
+            for (source, formula) in &self.cache.parsed {
+                if followed.insert(source.clone()) {
+                    formulas.extend(formula.as_deref().cloned());
+                }
+            }
+        }
+        self.workspace.unread_source = unread;
     }
 
     fn line(&mut self, page: &str, block: &str, line: &str) -> Value {
@@ -607,6 +669,7 @@ impl<'w, S: Store> Values<'w, S> {
     }
 
     fn field(&mut self, table: &BlockId, field: &str) -> Option<Rc<Field>> {
+        self.uses.insert(Used::Table(table.clone()));
         if !self.cache.fields.contains_key(table) {
             let database = self.workspace.database(table).ok()??;
             self.cache.fields.insert(
@@ -614,7 +677,6 @@ impl<'w, S: Store> Values<'w, S> {
                 database.fields.into_iter().map(Rc::new).collect(),
             );
         }
-        self.uses.insert(Used::Table(table.clone()));
         self.cache.fields[table]
             .iter()
             .find(|known| known.id.as_str() == field)
@@ -700,10 +762,6 @@ impl<'w, S: Store> Values<'w, S> {
     }
 }
 
-pub(crate) fn evaluate<S: Store>(workspace: &mut Workspace<S>, source: &str) -> Value {
-    evaluate_uses(workspace, source, None).0
-}
-
 pub(crate) fn evaluate_uses<S: Store>(
     workspace: &mut Workspace<S>,
     source: &str,
@@ -714,6 +772,7 @@ pub(crate) fn evaluate_uses<S: Store>(
             let mut values = Values::new(workspace);
             values.home = home.cloned();
             let value = values.deeper(&formula, None);
+            values.use_unevaluated(&formula);
             (value, values.uses)
         }
         Err(_) => (Value::Error(crate::Failure::Name), BTreeSet::new()),
@@ -724,12 +783,16 @@ pub(crate) fn used_key(used: &Used) -> String {
     match used {
         Used::Table(table) => format!("table:{table}"),
         Used::Block(page, block) => format!("block:{page}:{block}"),
+        Used::Source(source) => format!("source:{source}"),
     }
 }
 
 pub(crate) fn used_of(text: &str) -> Option<Used> {
     if let Some(table) = text.strip_prefix("table:") {
         return Some(Used::Table(BlockId::parse(table)?));
+    }
+    if let Some(source) = text.strip_prefix("source:") {
+        return Some(Used::Source(SourceId::parse(source)?));
     }
     let (page, block) = text.strip_prefix("block:")?.split_once(':')?;
     Some(Used::Block(PageId::parse(page)?, BlockId::parse(block)?))
@@ -743,7 +806,9 @@ impl<S: Store> Workspace<S> {
     ) -> Result<crate::Row, Error> {
         let (_, index) = self.database_index(table)?;
         let cells = index.cells(row).ok_or(Error::NotFound)?;
+        let outside = index.outside(row);
         let mut shown = crate::Row {
+            outside,
             id: row.clone(),
             cells: cells
                 .iter()
@@ -751,6 +816,7 @@ impl<S: Store> Workspace<S> {
                 .collect(),
             computed: Vec::new(),
             links: Vec::new(),
+            marks: Vec::new(),
             page: false,
             kept_page: None,
             comments: 0,

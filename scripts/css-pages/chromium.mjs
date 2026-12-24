@@ -64,7 +64,7 @@ function frozen(held) {
   const svg = document.querySelector("svg");
   svg.pauseAnimations();
   svg.setCurrentTime(held / 1000);
-  for (const animation of document.getAnimations()) {
+  for (const animation of document.getAnimations().filter(({ playState }) => playState !== "paused")) {
     animation.pause();
     animation.currentTime = held;
     animation.commitStyles();
@@ -242,7 +242,7 @@ export async function record(stage, folder, out, { shots = SHOTS, planted = "", 
     });
     if (planted && !(stage.planted = await page.evaluate(planted))) return { faults: ["nothing to plant"] };
     await page.evaluate(held => {
-      for (const animation of document.getAnimations().filter(({ timeline }) => timeline === document.timeline)) {
+      for (const animation of document.getAnimations().filter(({ timeline, playState }) => timeline === document.timeline && playState !== "paused")) {
         animation.pause();
         animation.currentTime = held;
       }

@@ -10,8 +10,8 @@ use common::*;
 use liquid_core::{
     ActionId, AutomationSetup, AutomationStep, BlockId, Cell, ChartKind, ChartSetup, ChartSource,
     ChartValue, Created, Document, Error, FieldId, FieldKind, FieldTotal, Filter, JoinedColumn,
-    Match, MemoryStore, Mutation, OptionId, PageId, Permission, Place, RowId, Sort, Step, Store,
-    Template, Total, Trigger, ValueChange, ViewId, Write,
+    Match, MemoryStore, Mutation, OptionId, Origin, PageId, Permission, Place, Request, RowId,
+    Sort, Step, Store, Template, Total, Trigger, ValueChange, ViewId, Write,
 };
 use serde_json::{Value, json};
 
@@ -415,6 +415,74 @@ fn undoing_one_value_keeps_the_ones_added_after_it() {
     t.change(0, t.of(&[1]), Empty).unwrap();
     t.w.revert(&owner(), &[first]).unwrap();
     assert_eq!(t.held(), [t.of(&[1])]);
+}
+
+#[test]
+fn one_value_is_taken_back_beside_another_an_agent_or_a_person_added_since() {
+    for agent_first in [true, false] {
+        let mut t = tickets(&[&[]]);
+        let agent = scribe(&mut t.w, Template::CanManage);
+        let mut added = Vec::new();
+        for (at, by_agent) in [(0, agent_first), (1, !agent_first)] {
+            let request = Request {
+                actor: if by_agent { agent.clone() } else { owner() },
+                origin: Origin::Cli,
+                mutation: Mutation::ChangeValues {
+                    block: t.table.clone(),
+                    row: t.rows[0].clone(),
+                    cells: Vec::new(),
+                    values: vec![ValueChange {
+                        field: t.labels.clone(),
+                        add: t.of(&[at]),
+                        remove: Empty,
+                    }],
+                },
+            };
+            added.push(t.w.apply(request).unwrap().action);
+        }
+        t.w.revert(&owner(), &added[..1]).unwrap();
+        assert_eq!(t.held(), [t.of(&[1])]);
+        t.w.revert(&owner(), &added[1..]).unwrap();
+        assert_eq!(t.held(), [Empty]);
+    }
+}
+
+#[test]
+fn a_reverted_conversion_shows_the_same_of_two_values_chosen_at_once() {
+    for _ in 0..12 {
+        let mut t = tickets(&[&[]]);
+        t.several(false, None).unwrap();
+        let (yes, no) = (t.one(0), t.one(1));
+        let store = t.w.into_store();
+        let mut other = Workspace::open(store.clone()).unwrap();
+        set_cell(&mut other, &t.table, &t.rows[0], &t.labels, yes);
+        t.w = Workspace::open(store).unwrap();
+        t.set(&t.rows[0].clone(), no).unwrap();
+        let document = Document::Table(t.table.clone());
+        let load = |mut store: MemoryStore| {
+            AutoCommit::load(&store.chunks(&document).unwrap().concat()).unwrap()
+        };
+        let mut store = t.w.into_store();
+        let mut both = load(store.clone());
+        both.merge(&mut load(other.into_store())).unwrap();
+        let write = Write::Replace {
+            document: document.clone(),
+            snapshot: both.save(),
+        };
+        store.migrate(&[write]).unwrap();
+        t.w = Workspace::open(store).unwrap();
+        let before = t.held();
+        assert!(before == [t.one(0)] || before == [t.one(1)]);
+        let convert = Mutation::SetFieldKind {
+            block: t.table.clone(),
+            field: t.labels.clone(),
+            kind: FieldKind::Checkbox,
+            several: false,
+        };
+        let converted = apply(&mut t.w, convert).unwrap().action;
+        t.w.revert(&owner(), &[converted]).unwrap();
+        assert_eq!(t.held(), before);
+    }
 }
 
 #[test]
@@ -983,6 +1051,7 @@ fn an_automation_adds_and_removes_one_value_and_forgets_a_removed_one() {
             matches: Match::NoneOf(both.clone()),
         }],
         steps: vec![step(both.clone(), export.clone(), both)],
+        outside: false,
     };
     let made = created(
         &mut t.w,
@@ -1045,25 +1114,6 @@ fn an_agents_added_value_is_marked_at_its_cell() {
     let marks = t.w.review_marks(&t.page).unwrap();
     let cells: Vec<_> = marks.cells.iter().map(|(_, _, field, _)| field).collect();
     assert_eq!(cells, [&t.labels]);
-}
-
-struct Random(u64);
-
-impl Random {
-    fn below(&mut self, end: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        (self.0 % end as u64) as usize
-    }
-
-    fn some(&mut self, among: &[usize], most: usize) -> Vec<usize> {
-        let mut left = among.to_vec();
-        let count = (1 + self.below(most)).min(left.len());
-        (0..count)
-            .map(|_| left.swap_remove(self.below(left.len())))
-            .collect()
-    }
 }
 
 const VALUES: usize = 70;
@@ -1468,7 +1518,7 @@ fn values_behave_like_a_plain_list_through_edits_merges_undo_and_the_limit() {
     let mut largest = 0;
     for mut start in [Device::select(), Device::link()] {
         for seed in 1..=5_u64 {
-            let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+            let mut random = Random::of(seed);
             let mut both;
             (start, both) = start.apart();
             for _ in 0..3 {
@@ -1685,6 +1735,7 @@ fn an_automation_whose_condition_no_longer_fits_reports_it_and_does_not_run() {
             }
             .into(),
         ],
+        outside: false,
     };
     let create = Mutation::CreateAutomation {
         setup: Box::new(setup),

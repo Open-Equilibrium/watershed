@@ -67,6 +67,24 @@ impl LooseDocument {
     }
 }
 
+impl Loaded {
+    pub(crate) fn is_big(&self) -> bool {
+        self.bytes > MAX_LOOSE_BYTES
+    }
+
+    pub(crate) fn reads_slowly(&self) -> bool {
+        self.is_big()
+            && (self.chunks > BIG_LOOSE_CHUNKS || self.slow)
+            && self.rests()
+            && self.added.is_empty()
+    }
+
+    pub(crate) fn packs_in_the_edit(&self) -> bool {
+        let most = COMPACT_AFTER * (1 + self.bytes / MAX_LOOSE_BYTES);
+        self.chunks >= most && self.bytes - self.packed > self.packed
+    }
+}
+
 impl<S: Store> Workspace<S> {
     pub fn loose_documents(&mut self) -> Result<Vec<Document>, Error> {
         let mut loose = self.store.loose()?;
@@ -79,10 +97,10 @@ impl<S: Store> Workspace<S> {
     fn big_and_loose(&self, document: &Document) -> Option<&Loaded> {
         let typed = self.typing.as_ref().map(|open| &open.page);
         self.docs.get(document).filter(|loaded| {
-            loaded.chunks > BIG_LOOSE_CHUNKS
-                && loaded.bytes > MAX_LOOSE_BYTES
-                && loaded.rests()
-                && loaded.added.is_empty()
+            loaded.reads_slowly()
+                && (loaded.slow
+                    || loaded.bytes > loaded.packed / 4 * 5
+                    || self.leaves(document, loaded))
                 && !matches!(document, Document::Page(page) if Some(page) == typed)
         })
     }
@@ -116,8 +134,7 @@ impl<S: Store> Workspace<S> {
             return Ok(false);
         }
         if let Some(loaded) = self.docs.get_mut(&document) {
-            loaded.chunks = 1;
-            loaded.bytes = bytes;
+            loaded.was_packed(bytes);
         }
         Ok(true)
     }

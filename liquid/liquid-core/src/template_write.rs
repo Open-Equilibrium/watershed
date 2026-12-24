@@ -47,7 +47,7 @@ impl<S: Store> Workspace<S> {
         spot: Spot,
     ) -> Result<Written, Error> {
         let mut pages = parts.pages.into_iter();
-        let mut root = pages.next().ok_or(Error::NotFound)?;
+        let mut root = || pages.next().ok_or(Error::NotFound);
         let mut placed: Vec<(PageId, Vec<View>)> = Vec::new();
         let (area, owner, mut written) = match spot {
             Spot::Page {
@@ -56,6 +56,7 @@ impl<S: Store> Workspace<S> {
                 after,
                 template,
             } => {
+                let mut root = root()?;
                 let owner = match (template, parent) {
                     (true, _) => Some(root.id.clone()),
                     (false, Some(parent)) => self.template_of(parent)?,
@@ -70,7 +71,7 @@ impl<S: Store> Workspace<S> {
                 (area.clone(), owner, written)
             }
             Spot::Within { page, after } => {
-                let views = self.place_views(page, after, &root.doc)?;
+                let views = self.place_views(page, after, &root()?.doc)?;
                 let mut written = Written::views(page);
                 written.created = views.first().map(|view| Created::Block {
                     block: view.block.clone(),
@@ -81,16 +82,12 @@ impl<S: Store> Workspace<S> {
             }
             Spot::InPlace { template } => {
                 keep_origins(self.page_doc(template)?, &parts.renamed)?;
-                let written = self.replace_views(root, &mut placed)?;
+                let written = Written::views(template);
                 (self.area_of(template)?, Some(template.clone()), written)
             }
         };
         self.all_stay_in_template(&parts.outside, owner.as_ref())?;
         for mut part in pages {
-            if matches!(spot, Spot::InPlace { .. }) && self.page_lives(&part.id)? {
-                written.absorb(self.replace_views(part, &mut placed)?);
-                continue;
-            }
             let template = part.template;
             let mut parent = part.parent.clone();
             if template && parent.is_none() {
@@ -168,21 +165,6 @@ impl<S: Store> Workspace<S> {
             written.absorb(self.register_page_apps(page)?);
         }
         Ok(())
-    }
-
-    fn replace_views(
-        &mut self,
-        part: PagePart,
-        placed: &mut Vec<(PageId, Vec<View>)>,
-    ) -> Result<Written, Error> {
-        let page = part.id;
-        let old = self.views(&page, 0, usize::MAX)?;
-        let views = self.place_views(&page, None, &part.doc)?;
-        placed.push((page.clone(), views));
-        match (old.first(), old.last()) {
-            (Some(first), Some(last)) => self.write_remove_views(&page, &first.id, &last.id),
-            _ => Ok(Written::views(&page)),
-        }
     }
 
     pub(crate) fn hold_new(&mut self, written: &mut Written) {

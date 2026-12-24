@@ -104,13 +104,17 @@ pub(crate) fn written(
 ) -> Option<Vec<(Vec<String>, OpType)>> {
     let change = doc.get_change_by_hash(hash)?;
     let mut above: HashMap<ObjectId, Vec<String>> = HashMap::new();
+    let mut holders = patch::Holders::default();
     let mut found = Vec::new();
     for (id, operation) in (change.start_op().get()..).zip(change.decode().operations) {
         let path = above.entry(operation.obj).or_insert_with_key(|object| {
-            let parents = doc.parents_at(patch::object(object), change.deps());
-            let mut path: Vec<_> = parents.into_iter().flatten().collect();
-            path.reverse();
-            path.iter().map(|parent| key(&parent.prop)).collect()
+            let object = patch::object(object);
+            let path = holders.path(doc, &object);
+            if path.iter().all(|(_, prop)| matches!(prop, Prop::Map(_))) {
+                return keys(&path, None);
+            }
+            let then = doc.parents_at(object, change.deps());
+            then.map_or_else(|_| Vec::new(), |then| keys(&then.path(), None))
         });
         let mut path = path.clone();
         if let Key::Map(last) = &operation.key {

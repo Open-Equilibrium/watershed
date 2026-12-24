@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -17,9 +17,10 @@ use crate::review::Reviewed;
 use crate::root_map;
 use crate::store::{Store, Write};
 use crate::typing::{Held, Typing};
+use crate::workspace_commit::holds_large_change;
 use crate::{
     Action, ActionId, Actor, AreaId, BlockId, Changed, Created, Document, Error, INDEX_VERSION,
-    IndexWrite, Operation, Origin, PageId, Permission, PersonId, SourceId, clock, comment,
+    IndexWrite, Operation, Origin, PageId, Permission, PersonId, RowId, SourceId, clock, comment,
     database,
 };
 
@@ -48,6 +49,9 @@ pub struct Workspace<S: Store> {
     pub(crate) reading_depth: usize,
     pub(crate) reading_cut: bool,
     pub(crate) unread_source: bool,
+    pub(crate) files: crate::source_read::FileReads,
+    pub(crate) files_due: BTreeSet<(PageId, BlockId)>,
+    pub(crate) files_waiting: BTreeSet<(PageId, BlockId)>,
     pub(crate) app_runtime: Option<AppRuntimeSource>,
     pub(crate) app_hosts: HashMap<BlockId, Hosted>,
     pub(crate) app_leases: HashMap<BlockId, u64>,
@@ -57,12 +61,15 @@ pub struct Workspace<S: Store> {
     pub(crate) row_pages: HashMap<PageId, crate::row_page::Home>,
     pub(crate) told: HashSet<ActionId>,
     pub(crate) pending: Vec<Write>,
+    pub(crate) computer: String,
+    pub(crate) replica: Option<String>,
+    pub(crate) failed_checks: HashMap<(BlockId, RowId), u32>,
     pub(crate) typing: Option<Typing>,
     pub(crate) held: Option<Held>,
     pub(crate) ended: Vec<Changed>,
     pub(crate) reviewed: Reviewed,
     resting_bytes: usize,
-    last_table: Option<(Document, u64, i64)>,
+    last_table: Option<LastTable>,
     last_table_stays: Duration,
     pub(crate) uses: u64,
     pub(crate) joined: Vec<crate::joined_query::Held>,
@@ -72,11 +79,21 @@ pub struct Workspace<S: Store> {
     pub(crate) commented: Option<comment::Commented>,
 }
 
+#[derive(Clone)]
+struct LastTable {
+    document: Document,
+    used: u64,
+    since: i64,
+    leaves: bool,
+}
+
 pub(crate) struct Loaded {
     pub doc: AutoCommit,
     pub(crate) used: u64,
     pub(crate) chunks: usize,
     pub(crate) bytes: usize,
+    pub(crate) packed: usize,
+    pub(crate) slow: bool,
     pub(crate) uncompressed: usize,
     pub(crate) order: Option<Order>,
     pub(crate) databases: HashMap<BlockId, database::Index>,
@@ -92,6 +109,8 @@ impl Loaded {
             used: 0,
             chunks,
             bytes: 0,
+            packed: 0,
+            slow: false,
             uncompressed: 0,
             order: None,
             databases: HashMap::new(),
@@ -103,6 +122,13 @@ impl Loaded {
 
     pub(crate) fn rests(&self) -> bool {
         self.chunks > 0 && self.doc.pending_ops() == 0
+    }
+
+    pub(crate) fn was_packed(&mut self, bytes: usize) {
+        self.chunks = 1;
+        self.bytes = bytes;
+        self.packed = bytes;
+        self.slow = false;
     }
 
     pub(crate) fn grew(&mut self, change: &automerge::Change) {
@@ -244,6 +270,7 @@ impl<S: Store> Workspace<S> {
             &[Document::Workspace],
             vec![(Document::Workspace, doc)],
             Vec::new(),
+            &mut Vec::new(),
         )?;
         this.store.index(&[], Some(INDEX_VERSION)).ok();
         Ok(this)
@@ -259,6 +286,9 @@ impl<S: Store> Workspace<S> {
             reading_depth: 0,
             reading_cut: false,
             unread_source: false,
+            files: crate::source_read::FileReads::default(),
+            files_due: BTreeSet::new(),
+            files_waiting: BTreeSet::new(),
             app_runtime: None,
             app_hosts: HashMap::new(),
             app_leases: HashMap::new(),
@@ -268,6 +298,9 @@ impl<S: Store> Workspace<S> {
             row_pages: HashMap::new(),
             told: HashSet::new(),
             pending: Vec::new(),
+            computer: String::new(),
+            replica: None,
+            failed_checks: HashMap::new(),
             typing: None,
             held: None,
             ended: Vec::new(),
@@ -391,7 +424,7 @@ impl<S: Store> Workspace<S> {
         });
     }
 
-    pub fn rest_unkept(&mut self, keep: impl FnMut(&Document) -> bool) {
+    pub fn rest_unkept(&mut self, keep: impl FnMut(&Document) -> bool) -> bool {
         let mut resting = Vec::new();
         for document in self.unkept(keep) {
             let rests = matches!(document, Document::Page(_) | Document::Table(_));
@@ -407,18 +440,27 @@ impl<S: Store> Workspace<S> {
         resting.sort_unstable_by_key(|(used, _)| *used);
         let table = |(_, document): &(u64, Document)| matches!(document, Document::Table(_));
         let seen = self.last_table.take();
+        let mut held = self.loaded_bytes();
+        let mut packs = false;
         if let Some(at) = resting.iter().rposition(table) {
             let now = clock::now_ms();
             let (used, document) = resting[at].clone();
-            let since = seen
-                .filter(|(_, seen, since)| *seen == used && *since <= now)
-                .map_or(now, |(.., since)| since);
-            if !self.leaves_in(since, now).is_zero() {
+            let seen = seen.filter(|last| last.used == used && last.since <= now);
+            let mut last = seen.unwrap_or(LastTable {
+                document,
+                used,
+                since: now,
+                leaves: false,
+            });
+            if held > self.resting_bytes && self.leaves_in(&last, now).is_zero() && !last.leaves {
+                last.leaves = true;
+                packs = !self.leaves_in(&last, now).is_zero();
+            }
+            if !self.leaves_in(&last, now).is_zero() {
                 resting.remove(at);
             }
-            self.last_table = Some((document, used, since));
+            self.last_table = Some(last);
         }
-        let mut held = self.loaded_bytes();
         for (_, document) in resting {
             if held <= self.resting_bytes {
                 break;
@@ -426,20 +468,29 @@ impl<S: Store> Workspace<S> {
             held -= self.docs.remove(&document).map_or(0, |gone| gone.memory());
         }
         self.keep_joined();
+        packs
     }
 
     pub fn last_table_leaves_in(&self) -> Option<Duration> {
-        let (document, _, since) = self.last_table.as_ref()?;
-        if !self.docs.contains_key(document) || self.loaded_bytes() <= self.resting_bytes {
+        let last = self.last_table.as_ref()?;
+        if !self.docs.contains_key(&last.document) || self.loaded_bytes() <= self.resting_bytes {
             return None;
         }
-        Some(self.leaves_in(*since, clock::now_ms()))
+        Some(self.leaves_in(last, clock::now_ms()))
     }
 
-    fn leaves_in(&self, since: i64, now: i64) -> Duration {
-        let quiet = u64::try_from(now - since).unwrap_or(u64::MAX);
-        self.last_table_stays
-            .saturating_sub(Duration::from_millis(quiet))
+    fn leaves_in(&self, last: &LastTable, now: i64) -> Duration {
+        let loaded = self.docs.get(&last.document);
+        let waits = last.leaves && loaded.is_some_and(Loaded::reads_slowly);
+        let stays = self.last_table_stays * if waits { 2 } else { 1 };
+        let quiet = u64::try_from(now - last.since).unwrap_or(u64::MAX);
+        stays.saturating_sub(Duration::from_millis(quiet))
+    }
+
+    pub(crate) fn leaves(&self, document: &Document, loaded: &Loaded) -> bool {
+        self.last_table.as_ref().is_some_and(|last| {
+            last.leaves && last.used == loaded.used && last.document == *document
+        })
     }
 
     pub fn loaded_bytes(&self) -> usize {
@@ -543,6 +594,8 @@ impl<S: Store> Workspace<S> {
                     let mut doc = model::load(&chunks.concat(), &self.device)?;
                     Loaded {
                         bytes: chunks.iter().map(Vec::len).sum(),
+                        packed: chunks[0].len(),
+                        slow: chunks[1..].iter().any(|chunk| holds_large_change(chunk)),
                         uncompressed: doc.save_nocompress().len(),
                         ..Loaded::new(doc, chunks.len())
                     }

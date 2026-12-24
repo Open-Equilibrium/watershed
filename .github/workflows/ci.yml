@@ -20,7 +20,7 @@ permissions:
 
 env:
   # Generated, FFI and CLI-argument glue (TESTING.md coverage gate).
-  COVERAGE_EXCLUSIONS: '((^|[\\/])(tests?|src[\\/]tests\.rs)([\\/]|$)|liquid[\\/]liquid-bridge[\\/]src[\\/]frb_generated\.rs$|meta-harness[\\/]meta-harness-cli[\\/]src[\\/]main\.rs$)'
+  COVERAGE_EXCLUSIONS: '((^|[\\/])(tests?|src[\\/]tests\.rs)([\\/]|$)|liquid[\\/]liquid-bridge[\\/]src[\\/]frb_generated\.rs$|meta-harness[\\/]meta-harness-cli[\\/]src[\\/]main\.rs$|liquid[\\/]third-party[\\/])'
   # Without the dev profile's line tables Rust caches are a quarter smaller; backtraces keep function names.
   CARGO_PROFILE_DEV_DEBUG: 0
   ZIG_VERSION: 0.16.0
@@ -127,7 +127,7 @@ jobs:
 
       - name: Check RustSec advisories
         if: needs.scope.outputs.rust == 'true'
-        run: cargo audit
+        run: cargo audit && cargo audit --file liquid/third-party/Cargo.lock
 
       - name: Check dependency policy
         if: needs.scope.outputs.rust == 'true'
@@ -159,7 +159,7 @@ jobs:
       - name: Check documentation links
         shell: pwsh
         run: |
-          $docsJson = node scripts/list-tracked-files.mjs '*.md' '*.html' ':(top,exclude)AGENTS.md' ':(top,exclude).agents/**' ':(top,exclude).codex/**'
+          $docsJson = node scripts/list-tracked-files.mjs '*.md' '*.html' ':(top,exclude)AGENTS.md' ':(top,exclude).agents/**' ':(top,exclude).codex/**' ':(top,exclude)liquid/third-party/**'
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
@@ -199,7 +199,7 @@ jobs:
       - name: Check external links
         shell: bash
         run: >-
-          node scripts/list-tracked-files.mjs '*.md' '*.html' ':(top,exclude)AGENTS.md' ':(top,exclude).agents/**' ':(top,exclude).codex/**'
+          node scripts/list-tracked-files.mjs '*.md' '*.html' ':(top,exclude)AGENTS.md' ':(top,exclude).agents/**' ':(top,exclude).codex/**' ':(top,exclude)liquid/third-party/**'
           | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).join("\0"))'
           | xargs -0 lychee --no-progress --max-retries 3 --scheme https --scheme http --
 

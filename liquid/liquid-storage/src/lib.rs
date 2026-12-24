@@ -625,9 +625,10 @@ impl Store for Sqlite {
         Ok(keys.iter().filter_map(|key| Document::parse(key)).collect())
     }
 
-    fn migrate(&mut self, writes: &[Write]) -> Result<(), Error> {
+    fn write_indexed(&mut self, writes: &[Write], index: &[IndexWrite]) -> Result<(), Error> {
         let transaction = self.connection.transaction().map_err(failed)?;
         write_chunks(&transaction, writes)?;
+        write_index(&transaction, index)?;
         transaction.commit().map_err(failed)
     }
 
@@ -820,7 +821,7 @@ impl Store for Sqlite {
 
     fn kept_under(&mut self, kind: KeptKind, prefix: &str) -> Result<Vec<(String, String)>, Error> {
         let sql = "SELECT id, value FROM kept
-                   WHERE kind = ?1 AND (?2 = '' OR instr(id, ?2) = 1) ORDER BY rowid";
+                   WHERE kind = ?1 AND id >= ?2 AND id < ?2 || char(0x10FFFF) ORDER BY rowid";
         collect(&self.connection, sql, [kind.key(), prefix], |row| {
             Ok((row.get(0)?, row.get(1)?))
         })

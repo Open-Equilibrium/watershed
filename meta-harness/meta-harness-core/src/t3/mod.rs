@@ -1,6 +1,7 @@
 mod cli;
 mod client;
 mod http;
+mod instances;
 pub(crate) mod left_behind;
 mod live;
 mod projection;
@@ -15,6 +16,7 @@ pub(crate) use cli::{
 };
 pub(crate) use client::{Client, Failure, LOST_CALL, Pause, Subscription, thread_id_taken};
 pub(crate) use http::{FilePart, Socket};
+pub(crate) use instances::Using;
 pub(crate) use left_behind::{runtime_file, stop_left_behind};
 pub(crate) use projection::{Change, Projection, grown, items_of, prompt_of, size, unfinished};
 pub(crate) use server::Server;

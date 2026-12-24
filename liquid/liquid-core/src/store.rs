@@ -39,6 +39,10 @@ pub enum Write {
 }
 
 impl Write {
+    pub(crate) fn keeps_run(&self) -> bool {
+        matches!(self, Self::Keep { kind, .. } if *kind == KeptKind::Run)
+    }
+
     pub(crate) fn document(&self) -> Option<&Document> {
         match self {
             Self::Append { document, .. }
@@ -56,11 +60,14 @@ const MAX_HOST_LINKS: usize = 1_000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum KeptKind {
     Start,
+    Run,
     Assigned,
     Armed,
+    Replica,
     Chosen,
     Link,
     Known,
+    Value,
     Typing,
 }
 
@@ -68,19 +75,22 @@ impl KeptKind {
     pub fn key(self) -> &'static str {
         match self {
             Self::Start => "start",
+            Self::Run => "run",
             Self::Assigned => "assigned",
             Self::Armed => "armed",
+            Self::Replica => "replica",
             Self::Chosen => "chosen",
             Self::Link => "link",
             Self::Known => "known",
+            Self::Value => "value",
             Self::Typing => "typing",
         }
     }
 
     fn room(self) -> Room {
         match self {
-            Self::Start | Self::Assigned => Room {
-                kinds: &[Self::Start, Self::Assigned],
+            Self::Start | Self::Run | Self::Assigned => Room {
+                kinds: &[Self::Start, Self::Run, Self::Assigned],
                 most: MAX_KEPT_ROWS,
                 of: "waiting or assigned rows",
             },
@@ -88,6 +98,11 @@ impl KeptKind {
                 kinds: &[Self::Armed],
                 most: MAX_ARMED,
                 of: "Automations that start agents",
+            },
+            Self::Replica => Room {
+                kinds: &[Self::Replica],
+                most: 1,
+                of: "identities",
             },
             Self::Chosen => Room {
                 kinds: &[Self::Chosen],
@@ -103,6 +118,11 @@ impl KeptKind {
                 kinds: &[Self::Known],
                 most: 1,
                 of: "known agents",
+            },
+            Self::Value => Room {
+                kinds: &[Self::Value],
+                most: usize::MAX,
+                of: "Values over files",
             },
             Self::Typing => Room {
                 kinds: &[Self::Typing],
@@ -163,7 +183,10 @@ pub trait Store {
     fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error>;
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error>;
     fn clear_log(&mut self) -> Result<(), Error>;
-    fn migrate(&mut self, writes: &[Write]) -> Result<(), Error>;
+    fn write_indexed(&mut self, writes: &[Write], index: &[IndexWrite]) -> Result<(), Error>;
+    fn migrate(&mut self, writes: &[Write]) -> Result<(), Error> {
+        self.write_indexed(writes, &[])
+    }
     fn replace(
         &mut self,
         document: &Document,
@@ -424,8 +447,10 @@ impl Store for MemoryStore {
         Ok(())
     }
 
-    fn migrate(&mut self, writes: &[Write]) -> Result<(), Error> {
-        self.write_chunks(writes)
+    fn write_indexed(&mut self, writes: &[Write], index: &[IndexWrite]) -> Result<(), Error> {
+        self.write_chunks(writes)?;
+        self.write_index(index);
+        Ok(())
     }
 
     fn replace(

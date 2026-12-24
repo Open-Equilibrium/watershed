@@ -13,6 +13,7 @@ BridgeStep _onlyIf(BridgeStep step, List<BridgeFilter> onlyIf) => BridgeStep(
   parent: step.parent,
   row: step.row,
   assign: step.assign,
+  fill: step.fill,
   onlyIf: onlyIf,
 );
 

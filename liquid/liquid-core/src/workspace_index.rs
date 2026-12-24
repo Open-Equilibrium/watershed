@@ -421,7 +421,7 @@ impl<S: Store> Workspace<S> {
         let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
         let (_, index) = self.table_index(table)?;
         let mut rows = database_query::search_rows(index, &live, only);
-        self.link_names(&Permission::Owner, table, &mut rows)?;
+        self.finish_rows(&Permission::Owner, table, &mut rows)?;
         let mut writes: Vec<IndexWrite> = rows
             .iter()
             .map(|row| {
@@ -672,7 +672,9 @@ impl<S: Store> Workspace<S> {
                 tables.push(table.clone());
             }
             (
-                Mutation::AddDatabaseBlock { .. } | Mutation::DuplicateTable { .. },
+                Mutation::AddDatabaseBlock { .. }
+                | Mutation::PasteTable { .. }
+                | Mutation::DuplicateTable { .. },
                 Some(Created::Block { block: table, .. }),
             ) => {
                 tables.push(table.clone());
@@ -729,6 +731,25 @@ impl<S: Store> Workspace<S> {
                         .map(|(field, _)| (block.clone(), row.clone(), field.clone())),
                 );
             }
+            (Mutation::ChangeTables { tables: changes }, _) => {
+                for change in changes {
+                    let table = &change.table;
+                    if change.fields.iter().any(|field| !field.added) {
+                        whole.insert(table.clone());
+                    }
+                    for row in &change.rows {
+                        rows.push((table.clone(), row.row.clone()));
+                        let set = row.cells.iter();
+                        cells.extend(
+                            set.map(|(field, _)| (table.clone(), row.row.clone(), field.clone())),
+                        );
+                    }
+                    for row in &change.removed {
+                        rows.push((table.clone(), row.clone()));
+                        named.push((table.clone(), row.clone()));
+                    }
+                }
+            }
             (
                 Mutation::ChangeValues {
                     block,
@@ -772,7 +793,10 @@ impl<S: Store> Workspace<S> {
                 named.extend(left.iter().map(|row| (from.clone(), row.clone())));
                 named.extend(made.iter().map(|row| (to.clone(), row.clone())));
             }
-            (Mutation::RemoveRow { block, row }, _) => {
+            (
+                Mutation::RemoveRow { block, row } | Mutation::SetOutsideRow { block, row, .. },
+                _,
+            ) => {
                 rows.push((block.clone(), row.clone()));
                 named.push((block.clone(), row.clone()));
             }

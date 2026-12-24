@@ -4,8 +4,8 @@ use super::apps::HABITS;
 use super::rows::links;
 use super::*;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, AutomationSetup, Grant, Origin, Request, RoleId, Sensitive,
-    Step, Target, Template as Role,
+    Actor, AgentProfileId, Allows, AutomationSetup, Grant, Origin, Place, Request, RoleId,
+    Sensitive, Step, Target, Template as Role,
 };
 
 fn known<T: serde::de::DeserializeOwned>(id: &str) -> T {
@@ -43,7 +43,58 @@ impl Random {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Kept {
+    columns: Ids,
+    places: Copies,
+}
+
+impl Kept {
+    fn read(view: &liquid_core::View) -> Self {
+        let told = format!("{:?}", view.joined);
+        let (columns, places) = told.split_once("ranks: ").unwrap_or_default();
+        let key = |piece: &&str| piece.len() == 65 && piece.as_bytes()[32] == b'/';
+        let columns = columns.split('"').filter(key).map(str::to_owned);
+        let mut pieces = places.split('"');
+        let mut places = Copies::new();
+        while let Some(place) = pieces.by_ref().find(key) {
+            let beside = pieces.nth(1).unwrap();
+            places.insert(place.to_owned(), beside.to_owned());
+        }
+        Self {
+            columns: columns.collect(),
+            places,
+        }
+    }
+
+    fn tables(&self) -> impl Iterator<Item = &str> {
+        let keys = self.columns.iter().chain(self.places.keys());
+        let beside = self.places.values().map(String::as_str);
+        keys.map(|key| table_in(key)).chain(beside)
+    }
+
+    fn renamed(&self, new: &impl Fn(&String) -> String, rowless: &Ids) -> Self {
+        let turned = |key: &str| {
+            let table = new(&table_in(key).to_owned());
+            format!("{table}{}", &key[32..])
+        };
+        let places = self.places.iter().filter(|(place, beside)| {
+            !rowless.contains(table_in(place)) && !rowless.contains(*beside)
+        });
+        Self {
+            columns: self.columns.iter().map(|key| turned(key)).collect(),
+            places: places
+                .map(|(place, beside)| (turned(place), new(beside)))
+                .collect(),
+        }
+    }
+}
+
+fn table_in(key: &str) -> &str {
+    &key[..32]
+}
+
+#[derive(Clone, Debug, PartialEq)]
 struct Sheet {
     title: String,
     name: String,
@@ -53,6 +104,7 @@ struct Sheet {
     shows: Vec<String>,
     apps: Vec<String>,
     links: Vec<String>,
+    joins: Vec<Kept>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -62,8 +114,8 @@ struct Shared {
     on: Vec<String>,
 }
 
-#[derive(Clone, Debug)]
-struct Kept {
+#[derive(Clone, Debug, PartialEq)]
+struct Grid {
     name: String,
     area: AreaId,
     template: Option<String>,
@@ -74,8 +126,9 @@ struct Kept {
 #[derive(Clone, Default)]
 struct State {
     pages: BTreeMap<String, Sheet>,
-    tables: BTreeMap<String, Kept>,
+    tables: BTreeMap<String, Grid>,
     apps: BTreeMap<String, Shared>,
+    listed: Copies,
 }
 
 impl State {
@@ -83,16 +136,19 @@ impl State {
         let mut state = Self::default();
         let sheet = |w: &mut Workspace, page: &PageId| {
             let views = w.views(page, 0, usize::MAX).unwrap();
-            let shown = |kind| {
-                let shown = views.iter().filter(|view| view.kind == kind);
-                shown.map(|view| view.block.to_string()).collect()
-            };
-            let (tables, apps) = (shown(BlockKind::Database), shown(BlockKind::App));
-            (tables, apps, links(w, page))
+            let of = |kind| views.iter().filter(move |view| view.kind == kind);
+            let tables = of(BlockKind::Database).flat_map(|view| view.tables());
+            let apps = of(BlockKind::App).map(|view| view.block.to_string());
+            (
+                tables.map(BlockId::to_string).collect(),
+                apps.collect(),
+                links(w, page),
+                of(BlockKind::Database).map(Kept::read).collect(),
+            )
         };
         for area in w.areas().unwrap() {
             for entry in w.pages(&area.id).unwrap() {
-                let (shows, apps, links) = sheet(w, &entry.id);
+                let (shows, apps, links, joins) = sheet(w, &entry.id);
                 let known = Sheet {
                     name: entry.title.clone(),
                     title: entry.title,
@@ -102,13 +158,14 @@ impl State {
                     shows,
                     apps,
                     links,
+                    joins,
                 };
                 state.pages.insert(entry.id.to_string(), known);
             }
         }
         let tables = w.every_table().unwrap().into_iter();
         for table in tables.filter(|table| table.name != RUNS) {
-            let mut kept = Kept {
+            let mut kept = Grid {
                 name: table.name.clone(),
                 area: table.area.clone(),
                 template: table.template.map(|own| own.to_string()),
@@ -117,7 +174,7 @@ impl State {
             };
             for row in w.rows(&table.id, &all()).unwrap().rows {
                 let page = w.row_page(&table.id, &row.id).unwrap();
-                let (shows, apps, links) = sheet(w, &page);
+                let (shows, apps, links, joins) = sheet(w, &page);
                 let known = Sheet {
                     title: String::new(),
                     name: format!("row of {}", table.name),
@@ -127,6 +184,7 @@ impl State {
                     shows,
                     apps,
                     links,
+                    joins,
                 };
                 state.pages.insert(page.to_string(), known);
                 kept.row_pages.push(page.to_string());
@@ -137,7 +195,9 @@ impl State {
             let Some(Trigger::RowAdded(table)) = automation.setup.trigger else {
                 continue;
             };
-            let table = state.tables.get_mut(table.as_str()).unwrap();
+            let Some(table) = state.tables.get_mut(table.as_str()) else {
+                continue;
+            };
             for step in automation.setup.steps {
                 if let Step::CreatePage {
                     template,
@@ -147,6 +207,7 @@ impl State {
                 } = step.act
                 {
                     let parent = parent.map(|parent| parent.to_string());
+                    let parent = parent.filter(|parent| state.pages.contains_key(parent));
                     table.makes.push((template.to_string(), area, parent));
                 }
             }
@@ -164,6 +225,14 @@ impl State {
                 known.on.push(page.clone());
             }
         }
+        let listed = w.apps().unwrap().into_iter();
+        let listed = listed.map(|app| (app.id.to_string(), app.page.to_string()));
+        state.listed = listed.collect();
+        for (app, page) in &state.listed {
+            let shown = state.apps.get(app).map(|app| app.on.contains(page));
+            assert_eq!(shown, Some(true), "{app} is listed where it is shown");
+        }
+        assert_eq!(state.listed.len(), state.apps.len(), "every App is listed");
         state
     }
 
@@ -188,7 +257,7 @@ impl State {
     }
 
     fn row_table(&self, page: &str) -> Option<&String> {
-        let holds = |table: &Kept| table.row_pages.iter().any(|own| own == page);
+        let holds = |table: &Grid| table.row_pages.iter().any(|own| own == page);
         let mut tables = self.tables.iter();
         tables.find(|(_, table)| holds(table)).map(|(id, _)| id)
     }
@@ -326,6 +395,31 @@ impl State {
         refers
     }
 
+    fn is_row_of(&self, page: &str, tables: &Ids) -> bool {
+        self.row_table(page)
+            .is_some_and(|table| tables.contains(table))
+    }
+
+    fn offers(&self, template: &str) -> bool {
+        let below = self.below(template).into_iter();
+        let mut seen = below.flat_map(|page| self.seen(&page).collect::<Vec<_>>());
+        seen.any(|part| self.template_of(&part).is_none())
+    }
+
+    fn beside(&self, table: &str, row_page: &str) -> bool {
+        let Some(own) = &self.tables[table].template else {
+            return false;
+        };
+        let shown = self.row_table(row_page);
+        let shown = shown.filter(|table| self.tables[*table].template.is_none());
+        let pages = self.below(own);
+        shown.is_some_and(|table| pages.iter().any(|id| self.pages[id].shows.contains(table)))
+    }
+
+    fn has(&self, key: &str) -> bool {
+        self.tables.contains_key(table_in(key))
+    }
+
     fn uses(&self, within: &Ids) -> Vec<String> {
         let tables = within.iter().filter_map(|id| self.tables.get(id));
         let makes = tables.flat_map(|table| &table.makes);
@@ -374,6 +468,7 @@ struct Copy {
     root: String,
     fills: Option<String>,
     base: Ids,
+    rowless: Ids,
     makes: Makes,
     within: Option<String>,
     area: AreaId,
@@ -467,7 +562,8 @@ fn brought(state: &State, copy: &Copy, origins: &HashMap<String, Copies>) -> Exp
     }
     let mut copied = copy.base.clone();
     if copy.makes == Makes::Same {
-        copied.retain(|id| !state.pages.contains_key(id) || state.row_table(id).is_some());
+        let stays = state.whole(&copy.root);
+        copied.retain(|id| !stays.contains(id));
     }
     let mut taken = Ids::new();
     loop {
@@ -583,12 +679,24 @@ impl Walk {
         self.random.of(&pages)
     }
 
+    fn page_in_a_template(
+        &mut self,
+        state: &State,
+        keep: impl Fn(&Sheet) -> bool,
+    ) -> Option<PageId> {
+        let inside = |id: &str, page: &Sheet| keep(page) && state.template_of(id).is_some();
+        match self.random.below(3) {
+            0 => self.any_page(state, |_, page| keep(page)),
+            _ => self.any_page(state, inside),
+        }
+    }
+
     fn state(&mut self) -> State {
         State::read(&mut self.w, &self.owned)
     }
 
     fn show_app(&mut self, state: &State) {
-        let Some(page) = self.any_page(state, |_, _| true) else {
+        let Some(page) = self.page_in_a_template(state, |_| true) else {
             return;
         };
         let mut apps: Vec<_> = state.apps.iter().collect();
@@ -622,10 +730,71 @@ impl Walk {
         }
     }
 
+    fn take_app_off(&mut self, state: &State) {
+        let from = self.any_page(state, |_, page| !page.apps.is_empty());
+        let Some(page) = from else { return };
+        let views = self.w.views(&page, 0, usize::MAX).unwrap();
+        let mut views: Vec<_> = views.iter().collect();
+        views.retain(|view| view.kind == BlockKind::App);
+        let shown = |app: &BlockId| {
+            let pages = state.pages.values().flat_map(|page| &page.apps);
+            pages.filter(|known| *known == app.as_str()).count()
+        };
+        views.retain(|view| shown(&view.block) > 1);
+        if let Some(view) = self.random.of(&views) {
+            let view = view.id.clone();
+            apply(&mut self.w, RemoveView { page, view }).unwrap();
+        }
+    }
+
+    fn show_several(&mut self, state: &State) {
+        let Some(page) = self.page_in_a_template(state, |page| !page.shows.is_empty()) else {
+            return;
+        };
+        let mut views = self.w.views(&page, 0, usize::MAX).unwrap();
+        views.retain(|view| view.kind == BlockKind::Database);
+        let view = self.random.of(&views).unwrap();
+        let mut tables = view.tables().to_vec();
+        if tables.len() > 2 && self.random.below(2) == 0 {
+            tables.remove(self.random.below(tables.len()));
+        } else {
+            let mut others = state.named(state.tables.keys());
+            others.retain(|table| !tables.contains(table));
+            for _ in 0..2 {
+                if !others.is_empty() {
+                    tables.push(others.remove(self.random.below(others.len())));
+                }
+            }
+        }
+        let (view, last) = (view.id, tables.last().unwrap().clone());
+        let choose = SetViewTables {
+            page: page.clone(),
+            view: view.clone(),
+            tables,
+        };
+        if apply(&mut self.w, choose).is_err() {
+            return;
+        }
+        let row = self.w.rows(&last, &all()).unwrap().rows;
+        if let Some(row) = row.first() {
+            let first = MoveViewRow {
+                page,
+                view,
+                block: last,
+                row: row.id.clone(),
+                place: Place::First,
+                group: None,
+                from: None,
+                sub: None,
+            };
+            let _ = apply(&mut self.w, first);
+        }
+    }
+
     fn edit(&mut self) {
         let state = self.state();
         let tables = state.named(state.tables.keys());
-        match self.random.below(9) {
+        match self.random.below(12) {
             0 | 1 => {
                 let parent = self.any_page(&state, |_, page| !page.title.is_empty());
                 let parent = parent.filter(|_| self.random.below(2) == 0);
@@ -648,7 +817,7 @@ impl Walk {
                 }
             }
             2 | 3 => {
-                let to = self.any_page(&state, |_, _| true);
+                let to = self.page_in_a_template(&state, |_| true);
                 if let (Some(to), Some(table)) = (to, self.random.of(&tables)) {
                     let show = AddTableView {
                         page: to,
@@ -668,6 +837,8 @@ impl Walk {
                 }
             }
             5 => self.show_app(&state),
+            6 => self.take_app_off(&state),
+            7 | 8 => self.show_several(&state),
             _ => self.automate(&state),
         }
     }
@@ -693,8 +864,12 @@ impl Walk {
         for _ in 0..=self.random.below(2) {
             let template = self.any_page(state, |_, page| page.template && usable(page));
             let Some(template) = template else { return };
-            let parent = self.any_page(state, |_, _| true);
-            let parent = parent.filter(|_| self.random.below(3) == 0);
+            let beside = |id: &str, _: &Sheet| state.beside(table.as_str(), id);
+            let parent = match self.random.below(4) {
+                0 => self.any_page(state, |_, _| true),
+                1 | 2 => self.any_page(state, beside),
+                _ => None,
+            };
             let area = match &parent {
                 Some(parent) => state.pages[parent.as_str()].area.clone(),
                 None => self.random.of(&self.areas.clone()).unwrap(),
@@ -709,6 +884,7 @@ impl Walk {
             steps.push(step.into());
         }
         let setup = Box::new(AutomationSetup {
+            outside: false,
             name: "Begin".into(),
             trigger: Some(Trigger::RowAdded(table)),
             conditions: Vec::new(),
@@ -728,11 +904,12 @@ impl Walk {
     }
 
     fn chosen(&mut self, state: &State, pages: &Ids) -> Vec<BlockId> {
-        let mut owned = state.apps.values().flat_map(|app| &app.tables);
+        let owned = state.apps.values().flat_map(|app| &app.tables);
+        let owned: BTreeSet<&String> = owned.collect();
         let shown = pages.iter().flat_map(|page| &state.pages[page].shows);
         let shown: Ids = shown
             .filter(|id| state.tables[*id].template.is_none())
-            .filter(|id| !owned.any(|own| own == *id))
+            .filter(|id| !owned.contains(*id))
             .cloned()
             .collect();
         let shown = state.named(shown.iter());
@@ -767,6 +944,7 @@ impl Walk {
             fills: Some(fills),
             root,
             base,
+            rowless: Ids::new(),
             makes: Makes::Page,
         };
         let start = InsertTemplate {
@@ -778,7 +956,7 @@ impl Walk {
     }
 
     fn copying(&mut self, state: &State) -> Option<(Mutation, Copy)> {
-        let kind = self.random.below(6);
+        let kind = [0, 1, 2, 3, 3, 3, 4, 5][self.random.below(8)];
         if kind == 5 {
             return self.starting(state);
         }
@@ -788,6 +966,7 @@ impl Walk {
             |id: &str, page: &Sheet| !page.title.is_empty() && state.template_of(id).is_none();
         let source = match kind {
             0 | 1 => self.any_page(state, plain)?,
+            3 => self.any_page(state, |id, page| listed(id, page) && state.offers(id))?,
             _ => self.any_page(state, listed)?,
         };
         let root = source.to_string();
@@ -801,21 +980,36 @@ impl Walk {
             0 | 1 | 3 => self.chosen_apps(state, &base),
             _ => Vec::new(),
         };
-        let add = |base: &mut Ids| {
-            let owned = |app: &BlockId| state.apps[app.as_str()].tables.iter().map(|id| known(id));
-            let owned: Vec<BlockId> = apps.iter().flat_map(owned).collect();
+        let mut choose = |part: &BlockId| CopiedPart {
+            part: part.clone(),
+            rows: self.random.below(3) > 0,
+        };
+        let with = Copied {
+            pages: true,
+            tables: chosen.iter().map(&mut choose).collect(),
+            apps: apps.iter().map(&mut choose).collect(),
+        };
+        let mut rowless = Ids::new();
+        let mut add = |base: &mut Ids| {
+            let owned = |app: &CopiedPart| {
+                let tables = state.apps[app.part.as_str()].tables.iter();
+                let rows = app.rows;
+                tables.map(move |id| (known(id), rows))
+            };
+            let owned: Vec<_> = with.apps.iter().flat_map(owned).collect();
             base.extend(apps.iter().map(BlockId::to_string));
-            for table in chosen.iter().chain(&owned) {
+            let tables = with
+                .tables
+                .iter()
+                .map(|table| (table.part.clone(), table.rows));
+            for (table, rows) in tables.chain(owned) {
                 base.insert(table.to_string());
-                base.extend(state.tables[table.as_str()].row_pages.iter().cloned());
+                match rows {
+                    true => base.extend(state.tables[table.as_str()].row_pages.iter().cloned()),
+                    false => drop(rowless.insert(table.to_string())),
+                }
             }
         };
-        let with: Vec<_> = chosen.iter().map(|table| (table, true)).collect();
-        let mut with = copied(&with, true);
-        with.apps.extend(apps.iter().map(|app| CopiedPart {
-            part: app.clone(),
-            rows: true,
-        }));
         let (mutation, makes, area) = match kind {
             0 | 1 => {
                 add(&mut base);
@@ -869,6 +1063,7 @@ impl Walk {
             fills: None,
             root,
             base,
+            rowless,
             makes,
             area,
         };
@@ -910,6 +1105,7 @@ impl Walk {
             return None;
         }
         let setup = Box::new(AutomationSetup {
+            outside: false,
             name: "Run".into(),
             trigger: Some(Trigger::RowAdded(table)),
             conditions: Vec::new(),
@@ -1020,10 +1216,14 @@ impl Walk {
         let here = |id: &String| state.area(id).is_none_or(|area| *area == self.areas[0]);
         let copies = || main.iter().chain(&again);
         let own = copy.area == self.areas[0] && copies().all(|(from, _)| here(from));
-        let new = copies().filter_map(|(_, made)| after.pages.get(made));
+        let fresh = || copies().filter(|(from, made)| from != made);
+        let new = fresh().filter_map(|(_, made)| after.pages.get(made));
         let shows = new.clone().flat_map(|page| &page.shows).all(here);
         let links = new.flat_map(|page| &page.links).all(here);
-        let tables = copies().filter_map(|(_, made)| after.tables.get(made));
+        let tables = copies().filter_map(|(from, made)| {
+            let (before, after) = (state.tables.get(from)?, after.tables.get(made)?);
+            (from != made || before.makes != after.makes).then_some(after)
+        });
         let mut makes = tables.flat_map(|table| &table.makes).peekable();
         let brings = makes.peek().is_some();
         let steps = makes.all(|(template, _, parent)| parent.iter().chain([template]).all(here));
@@ -1032,7 +1232,12 @@ impl Walk {
             own && shows && links && steps,
             "what an agent reads"
         );
-        assert_eq!(proposed, allowed && brings, "what an agent proposes");
+        let deletes = !went(&state, &copy, &main).is_empty();
+        assert_eq!(
+            proposed,
+            allowed && (brings || deletes),
+            "what an agent proposes"
+        );
         if let Some(ran) = ran {
             assert_eq!(ran.is_ok(), own && shows, "what a run reads: {ran:?}");
         }
@@ -1048,6 +1253,7 @@ impl Walk {
             assert_eq!(said, templates, "the templates a Page brings");
         }
         let mut apps: Vec<_> = copies()
+            .filter(|(from, made)| from != made)
             .filter_map(|(from, made)| Some((state.apps.get(from)?, made)))
             .collect();
         apps.sort_by_key(|(app, made)| (&app.name, again.values().any(|own| own == *made)));
@@ -1088,6 +1294,10 @@ impl Walk {
                 kept.insert(first.clone(), made.clone());
             }
         }
+        let left = copy.rowless.iter();
+        let left = left.map(|table| first(table).unwrap_or(table).clone());
+        let left: Ids = left.collect();
+        kept.retain(|id, _| !state.is_row_of(id, &left));
         self.origins.insert(root, kept);
     }
 
@@ -1129,14 +1339,14 @@ fn check(
     expected: &Expected,
 ) -> (Copies, Copies) {
     let page = |page: (&String, &Sheet)| (page.1.title.clone(), page.0.clone());
-    let table = |table: (&String, &Kept)| (table.1.name.clone(), table.0.clone());
+    let table = |table: (&String, &Grid)| (table.1.name.clone(), table.0.clone());
     let mut names: BTreeMap<String, String> = before.pages.iter().map(page).collect();
     names.extend(before.tables.iter().map(table));
     let mut main = Copies::new();
     let mut again = Copies::new();
     if copy.makes == Makes::Same {
-        let same = before.below(root).into_iter();
-        main.extend(same.map(|page| (page.clone(), page)));
+        let same = before.whole(root).into_iter();
+        main.extend(same.map(|part| (part.clone(), part)));
     } else {
         main.insert(copy.root.clone(), root.to_owned());
     }
@@ -1223,6 +1433,10 @@ fn check(
     let [first, other] = apps;
     main.extend(first);
     again.extend(other);
+    let gone = went(before, copy, &main);
+    untouched(before, after, &gone, |id| {
+        main.get(id) == Some(id) || id == root
+    });
     let nested = |id: &&String| copy.base.contains(*id);
     let brought: Ids = tops
         .iter()
@@ -1252,6 +1466,20 @@ fn check(
                 assert_eq!(page.apps, apps, "the Apps on {from}");
                 let links: Vec<_> = source.links.iter().map(&new).collect();
                 assert_eq!(page.links, links, "what {from} links to");
+                for (join, was) in page.joins.iter().zip(&source.joins) {
+                    if from != made {
+                        let shown = |table: &str| page.shows.iter().any(|known| known == table);
+                        assert!(join.tables().all(shown), "a place in {from} of no Table");
+                        continue;
+                    }
+                    let was = was.renamed(&new, &copy.rowless);
+                    let mut now = join.clone();
+                    let own = |key: &String| was.columns.contains(key);
+                    let turned = |key: &String| main.values().any(|made| made == table_in(key));
+                    now.columns
+                        .retain(|key| own(key) || !turned(key) || before.has(key));
+                    assert_eq!(now, was, "the Tables a View on {from} was over");
+                }
                 let ordinary = !source.template && made != root && !source.title.is_empty();
                 if ordinary {
                     assert_eq!(page.parent, source.parent.as_ref().map(new), "above {from}");
@@ -1265,6 +1493,7 @@ fn check(
                 Some(own) => &before.pages[own].area,
                 None => &before.pages[&copy.root].area,
             };
+            let stays = from == made;
             let mut makes = Vec::new();
             for (template, area, parent) in &table.makes {
                 let mut wholes = expected.wholes.iter();
@@ -1276,31 +1505,93 @@ fn check(
                     true => again.get(meant),
                     false => copies.get(meant).or_else(|| others.get(meant)),
                 };
-                let parent = parent.as_ref().and_then(copy_of);
-                let area = match parent.is_some() || area == home {
+                let above = parent.as_ref().and_then(|parent| {
+                    let stays = stays && !before.is_row_of(parent, &copy.rowless);
+                    copy_of(parent).or_else(|| stays.then(|| parent.clone()))
+                });
+                let moves = match stays {
+                    true => above.is_some() && above != *parent,
+                    false => above.is_some() || area == home,
+                };
+                let area = match moves {
                     true => copy.area.clone(),
                     false => area.clone(),
                 };
-                makes.push((made.unwrap_or(meant).clone(), area, parent));
+                makes.push((made.unwrap_or(meant).clone(), area, above));
             }
             assert_eq!(after.tables[made].makes, makes, "what {from} makes");
         }
     }
-    for (id, table) in &after.tables {
+    for table in after.tables.values() {
         for (template, area, parent) in &table.makes {
             assert!(after.pages[template].template, "{template} is a template");
-            let dead = |page: &String| {
-                let table = before.row_table(page);
-                !before.pages.contains_key(page)
-                    || table.is_some_and(|table| !after.tables.contains_key(table))
-            };
-            let kept = before.tables.contains_key(id);
-            let parent = parent.as_ref().filter(|parent| !kept || !dead(parent));
-            let above = parent.map(|parent| &after.pages[parent].area);
+            let above = parent.as_ref().map(|parent| &after.pages[parent].area);
             assert!(above.is_none_or(|above| above == area), "beside its parent");
         }
     }
     (main, again)
+}
+
+fn went(before: &State, copy: &Copy, main: &Copies) -> Ids {
+    let mut gone = Ids::new();
+    if copy.makes != Makes::Same {
+        return gone;
+    }
+    let stays = before.whole(&copy.root);
+    loop {
+        let known = gone.len();
+        for (id, app) in &before.apps {
+            let turned = main.get(id).is_some_and(|made| made != id);
+            let left = |page: &String| turned && stays.contains(page) || gone.contains(page);
+            if app.on.iter().all(left) {
+                gone.insert(id.clone());
+                for table in &app.tables {
+                    gone.insert(table.clone());
+                    gone.extend(before.tables[table].row_pages.iter().cloned());
+                }
+            }
+        }
+        if gone.len() == known {
+            return gone;
+        }
+    }
+}
+
+fn untouched(before: &State, after: &State, gone: &Ids, turned: impl Fn(&String) -> bool) {
+    for id in gone {
+        let known = after.pages.contains_key(id) || after.tables.contains_key(id);
+        assert!(
+            !known && !after.apps.contains_key(id),
+            "{id} is still there"
+        );
+    }
+    let lives = |id: &String| !gone.contains(id);
+    for (id, page) in &before.pages {
+        if !lives(id) || turned(id) {
+            continue;
+        }
+        let mut page = page.clone();
+        page.shows.retain(lives);
+        if page.shows.len() < before.pages[id].shows.len() {
+            page.joins.clone_from(&after.pages[id].joins);
+        }
+        assert_eq!(after.pages[id], page, "a Page nobody asked for changed");
+    }
+    for (id, table) in &before.tables {
+        if !lives(id) || turned(id) {
+            continue;
+        }
+        let mut table = table.clone();
+        for (_, _, parent) in &mut table.makes {
+            *parent = parent.take().filter(lives);
+        }
+        assert_eq!(after.tables[id], table, "a Table nobody asked for changed");
+    }
+    for (app, page) in &before.listed {
+        if lives(app) && after.apps[app].on.contains(page) {
+            assert_eq!(&after.listed[app], page, "an App moved in the list");
+        }
+    }
 }
 
 fn walked(seed: u64) {

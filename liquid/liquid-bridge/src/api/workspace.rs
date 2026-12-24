@@ -117,7 +117,6 @@ pub enum BridgeMutationKind {
     SetCell,
     ChangeValues,
     LinkRow,
-    SetFirstCell,
     CreateAutomation,
     SetAutomation,
     SetAutomationOn,
@@ -155,6 +154,7 @@ pub enum BridgeMutationKind {
     DiscardAppDraft,
     ApplyAppDraft,
     RestoreAppVersion,
+    SetOutsideRow,
     AddComment,
     EditComment,
     ResolveComment,
@@ -676,7 +676,10 @@ pub enum BridgeResourceKind {
     Templates,
     Reviews,
     Capabilities,
+    Asks,
+    LocalModel,
     Comments,
+    Source,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

@@ -27,7 +27,7 @@ pub(crate) mod workflows;
 use crate::ToolChanges;
 use crate::git::text;
 use crate::host_settings::{HostSettings, HostSettingsPatch};
-use crate::t3::{Client, SHELL, Server};
+use crate::t3::{Client, SHELL, Server, Using};
 use crate::thread::Thread;
 use crate::thread_placement::{self, Placement};
 use crate::thread_signals::{self, Signals};
@@ -169,20 +169,6 @@ impl Host {
                     from_person: found["source"] == "user",
                 })
             })
-            .collect())
-    }
-
-    pub(crate) async fn leaving(&self) -> Result<HashMap<String, String>, String> {
-        let snapshot = fresh_shell(&self.client).await?;
-        let threads = each(&snapshot["snapshot"]["threads"]);
-        let leaving: HashSet<&str> = threads
-            .filter(|thread| !thread["handoff"].is_null())
-            .filter_map(|thread| thread["id"].as_str())
-            .collect();
-        let listed = threads_of(&snapshot).into_iter();
-        Ok(listed
-            .filter(|listed| leaving.contains(listed.thread.id.as_str()))
-            .map(|listed| (listed.thread.id, listed.root))
             .collect())
     }
 
@@ -664,6 +650,9 @@ async fn find_thread(client: &Client, id: &str) -> Result<Option<HostThread>, St
             "{id} is not a thread id (thread-<24 lowercase hex digits>)."
         ));
     }
+    if !thread_known(client, id).await? {
+        return Ok(None);
+    }
     Ok(listed_threads(client)
         .await?
         .into_iter()
@@ -1020,8 +1009,10 @@ pub struct Project {
 impl Project {
     pub async fn start(&self, start: StartThread) -> Result<Thread, String> {
         let (thread, left) = self.place(start.thread.as_deref()).await?;
-        self.launch_as(thread, left, start, &ToolChanges::default())
-            .await
+        let using = self.client.using(&start.model.instance).await?;
+        self.launch(using, &thread, left, start, &ToolChanges::default())
+            .await?;
+        self.open_started(&thread).await
     }
 
     pub(crate) async fn place(
@@ -1047,6 +1038,7 @@ impl Project {
 
     async fn prepare(
         &self,
+        using: &Using,
         thread: &str,
         left: Option<Thread>,
         title: &str,
@@ -1055,7 +1047,7 @@ impl Project {
     ) -> Result<bool, String> {
         if let Some(left) = left {
             left.set_title(title).await?;
-            left.set_model(&start.model).await?;
+            left.select(using, &start.model).await?;
             left.set_permissions(start.permissions).await?;
             crate::thread_sets::push(&self.client, thread, tools).await?;
             return Ok(true);
@@ -1082,17 +1074,6 @@ impl Project {
         Ok(true)
     }
 
-    pub(crate) async fn launch_as(
-        &self,
-        thread: String,
-        left: Option<Thread>,
-        start: StartThread,
-        tools: &ToolChanges,
-    ) -> Result<Thread, String> {
-        self.launch(&thread, left, start, tools).await?;
-        self.open_started(&thread).await
-    }
-
     pub(crate) async fn open_started(&self, thread: &str) -> Result<Thread, String> {
         self.open(thread).await.map_err(|error| {
             format!("The thread {thread} started, but could not be followed: {error}")
@@ -1101,6 +1082,7 @@ impl Project {
 
     pub(crate) async fn launch(
         &self,
+        using: Using,
         thread: &str,
         left: Option<Thread>,
         start: StartThread,
@@ -1130,8 +1112,10 @@ impl Project {
                 "startFromOrigin": true,
             }),
         };
-        let created = self.prepare(thread, left, &title, &start, tools).await?;
-        self.client
+        let created = self
+            .prepare(&using, thread, left, &title, &start, tools)
+            .await?;
+        using
             .command(
                 "orchestration.launchThread",
                 json!({
@@ -1147,7 +1131,6 @@ impl Project {
                 }),
             )
             .await
-            .map(|_| ())
     }
 
     pub fn git(&self) -> crate::Git {

@@ -24,7 +24,12 @@ import 'workspace_state.dart';
 
 const maxAttachment = 5 << 30;
 
-const maxShown = 100 << 20;
+int _maxShown = 100 << 20;
+
+int get maxShown => _maxShown;
+
+@visibleForTesting
+set maxShown(int bytes) => _maxShown = bytes;
 
 class MediaSource {
   const MediaSource.file(this.name, String this.path, this.size) : bytes = null;

@@ -187,6 +187,17 @@ final class const CssFonts([
 
   static final _region = RegExp(r' (SC|TC|HK|MO)$');
 
+  static const _whole = {
+    'Songti',
+    'STSong',
+    'Heiti',
+    'PingFang',
+    'AppleMyungjo',
+  };
+
+  static bool halves(String family) =>
+      !_whole.contains(family.replaceFirst(_region, ''));
+
   double track(String family, double size) =>
       switch (_tracks[family] ?? _tracks[family.replaceFirst(_region, '')]) {
         (final em, final places) => (_at(places, size) - _at(places, 12)) / em,

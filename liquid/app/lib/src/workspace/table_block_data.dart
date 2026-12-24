@@ -91,7 +91,7 @@ extension _TableBlockData on _TableBlockState {
   ) async {
     if (_database case final database?) {
       final data = _data(database, _cells.numbers, _cells.days).of(row);
-      await data.write(await data.typedCell(row.id, field, cell));
+      await data.setCell(row.id, field.id, cell);
     }
   }
 
@@ -110,7 +110,17 @@ extension _TableBlockData on _TableBlockState {
     }
   }
 
-  Future<void> _read() async {
+  Future<void> _read() => _lastRead = _readShown();
+
+  Future<void> _readToEnd() async {
+    var read = _read();
+    await read;
+    while (read != _lastRead) {
+      await (read = _lastRead);
+    }
+  }
+
+  Future<void> _readShown() async {
     final read = ++_reads;
     try {
       final answer = await _state.read(
@@ -143,6 +153,9 @@ extension _TableBlockData on _TableBlockState {
         _revision++;
       });
       _fieldMenus.read();
+      if (_fieldAdded == null && database?.fields.byId(_naming) == null) {
+        _naming = null;
+      }
       if (joined == null) {
         unawaited(_readLinks(database));
       } else {
@@ -155,12 +168,47 @@ extension _TableBlockData on _TableBlockState {
       _report(error);
       return;
     }
+    unawaited(_readHeld());
     await _rows.reread();
     if (mounted && _rowAdded && _rowsWriting == 0 && read > _readsAtRowAdd) {
       _rowAdded = false;
       _update(() => _toLastRow = true);
     }
   }
+
+  Future<void> _readHeld() async {
+    try {
+      final held = await _state.workspace.heldRows(table: _block);
+      if (!mounted || held.isEmpty && _heldRows.isEmpty) return;
+      _update(() => _heldRows = {for (final row in held) row.row: row});
+    } on Object catch (error) {
+      _report(error);
+    }
+  }
+
+  void _showHeld(BridgeHeldRow held) => unawaited(
+    showHeldRow(
+      context,
+      state: _state,
+      table: _block,
+      held: held,
+      database: _database!,
+      textOf: _heldText,
+    ),
+  );
+
+  String _heldText(BridgeField field, BridgeCell cell) =>
+      cellPlainText(field, cell, _cells.numbers, shownDays(_cells.days));
+
+  Widget _modelLine(BridgeDatabase database, [Widget? note]) => TableModelLine(
+    state: _state,
+    table: _block,
+    database: database,
+    revision: _revision,
+    held: _heldRows.values.toList(),
+    onHeld: _showHeld,
+    note: note,
+  );
 
   Future<void> _write(BridgeMutation change) =>
       _table.write(change).then((_) {}, onError: (Object _) {});

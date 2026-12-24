@@ -134,6 +134,7 @@ impl Tickets {
                 }
                 .into(),
             ],
+            outside: false,
         }
     }
 
@@ -1046,7 +1047,13 @@ fn a_row_named_by_a_field_the_role_cannot_read_stays_unnamed() {
 
 fn everything_on(store: &mut MemoryStore) -> Vec<(String, String)> {
     let mut held = store.remembered_under("").unwrap();
-    for kind in [KeptKind::Start, KeptKind::Assigned, KeptKind::Armed] {
+    for kind in [
+        KeptKind::Start,
+        KeptKind::Run,
+        KeptKind::Assigned,
+        KeptKind::Armed,
+        KeptKind::Replica,
+    ] {
         held.extend(store.kept_under(kind, "").unwrap());
     }
     held

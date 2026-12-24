@@ -4,7 +4,7 @@ use super::Thread;
 use crate::host::limit_sources;
 use crate::host::usage::{ProviderLimits, host_limits};
 use crate::store::now_ms;
-use crate::t3::{Watch, millis};
+use crate::t3::{Client, Watch, millis};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct LocalServer {
@@ -186,6 +186,36 @@ pub(crate) fn bound<'a>(list: &'a Value, thread: &'a str) -> impl Iterator<Item 
         .into_iter()
         .flatten()
         .filter(move |t| t["threadId"] == thread)
+}
+
+async fn task_list(client: &Client) -> Result<Value, String> {
+    let list = client.first("scheduledTasks.subscribe").await?;
+    list.ok_or("T3 sent no routines".to_owned())
+}
+
+async fn delete_routine(client: &Client, id: &str) -> Result<(), String> {
+    let deleted = client.call("scheduledTasks.delete", json!({"id": id}));
+    deleted.await.map(|_| ())
+}
+
+pub(crate) async fn remove_sent(
+    client: &Client,
+    thread: &str,
+    sent: &[Value],
+) -> Result<(), String> {
+    let list = task_list(client).await?;
+    for routine in bound(&list, thread).map(crate::agents::routine_copy) {
+        if sent.contains(&routine) {
+            delete_routine(client, routine["id"].as_str().unwrap_or_default()).await?;
+        } else {
+            eprintln!(
+                "meta: the routine {} of the moved thread {thread} was changed after it was sent \
+                 and stays on this host",
+                routine["title"]
+            );
+        }
+    }
+    Ok(())
 }
 
 fn continues(task: &Value) -> bool {
@@ -392,10 +422,7 @@ impl Thread {
     }
 
     pub(crate) async fn remove_routine(&self, id: &str) -> Result<(), String> {
-        self.client
-            .call("scheduledTasks.delete", json!({"id": id}))
-            .await
-            .map(|_| ())
+        delete_routine(&self.client, id).await
     }
 
     pub(crate) async fn routine_tasks(&self) -> Result<Vec<Value>, String> {
@@ -405,26 +432,7 @@ impl Thread {
     }
 
     async fn task_list(&self) -> Result<Value, String> {
-        self.client
-            .first("scheduledTasks.subscribe")
-            .await?
-            .ok_or("T3 sent no routines".to_owned())
-    }
-
-    pub(crate) async fn remove_sent_routines(&self, sent: &[Value]) -> Result<(), String> {
-        for routine in self.routine_tasks().await? {
-            if sent.contains(&routine) {
-                self.remove_routine(routine["id"].as_str().unwrap_or_default())
-                    .await?;
-            } else {
-                eprintln!(
-                    "meta: the routine {} of the moved thread {} was changed after it was sent \
-                     and stays on this host",
-                    routine["title"], self.id
-                );
-            }
-        }
-        Ok(())
+        task_list(&self.client).await
     }
 
     pub(crate) async fn save_routine(&self, copy: &Value, existing: bool) -> Result<Value, String> {
