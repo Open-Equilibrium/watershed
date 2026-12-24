@@ -292,7 +292,7 @@ void main() {
   });
 
   late DateTime now;
-  setUp(() => now = DateTime.now());
+  setUp(() => now = .now());
   String day(int month, int day) =>
       DateFormat('yyyy-MM-dd')
           .format(DateTime(now.year, now.month + month, day));
