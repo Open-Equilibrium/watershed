@@ -1,15 +1,58 @@
 import argparse
 import hashlib
+import json
 import re
 import shutil
 import stat
 import tarfile
+import time
 import tomllib
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 META = ROOT / "meta-harness"
+NOT_ON_WINDOWS = re.compile(
+    r"""[^ -~]|[\\:*?"<>|]|[. ]$|^(con|prn|aux|nul|com\d|lpt\d|conin\$|conout\$) *(\.|$)""", re.I)
+MOST_ENTRIES = 20_000
+LARGEST_ARCHIVE = 1024 ** 3
+LARGEST_UNPACKED = 2 * LARGEST_ARCHIVE
+LIMITS = ["MOST_ENTRIES", "LARGEST_ARCHIVE", "LARGEST_UNPACKED"]
+
+
+def check_limits(entries, size, unpacked):
+    for what, found, most in [("entries", entries, MOST_ENTRIES), ("bytes", size, LARGEST_ARCHIVE),
+                              ("unpacked bytes", unpacked, LARGEST_UNPACKED)]:
+        if found > most:
+            raise ValueError(f"the archive has {found} {what}, more than an update unpacks ({most})")
+
+
+def check_names(names):
+    seen = {}
+    for name in sorted(names):
+        if NOT_ON_WINDOWS.search(name.rsplit("/", 1)[-1]):
+            raise ValueError(f"{name} has a name that an update refuses")
+        if (other := seen.setdefault(name.lower(), name)) != name:
+            raise ValueError(f"{name} and {other} differ only in case, which an update refuses")
+
+
+def write_tar(archive, stage):
+    now = int(time.time())
+
+    def plain(info):
+        info.uid = info.gid = 0
+        info.uname = info.gname = ""
+        info.mtime = now
+        info.mode &= 0o777
+        try:
+            info.tobuf(tarfile.USTAR_FORMAT, "ascii", "strict")
+        except ValueError as error:
+            raise ValueError(f"{info.name} does not fit into the archive ({error}): at most 100 bytes, "
+                             "after at most 155 bytes of folders") from error
+        return info
+
+    with tarfile.open(archive, "x:gz", format=tarfile.USTAR_FORMAT) as bundle:
+        bundle.add(stage, stage.name, filter=plain)
 
 
 def package(args):
@@ -27,7 +70,7 @@ def package(args):
     output = args.output.absolute()
     bundle_name = f"meta-harness-{version}-{platform}"
     stage = output / bundle_name
-    archive = output / (bundle_name + (".zip" if windows else ".tar.gz"))
+    archives = [output / (bundle_name + ".tar.gz")]
     output.mkdir()
     try:
         (stage / "bin").mkdir(parents=True)
@@ -39,25 +82,35 @@ def package(args):
             binary.chmod(0o755)
         (stage / "bundle-info").write_bytes(f"{version}\n{platform}\n".encode())
         shutil.copytree(source, stage / "lib/meta-harness" / args.t3.name, symlinks=True)
-        for file in stage.rglob("*"):
+        files = list(stage.rglob("*"))
+        for file in files:
             mode = file.lstat().st_mode
             if not stat.S_ISREG(mode) and not stat.S_ISDIR(mode):
                 raise ValueError(f"{file} is neither a file nor a folder, which meta install refuses")
+        check_names(file.relative_to(stage).as_posix() for file in files)
         if windows:
-            with zipfile.ZipFile(archive, "x", zipfile.ZIP_DEFLATED) as bundle:
+            archives.append(output / (bundle_name + ".zip"))
+            with zipfile.ZipFile(archives[1], "x", zipfile.ZIP_DEFLATED) as bundle:
                 for file in sorted(stage.rglob("*")):
                     if file.is_file():
                         bundle.write(file, file.relative_to(output))
         else:
             shutil.copyfile(META / "install.sh", stage / "install.sh")
             (stage / "install.sh").chmod(0o755)
-            with tarfile.open(archive, "x:gz") as bundle:
-                bundle.add(stage, bundle_name)
+        write_tar(archives[0], stage)
+        files = [stage, *stage.rglob("*")]
+        unpacked = sum(file.stat().st_size for file in files if file.is_file())
+        check_limits(len(files), archives[0].stat().st_size, unpacked)
         shutil.rmtree(stage)
-        with archive.open("rb") as stream:
-            digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        (output / "SHA256SUMS").write_bytes(f"{digest}  {archive.name}\n".encode())
-        return archive
+        sums = {}
+        for archive in archives:
+            with archive.open("rb") as stream:
+                sums[archive.name] = hashlib.file_digest(stream, "sha256").hexdigest()
+        (output / "SHA256SUMS").write_bytes("".join(f"{sums[name]}  {name}\n" for name in sorted(sums)).encode())
+        update = archives[0]
+        (output / "release-file.json").write_text(json.dumps({platform: {
+            "name": update.name, "size": update.stat().st_size, "unpacked": unpacked, "sha256": sums[update.name]}}))
+        return archives
     except BaseException:
         shutil.rmtree(output)
         raise
@@ -69,6 +122,6 @@ if __name__ == "__main__":
         parser.add_argument(option, type=Path, required=True)
     parser.add_argument("--platform", choices=["darwin-arm64", "linux-x64", "win32-x64"], required=True)
     try:
-        print(package(parser.parse_args()))
+        print(*package(parser.parse_args()), sep="\n")
     except (OSError, ValueError) as error:
         parser.exit(1, f"package-meta-harness: {error}\n")

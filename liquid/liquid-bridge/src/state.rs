@@ -166,6 +166,12 @@ impl Settles for Option<Ran> {
     }
 }
 
+impl<T> Settles for (Option<Applied>, T) {
+    fn changes(&self) -> Vec<Changed> {
+        self.0.as_ref().map(Settles::changes).unwrap_or_default()
+    }
+}
+
 impl Settles for Vec<Ran> {
     fn changes(&self) -> Vec<Changed> {
         self.iter().flat_map(Settles::changes).collect()
@@ -281,6 +287,19 @@ impl LiquidWorkspace {
         let owner = inner.owner();
         let outcome = change(&mut inner.workspace, &owner);
         inner.settle(outcome)
+    }
+
+    pub(crate) fn change_with<T>(
+        &self,
+        change: impl FnOnce(&mut Workspace<Replica>, &Actor) -> Result<(Option<Applied>, T), Error>,
+    ) -> Result<T, String> {
+        let mut inner = self.writable().map_err(message)?;
+        let owner = inner.owner();
+        let outcome = change(&mut inner.workspace, &owner);
+        inner
+            .settle(outcome)
+            .map(|(_, shown)| shown)
+            .map_err(message)
     }
 
     pub(crate) fn change_start<T>(

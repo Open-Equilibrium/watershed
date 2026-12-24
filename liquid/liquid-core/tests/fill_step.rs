@@ -8,14 +8,16 @@ use liquid_core::{
     ActionId, AiMark, Answer, Applied, Ask, AskState, Asking, Assign, Assignee, AutomationId,
     AutomationSetup, AutomationStep, BlockId,
     Cell::{self, *},
-    CellInput, Changed, Choice, Created, Document, Entry, EntryQuery, Error, FieldId,
-    FieldKind as Kind, FieldMove, Fill, Filter, Grant, KeptKind, MAX_FAILURES, MarkState, Match,
-    MemoryStore, ModelPick,
+    CellFill, CellInput, CellRange, Changed, Choice, Clipboard, Created, Document, Entry,
+    EntryQuery, Error, FieldId, FieldKind as Kind, FieldMove, Fill, Filter, Grant, KeptKind,
+    MAX_FAILURES, MarkState, Match, MemoryStore, ModelPick,
     Mutation::{self, *},
-    NewThread, Operation, OptionId, PageId, Place, Purge, Ran, Regroup, RoleSetup, Row, RowId,
-    RowQuery, RowsWaiting, Sort,
+    NewThread, Operation, OptionId, Origin, PageId, Paste, PasteReport, PasteTarget, Pasted, Place,
+    Purge, Ran, RangeRow, RangeTable, Region, Regroup, RoleSetup, Row, RowChange, RowId, RowQuery,
+    RowsWaiting, Sort,
     Step::{self, Notify, Set},
-    Store, Target, Template, ThreadPermissions, Trial, Trigger, Unsure, Work, Write,
+    Store, TableChange, Target, Template, ThreadPermissions, Trial, Trigger, TypedCell, Unsure,
+    Work, Write,
 };
 
 const MAC: &str = "Work Mac";
@@ -282,6 +284,64 @@ impl Desk {
         apply(&mut self.w, set).unwrap()
     }
 
+    fn range(&self, field: &FieldId, rows: &[&RowId]) -> CellRange {
+        let rows = rows.iter().map(|row| RangeRow {
+            table: 0,
+            row: (*row).clone(),
+        });
+        CellRange {
+            tables: vec![RangeTable {
+                table: self.table.clone(),
+                fields: vec![Some(field.clone())],
+            }],
+            rows: rows.collect(),
+        }
+    }
+
+    fn paste(&mut self, field: &FieldId, text: &str) -> PasteReport {
+        let paste = Paste {
+            clipboard: Clipboard {
+                text: Some(text.into()),
+                ..Clipboard::default()
+            },
+            target: PasteTarget {
+                range: self.range(field, &[&self.row]),
+                height: 1,
+                width: 1,
+                grows: false,
+                fill: Vec::new(),
+            },
+            region: region(),
+            answers: None,
+        };
+        match self.w.paste_cells(owner(), Origin::Ui, &paste).unwrap() {
+            Pasted::Written(report) => *report,
+            asked => panic!("{asked:?}"),
+        }
+    }
+
+    fn fill_down(&mut self, field: &FieldId, from: &RowId) {
+        let fill = CellFill {
+            from: self.range(field, &[from]),
+            onto: self.range(field, &[&self.row]).rows,
+            added: 0,
+            up: false,
+            repeat: false,
+            values: Vec::new(),
+        };
+        self.w
+            .fill_cells(owner(), Origin::Ui, &fill, &region(), None)
+            .unwrap();
+    }
+
+    fn is_persons(&mut self, field: &FieldId) -> bool {
+        let Step::Fill(fill) = self.fill(&[field]) else {
+            panic!("the step")
+        };
+        let asked = self.w.trial_ask(&self.table, &self.row, &fill);
+        asked.unwrap().is_some()
+    }
+
     fn choose(&mut self, option: &OptionId) -> Applied {
         self.set(&self.priority.clone(), Select(option.clone()))
     }
@@ -456,6 +516,17 @@ impl Desk {
     }
 }
 
+fn region() -> Region {
+    Region {
+        decimal: '.',
+        group: ',',
+        day_first: false,
+        currency: "USD".into(),
+        language: "en".into(),
+        months: Vec::new(),
+    }
+}
+
 fn notify(message: &str) -> Step {
     let message = message.into();
     Notify { message }
@@ -524,6 +595,140 @@ fn a_persons_choice_takes_the_mark_away_even_when_it_is_the_same_value() {
 }
 
 #[test]
+fn a_command_over_ais_values_ends_their_marks_and_one_undo_brings_them_back() {
+    type Act = fn(&mut Desk, &RowId);
+    let (high, low) = (0, 1);
+    let acts: [(&str, Option<usize>, Act); 6] = [
+        ("paste the same", Some(low), |d, _| {
+            d.paste(&d.priority.clone(), "Low");
+        }),
+        ("paste another", Some(high), |d, _| {
+            d.paste(&d.priority.clone(), "High");
+        }),
+        ("paste an empty one", None, |d, _| {
+            d.paste(&d.priority.clone(), "\n");
+        }),
+        ("fill", Some(low), |d, from| {
+            d.fill_down(&d.priority.clone(), from);
+        }),
+        ("clear", None, |d, _| {
+            let range = d.range(&d.priority, &[&d.row]);
+            d.w.clear_cells(owner(), Origin::Ui, &range).unwrap();
+        }),
+        ("cut", None, |d, _| {
+            let range = d.range(&d.priority, &[&d.row]);
+            let copied = d.w.copy_cells(&range, None, &region()).unwrap();
+            d.w.cut_cells(owner(), Origin::Ui, &range, &region(), &copied)
+                .unwrap();
+        }),
+    ];
+    for (name, chosen, act) in acts {
+        let mut d = Desk::filling(|_| Vec::new());
+        d.choose(&d.low.clone());
+        let from = d.row.clone();
+        d.add("Slow list");
+        d.answers(&[&[10, 90]]);
+        let mark = d.mark();
+        assert!(mark.is_some());
+        let priority = d.priority.clone();
+        assert!(!d.is_persons(&priority), "{name}");
+        act(&mut d, &from);
+        let options = [d.high.clone(), d.low.clone()];
+        let expected = chosen.map_or(Empty, |at| Select(options[at].clone()));
+        assert_eq!((d.mark(), d.cell(&priority)), (None, expected), "{name}");
+        assert_eq!(d.is_persons(&priority), chosen.is_some(), "{name}");
+        d.w.undo(&owner()).unwrap().unwrap();
+        let back = (mark, Select(d.low.clone()));
+        assert_eq!((d.mark(), d.cell(&priority)), back, "{name}");
+        assert!(!d.is_persons(&priority), "{name}");
+    }
+}
+
+#[test]
+fn a_box_ai_left_unticked_is_cleared_and_an_open_one_takes_a_pasted_no() {
+    let mut d = Desk::new();
+    let urgent = d.urgent.clone();
+    d.save(vec![d.fill(&[&urgent]).into()]).unwrap();
+    d.on();
+    d.add("Slow list");
+    d.answers(&[&[1, 99]]).outcome.unwrap();
+    assert_eq!(d.cell(&urgent), Checkbox(false));
+    let range = d.range(&urgent, &[&d.row]);
+    d.w.clear_cells(owner(), Origin::Ui, &range).unwrap();
+    assert_eq!(d.cell(&urgent), Empty);
+    assert!(d.shown().marks.is_empty());
+    d.add("Slow page");
+    d.answers(&[&[50, 50]]).outcome.unwrap();
+    assert_eq!(d.shown().marks.len(), 1);
+    d.paste(&urgent, "no");
+    assert_eq!(d.cell(&urgent), Checkbox(false));
+    assert!(d.shown().marks.is_empty());
+}
+
+#[test]
+fn a_change_of_tables_says_who_wrote_each_value() {
+    for by_agent in [true, false] {
+        let mut d = Desk::new();
+        let agent = scribe(&mut d.w, Template::CanManage);
+        let priority = d.priority.clone();
+        let tables = vec![TableChange {
+            rows: vec![RowChange::of(
+                d.row.clone(),
+                vec![(priority.clone(), Select(d.high.clone()))],
+            )],
+            ..TableChange::of(d.table.clone())
+        }];
+        let request = liquid_core::Request {
+            actor: if by_agent { agent } else { owner() },
+            origin: Origin::Cli,
+            mutation: ChangeTables { tables },
+        };
+        d.w.apply(request).unwrap();
+        assert_eq!(d.is_persons(&priority), !by_agent);
+        d.paste(&priority, "Low");
+        assert!(d.is_persons(&priority));
+    }
+}
+
+#[test]
+fn a_found_field_that_turns_still_knows_whose_values_it_holds() {
+    let mut d = Desk::new();
+    let made = d.w.add_found_field(owner(), Origin::Ui, &d.table).unwrap();
+    let found = made.field;
+    let types = |d: &mut Desk, text: &str| {
+        let typed = TypedCell {
+            table: d.table.clone(),
+            row: d.row.clone(),
+            field: found.clone(),
+            text: text.into(),
+        };
+        let typed = d.w.type_found(owner(), Origin::Ui, &typed, &region());
+        typed.unwrap().turned.map(|(kind, _)| kind)
+    };
+    let person = d.row.clone();
+    assert_eq!(types(&mut d, "yes"), Some(Kind::Checkbox));
+    d.save(vec![d.fill(&[&found]).into()]).unwrap();
+    d.on();
+    d.add("Slow list");
+    let ai = d.row.clone();
+    d.answers(&[&[99, 1]]).outcome.unwrap();
+    assert_eq!((d.cell(&found), d.shown().marks.len()), (Checkbox(true), 1));
+    d.switch(false);
+    d.add("Later");
+    assert_eq!(types(&mut d, "maybe"), Some(Kind::Text));
+    let later = d.row.clone();
+    let kind = Kind::Select;
+    d.w.choose_found_kind(owner(), Origin::Ui, &d.table, &found, kind, &region())
+        .unwrap();
+    for (row, persons) in [(person, true), (ai, false), (later, true)] {
+        d.row = row;
+        assert_ne!(d.cell(&found), Empty);
+        assert!(d.shown().marks.is_empty());
+        assert_eq!(d.is_persons(&found), persons);
+    }
+}
+
+#[test]
 fn a_value_entered_while_the_model_works_is_never_overwritten() {
     let mut d = Desk::new();
     let both = d.fill(&[&d.priority, &d.urgent]);
@@ -553,9 +758,19 @@ fn an_answer_to_a_changed_row_or_example_is_not_written() {
     d.add("Slow list");
     let row = d.row.clone();
     let mut asked = d.next();
-    for change in [Some("Nobody can sign in"), None] {
-        if let Some(name) = change {
-            d.set(&d.name.clone(), Text(name.into()));
+    for change in [
+        Some((false, "Nobody")),
+        Some((true, "Nobody can sign in")),
+        None,
+    ] {
+        if let Some((pasted, name)) = change {
+            let field = d.name.clone();
+            if pasted {
+                let written = d.paste(&field, name).applied.unwrap();
+                assert!(written.changed.contains(&Changed::Asks));
+            } else {
+                d.set(&field, Text(name.into()));
+            }
         } else {
             d.row = example.clone();
             d.choose(&d.low.clone());
@@ -695,8 +910,8 @@ fn a_failure_of_an_outdated_question_does_not_count_against_the_changed_one() {
     }
     let failed = AskState::Failed("It stopped".into());
     assert_eq!(d.w.asks().unwrap()[0].state, failed);
-    let edited = d.set(&d.name.clone(), Text("Slow list again".into()));
-    assert!(edited.changed.contains(&Changed::Asks));
+    let edited = d.paste(&d.name.clone(), "Slow list again").applied;
+    assert!(edited.unwrap().changed.contains(&Changed::Asks));
     assert_eq!(d.w.asks().unwrap()[0].state, AskState::Ready);
 }
 
@@ -835,11 +1050,16 @@ fn only_a_persons_value_settles_a_field_ai_left_open() {
 
 #[test]
 fn a_person_who_fills_a_waiting_row_lets_the_run_go_on_without_the_model() {
-    let mut d = Desk::filling(|d| vec![d.if_high(notify("Now"))]);
-    d.add("Hm");
-    let applied = d.choose(&d.high.clone());
-    assert_eq!(applied.ran[0].notices, ["Now"]);
-    assert!(d.w.asks().unwrap().is_empty());
+    for pasted in [false, true] {
+        let mut d = Desk::filling(|d| vec![d.if_high(notify("Now"))]);
+        d.add("Hm");
+        let applied = match pasted {
+            true => d.paste(&d.priority.clone(), "High").applied.unwrap(),
+            false => d.choose(&d.high.clone()),
+        };
+        assert_eq!(applied.ran[0].notices, ["Now"]);
+        assert!(d.w.asks().unwrap().is_empty());
+    }
 }
 
 #[test]
