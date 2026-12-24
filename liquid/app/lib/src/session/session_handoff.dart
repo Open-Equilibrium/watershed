@@ -6,6 +6,14 @@ extension SessionHandoff on SessionState {
     return found.link.backend;
   }
 
+  Future<void> finishMove(UnfinishedMove unfinished) {
+    final (:address, :host, :move, arrived: _) = unfinished;
+    return act(() async {
+      await host.finishMove(move.thread);
+      await unfinishedMoves.read(address);
+    }, 'move ${move.agent ?? 'the capability set'} to ${move.label}');
+  }
+
   Future<void> openHandoffTarget(BridgeHandoff move) async {
     if (main case final main?) {
       main.showThread?.call();

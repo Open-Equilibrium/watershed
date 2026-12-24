@@ -223,7 +223,7 @@ impl Thread {
             retryable(&state.projection, run).then(|| run["id"].clone())
         }
         .ok_or_else(|| format!("Turn {turn} has no setup to retry."))?;
-        self.dispatch(json!({"type": "prepared-run.retry", "runId": run}))
+        self.begin(json!({"type": "prepared-run.retry", "runId": run}))
             .await
     }
 

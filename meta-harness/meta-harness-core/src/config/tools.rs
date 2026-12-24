@@ -175,6 +175,13 @@ pub(crate) fn skill_names<'a>(
     std::iter::once(folder).chain(front_name(files))
 }
 
+pub(crate) fn may_be_off(skills: &BTreeMap<String, BTreeMap<String, String>>) -> BTreeSet<String> {
+    let names = skills.iter();
+    let names = names.flat_map(|(folder, files)| skill_names(folder, files));
+    let names = names.filter(|name| !LIQUID_SKILLS.contains(&&*name.to_lowercase()));
+    names.map(str::to_owned).collect()
+}
+
 fn refusal(name: &str, server: &McpServer) -> Option<String> {
     let fine = name.len() <= T3_NAME
         && name.starts_with(|c: char| c.is_ascii_lowercase())

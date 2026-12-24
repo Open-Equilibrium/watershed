@@ -12,7 +12,7 @@ use crate::event::{
     AgentEvent, Attached, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, TurnId,
 };
 use crate::handoff::Handoff;
-use crate::t3::{Client, Projection, Subscription, fresh_id};
+use crate::t3::{Client, Projection, Subscription, Using, fresh_id};
 use crate::util::json_size;
 use crate::{Attachment, Outgoing};
 
@@ -589,6 +589,7 @@ impl Thread {
         attachments: &[Attachment],
         context: Option<Value>,
     ) -> Result<(), String> {
+        let using = self.using().await?;
         let running = self.state().projection.runs.iter().any(active);
         let queued = match dispatch {
             Dispatch::Queued => true,
@@ -620,7 +621,7 @@ impl Thread {
             Dispatch::Compaction => command["idleCompaction"] = json!("onReturn"),
             Dispatch::Auto { .. } | Dispatch::Queued => {}
         }
-        self.dispatch(command).await
+        using.dispatch(self.own(command)).await
     }
 
     pub(crate) async fn post_with_context(
@@ -703,7 +704,7 @@ impl Thread {
                 crate::t3::prompt_of(&projection.prompts(), run).to_owned(),
             )
         };
-        self.dispatch(json!({
+        self.begin(json!({
             "type": "checkpoint.rollback",
             "scopeId": scope,
             "checkpointId": checkpoint,
@@ -799,10 +800,17 @@ impl Thread {
     }
 
     pub async fn set_model(&self, model: &crate::ModelChoice) -> Result<(), String> {
-        self.dispatch(
-            json!({"type": "thread.model-selection.set", "modelSelection": model.to_t3()}),
-        )
-        .await
+        let using = self.client.using(&model.instance).await?;
+        self.select(&using, model).await
+    }
+
+    pub(crate) async fn select(
+        &self,
+        using: &Using,
+        model: &crate::ModelChoice,
+    ) -> Result<(), String> {
+        let chosen = json!({"type": "thread.model-selection.set", "modelSelection": model.to_t3()});
+        using.dispatch(self.own(chosen)).await
     }
 
     pub(crate) async fn set_tools(&self, tools: &crate::ToolChanges) -> Result<u64, String> {
@@ -876,6 +884,7 @@ impl Thread {
     }
 
     pub async fn send_queued_now(&self, turn: u64) -> Result<(), String> {
+        let using = self.using().await?;
         let (queued, running) = {
             let state = self.state();
             let runs = &state.projection.runs;
@@ -883,20 +892,15 @@ impl Thread {
             let running = run_id(runs, active);
             (queued, running)
         };
-        match running {
-            Some(target) => {
-                self.dispatch(json!({
-                    "type": "queued-message.promote-to-steer",
-                    "queuedRunId": queued,
-                    "targetRunId": target,
-                }))
-                .await
-            }
-            None => {
-                self.dispatch(json!({"type": "queued-run.start", "runId": queued}))
-                    .await
-            }
-        }
+        let command = match running {
+            Some(target) => json!({
+                "type": "queued-message.promote-to-steer",
+                "queuedRunId": queued,
+                "targetRunId": target,
+            }),
+            None => json!({"type": "queued-run.start", "runId": queued}),
+        };
+        using.dispatch(self.own(command)).await
     }
 
     pub async fn edit_queued(&self, turn: u64, text: &str) -> Result<(), String> {
@@ -918,8 +922,21 @@ impl Thread {
         .ok_or(format!("Turn {turn} is not queued."))
     }
 
-    async fn dispatch(&self, mut command: Value) -> Result<(), String> {
+    async fn using(&self) -> Result<Using, String> {
+        let instance = self.thread_text("/modelSelection/instanceId");
+        self.client.using(&instance.unwrap_or_default()).await
+    }
+
+    async fn begin(&self, command: Value) -> Result<(), String> {
+        self.using().await?.dispatch(self.own(command)).await
+    }
+
+    async fn dispatch(&self, command: Value) -> Result<(), String> {
+        self.client.dispatch(self.own(command)).await
+    }
+
+    fn own(&self, mut command: Value) -> Value {
         command["threadId"] = json!(self.id);
-        self.client.dispatch(command).await
+        command
     }
 }

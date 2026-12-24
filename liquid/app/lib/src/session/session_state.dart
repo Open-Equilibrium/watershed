@@ -54,6 +54,7 @@ import 'sidebar_settings.dart';
 import 'thread_folders.dart';
 import 'thread_undo.dart';
 import 'turn_scope.dart';
+import 'unfinished_moves.dart';
 
 export 'chat_items.dart';
 export 'git_state.dart';
@@ -296,6 +297,8 @@ class SessionState {
   HostNotices get hostNotices => _agents.notices;
 
   HostPins get hostPins => _agents.pins;
+
+  UnfinishedMoves get unfinishedMoves => _agents.unfinishedMoves;
 
   final sessionProblem = ValueNotifier<String?>(null);
 

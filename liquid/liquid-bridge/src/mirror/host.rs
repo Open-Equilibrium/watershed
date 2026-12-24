@@ -8,11 +8,12 @@ use meta_harness_core::{
     ProjectSettingsPatch, ProviderLimits, ResetCreditOption, ResetCreditUse, ResetCredits,
     Retention, SavedLimitSource, Schedule, ScheduleKind, ScheduledTask, Secret, SettleAfter,
     SnoozeDay, SnoozePreset, Span, TaskDestination, TaskProject, TaskSetup, TaskWorkspace,
-    TokenSplit, UsageAccessRequest, UsageBucket, UsageLimits, UsagePeriod, UsagePrices, UsageRead,
-    UsageSource, UsageSummary, WebhookDelivery, WebhookFilter, WebhookRequest, WebhookSettings,
-    WebhookSignature, WorkflowChoice, WorkflowDefinitions, WorkflowFile, WorkflowInbox,
-    WorkflowProblem, WorkflowQuestion, WorkflowRunDetail, WorkflowRunSummary, WorkflowStepEntry,
-    WorkflowWrite, WorktreeSubmodules, WritingMode, WritingStylePatch,
+    TokenSplit, UnfinishedMove, UsageAccessRequest, UsageBucket, UsageLimits, UsagePeriod,
+    UsagePrices, UsageRead, UsageSource, UsageSummary, WebhookDelivery, WebhookFilter,
+    WebhookRequest, WebhookSettings, WebhookSignature, WorkflowChoice, WorkflowDefinitions,
+    WorkflowFile, WorkflowInbox, WorkflowProblem, WorkflowQuestion, WorkflowRunDetail,
+    WorkflowRunSummary, WorkflowStepEntry, WorkflowWrite, WorktreeSubmodules, WritingMode,
+    WritingStylePatch,
 };
 
 use super::visible::Visible;
@@ -27,7 +28,7 @@ use crate::api::files::{
 };
 use crate::api::handoff::{
     BridgeConfigChange, BridgeConfigKind, BridgeDirection, BridgeHandoffOption, BridgeHostProject,
-    BridgeProjectChoice,
+    BridgeProjectChoice, BridgeUnfinishedMove,
 };
 use crate::api::host_settings::{
     BridgeBranchNamingMode, BridgeDefaultMergeMethod, BridgeHostSettings, BridgeHostSettingsPatch,
@@ -217,6 +218,11 @@ mirrors! {
     (choice: ProjectChoice) -> BridgeProjectChoice { id, title, workspace_root }
     (option: HandoffOption) -> BridgeHandoffOption {
         environment_id, label, project_id, reason, project_selection_required, project_choices,
+    }
+    (moved: UnfinishedMove) -> BridgeUnfinishedMove {
+        thread, environment, label, arrived_as, limited, trying,
+        agent: moved.agent.name(),
+        reason: moved.reason.text(),
     }
     (settings: ProjectSettings) -> BridgeProjectSettings {
         actions: settings.scripts.mirror(), auto_pull, file,
