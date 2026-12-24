@@ -36,7 +36,7 @@ final class const AreaSize._({
       text: shaper.written(text, own, look),
       textDirection: style.rtl ? .rtl : .ltr,
       strutStyle: .fromTextStyle(look, forceStrutHeight: true),
-    )..layout(maxWidth: style.nowrap ? double.infinity : room.width);
+    )..layout(maxWidth: style.nowrap ? .infinity : room.width);
     final line = shaper.lineHeight(style);
     final high = line * math.max(1, lines.computeLineMetrics().length);
     final wide = lines.width;
