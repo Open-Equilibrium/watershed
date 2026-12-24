@@ -61,6 +61,7 @@ pub struct Surroundings {
     pub active: BTreeSet<u32>,
     pub focus: Option<u32>,
     pub keyboard: bool,
+    pub everywhere: bool,
 }
 
 impl Default for Surroundings {
@@ -80,6 +81,7 @@ impl Default for Surroundings {
             active: BTreeSet::new(),
             focus: None,
             keyboard: false,
+            everywhere: false,
         }
     }
 }
@@ -202,7 +204,8 @@ fn passed(
     });
     let base = Computed::base(theme.collect(), around.scale);
     let mut tree = pass.element(0, &base)?;
-    if pass.effects > MAX_CSS_EFFECTS {
+    let crowded = pass.effects > MAX_CSS_EFFECTS;
+    if crowded && !around.everywhere {
         return Err(limit(format!(
             "the App view uses filter, backdrop-filter, mix-blend-mode or mask-image on {} elements; at most {MAX_CSS_EFFECTS} can; put one effect on an element around several of them",
             pass.effects
@@ -217,6 +220,9 @@ fn passed(
     }
     let fonts: Vec<_> = styles.defined.fonts.iter().map(Descriptors::json).collect();
     tree["css"] = json!({"styles": pass.table, "scale": around.scale, "fonts": fonts, "canvases": [canvases.maps, canvases.places], "notes": pass.notes});
+    if crowded {
+        tree["css"]["crowded"] = json!(true);
+    }
     Ok((tree, effects))
 }
 
