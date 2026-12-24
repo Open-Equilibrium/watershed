@@ -693,3 +693,8 @@ p { margin: 0 0 6px; font: 30px/40px Ahem; color: rgb(0 0 0 / .3); text-decorati
 .page { font: 20px/24px Ahem; } .page > div { width: max-content; background: #ddeeff; } .g { display: grid; } i { padding: 3px; } .l { white-space: pre-line; } .k { white-space: pre-wrap; } .f::first-line { letter-spacing: 1px; } .n { width: 100px !important; }
 ---
 <div className="page"><div>juego: </div><div className="g">juego: <b>9</b></div><div>juego: <b> </b></div><div>juego: <i> </i></div><div>juego: <br/></div><div><b>juego: </b> </div><div className="l">juego: </div><div className="k">juego: </div><div className="f">juego: </div><div className="n">juego: juego: juego: </div><div>juego: <p>juego: </p></div></div>
+
+=== upright-text-that-breaks-anywhere
+.page { font: 20px/24px Ahem; } p { margin: 0 0 6px; writing-mode: vertical-rl; height: 90px; background: #ddeeff; } .a { line-break: anywhere; } .h { hyphens: none; }
+---
+<div className="page"><p>xx,xx(xx.xx</p><p className="a">xx,xx(xx.xx</p><p className="h">xxx&#xad;xxx</p></div>

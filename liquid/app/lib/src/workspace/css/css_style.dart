@@ -92,6 +92,8 @@ bool _forWords(String name) =>
     name.startsWith('font-');
 
 const _inherited = [
+  'hyphens',
+  'line-break',
   'ruby-',
   'color',
   'font-',
