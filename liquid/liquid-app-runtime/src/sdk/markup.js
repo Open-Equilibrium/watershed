@@ -62,6 +62,7 @@ const INPUT_HINTS = {
 };
 const WORDY = /^(aria|data)-/;
 const KEPT = words("checked open");
+const TRUTHS = words("autoFocus checked default defaultChecked disabled hidden inert loop multiple muted noValidate formNoValidate open readOnly required reversed selected");
 const UNITLESS = words("opacity zIndex flex flexGrow flexShrink order fontWeight lineHeight lineClamp WebkitLineClamp gridRow gridColumn gridRowStart gridRowEnd gridColumnStart gridColumnEnd gridArea aspectRatio scale strokeWidth fillOpacity strokeOpacity stopOpacity floodOpacity animationIterationCount strokeDashoffset strokeDasharray");
 const PAINT = words("fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset fillOpacity strokeOpacity fillRule opacity textAnchor fontSize fontWeight fontFamily stopColor stopOpacity markerStart markerMid markerEnd floodColor floodOpacity strokeMiterlimit clipRule vectorEffect dominantBaseline letterSpacing paintOrder shapeRendering filter clipPath mask");
 const checked = new Map();
@@ -140,9 +141,10 @@ function element(type, props) {
   }
   if (type === "input" && props?.type === "file" && `${props.value ?? ""}` !== "") throw new Error('<input type="file"> takes no value but ""; only a person chooses files');
   if (type === "form" && props?.action !== undefined && typeof props.action !== "function") throw new Error("<form action> takes a function of its FormData; an App has no address to send to");
-  for (const [name, value] of Object.entries(props ?? {})) {
-    if (value === undefined || value === null || name === "children") continue;
+  for (const [name, given] of Object.entries(props ?? {})) {
+    if (given === undefined || given === null || name === "children") continue;
     takes(type, name);
+    const value = TRUTHS.has(name) ? Boolean(given) : given;
     if (name === "ref") made.ref = referring(type, value);
     else if (name === "style") made.style = inline(type, value);
     else if (name === "className") made.className = Array.isArray(value) ? value.filter(Boolean).join(" ") : value === false ? "" : `${value}`;

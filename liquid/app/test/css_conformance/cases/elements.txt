@@ -212,3 +212,10 @@ div, p, svg { background: #39c; }
 p { display: flex; background: #39c; }
 ---
 <div className="page"><p hidden="hidden">shown</p></div>
+
+=== switches-take-any-value
+p { background: #39c; } input { font: 20px Ahem; width: 100px; } input:disabled { height: 40px; } input:required { width: 90px; } input:read-only { margin-top: 9px; }
+---
+<div className="page">
+  <p>one</p><p hidden={1}>three</p><input disabled={2} /><input required="yes" /><details open={1}><summary>a</summary>b</details>
+</div>
