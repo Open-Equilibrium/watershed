@@ -5,10 +5,10 @@ mod common;
 use automerge::AutoCommit;
 use common::*;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, BlockId, Cell, Created, Document, Error, FieldId, FieldKind,
-    Filter, Grant, Group, GroupLimit, Layout, Match, MemoryStore, Mutation, OptionId, PageId,
-    Permission, Place, Regroup, RowId, Store, SubGrouping, SubGroups, TabId, TabSetup, Target,
-    ViewId, Write,
+    ActionId, Actor, AgentProfileId, Allows, BlockId, Cell, Created, Document, Error, FieldId,
+    FieldKind, Filter, Grant, Group, GroupLimit, HiddenGroup, Layout, Match, MemoryStore, Mutation,
+    OptionId, PageId, Permission, Place, Regroup, RowId, RowQuery, Store, SubGrouping, SubGroups,
+    TabId, TabSetup, Target, Used, ViewId, Write,
 };
 use serde_json::{Value, json};
 
@@ -28,7 +28,7 @@ struct Board {
     names: [OptionId; 2],
     epic: FieldId,
     epics: BlockId,
-    themes: [RowId; 3],
+    themes: Vec<RowId>,
     rows: Vec<RowId>,
 }
 
@@ -71,7 +71,7 @@ fn board() -> Board {
     apply(&mut w, several).unwrap();
     let epics = table_in_area(&mut w, &area, "Epics");
     let themes = ["Import and export", "Sign-in", "Unused"];
-    let themes = themes.map(|title| titled(&mut w, &epics, title));
+    let themes = themes.map(|title| titled(&mut w, &epics, title)).to_vec();
     let epic = field(&mut w, &table, "Epic", FieldKind::Link);
     let link = Mutation::SetFieldLink {
         block: table.clone(),
@@ -135,7 +135,11 @@ impl Board {
     }
 
     fn limit(&mut self, value: &Cell, rows: Option<u32>) -> Result<(), Error> {
-        let field = self.status.clone();
+        let status = self.status.clone();
+        self.limit_of(&status, value, rows)
+    }
+
+    fn limit_of(&mut self, field: &FieldId, value: &Cell, rows: Option<u32>) -> Result<(), Error> {
         self.set(|page, view, tab| Mutation::SetTabLimit {
             page,
             view,
@@ -144,6 +148,54 @@ impl Board {
             value: value.clone(),
             rows,
         })
+    }
+
+    fn shows_empty(&mut self, field: &FieldId) -> Option<bool> {
+        self.setup().shows_empty_groups(field)
+    }
+
+    fn empty_groups(&mut self, field: &FieldId, shown: bool) {
+        self.set(|page, view, tab| Mutation::SetTabEmptyGroups {
+            page,
+            view,
+            tab,
+            field: field.clone(),
+            shown,
+        })
+        .unwrap();
+    }
+
+    fn hide(&mut self, field: &FieldId, value: &Cell, hidden: bool) -> Result<(), Error> {
+        self.set(|page, view, tab| Mutation::SetTabHidden {
+            page,
+            view,
+            tab,
+            field: field.clone(),
+            value: value.clone(),
+            hidden,
+        })
+    }
+
+    fn fold(&mut self, value: &Cell, folded: bool) {
+        let mut held = self.setup().folded;
+        held.retain(|known| known != value);
+        held.extend(folded.then(|| value.clone()));
+        let _ = self.set(|page, view, tab| Mutation::SetTabFolded {
+            page,
+            view,
+            tab,
+            folded: held.clone(),
+        });
+    }
+
+    fn counted(&mut self, field: &FieldId, empty_groups: Option<bool>) -> Vec<(String, usize)> {
+        let query = RowQuery {
+            empty_groups,
+            limit: 0,
+            ..all()
+        };
+        let groups = self.w.groups(&self.table, &query, field).unwrap().groups;
+        groups.iter().map(|group| self.head(group)).collect()
     }
 
     fn state(&self, at: usize) -> Cell {
@@ -319,7 +371,8 @@ fn every_kind_of_group_folds_and_a_sub_group_folds_by_itself() {
     })
     .unwrap();
     let setup = b.setup();
-    assert_eq!((setup.folded, setup.sub_folded), (folded, apart));
+    assert_eq!((setup.folded, setup.sub_folded.len()), (folded, 2));
+    assert!(apart.iter().all(|value| setup.sub_folded.contains(value)));
     for value in [
         Cell::Text("Lisbon".into()),
         Cell::Number(4.0),
@@ -393,6 +446,568 @@ fn rows_group_by_the_rows_they_link_to_in_the_order_of_that_table() {
     apply(&mut b.w, gone).unwrap();
     let expected = [(Empty, None, 2, 2), (sign_in, Some("Sign-in".into()), 1, 1)];
     assert_eq!(shown(&mut b), expected);
+}
+
+#[test]
+fn a_group_shows_without_rows_when_asked_for() {
+    let mut b = board();
+    b.add(Some(0), &[0], &[]);
+    b.add(Some(0), &[], &[]);
+    let (epic, status) = (b.epic.clone(), b.status.clone());
+    let names = |rows: [usize; 4]| {
+        let names = ["None", "Import and export", "Sign-in", "Unused"].into_iter();
+        let shown = names.zip(rows).map(|(name, rows)| (name.to_string(), rows));
+        shown.collect::<Vec<_>>()
+    };
+    let used = names([1, 1, 0, 0])[..2].to_vec();
+    assert_eq!(b.counted(&epic, None), used);
+    assert_eq!(b.counted(&epic, Some(false)), used);
+    assert_eq!(b.counted(&epic, Some(true)), names([1, 1, 0, 0]));
+    let states = ["Backlog", "In progress", "Done"].map(String::from);
+    let states: Vec<_> = states.into_iter().zip([2, 0, 0]).collect();
+    assert_eq!(b.counted(&status, None), states);
+    assert_eq!(b.counted(&status, Some(false)), states[..1]);
+
+    let query = RowQuery {
+        empty_groups: Some(true),
+        ..all()
+    };
+    let split =
+        b.w.sub_groups(&b.table, &query, &epic, &open(&status))
+            .unwrap();
+    let heads: Vec<_> = split.groups.iter().map(|group| b.head(group)).collect();
+    assert_eq!(heads, names([1, 1, 0, 0]));
+    assert_eq!(split.subs.len(), 1);
+
+    let gone = Mutation::RemoveRow {
+        block: b.epics.clone(),
+        row: b.themes[2].clone(),
+    };
+    apply(&mut b.w, gone).unwrap();
+    assert_eq!(b.counted(&epic, Some(true)), names([1, 1, 0, 0])[..3]);
+}
+
+#[test]
+fn a_linked_row_that_moved_to_another_table_is_a_group_without_rows_while_it_is_linked() {
+    let mut b = board();
+    let ticket = b.add(Some(0), &[0], &[]);
+    let area = b.w.areas().unwrap().remove(0).id;
+    let later = table_in_area(&mut b.w, &area, "Later");
+    let moved = Mutation::MoveRows {
+        from: b.epics.clone(),
+        rows: vec![b.themes[0].clone()],
+        to: later,
+        fields: Vec::new(),
+        apart: false,
+    };
+    apply(&mut b.w, moved).unwrap();
+    let epic = b.epic.clone();
+    let shown = |b: &mut Board, linked: usize| {
+        let query = RowQuery {
+            empty_groups: Some(true),
+            filters: vec![asks_for(&b.status, &b.state(1))],
+            limit: 0,
+            ..all()
+        };
+        let groups = b.w.groups(&b.table, &query, &epic).unwrap().groups;
+        let names: Vec<_> = groups.iter().map(|group| b.head(group)).collect();
+        let expected = [("Sign-in", 0), ("Unused", 0), ("Import and export", 0)];
+        let expected = expected.map(|(name, rows)| (name.to_string(), rows));
+        assert_eq!(names, expected[..linked]);
+    };
+    shown(&mut b, 3);
+    set_cell(&mut b.w, &b.table, &ticket, &epic, Links(Vec::new()));
+    shown(&mut b, 2);
+}
+
+#[test]
+fn showing_empty_groups_belongs_to_the_field_it_was_chosen_for() {
+    let mut b = board();
+    b.add(Some(0), &[0], &[]);
+    let (epic, status) = (b.epic.clone(), b.status.clone());
+    b.group(&epic).unwrap();
+    assert_eq!(b.shows_empty(&epic), None);
+    b.empty_groups(&epic, true);
+    assert_eq!(b.group(&epic), Err(Error::NoChange));
+    assert_eq!(b.shows_empty(&epic), Some(true));
+    let asked = json!({"table": b.table.to_string()});
+    let read = b.w.cli(owner(), "table read", asked).unwrap().0;
+    let rows = read["boards"][0]["groups"].as_array().unwrap().iter();
+    let rows: Vec<_> = rows.map(|group| group["rows"].as_u64().unwrap()).collect();
+    assert_eq!(rows, [1, 0, 0]);
+    b.group(&status).unwrap();
+    assert_eq!(b.shows_empty(&status), None);
+    b.group(&epic).unwrap();
+    assert_eq!(b.shows_empty(&epic), Some(true));
+}
+
+#[test]
+fn a_device_that_groups_anew_does_not_get_what_another_chose_for_the_field_before() {
+    let mut b = board();
+    let (epic, status) = (b.epic.clone(), b.status.clone());
+    b.group(&epic).unwrap();
+    let (mut one, mut two) = b.apart();
+    one.group(&status).unwrap();
+    two.empty_groups(&epic, true);
+    let mut b = one.joined(two);
+    assert_eq!(b.setup().group, Some(status.clone()));
+    assert_eq!(b.shows_empty(&status), None);
+    assert_eq!(b.shows_empty(&epic), Some(true));
+}
+
+#[test]
+fn groups_two_devices_hid_above_the_limit_can_be_shown_again_one_by_one() {
+    let mut b = board();
+    let table = b.table.clone();
+    let person = field(&mut b.w, &table, "Owner", FieldKind::Text);
+    b.group(&person).unwrap();
+    let names = |from: usize| (from..from + 300).map(|at| Cell::Text(format!("Person {at}")));
+    let (mut one, mut two) = b.apart();
+    for (b, from) in [(&mut one, 0), (&mut two, 300)] {
+        for value in names(from) {
+            b.hide(&person, &value, true).unwrap();
+        }
+        let folded: Vec<Cell> = names(from).collect();
+        let fold = |page, view, tab| Mutation::SetTabFolded {
+            page,
+            view,
+            tab,
+            folded: folded.clone(),
+        };
+        b.set(fold).unwrap();
+        b.limit_of(&person, &names(from).next().unwrap(), Some(1))
+            .unwrap();
+    }
+    let mut b = one.joined(two);
+    let held = |b: &mut Board| (b.setup().hidden.len(), b.setup().folded.len());
+    assert_eq!(held(&mut b), (600, 600));
+    let more = Cell::Text("Another".into());
+    assert_eq!(b.hide(&person, &more, true), Err(Error::TooMany));
+    let first = names(0).next().unwrap();
+    b.hide(&person, &first, false).unwrap();
+    assert_eq!(held(&mut b), (599, 599));
+    b.fold(&names(1).next().unwrap(), false);
+    assert_eq!(held(&mut b), (599, 598));
+}
+
+#[test]
+fn a_hidden_group_belongs_to_its_field_and_two_people_hide_two_at_once() {
+    let mut b = board();
+    let (epic, status) = (b.epic.clone(), b.status.clone());
+    let (import, sign_in) = (b.theme(0), b.theme(1));
+    let group = |field: &FieldId, value: &Cell| HiddenGroup {
+        field: field.clone(),
+        value: value.clone(),
+    };
+    b.group(&epic).unwrap();
+    assert_eq!(
+        b.hide(&epic, &Options(Vec::new()), true),
+        Err(Error::WrongKind)
+    );
+    let (mut b, mut other) = b.apart();
+    b.hide(&epic, &import, true).unwrap();
+    assert_eq!(b.hide(&epic, &import, true), Err(Error::NoChange));
+    assert_eq!(b.setup().hidden, [group(&epic, &import)]);
+    other.hide(&epic, &sign_in, true).unwrap();
+    let mut b = b.joined(other);
+    b.hide(&epic, &Empty, true).unwrap();
+    b.group(&status).unwrap();
+    let hidden = b.setup().hidden;
+    let three = [&import, &sign_in, &Empty].map(|value| group(&epic, value));
+    assert_eq!(hidden.len(), 3);
+    assert!(three.iter().all(|group| hidden.contains(group)));
+    for value in [&import, &sign_in, &Empty] {
+        b.hide(&epic, value, false).unwrap();
+    }
+    assert_eq!(b.setup().hidden, []);
+}
+
+#[test]
+fn a_group_shown_again_is_no_longer_folded() {
+    let mut b = board();
+    let (status, doing) = (b.status.clone(), b.state(1));
+    let folded = [b.state(0), doing.clone()];
+    for value in &folded {
+        b.fold(value, true);
+    }
+    b.hide(&status, &doing, true).unwrap();
+    assert_eq!((b.setup().hidden.len(), b.setup().folded.len()), (1, 2));
+    b.hide(&status, &doing, false).unwrap();
+    assert_eq!(
+        (b.setup().hidden, b.setup().folded),
+        (vec![], folded[..1].to_vec())
+    );
+}
+
+#[test]
+fn a_board_without_rows_has_no_sub_groups() {
+    let mut b = board();
+    let (status, labels) = (b.status.clone(), b.labels.clone());
+    for empty_groups in [None, Some(true), Some(false)] {
+        let query = RowQuery {
+            empty_groups,
+            ..all()
+        };
+        let sub = open(&labels);
+        let found = b.w.sub_groups(&b.table, &query, &status, &sub).unwrap();
+        assert_eq!((found.subs, found.left), (vec![], 0));
+        let columns = if empty_groups == Some(false) { 0 } else { 3 };
+        assert_eq!(found.groups.len(), columns);
+    }
+}
+
+#[test]
+fn a_group_field_that_is_deleted_takes_its_empty_groups_along() {
+    let mut b = board();
+    b.add(Some(1), &[], &[]);
+    let table = b.table.clone();
+    let phase = field(&mut b.w, &table, "Phase", FieldKind::Select);
+    b.group(&phase).unwrap();
+    b.empty_groups(&phase, false);
+    let gone = Mutation::RemoveField {
+        block: table.clone(),
+        field: phase,
+    };
+    apply(&mut b.w, gone).unwrap();
+    let asked = json!({"table": table.to_string()});
+    let read = b.w.cli(owner(), "table read", asked).unwrap().0;
+    assert_eq!(read["boards"][0]["group"], json!("Status"));
+    assert_eq!(read["boards"][0]["groups"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn liq_lists_the_columns_with_rows_or_a_limit_before_empty_ones() {
+    let mut b = board();
+    let epics = b.epics.clone();
+    let titles: Vec<String> = (0..120).map(|at| format!("Epic {at}")).collect();
+    let added = titles.iter().map(|title| titled(&mut b.w, &epics, title));
+    let added: Vec<RowId> = added.collect();
+    b.themes.extend(added);
+    b.add(None, &[110], &[]);
+    b.add(None, &[], &[]);
+    let (epic, limited) = (b.epic.clone(), b.theme(120));
+    b.group(&epic).unwrap();
+    b.empty_groups(&epic, true);
+    b.set(|page, view, tab| Mutation::SetTabLimit {
+        page,
+        view,
+        tab,
+        field: epic.clone(),
+        value: limited.clone(),
+        rows: Some(2),
+    })
+    .unwrap();
+    let asked = json!({"table": b.table.to_string()});
+    let read = b.w.cli(owner(), "table read", asked).unwrap().0;
+    let board = &read["boards"][0];
+    assert_eq!(board["groupsLeft"], json!(24));
+    let listed = board["groups"].as_array().unwrap();
+    assert_eq!(listed.len(), 100);
+    let id = |at: usize| json!(b.themes[at].to_string());
+    let held = [
+        json!({"value": null, "rows": 1}),
+        json!({"value": id(0), "rows": 0}),
+        json!({"value": id(110), "rows": 1}),
+        json!({"value": id(120), "rows": 0, "limit": 2}),
+    ];
+    assert_eq!([&listed[0], &listed[1]], [&held[0], &held[1]]);
+    assert_eq!([&listed[98], &listed[99]], [&held[2], &held[3]]);
+}
+
+struct Dice(u64);
+
+impl Dice {
+    fn below(&mut self, end: usize) -> usize {
+        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005) + 1;
+        (self.0 >> 33) as usize % end
+    }
+}
+
+#[derive(Clone, Default)]
+struct Model {
+    rows: Vec<(Option<usize>, Vec<usize>)>,
+    themes: Vec<(String, bool)>,
+    deleted: Option<ActionId>,
+    hidden: Vec<HiddenGroup>,
+    folded: Vec<Cell>,
+    empty: Vec<(FieldId, bool)>,
+    group: Option<FieldId>,
+}
+
+const MOST: usize = 501;
+
+fn sorted<T: serde::Serialize>(values: &[T]) -> Vec<String> {
+    let json = |value| serde_json::to_string(value).unwrap();
+    let mut sorted: Vec<String> = values.iter().map(json).collect();
+    sorted.sort();
+    sorted
+}
+
+impl Model {
+    fn named(&self, status: bool) -> Vec<String> {
+        if status {
+            return ["Backlog", "In progress", "Done"].map(String::from).into();
+        }
+        let live = self
+            .themes
+            .iter()
+            .filter(|(_, live)| *live && self.deleted.is_none());
+        live.map(|(name, _)| name.clone()).collect()
+    }
+
+    fn holds(&self, status: bool, row: usize) -> Vec<String> {
+        let (state, epics) = &self.rows[row];
+        let names = self.named(true);
+        let mut held: Vec<String> = match status {
+            true => state.iter().map(|at| names[*at].clone()).collect(),
+            false => {
+                let live = epics.iter().map(|at| &self.themes[*at]);
+                let live = live.filter(|(_, live)| *live && self.deleted.is_none());
+                live.map(|(name, _)| name.clone()).collect()
+            }
+        };
+        if held.is_empty() {
+            held.push("None".into());
+        }
+        held
+    }
+
+    fn groups(&self, status: bool, empty: Option<bool>, rows: &[usize]) -> Vec<(String, usize)> {
+        let names = std::iter::once("None".into()).chain(self.named(status));
+        let groups = names.map(|name| {
+            let held = rows
+                .iter()
+                .filter(|row| self.holds(status, **row).contains(&name));
+            let count = held.count();
+            (name, count)
+        });
+        let empty = empty.unwrap_or(status);
+        let groups = groups.filter(|(name, count)| *count > 0 || empty && name != "None");
+        groups.collect()
+    }
+
+    fn lanes(
+        &self,
+        status: bool,
+        empty: Option<bool>,
+        rows: &[usize],
+    ) -> Vec<(String, usize, Lane)> {
+        let mut subs = self.groups(!status, Some(false), rows);
+        subs.sort_by_key(|(name, _)| name == "None");
+        let subs = subs.into_iter().map(|(name, count)| {
+            let held = rows.iter().copied();
+            let held = held.filter(|row| self.holds(!status, *row).contains(&name));
+            let held: Vec<usize> = held.collect();
+            let cells = self.groups(status, empty, &held).into_iter();
+            let cells = cells.filter(|(_, count)| *count > 0);
+            (
+                name,
+                count,
+                cells
+                    .map(|(name, count)| (name, count, Vec::new()))
+                    .collect(),
+            )
+        });
+        subs.collect()
+    }
+
+    fn fill(&mut self, b: &mut Board) {
+        let names = (2..MOST).map(|at| Cell::Text(format!("Person {at}")));
+        self.folded = names.collect();
+        let hidden = self.folded.iter().map(|value| HiddenGroup {
+            field: b.status.clone(),
+            value: value.clone(),
+        });
+        self.hidden = hidden.collect();
+        let mut setup = TabSetup::of(Layout::Board);
+        self.group = Some(b.status.clone());
+        setup.group.clone_from(&self.group);
+        setup.folded.clone_from(&self.folded);
+        setup.hidden.clone_from(&self.hidden);
+        let add = Mutation::AddTab {
+            page: b.page.clone(),
+            view: b.view.clone(),
+            after: None,
+            setup: Box::new(setup),
+        };
+        apply(&mut b.w, add).unwrap();
+        b.set(|page, view, tab| Mutation::RemoveTab { page, view, tab })
+            .unwrap();
+        let views = b.w.views(&b.page, 0, 9).unwrap();
+        b.tab = views[0].tabs[0].id.clone();
+    }
+
+    fn arrange(&mut self, b: &mut Board, dice: &mut Dice, odd: Option<usize>) {
+        let status = dice.below(2) == 0;
+        let known = if status { 3 } else { self.themes.len() };
+        let at = dice.below(known);
+        if odd.is_some_and(|odd| at % 2 != odd) {
+            return;
+        }
+        let (field, value) = match status {
+            true => (b.status.clone(), b.state(at)),
+            false => (b.epic.clone(), b.theme(at)),
+        };
+        let on = dice.below(3) > 0;
+        let apart = odd.is_none_or(|odd| usize::from(status) == odd);
+        if dice.below(5) == 0 && apart {
+            let on = b.shows_empty(&field) != Some(true);
+            b.empty_groups(&field, on);
+            self.empty.retain(|(known, _)| *known != field);
+            self.empty.push((field, on));
+            return;
+        }
+        if dice.below(5) == 0 && odd != Some(1) {
+            let _ = b.group(&field);
+            self.group = Some(field);
+            return;
+        }
+        if dice.below(2) == 0 {
+            let held = b.setup().folded;
+            b.fold(&value, on);
+            if on && held.len() >= MOST && !held.contains(&value) {
+                return;
+            }
+            self.folded.retain(|known| *known != value);
+            self.folded.extend(on.then_some(value));
+            return;
+        }
+        let held = b.setup().hidden;
+        let hid = b.hide(&field, &value, on);
+        let group = HiddenGroup { field, value };
+        if on && held.len() >= MOST && !held.contains(&group) {
+            assert_eq!(hid, Err(Error::TooMany));
+            return;
+        }
+        self.hidden.retain(|known| *known != group);
+        if on {
+            self.hidden.push(group);
+        } else {
+            self.folded.retain(|known| *known != group.value);
+        }
+    }
+
+    fn change(&mut self, b: &mut Board, dice: &mut Dice) {
+        match dice.below(12) {
+            0..=2 => {
+                let status = Some(dice.below(4)).filter(|at| *at < 3);
+                let live = |at: &usize| self.themes[*at].1 && self.deleted.is_none();
+                let epics = (0..self.themes.len()).filter(live);
+                let epics: Vec<usize> = epics.filter(|_| dice.below(3) == 0).collect();
+                b.add(status, &epics, &[]);
+                self.rows.push((status, epics));
+            }
+            3 | 4 if self.deleted.is_none() => {
+                let name = format!("Epic {}", self.themes.len());
+                let epics = b.epics.clone();
+                let row = titled(&mut b.w, &epics, &name);
+                b.themes.push(row);
+                self.themes.push((name, true));
+            }
+            5 if self.deleted.is_none() => {
+                let at = dice.below(self.themes.len());
+                let gone = Mutation::RemoveRow {
+                    block: b.epics.clone(),
+                    row: b.themes[at].clone(),
+                };
+                assert_eq!(apply(&mut b.w, gone).is_ok(), self.themes[at].1);
+                self.themes[at].1 = false;
+            }
+            6 if self.deleted.is_some() => {
+                let deleted = self.deleted.take().unwrap();
+                b.w.revert(&owner(), &[deleted]).unwrap();
+            }
+            6 if dice.below(3) == 0 => {
+                let block = b.epics.clone();
+                let deleted = apply(&mut b.w, Mutation::DeleteTable { block }).unwrap();
+                self.deleted = Some(deleted.action);
+            }
+            _ if self.deleted.is_none() => self.arrange(b, dice, None),
+            _ => {}
+        }
+    }
+
+    fn check(&self, b: &mut Board) {
+        let setup = b.setup();
+        assert_eq!(sorted(&setup.hidden), sorted(&self.hidden));
+        assert_eq!(sorted(&setup.folded), sorted(&self.folded));
+        assert_eq!(setup.group, self.group);
+        for field in [&b.status, &b.epic] {
+            let mut chosen = self.empty.iter();
+            let chosen = chosen.find(|(known, _)| known == field);
+            assert_eq!(
+                setup.shows_empty_groups(field),
+                chosen.map(|chosen| chosen.1)
+            );
+        }
+        let every: Vec<usize> = (0..self.rows.len()).collect();
+        let nothing = Filter {
+            field: b.status.clone(),
+            matches: Match::Is(b.state(0)),
+        };
+        let first = every.iter().copied();
+        let first = first.filter(|at| self.rows[*at].0 == Some(0)).collect();
+        for (filters, rows) in [(vec![], every), (vec![nothing], first)] {
+            for (status, empty_groups) in [
+                (true, None),
+                (true, Some(false)),
+                (false, None),
+                (false, Some(true)),
+            ] {
+                let (field, sub) = match status {
+                    true => (b.status.clone(), b.epic.clone()),
+                    false => (b.epic.clone(), b.status.clone()),
+                };
+                let query = RowQuery {
+                    empty_groups,
+                    filters: filters.clone(),
+                    limit: 0,
+                    ..all()
+                };
+                let follows = Used::Table(b.epics.clone());
+                let found = b.w.groups(&b.table, &query, &field).unwrap();
+                assert_eq!(found.uses.contains(&follows), !status);
+                let groups: Vec<_> = found.groups.iter().map(|group| b.head(group)).collect();
+                let expected = self.groups(status, empty_groups, &rows);
+                assert_eq!(groups, expected);
+                let found = b.w.sub_groups(&b.table, &query, &field, &open(&sub));
+                let found = found.unwrap();
+                assert!(found.uses.contains(&follows));
+                let groups: Vec<_> = found.groups.iter().map(|group| b.head(group)).collect();
+                assert_eq!(groups, expected);
+                assert_eq!(b.lanes(&found), self.lanes(status, empty_groups, &rows));
+            }
+        }
+    }
+}
+
+#[test]
+fn groups_follow_their_tables_and_what_two_devices_hide_and_fold() {
+    for seed in 1..=12 {
+        let mut dice = Dice(seed);
+        let mut b = board();
+        let themes = ["Import and export", "Sign-in", "Unused"];
+        let mut model = Model {
+            themes: themes.map(|name| (name.to_string(), true)).into(),
+            ..Model::default()
+        };
+        if seed % 6 == 0 {
+            model.fill(&mut b);
+        }
+        for _ in 0..30 {
+            if model.deleted.is_none() && dice.below(6) == 0 {
+                let (mut one, mut two) = b.apart();
+                for _ in 0..3 {
+                    model.arrange(&mut one, &mut dice, Some(0));
+                    model.arrange(&mut two, &mut dice, Some(1));
+                }
+                b = one.joined(two);
+            } else {
+                model.change(&mut b, &mut dice);
+            }
+            model.check(&mut b);
+        }
+    }
 }
 
 #[test]
@@ -748,5 +1363,6 @@ fn liq_tells_what_each_column_of_a_board_holds_and_its_limit() {
     let epics = json!([{"value": null, "rows": 1}, {"value": theme_id, "rows": 2}]);
     let whole = shown(&b, "Epic", Value::Null, epics);
     assert_eq!(read(&mut b, owner()), whole);
+    b.empty_groups(&epic, true);
     assert_eq!(read(&mut b, scribe), json!([]));
 }

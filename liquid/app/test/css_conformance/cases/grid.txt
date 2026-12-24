@@ -540,3 +540,20 @@ main { display: grid; } .g { display: grid; grid-template-columns: repeat(3, min
   <div className="m"><div className="x" /><div className="x f" /></div>
   <div className="n"><div className="x" /><div className="x" /><div className="y" /></div>
 </div>
+
+=== square-keys-widen-the-grid-around-them widths=240,360
+.g { display: grid; gap: 4px; padding: 5px; background: #dde; } .k { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; font: 10px Ahem; background: #9cf; } .k > * { aspect-ratio: 1; background: #fc9; } .k .t { font-size: 28px; } .k .w { grid-column: span 2; aspect-ratio: auto; }
+.s { align-items: start; } .n > * { min-width: 0; } .z { gap: 0; } .r > * { aspect-ratio: 3 / 2; } .a { grid-template-columns: auto 1fr; } .f { display: flex; flex-direction: column; } .p { width: 180px; } .m { justify-items: start; }
+---
+<div className="page">
+  <div className="g"><div className="k"><i>a</i><i>b</i><i className="t">c</i><i>d</i><i>e</i></div><p>after</p></div>
+  <div className="g"><div className="k"><i>a</i><i className="t">b</i><i>c</i><i className="w">0</i><i>d</i><i>e</i></div></div>
+  <div className="g"><div className="k s"><i>a</i><i className="t">b</i><i>c</i><i>d</i></div></div>
+  <div className="g"><div className="k n"><i>a</i><i className="t">b</i><i>c</i><i>d</i></div></div>
+  <div className="g"><div className="k z"><i>a</i><i className="t">b</i><i>c</i><i>d</i></div></div>
+  <div className="g"><div className="k r"><i>a</i><i className="t">b</i><i>c</i><i>d</i></div></div>
+  <div className="g a"><div className="k"><i>a</i><i className="t">b</i><i>c</i><i>d</i></div><p>beside</p></div>
+  <div className="g f"><div className="k"><i>a</i><i className="t">b</i><i>c</i><i>d</i></div></div>
+  <div className="g p"><div className="k"><i>a</i><i className="t">b</i><i>c</i><i>d</i></div></div>
+  <div className="g m"><div className="k"><i>a</i><i className="t">b</i><i>c</i><i>d</i></div></div>
+</div>

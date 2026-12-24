@@ -34,7 +34,7 @@ Natural? naturalOf(Box box, ImageSource images) {
       return (width: width, height: height, ratio: ratio);
     case 'img':
       final inside = box.children.firstOrNull;
-      if (inside != null) return naturalOf(inside, images);
+      if (inside != null) return _larger(naturalOf(inside, images), zoom);
       final image = images('${box.props['src']}');
       return image == null
           ? _sized(0, 0)
@@ -43,6 +43,14 @@ Natural? naturalOf(Box box, ImageSource images) {
       return null;
   }
 }
+
+Natural? _larger(Natural? natural, double by) => natural == null
+    ? null
+    : (
+        width: natural.width == null ? null : natural.width! * by,
+        height: natural.height == null ? null : natural.height! * by,
+        ratio: natural.ratio,
+      );
 
 double? _length(Box box, String name) {
   final given = box.props[name];

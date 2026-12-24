@@ -21,6 +21,14 @@ extension _TableBlockTabs on _TableBlockState {
     );
   }
 
+  void _setHidden(BridgeField field, BridgeCell value, bool hidden) => _edit(
+    .setTabHidden,
+    (now) => hidingGroup(now, field.id, value, hidden: hidden),
+    field: field.id,
+    cell: unnamed(value),
+    on: hidden,
+  );
+
   void _setLimit(String field, BridgeCell value, int? rows) => _edit(
     .setTabLimit,
     (now) => copiedTab(now, limits: limitedTo(now, field, value, rows)),
@@ -58,6 +66,7 @@ extension _TableBlockTabs on _TableBlockState {
     String? field,
     BridgeCell? cell,
     int? limit,
+    bool? on,
   }) {
     final shown = widget.view.tabs.byId(tab ?? _tab.id);
     if (shown == null) return;
@@ -72,6 +81,7 @@ extension _TableBlockTabs on _TableBlockState {
               field: field,
               cell: cell,
               limit: limit,
+              on: on,
             ),
             const [],
             shouldReport: unreported,
@@ -134,6 +144,7 @@ extension _TableBlockTabs on _TableBlockState {
     BridgeTotal? total,
     BridgeCell? cell,
     int? limit,
+    bool? on,
   }) => mutation(
     kind,
     page: _page,
@@ -150,7 +161,7 @@ extension _TableBlockTabs on _TableBlockState {
     filters: setup?.filters ?? const [],
     groupUnit: setup?.groupUnit,
     cardFields: setup?.cards,
-    on: setup?.week ?? false,
+    on: on ?? setup?.week ?? false,
     after: after,
     tabs: [...tabs, ?setup],
     total: total,

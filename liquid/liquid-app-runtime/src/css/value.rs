@@ -236,6 +236,13 @@ pub fn evaluate(tokens: &[Token], context: &Context) -> Result<Quantity, String>
     }
 }
 
+pub fn unbounded(tokens: &[Token], context: &Context) -> Result<Quantity, String> {
+    match trimmed(tokens) {
+        [Token::Number(number)] => Ok(Quantity::Number(*number)),
+        tokens => evaluate(tokens, context),
+    }
+}
+
 fn one(token: &Token, context: &Context) -> Result<Quantity, String> {
     Ok(match token {
         Token::Number(number) => Quantity::Number(*number),

@@ -233,7 +233,7 @@ impl<S: Store> Workspace<S> {
     fn usable_templates(&mut self, call: &Call) -> Result<Vec<TemplateEntry>, Failure> {
         let mut usable = Vec::new();
         for entry in self.templates()?.into_iter().filter(|entry| !entry.removed) {
-            let copying = self.copies_of(&entry.id)?;
+            let copying = self.copies_of(&entry.id, None, false)?;
             match self.check_copied(call.permission, copying) {
                 Ok(_) => usable.push(entry),
                 Err(Error::Denied { .. }) => {}
@@ -261,6 +261,7 @@ impl<S: Store> Workspace<S> {
                 "about": makes.about,
                 "area": entry.area.map(|area| area.to_string()),
                 "tables": tables.collect::<Vec<_>>(),
+                "templates": makes.templates,
                 "shares": makes.shared,
                 "automations": automations.collect::<Vec<_>>(),
             }));

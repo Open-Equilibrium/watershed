@@ -4,7 +4,8 @@ use sha2::{Digest, Sha256};
 
 use crate::model::{self, PAGES};
 use crate::store::Store;
-use crate::template::{Copied, Definition};
+use crate::template::Definition;
+use crate::template_automation::Copying;
 use crate::template_file::TemplateFile;
 use crate::template_read::Threads;
 use crate::template_write::Spot;
@@ -77,7 +78,9 @@ impl<S: Store> Workspace<S> {
                     .iter()
                     .filter_map(|entry| entry.get(FROM_LIQUID).map(str::to_owned)),
             );
-            let pages = model::pages(doc).into_iter().filter(|page| page.template);
+            let pages = model::pages(doc)
+                .into_iter()
+                .filter(|page| page.template && page.parent.is_none());
             listed.extend(pages.map(|page| TemplateEntry {
                 id: page.id,
                 title: page.title,
@@ -137,14 +140,13 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn template_definition(
         &mut self,
-        template: &PageId,
+        copying: Copying,
         id: PageId,
     ) -> Result<Definition, Error> {
-        match self.template_origin(template)? {
-            Shipped::File(file) => file.definition(&self.device, id),
-            Shipped::Page(page) => {
-                let with: Copied = self.brought(&page)?;
-                self.read_definition(&page, &with, Threads::LeftOut, id)
+        match copying {
+            Copying::File(file) => file.definition(&self.device, id),
+            Copying::Page(page, with, becomes) => {
+                self.read_definition(&page, &with, Threads::LeftOut, id, &becomes)
             }
         }
     }

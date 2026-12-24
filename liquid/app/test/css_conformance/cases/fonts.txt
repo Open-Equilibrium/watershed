@@ -236,6 +236,11 @@ p { margin: 0; }
   <p className="x k">x</p><p className="x l">x</p><p className="x o">x</p><p className="x i">x</p>
 </div>
 
+=== heights-of-cut-sizes
+.page { line-height: 40px; font-family: Ahem; } p { margin: 0; } .a { font-size: 20.629px; } .b { font-size: 20.62px; } .c { font-size: 20.63px; } .d { font-size: 10.3146px; }
+---
+<div className="page"><p className="a">x</p><p className="b">x</p><p className="c">x</p><p className="d">x</p></div>
+
 === strong-in-heavy-text
 @font-face { font-family: Mix; src: url("./liquid-serif-bold.ttf") format("truetype"); font-weight: 100 700; }
 @font-face { font-family: Mix; src: url("./excalifont.ttf") format("truetype"); font-weight: 800 900; }
@@ -255,3 +260,9 @@ p { margin: 0; }
 .page > div { width: max-content; margin-bottom: 5px; background: #cde; }
 ---
 <div className="page"><div>ab</div><div>cd</div><div>ef</div><div>gh</div><div>ha</div></div>
+
+=== metrics-of-a-font-without-a-space
+@font-face { font-family: Signs; src: url("./lucide.ttf"); }
+.page { font: 20px Signs, Ahem; } .page > div { width: max-content; background: #cde; margin-bottom: 5px; } .t { font-size: 13px; }
+---
+<div className="page"><div>123</div><div className="t">123</div></div>

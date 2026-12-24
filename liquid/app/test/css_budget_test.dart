@@ -16,9 +16,8 @@ List<Object?> _fills(int times) => [
   for (var i = 0; i < times; i++) ...[25, 0, 0, 4000, 4000],
 ];
 Map<String, Object?> _painted(List<(int, int, int)> canvases) => {
-  'asks': [
-    for (final (turn, id, times) in canvases)
-      [turn, id, 'draw', 40, 40, _fills(times)],
+  'draws': [
+    for (final (turn, id, times) in canvases) [turn, id, 40, 40, _fills(times)],
   ],
 };
 Map<String, Object?> _board(int id) => el('canvas', id, 1, [], {'ref': id});
@@ -136,17 +135,48 @@ void main() {
   });
 
   test('a canvas waits for a picture, but not for ever', () {
-    final bitmap = CanvasBitmap();
+    final draws = CanvasDraws(shown: (_) => null);
     final ink = _ink((_) => false);
-    final waiting = picturesOf(_photo).toList();
-    expect(waiting, ['photo.png']);
-    for (var turn = 0; turn < maxWaitingDraws; turn++) {
-      expect(bitmap.draw(const Size(4, 4), _photo, ink), isFalse);
+    const many = 100;
+    final photo = [for (var i = 0; i < many; i++) ..._photo];
+    expect(DrawParts.of(photo).pictures, {'photo.png'});
+    Set<int> drawn() => (draws..add(-1, const Size(4, 4), photo)).flush(ink);
+    for (var turn = 0; turn < maxDrawCommands ~/ (many + 1); turn++) {
+      expect(drawn(), isEmpty);
     }
-    expect(bitmap.draw(const Size(4, 4), _photo, ink), isTrue);
-    expect(bitmap.image, isNotNull);
-    bitmap.dispose();
-    expect(bitmap.image, isNull);
+    expect(drawn(), {-1});
+    expect(draws.image(-1), isNotNull);
+    draws.clear();
+    expect(draws.image(-1), isNull);
+  });
+
+  test('a canvas waits with the canvases it shows and that show it', () {
+    final draws = CanvasDraws(shown: (_) => null);
+    var loaded = false;
+    final ink = _ink((_) => loaded);
+    const size = Size(4, 4);
+    draws
+      ..add(-1, size, _photo)
+      ..add(-2, size, const [57, -1, 0, 0, 0, 0])
+      ..add(-1, size, _fills(1))
+      ..add(-3, size, _fills(1))
+      ..add(-1, .zero, const []);
+    expect(draws.flush(ink), {-3});
+    expect(draws.image(-1), isNull);
+    loaded = true;
+    expect(draws.flush(ink), {-1, -2});
+    expect(draws.image(-1), isNull);
+    expect(draws.hiddenPixels, 32);
+    draws.clear();
+  });
+
+  test('canvases out of sight are no more than shown ones may be', () {
+    final draws = CanvasDraws(shown: (_) => null);
+    for (var id = 1; id <= maxWatched + 1; id++) {
+      draws.add(-id, const Size(1, 1), _fills(1));
+    }
+    expect(() => draws.flush(_ink()), throwsA(isA<AppRefused>()));
+    draws.clear();
   });
 
   testWidgets('what a box drew is given back when the box leaves', (

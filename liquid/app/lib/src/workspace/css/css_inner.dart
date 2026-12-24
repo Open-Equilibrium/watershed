@@ -6,6 +6,7 @@ import 'css_control.dart';
 import 'css_kinds.dart';
 import 'css_path.dart';
 import 'css_shape.dart';
+import 'css_value.dart';
 
 const usualRange = 129.0;
 
@@ -24,11 +25,50 @@ double innerWidth(Box size, TextShaper shaper) {
   }
   if (size.host.slides) return usualRange * style.zoom;
   if (size.host.isFile) return digitsWide(style, shaper, 34);
-  return lettersWide(
-    style,
-    shaper,
-    size.host.kind == 'number' ? 20 : sizeOf(size.host),
-  );
+  if (size.host.kind != 'number') {
+    return lettersWide(style, shaper, sizeOf(size.host));
+  }
+  final needed = longestNumber(size.host.props);
+  return needed == null
+      ? lettersWide(style, shaper, 20)
+      : lettersWide(style, shaper, needed) + spinWidth(size.host);
+}
+
+double spinWidth(Box field) {
+  final spin = field.inside(spinTag)?.style;
+  return spin != null && hasLook(spin) ? 11 * spin.zoom : 0;
+}
+
+final _decimal = RegExp(r'^(-?)(\d*)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$');
+const _mostDigits = 18;
+
+(int, int)? _digitsOf(Object? value) {
+  final text = value is double && value == value.truncateToDouble()
+      ? '$value'.replaceFirst(RegExp(r'\.0$'), '')
+      : '$value';
+  final found = _decimal.firstMatch(text);
+  if (found == null || double.tryParse(text)?.isFinite != true) return null;
+  final after = found[3] ?? '';
+  final digits = '${found[2]}$after'.replaceFirst(RegExp('^0+'), '');
+  if (digits.isEmpty) return (1, 0);
+  final kept = math.min(digits.length, _mostDigits);
+  final power =
+      int.parse(found[4] ?? '0') - after.length + digits.length - kept;
+  final sign = found[1]!.length;
+  if (power >= 0) return (sign + kept, 0);
+  final before = power + kept;
+  return before > 0 ? (sign + before, -power) : (sign + 1, -power);
+}
+
+double? longestNumber(Json props) {
+  if ('${props['step']}'.toLowerCase() == 'any') return null;
+  final (least, most) = (_digitsOf(props['min']), _digitsOf(props['max']));
+  if (least == null || most == null) return null;
+  final step = _digitsOf(props['step']) ?? (1, 0);
+  final sizes = [least, most, step];
+  final before = sizes.map((size) => size.$1).reduce(math.max);
+  final after = sizes.map((size) => size.$2).reduce(math.max);
+  return (before + after + (after > 0 ? 1 : 0)).toDouble();
 }
 
 double cancelSide(Box box) =>
