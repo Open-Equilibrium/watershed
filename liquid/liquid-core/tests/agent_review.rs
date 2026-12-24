@@ -424,6 +424,33 @@ fn a_rename_names_what_the_agent_wrote_after_a_person_renamed_it_again() {
 }
 
 #[test]
+fn a_text_that_was_deleted_since_names_no_heading_of_another() {
+    let mut desk = Desk::new();
+    let page = desk.page.clone();
+    let (gone, view) = section(&mut desk.w, &page, None, "Five days");
+    let (budget, _) = section(&mut desk.w, &page, Some(&view), "Budget");
+    desk.person(Mutation::EditSection {
+        page: page.clone(),
+        block: budget,
+        edits: vec![SectionEdit::Style {
+            at: 0,
+            style: TextStyle::Heading(1),
+        }],
+    });
+    desk.act(Mutation::EditSection {
+        page: page.clone(),
+        block: gone,
+        edits: vec![SectionEdit::Splice {
+            at: 1,
+            delete: 0,
+            insert: "About ".into(),
+        }],
+    });
+    desk.person(Mutation::RemoveView { page, view });
+    assert_eq!(lines(&mut desk)[0].0, "Changed a paragraph");
+}
+
+#[test]
 fn an_app_view_an_agent_changed_marks_its_app() {
     let mut desk = Desk::new();
     let page = desk.page.clone();

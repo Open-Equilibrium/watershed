@@ -141,8 +141,11 @@ fn title(touched: &[Touched]) -> Option<String> {
 impl<S: Store> Workspace<S> {
     fn heading_above(&mut self, page: &PageId, block: &BlockId) -> Result<Option<String>, Error> {
         let views = self.views(page, 0, usize::MAX)?;
-        let above = views.iter().take_while(|view| view.block != *block);
-        let above: Vec<&BlockId> = above
+        let Some(at) = views.iter().position(|view| view.block == *block) else {
+            return Ok(None);
+        };
+        let above: Vec<&BlockId> = views[..at]
+            .iter()
             .filter(|view| view.kind == BlockKind::Section)
             .map(|view| &view.block)
             .collect();
