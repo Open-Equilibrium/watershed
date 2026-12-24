@@ -129,7 +129,8 @@ fn is_large(change: &automerge::Change) -> bool {
 }
 
 pub(crate) fn holds_large_change(chunk: &[u8]) -> bool {
-    automerge::Change::try_from(chunk).is_ok_and(|change| is_large(&change))
+    chunk.len() >= COMPACT_CHANGE / 10
+        && automerge::Change::try_from(chunk).is_ok_and(|change| is_large(&change))
 }
 
 fn is_oversized(document: &Document, loaded: &Loaded, cap: usize) -> bool {
