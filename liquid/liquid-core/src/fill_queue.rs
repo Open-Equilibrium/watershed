@@ -32,6 +32,10 @@ pub enum Decided {
     Failed(String),
 }
 
+fn check_of(table: &BlockId, row: &RowId) -> String {
+    format!("{table} {row}")
+}
+
 impl<S: Store> Workspace<S> {
     pub fn next_work(&mut self, ready: bool) -> Result<Work, Error> {
         let mut trouble = None;
@@ -40,6 +44,9 @@ impl<S: Store> Workspace<S> {
             false => Vec::new(),
         };
         for (table, row) in unchecked {
+            if self.puts_off(&check_of(&table, &row)) {
+                continue;
+            }
             match self.check_ask(&table, &row) {
                 Ok(Some(ask)) => {
                     let asked = ask.print()?;
@@ -52,17 +59,21 @@ impl<S: Store> Workspace<S> {
         let mut runs = self.waiting_runs("")?;
         runs.sort_by_key(|run| (run.failures, run.at));
         for run in runs {
-            let asking = self.approved(&run.automation).and_then(|approved| {
-                Ok(match self.stage(&run, approved.as_ref())? {
-                    Stage::Changed | Stage::Over | Stage::GoesOn => self.take_up(&run)?,
-                    Stage::Asks if ready => self.take_up(&run)?,
+            if self.puts_off(&run.id) {
+                continue;
+            }
+            let asking = self.unless_refused(&run.id, |this| {
+                let approved = this.approved(&run.automation)?;
+                Ok(match this.stage(&run, approved.as_ref())? {
+                    Stage::Changed | Stage::Over | Stage::GoesOn => this.take_up(&run)?,
+                    Stage::Asks if ready => this.take_up(&run)?,
                     _ => Asking::Gone,
                 })
             });
             match asking {
-                Ok(Asking::Gone) => {}
-                Ok(Asking::Ran(ran)) => return Ok(Work::Ran(ran)),
-                Ok(Asking::Ask(question, ask)) => {
+                Ok(None | Some(Asking::Gone)) => {}
+                Ok(Some(Asking::Ran(ran))) => return Ok(Work::Ran(ran)),
+                Ok(Some(Asking::Ask(question, ask))) => {
                     let task = Task::Fill {
                         id: run.id,
                         question,
@@ -81,16 +92,20 @@ impl<S: Store> Workspace<S> {
         ask: &Ask,
         answers: &[Answer],
     ) -> Result<Decided, Error> {
-        let decided = match task {
-            Task::Check { table, row, .. } => self
+        let work = match task {
+            Task::Check { table, row, .. } => check_of(table, row),
+            Task::Fill { id, .. } => id.clone(),
+        };
+        let decided = self.unless_refused(&work, |this| match task {
+            Task::Check { table, row, .. } => this
                 .checked(table, row, ask, answers)
                 .map(|applied| applied.map(|applied| Decided::Checked(Box::new(applied)))),
-            Task::Fill { id, question } => self
+            Task::Fill { id, question } => this
                 .answer(id, *question, answers)
                 .map(|ran| ran.map(|ran| Decided::Ran(Box::new(ran)))),
-        };
+        });
         match decided {
-            Ok(decided) => Ok(decided.unwrap_or(Decided::Nothing)),
+            Ok(decided) => Ok(decided.flatten().unwrap_or(Decided::Nothing)),
             Err(error) if interrupted(&error) => Err(error),
             Err(error) => {
                 let reason = match error {
