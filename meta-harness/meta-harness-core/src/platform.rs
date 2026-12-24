@@ -1,6 +1,15 @@
 use std::path::Path;
 
 #[cfg(unix)]
+mod leftover;
+
+#[cfg(unix)]
+pub(crate) use leftover::end_leftovers;
+
+#[cfg(windows)]
+pub(crate) fn end_leftovers(_variable: &std::ffi::OsStr, _ended: Option<u32>) {}
+
+#[cfg(unix)]
 pub fn owner_only(path: &Path, folder: bool) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
     let mode = if folder { 0o700 } else { 0o600 };
