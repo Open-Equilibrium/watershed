@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use super::*;
-use liquid_core::{AutomationSetup, CellInput, Step};
+use liquid_core::{AutomationSetup, CellInput, Permission, Step};
 
 const APP: &str = r#"import { app, query, table, text, connection } from "liquid:app";
 
@@ -99,6 +99,26 @@ impl World {
         for page in [&page, &met] {
             link_to(&mut w, page, &about);
         }
+        let last = w.views(&page, 0, usize::MAX).unwrap().pop();
+        let over = AddTableView {
+            page: page.clone(),
+            after: last.map(|view| view.id),
+            table: people.clone(),
+            title: "All three".into(),
+            tabs: Vec::new(),
+        };
+        let (_, view) = block(&mut w, over);
+        for tables in [
+            vec![people.clone(), epics.clone(), tickets.clone()],
+            vec![people.clone(), tickets.clone()],
+        ] {
+            let choose = SetViewTables {
+                page: page.clone(),
+                view: view.clone(),
+                tables,
+            };
+            apply(&mut w, choose).unwrap();
+        }
         let views = w.views(&page, 0, usize::MAX).unwrap();
         let chart = views.into_iter().find(|view| view.kind == BlockKind::Chart);
         let chart = chart.unwrap().block;
@@ -182,6 +202,19 @@ impl World {
             let tabs: Vec<_> = view.tabs.iter().map(|tab| &tab.setup).collect();
             let (kind, title, block) = (&view.kind, &view.title, &view.block);
             told.add(known, &format!("{kind:?} {title} {block} {tabs:?}"));
+            told.add(known, &format!("{:?}", view.tables()));
+            if view.joined.is_some() {
+                let w = &mut self.b.w;
+                let shown = w.joined_tables(&Permission::Owner, page, &view.id).unwrap();
+                for column in shown.columns {
+                    let of = column.members.iter().map(|member| &member.table);
+                    let of: Vec<_> = of.collect();
+                    told.add(
+                        known,
+                        &format!("{} {of:?} {}", column.field.name, column.shown),
+                    );
+                }
+            }
             told.add(known, &content);
         }
     }
@@ -215,6 +248,15 @@ impl World {
                     }
                 }
             }
+        }
+        let apps = self.b.w.apps().unwrap().into_iter();
+        let apps = apps.filter(|app| {
+            known.contains(app.id.as_str()) || told.numbers.contains_key(app.id.as_str())
+        });
+        let mut apps: Vec<_> = apps.collect();
+        apps.sort_by_key(|app| told.numbers.get(app.id.as_str()).cloned());
+        for app in apps {
+            told.add(known, &format!("{} {} {}", app.id, app.name, app.page));
         }
         let preview = self.b.w.template_preview(template).unwrap();
         let mut tables: Vec<_> = preview.tables.into_iter().map(|own| own.name).collect();
