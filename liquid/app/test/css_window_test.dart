@@ -276,7 +276,7 @@ void main() {
             child: Align(
               alignment: .topLeft,
               child: ListenableBuilder(
-                listenable: Listenable.merge([above, screen]),
+                listenable: .merge([above, screen]),
                 builder: (_, _) => AnimatedContainer(
                   duration: const Duration(milliseconds: 100),
                   height: screen.value,
