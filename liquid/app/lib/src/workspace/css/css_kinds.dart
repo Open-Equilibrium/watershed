@@ -13,6 +13,7 @@ const spinTag = '::-webkit-inner-spin-button';
 const cancelTag = '::-webkit-search-cancel-button';
 const indicatorTag = '::-webkit-calendar-picker-indicator';
 const thumbTag = '::-webkit-slider-thumb';
+const marksTag = '::-liquid-marks';
 const chooserTag = '::file-selector-button';
 const fileTag = '::-liquid-file';
 const swatchTag = '::-webkit-color-swatch';

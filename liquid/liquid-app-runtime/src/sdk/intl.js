@@ -13,7 +13,8 @@ const opened = new Map();
 function languageOf(asked) {
   const tags = asked === undefined ? ["en-US"] : typeof asked === "string" ? [asked] : [...asked];
   const tag = tags.length === 0 ? "en-US" : tags.map((one) => languages.get(String(one).toLowerCase())).find(Boolean);
-  if (!tag) absent(`language "${tags.join(", ")}"`, INSTEAD.language);
+  const plain = tags.map((one) => String(one).split("-u-")).find(([start, rest]) => rest && languages.has(start.toLowerCase()))?.[0];
+  if (!tag) absent(`language "${tags.join(", ")}"`, plain ? `write "${plain}"; Apps know one calendar and one set of digits for each language` : INSTEAD.language);
   if (!opened.has(tag)) {
     const own = Object.fromEntries(Object.entries({ ...LANGUAGES["en-US"], ...LANGUAGES[tag] }).map(([name, text]) => [name, text.split("|")]));
     const symbols = (list) => new Map(list.filter(Boolean).map((one) => [one.slice(0, 3), one.slice(3)]));
