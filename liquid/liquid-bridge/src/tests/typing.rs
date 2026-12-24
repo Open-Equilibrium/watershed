@@ -10,6 +10,7 @@ use super::opening::Memory;
 use super::space::{Space, all_of, every_entry, mutation, query};
 use super::workspace::{Folder, typed};
 use crate::api::replica::LiquidWorkspace;
+use crate::api::templates::BridgeCopied;
 use crate::api::workspace::{BridgeChange, BridgeResource, BridgeResourceKind};
 use crate::replica_store::{Fails, Replica};
 use crate::state::{Inner, locked};
@@ -70,7 +71,7 @@ fn a_call_ends_typing_first_and_the_typed_section_reads_beside_it() {
     let (table, other) = (space.table("Costs"), space.table("Bills"));
     let row = space.row(&table);
     let shared = Arc::downgrade(&space.inner);
-    let calls: [(&str, &dyn Fn()); 23] = [
+    let calls: [(&str, &dyn Fn()); 25] = [
         ("query", &|| drop(space.find(query!(Areas)))),
         ("history", &|| drop(space.entries(every_entry()))),
         ("pages", &|| {
@@ -135,6 +136,14 @@ fn a_call_ends_typing_first_and_the_typed_section_reads_beside_it() {
         }),
         ("pairing", &|| {
             space.choose_pairing("0".repeat(32)).unwrap_err();
+        }),
+        ("templates", &|| drop(space.templates().unwrap())),
+        ("template along", &|| {
+            let copied = BridgeCopied {
+                pages: false,
+                parts: Vec::new(),
+            };
+            space.template_along(space.page.clone(), copied).unwrap();
         }),
     ];
     let mut text = "Five days".to_owned();

@@ -167,6 +167,7 @@ impl Model {
             limit: 10,
             search: None,
             totals: Vec::new(),
+            empty_groups: None,
         };
         let mut rows = self.tables.iter().enumerate().flat_map(|(at, table)| {
             let rows = inner.workspace.rows(table, &query).unwrap().rows;
