@@ -161,6 +161,11 @@ impl Store {
         Ok((offered(&db)?, thread_sets::bound(&db, thread)?))
     }
 
+    pub(crate) fn offered_after(&self, thread: &str) -> Result<(Offered, Option<Binding>), String> {
+        let db = self.db();
+        Ok((offered(&db)?, thread_sets::earlier(&db, thread)?))
+    }
+
     pub(crate) fn rebind(
         &self,
         thread: &str,
@@ -168,7 +173,7 @@ impl Store {
     ) -> Result<Option<Binding>, String> {
         let mut db = self.db();
         let tx = db.transaction().map_err(failed)?;
-        let earlier = thread_sets::bound(&tx, thread)?;
+        let earlier = thread_sets::earlier(&tx, thread)?;
         let binding = next(&offered(&tx)?, earlier.as_ref())?;
         thread_sets::set(&tx, thread, binding.as_ref())?;
         tx.commit().map_err(failed)?;
@@ -190,17 +195,16 @@ impl Store {
         servers.retain(|name, _| blocks.mcp_servers.contains_key(name));
         let offered = offered(&tx)?;
         let workspace = follows.as_ref().map(|follows| follows.workspace.as_str());
-        let copy = thread_sets::bound(&tx, thread)?;
-        thread_sets::drop_copy(&tx, thread)?;
         let own = thread_sets::bound(&tx, thread)?.is_some();
-        if let Some(copy) = copy.filter(|_| !own) {
+        if let Some(copy) = thread_sets::earlier(&tx, thread)?.filter(|_| !own) {
             carried.ceilings.extend(copy.ceilings);
         }
+        thread_sets::drop_copy(&tx, thread)?;
         thread_sets::arrive(&tx, &offered, workspace, thread, turn, carried)?;
+        let bound = thread_sets::bound(&tx, thread)?;
         if adopting && !own {
             thread_sets::mark_copy(&tx, thread)?;
         }
-        let bound = thread_sets::bound(&tx, thread)?;
         tx.commit().map_err(failed)?;
         Ok(bound)
     }
