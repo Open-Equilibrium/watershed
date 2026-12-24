@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use automerge::AutoCommit;
 use automerge::transaction::Transactable;
@@ -158,24 +158,29 @@ impl AutomationSetup {
             })
     }
 
-    fn renamed(mut self, names: &Names, made: &HashMap<PageId, PageId>) -> Result<Self, Error> {
+    fn without_places(mut self, names: &Names) -> Self {
         for step in &mut self.steps {
-            match &mut step.act {
-                Step::Assign(assign) => **assign = assign.without_place(),
-                Step::CreatePage { parent, .. } => {
-                    if parent
-                        .as_ref()
-                        .is_some_and(|page| !names.knows(page.as_str()))
-                    {
-                        *parent = None;
-                    }
-                }
-                Step::Set { .. }
-                | Step::Change { .. }
-                | Step::AddRow { .. }
-                | Step::Notify { .. } => {}
+            if let Step::Assign(assign) = &mut step.act {
+                **assign = assign.without_place();
             }
         }
+        self.keep_parents(|page| names.knows(page.as_str()));
+        self
+    }
+
+    fn keep_parents(&mut self, kept: impl Fn(&PageId) -> bool) {
+        for step in &mut self.steps {
+            if let Step::CreatePage { parent, .. } = &mut step.act {
+                *parent = parent.take().filter(&kept);
+            }
+        }
+    }
+
+    pub(crate) fn renamed(
+        mut self,
+        names: &Names,
+        made: &HashMap<PageId, PageId>,
+    ) -> Result<Self, Error> {
         let mut templates = Vec::new();
         for template in self.templates_mut() {
             templates.push(made.get(template).unwrap_or(template).clone());
@@ -187,6 +192,18 @@ impl AutomationSetup {
             *template = known;
         }
         Ok(renamed)
+    }
+
+    pub(crate) fn beside_parents(mut self, before: &Self, home: &AreaId) -> Self {
+        for (step, known) in self.steps.iter_mut().zip(&before.steps) {
+            if let (Step::CreatePage { area, parent, .. }, Step::CreatePage { parent: old, .. }) =
+                (&mut step.act, &known.act)
+                && parent != old
+            {
+                area.clone_from(home);
+            }
+        }
+        self
     }
 
     fn moved(&mut self, from: &AreaId, to: &AreaId) {
@@ -209,7 +226,7 @@ impl Automation {
     ) -> Result<AutomationPart, Error> {
         Ok(AutomationPart {
             area,
-            setup: self.setup.renamed(names, made)?,
+            setup: self.setup.without_places(names).renamed(names, made)?,
             role: Template::kept(&self.role),
         })
     }
@@ -259,6 +276,24 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(None)
+    }
+
+    pub(crate) fn without_left_rows(
+        &mut self,
+        mut setup: AutomationSetup,
+        names: &Names,
+    ) -> Result<AutomationSetup, Error> {
+        let mut left = HashSet::new();
+        for page in setup.parents() {
+            if let Some((table, row)) = self.row_of(page)? {
+                let (table, _) = self.living(&table, &row)?;
+                if !names.keeps_rows(table.as_str()) {
+                    left.insert(page.clone());
+                }
+            }
+        }
+        setup.keep_parents(|page| !left.contains(page));
+        Ok(setup)
     }
 
     pub(crate) fn automations_copied(
@@ -344,6 +379,25 @@ impl<S: Store> Workspace<S> {
             written.changed.push(Changed::Automations);
         }
         Ok(())
+    }
+
+    pub(crate) fn rename_automations(
+        &mut self,
+        staying: &[(AutomationId, Option<AutomationSetup>)],
+    ) -> Result<Written, Error> {
+        if staying.is_empty() {
+            return Ok(Written::default());
+        }
+        let doc = self.doc(&Document::Workspace)?;
+        for (automation, setup) in staying {
+            let entry =
+                model::live(doc, AUTOMATIONS, automation.as_str()).ok_or(Error::NotFound)?;
+            match setup {
+                Some(setup) => doc.put(&entry, SETUP, encode(setup)?)?,
+                None => model::mark_deleted(doc, &entry)?,
+            }
+        }
+        Ok(Written::new(Document::Workspace, Changed::Automations))
     }
 
     pub(crate) fn copies(&mut self, mutation: &Mutation) -> Result<Option<Copying>, Error> {
