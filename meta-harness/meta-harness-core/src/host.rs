@@ -650,6 +650,9 @@ async fn find_thread(client: &Client, id: &str) -> Result<Option<HostThread>, St
             "{id} is not a thread id (thread-<24 lowercase hex digits>)."
         ));
     }
+    if !thread_known(client, id).await? {
+        return Ok(None);
+    }
     Ok(listed_threads(client)
         .await?
         .into_iter()

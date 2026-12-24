@@ -4859,3 +4859,155 @@ div.page 0 0 300 110
   div.in 0 0 600 400
    div.t.a 0 0 50 10
  div.t.b 0 100 100 10
+=== timeline-of-what-is-in-view 000f9cde
+# 400
+div.page 0 0 300 170
+ div.t 0 0 172.38 30 | 0 5 20 20
+ div.s 0 40 200 100
+  div.in 0 -20 200 400
+   div.t 0 -20 180 30 | 0 -15 20 20
+   div.t.b 0 20 180 30 | 0 25 20 20
+   div.t.c 0 60 180 30 | 0 65 20 20
+   div.t.d 0 100 25.16 30 | 0 105 20 20
+   div.t.n 0 140 100 30 | 0 145 20 20
+   div.t.m 0 180 20 30 | 0 185 20 20
+   div.t.e 0 220 20 130 | 0 225 20 20
+ div.t.b 0 140 180 30 | 0 145 20 20
+:
+1x ffd90a*43
+5x 0a0a0a*5 ffd90a*38
+1x ffd90a*43
+1x -*43
+2x fff
+1x 000*5 ffd700*40
+1x ffd700*45
+1x -*45
+2x fff
+1x ffd700*45
+5x 000*5 ffd700*40
+1x ffd700*45
+1x -*45
+2x fff
+1x fff6c5*6
+5x c5c5c5*5 fff6c5
+1x fff6c5*6
+1x -*6
+2x fff
+1x ffd700*45
+5x 000*5 ffd700*40
+1x ffd700*45
+1x -*45
+# 400 2x
+div.page 0 0 300 170
+ div.t 0 0 172.38 30 | 0 5 20 20
+ div.s 0 40 200 100
+  div.in 0 -20 200 400
+   div.t 0 -20 180 30 | 0 -15 20 20
+   div.t.b 0 20 180 30 | 0 25 20 20
+   div.t.c 0 60 180 30 | 0 65 20 20
+   div.t.d 0 100 25.16 30 | 0 105 20 20
+   div.t.n 0 140 100 30 | 0 145 20 20
+   div.t.m 0 180 20 30 | 0 185 20 20
+   div.t.e 0 220 20 130 | 0 225 20 20
+ div.t.b 0 140 180 30 | 0 145 20 20
+:
+1x ffd90a*43
+5x 0a0a0a*5 ffd90a*38
+1x ffd90a*43
+1x -*43
+2x fff
+1x 000*5 ffd700*40
+1x ffd700*45
+1x -*45
+2x fff
+1x ffd700*45
+5x 000*5 ffd700*40
+1x ffd700*45
+1x -*45
+2x fff
+1x fff6c5*6
+5x c5c5c5*5 fff6c5
+1x fff6c5*6
+1x -*6
+2x fff
+1x ffd700*45
+5x 000*5 ffd700*40
+1x ffd700*45
+1x -*45
+=== timeline-of-what-is-in-view-later 2528280e
+# 400
+div.page 0 0 300 100
+ div.s 0 0 200 100
+  div.in 0 -170 200 400
+   div.t 0 -170 180 30 | 0 -165 20 20
+   div.t.b 0 -130 180 30 | 0 -125 20 20
+   div.t.c 0 -90 180 30 | 0 -85 20 20
+   div.t.d 0 -50 180 30 | 0 -45 20 20
+   div.t.e 0 -10 180 130 | 0 -5 20 20
+   div.t.x 0 130 100 50 | 0 135 20 20
+:
+3x 000*5 ffd700*40
+1x -*5 ffd700*40
+21x ffd700*45
+# 400 2x
+div.page 0 0 300 100
+ div.s 0 0 200 100
+  div.in 0 -170 200 400
+   div.t 0 -170 180 30 | 0 -165 20 20
+   div.t.b 0 -130 180 30 | 0 -125 20 20
+   div.t.c 0 -90 180 30 | 0 -85 20 20
+   div.t.d 0 -50 180 30 | 0 -45 20 20
+   div.t.e 0 -10 180 130 | 0 -5 20 20
+   div.t.x 0 130 100 50 | 0 135 20 20
+:
+4x 000*5 ffd700*40
+21x ffd700*45
+=== timeline-in-view-unscrolled 34f00d1f
+# 400
+div.page 0 0 300 200
+ div.s 0 0 200 100
+  div.t 0 0 143.06 30 | 0 5 20 20
+  div.t 0 40 93.84 30 | 0 45 20 20
+  div.t 0 80 44.61 30 | 0 85 20 20
+ div.s 0 100 200 100
+  div.p 0 100 20 200 | 0 105 20 20
+:
+1x ffde2f*35 -
+5x 2f2f2f*5 ffde2f*30 -
+1x ffde2f*35 -
+1x -*36
+2x fff
+1x ffe86e*23 -
+5x 6e6e6e*5 ffe86e*18 -
+1x ffe86e*23 -
+1x -*24
+2x fff
+1x fff2ad*11
+4x adadad*5 fff2ad*6
+5x f2f2f2*5
+1x ccc*5
+19x f2f2f2*5
+# 400 2x
+div.page 0 0 300 200
+ div.s 0 0 200 100
+  div.t 0 0 143.07 30 | 0 5 20 20
+  div.t 0 40 93.84 30 | 0 45 20 20
+  div.t 0 80 44.61 30 | 0 85 20 20
+ div.s 0 100 200 100
+  div.p 0 100 20 200 | 0 105 20 20
+:
+1x ffde2f*36
+5x 2f2f2f*5 ffde2f*31
+1x ffde2f*36
+1x -*36
+2x fff
+1x ffe86e*23 -
+5x 6e6e6e*5 ffe86e*18 -
+1x ffe86e*23 -
+1x -*24
+2x fff
+1x fff2ad*11
+4x adadad*5 fff2ad*6
+5x f2f2f2*5
+1x ccc*5
+19x f2f2f2*5

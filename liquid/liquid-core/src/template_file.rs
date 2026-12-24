@@ -381,7 +381,7 @@ impl FileTable {
                     }
                     _ => return Err(refused(format!("“{name}” does not take {value}"))),
                 };
-                database::set_cell(doc, &mut index, table, &row, &field, &cell, &[])?;
+                database::set_cell(doc, &mut index, table, &row, &field, &cell, (false, &[]))?;
             }
         }
         Ok(())

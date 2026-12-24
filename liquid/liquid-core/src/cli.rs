@@ -239,23 +239,25 @@ pub(crate) fn answer(applied: &Applied) -> Value {
 }
 
 impl<S: Store> Workspace<S> {
-    pub fn agent_actor(
-        &mut self,
-        host: &str,
-        thread: &str,
-        profile: Option<&AgentProfileId>,
-        changed: &mut Vec<Changed>,
-    ) -> Result<Actor, Failure> {
-        let profile = profile
-            .cloned()
-            .unwrap_or_else(|| AgentProfileId::new(OTHER_AGENTS));
-        let actor = Actor::Agent {
-            profile,
+    fn agent_on(&self, host: &str, thread: &str, profile: Option<&AgentProfileId>) -> Actor {
+        Actor::Agent {
+            profile: profile
+                .cloned()
+                .unwrap_or_else(|| AgentProfileId::new(OTHER_AGENTS)),
             for_person: self.owner().clone(),
             host: host.to_owned(),
             host_name: String::new(),
             thread: thread.to_owned(),
-        };
+        }
+    }
+
+    pub fn known_agent(
+        &mut self,
+        host: &str,
+        thread: &str,
+        profile: Option<&AgentProfileId>,
+    ) -> Result<Actor, Failure> {
+        let actor = self.agent_on(host, thread, profile);
         let live = self.live_agent_grant(&agent_grant::key(host, thread))?;
         if live.is_some_and(|grant| grant.link.is_some()) {
             return Err(no_access());
@@ -263,14 +265,25 @@ impl<S: Store> Workspace<S> {
         match self.authority(&actor) {
             Ok(_) => Ok(actor),
             Err(Error::NoGrant) if self.starting(host, thread)? => Err(still_starting()),
-            Err(Error::NoGrant) => {
-                if self.request_agent_grant(&actor)? {
-                    changed.push(Changed::Workspace);
-                }
-                Err(no_grant())
-            }
             Err(error) => Err(error.into()),
         }
+    }
+
+    pub fn agent_actor(
+        &mut self,
+        host: &str,
+        thread: &str,
+        profile: Option<&AgentProfileId>,
+        changed: &mut Vec<Changed>,
+    ) -> Result<Actor, Failure> {
+        let known = self.known_agent(host, thread, profile);
+        if matches!(&known, Err(failure) if failure.code == no_grant().code) {
+            let actor = self.agent_on(host, thread, profile);
+            if self.request_agent_grant(&actor)? {
+                changed.push(Changed::Workspace);
+            }
+        }
+        known
     }
 
     fn request_agent_grant(&mut self, actor: &Actor) -> Result<bool, Failure> {
@@ -452,6 +465,14 @@ impl<S: Store> Workspace<S> {
     }
 
     fn proposals_listed(&mut self, call: &Call) -> Answer {
+        if let (Some(id), Actor::Agent { host, thread, .. }) = (call.text("wait")?, call.actor) {
+            let state = self.proposal_state(host, thread, id);
+            return match state {
+                Ok(state) => Ok(json!({"proposal": id, "state": state})),
+                Err(Error::NotFound) => Err(missing("Proposal of this thread")),
+                Err(error) => Err(error.into()),
+            };
+        }
         let mut proposals = self.proposals_for(call.permission)?;
         proposals.retain(|proposal| proposal.actor == *call.actor);
         let listed = proposals.iter().map(|proposal| {

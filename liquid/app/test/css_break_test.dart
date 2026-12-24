@@ -9,7 +9,13 @@ void main() {
       breaksBetween(
             before.runes.single,
             char,
-            by: (all: false, keep: keep, strict: strict, chinese: false),
+            by: (
+              all: false,
+              any: false,
+              keep: keep,
+              strict: strict,
+              chinese: false,
+            ),
           )
           ? '1'
           : '0',
@@ -33,7 +39,13 @@ void main() {
     bool keep = false,
     bool chinese = false,
   }) {
-    final by = (all: all, keep: keep, strict: false, chinese: chinese);
+    final by = (
+      all: all,
+      any: false,
+      keep: keep,
+      strict: false,
+      chinese: chinese,
+    );
     for (final text in texts) {
       final codes = text.replaceAll('/', '').runes.toList();
       final words = wordsIn(codes);

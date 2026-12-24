@@ -48,11 +48,12 @@ extension SideChatState on SessionState {
         composerDrafts.holds(draftOfThread(key))) {
       return;
     }
-    await _deleteUnused(listed!.host, listed.root, key);
+    await _deleteUnused(listed!.host, listed.address, listed.root, key);
   }
 
   Future<void> _deleteUnused(
     HostBackend host,
+    String? address,
     String root,
     ThreadKey key,
   ) async {
@@ -63,7 +64,7 @@ extension SideChatState on SessionState {
     }
     _moveKept(key, null);
     composerDrafts.drop(draftOfThread(key));
-    await loadThreads();
+    await loadThreadsOf(address);
   }
 }
 
@@ -140,7 +141,7 @@ extension SideChatActions on ThreadSession {
       await session.sideChat(side.thread);
       forked = true;
       if (message != null) await _askAside(session, side.thread, message);
-      await main.loadThreads();
+      await main.loadThreadsOf(address);
     } on Object catch (error) {
       sides.dropSideChat(key, side.thread);
       main.composerDrafts.drop(draftOfThread(side));
@@ -150,7 +151,7 @@ extension SideChatActions on ThreadSession {
             ? 'Could not send the side chat message: $error'
             : 'Could not start a side chat: $error',
       );
-      if (forked) unawaited(main._deleteUnused(host!, root!, side));
+      if (forked) unawaited(main._deleteUnused(host!, address, root!, side));
       return false;
     } finally {
       startingSideChat.value = false;
@@ -161,7 +162,7 @@ extension SideChatActions on ThreadSession {
     }
     if (!sides.holdsSideChat(key, side.thread) &&
         !main.composerDrafts.holds(draftOfThread(side))) {
-      unawaited(main._deleteUnused(host!, root!, side));
+      unawaited(main._deleteUnused(host!, address, root!, side));
     }
     return true;
   }

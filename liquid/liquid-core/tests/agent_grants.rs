@@ -6,8 +6,8 @@ use Template::{CanEdit, CanManage, CanView};
 use common::*;
 use liquid_channel::{COMMANDS, Failure};
 use liquid_core::{
-    AgentProfileId, GrantState, Lister, Mutation, OTHER_AGENTS, Origin, Permission, Template,
-    actor_label,
+    AgentProfileId, Created, GrantState, Lister, Mutation, OTHER_AGENTS, Origin, Permission,
+    ProposalId, Purge, Template, actor_label,
 };
 use serde_json::{Value, json};
 
@@ -326,4 +326,84 @@ fn a_listing_of_one_host_ends_only_its_own_grant_of_a_shared_thread_id() {
         ("laptop", GrantState::Revoked),
     ];
     assert_eq!(states, expected);
+}
+
+#[test]
+fn looking_whether_a_thread_is_known_asks_the_person_nothing() {
+    let mut w = workspace();
+    let scribe = AgentProfileId::new("scribe");
+    let known = |w: &mut Workspace| w.known_agent("desk", "t", Some(&scribe));
+    assert_eq!(known(&mut w).unwrap_err().code, "no_grant");
+    assert!(w.agent_grants().unwrap().is_empty());
+    allow_grant(&mut w, "t", CanView, None, None);
+    assert!(known(&mut w).is_ok());
+}
+
+#[test]
+fn a_thread_learns_what_became_of_its_own_proposal_and_of_no_other() {
+    let (mut w, private, _) = private_page("Budget");
+    let scribe = AgentProfileId::new("scribe");
+    for thread in ["t", "u"] {
+        allow_grant(&mut w, thread, CanManage, None, None);
+    }
+    let ask = |w: &mut Workspace, thread: &str, command: &str, args: Value| {
+        let actor = w.agent_actor("desk", thread, Some(&scribe), &mut vec![])?;
+        w.cli(actor, command, args).map(|(value, _)| value)
+    };
+    let mut proposed = |thread: &str, title: &str| {
+        let page = page(&mut w, &private, title);
+        let delete = Mutation::DeletePage { page: page.clone() };
+        let actor = w.agent_actor("desk", thread, Some(&scribe), &mut vec![]);
+        let request = liquid_core::Request {
+            actor: actor.unwrap(),
+            origin: Origin::Cli,
+            mutation: delete,
+        };
+        let Some(Created::Proposal(proposal)) = w.apply(request).unwrap().created else {
+            panic!("a Proposal")
+        };
+        (proposal, page)
+    };
+    let (allowed, _) = proposed("t", "Porto");
+    let (denied, _) = proposed("t", "Faro");
+    let (withdrawn, gone) = proposed("t", "Lagos");
+    let (open, _) = proposed("t", "Evora");
+    let (another, _) = proposed("u", "Braga");
+    let state = |w: &mut Workspace, thread: &str, id: &ProposalId| {
+        let told = ask(w, thread, "proposals", json!({"wait": id.to_string()}))?;
+        assert_eq!(told["proposal"], id.to_string());
+        assert_eq!(told.as_object().unwrap().len(), 2, "{told}");
+        Ok::<_, Failure>(told["state"].as_str().unwrap().to_owned())
+    };
+    let own = [&allowed, &denied, &withdrawn, &open];
+    for id in own {
+        assert_eq!(state(&mut w, "t", id).unwrap(), "waiting");
+    }
+    w.approve(&owner(), &Permission::Owner, &another).unwrap();
+    for id in own {
+        assert_eq!(state(&mut w, "t", id).unwrap(), "waiting");
+    }
+    w.approve(&owner(), &Permission::Owner, &allowed).unwrap();
+    w.deny(&owner(), &Permission::Owner, &denied).unwrap();
+    apply(&mut w, Mutation::DeletePage { page: gone.clone() }).unwrap();
+    assert_eq!(state(&mut w, "t", &withdrawn).unwrap(), "waiting");
+    w.purge(&owner(), &Purge::Page(gone)).unwrap();
+
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    let ends = ["allowed", "denied", "withdrawn", "waiting"];
+    for (id, end) in own.into_iter().zip(ends) {
+        assert_eq!(state(&mut w, "t", id).unwrap(), end);
+    }
+    assert_eq!(state(&mut w, "u", &another).unwrap(), "allowed");
+    let unknown = ask(&mut w, "u", "proposals", json!({"wait": "nothing"})).unwrap_err();
+    assert_eq!(unknown.code, "not_found");
+    for id in own {
+        assert_eq!(state(&mut w, "u", id).unwrap_err(), unknown);
+    }
+    let listed = ask(&mut w, "t", "proposals", json!({"wait": null})).unwrap();
+    assert_eq!(listed.as_array().unwrap().len(), 1);
+    w.undo(&owner()).unwrap();
+    assert_eq!(state(&mut w, "t", &allowed).unwrap(), "waiting");
+    w.deny(&owner(), &Permission::Owner, &allowed).unwrap();
+    assert_eq!(state(&mut w, "t", &allowed).unwrap(), "denied");
 }

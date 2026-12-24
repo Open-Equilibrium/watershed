@@ -548,3 +548,17 @@ export default function View() {
         assert_eq!(said, ["", "left "], "{kind}");
     }
 }
+
+#[test]
+fn a_prop_that_is_on_or_off_takes_any_value_as_react_does() {
+    let seen = run(
+        r#"export default () => <main><p id="a" hidden={0}>a</p><p id="b" hidden="yes">b</p>
+  <input id="c" disabled="" /><input id="d" disabled={2} /></main>;"#,
+        &[control(json!({"op": "style", "around": {}}))],
+    );
+    let props = |id| &find(tree(&seen[0]), id)["props"];
+    assert!(props("a")["hidden"].is_null());
+    assert_eq!(props("b")["hidden"], true);
+    assert!(props("c")["disabled"].is_null());
+    assert_eq!(props("d")["disabled"], true);
+}

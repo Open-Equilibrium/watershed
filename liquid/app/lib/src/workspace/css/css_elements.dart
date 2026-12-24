@@ -2,16 +2,22 @@ import 'dart:math' as math;
 
 import 'package:flutter/painting.dart';
 
+import 'css_area_lines.dart';
 import 'css_box.dart';
 import 'css_events.dart';
 import 'css_geometry.dart';
+import 'css_input.dart';
 import 'css_lines.dart';
 import 'css_scene.dart';
 import 'css_value.dart';
 
-final class CssElements(final Scene scene) {
+final class CssElements(
+  final Scene scene,
+  final CssTextControl? Function(Box box) textOf,
+) {
   final _boxes = <int, Box>{};
   final _sent = <int, List<double>>{};
+  final _areas = <Object, AreaSize>{};
   Rect? window;
   Rect _page = .zero;
 
@@ -26,6 +32,8 @@ final class CssElements(final Scene scene) {
         for (final box in scene.root!.all)
           if (box.props['ref'] case final int id) MapEntry(id, box),
       ]);
+    final tokens = {for (final box in _boxes.values) box.token};
+    _areas.removeWhere((token, _) => !tokens.contains(token));
   }
 
   void reset() {
@@ -65,18 +73,29 @@ final class CssElements(final Scene scene) {
     final (held, line) = _shape(box);
     final outer = _global(held, line);
     final (inner, content) = (box.inner, box.contentRect);
-    final (range, whole) = (box.scrollRange, line.size);
+    final (area, whole) = (_area(box), line.size);
+    final range = area?.range ?? textOf(box)?.range ?? box.scrollRange;
+    final scroll = textOf(box)?.scrolled ?? box.scroll;
     final at = _offset(held) + line.topLeft;
     final seen = _seen(held, outer);
     return [
       ...[outer.left, outer.top, outer.width, outer.height],
       ...[at.dx, at.dy, whole.width, whole.height],
       ...[inner.left, inner.top, inner.width, inner.height],
-      ...[box.scroll.dx, box.scroll.dy],
+      ...[scroll.dx, scroll.dy],
       ...[inner.width + range.width, inner.height + range.height],
       ...[box.padding.left, box.padding.top, content.width, content.height],
       ...[seen.left, seen.top, seen.width, seen.height],
+      if (area != null) ...[area.tall, area.least],
     ].map((side) => tidy(side / scene.scale)).toList();
+  }
+
+  AreaSize? _area(Box box) {
+    if (box.tag != 'textarea') return null;
+    final words = textOf(box)?.words ?? '${box.props['value'] ?? ''}';
+    final held = _areas[box.token];
+    if (held != null && held.fits(box, words)) return held;
+    return _areas[box.token] = AreaSize(box, scene.measure.shaper, words);
   }
 
   (Box, Rect) _shape(Box box) {

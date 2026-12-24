@@ -32,6 +32,10 @@ abstract interface class CssTextControl() {
   void act(String key, {required bool shift});
   void select(int from, int to);
   bool scrolls(double by);
+  String get words;
+  Offset get scrolled;
+  Size get range;
+  void slide(double? left, double? top);
 }
 
 final class CssInput({

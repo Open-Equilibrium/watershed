@@ -62,6 +62,7 @@ impl Offer {
             row: false,
         };
         let setup = Box::new(AutomationSetup {
+            outside: false,
             name: "Offer".into(),
             trigger: Some(Trigger::RowAdded(self.b.epics.clone())),
             conditions: Vec::new(),

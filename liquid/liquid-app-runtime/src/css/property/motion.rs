@@ -1,6 +1,6 @@
 use super::{
-    MISSING, Outcome, Props, arguments, bounded, choice, is, layers, longhands, misplaced, numbers,
-    once, time, unknown,
+    MISSING, NEGATIVE, Outcome, PERCENT, Props, arguments, bounded, choice, is, layers, length,
+    longhands, misplaced, numbers, once, time, unknown,
 };
 use crate::css::tokens::{Token, print, split, words};
 use crate::css::value::{Context, Quantity, evaluate};
@@ -17,6 +17,9 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
     let json = match name {
         "transition" => return transition(value, context, out),
         "animation" => return animation(value, context, out),
+        "animation-range" => return ranges(value, context, out),
+        "animation-range-start" => json!(layers(value, |layer| lone(layer, 0, context))?),
+        "animation-range-end" => json!(layers(value, |layer| lone(layer, 100, context))?),
         "transition-property" => json!(layers(value, transitioned)?),
         "transition-duration" | "animation-duration" => {
             json!(layers(value, |layer| Ok(time(layer, context)?.max(0.0)))?)
@@ -200,12 +203,18 @@ fn animation_name(value: &[Token]) -> Outcome<Json> {
 }
 
 fn timeline(value: &[Token]) -> Outcome<Json> {
-    const HINT: &str = "use auto, none or scroll(), for example scroll(root)";
+    const HINT: &str = "use auto, none, view() or scroll(), for example scroll(root)";
     let [Token::Function(name, args)] = value else {
         return choice(value, "auto none").map_err(|_| HINT.into());
     };
     if name == "view" {
-        return Err("use scroll(), or an IntersectionObserver that sets a class".into());
+        let axis = match args.is_empty() {
+            true => json!("block"),
+            false => choice(args, "block inline x y").map_err(
+                |_| "view() takes block, inline, x or y; for an inset use animation-range",
+            )?,
+        };
+        return Ok(json!(["view", axis]));
     }
     if name != "scroll" {
         return Err(HINT.into());
@@ -220,6 +229,65 @@ fn timeline(value: &[Token]) -> Outcome<Json> {
     }
     let scroller = scroller.unwrap_or(json!("nearest"));
     Ok(json!([scroller, axis.unwrap_or(json!("block"))]))
+}
+
+const PARTS: &str = "cover contain entry exit entry-crossing exit-crossing";
+
+fn edge(value: &mut &[Token], usual: u8, context: &Context) -> Outcome<Json> {
+    let (first, rest) = value.split_first().ok_or(MISSING)?;
+    let word = std::slice::from_ref(first);
+    let far = |value| length(value, PERCENT | NEGATIVE, "", context);
+    let name = match first {
+        Token::Ident(_) if is(word, "normal") => {
+            *value = rest;
+            return Ok(json!("normal"));
+        }
+        Token::Ident(_) => choice(word, PARTS)?,
+        _ => {
+            *value = rest;
+            return Ok(json!(["cover", far(word)?]));
+        }
+    };
+    *value = rest;
+    match rest.split_first() {
+        Some((next, rest)) if !matches!(next, Token::Ident(_)) => {
+            *value = rest;
+            Ok(json!([name, far(std::slice::from_ref(next))?]))
+        }
+        _ => Ok(json!([name, [0, usual]])),
+    }
+}
+
+fn lone(value: &[Token], usual: u8, context: &Context) -> Outcome<Json> {
+    let given: Vec<Token> = words(value).into_iter().cloned().collect();
+    let mut rest = given.as_slice();
+    let found = edge(&mut rest, usual, context)?;
+    match rest.is_empty() {
+        true => Ok(found),
+        false => Err(misplaced(rest)),
+    }
+}
+
+fn ranges(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
+    let both = layers(value, |layer| {
+        let given: Vec<Token> = words(layer).into_iter().cloned().collect();
+        let mut rest = given.as_slice();
+        let from = edge(&mut rest, 0, context)?;
+        let named = matches!(given.first(), Some(Token::Ident(_)));
+        let to = match rest.is_empty() {
+            true if named && from != "normal" => json!([from[0], [0, 100]]),
+            true => json!("normal"),
+            false => edge(&mut rest, 100, context)?,
+        };
+        match rest.is_empty() {
+            true => Ok((from, to)),
+            false => Err(misplaced(rest)),
+        }
+    })?;
+    let (from, to): (Vec<Json>, Vec<Json>) = both.into_iter().unzip();
+    out.push(("animation-range-start", json!(from)));
+    out.push(("animation-range-end", json!(to)));
+    Ok(())
 }
 
 fn count(value: &[Token], context: &Context) -> Outcome<Json> {
@@ -293,5 +361,7 @@ fn animation(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
         out.push((name, json!(column)));
     }
     out.push(("animation-timeline", json!(["auto"])));
+    out.push(("animation-range-start", json!(["normal"])));
+    out.push(("animation-range-end", json!(["normal"])));
     Ok(())
 }

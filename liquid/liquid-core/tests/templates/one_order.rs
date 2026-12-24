@@ -113,6 +113,7 @@ impl Sheet {
         self.tab(w, &tab, name);
         self.line(w, &line, name);
         let setup = Box::new(AutomationSetup {
+            outside: false,
             name: name.into(),
             trigger: Some(Trigger::RowAdded(self.table.clone())),
             conditions: Vec::new(),
