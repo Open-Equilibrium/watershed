@@ -26,6 +26,7 @@ pub const MAX_CSS_LAYERS: usize = 16;
 pub const MAX_CSS_STOPS: usize = 128;
 pub const MAX_CSS_BLUR: f64 = 200.0;
 pub const MAX_CSS_EFFECTS: usize = 64;
+pub const MAX_CSS_TINTS: usize = 4;
 pub const MAX_CSS_GLIDES: usize = 64;
 pub const MAX_CSS_GLIDE_STEPS: usize = 32;
 pub const MAX_CSS_VARIABLE_TOKENS: usize = 4_096;

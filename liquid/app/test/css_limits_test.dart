@@ -81,6 +81,17 @@ void main() {
       [_block, _glass],
       null,
     ),
+    'long rows of tints on too many elements': (
+      _many(maxEffects + 1, 1),
+      [
+        _block,
+        {
+          ..._block,
+          'filter': List.filled(maxTints + 1, ['invert', 1]),
+        },
+      ],
+      null,
+    ),
     'glass that arrives with keyframes': (
       _many(maxEffects + 1, 1),
       [_block, _moving(_glass)],

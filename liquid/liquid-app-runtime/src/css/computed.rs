@@ -18,7 +18,7 @@ use super::tokens::{Scanner, Token, cost, print, trimmed};
 use super::value::Context;
 use super::variables::{Expansion, Facts, Variables, is_personal, uses_variable};
 use crate::error::{limit, run};
-use crate::{AppError, MAX_CSS_NOTES, MAX_WORKER_RESPONSE_BYTES};
+use crate::{AppError, MAX_CSS_NOTES, MAX_CSS_TINTS, MAX_WORKER_RESPONSE_BYTES};
 use serde_json::{Map, Value as Json, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -114,6 +114,19 @@ fn is_effect(name: &str, value: &Json) -> bool {
     }
 }
 
+fn tints(name: &str, value: &Json) -> bool {
+    let list = value.as_array().filter(|_| name == "filter");
+    list.is_some_and(|list| {
+        list.len() <= MAX_CSS_TINTS
+            && list.iter().all(|part| {
+                !matches!(
+                    part[0].as_str(),
+                    Some("blur" | "drop-shadow" | "url") | None
+                )
+            })
+    })
+}
+
 impl Computed {
     pub fn base(variables: Variables, scale: f64) -> Self {
         Self {
@@ -175,11 +188,15 @@ impl Computed {
     pub fn costly(&self) -> bool {
         let steps = self.values.get("animation-frames").and_then(Json::as_array);
         let steps = steps.into_iter().flatten().filter_map(Json::as_array);
-        EFFECTS.iter().any(|name| self.has_effect(name))
-            || steps.flatten().any(|step| {
-                let values = step[1].as_object();
-                values.is_some_and(|held| held.iter().any(|(name, value)| is_effect(name, value)))
-            })
+        let costs = |name: &str, value: &Json| is_effect(name, value) && !tints(name, value);
+        EFFECTS.iter().any(|name| {
+            self.values
+                .get(name)
+                .is_some_and(|value| costs(name, value))
+        }) || steps.flatten().any(|step| {
+            let values = step[1].as_object();
+            values.is_some_and(|held| held.iter().any(|(name, value)| costs(name, value)))
+        })
     }
 }
 
@@ -470,11 +487,18 @@ impl Pass<'_, '_> {
         let props = &self.elements.nodes[index].json["props"];
         let mut attributes = String::new();
         for name in ATTRIBUTES {
-            match &props[camel(name).as_str()] {
-                Json::String(value) => attributes += &format!("{name}:{value};"),
-                Json::Number(value) => attributes += &format!("{name}:{value};"),
-                _ => {}
-            }
+            let value = match &props[camel(name).as_str()] {
+                Json::String(value) => value.trim().to_owned(),
+                Json::Number(value) => value.to_string(),
+                _ => continue,
+            };
+            let plain = matches!(*name, "font-size" | "letter-spacing");
+            let unit = if plain && value.parse::<f64>().is_ok() {
+                "px"
+            } else {
+                ""
+            };
+            attributes += &format!("{name}:{value}{unit};");
         }
         if matches!(self.elements.nodes[index].tag, "svg" | "img") {
             for name in ["width", "height"] {

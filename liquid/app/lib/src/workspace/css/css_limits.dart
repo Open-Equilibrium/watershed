@@ -16,6 +16,7 @@ const maxDepth = 58;
 const maxLayers = 16;
 const maxStops = 128;
 const maxEffects = 64;
+const maxTints = 4;
 const maxTimers = 100;
 const minTimerMs = 50;
 const maxTimerMs = 0x7fffffff;
@@ -234,11 +235,21 @@ bool _checked(Json style) {
   }
   bool some(String name) => (style[name] as List?)?.isNotEmpty ?? false;
   return moved ||
-      some('filter') ||
+      some('filter') && !_tints(style['filter']! as List) ||
       some('backdrop-filter') ||
       (style['mix-blend-mode'] ?? 'normal') != 'normal' ||
       some('mask-image');
 }
+
+bool _tints(List<Object?> filters) =>
+    filters.length <= maxTints &&
+    filters.every(
+      (filter) => switch (filter) {
+        ['blur' || 'drop-shadow' || 'url', ...] => false,
+        [String(), ...] => true,
+        _ => false,
+      },
+    );
 
 bool _finite(Object? value) => switch (value) {
   num() => value.isFinite,
