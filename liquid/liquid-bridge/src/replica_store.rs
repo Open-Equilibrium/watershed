@@ -8,10 +8,52 @@ pub(crate) enum Replica {
     Disk(Sqlite),
     Version(Box<MemoryStore>),
     Closed,
+    #[cfg(test)]
+    Failing(Sqlite, std::sync::Arc<std::sync::Mutex<Fails>>),
+}
+
+#[cfg(test)]
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Fails {
+    Nothing,
+    PageWrites,
+    NextWrite,
+    EveryWrite,
+    Draft,
 }
 
 fn closed() -> Error {
     Error::Storage("the Liquid replica is closed".into())
+}
+
+#[cfg(test)]
+fn unless(
+    fails: &std::sync::Mutex<Fails>,
+    writes: &[Write],
+    write: impl FnOnce() -> Result<(), Error>,
+) -> Result<(), Error> {
+    let of_a_page = |write: &Write| {
+        matches!(
+            write,
+            Write::Append {
+                document: Document::Page(_),
+                ..
+            }
+        )
+    };
+    let mut fails = fails.lock().unwrap();
+    let failed = match *fails {
+        Fails::Nothing | Fails::Draft => false,
+        Fails::PageWrites => writes.iter().any(of_a_page),
+        Fails::NextWrite | Fails::EveryWrite => true,
+    };
+    if *fails == Fails::NextWrite {
+        *fails = Fails::Nothing;
+    }
+    if failed {
+        return Err(Error::Storage("the disk is full".into()));
+    }
+    write()
 }
 
 macro_rules! each {
@@ -20,6 +62,8 @@ macro_rules! each {
             Replica::Disk($store) => $call,
             Replica::Version($store) => $call,
             Replica::Closed => Err(closed()),
+            #[cfg(test)]
+            Replica::Failing($store, _) => $call,
         }
     };
 }
@@ -32,6 +76,8 @@ impl Store for Replica {
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error> {
         match self {
             Self::Disk(store) => store.commit(commit),
+            #[cfg(test)]
+            Self::Failing(store, fails) => unless(fails, &commit.writes, || store.commit(commit)),
             Self::Version(_) => Err(Error::NotAllowed),
             Self::Closed => Err(closed()),
         }
@@ -44,6 +90,8 @@ impl Store for Replica {
     fn migrate(&mut self, writes: &[Write]) -> Result<(), Error> {
         match self {
             Self::Disk(store) => store.migrate(writes),
+            #[cfg(test)]
+            Self::Failing(store, fails) => unless(fails, writes, || store.migrate(writes)),
             Self::Version(_) => Err(Error::NotAllowed),
             Self::Closed => Err(closed()),
         }
@@ -57,6 +105,8 @@ impl Store for Replica {
     ) -> Result<bool, Error> {
         match self {
             Self::Disk(store) => store.replace(document, chunks, snapshot),
+            #[cfg(test)]
+            Self::Failing(store, _) => store.replace(document, chunks, snapshot),
             Self::Version(_) => Ok(false),
             Self::Closed => Err(closed()),
         }
@@ -69,6 +119,8 @@ impl Store for Replica {
     fn tidy(&mut self) -> Result<bool, Error> {
         match self {
             Self::Disk(store) => store.tidy(),
+            #[cfg(test)]
+            Self::Failing(store, _) => store.tidy(),
             Self::Version(_) => Ok(false),
             Self::Closed => Err(closed()),
         }
@@ -167,6 +219,13 @@ impl Store for Replica {
     }
 
     fn kept(&mut self, kind: KeptKind, id: &str) -> Result<Option<String>, Error> {
+        #[cfg(test)]
+        if let Self::Failing(_, fails) = self
+            && kind == KeptKind::Typing
+            && *fails.lock().unwrap() == Fails::Draft
+        {
+            return Err(Error::Storage("the disk cannot be read".into()));
+        }
         each!(self, store => store.kept(kind, id))
     }
 

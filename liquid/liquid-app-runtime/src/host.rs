@@ -89,6 +89,7 @@ impl Process {
             .current_dir("/")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
+            .stderr(Stdio::null())
             .spawn()
             .map_err(|error| worker(format!("the App worker did not start: {error}")))?;
         let mut stdin = child.stdin.take().expect("stdin is piped");

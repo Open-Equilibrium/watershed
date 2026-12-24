@@ -870,6 +870,28 @@ pub(crate) fn write_spans(
     Ok(())
 }
 
+pub(crate) fn rename(doc: &mut AutoCommit, text: &ObjId, names: &Names) -> Result<bool, Error> {
+    let spans: Vec<Span> = doc.spans(text)?.collect();
+    let mut changed = false;
+    let mut start = 0;
+    for span in spans {
+        let Span::Text { text: piece, marks } = span else {
+            start += 1;
+            continue;
+        };
+        let end = start + width(&piece);
+        for held in found(marks.as_deref()) {
+            let new = held.clone().renamed(names);
+            if new != held {
+                mark(doc, text, start, end, &new)?;
+                changed = true;
+            }
+        }
+        start = end;
+    }
+    Ok(changed)
+}
+
 pub(crate) fn found(marks: Option<&automerge::marks::MarkSet>) -> Vec<TextMark> {
     marks
         .iter()
