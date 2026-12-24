@@ -13,6 +13,7 @@ pub(crate) enum Begins<'a> {
     Turn(&'a str),
     Answer(&'a str),
     Routine(&'a str),
+    Workflow(&'a str),
     Checked,
 }
 
@@ -139,6 +140,9 @@ pub(crate) fn on_host(call: &HostCall) -> Begins<'_> {
             | TaskChange::Edit(_)
             | TaskChange::Delete => Begins::Nothing,
         },
+        HostCall::AnswerWorkflow { run_id, .. } | HostCall::ResumeWorkflow(run_id) => {
+            Begins::Workflow(run_id)
+        }
         HostCall::Status
         | HostCall::Providers
         | HostCall::EnvironmentName
@@ -191,8 +195,6 @@ pub(crate) fn on_host(call: &HostCall) -> Begins<'_> {
         | HostCall::RemoveLimitSource(_)
         | HostCall::Workflows
         | HostCall::WorkflowRun(_)
-        | HostCall::AnswerWorkflow { .. }
-        | HostCall::ResumeWorkflow(_)
         | HostCall::CancelWorkflow(_)
         | HostCall::WorkflowDefinitions
         | HostCall::SaveWorkflowDefinition { .. }

@@ -10,7 +10,7 @@ use tokio::time::Instant;
 
 use super::{Shared, agents, calls::Begins, carry, carry::LAST_RETRY, to, tools};
 use crate::device_threads::{Pairing, Starting};
-use crate::host::scheduled_tasks;
+use crate::host::{scheduled_tasks, workflows};
 use crate::instruction_sources::{self, Found};
 use crate::store::Store;
 use crate::t3::{Client, Using};
@@ -266,6 +266,21 @@ impl ThreadSets {
     ) -> Result<(), String> {
         let turn = self.before_turn(client, store, thread).await;
         turn.map_err(|error| format!("{ANSWERS} {error}"))
+    }
+
+    pub(crate) async fn before_workflow(
+        &self,
+        client: &Client,
+        store: &Store,
+        run: &str,
+    ) -> Result<(), String> {
+        for (thread, step) in workflows::threads(client, run).await? {
+            let turn = self.before_turn(client, store, &thread).await;
+            turn.map_err(|error| {
+                format!("The workflow can go on in the thread of its step “{step}”. {error}")
+            })?;
+        }
+        Ok(())
     }
 
     pub(crate) async fn begin(
@@ -694,6 +709,10 @@ pub(super) async fn before(shared: &Shared, begins: Begins<'_>) -> Result<(), St
                 .thread_sets
                 .before_answer(client, store, thread)
                 .await
+        }
+        Begins::Workflow(run) => {
+            let (client, store) = (&shared.host.client, &shared.store);
+            shared.thread_sets.before_workflow(client, store, run).await
         }
         Begins::Routine(id) => {
             let tasks = shared.host.scheduled_tasks().await?;

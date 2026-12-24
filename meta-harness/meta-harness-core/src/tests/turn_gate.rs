@@ -12,8 +12,8 @@ use super::thread_sets::{
     pushed, row, sets, to,
 };
 use super::within;
-use crate::api::ThreadCall;
-use crate::service::calls::{Begins, in_thread};
+use crate::api::{HostCall, ThreadCall};
+use crate::service::calls::{Begins, in_thread, on_host};
 use crate::service::sets::ThreadSets;
 use crate::store::Store;
 use crate::thread_sets;
@@ -614,6 +614,53 @@ async fn an_answer_that_starts_a_turn_is_checked_like_a_message() {
     assert!(refusal.contains("Dismiss the question"), "{refusal}");
     assert!(refusal.ends_with(BUSY), "{refusal}");
     assert_eq!(pushed(&fake).len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_workflow_waits_for_every_thread_here_that_it_or_a_parent_used() {
+    let run = HostCall::ResumeWorkflow("child".to_owned());
+    assert_eq!(on_host(&run), Begins::Workflow("child"));
+    let elsewhere = json!({"name": "far", "threadId": "own", "environmentId": "e2"});
+    let step = json!({"name": "draft", "threadId": "own", "environmentId": null});
+    let asks = json!({"name": "ship", "thread": step});
+    let cases = [
+        (json!({"steps": [step]}), Value::Null, Some("draft")),
+        (json!({"questions": [asks]}), Value::Null, Some("ship")),
+        (Value::Null, json!({"steps": [step]}), Some("draft")),
+        (json!({"steps": [elsewhere]}), Value::Null, None),
+    ];
+    for (child, parent, named) in cases {
+        let fake = Fake::start(move |tag, sent, id| match tag {
+            SHELL => {
+                let own = row("own", on(&["mail", "wiki"]), json!("run-1"));
+                vec![chunk(id, vec![listed(vec![own])])]
+            }
+            "workflows.get" => {
+                let (mut detail, above) = match sent["runId"] == "child" {
+                    true => (child.clone(), json!("parent")),
+                    false => (parent.clone(), Value::Null),
+                };
+                detail["run"] = json!({"parentRunId": above});
+                vec![ok(id, detail)]
+            }
+            _ => vec![refused(id)],
+        })
+        .await;
+        let (_dir, store) = opened();
+        apply(&store, &everyday(&[], &["mail"]));
+        bind(&store, "own");
+        let (threads, client) = (ThreadSets::default(), fake.client().await);
+        let goes_on = threads.before_workflow(&client, &store, "child");
+        let goes_on = within("the workflow's threads", goes_on).await;
+        match named {
+            Some(step) => {
+                let refusal = goes_on.unwrap_err();
+                assert!(refusal.contains(&format!("“{step}”")), "{refusal}");
+                assert!(refusal.ends_with(BUSY), "{refusal}");
+            }
+            None => assert_eq!(goes_on, Ok(())),
+        }
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
