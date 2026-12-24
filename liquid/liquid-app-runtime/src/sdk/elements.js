@@ -96,7 +96,7 @@ class AppElement {
   set style(_) { throw new Error("set each property, for example element.style.color, or use the prop style"); }
   get parentElement() { return this.#node.host ? handle(this.#node.host) : null; }
   getAttribute(name) {
-    const value = this.#node.props[{ class: "className", for: "htmlFor", tabindex: "tabIndex" }[name] ?? name];
+    const value = this.#node.props[ALIAS[name] ?? name];
     return value === undefined || value === null || typeof value === "function" ? null : `${value}`;
   }
   contains(other) {
@@ -105,6 +105,14 @@ class AppElement {
   getBoundingClientRect() { return onPage(boxOf(this.#node)); }
   get scrollLeft() { return boxOf(this.#node)[SCROLL_X]; }
   set scrollLeft(left) { scroll(this.#node, left, null, false); }
+  matches(selector) { return meets(this.#node, selectorOf(`${selector}`), this.#node); }
+  closest(selector) {
+    const all = sought(selector);
+    for (let up = this.#node; up; up = up.host) if (meets(up, all, this.#node)) return handle(up);
+    return null;
+  }
+  querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
+  querySelectorAll(selector) { return found(selector, this.#node).map(handle); }
   get scrollTop() { return boxOf(this.#node)[SCROLL_Y]; }
   set scrollTop(top) { scroll(this.#node, null, top, false); }
   get scrollWidth() { return Math.round(boxOf(this.#node)[SCROLL_WIDTH]); }
@@ -156,8 +164,8 @@ SIZES.forEach((name, at) => Object.defineProperty(AppElement.prototype, name, {
   get() { return Math.round(boxOf(AppElement.node(this))[at + 4]); },
 }));
 const ABSENT = {
-  classList: "use className", innerHTML: "write the elements as TSX", closest: "use event.currentTarget, or data- attributes", matches: "compare id, className or dataset",
-  querySelector: "give the element its own ref", querySelectorAll: "give each element its own ref", children: "give each element its own ref",
+  classList: "use className", innerHTML: "write the elements as TSX",
+  children: "give each element its own ref",
   appendChild: "render the element", animate: "use @keyframes or transition",
   submit: "use requestSubmit()",
   toDataURL: "Apps cannot read pixels", toBlob: "Apps cannot read pixels",

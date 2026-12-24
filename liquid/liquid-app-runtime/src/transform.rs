@@ -31,6 +31,7 @@ const SDK_SOURCE: &str = concat!(
     include_str!("sdk/layers.js"),
     include_str!("sdk/events.js"),
     include_str!("sdk/looks.js"),
+    include_str!("sdk/find.js"),
     include_str!("sdk/elements.js"),
     include_str!("sdk/states.js"),
     include_str!("sdk/canvas.js"),
@@ -81,10 +82,29 @@ pub fn sdk_for(modules: &Modules) -> Cow<'static, str> {
     if modules.values().any(finds) {
         parts.push(FINDING);
     }
+    let sought = modules.values().flat_map(|built| selectors(&built.code));
+    let sought = sought.map(|text| format!("finds({});\n", serde_json::json!(text)));
+    let sought: String = sought.collect::<BTreeSet<_>>().into_iter().collect();
+    parts.push(&sought);
     match parts.len() {
-        1 => Cow::Borrowed(SDK_SOURCE),
+        2 if sought.is_empty() => Cow::Borrowed(SDK_SOURCE),
         _ => Cow::Owned(parts.concat()),
     }
+}
+
+fn selectors(code: &str) -> Vec<Option<String>> {
+    ["querySelectorAll(", "querySelector(", "closest("]
+        .iter()
+        .flat_map(|call| code.split(call).skip(1))
+        .map(literal)
+        .collect()
+}
+
+fn literal(given: &str) -> Option<String> {
+    let given = given.trim_start();
+    let quote = given.chars().next().filter(|mark| "\"'`".contains(*mark))?;
+    let inner = &given[1..given[1..].find(quote)? + 1];
+    (!inner.contains('\\') && !inner.contains("${")).then(|| inner.to_owned())
 }
 
 fn sdk_exports() -> &'static BTreeSet<String> {

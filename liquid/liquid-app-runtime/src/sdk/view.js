@@ -1,6 +1,6 @@
 const LIST = Symbol("list");
 const ORDERS = 8, WATCHED = 500;
-const FINDS = { ids: false };
+const FINDS = { ids: false, picks: [] };
 const HANDLES = 0, LAYOUT = 1, LATE = 2;
 let view = null;
 let owner = null;
@@ -93,7 +93,7 @@ function hosted(child, node, key) {
   }
   for (const [on, held] of node.heard ?? []) if (held.length > 0) props[on] ??= { handler: listen(node, on) };
   if (type === "canvas") view.canvases.push(node);
-  const wanted = child.props.ref || child.props.onScroll || type === "textarea" && child.props.onChange || FINDS.ids && child.props.id && watched() < WATCHED / 2;
+  const wanted = child.props.ref || child.props.onScroll || type === "textarea" && child.props.onChange || watched() < WATCHED / 2 && awaited(node, child.props);
   if (wanted && node.id === 0) follow(node);
   if (node.id !== 0) props.ref = node.id;
   if (key) props.key = key;

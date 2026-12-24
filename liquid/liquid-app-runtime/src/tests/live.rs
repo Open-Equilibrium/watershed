@@ -369,9 +369,9 @@ fn a_failure_names_its_line_and_stays_the_one_that_is_shown() {
             "50 milliseconds",
         ),
         (
-            "onClick={() => {\n  held.current.closest(\"p\"); }}",
+            "onClick={() => {\n  held.current.closest(\"p:hover\"); }}",
             "ui.tsx:5:",
-            "closest",
+            "finds no elements by",
         ),
     ];
     for (prop, place, cause) in cases {

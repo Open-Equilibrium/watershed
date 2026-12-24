@@ -241,7 +241,10 @@ fn window_reaches_nothing_an_app_lacks_without_it() {
             "document.createElement(\"div\")",
             "makes only a \\\"canvas\\\" to draw on out of sight; render a <div>",
         ),
-        ("document.querySelector(\"p\")", "put a ref on the element"),
+        (
+            "document.getElementsByTagName(\"p\")",
+            "put a ref on the element",
+        ),
         (
             "document.documentElement.style.color = \"red\"",
             "set ref.current.style",
