@@ -363,6 +363,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn was_row_page(&mut self, page: &PageId) -> Result<bool, Error> {
+        let mut unread = None;
         for (table, _) in model::children(self.doc(&Document::Workspace)?, TABLES) {
             let table = BlockId::stored(&table);
             let within = Document::Table(table.clone());
@@ -373,11 +374,13 @@ impl<S: Store> Workspace<S> {
                 let mut rows = rows.map(|rows| doc.keys(&rows)).into_iter().flatten();
                 Ok::<_, Error>(rows.any(|row| id_of(&table, &RowId::stored(&row)) == *page))
             });
-            if matches!(found, Ok(true)) {
-                return Ok(true);
+            match found {
+                Ok(true) => return Ok(true),
+                Ok(false) | Err(Error::NotFound) => {}
+                Err(error) => unread = Some(error),
             }
         }
-        Ok(false)
+        unread.map_or(Ok(false), Err)
     }
 
     pub(crate) fn live_row_page(&mut self, page: &PageId) -> Result<Option<BlockId>, Error> {
