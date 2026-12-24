@@ -162,3 +162,66 @@ span { background: #9cf; padding: 2px; }
   <div className="g"><span>one</span><span>two <b>in</b></span></div>
   <div className="f"><span>one</span><span className="b">two</span><span className="a">out</span></div>
 </div>
+
+=== spaces-between-parts
+div { width: 90px; } em { background: gold; } .p { padding: 0 5px; } .b { border: 1px solid; } .m { margin-left: 4px; } .w { white-space: pre-wrap; } .r { position: relative; } i { position: absolute; left: 0; top: 0; width: 4px; height: 4px; background: red; }
+---
+<div className="page">
+<div>abcd<em> zzz</em></div><div>abcd<em className="p"> zzz</em></div><div>abcd<em className="b"> zzz</em></div><div>abcd<em className="m"> zzz</em></div><div>abcd<em> <b>zzz</b></em></div><div>abcd<em><b> </b>zzz</em></div><div><em>abcd<b> </b></em>zzz</div><div>abcd<em> </em>zzz</div><div>abcd<em></em> zzz</div><div className="w">abcd<em> zzz</em></div><div>abcd<em className="r"> zzz<i></i></em></div>
+</div>
+
+=== hanging-spaces
+.a { white-space: pre-wrap; float: left; clear: left; } .m { width: min-content; } .r { width: 60px; clear: left; text-align: right; white-space: pre-wrap; } .n { width: 50px; float: left; clear: left; } .f { white-space: pre-wrap; display: flex; clear: left; } p { margin: 0; }
+---
+<div className="page">
+<div className="a">ab  </div><div className="a">  </div><div className="a m">ab  cd  </div><div className="a"><b>ab </b> </div><div className="a">a<span> </span></div><div className="n"><div className="a">ab   </div></div><div className="n"><div className="a">ab cd ef   </div></div><div className="r"><span>ab  </span></div><div className="f"><p>ab </p><p>cd</p></div>
+</div>
+
+=== clipped-short
+.p { position: relative; height: 320px; } button { font: inherit; } .c { position: absolute; left: 4px; width: 80px; border: 0; padding: 4px 6px; font-size: 12px; line-height: 1.3; overflow: hidden; text-align: start; } em { font-style: normal; opacity: 0.8; } b { font-weight: 700; } .y1 { top: 0px; height: 20px } .y2 { top: 30px; height: 34px } .y3 { top: 80px; height: 50px } .y4 { top: 140px; height: 20px } .y5 { top: 170px; height: 34px } .y6 { top: 220px; height: 50px }
+---
+<div className="page">
+<div className="p"><button className="c y1"><b>19:30</b> Opening scene<em> · Light 20</em></button><button className="c y2"><b>19:30</b> Opening scene<em> · Light 34</em></button><button className="c y3"><b>19:30</b> Opening scene<em> · Light 50</em></button><div className="c y4"><b>19:30</b> Opening scene<em> · Light 20</em></div><div className="c y5"><b>19:30</b> Opening scene<em> · Light 34</em></div><div className="c y6"><b>19:30</b> Opening scene<em> · Light 50</em></div></div>
+</div>
+
+=== clone-edges paint=2
+p { width: 240px; margin: 0 0 6px; } em { font-style: normal; background: gold; } .c { -webkit-box-decoration-break: clone; box-decoration-break: clone; }em { padding: 2px 9px; border-radius: 6px; border: 2px solid teal; margin: 0 7px; }
+---
+<div className="page">
+<p><em className="c">Alpha beta gamma delta epsilon zeta eta theta iota kappa</em></p><p>One <em className="c">Alpha beta gamma delta epsilon zeta eta theta iota kappa</em> two</p><p><em>Alpha beta gamma delta epsilon zeta eta theta iota kappa</em></p>
+</div>
+
+=== clone-sizes paint=2
+p { width: 240px; margin: 0 0 6px; } em { font-style: normal; background: gold; } .c { -webkit-box-decoration-break: clone; box-decoration-break: clone; }p { float: left; clear: left; } em { padding: 0 9px; } .n { width: min-content; } .x { width: max-content; }
+---
+<div className="page">
+<p className="n"><em className="c">Alpha beta gamma delta epsilon zeta eta theta iota kappa</em></p><p className="x"><em className="c">ab cd<br />ef</em></p>
+</div>
+
+=== clone-aligned paint=2
+p { width: 240px; margin: 0 0 6px; } em { font-style: normal; background: gold; } .c { -webkit-box-decoration-break: clone; box-decoration-break: clone; }em { padding: 0 9px; box-shadow: 0 0 0 2px red; } .r { text-align: right; } .m { text-align: center; } .j { text-align: justify; } .d { direction: rtl; }
+---
+<div className="page">
+<p className="r"><em className="c">Alpha beta gamma delta epsilon zeta eta theta iota kappa</em></p><p className="m"><em className="c">Alpha beta gamma delta epsilon zeta eta theta iota kappa</em></p><p className="j"><em className="c">Alpha beta gamma delta epsilon zeta eta theta iota kappa</em></p><p className="d"><em className="c">Alpha beta gamma delta epsilon zeta eta theta iota kappa</em></p>
+</div>
+
+=== clone-torn paint=2
+p { width: 240px; margin: 0 0 6px; } em { font-style: normal; background: gold; } .c { -webkit-box-decoration-break: clone; box-decoration-break: clone; }p { overflow-wrap: anywhere; width: 100px; } em { padding: 0 9px; }
+---
+<div className="page">
+<p><em className="c">abcdefghijklmnopqrst</em></p><p>ab<em className="c">abc</em>defghi</p>
+</div>
+
+=== clone-balanced paint=2
+p { width: 240px; margin: 0 0 6px; } em { font-style: normal; background: gold; } .c { -webkit-box-decoration-break: clone; box-decoration-break: clone; }p { text-wrap: balance; } .y { text-wrap: pretty; } em { padding: 0 9px; }
+---
+<div className="page">
+<p><em className="c">Alpha beta gamma delta epsilon zeta eta theta iota kappa</em></p><p className="y"><em className="c">Alpha beta gamma delta epsilon zeta eta theta iota kappa ab</em></p>
+</div>
+
+=== clone-gradient paint=2
+p { width: 240px; margin: 0 0 6px; } em { font-style: normal; background: gold; } .c { -webkit-box-decoration-break: clone; box-decoration-break: clone; }em { padding: 2px 9px; background: linear-gradient(90deg, red, blue); }
+---
+<div className="page">
+<p><em className="c">Alpha beta gamma delta epsilon zeta eta theta iota kappa</em></p>
+</div>

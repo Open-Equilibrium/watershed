@@ -1,4 +1,6 @@
-use liquid_app_runtime::{AppError, AppWorker, Host};
+use std::{cmp::Reverse, collections::BTreeMap};
+
+use liquid_app_runtime::{AppError, AppWorker, Host, MAX_CSS_EFFECTS};
 use serde_json::{Value, json};
 
 use crate::Error;
@@ -9,6 +11,7 @@ const VIEW: u64 = 1;
 const REHEARSAL: u64 = 2;
 const MAX_LAYOUTS: usize = 8;
 const MAX_NOTES: usize = 40;
+const MAX_POINTED: usize = 32;
 
 pub(crate) struct AppCheck {
     copy: AppCopy,
@@ -22,6 +25,7 @@ pub(crate) struct AppCheck {
     reading: Vec<String>,
     heard: u64,
     refreshed: usize,
+    places: (usize, usize),
 }
 
 impl AppCheck {
@@ -46,6 +50,7 @@ impl AppCheck {
             reading: Vec::new(),
             heard: 0,
             refreshed: 0,
+            places: (0, 0),
         }
     }
 
@@ -150,25 +155,40 @@ impl AppCheck {
         self.show(&mut worker, VIEW);
         let nodes: Vec<usize> = (0..count_nodes(&self.tree)).collect();
         let version = self.tree["css"]["version"].clone();
+        let frames = canvases(&self.tree);
         let around = |changed: Value| json!({"op": "style", "version": version, "around": changed});
-        let frames = canvases(&self.tree).into_iter().map(|canvas| {
-            let frame = json!({"time": 0, "dt": 0, "width": 300, "height": 150});
-            json!({"op": "frame", "canvas": canvas, "frame": frame})
-        });
-        let styles = [
-            around(json!({"dark": true, "width": 340, "hover": nodes, "active": nodes})),
-            around(json!({})),
-        ];
-        for message in styles.into_iter().chain(frames) {
-            let answer = worker.view_event(VIEW, 0, message, self);
-            let failed = answer.is_err();
-            self.render(answer);
-            if failed {
-                break;
+        let all = json!({"dark": true, "width": 340, "hover": nodes, "active": nodes, "everywhere": true});
+        let mut fine = self.ask(&mut worker, around(all));
+        if self.tree["css"]["crowded"] == true {
+            let places = pointed(&self.tree);
+            let (all, mut tried) = (places.len(), 0);
+            for place in places.into_iter().take(MAX_POINTED) {
+                if !fine {
+                    break;
+                }
+                tried += 1;
+                let here = json!({"dark": true, "width": 340, "hover": place, "active": place});
+                fine = self.ask(&mut worker, around(here));
             }
+            if all - tried > self.places.1 - self.places.0 {
+                self.places = (tried, all);
+            }
+        }
+        fine = fine && self.ask(&mut worker, around(json!({})));
+        for canvas in frames {
+            let frame = json!({"time": 0, "dt": 0, "width": 300, "height": 150});
+            let message = json!({"op": "frame", "canvas": canvas, "frame": frame});
+            fine = fine && self.ask(&mut worker, message);
         }
         self.follow(&mut worker, VIEW);
         self.worker = Some(worker);
+    }
+
+    fn ask(&mut self, worker: &mut AppWorker, message: Value) -> bool {
+        let answer = worker.view_event(VIEW, 0, message, self);
+        let fine = answer.is_ok();
+        self.render(answer);
+        fine
     }
 
     pub(crate) fn press(&mut self, handler: u64, value: Option<String>) -> Result<(), Error> {
@@ -210,7 +230,7 @@ impl AppCheck {
         json!({
             "built": self.built,
             "errors": self.errors,
-            "notes": self.notes.iter().chain(&self.reading).cloned().chain(dead_link_note(&self.tree)).collect::<Vec<_>>(),
+            "notes": self.notes.iter().chain(&self.reading).cloned().chain(dead_link_note(&self.tree)).chain(untried_note(self.places)).collect::<Vec<_>>(),
             "declaration": self.declaration,
             "ui": text_list(&self.tree),
             "presses": self.presses,
@@ -343,6 +363,59 @@ fn count_nodes(node: &Value) -> usize {
     usize::from(node["id"].is_u64()) + children(node).map(count_nodes).sum::<usize>()
 }
 
+type Kinds<'t> = BTreeMap<(&'t str, &'t str), usize>;
+
+#[derive(Default)]
+struct Pointed<'t> {
+    way: String,
+    ids: Vec<u64>,
+    found: BTreeMap<String, Vec<(Kinds<'t>, Vec<u64>)>>,
+}
+
+impl<'t> Pointed<'t> {
+    fn visit(&mut self, node: &'t Value) -> Kinds<'t> {
+        let (length, depth) = (self.way.len(), self.ids.len());
+        let kind = node["type"].as_str().unwrap_or_default();
+        let class = node["props"]["className"].as_str().unwrap_or_default();
+        self.way
+            .push_str(&format!("{kind}\"{class}\"{}", node["s"]));
+        self.ids.extend(node["id"].as_u64());
+        let mut inside = Kinds::new();
+        for child in children(node).filter(|child| child.is_object()) {
+            for (kind, count) in self.visit(child) {
+                *inside.entry(kind).or_default() += count;
+            }
+        }
+        if node["d"].is_u64() {
+            self.add(&inside);
+        }
+        self.way.truncate(length);
+        self.ids.truncate(depth);
+        *inside.entry((kind, class)).or_default() += 1;
+        inside
+    }
+
+    fn add(&mut self, inside: &Kinds<'t>) {
+        let holds = |more: &Kinds, less: &Kinds| {
+            less.iter()
+                .all(|(kind, count)| more.get(kind).is_some_and(|more| more >= count))
+        };
+        let alike = self.found.entry(self.way.clone()).or_default();
+        if !alike.iter().any(|(held, _)| holds(held, inside)) {
+            alike.retain(|(held, _)| !holds(inside, held));
+            alike.push((inside.clone(), self.ids.clone()));
+        }
+    }
+}
+
+fn pointed(tree: &Value) -> Vec<Vec<u64>> {
+    let mut pointed = Pointed::default();
+    pointed.visit(tree);
+    let mut found: Vec<_> = pointed.found.into_values().flatten().collect();
+    found.sort_by_key(|(inside, _)| Reverse(inside.values().sum::<usize>()));
+    found.into_iter().map(|(_, ids)| ids).collect()
+}
+
 fn canvases(node: &Value) -> Vec<u64> {
     let own = node["props"]["draw"]["canvas"].as_u64();
     own.into_iter()
@@ -378,6 +451,12 @@ fn dead_link_note(tree: &Value) -> Option<String> {
     Some(format!(
         "{} <a href> of this App open nothing, for example {first}; use a whole address with https:// of at most {LONGEST_ADDRESS} characters, or \"#id\" for a place in the App",
         found.len()
+    ))
+}
+
+fn untried_note((tried, places): (usize, usize)) -> Option<String> {
+    (tried < places).then(|| format!(
+        "this check tried the pointer on {tried} of {places} kinds of places that react to it; where an untried one leads to more than {MAX_CSS_EFFECTS} elements with filter, backdrop-filter, mix-blend-mode or mask-image, the App shows an error instead of its view"
     ))
 }
 

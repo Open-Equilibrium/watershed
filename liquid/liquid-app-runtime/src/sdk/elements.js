@@ -52,6 +52,17 @@ function notify() {
   for (const observer of [...view.observers]) observer.look();
 }
 
+function sized(node, side, size) {
+  if (node.type !== "canvas" || node.id >= 0) throw new Error("write width and height on the element, for example <canvas width={size}>");
+  node.props[side] = size;
+  const [width, height] = sizeOf(node);
+  if (node.pen) {
+    Object.assign(node.pen, { width, height });
+    node.pen.reset();
+  }
+  weigh(node);
+}
+
 class AppElement {
   #node;
   constructor(node) { this.#node = node; }
@@ -69,6 +80,8 @@ class AppElement {
     const given = Object.entries(this.#node.props).filter(([name]) => name.startsWith("data-"));
     return Object.fromEntries(given.map(([name, value]) => [name.slice(5).replace(/-./g, (part) => part[1].toUpperCase()), `${value}`]));
   }
+  get style() { return styleOf(this.#node); }
+  set style(_) { throw new Error("set each property, for example element.style.color, or use the prop style"); }
   get parentElement() { return this.#node.host ? handle(this.#node.host) : null; }
   getAttribute(name) {
     const value = this.#node.props[{ class: "className", for: "htmlFor", tabindex: "tabIndex" }[name] ?? name];
@@ -101,8 +114,8 @@ class AppElement {
   }
   get width() { return this.#node.type === "canvas" ? sizeOf(this.#node)[0] : this.offsetWidth; }
   get height() { return this.#node.type === "canvas" ? sizeOf(this.#node)[1] : this.offsetHeight; }
-  set width(_) { throw new Error("write width and height on the element, for example <canvas width={size}>"); }
-  set height(_) { this.width = 0; }
+  set width(size) { sized(this.#node, "width", size); }
+  set height(size) { sized(this.#node, "height", size); }
   getContext(kind) { return penOf(this.#node, kind); }
   click() {
     const outer = view.coded;
@@ -131,7 +144,7 @@ SIZES.forEach((name, at) => Object.defineProperty(AppElement.prototype, name, {
   get() { return Math.round(boxOf(AppElement.node(this))[at + 4]); },
 }));
 const ABSENT = {
-  style: "use the prop style", classList: "use className", innerHTML: "write the elements as TSX", closest: "use event.currentTarget, or data- attributes", matches: "compare id, className or dataset",
+  classList: "use className", innerHTML: "write the elements as TSX", closest: "use event.currentTarget, or data- attributes", matches: "compare id, className or dataset",
   querySelector: "give the element its own ref", querySelectorAll: "give each element its own ref", children: "give each element its own ref",
   appendChild: "render the element", animate: "use @keyframes or transition",
   submit: "use requestSubmit()",
