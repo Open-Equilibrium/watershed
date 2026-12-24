@@ -28,6 +28,8 @@ pub(crate) struct FakeModel {
     pub(crate) sure: Mutex<u8>,
     hold: Mutex<Hold>,
     held: Condvar,
+    #[cfg(test)]
+    pub(crate) asked: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl FakeModel {
@@ -41,6 +43,8 @@ impl FakeModel {
             sure: Mutex::new(90),
             hold: Mutex::default(),
             held: Condvar::new(),
+            #[cfg(test)]
+            asked: Mutex::default(),
         })
     }
 
@@ -121,6 +125,10 @@ impl LocalModel for FakeModel {
     }
 
     fn decide(&self, ask: &Ask) -> Result<Vec<Answer>, ModelFailure> {
+        #[cfg(test)]
+        if let Some(asked) = locked(&self.asked).take() {
+            asked();
+        }
         let next = locked(&self.next).pop_front();
         if let Some(failure) = next.unwrap_or_else(|| locked(&self.failure).clone()) {
             return Err(failure);

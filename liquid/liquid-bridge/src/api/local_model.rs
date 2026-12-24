@@ -233,7 +233,7 @@ impl LiquidWorkspace {
     ) -> Result<(), String> {
         let mut inner = self.writable().map_err(message)?;
         let changed = inner.workspace.confirm_asks(&confirmed, &declined);
-        let mut changed = changed.map_err(message)?;
+        let mut changed = inner.said(changed).map_err(message)?;
         changed.push(Changed::Asks);
         inner.notify(&changed);
         Ok(())
@@ -250,7 +250,7 @@ impl LiquidWorkspace {
         let mut inner = self.writable().map_err(message)?;
         let owner = inner.owner();
         let filled = inner.workspace.fill_empty_rows(&owner, &automation);
-        let (rows, changed) = filled.map_err(message)?;
+        let (rows, changed) = inner.said(filled).map_err(message)?;
         inner.notify(&changed);
         Ok(rows.mirror())
     }
@@ -271,7 +271,7 @@ impl LiquidWorkspace {
         let work = {
             let mut inner = self.writable().map_err(message)?;
             let work = inner.workspace.next_work(model.is_some());
-            match work.map_err(message)? {
+            match inner.said(work).map_err(message)? {
                 Work::Idle => return Ok(BridgeModelTurn::of(BridgeModelTurnKind::Idle)),
                 Work::Ran(ran) => {
                     let ran = inner.settle(Ok(*ran)).map_err(message)?;
@@ -291,7 +291,7 @@ impl LiquidWorkspace {
             Err(ModelFailure::Stopped(reason)) => inner.workspace.undecided(&task, &reason),
             Err(failure) => return Ok(BridgeModelTurn::failed(failure)),
         };
-        Ok(match decided.map_err(message)? {
+        Ok(match inner.said(decided).map_err(message)? {
             Decided::Nothing => BridgeModelTurn::done(Vec::new()),
             Decided::Ran(ran) => {
                 let ran = inner.settle(Ok(*ran)).map_err(message)?;

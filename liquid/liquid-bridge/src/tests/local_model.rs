@@ -18,10 +18,10 @@ use crate::api::workspace::BridgeResourceKind;
 use crate::fake_model::FakeModel;
 use crate::given::given;
 
-struct Desk {
-    space: Space,
-    model: Arc<FakeModel>,
-    table: String,
+pub(super) struct Desk {
+    pub(super) space: Space,
+    pub(super) model: Arc<FakeModel>,
+    pub(super) table: String,
     name: String,
     priority: String,
     high: String,
@@ -29,7 +29,7 @@ struct Desk {
 }
 
 impl Desk {
-    fn new(name: &str, state: ModelState) -> Self {
+    pub(super) fn new(name: &str, state: ModelState) -> Self {
         Self::keyed(name, state, &Memory::default())
     }
 
@@ -57,7 +57,7 @@ impl Desk {
         }
     }
 
-    fn fill(&self) -> BridgeFill {
+    pub(super) fn fill(&self) -> BridgeFill {
         BridgeFill {
             read: vec![self.name.clone()],
             fill: vec![self.priority.clone()],
@@ -67,7 +67,7 @@ impl Desk {
         }
     }
 
-    fn automation(&self) -> String {
+    pub(super) fn automation(&self) -> String {
         let fill = BridgeStep {
             fill: Some(self.fill()),
             ..step(BridgeStepKind::Fill)
@@ -94,10 +94,17 @@ impl Desk {
         automation
     }
 
-    fn ticket(&self, text: &str) -> String {
+    pub(super) fn ticket(&self, text: &str) -> String {
         let row = self.space.row(&self.table);
         let text = written(BridgeCellKind::Text, text);
         self.space.fill(&self.table, &row, &self.name, text);
+        row
+    }
+
+    pub(super) fn sorted(&self, text: &str) -> String {
+        let row = self.ticket(text);
+        let choice = written(BridgeCellKind::Select, &self.high);
+        self.space.fill(&self.table, &row, &self.priority, choice);
         row
     }
 
@@ -112,7 +119,7 @@ impl Desk {
         self.space.confirm_asks(ids, Vec::new()).unwrap();
     }
 
-    fn chosen(&self, row: &str) -> Option<String> {
+    pub(super) fn chosen(&self, row: &str) -> Option<String> {
         let cells = self.row(row).cells;
         let cell = cells.into_iter().find(|cell| cell.field == self.priority);
         cell.and_then(|cell| cell.value.text)
