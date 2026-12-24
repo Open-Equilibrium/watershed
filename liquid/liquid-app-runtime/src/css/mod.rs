@@ -47,7 +47,7 @@ pub use body::part as part_body;
 pub use cascade::style;
 pub use cascade::{Surroundings, page, style_after, style_alone};
 pub use gliding::Moves;
-pub use imports::imports;
+pub use imports::{Placed, imports, in_order};
 pub use media::Screen;
 pub use styles::Styles;
 pub use svg::parse as parse_svg;

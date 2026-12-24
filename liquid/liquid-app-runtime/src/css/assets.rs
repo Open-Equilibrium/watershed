@@ -1,10 +1,20 @@
 use super::tokens::Token;
 use crate::asset;
-use base64::{Engine as _, engine::general_purpose::STANDARD};
+use base64::{
+    Engine as _, alphabet,
+    engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig},
+};
+use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 const DRAWING: &str = "data:image/svg+xml";
 pub const WRITTEN: &str = "data:";
+const FORGIVING: GeneralPurpose = GeneralPurpose::new(
+    &alphabet::STANDARD,
+    GeneralPurposeConfig::new()
+        .with_decode_allow_trailing_bits(true)
+        .with_decode_padding_mode(DecodePaddingMode::RequireNone),
+);
 
 pub fn is_asset(name: &str) -> bool {
     name.to_ascii_lowercase().ends_with(".svg") || asset::is_asset(name)
@@ -45,26 +55,50 @@ fn name_of(url: &str) -> String {
     format!("{WRITTEN}{:016x}.svg", hasher.finish())
 }
 
-pub fn drawings(value: &[Token], found: &mut impl FnMut(String, &str)) {
-    for token in value {
-        match token {
-            Token::Url(url) => written(url, found),
-            Token::Function(name, inner) if name.ends_with("image-set") => {
-                for token in inner {
-                    if let Token::Text(url) = token {
-                        written(url, found);
-                    }
-                }
-                drawings(inner, found);
-            }
-            token => drawings(token.inner(), found),
+#[derive(Debug)]
+pub struct Drawing {
+    pub url: String,
+    pub place: String,
+    pub is_drawn: bool,
+}
+
+pub type Drawings = BTreeMap<String, Drawing>;
+
+pub fn collect(name: &str, value: &[Token], place: &str, found: &mut Drawings) {
+    drawings(value, name.starts_with("--"), &mut |url, is_drawn| {
+        if url.trim().to_ascii_lowercase().starts_with(DRAWING) {
+            let held = Drawing {
+                url: url.to_owned(),
+                place: place.to_owned(),
+                is_drawn,
+            };
+            keep(found, name_of(url), held);
         }
+    });
+}
+
+pub fn keep(found: &mut Drawings, name: String, held: Drawing) {
+    let known = found.get(&name).map(|known| known.is_drawn);
+    if known.is_none_or(|is_drawn| held.is_drawn && !is_drawn) {
+        found.insert(name, held);
     }
 }
 
-fn written(url: &str, found: &mut impl FnMut(String, &str)) {
-    if url.trim().to_ascii_lowercase().starts_with(DRAWING) {
-        found(name_of(url), url);
+fn drawings(value: &[Token], is_set: bool, found: &mut impl FnMut(&str, bool)) {
+    for token in value {
+        match token {
+            Token::Url(url) => found(url, true),
+            Token::Text(url) if is_set => found(url, false),
+            Token::Function(name, inner) if name.ends_with("image-set") => {
+                for token in inner {
+                    if let Token::Text(url) = token {
+                        found(url, true);
+                    }
+                }
+                drawings(inner, true, found);
+            }
+            token => drawings(token.inner(), is_set, found),
+        }
     }
 }
 
@@ -95,7 +129,11 @@ pub fn drawing(url: &str) -> Result<String, String> {
     }
     if head.trim_end().to_ascii_lowercase().ends_with("base64") {
         bytes.retain(|byte| !byte.is_ascii_whitespace());
-        bytes = STANDARD
+        if bytes.len().is_multiple_of(4) {
+            let padding = bytes.iter().rev().take(2).take_while(|byte| **byte == b'=');
+            bytes.truncate(bytes.len() - padding.count());
+        }
+        bytes = FORGIVING
             .decode(&bytes)
             .map_err(|_| "a data: drawing is not readable as base64")?;
     }

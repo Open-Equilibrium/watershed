@@ -341,18 +341,20 @@ fn located(path: &str, source: &str, diagnostic: &oxc_diagnostics::OxcDiagnostic
     error_at(path, source, offset, &diagnostic.to_string())
 }
 
-pub fn stylesheets(modules: &Modules, entry: &str) -> Result<Vec<String>, AppError> {
+pub fn stylesheets(modules: &Modules, entry: &str) -> Result<Vec<css::Placed>, AppError> {
     let (mut seen, mut found) = (BTreeSet::new(), Vec::new());
     visit(modules, entry, &mut seen, &mut found);
-    let (mut seen, mut last) = (BTreeSet::new(), Vec::new());
-    for name in found.iter().rev() {
-        behind(modules, name, &mut seen, &mut last);
-    }
-    last.reverse();
-    let found = last;
+    let found = css::in_order(found, |name| {
+        let imports = modules.get(name).map(|built| built.imports.as_slice());
+        let imports = imports.unwrap_or_default().iter();
+        imports
+            .filter_map(|import| resolve(|file| modules.contains_key(file), name, &import.name))
+            .collect()
+    });
+    let known: BTreeSet<&str> = found.iter().map(|sheet| sheet.name.as_str()).collect();
     let forgotten = modules
         .keys()
-        .find(|name| name.ends_with(".css") && !found.contains(name));
+        .find(|name| name.ends_with(".css") && !known.contains(name.as_str()));
     match forgotten {
         Some(name) => Err(build_error(format!(
             "{name}: no file imports it; write import \"./{name}\" in {entry}"
@@ -376,19 +378,6 @@ fn visit(modules: &Modules, name: &str, seen: &mut BTreeSet<String>, found: &mut
     for import in imports.iter().filter(|import| !import.erased) {
         if let Some(file) = resolve(|file| modules.contains_key(file), name, &import.name) {
             visit(modules, &file, seen, found);
-        }
-    }
-}
-
-fn behind(modules: &Modules, name: &str, seen: &mut BTreeSet<String>, last: &mut Vec<String>) {
-    if !seen.insert(name.to_owned()) {
-        return;
-    }
-    last.push(name.to_owned());
-    let imports = modules.get(name).map(|built| built.imports.as_slice());
-    for import in imports.unwrap_or_default().iter().rev() {
-        if let Some(file) = resolve(|file| modules.contains_key(file), name, &import.name) {
-            behind(modules, &file, seen, last);
         }
     }
 }

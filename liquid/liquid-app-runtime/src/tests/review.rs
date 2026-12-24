@@ -233,3 +233,35 @@ fn a_stylesheet_brings_the_stylesheets_it_imports_before_its_own_rules() {
         assert!(told.contains(part), "{told}");
     }
 }
+
+#[test]
+fn a_long_chain_of_imported_stylesheets_ends() {
+    let mut files = vec![
+        ("app.ts".to_owned(), BARE.to_owned()),
+        (
+            "ui.tsx".to_owned(),
+            "import \"./0.css\"; export default () => <main />;".to_owned(),
+        ),
+    ];
+    let last = 20_000;
+    for at in 0..last {
+        files.push((
+            format!("{at}.css"),
+            format!("@import \"./{}.css\";", at + 1),
+        ));
+    }
+    files.push((
+        format!("{last}.css"),
+        "@import \"./0.css\"; main { top: 7px }".to_owned(),
+    ));
+    let files: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(name, text)| (name.as_str(), text.as_str()))
+        .collect();
+    let seen = exchange_values(&[
+        load("app.ts", &files),
+        json!({"op": "open_view", "view": 1}),
+    ]);
+    let made = &seen[1]["value"]["css"]["styles"];
+    assert!(made.to_string().contains("\"top\":7.0"), "{}", seen[0]);
+}

@@ -1,4 +1,4 @@
-use super::assets::drawings;
+use super::assets::{self, Drawings};
 use super::condition::Condition;
 use super::container::Container;
 use super::imports::imports;
@@ -15,7 +15,6 @@ use super::variables::uses_variable;
 use crate::transform::error_at;
 use crate::{AppError, MAX_CSS_NESTING, MAX_CSS_NOTES, MAX_CSS_RULES, MAX_KEYFRAME_STEPS};
 use serde_json::Value as Json;
-use std::collections::BTreeMap;
 use std::rc::Rc;
 
 #[derive(Debug)]
@@ -64,7 +63,7 @@ pub struct Sheet {
     pub gated: Option<String>,
     pub defined: Defined,
     pub urls: Vec<(String, String)>,
-    pub drawings: BTreeMap<String, (String, String)>,
+    pub drawings: Drawings,
     pub notes: Vec<String>,
 }
 
@@ -113,6 +112,13 @@ pub fn parse(path: &str, source: &str, ids: &mut Ids) -> Result<Sheet, AppError>
         .body(&Scope::default())
         .map_err(|Failure { offset, message }| error_at(path, source, offset, &message))?;
     Ok(parser.sheet)
+}
+
+pub fn name_layers(path: &str, source: &str, ids: &mut Ids) -> Result<(), AppError> {
+    let before = (ids.last, ids.rules);
+    parse(path, source, ids)?;
+    (ids.last, ids.rules) = before;
+    Ok(())
 }
 
 pub const AGENT_PATH: &str = "liquid.css";
@@ -396,10 +402,7 @@ impl Parser<'_> {
             })
             .or_else(|message| failure(start, message))?;
         }
-        drawings(&value, &mut |name, url| {
-            let held = self.sheet.drawings.entry(name);
-            held.or_insert_with(|| (url.to_owned(), place.clone()));
-        });
+        assets::collect(&name, &value, &place, &mut self.sheet.drawings);
         self.ids.last += 1;
         let (id, folder) = (self.ids.last, self.folder.clone());
         Ok(Declaration {
@@ -529,6 +532,8 @@ impl Parser<'_> {
                 return failure(at, "@property is not closed");
             }
             let value = self.scanner.until(&[';', '}'])?;
+            let place = self.place(at);
+            assets::collect(name, &value, &place, &mut self.sheet.drawings);
             made.describe(&head, trimmed(&value))
                 .or_else(|message| failure(at, message))?;
         }

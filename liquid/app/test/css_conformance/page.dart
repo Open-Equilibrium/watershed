@@ -52,6 +52,7 @@ AppFiles filesOf(Case item) {
         ? item.view
         : 'import { useEffect, useRef, useState } from "liquid:app";\n'
               'import "./styles.css";\n'
+              '${item.sheets.isEmpty ? '' : 'import "./${item.sheets.keys.first}";\n'}'
               'export default function View() {\n'
               '  const modal = useRef(null);\n'
               '  useEffect(() => modal.current?.showModal(), []);\n'
@@ -62,6 +63,7 @@ AppFiles filesOf(Case item) {
               '  }, []);\n'
               '  return (${_view(item)});\n'
               '}',
+    ...item.sheets,
     'styles.css':
         '${text('$folder/base.css')}\n${item.css}\n'
         '* { caret-color: transparent !important; }',

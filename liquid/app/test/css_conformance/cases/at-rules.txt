@@ -124,3 +124,47 @@ span { font-family: Boxes; }
 .c { font-family: Boxed; }
 ---
 <div className="page"><p><span className="a">xxx</span></p><p><span className="c">xxx</span></p></div>
+
+=== layers-of-imported-stylesheets paint=5
+.page > div { height: 20px; background: #000000; }
+--- entry.css
+@import "./first.css"; @import url(second.css);
+@import "./nameless.css"; @import "./third.css"; @import "./nameless.css"; @import "./fourth.css";
+.page > .f { width: 70px; }
+--- first.css
+@import "./order.css";
+@layer parts { .page > .a { width: 80px; } }
+.page > .b { width: 90px; }
+.page > .f { width: 20px; }
+--- second.css
+@import "./order.css";
+@layer base { .page > .a { width: 40px; } }
+--- order.css
+@layer reset, base, parts;
+@layer parts { .page > .a { height: 30px; } }
+.page > .b { width: 50px; }
+--- nameless.css
+@layer { .page > .c { width: 30px; } .page > .d { width: 30px; } }
+--- third.css
+@layer third { .page > .c { width: 60px; } }
+--- fourth.css
+@layer fourth { .page > .d { width: 60px; } }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="d" /><div className="f" /></div>
+
+=== an-undefined-name-in-a-registered-one paint=5
+@property --plain { syntax: "<color>"; inherits: false; initial-value: #008000; }
+@property --passed { syntax: "<color>"; inherits: true; initial-value: #008000; }
+@property --any { syntax: "*"; inherits: false; initial-value: #008000; }
+@property --anyway { syntax: "*"; inherits: true; }
+@property --long { syntax: "<length>"; inherits: false; initial-value: 3px; }
+.page { --passed: #ff0000; --anyway: #ff0000; font-size: 10px; } .page > div { height: 20px; }
+.a { --plain: var(--none); background: var(--plain); } .b { --plain: var(--none); background: var(--plain, #0000ff); }
+.c { --passed: var(--none); background: var(--passed, #0000ff); } .d { --any: var(--none); background: var(--any, #0000ff); }
+.e { --anyway: var(--none); background: var(--anyway, #0000ff); }
+.f { --plain: var(--none); --next: var(--plain); background: var(--next, #0000ff); }
+.g { --lost: var(--none); --plain: var(--lost); --next: var(--plain); --last: var(--next); background: var(--last, #0000ff); }
+.h { --long: 4em; --next: var(--long); } .h > p { font-size: 20px; width: var(--next); height: 20px; margin: 0; background: #ff00ff; }
+.i { --plain: 4px; background: var(--plain, #0000ff); } .j { --any: var(--none); --next: var(--any); background: var(--next, #0000ff); }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="d" /><div className="e" /><div className="f" /><div className="g" /><div className="h"><p /></div><div className="i" /><div className="j" /></div>
