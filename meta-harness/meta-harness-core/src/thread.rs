@@ -12,7 +12,7 @@ use crate::event::{
     AgentEvent, Attached, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, TurnId,
 };
 use crate::handoff::Handoff;
-use crate::t3::{Client, Projection, Subscription, fresh_id};
+use crate::t3::{Client, Projection, Subscription, Using, fresh_id};
 use crate::util::json_size;
 use crate::{Attachment, Outgoing};
 
@@ -589,6 +589,7 @@ impl Thread {
         attachments: &[Attachment],
         context: Option<Value>,
     ) -> Result<(), String> {
+        let _using = self.using().await?;
         let running = self.state().projection.runs.iter().any(active);
         let queued = match dispatch {
             Dispatch::Queued => true,
@@ -703,6 +704,7 @@ impl Thread {
                 crate::t3::prompt_of(&projection.prompts(), run).to_owned(),
             )
         };
+        let _using = self.using().await?;
         self.dispatch(json!({
             "type": "checkpoint.rollback",
             "scopeId": scope,
@@ -799,6 +801,11 @@ impl Thread {
     }
 
     pub async fn set_model(&self, model: &crate::ModelChoice) -> Result<(), String> {
+        let _using = self.client.using(&model.instance).await?;
+        self.select(model).await
+    }
+
+    pub(crate) async fn select(&self, model: &crate::ModelChoice) -> Result<(), String> {
         self.dispatch(
             json!({"type": "thread.model-selection.set", "modelSelection": model.to_t3()}),
         )
@@ -876,6 +883,7 @@ impl Thread {
     }
 
     pub async fn send_queued_now(&self, turn: u64) -> Result<(), String> {
+        let _using = self.using().await?;
         let (queued, running) = {
             let state = self.state();
             let runs = &state.projection.runs;
@@ -916,6 +924,11 @@ impl Thread {
             r["ordinal"].as_u64() == Some(turn) && r["status"] == "queued"
         })
         .ok_or(format!("Turn {turn} is not queued."))
+    }
+
+    async fn using(&self) -> Result<Using, String> {
+        let instance = self.thread_text("/modelSelection/instanceId");
+        self.client.using(&instance.unwrap_or_default()).await
     }
 
     async fn dispatch(&self, mut command: Value) -> Result<(), String> {

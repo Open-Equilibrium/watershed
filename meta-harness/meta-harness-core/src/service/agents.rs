@@ -1068,7 +1068,10 @@ async fn open_agent(
         outgoing: Default::default(),
     };
     let tools = sets::tools(shared, &agent.thread)?;
-    project.launch(&agent.thread, left, start, &tools).await?;
+    let using = project.client.using(&start.model.instance).await?;
+    project
+        .launch(using, &agent.thread, left, start, &tools)
+        .await?;
     match project.open_started(&agent.thread).await {
         Ok(thread) => {
             sets::note_begun(shared, &thread, &agent.thread).await;

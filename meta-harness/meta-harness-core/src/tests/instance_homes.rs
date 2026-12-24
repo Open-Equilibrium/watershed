@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use futures_util::FutureExt as _;
 use serde_json::{Value, json};
 
 use super::capabilities::approve;
@@ -11,10 +12,24 @@ use super::fake_t3::{Fake, chunk, fail, ok};
 use super::{put, read, until};
 use crate::config::{ApplyReport, BlockState, Blocks, Follows, Homes, Person, sign_out_codex};
 use crate::service::config::Tools;
-use crate::t3::Client;
+use crate::t3::{Client, SHELL};
 
 const LOGIN: &str = "CLAUDE_SECURESTORAGE_CONFIG_DIR";
 const AUTH: &str = "provider.auth.subscribe";
+const PROVIDERS: &str = "subscribeServerConfig";
+
+fn providers(settings: &Value) -> Value {
+    let listed = settings["providerInstances"].as_object().unwrap().iter();
+    let provider = |(id, entry): (&String, &Value)| {
+        let home = entry["config"]["homePath"].as_str().unwrap_or("/own");
+        json!({"instanceId": id, "continuation": {"groupKey": format!("claude:home:{home}")}})
+    };
+    json!({"providers": listed.map(provider).collect::<Vec<_>>()})
+}
+
+fn statuses(settings: &Value) -> Value {
+    json!({"type": "providerStatuses", "payload": providers(settings)})
+}
 
 struct Host {
     fixture: Fixture,
@@ -22,6 +37,9 @@ struct Host {
     refuses: Arc<AtomicBool>,
     silent: Arc<AtomicBool>,
     sign_in: Arc<Mutex<Option<&'static str>>>,
+    threads: Arc<Mutex<Value>>,
+    rebuilds: Arc<AtomicBool>,
+    run: Arc<Mutex<Value>>,
     fake: Fake,
     client: Client,
     homes: Homes,
@@ -40,6 +58,12 @@ impl Host {
         let (held, refusing, mute) = (settings.clone(), refuses.clone(), silent.clone());
         let sign_in: Arc<Mutex<Option<&'static str>>> = Arc::default();
         let phase = sign_in.clone();
+        let threads = Arc::new(Mutex::new(json!([])));
+        let listed = threads.clone();
+        let rebuilds = Arc::new(AtomicBool::new(true));
+        let run = Arc::new(Mutex::new(settings.lock().unwrap().clone()));
+        let (rebuilding, running) = (rebuilds.clone(), run.clone());
+        let asked = Mutex::new(None);
         let fake = Fake::start(move |tag, payload, id| {
             let mut held = held.lock().unwrap();
             let refused = |text| json!({"_tag": "Fail", "error": {"message": text}});
@@ -49,6 +73,18 @@ impl Host {
                 } else {
                     ok(id, json!({"settings": *held}))
                 }];
+            }
+            if tag == PROVIDERS {
+                *asked.lock().unwrap() = Some(id.to_owned());
+                let config = providers(&running.lock().unwrap());
+                return vec![chunk(
+                    id,
+                    vec![json!({"type": "snapshot", "config": config})],
+                )];
+            }
+            if tag == SHELL {
+                let shell = json!({"projects": [], "threads": *listed.lock().unwrap()});
+                return vec![chunk(id, vec![json!({"snapshot": shell})])];
             }
             if tag == AUTH
                 && payload["instanceId"] == "plain"
@@ -66,7 +102,14 @@ impl Host {
             if let Some(instance) = mutation["instanceId"].as_str() {
                 held["providerInstances"][instance] = mutation["instance"].clone();
             }
-            vec![ok(id, json!({}))]
+            let saved = ok(id, json!({}));
+            match &*asked.lock().unwrap() {
+                Some(asked) if rebuilding.load(Ordering::SeqCst) => {
+                    *running.lock().unwrap() = held.clone();
+                    vec![saved, chunk(asked, vec![statuses(&held)])]
+                }
+                _ => vec![saved],
+            }
         })
         .await;
         let person = Person {
@@ -83,6 +126,9 @@ impl Host {
             refuses,
             silent,
             sign_in,
+            threads,
+            rebuilds,
+            run,
             fake,
         }
     }
@@ -104,6 +150,21 @@ impl Host {
 
     fn set(&self, instance: &str, entry: Value) {
         self.settings.lock().unwrap()["providerInstances"][instance] = entry;
+        if self.rebuilds.load(Ordering::SeqCst) {
+            *self.run.lock().unwrap() = self.settings.lock().unwrap().clone();
+        }
+    }
+
+    fn runs_what_was_saved(&self) -> Value {
+        let settings = self.settings.lock().unwrap().clone();
+        *self.run.lock().unwrap() = settings.clone();
+        self.rebuilds.store(true, Ordering::SeqCst);
+        settings
+    }
+
+    fn rebuilt(&self) {
+        let settings = self.runs_what_was_saved();
+        self.fake.push(PROVIDERS, vec![statuses(&settings)]);
     }
 
     fn saved(&self) -> Vec<String> {
@@ -1199,7 +1260,7 @@ async fn an_account_moves_to_its_home_only_once_its_sign_in_has_ended() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_account_counts_as_moved_once_t3_runs_it_from_its_new_home() {
     let host = Host::new(one_account).await;
-    *host.sign_in.lock().unwrap() = Some("idle");
+    host.rebuilds.store(false, Ordering::SeqCst);
     let store = &host.fixture.store;
     let mut look = std::pin::pin!(host.tools.look(store, &host.homes, &host.client));
     let saved = until("the new home is saved".to_owned(), || {
@@ -1214,8 +1275,83 @@ async fn an_account_counts_as_moved_once_t3_runs_it_from_its_new_home() {
         early.is_err(),
         "T3 still runs the account from its old home"
     );
-    let fresh = json!({"phase": "idle", "methods": []});
-    host.fake.push(AUTH, vec![fresh]);
+    host.rebuilt();
     let done = tokio::time::timeout(Duration::from_secs(5), look).await;
     assert_eq!(done.expect("the look goes on").homes, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_account_moves_as_soon_as_no_thread_works_on_it() {
+    let host = Host::new(one_account).await;
+    let thread = |run: Value| {
+        json!({"id": "t", "providerInstanceId": "plain", "activeRunId": run,
+            "modelSelection": {"instanceId": "plain"}})
+    };
+    *host.threads.lock().unwrap() = json!([thread(json!("r"))]);
+    let why = host.push().await.expect("the home waits");
+    assert!(why.contains("at work on plain"), "{why}");
+    assert!(!host.saved().contains(&"plain".to_owned()));
+    let store = &host.fixture.store;
+    let look = || host.tools.look(store, &host.homes, &host.client);
+    let rested = async {
+        host.fake.received(SHELL, 2).await;
+        *host.threads.lock().unwrap() = json!([thread(Value::Null)]);
+        host.fake.push(
+            SHELL,
+            vec![json!({"sequence": 2, "thread": thread(Value::Null)})],
+        );
+        until("the home is saved".to_owned(), || {
+            host.saved().contains(&"plain".to_owned())
+        })
+        .await;
+    };
+    tokio::select! {
+        () = host.tools.keep(Duration::from_secs(3600), look) => {}
+        () = host.tools.look_after_work(&host.client) => {}
+        () = rested => {}
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_t3_that_comes_back_during_a_move_frees_it_and_the_calls_behind_it() {
+    let host = Host::new(one_account).await;
+    host.rebuilds.store(false, Ordering::SeqCst);
+    let store = &host.fixture.store;
+    let mut look = std::pin::pin!(host.tools.look(store, &host.homes, &host.client));
+    let saved = until("the new home is saved".to_owned(), || {
+        host.saved().contains(&"plain".to_owned())
+    });
+    tokio::select! {
+        _ = &mut look => panic!("T3 still runs the account from its old home"),
+        () = saved => {}
+    }
+    let mut call = std::pin::pin!(host.client.using("plain"));
+    assert!(call.as_mut().now_or_never().is_none());
+    host.runs_what_was_saved();
+    host.fake.drop_connection();
+    let freed = async { tokio::join!(look, call) };
+    let (looked, call) = super::within("the move and the call", freed).await;
+    assert_eq!(looked.homes, None);
+    call.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_account_moves_only_after_t3_took_the_change_before() {
+    let host = Host::new(one_account).await;
+    let own = host.entry("plain");
+    assert_eq!(host.push().await, None);
+    let saves = || host.saved().iter().filter(|id| *id == "plain").count();
+    let asked = host.fake.payloads(PROVIDERS).len();
+    host.rebuilds.store(false, Ordering::SeqCst);
+    host.set("plain", own);
+    let mut push = std::pin::pin!(host.push());
+    tokio::select! {
+        _ = &mut push => panic!("T3 has not taken the change before"),
+        () = host.fake.received(PROVIDERS, asked + 1) => {}
+    }
+    let early = tokio::time::timeout(Duration::from_millis(200), &mut push).await;
+    assert!(early.is_err() && saves() == 1, "the change before is open");
+    host.rebuilt();
+    assert_eq!(super::within("the move", push).await, None);
+    assert_eq!(saves(), 2);
 }

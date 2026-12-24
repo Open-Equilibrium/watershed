@@ -11,6 +11,7 @@ use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::http::{Fetched, FilePart, Http, Socket};
+use super::instances::Instances;
 use super::shell::{Shell, Write};
 use crate::util::lock;
 
@@ -86,6 +87,7 @@ pub(crate) struct Client {
     next: Arc<AtomicU64>,
     pub(crate) http: Arc<Http>,
     pub(super) shell: Arc<Shell>,
+    pub(super) instances: Arc<Instances>,
 }
 
 struct Waiting {
@@ -164,6 +166,7 @@ impl Client {
             next: Arc::new(AtomicU64::new(1)),
             http,
             shell: Arc::default(),
+            instances: Arc::default(),
         })
     }
 
@@ -294,7 +297,7 @@ impl Client {
         lock(&self.link).closed
     }
 
-    pub(super) async fn rest(&self, pause: &mut Pause) {
+    pub(super) async fn gone(&self) {
         let gone = {
             let state = lock(&self.link);
             if state.closed {
@@ -302,8 +305,12 @@ impl Client {
             }
             state.gone.clone().notified_owned()
         };
+        gone.await;
+    }
+
+    pub(super) async fn rest(&self, pause: &mut Pause) {
         tokio::select! {
-            () = gone => {}
+            () = self.gone() => {}
             () = pause.wait() => {}
         }
     }

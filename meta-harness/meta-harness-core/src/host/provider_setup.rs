@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -6,6 +7,7 @@ use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::provider_instances::provider_of;
 use super::{Host, each, text};
 use crate::Secret;
 use crate::t3::{Client, Failure, Subscription, Watch};
@@ -14,6 +16,7 @@ use crate::visible_name;
 
 const INSTALL: &str = "provider.install.subscribe";
 const AUTH: &str = "provider.auth.subscribe";
+const PROVIDERS: &str = "subscribeServerConfig";
 const ELSEWHERE: &str = "Sign-in is in progress in another client.";
 const REBUILT: &str = "This provider instance is no longer available.";
 const REBUILD_TRIES: usize = 8;
@@ -413,9 +416,20 @@ pub(crate) async fn replace(
     t3: &Client,
     signs: &SignIns,
     instance: &str,
+    new_home: Option<&Path>,
     save: impl Future<Output = Result<(), String>>,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let _start = signs.starting.lock().await;
+    let Some(_moving) = t3.moving(instance).await? else {
+        return Ok(false);
+    };
+    let mut listed = match new_home {
+        Some(home) => Some((t3.stream(PROVIDERS, json!({})).await?, home)),
+        None => None,
+    };
+    if let Some((providers, home)) = &mut listed {
+        until_listed(providers, instance, |at| at != Some(real(home))).await;
+    }
     let mut running = match opened(t3, AUTH, instance).await {
         Ok((state, mut stream)) => {
             if signing_in(&state) || (!offers(&state) && offered(&mut stream).await) {
@@ -429,10 +443,39 @@ pub(crate) async fn replace(
         Err(lost) => return Err(why(lost)),
     };
     save.await?;
-    if let Some(stream) = &mut running {
+    if let Some((providers, home)) = &mut listed {
+        until_listed(providers, instance, |at| at == Some(real(home))).await;
+    } else if let Some(stream) = &mut running {
         offered(stream).await;
     }
-    Ok(())
+    Ok(true)
+}
+
+async fn until_listed(
+    providers: &mut Subscription,
+    instance: &str,
+    runs_where: impl Fn(Option<PathBuf>) -> bool,
+) {
+    let listed = async {
+        while let Some(event) = providers.recv().await {
+            let config = match event["type"].as_str() {
+                Some("snapshot") => &event["config"],
+                Some("providerStatuses") => &event["payload"],
+                _ => continue,
+            };
+            let key = provider_of(config, instance)
+                .and_then(|provider| provider["continuation"]["groupKey"].as_str());
+            let home = key.and_then(|key| Some(real(Path::new(key.split_once(":home:")?.1))));
+            if runs_where(home) {
+                break;
+            }
+        }
+    };
+    let _ = tokio::time::timeout(REPLACED_WAIT, listed).await;
+}
+
+fn real(home: &Path) -> PathBuf {
+    std::fs::canonicalize(home).unwrap_or_else(|_| home.to_owned())
 }
 
 fn signing_in(state: &Value) -> bool {

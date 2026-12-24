@@ -28,7 +28,7 @@ Follow ADR-0350 for Liquid's agent surface.
 ## Review follow-ups
 
 - **Agent moves.** Retry a refused move without a restart.
-- **Launch while a home moves.** T3 rebuilds a provider whose instance moves to its managed home and has none to launch with for some milliseconds, so a thread started right then fails. Its list shows the old entry meanwhile, so the wait `change_provider` uses cannot tell when it is done.
+- **Turns T3 starts itself while a home moves.** A home moves only while no thread works on its instance, and calls through Meta-Harness wait for it. A turn T3 or another client of it starts within those milliseconds can still fail.
 
 ## Releases and updates
 

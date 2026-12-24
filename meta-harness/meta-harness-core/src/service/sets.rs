@@ -12,7 +12,7 @@ use super::{Shared, agents, carry, carry::LAST_RETRY, to, tools};
 use crate::device_threads::{Pairing, Starting};
 use crate::instruction_sources::{self, Found};
 use crate::store::Store;
-use crate::t3::Client;
+use crate::t3::{Client, Using};
 use crate::thread_sets::{self, Binding, MARK, Offered};
 use crate::util::TIMEOUT;
 use crate::{
@@ -377,19 +377,8 @@ fn id_of(thread: &Value) -> String {
 }
 
 fn row(thread: &Value, sequence: u64, before: Option<Row>) -> Row {
-    let free = |key: &str| thread[key].is_null();
     let tools = thread_sets::from_t3(&thread["toolOverrides"]);
-    let idle = [
-        "activeRunId",
-        "activityRunStatus",
-        "pendingRuntimeRequest",
-        "handoff",
-    ]
-    .into_iter()
-    .all(free)
-        && crate::host::each(&thread["pendingBackgroundTasks"])
-            .next()
-            .is_none();
+    let idle = thread["handoff"].is_null() && !crate::thread_state::at_work(thread);
     let before = before.filter(|before| before.tools == tools && before.idle == idle);
     Row {
         ask: match &before {
@@ -480,10 +469,11 @@ pub(super) async fn start(
     start: StartThread,
     device: Option<Pairing>,
 ) -> Result<(String, Option<Thread>), String> {
+    let using = project.client.using(&start.model.instance).await?;
     let (done, started) = oneshot::channel();
     let (own, project) = (shared.clone(), project.clone());
     carry::detach(shared, async move {
-        let _ = done.send(launched(&own, &project, start, device).await);
+        let _ = done.send(launched(&own, &project, using, start, device).await);
     });
     let ended = |_| "Meta-Harness ended while the thread started.";
     started.await.map_err(ended)?
@@ -492,11 +482,12 @@ pub(super) async fn start(
 async fn launched(
     shared: &Shared,
     project: &Project,
+    using: Using,
     start: StartThread,
     device: Option<Pairing>,
 ) -> Result<(String, Option<Thread>), String> {
     let (mut starting, id, left) = placed(shared, project, start.thread.as_deref(), device).await?;
-    let error = match launch(shared, project, &id, left, start).await {
+    let error = match launch(shared, project, using, &id, left, start).await {
         Ok(thread) => return Ok((id, thread)),
         Err(error) => error,
     };
@@ -512,6 +503,7 @@ async fn launched(
 async fn launch(
     shared: &Shared,
     project: &Project,
+    using: Using,
     id: &str,
     left: Option<Thread>,
     mut start: StartThread,
@@ -525,7 +517,7 @@ async fn launch(
     shared.thread_sets.wake();
     let binding = bound?;
     let tools = tools(shared, id)?;
-    if let Err(error) = project.launch(id, left, start, &tools).await {
+    if let Err(error) = project.launch(using, id, left, start, &tools).await {
         unlaunched(shared, project, id, binding.as_ref(), earlier).await;
         return Err(error);
     }
