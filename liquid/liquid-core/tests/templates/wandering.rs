@@ -334,28 +334,32 @@ impl State {
 }
 
 impl State {
-    fn stays_behind(&self, copy: &Copy, expected: &Expected) -> bool {
+    fn stays_behind(&self, copy: &Copy, start: &Ids, expected: &Expected) -> bool {
         let around = copy.around(self);
-        let mut along = copy.base.clone();
-        along.extend(expected.wholes.iter().flatten().cloned());
-        along.extend(expected.again.iter().flat_map(|own| self.whole(own)));
         let kept = |table: &String| {
             let own = self.tables[table].template.as_ref();
             own.is_some_and(|own| !around.contains(own))
         };
-        along.iter().any(|id| {
-            let far = expected.far.contains(id);
-            let shown = self.pages.contains_key(id).then(|| self.seen(id));
-            shown.into_iter().flatten().any(|id| {
-                let copy = expected.originals.get(&id).filter(|_| far);
-                let outside = !along.contains(&id) && !copy.is_some_and(|id| along.contains(id));
-                outside
-                    && match self.apps.get(&id) {
-                        Some(app) => app.tables.iter().any(kept),
-                        None => kept(&id),
-                    }
+        let shows_kept = |along: &Ids| {
+            along.iter().any(|id| {
+                let far = expected.far.contains(id);
+                let shown = self.pages.contains_key(id).then(|| self.seen(id));
+                shown.into_iter().flatten().any(|id| {
+                    let copy = expected.originals.get(&id).filter(|_| far);
+                    let outside =
+                        !along.contains(&id) && !copy.is_some_and(|id| along.contains(id));
+                    outside
+                        && match self.apps.get(&id) {
+                            Some(app) => app.tables.iter().any(kept),
+                            None => kept(&id),
+                        }
+                })
             })
-        })
+        };
+        let mut along = copy.base.clone();
+        along.extend(expected.wholes.iter().flatten().cloned());
+        along.extend(expected.again.iter().flat_map(|own| self.whole(own)));
+        shows_kept(start) || shows_kept(&along)
     }
 }
 
@@ -394,16 +398,21 @@ struct Expected {
 }
 
 fn model(state: &State, copy: &mut Copy, origins: &HashMap<String, Copies>) -> Expected {
+    let left = state.refers(&copy.base);
     loop {
         let expected = brought(state, copy, origins);
         let around = copy.around(state);
         let mut along = copy.base.clone();
         along.extend(expected.wholes.iter().flatten().cloned());
-        let mut missing = state.refers(&along);
-        missing.retain(|id| {
-            let mut wholes = expected.wholes.iter();
-            wholes.any(|whole| state.refers(whole).contains(id))
-        });
+        let mut missing = Ids::new();
+        for whole in &expected.wholes {
+            let far = whole.iter().any(|id| expected.far.contains(id));
+            missing.extend(state.refers(whole).into_iter().map(|id| {
+                let own = expected.originals.get(&id).filter(|_| far);
+                own.cloned().unwrap_or(id)
+            }));
+        }
+        missing.retain(|id| !along.contains(id) && !left.contains(id));
         let before = copy.base.len();
         state.shown_too(&mut copy.base, missing.into_iter().collect(), &around);
         if copy.base.len() == before {
@@ -418,7 +427,7 @@ fn brought(state: &State, copy: &Copy, origins: &HashMap<String, Copies>) -> Exp
     let mut originals = own.as_ref().and_then(|own| origins.get(own)).cloned();
     let originals = originals.get_or_insert_default();
     let inside = (own.as_ref()).map_or_else(Ids::new, |own| state.whole(own));
-    originals.retain(|_, known| inside.contains(known));
+    originals.retain(|_, known| inside.contains(known) || copy.base.contains(known));
     let far = |id: &str| match (&own, state.template_of(id)) {
         (Some(own), Some(by)) => !state.around(&by).contains(own) && !around.contains(&by),
         _ => true,
@@ -952,9 +961,17 @@ impl Walk {
                 assert!(app.on.iter().all(shown), "an App outside its template");
             }
         }
+        for (id, page) in &state.pages {
+            for shown in &page.shows {
+                let own = state.tables[shown].template.as_ref();
+                let inside = own.is_none_or(|own| state.around(id).contains(own));
+                assert!(inside, "a Table outside its template");
+            }
+        }
         let Some((mutation, mut copy)) = self.copying(&state) else {
             return;
         };
+        let start = copy.base.clone();
         let expected = model(&state, &mut copy, &self.origins);
         let request = Request {
             actor: self.agent.clone(),
@@ -967,7 +984,7 @@ impl Walk {
             return;
         }
         let proposed = self.w.proposals().unwrap().len() > waiting;
-        if state.stays_behind(&copy, &expected) {
+        if state.stays_behind(&copy, &start, &expected) {
             assert!(said.is_err(), "an agent used a template elsewhere");
             assert!(self.run(&state, &mutation).is_none_or(|ran| ran.is_err()));
             assert_eq!(apply(&mut self.w, mutation).unwrap_err(), Error::NotAllowed);
@@ -1222,10 +1239,9 @@ fn check(
         for (from, made) in copies {
             let far = expected.far.contains(from);
             let copy_of = |id: &String| {
-                let meant = expected.originals.get(id).filter(|_| far).unwrap_or(id);
-                let known = copies.get(id).or_else(|| others.get(id));
-                let known = known.or_else(|| copies.get(meant));
-                known.or_else(|| others.get(meant)).cloned()
+                let copied = |id: &String| copies.get(id).or_else(|| others.get(id));
+                let meant = expected.originals.get(id).filter(|_| far);
+                copied(id).or_else(|| meant.and_then(copied)).cloned()
             };
             let new = |id: &String| copy_of(id).unwrap_or_else(|| id.clone());
             if let Some(page) = after.pages.get(made) {

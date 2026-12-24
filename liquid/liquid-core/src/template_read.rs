@@ -94,7 +94,9 @@ const PAST_ORIGIN: &str = "origin0";
 
 pub(crate) fn keep_origins(doc: &mut AutoCommit, renamed: &[Renamed]) -> Result<(), Error> {
     let mut kept = BTreeMap::new();
-    for part in renamed.iter().filter(|part| part.origin != part.new) {
+    let parts = renamed.iter().filter(|part| part.origin != part.new);
+    let (now, before): (Vec<_>, Vec<_>) = parts.partition(|part| part.origin == part.old);
+    for part in before.into_iter().chain(now) {
         kept.insert(part.origin.clone(), part.new.clone());
     }
     let held = read_origins(doc);
@@ -173,17 +175,9 @@ pub(crate) struct Uses {
 }
 
 impl Named {
-    fn new(group: Group, chosen: Chosen, names: Names) -> Self {
+    fn new(group: Group, chosen: Chosen, names: Names, rows: &BTreeMap<String, String>) -> Self {
         let mut origins = chosen.origins.clone();
-        for ((table, _), rows) in chosen.tables.iter().zip(&group.row_ids) {
-            let held = chosen.origins.iter();
-            for (origin, _) in held.filter(|(_, copy)| *copy == table.as_str()) {
-                let origin = BlockId::stored(origin);
-                let page = |table, row| id_of(table, row).to_string();
-                let rows = rows.iter();
-                origins.extend(rows.map(|row| (page(&origin, row), page(table, row))));
-            }
-        }
+        origins.extend(rows.clone());
         Self {
             origin_names: names.with_origins(&origins),
             group,
@@ -209,6 +203,20 @@ impl Named {
 }
 
 impl Group {
+    fn row_origins(&self, chosen: &Chosen) -> BTreeMap<String, String> {
+        let mut origins = BTreeMap::new();
+        for ((table, _), rows) in chosen.tables.iter().zip(&self.row_ids) {
+            let held = chosen.origins.iter();
+            for (origin, _) in held.filter(|(_, copy)| *copy == table.as_str()) {
+                let origin = BlockId::stored(origin);
+                let page = |table, row| id_of(table, row).to_string();
+                let rows = rows.iter();
+                origins.extend(rows.map(|row| (page(&origin, row), page(table, row))));
+            }
+        }
+        origins
+    }
+
     fn renamed(&self, chosen: &Chosen, names: &Names) -> Vec<Renamed> {
         let in_rows = self.rows.iter().flatten().flat_map(|row| &row.views);
         let referred = self.shown.iter().flatten().chain(in_rows);
@@ -292,6 +300,22 @@ impl<S: Store> Workspace<S> {
         self.read_plan(&plan, shown, threads, &ids)
     }
 
+    pub(crate) fn outside(
+        &mut self,
+        pages: &[PageId],
+        with: &Copied,
+        threads: Threads,
+    ) -> Result<BTreeSet<String>, Error> {
+        let plan = Plan::alone(pages.to_vec(), with.clone());
+        let mut shown = Vec::new();
+        let mut ids = Vec::new();
+        for page in pages {
+            shown.push(self.views(page, 0, usize::MAX)?);
+            ids.push(PageId::new()?);
+        }
+        Ok(self.read_plan(&plan, shown, threads, &ids)?.outside)
+    }
+
     fn planned(
         &mut self,
         root: &PageId,
@@ -338,7 +362,7 @@ impl<S: Store> Workspace<S> {
                 rows: true,
             });
         }
-        let plan = self.plan(page, &with, &Becomes::Alone, &mut Nodes::default())?;
+        let plan = Plan::alone(vec![page.clone()], with);
         self.read_plan(&plan, vec![vec![view]], Threads::Kept, &[id])
     }
 
@@ -354,7 +378,6 @@ impl<S: Store> Workspace<S> {
         let threads = Threads::Kept;
         let mut part = self.table_part(table, Some(&[]), &rows, threads, &names)?;
         part.name = name.to_owned();
-        part.app = None;
         Ok((part, names.outside()))
     }
 
@@ -418,6 +441,7 @@ impl<S: Store> Workspace<S> {
         if !plan.moves_root {
             names.set_template(root, root);
         }
+        let mut rows = main.row_origins(&chosen);
         let mut again = None;
         if let Some(node) = &plan.again {
             let mut group = Group {
@@ -432,10 +456,11 @@ impl<S: Store> Workspace<S> {
             names.set_template(root, &own.template(root));
             names.or(&own);
             own.or(&alone);
+            rows.extend(group.row_origins(&chosen));
             again = Some((group, chosen, own));
         }
-        let again = again.map(|(group, chosen, own)| Named::new(group, chosen, own));
-        Ok((Named::new(main, chosen, names), again))
+        let again = again.map(|(group, chosen, own)| Named::new(group, chosen, own, &rows));
+        Ok((Named::new(main, chosen, names, &rows), again))
     }
 
     pub(crate) fn uses(
@@ -578,6 +603,17 @@ impl<S: Store> Workspace<S> {
                 .is_some_and(|own| group.brought.contains_key(own));
             let threads = of_brought(brought, threads);
             let mut part = self.table_part(table, with, rows, threads, names)?;
+            let workspace = self.doc(&Document::Workspace)?;
+            let entry = model::entry(workspace, model::TABLES, table.as_str());
+            let app = entry.as_ref().and_then(|e| e.get(crate::app::OWNING_APP));
+            let along = |app: &&str| {
+                group
+                    .with
+                    .apps
+                    .iter()
+                    .any(|with| with.part.as_str() == *app)
+            };
+            part.app = app.filter(along).map(|app| BlockId::stored(&names.of(app)));
             let moved = |own: &PageId| brought || own != root && pages.contains(own);
             part.template = template
                 .filter(moved)
@@ -690,10 +726,6 @@ impl<S: Store> Workspace<S> {
             model::entry(workspace, model::TABLES, table.as_str()).ok_or(Error::NotFound)?;
         let text = |key| entry.get(key).unwrap_or_default().to_owned();
         let id = BlockId::stored(&names.of(table.as_str()));
-        let app = entry
-            .get(crate::app::OWNING_APP)
-            .filter(|app| names.knows(app))
-            .map(|app| BlockId::stored(&names.of(app)));
         let mut doc = root_map::document(root_map::TABLE, &self.device);
         database::copy(
             self.table_doc(table)?,
@@ -713,7 +745,7 @@ impl<S: Store> Workspace<S> {
             id,
             name: text(NAME),
             icon: text(model::ICON),
-            app,
+            app: None,
             template: None,
             doc,
             pages,

@@ -158,13 +158,22 @@ impl<S: Store> Workspace<S> {
         rows: bool,
         within: Option<&PageId>,
     ) -> Result<Copied, Error> {
+        let pages = self.pages_copied(page, with)?;
+        self.with_parts(&pages, with, rows, within)
+    }
+
+    pub(crate) fn with_parts(
+        &mut self,
+        pages: &[PageId],
+        with: &Copied,
+        rows: bool,
+        within: Option<&PageId>,
+    ) -> Result<Copied, Error> {
         let mut with = with.clone();
         loop {
-            let alone = Becomes::Alone;
-            let id = PageId::new()?;
-            let parts = self.read_definition(page, &with, Threads::LeftOut, id, &alone)?;
+            let outside = self.outside(pages, &with, Threads::LeftOut)?;
             let mut more = Copied::default();
-            for id in &parts.outside {
+            for id in &outside {
                 let part = CopiedPart {
                     part: BlockId::stored(id),
                     rows,
@@ -202,18 +211,6 @@ impl<S: Store> Workspace<S> {
         Ok(with)
     }
 
-    pub(crate) fn pages_of_template(&mut self, template: &PageId) -> Result<Vec<PageId>, Error> {
-        let area = self.area_of(template)?;
-        let mut pages = self.branch(&area, template)?;
-        let branch: HashSet<PageId> = pages.iter().cloned().collect();
-        for table in self.every_table()? {
-            if table.template.is_some_and(|own| branch.contains(&own)) {
-                pages.extend(self.written_row_pages(&table.id)?);
-            }
-        }
-        Ok(pages)
-    }
-
     pub(crate) fn brought(&mut self, template: &PageId) -> Result<Copied, Error> {
         if self.template_of(template)?.as_ref() != Some(template) {
             return Ok(Copied::default());
@@ -234,17 +231,11 @@ impl<S: Store> Workspace<S> {
             })
             .map(|entry| BlockId::stored(&entry.id))
             .collect();
-        let pages = self.pages_of_template(template)?;
-        let mut seen = HashSet::new();
         let mut apps = Vec::new();
-        for page in &pages {
-            for view in self.views(page, 0, usize::MAX)? {
-                if view.kind == BlockKind::App && seen.insert(view.block.clone()) {
-                    let own = self.app_template(&view.block)?;
-                    if self.encloses(template, own.as_ref())? {
-                        apps.push(view.block);
-                    }
-                }
+        for app in self.apps()? {
+            let own = self.app_template(&app.id)?;
+            if self.encloses(template, own.as_ref())? && !self.app_views(&app.id)?.is_empty() {
+                apps.push(app.id);
             }
         }
         Ok(Copied {
