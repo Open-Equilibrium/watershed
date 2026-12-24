@@ -144,7 +144,10 @@ impl<S: Store> Workspace<S> {
             if !self.app_readable(call.permission, &app.id)? {
                 continue;
             }
-            self.app_on(&app.page, &app.id)?;
+            match self.app_on(&app.page, &app.id) {
+                Err(crate::Error::NotFound) => continue,
+                shown => shown?,
+            }
             let state = match self.app_draft(&app.id)? {
                 None => "none",
                 Some(draft) if draft.check.is_some() => "checked",
