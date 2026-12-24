@@ -1,6 +1,6 @@
 use liquid_core::{
-    BlockId, BlockKind, Cell, Copied, CopiedPart, Created, Error, FieldKind, Found, GroupLimit,
-    HiddenGroup, Mutation, PageId, Permission, Place, View,
+    BlockId, BlockKind, Cell, Copied, CopiedPart, Created, Document, Error, FieldKind, Found,
+    GroupLimit, HiddenGroup, Mutation, PageId, Permission, Place, View,
 };
 
 use super::joined::Desk;
@@ -166,6 +166,46 @@ fn a_view_over_several_tables_keeps_its_setup_over_their_copies() {
     };
     apply(&mut desk.w, gone).unwrap();
     assert_eq!(only_view(&mut desk.w, &page).tables(), [third[0].clone()]);
+}
+
+#[test]
+fn rows_two_devices_place_at_once_take_another_between_them_and_copies_keep_that() {
+    for _ in 0..4 {
+        let mut desk = Desk::new();
+        let (tickets, requests) = (desk.tickets.id.clone(), desk.requests.id.clone());
+        let [login, dark, someday] = [0, 1, 2].map(|row| at(&tickets, &desk.tickets.rows[row]));
+        let refund = at(&requests, &desk.requests.rows[1]);
+        let store = desk.w.replace_store(Default::default());
+        desk.w.replace_store(store.clone());
+        let mut laptop = Workspace::open(store).unwrap();
+        move_row(&mut desk, refund, Place::After(login.clone()));
+        std::mem::swap(&mut desk.w, &mut laptop);
+        move_row(&mut desk, someday, Place::After(login));
+        let page = Document::Page(desk.page.clone());
+        receive(&mut laptop, &mut desk.w, &page);
+        receive(&mut desk.w, &mut laptop, &page);
+        let order = desk.names(&all());
+        std::mem::swap(&mut desk.w, &mut laptop);
+        assert_eq!(desk.names(&all()), order);
+
+        let first = match order[1].as_str() {
+            "Refund" => at(&requests, &desk.requests.rows[1]),
+            _ => at(&tickets, &desk.tickets.rows[2]),
+        };
+        move_row(&mut desk, dark, Place::After(first));
+        let shown = [
+            "Login fails",
+            &order[1],
+            "Dark mode",
+            &order[2],
+            "Printer jams",
+        ];
+        assert_eq!(desk.names(&all()), shown);
+        let page = desk.page.clone();
+        let copy = save(&mut desk.w, &page, &[(&tickets, true), (&requests, true)]);
+        desk.look_at(&copy);
+        assert_eq!(desk.names(&all()), shown);
+    }
 }
 
 #[test]

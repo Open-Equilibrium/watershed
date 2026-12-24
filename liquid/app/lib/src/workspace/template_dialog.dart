@@ -116,7 +116,7 @@ class _TemplateDialogState() extends State<TemplateDialog> {
   };
   final _rows = <String>{};
   late var _pages = widget.choices.pages.isNotEmpty && !widget.change;
-  var _automations = const <BridgeTemplateAutomation>[];
+  var _along = const BridgeTemplateAlong(automations: [], templates: []);
   var _asked = 0;
 
   BridgeCopied get _copied => BridgeCopied(
@@ -141,11 +141,11 @@ class _TemplateDialogState() extends State<TemplateDialog> {
   Future<void> _readAutomations() async {
     final asked = ++_asked;
     try {
-      final read = await widget.state.workspace.templateAutomations(
+      final read = await widget.state.workspace.templateAlong(
         page: widget.page,
         copied: _copied,
       );
-      if (mounted && asked == _asked) setState(() => _automations = read);
+      if (mounted && asked == _asked) setState(() => _along = read);
     } on Object catch (error) {
       widget.state.readFailed(error);
     }
@@ -218,7 +218,8 @@ class _TemplateDialogState() extends State<TemplateDialog> {
                               detail: pages.map(titled).join(', '),
                               onTap: () => _set(() => _pages = !_pages),
                             ),
-                          if (_automations.isNotEmpty ||
+                          if (_along.automations.isNotEmpty ||
+                              _along.templates.isNotEmpty ||
                               parts.any((part) => part.app))
                             _brought(ws),
                         ],
@@ -357,12 +358,13 @@ class _TemplateDialogState() extends State<TemplateDialog> {
   }
 
   Widget _brought(WsPalette ws) {
+    final BridgeTemplateAlong(:automations, templates: brings) = _along;
     final coming = [
-      for (final known in _automations)
+      for (final known in automations)
         if (known.staysFor == null) titled(known.name),
     ];
     final staying = [
-      for (final known in _automations)
+      for (final known in automations)
         if (known.staysFor != null) known,
     ];
     TextSpan strong(String text) =>
@@ -389,6 +391,19 @@ class _TemplateDialogState() extends State<TemplateDialog> {
                     'switched off: ',
                   ),
                   plain(coming.join(', ')),
+                ],
+              ),
+            ),
+          if (brings.isNotEmpty)
+            Text.rich(
+              TextSpan(
+                children: [
+                  strong(
+                    '${plural(brings.length, 'template')} '
+                    '${brings.length == 1 ? 'comes' : 'come'} along: ',
+                  ),
+                  plain('${brings.map(titled).join(', ')}. '),
+                  muted('The Pages made from it show the copied Tables.'),
                 ],
               ),
             ),

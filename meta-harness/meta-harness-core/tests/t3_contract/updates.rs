@@ -1,0 +1,187 @@
+use std::process::Stdio;
+
+use meta_harness_core::{Trial, undo};
+use rusqlite::{Connection, OpenFlags};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+use tokio::process::Child;
+
+use super::*;
+
+const COPIES: &str = "before-update";
+
+struct Stopped {
+    _dir: tempdir::Dir,
+    home: PathBuf,
+}
+
+impl Stopped {
+    async fn with_a_running_thread() -> Self {
+        let (dir, repo, home) = fixture();
+        std::fs::create_dir(&home).unwrap();
+        std::fs::write(home.join("resumes-sessions"), "").unwrap();
+        let (service, host) = start_service(&home).await;
+        let project = host.project(&repo).await.unwrap();
+        let first = start("say-wait", Workspace::Checkout, Permissions::FullAccess);
+        let thread = project.start(first).await.unwrap();
+        wait(&thread, |s| {
+            s.transcript.iter().any(|item| item.text == "Waiting.")
+        })
+        .await;
+        service.stop().await;
+        let stopped = Self { _dir: dir, home };
+        std::fs::create_dir(stopped.data().join(COPIES)).unwrap();
+        for file in std::fs::read_dir(stopped.data()).unwrap() {
+            let file = file.unwrap();
+            if file.file_name().to_string_lossy().contains(".sqlite") {
+                let copy = stopped.data().join(COPIES).join(file.file_name());
+                std::fs::copy(file.path(), copy).unwrap();
+            }
+        }
+        stopped
+    }
+
+    fn data(&self) -> PathBuf {
+        self.home.join("t3/userdata")
+    }
+
+    fn published(&self) -> PathBuf {
+        self.data().join("server-runtime.json")
+    }
+
+    fn count(&self, folder: &str, sql: &str) -> i64 {
+        let file = self.data().join(folder).join("statev2.sqlite");
+        let db = Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        db.query_row(sql, [], |row| row.get(0)).unwrap()
+    }
+
+    fn claims(&self) -> i64 {
+        const CLAIMS: &str =
+            "SELECT COALESCE(SUM(attempt_count), 0) FROM orchestration_v2_effect_outbox";
+        self.count("", CLAIMS) - self.count(COPIES, CLAIMS)
+    }
+
+    async fn undo(&self) -> Result<(), String> {
+        undo(&self.home, COPIES).await
+    }
+
+    async fn start(
+        &self,
+        t3: PathBuf,
+        prepared: impl Future<Output = Result<(), String>> + Send + 'static,
+    ) -> (Result<Service, String>, bool) {
+        let config = ServiceConfig {
+            t3,
+            ..service_config(&self.home)
+        };
+        let (started, starts) = std::sync::mpsc::channel();
+        let trial = Trial {
+            prepared: Box::pin(prepared),
+            started: Box::new(move || started.send(()).unwrap()),
+        };
+        let service = Service::start_on_trial(config, trial).await;
+        (service, starts.try_recv().is_ok())
+    }
+}
+
+fn held_at_its_go(home: &Path) -> Child {
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/t3_trial.py");
+    tokio::process::Command::new("/usr/bin/python3")
+        .arg(script)
+        .arg(t3())
+        .arg(home.join("t3"))
+        .arg(t3_version())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap()
+}
+
+async fn prepared(stopped: &Stopped) -> Child {
+    let mut held = held_at_its_go(&stopped.home);
+    let mut lines = tokio::io::BufReader::new(held.stdout.take().unwrap()).lines();
+    assert_eq!(
+        lines.next_line().await.unwrap().as_deref(),
+        Some("prepared")
+    );
+    assert!(!stopped.published().exists());
+    assert_eq!(stopped.claims(), 0);
+    held
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t3_claims_work_and_publishes_itself_only_after_its_go() {
+    let stopped = Stopped::with_a_running_thread().await;
+    let mut held = prepared(&stopped).await;
+    let unknown = stopped.undo().await.unwrap_err();
+    assert!(unknown.contains("T3 still runs"), "{unknown}");
+    drop(held.stdin.take());
+    assert!(held.wait().await.unwrap().success());
+    assert_eq!(stopped.undo().await, Ok(()));
+
+    let mut held = prepared(&stopped).await;
+    let mut go = held.stdin.take().unwrap();
+    go.write_all(b"go\n").await.unwrap();
+    settle("T3 published", async || {
+        stopped.published().exists().then_some(())
+    })
+    .await;
+    settle("the interrupted thread claimed", async || {
+        (stopped.claims() > 0).then_some(())
+    })
+    .await;
+    drop(go);
+    assert!(held.wait().await.unwrap().success());
+    assert!(stopped.undo().await.is_err(), "T3 was published");
+    std::fs::remove_file(stopped.published()).unwrap();
+    assert!(stopped.undo().await.is_err(), "the thread went on");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_trial_migrates_first_and_tells_when_t3_runs() {
+    let stopped = Stopped::with_a_running_thread().await;
+    std::fs::write(stopped.published(), "{}").unwrap();
+    let published = stopped.published();
+    let prepared = async move {
+        assert!(!published.exists());
+        Err("no room.".to_owned())
+    };
+    let (refused, started) = stopped.start(t3(), prepared).await;
+    assert_eq!(
+        (refused.err().as_deref(), started),
+        (Some("no room."), false)
+    );
+    assert_eq!(stopped.undo().await, Ok(()));
+
+    let (service, started) = stopped.start(t3(), async { Ok(()) }).await;
+    assert!(started);
+    let host = remote::Host::connect(&stopped.home, "contract").await;
+    assert_eq!(
+        host.unwrap().status().await.unwrap().t3_version,
+        t3_version()
+    );
+    service.unwrap().stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_t3_that_ends_before_its_go_leaves_nothing_behind() {
+    use std::os::unix::fs::PermissionsExt;
+    let stopped = Stopped::with_a_running_thread().await;
+    let broken = stopped.home.join("broken-t3");
+    let script = "#!/bin/sh\n[ \"$1\" = serve ] && exit 1\nexec \"$META_HARNESS_T3\" \"$@\"\n";
+    std::fs::write(&broken, script).unwrap();
+    std::fs::set_permissions(&broken, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let (service, started) = stopped.start(broken, async { Ok(()) }).await;
+    assert!(service.err().unwrap().contains("before it listened"));
+    assert!(!started);
+    assert_eq!(stopped.undo().await, Ok(()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_t3_that_cannot_publish_itself_may_have_gone_on() {
+    let stopped = Stopped::with_a_running_thread().await;
+    std::fs::create_dir_all(stopped.published().join("in the way")).unwrap();
+    let (service, started) = stopped.start(t3(), async { Ok(()) }).await;
+    assert!(service.is_err() && !started);
+    std::fs::remove_dir_all(stopped.published()).unwrap();
+    assert!(stopped.undo().await.is_err());
+}

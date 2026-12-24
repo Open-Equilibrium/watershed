@@ -147,11 +147,13 @@ fn a_table_reads_in_one_walk_what_its_rows_read_one_by_one() {
         .collect();
     let mut filled = 0;
     let mut several = 0;
+    let mut gone = 0;
     for seed in 0..30 {
         let mut dice = Dice(seed);
         let mut here = table();
         let mut there = crate::model::load(&here.save(), &ActorId::random()).unwrap();
         for _ in 0..6 {
+            let mut index = Index::read(&here, &block).unwrap();
             for _ in 0..60 {
                 change(&mut here, &mut dice);
                 change(&mut there, &mut dice);
@@ -159,12 +161,16 @@ fn a_table_reads_in_one_walk_what_its_rows_read_one_by_one() {
             here.merge(&mut there).unwrap();
             there.merge(&mut here).unwrap();
             ROWS_SOUGHT.set(0);
-            let mut index = Index::read(&here, &block).unwrap();
+            let fresh = Index::read(&here, &block).unwrap();
             assert_eq!(ROWS_SOUGHT.get(), 0);
-            let walked = entries(&index);
+            let walked = entries(&fresh);
             index.reread(&here, &block, &rows).unwrap();
             assert_eq!(walked, entries(&index), "seed {seed}");
-            assert_eq!(walked, entries(&Index::read(&there, &block).unwrap()));
+            assert_eq!(index.gone, fresh.gone, "seed {seed}");
+            let there = Index::read(&there, &block).unwrap();
+            assert_eq!(walked, entries(&there));
+            assert_eq!(fresh.gone, there.gone);
+            gone += there.gone.len();
             let cells = walked.iter().flat_map(|(_, cells, _)| cells);
             several += cells
                 .filter(|(_, cell)| crate::values::ids(cell).len() > 1)
@@ -175,5 +181,8 @@ fn a_table_reads_in_one_walk_what_its_rows_read_one_by_one() {
                 .sum::<usize>();
         }
     }
-    assert!(filled > 1_000 && several > 100, "{filled} {several}");
+    assert!(
+        gone > 10 && filled > 1_000 && several > 100,
+        "{filled} {several} {gone}"
+    );
 }

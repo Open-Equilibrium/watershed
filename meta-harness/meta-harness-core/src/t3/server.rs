@@ -1,4 +1,3 @@
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
@@ -7,6 +6,9 @@ use std::time::Duration;
 use futures_util::future::BoxFuture;
 use tokio::sync::watch;
 
+use super::left_behind::{
+    HOME, home_variable, note_started, runtime_file, starting, stop_left_behind,
+};
 use crate::util::lock;
 
 pub fn t3_version() -> &'static str {
@@ -40,15 +42,11 @@ pub(crate) struct Server {
 
 impl Server {
     pub async fn start(binary: &Path, home: &Path) -> Result<Self, String> {
-        let runtime = home.join("userdata").join("server-runtime.json");
-        let (image, base) = (binary.to_owned(), home.to_owned());
-        let clear = move || {
-            let ended = stop_left_behind(&image, &base);
-            crate::platform::end_leftovers(&home_variable(&base), ended);
-        };
-        tokio::task::spawn_blocking(clear)
+        let runtime = runtime_file(home);
+        let base = home.to_owned();
+        tokio::task::spawn_blocking(move || stop_left_behind(&base))
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.to_string())??;
         for attempt in 1..=START_ATTEMPTS {
             let _ = tokio::fs::remove_file(&runtime).await;
             let mut command = std::process::Command::new(binary);
@@ -60,7 +58,7 @@ impl Server {
                 .env(HOME, home)
                 .envs(QUIET_ENV)
                 .env_remove(crate::relay::THREAD)
-                .stdin(Stdio::null())
+                .stdin(starting(home)?)
                 .stdout(Stdio::null())
                 .stderr(Stdio::null());
             #[cfg(unix)]
@@ -69,10 +67,17 @@ impl Server {
                 .map_err(|e| format!("Could not start a thread to watch T3: {e}"))?;
             let mut child = crate::spawn_alone(|| command.spawn())
                 .map_err(|e| format!("Could not start T3 at {}: {e}", binary.display()))?;
-            let Some(tree) = crate::platform::hold_tree(child.id()) else {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err("Could not hold T3 and its agents in one job".to_owned());
+            let held = note_started(home, child.id()).and_then(|()| {
+                crate::platform::hold_tree(child.id())
+                    .ok_or_else(|| "Could not hold T3 and its agents in one job".to_owned())
+            });
+            let tree = match held {
+                Ok(tree) => tree,
+                Err(error) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(error);
+                }
             };
             let process = keeper.keep(child, tree);
             match wait_for_origin(&runtime, &process).await? {
@@ -121,15 +126,6 @@ impl Server {
 
 const STOP_LIMIT: Duration = Duration::from_secs(5);
 const CLEAR_LIMIT: Duration = Duration::from_secs(10);
-
-const HOME: &str = "T3CODE_HOME";
-
-fn home_variable(home: &Path) -> OsString {
-    let mut variable = OsString::from(HOME);
-    variable.push("=");
-    variable.push(home);
-    variable
-}
 
 #[derive(Clone, Copy, PartialEq, PartialOrd)]
 enum Stage {
@@ -238,36 +234,6 @@ impl Drop for Process {
             std::thread::sleep(Duration::from_millis(5));
         }
     }
-}
-
-fn stop_left_behind(binary: &Path, home: &Path) -> Option<u32> {
-    let runtime = home.join("userdata").join("server-runtime.json");
-    let written = std::fs::metadata(&runtime)
-        .and_then(|meta| meta.modified())
-        .ok();
-    let pid = std::fs::read_to_string(&runtime)
-        .ok()
-        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-        .and_then(|value| value["pid"].as_u64())
-        .and_then(|pid| u32::try_from(pid).ok())?;
-    let base = home.to_string_lossy().into_owned();
-    let mut arguments = serve_args().to_vec();
-    arguments.extend(["--base-dir", base.as_str()]);
-    let runs_t3 = || crate::platform::runs(pid, binary, &arguments, written);
-    if !runs_t3() {
-        return None;
-    }
-    crate::platform::terminate(pid);
-    for _ in 0..50 {
-        if !runs_t3() {
-            return Some(pid);
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    if runs_t3() {
-        crate::platform::kill(pid);
-    }
-    Some(pid)
 }
 
 const START_ATTEMPTS: u32 = 3;

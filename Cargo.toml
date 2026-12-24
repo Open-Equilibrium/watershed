@@ -9,6 +9,7 @@ members = [
     "liquid/liquid-storage",
     "meta-harness/meta-harness-cli",
     "meta-harness/meta-harness-core",
+    "meta-harness/meta-harness-launcher",
     "shared/visible-text",
 ]
 resolver = "3"
@@ -40,6 +41,7 @@ liquid-channel = { path = "liquid/liquid-channel", version = "0.0.0" }
 liquid-core = { path = "liquid/liquid-core", version = "0.0.0" }
 liquid-storage = { path = "liquid/liquid-storage", version = "0.0.0" }
 meta-harness-core = { path = "meta-harness/meta-harness-core", version = "0.0.0" }
+meta-harness-launcher = { path = "meta-harness/meta-harness-launcher", version = "0.0.0" }
 unicode-segmentation = "=1.13.3"
 visible-text = { path = "shared/visible-text", version = "0.0.0" }
 oxc_allocator = "=0.163.0"
@@ -73,7 +75,7 @@ tokio = { version = "=1.54.2", features = ["rt-multi-thread", "sync", "time"] }
 # Meta-Harness's client for T3 Code's WebSocket protocol (ADR-0292).
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["connect", "handshake"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["sink", "std"] }
-# The peer uid of a channel client (getpeereid, SO_PEERCRED), at the version the lock already holds.
+# The peer uid of a channel client (getpeereid, SO_PEERCRED) and the start of a process on macOS (proc_pidinfo), at the version the lock already holds.
 libc = "=0.2.191"
 
 # Line tables keep file and line in backtraces at a fraction of the size; CARGO_INCREMENTAL=1 restores incremental rebuilds for long edit loops.
