@@ -47,7 +47,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -847359891;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -922021564;
 
 // Section: executor
 
@@ -24031,6 +24031,59 @@ fn wire__crate__api__replica__LiquidWorkspace_set_zone_impl(
         },
     )
 }
+fn wire__crate__api__replica__LiquidWorkspace_source_changed_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "LiquidWorkspace_source_changed",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LiquidWorkspace>,
+            >>::sse_decode(&mut deserializer);
+            let api_source_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::replica::LiquidWorkspace::source_changed(
+                        &*api_that_guard,
+                        api_source_id,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__replica__LiquidWorkspace_source_file_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -25314,6 +25367,61 @@ fn wire__crate__api__replica__LiquidWorkspace_update_source_tab_impl(
                         api_tab_id,
                         api_name,
                         api_tab_setup,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__replica__LiquidWorkspace_values_shown_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "LiquidWorkspace_values_shown",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LiquidWorkspace>,
+            >>::sse_decode(&mut deserializer);
+            let api_page = <String>::sse_decode(&mut deserializer);
+            let api_block = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::replica::LiquidWorkspace::values_shown(
+                        &*api_that_guard,
+                        api_page,
+                        api_block,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -28021,6 +28129,7 @@ impl SseDecode for crate::api::chart::BridgeChart {
         let mut var_setup = <crate::api::chart::BridgeChartSetup>::sse_decode(deserializer);
         let mut var_source = <Option<String>>::sse_decode(deserializer);
         let mut var_problem = <Option<String>>::sse_decode(deserializer);
+        let mut var_deleted = <Option<String>>::sse_decode(deserializer);
         let mut var_points = <Vec<crate::api::chart::BridgeChartPoint>>::sse_decode(deserializer);
         let mut var_axis = <Option<crate::api::chart::BridgeChartAxis>>::sse_decode(deserializer);
         let mut var_columns = <Vec<crate::api::source::BridgeColumn>>::sse_decode(deserializer);
@@ -28030,6 +28139,7 @@ impl SseDecode for crate::api::chart::BridgeChart {
             setup: var_setup,
             source: var_source,
             problem: var_problem,
+            deleted: var_deleted,
             points: var_points,
             axis: var_axis,
             columns: var_columns,
@@ -34091,6 +34201,7 @@ impl SseDecode for crate::api::workspace::BridgeResourceKind {
             14 => crate::api::workspace::BridgeResourceKind::Reviews,
             15 => crate::api::workspace::BridgeResourceKind::Capabilities,
             16 => crate::api::workspace::BridgeResourceKind::Comments,
+            17 => crate::api::workspace::BridgeResourceKind::Source,
             _ => unreachable!("Invalid variant for BridgeResourceKind: {}", inner),
         };
     }
@@ -45675,213 +45786,225 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        446 => wire__crate__api__replica__LiquidWorkspace_source_file_impl(
+        446 => wire__crate__api__replica__LiquidWorkspace_source_changed_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        447 => wire__crate__api__replica__LiquidWorkspace_source_folder_impl(
+        447 => wire__crate__api__replica__LiquidWorkspace_source_file_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        448 => wire__crate__api__replica__LiquidWorkspace_source_path_impl(
+        448 => wire__crate__api__replica__LiquidWorkspace_source_folder_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        449 => wire__crate__api__replica__LiquidWorkspace_source_tabs_impl(
+        449 => wire__crate__api__replica__LiquidWorkspace_source_path_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        450 => wire__crate__api__replica__LiquidWorkspace_source_users_impl(
+        450 => wire__crate__api__replica__LiquidWorkspace_source_tabs_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        451 => wire__crate__api__replica__LiquidWorkspace_sources_impl(
+        451 => wire__crate__api__replica__LiquidWorkspace_source_users_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        452 => wire__crate__api__replica__LiquidWorkspace_start_order_impl(
+        452 => wire__crate__api__replica__LiquidWorkspace_sources_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        453 => wire__crate__api__replica__LiquidWorkspace_starts_impl(
+        453 => wire__crate__api__replica__LiquidWorkspace_start_order_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        454 => wire__crate__api__replica__LiquidWorkspace_stays_behind_impl(
+        454 => wire__crate__api__replica__LiquidWorkspace_starts_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        455 => wire__crate__api__replica__LiquidWorkspace_subscribe_impl(
+        455 => wire__crate__api__replica__LiquidWorkspace_stays_behind_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        456 => wire__crate__api__replica__LiquidWorkspace_subscribe_app_query_impl(
+        456 => wire__crate__api__replica__LiquidWorkspace_subscribe_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        457 => wire__crate__api__replica__LiquidWorkspace_template_automations_impl(
+        457 => wire__crate__api__replica__LiquidWorkspace_subscribe_app_query_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        458 => wire__crate__api__replica__LiquidWorkspace_template_choices_impl(
+        458 => wire__crate__api__replica__LiquidWorkspace_template_automations_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        459 => wire__crate__api__replica__LiquidWorkspace_template_preview_impl(
+        459 => wire__crate__api__replica__LiquidWorkspace_template_choices_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        460 => wire__crate__api__replica__LiquidWorkspace_templates_impl(
+        460 => wire__crate__api__replica__LiquidWorkspace_template_preview_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        461 => {
+        461 => wire__crate__api__replica__LiquidWorkspace_templates_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        462 => {
             wire__crate__api__replica__LiquidWorkspace_test_impl(port, ptr, rust_vec_len, data_len)
         }
-        462 => wire__crate__api__replica__LiquidWorkspace_test_message_impl(
+        463 => wire__crate__api__replica__LiquidWorkspace_test_message_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        463 => wire__crate__api__replica__LiquidWorkspace_test_plan_impl(
+        464 => wire__crate__api__replica__LiquidWorkspace_test_plan_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        464 => wire__crate__api__replica__LiquidWorkspace_test_without_agent_impl(
+        465 => wire__crate__api__replica__LiquidWorkspace_test_without_agent_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        465 => wire__crate__api__replica__LiquidWorkspace_to_review_impl(
+        466 => wire__crate__api__replica__LiquidWorkspace_to_review_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        466 => {
+        467 => {
             wire__crate__api__replica__LiquidWorkspace_undo_impl(port, ptr, rust_vec_len, data_len)
         }
-        467 => wire__crate__api__replica__LiquidWorkspace_unlink_forgotten_hosts_impl(
+        468 => wire__crate__api__replica__LiquidWorkspace_unlink_forgotten_hosts_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        468 => wire__crate__api__replica__LiquidWorkspace_unsend_start_impl(
+        469 => wire__crate__api__replica__LiquidWorkspace_unsend_start_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        469 => wire__crate__api__replica__LiquidWorkspace_update_source_tab_impl(
+        470 => wire__crate__api__replica__LiquidWorkspace_update_source_tab_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        470 => wire__crate__api__replica__LiquidWorkspace_version_marks_impl(
+        471 => wire__crate__api__replica__LiquidWorkspace_values_shown_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        472 => wire__crate__api__drawing__bridge_binding_default_impl(
+        472 => wire__crate__api__replica__LiquidWorkspace_version_marks_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        473 => wire__crate__api__drawing__bridge_drawing_edit_default_impl(
+        474 => wire__crate__api__drawing__bridge_binding_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        474 => wire__crate__api__host_settings__bridge_host_settings_patch_default_impl(
+        475 => wire__crate__api__drawing__bridge_drawing_edit_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        475 => wire__crate__api__linked_thread__bridge_linked_thread_frame_default_impl(
+        476 => wire__crate__api__host_settings__bridge_host_settings_patch_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        476 => {
+        477 => wire__crate__api__linked_thread__bridge_linked_thread_frame_default_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        478 => {
             wire__crate__api__reader__bridge_part_default_impl(port, ptr, rust_vec_len, data_len)
         }
-        477 => wire__crate__api__project_settings__bridge_project_settings_patch_default_impl(
+        479 => wire__crate__api__project_settings__bridge_project_settings_patch_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        478 => wire__crate__api__session__bridge_thread_placement_default_impl(
+        480 => wire__crate__api__session__bridge_thread_placement_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        479 => wire__crate__api__session__bridge_thread_signals_default_impl(
+        481 => wire__crate__api__session__bridge_thread_signals_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        480 => wire__crate__api__thread_tools__bridge_tool_changes_default_impl(
+        482 => wire__crate__api__thread_tools__bridge_tool_changes_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        481 => {
+        483 => {
             wire__crate__api__events__bridge_usage_default_impl(port, ptr, rust_vec_len, data_len)
         }
-        483 => {
+        485 => {
             wire__crate__api__browser__browser_keep_download_impl(port, ptr, rust_vec_len, data_len)
         }
-        487 => wire__crate__api__hosts__forget_agent_host_impl(port, ptr, rust_vec_len, data_len),
-        490 => wire__crate__api__hosts__pair_agent_host_impl(port, ptr, rust_vec_len, data_len),
-        492 => {
+        489 => wire__crate__api__hosts__forget_agent_host_impl(port, ptr, rust_vec_len, data_len),
+        492 => wire__crate__api__hosts__pair_agent_host_impl(port, ptr, rust_vec_len, data_len),
+        494 => {
             wire__crate__api__hosts__reach_local_agent_host_impl(port, ptr, rust_vec_len, data_len)
         }
-        493 => {
+        495 => {
             wire__crate__api__hosts__reach_remote_agent_host_impl(port, ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -45930,19 +46053,19 @@ fn pde_ffi_dispatcher_sync_impl(
             rust_vec_len,
             data_len,
         ),
-        471 => wire__crate__api__replica__LiquidWorkspace_versions_reader_impl(
+        473 => wire__crate__api__replica__LiquidWorkspace_versions_reader_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        482 => wire__crate__api__browser__browser_download_name_impl(ptr, rust_vec_len, data_len),
-        484 => wire__crate__api__session__call_unanswered_impl(ptr, rust_vec_len, data_len),
-        485 => wire__crate__api__markdown__chat_markdown_impl(ptr, rust_vec_len, data_len),
-        486 => wire__crate__api__markdown__chat_markdown_tasks_impl(ptr, rust_vec_len, data_len),
-        488 => wire__crate__api__markdown__markdown_of_impl(ptr, rust_vec_len, data_len),
-        489 => wire__crate__api__comment__mentioned_names_impl(ptr, rust_vec_len, data_len),
-        491 => wire__crate__api__markdown__pasted_markdown_impl(ptr, rust_vec_len, data_len),
-        494 => wire__crate__api__command_output__stored_output_impl(ptr, rust_vec_len, data_len),
+        484 => wire__crate__api__browser__browser_download_name_impl(ptr, rust_vec_len, data_len),
+        486 => wire__crate__api__session__call_unanswered_impl(ptr, rust_vec_len, data_len),
+        487 => wire__crate__api__markdown__chat_markdown_impl(ptr, rust_vec_len, data_len),
+        488 => wire__crate__api__markdown__chat_markdown_tasks_impl(ptr, rust_vec_len, data_len),
+        490 => wire__crate__api__markdown__markdown_of_impl(ptr, rust_vec_len, data_len),
+        491 => wire__crate__api__comment__mentioned_names_impl(ptr, rust_vec_len, data_len),
+        493 => wire__crate__api__markdown__pasted_markdown_impl(ptr, rust_vec_len, data_len),
+        496 => wire__crate__api__command_output__stored_output_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -47930,6 +48053,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::chart::BridgeChart {
             self.setup.into_into_dart().into_dart(),
             self.source.into_into_dart().into_dart(),
             self.problem.into_into_dart().into_dart(),
+            self.deleted.into_into_dart().into_dart(),
             self.points.into_into_dart().into_dart(),
             self.axis.into_into_dart().into_dart(),
             self.columns.into_into_dart().into_dart(),
@@ -55801,6 +55925,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeResourceKind
             Self::Reviews => 14.into_dart(),
             Self::Capabilities => 15.into_dart(),
             Self::Comments => 16.into_dart(),
+            Self::Source => 17.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -62063,6 +62188,7 @@ impl SseEncode for crate::api::chart::BridgeChart {
         <crate::api::chart::BridgeChartSetup>::sse_encode(self.setup, serializer);
         <Option<String>>::sse_encode(self.source, serializer);
         <Option<String>>::sse_encode(self.problem, serializer);
+        <Option<String>>::sse_encode(self.deleted, serializer);
         <Vec<crate::api::chart::BridgeChartPoint>>::sse_encode(self.points, serializer);
         <Option<crate::api::chart::BridgeChartAxis>>::sse_encode(self.axis, serializer);
         <Vec<crate::api::source::BridgeColumn>>::sse_encode(self.columns, serializer);
@@ -66479,6 +66605,7 @@ impl SseEncode for crate::api::workspace::BridgeResourceKind {
                 crate::api::workspace::BridgeResourceKind::Reviews => 14,
                 crate::api::workspace::BridgeResourceKind::Capabilities => 15,
                 crate::api::workspace::BridgeResourceKind::Comments => 16,
+                crate::api::workspace::BridgeResourceKind::Source => 17,
                 _ => {
                     unimplemented!("");
                 }

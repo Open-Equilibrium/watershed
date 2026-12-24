@@ -1499,6 +1499,7 @@ enum BridgeResourceKind {
   reviews,
   capabilities,
   comments,
+  source,
 }
 
 class BridgeRowPage {
