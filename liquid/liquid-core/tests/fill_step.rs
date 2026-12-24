@@ -1181,6 +1181,24 @@ fn undoing_a_choice_brings_no_waiting_mark_back() {
 }
 
 #[test]
+fn undoing_a_choice_made_while_another_computer_began_to_wait_leaves_no_waiting_mark() {
+    let mut d = Desk::new();
+    let high = d.high.clone();
+    let waits_there = |d: &mut Desk| {
+        d.save(vec![d.fill(&[&d.priority]).into()]).unwrap();
+        let automation = d.automation.clone().unwrap();
+        d.w.fill_empty_rows(&owner(), &automation).unwrap();
+        assert!(matches!(d.mark().unwrap().state, MarkState::Waits { .. }));
+    };
+    d.at_once(waits_there, |d| drop(d.choose(&high)));
+    assert_eq!(d.cell(&d.priority.clone()), Select(high));
+    assert_eq!(d.mark(), None);
+    d.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(d.cell(&d.priority.clone()), Empty);
+    assert_eq!(d.mark(), None);
+}
+
+#[test]
 fn a_reverted_run_puts_no_old_kind_of_value_into_a_converted_field() {
     let mut d = Desk::new();
     let urgent = d.urgent.clone();

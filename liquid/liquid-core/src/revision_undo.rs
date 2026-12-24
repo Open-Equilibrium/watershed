@@ -5,7 +5,7 @@ use automerge::{AutoCommit, Change, ChangeHash, ObjId, ROOT};
 
 use crate::connection::{self, Connection};
 use crate::copies::{Copies, Open};
-use crate::database::Waiting;
+use crate::database::{Waiting, may_wait_again};
 use crate::inverse::{self, Gone, Taken};
 use crate::inverse_staying::Others;
 use crate::model::{self, APPS, AREAS, PAGES, TABLES, VIEWS};
@@ -904,6 +904,15 @@ impl<S: Store> Workspace<S> {
         let mut all = Taken::default();
         for document in documents {
             let mut gone = self.gone_from(document)?;
+            let only = match parts.get(document) {
+                Some(Part::Rows { rows, .. }) => Some(rows.as_slice()),
+                _ => None,
+            };
+            let index = |table| self.docs.get(document)?.databases.get(table);
+            let waits = match document {
+                Document::Table(table) => index(table).is_none_or(|index| index.waits(only)),
+                _ => false,
+            };
             let doc = self.doc(document)?;
             let changes = loaded_changes(doc, &oldest_first(actions.iter(), document))?;
             if let Document::Table(table) = document {
@@ -913,12 +922,8 @@ impl<S: Store> Workspace<S> {
             let others = Others::of(doc, others);
             let copies = past.copies.get(document).unwrap_or(&none);
             let waiting = match document {
-                Document::Table(table) => {
-                    let only = match parts.get(document) {
-                        Some(Part::Rows { rows, .. }) => Some(rows.as_slice()),
-                        _ => None,
-                    };
-                    Some((table, only, Waiting::of(doc, table, only)?))
+                Document::Table(table) if waits || may_wait_again(&changes) => {
+                    Some((table, Waiting::of(doc, table, only)?))
                 }
                 _ => None,
             };
@@ -928,7 +933,7 @@ impl<S: Store> Workspace<S> {
                 Ok(taken) => taken,
                 Err(open) => return Ok(Err((document.clone(), open))),
             };
-            if let Some((table, only, waiting)) = waiting {
+            if let Some((table, waiting)) = waiting {
                 waiting.drop_others(doc, table, only)?;
             }
             all.copied.extend(taken.copied);
