@@ -1,10 +1,13 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use tokio::sync::watch;
+
+use crate::util::lock;
 
 pub fn t3_version() -> &'static str {
     include_str!("../../../t3.lock")
@@ -62,6 +65,8 @@ impl Server {
                 .stderr(Stdio::null());
             #[cfg(unix)]
             std::os::unix::process::CommandExt::process_group(&mut command, 0);
+            let keeper = Keeper::ready(home)
+                .map_err(|e| format!("Could not start a thread to watch T3: {e}"))?;
             let mut child = crate::spawn_alone(|| command.spawn())
                 .map_err(|e| format!("Could not start T3 at {}: {e}", binary.display()))?;
             let Some(tree) = crate::platform::hold_tree(child.id()) else {
@@ -69,7 +74,7 @@ impl Server {
                 let _ = child.wait();
                 return Err("Could not hold T3 and its agents in one job".to_owned());
             };
-            let process = Process::keep(child, tree, home);
+            let process = keeper.keep(child, tree);
             match wait_for_origin(&runtime, &process).await? {
                 Some(origin) => {
                     return Ok(Self {
@@ -127,36 +132,72 @@ enum Stage {
 
 struct Process {
     pid: u32,
+    held: Arc<Mutex<bool>>,
     stage: watch::Receiver<Stage>,
     keeper: Option<std::thread::JoinHandle<()>>,
 }
 
-impl Process {
-    fn keep(mut child: std::process::Child, tree: crate::platform::Tree, home: &Path) -> Self {
+type Started = (std::process::Child, crate::platform::Tree);
+
+struct Keeper {
+    give: std::sync::mpsc::Sender<Started>,
+    held: Arc<Mutex<bool>>,
+    stage: watch::Receiver<Stage>,
+    thread: std::thread::JoinHandle<()>,
+}
+
+impl Keeper {
+    fn ready(home: &Path) -> std::io::Result<Self> {
+        let (give, given) = std::sync::mpsc::channel::<Started>();
         let (reach, stage) = watch::channel(Stage::Running);
-        let (pid, variable) = (child.id(), home_variable(home));
-        let keeper = std::thread::spawn(move || {
+        let held = Arc::new(Mutex::new(true));
+        let (variable, holds) = (home_variable(home), held.clone());
+        let keep = move || {
+            let Ok((mut child, tree)) = given.recv() else {
+                return;
+            };
             {
                 let _tree = tree;
-                let _ = child.wait();
+                crate::platform::wait_unreaped(&mut child);
             }
             let _ = reach.send(Stage::Ended);
-            crate::platform::end_leftovers(&variable, Some(pid));
+            crate::platform::end_leftovers(&variable, Some(child.id()));
+            {
+                let mut holds = lock(&holds);
+                *holds = false;
+                let _ = child.wait();
+            }
             let _ = reach.send(Stage::Cleared);
-        });
-        Self {
-            pid,
+        };
+        let thread = std::thread::Builder::new().spawn(keep)?;
+        Ok(Self {
+            give,
+            held,
             stage,
-            keeper: Some(keeper),
-        }
+            thread,
+        })
     }
 
+    fn keep(self, child: std::process::Child, tree: crate::platform::Tree) -> Process {
+        let pid = child.id();
+        let _ = self.give.send((child, tree));
+        Process {
+            pid,
+            held: self.held,
+            stage: self.stage,
+            keeper: Some(self.thread),
+        }
+    }
+}
+
+impl Process {
     fn runs(&self) -> bool {
         *self.stage.borrow() == Stage::Running
     }
 
     fn signal(&self, how: fn(u32)) {
-        if self.runs() {
+        let held = lock(&self.held);
+        if *held && self.runs() {
             how(self.pid);
         }
     }

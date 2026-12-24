@@ -7,71 +7,151 @@ use crate::t3::server::{Server, listening_origin};
 use crate::t3::t3_version;
 
 #[cfg(unix)]
-const LEFT: &str = r#"
-import os, subprocess, sys, time
-kind = sys.argv[1]
-if os.fork():
-    os._exit(0)
-os.setsid()
-null = os.open(os.devnull, os.O_RDWR)
-stubborn = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)"
-helper = subprocess.Popen(
-    [sys.executable, "-c", stubborn],
-    stdin=subprocess.PIPE if kind == "editor" else null,
-    stdout=null,
-    stderr=null,
-    start_new_session=True,
-)
-print(os.getpid(), helper.pid, flush=True)
-if kind == "editor":
-    for stream in range(3):
-        os.dup2(null, stream)
-time.sleep(60)
+const PYTHON: &str = "/usr/bin/python3";
+
+#[cfg(unix)]
+const NODE: &str = r#"
+import json, os, signal, subprocess, sys, time
+path, children = sys.argv[1], json.loads(sys.argv[2])
+if path.endswith("stubborn"):
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+for child in children:
+    held = {name: value for name, value in os.environ.items() if name != "T3CODE_HOME"}
+    if child["home"]:
+        held["T3CODE_HOME"] = child["home"]
+    spoken = subprocess.PIPE if child["piped"] else subprocess.DEVNULL
+    subprocess.Popen(child["argv"], env=held, stdin=spoken, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=child["alone"])
+if path:
+    with open(path + ".new", "w") as told:
+        told.write(f"{os.getpid()} {os.getppid()}")
+    os.rename(path + ".new", path)
+    time.sleep(60)
 "#;
 
 #[cfg(unix)]
-fn left(kind: &str, home: &Path) -> Vec<rustix::process::Pid> {
-    use std::io::BufRead;
-    use std::process::{Command, Stdio};
-    let mut started = Command::new("/usr/bin/python3")
-        .args(["-c", LEFT, kind])
-        .env("T3CODE_HOME", home)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
+fn node(path: &str, children: &[serde_json::Value]) -> Vec<String> {
+    let children = serde_json::Value::from(children).to_string();
+    [PYTHON, "-c", NODE, path, &children]
+        .map(str::to_owned)
+        .into()
+}
+
+#[cfg(unix)]
+fn in_shell(script: &str, paths: &[String]) -> Vec<String> {
+    let given = ["/bin/sh", "-c", script, PYTHON, NODE].map(str::to_owned);
+    given.into_iter().chain(paths.iter().cloned()).collect()
+}
+
+#[cfg(unix)]
+fn child(argv: &[String], home: Option<&Path>, piped: bool, alone: bool) -> serde_json::Value {
+    serde_json::json!({"argv": argv, "home": home, "piped": piped, "alone": alone})
+}
+
+#[cfg(unix)]
+async fn told(path: &Path) -> Vec<i32> {
+    for _ in 0..200 {
+        if let Ok(text) = std::fs::read_to_string(path) {
+            let pids = text.split(' ').map(|pid| pid.parse().unwrap());
+            return pids.collect();
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("{} did not start", path.display());
+}
+
+#[cfg(unix)]
+fn runs(pid: i32) -> bool {
+    let listing = std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output()
         .unwrap();
-    let mut line = String::new();
-    let mut said = std::io::BufReader::new(started.stdout.take().unwrap());
-    said.read_line(&mut line).unwrap();
-    started.wait().unwrap();
-    line.split_whitespace()
-        .map(|pid| rustix::process::Pid::from_raw(pid.parse().unwrap()).unwrap())
-        .collect()
+    let state = String::from_utf8_lossy(&listing.stdout);
+    !state.trim().is_empty() && !state.trim().starts_with('Z')
 }
 
 #[cfg(unix)]
 #[tokio::test]
 async fn a_start_ends_the_agents_an_earlier_t3_left_and_nothing_else() {
-    use rustix::process::{Signal, kill_process, test_kill_process};
     let dir = Dir::new();
-    let home = dir.join("home");
+    let (home, foreign) = (dir.join("home"), dir.join("home2"));
     std::fs::create_dir_all(home.join("userdata")).unwrap();
-    let agent = left("agent", &home);
-    let editor = left("editor", &home);
-    let foreign = left("agent", &dir.join("home2"));
+    let ours = Some(home.as_path());
+    let at = |name: &str| dir.join(name).to_string_lossy().into_owned();
+    let one = |name: &str| node(&at(name), &[]);
+
+    let gone = ["agent", "tool-stubborn", "mate", "wrapped"];
+    let stay = [
+        "cleared",
+        "background",
+        "opened",
+        "opened-host",
+        "running",
+        "running-host",
+        "producer",
+        "consumer",
+        "foreign",
+    ];
+    let agent = node(
+        &at("agent"),
+        &[
+            child(&one("tool-stubborn"), ours, true, true),
+            child(&one("mate"), ours, false, false),
+            child(&one("cleared"), None, true, false),
+            child(&one("background"), ours, false, true),
+        ],
+    );
+    let wrapped = in_shell(r#""$0" -c "$1" "$2" "[]"; :"#, &[at("wrapped")]);
+    let opened = node(
+        &at("opened"),
+        &[child(&one("opened-host"), ours, true, false)],
+    );
+    let pipeline = in_shell(
+        r#""$0" -c "$1" "$2" "[]" | "$0" -c "$1" "$3" "[]""#,
+        &[at("producer"), at("consumer")],
+    );
+    let running = node(
+        &at("running"),
+        &[
+            child(&one("running-host"), ours, true, false),
+            child(&pipeline, ours, false, true),
+        ],
+    );
+    let orphans = node(
+        "",
+        &[
+            child(&agent, ours, true, true),
+            child(&wrapped, ours, true, true),
+            child(&opened, ours, false, true),
+            child(&running, None, false, true),
+            child(&one("foreign"), Some(&foreign), true, true),
+        ],
+    );
+    let left = std::process::Command::new(&orphans[0])
+        .args(&orphans[1..])
+        .status();
+    assert!(left.unwrap().success());
+    let mut pids = std::collections::BTreeMap::new();
+    for name in gone.iter().chain(&stay) {
+        pids.insert(*name, told(&dir.join(name)).await);
+    }
+    pids.insert("shell", vec![pids["wrapped"][1]]);
+
     let binary = dir.join("t3");
     executable(&binary, "#!/bin/sh\nexit 1\n");
     assert!(Server::start(&binary, &home).await.is_err());
-    let runs = |pids: &[rustix::process::Pid]| -> Vec<bool> {
-        let runs = pids.iter().map(|pid| test_kill_process(*pid).is_ok());
-        runs.collect()
-    };
-    let (agent, others) = (runs(&agent), [runs(&editor), runs(&foreign)]);
-    for pid in editor.into_iter().chain(foreign) {
-        let _ = kill_process(pid, Signal::KILL);
+    let still: Vec<&str> = pids
+        .iter()
+        .filter(|(_, pids)| runs(pids[0]))
+        .map(|(name, _)| *name)
+        .collect();
+    for pid in pids.values().map(|pids| pids[0]).filter(|pid| runs(*pid)) {
+        let pid = rustix::process::Pid::from_raw(pid).unwrap();
+        let _ = rustix::process::kill_process(pid, rustix::process::Signal::KILL);
     }
-    assert_eq!(agent, [false, false]);
-    assert_eq!(others, [[true, true], [true, true]]);
+    let mut stay = stay.to_vec();
+    stay.sort_unstable();
+    assert_eq!(still, stay);
 }
 
 #[cfg(unix)]
@@ -98,7 +178,7 @@ time.sleep(60)
 #[cfg(unix)]
 #[tokio::test]
 async fn a_t3_that_dies_alone_leaves_no_agent_of_its_launcher() {
-    use rustix::process::{Pid, Signal, kill_process, test_kill_process};
+    use rustix::process::{Pid, Signal, kill_process};
     let dir = Dir::new();
     let home = dir.join("home");
     std::fs::create_dir_all(home.join("userdata")).unwrap();
@@ -107,16 +187,16 @@ async fn a_t3_that_dies_alone_leaves_no_agent_of_its_launcher() {
     let _server = Server::start(&binary, &home).await.expect("T3 serves");
     let runtime = read(&home.join("userdata/server-runtime.json"));
     let runtime: serde_json::Value = serde_json::from_str(&runtime).unwrap();
-    let pid = |text: &str| Pid::from_raw(text.parse().unwrap()).unwrap();
-    let agent = pid(&read(&home.join("agent")));
-    kill_process(pid(&runtime["pid"].to_string()), Signal::KILL).unwrap();
+    let end = |pid: i32| kill_process(Pid::from_raw(pid).unwrap(), Signal::KILL).unwrap();
+    let agent = read(&home.join("agent")).parse().unwrap();
+    end(i32::try_from(runtime["pid"].as_i64().unwrap()).unwrap());
     for _ in 0..50 {
-        if test_kill_process(agent).is_err() {
+        if !runs(agent) {
             return;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    kill_process(agent, Signal::KILL).unwrap();
+    end(agent);
     panic!("the agent goes on");
 }
 

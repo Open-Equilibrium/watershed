@@ -7,7 +7,20 @@ mod leftover;
 pub(crate) use leftover::end_leftovers;
 
 #[cfg(windows)]
-pub(crate) fn end_leftovers(_variable: &std::ffi::OsStr, _ended: Option<u32>) {}
+pub(crate) fn end_leftovers(_variable: &std::ffi::OsStr, _t3: Option<u32>) {}
+
+#[cfg(unix)]
+pub(crate) fn wait_unreaped(child: &mut std::process::Child) {
+    use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
+    let ended = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
+    let pid = Pid::from_child(child);
+    while waitid(WaitId::Pid(pid), ended).is_err_and(|e| e == rustix::io::Errno::INTR) {}
+}
+
+#[cfg(windows)]
+pub(crate) fn wait_unreaped(child: &mut std::process::Child) {
+    let _ = child.wait();
+}
 
 #[cfg(unix)]
 pub fn owner_only(path: &Path, folder: bool) -> Result<(), String> {
