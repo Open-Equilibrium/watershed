@@ -271,7 +271,7 @@ pub use store::{
     Commit, KeptKind, LOOSE_CHUNKS, MAX_ARMED, MAX_KEPT_ROWS, MAX_LOOSE_BYTES, MemoryStore, Store,
     Write, check_kept,
 };
-pub use tab::{GroupLimit, Layout, MAX_TABS, Tab, TabSetup};
+pub use tab::{EmptyGroups, GroupLimit, HiddenGroup, Layout, MAX_TABS, Tab, TabSetup};
 pub use template::{Copied, CopiedPart};
 pub use tidy::{LooseDocument, PackedDocument};
 pub use told_name::quoted;
