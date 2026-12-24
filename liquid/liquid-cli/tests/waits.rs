@@ -182,6 +182,43 @@ fn a_thread_asks_the_person_once_however_often_its_commands_stop() {
 }
 
 #[test]
+fn those_who_wait_outlast_a_restart_of_liquid() {
+    let desk = Desk::new();
+    desk.allow("one");
+    let id = desk.proposes("one");
+    let mut proposal = desk.liq("one", 60, &format!("proposals --wait {id}"));
+    let mut grant = desk.liq("asks", 60, "row add T");
+    desk.requested("asks");
+    let since = Instant::now();
+    until("their first answers", || {
+        since.elapsed() > Duration::from_secs(2)
+    });
+    let Desk { host, home } = desk;
+    drop(host);
+    let since = Instant::now();
+    until("some asks", || since.elapsed() > Duration::from_secs(3));
+    assert!(proposal.goes_on() && grant.goes_on());
+    let host = Host::open(&home.0, &home.0.join("replica")).unwrap();
+    let desk = Desk { host, home };
+    desk.allow("asks");
+    assert!(grant.answer().unwrap()["row"].is_string());
+    desk.host.decide(&id, true).unwrap();
+    assert_eq!(proposal.answer().unwrap()["state"], "allowed");
+    assert_eq!(desk.told("Asked for an agent thread's access"), 1);
+    let waits = desk.liq("late", 60, "row add T");
+    desk.requested("late");
+    let since = Instant::now();
+    until("its first answer", || {
+        since.elapsed() > Duration::from_secs(2)
+    });
+    let Desk { host, home: _home } = desk;
+    drop(host);
+    let since = Instant::now();
+    assert_eq!(waits.answer().unwrap_err()["code"], "not_running");
+    assert!(since.elapsed() > Duration::from_secs(9));
+}
+
+#[test]
 fn a_proposal_is_awaited_until_the_person_decides_it() {
     let desk = Desk::new();
     desk.allow("one");
@@ -299,4 +336,28 @@ fn a_call_that_finds_no_place_is_made_again_whole() {
     let written = json!({"proposal": "p", "state": "waiting"});
     writeln!(stream, "{}", json!({"ok": true, "result": written})).unwrap();
     assert_eq!(again.answer().unwrap(), written, "only --wait waits for it");
+}
+
+#[test]
+fn a_question_without_an_answer_is_asked_again_and_a_command_never() {
+    let home = Home::new();
+    let channel = Channel::new(&home);
+    let waits = liq(&home, "t", 60, "row add T");
+    let no_grant = json!({"ok": false, "error": {"code": "no_grant", "error": "ask"}});
+    for (command, answer) in [
+        ("row add", Some(&no_grant)),
+        ("status", None),
+        ("status", Some(&no_grant)),
+        ("status", None),
+        ("status", Some(&json!({"ok": true, "result": {}}))),
+        ("row add", None),
+    ] {
+        let mut stream = channel.called();
+        assert_eq!(heard(&stream)["command"], command);
+        if let Some(answer) = answer {
+            writeln!(stream, "{answer}").unwrap();
+        }
+    }
+    assert_eq!(waits.answer().unwrap_err()["code"], "failed");
+    assert!(channel.0.accept().is_err(), "it was not made again");
 }

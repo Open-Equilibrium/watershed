@@ -8,7 +8,7 @@ use crate::protocol;
 
 const LONGEST: Duration = Duration::from_secs(100);
 const PAUSE: Duration = Duration::from_secs(1);
-const TURNED_AWAY: Duration = Duration::from_secs(10);
+const HICCUP: Duration = Duration::from_secs(10);
 const LATER: &str = "The request waits there; run the command again once the person allowed it.";
 
 pub(super) fn longest() -> Duration {
@@ -27,7 +27,7 @@ pub(super) fn answered(
     }
     let until = Instant::now() + longest;
     let awaits = request.command == "proposals" && request.args["wait"].is_string();
-    let (mut undecided, mut again, mut busy) = (None, None, None);
+    let (mut undecided, mut again, mut since) = (None, None, None);
     request.waits = Some(Waits::Grant);
     loop {
         match told(attempt(request.clone())) {
@@ -39,18 +39,20 @@ pub(super) fn answered(
                 }
                 request.waits = Some(Waits::Proposal);
                 undecided = Some(answer);
+                since = None;
             }
             Err(failure) if failure.code == "no_grant" && undecided.is_none() => {
                 allowed(&request.thread, until, failure.again)?;
-                busy = None;
+                since = None;
                 continue;
             }
             Err(failure) if failure.code == "busy" => match undecided {
                 Some(answer) if Instant::now() >= until => return Ok(answer),
                 Some(_) => {}
-                None if busy.get_or_insert_with(Instant::now).elapsed() < TURNED_AWAY => {}
+                None if passes(&mut since) => {}
                 None => return Err(failure),
             },
+            Err(failure) if undecided.is_some() && unheard(&failure) && passes(&mut since) => {}
             Err(failure) => return Err(failure),
         }
         rest(again, until);
@@ -71,6 +73,7 @@ fn proposal_waits(answer: &mut Response) -> Option<Duration> {
 
 fn allowed(thread: &str, until: Instant, again: Option<u64>) -> Result<(), Failure> {
     let mut pause = again.map(Duration::from_millis);
+    let mut since = None;
     loop {
         rest(pause, until);
         let last = Instant::now() >= until;
@@ -88,11 +91,24 @@ fn allowed(thread: &str, until: Instant, again: Option<u64>) -> Result<(), Failu
                 failure.error = format!("{} {LATER}", failure.error);
                 return Err(failure);
             }
-            "no_grant" => failure.again.map(Duration::from_millis),
-            "busy" if Instant::now() < until + TURNED_AWAY => None,
+            "no_grant" => {
+                since = None;
+                failure.again.map(Duration::from_millis)
+            }
+            "busy" if Instant::now() < until + HICCUP => None,
+            _ if unheard(&failure) && passes(&mut since) => None,
             _ => return Err(failure),
         };
     }
+}
+
+fn unheard(failure: &Failure) -> bool {
+    let codes = ["closed", "stopped", "not_running", "failed", "unanswered"];
+    codes.contains(&failure.code.as_str())
+}
+
+fn passes(since: &mut Option<Instant>) -> bool {
+    since.get_or_insert_with(Instant::now).elapsed() < HICCUP
 }
 
 fn rest(again: Option<Duration>, until: Instant) {
