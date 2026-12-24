@@ -310,7 +310,10 @@ impl Desk {
             .press(self.table.clone(), row.clone(), button)
             .unwrap();
         let mut starts = space.starts().unwrap().into_iter();
-        let start = starts.find(|start| start.row == row).unwrap().id;
+        let start = starts
+            .find(|start| start.row.as_ref().is_some_and(|at| at.row == row))
+            .unwrap()
+            .id;
         space.confirm_starts(vec![start.clone()], vec![]).unwrap();
         let order = space.start_order(start.clone(), Some(over.into()));
         let order = order.unwrap().unwrap();

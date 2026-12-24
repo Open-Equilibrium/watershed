@@ -181,8 +181,8 @@ impl<S: Store> Workspace<S> {
         column: &FieldId,
         unit: GroupUnit,
     ) -> Result<Places<'_>, Error> {
-        let targets = plan.linked(column);
-        Places::new(plan.database.field(column)?, unit, self.positions(targets))
+        let linking = plan.linking(column);
+        Places::new(plan.database.field(column)?, unit, self.positions(linking))
     }
 
     fn name_joined<'a>(
@@ -191,8 +191,13 @@ impl<S: Store> Workspace<S> {
         columns: &[&FieldId],
         groups: impl Iterator<Item = &'a mut Group<JoinedRow>>,
     ) -> Result<(), Error> {
-        let targets = columns.iter().flat_map(|column| plan.linked(column));
-        self.name_linked(&targets.collect::<Vec<_>>(), groups)
+        let linking = columns.iter().flat_map(|column| plan.linking(column));
+        let mut targets: Vec<_> = linking
+            .filter_map(|(_, field)| field.link.as_ref())
+            .collect();
+        targets.sort_unstable();
+        targets.dedup();
+        self.name_linked(&plan.from.reader, &targets, groups)
     }
 
     pub(crate) fn joined_plan(
@@ -204,6 +209,7 @@ impl<S: Store> Workspace<S> {
         let shown = self.readable_view(reader, page, view)?;
         let (members, incomplete) = self.members(reader, shown.tables())?;
         let from = Sources {
+            reader: reader.clone(),
             title: shown.title,
             stored: shown.joined,
             members,
@@ -276,14 +282,14 @@ impl<S: Store> Workspace<S> {
         groups: &[&FieldId],
     ) -> Result<usize, Error> {
         for column in groups {
-            for table in plan.linked(column) {
-                self.read_target(table)?;
+            for (table, field) in plan.linking(column) {
+                self.read_target(&plan.from.reader, table, field)?;
             }
         }
         let this_row = if database_query::on_this_row(query) {
-            self.row_of(page)?
+            self.every_place(page)?
         } else {
-            None
+            Vec::new()
         };
         let stored = plan.from.stored.as_ref();
         let asked = plan.asked(query, groups, this_row);
@@ -295,7 +301,7 @@ impl<S: Store> Workspace<S> {
             } else {
                 let filters = member.own_filters(&asked);
                 let links = database_query::asked_links(&member.database, &filters);
-                let gone = self.gone_links(&member.id, links)?;
+                let gone = self.gone_links(&plan.from.reader, &member.id, links)?;
                 Some((self.table_index(&member.id)?.1.stamp, gone))
             });
         }
@@ -327,7 +333,7 @@ impl<S: Store> Workspace<S> {
             lists.push(match (kept, &stamps[at]) {
                 (Some(list), _) => list,
                 (None, None) => {
-                    let (rows, read) = self.valued_rows(&member.id)?;
+                    let (rows, read) = self.valued_rows(&plan.from.reader, &member.id)?;
                     uses.extend(read);
                     let gone = Gone::default();
                     Arc::new(member.matched(plan, &asked, &gone, rows.into_iter()))
@@ -413,7 +419,7 @@ impl<S: Store> Workspace<S> {
         several: bool,
     ) -> Result<database::Conversion, Error> {
         let known = self.database(table)?.ok_or(Error::NotFound)?;
-        let (rows, _) = self.valued_rows(table)?;
+        let (rows, _) = self.valued_rows(&Permission::Owner, table)?;
         database::conversion(
             self.table_doc(table)?,
             table,
@@ -423,7 +429,11 @@ impl<S: Store> Workspace<S> {
         )
     }
 
-    fn valued_rows(&mut self, table: &BlockId) -> Result<(Vec<Row>, Vec<Used>), Error> {
+    fn valued_rows(
+        &mut self,
+        reader: &Permission,
+        table: &BlockId,
+    ) -> Result<(Vec<Row>, Vec<Used>), Error> {
         let plain = RowQuery {
             sorts: Vec::new(),
             filters: Vec::new(),
@@ -435,7 +445,7 @@ impl<S: Store> Workspace<S> {
             totals: Vec::new(),
         };
         let database = self.database(table)?.ok_or(Error::NotFound)?;
-        let all = self.all_rows(table, &database, &plain, false)?;
+        let all = self.all_rows(reader, table, &database, &plain, false)?;
         Ok((all.rows, all.uses))
     }
 
@@ -464,7 +474,7 @@ impl<S: Store> Workspace<S> {
                 .iter()
                 .map(|&slot| database_query::shown(&live, &index.rows[picks[slot].1]))
                 .collect();
-            uses.extend(self.fill_rows(&member.id, &mut rows)?);
+            uses.extend(self.fill_rows(&plan.from.reader, &member.id, &mut rows)?);
             for (slot, row) in slots.into_iter().zip(rows) {
                 found[slot] = Some(member.strip(row));
             }
@@ -497,7 +507,7 @@ impl<S: Store> Workspace<S> {
                 .iter()
                 .any(|total| member.computes(&total.field) && !member.withholds(&total.field))
             {
-                let (rows, read) = self.valued_rows(&member.id)?;
+                let (rows, read) = self.valued_rows(&plan.from.reader, &member.id)?;
                 valued.insert(at, rows);
                 uses.extend(read);
             }
@@ -541,6 +551,8 @@ impl<S: Store> Workspace<S> {
                         computed: Vec::new(),
                         links: Vec::new(),
                         page: false,
+                        kept_page: None,
+                        comments: 0,
                     })
                     .collect();
                 crate::total::compute(&rows, &plan.database.fields, &totals)

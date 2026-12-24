@@ -320,6 +320,7 @@ extension _TableBlockGrid on _TableBlockState {
         final table? => (row) => unawaited(_state.openRow(table, row)),
         null => null,
       },
+      moved: movedLinks(_state, field),
     );
 
     Widget line({
@@ -729,6 +730,7 @@ extension _TableBlockGrid on _TableBlockState {
                         if (index != titleAt || row == null) return shown;
                         return RowTitle(
                           page: row.page,
+                          comments: row.comments.toInt(),
                           onOpen:
                               hovered && _rowHandles.handle.isShowing ||
                                   _cells.selected == (rowIndex, titleAt)

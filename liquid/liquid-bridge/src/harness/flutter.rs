@@ -141,13 +141,17 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
             known.link_host(host, &held, text("name").unwrap_or(host), text("liq"))
         });
     }
-    if let Some(host) = asked.remove("here") {
+    if let Some(host) = asked.remove("local") {
         let host = host.as_str().ok_or("no host")?;
         return linking(&workspace, |known| known.local_host(host));
     }
     if let Some(link) = asked.remove("unlinks") {
         let link = link.as_str().ok_or("no link")?;
         return linking(&workspace, |known| known.unlink_host(link).map(|()| true));
+    }
+    if let Some(Value::String(here)) = asked.remove("here") {
+        crate::threads::set_host(here);
+        return Ok(Value::Null);
     }
     if let Some(shown) = asked.remove("without_table") {
         let (page, view) = serde_json::from_value(shown).map_err(|error| error.to_string())?;

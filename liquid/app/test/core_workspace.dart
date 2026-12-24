@@ -178,7 +178,9 @@ class CoreWorkspace() implements CoreCalls {
   void unlinkOver(String link) =>
       CoreLibrary.instance.ask(bridge, {'unlinks': link});
 
-  void isHere(String host) => CoreLibrary.instance.ask(bridge, {'here': host});
+  void isHere(String host) => CoreLibrary.instance.ask(bridge, {'local': host});
+
+  void onHost(String host) => CoreLibrary.instance.ask(bridge, {'here': host});
 
   void showWithoutTable(String page, String view) =>
       CoreLibrary.instance.ask(bridge, {
@@ -193,9 +195,10 @@ class CoreWorkspace() implements CoreCalls {
     String? area,
     String? page,
     String? block,
+    String? row,
   }) => now(
     (bridge) => bridge.query(
-      query: query(kind, area: area, page: page, block: block),
+      query: query(kind, area: area, page: page, block: block, row: row),
     ),
   );
 

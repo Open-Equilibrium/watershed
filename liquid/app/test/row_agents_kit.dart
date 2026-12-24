@@ -57,6 +57,13 @@ const assigningFields = [
   ),
 ];
 
+BridgeWorker workerIn(String thread, {String host = desk}) => BridgeWorker(
+  host: host,
+  hostName: 'This Mac',
+  thread: thread,
+  assignment: 'start-$thread',
+);
+
 class AssigningTable(final CoreWorkspace core, final String table) {
   final rows = <String, String>{};
   late String automation;
@@ -148,7 +155,7 @@ class AssigningTable(final CoreWorkspace core, final String table) {
     core.now(
       (bridge) => bridge.press(table: table, row: row, field: _field(.button)),
     );
-    return starts.lastWhere((start) => start.row == row);
+    return starts.lastWhere((start) => start.row?.row == row);
   }
 
   List<BridgeStart> get starts => core.now((bridge) => bridge.starts());

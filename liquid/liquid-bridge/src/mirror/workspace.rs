@@ -70,6 +70,10 @@ mirrors! {
             .iter()
             .find_map(|step| liquid_core::sensitive_kind(&step.mutation))
             .mirror(),
+        moves: proposal
+            .steps
+            .iter()
+            .all(|step| matches!(step.mutation, liquid_core::Mutation::MoveRows { .. })),
         template: proposal.template().map(|from| from.template.to_string()),
         title: proposal.template().and_then(|from| from.title.map(str::to_owned)),
         area: proposal.template().map(|from| from.area.to_string()),
@@ -78,7 +82,10 @@ mirrors! {
         id, actor, at, description,
     }
     (offer: IdOffer) -> BridgeIdOffer { prefix, numbered, column, from_column, new_numbers }
-    (place: RowPlace) -> BridgeRowPage { page, area, table, row, title, written }
+    (place: RowPlace) -> BridgeRowPage {
+        moved_to: place.moved_to.map(|(table, _)| table.to_string()),
+        page, area, table, row, title, written,
+    }
     (app: AppEntry) -> BridgeAppEntry { id, page, name }
     (family: AppFontFamily) -> BridgeAppFonts { key, fonts }
     (summary: AppSummary) -> BridgeApp { actions, connections, draft, versions }
@@ -197,12 +204,14 @@ impl Mirror<BridgeApplied> for Applied {
             at: None,
             field: None,
             row: None,
+            rows: Vec::new(),
             option: None,
             tab: None,
             elements: Vec::new(),
             line: None,
             automation: None,
             role: None,
+            comment: None,
             ran: self.ran.mirror(),
         };
         match self.created {
@@ -222,15 +231,16 @@ impl Mirror<BridgeApplied> for Applied {
             }
             Some(Created::Field(field)) => answer.field = Some(field.mirror()),
             Some(Created::Row(row)) => answer.row = Some(row.mirror()),
+            Some(Created::Rows(rows)) => answer.rows = rows.mirror(),
             Some(Created::Option(option)) => answer.option = Some(option.mirror()),
             Some(Created::Tab(tab)) => answer.tab = Some(tab.mirror()),
             Some(Created::Line(line)) => answer.line = Some(line.mirror()),
             Some(Created::Automation(automation)) => answer.automation = Some(automation.mirror()),
             Some(Created::Role(role)) => answer.role = Some(role.mirror()),
+            Some(Created::Comment(comment)) => answer.comment = Some(comment.mirror()),
             Some(Created::Elements(elements)) => answer.elements = elements.mirror(),
             Some(
-                Created::Rows(_)
-                | Created::Source(_)
+                Created::Source(_)
                 | Created::Sources(_)
                 | Created::SourceTab(_)
                 | Created::Proposal(_)

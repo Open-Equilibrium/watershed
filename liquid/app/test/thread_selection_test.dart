@@ -23,6 +23,7 @@ void main() {
       chat: ChatSettingsController(settings),
       open: null,
       size: const Size(1200, 900),
+      clock: () => DateTime(2026, 12, 22, 9),
       threads: [
         for (final (index, id) in ['one', 'two', 'three'].indexed)
           threadOf(

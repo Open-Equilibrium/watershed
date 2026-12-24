@@ -802,7 +802,7 @@ fn a_new_workspace_takes_over_a_hosts_sets_with_its_ids_as_one_step_that_undo_ta
         server_ids: [("github".into(), server.clone())].into(),
     };
     done(&mut w, take_over_with("github", sets));
-    let title = "Took over 1 skill, 1 MCP server and 2 capability sets from This Mac";
+    let title = "Took over 1 skill, 1 MCP server and 2 capability sets from “This Mac”";
     assert_eq!(newest(&mut w), title);
     let held = tree(&mut w);
     assert_eq!(held.default_set, Some(review.clone()));
@@ -890,7 +890,7 @@ fn sets_taken_over_pass_the_checks_of_created_ones_and_keep_what_the_workspace_h
         server_ids: [("github".into(), deleted.clone())].into(),
     };
     done(&mut w, take_over_with("github", sets));
-    let title = "Took over 1 skill, 1 MCP server and 64 capability sets from This Mac";
+    let title = "Took over 1 skill, 1 MCP server and 64 capability sets from “This Mac”";
     assert_eq!(newest(&mut w), title, "the refused name is not counted");
     let held = tree(&mut w);
     assert_eq!(held.default_set, Some(foreign));
@@ -983,7 +983,7 @@ fn a_hosts_sets_are_added_beside_the_own_ones_as_one_step_that_undo_takes_back()
         ),
     ];
     assert_eq!(created, expected.into(), "only what the step itself made");
-    let title = "Took over 1 skill, 1 MCP server and 2 capability sets from Laptop";
+    let title = "Took over 1 skill, 1 MCP server and 2 capability sets from “Laptop”";
     assert_eq!(newest(&mut w), title);
     let held = tree(&mut w);
     let named: Vec<_> = held.sets.iter().map(|set| set.name.as_str()).collect();

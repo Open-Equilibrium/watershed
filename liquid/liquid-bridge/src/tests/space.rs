@@ -141,6 +141,13 @@ impl Space {
     }
 
     pub(super) fn as_scribe(&self, mutation: Mutation) -> liquid_core::Applied {
+        self.scribe_tries(mutation).unwrap()
+    }
+
+    pub(super) fn scribe_tries(
+        &self,
+        mutation: Mutation,
+    ) -> Result<liquid_core::Applied, liquid_core::Error> {
         let owner = self.with_core(|core| core.owner().clone()).unwrap();
         let allow = Mutation::AllowAgentGrant {
             host: "desk".into(),
@@ -150,17 +157,21 @@ impl Space {
             area: None,
             expires: None,
         };
-        self.as_actor(Actor::Person(owner.clone()), allow);
+        self.as_actor(Actor::Person(owner.clone()), allow)?;
         self.as_actor(scribe(owner), mutation)
     }
 
-    fn as_actor(&self, actor: Actor, mutation: Mutation) -> liquid_core::Applied {
+    fn as_actor(
+        &self,
+        actor: Actor,
+        mutation: Mutation,
+    ) -> Result<liquid_core::Applied, liquid_core::Error> {
         let request = Request {
             actor,
             origin: Origin::Cli,
             mutation,
         };
-        self.with_core(|core| core.apply(request)).unwrap().unwrap()
+        self.with_core(|core| core.apply(request)).unwrap()
     }
 
     pub(super) fn page_id(&self) -> PageId {

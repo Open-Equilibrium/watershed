@@ -148,7 +148,11 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    fn page_of_row(&mut self, call: &Call, given: &str) -> Result<Option<PageId>, Failure> {
+    pub(crate) fn page_of_row(
+        &mut self,
+        call: &Call,
+        given: &str,
+    ) -> Result<Option<PageId>, Failure> {
         let mut named = Vec::new();
         if let Some(row) = RowId::parse(given) {
             let tables = self.readable_tables(call)?.into_iter();
@@ -165,7 +169,11 @@ impl<S: Store> Workspace<S> {
             let place = self.visiting(Document::Table(table.clone()), |w| {
                 w.place_of_row(&table, &row)
             })?;
-            found.extend(place.map(|place| (place.page, given.to_owned())));
+            if let Some(place) = place
+                && self.may_read(call, &Scope::Table(place.table))?
+            {
+                found.push((place.page, given.to_owned()));
+            }
         }
         if found.is_empty() {
             return Ok(None);

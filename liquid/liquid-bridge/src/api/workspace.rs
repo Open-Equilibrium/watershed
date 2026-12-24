@@ -3,6 +3,7 @@ use flutter_rust_bridge::frb;
 use super::automation::{BridgeAutomationSetup, BridgeRan, BridgeWorkspaceAutomation};
 use super::calculation::{BridgeLine, BridgeLineSetup};
 use super::chart::{BridgeChart, BridgeChartMoves, BridgeChartSetup};
+use super::comment::BridgeComments;
 use super::conversation::{BridgeConversation, BridgeConversationThread};
 use super::database::{
     BridgeCell, BridgeComputed, BridgeDatabase, BridgeFieldCell, BridgeFieldKind, BridgeFieldTotal,
@@ -13,6 +14,7 @@ use super::drawing::{BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle};
 use super::history::BridgeActor;
 use super::joined::{BridgeConversion, BridgeJoinedTables};
 use super::media::BridgeMedia;
+use super::moving::BridgeFieldMove;
 use super::role::{
     BridgeAgentRole, BridgeRole, BridgeRoleAllows, BridgeRoleSetup, BridgeSensitive,
 };
@@ -109,6 +111,7 @@ pub enum BridgeMutationKind {
     AddRow,
     RemoveRow,
     MoveRow,
+    MoveRows,
     SetCell,
     ChangeValues,
     LinkRow,
@@ -150,6 +153,10 @@ pub enum BridgeMutationKind {
     DiscardAppDraft,
     ApplyAppDraft,
     RestoreAppVersion,
+    AddComment,
+    EditComment,
+    ResolveComment,
+    DeleteComment,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -167,6 +174,7 @@ pub enum BridgeTextStyle {
     Folded,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeMutation {
     pub kind: BridgeMutationKind,
@@ -233,6 +241,11 @@ pub struct BridgeMutation {
     pub prefix: Option<String>,
     pub sub: Option<BridgeRegroup>,
     pub limit: Option<i64>,
+    pub comment: Option<String>,
+    #[frb(default = "const []")]
+    pub rows: Vec<String>,
+    #[frb(default = "const []")]
+    pub moves: Vec<BridgeFieldMove>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -245,12 +258,14 @@ pub struct BridgeApplied {
     pub at: Option<i64>,
     pub field: Option<String>,
     pub row: Option<String>,
+    pub rows: Vec<String>,
     pub option: Option<String>,
     pub tab: Option<String>,
     pub elements: Vec<String>,
     pub line: Option<String>,
     pub automation: Option<String>,
     pub role: Option<String>,
+    pub comment: Option<String>,
     pub ran: Vec<BridgeRan>,
 }
 
@@ -293,6 +308,7 @@ pub enum BridgeQueryKind {
     IdAtEnd,
     IdOffer,
     ChartMoves,
+    Comments,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -361,6 +377,7 @@ pub struct BridgeProposal {
     pub host: Option<String>,
     pub thread: Option<String>,
     pub sensitive: Option<BridgeSensitive>,
+    pub moves: bool,
     pub at: i64,
     pub description: String,
     pub template: Option<String>,
@@ -547,6 +564,7 @@ pub enum BridgeFound {
     Source,
     Row,
     Media,
+    Comment,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -555,6 +573,7 @@ pub struct BridgeHit {
     pub id: String,
     pub page: Option<String>,
     pub row_page: Option<BridgeRowPage>,
+    pub author: Option<BridgeActor>,
     pub text: String,
     pub shown_id: Option<String>,
 }
@@ -576,6 +595,7 @@ pub struct BridgeRowPage {
     pub row: String,
     pub title: String,
     pub written: bool,
+    pub moved_to: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -605,6 +625,7 @@ pub struct BridgeAnswer {
     pub incomplete: bool,
     pub rows: Vec<BridgeRow>,
     pub row_page: Option<BridgeRowPage>,
+    pub earlier_page: Option<BridgeRowPage>,
     pub groups: Vec<BridgeGroup>,
     #[frb(default = "const []")]
     pub subs: Vec<BridgeSubGroup>,
@@ -630,6 +651,7 @@ pub struct BridgeAnswer {
     pub agent_roles: Vec<BridgeAgentRole>,
     pub agent_grants: Vec<BridgeAgentGrant>,
     pub id_offer: Option<BridgeIdOffer>,
+    pub comments: Option<BridgeComments>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -650,6 +672,7 @@ pub enum BridgeResourceKind {
     Templates,
     Reviews,
     Capabilities,
+    Comments,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

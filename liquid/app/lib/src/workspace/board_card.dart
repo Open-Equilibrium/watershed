@@ -8,6 +8,8 @@ import '../theme/tokens.g.dart';
 import 'agent_cell.dart';
 import 'card_layout.dart' show spokenTitle;
 import 'cell_values.dart';
+import 'comments.dart' show CommentCount;
+import 'moved_rows.dart' show movedLinks;
 import 'new_row_entry.dart';
 import 'row_page_mark.dart';
 import 'table_cells.dart';
@@ -50,6 +52,7 @@ class const BoardCard({
           options: own.options,
           numbers: data.numbers,
           days: data.dayFormat,
+          moved: movedLinks(data.views.state, field),
           wrap: true,
         ),
       ),
@@ -98,6 +101,11 @@ class const BoardCard({
                 const Padding(
                   padding: .only(left: WsMetrics.space1, top: 2),
                   child: ExcludeSemantics(child: RowPageMark(size: 12)),
+                ),
+              if (row.comments > 0)
+                Padding(
+                  padding: const .only(left: WsMetrics.space1, top: 2),
+                  child: CommentCount(row.comments.toInt()),
                 ),
             ],
           ),

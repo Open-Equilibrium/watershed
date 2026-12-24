@@ -23,6 +23,7 @@ import '../theme/tokens.g.dart';
 import 'assign_dialogs.dart';
 import 'cell_values.dart';
 import 'choice_anchor.dart';
+import 'automation_role.dart';
 import 'automation_tokens.dart';
 import 'automations.dart';
 import 'explorer.dart' show untitled;
@@ -30,7 +31,6 @@ import 'follow.dart';
 import 'host_names.dart';
 import 'lookup.dart';
 import 'pending_setup.dart';
-import 'roles.dart' show RunsAs;
 import 'assign_choices.dart';
 import 'row_agents.dart';
 import 'table_view_parts.dart' show MoreMenu;
@@ -66,6 +66,7 @@ class _AutomationEditorState() extends State<AutomationEditor> {
   final _texts = <String, TextEditingController>{};
   final _hostChoices = <String, HostChoices>{};
   final _choicesRead = <String>{};
+  late final _role = AutomationRole(_state)..addListener(_roleRead);
   var _name = TextEditingController();
   String _named = '';
   BridgeTriggerKind? _kind;
@@ -113,6 +114,7 @@ class _AutomationEditorState() extends State<AutomationEditor> {
     _state.automations.removeListener(_changed);
     _state.tables.removeListener(_changed);
     _hosts?.removeListener(_changed);
+    _role.dispose();
     _name.dispose();
     for (final follow in _follows.values) {
       unawaited(follow.cancel());
@@ -125,6 +127,8 @@ class _AutomationEditorState() extends State<AutomationEditor> {
 
   bool _seen = false;
 
+  void _roleRead() => setState(() {});
+
   void _changed() {
     if (_automation == null && _seen) return widget.onBack();
     _sync();
@@ -135,6 +139,7 @@ class _AutomationEditorState() extends State<AutomationEditor> {
     final automation = _automation;
     if (automation == null) return;
     _seen = true;
+    _role.follow(automation);
     _showName();
     _showTrigger();
     for (final table in {
@@ -366,6 +371,14 @@ class _AutomationEditorState() extends State<AutomationEditor> {
                     stays,
                     info: template != null,
                   ),
+                if (_role.lacks case (:final capability, :final table)?)
+                  WarningNotice(
+                    key: const Key('role too narrow'),
+                    'This Automation cannot '
+                    '${capability == 'Read' ? 'read' : 'change rows in'} '
+                    '“$table” until you choose a Role that can under '
+                    '“Runs as”.',
+                  ),
                 _when(),
                 if (setup.trigger != null) ...[
                   for (final (index, condition) in setup.conditions.indexed)
@@ -493,7 +506,14 @@ class _AutomationEditorState() extends State<AutomationEditor> {
                 const SizedBox(height: WsMetrics.space2),
                 _Facts(
                   facts: [
-                    ('Runs as', RunsAs(state: _state, automation: automation)),
+                    (
+                      'Runs as',
+                      RunsAs(
+                        state: _state,
+                        automation: automation,
+                        role: _role,
+                      ),
+                    ),
                     (
                       'Started by',
                       const Text(

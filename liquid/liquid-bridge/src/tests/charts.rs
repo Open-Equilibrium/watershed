@@ -358,6 +358,7 @@ fn a_tip_says_which_state_it_tells_and_which_tables_it_names() {
             shown_id: None,
             page: false,
             table: None,
+            moved: None,
         }],
         ..cell(BridgeCellKind::Links)
     };

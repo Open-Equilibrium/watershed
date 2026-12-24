@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'moving.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -334,6 +335,7 @@ class BridgeReverted {
   final String? laterTitle;
   final String? page;
   final BridgeLeft? left;
+  final BridgeMovedSince? moved;
 
   const BridgeReverted({
     this.action,
@@ -343,6 +345,7 @@ class BridgeReverted {
     this.laterTitle,
     this.page,
     this.left,
+    this.moved,
   });
 
   @override
@@ -353,7 +356,8 @@ class BridgeReverted {
       laterAction.hashCode ^
       laterTitle.hashCode ^
       page.hashCode ^
-      left.hashCode;
+      left.hashCode ^
+      moved.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -366,7 +370,8 @@ class BridgeReverted {
           laterAction == other.laterAction &&
           laterTitle == other.laterTitle &&
           page == other.page &&
-          left == other.left;
+          left == other.left &&
+          moved == other.moved;
 }
 
 class BridgeReviewMark {

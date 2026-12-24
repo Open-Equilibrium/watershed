@@ -15,6 +15,7 @@ use crate::{
 };
 
 const REGISTERED: &str = "prefix:";
+const CARRIED: &str = "carried:";
 pub(crate) const PREFIX: &str = "prefix";
 pub(crate) const NUMBER: &str = "row-number";
 pub(crate) const GIVEN: &str = "last-row-number";
@@ -118,6 +119,15 @@ fn put_number(doc: &mut AutoCommit, obj: &ObjId, key: &str, number: u64) -> Resu
     Ok(doc.put(obj, key, ScalarValue::Uint(number))?)
 }
 
+pub(crate) fn number_of(
+    doc: &AutoCommit,
+    table: &ObjId,
+    row: &ObjId,
+) -> Result<Option<u64>, Error> {
+    let held = doc.get(row, number_key(doc, table))?;
+    Ok(held.and_then(|(value, _)| value.as_u64()))
+}
+
 pub(crate) fn number_row(
     doc: &mut AutoCommit,
     table: &ObjId,
@@ -195,7 +205,7 @@ pub(crate) fn number_rows(
     let mut last = before.max(highest).unwrap_or_default();
     let mut wrote = false;
     for (row, brought) in index.rows.iter_mut().zip(brought) {
-        if row.number.is_some() {
+        if !row.awaits_number() {
             continue;
         }
         let number = match brought {
@@ -244,12 +254,47 @@ fn put_prefix(
 }
 
 fn owners(doc: &AutoCommit, prefix: &str) -> Vec<BlockId> {
+    marked(doc, &format!("{REGISTERED}{prefix}"))
+}
+
+fn carriers(doc: &AutoCommit, prefix: &str) -> Vec<BlockId> {
+    marked(doc, &format!("{CARRIED}{prefix}"))
+}
+
+pub(crate) fn is_carried(key: &str) -> bool {
+    key.starts_with(CARRIED)
+}
+
+fn is_free(doc: &AutoCommit, prefix: &str, table: &BlockId) -> bool {
+    let owners = owners(doc, prefix);
+    match owners.is_empty() {
+        true => carriers(doc, prefix).is_empty(),
+        false => owners.iter().all(|owner| owner == table),
+    }
+}
+
+pub(crate) fn carry(doc: &mut AutoCommit, table: &BlockId, prefix: &str) -> Result<(), Error> {
+    let tables = model::child(doc, &ROOT, TABLES).ok_or(Error::NotFound)?;
+    let entry = model::child(doc, &tables, table.as_str()).ok_or(Error::NotFound)?;
+    let key = format!("{CARRIED}{prefix}");
+    if doc.get(&entry, key.as_str())?.is_none() {
+        doc.put(&entry, key, true)?;
+    }
+    Ok(())
+}
+
+fn listed(doc: &AutoCommit, table: &BlockId, mark: &str) -> Vec<String> {
+    model::child(doc, &ROOT, TABLES)
+        .and_then(|tables| model::child(doc, &tables, table.as_str()))
+        .map_or_else(Vec::new, |entry| keyed(doc, &entry, mark))
+}
+
+fn marked(doc: &AutoCommit, key: &str) -> Vec<BlockId> {
     let Some(tables) = model::child(doc, &ROOT, TABLES) else {
         return Vec::new();
     };
-    let key = format!("{REGISTERED}{prefix}");
     doc.map_range(&tables, ..)
-        .filter(|table| matches!(doc.get(table.id(), key.as_str()), Ok(Some(_))))
+        .filter(|table| matches!(doc.get(table.id(), key), Ok(Some(_))))
         .map(|table| BlockId::stored(&table.key))
         .collect()
 }
@@ -262,7 +307,7 @@ fn free(doc: &AutoCommit, wanted: &str, table: &BlockId) -> String {
             let kept = base.len().min(MAX_PREFIX - digits.len());
             format!("{}{digits}", &base[..kept])
         }))
-        .find(|prefix| owners(doc, prefix).iter().all(|owner| owner == table))
+        .find(|prefix| is_free(doc, prefix, table))
         .expect("prefixes do not run out")
 }
 
@@ -286,21 +331,25 @@ fn register(
     Ok(true)
 }
 
-fn held(doc: &AutoCommit, entry: &ObjId) -> Vec<String> {
+fn keyed(doc: &AutoCommit, entry: &ObjId, mark: &str) -> Vec<String> {
     doc.map_range(entry, ..)
-        .filter_map(|item| Some(item.key.strip_prefix(REGISTERED)?.to_owned()))
+        .filter_map(|item| Some(item.key.strip_prefix(mark)?.to_owned()))
         .collect()
 }
 
+fn held(doc: &AutoCommit, entry: &ObjId) -> Vec<String> {
+    keyed(doc, entry, REGISTERED)
+}
+
 fn registered(doc: &AutoCommit, table: &BlockId) -> Vec<String> {
-    model::child(doc, &ROOT, TABLES)
-        .and_then(|tables| model::child(doc, &tables, table.as_str()))
-        .map_or_else(Vec::new, |entry| held(doc, &entry))
+    listed(doc, table, REGISTERED)
 }
 
 pub(crate) fn release(doc: &mut AutoCommit, entry: &ObjId) -> Result<(), Error> {
-    for prefix in held(doc, entry) {
-        doc.delete(entry, format!("{REGISTERED}{prefix}"))?;
+    for mark in [REGISTERED, CARRIED] {
+        for prefix in keyed(doc, entry, mark) {
+            doc.delete(entry, format!("{mark}{prefix}"))?;
+        }
     }
     Ok(())
 }
@@ -341,10 +390,7 @@ impl<S: Store> Workspace<S> {
             return Ok(prefix);
         }
         let workspace = self.doc(&Document::Workspace)?;
-        if owners(workspace, &prefix)
-            .iter()
-            .any(|owner| owner != table)
-        {
+        if !is_free(workspace, &prefix, table) {
             return Err(Error::Refused(format!(
                 "“{prefix}” is already used in this Workspace."
             )));
@@ -463,6 +509,26 @@ impl<S: Store> Workspace<S> {
         Ok(touched)
     }
 
+    pub(crate) fn carried_prefixes(&mut self, table: &BlockId) -> Result<Vec<String>, Error> {
+        Ok(listed(self.doc(&Document::Workspace)?, table, CARRIED))
+    }
+
+    pub(crate) fn numbers_itself(
+        &mut self,
+        table: &BlockId,
+        row: Option<&RowId>,
+        id: &shown_id::NumberedId,
+    ) -> Result<bool, Error> {
+        let own = self.own_prefixes(table)?.contains(&id.prefix);
+        let doc = self.table_doc(table)?;
+        let entry = row.and_then(|row| database::any_row(doc, table, row));
+        let number = entry
+            .map(|entry| number_of(doc, &database::entry(doc, table)?, &entry))
+            .transpose()?
+            .flatten();
+        Ok(own && number.is_some() && number == id.number)
+    }
+
     pub(crate) fn own_prefixes(&mut self, table: &BlockId) -> Result<Vec<String>, Error> {
         let mut own: Vec<String> = prefixes(self.table_doc(table)?, table)?
             .into_iter()
@@ -486,7 +552,7 @@ impl<S: Store> Workspace<S> {
             .iter()
             .filter(|field| begins && field.kind == FieldKind::Text)
             .find_map(|field| Some((field.id.clone(), commonest_prefix(index, &field.id)?)));
-        let unnumbered = index.rows.iter().filter(|row| row.number.is_none()).count();
+        let unnumbered = index.rows.iter().filter(|row| row.awaits_number()).count();
         let waiting = if begins { index.rows.len() } else { unnumbered };
         let numbered = waiting < index.rows.len();
         let wanted = match (&column, prefix) {
@@ -515,7 +581,10 @@ impl<S: Store> Workspace<S> {
     pub fn rows_with_id(&mut self, id: &str) -> Result<Vec<(BlockId, RowId)>, Error> {
         let mut tables = Vec::new();
         for (prefix, _) in shown_id::readings(id) {
-            for table in owners(self.doc(&Document::Workspace)?, &prefix) {
+            let workspace = self.doc(&Document::Workspace)?;
+            let mut holders = owners(workspace, &prefix);
+            holders.extend(carriers(workspace, &prefix));
+            for table in holders {
                 if !tables.contains(&table) {
                     tables.push(table);
                 }
@@ -534,12 +603,20 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn rows_named(&mut self, table: &BlockId, id: &str) -> Result<Vec<RowId>, Error> {
         let numbers = shown_id::numbers_in(&self.own_prefixes(table)?, id);
-        if numbers.is_empty() {
+        let carried = self.carried_prefixes(table)?;
+        let mut brought = shown_id::readings(id);
+        brought.retain(|(prefix, _)| carried.contains(prefix));
+        if numbers.is_empty() && brought.is_empty() {
             return Ok(Vec::new());
         }
         let rows = self.table_index(table)?.1.rows.iter();
         Ok(rows
-            .filter(|row| row.number.is_some_and(|number| numbers.contains(&number)))
+            .filter(|row| match (row.brought(), row.number) {
+                (Some(id), _) => brought
+                    .iter()
+                    .any(|(prefix, number)| *prefix == id.prefix && Some(*number) == id.number),
+                (None, number) => number.is_some_and(|number| numbers.contains(&number)),
+            })
             .map(|row| row.id.clone())
             .collect())
     }

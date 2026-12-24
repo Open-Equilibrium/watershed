@@ -1,0 +1,766 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../agent/agents_section.dart' show agentFace;
+import '../controls.dart';
+import '../format.dart';
+import '../links/thread_link.dart';
+import '../menu.dart';
+import '../rust/api/comment.dart';
+import '../rust/api/workspace.dart';
+import '../session/agents_state.dart' show HostAgent;
+import '../theme/icons.dart';
+import '../theme/theme.dart';
+import '../theme/tokens.g.dart';
+import 'comment_mentions.dart';
+import 'follow.dart';
+import 'history_dialog.dart' show actorName, agentName;
+import 'paste.dart' show writeClipboard;
+import 'workspace_state.dart';
+
+const _avatar = 28.0;
+const _answerIndent = 36.0;
+const _loadedAtOnce = 500;
+
+class PageComments(
+  final WorkspaceState state,
+  final String page, {
+  final bool closed = false,
+}) extends ChangeNotifier {
+  this {
+    _changes = follow(
+      state.workspace,
+      BridgeResource(kind: .comments, page: page),
+    ).skip(1).listen((_) => unawaited(read()), onError: _failed);
+    unawaited(read());
+  }
+
+  final writing = FocusNode(debugLabel: 'Write a comment');
+  final heading = GlobalKey(debugLabel: 'Comments');
+
+  List<BridgeComment> _all = const [];
+  int open = 0;
+  int resolved = 0;
+  bool loaded = false;
+  String? found;
+  final foundAt = GlobalKey(debugLabel: 'Found comment');
+  String? answered;
+  String? edited;
+  late final StreamSubscription<BridgeChange> _changes;
+  var _reads = 0;
+  var _disposed = false;
+
+  bool get showsResolved => _showsResolved && resolved > 0;
+  var _showsResolved = false;
+
+  List<BridgeComment> get shown => [
+    for (final comment in _all)
+      if (showsResolved || !comment.resolved) comment,
+  ];
+
+  Future<void> read() async {
+    final read = ++_reads;
+    if (state.unsaved.holds(page)) {
+      loaded = true;
+      return;
+    }
+    try {
+      final all = <BridgeComment>[];
+      BridgeComments? part;
+      do {
+        part = (await state.read(
+          query(.comments, page: page, start: all.length, limit: _loadedAtOnce),
+        )).comments;
+        if (_disposed || read != _reads) return;
+        all.addAll(part?.comments ?? const []);
+      } while (part?.comments.length == _loadedAtOnce);
+      _all = all;
+      loaded = true;
+      open = part?.open.toInt() ?? 0;
+      resolved = part?.resolved.toInt() ?? 0;
+      notifyListeners();
+    } on Object catch (error) {
+      if (read == _reads) _failed(error);
+    }
+  }
+
+  void _failed(Object error) {
+    if (!_disposed) state.readFailed(error);
+  }
+
+  void toggleResolved() {
+    _showsResolved = !showsResolved;
+    notifyListeners();
+  }
+
+  bool find(String comment) {
+    final wanted = _all.where((known) => known.id == comment).firstOrNull;
+    if (wanted == null) return false;
+    found = comment;
+    if (wanted.resolved) _showsResolved = true;
+    notifyListeners();
+    return true;
+  }
+
+  void answer(String? comment) {
+    answered = comment;
+    edited = null;
+    notifyListeners();
+  }
+
+  void edit(String? comment) {
+    edited = comment;
+    answered = null;
+    notifyListeners();
+  }
+
+  Future<bool> write(BridgeMutation change) =>
+      _write(() => state.apply(change));
+
+  Future<bool> _write(Future<Object?> Function() change) async {
+    try {
+      await change();
+    } on Object catch (error) {
+      state.report('Liquid did not change the comments: $error');
+      return false;
+    }
+    if (!_disposed) await read();
+    return true;
+  }
+
+  Future<bool> add(String text, {String? to}) => _write(() async {
+    if (mentionedNames(text: text).isNotEmpty) {
+      await state.rowAgents?.known.save();
+    }
+    if (state.unsaved.holds(page)) await state.unsaved.store(page);
+    return state.edited(
+      state.workspace.mention(page: page, text: text, answers: to),
+    );
+  });
+
+  bool answeredBy(String agent, BridgeComment comment) {
+    final top = comment.answers ?? comment.id;
+    return _all.any(
+      (known) =>
+          known.answers == top &&
+          known.at >= comment.at &&
+          known.author.id == agent,
+    );
+  }
+
+  Future<bool> change(String comment, String text) =>
+      write(mutation(.editComment, page: page, comment: comment, text: text));
+
+  Future<void> resolve(BridgeComment comment) => write(
+    mutation(
+      .resolveComment,
+      page: page,
+      comment: comment.id,
+      on: !comment.resolved,
+    ),
+  );
+
+  Future<void> delete(String comment) =>
+      write(mutation(.deleteComment, page: page, comment: comment));
+
+  @override
+  void dispose() {
+    _disposed = true;
+    unawaited(_changes.cancel());
+    writing.dispose();
+    super.dispose();
+  }
+}
+
+class const CommentCount(final int count, {super.key, final double size = 12})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final color = context.ws.textFaint;
+    final label = plural(count, 'open comment');
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Semantics(
+        label: label,
+        excludeSemantics: true,
+        child: Row(
+          mainAxisSize: .min,
+          children: [
+            Icon(LucideIcons.messageCircle, size: size, color: color),
+            const SizedBox(width: 2),
+            Text('$count', style: smallStyle(color)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class const CommentsButton({
+  super.key,
+  required final PageComments comments,
+  required final VoidCallback onPressed,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: comments,
+    builder: (context, _) => Row(
+      mainAxisSize: .min,
+      children: [
+        LiquidIconButton(
+          key: const Key('go to comments'),
+          icon: LucideIcons.messageCircle,
+          tooltip: 'Go to the comments',
+          semanticsLabel: comments.open == 0
+              ? 'Go to the comments'
+              : 'Go to the comments, ${comments.open} open',
+          onPressed: onPressed,
+        ),
+        if (comments.open > 0)
+          ExcludeSemantics(
+            child: Text(
+              '${comments.open}',
+              key: const Key('comments in header'),
+              style: smallStyle(context.ws.textMuted),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class const CommentsSliver({
+  super.key,
+  required final PageComments comments,
+  required final List<HostAgent> agents,
+  required final Widget Function(Widget child) column,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: comments,
+    builder: (context, _) {
+      final shown = comments.shown;
+      if (comments.closed && comments.open + comments.resolved == 0) {
+        return const SliverToBoxAdapter();
+      }
+      return SliverMainAxisGroup(
+        slivers: [
+          SliverToBoxAdapter(
+            child: column(_Heading(key: comments.heading, comments)),
+          ),
+          SliverList.builder(
+            itemCount: shown.length,
+            findChildIndexCallback: (key) {
+              final at = shown.indexWhere(
+                (comment) => comment.id == (key as ValueKey<String>).value,
+              );
+              return at < 0 ? null : at;
+            },
+            itemBuilder: (context, index) {
+              final comment = shown[index];
+              final next = shown.elementAtOrNull(index + 1);
+              final top = comment.answers ?? comment.id;
+              return KeyedSubtree(
+                key: ValueKey(comment.id),
+                child: column(
+                  Column(
+                    crossAxisAlignment: .stretch,
+                    children: [
+                      _CommentView(
+                        key: comment.id == comments.found
+                            ? comments.foundAt
+                            : null,
+                        comments: comments,
+                        comment: comment,
+                        agents: agents,
+                      ),
+                      if (comments.answered == top && next?.answers != top)
+                        Padding(
+                          padding: const .only(
+                            left: _answerIndent,
+                            bottom: WsMetrics.space3,
+                          ),
+                          child: CommentBox(
+                            key: ValueKey('answer $top'),
+                            state: comments.state,
+                            draft: 'answer $top',
+                            hint: 'Write an answer…',
+                            send: 'Answer',
+                            autofocus: true,
+                            onCancel: () => comments.answer(null),
+                            onSend: (text) async {
+                              final sent = await comments.add(text, to: top);
+                              if (sent) comments.answer(null);
+                              return sent;
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+          if (!comments.closed)
+            SliverToBoxAdapter(
+              child: column(
+                CommentBox(
+                  key: const Key('write comment'),
+                  state: comments.state,
+                  draft: 'page ${comments.page}',
+                  hint: 'Write a comment…',
+                  send: 'Comment',
+                  focusNode: comments.writing,
+                  onSend: comments.add,
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}
+
+class const _Heading(final PageComments comments, {super.key})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final PageComments(:open, :resolved) = comments;
+    return Container(
+      padding: const .only(top: WsMetrics.space4),
+      margin: const .only(bottom: WsMetrics.space3),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: ws.border)),
+      ),
+      child: Row(
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              'Comments',
+              style: uiStyle(ws.text, WsMetrics.fwSemibold),
+            ),
+          ),
+          if (open > 0) ...[
+            const SizedBox(width: WsMetrics.space2),
+            Text(
+              '$open',
+              key: const Key('open comments'),
+              semanticsLabel: '$open open',
+              style: uiStyle(ws.textFaint),
+            ),
+          ],
+          const Spacer(),
+          if (resolved > 0)
+            GhostButton(
+              key: const Key('resolved comments'),
+              label: comments.showsResolved
+                  ? 'Hide resolved'
+                  : '$resolved resolved',
+              onPressed: comments.toggleResolved,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class const _CommentView({
+  super.key,
+  required final PageComments comments,
+  required final BridgeComment comment,
+  required final List<HostAgent> agents,
+}) extends StatefulWidget {
+  @override
+  State<_CommentView> createState() => _CommentViewState();
+}
+
+class _CommentViewState() extends State<_CommentView> {
+  var _hovered = false;
+  var _focused = false;
+  var _menuOpen = false;
+
+  bool get _mine => widget.comment.author.kind == .person;
+
+  String? get _thread => switch (widget.comment) {
+    BridgeComment(:final host?, :final thread?) => threadLinkOf((
+      environment: host,
+      thread: thread,
+      message: null,
+    )),
+    _ => null,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final BridgeComment(:id, :author, :answers, :text) = widget.comment;
+    final comments = widget.comments;
+    final state = comments.state;
+    final (name, color, icon) = switch (author.kind) {
+      .person => ('You', ws.person, LucideIcons.user),
+      .agent => (
+        agentName(state, author, widget.agents),
+        author.id == state.builtInAgent ? ws.tide : ws.text,
+        LucideIcons.bot,
+      ),
+      .automation => (
+        actorName(state, author, widget.agents),
+        ws.text,
+        LucideIcons.zap,
+      ),
+    };
+    final at = DateTime.fromMillisecondsSinceEpoch(widget.comment.at.toInt());
+    final notes = [
+      if (widget.comment.edited) 'edited',
+      if (widget.comment.resolved && answers == null) 'resolved',
+    ];
+    return Container(
+      margin: .only(
+        left: answers == null ? 0 : _answerIndent,
+        bottom: WsMetrics.space3,
+      ),
+      decoration: comments.found == id ? roundedBox(ws.selected) : null,
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onFocusChange: (focused) => setState(() => _focused = focused),
+          child: Row(
+            crossAxisAlignment: .start,
+            children: [
+              ExcludeSemantics(
+                child:
+                    agentFace(widget.agents, author.id, size: _avatar) ??
+                    Container(
+                      width: _avatar,
+                      height: _avatar,
+                      decoration: BoxDecoration(
+                        color: ws.surface,
+                        shape: .circle,
+                        border: .all(color: ws.border),
+                      ),
+                      child: Icon(icon, size: WsMetrics.iconSm, color: color),
+                    ),
+              ),
+              const SizedBox(width: WsMetrics.space2),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: .stretch,
+                  children: [
+                    SizedBox(
+                      height: _avatar,
+                      child: Stack(
+                        alignment: .centerStart,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  name,
+                                  maxLines: 1,
+                                  overflow: .ellipsis,
+                                  style: uiStyle(color, WsMetrics.fwSemibold),
+                                ),
+                              ),
+                              const SizedBox(width: WsMetrics.space2),
+                              Tooltip(
+                                message: formatFullTime(at),
+                                child: Text(
+                                  [
+                                    formatDayAware(at, .now()),
+                                    ...notes,
+                                  ].join(' · '),
+                                  style: smallStyle(ws.textFaint),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (!comments.closed)
+                            PositionedDirectional(
+                              end: 0,
+                              child: Opacity(
+                                opacity: _hovered || _focused || _menuOpen
+                                    ? 1
+                                    : 0,
+                                alwaysIncludeSemantics: true,
+                                child: DecoratedBox(
+                                  decoration: roundedBox(ws.surface),
+                                  child: _actions(context),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (comments.edited == id)
+                      CommentBox(
+                        key: ValueKey('edit $id'),
+                        state: state,
+                        draft: 'edit $id',
+                        hint: 'Edit your comment…',
+                        send: 'Save',
+                        initial: text,
+                        autofocus: true,
+                        asks: false,
+                        onCancel: () => comments.edit(null),
+                        onSend: (changed) async {
+                          final saved =
+                              changed == text ||
+                              await comments.change(id, changed);
+                          if (saved) comments.edit(null);
+                          return saved;
+                        },
+                      )
+                    else
+                      SelectableText(
+                        text,
+                        style: uiStyle(ws.text)
+                            .copyWith(height: WsMetrics.lhUi / WsMetrics.fsUi),
+                      ),
+                    AskedAgents(
+                      state: state,
+                      comment: widget.comment,
+                      title: text.split('\n').first,
+                      answered: (agent) =>
+                          comments.answeredBy(agent, widget.comment),
+                    ),
+                    if (_thread case final thread?)
+                      Align(
+                        alignment: .centerStart,
+                        child: Semantics(
+                          button: true,
+                          child: InkWell(
+                            key: ValueKey('open thread $id'),
+                            borderRadius: .circular(WsMetrics.radius),
+                            onTap: () => askedLink.value = thread,
+                            child: Padding(
+                              padding: const .symmetric(
+                                vertical: WsMetrics.space1,
+                              ),
+                              child: Text(
+                                'Open thread',
+                                style: uiStyle(
+                                  ws.textMuted,
+                                  WsMetrics.fwMedium,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _actions(BuildContext context) {
+    final BridgeComment(:id, :answers, :resolved, :text) = widget.comment;
+    final comments = widget.comments;
+    return Row(
+      mainAxisSize: .min,
+      children: [
+        LiquidIconButton(
+          key: ValueKey('answer comment $id'),
+          icon: LucideIcons.reply,
+          tooltip: 'Answer',
+          onPressed: () => comments.answer(answers ?? id),
+        ),
+        if (answers == null)
+          LiquidIconButton(
+            key: ValueKey('resolve comment $id'),
+            icon: resolved ? LucideIcons.undo2 : LucideIcons.check,
+            tooltip: resolved ? 'Reopen' : 'Resolve',
+            onPressed: () => unawaited(comments.resolve(widget.comment)),
+          ),
+        MenuButton<VoidCallback>(
+          key: ValueKey('comment menu $id'),
+          tooltip: 'More',
+          icon: LucideIcons.ellipsis,
+          end: true,
+          onOpen: () => setState(() => _menuOpen = true),
+          onClose: () {
+            if (mounted) setState(() => _menuOpen = false);
+          },
+          onSelected: (run) => run(),
+          entries: (choose) => [
+            if (_mine)
+              MenuRow(
+                key: const Key('edit comment'),
+                icon: LucideIcons.pencil,
+                label: 'Edit',
+                onTap: () => choose(() => comments.edit(id)),
+              ),
+            MenuRow(
+              key: const Key('copy comment'),
+              icon: LucideIcons.copy,
+              label: 'Copy text',
+              onTap: () => choose(() => unawaited(writeClipboard(text))),
+            ),
+            const MenuDivider(),
+            MenuRow(
+              key: const Key('delete comment'),
+              icon: LucideIcons.trash,
+              label: 'Delete',
+              danger: true,
+              onTap: () => choose(() => unawaited(comments.delete(id))),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class const CommentBox({
+  super.key,
+  required final WorkspaceState state,
+  required final String draft,
+  required final String hint,
+  required final String send,
+  required final Future<bool> Function(String text) onSend,
+  final String initial = '',
+  final VoidCallback? onCancel,
+  final FocusNode? focusNode,
+  final bool autofocus = false,
+  final bool asks = true,
+}) extends StatefulWidget {
+  @override
+  State<CommentBox> createState() => _CommentBoxState();
+}
+
+class _CommentBoxState() extends State<CommentBox> {
+  late final _drafts = widget.state.commentDrafts;
+  late final _text = TextEditingController(
+    text: _drafts[widget.draft] ?? widget.initial,
+  )..addListener(_typed);
+  late final FocusNode _own = FocusNode(debugLabel: widget.hint);
+  var _sending = false;
+
+  FocusNode get _focus => widget.focusNode ?? _own;
+  String get _said => _text.text.trim();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    _focus.removeListener(_changed);
+    _text.dispose();
+    _own.dispose();
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  void _typed() {
+    if (_text.text.isEmpty || _text.text == widget.initial) {
+      _drafts.remove(widget.draft);
+    } else {
+      _drafts[widget.draft] = _text.text;
+    }
+    _changed();
+  }
+
+  Future<void> _send() async {
+    final said = _said;
+    if (said.isEmpty || _sending) return;
+    setState(() => _sending = true);
+    final sent = await widget.onSend(said);
+    if (sent) _drafts.remove(widget.draft);
+    if (!mounted) return;
+    setState(() => _sending = false);
+    if (sent) _text.clear();
+  }
+
+  void _cancel() {
+    _drafts.remove(widget.draft);
+    widget.onCancel?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final agents = widget.asks ? widget.state.rowAgents : null;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(.enter, meta: true): _send,
+        const SingleActivator(.enter, control: true): _send,
+        if (widget.onCancel != null) const SingleActivator(.escape): _cancel,
+      },
+      child: Column(
+        crossAxisAlignment: .stretch,
+        children: [
+          Container(
+            constraints: const BoxConstraints(minHeight: 40),
+            padding: const EdgeInsetsDirectional.only(
+              start: WsMetrics.space3,
+              end: WsMetrics.space2,
+            ),
+            decoration: BoxDecoration(
+              color: ws.surface,
+              borderRadius: .circular(WsMetrics.radius),
+              border: .all(color: _focus.hasFocus ? ws.focus : ws.borderStrong),
+            ),
+            child: Row(
+              crossAxisAlignment: .end,
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const .symmetric(vertical: 9),
+                    child: MentionField(
+                      agents: agents,
+                      text: _text,
+                      child: TextField(
+                        controller: _text,
+                        focusNode: _focus,
+                        autofocus: widget.autofocus,
+                        minLines: 1,
+                        maxLines: 12,
+                        readOnly: _sending,
+                        style: uiStyle(ws.text)
+                            .copyWith(height: WsMetrics.lhUi / WsMetrics.fsUi),
+                        decoration: .collapsed(
+                          hintText: widget.hint,
+                          hintStyle: TextStyle(color: ws.textFaint),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: WsMetrics.space2),
+                Padding(
+                  padding: const .symmetric(vertical: 6),
+                  child: SendButton(
+                    label: widget.send,
+                    busy: _sending,
+                    onPressed: _said.isEmpty || _sending ? null : _send,
+                    disabledReason: _sending
+                        ? 'Sending'
+                        : 'Write something first',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (agents != null) UnknownAgent(known: agents.known, text: _text),
+        ],
+      ),
+    );
+  }
+}

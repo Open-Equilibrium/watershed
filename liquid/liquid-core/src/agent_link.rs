@@ -6,6 +6,7 @@ use visible_text::hides_in_name;
 
 use crate::agent::OTHER_AGENTS;
 use crate::agent_grant::{self, HostLink};
+use crate::assign::{MAX_FIELD_NAME, on_one_line};
 use crate::automation::encode;
 use crate::clock::now_ms;
 use crate::store::{KeptKind, Store, Write};
@@ -101,7 +102,8 @@ pub fn callable(liq: &str) -> bool {
 }
 
 fn name_or(name: &str, address: &str) -> String {
-    match crate::assign::plain(name) {
+    let unquoted = name.replace(['“', '”', '"', '„', '‟'], "");
+    match on_one_line(&unquoted, MAX_FIELD_NAME) {
         name if name.is_empty() => address.to_owned(),
         name => name,
     }

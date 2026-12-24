@@ -3,9 +3,11 @@ use std::collections::{HashMap, HashSet};
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
 
+use crate::comment::COMMENTS;
 use crate::database::{self, Named};
-use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TITLE};
+use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TEXT, TITLE};
 use crate::revision::content_purged;
+use crate::row_move::moved_row;
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
@@ -47,6 +49,7 @@ enum Target {
     Field(String, String),
     Table(String),
     Area(String),
+    Comment(String),
 }
 
 fn key(prop: &Prop) -> String {
@@ -131,11 +134,15 @@ fn target(document: &Document, keys: &[String]) -> Option<Target> {
         (Document::Area(_), Some(PAGES)) => at(1).map(Target::Page),
         (Document::App(app), _) => Some(Target::Block(app.to_string())),
         (Document::Code(code), _) => Some(Target::Block(code.to_string())),
+        (Document::Comments(_), Some(COMMENTS)) => at(1).map(Target::Comment),
         (Document::Table(_), Some(BLOCKS)) => {
             let table = at(1)?;
             match (at(2).as_deref(), at(3)) {
                 (Some("rows"), Some(row)) => Some(Target::Row(table, row)),
                 (Some("fields"), Some(field)) => Some(Target::Field(table, field)),
+                (Some(key), None) if let Some(row) = moved_row(key) => {
+                    Some(Target::Row(table, row.to_string()))
+                }
                 _ => Some(Target::Table(table)),
             }
         }
@@ -145,11 +152,11 @@ fn target(document: &Document, keys: &[String]) -> Option<Target> {
     }
 }
 
-fn clip(text: String) -> String {
-    let text = text.trim().to_string();
+fn clip(text: String, ending: &str) -> String {
+    let text = text.trim();
     match text.char_indices().nth(LIMIT) {
-        Some((cut, _)) => format!("{}…", &text[..cut]),
-        None => text,
+        Some((cut, _)) => format!("{}…{ending}", &text[..cut]),
+        None => format!("{text}{ending}"),
     }
 }
 
@@ -237,6 +244,7 @@ impl ShownCell {
 struct Shown {
     kind: &'static str,
     text: String,
+    ending: &'static str,
     cells: Vec<ShownCell>,
 }
 
@@ -250,7 +258,7 @@ impl Shown {
         } else {
             joined(self.cells.iter().map(|cell| cell.since(&before.cells)))
         };
-        if text == before.text {
+        if text == before.text && self.ending == before.ending {
             format!("{text} (changed)").trim_start().to_owned()
         } else {
             text
@@ -298,6 +306,7 @@ fn summary(
     name: &mut dyn FnMut(Named) -> String,
 ) -> Option<Shown> {
     let mut cells = Vec::new();
+    let mut ending = "";
     let (kind, text) = match target {
         Target::Block(block) => {
             let obj = object(doc, &[BLOCKS, block])?;
@@ -341,8 +350,20 @@ fn summary(
             let obj = object(doc, &[AREAS, area])?;
             ("Area", model::string(doc, &obj, NAME).unwrap_or_default())
         }
+        Target::Comment(comment) => {
+            let obj = object(doc, &[COMMENTS, comment])?;
+            if crate::comment::is_resolved(doc, &obj) {
+                ending = " (resolved)";
+            }
+            ("Comment", model::string(doc, &obj, TEXT)?)
+        }
     };
-    Some(Shown { kind, text, cells })
+    Some(Shown {
+        kind,
+        text,
+        ending,
+        cells,
+    })
 }
 
 impl<S: Store> Workspace<S> {
@@ -472,8 +493,11 @@ impl<S: Store> Workspace<S> {
                     name: shown
                         .map(|shown| shown.text.trim().chars().take(60).collect())
                         .unwrap_or_default(),
-                    after: after.map(|after| clip(after.since(before.as_ref()))),
-                    before: before.map(|before| clip(before.text)),
+                    after: after.map(|after| {
+                        let ending = after.ending;
+                        clip(after.since(before.as_ref()), ending)
+                    }),
+                    before: before.map(|before| clip(before.text, before.ending)),
                 }
             })
             .collect())

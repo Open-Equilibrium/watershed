@@ -9,6 +9,7 @@ import '../controls.dart';
 import '../editing/line_field.dart' show inTextField;
 import '../menu.dart';
 import '../rust/api/history.dart';
+import '../rust/api/moving.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -17,6 +18,7 @@ import '../session/agents_state.dart' show HostAgent;
 import 'confirm_danger.dart';
 import 'host_names.dart';
 import 'lookup.dart';
+import 'moved_rows.dart';
 import 'page_icon.dart';
 import 'roles.dart' show otherAgents;
 import 'test_plan.dart' show skippedSteps;
@@ -237,11 +239,22 @@ class _HistoryDialogState() extends State<HistoryDialog> {
     }
   }
 
+  Future<String> _staysBehind(String table) async {
+    try {
+      return await staysBehindText(_state, table);
+    } on Object catch (error) {
+      _state.readFailed(error);
+      return '';
+    }
+  }
+
   Future<void> _purgeDeleted(BridgeEntry entry) async {
     final table = entry.deletedTable;
     final page = entry.deletedPage;
     final source = entry.deletedSource;
     if (table == null && page == null && source == null) return;
+    final stays = table == null ? '' : await _staysBehind(table);
+    if (!mounted) return;
     final confirmed = await confirmDanger(
       context,
       title: 'Delete it for good?',
@@ -250,7 +263,7 @@ class _HistoryDialogState() extends State<HistoryDialog> {
           ? 'The deleted Table’s rows, their Pages and every earlier version '
                 'of it leave this device for good. Its deletion can no longer '
                 'be reverted, and History keeps its entries as “a deleted '
-                'Table”.'
+                'Table”.$stays'
           : source != null
           ? 'The removed Source’s name and its path on this device leave '
                 'this device for good. Its removal can no longer be '
@@ -776,17 +789,38 @@ class _RevertDialogState() extends State<_RevertDialog> {
     });
     unawaited(
       reverting.then((reverted) {
-        if (reverted != null && !reverted.conflict) widget.onDone();
+        if (reverted != null && !reverted.refused) widget.onDone();
         if (!mounted) {
-          if (reverted case final refused? when refused.conflict) {
+          if (reverted case final refused? when refused.refused) {
             widget.state.reportConflict(refused);
           }
-        } else if (reverted == null || !reverted.conflict) {
+        } else if (reverted == null || !reverted.refused) {
           Navigator.of(context).pop();
         }
       }),
     );
   }
+
+  Widget _movedSince(BridgeMovedSince since) => ActionDialog(
+    title: 'Revert “${widget.entry.title}”?',
+    actions: [
+      if (since.back case final back?)
+        PrimaryButton(
+          label: 'Move back…',
+          onPressed: () {
+            final page = Navigator.of(context).context;
+            Navigator.of(context).pop();
+            unawaited(moveBack(page, widget.state, back));
+          },
+        ),
+    ],
+    children: [
+      Text(
+        movedSinceText(widget.state, since),
+        style: DangerDialog.text(context),
+      ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -815,13 +849,14 @@ class _RevertDialogState() extends State<_RevertDialog> {
       future: reverting,
       builder: (context, snapshot) {
         final reverted = snapshot.data;
-        if (reverted == null || !reverted.conflict) {
+        if (reverted == null || !reverted.refused) {
           return ActionDialog(
             title: title,
             actions: const [],
             children: const [LoadingRow()],
           );
         }
+        if (reverted.moved case final since?) return _movedSince(since);
         final page = reverted.page;
         final later = reverted.laterAction;
         return ActionDialog(
