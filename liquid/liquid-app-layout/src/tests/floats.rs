@@ -82,6 +82,7 @@ fn text_alone_in_its_formatting_context_is_as_tall_as_its_floats() {
         width: 80.0,
         height: 10.0,
         reach: 0.0,
+        deep: 0.0,
         floats: vec![
             Floated {
                 height: 50.0,

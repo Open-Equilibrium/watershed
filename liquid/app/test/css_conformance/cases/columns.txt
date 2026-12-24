@@ -197,3 +197,14 @@ main { columns: 2; column-gap: 20px; } p { margin: 0; height: 40.5px; break-insi
 .page > div { columns: 2; column-gap: 20px; column-rule: 4px solid #00aa00; font: 10px Ahem; width: 100px; height: 120px; } h4 { column-span: all; margin: 0; }
 ---
 <div className="page"><div>XX XX XX XX<h4>X</h4>XX XX</div></div>
+
+=== lines-a-clamp-hides-in-columns paint=1
+.page { font: 10px Ahem; line-height: 14px; color: #369; } .page > * { columns: 2; column-gap: 20px; width: 200px; height: 60px; margin-bottom: 30px; } .k { height: 20px; background: #eee; } .c { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; background: #ddd; } .e { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; background: #ddd; } .b { display: inline-block; width: 24px; height: 8px; background: #c33; } .i { background: #cc3; } .f { -webkit-line-clamp: 4; } .o { overflow: clip; }
+---
+<div className="page">
+<div><div className="k" /><div className="c">XXX XXX XXX XXX XXX XXX XXX <b className="b" /> <i className="i">XX</i></div></div>
+<div><div className="k" /><div className="e">XXX<br />XXX<br />XXX XXXX XX <b className="b" /> <i className="i">XX</i></div></div>
+<div><div className="k" /><div className="e">XXX<br />XXX<br />XXX<br />XXX XXXX XX <b className="b" /> <i className="i">XX</i></div></div>
+<div><div className="k" /><div className="e o">XXX<br />XXX<br />XXX XXXX XX <b className="b" /><br />XXX XXXX XX <b className="b" /> <i className="i">XX</i></div></div>
+<div><div className="k" /><div className="c f">XXX XXX XXX XXX XXX XXX XXX XXX XXX <b className="b" /> <i className="i">XX</i></div></div>
+</div>

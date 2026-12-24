@@ -634,7 +634,7 @@ func runHelper(
   var diagnostic = Data()
   let drained = DispatchSemaphore(value: 0)
   try run.run()
-  DispatchQueue.global(qos: .utility).async {
+  DispatchQueue.global(qos: .userInitiated).async {
     let reading = said.fileHandleForReading
     while true {
       let chunk = reading.availableData

@@ -21,6 +21,7 @@ final class CssEvents({
   required final Scene scene,
   required final AppView app,
   required final List<Object> Function() fresh,
+  required final Box Function(Box box) now,
 }) {
   final _waiting = <int, Settled>{};
   final answered = ValueNotifier(0);
@@ -76,7 +77,15 @@ final class CssEvents({
               ) ??
               false);
 
-  int send(List<CssStep> steps, {Settled? then, bool reply = false}) {
+  int send(List<CssStep> given, {Settled? then, bool reply = false}) {
+    final steps = given.map(
+      (step) => CssStep(
+        step.on,
+        step.box == null ? null : now(step.box!),
+        at: step.at,
+        value: step.value,
+      ),
+    );
     final heard = [
       for (final (index, step) in steps.indexed)
         if (_path(step) case final path? when _matters(step, path))

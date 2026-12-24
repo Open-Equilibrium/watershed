@@ -3,15 +3,41 @@ use std::{collections::HashMap, mem::take, sync::Arc};
 
 const SPARE_STYLES: usize = 256;
 const STYLED: [&str; 4] = ["s", "f", "ph", "bd"];
-const OWN: [&str; 8] = [
-    "children", "css", "same", "from", "since", "root", "sent", "pictures",
+const OWN: [&str; 9] = [
+    "id", "children", "css", "same", "from", "since", "root", "sent", "pictures",
 ];
 
 #[derive(Default)]
 pub struct SentTree {
     turn: u64,
     styles: HashMap<String, usize>,
-    last: Option<(Arc<Value>, Vec<usize>)>,
+    last: Option<(Arc<Value>, Told)>,
+}
+
+struct Told {
+    places: Vec<usize>,
+    odd: HashMap<usize, Option<i64>>,
+}
+
+fn at(node: &Value) -> usize {
+    std::ptr::from_ref(node) as usize
+}
+
+impl Told {
+    fn number(&mut self, node: &Value, next: &mut i64) {
+        if !node.is_object() {
+            return;
+        }
+        let id = node["id"].as_u64().and_then(|id| u32::try_from(id).ok());
+        let skipped = id.map(|id| i64::from(id) - *next);
+        if skipped != Some(0) {
+            self.odd.insert(at(node), skipped);
+        }
+        *next = id.map_or(*next, |id| i64::from(id) + 1);
+        inside(node)
+            .iter()
+            .for_each(|child| self.number(child, next));
+    }
 }
 
 impl SentTree {
@@ -54,8 +80,13 @@ impl SentTree {
         let mut css = shallow(&tree["css"], "styles");
         css.insert("styles".into(), Value::Array(more));
         self.turn += 1;
+        let mut told = Told {
+            places,
+            odd: HashMap::new(),
+        };
+        told.number(tree, &mut 0);
         let made = match &last {
-            None => whole(tree, &places),
+            None => whole(tree, &told),
             Some((old, held)) => {
                 let old = if old["type"] == "frame" {
                     &old["tree"]
@@ -69,13 +100,13 @@ impl SentTree {
                 }
                 let pair = Pair {
                     old: held,
-                    next: &places,
+                    next: &told,
                 };
                 let root = pair.changed(old, tree);
                 json!({"since": self.turn - 1, "pictures": same_pictures, "root": root})
             }
         };
-        self.last = Some((sent.clone(), places));
+        self.last = Some((sent.clone(), told));
         let mut made = made;
         made["css"] = Value::Object(css);
         made["sent"] = json!(self.turn);
@@ -99,7 +130,8 @@ fn moved(value: &mut Value, places: &[usize]) {
     }
 }
 
-fn own(node: &Value, places: &[usize]) -> Map<String, Value> {
+fn own(node: &Value, told: &Told) -> Map<String, Value> {
+    let places = &told.places;
     let fields = node.as_object().into_iter().flatten();
     let fields = fields.filter(|(name, _)| !OWN.contains(&name.as_str()));
     let mut made: Map<String, Value> = fields
@@ -119,6 +151,9 @@ fn own(node: &Value, places: &[usize]) -> Map<String, Value> {
     for step in steps.into_iter().flatten() {
         moved(step, places);
     }
+    if let Some(skipped) = told.odd.get(&at(node)) {
+        made.insert("id".into(), json!(skipped));
+    }
     made
 }
 
@@ -127,13 +162,13 @@ fn inside(node: &Value) -> &[Value] {
     children.map(Vec::as_slice).unwrap_or_default()
 }
 
-fn whole(node: &Value, places: &[usize]) -> Value {
+fn whole(node: &Value, told: &Told) -> Value {
     if !node.is_object() {
         return node.clone();
     }
-    let mut made = own(node, places);
+    let mut made = own(node, told);
     if node.get("children").is_some() {
-        let children = inside(node).iter().map(|child| whole(child, places));
+        let children = inside(node).iter().map(|child| whole(child, told));
         made.insert("children".into(), children.collect());
     }
     Value::Object(made)
@@ -153,8 +188,8 @@ fn names(children: &[Value]) -> impl Iterator<Item = Option<Name<'_>>> {
 }
 
 struct Pair<'p> {
-    old: &'p [usize],
-    next: &'p [usize],
+    old: &'p Told,
+    next: &'p Told,
 }
 
 impl Pair<'_> {
@@ -162,20 +197,25 @@ impl Pair<'_> {
         let (Some(one), Some(other)) = (old.as_object(), next.as_object()) else {
             return false;
         };
-        let count = |node: &Map<String, Value>| node.len() - usize::from(node.contains_key("css"));
+        let count = |node: &Map<String, Value>| {
+            let apart = ["css", "id"].map(|name| usize::from(node.contains_key(name)));
+            node.len() - apart.iter().sum::<usize>()
+        };
         let style = |old: &Value, next: &Value| {
             let place = |at: &Value, places: &[usize]| {
                 at.as_u64().and_then(|at| places.get(at as usize).copied())
             };
-            old == next && old.is_null() || place(old, self.old) == place(next, self.next)
+            old == next && old.is_null()
+                || place(old, &self.old.places) == place(next, &self.next.places)
         };
         count(one) == count(other)
+            && self.old.odd.get(&at(old)) == self.next.odd.get(&at(next))
             && next.get("mv").is_none()
             && next.get("bd").is_none()
             && one
                 .iter()
                 .all(|(name, held)| match (name.as_str(), other.get(name)) {
-                    ("css", _) => true,
+                    ("css" | "id", _) => true,
                     (_, None) => false,
                     ("children", _) => true,
                     ("mk", Some(now)) => style(&held[0], &now[0]) && held[1] == now[1],
@@ -275,6 +315,22 @@ mod tests {
             });
         }
 
+        fn number(node: &mut Value, next: &mut u64) {
+            if !node.is_object() {
+                return;
+            }
+            if node.get("id") != Some(&Value::Null) {
+                let skipped = node["id"].as_i64().unwrap_or(0);
+                let id = next.checked_add_signed(skipped).expect("a number");
+                node["id"] = json!(id);
+                *next = id + 1;
+            }
+            let children = node.get_mut("children").and_then(Value::as_array_mut);
+            for child in children.into_iter().flatten() {
+                Self::number(child, next);
+            }
+        }
+
         fn node(&self, old: &Value, given: &Value) -> Value {
             let mut node = given.clone();
             node.as_object_mut().expect("a node").remove("from");
@@ -309,7 +365,9 @@ mod tests {
             tree["css"] = css;
             tree.as_object_mut().expect("a tree").remove("sent");
             self.tree = tree;
-            shown(&self.tree, &self.styles)
+            let mut numbered = self.tree.clone();
+            Self::number(&mut numbered, &mut 0);
+            shown(&numbered, &self.styles)
         }
     }
 
@@ -362,7 +420,7 @@ mod tests {
                     _ => self.node(depth - 1, styles),
                 })
                 .collect();
-            let mut node = json!({"type": kind, "id": self.below(9), "s": self.below(styles), "props": {}, "children": children});
+            let mut node = json!({"type": kind, "id": if self.below(9) == 0 { json!(null) } else { json!(self.below(9)) }, "s": self.below(styles), "props": {}, "children": children});
             match self.below(12) {
                 0..=2 => node["props"]["key"] = json!(format!("/.{}", self.below(4))),
                 3 => node["mk"] = json!([self.below(styles), "1."]),
@@ -472,6 +530,27 @@ mod tests {
     }
 
     #[test]
+    fn a_row_put_in_first_leaves_the_others_as_they_were() {
+        let table = |rows: std::ops::Range<usize>| {
+            let count = rows.len();
+            let rows = rows.enumerate().map(|(at, row)| {
+                json!({"type": "tr", "id": at * 3 + 1, "s": 0, "props": {"key": format!("/.{row}")}, "children": [
+                    {"type": "td", "id": at * 3 + 2, "s": 0, "props": {}, "children": ["words"]},
+                    {"type": "td", "id": null, "s": 0, "props": {}, "children": []},
+                    {"type": "td", "id": at * 3 + 3, "s": 0, "props": {}, "children": []}]})
+            });
+            Arc::new(
+                json!({"type": "table", "id": 0, "s": 0, "props": {"rows": count},
+                "children": rows.collect::<Vec<_>>(), "css": {"styles": [{}]}}),
+            )
+        };
+        let mut sent = SentTree::default();
+        sent.text(&table(1..200));
+        let next = sent.text(&table(0..200));
+        assert!(next.contains(r#"{"same":[0,199]}"#), "{next}");
+    }
+
+    #[test]
     fn a_worker_cannot_write_the_marks_of_a_change() {
         let marks = json!({"same": [0, 9], "from": 7, "since": 3, "root": {}, "pictures": true});
         let marked = |mut node: Value| {
@@ -490,15 +569,15 @@ mod tests {
         let first: Value = serde_json::from_str(&sent.text(&tree("a"))).expect("JSON");
         assert_eq!(
             first,
-            json!({"type": "div", "s": 0, "props": {}, "sent": 1,
+            json!({"type": "div", "id": null, "s": 0, "props": {}, "sent": 1,
             "css": {"styles": [{"color": "red"}]},
-            "children": [{}, {"type": "p", "s": 0, "props": {}, "children": ["a"]}]})
+            "children": [{"id": null}, {"type": "p", "id": null, "s": 0, "props": {}, "children": ["a"]}]})
         );
         let next: Value = serde_json::from_str(&sent.text(&tree("b"))).expect("JSON");
         assert_eq!(
             next["root"],
-            json!({"type": "div", "s": 0, "props": {}, "children": [
-            {}, {"type": "p", "s": 0, "props": {}, "from": 1, "children": ["b"]}]})
+            json!({"type": "div", "id": null, "s": 0, "props": {}, "children": [
+            {"id": null}, {"type": "p", "id": null, "s": 0, "props": {}, "from": 1, "children": ["b"]}]})
         );
     }
 
