@@ -5,8 +5,10 @@ use automerge::{
     ActorId, AutoCommit, ChangeHash, ObjId, ObjType, Prop, ROOT, ReadDoc, ScalarValue, Value,
 };
 
+use crate::ai_mark::beside_cell;
 use crate::database::{CELLS, FIELDS, ROWS, SEVERAL};
 use crate::model::{self, ATTACHMENT, BLOCKS, DELETED, KIND};
+use crate::patch::is_mark_key;
 use crate::revision_changes::object;
 use crate::values::field_of;
 
@@ -24,6 +26,10 @@ pub(crate) fn cell_of(path: &[String]) -> Option<(&str, &str)> {
         }
         _ => None,
     }
+}
+
+pub(crate) fn is_aside(key: &str) -> bool {
+    is_mark_key(key) || beside_cell(key).is_some()
 }
 
 pub(crate) fn of_cell(path: &[String], field: &str) -> Path {

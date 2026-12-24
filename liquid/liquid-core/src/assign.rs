@@ -107,6 +107,18 @@ impl AutomationSetup {
             _ => None,
         })
     }
+
+    pub fn fills(&self) -> bool {
+        (self.steps.iter()).any(|step| matches!(step.act, Step::Fill(_)))
+    }
+
+    pub(crate) fn passes_outside(&self) -> bool {
+        self.outside && self.fills() && self.assigns().is_some()
+    }
+
+    pub(crate) fn asks_first(&self) -> bool {
+        self.fills() || self.assigns().is_some()
+    }
 }
 
 impl Assign {
@@ -148,14 +160,12 @@ impl Assign {
 
 pub(crate) fn fingerprint(automation: &Automation) -> Result<String, Error> {
     let setup = encode(&automation.setup)?;
-    let mut hasher = Sha256::new();
-    hasher.update(automation.role.as_str());
-    hasher.update(setup);
-    Ok(hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect())
+    Ok(digest(&format!("{}{setup}", automation.role)))
+}
+
+pub(crate) fn digest(text: &str) -> String {
+    let hash = Sha256::digest(text);
+    hash.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 fn quoted(text: &str) -> String {
@@ -212,25 +222,25 @@ pub(crate) struct Arming {
 
 impl<S: Store> Workspace<S> {
     pub(crate) fn armed(&mut self, automation: &Automation) -> Result<bool, Error> {
-        if automation.setup.assigns().is_none() {
+        if !automation.setup.asks_first() {
             return Ok(true);
         }
         let print = self.store.kept(KeptKind::Armed, automation.id.as_str())?;
         Ok(print.as_deref() == Some(&fingerprint(automation)?))
     }
 
-    fn assigned_by(&mut self, automation: &AutomationId) -> Result<bool, Error> {
-        Ok(self.automation(automation)?.setup.assigns().is_some())
+    fn asking_first(&mut self, automation: &AutomationId) -> Result<bool, Error> {
+        Ok(self.automation(automation)?.setup.asks_first())
     }
 
-    pub(crate) fn starts_agents(&mut self, mutation: &Mutation) -> Result<bool, Error> {
+    pub(crate) fn needs_person(&mut self, mutation: &Mutation) -> Result<bool, Error> {
         match mutation {
-            Mutation::CreateAutomation { setup } => Ok(setup.assigns().is_some()),
+            Mutation::CreateAutomation { setup } => Ok(setup.asks_first()),
             Mutation::SetAutomation { automation, setup } => {
-                Ok(setup.assigns().is_some() || self.assigned_by(automation)?)
+                Ok(setup.asks_first() || self.asking_first(automation)?)
             }
             Mutation::SetAutomationOn { automation, .. }
-            | Mutation::SetAutomationRole { automation, .. } => self.assigned_by(automation),
+            | Mutation::SetAutomationRole { automation, .. } => self.asking_first(automation),
             _ => Ok(false),
         }
     }
@@ -287,7 +297,7 @@ impl<S: Store> Workspace<S> {
         }
         let (kind, id) = (KeptKind::Armed, automation.to_string());
         let (on, stored) = (arming.on, self.automation(&automation)?);
-        let print = match on && stored.setup.assigns().is_some() {
+        let print = match on && stored.setup.asks_first() {
             true => Some(fingerprint(&stored)?),
             false => None,
         };
@@ -338,7 +348,7 @@ impl<S: Store> Workspace<S> {
         row: &RowId,
     ) -> Result<Row, Error> {
         let mut shown = self.calculated_row(table, row)?;
-        self.link_names(reader, table, std::slice::from_mut(&mut shown))?;
+        self.finish_rows(reader, table, std::slice::from_mut(&mut shown))?;
         Ok(shown)
     }
 
@@ -346,7 +356,7 @@ impl<S: Store> Workspace<S> {
         let automation = self.automation(automation)?;
         let (table, row) = self.test_row(&automation)?;
         let (at, _) = automation.setup.assign_step().ok_or(Error::NotFound)?;
-        self.rehearse(&automation, &table, &row, at, |this| {
+        self.rehearse(&automation, &table, &row, 0..at, |this| {
             let title = this.title_for(&automation.role, &table, &row)?;
             let host = automation.setup.assigns().map(|assign| &*assign.host);
             let liq = match automation.pairing {

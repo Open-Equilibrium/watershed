@@ -1,25 +1,24 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::ops::RangeInclusive;
 
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::transaction::Transactable;
-use automerge::{ActorId, AutoCommit, Change, ChangeHash, ObjId, Prop, ROOT, ReadDoc, ScalarValue};
+use automerge::{AutoCommit, Change, ChangeHash, ObjId, ObjType, Prop, ROOT, ReadDoc, ScalarValue};
 
+use crate::ai_mark::{MARK, NOT_SORTED, beside_cell, is_open_mark, keys_beside};
 use crate::calculation::LINES;
 use crate::copies::{Copies, Heads, Held, Made, Open, Units, alike, fields, pair_copies, places};
 use crate::inverse_moment::Moment;
 use crate::inverse_sequence::{Aligned, Rewrite, put};
+use crate::inverse_shown::{Chosen, held_as, hidden, kind_of, shown, shown_in};
 use crate::inverse_staying::{Others, Staying};
 use crate::patch::{self, Holders, object};
-use crate::review_stand::{Order, is_later};
+use crate::review_stand::Order;
 use crate::source::SOURCES;
 use crate::{
-    BlockId, CopiedRun, Document, Error, FieldId, connection, database, link_index, model,
-    numbering, row_move, section_value, values,
+    BlockId, CopiedRun, Document, Error, FieldId, FieldKind, automation, connection, database,
+    link_index, model, numbering, row_move, section_value, values,
 };
 use crate::{app_draft, entry_map, root_map};
-
-pub(crate) const MARK: &str = "ai.";
 
 pub(crate) type Settled<T> = Result<Result<T, Open>, Error>;
 
@@ -65,7 +64,7 @@ pub(crate) enum Step {
     Item(ObjId, ObjId),
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Touched {
     pub(crate) path: Vec<Step>,
     made: bool,
@@ -80,76 +79,6 @@ pub(crate) fn held(doc: &AutoCommit, map: &ObjId, key: &str, heads: Heads) -> Op
     };
     let (value, id) = found.ok().flatten()?;
     Some(held_as(value, id))
-}
-
-pub(crate) struct Chosen<'a> {
-    made: HashMap<&'a ActorId, Vec<RangeInclusive<u64>>>,
-    start: Option<Vec<ChangeHash>>,
-}
-
-impl<'a> Chosen<'a> {
-    fn of(changes: &'a [Change], start: Option<Vec<ChangeHash>>) -> Self {
-        let mut made: HashMap<&ActorId, Vec<RangeInclusive<u64>>> = HashMap::new();
-        for change in changes {
-            let known = made.entry(change.actor_id()).or_default();
-            known.push(change.start_op().get()..=change.max_op());
-        }
-        Self { made, start }
-    }
-
-    fn made(&self, id: &ObjId) -> bool {
-        let ObjId::Id(counter, by, _) = id else {
-            return false;
-        };
-        let known = self.made.get(by).into_iter().flatten();
-        known.into_iter().any(|made| made.contains(counter))
-    }
-
-    fn other_at(
-        &self,
-        doc: &AutoCommit,
-        map: &ObjId,
-        key: &str,
-        heads: &[ChangeHash],
-    ) -> Option<(Held, ObjId)> {
-        let all = doc.get_all_at(map, key, heads).ok()?;
-        let (value, id) = all.into_iter().rfind(|(_, id)| !self.made(id))?;
-        Some((held_as(value, id.clone()), id))
-    }
-
-    pub(crate) fn before(
-        &self,
-        doc: &AutoCommit,
-        map: &ObjId,
-        key: &str,
-        heads: &[ChangeHash],
-    ) -> Option<Held> {
-        let other = self.other_at(doc, map, key, heads);
-        let other = other.map(|(held, _)| held);
-        other.or_else(|| held(doc, map, key, Some(heads)))
-    }
-
-    fn hidden(
-        &self,
-        doc: &AutoCommit,
-        (then, here): (&ObjId, &ObjId),
-        key: &str,
-        before: &[ChangeHash],
-    ) -> Option<Held> {
-        let start = self.start.as_deref()?;
-        let (_, shown) = doc.get_at(here, key, start).ok()??;
-        let (hidden, by) = self.other_at(doc, here, key, start)?;
-        let was = self.other_at(doc, then, key, before);
-        let is_hidden = self.made(&shown) && !was.is_some_and(|(_, was)| is_later(&was, &by));
-        is_hidden.then_some(hidden)
-    }
-}
-
-fn held_as(value: automerge::Value, id: ObjId) -> Held {
-    match value {
-        automerge::Value::Object(kind) => Held::Object(kind, id),
-        automerge::Value::Scalar(value) => Held::Scalar(value.into_owned()),
-    }
 }
 
 pub(crate) fn by_key(doc: &AutoCommit, map: &ObjId, key: &str, heads: Heads) -> Option<ObjId> {
@@ -275,6 +204,21 @@ fn entries_in(touched: &BTreeMap<ObjId, Touched>) -> BTreeSet<(String, String)> 
     entries
 }
 
+fn moved_away(
+    document: &Document,
+    gone: &Gone,
+    touched: &BTreeMap<ObjId, Touched>,
+) -> BTreeMap<ObjId, Touched> {
+    let mut away = BTreeMap::new();
+    if matches!(document, Document::Table(_)) && !gone.is_empty() {
+        let of = touched
+            .iter()
+            .filter(|(_, found)| stays(document, gone, &found.path, ""));
+        away.extend(of.map(|(id, found)| (id.clone(), found.clone())));
+    }
+    away
+}
+
 struct Together<'a> {
     changes: &'a [Change],
     before: Vec<ChangeHash>,
@@ -353,10 +297,14 @@ pub(crate) fn take_back(
     (document, gone): (&Document, &Gone),
     changes: &[Change],
     (others, copies): (&Others, &Copies),
+    ends: bool,
 ) -> Settled<Taken> {
     let start = doc.get_heads();
     let mut taken = Taken::default();
-    let mut left = Left::new();
+    let mut left = Left {
+        ends,
+        ..Left::default()
+    };
     let mut entries: BTreeSet<Vec<String>> = BTreeSet::new();
     let mut changes = changes.to_vec();
     changes.sort_by(|one, other| {
@@ -408,7 +356,7 @@ pub(crate) fn take_back(
         taken.changed =
             taken.changed || !alike(doc, (was.as_ref(), Some(&start)), (now.as_ref(), None))?;
     }
-    let shown = left.iter().filter(|(_, shown)| **shown);
+    let shown = left.cells.iter().filter(|(_, shown)| **shown);
     let cells: BTreeSet<_> = shown
         .map(|((row, field), _)| (row, values::field_of(field)))
         .collect();
@@ -418,10 +366,10 @@ pub(crate) fn take_back(
 
 fn entry_at(doc: &AutoCommit, entry: &[String], heads: Heads) -> Option<Held> {
     let (key, path) = entry.split_last()?;
-    let map = path
-        .iter()
-        .try_fold(ROOT, |map, key| by_key(doc, &map, key, heads))?;
-    held(doc, &map, key, heads)
+    let path: Vec<Step> = path.iter().cloned().map(Step::Key).collect();
+    let then = Moment::of(doc, heads);
+    let map = then.at(&path)?;
+    shown(&then, (&map, &path), key)
 }
 
 fn entry_of(path: &[Step]) -> Vec<String> {
@@ -440,7 +388,7 @@ pub(crate) fn restore(
 ) -> Result<Vec<CopiedRun>, Error> {
     let mut since = doc.get_changes(&then);
     since.retain(|change| !root_map::is_fixed(&change.hash()));
-    let heads = (then, doc.get_heads());
+    let heads = (then.clone(), doc.get_heads());
     let chosen = Chosen::of(&since, None);
     let inverse = Inverse::of(
         doc,
@@ -448,22 +396,46 @@ pub(crate) fn restore(
         (&chosen, &since),
         heads,
         (&Others::default(), &Copies::none()),
-        &mut Left::new(),
+        &mut Left::default(),
     )?;
-    let made = inverse
-        .map(|inverse| inverse.write(doc, gone))
-        .ok()
-        .transpose()?;
+    let made = inverse.ok().map(|mut inverse| {
+        let marks = inverse.maps.iter();
+        let beside: Vec<_> = marks
+            .filter_map(|(row, key, _, _)| {
+                let field = key.strip_prefix(MARK)?;
+                let cells = by_key(doc, row, database::CELLS, None)?;
+                let several = doc.get_all(&cells, field).ok()?.len() > 1;
+                let was = shown_in(doc, &cells, field, Some(&then)).filter(|_| several)?;
+                Some((cells, field.to_owned(), Some(was), false))
+            })
+            .collect();
+        inverse.maps.extend(beside);
+        for (_, key, was, _) in &mut inverse.maps {
+            was.take_if(|was| is_open(key, was));
+        }
+        inverse.maps.retain(|(map, key, was, _)| {
+            let is_mark = beside_cell(key).is_some() && was.is_none();
+            !is_mark || !is_open_or_empty(key, held(doc, map, key, None).as_ref())
+        });
+        inverse.write(doc, gone)
+    });
+    let made = made.transpose()?;
     Ok(made.unwrap_or_default().noted(document))
 }
 
 type Cell = (String, String);
-type Left = BTreeMap<Cell, bool>;
+
+#[derive(Default)]
+struct Left {
+    ends: bool,
+    cells: BTreeMap<Cell, bool>,
+    changed: HashSet<Cell>,
+}
 
 fn cell(path: &[Step], key: &str) -> Option<Cell> {
     let (field, row) = match path {
         [row @ .., Step::Key(cells)] if row.len() == 4 && cells == database::CELLS => (key, row),
-        row => (key.strip_prefix(MARK)?, row),
+        row => (beside_cell(key)?, row),
     };
     let [
         Step::Key(blocks),
@@ -477,107 +449,192 @@ fn cell(path: &[Step], key: &str) -> Option<Cell> {
     (blocks == model::BLOCKS && rows == database::ROWS).then(|| (row.clone(), field.to_owned()))
 }
 
-fn one_value(doc: &AutoCommit, table: &str, name: &str) -> bool {
-    database::holds(doc, &BlockId::stored(table), &FieldId::stored(name))
-        .is_ok_and(|(kind, several)| values::holds_values(kind) && !several)
+fn keys_of(then: &Moment, map: Option<&ObjId>) -> Vec<String> {
+    match (map, then.heads) {
+        (None, _) => Vec::new(),
+        (Some(map), Some(heads)) => then.doc.keys_at(map, heads).collect(),
+        (Some(map), None) => then.doc.keys(map).collect(),
+    }
 }
 
-struct RowThen<'a> {
-    moment: &'a Moment<'a>,
-    row: Option<ObjId>,
-    cells: Option<ObjId>,
+fn is_open(key: &str, held: &Held) -> bool {
+    matches!(held, Held::Scalar(value) if value.as_str().is_some_and(|mark| is_open_mark(key, mark)))
 }
 
-impl<'a> RowThen<'a> {
-    fn of(moment: &'a Moment<'a>, path: &[Step]) -> Self {
-        let row = moment.at(path);
-        let cells = (row.as_ref()).and_then(|row| moment.map(row, database::CELLS));
-        Self { moment, row, cells }
+fn is_open_or_empty(key: &str, held: Option<&Held>) -> bool {
+    held.is_none_or(|held| is_open(key, held))
+}
+
+#[derive(Default)]
+struct Beside {
+    cells: BTreeSet<String>,
+    marks: BTreeSet<String>,
+}
+
+#[derive(Default)]
+struct KeysOfRow {
+    known: HashMap<Vec<String>, HashMap<String, Beside>>,
+    several: HashMap<(String, String), bool>,
+    converted: HashMap<(String, String), bool>,
+}
+
+impl KeysOfRow {
+    fn converted(&mut self, [after, now]: [&Moment; 2], path: &[Step], name: &str) -> bool {
+        let [_, Step::Key(table), ..] = path else {
+            return false;
+        };
+        let place = (table.clone(), name.to_owned());
+        *self.converted.entry(place).or_insert_with(|| {
+            match (kind_of(after, path, name), kind_of(now, path, name)) {
+                (Some(FieldKind::Text), Some(FieldKind::Number | FieldKind::Date)) => false,
+                (then, now) => then != now,
+            }
+        })
     }
 
-    fn lives(&self) -> bool {
-        let deleted = (self.row.as_ref()).and_then(|row| self.moment.held(row, model::DELETED));
-        deleted == Some(Held::Scalar(false.into()))
+    fn several(&mut self, doc: &AutoCommit, path: &[Step], name: &str) -> bool {
+        let [_, Step::Key(table), ..] = path else {
+            return true;
+        };
+        let place = (table.clone(), name.to_owned());
+        *self.several.entry(place).or_insert_with(|| {
+            database::holds(doc, &BlockId::stored(table), &FieldId::stored(name))
+                .map_or(true, |(_, several)| several)
+        })
     }
 
-    fn keys_of(&self, name: &str) -> Vec<String> {
-        let (doc, heads) = (self.moment.doc, self.moment.heads);
-        let all = self.cells.iter().flat_map(|cells| match heads {
-            Some(heads) => doc.keys_at(cells, heads),
-            None => doc.keys(cells),
+    fn together(&mut self, moments: [&Moment; 3], path: &[Step], field: &str) -> [Vec<String>; 2] {
+        let name = values::field_of(field);
+        if self.several(moments[2].doc, path, name) {
+            return [vec![field.to_owned()], keys_beside(field).into()];
+        }
+        let known = self.known.entry(entry_of(path)).or_insert_with(|| {
+            let mut found: HashMap<String, Beside> = HashMap::new();
+            for then in moments {
+                let row = then.at(path);
+                let cells = (row.as_ref()).and_then(|row| then.map(row, database::CELLS));
+                for key in keys_of(then, cells.as_ref()) {
+                    let of = found.entry(values::field_of(&key).to_owned()).or_default();
+                    of.cells.insert(key);
+                }
+                for key in keys_of(then, row.as_ref()) {
+                    if let Some(of) = beside_cell(&key).map(values::field_of) {
+                        found.entry(of.to_owned()).or_default().marks.insert(key);
+                    }
+                }
+            }
+            found
         });
-        all.filter(|key| values::field_of(key) == name).collect()
-    }
-
-    fn parts(&self, keys: &[String], mark: &str) -> Vec<Option<Held>> {
-        let cell = |key: &String| self.moment.held(self.cells.as_ref()?, key);
-        let mark = (self.row.as_ref()).and_then(|row| self.moment.held(row, mark));
-        keys.iter().map(cell).chain([mark]).collect()
+        let beside = known.get(name);
+        let mut cells = beside.map_or_else(BTreeSet::new, |beside| beside.cells.clone());
+        cells.insert(field.to_owned());
+        let marks = beside.map_or_else(Vec::new, |beside| beside.marks.iter().cloned().collect());
+        [cells.into_iter().collect(), marks]
     }
 }
 
 fn changed_since(
     touched: &BTreeMap<ObjId, Touched>,
-    [before, after, now]: [&Moment; 3],
+    [before, after, current]: [&Moment; 3],
     copies: &Copies,
     left: &mut Left,
 ) -> Settled<()> {
-    let doc = now.doc;
-    let mut single: HashMap<(&str, String), bool> = HashMap::new();
+    let doc = current.doc;
+    let mut rows = KeysOfRow::default();
+    let mut settled = HashSet::new();
     for (id, found) in touched.iter().filter(|(_, found)| !found.made) {
-        let [_, Step::Key(table), ..] = &found.path[..] else {
-            continue;
-        };
-        let mut rows = None;
         for key in &found.keys {
             let Some((row, field)) = cell(&found.path, key) else {
                 continue;
             };
+            let at = (id, &found.path[..]);
+            let was = shown(before, at, key);
+            let made = shown(after, at, key);
             let path = &found.path[..4];
-            let [then, made, here] = rows.get_or_insert_with(|| {
-                [before, after, now].map(|moment| RowThen::of(moment, path))
-            });
-            if here.row.is_none() {
+            if current.at(path).is_none() {
                 continue;
             }
-            let (was, since) = (before.held(id, key), after.held(id, key));
+            let open = |held: &Option<Held>| is_open_or_empty(key, held.as_ref());
+            if beside_cell(key).is_some() && open(&was) && open(&made) {
+                continue;
+            }
             if alike(
                 doc,
                 (was.as_ref(), before.heads),
-                (since.as_ref(), after.heads),
+                (made.as_ref(), after.heads),
             )? {
                 continue;
             }
-            let name = values::field_of(&field);
-            let one = single
-                .entry((table, name.to_owned()))
-                .or_insert_with(|| one_value(doc, table, name));
-            let together: Vec<String> = if *one {
-                let keys: BTreeSet<_> = [&*then, made, here]
-                    .into_iter()
-                    .flat_map(|row| row.keys_of(name))
-                    .collect();
-                keys.into_iter().collect()
-            } else {
-                vec![field.clone()]
+            let whole = !rows.several(doc, path, values::field_of(&field));
+            let part = |of: &str| match whole {
+                true => values::field_of(of).to_owned(),
+                false => of.to_owned(),
             };
-            let parts = |row: &RowThen| row.parts(&together, &format!("{MARK}{field}"));
-            let (lived, lives) = (then.lives(), here.lives());
-            let gone = lived && made.lives() && !lives;
-            let (mut changed, mut back) = (gone, !gone);
-            let held = parts(here);
-            for (was, now) in parts(then).iter().zip(&held) {
-                back = back && alike(doc, (was.as_ref(), before.heads), (now.as_ref(), None))?;
+            let place = (row.clone(), part(&field));
+            if whole && !settled.insert(place.clone()) {
+                continue;
             }
-            for (made, now) in parts(made).iter().zip(&held) {
-                match unchanged(doc, (made.as_ref(), after.heads), now.as_ref(), copies)? {
+            let lives = |then: &Moment| {
+                let deleted = then
+                    .at(path)
+                    .and_then(|row| then.held(&row, model::DELETED));
+                deleted == Some(Held::Scalar(false.into()))
+            };
+            let [together, beside] = rows.together([before, after, current], path, &field);
+            let parts = |then: &Moment| -> Vec<Option<Held>> {
+                let row = then.at(path);
+                let cells = (row.as_ref()).and_then(|row| then.map(row, database::CELLS));
+                let under = under(path, database::CELLS);
+                let cell = |key: &String| shown(then, (cells.as_ref()?, &under), key);
+                let mark = |key: &String| {
+                    let mark = then.held(row.as_ref()?, key);
+                    mark.filter(|mark| !is_open(key, mark))
+                };
+                (together.iter().map(cell))
+                    .chain(beside.iter().map(mark))
+                    .collect()
+            };
+            let (then, there) = (lives(before), lives(current));
+            let gone = then && lives(after) && !there;
+            let of = values::field_of(&field);
+            let (was, now) = (parts(before), parts(current));
+            let held_before = was[..together.len()].iter().any(Option::is_some);
+            let converted = held_before && rows.converted([after, current], path, of);
+            let (mut changed, mut back) = (gone || converted, !gone);
+            let gains = |at: usize, then: &Option<Held>| {
+                let note = at.checked_sub(together.len()).map(|at| &beside[at]);
+                note.filter(|key| then.is_none() && key.starts_with(NOT_SORTED))
+            };
+            for (at, (was, now)) in was.iter().zip(&now).enumerate() {
+                back = back
+                    && (gains(at, was).is_some()
+                        || alike(doc, (was.as_ref(), before.heads), (now.as_ref(), None))?);
+            }
+            for (at, (made, now)) in parts(after).iter().zip(&now).enumerate() {
+                if gains(at, made).is_some_and(|key| key.ends_with('/')) {
+                    continue;
+                }
+                let made = (made.as_ref(), after.heads);
+                match unchanged(doc, made, now.as_ref(), copies)? {
                     Ok(unchanged) => changed |= !unchanged,
                     Err(open) => return Ok(Err(open)),
                 }
             }
+            changed |= left.changed.contains(&place);
+            if changed {
+                left.cells
+                    .retain(|(at, key), _| *at != row || part(key) != place.1);
+                left.changed.insert(place);
+            }
             if changed && !back {
-                let keys = together.into_iter().chain([field]);
-                left.extend(keys.map(|key| ((row.clone(), key), lived || lives)));
+                let marked = beside.iter().filter_map(|key| beside_cell(key));
+                let marked: Vec<String> = marked.map(str::to_owned).collect();
+                left.cells.extend(
+                    together
+                        .into_iter()
+                        .chain(marked)
+                        .map(|key| ((row.clone(), key), then || there)),
+                );
             }
         }
     }
@@ -590,6 +647,13 @@ fn is_draft(path: &[Step], key: &str) -> bool {
         [Step::Key(map)] => map == app_draft::DRAFTS,
         _ => false,
     }
+}
+
+fn is_last_run(path: &[Step], key: &str) -> bool {
+    let [Step::Key(map), Step::Key(_)] = path else {
+        return false;
+    };
+    map == automation::AUTOMATIONS && key == automation::LAST
 }
 
 fn always_there(map: &ObjId, key: &str) -> bool {
@@ -628,6 +692,15 @@ impl Inverse {
         left: &mut Left,
     ) -> Settled<Self> {
         let mut touched = touched(doc, changes);
+        let away = moved_away(document, gone, &touched);
+        let [then, since, current] = &[
+            Moment::before(doc, &before, chosen),
+            Moment::of(doc, Some(&after)),
+            Moment::of(doc, None),
+        ];
+        if let Err(open) = changed_since(&away, [then, since, current], copies, left)? {
+            return Ok(Err(open));
+        }
         let staying = Staying::of(
             doc,
             document,
@@ -674,12 +747,8 @@ impl Inverse {
         if let Some(open) = aligned.values_mut().find_map(|aligned| aligned.open.take()) {
             return Ok(Err(open));
         }
-        let then = Moment::before(doc, &before, chosen);
-        let since = Moment::of(doc, Some(&after));
-        let current = Moment::of(doc, None);
-        let idle = idle(&touched, [&then, &since, &current], &aligned)?;
-        let moments = [&then, &since, &current];
-        if let Err(open) = changed_since(&touched, moments, copies, left)? {
+        let idle = idle(&touched, [then, since, current], &aligned)?;
+        if let Err(open) = changed_since(&touched, [then, since, current], copies, left)? {
             return Ok(Err(open));
         }
         let blocks = staying.blocks();
@@ -688,6 +757,7 @@ impl Inverse {
         let mut maps: Vec<_> = maps
             .map(|(map, key, value)| (map, key, value, false))
             .collect();
+        let mut kept: Vec<Vec<String>> = Vec::new();
         for (id, found) in touched.iter().filter(|(_, found)| !found.keys.is_empty()) {
             if idle.iter().any(|path| found.path.starts_with(path)) {
                 continue;
@@ -710,15 +780,16 @@ impl Inverse {
                 continue;
             }
             for key in &found.keys {
-                if cell(&found.path, key).is_some_and(|cell| left.contains_key(&cell)) {
+                if cell(&found.path, key).is_some_and(|cell| left.cells.contains_key(&cell)) {
                     continue;
                 }
                 if idle.contains(&under(&found.path, key)) {
                     continue;
                 }
-                let made = held(doc, id, key, Some(&after));
-                let was = chosen.before(doc, id, key, &before);
-                let hidden = chosen.hidden(doc, (id, &here), key, &before);
+                let made = shown(since, (id, &found.path), key);
+                let was = shown(then, (id, &found.path), key);
+                let hidden = hidden(then, chosen, (id, &here, &found.path), key);
+                let hidden = hidden.filter(|hidden| !is_open(key, hidden));
                 if !found.made && was == made && hidden.is_none() {
                     continue;
                 }
@@ -736,7 +807,7 @@ impl Inverse {
                     maps.push((here.clone(), model::LOST.to_owned(), None, false));
                     continue;
                 }
-                let now = held(doc, &here, key, None);
+                let now = shown(current, (&here, &found.path), key);
                 let hides = |obj, heads| held(doc, obj, model::DELETED, heads) == Some(HIDDEN);
                 let ended = key == model::LOST && was.is_some() && now.is_none();
                 if ended && hides(id, Some(&after[..])) != hides(&here, None) {
@@ -750,6 +821,15 @@ impl Inverse {
                 if waited && !lost(&here, None) {
                     continue;
                 }
+                let open = |held: &Option<Held>| is_open_or_empty(key, held.as_ref());
+                let waits = open(&made) && (open(&now) || open(&was));
+                if made != now && waits && beside_cell(key).is_some() {
+                    if was.as_ref().is_some_and(|was| !is_open(key, was)) {
+                        entries.insert(entry_of(&under(&found.path, key)));
+                        maps.push((here.clone(), key.clone(), was, false));
+                    }
+                    continue;
+                }
                 let made = (made.as_ref(), Some(&after[..]));
                 let unchanged = match unchanged(doc, made, now.as_ref(), copies)? {
                     Ok(unchanged) => unchanged,
@@ -761,11 +841,20 @@ impl Inverse {
                 let newer_draft =
                     is_draft(&found.path, key) && app_draft::other_begun_since(doc, key, &after);
                 if !unchanged {
-                    let returned = (was.as_ref(), Some(&before[..]));
-                    if !found.made && !newer_draft && alike(doc, returned, (now.as_ref(), None))? {
+                    if is_last_run(&found.path, key) {
                         continue;
                     }
-                    return Err(Error::Conflict);
+                    let returned = (was.as_ref(), Some(&before[..]));
+                    let returned = (open(&was) && open(&now) && beside_cell(key).is_some())
+                        || alike(doc, returned, (now.as_ref(), None))?;
+                    if !found.made && !newer_draft && returned {
+                        continue;
+                    }
+                    if !left.ends {
+                        return Err(Error::Conflict);
+                    }
+                    kept.push(entry_of(&under(&found.path, key)));
+                    continue;
                 }
                 if !found.made && was.is_some() && newer_draft {
                     return Err(Error::Conflict);
@@ -781,6 +870,23 @@ impl Inverse {
                     maps.push((here.clone(), key.clone(), hidden.or(was), hides));
                 }
             }
+        }
+        for stay in &mut kept {
+            if let Some(whole) = entries.iter().find(|entry| stay.starts_with(entry)) {
+                stay.clone_from(whole);
+            }
+        }
+        for stay in kept {
+            entries.remove(&stay);
+            let shown = entry_at(doc, &stay, None).is_some_and(|now| !is_deleted(doc, &now));
+            let Some((key, path)) = stay.split_last() else {
+                continue;
+            };
+            let map = path
+                .iter()
+                .try_fold(ROOT, |map, key| by_key(doc, &map, key, None));
+            maps.retain(|(at, of, _, _)| Some(at) != map.as_ref() || of != key);
+            left.cells.insert((path.join(" "), key.clone()), shown);
         }
         let mut texts = 0;
         let mut sequences = staying.sequences;
@@ -900,6 +1006,13 @@ fn refill(
     Ok(())
 }
 
+fn is_deleted(doc: &AutoCommit, held: &Held) -> bool {
+    let Held::Object(ObjType::Map, id) = held else {
+        return false;
+    };
+    self::held(doc, id, model::DELETED, None) == Some(Held::Scalar(true.into()))
+}
+
 fn under(path: &[Step], key: &str) -> Vec<Step> {
     let key = Step::Key(key.to_owned());
     path.iter().cloned().chain([key]).collect()
@@ -915,12 +1028,16 @@ fn idle(
     for (id, found) in touched.iter().filter(|(_, found)| !found.made) {
         let here = current.walk(&found.path, aligned);
         for key in &found.keys {
-            let (was, made) = (before.held(id, key), after.held(id, key));
+            let at = (id, &found.path[..]);
+            let was = shown(before, at, key);
+            let made = shown(after, at, key);
             let (then, since) = ((was.as_ref(), before.heads), (made.as_ref(), after.heads));
             if was == made || !alike(doc, then, since)? {
                 continue;
             }
-            let now = here.as_ref().and_then(|here| current.held(here, key));
+            let now = here
+                .as_ref()
+                .and_then(|here| shown(current, (here, &found.path), key));
             if !alike(doc, since, (now.as_ref(), None))? {
                 idle.push(under(&found.path, key));
             }

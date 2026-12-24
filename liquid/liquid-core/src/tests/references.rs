@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::review_uses::{Id, Sought, ids_in, references_written};
-use crate::{Cell, SectionEdit, TextMark};
+use crate::{Cell, OptionId, SectionEdit, TextMark};
 
 const REFERS: &[&str] = &[
     "AddAppView",
@@ -58,6 +58,7 @@ const REFERS: &[&str] = &[
     "SetFieldFormula",
     "SetFieldLink",
     "SetLine",
+    "SetOutsideRow",
     "SetRole",
     "SetRows",
     "SetTab",
@@ -756,6 +757,13 @@ export default app({ connections: { ours: connection() }, actions: {} });
                 let cells = json!([[self.given["client"], {"Links": [self.given["mara"]]}]]);
                 vec![of("rows", json!([cells]))]
             }
+            "SetOutsideRow" => {
+                let table = BlockId::stored(&self.text("own"));
+                let field = FieldId::stored(&self.text("chosen"));
+                let done = Cell::Select(OptionId::stored(&self.text("option")));
+                let row = self.w.receive_row(&table, &[(field, done)]).unwrap();
+                vec![of("row", json!(row)), of("state", json!("LetThrough"))]
+            }
             "SetRows" => {
                 let links = json!([[self.given["client"], {"Links": [self.given["mara"]]}]]);
                 vec![of("sets", json!([[[self.given["row"]], links]]))]
@@ -839,6 +847,7 @@ fn is_a_record(document: &Document, path: &[String]) -> bool {
         Document::Workspace => {
             ["links", "section-values", "tables", "apps", "proposals"].contains(&first)
         }
+        Document::Table(_) if last.starts_with("not_sorted.") => true,
         Document::Table(_) | Document::App(_) => first == "views",
         Document::Page(_) if last.starts_with("ranks/") => true,
         _ => first.starts_with("origin/"),

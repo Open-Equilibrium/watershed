@@ -4,9 +4,8 @@ use automerge::{AutoCommit, ChangeHash, ObjId, ReadDoc};
 
 use crate::database::{CELLS, Database, FIELDS, any_cell};
 use crate::model::{self, BLOCKS, NAME};
-use crate::patch::is_mark_key;
 use crate::review::{FieldMark, field_marks};
-use crate::review_stand::{Path, cell_of, value_in};
+use crate::review_stand::{Path, cell_of, is_aside, value_in};
 use crate::review_text::SeenText;
 use crate::review_work::{Counted, Over, made, page_of, row_of};
 use crate::revision::Known;
@@ -16,8 +15,8 @@ use crate::told_name::quoted;
 use crate::values::field_of;
 use crate::workspace::Workspace;
 use crate::{
-    Action, ActionId, Actor, BlockId, Document, Error, FieldId, PageId, Permission, RowId, Work,
-    WorkedOn,
+    Action, ActionId, Actor, BlockId, Document, Error, FieldId, PageId, Permission, RowId,
+    WorkDone, WorkedOn,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,7 +26,7 @@ pub struct ChangeLine {
     pub places: usize,
     pub lost: usize,
     pub by: Vec<Actor>,
-    pub work: Vec<Work>,
+    pub work: Vec<WorkDone>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -338,7 +337,7 @@ impl<S: Store> Workspace<S> {
             }
             let inside = |path: &Path| path.len() > 1 && (!is_table || path[0] == BLOCKS);
             for path in change.paths.iter().filter(|path| inside(path)) {
-                if path.last().is_some_and(|key| is_mark_key(key)) {
+                if path.last().is_some_and(|key| is_aside(key)) {
                     continue;
                 }
                 line.rows.extend(row_of(path).map(<[String]>::to_vec));

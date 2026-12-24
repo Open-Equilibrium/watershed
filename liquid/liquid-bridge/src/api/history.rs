@@ -85,6 +85,7 @@ pub struct BridgeSkippedStep {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeEntry {
     pub actions: Vec<String>,
+    pub cursor: String,
     pub at: i64,
     pub actor: BridgeActor,
     pub approver: Option<BridgeActor>,

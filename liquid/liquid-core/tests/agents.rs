@@ -413,6 +413,7 @@ fn purging_a_table_takes_proposals_that_refer_to_it_and_none_whose_words_only_lo
                 }
                 .into(),
             ],
+            outside: false,
         }),
     };
     let words_only = [
@@ -462,6 +463,7 @@ fn purging_a_table_takes_proposals_that_refer_to_it_and_none_whose_words_only_lo
                     matches: Match::NotEmpty,
                 }],
             }],
+            outside: false,
         }),
     };
     let unrelated = words_only.map(|step| office.proposed(&scribe, step));

@@ -1151,6 +1151,37 @@ fn the_short_form_of_an_animation_takes_its_scroll_timeline_back() {
         json!([["nearest", "block"]])
     );
     assert_eq!(shown("animation: a 2s"), json!(["auto"]));
-    assert!(refused(".a { animation-range: normal 50% }").contains("percentages of @keyframes"));
-    assert!(refused(".a { animation-range-start: normal normal }").contains("not supported"));
+    let range = |rules: &str| {
+        let css = format!("{moves} .a {{ animation: a 1s; {rules} }}");
+        let tree = styled(&css, &node("div", "a", json!([])), &Surroundings::default());
+        let seen = at(&tree.expect("styles"), &[]).clone();
+        json!([
+            seen["animation-range-start"][0],
+            seen["animation-range-end"][0]
+        ])
+    };
+    assert_eq!(
+        range("animation-range: entry"),
+        json!([["entry", [0, 0]], ["entry", [0, 100]]])
+    );
+    assert_eq!(
+        range("animation-range: entry 10% cover calc(50% - 20px)"),
+        json!([["entry", [0.0, 10.0]], ["cover", [-20.0, 50.0]]])
+    );
+    assert_eq!(
+        range("animation-range: 20px"),
+        json!([["cover", 20.0], "normal"])
+    );
+    assert_eq!(
+        range("animation-range: entry; animation: a 1s"),
+        json!(["normal", "normal"])
+    );
+    for invalid in [
+        "animation-range: entry 1% exit 2% 3%",
+        "animation-range-start: normal normal",
+    ] {
+        assert_eq!(range(invalid), json!(["normal", "normal"]), "{invalid}");
+    }
+    assert!(refused(".a { animation-range: middle }").contains("use one of cover"));
+    assert!(refused(".a { animation-timeline: view(block 10px) }").contains("animation-range"));
 }

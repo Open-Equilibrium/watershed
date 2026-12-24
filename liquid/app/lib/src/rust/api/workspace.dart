@@ -1301,6 +1301,7 @@ enum BridgeMutationKind {
   discardAppDraft,
   applyAppDraft,
   restoreAppVersion,
+  setOutsideRow,
   addComment,
   editComment,
   resolveComment,
@@ -1597,6 +1598,8 @@ enum BridgeResourceKind {
   templates,
   reviews,
   capabilities,
+  asks,
+  localModel,
   comments,
 }
 

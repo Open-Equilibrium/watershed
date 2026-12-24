@@ -170,9 +170,10 @@ impl Reader<'_> {
             align_self: items(self.text("align-self")),
             justify_items: items(self.across("justify-items")).unwrap_or(AlignItems::NORMAL),
             justify_self: items(self.across("justify-self")),
-            align_content: match self.style.contains_key("centers") {
-                true => AlignContent::SAFE_CENTER,
-                false => content(self.text("align-content")),
+            align_content: match (self.style.contains_key("centers"), self.text("centers")) {
+                (true, "safe") => AlignContent::SAFE_CENTER,
+                (true, _) => AlignContent::CENTER,
+                _ => content(self.text("align-content")),
             },
             justify_content: content(self.across("justify-content")),
             gap: Size {

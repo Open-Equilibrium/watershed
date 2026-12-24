@@ -11,18 +11,19 @@ use crate::joined::{own_column, own_value};
 use crate::model::{
     self, APP, AREAS, BLOCK, BLOCKS, ICON, NAME, PAGES, PARENT, SORT, TABLE, TABLES, TITLE, VIEWS,
 };
-use crate::patch::is_mark_key;
 use crate::review::Compared;
 use crate::review_behind::Sought as TextSought;
 use crate::review_inside::{Brought, documents_of};
 use crate::review_lines::{add_actor, thread_of};
 use crate::review_moves::{blocks_written, texts_written};
-use crate::review_stand::{Path, Standing, cell_of, of_cell, rewritten_fields, value_in};
+use crate::review_stand::{Path, Standing, cell_of, is_aside, of_cell, rewritten_fields, value_in};
+use crate::review_staying::OnPages;
 use crate::review_uses::{Sought, ids_in};
 use crate::revision::batch_after;
 use crate::revision_changes::written_paths;
 use crate::revision_undo::left_standing;
 use crate::row_page::id_of;
+use crate::run_history::run_of;
 use crate::store::Store;
 use crate::tab::TABS;
 use crate::workspace::Workspace;
@@ -48,12 +49,12 @@ pub enum WorkedOn {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkTaken {
-    pub work: Vec<Work>,
+    pub work: Vec<WorkDone>,
     pub mark: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Work {
+pub struct WorkDone {
     pub on: WorkedOn,
     pub name: String,
     pub values: usize,
@@ -192,7 +193,7 @@ struct Worked {
 }
 
 pub(crate) struct Counted {
-    pub(crate) work: Work,
+    pub(crate) work: WorkDone,
     from: BTreeSet<ActionId>,
 }
 
@@ -202,7 +203,7 @@ impl Counted {
         people
             .iter()
             .for_each(|(_, person)| add_actor(&mut by, person));
-        let work = Work {
+        let work = WorkDone {
             on: WorkedOn::Block,
             name: String::new(),
             values: 0,
@@ -227,7 +228,7 @@ fn shown_first(a: &Counted, b: &Counted) -> Ordering {
 pub(crate) fn is_work(path: &[String], on: &[String]) -> bool {
     !path[on.len()..]
         .iter()
-        .any(|key| key == SORT || is_mark_key(key))
+        .any(|key| key == SORT || is_aside(key))
 }
 
 fn place_of(path: &[String]) -> Path {
@@ -407,7 +408,7 @@ impl<S: Store> Workspace<S> {
                 if is_chosen {
                     chosen.push((at, action));
                 }
-            } else if standing.contains(&action.id)
+            } else if (standing.contains(&action.id) || run_of(&action).is_some())
                 && !matches!(action.operation, Operation::Revert { .. })
             {
                 let mut written = Written::new();
@@ -536,6 +537,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         let mut found: HashMap<ActionId, Vec<Counted>> = HashMap::new();
+        let mut theirs = OnPages::new();
         let none = HashMap::new();
         let taken = since.taken.iter().map(|taken| &taken.document);
         let pages = places.keys().copied().chain(taken);
@@ -556,7 +558,9 @@ impl<S: Store> Workspace<S> {
             if sought.blocks.is_empty() && sought.put.is_empty() {
                 continue;
             }
-            for ((block, put), people) in self.people_behind(document, &sought)? {
+            let behind = self.people_behind(document, &sought)?;
+            theirs.insert(document.clone(), behind.theirs);
+            for ((block, put), people) in behind.people {
                 if let Some(put) = put {
                     let mut taken = since.taken.iter();
                     let taken = taken.find(|taken| taken.hash == put);
@@ -587,7 +591,7 @@ impl<S: Store> Workspace<S> {
             matches!(made.on, WorkedOn::Block | WorkedOn::View) && worked.shaped
         });
         let grown = grown.map(|(_, action, made, _)| ((*action).clone(), made.place.clone()));
-        let staying = self.staying(together, grown.collect())?;
+        let staying = self.staying(together, grown.collect(), &theirs)?;
         for ((_, action, made, mut worked), sought) in all.into_iter().zip(sought) {
             if staying.contains(&made.place) {
                 continue;
@@ -612,7 +616,7 @@ impl<S: Store> Workspace<S> {
                 continue;
             }
             if let Some(name) = self.name_of(document, made.on, path)? {
-                let work = Work {
+                let work = WorkDone {
                     on: made.on,
                     name,
                     values: worked.values.len(),
@@ -629,39 +633,6 @@ impl<S: Store> Workspace<S> {
             work.sort_by(shown_first);
         }
         Ok(found)
-    }
-
-    fn staying(
-        &mut self,
-        together: &[ActionId],
-        grown: Vec<(ActionId, Place)>,
-    ) -> Result<HashSet<Place>, Error> {
-        let (mut ids, places): (Vec<ActionId>, Vec<Place>) = grown.into_iter().unzip();
-        ids.dedup();
-        if ids.is_empty() {
-            return Ok(HashSet::new());
-        }
-        for tried in [together, &ids]
-            .into_iter()
-            .filter(|tried| !tried.is_empty())
-        {
-            let staying = self.try_revert(tried, |workspace| {
-                let mut staying = HashSet::new();
-                for (document, path) in &places {
-                    let doc = workspace.doc(document)?;
-                    let entry = value_in(doc, path, None);
-                    if entry.is_some_and(|(_, entry)| !model::deleted(doc, &entry)) {
-                        staying.insert((document.clone(), path.clone()));
-                    }
-                }
-                Ok(staying)
-            });
-            match staying {
-                Err(Error::Conflict | Error::NoChange | Error::Purged) => {}
-                staying => return staying,
-            }
-        }
-        Ok(HashSet::new())
     }
 
     fn sought(&mut self, made: &Made) -> Result<Sought, Error> {
@@ -789,7 +760,7 @@ impl<S: Store> Workspace<S> {
             for (document, hash) in &action.changes {
                 let mut places: HashSet<Path> = HashSet::new();
                 for path in &self.compared(document, hash)?.paths {
-                    if !path.last().is_some_and(|key| is_mark_key(key)) {
+                    if !path.last().is_some_and(|key| is_aside(key)) {
                         places.insert(place_of(path));
                     }
                 }
@@ -901,7 +872,7 @@ impl<S: Store> Workspace<S> {
                 continue;
             }
             let tried: Vec<ActionId> = fits.iter().chain(&part).cloned().collect();
-            match self.try_revert(&tried, |_| Ok(())) {
+            match self.try_revert(&tried, |_, _| Ok(())) {
                 Ok(()) | Err(Error::NoChange) => fits = tried,
                 Err(Error::Conflict) if part.len() > 1 => {
                     let older = part.split_off(part.len() / 2);

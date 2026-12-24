@@ -1,11 +1,12 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use automerge::{AutoCommit, ChangeHash, ObjId, ROOT};
+use automerge::{AutoCommit, ChangeHash, ObjId, ROOT, ReadDoc};
 
 use crate::copies::{Heads, Held};
-use crate::inverse::{Chosen, Step, by_key, held};
+use crate::inverse::{Step, by_key, held};
 use crate::inverse_sequence::Aligned;
+use crate::inverse_shown::{Chosen, Stood, held_as};
 
 type Maps = HashMap<String, Option<ObjId>>;
 
@@ -38,10 +39,27 @@ impl<'a> Moment<'a> {
     }
 
     pub(crate) fn held(&self, map: &ObjId, key: &str) -> Option<Held> {
-        match (self.chosen, self.heads) {
-            (Some(chosen), Some(heads)) => chosen.before(self.doc, map, key, heads),
-            _ => held(self.doc, map, key, self.heads),
+        match self.chosen {
+            Some(_) => self.standing(map, key).pop().map(|(held, _)| held),
+            None => held(self.doc, map, key, self.heads),
         }
+    }
+
+    pub(crate) fn standing(&self, map: &ObjId, key: &str) -> Vec<Stood> {
+        let found = match self.heads {
+            Some(heads) => self.doc.get_all_at(map, key, heads),
+            None => self.doc.get_all(map, key),
+        };
+        let found = found.into_iter().flatten();
+        let mut found: Vec<Stood> = found
+            .map(|(value, id)| (held_as(value, id.clone()), id))
+            .collect();
+        if let Some(chosen) = self.chosen
+            && found.iter().any(|(_, id)| !chosen.made(id))
+        {
+            found.retain(|(_, id)| !chosen.made(id));
+        }
+        found
     }
 
     pub(crate) fn map(&self, map: &ObjId, key: &str) -> Option<ObjId> {

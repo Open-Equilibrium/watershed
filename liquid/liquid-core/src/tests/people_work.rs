@@ -5,7 +5,7 @@ use super::*;
 use crate::formula::Formula;
 use crate::{
     Cell, Filter, Match, NewField, OptionId, RowId, RowQuery, SectionEdit, Sort, TabId, TabSetup,
-    TextMark, View, Work, WorkedOn,
+    TextMark, View, WorkDone, WorkedOn,
 };
 
 const PEOPLE: usize = 1_000;
@@ -123,10 +123,14 @@ fn is_named(name: &str) -> bool {
 }
 
 fn our_words(text: &str) -> Vec<String> {
-    let words = text.split(|ch: char| !ch.is_alphanumeric());
+    let signs: Vec<char> = text.chars().collect();
+    let words = signs.chunk_by(|one, next| {
+        let in_word = [one, next].iter().all(|sign| sign.is_alphanumeric());
+        in_word && !(one.is_numeric() && next.is_alphabetic())
+    });
     words
+        .map(String::from_iter)
         .filter(|word| is_ours(word))
-        .map(str::to_owned)
         .collect()
 }
 
@@ -211,6 +215,29 @@ impl Crew {
 
     fn views(&mut self, page: &PageId) -> Vec<View> {
         self.here.views(page, 0, 50).unwrap_or_default()
+    }
+
+    fn links_on_other_words(&mut self, to: &(WorkedOn, String)) -> usize {
+        let pages = self.shown().pages;
+        let mut blocks = HashSet::new();
+        for page in pages {
+            for view in self.views(&page) {
+                let section = self.here.section(&page, &view.block).unwrap();
+                let runs = section.into_iter().flatten().flat_map(|known| known.runs);
+                for run in runs.filter(|run| !run.text.contains(PEOPLES)) {
+                    for mark in &run.marks {
+                        if let TextMark::Link(link) = mark
+                            && let Some(page) = link.strip_prefix(crate::PAGE_LINK)
+                            && let Some(uses) = self.named_page(&PageId::stored(page))
+                            && uses.contains(to)
+                        {
+                            blocks.insert(view.block.clone());
+                        }
+                    }
+                }
+            }
+        }
+        blocks.len()
     }
 
     fn text_facts(&mut self, page: &PageId, within: &Within, facts: &mut Facts) {
@@ -618,17 +645,25 @@ impl Crew {
             };
             let (doc, index) = self.here.database_index(&table).unwrap();
             let to_cell = Cell::Links(vec![to.clone()]);
-            crate::database::set_cell(doc, index, &table, &row.id, &field.id, &to_cell, &[])
-                .unwrap();
+            crate::database::set_cell(
+                doc,
+                index,
+                &table,
+                &row.id,
+                &field.id,
+                &to_cell,
+                (false, &[]),
+            )
+            .unwrap();
             self.linked
                 .insert(at(&[&table, &row.id, &field.id, &"=", &to]));
             let run = self.here.record_run(
                 &crate::AutomationId::new().unwrap(),
                 Permission::Owner,
-                None,
                 vec![Document::Table(table)],
                 Vec::new(),
                 crate::automation::Told::default(),
+                &mut Vec::new(),
             );
             run.unwrap();
             return;
@@ -657,10 +692,10 @@ impl Crew {
             let run = self.here.record_run(
                 &crate::AutomationId::new().unwrap(),
                 Permission::Owner,
-                None,
                 vec![Document::Table(table)],
                 Vec::new(),
                 crate::automation::Told::default(),
+                &mut Vec::new(),
             );
             run.unwrap();
             return;
@@ -1121,8 +1156,8 @@ fn some_row(dice: &mut Dice, rows: &[crate::Row]) -> Option<RowId> {
     (dice.below(2) == 0).then_some(row)
 }
 
-fn names(work: &[Work], fact: &Fact) -> bool {
-    let told = |of: &Within, counts: fn(&Work) -> bool| {
+fn names(work: &[WorkDone], fact: &Fact) -> bool {
+    let told = |of: &Within, counts: fn(&WorkDone) -> bool| {
         let named = |(on, name): &(WorkedOn, String)| {
             let mut same = work
                 .iter()
@@ -1220,7 +1255,10 @@ fn reverts_take_no_work_untold(seed: u64) -> HashMap<&'static str, usize> {
                 let work = work.map(|taken| taken.work).unwrap_or_default();
                 let unseen = unseen(&crew, &before);
                 for work in work.iter().filter(|work| work.on == WorkedOn::Row) {
-                    let used = uses_in(&before, work.on, &work.name) + unseen;
+                    let named = (work.on, work.name.clone());
+                    let used = uses_in(&before, work.on, &work.name)
+                        + crew.links_on_other_words(&named)
+                        + unseen;
                     assert!(
                         work.uses <= used,
                         "seed {seed} step {step}: {used} used, {work:?}"

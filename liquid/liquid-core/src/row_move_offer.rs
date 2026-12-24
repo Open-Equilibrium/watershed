@@ -410,7 +410,7 @@ impl<S: Store> Workspace<S> {
         for row in rows {
             shown.push(index.at(row).ok_or(Error::NotFound)?.stored_row());
         }
-        self.link_names(&Permission::Owner, table, &mut shown)?;
+        self.finish_rows(&Permission::Owner, table, &mut shown)?;
         Ok(shown)
     }
 

@@ -16,9 +16,16 @@ use crate::workspace::Workspace;
 use crate::{Action, ActionId, Actor, Document, Error, Operation};
 
 type Mark = (String, String);
-type Marks = Rc<BTreeSet<Mark>>;
+pub(crate) type Marks = Rc<BTreeSet<Mark>>;
 type On = (String, Option<ChangeHash>);
-type Behind = HashMap<On, Vec<(ActionId, Actor)>>;
+
+#[derive(Default)]
+pub(crate) struct Behind {
+    pub(crate) people: HashMap<On, Vec<(ActionId, Actor)>>,
+    pub(crate) theirs: HashMap<String, Theirs>,
+}
+
+pub(crate) type Theirs = HashMap<ObjId, Marks>;
 
 #[derive(Default)]
 pub(crate) struct Sought {
@@ -125,7 +132,7 @@ impl<'a> Writers<'a> {
     }
 }
 
-fn marked(units: &Units) -> HashMap<&ObjId, Marks> {
+pub(crate) fn marked(units: &Units) -> HashMap<&ObjId, Marks> {
     let mut found: HashMap<&ObjId, BTreeSet<Mark>> = HashMap::new();
     for mark in &units.marks {
         let ScalarValue::Str(value) = mark.value() else {
@@ -384,6 +391,7 @@ impl<S: Store> Workspace<S> {
                 standing.push((on, stand));
             }
         }
+        let mut cut_out: Vec<(&String, Vec<(ObjId, Marks)>)> = Vec::new();
         for (block, hash) in &sought.cut {
             let before = doc.get_change_meta_by_hash(hash);
             let before = before.map_or_else(Vec::new, |change| change.deps.to_vec());
@@ -391,6 +399,16 @@ impl<S: Store> Workspace<S> {
             let after = text_in(doc, block, Some(&[*hash]));
             let after: HashSet<ObjId> = after.items.into_iter().map(|unit| unit.id).collect();
             let made = sought.blocks.contains(block).then_some(None);
+            if made.is_some() {
+                let marks = marked(&then);
+                let cut = then.items.iter().map(|unit| &unit.id);
+                let cut = cut.filter(|id| {
+                    let made = letters.past.change_of(id).map(|at| letters.past.hashes[at]);
+                    !after.contains(id) && made.is_none_or(|made| !sought.returned.contains(&made))
+                });
+                let cut = cut.map(|id| (id.clone(), marks.get(id).cloned().unwrap_or_default()));
+                cut_out.push((block, cut.collect()));
+            }
             let puts = put_into.get(block).into_iter().flatten().copied();
             for of in made.into_iter().chain(puts.map(Some)) {
                 let on = (block.clone(), of.map(|at| letters.past.hashes[at]));
@@ -428,12 +446,25 @@ impl<S: Store> Workspace<S> {
             }
         }
         letters.hand_on();
-        let mut found = Behind::new();
+        let mut found = Behind::default();
+        let now = standing.iter().take(sought.blocks.len());
+        for ((block, _), ids) in now {
+            let owned = ids.iter().filter(|id| letters.owners.contains_key(id));
+            let theirs = found.theirs.entry(block.clone()).or_default();
+            theirs.extend(owned.map(|id| (id.clone(), Marks::default())));
+        }
+        for (block, cut) in cut_out {
+            let theirs = found.theirs.entry(block.clone()).or_default();
+            let owned = cut
+                .into_iter()
+                .filter(|(id, _)| letters.owners.contains_key(id));
+            theirs.extend(owned);
+        }
         for (on, ids) in standing {
             let owners = ids.iter().filter_map(|id| letters.owners.get(id));
             for owner in owners.collect::<BTreeSet<_>>() {
                 let writer = writers.of(&mut self.store, &letters.past.hashes[*owner])?;
-                let known = found.entry(on.clone()).or_default();
+                let known = found.people.entry(on.clone()).or_default();
                 known.extend(writer.map(|writer| (writer.0.clone(), writer.1.clone())));
             }
         }

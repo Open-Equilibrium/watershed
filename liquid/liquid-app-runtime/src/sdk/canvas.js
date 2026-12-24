@@ -216,6 +216,7 @@ function weigh(node) {
 }
 
 function fit() {
+  for (const node of view?.spared ?? []) if (watched() > WATCHED) spare(node);
   if (!crowded()) return;
   drawings();
   COLLECT();
@@ -233,9 +234,14 @@ function swept() {
   }
 }
 
+function sideOf(node, name) {
+  const held = node.sides?.[name];
+  return held && held.base === node.props[name] ? held.value : node.props[name];
+}
+
 function sizeOf(node) {
   const [width, height] = [["width", 300], ["height", 150]].map(([name, usual]) => {
-    const given = Number.parseInt(node.props[name], 10);
+    const given = Number.parseInt(sideOf(node, name), 10);
     return given >= 0 ? given : usual;
   });
   if (width * height > LARGEST) throw new Error(`a <canvas> has at most 16,777,216 pixels; make width and height smaller`);

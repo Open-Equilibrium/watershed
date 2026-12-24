@@ -307,6 +307,9 @@ pub fn settled<'a>(
 pub fn targets(action: &Action) -> &[ActionId] {
     match &action.operation {
         Operation::Revert { reverted, .. } => reverted,
+        Operation::Run {
+            run: Some(first), ..
+        } => std::slice::from_ref(first),
         Operation::Keep { kept } => kept,
         _ => &[],
     }
@@ -628,11 +631,12 @@ impl<S: Store> Workspace<S> {
             approver: None,
             quiet: false,
         };
-        self.record(action, &[], Vec::new(), Vec::new())?;
+        let mut changed = vec![crate::Changed::Reviews];
+        self.record(action, &[], Vec::new(), Vec::new(), &mut changed)?;
         Ok(crate::Applied {
             action: id,
             created: None,
-            changed: vec![crate::Changed::Reviews],
+            changed,
             ran: Vec::new(),
             left: crate::Left::default(),
         })

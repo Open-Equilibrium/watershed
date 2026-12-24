@@ -6,13 +6,13 @@ use automerge::{AutoCommit, ChangeHash, ObjType, ReadDoc, ScalarValue, Value};
 
 use crate::automation::{ATTENTION, LAST};
 use crate::database::{CELLS, FIELDS, LINK, OPTIONS, ROWS};
-use crate::inverse::MARK;
 use crate::link_index::LINKS;
 use crate::model::{self, APPS, BLOCKS, DELETED, SORT, TABLES, TEXT, VIEWS};
-use crate::patch::is_mark_key;
 use crate::proposal::PROPOSALS;
 use crate::review_lines::thread_of;
-use crate::review_stand::{CELL, Found, Heads, Path, cell_of, deletions, of_cell, read, value_in};
+use crate::review_stand::{
+    CELL, Found, Heads, Path, cell_of, deletions, is_aside, of_cell, read, value_in,
+};
 use crate::revision::batch_after;
 use crate::revision_changes::{object, written_by};
 use crate::revision_undo::undone_by;
@@ -138,11 +138,7 @@ fn is_told(document: &Document, path: &[String]) -> bool {
         _ => false,
     };
     let is_place = [SORT, DELETED].contains(&last) || last.starts_with(crate::joined::RANKED);
-    !is_record
-        && !is_place
-        && !is_mark_key(last)
-        && !last.starts_with(MARK)
-        && !first.starts_with(crate::template_read::ORIGIN)
+    !is_record && !is_place && !is_aside(last) && !first.starts_with(crate::template_read::ORIGIN)
 }
 
 fn gathered(

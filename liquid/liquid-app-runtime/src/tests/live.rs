@@ -321,15 +321,16 @@ export default function View() {
         (numbers[23], numbers[24]) = (-1.0, -1.0);
         numbers
     };
-    let at = |y: f64| {
-        let boxes = [place(1.0, 0.0, 0.0, 100.0), place(2.0, 0.0, y, 10.0)];
+    let at = |y: f64, side: f64| {
+        let boxes = [place(1.0, 0.0, 0.0, 100.0), place(2.0, 0.0, y, side)];
         control(json!({"op": "measure", "render": 99, "boxes": boxes}))
     };
-    let said = |options: &str, places: &[f64]| {
+    let within = |options: &str, side: f64, places: &[f64]| {
         let ui = ui.replace("OPTIONS", options);
-        let steps: Vec<_> = places.iter().map(|y| at(*y)).collect();
+        let steps: Vec<_> = places.iter().map(|y| at(*y, side)).collect();
         shown(run(&ui, &steps).last().unwrap())
     };
+    let said = |options: &str, places: &[f64]| within(options, 10.0, places);
     assert_eq!(said("{ rootMargin: \"0px\" }", &[50.0]), "out ");
     assert_eq!(said("{ root: box.current }", &[50.0, 150.0]), "in out ");
     let wide = "{ root: box.current, rootMargin: \"0px 0px 100% 0px\" }";
@@ -338,6 +339,12 @@ export default function View() {
         said("{ rootMargin: \"200px 0%\" }", &[790.0, 811.0]),
         "in out "
     );
+    let most = "{ root: box.current, threshold: [1, 0.6] }";
+    assert_eq!(said(most, &[98.0, 97.0, 92.0, 98.0]), "out in out ");
+    let whole = "{ root: box.current, threshold: 1 }";
+    for (y, side) in [(30.1, 22.7), (30.3, 10.1), (60.3, 22.4)] {
+        assert_eq!(within(whole, side, &[y]), "in ", "{y} {side}");
+    }
 }
 
 #[test]
@@ -369,9 +376,9 @@ fn a_failure_names_its_line_and_stays_the_one_that_is_shown() {
             "50 milliseconds",
         ),
         (
-            "onClick={() => {\n  held.current.closest(\"p\"); }}",
+            "onClick={() => {\n  held.current.closest(\"p:hover\"); }}",
             "ui.tsx:5:",
-            "closest",
+            "finds no elements by",
         ),
     ];
     for (prop, place, cause) in cases {

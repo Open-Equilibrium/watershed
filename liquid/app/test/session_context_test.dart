@@ -72,6 +72,7 @@ void main() {
 
   test('a draft send carries browser annotations and diff comments to the thread it starts', () async {
     final draft = SessionState(project)..chooseStartRoot(acmeRoot);
+    await pumpEventQueue();
     await draft.loadStart();
 
     expect(

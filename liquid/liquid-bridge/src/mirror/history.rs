@@ -3,7 +3,7 @@ use std::ops::Range;
 use liquid_core::{
     ActionId, Actor, BlockId, ChangeLine, Entry, EntryQuery, Left, ObjectChange, Origin, Pending,
     Permission, ProposedChanges, ReviewMarks, ReviewState, Role, RoleId, RowVersion, SkippedStep,
-    ThreadChanges, Version, VersionMarks, Work, WorkTaken, WorkedOn,
+    ThreadChanges, Version, VersionMarks, WorkDone, WorkTaken, WorkedOn,
 };
 use meta_harness_core::visible_name;
 
@@ -37,7 +37,7 @@ mirrors! {
     (step: SkippedStep) -> BridgeSkippedStep { step, what, reason }
     (version: Version) -> BridgeVersion { after, at, actor, save_point }
     (marks: VersionMarks) -> BridgeVersionMarks { returning, changing, leaving }
-    (work: Work) -> BridgeWork { what: work.on.mirror(), name, values, shaped, uses, by }
+    (work: WorkDone) -> BridgeWork { what: work.on.mirror(), name, values, shaped, uses, by }
     (taken: WorkTaken) -> BridgeWorkTaken { work, mark }
     (line: ChangeLine) -> BridgeChangeLine { title, actions, places, lost, by, work }
     (thread: ThreadChanges) -> BridgeThreadChanges { actor, at, lines, elsewhere }
@@ -201,6 +201,7 @@ impl BridgeEntry {
     pub(crate) fn of(entry: Entry, roles: &[Role]) -> Self {
         Self {
             actions: entry.actions.mirror(),
+            cursor: entry.cursor.mirror(),
             at: entry.at,
             actor: entry.actor.mirror(),
             approver: entry.approver.mirror(),

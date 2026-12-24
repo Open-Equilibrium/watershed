@@ -1,21 +1,21 @@
 use liquid_core::{
     Access, Assign, AssignedRow, Assignee, Attention, Automation, AutomationSetup, AutomationStep,
-    CellInput, ChosenPairing, FieldId, LastRun, ModelPick, NamedAgent, NewThread, Order,
+    CellInput, ChosenPairing, FieldId, Fill, LastRun, ModelPick, NamedAgent, NewThread, Order,
     PlannedStep, Ran, Start, StartFor, StartState, Step, TestPlan, ThreadPermissions, Trigger,
-    Worker,
+    Unsure, Worker,
 };
 
 use super::database::filters;
 use super::{Mirror, mirrors, same_fields, same_kinds};
 use crate::api::automation::{
     BridgeAssign, BridgeAssignedRow, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup,
-    BridgeChosenPairing, BridgeLastRun, BridgeNamedAgent, BridgeNewThread, BridgeOrder,
+    BridgeChosenPairing, BridgeFill, BridgeLastRun, BridgeNamedAgent, BridgeNewThread, BridgeOrder,
     BridgePlannedStep, BridgeRan, BridgeStart, BridgeStartComment, BridgeStartRow,
     BridgeStartState, BridgeStep, BridgeStepCell, BridgeStepKind, BridgeTestPlan, BridgeTrigger,
-    BridgeTriggerKind, BridgeWorker, BridgeWorkspaceAutomation,
+    BridgeTriggerKind, BridgeUnsure, BridgeWorker, BridgeWorkspaceAutomation,
 };
 use crate::api::session::{BridgeModelChoice, BridgePermissions};
-use crate::given::{each, given, needed};
+use crate::given::{each, each_given, given, needed};
 use crate::message::message;
 
 mirrors! {
@@ -23,11 +23,13 @@ mirrors! {
         missing: automation.setup.missing().mirror(),
         id, setup, on, attention, last, owner, role, template, came_with, pairing,
     }
-    (setup: AutomationSetup) -> BridgeAutomationSetup { name, trigger, conditions, steps }
-    (last: LastRun) -> BridgeLastRun {
-        at, set, added, pages, notified, kept, assigned, skipped, stopped: None,
+    (setup: AutomationSetup) -> BridgeAutomationSetup {
+        name, trigger, conditions, steps, outside,
     }
-    (step: PlannedStep) -> BridgePlannedStep { what, skipped }
+    (last: LastRun) -> BridgeLastRun {
+        at, set, added, pages, notified, kept, assigned, skipped, filled, unsure, stopped: None,
+    }
+    (step: PlannedStep) -> BridgePlannedStep { what, skipped, waits }
     (plan: TestPlan) -> BridgeTestPlan { title, steps, failure: plan.failure.map(message) }
     (ran: Ran) -> BridgeRan {
         automation,
@@ -39,6 +41,7 @@ mirrors! {
     (worker: Worker) -> BridgeWorker {
         host, host_name, thread, agent, assignment: worker.message,
     }
+    (fill: Fill) -> BridgeFill { read, fill, instruction, like, unsure }
     (order: Order) -> BridgeOrder { title, message, previous, calls, fresh, stale }
     (row: AssignedRow) -> BridgeAssignedRow { table, row, automation, at, title }
     (start: Start) -> BridgeStart {
@@ -75,6 +78,7 @@ mirrors! {
             StartState::Refused(reason) => Some(reason),
             _ => None,
         },
+        outside: start.outside,
     }
 }
 
@@ -83,6 +87,7 @@ same_fields! {
 }
 
 same_kinds! {
+    BridgeUnsure = Unsure { FillAll, Below60, Below90 }
     BridgePermissions = ThreadPermissions { Supervised, AutoAcceptEdits, Auto, FullAccess }
     BridgeChosenPairing = ChosenPairing { Same, Other, Missing }
 }
@@ -150,6 +155,18 @@ impl BridgeAssign {
             to,
             task: self.task.clone(),
             field: None,
+        })
+    }
+}
+
+impl BridgeFill {
+    pub(crate) fn to_core(&self) -> Result<Fill, String> {
+        Ok(Fill {
+            read: each_given(&self.read, "field")?,
+            fill: each_given(&self.fill, "field")?,
+            instruction: self.instruction.clone(),
+            like: self.like,
+            unsure: self.unsure.mirror(),
         })
     }
 }
@@ -256,6 +273,7 @@ impl Mirror<BridgeStep> for Step {
             row: false,
             assign: None,
             only_if: Vec::new(),
+            fill: None,
         };
         match self {
             Self::Set { field, value } => BridgeStep {
@@ -295,6 +313,10 @@ impl Mirror<BridgeStep> for Step {
             Self::Assign(assign) => BridgeStep {
                 assign: Some((*assign).mirror()),
                 ..empty(BridgeStepKind::Assign)
+            },
+            Self::Fill(fill) => BridgeStep {
+                fill: Some((*fill).mirror()),
+                ..empty(BridgeStepKind::Fill)
             },
         }
     }
@@ -345,6 +367,7 @@ impl BridgeStep {
             BridgeStepKind::Assign => {
                 Step::Assign(Box::new(needed(&self.assign, "assign")?.to_core()?))
             }
+            BridgeStepKind::Fill => Step::Fill(Box::new(needed(&self.fill, "fill")?.to_core()?)),
         })
     }
 }
@@ -357,6 +380,7 @@ impl BridgeAutomationSetup {
             trigger: trigger.transpose()?,
             conditions: filters(&self.conditions)?,
             steps: each(&self.steps, BridgeStep::to_core)?,
+            outside: self.outside,
         })
     }
 }

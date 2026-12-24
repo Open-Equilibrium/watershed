@@ -746,6 +746,43 @@ fn an_import_over_a_pairing_adds_its_page() {
 }
 
 #[test]
+fn a_linked_thread_hears_of_its_own_proposal_and_raises_no_request() {
+    let desk = Desk::new("linked-waits");
+    let pair = Pairing::new(&desk.tokens, "wss://a", "a waiting token");
+    let access = pair.answered(desk.open(), &desk.tokens, IDS[0]);
+    assert_eq!(access, Ok(BridgeHostAccess::Ready));
+    for thread in ["t1", "t2"] {
+        desk.started(0, pair.link(), thread);
+    }
+    let ask = |thread: &str, command: &str, args: &Value, waits: &str| {
+        let mut liq = pair.fake.call(thread).unwrap();
+        liq.say(&json!({"thread": "t1", "command": command, "args": args, "waits": waits}));
+        liq.answer()
+    };
+    let table = json!({"table": "Tickets"});
+    let row = ask("t1", "row add", &table, "grant").unwrap()["row"].clone();
+    let remove = json!({"table": "Tickets", "rows": [row]});
+    let proposed = ask("t1", "row rm", &remove, "grant").unwrap();
+    let id = proposed["proposal"].as_str().unwrap();
+    let wait = |thread: &str| ask(thread, "proposals", &json!({"wait": id}), "proposal");
+    let told = |state: &str| json!({"proposal": id, "state": state});
+    let mut waiting = told("waiting");
+    waiting["again"] = json!(1_000);
+    assert_eq!(wait("t1").unwrap(), waiting);
+    assert_eq!(wait("t2").unwrap_err().code, "not_found");
+    desk.open().approve(id.into(), None).unwrap();
+    assert_eq!(wait("t1").unwrap(), told("allowed"));
+
+    let bare = ask("t3", "status", &Value::Null, "grant").unwrap_err();
+    assert_eq!((&*bare.code, bare.again), ("no_access", None));
+    let revoked = desk.open().revoke_agent_grant(IDS[0].into(), "t1".into());
+    revoked.unwrap();
+    assert_eq!(wait("t1").unwrap_err(), bare);
+    let grants = desk.open().find(query!(AgentGrants)).agent_grants;
+    assert_eq!(grants.len(), 2, "nothing was asked for");
+}
+
+#[test]
 fn a_call_ends_with_its_thread_its_listener_and_its_workspace() {
     let mut desk = Desk::new("calls-end");
     let pair = Pairing::new(&desk.tokens, "wss://a", "a token");
