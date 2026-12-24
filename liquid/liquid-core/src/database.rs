@@ -538,7 +538,9 @@ impl Index {
     fn set(&mut self, row: &RowId, field: &FieldId, cell: &Cell) {
         self.stamp = stamp();
         if let Some(&index) = self.positions.get(row) {
-            if matches!(cell, Cell::Links(_)) {
+            let links = |cell: Option<&Cell>| matches!(cell, Some(Cell::Links(_)));
+            let held = self.rows[index].cells.get(field.as_str());
+            if links(Some(cell)) || links(held) {
                 self.links = self.stamp;
             }
             self.rows[index].set(field, cell.clone());

@@ -5,6 +5,7 @@ import '../rust/api/database.dart';
 import '../rust/api/markdown.dart' show BridgePasted;
 import '../rust/api/section.dart' show BridgeParagraph, BridgeRun;
 import '../rust/api/session.dart' show BridgeModelChoice;
+import 'cell_values.dart' show groupKey;
 
 bool sameContent(Object? a, Object? b) {
   final (left, right) = (_parts(a), _parts(b));
@@ -12,6 +13,9 @@ bool sameContent(Object? a, Object? b) {
   return left.length == right.length &&
       left.indexed.every((part) => sameContent(part.$2, right[part.$1]));
 }
+
+List<String> _keys(Iterable<(String, BridgeCell)> of) =>
+    [for (final (key, value) in of) '$key ${groupKey(value)}']..sort();
 
 List<Object?>? _parts(Object? of) => switch (of) {
   final List<Object?> items => items,
@@ -43,10 +47,18 @@ List<Object?>? _parts(Object? of) => switch (of) {
     of.cards,
     of.sorts,
     of.filters,
-    if (of.group != null || of.layout == .board) of.folded,
+    if (of.group != null || of.layout == .board)
+      _keys([for (final value in of.folded) ('', value)]),
     of.subGroup,
-    if (of.subGroup != null) of.subFolded,
-    of.limits,
+    if (of.subGroup != null)
+      _keys([for (final value in of.subFolded) ('', value)]),
+    _keys([
+      for (final limit in of.limits)
+        ('${limit.field} ${limit.rows}', limit.value),
+    ]),
+    [for (final chosen in of.emptyGroups) '${chosen.field} ${chosen.shown}']
+      ..sort(),
+    _keys([for (final group in of.hidden) (group.field, group.value)]),
   ],
   BridgeChartSetup() => [
     (of.kind, of.table, of.page, of.block, of.source),
@@ -54,7 +66,6 @@ List<Object?>? _parts(Object? of) => switch (of) {
     (of.from, of.to, of.overTime, of.even),
     of.filters,
   ],
-  BridgeGroupLimit() => [of.field, of.value, of.rows],
   BridgeFilter() => [of.field, of.matches, of.value, of.until],
   BridgeCell() => [
     (of.kind, of.text, of.number, of.checked, of.worker),

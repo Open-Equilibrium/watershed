@@ -1,6 +1,6 @@
 use liquid_core::{
     BlockId, BlockKind, Cell, Copied, CopiedPart, Created, Document, Error, FieldKind, Found,
-    GroupLimit, Mutation, PageId, Permission, Place, View,
+    GroupLimit, HiddenGroup, Mutation, PageId, Permission, Place, View,
 };
 
 use super::joined::Desk;
@@ -132,6 +132,15 @@ impl Desk {
 fn a_view_over_several_tables_keeps_its_setup_over_their_copies() {
     let mut desk = Desk::new();
     desk.set_up();
+    let view = only_view(&mut desk.w, &desk.page);
+    let empty = Mutation::SetTabEmptyGroups {
+        page: desk.page.clone(),
+        view: view.id,
+        tab: view.tabs[0].id.clone(),
+        field: desk.column("State").field.id,
+        shown: false,
+    };
+    apply(&mut desk.w, empty).unwrap();
     let (told, order) = (desk.told(), desk.names(&all()));
     assert_eq!(order[0], "Refund");
     let first = [desk.tickets.id.clone(), desk.requests.id.clone()];
@@ -142,6 +151,9 @@ fn a_view_over_several_tables_keeps_its_setup_over_their_copies() {
         (desk.told(), desk.names(&all())),
         (told.clone(), order.clone())
     );
+    let state = desk.column("State").field.id;
+    let tab = only_view(&mut desk.w, &template).tabs[0].setup.clone();
+    assert_eq!(tab.shows_empty_groups(&state), Some(false));
     let page = from(&mut desk.w, &template);
     let third = desk.look_at(&page);
     assert_eq!((desk.told(), desk.names(&all())), (told, order));
@@ -197,7 +209,7 @@ fn rows_two_devices_place_at_once_take_another_between_them_and_copies_keep_that
 }
 
 #[test]
-fn the_limit_of_a_group_by_table_follows_the_copy_of_the_table() {
+fn a_limited_and_hidden_group_by_table_follows_the_copy_of_the_table() {
     let mut desk = Desk::new();
     let requests = |desk: &mut Desk| {
         let column = desk.column("Table").field;
@@ -210,12 +222,21 @@ fn the_limit_of_a_group_by_table_follows_the_copy_of_the_table() {
     let limit = Mutation::SetTabLimit {
         page: desk.page.clone(),
         view: desk.view.clone(),
-        tab: tab.id,
+        tab: tab.id.clone(),
         field: column.clone(),
         value: before.clone(),
         rows: Some(3),
     };
     apply(&mut desk.w, limit).unwrap();
+    let hide = Mutation::SetTabHidden {
+        page: desk.page.clone(),
+        view: desk.view.clone(),
+        tab: tab.id,
+        field: column.clone(),
+        value: before.clone(),
+        hidden: true,
+    };
+    apply(&mut desk.w, hide).unwrap();
     let (page, tables) = (
         desk.page.clone(),
         [desk.tickets.id.clone(), desk.requests.id.clone()],
@@ -230,12 +251,16 @@ fn the_limit_of_a_group_by_table_follows_the_copy_of_the_table() {
     let (_, value) = requests(&mut desk);
     assert_ne!(value, before);
     let tab = only_view(&mut desk.w, &template).tabs[0].setup.clone();
+    let hidden = HiddenGroup {
+        field: column.clone(),
+        value: value.clone(),
+    };
     let limit = GroupLimit {
         field: column,
         value,
         rows: 3,
     };
-    assert_eq!(tab.limits, [limit]);
+    assert_eq!((tab.limits, tab.hidden), (vec![limit], vec![hidden]));
 }
 
 #[test]
