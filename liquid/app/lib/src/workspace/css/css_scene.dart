@@ -117,10 +117,11 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
       final before = box.style;
       _move(box);
       anew |=
-          (box.layout ?? box.anchor) != null &&
           !identical(before, box.style) &&
           (!same(before.layout, box.style.layout) ||
-              !same(before.words, box.style.words));
+              !same(before.words, box.style.words)) &&
+          ((box.layout ?? box.anchor) != null ||
+              _linesOf(box).any((line) => line.lines != null));
       if (box.shape && !outlinedShapes.contains(box.tag)) box.shapeCache = null;
       if (box.canvas != null) canvases.add(box);
       if (box.isField) widgetBoxes.add(box);
@@ -301,12 +302,12 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
   }
 
   void _unsettle(Box box) {
-    var line = box.layout?.root.anchor;
-    while (line != null) {
+    for (var root = box.layout?.root; root != null;) {
+      final line = root.anchor ?? _linesOf(root).firstOrNull;
       line
-        ..flow = null
+        ?..flow = null
         ..layout?.dirty(line);
-      line = line.layout?.root.anchor;
+      root = line?.layout?.root;
     }
   }
 
@@ -317,11 +318,16 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     if (box.node < 0) _linesOf(box).forEach(_unword);
   }
 
-  static List<Box> _linesOf(Box inline) => [
-    if (inline.anchor case final line? when line.isText)
-      for (final part in line.parent!.children)
+  static List<Box> _linesOf(Box inline) {
+    var around = inline.parent;
+    while (around != null && around.flat) {
+      around = around.parent;
+    }
+    return [
+      for (final part in around?.children ?? const <Box>[])
         if (part.pieces?.any((piece) => piece.host == inline) ?? false) part,
-  ];
+    ];
+  }
 
   void _unword(Box line) {
     line.flow = null;

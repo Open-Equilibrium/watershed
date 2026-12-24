@@ -68,6 +68,8 @@ final _styles = <Map<String, Object?>>[
     ..._growing,
     'font-family': [0],
   },
+  {'display': 'block', 'width': 90, 'line-clamp': 1},
+  {'display': 'block', 'width': 70, 'line-clamp': 2, 'padding-left': 4},
 ];
 
 const _scrolling = {
@@ -554,6 +556,98 @@ void main() {
       expect(shown, _shown(kit));
       await tester.pumpWidget(const SizedBox());
     });
+  }
+
+  for (final display in const ['inline', 'inline-block']) {
+    for (final (moment, first, sent) in const [
+      ('while it moves', 10, false),
+      ('from the start', 900, false),
+      ('with a later tree', 10, true),
+    ]) {
+      testWidgets('a clamped $display part returns $moment', (tester) async {
+        _calm(tester, false);
+        addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
+        final kit = CssKit(tester);
+        final line = el('p', 1, 1, [
+          'some ',
+          el('b', 2, 2, ['word']),
+        ]);
+        Json said(String title) => el('p', 3, 0, ['x'], {'title': title});
+        await kit.show(
+          {
+            ...el('main', 0, 0, [line, said('one')]),
+            'sent': 1,
+          },
+          [
+            {'display': 'block'},
+            {'display': 'block', 'width': 190, 'line-clamp': 1},
+            {
+              'display': display,
+              ..._growing,
+              'animation-delay': [-first / 1000],
+              'animation-frames': [
+                [
+                  [
+                    0,
+                    {'padding-left': 0},
+                    null,
+                  ],
+                  [
+                    1,
+                    {'padding-left': 200},
+                    null,
+                  ],
+                ],
+              ],
+            },
+          ],
+        );
+        final scene = kit.state.scene;
+        List<Object?> words() => [
+          for (final box in scene.root!.all)
+            ...?box.lines?.parts.map((part) => part.place),
+        ];
+        bool stands() => scene.root!.all.any(
+          (box) =>
+              box.parent?.tag == 'p' &&
+              (box.lines?.parts.any(
+                    (part) =>
+                        part.piece >= 0 &&
+                        box.drawn[part.piece].host.tag == 'b',
+                  ) ??
+                  false),
+        );
+        var hidden = !stands();
+        for (var at = first; at < 950; at += 100) {
+          await tester.pump(const Duration(milliseconds: 100));
+          hidden |= !stands();
+        }
+        if (sent) {
+          await kit.place(.light, shown: false);
+          await tester.pump(const Duration(milliseconds: 100));
+          kit.answer({
+            'since': 1,
+            'sent': 2,
+            'root': el('main', 0, 0, [
+              {
+                'same': [0, 1],
+              },
+              {...said('two'), 'from': 1},
+            ]),
+          }, const []);
+          await kit.place(.light);
+        }
+        await tester.pump(const Duration(milliseconds: 100));
+        final shown = words();
+        expect((hidden, stands()), (true, true));
+        scene.forget();
+        await tester.pump();
+        expect(shown, words());
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
   }
 
   testWidgets('hidden parts hold no box of an earlier tree', (tester) async {
