@@ -357,6 +357,26 @@ final class NativePainter(final Canvas canvas, final Box box, Rect rect) {
       theme,
       colour ?? theme.accent[_state],
     );
+    _marks(rect, upended: upended);
+  }
+
+  void _marks(Rect rect, {required bool upended}) {
+    final marks = box.inside(marksTag)?.props['marks'];
+    if (marks is! List) return;
+    const thumb = 16.0;
+    final pen = Paint()..color = box.style.colour;
+    final (zoom, held) = (box.style.zoom, box.contentRect);
+    final left = rect.left + (upended ? held.top : held.left) / zoom;
+    final wide = (upended ? held.height : held.width) / zoom;
+    for (final share in marks.whereType<num>()) {
+      final along = box.style.rtl ? 1 - share : share;
+      final x = left + (thumb - 1) / 2 + (wide - thumb) * along;
+      final y = (rect.center.dy + 7).floorToDouble();
+      canvas.drawRect(
+        .fromLTWH(x.roundToDouble(), upended ? rect.height - y - 4 : y, 1, 4),
+        pen,
+      );
+    }
   }
 
   void _progress() {

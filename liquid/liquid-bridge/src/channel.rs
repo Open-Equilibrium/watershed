@@ -6,11 +6,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex, Weak};
 use std::thread::{Builder, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use liquid_channel::{
     CLIENT_WAIT, Failure, MAX_CLIENTS, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Request, Response,
-    off_path,
+    Waits, off_path,
 };
 use liquid_core::{Actor, CheckRun, Lister, PageSearch};
 use rustix::event::{PollFd, PollFlags, poll};
@@ -21,8 +21,10 @@ use crate::life::Life;
 use crate::linked::Link;
 use crate::state::{Door, Inner, State, locked};
 use crate::threads;
+use crate::waiting::{Awaited, Waiting};
 
 const FAILED_WAIT: Duration = Duration::from_millis(20);
+const EACH_WAITING: Duration = Duration::from_millis(100);
 const BETWEEN_ROUNDS: Duration = Duration::from_millis(1);
 pub(crate) const SIGN_OF_LIFE: Duration = Duration::from_secs(3);
 
@@ -129,6 +131,7 @@ impl Drop for Client {
 fn accept_loop(listener: UnixListener, door: Door, stopped: UnixStream, folder: PathBuf) {
     let clients = Arc::new(AtomicUsize::new(0));
     let life = Life::new();
+    let waiting = Arc::new(Waiting::new(EACH_WAITING));
     let mut serving: Vec<(Weak<UnixStream>, JoinHandle<()>)> = Vec::new();
     while runs_on(&stopped, || until_ready(&listener, &stopped)) {
         match listener.accept() {
@@ -149,9 +152,15 @@ fn accept_loop(listener: UnixListener, door: Door, stopped: UnixStream, folder: 
                 let door = door.clone();
                 let folder = folder.clone();
                 let life = life.clone();
+                let waiting = Arc::clone(&waiting);
                 let thread = Builder::new().spawn(move || {
                     let _client = client;
-                    serve(&served, &door, &folder, &life);
+                    let caller = Caller::Here {
+                        folder: &folder,
+                        life: &life,
+                        waiting: &waiting,
+                    };
+                    serve(&served, &door, &caller);
                     drop(served);
                 });
                 serving.retain(|(_, thread)| !thread.is_finished());
@@ -173,7 +182,7 @@ fn accept_loop(listener: UnixListener, door: Door, stopped: UnixStream, folder: 
     }
 }
 
-fn serve(stream: &UnixStream, door: &Door, folder: &Path, life: &Life) {
+fn serve(stream: &UnixStream, door: &Door, caller: &Caller<'_>) {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(CLIENT_WAIT));
     if !owner_only(stream) {
@@ -186,12 +195,7 @@ fn serve(stream: &UnixStream, door: &Door, folder: &Path, life: &Life) {
     }
     let out = Mutex::new(stream);
     answered(&out, SIGN_OF_LIFE, || {
-        call(
-            &mut BufReader::new(stream),
-            &out,
-            door,
-            &Caller::Here { folder, life },
-        )
+        call(&mut BufReader::new(stream), &out, door, caller)
     });
 }
 
@@ -277,6 +281,7 @@ pub(crate) enum Caller<'a> {
     Here {
         folder: &'a Path,
         life: &'a Life,
+        waiting: &'a Waiting,
     },
     Linked {
         link: &'a Link,
@@ -300,17 +305,64 @@ impl Caller<'_> {
         }
     }
 
-    pub(crate) fn actor(&self, inner: &mut Inner, thread: &str) -> Result<Actor, Failure> {
-        let actor = self.known(inner, thread)?;
+    fn waiting(&self) -> &Waiting {
+        match self {
+            Self::Here { waiting, .. } => waiting,
+            Self::Linked { link, .. } => &link.limits.waiting,
+        }
+    }
+
+    fn awaits(&self, request: &Request) -> Option<Awaited> {
+        request.waits?;
+        let thread = match self {
+            Self::Here { .. } => request.thread.clone(),
+            Self::Linked { thread, .. } => (*thread).to_owned(),
+        };
+        let proposal = request.args["wait"]
+            .as_str()
+            .filter(|_| request.command == "proposals");
+        Some(match proposal {
+            Some(id) => Awaited::Proposal {
+                thread,
+                id: id.to_owned(),
+            },
+            None => Awaited::Grant { thread },
+        })
+    }
+
+    fn told(&self, awaited: Option<Awaited>, value: &mut Value) {
+        let Some(awaited @ Awaited::Proposal { .. }) = awaited else {
+            return;
+        };
+        match value["state"] == "waiting" {
+            true => value["again"] = self.waiting().again(awaited, Instant::now()).into(),
+            false => self.waiting().ended(&awaited),
+        }
+    }
+
+    pub(crate) fn actor(
+        &self,
+        inner: &mut Inner,
+        thread: &str,
+        waits: Option<Waits>,
+    ) -> Result<Actor, Failure> {
+        let actor = self.known(inner, thread, waits)?;
         match self.life().over() {
             true => Err(stopped()),
             false => Ok(actor),
         }
     }
 
-    fn known(&self, inner: &mut Inner, thread: &str) -> Result<Actor, Failure> {
+    fn known(
+        &self,
+        inner: &mut Inner,
+        thread: &str,
+        waits: Option<Waits>,
+    ) -> Result<Actor, Failure> {
         match self {
-            Self::Here { folder, .. } => {
+            Self::Here {
+                folder, waiting, ..
+            } => {
                 let host = threads::host().ok_or_else(|| {
                     Failure::new(
                         "busy",
@@ -322,13 +374,29 @@ impl Caller<'_> {
                     inner.end_unlisted(&listing, Lister::Here(&listing.host))?;
                 }
                 let profile = threads::profile_of(folder, thread);
+                if waits == Some(Waits::Proposal) {
+                    let known = &mut inner.workspace;
+                    return known.known_agent(&host, thread, profile.as_ref());
+                }
                 let mut announced = Vec::new();
                 let actor =
                     inner
                         .workspace
                         .agent_actor(&host, thread, profile.as_ref(), &mut announced);
                 inner.notify(&announced);
-                actor
+                let awaited = Awaited::Grant {
+                    thread: thread.to_owned(),
+                };
+                match actor {
+                    Err(mut failure) if waits.is_some() && failure.code == "no_grant" => {
+                        failure.again = Some(waiting.again(awaited, Instant::now()));
+                        Err(failure)
+                    }
+                    decided => {
+                        waiting.ended(&awaited);
+                        decided
+                    }
+                }
             }
             Self::Linked { link, thread, .. } => {
                 inner.know_this_computer()?;
@@ -344,7 +412,7 @@ impl Caller<'_> {
     pub(crate) fn refusal(&self, door: &Door, failure: Failure) -> Failure {
         let known = door.open().and_then(|workspace| {
             let mut inner = workspace.state()?;
-            Ok(self.actor(&mut inner, "").err())
+            Ok(self.actor(&mut inner, "", None).err())
         });
         match known {
             Ok(Some(known)) if known.code == liquid_core::no_access().code => known,
@@ -366,7 +434,8 @@ pub(crate) fn call<W: Write>(
             format!("The request is no JSON object: {error}."),
         )
     })?;
-    let who = |inner: &mut Inner| caller.actor(inner, &request.thread);
+    let who = |inner: &mut Inner| caller.actor(inner, &request.thread, request.waits);
+    let awaited = caller.awaits(&request);
     let (command, args) = (request.command.as_str(), &request.args);
     match command {
         "page import" => {
@@ -393,7 +462,8 @@ pub(crate) fn call<W: Write>(
             return Ok(Begun::Search(Box::new(search)));
         }
         let done = inner.workspace.cli(actor, command, request.args);
-        let (value, changed) = done?;
+        let (mut value, changed) = done?;
+        caller.told(awaited, &mut value);
         inner.notify(&changed);
         Ok(Begun::Done(value))
     })?;

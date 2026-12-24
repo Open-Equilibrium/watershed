@@ -99,6 +99,7 @@ mod tests {
             thread: "t".into(),
             command: "app read".into(),
             args: json!({}),
+            waits: None,
         };
         let mut asked = 0;
         let ask = |request: Request| {

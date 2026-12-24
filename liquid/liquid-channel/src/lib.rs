@@ -84,6 +84,15 @@ pub struct Request {
     pub command: String,
     #[serde(default)]
     pub args: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits: Option<Waits>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Waits {
+    Grant,
+    Proposal,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -94,6 +103,8 @@ pub struct Failure {
     pub limit: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub again: Option<u64>,
 }
 
 impl Failure {
@@ -103,6 +114,7 @@ impl Failure {
             error: error.into(),
             limit: None,
             command: None,
+            again: None,
         }
     }
 
