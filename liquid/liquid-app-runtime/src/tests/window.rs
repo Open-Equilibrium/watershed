@@ -607,3 +607,19 @@ export default function View() {
     let seen = run(ui, &[styled(400, 300), measured]);
     assert_eq!(shown(&seen[2]), "xytrue,a,2,,", "{:?}", seen[2]);
 }
+
+#[test]
+fn an_element_sought_under_a_made_up_name_says_what_to_write() {
+    let ui = r#"import { useEffect, useState } from "liquid:app";
+export default function View() {
+  const [said, say] = useState("");
+  useEffect(() => { try { document["getElement" + "ById"]("a"); } catch (error) { say(error.message); } }, []);
+  return <main><i id="a">x</i><p>{said}</p></main>;
+}"#;
+    let seen = run(ui, &[styled(400, 300)]);
+    let said = shown(seen.last().expect("an answer"));
+    assert!(
+        said.contains("write document.getElementById(id)"),
+        "{seen:?}"
+    );
+}

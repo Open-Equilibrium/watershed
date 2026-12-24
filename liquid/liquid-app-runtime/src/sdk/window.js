@@ -108,6 +108,7 @@ const PAGE = only("document.documentElement", {
 globalThis.document = only("the document of an App", {
   documentElement: PAGE,
   getElementById(id) {
+    if (!FINDS.ids) throw new Error("Liquid finds elements by id only when the App writes getElementById out; write document.getElementById(id)");
     const shown = view?.orders.at(-1)?.[1] ?? [];
     const found = shown.find((node) => node.order >= 0 && node.props.id !== undefined && `${node.props.id}` === `${id}`);
     return found && id !== "" ? handle(found) : null;

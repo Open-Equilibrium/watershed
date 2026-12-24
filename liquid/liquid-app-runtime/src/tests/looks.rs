@@ -30,6 +30,22 @@ fn a_ref_sets_the_style_of_its_element_until_the_view_writes_it_again() {
     assert_eq!(shown(&seen[1]), "argb(1, 2, 3),7px,9px");
     assert_eq!(looks(&seen[1], "margin-top"), 7.0);
     assert_eq!(looks(&seen[1], "width"), 9.0);
+    let body = r#"if (!said) node.style.color = "rgb(1, 2, 3)"; say(said ? "twice" : "once");"#;
+    for (written, seen) in [
+        (
+            "said === \"twice\" ? \"rgb(4, 5, 6)\" : \"red\"",
+            ["#010203ff", "#040506ff"],
+        ),
+        ("\"red\"", ["#010203ff", "#010203ff"]),
+    ] {
+        let attributes = format!("style={{{{ color: {written} }}}}");
+        let answers = run(&view(body, &attributes), &[click(), click()]);
+        assert_eq!(
+            [1, 2].map(|at| looks(&answers[at], "color")),
+            seen,
+            "{written}"
+        );
+    }
 }
 
 #[test]
