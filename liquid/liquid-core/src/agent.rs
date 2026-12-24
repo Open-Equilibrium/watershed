@@ -773,7 +773,14 @@ impl<S: Store> Workspace<S> {
             PageId::new()?,
             &becomes,
         )?;
-        let named = (parts.automations.iter()).flat_map(|part| part.setup.templates());
+        let stays = parts.stays.automations.iter();
+        let stays = stays.filter_map(|(_, setup)| setup.as_ref());
+        let named = parts
+            .automations
+            .iter()
+            .map(|part| &part.setup)
+            .chain(stays);
+        let named = named.flat_map(crate::AutomationSetup::templates);
         let named = named.map(PageId::to_string).collect::<Vec<_>>();
         for id in parts.outside.iter().chain(&parts.sources).chain(&named) {
             scopes.extend(self.scope_named(id)?);

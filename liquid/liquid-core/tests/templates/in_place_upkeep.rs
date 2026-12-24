@@ -378,3 +378,33 @@ fn a_page_step_loses_a_parent_whose_row_stays_out() {
     b.w.revert(&owner(), &[changed.action]).unwrap();
     assert_eq!(state(&mut b, &template), before);
 }
+
+#[test]
+fn an_agent_changes_no_automation_that_uses_a_template_it_may_not_read() {
+    let mut b = Board::new();
+    let (here, tickets) = (b.area.clone(), b.tickets.clone());
+    let plans = table_in_area(&mut b.w, &here, "Plans");
+    let plan = common::row(&mut b.w, &plans);
+    let plan = b.w.row_page(&plans, &plan).unwrap();
+    let away = area(&mut b.w, "Secret");
+    let hidden = page(&mut b.w, &away, None, "Hidden");
+    let hidden = as_template(&mut b.w, &hidden, copied(&[], true));
+    let template = b.save(copied(&[(&tickets, true)], true));
+    let own = b.shown(&template, BlockKind::Database);
+    show(&mut b.w, &template, &plans);
+    makes_below(&mut b, &own, hidden, &here, &plan);
+    allow_grant(&mut b.w, "t", Access::CanEdit, Some(here), None);
+    let profile = AgentProfileId::new("scribe");
+    let agent = b.w.agent_actor("desk", "t", Some(&profile), &mut vec![]);
+    let agent = agent.unwrap();
+    let before = state(&mut b, &template);
+    let join = joins(&template, copied(&[(&plans, true)], false));
+    let refused = asks(&mut b, &agent, join).unwrap_err();
+    let nameless = Error::Denied {
+        capability: Capability::Read,
+        table: String::new(),
+    };
+    assert_eq!(refused, nameless);
+    assert!(b.w.proposals().unwrap().is_empty());
+    assert_eq!(state(&mut b, &template), before);
+}
