@@ -1,4 +1,5 @@
 mod assets;
+mod body;
 mod cascade;
 mod colour;
 mod colour_space;
@@ -11,11 +12,13 @@ mod counting;
 mod elements;
 mod faces;
 mod font_face;
+mod gliding;
 mod installed;
 mod layers;
 mod letter;
 mod media;
 mod open;
+mod opening;
 pub mod parts;
 pub mod places;
 mod property;
@@ -24,6 +27,7 @@ mod script;
 mod selector;
 mod sheet;
 mod shown;
+mod smil;
 mod styles;
 mod svg;
 mod tokens;
@@ -37,10 +41,15 @@ mod tests;
 use serde_json::{Map, Value};
 
 pub use assets::is_asset;
-pub use cascade::{Surroundings, page, style};
+pub use body::part as part_body;
+#[cfg(test)]
+pub use cascade::style;
+pub use cascade::{Surroundings, page, style_after, style_alone};
+pub use gliding::Moves;
 pub use media::Screen;
 pub use styles::Styles;
 pub use svg::parse as parse_svg;
+pub use work::Work;
 
 pub fn inline(name: &str, text: &str) -> Result<Option<String>, String> {
     let mut scanner = tokens::Scanner::new(text);

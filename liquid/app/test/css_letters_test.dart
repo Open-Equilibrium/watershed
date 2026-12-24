@@ -93,6 +93,22 @@ void main() {
     expect(joined('ab 12'), '');
   });
 
+  test('a letter and the marks over it take one space', () {
+    const fonts = CssFonts();
+    final style = CssStyle(const {
+      'font-size': 40,
+      'font-faces': ['Palatino'],
+      'letter-spacing': 4,
+    });
+    final spans = [...style.spans('abX\u0304\u0323c', fonts)];
+    expect([for (final (part, _) in spans) part], ['ab', 'X\u0304\u0323', 'c']);
+    final gaps = fonts.gaps('X\u0304\u0323', 'Palatino');
+    expect(
+      [for (final (_, look) in spans) look.letterSpacing],
+      [4, 4 / gaps, 4],
+    );
+  });
+
   test('a letter no font has takes the empty box of its first font', () {
     const fonts = CssFonts();
     final style = CssStyle(const {

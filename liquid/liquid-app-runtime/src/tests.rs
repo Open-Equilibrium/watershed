@@ -8,6 +8,7 @@ mod fields;
 mod files;
 mod live;
 mod locales;
+mod looks;
 mod names;
 mod review;
 mod window;
@@ -254,7 +255,7 @@ export default function Free() {
     <button onClick={() => {}}>Idle</button>
     <input aria-label="Name" value={name} onChange={(event) => setName(event.target.value)} />
     <canvas width={20} height={10} animate draw={(c, { time, width }) => { c.fillStyle = "#f00"; c.fillRect(time, 0, width, 2.123456); }} />
-    <img src={photo} alt="A dot" />
+    <img src={photo} alt="A dot" loading="lazy" decoding="async" />
   </main>;
 }
 "##;

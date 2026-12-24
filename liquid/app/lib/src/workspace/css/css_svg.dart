@@ -404,8 +404,17 @@ final class SvgPainter(
   }
 }
 
-final class SvgDrawing(final Box _svg, final AppInk _ink) implements Drawing {
-  late final _painter = SvgPainter(_svg, TextShaper(_ink));
+final class SvgDrawing(
+  final Box _svg,
+  final AppInk _ink, {
+  final TextShaper? _shaper,
+  final Offset _away = .zero,
+}) implements Drawing {
+  late final _painter = SvgPainter(
+    _svg,
+    _shaper ?? TextShaper(_ink),
+    away: _away,
+  );
   late final _own = naturalOf(_svg, _ink.images)!;
 
   @override

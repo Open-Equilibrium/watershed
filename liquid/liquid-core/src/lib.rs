@@ -59,6 +59,7 @@ mod grouping;
 mod history;
 mod id;
 mod inverse;
+mod inverse_moment;
 mod inverse_sequence;
 mod inverse_staying;
 mod joined;
@@ -111,7 +112,9 @@ mod store;
 mod tab;
 mod template;
 mod template_automation;
+mod template_brought;
 mod template_file;
+mod template_in_place;
 mod template_preview;
 mod template_read;
 mod template_write;
@@ -128,7 +131,8 @@ pub use agent_link::{ChosenPairing, HeldLink, LinkedHost, callable, link_of, no_
 pub use liquid_template::TemplateEntry;
 pub use template_automation::{Missing, Stays};
 pub use template_preview::{
-    PreviewTable, PreviewView, TemplateChoice, TemplateChoices, TemplatePreview,
+    PreviewTable, PreviewView, TemplateAlong, TemplateAutomation, TemplateChoice, TemplateChoices,
+    TemplatePreview,
 };
 pub use workspace_commit::MAX_PAGE_BYTES;
 mod workspace_index;
@@ -229,7 +233,7 @@ pub use model::{
 };
 pub use mutation::{
     Actor, Applied, Cell, Changed, Created, Error, FieldKind, Left, Limit, Mutation, Origin, Place,
-    Regroup, Request, TextStyle, ValueChange,
+    Regroup, Request, TextStyle, Unopened, ValueChange,
 };
 pub use numbering::IdOffer;
 pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
@@ -269,7 +273,7 @@ pub use store::{
     Commit, KeptKind, LOOSE_CHUNKS, MAX_ARMED, MAX_KEPT_ROWS, MAX_LOOSE_BYTES, MemoryStore, Store,
     Write, check_kept,
 };
-pub use tab::{GroupLimit, Layout, MAX_TABS, Tab, TabSetup};
+pub use tab::{EmptyGroups, GroupLimit, HiddenGroup, Layout, MAX_TABS, Tab, TabSetup};
 pub use template::{Copied, CopiedPart};
 pub use tidy::{LooseDocument, PackedDocument};
 pub use told_name::quoted;

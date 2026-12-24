@@ -21,6 +21,15 @@ const CSS_GLOBAL: &str = "__liquid_css";
 const COLOUR_GLOBAL: &str = "__liquid_colour";
 const PIXELS_GLOBAL: &str = "__liquid_pixels";
 const FILE_GLOBAL: &str = "__liquid_file";
+const COLLECT_GLOBAL: &str = "__liquid_collect";
+const KANJI_GLOBAL: &str = "__liquid_kanji";
+
+fn kanji() -> String {
+    let row = |row| (0xa1..=0xfe).flat_map(move |cell| [row, cell]);
+    let rows: Vec<u8> = (0xb0..=0xf4).flat_map(row).collect();
+    let (text, _) = encoding_rs::EUC_JP.decode_without_bom_handling(&rows);
+    text.replace(char::REPLACEMENT_CHARACTER, "")
+}
 
 #[derive(Clone)]
 struct AppModules(Rc<Modules>);
@@ -109,6 +118,10 @@ impl Engine {
                 ctx.globals().set(PIXELS_GLOBAL, pixels)?;
                 let file = Function::new(ctx.clone(), handing(hand))?;
                 ctx.globals().set(FILE_GLOBAL, file)?;
+                let collect = Function::new(ctx.clone(), |ctx: Ctx<'_>| ctx.run_gc())?;
+                ctx.globals().set(COLLECT_GLOBAL, collect)?;
+                ctx.globals()
+                    .set(KANJI_GLOBAL, Function::new(ctx.clone(), kanji)?)?;
                 let (module, promise) =
                     Module::declare(ctx.clone(), entry, code.code.as_str())?.eval()?;
                 promise.finish::<()>()?;
@@ -118,6 +131,8 @@ impl Engine {
                 ctx.globals().remove(COLOUR_GLOBAL)?;
                 ctx.globals().remove(PIXELS_GLOBAL)?;
                 ctx.globals().remove(FILE_GLOBAL)?;
+                ctx.globals().remove(COLLECT_GLOBAL)?;
+                ctx.globals().remove(KANJI_GLOBAL)?;
                 let declaration = default_export(&namespace)?.get::<_, Value>("declaration")?;
                 Ok((
                     Persistent::save(&ctx, namespace),

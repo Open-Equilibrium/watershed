@@ -83,6 +83,7 @@ impl<S: Store> Workspace<S> {
                 )),
             }
         }
+        written.changed.extend(self.reckoned(page)?);
         let (touched, changed) = connection::disconnect(self, connections)?;
         written.touched.extend(touched);
         written.changed.extend(changed);
@@ -114,7 +115,9 @@ impl<S: Store> Workspace<S> {
             None => None,
         };
         if from.as_ref() == Some(page) {
-            if parent.is_some() {
+            let doc = self.doc(&Document::Area(area.clone()))?;
+            let under = model::page(doc, page.as_str()).and_then(|entry| entry.parent);
+            if under.as_ref() != parent {
                 return Err(Error::NotAllowed);
             }
         } else if from.is_some() && from != to {
@@ -122,11 +125,9 @@ impl<S: Store> Workspace<S> {
                 pages: true,
                 ..Copied::default()
             };
-            let parts = self.read_definition(page, &below, Threads::Kept, PageId::new()?)?;
-            if self
-                .all_stay_in_template(&parts.outside, to.as_ref())
-                .is_err()
-            {
+            let pages = self.pages_copied(page, &below)?;
+            let outside = self.outside(&pages, &below, Threads::Kept)?;
+            if self.all_stay_in_template(&outside, to.as_ref()).is_err() {
                 return Err(Error::Refused(
                     "this Page or one below it uses a Table of its template".into(),
                 ));
@@ -163,7 +164,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn area_with(&mut self, page: &PageId) -> Result<Option<AreaId>, Error> {
         match self.area_holding(PAGES, page.as_str()) {
-            Err(_) if self.row_of(page)?.is_some() => Ok(None),
+            Err(_) if self.row_of(page)?.is_some() || self.was_row_page(page)? => Ok(None),
             held => held,
         }
     }

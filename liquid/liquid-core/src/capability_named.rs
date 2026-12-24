@@ -30,8 +30,8 @@ impl Named {
         if doc.get(&map, id)?.is_some() {
             return Err(taken());
         }
-        let held = model::sorted_in(doc, &map);
-        if held.len() >= self.most {
+        let held = model::Siblings::read(doc, &map, |_| true);
+        if held.living.len() >= self.most {
             return Err(Error::TooMany);
         }
         let entry = model::insert_at(doc, &map, &held, Place::Last, id, fields)?;

@@ -4,21 +4,21 @@ export const Fragment = Symbol.for("liquid.fragment");
 
 const words = (text) => new Set(text.split(" "));
 const SHAPES = words("svg g path rect circle ellipse line polyline polygon text tspan textPath title desc symbol use clipPath mask defs linearGradient radialGradient stop marker pattern filter feGaussianBlur feOffset feDropShadow feFlood feMerge feMergeNode feComposite feBlend feColorMatrix feMorphology feComponentTransfer feFuncR feFuncG feFuncB feFuncA");
-const TAGS = words("div span a p h1 h2 h3 h4 h5 h6 hgroup ul ol menu li dl dt dd button input textarea select option optgroup datalist label legend output img br wbr hr strong b em i u s big del ins small sub sup code pre kbd samp var dfn abbr cite q data mark bdi blockquote section article search header footer main nav aside form figure figcaption fieldset address canvas progress meter time table caption colgroup col thead tbody tfoot tr td th details summary dialog");
+const TAGS = words("div span a p h1 h2 h3 h4 h5 h6 hgroup ul ol menu li dl dt dd button input textarea select option optgroup datalist label legend output img br wbr hr strong b em i u s big del ins small sub sup code pre kbd samp var dfn abbr ruby rt rp cite q data mark bdi blockquote section article search header footer main nav aside form figure figcaption fieldset address canvas progress meter time table caption colgroup col thead tbody tfoot tr td th details summary dialog");
 const HINTS = {
   style: "put CSS in a .css file and import it", link: "import \"./styles.css\" in ui.tsx", script: "import the file in ui.tsx",
   iframe: "Apps cannot show web pages", video: "video is not supported yet; animate with @keyframes or <canvas>",
-  audio: "sound is not supported yet", ruby: "write the reading as text beside the word", bdo: "use <bdi> or the dir attribute",
+  audio: "sound is not supported yet", rb: "write the word straight into <ruby>", rtc: "use one <ruby> with ruby-position: under", bdo: "use <bdi> or the dir attribute",
   picture: "use <img>", map: "use an <svg> with onClick on its shapes", noscript: "Apps always run", template: "write a component",
   slot: "write a component with children", feTurbulence: "put a picture with the noise in the App's files", feImage: "draw the picture as a shape under this one",
   feTile: "use <pattern>", feDisplacementMap: "draw the bent shape as a <path>",
   feDiffuseLighting: "use a gradient or <feDropShadow>", feSpecularLighting: "use a gradient or <feDropShadow>", feConvolveMatrix: "use <feGaussianBlur> or <feMorphology>",
 };
 const COMMON = words("ref className style id title role tabIndex key hidden autoFocus lang dir translate spellCheck autoCapitalize autoCorrect inputMode enterKeyHint suppressHydrationWarning contentEditable suppressContentEditableWarning");
-const EVENTS = words("onClick onDoubleClick onPointerDown onPointerMove onPointerUp onPointerCancel onPointerEnter onPointerLeave onKeyDown onKeyUp onChange onInput onFocus onBlur onWheel onSubmit onMouseDown onMouseMove onMouseUp onMouseEnter onMouseLeave onScroll onTransitionEnd onAnimationStart onAnimationIteration onAnimationEnd onReset onInvalid onToggle onClose onCancel");
+const EVENTS = words("onClick onDoubleClick onPointerDown onPointerMove onPointerUp onPointerCancel onPointerEnter onPointerLeave onKeyDown onKeyUp onChange onInput onFocus onBlur onWheel onSubmit onMouseDown onMouseMove onMouseUp onMouseEnter onMouseLeave onScroll onTransitionEnd onAnimationStart onAnimationIteration onAnimationEnd onReset onInvalid onToggle onClose onCancel onSelect onPaste");
 const SENDS = "type name value disabled form formAction formNoValidate";
 const PROPS = {
-  a: words("href target rel hrefLang type name"), img: words("src alt width height"), canvas: words("width height draw animate"), label: words("htmlFor"), time: words("dateTime"),
+  a: words("href target rel hrefLang type name"), img: words("src alt width height loading decoding"), canvas: words("width height draw animate"), label: words("htmlFor"), time: words("dateTime"),
   input: words(`${SENDS} checked defaultValue defaultChecked placeholder min max step pattern required readOnly multiple minLength maxLength size list autoComplete accept`),
   textarea: words("value defaultValue placeholder rows cols wrap name disabled required readOnly minLength maxLength form autoComplete"),
   select: words("value defaultValue name disabled required multiple size form autoComplete"),
@@ -53,7 +53,7 @@ const PROP_HINTS = {
   target: "a form of an App sends nothing; use onSubmit", encType: "a form of an App sends nothing; use onSubmit", capture: "the field opens the file dialog of the Mac", webkitdirectory: "use multiple; an App gets files, not folders",
   popover: "use <dialog> with show() or showModal(), or draw it from state", popoverTarget: "open a <dialog> with show() in onClick",
   closedby: "in onClick of the <dialog>, call close() when event.target is event.currentTarget",
-  onScrollEnd: "use onScroll",
+  onScrollEnd: "use onScroll", onCopy: "people copy the text they selected; show the text they should copy", onCut: "use onChange",
 };
 const INPUTS = words("text number password search email url tel date time datetime-local month week color range checkbox radio submit reset button hidden file");
 const INPUT_HINTS = {

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
+import 'families.dart';
 import 'tokens.g.dart';
 
 enum ChatWidth(final String label, final double width) {
@@ -45,6 +46,14 @@ class const Look({
           : contrastDefault,
     );
   }
+
+  Look get drawn => copyWith(
+    interfaceFont: _installed(interfaceFont),
+    picks: {
+      for (final MapEntry(key: font, value: (:family, :size)) in picks.entries)
+        font: (family: _installed(family), size: size),
+    },
+  );
 
   FontPick picked(LookFont font) =>
       picks[font] ?? (family: '', size: font.size);
@@ -114,6 +123,9 @@ class const Look({
     );
   }
 }
+
+String _installed(String family) =>
+    family.isEmpty || Families.system.holds(family) ? family : '';
 
 List<String> _stack(String family, [String? standard]) => [
   if (family.isNotEmpty) family else ?standard,

@@ -4,12 +4,15 @@ fields moments-default: layout and painting: letters are measured in whole or ot
 fields offers: painting: letters get other shades of grey from Linux's font renderer than from macOS's
 fields press-types: painting: letters get other shades of grey from Linux's font renderer than from macOS's
 flex text-fits-its-line: layout and painting: letters are measured in whole or other fractions of a dot by Linux's font renderer
-fonts metrics-at-halves: layout: letters are measured in whole or other fractions of a dot by Linux's font renderer
-hyphens hyphens-auto-fonts: lines and layout: Flutter hyphenates words only on macOS
 hyphens hyphens-auto: lines and layout: Flutter hyphenates words only on macOS
+hyphens hyphens-auto-fonts: lines and layout: Flutter hyphenates words only on macOS
 hyphens hyphens-last-word: lines and layout: Flutter hyphenates words only on macOS
 inline inline-nested-faded: painting: letters get other shades of grey from Linux's font renderer than from macOS's
+letters first-line-generated: painting: letters get other shades of grey from Linux's font renderer than from macOS's
+motion registered-colour: painting: letters get other shades of grey from Linux's font renderer than from macOS's
+motion registered-length: painting: letters get other shades of grey from Linux's font renderer than from macOS's
 parts many-shares-of-odd-room: painting: letters get other shades of grey from Linux's font renderer than from macOS's
+ruby looks: painting: letters get other shades of grey from Linux's font renderer than from macOS's
 svg small-words-in-huge-units: painting: letters get other shades of grey from Linux's font renderer than from macOS's
 text balanced-lines-of-many-kinds: layout: Flutter hyphenates words only on macOS
 text hard-spaces-share-in-spread-lines: painting: letters get other shades of grey from Linux's font renderer than from macOS's

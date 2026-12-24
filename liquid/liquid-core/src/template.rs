@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use automerge::AutoCommit;
 use serde::{Deserialize, Serialize};
 
-use crate::{AreaId, AutomationSetup, BlockId, Error, PageId, RoleId, RowId};
+use crate::{AreaId, AutomationId, AutomationSetup, BlockId, Error, PageId, RoleId, RowId};
 
 const ID: usize = 32;
 
@@ -27,6 +27,15 @@ impl Copied {
         self.pages |= more.pages;
         self.tables.extend(more.tables.iter().cloned());
         self.apps.extend(more.apps.iter().cloned());
+    }
+
+    pub(crate) fn leave(&mut self, less: &Self) {
+        let leave = |from: &mut Vec<CopiedPart>, less: &[CopiedPart]| {
+            let less: HashSet<&BlockId> = less.iter().map(|part| &part.part).collect();
+            from.retain(|part| !less.contains(&part.part));
+        };
+        leave(&mut self.tables, &less.tables);
+        leave(&mut self.apps, &less.apps);
     }
 }
 
@@ -58,14 +67,25 @@ pub(crate) struct Renamed {
     pub(crate) new: String,
 }
 
+#[derive(Default)]
 pub(crate) struct Definition {
-    pub(crate) area: AreaId,
     pub(crate) pages: Vec<PagePart>,
     pub(crate) tables: Vec<TablePart>,
     pub(crate) apps: Vec<AppPart>,
     pub(crate) automations: Vec<AutomationPart>,
     pub(crate) outside: BTreeSet<String>,
     pub(crate) renamed: Vec<Renamed>,
+    pub(crate) sources: BTreeSet<String>,
+    pub(crate) stays: Staying,
+}
+
+#[derive(Default)]
+pub(crate) struct Staying {
+    pub(crate) names: Names,
+    pub(crate) pages: Vec<PageId>,
+    pub(crate) tables: Vec<BlockId>,
+    pub(crate) apps: Vec<BlockId>,
+    pub(crate) automations: Vec<(AutomationId, Option<AutomationSetup>)>,
 }
 
 pub(crate) struct PagePart {
@@ -73,6 +93,7 @@ pub(crate) struct PagePart {
     pub(crate) parent: Option<PageId>,
     pub(crate) title: String,
     pub(crate) icon: String,
+    pub(crate) template: bool,
     pub(crate) doc: AutoCommit,
 }
 
@@ -81,6 +102,7 @@ pub(crate) struct TablePart {
     pub(crate) name: String,
     pub(crate) icon: String,
     pub(crate) app: Option<BlockId>,
+    pub(crate) template: Option<PageId>,
     pub(crate) doc: AutoCommit,
     pub(crate) pages: Vec<RowPart>,
 }
@@ -96,13 +118,15 @@ pub(crate) struct AppPart {
 }
 
 pub(crate) struct AutomationPart {
+    pub(crate) area: AreaId,
     pub(crate) setup: AutomationSetup,
     pub(crate) role: RoleId,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Names {
     fresh: HashMap<String, String>,
+    templates: HashMap<String, String>,
     rowless: HashSet<String>,
     outside: RefCell<BTreeSet<String>>,
 }
@@ -110,6 +134,10 @@ pub(crate) struct Names {
 impl Names {
     pub(crate) fn set(&mut self, name: &str, id: &str) {
         self.fresh.insert(name.to_owned(), id.to_owned());
+    }
+
+    pub(crate) fn keep(&mut self, name: &str) {
+        self.set(name, name);
     }
 
     pub(crate) fn block(&mut self, name: &BlockId) -> Result<(), Error> {
@@ -137,6 +165,24 @@ impl Names {
             None => {
                 self.outside.borrow_mut().insert(name.to_owned());
                 name.to_owned()
+            }
+        }
+    }
+
+    pub(crate) fn template(&self, page: &PageId) -> PageId {
+        let known = self.templates.get(page.as_str());
+        let known = known.or_else(|| self.fresh.get(page.as_str()));
+        known.map_or_else(|| page.clone(), |id| PageId::stored(id))
+    }
+
+    pub(crate) fn set_template(&mut self, page: &PageId, id: &PageId) {
+        self.templates.insert(page.to_string(), id.to_string());
+    }
+
+    pub(crate) fn or(&mut self, others: &Self, besides: &HashSet<BlockId>) {
+        for (name, id) in &others.fresh {
+            if !self.fresh.contains_key(name) && !besides.contains(&BlockId::stored(name)) {
+                self.set(name, id);
             }
         }
     }
@@ -175,13 +221,14 @@ impl Names {
         }
         Self {
             fresh,
+            templates: self.templates.clone(),
             rowless,
             outside: RefCell::default(),
         }
     }
 
-    pub(crate) fn outside(self) -> BTreeSet<String> {
-        self.outside.into_inner()
+    pub(crate) fn outside(&self) -> BTreeSet<String> {
+        self.outside.take()
     }
 }
 

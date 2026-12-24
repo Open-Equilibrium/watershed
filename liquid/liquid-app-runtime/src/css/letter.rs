@@ -1,6 +1,7 @@
 use super::cascade::Pass;
 use super::computed::Computed;
 use super::selector::Generated;
+use super::shown::clamp_of;
 use crate::AppError;
 use serde_json::{Value as Json, json};
 
@@ -94,24 +95,46 @@ pub fn out_of_flow(computed: &Computed) -> bool {
         || word("display") == Some("none")
 }
 
+pub struct Stand {
+    pub flows: bool,
+    pub holds: bool,
+    pub inline: bool,
+    pub replaced: bool,
+}
+
+impl Stand {
+    pub fn of(tag: &str, computed: &Computed) -> Self {
+        let display = computed.values.get("display").and_then(Json::as_str);
+        let flows = matches!(display, Some("block" | "list-item" | "flow-root"))
+            || display == Some("-webkit-box") && clamp_of(&computed.values).is_some();
+        Self {
+            flows,
+            holds: flows
+                || matches!(
+                    display,
+                    Some("inline-block" | "table-cell" | "table-caption")
+                ),
+            inline: matches!(display, None | Some("inline" | "contents")),
+            replaced: matches!(
+                tag,
+                "img" | "svg" | "canvas" | "input" | "select" | "textarea" | "br"
+            ),
+        }
+    }
+}
+
 impl Pass<'_, '_> {
     pub fn heads(&mut self, index: usize, computed: &Computed) -> Option<Option<usize>> {
         let tag = self.elements.nodes[index].tag;
-        let display = computed.values.get("display").and_then(Json::as_str);
-        let flows = matches!(display, Some("block" | "list-item" | "flow-root"));
-        let holds = flows
-            || matches!(
-                display,
-                Some("inline-block" | "table-cell" | "table-caption")
-            );
+        let Stand {
+            flows,
+            holds,
+            inline,
+            replaced,
+        } = Stand::of(tag, computed);
         let own = holds && !self.matched(index, Some(Generated::FirstLetter)).is_empty();
         let own = own.then_some(index);
         let apart = out_of_flow(computed);
-        let replaced = matches!(
-            tag,
-            "img" | "svg" | "canvas" | "input" | "select" | "textarea" | "br"
-        );
-        let inline = matches!(display, None | Some("inline" | "contents"));
         let before = self.letter;
         if apart || replaced || !flows && !inline {
             self.letter = own;
