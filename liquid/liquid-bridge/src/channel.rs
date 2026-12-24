@@ -4,7 +4,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -107,7 +107,7 @@ pub(crate) fn runs_on(mut stopped: &UnixStream, wait: impl Fn() -> rustix::io::R
 fn accept_loop(listener: UnixListener, door: Door, stopped: UnixStream, folder: PathBuf) {
     let clients = Arc::new(AtomicUsize::new(0));
     let life = Life::new();
-    let mut serving: Vec<(UnixStream, JoinHandle<()>)> = Vec::new();
+    let mut serving: Vec<(Weak<UnixStream>, JoinHandle<()>)> = Vec::new();
     while runs_on(&stopped, || until_ready(&listener, &stopped)) {
         match listener.accept() {
             Ok((stream, _)) => {
@@ -123,16 +123,15 @@ fn accept_loop(listener: UnixListener, door: Door, stopped: UnixStream, folder: 
                     let _ = answer(&mut &stream, &Err(busy));
                     continue;
                 }
-                let Ok(handle) = stream.try_clone() else {
-                    clients.fetch_sub(1, Ordering::SeqCst);
-                    continue;
-                };
+                let stream = Arc::new(stream);
+                let handle = Arc::downgrade(&stream);
                 let door = door.clone();
                 let clients = Arc::clone(&clients);
                 let folder = folder.clone();
                 let life = life.clone();
                 let thread = std::thread::spawn(move || {
                     serve(&stream, &door, &folder, &life);
+                    drop(stream);
                     clients.fetch_sub(1, Ordering::SeqCst);
                 });
                 serving.retain(|(_, thread)| !thread.is_finished());
@@ -144,7 +143,9 @@ fn accept_loop(listener: UnixListener, door: Door, stopped: UnixStream, folder: 
     }
     life.end();
     for (handle, thread) in serving {
-        let _ = handle.shutdown(std::net::Shutdown::Both);
+        if let Some(stream) = handle.upgrade() {
+            let _ = stream.shutdown(std::net::Shutdown::Both);
+        }
         let _ = thread.join();
     }
 }
@@ -336,6 +337,9 @@ pub(crate) fn call<W: Write>(
             return door.import_for(&who, args, reader, &mut out);
         }
         "app render" => return door.render_for(&who, args, reader, caller.life()),
+        "app draft write" if !args["size"].is_null() => {
+            return door.write_asset_for(&who, args, reader, caller.life());
+        }
         "chart read" => return door.chart_for(&who, args),
         _ => {}
     }

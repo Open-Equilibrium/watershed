@@ -7,9 +7,7 @@ use liquid_channel::{Failure, Response};
 use liquid_core::{AppRuntime, HeldLink};
 use meta_harness_core::DeviceCall;
 use serde_json::{Value, json};
-use tokio::sync::mpsc::{
-    UnboundedReceiver as Receiver, UnboundedSender as Sender, unbounded_channel as line,
-};
+use tokio::sync::mpsc::{Receiver, Sender, channel};
 
 use super::app::held_app;
 use super::automation::{new_thread, step, when};
@@ -31,6 +29,10 @@ use crate::wire::{Heard, Wire};
 const PATIENCE: Duration = Duration::from_secs(5);
 const IDS: [&str; 2] = ["host a", "host b"];
 const THREADS: [&str; 4] = ["t0", "t1", "t2", "t3"];
+
+fn line<T>() -> (Sender<T>, Receiver<T>) {
+    channel(64)
+}
 
 type Line = (Receiver<Vec<u8>>, Sender<Vec<u8>>);
 
@@ -75,7 +77,7 @@ impl Fake {
             connection,
             thread: thread.into(),
         };
-        ends.calls.as_ref()?.send(call).ok()?;
+        ends.calls.as_ref()?.try_send(call).ok()?;
         Some(Liq {
             say,
             hear,
@@ -113,7 +115,9 @@ impl Wire for Fake {
     }
 
     async fn write(to: &mut Self::Writer, bytes: &[u8]) -> Result<(), String> {
-        to.send(bytes.to_vec()).map_err(|error| error.to_string())
+        to.send(bytes.to_vec())
+            .await
+            .map_err(|error| error.to_string())
     }
 }
 
@@ -125,7 +129,7 @@ struct Liq {
 
 impl Liq {
     fn say(&self, value: &Value) {
-        let _ = self.say.send(format!("{value}\n").into_bytes());
+        let _ = self.say.try_send(format!("{value}\n").into_bytes());
     }
 
     fn hear(&mut self) -> Option<Value> {
@@ -154,7 +158,7 @@ impl Liq {
         self.sends("page import", &json!({}));
         let text = "# Notes\n";
         self.say(&json!({"kind": "markdown", "from": null, "path": "a.md", "bytes": text.len()}));
-        let _ = self.say.send(text.into());
+        let _ = self.say.try_send(text.into());
         self.say(&json!({"kind": "end"}));
     }
 }
@@ -731,6 +735,43 @@ fn a_long_call_answers_only_with_the_access_it_has_at_its_end() {
     held.goes_on();
     assert_eq!(revoked.answer().unwrap_err().code, "no_access");
     assert_eq!(desk.content(), content);
+}
+
+#[test]
+fn a_linked_thread_keeps_a_picture_only_with_the_access_it_has_once_all_of_it_came() {
+    let desk = Desk::new("linked-picture");
+    let pair = Pairing::new(&desk.tokens, "wss://a", "a picture token");
+    let (app, _held) = held_app(desk.open(), &desk.area, &desk.folder.0);
+    let access = pair.answered(desk.open(), &desk.tokens, IDS[0]);
+    assert_eq!(access, Ok(BridgeHostAccess::Ready));
+    let picture = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x28\0\0\0\x1e and more";
+    let (first, rest) = picture.split_at(20);
+    let writes = |path: &str| {
+        desk.started(0, pair.link(), "t1");
+        let liq = pair.fake.call("t1").unwrap();
+        let args = json!({"app": app, "path": path, "size": picture.len()});
+        liq.sends("app draft write", &args);
+        let _ = liq.say.try_send(first.to_vec());
+        until(|| liq.say.capacity() == liq.say.max_capacity());
+        liq
+    };
+    let reads = |path: &str| {
+        let mut liq = pair.fake.call("t1").unwrap();
+        liq.sends("app read", &json!({"app": app, "save": path, "part": 0}));
+        liq.answer()
+    };
+    let mut kept = writes("kept.png");
+    let _ = kept.say.try_send(rest.to_vec());
+    kept.answer().unwrap();
+    assert_eq!(reads("kept.png").unwrap()["size"], picture.len());
+
+    let mut late = writes("late.png");
+    let revoke = desk.open().revoke_agent_grant(IDS[0].into(), "t1".into());
+    revoke.unwrap();
+    let _ = late.say.try_send(rest.to_vec());
+    assert_eq!(late.answer().unwrap_err().code, "no_access");
+    desk.started(0, pair.link(), "t1");
+    assert_eq!(reads("late.png").unwrap_err().code, "not_found");
 }
 
 #[test]

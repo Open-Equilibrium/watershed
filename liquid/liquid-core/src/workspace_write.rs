@@ -48,6 +48,12 @@ impl<S: Store> Workspace<S> {
                 path,
                 text,
             } => self.write_set_app_draft_file(page, block, path, text),
+            Mutation::SetAppDraftAsset {
+                page,
+                block,
+                path,
+                asset,
+            } => self.write_set_app_draft_asset(page, block, path, asset),
             Mutation::RemoveAppDraftFile { page, block, path } => {
                 self.write_remove_app_draft_file(page, block, path)
             }

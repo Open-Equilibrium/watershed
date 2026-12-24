@@ -6,6 +6,7 @@ use serde_json::Value;
 
 mod reference;
 
+pub use liquid_app_runtime::{MAX_FONT_BYTES, MAX_PICTURE_BYTES, is_asset, is_font};
 pub use reference::*;
 
 pub const MAX_REQUEST_BYTES: usize = 256 * 1024;

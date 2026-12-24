@@ -42,11 +42,8 @@ class AppView(
   int ran = 0;
   void Function(Map<String, Object?> frame)? onFrame;
 
-  Future<Map<String, Object?>> files() async {
-    final text = await _workspace.appFiles(page: page, block: block);
-    final app = jsonDecode(text) as Map<String, Object?>;
-    return app['files']! as Map<String, Object?>;
-  }
+  Future<BridgeAppPicture?> picture(String path) =>
+      _workspace.appPicture(page: page, block: block, path: path);
 
   Future<BridgeAppFonts> fonts(List<String> files, List<String> held) =>
       _workspace.appFonts(page: page, block: block, files: files, held: held);

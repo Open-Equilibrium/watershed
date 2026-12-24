@@ -83,6 +83,7 @@ mod agent_link;
 #[path = "../tests/common/before.rs"]
 mod before;
 mod commands;
+mod denied_files;
 mod growing_markdown;
 mod history_entries;
 mod past;

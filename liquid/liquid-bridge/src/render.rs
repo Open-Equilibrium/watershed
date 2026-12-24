@@ -8,7 +8,7 @@ use liquid_channel::{
     Failure, MAX_RENDER_FILE_BYTES, MAX_RENDER_FILES, MAX_RENDER_STEPS, MAX_RESPONSE_BYTES,
     RENDER_WAIT,
 };
-use liquid_core::{AppRender, OpenRender};
+use liquid_core::{AppAsset, AppRender, Error, OpenRender, ReadAsset};
 use serde_json::{Value, json};
 
 use crate::channel::Who;
@@ -113,7 +113,7 @@ fn given(args: &Value) -> Result<Vec<u64>, Failure> {
     Ok(sizes)
 }
 
-fn received(
+pub(crate) fn received(
     reader: &mut dyn BufRead,
     sizes: &[u64],
     cut: impl Fn() -> bool,
@@ -123,7 +123,7 @@ fn received(
         let mut bytes = Vec::new();
         while (bytes.len() as u64) < size {
             if cut() {
-                return Err(failed("The files for the picture came too slowly."));
+                return Err(failed("The files came too slowly."));
             }
             let part = reader.fill_buf().map_err(failed)?;
             let left = usize::try_from(size).map_err(failed)? - bytes.len();
@@ -197,13 +197,14 @@ fn talk(
 
 pub(crate) fn picture(
     render: AppRender,
+    read: ReadAsset,
     options: &Value,
     mut program: Command,
     wait: Duration,
     life: &Life,
 ) -> Result<Value, Failure> {
     let deadline = Instant::now() + wait;
-    let open = render.open()?;
+    let open = render.open(read)?;
     let mut child = program
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -262,7 +263,12 @@ impl Door {
         let since = Instant::now();
         let cut = || life.over() || since.elapsed() > RENDER_WAIT;
         render.give(received(reader, &sizes, cut)?);
-        let drawn = picture(render, &options, program, RENDER_WAIT, life)?;
+        let door = self.clone();
+        let read = Box::new(move |asset: &AppAsset| {
+            let workspace = door.open().map_err(Error::Storage)?;
+            workspace.asset_bytes(asset)
+        });
+        let drawn = picture(render, read, &options, program, RENDER_WAIT, life)?;
         self.step(who, |_, _| Ok(drawn))
     }
 }

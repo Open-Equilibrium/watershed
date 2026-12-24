@@ -2,8 +2,8 @@
 
 use liquid_bridge::harness::{AGENT_HOST, Host};
 use liquid_channel::{
-    COMMANDS, MAX_IMPORT_FILES, MAX_RENDER_FILE_BYTES, MAX_RENDER_FILES, MAX_REQUEST_BYTES,
-    MAX_RESPONSE_BYTES, TOPICS, off_path, socket_path_in, topic_reference,
+    COMMANDS, MAX_IMPORT_FILES, MAX_PICTURE_BYTES, MAX_RENDER_FILE_BYTES, MAX_RENDER_FILES,
+    MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, TOPICS, off_path, socket_path_in, topic_reference,
 };
 use liquid_core::{
     AgentProfileId, Created, FieldKind, Mutation, Place, Repository, SourceKind, Template,
@@ -288,7 +288,7 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         "history": ["--mine --limit 2", {"mine":true,"limit":2}],
         "apps": ["", {}],
         "app new": ["P List", {"page":"P","name":"List"}],
-        "app read": ["A", {"app":"A"}],
+        "app read": ["A", {"app":"A","save":null}],
         "app draft write": ["A x.ts --file trip/a.md", {"app":"A","path":"x.ts","text":"# A"}],
         "app draft rm": ["A x.ts", {"app":"A","path":"x.ts"}],
         "app draft summary": ["A desc", {"app":"A","summary":"desc"}],
@@ -583,6 +583,107 @@ fn granted_mutations_are_attributed_reviewable_and_revocable() {
     assert_eq!(err("page import trip.md")["code"], "no_grant");
     drop(host);
     assert!(!socket.exists());
+}
+
+#[test]
+fn a_picture_of_an_app_goes_in_and_comes_out_as_a_file() {
+    let home = Home::new();
+    let host = Host::open(&home.0, &home.0.join("replica")).unwrap();
+    let ok = |args: &str| home.call(args, "", true);
+    let err = |args: &str| home.call(args, "", false);
+    let area = Mutation::CreateArea {
+        id: None,
+        name: "Private".into(),
+    };
+    host.apply(area).unwrap();
+    host.remember("thread", "scribe");
+    let allow = |role: Template| {
+        host.apply(Mutation::AllowAgentGrant {
+            host: AGENT_HOST.into(),
+            thread: "thread".into(),
+            profile: AgentProfileId::new("scribe"),
+            role: role.id(),
+            area: None,
+            expires: None,
+        })
+        .unwrap()
+    };
+    allow(Template::CanEdit);
+    ok("page new Trip");
+    ok("app new Trip Shop");
+
+    let sizes = [4_u32.to_be_bytes(), 3_u32.to_be_bytes()].concat();
+    let head = [b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR", &sizes[..]].concat();
+    let pixels: Vec<u8> = (0..2_500_000_u32).map(|at| (at % 251) as u8).collect();
+    let picture = [head, pixels].concat();
+    fs::write(home.0.join("mine.png"), &picture).unwrap();
+    ok("app draft write Shop img/hero.png --file mine.png");
+    let draft = &ok("app read Shop")["draft"];
+    let told = &draft["assets"]["img/hero.png"];
+    assert_eq!(told["size"], picture.len());
+    assert_eq!(told["dots"], json!([4, 3]));
+    assert!(draft["files"].get("img/hero.png").is_none());
+
+    fs::write(home.0.join("back.png"), "old").unwrap();
+    let saved = ok("app read Shop --save img/hero.png=back.png");
+    assert_eq!(saved["file"], "back.png");
+    assert_eq!(saved["size"], picture.len());
+    assert!(saved.get("bytes").is_none());
+    assert_eq!(fs::read(home.0.join("back.png")).unwrap(), picture);
+
+    fs::write(home.0.join("text.png"), "no picture").unwrap();
+    let large = fs::File::create(home.0.join("large.png")).unwrap();
+    large.set_len(MAX_PICTURE_BYTES as u64 + 1).unwrap();
+    let write = "app draft write Shop a.png";
+    for (args, code, said) in [
+        (write, "usage", "--file"),
+        (
+            "app draft write Shop a.png --file none.png",
+            "usage",
+            "none.png",
+        ),
+        ("app draft write Shop a.png --file text.png", "app", "a.png"),
+        (
+            "app draft write Shop a.png --file large.png",
+            "limit",
+            "MAX_PICTURE_BYTES",
+        ),
+        (
+            "app draft write None a.png --file mine.png",
+            "not_found",
+            "None",
+        ),
+        ("app read Shop --save img/hero.png", "usage", "--save"),
+        (
+            "app read Shop --save ui.tsx=back.png",
+            "not_found",
+            "picture or font",
+        ),
+        (
+            "app read Shop --save img/hero.png=none/a.png",
+            "usage",
+            "folder",
+        ),
+    ] {
+        let refused = err(args);
+        assert_eq!(refused["code"], code, "{args}: {refused}");
+        let error = refused["error"].as_str().unwrap();
+        assert!(error.contains(said), "{args}: {error}");
+    }
+    assert_eq!(fs::read(home.0.join("back.png")).unwrap(), picture);
+    let held = ok("app read Shop")["draft"]["assets"].clone();
+    assert_eq!(held.as_object().unwrap().len(), 1);
+
+    allow(Template::CanView);
+    let denied = err("app draft write Shop a.png --file mine.png");
+    let text = err("app draft write Shop a.ts --file text.png");
+    assert_eq!(denied, text);
+    assert!(
+        denied["error"].as_str().unwrap().contains("Role"),
+        "{denied}"
+    );
+    ok("app read Shop --save img/hero.png=seen.png");
+    assert_eq!(fs::read(home.0.join("seen.png")).unwrap(), picture);
 }
 
 #[test]
