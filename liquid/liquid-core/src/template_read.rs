@@ -15,8 +15,9 @@ use crate::root_map;
 use crate::row_page::id_of;
 use crate::store::Store;
 use crate::template::{
-    AppPart, Copied, Definition, Kept, Names, PagePart, Renamed, RowPart, TablePart,
+    AppPart, Copied, Definition, Kept, Names, PagePart, Renamed, RowPart, Staying, TablePart,
 };
+use crate::template_automation::Stays;
 use crate::template_brought::{Becomes, Node, Nodes, Plan};
 use crate::workspace::Workspace;
 use crate::{BlockId, BlockKind, Document, Error, PageEntry, PageId, RowId, View, ViewId, patch};
@@ -34,7 +35,7 @@ fn of_brought(brought: bool, threads: Threads) -> Threads {
     }
 }
 
-fn taken(kind: &BlockKind, threads: Threads) -> Option<&'static [&'static str]> {
+pub(crate) fn taken(kind: &BlockKind, threads: Threads) -> Option<&'static [&'static str]> {
     Some(match kind {
         BlockKind::Section | BlockKind::Math => &[KIND, TEXT],
         BlockKind::Code => &[KIND, TEXT, LANGUAGE],
@@ -59,7 +60,7 @@ fn taken(kind: &BlockKind, threads: Threads) -> Option<&'static [&'static str]> 
     })
 }
 
-const VIEW: &[&str] = &[
+pub(crate) const VIEW: &[&str] = &[
     TITLE,
     TILE,
     crate::tab::TABS,
@@ -127,10 +128,12 @@ struct RowShown {
     views: Vec<View>,
 }
 
-fn name_views(names: &mut Names, views: &[View]) -> Result<(), Error> {
+fn name_views(names: &mut Names, views: &[View], stay: bool) -> Result<(), Error> {
     for view in views {
-        if !matches!(view.kind, BlockKind::Database | BlockKind::App) {
-            names.block(&view.block)?;
+        match view.kind {
+            BlockKind::Database | BlockKind::App => {}
+            _ if stay => names.keep(view.block.as_str()),
+            _ => names.block(&view.block)?,
         }
     }
     Ok(())
@@ -157,6 +160,7 @@ struct Group {
     with: Copied,
     brought: HashMap<PageId, PageId>,
     far: HashSet<PageId>,
+    stays: HashSet<String>,
     rows: Vec<Vec<RowShown>>,
     row_ids: Vec<Vec<RowId>>,
 }
@@ -436,6 +440,15 @@ impl<S: Store> Workspace<S> {
             }
             self.bring(&mut main, node, &mut names)?;
         }
+        if let Some(stays) = &plan.stays {
+            let own = self.copied_tables(stays)?.into_iter();
+            let own = own.map(|(table, _)| table.to_string());
+            main.stays.extend(own);
+            let apps = stays.apps.iter().map(|app| app.part.to_string());
+            main.stays.extend(apps);
+            main.stays.iter().for_each(|part| names.keep(part));
+            main.stays.extend(plan.pages.iter().map(PageId::to_string));
+        }
         let chosen = self.chosen(root, &main.with)?;
         self.name(&mut main, &chosen, &mut names)?;
         let own = self.template_of(root)?;
@@ -528,8 +541,8 @@ impl<S: Store> Workspace<S> {
     }
 
     fn name(&mut self, group: &mut Group, chosen: &Chosen, names: &mut Names) -> Result<(), Error> {
-        for views in &group.shown {
-            name_views(names, views)?;
+        for (page, views) in group.pages.iter().zip(&group.shown) {
+            name_views(names, views, group.stays.contains(page.as_str()))?;
         }
         for app in &group.with.apps {
             names.block(&app.part)?;
@@ -564,7 +577,7 @@ impl<S: Store> Workspace<S> {
             names.set(id_of(table, row).as_str(), id_of(&copy, row).as_str());
         }
         for shown in shown {
-            name_views(names, &shown.views)?;
+            name_views(names, &shown.views, copy == *table)?;
         }
         Ok(rows)
     }
@@ -578,7 +591,13 @@ impl<S: Store> Workspace<S> {
     ) -> Result<(), Error> {
         let (group, chosen) = (&named.group, &named.chosen);
         let root = &group.pages[0];
+        let stays = |part: &str| group.stays.contains(part);
+        let mut staying = Staying::default();
         for (page, views) in group.pages.iter().zip(&group.shown) {
+            if stays(page.as_str()) {
+                staying.pages.push(page.clone());
+                continue;
+            }
             let entry = match self.row_page_title(page)? {
                 Some(title) => PageEntry {
                     id: page.clone(),
@@ -610,6 +629,13 @@ impl<S: Store> Workspace<S> {
         }
         let pages: HashSet<&PageId> = group.pages.iter().collect();
         for ((table, kept), rows) in chosen.tables.iter().zip(&group.rows) {
+            if stays(table.as_str()) {
+                staying.tables.push(table.clone());
+                staying
+                    .pages
+                    .extend(rows.iter().map(|row| row.page.clone()));
+                continue;
+            }
             let template = self.table_template(table)?;
             let near = named.near(template.as_ref());
             let names = named.names(near);
@@ -641,12 +667,21 @@ impl<S: Store> Workspace<S> {
             parts.tables.push(part);
         }
         for app in &group.with.apps {
+            if stays(app.part.as_str()) {
+                staying.apps.push(app.part.clone());
+                continue;
+            }
             let near = named.near(self.app_template(&app.part)?.as_ref());
             let names = named.names(near);
             parts.apps.push(self.app_part(&app.part, names)?);
         }
-        for (automation, stays) in self.automations_copied(chosen)? {
-            if stays.is_some() {
+        for (automation, left) in self.automations_copied(chosen)? {
+            let own = automation.template.as_ref();
+            let own = own.is_some_and(|own| stays(own.as_str()));
+            if let Some(left) = left {
+                if own && matches!(left, Stays::RowsStay(_)) {
+                    staying.automations.push((automation.id, None));
+                }
                 continue;
             }
             let near = named.near(automation.template.as_ref());
@@ -655,17 +690,26 @@ impl<S: Store> Workspace<S> {
             let within = automation.template.as_ref().and_then(top);
             let mut made = HashMap::new();
             for (asked, page) in self.page_templates(&automation.setup)? {
-                let own = within.is_some() && within == top(&page);
-                let copy = named.names.template(&plan.meant(&page, near || own));
+                let beside = within.is_some() && within == top(&page);
+                let copy = named.names.template(&plan.meant(&page, near || beside));
                 if copy != page {
                     made.insert(asked, copy);
                 }
+            }
+            if own {
+                let setup = automation.setup.renamed(names, &made)?;
+                staying.automations.push((automation.id, Some(setup)));
+                continue;
             }
             let area = self.area_of(automation.template.as_ref().unwrap_or(root))?;
             parts.automations.push(automation.part(area, names, &made)?);
         }
         parts.outside.extend(named.names.outside());
         parts.outside.extend(named.origin_names.outside());
+        if !staying.pages.is_empty() {
+            staying.names = named.names;
+            parts.stays = staying;
+        }
         Ok(())
     }
 

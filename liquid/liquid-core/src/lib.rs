@@ -113,6 +113,7 @@ mod template;
 mod template_automation;
 mod template_brought;
 mod template_file;
+mod template_in_place;
 mod template_preview;
 mod template_read;
 mod template_write;

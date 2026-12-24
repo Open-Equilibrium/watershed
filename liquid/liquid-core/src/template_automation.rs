@@ -158,7 +158,7 @@ impl AutomationSetup {
             })
     }
 
-    fn renamed(mut self, names: &Names, made: &HashMap<PageId, PageId>) -> Result<Self, Error> {
+    fn without_places(mut self, names: &Names) -> Self {
         for step in &mut self.steps {
             match &mut step.act {
                 Step::Assign(assign) => **assign = assign.without_place(),
@@ -176,6 +176,14 @@ impl AutomationSetup {
                 | Step::Notify { .. } => {}
             }
         }
+        self
+    }
+
+    pub(crate) fn renamed(
+        mut self,
+        names: &Names,
+        made: &HashMap<PageId, PageId>,
+    ) -> Result<Self, Error> {
         let mut templates = Vec::new();
         for template in self.templates_mut() {
             templates.push(made.get(template).unwrap_or(template).clone());
@@ -209,7 +217,7 @@ impl Automation {
     ) -> Result<AutomationPart, Error> {
         Ok(AutomationPart {
             area,
-            setup: self.setup.renamed(names, made)?,
+            setup: self.setup.without_places(names).renamed(names, made)?,
             role: Template::kept(&self.role),
         })
     }
@@ -344,6 +352,32 @@ impl<S: Store> Workspace<S> {
             written.changed.push(Changed::Automations);
         }
         Ok(())
+    }
+
+    pub(crate) fn rename_automations(
+        &mut self,
+        staying: &[(AutomationId, Option<AutomationSetup>)],
+    ) -> Result<Written, Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        let mut changed = false;
+        for (automation, setup) in staying {
+            let entry =
+                model::live(doc, AUTOMATIONS, automation.as_str()).ok_or(Error::NotFound)?;
+            let Some(setup) = setup else {
+                model::mark_deleted(doc, &entry)?;
+                changed = true;
+                continue;
+            };
+            let setup = encode(setup)?;
+            if model::string(doc, &entry, SETUP).as_ref() != Some(&setup) {
+                doc.put(&entry, SETUP, setup)?;
+                changed = true;
+            }
+        }
+        Ok(match changed {
+            true => Written::new(Document::Workspace, Changed::Automations),
+            false => Written::default(),
+        })
     }
 
     pub(crate) fn copies(&mut self, mutation: &Mutation) -> Result<Option<Copying>, Error> {

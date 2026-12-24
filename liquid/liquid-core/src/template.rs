@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use automerge::AutoCommit;
 use serde::{Deserialize, Serialize};
 
-use crate::{AreaId, AutomationSetup, BlockId, Error, PageId, RoleId, RowId};
+use crate::{AreaId, AutomationId, AutomationSetup, BlockId, Error, PageId, RoleId, RowId};
 
 const ID: usize = 32;
 
@@ -76,6 +76,16 @@ pub(crate) struct Definition {
     pub(crate) outside: BTreeSet<String>,
     pub(crate) renamed: Vec<Renamed>,
     pub(crate) sources: BTreeSet<String>,
+    pub(crate) stays: Staying,
+}
+
+#[derive(Default)]
+pub(crate) struct Staying {
+    pub(crate) names: Names,
+    pub(crate) pages: Vec<PageId>,
+    pub(crate) tables: Vec<BlockId>,
+    pub(crate) apps: Vec<BlockId>,
+    pub(crate) automations: Vec<(AutomationId, Option<AutomationSetup>)>,
 }
 
 pub(crate) struct PagePart {
@@ -124,6 +134,10 @@ pub(crate) struct Names {
 impl Names {
     pub(crate) fn set(&mut self, name: &str, id: &str) {
         self.fresh.insert(name.to_owned(), id.to_owned());
+    }
+
+    pub(crate) fn keep(&mut self, name: &str) {
+        self.set(name, name);
     }
 
     pub(crate) fn block(&mut self, name: &BlockId) -> Result<(), Error> {
@@ -213,8 +227,8 @@ impl Names {
         }
     }
 
-    pub(crate) fn outside(self) -> BTreeSet<String> {
-        self.outside.into_inner()
+    pub(crate) fn outside(&self) -> BTreeSet<String> {
+        self.outside.take()
     }
 }
 

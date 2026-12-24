@@ -164,6 +164,68 @@ pub(crate) fn copy(
     Ok(())
 }
 
+pub(crate) fn rename(
+    doc: &mut AutoCommit,
+    obj: &ObjId,
+    keys: Option<&[&str]>,
+    names: &Names,
+) -> Result<bool, Error> {
+    let mut changed = false;
+    match doc.object_type(obj)? {
+        ObjType::Map | ObjType::Table => {
+            let held = doc.map_range(obj, ..);
+            let held = held.filter(|item| keys.is_none_or(|keys| keys.contains(&&*item.key)));
+            let held: Vec<_> = held
+                .map(|item| {
+                    (
+                        item.key.to_string(),
+                        item.id(),
+                        item.value.into_value().into_owned(),
+                    )
+                })
+                .collect();
+            for (key, child, value) in held {
+                match value {
+                    Value::Object(_) if tombstone(doc, &child) => {}
+                    Value::Object(_) => changed |= rename(doc, &child, None, names)?,
+                    Value::Scalar(scalar) => {
+                        let value = renamed(&scalar, names);
+                        let now = crate::tab::copied(key.clone(), names);
+                        if now == key && value == *scalar.as_ref() {
+                            continue;
+                        }
+                        if now != key {
+                            doc.delete(obj, key)?;
+                        }
+                        doc.put(obj, now, value)?;
+                        changed = true;
+                    }
+                }
+            }
+        }
+        ObjType::List => {
+            let held = doc.list_range(obj, ..);
+            let held: Vec<_> = held
+                .map(|item| (item.id(), item.value.into_value().into_owned()))
+                .collect();
+            for (at, (child, value)) in held.into_iter().enumerate() {
+                match value {
+                    Value::Object(_) => changed |= rename(doc, &child, None, names)?,
+                    Value::Scalar(scalar) => {
+                        let value = renamed(&scalar, names);
+                        if value != *scalar.as_ref() {
+                            doc.put(obj, at, value)?;
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+        ObjType::Text => changed = crate::section::rename(doc, obj, names)?,
+    }
+    Ok(changed)
+}
+
 pub(crate) fn rebuild(source: &AutoCommit, target: &mut AutoCommit) -> Result<(), Error> {
     copy(source, &ROOT, target, &ROOT, &Names::default())
 }
