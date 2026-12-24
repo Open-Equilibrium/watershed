@@ -15,12 +15,12 @@ import 'css_spots.dart';
 import 'css_value.dart';
 
 final class BoxLayout(
-  final Box root,
+  Box top,
   final LayoutHost host, {
   final bool standing = false,
 }) {
   this {
-    _visit(root);
+    _visit(top);
     _encoded = [for (final box in boxes) _style(box)];
     _tree = LayoutTree([
       for (final (index, box) in boxes.indexed)
@@ -35,6 +35,7 @@ final class BoxLayout(
   }
 
   final boxes = <Box>[];
+  Box get root => boxes.first;
   late List<Json> _encoded;
   late final LayoutTree _tree;
   Float32List? _out;

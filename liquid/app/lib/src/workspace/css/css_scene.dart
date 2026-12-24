@@ -22,6 +22,7 @@ import 'css_snap.dart';
 import 'css_stacking.dart';
 import 'css_style.dart';
 import 'css_svg.dart';
+import 'css_svg_shape.dart';
 import 'css_tree.dart';
 import 'css_value.dart';
 
@@ -52,6 +53,8 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
   final snapped = <Object, Snap>{};
   bool Function(Box box)? drifting;
   final _interned = <String, CssStyle>{};
+  final _styles = Expando<CssStyle>();
+  final _kept = KeptBoxes();
   final _drawings = <String, Drawing>{};
 
   bool get heavy => root?.heavy ?? false;
@@ -78,10 +81,18 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     scale = number(css['scale'], 1);
     if (_interned.length > 4000) _interned.clear();
     final old = root;
-    final next = boxesOf(tree, [
+    final styles = [
       for (final style in (css['styles']! as List).cast<Json>())
-        _interned[jsonEncode(style)] ??= CssStyle(style),
-    ]);
+        _styles[style] ??= _interned[jsonEncode(style)] ??= CssStyle(style),
+    ];
+    _kept.reused.clear();
+    var next = boxesOf(tree, styles, _kept);
+    final apart = old != null && !pairs(old, next, _kept.reused);
+    if (apart) {
+      _kept.fresh = true;
+      next = boxesOf(tree, styles, _kept);
+      _kept.fresh = false;
+    }
     ink.drawings = {
       for (final MapEntry(key: name, value: picture)
           in ((css['pictures'] as Json?) ?? const {}).entries)
@@ -101,6 +112,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     _follows = false;
     for (final box in next.all) {
       _move(box);
+      if (box.shape && !outlinedShapes.contains(box.tag)) box.shapeCache = null;
       if (box.canvas != null) canvases.add(box);
       if (box.isField) widgetBoxes.add(box);
       if (box.contains) containers.add(box);
@@ -110,7 +122,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
           box.base.list('background-attachment').contains('fixed');
     }
     arrange(next);
-    if (old == null || _layout == null || !keepLayout(old, next)) {
+    if (old == null || apart || _layout == null || !keepLayout(old, next)) {
       _layout = null;
       relayout = true;
     }

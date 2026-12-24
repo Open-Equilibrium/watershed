@@ -110,6 +110,7 @@ final class Box(
   GridCell? cell;
   ColumnStrip? columns;
   Json? tabled;
+  Json? placedBefore;
 
   Object token = Object();
   Box? parent;
@@ -250,12 +251,24 @@ final class Box(
   bool flat = false;
   Box? held;
 
-  late final bool _item = const {
+  bool? _within;
+
+  bool get _item => _within ??= const {
     'flex',
     'inline-flex',
     'grid',
     'inline-grid',
   }.contains(parent?.base.display);
+
+  void leave() {
+    parent = null;
+    atomic = false;
+    _within = null;
+    room = null;
+    if (grid != null) return;
+    placedBefore = tabled;
+    tabled = cell = null;
+  }
 
   Box get top {
     var box = this;
@@ -275,7 +288,7 @@ final class Box(
     return found;
   }();
 
-  late final bool alone = atomic || parent == null || _item || base.floats;
+  bool get alone => atomic || parent == null || _item || base.floats;
 
   int? get z => isRoom
       ? _above
@@ -298,12 +311,17 @@ final class Box(
 
   bool get disabled => props['disabled'] == true;
 
-  Iterable<Box> get all sync* {
-    yield this;
-    yield* inlines;
-    for (final child in children) {
-      yield* child.all;
+  List<Box> get all {
+    final found = <Box>[];
+    void add(Box box) {
+      found
+        ..add(box)
+        ..addAll(box.inlines);
+      box.children.forEach(add);
     }
+
+    add(this);
+    return found;
   }
 }
 

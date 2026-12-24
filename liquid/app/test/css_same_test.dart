@@ -1,0 +1,322 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart' hide same;
+import 'package:liquid/src/workspace/css/css_box.dart';
+import 'package:liquid/src/workspace/css/css_kinds.dart';
+import 'package:liquid/src/workspace/css/css_render.dart';
+import 'package:liquid/src/workspace/css/css_value.dart';
+
+import 'css_kit.dart';
+
+const _tags = ['div', 'p', 'li', 'span', 'b', 'input', 'img', 'svg', 'ol'];
+
+const _fading = {
+  'transition-property': ['opacity', 'padding-left'],
+  'transition-duration': [0.2],
+  'transition-delay': [0],
+  'transition-timing-function': [
+    ['cb', 0, 0, 1, 1],
+  ],
+};
+
+const _styles = <Map<String, Object?>>[
+  {'display': 'block'},
+  {'display': 'inline'},
+  {'display': 'inline', 'color': '#ff0000ff', 'font-size': 20},
+  {'display': 'block', 'padding-left': 7, 'color': '#00ff00ff'},
+  {'display': 'flex'},
+  {'display': 'flex', 'flex-direction': 'column', 'order': 1},
+  {'display': 'inline-block', 'width': 30, 'height': 12, 'order': -1},
+  {'display': 'block', 'height': 30, 'overflow-y': 'auto'},
+  {'display': 'block', 'position': 'relative', 'top': 3, 'z-index': 2},
+  {'display': 'block', 'position': 'absolute', 'top': 5, 'left': 9},
+  {'display': 'block', 'float': 'left', 'width': 25},
+  {'display': 'list-item', 'list-style-type': 'decimal', 'margin-left': 20},
+  {'display': 'none'},
+  {'display': 'contents'},
+  {'display': 'table'},
+  {'display': 'table', 'border-collapse': 'collapse'},
+  {'display': 'table-row'},
+  {'display': 'table-cell', 'padding-left': 2, 'vertical-align': 'top'},
+  {
+    'display': 'table-cell',
+    'border-left-width': 3,
+    'border-left-style': 'solid',
+  },
+  {'display': 'block', 'writing-mode': 'vertical-rl', 'height': 40},
+  {'display': 'block', 'column-count': 2, 'width': 90},
+  {'display': 'block', ..._fading, 'opacity': 0.4, 'padding-left': 3},
+  {'display': 'block', ..._fading, 'opacity': 1, 'padding-left': 20},
+  {'display': 'block', 'position': 'sticky', 'top': 0},
+];
+
+final class _Model(final Random chance) {
+  late Json tree = {..._node(4), 'type': 'html', 's': 0};
+  final _keys = Random(3);
+
+  Json _node(int depth) {
+    final tag = _tags[chance.nextInt(_tags.length)];
+    final leaf = const ['input', 'img'].contains(tag);
+    return {
+      'type': tag,
+      's': chance.nextInt(_styles.length),
+      'props': <String, Object?>{
+        if (tag == 'input') 'value': 'v${chance.nextInt(3)}',
+        if (tag == 'svg') 'viewBox': '0 0 9 9',
+        if (chance.nextInt(3) == 0) 'key': 'k${_keys.nextInt(5)}',
+        if (chance.nextInt(8) == 0) 'title': 't${chance.nextInt(9)}',
+      },
+      'children': <Object?>[
+        if (tag == 'svg')
+          {
+            'type': 'rect',
+            's': 0,
+            'props': {'width': '${chance.nextInt(9)}', 'height': '5'},
+            'children': <Object?>[],
+          }
+        else if (!leaf && depth > 0)
+          for (var left = chance.nextInt(5); left > 0; left--)
+            chance.nextInt(3) == 0 ? _words() : _node(depth - 1),
+      ],
+    };
+  }
+
+  String _words() => 'some ${'words ' * chance.nextInt(6)}${chance.nextInt(9)}';
+
+  void change() {
+    var node = tree;
+    var depth = 4;
+    for (;;) {
+      final inner = (node['children']! as List).whereType<Json>().toList();
+      if (inner.isEmpty || chance.nextInt(5) == 0) break;
+      final next = inner[chance.nextInt(inner.length)];
+      if (next['type'] == 'rect') break;
+      node = next;
+      depth--;
+    }
+    final children = node['children']! as List<Object?>;
+    final at = children.isEmpty ? 0 : chance.nextInt(children.length);
+    final props = node['props']! as Json;
+    final open = !const ['input', 'img', 'svg'].contains(node['type']);
+    switch (chance.nextInt(7)) {
+      case 0 when !identical(node, tree):
+        node['s'] = chance.nextInt(_styles.length);
+      case 1:
+        props['title'] = 'n${chance.nextInt(9)}';
+      case 2 when open && children.isNotEmpty:
+        children.removeAt(at);
+      case 3 when open && children.isNotEmpty:
+        children.add(children.removeAt(at));
+      case 4 when open:
+        children.insert(at, _node(max(0, depth - 1)));
+      case _ when open && children.isNotEmpty && children[at] is String:
+        children[at] = _words();
+      case _:
+        props['value'] = 'w${chance.nextInt(9)}';
+    }
+  }
+
+  Json get now {
+    var id = 0;
+    Object? copy(Object? child) => child is! Json
+        ? child
+        : {
+            ...child,
+            'id': id++,
+            'props': {...child['props']! as Json},
+            'children': (child['children']! as List).map(copy).toList(),
+          };
+    return copy(tree)! as Json;
+  }
+}
+
+Json _changed(Json old, Json next) {
+  (Object?, Object?) Function(Object?) names() {
+    final counts = <Object?, int>{};
+    return (child) {
+      if (child is! Json) return (null, null);
+      final name = (child['type'], (child['props']! as Json)['key']);
+      return (name, counts.update(name, (n) => n + 1, ifAbsent: () => 0));
+    };
+  }
+
+  final before = old['children']! as List<Object?>;
+  final places = <(Object?, Object?), int>{};
+  final (known, given) = (names(), names());
+  for (final (at, child) in before.indexed) {
+    if (child is Json) places[known(child)] = at;
+  }
+  return {
+    ...next,
+    'children': [
+      for (final child in next['children']! as List<Object?>)
+        if (places.remove(given(child)) case final from?)
+          if (same(before[from], child))
+            {
+              'same': [from, 1],
+            }
+          else
+            {..._changed(before[from]! as Json, child! as Json), 'from': from}
+        else
+          child,
+    ],
+  };
+}
+
+List<String> _shown(CssKit kit) {
+  final all = kit.state.scene.root!.all;
+  final places = Map<Box, int>.identity()
+    ..addEntries([for (final (at, box) in all.indexed) MapEntry(box, at)]);
+  return [
+    for (final box in all)
+      [
+        box.tag,
+        box.id,
+        places[box.parent],
+        places[box.anchor],
+        box.isText ? null : places[box.owner],
+        box.pos,
+        box.size,
+        box.content,
+        box.padding,
+        box.border,
+        box.scroll,
+        jsonEncode(box.style.map),
+        box.tabled,
+        box.lines?.parts.map((part) => part.place),
+        box.pieces?.map((piece) => (piece.kind, piece.text)),
+      ].join(' '),
+  ];
+}
+
+List<String> _spoken(WidgetTester tester) {
+  final said = <String>[];
+  void visit(SemanticsNode node) {
+    final data = node.getSemanticsData();
+    said.add(
+      '${data.label}|${data.value}|${data.tooltip}|${node.rect}|'
+      '${data.flagsCollection}|${data.actions}',
+    );
+    node.visitChildren((child) {
+      visit(child);
+      return true;
+    });
+  }
+
+  visit(tester.getSemantics(find.byType(SceneView)));
+  return said;
+}
+
+Future<int> _painted(WidgetTester tester) async {
+  final page = tester.renderObject<RenderRepaintBoundary>(
+    find.byKey(const Key('page')),
+  );
+  return (await tester.runAsync(() async {
+    final image = await page.toImage();
+    final bytes = await image.toByteData();
+    image.dispose();
+    return Object.hashAll(bytes!.buffer.asUint32List());
+  }))!;
+}
+
+void main() {
+  Future<List<List<String>>> play(
+    WidgetTester tester,
+    int seed, {
+    required bool whole,
+  }) async {
+    final speech = tester.ensureSemantics();
+    final kit = CssKit(tester);
+    final chance = Random(seed);
+    final model = _Model(Random(seed));
+    final seen = <List<String>>[];
+    var last = model.now;
+    var sent = 1;
+    await kit.show({...last, 'sent': sent}, _styles);
+    for (var turn = 0; turn < 24; turn++) {
+      for (var many = chance.nextInt(3); many >= 0; many--) {
+        model.change();
+      }
+      final next = model.now;
+      if (whole) {
+        kit.answer({...next, 'sent': ++sent}, _styles);
+      } else {
+        kit.answer({
+          'since': sent,
+          'sent': ++sent,
+          'root': same(last, next) ? null : _changed(last, next),
+        }, const []);
+      }
+      last = next;
+      await tester.pump();
+      expect(kit.app.error, isNull);
+      await tester.pump(const Duration(milliseconds: 40));
+      final all = kit.state.scene.root!.all;
+      final box = all[chance.nextInt(all.length)];
+      final to = chance.nextInt(40).toDouble();
+      final view = tester.widget<SceneView>(find.byType(SceneView));
+      final focused = [
+        for (final (at, field) in all.indexed)
+          if (field.isField && view.input.focusOf(field).hasFocus) at,
+      ];
+      if (box.style.scrolls) {
+        view.input.scrolls.to(box, null, to, smooth: false);
+      } else if (box.isField) {
+        view.input.focus(box);
+      }
+      await tester.pump(const Duration(milliseconds: 20));
+      final bytes = turn % 6 == 5 ? await _painted(tester) : null;
+      seen.add(['$bytes', '$focused', ..._shown(kit), ..._spoken(tester)]);
+    }
+    await tester.pumpWidget(const SizedBox());
+    speech.dispose();
+    return seen;
+  }
+
+  testWidgets('parts of one key keep their boxes', (tester) async {
+    final kit = CssKit(tester);
+    Json row(String said) => el('p', 1, 0, [said], const {'key': 'k'});
+    await kit.show({
+      ...el('main', 0, 0, [row('a'), row('b'), row('c')]),
+      'sent': 1,
+    }, _styles);
+    List<Box> rows() => kit.state.scene.root!.children;
+    final before = rows();
+    kit.answer({
+      'since': 1,
+      'sent': 2,
+      'root': el('main', 0, 0, [
+        {
+          'same': [0, 2],
+        },
+        {...row('d'), 'from': 2},
+      ]),
+    }, const []);
+    await tester.pump();
+    expect(
+      [for (final (at, box) in rows().indexed) identical(box, before[at])],
+      [true, true, false],
+    );
+  });
+
+  testWidgets('a change shows what the whole tree would show', (tester) async {
+    tester.view
+      ..physicalSize = const Size(800, 3000)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (var seed = 0; seed < 30; seed++) {
+      final whole = await play(tester, seed, whole: true);
+      final parts = await play(tester, seed, whole: false);
+      for (final (turn, wanted) in whole.indexed) {
+        final given = parts[turn];
+        for (var at = 0; at < min(wanted.length, given.length); at++) {
+          expect(given[at], wanted[at], reason: 'seed $seed turn $turn at $at');
+        }
+        expect(given.length, wanted.length);
+      }
+    }
+  });
+}
