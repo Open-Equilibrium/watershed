@@ -20,6 +20,28 @@ fn drafts(doc: &AutoCommit) -> Vec<ObjId> {
 }
 
 impl<S: Store> Workspace<S> {
+    pub(crate) fn apps_without_view(
+        &mut self,
+        staying: &Staying,
+    ) -> Result<BTreeSet<BlockId>, Error> {
+        let mut away = BTreeSet::new();
+        for page in &staying.pages {
+            for view in self.views(page, 0, usize::MAX)? {
+                if view.kind == BlockKind::App && staying.names.renames(view.block.as_str()) {
+                    away.insert(view.block);
+                }
+            }
+        }
+        let mut gone = BTreeSet::new();
+        for app in away {
+            let views = self.app_views(&app)?;
+            if views.iter().all(|(_, page)| staying.pages.contains(page)) {
+                gone.insert(app);
+            }
+        }
+        Ok(gone)
+    }
+
     pub(crate) fn rename_staying(&mut self, staying: &Staying) -> Result<Written, Error> {
         let names = &staying.names;
         let mut written = Written::default();

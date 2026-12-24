@@ -785,6 +785,8 @@ impl<S: Store> Workspace<S> {
         }
         self.all_stay_in_template(&parts.outside, becomes.within())?;
         proposes |= !parts.automations.is_empty() || !parts.stays.automations.is_empty();
+        proposes |= self.sensitive_in(permission, Sensitive::Deletion)?
+            && !self.apps_without_view(&parts.stays)?.is_empty();
         Ok(proposes)
     }
 

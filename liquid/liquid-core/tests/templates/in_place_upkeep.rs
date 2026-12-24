@@ -74,6 +74,37 @@ fn an_app_shown_only_where_its_copy_joins_goes_with_its_tables() {
 }
 
 #[test]
+fn an_app_that_would_go_for_an_agent_waits_for_approval() {
+    let (mut w, here, start) = app_workspace();
+    let (app, _) = create_app(&mut w, &start, HABITS);
+    let template = as_template(&mut w, &start, copied(&[], true));
+    let agent = scribe(&mut w, Access::CanEdit);
+    let ask = |w: &mut Workspace| {
+        let request = Request {
+            actor: agent.clone(),
+            origin: Origin::Ui,
+            mutation: joins(&template, with(&app, true)),
+        };
+        w.apply(request).unwrap()
+    };
+    let done = ask(&mut w);
+    assert_eq!(done.created, None);
+    assert_ne!(app_on(&mut w, &template), app);
+    w.revert(&owner(), &[done.action]).unwrap();
+    apply(&mut w, DeletePage { page: start }).unwrap();
+    let below = page(&mut w, &here, Some(&template), "Below");
+    show_app(&mut w, &below, &app);
+    let asked = ask(&mut w);
+    let Some(Created::Proposal(proposal)) = asked.created else {
+        panic!("a Proposal, not {asked:?}");
+    };
+    assert_eq!(registered(&mut w), [(app, template.clone())]);
+    w.approve(&owner(), &Permission::Owner, &proposal).unwrap();
+    let copy = app_on(&mut w, &template);
+    assert_eq!(registered(&mut w), [(copy, template)]);
+}
+
+#[test]
 fn an_app_two_devices_took_off_its_pages_hinders_no_list_of_apps() {
     let (mut w, here, first) = app_workspace();
     let (gone, _) = create_app(&mut w, &first, PLAIN);
