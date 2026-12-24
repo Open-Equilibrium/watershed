@@ -22,7 +22,7 @@ class const StatusBar({
   required final SessionState state,
   required final String keys,
   final ValueListenable<String?>? cells,
-  final ValueListenable<String?>? working,
+  final ValueListenable<Working?>? working,
 }) extends StatefulWidget {
   @override
   State<StatusBar> createState() => _StatusBarState();
@@ -96,7 +96,7 @@ class _StatusBarState() extends State<StatusBar> with Listening<StatusBar> {
           final totals = state.thread.totals.value;
           final working = widget.working?.value;
           final notice = working == null ? state.notice.value : null;
-          final cells = working ?? widget.cells?.value;
+          final cells = working?.text ?? widget.cells?.value;
           final more = state.notices.value.length - 1;
           return Row(
             children: [
@@ -157,6 +157,17 @@ class _StatusBarState() extends State<StatusBar> with Listening<StatusBar> {
                   ),
                 ),
               ),
+              if (working?.cancel case final cancel?) ...[
+                const SizedBox(width: WsMetrics.space3),
+                InkWell(
+                  key: const Key('status cancel'),
+                  onTap: cancel,
+                  child: Text(
+                    'Cancel',
+                    style: text.copyWith(color: context.ws.accent),
+                  ),
+                ),
+              ],
               if (notice?.undo case final undo?) ...[
                 const SizedBox(width: WsMetrics.space3),
                 InkWell(

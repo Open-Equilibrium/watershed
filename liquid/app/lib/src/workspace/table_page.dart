@@ -10,12 +10,14 @@ import '../theme/tokens.g.dart';
 import 'confirm_danger.dart';
 import 'explorer.dart' show untitled;
 import 'follow.dart';
+import 'import_files.dart';
 import 'lookup.dart';
 import 'moved_rows.dart' show staysBehindText;
 import 'page_icon.dart';
 import 'page_views.dart';
 import 'stored_name.dart';
 import 'table_block.dart';
+import 'table_export_dialog.dart';
 import 'table_tabs.dart';
 import 'roles.dart' show ProtectedMark, protectTable;
 import 'table_view_parts.dart';
@@ -277,95 +279,119 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
                 ),
         ),
         Expanded(
-          child: SingleChildScrollView(
-            padding: const .fromLTRB(
-              WsMetrics.space7,
-              28,
-              WsMetrics.space7,
-              WsMetrics.space8,
-            ),
-            child: table == null
-                ? const TablePlaceholder('This Table was deleted.')
-                : Column(
-                    crossAxisAlignment: .stretch,
-                    children: [
-                      Row(
-                        crossAxisAlignment: .start,
-                        children: [
-                          Expanded(child: _titleBlock(table)),
-                          if (table.protected)
-                            const Padding(
-                              padding: .only(
-                                top: WsMetrics.space3,
-                                right: WsMetrics.space3,
+          child: RowsDrop(
+            state: widget.state,
+            table: table,
+            child: SingleChildScrollView(
+              padding: const .fromLTRB(
+                WsMetrics.space7,
+                28,
+                WsMetrics.space7,
+                WsMetrics.space8,
+              ),
+              child: table == null
+                  ? const TablePlaceholder('This Table was deleted.')
+                  : Column(
+                      crossAxisAlignment: .stretch,
+                      children: [
+                        Row(
+                          crossAxisAlignment: .start,
+                          children: [
+                            Expanded(child: _titleBlock(table)),
+                            if (table.protected)
+                              const Padding(
+                                padding: .only(
+                                  top: WsMetrics.space3,
+                                  right: WsMetrics.space3,
+                                ),
+                                child: ProtectedMark(),
                               ),
-                              child: ProtectedMark(),
-                            ),
-                          MoreMenu(
-                            key: const Key('table actions'),
-                            plain: [
-                              if (table.protected)
+                            MoreMenu(
+                              key: const Key('table actions'),
+                              plain: [
+                                if (table.protected)
+                                  (
+                                    LucideIcons.lockOpen,
+                                    'Stop protecting',
+                                    () => widget.state
+                                        .apply(
+                                          mutation(
+                                            .unprotectTable,
+                                            block: widget.table,
+                                          ),
+                                        )
+                                        .ignore(),
+                                  )
+                                else
+                                  (
+                                    LucideIcons.lock,
+                                    'Protect…',
+                                    () => unawaited(
+                                      protectTable(
+                                        context,
+                                        widget.state,
+                                        widget.table,
+                                        table.name,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                              items: [
                                 (
-                                  LucideIcons.lockOpen,
-                                  'Stop protecting',
-                                  () => widget.state
-                                      .apply(
-                                        mutation(
-                                          .unprotectTable,
-                                          block: widget.table,
-                                        ),
-                                      )
-                                      .ignore(),
-                                )
-                              else
-                                (
-                                  LucideIcons.lock,
-                                  'Protect…',
+                                  LucideIcons.upload,
+                                  'Import rows…',
                                   () => unawaited(
-                                    protectTable(
+                                    pickRows(context, widget.state, table),
+                                  ),
+                                ),
+                                (
+                                  LucideIcons.download,
+                                  'Export…',
+                                  () => unawaited(
+                                    exportTable(
                                       context,
                                       widget.state,
-                                      widget.table,
-                                      table.name,
+                                      name: titled(table.name),
+                                      table: table.id,
                                     ),
                                   ),
                                 ),
-                            ],
-                            items: [
-                              (
-                                LucideIcons.trash,
-                                'Delete earlier versions…',
-                                () => unawaited(_purge()),
-                              ),
-                              (LucideIcons.trash, 'Delete Table…', _delete),
-                            ],
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: WsMetrics.space4),
-                      if (_shown.isNotEmpty) ...[
-                        _ShownIn(
-                          shown: _shown,
-                          onOpen: (shown) =>
-                              unawaited(widget.state.openPageById(shown.page)),
+                                (
+                                  LucideIcons.trash,
+                                  'Delete earlier versions…',
+                                  () => unawaited(_purge()),
+                                ),
+                                (LucideIcons.trash, 'Delete Table…', _delete),
+                              ],
+                            ),
+                          ],
                         ),
                         const SizedBox(height: WsMetrics.space4),
-                      ],
-                      TableBlock(
-                        views: _views,
-                        fullPage: true,
-                        row: widget.row,
-                        rowReveal: widget.rowReveal,
-                        view: BridgeView(
-                          id: 'table ${widget.table}',
-                          block: widget.table,
-                          title: table.name,
-                          kind: .database,
-                          tabs: [tabOfLayout(.table)],
+                        if (_shown.isNotEmpty) ...[
+                          _ShownIn(
+                            shown: _shown,
+                            onOpen: (shown) => unawaited(
+                              widget.state.openPageById(shown.page),
+                            ),
+                          ),
+                          const SizedBox(height: WsMetrics.space4),
+                        ],
+                        TableBlock(
+                          views: _views,
+                          fullPage: true,
+                          row: widget.row,
+                          rowReveal: widget.rowReveal,
+                          view: BridgeView(
+                            id: 'table ${widget.table}',
+                            block: widget.table,
+                            title: table.name,
+                            kind: .database,
+                            tabs: [tabOfLayout(.table)],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
+            ),
           ),
         ),
       ],

@@ -9,6 +9,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../drop_hint.dart';
 import '../media_type.dart';
 import '../menu.dart';
 import '../rust/api/media.dart';
@@ -18,6 +19,8 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'block_bar.dart';
 import 'document_block.dart';
+import 'import_files.dart';
+import 'lookup.dart';
 import 'page_block.dart';
 import 'page_views.dart';
 import 'workspace_state.dart';
@@ -535,6 +538,10 @@ class _MediaDropZoneState() extends State<MediaDropZone> {
 
   bool _isAbove(Offset at) => at.dy < (context.size?.height ?? 0) / 2;
 
+  BridgeTable? get _table => widget.view.tables.isEmpty
+      ? widget.views.state.tables.value.byId(widget.view.block)
+      : null;
+
   CellDrop? get _cell => widget.views.cellDrops[widget.view.id];
 
   void _at(Offset at, Offset global) {
@@ -556,6 +563,10 @@ class _MediaDropZoneState() extends State<MediaDropZone> {
     final views = widget.views;
     if (inCell) {
       return cell!.drop(await _sources(details), details.globalPosition);
+    }
+    final paths = [for (final item in details.files) item.path];
+    if (_table case final table? when onlyTables(paths)) {
+      return importRows(context, views.state, table: table, paths: paths);
     }
     final index = widget.index;
     String? after = widget.view.id;
@@ -607,6 +618,15 @@ class _MediaDropZoneState() extends State<MediaDropZone> {
               bottom: above ? null : -1,
               child: Container(height: 2, color: ws.accent),
             ),
+          if (above != null)
+            if (_table case final table?)
+              Positioned.fill(
+                child: DropHint(
+                  icon: LucideIcons.table,
+                  text:
+                      'Drop .csv files to add rows to “${titled(table.name)}”',
+                ),
+              ),
         ],
       ),
     );

@@ -68,6 +68,13 @@ extension _TableBlockTitle on _TableBlockState {
       label: 'Tables…',
       onTap: () => unawaited(_chooseTables()),
     ),
+    if (_importInto != null)
+      MenuRow(
+        icon: LucideIcons.upload,
+        label: 'Import rows…',
+        onTap: _importRows,
+      ),
+    MenuRow(icon: LucideIcons.download, label: 'Export…', onTap: _export),
     const MenuDivider(),
     MenuRow(
       icon: LucideIcons.trash,
@@ -76,6 +83,38 @@ extension _TableBlockTitle on _TableBlockState {
       onTap: () => unawaited(_deleteView()),
     ),
   ];
+
+  BridgeTable? get _importInto =>
+      _overTables ? null : _state.tables.value.byId(_block);
+
+  void _importRows() {
+    if (_importInto case final table?) {
+      unawaited(pickRows(context, _state, table));
+    }
+  }
+
+  void _export() {
+    final name = titled(_database?.name ?? widget.view.title);
+    unawaited(
+      exportTable(
+        context,
+        _state,
+        name: name,
+        table: _overTables ? null : _block,
+        view: () async {
+          final fields = _fields;
+          final rows = await _rows.ids(0, _rows.count ?? 0);
+          return (
+            name: titled(_tab.name),
+            cells: BridgeNamedRange(
+              range: _rangeOver(rows, fields),
+              names: [for (final field in fields) field.name],
+            ),
+          );
+        },
+      ),
+    );
+  }
 
   void _duplicate() {
     if (_overTables) {
@@ -263,6 +302,9 @@ extension _TableBlockTitle on _TableBlockState {
                   'Tables…',
                   () => unawaited(_chooseTables()),
                 ),
+                if (_importInto != null)
+                  (LucideIcons.upload, 'Import rows…', _importRows),
+                (LucideIcons.download, 'Export…', _export),
                 (LucideIcons.trash, 'Delete View…', _deleteView),
               ],
             ),
