@@ -83,9 +83,9 @@ impl Cell {
     pub(crate) fn held_bytes(&self) -> usize {
         let ids = |many: usize| many * (size_of::<String>() + crate::database::ID_BYTES);
         match self {
-            Cell::Empty | Cell::Number(_) | Cell::Checkbox(_) => 0,
+            Cell::Empty | Cell::Number(_) | Cell::Checkbox(_) | Cell::Id(_) => 0,
             Cell::Text(text) | Cell::Date(text) => text.len(),
-            Cell::Select(_) | Cell::Id(_) => crate::database::ID_BYTES,
+            Cell::Select(_) => crate::database::ID_BYTES,
             Cell::Options(options) => ids(options.len()),
             Cell::Links(rows) => ids(rows.len()),
             Cell::Files(files) => files.len() * size_of::<crate::Media>(),

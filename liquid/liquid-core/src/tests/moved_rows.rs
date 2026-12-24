@@ -804,11 +804,13 @@ impl World {
             let Ok(doc) = self.w.doc(&Document::Table(table.clone())) else {
                 continue;
             };
-            let fresh = Index::read(doc, &table).map(|index| (index.row_ids(), index.gone));
-            if let Ok((rows, left)) = fresh {
+            let fresh =
+                Index::read(doc, &table).map(|index| (index.row_ids(), index.gone, index.values));
+            if let Ok((rows, left, values)) = fresh {
                 let index = self.w.database_index(&table).unwrap().1;
                 assert_eq!(index.row_ids(), rows, "{step}");
                 assert_eq!(index.gone, left, "{step}");
+                assert_eq!(index.values, values, "{step}");
             }
             let doc = self.w.doc(&Document::Table(table.clone())).unwrap();
             let gone = row_move::all_moved(doc, &table);
