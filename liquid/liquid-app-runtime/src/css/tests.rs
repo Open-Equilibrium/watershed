@@ -127,7 +127,6 @@ fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
         "a.css:1:6|math|inline-table|.a { display: math; }",
         "a.css:1:1|@import|import|@import \"b.css\";",
         "a.css:1:1|@scope|@scope|@scope (.a) { p { top: 0 } }",
-        "a.css:1:13|--nope|not defined|       .a { color: var(--nope); }",
         "a.css:1:6|internet|App's own files|.a { background: url(https://example.com/x.png); }",
         "a.css:1:6|internet|App's own files|.a { background-image: url(data:image/png;base64,AAAA); }",
         "a.css:1:30|internet|App's own files|@font-face { font-family: x; src: url(//example.com/x.ttf); }",
@@ -387,6 +386,28 @@ fn what_no_browser_reads_is_left_out_and_named() {
             .unwrap()
             .starts_with("a.css:2:")
     );
+    let css = "div { top: 1px }\n.a { top: var(--nope); --a: var(--nope); left: var(--a, 5px); color: var(--nope) }";
+    let around = node("main", "", json!([node("div", "a", json!([]))]));
+    let made = styled(
+        &format!("main {{ color: red }} {css}"),
+        &around,
+        &Surroundings::default(),
+    )
+    .unwrap();
+    let seen = at(&made, &[0]);
+    assert!(seen.get("top").is_none());
+    assert_eq!(
+        (&seen["left"], &seen["color"]),
+        (&json!(5.0), &json!("#ff0000ff"))
+    );
+    let notes = made["css"]["notes"].as_array().unwrap();
+    assert_eq!(notes.len(), 3, "{notes:?}");
+    for note in notes.iter().filter_map(Value::as_str) {
+        assert!(
+            note.starts_with("a.css:2:") && note.contains("--nope is not defined"),
+            "{note}"
+        );
+    }
     let rules = format!(".a {{ {} }}", "colr: red; ".repeat(50));
     assert_eq!(
         Styles::new(&[("a.css", &rules)]).unwrap().notes.len(),
