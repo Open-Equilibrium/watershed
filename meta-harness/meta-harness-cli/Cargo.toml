@@ -13,6 +13,7 @@ workspace = true
 
 [dependencies]
 meta-harness-core.workspace = true
+meta-harness-launcher.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["io-std", "macros", "signal", "time"] }
@@ -25,6 +26,7 @@ windows-sys = { workspace = true, features = ["Win32_System_Console"] }
 
 [dev-dependencies]
 getrandom.workspace = true
+rusqlite.workspace = true
 
 [target.'cfg(unix)'.dev-dependencies]
 rustix = { workspace = true, features = ["pty"] }

@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use base64::Engine as _;
+use futures_util::future::BoxFuture;
 use futures_util::stream::{BoxStream, unfold};
 use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
@@ -29,6 +30,7 @@ pub(crate) mod listener;
 mod preview;
 pub(crate) mod sets;
 pub(crate) mod tools;
+pub(crate) mod undo;
 
 use crate::api::{
     self, Call, Checkout, HostCall, HostsCall, ProjectCall, Reply, Stream, ThreadCall,
@@ -75,7 +77,13 @@ pub struct ServiceConfig {
     pub home: PathBuf,
     pub t3: PathBuf,
     pub relay: PathBuf,
+    pub liq: PathBuf,
     pub acp_agents: Vec<AcpAgent>,
+}
+
+pub struct Trial {
+    pub prepared: BoxFuture<'static, Result<(), String>>,
+    pub started: Box<dyn FnOnce() + Send>,
 }
 
 pub struct Service {
@@ -122,14 +130,36 @@ impl Service {
         Self::start_with_remote(config, None).await
     }
 
+    pub async fn start_on_trial(config: ServiceConfig, trial: Trial) -> Result<Self, String> {
+        Self::start_inner(config, None, Some(trial), || Ok(())).await
+    }
+
+    pub async fn start_if(
+        config: ServiceConfig,
+        allowed: impl FnOnce() -> Result<(), String>,
+    ) -> Result<Self, String> {
+        Self::start_inner(config, None, None, allowed).await
+    }
+
     pub async fn start_with_remote(
         config: ServiceConfig,
         remote_bind: Option<Vec<IpAddr>>,
     ) -> Result<Self, String> {
-        crate::store::create_private_dir(&config.home)?;
-        let lock = take_lock(&config.home)?;
-        let store = Store::open(&config.home.join("meta-harness.sqlite"))?;
-        let homes = Homes::under(&config.home);
+        Self::start_inner(config, remote_bind, None, || Ok(())).await
+    }
+
+    async fn start_inner(
+        config: ServiceConfig,
+        remote_bind: Option<Vec<IpAddr>>,
+        trial: Option<Trial>,
+        allowed: impl FnOnce() -> Result<(), String>,
+    ) -> Result<Self, String> {
+        let home = config.home;
+        crate::store::create_private_dir(&home)?;
+        let lock = take_lock(&home)?;
+        allowed()?;
+        let store = Store::open(&home.join("meta-harness.sqlite"))?;
+        let homes = Homes::under(&home);
         let person = Arc::new(Person::of_this_process()?);
         homes.load(&store)?;
         let written = homes.write(&store.current()?.blocks, &person.codex);
@@ -137,21 +167,26 @@ impl Service {
             eprintln!("meta: {error}");
         }
         store.set_reconciled(written.is_ok());
-        let t3_home = config.home.join("t3");
+        let t3_home = home.join("t3");
         let (links_t3, links_home) = (config.t3.clone(), t3_home.clone());
-        let host = Arc::new(
-            Host::start(HostConfig {
-                binary: config.t3.clone(),
-                home: t3_home.clone(),
-                acp_agents: config.acp_agents,
-            })
-            .await?,
-        );
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .map_err(|e| format!("Could not listen on the loopback: {e}"))?;
+        let mut started: Box<dyn FnOnce() + Send> = Box::new(|| ());
+        if let Some(trial) = trial {
+            crate::t3::migrate(&config.t3, &t3_home).await?;
+            trial.prepared.await?;
+            started = trial.started;
+        }
+        let host = HostConfig {
+            binary: config.t3,
+            home: t3_home,
+            acp_agents: config.acp_agents,
+        };
+        let host = Arc::new(Host::start_then(host, started).await?);
         let name = host.environment_name().await?.to_lowercase();
         let links = Links::new(name.clone(), links_t3, links_home);
-        let liq = format!("liq{}", std::env::consts::EXE_SUFFIX);
-        let liq = config.relay.with_file_name(liq);
-        let device_threads = DeviceThreads::new(&config.home, config.relay.clone());
+        let device_threads = DeviceThreads::new(&home, config.relay.clone());
         let linked = hosts::clients(&store.db())?;
         let linked = linked.iter().any(|client| client.kind == ClientKind::Host);
         let noted = device_threads.renew().and_then(|()| match linked {
@@ -163,7 +198,7 @@ impl Service {
         }
         let relay = crate::relay::Relay {
             program: config.relay,
-            home: config.home.clone(),
+            home: home.clone(),
         };
         let tools = config::Tools::new(relay, host.sign_ins.clone()).for_person(person.clone());
         let pushed = tools.push(&store, &homes, &host.client).await;
@@ -178,12 +213,9 @@ impl Service {
         )?;
         host.set_provider_instances(instances).await?;
 
-        let listener = TcpListener::bind("127.0.0.1:0")
-            .await
-            .map_err(|e| format!("Could not listen on the loopback: {e}"))?;
         let url = format!("ws://{}", listener.local_addr().map_err(|e| e.to_string())?);
         let token = hosts::new_token();
-        let connection_file = config.home.join(CONNECTION_FILE);
+        let connection_file = home.join(CONNECTION_FILE);
         crate::store::write_private(
             &connection_file,
             &json!({"url": url, "token": token, "pid": std::process::id()}).to_string(),
@@ -193,7 +225,7 @@ impl Service {
         let (announced, _) = tokio::sync::broadcast::channel(ANNOUNCED);
         let shared = Arc::new(Shared {
             host: host.clone(),
-            home: config.home.clone(),
+            home,
             agents: agents::Watchers::default(),
             thread_sets: sets::ThreadSets::default(),
             store,
@@ -214,7 +246,7 @@ impl Service {
             detached: std::sync::Mutex::default(),
             device_calls: device_calls::DeviceCalls::default(),
             device_threads,
-            liq,
+            liq: config.liq,
             followed: followed::Followed::default(),
             listed: Mutex::default(),
         });

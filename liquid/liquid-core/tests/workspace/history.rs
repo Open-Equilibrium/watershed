@@ -670,6 +670,38 @@ fn a_subpage_comes_back_with_its_text_once_its_parent_was_deleted_for_good() {
 }
 
 #[test]
+fn a_page_does_not_tell_that_a_title_deleted_for_good_was_taken_back() {
+    let (mut w, _, page) = private_page("Trip");
+    let first = Mutation::AddSection {
+        page: page.clone(),
+        after: None,
+        text: "Pack".into(),
+        id: None,
+    };
+    apply(&mut w, first).unwrap();
+    let rename = Mutation::RenamePage {
+        page: page.clone(),
+        title: "Lisbon".into(),
+    };
+    apply(&mut w, rename).unwrap();
+    w.undo(&owner()).unwrap().unwrap();
+    w.purge(&owner(), &Purge::Page(page.clone())).unwrap();
+    let query = EntryQuery {
+        page: Some(page),
+        actor: None,
+        origin: None,
+        before: None,
+        block: None,
+        agents: false,
+        to_review: false,
+        limit: 100,
+    };
+    let told = w.entries(&query).unwrap().entries.into_iter();
+    let told: Vec<String> = told.map(|entry| entry.title).collect();
+    assert_eq!(told, ["Deleted the earlier versions of “Trip”"]);
+}
+
+#[test]
 fn a_source_deleted_for_good_stays_gone_when_its_page_or_an_earlier_version_comes_back() {
     let Subpage {
         mut workspace,
