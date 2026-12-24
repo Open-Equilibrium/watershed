@@ -570,6 +570,10 @@ impl<S: Store> Workspace<S> {
             let mut changed = Vec::new();
             let mut computed = false;
             for section in sections {
+                if turned.is_none() && w.waits_for_draft(&section.0) {
+                    w.files_waiting.insert(section);
+                    continue;
+                }
                 let refreshed = w.refresh_section(&section, turned)?;
                 let mut touch = |document: Document| {
                     if !touched.contains(&document) {
@@ -718,7 +722,8 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn settle_files(&mut self, changed: &mut Vec<Changed>) {
-        let due = std::mem::take(&mut self.files_due);
+        let mut due = std::mem::take(&mut self.files_due);
+        due.extend(std::mem::take(&mut self.files_waiting));
         if due.is_empty() {
             return;
         }

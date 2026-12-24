@@ -339,6 +339,10 @@ impl<S: Store> Workspace<S> {
         if touched.is_empty() && writes.is_empty() {
             return Ok(());
         }
+        debug_assert!(
+            self.typing.is_none() || self.held.is_some(),
+            "typing is finished before a write"
+        );
         self.changes += 1;
         let time = clock::since_epoch().as_secs() as i64;
         let mut oversized = false;

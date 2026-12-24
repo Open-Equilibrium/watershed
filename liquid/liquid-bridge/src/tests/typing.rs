@@ -10,6 +10,7 @@ use super::opening::Memory;
 use super::space::{Space, all_of, every_entry, mutation, query};
 use super::workspace::{Folder, typed};
 use crate::api::replica::LiquidWorkspace;
+use crate::api::section::BridgeSectionEditKind;
 use crate::api::templates::{BridgeCopied, BridgeCopiedPart};
 use crate::api::workspace::{BridgeChange, BridgeResource, BridgeResourceKind};
 use crate::replica_store::{Fails, Replica};
@@ -100,7 +101,10 @@ fn a_call_ends_typing_first_and_the_typed_section_reads_beside_it() {
         space.make(save).page.unwrap()
     };
     let template = save("Trip");
-    let calls: [(&str, &dyn Fn()); 34] = [
+    let file = space.file("bank.csv", "Day,Amount\n2026-11-01,900\n");
+    let source = space.add_source(space.area.clone(), None, file.clone());
+    let source = source.unwrap();
+    let calls: [(&str, &dyn Fn()); 38] = [
         ("query", &|| drop(space.find(query!(Areas)))),
         ("history", &|| drop(space.entries(every_entry()))),
         ("pages", &|| {
@@ -211,6 +215,19 @@ fn a_call_ends_typing_first_and_the_typed_section_reads_beside_it() {
                 template = &removed,
                 on = true
             ));
+        }),
+        ("Values shown", &|| {
+            let shown = space.values_shown(space.page.clone(), space.block.clone());
+            assert!(shown.unwrap().is_empty());
+        }),
+        ("path of a file", &|| {
+            assert_eq!(space.source_path(source.clone()), Ok(Some(file.clone())));
+        }),
+        ("changed file", &|| {
+            space.source_changed(source.clone()).unwrap();
+        }),
+        ("chosen file", &|| {
+            space.locate_source(source.clone(), file.clone()).unwrap();
         }),
         ("delete a template", &|| {
             space.make(mutation!(DeletePage, page = &template));
@@ -363,6 +380,55 @@ impl Failing {
         self.workspace.make(typed(&self.page, &self.block, 1, "a"));
         assert!(is_open(&self.workspace));
     }
+}
+
+#[test]
+fn a_value_beside_a_draft_that_waits_follows_its_file_when_the_draft_is_written() {
+    let failing = Failing::new("typing-values");
+    let file = failing._folder.0.join("bank.csv");
+    let spent = |sum: usize| {
+        std::fs::write(&file, format!("Day,Amount\n2026-11-01,{sum}\n")).unwrap();
+    };
+    spent(900);
+    let space = &failing.workspace;
+    let path = file.to_str().unwrap().to_owned();
+    let source = space.add_source(failing.area.clone(), None, path).unwrap();
+    let shown = space.source_file(source.clone(), String::new()).unwrap();
+    let formula = format!("SUM({{{source}.{}}})", shown.columns[1].id);
+    let made = space.make(mutation!(AddSection, page = &failing.page, text = ""));
+    let sum = made.block.unwrap();
+    let mut value = typed(&failing.page, &sum, 1, &formula);
+    value.edits[0].kind = BridgeSectionEditKind::Value;
+    space.make(value);
+    let result = |space: &LiquidWorkspace| {
+        let section = space.find(query!(Section, page = &failing.page, block = &sum));
+        section.section[0].runs[0].marks[0].shown.clone()
+    };
+    assert_eq!(result(space).as_deref(), Some("900"));
+
+    failing.open_a_draft();
+    failing.fail(Fails::PageWrites);
+    locked(&space.inner).finish_typing().unwrap_err();
+    failing.fail(Fails::Nothing);
+    spent(950);
+    space.source_changed(source).unwrap();
+    locked(&space.inner).finish_typing().unwrap();
+    assert_eq!(result(space).as_deref(), Some("950"));
+    assert_eq!(failing.text(), "a");
+
+    let store = {
+        let mut inner = locked(&space.inner);
+        inner.workspace.replace_store(Replica::Closed)
+    };
+    let core = Workspace::open(store).unwrap();
+    let failing = Failing {
+        workspace: LiquidWorkspace::around(Inner::new(core, None), false),
+        ..failing
+    };
+    assert_eq!(failing.text(), "a");
+    let section = query!(Section, page = &failing.page, block = &sum);
+    let section = failing.workspace.find(section).section;
+    assert_eq!(section[0].runs[0].marks[0].shown.as_deref(), Some("950"));
 }
 
 #[test]
