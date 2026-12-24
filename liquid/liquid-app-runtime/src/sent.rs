@@ -3,6 +3,9 @@ use std::{collections::HashMap, mem::take, sync::Arc};
 
 const SPARE_STYLES: usize = 256;
 const STYLED: [&str; 4] = ["s", "f", "ph", "bd"];
+const OWN: [&str; 8] = [
+    "children", "css", "same", "from", "since", "root", "sent", "pictures",
+];
 
 #[derive(Default)]
 pub struct SentTree {
@@ -13,13 +16,15 @@ pub struct SentTree {
 
 impl SentTree {
     pub fn text(&mut self, sent: &Arc<Value>) -> String {
-        if sent["type"] != "frame" {
-            return self.tree(sent, sent).to_string();
-        }
-        if !sent["tree"].is_object() {
+        let framed = sent["type"] == "frame";
+        let tree = if framed { &sent["tree"] } else { sent };
+        if sent["type"] == "same" || !tree.is_object() {
             return sent.to_string();
         }
-        let tree = self.tree(sent, &sent["tree"]);
+        let tree = self.tree(sent, tree);
+        if !framed {
+            return tree.to_string();
+        }
         let mut frame = shallow(sent, "tree");
         frame.insert("tree".into(), tree);
         Value::Object(frame).to_string()
@@ -87,15 +92,16 @@ fn shallow(from: &Value, without: &str) -> Map<String, Value> {
 }
 
 fn moved(value: &mut Value, places: &[usize]) {
-    let place = value.as_u64().and_then(|at| places.get(at as usize));
-    if let Some(place) = place {
-        *value = json!(place);
+    if let Some(at) = value.as_u64() {
+        *value = places
+            .get(at as usize)
+            .map_or(json!(-1), |place| json!(place));
     }
 }
 
 fn own(node: &Value, places: &[usize]) -> Map<String, Value> {
     let fields = node.as_object().into_iter().flatten();
-    let fields = fields.filter(|(name, _)| !matches!(name.as_str(), "children" | "css"));
+    let fields = fields.filter(|(name, _)| !OWN.contains(&name.as_str()));
     let mut made: Map<String, Value> = fields
         .map(|(name, value)| (name.clone(), value.clone()))
         .collect();
@@ -104,10 +110,12 @@ fn own(node: &Value, places: &[usize]) -> Map<String, Value> {
             moved(style, places);
         }
     }
-    if let Some(marker) = made.get_mut("mk") {
-        moved(&mut marker[0], places);
+    if let Some(marker) = made.get_mut("mk").and_then(|marker| marker.get_mut(0)) {
+        moved(marker, places);
     }
-    let steps = made.get_mut("mv").and_then(|glide| glide[1].as_array_mut());
+    let steps = made
+        .get_mut("mv")
+        .and_then(|glide| glide.get_mut(1)?.as_array_mut());
     for step in steps.into_iter().flatten() {
         moved(step, places);
     }
@@ -167,8 +175,9 @@ impl Pair<'_> {
             && one
                 .iter()
                 .all(|(name, held)| match (name.as_str(), other.get(name)) {
-                    ("css" | "children", _) => true,
+                    ("css", _) => true,
                     (_, None) => false,
+                    ("children", _) => true,
                     ("mk", Some(now)) => style(&held[0], &now[0]) && held[1] == now[1],
                     (name, Some(now)) if STYLED.contains(&name) => style(held, now),
                     (_, Some(now)) => held == now,
@@ -460,6 +469,103 @@ mod tests {
             assert!(next.contains(part), "{next}");
         }
         assert!(sent.text(&table("b")).contains(r#""root":null"#));
+    }
+
+    #[test]
+    fn a_worker_cannot_write_the_marks_of_a_change() {
+        let marks = json!({"same": [0, 9], "from": 7, "since": 3, "root": {}, "pictures": true});
+        let marked = |mut node: Value| {
+            let marks = marks.as_object().expect("marks").clone();
+            node.as_object_mut().expect("a node").extend(marks);
+            node
+        };
+        let tree = |word: &str| {
+            let inner = marked(json!({"type": "p", "s": 0, "props": {}, "children": [word]}));
+            let mut tree = marked(json!({"type": "div", "s": 0, "props": {},
+                "children": [marks.clone(), inner]}));
+            tree["css"] = json!({"styles": [{"color": "red"}]});
+            Arc::new(tree)
+        };
+        let mut sent = SentTree::default();
+        let first: Value = serde_json::from_str(&sent.text(&tree("a"))).expect("JSON");
+        assert_eq!(
+            first,
+            json!({"type": "div", "s": 0, "props": {}, "sent": 1,
+            "css": {"styles": [{"color": "red"}]},
+            "children": [{}, {"type": "p", "s": 0, "props": {}, "children": ["a"]}]})
+        );
+        let next: Value = serde_json::from_str(&sent.text(&tree("b"))).expect("JSON");
+        assert_eq!(
+            next["root"],
+            json!({"type": "div", "s": 0, "props": {}, "children": [
+            {}, {"type": "p", "s": 0, "props": {}, "from": 1, "children": ["b"]}]})
+        );
+    }
+
+    #[test]
+    fn a_style_a_worker_never_gave_stays_unknown() {
+        let tree = |at: usize, colour: &str| {
+            Arc::new(json!({"type": "p", "s": at, "props": {}, "children": [],
+                "css": {"styles": [{"color": colour}]}}))
+        };
+        let mut sent = SentTree::default();
+        sent.text(&tree(0, "red"));
+        sent.text(&tree(0, "blue"));
+        let text = sent.text(&tree(1, "blue"));
+        let given: Value = serde_json::from_str(&text).expect("JSON");
+        assert_eq!(given["root"]["s"], -1);
+    }
+
+    #[test]
+    fn a_tree_of_any_shape_is_sent_without_a_panic() {
+        for odd in [
+            json!(null),
+            json!(5),
+            json!("mk"),
+            json!([]),
+            json!({}),
+            json!([5]),
+        ] {
+            let mut trees = vec![odd.clone(), json!({"type": "frame", "tree": odd})];
+            for name in ["mk", "mv", "bd", "s", "children", "props", "css"] {
+                let mut node = json!({"type": "p", "s": 0, "props": {}, "children": []});
+                node[name] = odd.clone();
+                trees.push(json!({"type": "div", "children": [node.clone()]}));
+                trees.push(node);
+            }
+            for tree in trees {
+                let mut sent = SentTree::default();
+                let tree = Arc::new(tree);
+                sent.text(&tree);
+                sent.text(&tree);
+                sent.text(&Arc::new(
+                    json!({"type": "p", "children": [{"mk": [0, "1."]}]}),
+                ));
+                sent.text(&tree);
+            }
+        }
+    }
+
+    #[test]
+    fn a_field_that_takes_the_place_of_no_children_is_sent() {
+        let tree = |inner: Value| {
+            Arc::new(json!({"type": "div", "children": [inner], "css": {"styles": []}}))
+        };
+        let mut sent = SentTree::default();
+        sent.text(&tree(json!({"type": "img", "props": {}, "children": []})));
+        let next = sent.text(&tree(json!({"type": "img", "props": {}, "d": 1})));
+        assert!(next.contains(r#""d":1"#), "{next}");
+    }
+
+    #[test]
+    fn an_answer_without_a_change_leaves_the_sent_tree_alone() {
+        let tree = Arc::new(json!({"type": "p", "children": [], "css": {"styles": []}}));
+        let mut sent = SentTree::default();
+        sent.text(&tree);
+        let same = Arc::new(json!({"type": "same"}));
+        assert_eq!(sent.text(&same), same.to_string());
+        let next: Value = serde_json::from_str(&sent.text(&tree)).expect("JSON");
+        assert_eq!((&next["since"], &next["root"]), (&json!(1), &json!(null)));
     }
 
     #[test]

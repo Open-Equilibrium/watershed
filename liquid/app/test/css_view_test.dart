@@ -51,6 +51,52 @@ void main() {
     expect(await kit.pixel(100, 95), isNot(const Color(0xffff0000)));
   });
 
+  testWidgets('an App whose change cannot be read fails and shows again', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    const styles = [
+      {'display': 'block'},
+    ];
+    Map<String, Object?> page(int sent, String word) => {
+      ...el('html', 0, 0, [word]),
+      'sent': sent,
+    };
+    await kit.show(page(1, 'one'), styles);
+    final broken = <Map<String, Object?>>[
+      {'since': 7, 'root': null},
+      {
+        'since': 1,
+        'root': el('html', 0, 0, [
+          {
+            'same': [0, 9],
+          },
+        ]),
+      },
+      {
+        'since': 1,
+        'root': el('html', 0, 0, [
+          {...el('p', 1, 0), 'from': 4},
+        ]),
+      },
+    ];
+    for (final change in broken) {
+      kit.answer({...change, 'sent': 2}, const []);
+      await tester.pump();
+      expect(find.byKey(const Key('refused')), findsOneWidget);
+      expect(kit.app.tree, isNull);
+      kit.arrive('5');
+      kit.arrive('{');
+      await tester.pump();
+      expect(kit.app.error, startsWith('Liquid cannot draw this App'));
+      kit.answer(page(1, 'two'), styles);
+      await tester.pump();
+      await tester.pump();
+      expect(kit.app.error, isNull);
+      expect(find.byType(CssView), findsOneWidget);
+    }
+  });
+
   testWidgets('grid, text and absolute boxes land where CSS puts them', (
     tester,
   ) async {

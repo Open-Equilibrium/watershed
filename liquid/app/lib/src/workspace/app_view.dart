@@ -78,20 +78,28 @@ class AppView(
     unawaited(_workspace.confirmAppView(view: view, applied: _received));
     switch (event.kind) {
       case .tree:
-        final sent = jsonDecode(event.text) as Map<String, Object?>;
-        final framed = sent['type'] == 'frame';
-        if (framed ? sent['tree'] : sent case final Map<String, Object?> next) {
-          if (next['css'] case {'turn': null}) ran = drew = 0;
-          tree = _sent.take(next);
-          error = null;
-          notifyListeners();
+        try {
+          _taken(event.text);
+        } on Object catch (error) {
+          fail('Liquid cannot draw this App: $error');
         }
-        if (framed) onFrame?.call(sent);
       case .refused when tree != null:
         refused(event.text);
       case .refused || .crashed:
         fail(event.text);
     }
+  }
+
+  void _taken(String text) {
+    final sent = jsonDecode(text) as Map<String, Object?>;
+    final framed = sent['type'] == 'frame';
+    if (framed ? sent['tree'] : sent case final Map<String, Object?> next) {
+      if (next['css'] case {'turn': null}) ran = drew = 0;
+      tree = _sent.take(next);
+      error = null;
+      notifyListeners();
+    }
+    if (framed) onFrame?.call(sent);
   }
 
   void _failed(Object failure) {
