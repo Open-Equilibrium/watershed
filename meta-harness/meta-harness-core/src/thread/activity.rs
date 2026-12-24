@@ -20,7 +20,6 @@ pub struct ThreadActivity {
     pub compact_first: Option<CompactFirst>,
     pub setup: Option<WorktreeSetup>,
     pub failure: Option<ThreadFailure>,
-    pub revision: u64,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,7 +134,6 @@ pub(super) fn activity(
             Some(_) => None,
             None => notices::failure(projection),
         },
-        revision: 0,
     }
 }
 

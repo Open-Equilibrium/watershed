@@ -25,11 +25,22 @@ FontHead? headOf(Uint8List font) {
   if (head == null || lines == null) return null;
   final units = data.getUint16(head + 18);
   if (units == 0) return null;
-  double share(int at) => shareOf(data.getInt16(lines + at) / units);
+  double share(int at) => _fixed(data.getInt16(lines + at) / units);
   return (ascent: share(4), descent: -share(6), gap: share(8));
 }
 
-double shareOf(double part) => (part * 65536).roundToDouble() / 65536;
+double _fixed(double part) => (part * 65536).roundToDouble() / 65536;
+
+double shareOf(double part) {
+  double snapped(int units) => (part * units).roundToDouble() / units;
+  final exact = [
+    for (final units in const [1000, 2048]) snapped(units),
+  ];
+  exact.sort((a, b) => (a - part).abs().compareTo((b - part).abs()));
+  return (exact.first - part).abs() < 1e-6 ? exact.first : _fixed(part);
+}
+
+double wholeOf(double pixels) => (pixels + 1e-6).roundToDouble();
 
 final class CssFace(
   final String family,

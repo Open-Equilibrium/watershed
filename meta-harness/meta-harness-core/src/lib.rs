@@ -8,10 +8,14 @@ mod composer;
 mod config;
 mod context;
 mod context_record;
+mod device_threads;
 mod diff;
 mod event;
 mod git;
 mod handoff;
+#[cfg(any(test, feature = "test-harness"))]
+#[allow(clippy::unwrap_used)]
+pub mod harness;
 mod host;
 mod host_settings;
 mod hosts;
@@ -38,7 +42,7 @@ pub use agents::{
     NewRoutine,
 };
 pub use annotation::{PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange};
-pub use api::RemoteStatus;
+pub use api::{DeviceCall, DeviceCallRefusal, RemoteStatus};
 pub use attachments::{Attachment, AttachmentKind};
 pub use composer::Outgoing;
 pub use config::{
@@ -131,7 +135,7 @@ pub use host_settings::{
 pub use hosts::{Access, ClientInfo, ClientKind, DEFAULT_REMOTE_PORT, HostList, LinkedHostInfo};
 pub use instruction_sources::{InstructionOrigin, InstructionSource};
 pub use platform::{owner_only, write_atomic};
-pub use remote::LineageChanges;
+pub use remote::{DeviceLine, DeviceReader, DeviceWriter, LineageChanges};
 pub use review::ReviewComment;
 pub use service::{CONNECTION_FILE, Service, ServiceConfig, default_home};
 pub use statistics::{ModelUsage, Statistics, ToolCalls, TurnStatistics};
@@ -145,15 +149,15 @@ pub use thread::files::{
 pub use thread::{
     Automation, BackgroundKind, BackgroundTask, BrowserAdjust, BrowserDownload, BrowserFile,
     BrowserLook, BrowserViewItem, BrowserViewport, ChatItem, CommandOutputFrame, CommandOutputKind,
-    CompactFirst, Delivery, EarlierTurns, FileShell, Group, HostResources, LimitPause, Lineage,
-    LineageRow, LinkedThreadFailure, LinkedThreadFrame, LinkedThreadProblem, LinkedThreadView,
-    LocalServer, MAX_BROWSER_FILE_BYTES, MAX_BROWSER_FILES, McpSignInPage, Pace, ProjectScript,
-    PromptSuggestion, QueuedMessage, QueuedSource, Relation, RemoteOpenTarget, Repository, Resumed,
-    Revertible, RunPhase, RunStatus, Schedule, ScheduleKind, ServerBrowserTab,
-    ServerBrowserTabState, SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus,
-    Snapshot, StreamPoint, SubagentAsk, SubagentRow, SubagentState, TerminalEvent, ThreadActivity,
-    ThreadEvent, ThreadFailure, Turn, TurnFile, TurnStatus, UsageLimits, UsageWindow,
-    WorktreeSetup,
+    CompactFirst, Delivery, EarlierItems, EarlierTurns, FileShell, Group, HostResources,
+    LimitPause, Lineage, LineageRow, LinkedThreadFailure, LinkedThreadFrame, LinkedThreadProblem,
+    LinkedThreadView, LocalServer, MAX_BROWSER_FILE_BYTES, MAX_BROWSER_FILES, McpSignInPage, Pace,
+    ProjectScript, PromptSuggestion, QueuedMessage, QueuedSource, Reach, Relation,
+    RemoteOpenTarget, Repository, Resumed, Revertible, RunPhase, RunStatus, Schedule, ScheduleKind,
+    ServerBrowserTab, ServerBrowserTabState, SetupPhase, SetupScript, SetupStage, SetupStageKind,
+    SetupStatus, Snapshot, StreamPoint, SubagentAsk, SubagentRow, SubagentState, TerminalEvent,
+    ThreadActivity, ThreadEvent, ThreadFailure, Turn, TurnFile, TurnStatus, UsageLimits,
+    UsageWindow, WorktreeSetup,
 };
 pub use thread_placement::Placement;
 pub use thread_reference::ThreadReference;

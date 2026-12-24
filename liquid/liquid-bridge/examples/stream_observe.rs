@@ -73,6 +73,7 @@ fn main() {
                 permissions: Permissions::FullAccess,
                 message_id: None,
                 thread: None,
+                device_calls: false,
                 title: None,
                 set: Default::default(),
                 changes: Default::default(),

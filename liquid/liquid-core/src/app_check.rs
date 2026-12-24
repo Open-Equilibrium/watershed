@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use liquid_app_runtime::{AppError, AppWorker, Host};
 use serde_json::{Value, json};
 
@@ -9,6 +11,7 @@ const VIEW: u64 = 1;
 const REHEARSAL: u64 = 2;
 const MAX_LAYOUTS: usize = 8;
 const MAX_NOTES: usize = 40;
+const MAX_POINTED: usize = 32;
 
 pub(crate) struct AppCheck {
     copy: AppCopy,
@@ -150,25 +153,31 @@ impl AppCheck {
         self.show(&mut worker, VIEW);
         let nodes: Vec<usize> = (0..count_nodes(&self.tree)).collect();
         let version = self.tree["css"]["version"].clone();
+        let frames = canvases(&self.tree);
         let around = |changed: Value| json!({"op": "style", "version": version, "around": changed});
-        let frames = canvases(&self.tree).into_iter().map(|canvas| {
-            let frame = json!({"time": 0, "dt": 0, "width": 300, "height": 150});
-            json!({"op": "frame", "canvas": canvas, "frame": frame})
-        });
-        let styles = [
-            around(json!({"dark": true, "width": 340, "hover": nodes, "active": nodes})),
-            around(json!({})),
-        ];
-        for message in styles.into_iter().chain(frames) {
-            let answer = worker.view_event(VIEW, 0, message, self);
-            let failed = answer.is_err();
-            self.render(answer);
-            if failed {
-                break;
+        let all = json!({"dark": true, "width": 340, "hover": nodes, "active": nodes, "everywhere": true});
+        let mut fine = self.ask(&mut worker, around(all));
+        if self.tree["css"]["crowded"] == true {
+            for place in pointed(&self.tree) {
+                let here = json!({"dark": true, "width": 340, "hover": place, "active": place});
+                fine = fine && self.ask(&mut worker, around(here));
             }
+        }
+        fine = fine && self.ask(&mut worker, around(json!({})));
+        for canvas in frames {
+            let frame = json!({"time": 0, "dt": 0, "width": 300, "height": 150});
+            let message = json!({"op": "frame", "canvas": canvas, "frame": frame});
+            fine = fine && self.ask(&mut worker, message);
         }
         self.follow(&mut worker, VIEW);
         self.worker = Some(worker);
+    }
+
+    fn ask(&mut self, worker: &mut AppWorker, message: Value) -> bool {
+        let answer = worker.view_event(VIEW, 0, message, self);
+        let fine = answer.is_ok();
+        self.render(answer);
+        fine
     }
 
     pub(crate) fn press(&mut self, handler: u64, value: Option<String>) -> Result<(), Error> {
@@ -341,6 +350,27 @@ fn children(node: &Value) -> impl Iterator<Item = &Value> {
 
 fn count_nodes(node: &Value) -> usize {
     usize::from(node["id"].is_u64()) + children(node).map(count_nodes).sum::<usize>()
+}
+
+fn pointed(tree: &Value) -> Vec<Vec<u64>> {
+    type Places = BTreeMap<String, Vec<u64>>;
+    fn visit(node: &Value, way: &mut (String, Vec<u64>), found: &mut Places) -> bool {
+        let (length, depth) = (way.0.len(), way.1.len());
+        way.0
+            .push_str(&format!("{}{}", node["type"], node["props"]["className"]));
+        way.1.extend(node["id"].as_u64());
+        let inner = children(node).fold(false, |held, child| visit(child, way, found) || held);
+        let reacts = inner || node["d"].is_u64();
+        if reacts && !inner && found.len() < MAX_POINTED {
+            found.entry(way.0.clone()).or_insert_with(|| way.1.clone());
+        }
+        way.0.truncate(length);
+        way.1.truncate(depth);
+        reacts
+    }
+    let mut found = Places::new();
+    visit(tree, &mut Default::default(), &mut found);
+    found.into_values().collect()
 }
 
 fn canvases(node: &Value) -> Vec<u64> {

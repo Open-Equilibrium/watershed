@@ -359,6 +359,32 @@ export default () => {
 }
 
 #[test]
+fn a_check_counts_filters_where_a_pointer_can_be_and_not_everywhere_at_once() {
+    let mut session = Session::new();
+    let ui = r#"import "./look.css";
+export default () => <main>{Array.from({ length: 90 }, (_, at) =>
+  <section key={at}><button className="key">{at}</button></section>)}</main>;"#;
+    session.write("ui.tsx", ui).unwrap();
+    let mut errors = |css: &str| {
+        session.write("look.css", css).unwrap();
+        session.run("app check", json!({})).unwrap()["errors"].clone()
+    };
+    assert_eq!(
+        errors(".key:hover, section:active { filter: brightness(1.1) }"),
+        json!([])
+    );
+    for css in [
+        "main:hover .key { filter: brightness(1.1) }",
+        "main:has(.key:active) section { filter: brightness(1.1) }",
+        ".key { filter: brightness(1.1) }",
+    ] {
+        let found = errors(css);
+        let said = found[0].as_str().unwrap_or_default();
+        assert!(said.contains("at most 64 can"), "{css}: {found}");
+    }
+}
+
+#[test]
 fn a_check_refuses_what_only_a_hidden_branch_holds_and_notes_what_is_hard_to_read() {
     let mut session = Session::new();
     let ui = r#"import { useState } from "liquid:app";
