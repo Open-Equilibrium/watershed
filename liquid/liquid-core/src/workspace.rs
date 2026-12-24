@@ -67,6 +67,7 @@ pub struct Workspace<S: Store> {
     pub(crate) past_limit: usize,
     pub(crate) changes: u64,
     pub(crate) commented: Option<comment::Commented>,
+    pub(crate) noted: Vec<(PageId, String, bool)>,
 }
 
 pub(crate) struct Loaded {
@@ -287,6 +288,7 @@ impl<S: Store> Workspace<S> {
             past_limit: crate::MAX_PAST_BYTES,
             changes: 0,
             commented: None,
+            noted: Vec::new(),
         })
     }
 

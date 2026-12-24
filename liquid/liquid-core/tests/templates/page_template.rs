@@ -1,6 +1,6 @@
 use super::brought_templates::{as_template, page};
 use super::*;
-use liquid_core::{Action, AutomationSetup, Commit, Document, MemoryStore, Step, Store, Write};
+use liquid_core::{AutomationSetup, Document, MemoryStore, Step, Store, Write};
 use std::collections::BTreeSet;
 
 pub(super) struct Customers {
@@ -28,6 +28,7 @@ impl Customers {
         let (_, first) = section(&mut w, &draft, None, "# Contact");
         section(&mut w, &draft, Some(&first), "Who calls them");
         let template = as_template(&mut w, &draft, Copied::default());
+        apply(&mut w, DeletePage { page: draft }).unwrap();
         let agenda = w.views(&template, 0, 10).unwrap()[1].block.clone();
         apply(&mut w, sets(&table, Some(&template))).unwrap();
         Self {
@@ -94,7 +95,7 @@ impl Customers {
         self.w = Workspace::open(store).unwrap();
     }
 
-    fn on_devices<const N: usize>(&mut self) -> [Self; N] {
+    pub(super) fn on_devices<const N: usize>(&mut self) -> [Self; N] {
         let store = std::mem::replace(&mut self.w, workspace()).into_store();
         std::array::from_fn(|_| Self {
             w: Workspace::open(store.clone()).unwrap(),
@@ -104,20 +105,6 @@ impl Customers {
             template: self.template.clone(),
             agenda: self.agenda.clone(),
         })
-    }
-
-    fn learn(&mut self, action: &Action) {
-        let mut store = self.w.replace_store(MemoryStore::default());
-        if store.action(&action.id).unwrap().is_none() {
-            let commit = Commit {
-                action,
-                writes: Vec::new(),
-                index: Vec::new(),
-                redact: Vec::new(),
-            };
-            store.commit(&commit).unwrap();
-        }
-        self.w = Workspace::open(store).unwrap();
     }
 
     fn documents(&mut self) -> [Document; 4] {
@@ -160,7 +147,11 @@ impl Customers {
     }
 }
 
-fn all_agree(one: &mut Customers, other: &mut Customers, third: &mut Customers) -> Vec<String> {
+pub(super) fn all_agree(
+    one: &mut Customers,
+    other: &mut Customers,
+    third: &mut Customers,
+) -> Vec<String> {
     third.receive(&mut [one, other]);
     one.receive(&mut [other]);
     other.receive(&mut [one]);
@@ -211,80 +202,24 @@ fn devices_that_begin_with_other_versions_of_the_template_lose_nothing() {
 }
 
 #[test]
-fn words_in_a_block_the_template_lost_come_back_from_history() {
-    let [mut desk, mut laptop, mut phone] = Customers::new().on_devices();
-    let first = desk.write("Called on Monday");
-    desk.w.revert(&owner(), &[first.action]).unwrap();
-    let template = desk.template.clone();
-    let agenda = desk.w.views(&template, 0, 10).unwrap()[1].id.clone();
-    let remove = RemoveView {
-        page: template,
-        view: agenda,
-    };
-    apply(&mut desk.w, remove).unwrap();
-    desk.write("Called on Tuesday");
-    let page = laptop.page();
-    let block = laptop.w.views(&page, 0, 10).unwrap()[1].block.clone();
-    let typed = apply(&mut laptop.w, splice(&page, &block, 1, 3, "Ada")).unwrap();
-    let texts = all_agree(&mut desk, &mut laptop, &mut phone);
-    assert_eq!(texts, ["# Contact", "Called on Tuesday"]);
-
-    let mut history = laptop.w.history(None, 100).unwrap().into_iter();
-    let action = history.find(|known| known.id == typed.action);
-    let action = action.unwrap();
-    for device in [&mut desk, &mut laptop, &mut phone] {
-        device.learn(&action);
-        let history = device.w.history(None, 100).unwrap();
-        assert!(history.iter().any(|known| known.id == typed.action));
-        device.w.restore(&owner(), &page, &typed.action).unwrap();
-        assert!(device.texts().contains(&"Ada calls them".to_owned()));
-        device.open_again();
-        assert!(device.texts().contains(&"Ada calls them".to_owned()));
-        assert!(device.written());
-    }
-}
-
-#[test]
-fn undo_of_the_first_write_lets_the_page_follow_its_template_again() {
+fn a_page_once_written_on_stays_with_its_row_after_undo() {
     let mut c = Customers::new();
     let first = c.write("Called on Monday");
     c.change_template("Who writes to them");
     c.w.revert(&owner(), &[first.action]).unwrap();
-    assert_eq!(c.texts(), ["# Contact", "Who writes to them"]);
-    assert!(!c.written());
-    c.open_again();
-    assert_eq!(c.texts(), ["# Contact", "Who writes to them"]);
-    c.change_template("Who visits them");
-    assert_eq!(c.texts(), ["# Contact", "Who visits them"]);
-    let again = c.write("Called on Tuesday");
-    let all = ["# Contact", "Who visits them", "Called on Tuesday"];
-    assert_eq!(c.texts(), all);
-    c.open_again();
-    assert_eq!(c.texts(), all);
+    let kept = ["# Contact", "Who calls them"];
+    assert_eq!(c.texts(), kept);
     assert!(c.written());
-    c.w.revert(&owner(), &[again.action]).unwrap();
-    assert_eq!(c.texts(), ["# Contact", "Who visits them"]);
-}
-
-#[test]
-fn undo_of_the_first_write_keeps_the_blocks_when_the_template_is_gone() {
-    let mut c = Customers::new();
-    let first = c.write("Called on Monday");
-    let page = c.template.clone();
-    let gone = apply(&mut c.w, DeletePage { page }).unwrap();
-    let other = c.table.clone();
-    let other = common::row(&mut c.w, &other);
-    let row = std::mem::replace(&mut c.row, other);
-    assert!(c.texts().is_empty());
-    c.row = row;
-    c.w.revert(&owner(), &[first.action]).unwrap();
-    assert_eq!(c.texts(), ["# Contact", "Who calls them"]);
-    assert!(!c.written());
     c.open_again();
-    assert_eq!(c.texts(), ["# Contact", "Who calls them"]);
-    c.w.revert(&owner(), &[gone.action]).unwrap();
-    c.change_template("Who writes to them");
-    assert_eq!(c.texts(), ["# Contact", "Who writes to them"]);
+    assert_eq!(c.texts(), kept);
+    let (table, page) = (c.table.clone(), c.template.clone());
+    apply(&mut c.w, sets(&table, None)).unwrap();
+    assert_eq!(c.texts(), kept);
+    apply(&mut c.w, DeletePage { page }).unwrap();
+    assert_eq!(c.texts(), kept);
+    c.open_again();
+    assert_eq!(c.texts(), kept);
+    assert!(c.written());
 }
 
 #[test]

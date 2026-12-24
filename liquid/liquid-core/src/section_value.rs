@@ -10,7 +10,9 @@ use crate::section::{self, ValueRun};
 use crate::store::{Store, Write};
 use crate::workspace::{Workspace, Written};
 use crate::workspace_index::unindexed;
-use crate::{BlockId, BlockKind, Changed, Document, Error, Found, IndexWrite, PageId};
+use crate::{
+    BlockId, BlockKind, Changed, Document, Error, Found, IndexWrite, PageId, Paragraph, TextMark,
+};
 
 pub(crate) const REGISTRY: &str = "section-values";
 const EMPTY: &str = "–";
@@ -215,6 +217,40 @@ impl<S: Store> Workspace<S> {
             texts.push(shown(value.to_string()));
         }
         (texts, reads)
+    }
+
+    pub(crate) fn show_values(&mut self, page: &PageId, section: &mut [Paragraph]) {
+        let runs = section.iter_mut().flat_map(|paragraph| &mut paragraph.runs);
+        for mark in runs.flat_map(|run| &mut run.marks) {
+            if let TextMark::Value {
+                formula,
+                shown: now,
+            } = mark
+            {
+                let (value, _) = calculation::evaluate_uses(self, formula, Some(page));
+                *now = shown(value.to_string());
+            }
+        }
+    }
+
+    pub(crate) fn values_turned(
+        &mut self,
+        page: &PageId,
+        blocks: &BTreeSet<BlockId>,
+        changed: &[Changed],
+    ) -> Result<Vec<BlockId>, Error> {
+        let mut known = Vec::new();
+        for block in blocks {
+            let runs = self.page_runs(page, block)?;
+            known.push(Known {
+                page: page.clone(),
+                block: block.clone(),
+                reads: Some(self.evaluate_runs(page, &runs).1.into_iter().collect()),
+            });
+        }
+        let mut dirty = self.dirty(&known, &[], Some(changed))?;
+        dirty.retain(|(on, block)| on == page && blocks.contains(block));
+        Ok(dirty.into_iter().map(|(_, block)| block).collect())
     }
 
     pub(crate) fn register_section(

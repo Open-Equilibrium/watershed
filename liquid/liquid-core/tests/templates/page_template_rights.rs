@@ -32,13 +32,27 @@ impl Customers {
         answer.map_err(|failure| failure.code)
     }
 
+    fn hides_its_template(&mut self) -> PageId {
+        let secret = area(&mut self.w, "Secret");
+        let draft = page(&mut self.w, &secret, None, "Hidden plan");
+        let (block, _) = section(&mut self.w, &draft, None, "Raise the price ");
+        let edits = vec![SectionEdit::Value {
+            at: 17,
+            formula: "1 + 1".into(),
+        }];
+        let value = EditSection {
+            page: draft.clone(),
+            block,
+            edits,
+        };
+        apply(&mut self.w, value).unwrap();
+        chart_block(&mut self.w, &draft);
+        as_template(&mut self.w, &draft, Copied::default())
+    }
+
     fn with_hidden_template() -> Self {
         let mut c = Self::new();
-        let secret = area(&mut c.w, "Secret");
-        let draft = page(&mut c.w, &secret, None, "Hidden plan");
-        section(&mut c.w, &draft, None, "Raise the price");
-        chart_block(&mut c.w, &draft);
-        c.template = as_template(&mut c.w, &draft, Copied::default());
+        c.template = c.hides_its_template();
         apply(&mut c.w, sets(&c.table, Some(&c.template))).unwrap();
         c
     }
@@ -163,6 +177,55 @@ fn comments_on_a_page_with_a_hidden_template_still_work() {
     let comment = CommentId::parse(said["comment"].as_str().unwrap()).unwrap();
     let listed = c.liq(&agent, "comment list", json!({"row": row.as_str()}));
     assert!(listed.unwrap().to_string().contains(comment.as_str()));
+    assert!(!c.stored() && !c.written());
+    let read = json!({"search": "price"});
+    let found = c.liq(&agent, "pages", read).unwrap().to_string();
+    assert!(!found.contains("price"), "{found}");
+}
+
+#[test]
+fn a_move_that_would_copy_a_hidden_template_is_refused_before_it_is_proposed() {
+    let mut c = Customers::with_hidden_template();
+    let agent = c.agent(vec![(Target::Area(c.area.clone()), EDIT)]);
+    let (area, customers) = (c.area.clone(), c.table.clone());
+    let leads = table_in_area(&mut c.w, &area, "Leads");
+    let phone = field(&mut c.w, &leads, "Phone", Kind::Text);
+    let (called, plain) = (common::row(&mut c.w, &leads), common::row(&mut c.w, &leads));
+    set_cell(&mut c.w, &leads, &called, &phone, Cell::Text("555".into()));
+    let moving = |row: &RowId| MoveRows {
+        from: leads.clone(),
+        rows: vec![row.clone()],
+        to: customers.clone(),
+        fields: Vec::new(),
+        apart: false,
+    };
+    let refused = asks(&mut c.w, &agent, moving(&called)).unwrap_err();
+    assert!(format!("{refused:?}").contains("which this Role may not read"));
+    assert_eq!(c.w.rows(&leads, &all()).unwrap().rows.len(), 2);
+    let asked = asks(&mut c.w, &agent, moving(&plain)).unwrap();
+    assert!(matches!(asked.created, Some(Created::Proposal(_))));
+}
+
+#[test]
+fn approving_an_agents_write_copies_no_template_it_may_not_read() {
+    let mut c = Customers::new();
+    let agent = c.agent(vec![(Target::Area(c.area.clone()), SUGGEST)]);
+    let mut add = c.adds("Called on Monday");
+    if let AddSection { after, .. } = &mut add {
+        *after = None;
+    }
+    let asked = asks(&mut c.w, &agent, add).unwrap();
+    let Some(Created::Proposal(proposal)) = asked.created else {
+        panic!("a Proposal, not {asked:?}");
+    };
+    let hidden = c.hides_its_template();
+    apply(&mut c.w, sets(&c.table, Some(&hidden))).unwrap();
+    let refused = c.w.approve(&owner(), &Permission::Owner, &proposal);
+    let refused = format!("{:?}", refused.unwrap_err());
+    assert!(
+        refused.contains("which this Role may not read"),
+        "{refused}"
+    );
     assert!(!c.stored() && !c.written());
 }
 

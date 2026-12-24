@@ -141,6 +141,7 @@ impl<S: Store> Workspace<S> {
         let mut placed = Vec::new();
         for part in pages {
             let page = self.row_page(table, &part.row)?;
+            self.hold_as_stored(&page)?;
             let views = self.place_views(&page, None, &part.doc)?;
             written.touched.push(Document::Page(page.clone()));
             written.changed.push(Changed::Views(page.clone()));

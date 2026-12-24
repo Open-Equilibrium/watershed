@@ -660,6 +660,7 @@ impl<S: Store> Workspace<S> {
         if let Mutation::MoveRows { to, .. } = mutation {
             self.scope_gate(permission, &Scope::Table(to.clone()))?;
             self.check_named(permission, mutation)?;
+            self.check_moved(permission, mutation, to)?;
             gate = Gate::Propose;
         }
         if let Some(copied) = copied_scope(mutation)

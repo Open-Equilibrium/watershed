@@ -94,7 +94,13 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         block: &BlockId,
     ) -> Result<Option<Vec<crate::Paragraph>>, Error> {
-        Ok(model::section(self.page_doc(page)?, block.as_str()))
+        let mut section = model::section(self.page_doc(page)?, block.as_str());
+        if let Some(section) = &mut section
+            && self.shows_values(page, block)
+        {
+            self.show_values(page, section);
+        }
+        Ok(section)
     }
 
     pub fn code(&mut self, page: &PageId, block: &BlockId) -> Result<Option<Code>, Error> {

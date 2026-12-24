@@ -513,7 +513,9 @@ impl<S: Store> Workspace<S> {
             let Some((table, row)) = self.row_of(&page)? else {
                 continue;
             };
-            self.expect_change(&page, &written.changed);
+            if self.begins(&page) {
+                written.absorb(self.begin_page(&page)?);
+            }
             let holds = self.holds_own(&page)?;
             let (doc, index) = match self.database_index(&table) {
                 Ok(found) => found,
@@ -610,7 +612,7 @@ impl<S: Store> Workspace<S> {
         Ok(written
             .touched
             .into_iter()
-            .filter(|document| matches!(document, Document::Table(_) | Document::Workspace))
+            .filter(|document| !matches!(document, Document::Page(_)))
             .collect())
     }
 
@@ -636,7 +638,7 @@ impl<S: Store> Workspace<S> {
         if self.holds_own(&page)? {
             return Ok(None);
         }
-        self.clear_shown(&page)?;
+        self.hold_as_stored(&page)?;
         let mut written = self.write_insert_template(&page, None, template)?;
         self.mark_row_pages(&mut written)?;
         let made = Mutation::InsertTemplate {

@@ -228,6 +228,9 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn text_blocks(&mut self, page: &PageId) -> Result<Vec<BlockId>, Error> {
+        if self.only_shown(page)? {
+            return Ok(Vec::new());
+        }
         Ok(self
             .views(page, 0, usize::MAX)?
             .into_iter()
@@ -256,6 +259,9 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn view_entry(&mut self, page: &PageId) -> Result<IndexWrite, Error> {
+        if self.only_shown(page)? {
+            return Ok(removed(Found::View, page.as_str()));
+        }
         let mut tables: Vec<&str> = self
             .page(page)?
             .1
@@ -368,7 +374,7 @@ impl<S: Store> Workspace<S> {
         }
         let mut writes = Vec::new();
         for (page, blocks) in pages {
-            if self.page_lives(&page)? {
+            if self.page_lives(&page)? && !self.only_shown(&page)? {
                 writes.extend(self.entries_on(&page, &blocks, false)?);
             }
         }

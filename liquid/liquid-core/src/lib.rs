@@ -74,6 +74,7 @@ mod model;
 mod mutation;
 mod numbering;
 mod order;
+mod page_begun;
 mod page_template;
 mod past;
 mod patch;

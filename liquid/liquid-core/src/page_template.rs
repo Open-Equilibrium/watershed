@@ -1,20 +1,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use automerge::transaction::{CommitOptions, Transactable};
-use automerge::{
-    ActorId, AutoCommit, Change, ChangeHash, ObjId, ObjType, PatchAction, Prop, ReadDoc,
-};
-use sha2::{Digest, Sha256};
+use automerge::transaction::Transactable;
+use automerge::{AutoCommit, Change, ChangeHash, PatchAction, Prop, ROOT};
 
-use crate::copies::{Held, alike_but, fields};
+use crate::copies::Held;
 use crate::database;
-use crate::model::{self, BLOCKS, DELETED, SORT, VIEWS, WRITTEN};
+use crate::model::{self, BLOCKS, SORT, VIEWS, WRITTEN};
 use crate::order::Order;
-use crate::patch;
+use crate::page_begun::{Begun, Entry, Part, begin, is_begun};
 use crate::role::Scope;
 use crate::root_map::seed;
 use crate::row_page::{has_content, holder};
-use crate::section::{value_runs, without_shown};
+use crate::section::{set_value, value_runs};
 use crate::sort_key::as_placed;
 use crate::store::Store;
 use crate::template::Names;
@@ -24,7 +21,6 @@ use crate::workspace_table::table_changed;
 use crate::{BlockId, BlockKind, Changed, Document, Error, Mutation, PageId, Permission, View};
 
 const SETTING: &str = "page-template";
-const SEAL: &str = "page-template";
 const MOST_BLOCKS: usize = 200;
 const OWN_TABLES: &str = "Every row would get its own copy of the Tables and Apps of this template. Keep one Table and show it on the template, filtered by \u{201c}this row\u{201d}.";
 const WAY_OUT: &str =
@@ -32,18 +28,13 @@ const WAY_OUT: &str =
 const TOO_MANY: &str = "A template with more than 200 Blocks cannot be shown on the Pages of rows.";
 
 type Version = (PageId, Vec<ChangeHash>);
-type Entry = (&'static str, String);
-type Begun = BTreeMap<Entry, Vec<Change>>;
 
 #[derive(Default)]
 pub(crate) struct Follows {
     checked: Option<u64>,
     template: Option<Version>,
-    seals: Vec<ChangeHash>,
     pub(crate) shows: Option<PageId>,
     unstored: Vec<(Option<Entry>, Change)>,
-    sealed: Option<AutoCommit>,
-    differs: Option<Entry>,
     tied: bool,
     valued: BTreeSet<BlockId>,
 }
@@ -69,90 +60,6 @@ fn refused(sentence: &str) -> Error {
     Error::Refused(sentence.into())
 }
 
-fn untimed(message: Option<&str>) -> CommitOptions {
-    let options = CommitOptions::default().with_time(0);
-    match message {
-        Some(message) => options.with_message(message),
-        None => options,
-    }
-}
-
-fn written_as(
-    base: &mut AutoCommit,
-    actor: &[u8; 16],
-    write: &impl Fn(&mut AutoCommit) -> Result<(), Error>,
-) -> Result<Option<(AutoCommit, Change)>, Error> {
-    let mut doc = model::written_by(&ActorId::from(&actor[..]), base.fork())?;
-    write(&mut doc)?;
-    let made = doc.commit_with(untimed(None));
-    let change = made.and_then(|made| doc.get_change_by_hash(&made));
-    Ok(change.map(|change| (doc, change)))
-}
-
-fn fixed_change(
-    base: &mut AutoCommit,
-    write: impl Fn(&mut AutoCommit) -> Result<(), Error>,
-) -> Result<Option<(AutoCommit, Change)>, Error> {
-    let Some((_, draft)) = written_as(base, &[0; 16], &write)? else {
-        return Ok(None);
-    };
-    let digest = Sha256::digest(draft.raw_bytes());
-    let actor = std::array::from_fn(|at| digest[at]);
-    written_as(base, &actor, &write)
-}
-
-fn write_text(
-    target: &mut AutoCommit,
-    to: &ObjId,
-    source: &AutoCommit,
-    from: &ObjId,
-) -> Result<(), Error> {
-    let held: Vec<_> = target.spans(to)?.collect();
-    if held == source.spans(from)?.collect::<Vec<_>>() {
-        return Ok(());
-    }
-    let long = isize::try_from(target.length(to)).map_err(|_| Error::TooLarge)?;
-    target.splice_text(to, 0, long, "")?;
-    crate::section::copy_between(source, from, target, to, &Names::default())
-}
-
-fn write_like(
-    target: &mut AutoCommit,
-    to: &ObjId,
-    source: &AutoCommit,
-    from: &ObjId,
-) -> Result<(), Error> {
-    let mut wanted = fields(source, from, None);
-    wanted.retain(|(key, _)| !names_a_reader(key));
-    let keys: BTreeSet<&str> = wanted.iter().map(|(key, _)| key.as_str()).collect();
-    let mut held: Vec<String> = target.keys(to).collect();
-    held.retain(|key| !names_a_reader(key));
-    for gone in held.iter().filter(|key| !keys.contains(key.as_str())) {
-        target.delete(to, gone.as_str())?;
-    }
-    for (key, value) in &wanted {
-        let now = crate::inverse::held(target, to, key, None);
-        match (value, now) {
-            (Held::Scalar(value), now) => {
-                if now.as_ref() != Some(&Held::Scalar(value.clone())) {
-                    target.put(to, key.as_str(), value.clone())?;
-                }
-            }
-            (Held::Object(ObjType::Text, from), Some(Held::Object(ObjType::Text, to))) => {
-                write_text(target, &to, source, from)?;
-            }
-            (Held::Object(ObjType::Map, from), Some(Held::Object(ObjType::Map, to))) => {
-                write_like(target, &to, source, from)?;
-            }
-            (Held::Object(kind, from), _) => {
-                let made = target.put_object(to, key.as_str(), *kind)?;
-                patch::copy(source, from, target, &made, &Names::default())?;
-            }
-        }
-    }
-    Ok(())
-}
-
 fn copies_block(view: &View) -> bool {
     !matches!(view.kind, BlockKind::Database | BlockKind::App)
 }
@@ -163,98 +70,6 @@ fn entries_of(view: &View, name: impl Fn(&str) -> String) -> Vec<Entry> {
         entries.push((BLOCKS, name(view.block.as_str())));
     }
     entries
-}
-
-fn frame(doc: &mut AutoCommit, part: &AutoCommit, (map, id): &Entry) -> Result<(), Error> {
-    let from = model::live(part, map, id).ok_or(Error::NotFound)?;
-    let to = model::insert(doc, map, id, &[])?;
-    for (key, value) in fields(part, &from, None) {
-        if let Held::Object(kind, _) = value {
-            doc.put_object(&to, key, kind)?;
-        }
-    }
-    Ok(())
-}
-
-fn fill(doc: &mut AutoCommit, part: &AutoCommit, (map, id): &Entry) -> Result<(), Error> {
-    let from = model::live(part, map, id).ok_or(Error::NotFound)?;
-    let to = model::child(doc, &model::top(doc, map)?, id).ok_or(Error::NotFound)?;
-    write_like(doc, &to, part, &from)
-}
-
-fn begun(base: &mut AutoCommit, part: &AutoCommit, place: &Entry) -> Result<Vec<Change>, Error> {
-    let Some((mut framed, first)) = fixed_change(base, |doc| frame(doc, part, place))? else {
-        return Ok(Vec::new());
-    };
-    let filled = fixed_change(&mut framed, |doc| fill(doc, part, place))?;
-    let filled = filled.map(|(_, change)| change);
-    Ok(std::iter::once(first).chain(filled).collect())
-}
-
-fn is_held(doc: &AutoCommit, map: &str, id: &str) -> bool {
-    model::top(doc, map).is_ok_and(|top| model::child(doc, &top, id).is_some())
-}
-
-fn seal(doc: &mut AutoCommit) -> Result<Change, Error> {
-    let mut heads: Vec<String> = doc.get_heads().iter().map(ToString::to_string).collect();
-    heads.sort();
-    let actor = ActorId::from(&seed(&heads.concat())[..]);
-    let mut sealed = model::written_by(&actor, doc.fork())?;
-    let made = sealed.empty_change(untimed(Some(SEAL)));
-    let change = sealed.get_change_by_hash(&made);
-    let change = change.ok_or_else(|| Error::Document("a change just made is gone".into()))?;
-    doc.apply_changes([change.clone()])?;
-    Ok(change)
-}
-
-struct Part {
-    doc: AutoCommit,
-    entries: BTreeSet<Entry>,
-    kept: Begun,
-    tied: bool,
-}
-
-fn turn_into(
-    doc: &mut AutoCommit,
-    base: &mut AutoCommit,
-    mut part: Part,
-) -> Result<Vec<(Option<Entry>, Change)>, Error> {
-    let shown = Order::read(doc).window(0, usize::MAX);
-    let mut gone: BTreeSet<Entry> = BTreeSet::new();
-    for view in &shown {
-        gone.extend(entries_of(view, str::to_owned));
-    }
-    gone.retain(|entry| !part.entries.contains(entry));
-    let is_held = |(map, id): &&Entry| is_held(doc, map, id);
-    let (held, new): (Vec<_>, Vec<_>) = part.entries.iter().partition(is_held);
-    let mut changes = Vec::new();
-    if !held.is_empty() || !gone.is_empty() {
-        let renewed = fixed_change(doc, |doc| {
-            for (map, id) in &gone {
-                if let Some(entry) = model::live(doc, map, id) {
-                    doc.put(&entry, DELETED, true)?;
-                }
-            }
-            held.iter()
-                .try_for_each(|entry| fill(doc, &part.doc, entry))
-        })?;
-        changes.extend(renewed.map(|(_, change)| (None, change)));
-    }
-    for entry in new {
-        let begun = match part.kept.remove(entry) {
-            Some(kept) => kept,
-            None => begun(base, &part.doc, entry)?,
-        };
-        let named = begun
-            .into_iter()
-            .map(|change| (Some(entry.clone()), change));
-        changes.extend(named);
-    }
-    if !changes.is_empty() {
-        doc.apply_changes(changes.iter().map(|(_, change)| change.clone()))?;
-        changes.push((None, seal(doc)?));
-    }
-    Ok(changes)
 }
 
 fn changed_between(
@@ -296,59 +111,14 @@ fn valued_in(doc: &AutoCommit) -> BTreeSet<BlockId> {
         .collect()
 }
 
-fn seals(doc: &mut AutoCommit) -> Vec<ChangeHash> {
-    let changes = doc.get_changes_meta(&[]).into_iter();
-    changes
-        .filter(|change| change.message.as_deref() == Some(SEAL))
-        .map(|change| change.hash)
-        .collect()
-}
-
-fn is_shown(doc: &AutoCommit, entry: &Held) -> bool {
-    match entry {
-        Held::Object(_, entry) => {
-            crate::inverse::held(doc, entry, DELETED, None) != Some(Held::Scalar(true.into()))
-        }
-        Held::Scalar(_) => false,
-    }
-}
-
-fn shown_in(doc: &AutoCommit, map: &str) -> Vec<(String, Held)> {
-    let top = crate::inverse::by_key(doc, &automerge::ROOT, map, None);
-    let mut entries = top.map_or_else(Vec::new, |top| fields(doc, &top, None));
-    entries.retain(|(_, entry)| is_shown(doc, entry));
-    entries
-}
-
-fn shown_at(doc: &AutoCommit, map: &str, id: &str) -> Option<Held> {
-    let top = crate::inverse::by_key(doc, &automerge::ROOT, map, None)?;
-    crate::inverse::held(doc, &top, id, None).filter(|entry| is_shown(doc, entry))
-}
-
-fn names_a_reader(key: &str) -> bool {
-    crate::chart::reader_of(key).is_some()
-}
-
-fn is_like(
-    (before, then): (&AutoCommit, Option<&Held>),
-    (doc, now): (&AutoCommit, Option<&Held>),
-) -> Result<bool, Error> {
-    let (then, now) = ((before, then, None), (doc, now, None));
-    alike_but(then, now, names_a_reader, without_shown)
-}
-
-fn difference(before: &AutoCommit, doc: &AutoCommit) -> Result<Option<Entry>, Error> {
-    for map in [VIEWS, BLOCKS] {
-        let (then, now) = (shown_in(before, map), shown_in(doc, map));
-        for at in 0..then.len().max(now.len()) {
-            let (id, then) = then.get(at).map(|(id, then)| (id, then)).unzip();
-            let (also, now) = now.get(at).map(|(id, now)| (id, now)).unzip();
-            if id != also || !is_like((before, then), (doc, now))? {
-                return Ok(id.or(also).map(|id| (map, id.clone())));
-            }
+fn without_values(doc: &mut AutoCommit) -> Result<(), Error> {
+    for block in valued_in(doc) {
+        let text = model::section_object(doc, block.as_str()).ok_or(Error::NotFound)?;
+        for run in value_runs(doc, &text)? {
+            set_value(doc, &text, &run, "")?;
         }
     }
-    Ok(None)
+    Ok(())
 }
 
 impl Follows {
@@ -357,8 +127,12 @@ impl Follows {
         unstored.map(|(_, change)| change).collect()
     }
 
-    fn begins(&self) -> bool {
-        !self.unstored.is_empty()
+    pub(crate) fn stay_until(&mut self, now: u64) {
+        self.checked = Some(now);
+    }
+
+    pub(crate) fn check_again(&mut self) {
+        self.checked = None;
     }
 
     fn begun(&self) -> Begun {
@@ -369,33 +143,6 @@ impl Follows {
             }
         }
         begun
-    }
-
-    fn is_as_sealed(&mut self, doc: &AutoCommit) -> Result<bool, Error> {
-        let before = match self.sealed.take() {
-            Some(before) => before,
-            None => {
-                let mut before = doc.clone();
-                before.rollback();
-                let mut heads = before.get_heads();
-                heads.sort();
-                self.seals.sort();
-                match heads == self.seals {
-                    true => before,
-                    false => before.fork_at(&self.seals)?,
-                }
-            }
-        };
-        if let Some((map, id)) = &self.differs {
-            let (then, now) = (shown_at(&before, map, id), shown_at(doc, map, id));
-            if !is_like((&before, then.as_ref()), (doc, now.as_ref()))? {
-                self.sealed = Some(before);
-                return Ok(false);
-            }
-        }
-        self.differs = difference(&before, doc)?;
-        self.sealed = Some(before);
-        Ok(self.differs.is_none())
     }
 }
 
@@ -419,7 +166,7 @@ impl<S: Store> Workspace<S> {
         permission: &Permission,
         page: &PageId,
     ) -> Result<Option<String>, Error> {
-        if matches!(permission, Permission::Owner) || self.template_on(page)?.is_none() {
+        if matches!(permission, Permission::Owner) || self.row_of(page)?.is_none() {
             return Ok(None);
         }
         self.page_doc(page)?;
@@ -474,13 +221,29 @@ impl<S: Store> Workspace<S> {
         if loaded.follows.checked == Some(now) || loaded.doc.pending_ops() > 0 {
             return Ok(());
         }
-        let first = loaded.follows.checked.replace(now).is_none();
+        loaded.follows.checked = Some(now);
         if holder(&loaded.doc, page).is_none() {
             return Ok(());
         }
-        if first {
-            loaded.follows.seals = seals(&mut loaded.doc);
+        if loaded.follows.unstored.is_empty() && loaded.chunks > 0 {
+            let order = loaded.order.get_or_insert_with(|| Order::read(&loaded.doc));
+            if is_begun(&loaded.doc) || has_content(&loaded.doc, order) {
+                loaded.follows = Follows {
+                    checked: Some(now),
+                    ..Follows::default()
+                };
+                return Ok(());
+            }
         }
+        let followed = self.show_template(page, now);
+        if followed.is_err() {
+            self.docs.remove(&document);
+        }
+        followed
+    }
+
+    fn show_template(&mut self, page: &PageId, now: u64) -> Result<(), Error> {
+        let document = Document::Page(page.clone());
         let template = self.template_on(page)?;
         let version = match &template {
             Some(template) => {
@@ -499,11 +262,6 @@ impl<S: Store> Workspace<S> {
         if loaded.follows.template == version {
             return Ok(());
         }
-        if version.is_none() && loaded.follows.unstored.is_empty() {
-            loaded.follows.template = None;
-            loaded.follows.shows = None;
-            return Ok(());
-        }
         let before = std::mem::take(&mut loaded.follows);
         let mut loaded = self.begun_doc(&document)?;
         loaded.follows = Follows {
@@ -511,23 +269,17 @@ impl<S: Store> Workspace<S> {
             template: version,
             ..Follows::default()
         };
-        loaded.follows.seals = seals(&mut loaded.doc);
-        let own = loaded.chunks > 0
-            && match loaded.follows.seals.is_empty() {
-                true => has_content(&loaded.doc, &Order::read(&loaded.doc)),
-                false => !loaded.follows.is_as_sealed(&loaded.doc)?,
-            };
-        if let Some(template) = template.filter(|_| !own) {
+        if let Some(template) = template {
             let part = self.template_part(&template, page, &before)?;
             let mut base = self.unwritten_row_page(page)?.doc;
             let first = match loaded.chunks {
                 0 => loaded.doc.get_changes(&[]),
                 _ => Vec::new(),
             };
-            let tied = part.tied;
+            loaded.follows.tied = part.tied;
             #[cfg(debug_assertions)]
             let reused = !part.kept.is_empty();
-            let mut changes = turn_into(&mut loaded.doc, &mut base, part)?;
+            let mut changes = begin(&mut loaded.doc, &mut base, part)?;
             #[cfg(debug_assertions)]
             if reused {
                 self.check_reused(&template, page, &changes)?;
@@ -535,19 +287,18 @@ impl<S: Store> Workspace<S> {
             if !changes.is_empty() {
                 changes.splice(0..0, first.into_iter().map(|change| (None, change)));
             }
-            loaded.follows = Follows {
-                checked: loaded.follows.checked,
-                template: loaded.follows.template.take(),
-                seals: seals(&mut loaded.doc),
-                shows: Some(template),
-                unstored: changes,
-                tied,
-                valued: valued_in(&loaded.doc),
-                ..Follows::default()
-            };
+            loaded.follows.unstored = changes;
+            loaded.follows.valued = valued_in(&loaded.doc);
+            loaded.follows.shows = Some(template);
         }
         self.docs.insert(document, loaded);
         Ok(())
+    }
+
+    pub(crate) fn follow_anew(&mut self, page: &PageId) {
+        if let Some(loaded) = self.docs.get_mut(&Document::Page(page.clone())) {
+            loaded.follows.check_again();
+        }
     }
 
     #[cfg(debug_assertions)]
@@ -560,7 +311,7 @@ impl<S: Store> Workspace<S> {
         let mut anew = self.begun_doc(&Document::Page(page.clone()))?.doc;
         let mut base = self.unwritten_row_page(page)?.doc;
         let part = self.template_part(template, page, &Follows::default())?;
-        let made = turn_into(&mut anew, &mut base, part)?;
+        let made = begin(&mut anew, &mut base, part)?;
         assert!(made == changes, "a Page shows what it would show anew");
         Ok(())
     }
@@ -668,6 +419,12 @@ impl<S: Store> Workspace<S> {
                 _ => {}
             }
         }
+        if self.only_shown(page)? {
+            let loaded = &self.docs[&Document::Page(page.clone())];
+            let valued = loaded.follows.valued.clone();
+            let turned = self.values_turned(page, &valued, changed)?.into_iter();
+            found.extend(turned.map(|block| Changed::Block(page.clone(), block)));
+        }
         Ok(found)
     }
 
@@ -737,6 +494,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         let mut doc = self.page_part(template, &views, Threads::LeftOut, &names, true)?;
+        without_values(&mut doc)?;
         for (view, sort) in placed {
             let shown = names.of(view.as_str());
             let entry = model::live(&doc, VIEWS, &shown).ok_or(Error::NotFound)?;
@@ -750,15 +508,34 @@ impl<S: Store> Workspace<S> {
         })
     }
 
-    pub(crate) fn begin_shown(&mut self, page: &PageId) -> Result<Written, Error> {
-        let document = Document::Page(page.clone());
-        self.page_doc(page)?;
+    pub(crate) fn shows_values(&mut self, page: &PageId, block: &BlockId) -> bool {
+        let loaded = self.docs.get(&Document::Page(page.clone()));
+        loaded.is_some_and(|loaded| {
+            loaded.doc.pending_ops() == 0 && loaded.follows.valued.contains(block)
+        })
+    }
+
+    pub(crate) fn begins(&self, page: &PageId) -> bool {
+        let loaded = self.docs.get(&Document::Page(page.clone()));
+        loaded.is_some_and(|loaded| {
+            loaded.doc.pending_ops() > 0 && !loaded.follows.unstored.is_empty()
+        })
+    }
+
+    pub(crate) fn begin_page(&mut self, page: &PageId) -> Result<Written, Error> {
+        let follows = &self.docs[&Document::Page(page.clone())].follows;
+        let valued = follows.valued.clone();
+        let placed = follows
+            .unstored
+            .iter()
+            .filter_map(|(entry, _)| match entry {
+                Some((VIEWS, view)) => Some(view.clone()),
+                _ => None,
+            });
+        let placed: BTreeSet<String> = placed.collect();
+        let mut views = self.views(page, 0, usize::MAX)?;
+        views.retain(|view| placed.contains(view.id.as_str()));
         let mut written = Written::default();
-        let valued = match self.docs.get(&document) {
-            Some(loaded) if loaded.follows.begins() => loaded.follows.valued.clone(),
-            _ => return Ok(written),
-        };
-        let views = self.views(page, 0, usize::MAX)?;
         self.show_placed(&[(page.clone(), views)], &mut written)?;
         written.changed.retain(|change| match change {
             Changed::Block(on, block) if on == page => valued.contains(block),
@@ -768,65 +545,102 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn begun_blocks(&mut self, page: &PageId) -> Result<Vec<BlockId>, Error> {
-        let loaded = self.docs.get(&Document::Page(page.clone()));
-        if !loaded.is_some_and(|loaded| loaded.follows.begins()) {
+        if !self.begins(page) {
             return Ok(Vec::new());
         }
         let views = self.views(page, 0, usize::MAX)?.into_iter();
         Ok(views.filter(copies_block).map(|view| view.block).collect())
     }
 
-    pub(crate) fn clear_shown(&mut self, page: &PageId) -> Result<(), Error> {
-        self.page_doc(page)?;
-        let document = Document::Page(page.clone());
-        let loaded = &self.docs[&document];
-        if loaded.chunks == 0 && loaded.follows.shows.is_some() {
-            let follows = Follows {
-                checked: loaded.follows.checked,
-                template: loaded.follows.template.clone(),
-                ..Follows::default()
-            };
-            let mut bare = self.begun_doc(&document)?;
-            bare.follows = follows;
-            self.docs.insert(document, bare);
-            return Ok(());
-        }
-        let doc = self.page_doc(page)?;
-        let views = Order::read(doc).window(0, usize::MAX);
-        for (map, id) in views
-            .iter()
-            .flat_map(|view| entries_of(view, str::to_owned))
-        {
-            if let Some(entry) = model::live(doc, map, &id) {
-                model::mark_deleted(doc, &entry)?;
+    pub(crate) fn check_begun(
+        &mut self,
+        permission: &Permission,
+        touched: &[Document],
+    ) -> Result<(), Error> {
+        for document in touched {
+            if let Document::Page(page) = document
+                && self.begins(page)
+            {
+                self.check_shown(permission, page)?;
             }
-        }
-        if let Some(loaded) = self.docs.get_mut(&document) {
-            loaded.order = None;
         }
         Ok(())
     }
 
-    pub(crate) fn expect_change(&mut self, page: &PageId, changed: &[Changed]) {
-        let block = changed.iter().find_map(|change| match change {
-            Changed::Block(on, block) if on == page => Some(block.to_string()),
-            _ => None,
-        });
-        if let (Some(loaded), Some(block)) =
-            (self.docs.get_mut(&Document::Page(page.clone())), block)
+    pub(crate) fn check_moved(
+        &mut self,
+        permission: &Permission,
+        mutation: &Mutation,
+        to: &BlockId,
+    ) -> Result<(), Error> {
+        let Some(template) = self.table_shows(to)? else {
+            return Ok(());
+        };
+        if self
+            .permission_allows(permission, &Scope::Page(template))?
+            .read
         {
-            loaded.follows.differs.get_or_insert((BLOCKS, block));
+            return Ok(());
         }
+        let tried = self.write(mutation);
+        let tried = tried.and_then(|written| self.check_begun(permission, &written.touched));
+        self.rollback();
+        tried
+    }
+
+    pub(crate) fn hold_as_stored(&mut self, page: &PageId) -> Result<(), Error> {
+        self.page_doc(page)?;
+        let document = Document::Page(page.clone());
+        let follows = &self.docs[&document].follows;
+        if follows.unstored.is_empty() {
+            return Ok(());
+        }
+        let checked = follows.checked;
+        let mut stored = self.begun_doc(&document)?;
+        stored.follows.checked = checked;
+        self.docs.insert(document, stored);
+        Ok(())
+    }
+
+    pub(crate) fn hold_all_as_stored(&mut self, documents: &[Document]) -> Result<(), Error> {
+        for document in documents {
+            if let Document::Page(page) = document {
+                self.hold_as_stored(page)?;
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn holds_own(&mut self, page: &PageId) -> Result<bool, Error> {
-        self.page_doc(page)?;
-        match self.docs.get_mut(&Document::Page(page.clone())) {
-            Some(loaded) if !loaded.follows.seals.is_empty() => {
-                Ok(!loaded.follows.is_as_sealed(&loaded.doc)?)
-            }
-            _ => self.holds_content(page),
+        let doc = self.page_doc(page)?;
+        if is_begun(doc) {
+            let stored = self.docs[&Document::Page(page.clone())]
+                .follows
+                .unstored
+                .is_empty();
+            return Ok(stored || self.begins(page));
         }
+        self.holds_content(page)
+    }
+
+    pub(crate) fn note_reader(&mut self, page: &PageId, key: String, on: bool) {
+        self.noted.push((page.clone(), key, on));
+    }
+
+    pub(crate) fn write_noted(&mut self) -> Result<Vec<Document>, Error> {
+        let mut touched = Vec::new();
+        for (page, key, on) in std::mem::take(&mut self.noted) {
+            if !self.begins(&page) {
+                self.hold_as_stored(&page)?;
+            }
+            let doc = self.page_doc(&page)?;
+            match on {
+                true => doc.put(ROOT, key, "")?,
+                false => doc.delete(ROOT, key)?,
+            }
+            touched.push(Document::Page(page));
+        }
+        Ok(touched)
     }
 
     pub(crate) fn write_page_template(

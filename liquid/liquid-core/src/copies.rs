@@ -115,18 +115,8 @@ pub(crate) fn fields(doc: &AutoCommit, map: &ObjId, heads: Heads) -> Vec<(String
 
 pub(crate) fn alike(
     doc: &AutoCommit,
-    one: (Option<&Held>, Heads),
-    other: (Option<&Held>, Heads),
-) -> Result<bool, Error> {
-    let (one, other) = ((doc, one.0, one.1), (doc, other.0, other.1));
-    alike_but(one, other, |_| false, |_| {})
-}
-
-pub(crate) fn alike_but(
-    (before, one, then): (&AutoCommit, Option<&Held>, Heads),
-    (doc, other, now): (&AutoCommit, Option<&Held>, Heads),
-    skips: fn(&str) -> bool,
-    trim: fn(&mut Vec<Mark>),
+    (one, then): (Option<&Held>, Heads),
+    (other, now): (Option<&Held>, Heads),
 ) -> Result<bool, Error> {
     let (Some(Held::Object(kind, one)), Some(Held::Object(other_kind, other))) = (one, other)
     else {
@@ -136,33 +126,17 @@ pub(crate) fn alike_but(
         return Ok(false);
     }
     if matches!(kind, ObjType::Map | ObjType::Table) {
-        let (mut one, mut other) = (fields(before, one, then), fields(doc, other, now));
-        one.retain(|(key, _)| !skips(key));
-        other.retain(|(key, _)| !skips(key));
+        let (one, other) = (fields(doc, one, then), fields(doc, other, now));
         let mut same = one.len() == other.len();
         for ((key, one), (other_key, other)) in one.iter().zip(&other) {
-            same = same
-                && key == other_key
-                && alike_but(
-                    (before, Some(one), then),
-                    (doc, Some(other), now),
-                    skips,
-                    trim,
-                )?;
+            same = same && key == other_key && alike(doc, (Some(one), then), (Some(other), now))?;
         }
         return Ok(same);
     }
-    let (mut one, mut other) = (
-        Units::read(before, one, then)?,
-        Units::read(doc, other, now)?,
-    );
-    trim(&mut one.marks);
-    trim(&mut other.marks);
+    let (one, other) = (Units::read(doc, one, then)?, Units::read(doc, other, now)?);
     let mut same = one.items.len() == other.items.len() && one.marks == other.marks;
     for (one, other) in one.items.iter().zip(&other.items) {
-        let one = (before, Some(&one.value), then);
-        let other = (doc, Some(&other.value), now);
-        same = same && alike_but(one, other, skips, trim)?;
+        same = same && alike(doc, (Some(&one.value), then), (Some(&other.value), now))?;
     }
     Ok(same)
 }
