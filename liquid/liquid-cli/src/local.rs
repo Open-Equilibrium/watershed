@@ -72,7 +72,7 @@ mod tests {
         let (stream, mut liquid) = UnixStream::pair().unwrap();
         liquid.write_all(b"full\n").unwrap();
         drop(liquid);
-        let mut connection = connection(stream).ok().expect("a connection");
+        let mut connection = connection(stream).expect("a connection");
         assert_eq!(connection.answer().ok().as_deref(), Some("full\n"));
     }
 }
