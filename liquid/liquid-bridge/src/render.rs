@@ -1,23 +1,26 @@
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use liquid_channel::{
     Failure, MAX_RENDER_FILE_BYTES, MAX_RENDER_FILES, MAX_RENDER_STEPS, MAX_RESPONSE_BYTES,
     RENDER_WAIT,
 };
-use liquid_core::{Actor, AppAsset, AppRender, OpenRender, ReadAsset};
+use liquid_core::{AppAsset, AppRender, Error, OpenRender, ReadAsset};
 use serde_json::{Value, json};
 
-use crate::api::replica::LiquidWorkspace;
+use crate::channel::{Caller, Who, stopped};
+use crate::life::Life;
+use crate::state::Door;
+use crate::turns::Turns;
 
 const RENDER_FLAG: &str = "--render-app";
 const LONGEST_STEP: usize = 4096;
 const KEPT_VARIABLES: [&str; 5] = ["HOME", "LANG", "LOGNAME", "TMPDIR", "USER"];
 
-static RENDERING: Mutex<()> = Mutex::new(());
+static TURNS: Turns = Turns::new();
 
 fn failed(error: impl std::fmt::Display) -> Failure {
     Failure::new("failed", error.to_string())
@@ -111,24 +114,33 @@ fn given(args: &Value) -> Result<Vec<u64>, Failure> {
     Ok(sizes)
 }
 
+pub(crate) fn in_time(life: &Life, wait: Duration) -> impl Fn() -> Option<Failure> {
+    let since = Instant::now();
+    move || match life.over() {
+        true => Some(stopped()),
+        false => (since.elapsed() > wait).then(|| failed("The files came too slowly.")),
+    }
+}
+
 pub(crate) fn received(
     reader: &mut dyn BufRead,
     sizes: &[u64],
-    cut: impl Fn() -> bool,
+    cut: impl Fn() -> Option<Failure>,
 ) -> Result<Vec<Vec<u8>>, Failure> {
     let mut files = Vec::new();
     for &size in sizes {
         let mut bytes = Vec::new();
         while (bytes.len() as u64) < size {
-            if cut() {
-                return Err(failed("The files came too slowly."));
+            if let Some(cut) = cut() {
+                return Err(cut);
             }
-            let part = reader.fill_buf().map_err(failed)?;
+            let part = match reader.fill_buf() {
+                Ok([]) => Err("liq ended before the whole file came.".to_owned()),
+                part => part.map_err(|error| error.to_string()),
+            };
+            let part = part.map_err(|error| cut().unwrap_or_else(|| failed(error)))?;
             let left = usize::try_from(size).map_err(failed)? - bytes.len();
             let part = &part[..part.len().min(left)];
-            if part.is_empty() {
-                return Err(failed("liq ended before the whole file came."));
-            }
             bytes.extend_from_slice(part);
             let read = part.len();
             reader.consume(read);
@@ -199,7 +211,7 @@ pub(crate) fn picture(
     options: &Value,
     mut program: Command,
     wait: Duration,
-    stop: &AtomicBool,
+    life: &Life,
 ) -> Result<Value, Failure> {
     let deadline = Instant::now() + wait;
     let open = render.open(read)?;
@@ -211,7 +223,7 @@ pub(crate) fn picture(
         .map_err(failed)?;
     let pipes = child.stdin.take().zip(child.stdout.take());
     let (child, ended) = (Mutex::new(child), AtomicBool::new(false));
-    let cut = || stop.load(Ordering::SeqCst) || Instant::now() >= deadline;
+    let cut = || life.over() || Instant::now() >= deadline;
     let (outcome, late) = std::thread::scope(|scope| {
         let ending = Ended(&child, &ended);
         scope.spawn(|| {
@@ -230,6 +242,9 @@ pub(crate) fn picture(
         drop(ending);
         (served, late)
     });
+    if late && life.over() {
+        return Err(stopped());
+    }
     if late {
         let seconds = wait.as_secs();
         return Err(failed(format!(
@@ -243,31 +258,28 @@ pub(crate) fn picture(
     }
 }
 
-impl LiquidWorkspace {
+impl Door {
     pub(crate) fn render_for(
         &self,
-        actor: &Actor,
+        who: &Who<'_>,
         args: &Value,
         reader: &mut dyn BufRead,
-        stop: &AtomicBool,
+        caller: &Caller<'_>,
     ) -> Result<Value, Failure> {
+        let life = caller.life();
         let (options, sizes) = (options(args)?, given(args)?);
         let program = own_program()?;
         let app = args["app"].as_str().unwrap_or_default();
-        let _one = RENDERING
-            .try_lock()
-            .map_err(|_| Failure::new("busy", "Liquid draws another App right now. Try again."))?;
-        let mut render = self
-            .state()
-            .map_err(|error| Failure::new("stopped", error))?
-            .workspace
-            .app_render(actor, app)?;
-        let since = Instant::now();
-        let cut = || stop.load(Ordering::SeqCst) || since.elapsed() > RENDER_WAIT;
-        render.give(received(reader, &sizes, cut)?);
-        let shared = Self::shared(Arc::clone(&self.inner));
-        let read = Box::new(move |asset: &AppAsset| shared.asset_bytes(asset));
-        picture(render, read, &options, program, RENDER_WAIT, stop)
+        let mut render = self.step(who, |inner, actor| inner.workspace.app_render(&actor, app))?;
+        render.give(received(reader, &sizes, in_time(life, RENDER_WAIT))?);
+        let _turn = TURNS.take(caller.linked(), Instant::now() + RENDER_WAIT, life)?;
+        let door = self.clone();
+        let read = Box::new(move |asset: &AppAsset| {
+            let workspace = door.open().map_err(Error::Storage)?;
+            workspace.asset_bytes(asset)
+        });
+        let drawn = picture(render, read, &options, program, RENDER_WAIT, life)?;
+        self.step(who, |_, _| Ok(drawn))
     }
 }
 
@@ -276,14 +288,15 @@ mod tests {
     use liquid_channel::MAX_RENDER_FILE_BYTES;
     use serde_json::{Value, json};
 
-    use super::{given, options, received};
+    use super::{given, in_time, options, received};
+    use crate::life::Life;
 
     #[test]
     fn a_render_takes_one_file_for_each_name_a_step_gives() {
         let ask = |step: &str, files: Value| {
             let mut stream = &b"a,bc"[..];
             let sizes = given(&json!({"do": ["click:Go", step], "files": files}))?;
-            received(&mut stream, &sizes, || false)
+            received(&mut stream, &sizes, || None)
         };
         let two = "file:Bill>march.csv>april.csv";
         assert_eq!(ask(two, json!([3, 1])).unwrap(), [&b"a,b"[..], b"c"]);
@@ -314,10 +327,21 @@ mod tests {
     fn files_that_come_too_slowly_end_the_render() {
         let turns = std::cell::Cell::new(0);
         let mut slow = std::io::BufReader::with_capacity(1, std::io::repeat(b'x'));
-        let cut = || turns.replace(turns.get() + 1) == 100;
+        let life = Life::new();
+        let late = in_time(&life, std::time::Duration::ZERO);
+        let cut = || {
+            (turns.replace(turns.get() + 1) == 100)
+                .then(&late)
+                .flatten()
+        };
         let refused = received(&mut slow, &[MAX_RENDER_FILE_BYTES], cut).unwrap_err();
         assert!(refused.error.contains("too slowly"), "{refused:?}");
         assert_eq!(turns.get(), 101);
+        life.end();
+        for mut gone in [&b""[..], b"a"] {
+            let refused = received(&mut gone, &[2], &late).unwrap_err();
+            assert_eq!(refused.code, "stopped");
+        }
     }
 
     #[test]

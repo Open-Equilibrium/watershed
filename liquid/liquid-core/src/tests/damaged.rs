@@ -289,6 +289,7 @@ fn scribe(w: &mut Workspace<Flaky>) -> Actor {
         profile,
         for_person: PersonId::new("benni"),
         host: "desk".into(),
+        host_name: String::new(),
         thread: "t1".into(),
     }
 }

@@ -7,7 +7,9 @@ import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
+import 'package:liquid/src/rust/api/hosts.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/agent_cell.dart';
 import 'package:liquid/src/workspace/row_agents.dart';
@@ -20,19 +22,8 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'row_agents_kit.dart';
 
-const _fields = [
-  BridgeField(id: 'name', name: 'Name', kind: .text, options: [], formula: ''),
-  BridgeField(
-    id: 'assign',
-    name: 'Assign',
-    kind: .button,
-    options: [],
-    formula: '',
-  ),
-];
-
 final _withStatus = [
-  _fields.first,
+  assigningFields.first,
   const BridgeField(
     id: 'state',
     name: 'Status',
@@ -40,7 +31,7 @@ final _withStatus = [
     options: [BridgeOption(id: 'open', name: 'Open', color: 0)],
     formula: '',
   ),
-  ..._fields.skip(1),
+  ...assigningFields.skip(1),
 ];
 
 class _AssignKit(
@@ -50,12 +41,14 @@ class _AssignKit(
   required final List<BridgeFilter> Function(CoreKit kit)? _onlyIf,
   required final bool _cameAlong,
   required final bool _ready,
+  required final bool _paired,
 }) extends CoreKit {
   late AssigningTable tickets;
 
   @override
   Future<void> add(List<Part> parts) async {
     await super.add(parts);
+    if (_paired) core.link('env-build');
     tickets = AssigningTable(core, blockAt(0))
       ..automate(
         _assign,
@@ -111,6 +104,8 @@ Future<_Desk> _desk(
   bool cameAlong = false,
   bool ready = true,
   List<BridgeFilter> Function(CoreKit kit)? onlyIf,
+  BridgeHostAccess? linked,
+  bool paired = false,
 }) async {
   final host = FakeAgentHost()
     ..environment = desk
@@ -121,6 +116,14 @@ Future<_Desk> _desk(
       const BridgeHostProject(root: '/work/site', title: 'site'),
     ];
   final state = SessionState(host);
+  if (linked != null) {
+    final other = FakeAgentHost()
+      ..environment = 'env-build'
+      ..hostName = 'Build server'
+      ..projectList = host.projectList
+      ..access = linked;
+    await state.addHost(paired ? 'env-build' : 'Build server', other);
+  }
   await tester.pump();
   final kit = _AssignKit(
     assign,
@@ -129,9 +132,10 @@ Future<_Desk> _desk(
     onlyIf: onlyIf,
     cameAlong: cameAlong,
     ready: ready,
+    paired: paired,
   );
   await kit.show(tester, [
-    const TablePart([], fields: _fields),
+    const TablePart([], fields: assigningFields),
   ], session: state);
   return _Desk(kit, host, state);
 }
@@ -194,6 +198,178 @@ void main() {
     );
     await tap(tester, find.byKey(const Key('token add action')));
     expectNone(find.text('assign to an agent'));
+  });
+
+  testWidgets('a linked host starts without access, and choosing one says who '
+      'can see and change what', (tester) async {
+    final desk = await _desk(
+      tester,
+      assign: assignOf(role: canEdit),
+      linked: .ready,
+    );
+    await _openEditor(tester, desk);
+    Finder note(String text) => find.widgetWithText(WarningNotice, text);
+    bool calm(String text) => tester.widget<WarningNotice>(note(text)).info;
+    const who = 'Build server and everyone who controls it can';
+    expectNone(find.textContaining(who));
+
+    await _choose(tester, 'assign host 0', 'Build server');
+    final thread = desk.assign.thread!;
+    expect(
+      (desk.assign.host, thread.role, thread.area),
+      ('env-build', null, null),
+    );
+    expectOne(find.text('The agent sees only the row in its message.'));
+
+    await _choose(tester, 'assign role 0', 'Can view');
+    final area = desk.core.areas.single;
+    expect(desk.assign.thread!.area, area.id);
+    expectOne(find.text('until the thread is archived, 7 days at most'));
+    expect(calm('$who see what this agent reads in ${area.name}.'), isTrue);
+
+    await _choose(tester, 'assign area 0', 'all areas');
+    const everything = 'your whole Workspace while this access lasts.';
+    expect(calm('$who read $everything'), isFalse);
+    await _choose(tester, 'assign role 0', 'Can manage');
+    expect(calm('$who read and change $everything'), isFalse);
+    await _choose(tester, 'assign area 0', area.name);
+    expect(
+      calm('$who read and change ${area.name} while this access lasts.'),
+      isFalse,
+    );
+    await _choose(tester, 'assign role 0', 'nobody');
+    expectNone(find.textContaining(who));
+  });
+
+  testWidgets('a linked host that cannot pass calls on says what to do', (
+    tester,
+  ) async {
+    final desk = await _desk(
+      tester,
+      assign: assignOf(host: 'env-build', hostName: 'Build server'),
+      linked: .noLiq,
+    );
+    await _openEditor(tester, desk);
+    expectOne(
+      find.text(
+        'Update Meta-Harness on Build server to give its agents access.',
+      ),
+    );
+    await tap(tester, find.byKey(const Key('token assign role 0')));
+    expectNone(find.text('Can view'));
+  });
+
+  testWidgets('a host Liquid has not reached counts as linked', (tester) async {
+    final desk = await _desk(
+      tester,
+      assign: assignOf(
+        host: 'env-build',
+        hostName: 'Build server',
+        role: canEdit,
+      ),
+    );
+    await _openEditor(tester, desk);
+    expectOne(
+      find.text(
+        'until the thread is archived, 7 days at most. '
+        'Liquid has not reached Build server yet.',
+      ),
+    );
+    expectOne(
+      find.text(
+        'Build server and everyone who controls it can read and change your '
+        'whole Workspace while this access lasts.',
+      ),
+    );
+    await tap(tester, find.byKey(const Key('token assign role 0')));
+    expectNone(find.text('Can view'));
+    expectOne(find.text('nobody'));
+  });
+
+  testWidgets('this computer is known also while its host is away', (
+    tester,
+  ) async {
+    final desk = await _desk(
+      tester,
+      assign: assignOf(host: 'env-mine', role: canEdit),
+    );
+    desk.core.isHere('env-mine');
+    await tester.pumpAndSettle();
+    await _openEditor(tester, desk);
+    expectOne(find.text('until the thread is archived'));
+    expectNone(find.byType(WarningNotice));
+  });
+
+  testWidgets('hosts of one name show their addresses, but are saved by name', (
+    tester,
+  ) async {
+    final desk = await _desk(tester, assign: assignOf(), linked: .ready);
+    final other = FakeAgentHost()
+      ..environment = 'env-other'
+      ..hostName = 'This Mac'
+      ..projectList = desk.host.projectList;
+    await desk.state.addHost('wss://other', other);
+    await _openEditor(tester, desk);
+    const shown = '“This Mac” at address wss://other';
+    await _choose(tester, 'assign host 0', shown);
+    expect((desk.assign.host, desk.assign.hostName), ('env-other', 'This Mac'));
+    await _choose(tester, 'assign role 0', 'Can view');
+    const who = '“This Mac” at \u2068wss://other\u2069 and everyone';
+    expectOne(find.textContaining(who));
+  });
+
+  testWidgets('a step whose host is paired anew gives no access until the '
+      'person chooses it again', (tester) async {
+    final desk = await _desk(
+      tester,
+      assign: assignOf(
+        host: 'env-build',
+        hostName: 'Build server',
+        role: canView,
+      ),
+      linked: .ready,
+      paired: true,
+    );
+    const other =
+        'This is another pairing of Build server. Choose the access again.';
+    const given = 'until the thread is archived, 7 days at most';
+    await _openEditor(tester, desk);
+    expectNone(find.text(other));
+    expectOne(find.text(given));
+
+    desk.core
+      ..unlink('env-build')
+      ..link('env-build', over: 'another link');
+    await tester.pumpAndSettle();
+    expectOne(find.widgetWithText(WarningNotice, other));
+    expectNone(find.text(given));
+    expectNone(find.textContaining('everyone who controls it'));
+    await _choose(tester, 'assign permissions 0', 'Full access');
+    expectOne(find.text(other));
+
+    await _choose(tester, 'assign role 0', 'Can view');
+    expectNone(find.text(other));
+    expectOne(find.text(given));
+    expect(desk.assign.thread!.role, canView);
+  });
+
+  testWidgets('a step switched on before its host was paired waits for the '
+      'choice', (tester) async {
+    final desk = await _desk(
+      tester,
+      assign: assignOf(
+        host: 'env-build',
+        hostName: 'Build server',
+        role: canView,
+      ),
+      linked: .ready,
+    );
+    desk.core.link('env-build', name: 'Build');
+    await tester.pumpAndSettle();
+    await _openEditor(tester, desk);
+    expectOne(find.textContaining('The access was not chosen for this'));
+    await _choose(tester, 'assign area 0', 'all areas');
+    expectNone(find.textContaining('The access was not chosen for this'));
   });
 
   testWidgets('a persistent agent brings its own settings', (tester) async {

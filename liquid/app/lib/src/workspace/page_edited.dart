@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../addressed_text.dart';
 import '../rust/api/history.dart';
 import '../rust/api/workspace.dart';
 import '../session/agents_state.dart' show HostAgent;
@@ -139,7 +140,7 @@ class _PageEditedState() extends State<PageEdited> {
         text: 'Edited ${editedWhen(last.at.toInt())} by ',
         children: [
           TextSpan(
-            text: name,
+            children: addressedSpans(context, name),
             style: TextStyle(color: color, fontWeight: WsMetrics.fwSemibold),
           ),
         ],

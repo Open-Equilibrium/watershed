@@ -83,6 +83,7 @@ pub(crate) fn service_config(home: &Path) -> ServiceConfig {
         home: home.to_owned(),
         t3: t3(),
         relay: PathBuf::from("meta"),
+        liq: PathBuf::from("liq"),
         acp_agents: agents(home),
     }
 }

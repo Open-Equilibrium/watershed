@@ -5,10 +5,10 @@ mod common;
 use common::*;
 use liquid_core::{
     Actor, AgentProfileId, Allows, Applied, AreaId, AutomationSetup, AutomationStep, BlockId,
-    Capability, Cell, ChartSetup, ChartSource, ChartValue, Created, Error, FieldId, FieldKind,
-    Filter, Grant, LIQUID_AI, LineSetup, LineStyle, Match, Mutation, OTHER_AGENTS, Operation,
-    Origin, PAGE_LINK, PageId, Permission, Place, Proposal, ProposalId, Purge, Request, RoleSetup,
-    SectionEdit, Sensitive, Shown, Step, Target, Template, TextMark, Trigger,
+    Capability, Cell, ChartSetup, ChartSource, ChartValue, Created, Document, Error, FieldId,
+    FieldKind, Filter, Grant, LIQUID_AI, LineSetup, LineStyle, Match, Mutation, OTHER_AGENTS,
+    Operation, Origin, PAGE_LINK, PageId, Permission, Place, Proposal, ProposalId, Purge, Request,
+    RoleSetup, SectionEdit, Sensitive, Shown, Step, Target, Template, TextMark, Trigger,
 };
 use serde_json::json;
 
@@ -501,6 +501,121 @@ fn line(formula: String) -> LineSetup {
 }
 
 #[test]
+fn a_formula_is_refused_while_the_area_of_what_it_reads_cannot_be_read() {
+    let (mut w, own, _) = private_page("Budget");
+    let costs = table_in_area(&mut w, &own, "Costs");
+    let total = field(&mut w, &costs, "Total", FieldKind::Formula);
+    let archive = area(&mut w, "Archive");
+    let folder = Folder::new("unread-formula");
+    let path = folder.0.join("ledger.csv");
+    std::fs::write(&path, "Date,Amount\n2026-10-24,3200\n").unwrap();
+    let added = w.add_source(&owner(), &archive, None, path.to_str().unwrap());
+    let Some(Created::Source(source)) = added.unwrap().created else {
+        panic!("a Source")
+    };
+    let Shown::Table(csv) = w.source_file(&source, "").unwrap().shown else {
+        panic!("a table")
+    };
+    allow_grant(&mut w, "t", Template::CanManage, Some(own), None);
+    let profile = AgentProfileId::new("scribe");
+    let agent = w.agent_actor("desk", "t", Some(&profile), &mut vec![]);
+    let set = Request {
+        actor: agent.unwrap(),
+        origin: Origin::Cli,
+        mutation: formula(
+            &costs,
+            &total,
+            format!("SUM({{{source}.{}}})", csv.columns[1].id),
+        ),
+    };
+    assert_eq!(w.apply(set.clone()), Err(unreadable()));
+    let (mut w, _) = unread(w, &archive);
+    assert!(matches!(w.apply(set), Err(Error::Document(_))));
+}
+
+#[test]
+fn a_chart_on_a_page_that_is_gone_or_unreadable_tells_an_agent_nothing_of_its_table() {
+    let fates = ["page deleted", "area deleted", "page unreadable"];
+    for (fate, charted) in fates
+        .iter()
+        .flat_map(|fate| [(*fate, true), (*fate, false)])
+    {
+        let (mut w, own, budget) = private_page("Budget");
+        let costs = table_in_area(&mut w, &own, "Costs");
+        row(&mut w, &costs);
+        let payroll = area(&mut w, "Payroll");
+        let secret = table_in_area(&mut w, &payroll, "Salaries");
+        let amount = field(&mut w, &secret, "Amount", FieldKind::Number);
+        let paid = row(&mut w, &secret);
+        set_cell(&mut w, &secret, &paid, &amount, Cell::Number(4711.));
+        let archive = area(&mut w, "Archive");
+        let made = w.history(None, 1).unwrap()[0].id.clone();
+        let plan = common::page(&mut w, &archive, "Plan");
+        let salaries = ChartSource::Table(secret.clone());
+        let drawn = chart(&mut w, &plan, salaries, ChartValue::Sum(amount.clone()));
+        let (calc, first) = calculation(&mut w, &plan);
+        let sum = Mutation::SetLine {
+            page: plan.clone(),
+            block: calc.clone(),
+            line: first.clone(),
+            setup: line(format!("SUM({{{secret}.{amount}}})")),
+        };
+        apply(&mut w, sum).unwrap();
+        let text = match charted {
+            true => format!("SUM({{{plan}.{drawn}}})"),
+            false => format!("{{{plan}.{calc}.{first}}}"),
+        };
+        let paid = field(&mut w, &costs, "Paid", FieldKind::Formula);
+        apply(&mut w, formula(&costs, &paid, text.clone())).unwrap();
+        let new = field(&mut w, &costs, "New", FieldKind::Formula);
+        let (sheet, total) = calculation(&mut w, &budget);
+        allow_grant(&mut w, "t", Template::CanManage, Some(own), None);
+        let profile = AgentProfileId::new("scribe");
+        let agent = w.agent_actor("desk", "t", Some(&profile), &mut vec![]);
+        let agent = agent.unwrap();
+        match fate {
+            "page deleted" => {
+                let delete = Mutation::DeletePage { page: plan.clone() };
+                apply(&mut w, delete).unwrap();
+            }
+            "area deleted" => {
+                w.revert(&owner(), &[made]).unwrap();
+            }
+            _ => w = unread_document(w, &Document::Page(plan.clone())).0,
+        }
+        let unknown = fate == "page unreadable";
+        let listed = w.cli(agent.clone(), "table rows", json!({"table": "Costs"}));
+        match listed {
+            Ok((listed, _)) => {
+                assert!(!unknown && !listed.to_string().contains("4711"), "{fate}");
+                assert_eq!(listed["hidden"], json!(["Paid"]), "{fate}");
+            }
+            Err(error) => assert!(unknown, "{fate}: {error:?}"),
+        }
+        let stored = [
+            formula(&costs, &new, text.clone()),
+            Mutation::SetLine {
+                page: budget,
+                block: sheet,
+                line: total,
+                setup: line(text),
+            },
+        ];
+        for mutation in stored {
+            let refused = w.apply(Request {
+                actor: agent.clone(),
+                origin: Origin::Cli,
+                mutation,
+            });
+            match unknown {
+                true => assert!(matches!(refused, Err(Error::Document(_))), "{refused:?}"),
+                false => assert_eq!(refused, Err(unreadable()), "{fate}"),
+            }
+        }
+    }
+}
+
+#[test]
 fn derived_fields_hide_every_unreadable_reference_from_writes_reads_sorts_and_filters() {
     let mut office = Office::new();
     let page = office.page.clone();
@@ -973,7 +1088,7 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
     fields.insert("setup".into(), setup);
     let joined = json!({
         "tables": [other], "column": any, "option": any, "value": null, "values": [any],
-        "shown": true, "kind": "Text", "row": bug,
+        "shown": true, "hidden": true, "kind": "Text", "row": bug,
     });
     fields.extend(joined.as_object().unwrap().clone());
     let mut changes = Vec::new();
@@ -983,7 +1098,7 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
         if name.ends_with("Line") && name != "AddLine" {
             given["line"] = json!(any);
         }
-        if name == "SetTabLimit" {
+        if ["SetTabLimit", "SetTabHidden"].contains(&name.as_str()) {
             given["value"] = json!("Empty");
         }
         if name == "DuplicatePage" {

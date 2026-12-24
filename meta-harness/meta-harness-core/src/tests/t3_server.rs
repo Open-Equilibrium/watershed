@@ -1,9 +1,20 @@
-use std::path::Path;
-use std::time::Duration;
-
 #[cfg(unix)]
-use super::{Dir, executable, read};
-use crate::t3::server::{Server, listening_origin};
+use std::os::unix::process::CommandExt;
+#[cfg(unix)]
+use std::path::Path;
+use std::process::Stdio;
+use std::time::{Duration, Instant, SystemTime};
+
+use super::Dir;
+#[cfg(unix)]
+use super::{executable, read};
+use crate::platform::{image, process, same_file};
+#[cfg(unix)]
+use crate::t3::left_behind::note_started;
+use crate::t3::left_behind::{ends, starting, stop_left_behind};
+#[cfg(unix)]
+use crate::t3::server::Server;
+use crate::t3::server::listening_origin;
 use crate::t3::t3_version;
 
 #[cfg(unix)]
@@ -278,42 +289,227 @@ async fn a_server_that_ends_during_its_start_is_started_again() {
     );
 }
 
-#[test]
-fn a_stale_pid_counts_as_t3_only_when_it_serves_the_folder_with_the_binary() {
-    let (binary, home) = (Path::new("/x/t3"), Path::new("/data/a"));
-    let arguments = [
-        "serve",
-        "--host",
-        "127.0.0.1",
-        "--no-browser",
-        "--base-dir",
-        home.to_str().unwrap(),
-    ];
-    let prefix = format!("/x/t3 {}", arguments.join(" "));
-    for (command, runs) in [
-        (prefix.as_str(), true),
-        (&prefix.replace("/data/a", "/data/b"), false),
-        (&format!("{prefix}2"), false),
-        (&prefix.replace("t3", "t3backup"), false),
-        ("/x/t3-helper serve --other", false),
-        ("/x/t3 auth session issue", false),
-    ] {
-        assert_eq!(
-            crate::platform::matches_command(command, binary, &arguments),
-            runs,
-            "{command}"
-        );
+const WAITS_FOR: &str = "TEST_WAITS_FOR";
+
+struct Waiting {
+    child: std::process::Child,
+    until: std::path::PathBuf,
+}
+
+impl Waiting {
+    fn start(program: &std::path::Path, until: std::path::PathBuf, input: Stdio) -> Self {
+        use std::io::BufRead;
+        std::fs::write(&until, "").unwrap();
+        let mut child = std::process::Command::new(program)
+            .args(["--exact", "tests::t3_server::waits", "--nocapture"])
+            .env(WAITS_FOR, &until)
+            .stdin(input)
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let said = std::io::BufReader::new(child.stdout.take().unwrap());
+        assert!(said.lines().any(|line| line.unwrap() == "waits"));
+        Self { child, until }
+    }
+
+    fn runs(&self) -> bool {
+        process(self.child.id()).unwrap().is_some()
+    }
+
+    fn end(&self) {
+        std::fs::remove_file(&self.until).unwrap();
+        let limit = Instant::now() + Duration::from_secs(30);
+        while self.runs() {
+            assert!(Instant::now() < limit, "an ended child still runs");
+            std::thread::yield_now();
+        }
+    }
+}
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }
 
 #[test]
-fn a_failed_executable_lookup_is_never_identity_evidence() {
-    let binary = std::env::current_exe().unwrap();
-    let missing = Path::new("missing-t3-executable");
-    assert!(crate::platform::same_image(Some(binary.as_path()), &binary));
-    assert!(!crate::platform::same_image(None, &binary));
-    assert!(!crate::platform::same_image(Some(missing), missing));
-    assert!(!crate::platform::same_image(Some(missing), &binary));
+fn waits() {
+    let Some(until) = std::env::var_os(WAITS_FOR) else {
+        return;
+    };
+    println!("\nwaits");
+    let limit = Instant::now() + Duration::from_secs(60);
+    while std::path::Path::new(&until).exists() && Instant::now() < limit {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn a_process_is_known_by_its_start_until_it_has_ended() {
+    let dir = Dir::new();
+    let test = std::env::current_exe().unwrap();
+    let child = Waiting::start(&test, dir.join("until"), Stdio::null());
+    for pid in [std::process::id(), child.child.id()] {
+        let known = process(pid).unwrap().unwrap();
+        assert_eq!(process(pid).unwrap().unwrap().mark, known.mark);
+        assert!(known.started <= SystemTime::now() + Duration::from_secs(1));
+        assert!(same_file(&image(pid).unwrap().unwrap(), &test));
+    }
+    child.end();
+}
+
+#[test]
+fn a_t3_whose_number_was_not_noted_yet_counts_as_running() {
+    let home = Dir::new();
+    let record = home.join("t3-process.json");
+    std::fs::write(&record, "of the T3 before").unwrap();
+    let test = std::env::current_exe().unwrap();
+    let t3 = Waiting::start(&test, home.join("until"), starting(&home).unwrap());
+    assert!(!record.exists());
+    let runs = stop_left_behind(&home).unwrap_err();
+    assert!(runs.contains("still runs"), "{runs}");
+    assert!(t3.runs());
+    std::fs::create_dir(home.join("userdata")).unwrap();
+    std::fs::write(home.join("userdata/server-runtime.json"), "published").unwrap();
+    assert_eq!(
+        stop_left_behind(&home),
+        Ok(()),
+        "only an agent of it is left"
+    );
+    assert!(t3.runs());
+    std::fs::remove_dir_all(home.join("userdata")).unwrap();
+    t3.end();
+    assert_eq!(stop_left_behind(&home), Ok(()));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_t3_left_behind_and_one_that_crashed_leave_no_agent() {
+    for crashed in [false, true] {
+        let (stopped, still) = left_behind(crashed).await;
+        assert_eq!(stopped, Ok(()));
+        assert_eq!(still, [false; 3], "crashed: {crashed}");
+    }
+}
+
+#[cfg(unix)]
+async fn left_behind(crashed: bool) -> (Result<(), String>, Vec<bool>) {
+    let dir = Dir::new();
+    let home = dir.join("home");
+    std::fs::create_dir_all(home.join("userdata")).unwrap();
+    let ours = Some(home.as_path());
+    let at = |name: &str| dir.join(name).to_string_lossy().into_owned();
+    let t3 = node(
+        &at("t3"),
+        &[
+            child(&node(&at("agent"), &[]), ours, true, true),
+            child(&node(&at("launcher"), &[]), ours, false, false),
+        ],
+    );
+    let mut t3 = std::process::Command::new(&t3[0])
+        .args(&t3[1..])
+        .env("T3CODE_HOME", &home)
+        .stdin(starting(&home).unwrap())
+        .stdout(Stdio::null())
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    note_started(&home, t3.id()).unwrap();
+    let mut pids = Vec::new();
+    for name in ["t3", "agent", "launcher"] {
+        pids.push(told(&dir.join(name)).await[0]);
+    }
+    if crashed {
+        send(pids[0], rustix::process::Signal::KILL);
+        while runs(pids[0]) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+    let stopped = stop_left_behind(&home);
+    let still: Vec<bool> = pids.iter().map(|pid| runs(*pid)).collect();
+    for pid in pids.iter().filter(|pid| runs(**pid)) {
+        send(*pid, rustix::process::Signal::KILL);
+    }
+    t3.wait().unwrap();
+    (stopped, still)
+}
+
+#[test]
+fn only_the_t3_that_serves_this_home_is_ended() {
+    let home = Dir::new();
+    std::fs::create_dir(home.join("userdata")).unwrap();
+    let t3 = home.join(format!("t3{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(std::env::current_exe().unwrap(), &t3).unwrap();
+    let t3 = Waiting::start(&t3, home.join("until"), Stdio::null());
+    let pid = t3.child.id();
+    let published = |started: &str| {
+        let text = format!(r#"{{"pid":{pid},"startedAt":"{started}"}}"#);
+        std::fs::write(home.join("userdata/server-runtime.json"), text).unwrap();
+    };
+    let (long_ago, later) = ("2020-01-01T00:00:00.000Z", "2100-01-01T00:00:00.000Z");
+    published(later);
+    assert_eq!(stop_left_behind(&home), Ok(()));
+    assert!(t3.runs(), "it serves another home");
+
+    let lock = rusqlite::Connection::open(home.join("userdata/server-owner.sqlite")).unwrap();
+    lock.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    published(long_ago);
+    assert!(stop_left_behind(&home).is_err());
+    assert!(t3.runs(), "it started after the T3 of this number");
+    published(later);
+    let record = format!(r#"{{"pid":{pid},"started":"another time"}}"#);
+    std::fs::write(home.join("t3-process.json"), record).unwrap();
+    assert!(stop_left_behind(&home).is_err());
+    assert!(t3.runs(), "the record tells that it is another");
+
+    std::fs::write(home.join("t3-process.json"), "{").unwrap();
+    assert!(stop_left_behind(&home).is_err());
+    assert!(!t3.runs());
+}
+
+#[test]
+fn what_ends_a_moment_later_has_ended() {
+    let runs_for = |mut looks: u32| {
+        ends(3, move || {
+            looks = looks.saturating_sub(1);
+            Ok(looks > 0)
+        })
+    };
+    assert_eq!(runs_for(1), Ok(true));
+    assert_eq!(runs_for(3), Ok(true));
+    assert_eq!(runs_for(4), Ok(false));
+    assert_eq!(
+        ends(3, || Err("unknown".to_owned())),
+        Err("unknown".to_owned())
+    );
+}
+
+#[test]
+fn only_t3s_own_lock_tells_that_an_unknown_t3_has_ended() {
+    let home = Dir::new();
+    std::fs::create_dir(home.join("userdata")).unwrap();
+    let record = home.join("t3-process.json");
+    assert_eq!(stop_left_behind(&home), Ok(()));
+    let lock = rusqlite::Connection::open(home.join("userdata/server-owner.sqlite")).unwrap();
+    lock.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    for known in [None, Some("{")] {
+        if let Some(known) = known {
+            std::fs::write(&record, known).unwrap();
+        }
+        let runs = stop_left_behind(&home).unwrap_err();
+        assert!(runs.contains("still runs"), "{runs}");
+    }
+    drop(lock);
+    assert_eq!(stop_left_behind(&home), Ok(()));
+    assert!(!record.exists());
+    std::fs::write(
+        home.join("userdata/server-owner.sqlite"),
+        "no database, but text",
+    )
+    .unwrap();
+    let unknown = stop_left_behind(&home).unwrap_err();
+    assert!(unknown.contains("Could not find out"), "{unknown}");
 }
 
 #[test]

@@ -56,6 +56,8 @@ pub enum BridgeMutationKind {
     SetTabSubGroup,
     SetTabSubFolded,
     SetTabLimit,
+    SetTabEmptyGroups,
+    SetTabHidden,
     MoveTab,
     RemoveTab,
     TurnIntoCode,
@@ -352,6 +354,7 @@ pub struct BridgeQuery {
     pub several: bool,
     pub step: Option<String>,
     pub sub: Option<BridgeSubGrouping>,
+    pub empty_groups: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -393,11 +396,14 @@ pub enum BridgeGrantState {
     Allowed,
     Denied,
     Revoked,
+    Unlinked,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeAgentGrant {
     pub host: String,
+    pub host_name: String,
+    pub linked: bool,
     pub thread: String,
     pub profile: String,
     pub role: Option<String>,

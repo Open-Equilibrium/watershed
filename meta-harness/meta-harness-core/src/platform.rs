@@ -2,9 +2,13 @@ use std::path::Path;
 
 #[cfg(unix)]
 mod leftover;
+#[cfg(unix)]
+mod process;
 
 #[cfg(unix)]
 pub(crate) use leftover::end_leftovers;
+#[cfg(unix)]
+pub(crate) use process::{image, process};
 
 #[cfg(windows)]
 pub(crate) fn end_leftovers(_variable: &std::ffi::OsStr, _t3: Option<u32>) {}
@@ -89,53 +93,48 @@ pub(crate) fn kill(pid: u32) {
 pub(crate) use terminate as kill;
 
 #[cfg(unix)]
-pub(crate) fn runs(
-    pid: u32,
-    binary: &Path,
-    arguments: &[&str],
-    _written: Option<std::time::SystemTime>,
-) -> bool {
-    let Ok(output) = std::process::Command::new("ps")
-        .args(["-o", "command=", "-p", &pid.to_string()])
-        .output()
-    else {
-        return false;
-    };
-    matches_command(&String::from_utf8_lossy(&output.stdout), binary, arguments)
-}
-
-#[cfg(any(unix, test))]
-pub(crate) fn matches_command(command: &str, binary: &Path, arguments: &[&str]) -> bool {
-    command
-        .trim_end()
-        .strip_prefix(&*binary.to_string_lossy())
-        .is_some_and(|rest| rest.starts_with(' ') && rest.trim() == arguments.join(" "))
+pub(crate) fn hold(file: &Path) -> std::io::Result<Option<std::fs::File>> {
+    let file = std::fs::File::options().read(true).write(true).open(file)?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+        Err(std::fs::TryLockError::Error(error)) => Err(error),
+    }
 }
 
 #[cfg(windows)]
-pub(crate) fn runs(
-    pid: u32,
-    binary: &Path,
-    _arguments: &[&str],
-    written: Option<std::time::SystemTime>,
-) -> bool {
-    let same = same_image(windows::image(pid).as_deref(), binary);
-    let older = match (windows::started(pid), written) {
-        (Some(started), Some(written)) => started <= written,
-        _ => false,
-    };
-    same && older
+pub(crate) fn hold(file: &Path) -> std::io::Result<Option<std::fs::File>> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Foundation::ERROR_SHARING_VIOLATION;
+    let alone = std::fs::File::options().read(true).share_mode(0).open(file);
+    match alone {
+        Ok(file) => Ok(Some(file)),
+        Err(e) if e.raw_os_error() == Some(ERROR_SHARING_VIOLATION as i32) => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
-#[cfg(any(windows, test))]
-pub(crate) fn same_image(image: Option<&Path>, binary: &Path) -> bool {
-    match (
-        image.and_then(|image| std::fs::canonicalize(image).ok()),
-        std::fs::canonicalize(binary).ok(),
-    ) {
-        (Some(image), Some(binary)) => image == binary,
-        _ => false,
-    }
+pub(crate) struct Process {
+    pub mark: String,
+    pub started: std::time::SystemTime,
+}
+
+#[cfg(windows)]
+pub(crate) fn process(pid: u32) -> Result<Option<Process>, String> {
+    let started = windows::started(pid).map_err(|code| unknown(pid, format!("error {code}")))?;
+    Ok(started.map(|(ticks, started)| Process {
+        mark: ticks.to_string(),
+        started,
+    }))
+}
+
+#[cfg(windows)]
+pub(crate) fn image(pid: u32) -> Result<Option<std::path::PathBuf>, String> {
+    windows::image(pid).map_err(|code| unknown(pid, format!("error {code}")))
+}
+
+fn unknown(pid: u32, reason: impl std::fmt::Display) -> String {
+    format!("Could not find out what process {pid} is: {reason}.")
 }
 
 #[cfg(unix)]
@@ -278,9 +277,12 @@ mod windows {
         }
     }
 
-    fn open(pid: u32, access: u32) -> Option<Handle> {
+    fn open(pid: u32, access: u32) -> Result<Handle, u32> {
         let process = unsafe { OpenProcess(access, 0, pid) };
-        (!process.is_null()).then_some(Handle(process))
+        if process.is_null() {
+            return Err(unsafe { GetLastError() });
+        }
+        Ok(Handle(process))
     }
 
     fn wide(path: &Path) -> Vec<u16> {
@@ -374,34 +376,56 @@ mod windows {
             {
                 return None;
             }
-            let process = open(pid, PROCESS_TERMINATE | PROCESS_SET_QUOTA)?;
+            let process = open(pid, PROCESS_TERMINATE | PROCESS_SET_QUOTA).ok()?;
             (AssignProcessToJobObject(job.0, process.0) != 0).then_some(Tree(job))
         }
     }
 
     pub(super) fn terminate(pid: u32) {
-        if let Some(process) = open(pid, PROCESS_TERMINATE) {
+        if let Ok(process) = open(pid, PROCESS_TERMINATE) {
             unsafe {
                 TerminateProcess(process.0, 1);
             }
         }
     }
 
-    pub(super) fn started(pid: u32) -> Option<std::time::SystemTime> {
+    fn look_at(pid: u32) -> Result<Option<Handle>, u32> {
+        use windows_sys::Win32::Foundation::{
+            ERROR_ACCESS_DENIED, ERROR_INVALID_PARAMETER, STILL_ACTIVE,
+        };
+        use windows_sys::Win32::System::Threading::GetExitCodeProcess;
+        let process = match open(pid, PROCESS_QUERY_LIMITED_INFORMATION) {
+            Ok(process) => process,
+            Err(ERROR_ACCESS_DENIED | ERROR_INVALID_PARAMETER) => return Ok(None),
+            Err(code) => return Err(code),
+        };
+        let mut code = 0;
+        if unsafe { GetExitCodeProcess(process.0, &mut code) } == 0 {
+            return Err(unsafe { GetLastError() });
+        }
+        Ok((code == STILL_ACTIVE as u32).then_some(process))
+    }
+
+    pub(super) fn started(pid: u32) -> Result<Option<(u64, std::time::SystemTime)>, u32> {
         use windows_sys::Win32::Foundation::FILETIME;
         use windows_sys::Win32::System::Threading::GetProcessTimes;
         const UNIX_EPOCH_IN_TICKS: u64 = 116_444_736_000_000_000;
-        let process = open(pid, PROCESS_QUERY_LIMITED_INFORMATION)?;
+        let Some(process) = look_at(pid)? else {
+            return Ok(None);
+        };
         unsafe {
             let mut times: [FILETIME; 4] = std::mem::zeroed();
             let [created, exited, kernel, user] = &mut times;
             if GetProcessTimes(process.0, created, exited, kernel, user) == 0 {
-                return None;
+                return Err(GetLastError());
             }
             let ticks =
                 (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime);
-            let since = ticks.checked_sub(UNIX_EPOCH_IN_TICKS)?;
-            Some(std::time::UNIX_EPOCH + std::time::Duration::from_nanos(since.saturating_mul(100)))
+            let since = ticks
+                .saturating_sub(UNIX_EPOCH_IN_TICKS)
+                .saturating_mul(100);
+            let started = std::time::UNIX_EPOCH + std::time::Duration::from_nanos(since);
+            Ok(Some((ticks, started)))
         }
     }
 
@@ -423,11 +447,13 @@ mod windows {
         Some((file, u64::from(held.nNumberOfLinks)))
     }
 
-    pub(super) fn image(pid: u32) -> Option<PathBuf> {
-        let process = open(pid, PROCESS_QUERY_LIMITED_INFORMATION)?;
+    pub(super) fn image(pid: u32) -> Result<Option<PathBuf>, u32> {
+        let Some(process) = look_at(pid)? else {
+            return Ok(None);
+        };
         unsafe {
             let mut buffer = vec![0u16; 32_768];
-            let mut size = u32::try_from(buffer.len()).ok()?;
+            let mut size = buffer.len() as u32;
             if QueryFullProcessImageNameW(
                 process.0,
                 PROCESS_NAME_WIN32,
@@ -435,10 +461,10 @@ mod windows {
                 &mut size,
             ) == 0
             {
-                return None;
+                return Err(GetLastError());
             }
             buffer.truncate(size as usize);
-            Some(PathBuf::from(String::from_utf16_lossy(&buffer)))
+            Ok(Some(PathBuf::from(String::from_utf16_lossy(&buffer))))
         }
     }
 }

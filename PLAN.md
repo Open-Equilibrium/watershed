@@ -34,8 +34,8 @@ Follow ADR-0350 for Liquid's agent surface.
 
 Build the [target](docs/concept/V-Spec_MetaHarness.html#updates) of ADR-0406 with its [mockup](docs/design/mockups/liquid-update-agent-hosts.html) in this order; 1 to 3 come before the first public Meta-Harness.
 
-1. **Releases.** Protected workflow, signed release statement with its check, Apple and Windows signing, `meta --version`, and each host's version on Settings › Agent hosts, with steps by hand for a host that is too old. Needs the maintainer's signing accounts and keys and [D-065](docs/decisions/open-decisions.html#d-065). Prove on real machines that a signed update keeps macOS folder permissions and what Windows says to it.
-2. **Service launcher and `meta update`.** Versions side by side, trial and return, on macOS, Linux and Windows; `meta update` refuses agents, as in ADR-0377. Needs 1 and moves the login service to it.
+1. **Releases.** Protected workflow that writes the [release statement](docs/concept/V-Spec_MetaHarness.html#updates) for signing, a tool that writes a recovery notice from the last one and refuses to change its release key or drop a withdrawn version unless a person confirms it in words, the two public keys, Apple and Windows signing, `meta --version`, and each host's version on Settings › Agent hosts, with steps by hand for a host that is too old. Needs the maintainer's signing accounts and keys and [D-065](docs/decisions/open-decisions.html#d-065). Prove on real machines that a signed update keeps macOS folder permissions and what Windows says to it.
+2. **`meta update`.** Fetches, checks and unpacks a release, then asks the built service launcher to try it; reads the stored recovery notice; the V-Spec's limit on freshness and newer signed versions in SECURITY.md; going back by hand, which says that everything since the update is lost; both refuse agents, as in ADR-0377. Needs 1.
 3. **Update contract and Update all for agent hosts.** Meta-Harness in Update all, providers first; “Up to date” and Check for updates; the way there from a refused thread move. Needs 2.
 4. **Liquid.** Link to the download page first, then Sparkle on macOS, restarting last. Needs 1 and the supply-chain check for Sparkle.
 5. **Organizations.** A policy file only an administrator can write (off, or a mirror) and a release Liquid hands to a host without internet. Needs 3.
@@ -86,9 +86,10 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 - Add Automation notifications using Source column formulas. Decide cross-Page storage for synchronized Chart and Calculation Views.
 - Left from the Tables concept (ADR-0244), as Excel's habits: cell ranges selected by drag or ⇧-arrows; ⌘C/⌘V as tab-separated text, so pasting into Excel and back works; pasted rows becoming rows, with more columns than fields adding fields whose kind each pasted column decides; ＋ adding a field at once, without asking for a kind, with a note that names the found kind and offers to change or rename it; the selection's fill handle continuing numbers and days; .xlsx and .csv import and export, formulas translated where Excel has the function; more field kinds (person, URL, email, phone, status, created and edited time and by whom) and layouts (list, gallery, timeline).
 
-- **Left from assigning rows (ADR-0375, [mockup](docs/design/mockups/liquid-rows-and-agents.html)).** A row’s Page going along in the message; Workspace access for threads on other agent hosts: Liquid asks for and answers their [device calls](SECURITY.md#device-calls) (ADR-0399).
+- **Left from assigning rows (ADR-0375, [mockup](docs/design/mockups/liquid-rows-and-agents.html)).** A row’s Page going along in the message.
 - **Left from “Move to…” (ADR-0404).** Selecting several rows in a Table or Board; core, dialog and `liq row move` already take several.
 - **Left from comments (ADR-0385).** Naming agents on other agent hosts, once their threads have Workspace access.
+- **From the first public release on.** Meta-Harness then also accepts the API version before its own (ADR-0406): decide whether a tied thread may move to such a host ([Moves](SECURITY.md#device-calls)).
 
 #### M3b — Apps and agent actions
 

@@ -63,10 +63,18 @@ pub(crate) fn each(value: &Value) -> impl Iterator<Item = &Value> {
 
 impl Host {
     pub async fn start(config: HostConfig) -> Result<Self, String> {
+        Self::start_then(config, || ()).await
+    }
+
+    pub(crate) async fn start_then(
+        config: HostConfig,
+        started: impl FnOnce(),
+    ) -> Result<Self, String> {
         std::fs::create_dir_all(&config.home)
             .map_err(|e| format!("Could not create T3's data folder: {e}"))?;
         write_settings(&config.home, &config.acp_agents)?;
         let server = Server::start(&config.binary, &config.home).await?;
+        started();
         let client = Client::connect(&server.origin, server.issuer()).await?;
         Ok(Self {
             origin: server.origin.clone(),

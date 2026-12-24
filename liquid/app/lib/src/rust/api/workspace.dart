@@ -28,6 +28,8 @@ import 'templates.dart';
 
 class BridgeAgentGrant {
   final String host;
+  final String hostName;
+  final bool linked;
   final String thread;
   final String profile;
   final String? role;
@@ -37,6 +39,8 @@ class BridgeAgentGrant {
 
   const BridgeAgentGrant({
     required this.host,
+    required this.hostName,
+    required this.linked,
     required this.thread,
     required this.profile,
     this.role,
@@ -48,6 +52,8 @@ class BridgeAgentGrant {
   @override
   int get hashCode =>
       host.hashCode ^
+      hostName.hashCode ^
+      linked.hashCode ^
       thread.hashCode ^
       profile.hashCode ^
       role.hashCode ^
@@ -61,6 +67,8 @@ class BridgeAgentGrant {
       other is BridgeAgentGrant &&
           runtimeType == other.runtimeType &&
           host == other.host &&
+          hostName == other.hostName &&
+          linked == other.linked &&
           thread == other.thread &&
           profile == other.profile &&
           role == other.role &&
@@ -710,7 +718,7 @@ class BridgeDraftConnection {
 
 enum BridgeFound { page, table, text, source, row, media, comment }
 
-enum BridgeGrantState { requested, allowed, denied, revoked }
+enum BridgeGrantState { requested, allowed, denied, revoked, unlinked }
 
 class BridgeHit {
   final BridgeFound found;
@@ -1105,6 +1113,8 @@ enum BridgeMutationKind {
   setTabSubGroup,
   setTabSubFolded,
   setTabLimit,
+  setTabEmptyGroups,
+  setTabHidden,
   moveTab,
   removeTab,
   turnIntoCode,
@@ -1335,6 +1345,7 @@ class BridgeQuery {
   final bool several;
   final String? step;
   final BridgeSubGrouping? sub;
+  final bool? emptyGroups;
 
   const BridgeQuery({
     required this.kind,
@@ -1357,6 +1368,7 @@ class BridgeQuery {
     this.several = false,
     this.step,
     this.sub,
+    this.emptyGroups,
   });
 
   @override
@@ -1380,7 +1392,8 @@ class BridgeQuery {
       fieldKind.hashCode ^
       several.hashCode ^
       step.hashCode ^
-      sub.hashCode;
+      sub.hashCode ^
+      emptyGroups.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1406,7 +1419,8 @@ class BridgeQuery {
           fieldKind == other.fieldKind &&
           several == other.several &&
           step == other.step &&
-          sub == other.sub;
+          sub == other.sub &&
+          emptyGroups == other.emptyGroups;
 }
 
 enum BridgeQueryKind {

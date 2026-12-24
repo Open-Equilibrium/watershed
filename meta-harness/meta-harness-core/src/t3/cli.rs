@@ -1,11 +1,15 @@
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::time::Duration;
 
 use serde_json::Value;
+use tokio::process::{Child, Command};
 
 use super::server::QUIET_ENV;
 use crate::hosts::Access;
 use crate::util::TIMEOUT;
+
+const MIGRATION: Duration = Duration::from_secs(240);
 
 fn scopes(access: Access) -> &'static [&'static str] {
     match access {
@@ -26,6 +30,21 @@ async fn run(binary: &Path, home: &Path, what: &str, args: &[&str]) -> Result<St
     run_with_input(binary, home, what, args, None, &[]).await
 }
 
+pub(crate) async fn migrate(binary: &Path, home: &Path) -> Result<(), String> {
+    let _ = std::fs::remove_file(super::runtime_file(home));
+    let args = ["auth", "session", "list", "--json"];
+    let mut command = command(binary, home, &args);
+    command.stdin(super::left_behind::starting(home)?);
+    let child = spawn(&mut command)?;
+    if let Some(pid) = child.id() {
+        super::left_behind::note_started(home, pid)?;
+    }
+    tokio::time::timeout(MIGRATION, ended(child, "open its database"))
+        .await
+        .map_err(|_| "T3 could not open its database: it took longer than 4 minutes.".to_owned())?
+        .map(drop)
+}
+
 async fn run_with_input(
     binary: &Path,
     home: &Path,
@@ -34,31 +53,48 @@ async fn run_with_input(
     input: Option<&str>,
     env: &[(&str, &str)],
 ) -> Result<String, String> {
-    let mut command = tokio::process::Command::new(binary);
+    let mut command = command(binary, home, args);
+    command.envs(env.iter().copied());
+    if input.is_some() {
+        command.stdin(Stdio::piped());
+    }
+    let mut child = spawn(&mut command)?;
+    let ran = async {
+        if let (Some(text), Some(mut stdin)) = (input, child.stdin.take()) {
+            use tokio::io::AsyncWriteExt;
+            stdin
+                .write_all(text.as_bytes())
+                .await
+                .map_err(|e| format!("Could not give T3 its input: {e}"))?;
+        }
+        ended(child, what).await
+    };
+    tokio::time::timeout(TIMEOUT, ran)
+        .await
+        .map_err(|_| format!("T3 could not {what}: it took longer than 30 seconds."))?
+}
+
+fn command(binary: &Path, home: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(binary);
     command
         .args(args)
         .env("T3CODE_HOME", home)
         .envs(QUIET_ENV)
-        .envs(env.iter().copied())
-        .stdin(if input.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    let mut child = crate::spawn(&mut command).map_err(|e| format!("Could not run T3: {e}"))?;
-    if let (Some(text), Some(mut stdin)) = (input, child.stdin.take()) {
-        use tokio::io::AsyncWriteExt;
-        stdin
-            .write_all(text.as_bytes())
-            .await
-            .map_err(|e| format!("Could not give T3 its input: {e}"))?;
-    }
-    let output = tokio::time::timeout(TIMEOUT, child.wait_with_output())
+    command
+}
+
+fn spawn(command: &mut Command) -> Result<Child, String> {
+    crate::spawn(command).map_err(|e| format!("Could not run T3: {e}"))
+}
+
+async fn ended(child: Child, what: &str) -> Result<String, String> {
+    let output = child
+        .wait_with_output()
         .await
-        .map_err(|_| format!("T3 could not {what}: it took longer than 30 seconds."))?
         .map_err(|e| format!("Could not run T3: {e}"))?;
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
