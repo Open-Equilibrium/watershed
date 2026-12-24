@@ -7,6 +7,7 @@ import 'css_input.dart';
 import 'css_keys.dart';
 import 'css_kinds.dart';
 import 'css_layers.dart';
+import 'css_paste.dart';
 
 const _turns = {
   'ArrowUp': -1,
@@ -31,6 +32,10 @@ KeyEventResult keyed(CssInput input, Box box, KeyEvent event) {
       ...input.marks(box),
     },
   );
+  if (pastes(input, box, event)) {
+    events.send([step]);
+    return .handled;
+  }
   final offering = input.texts[box.token]?.offering ?? false;
   final layer = up || name != 'Escape' || offering ? null : box.layer;
   if (input.texts[box.token] case final text? when layer == null) {

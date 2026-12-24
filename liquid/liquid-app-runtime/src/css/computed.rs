@@ -4,6 +4,7 @@ use super::controls::{is_decor, settle};
 use super::elements::At;
 use super::faces::{Face, Faces, Wish};
 use super::letter;
+use super::opening;
 use super::property::{
     INHERITED, Props, declare, is_flow, is_inline_flow, is_invalid, is_shorthand, longhands,
     mirrored, standing,
@@ -17,7 +18,7 @@ use super::tokens::{Scanner, Token, cost, print, trimmed};
 use super::value::Context;
 use super::variables::{Expansion, Facts, Variables, is_personal, uses_variable};
 use crate::error::{limit, run};
-use crate::{AppError, MAX_CSS_NOTES, MAX_WORKER_RESPONSE_BYTES};
+use crate::{AppError, MAX_CSS_NOTES, MAX_CSS_TINTS, MAX_WORKER_RESPONSE_BYTES};
 use serde_json::{Map, Value as Json, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -113,6 +114,19 @@ fn is_effect(name: &str, value: &Json) -> bool {
     }
 }
 
+fn tints(name: &str, value: &Json) -> bool {
+    let list = value.as_array().filter(|_| name == "filter");
+    list.is_some_and(|list| {
+        list.len() <= MAX_CSS_TINTS
+            && list.iter().all(|part| {
+                !matches!(
+                    part[0].as_str(),
+                    Some("blur" | "drop-shadow" | "url") | None
+                )
+            })
+    })
+}
+
 impl Computed {
     pub fn base(variables: Variables, scale: f64) -> Self {
         Self {
@@ -174,11 +188,15 @@ impl Computed {
     pub fn costly(&self) -> bool {
         let steps = self.values.get("animation-frames").and_then(Json::as_array);
         let steps = steps.into_iter().flatten().filter_map(Json::as_array);
-        EFFECTS.iter().any(|name| self.has_effect(name))
-            || steps.flatten().any(|step| {
-                let values = step[1].as_object();
-                values.is_some_and(|held| held.iter().any(|(name, value)| is_effect(name, value)))
-            })
+        let costs = |name: &str, value: &Json| is_effect(name, value) && !tints(name, value);
+        EFFECTS.iter().any(|name| {
+            self.values
+                .get(name)
+                .is_some_and(|value| costs(name, value))
+        }) || steps.flatten().any(|step| {
+            let values = step[1].as_object();
+            values.is_some_and(|held| held.iter().any(|(name, value)| costs(name, value)))
+        })
     }
 }
 
@@ -241,6 +259,13 @@ fn rescale(value: &mut Json, by: f64) {
 fn is_fixed(values: &Values) -> bool {
     let families = values.get("font-family").and_then(Json::as_array);
     families.is_some_and(|families| families.len() == 1 && families[0] == "monospace")
+}
+
+fn zoomed(name: &str, value: &mut Json, by: f64) {
+    let ratio = name == "line-height" && value.is_number();
+    if ZOOMED.contains(&name) && !ratio {
+        rescale(value, by);
+    }
 }
 
 fn fixed(values: &mut Values, parent: &Computed, zoom: f64) {
@@ -336,6 +361,11 @@ impl Pass<'_, '_> {
         if generated == Some(Generated::FirstLetter) {
             matched.retain(|held| letter::takes(&held.declaration.name));
         }
+        if generated == Some(Generated::FirstLine) {
+            let kept: Result<Vec<_>, _> = matched.iter().map(opening::takes).collect();
+            let mut kept = kept.map_err(run)?.into_iter();
+            matched.retain(|_| kept.next() == Some(true));
+        }
         let mut text = String::new();
         if generated.is_none() {
             let (mut attributes, inline) = self.written(index);
@@ -371,7 +401,11 @@ impl Pass<'_, '_> {
         if let Some(held) = self.containers.iter().rev().find(|held| held.sides.0) {
             text += &format!("|{:?} {}", held.size, held.sides.1);
         }
+        if let Some(mark) = self.gliding.mark((index, generated)) {
+            text += &mark;
+        }
         self.at = index;
+        self.part = generated;
         self.elements.work.spend(matched.len() + text.len() / 16);
         self.elements.work.check()?;
         let ids = matched.iter().map(|held| held.declaration.id).collect();
@@ -453,11 +487,18 @@ impl Pass<'_, '_> {
         let props = &self.elements.nodes[index].json["props"];
         let mut attributes = String::new();
         for name in ATTRIBUTES {
-            match &props[camel(name).as_str()] {
-                Json::String(value) => attributes += &format!("{name}:{value};"),
-                Json::Number(value) => attributes += &format!("{name}:{value};"),
-                _ => {}
-            }
+            let value = match &props[camel(name).as_str()] {
+                Json::String(value) => value.trim().to_owned(),
+                Json::Number(value) => value.to_string(),
+                _ => continue,
+            };
+            let plain = matches!(*name, "font-size" | "letter-spacing");
+            let unit = if plain && value.parse::<f64>().is_ok() {
+                "px"
+            } else {
+                ""
+            };
+            attributes += &format!("{name}:{value}{unit};");
         }
         if matches!(self.elements.nodes[index].tag, "svg" | "img") {
             for name in ["width", "height"] {
@@ -528,7 +569,8 @@ impl Pass<'_, '_> {
             let missing = || !parent.variables.contains_key(*name);
             !known.inherits || known.initial.is_some() && missing()
         });
-        if set.is_empty() && !resets {
+        let glides = self.gliding.given.get(&(self.at, self.part)).cloned();
+        if set.is_empty() && !resets && glides.is_none() {
             return Ok(parent.variables.clone());
         }
         let first = set.values().next().map(|held| &***held);
@@ -548,8 +590,13 @@ impl Pass<'_, '_> {
             self.spend(held.cost, Some(held))?;
             raw.insert((*name).into(), Rc::new(held.value.clone()));
         }
+        let glides = glides.unwrap_or_default();
+        raw.extend(glides.iter().cloned());
         let mut own = raw.clone();
         for (name, held) in set {
+            if glides.iter().any(|(glided, _)| **glided == *name) {
+                continue;
+            }
             let registered = self.open.registered.get(name);
             let wide =
                 is_wide(&held.value).filter(|word| *word != "initial" || registered.is_some());
@@ -764,10 +811,7 @@ impl Pass<'_, '_> {
         let by = context.zoom / base.parent.zoom;
         if by != 1.0 {
             for (name, value) in values.iter_mut() {
-                let ratio = *name == "line-height" && value.is_number();
-                if ZOOMED.contains(name) && !ratio {
-                    rescale(value, by);
-                }
+                zoomed(name, value, by);
             }
             let parent = base.parent;
             context.parent = parent.face.metrics(parent.size * by, parent.line * by);
@@ -848,6 +892,7 @@ impl Pass<'_, '_> {
             }
             return Ok(());
         };
+        let by = context.zoom / base.parent.zoom;
         for name in names {
             let inherits = word == "inherit" || (word == "unset" && INHERITED.contains(&name));
             let found = match word {
@@ -855,7 +900,13 @@ impl Pass<'_, '_> {
                 _ => base.parent.values.get(name).filter(|_| inherits),
             };
             match found {
-                Some(value) => values.insert(name, value.clone()),
+                Some(value) => {
+                    let mut value = value.clone();
+                    if by != 1.0 && word != "revert" {
+                        zoomed(name, &mut value, by);
+                    }
+                    values.insert(name, value)
+                }
                 None => values.remove(name),
             };
         }

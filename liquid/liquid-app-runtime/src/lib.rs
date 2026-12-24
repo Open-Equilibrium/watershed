@@ -15,6 +15,8 @@ mod database;
 #[cfg(feature = "worker")]
 mod database_worker;
 #[cfg(feature = "worker")]
+mod draws;
+#[cfg(feature = "worker")]
 mod engine;
 mod error;
 #[cfg(feature = "worker")]

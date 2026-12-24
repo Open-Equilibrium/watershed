@@ -1,8 +1,8 @@
-use super::names::{PERCENT, SIDES};
+use super::names::{MOST_FLEX, PERCENT, SIDES};
 use super::text::each;
 use super::{MISSING, Outcome, Props, at_most, declare_known, is_invalid, length, misplaced, once};
 use crate::css::tokens::{Token, print, split, trimmed, words};
-use crate::css::value::{Context, Quantity, evaluate};
+use crate::css::value::{Context, Quantity, evaluate, unbounded};
 use serde_json::json;
 
 pub fn four(value: &[Token]) -> Outcome<[Vec<Token>; 4]> {
@@ -158,7 +158,7 @@ fn flex(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
             let (mut grows, mut shrinks, mut wide, mut near) = (None, None, None, false);
             for word in words(value) {
                 let word = std::slice::from_ref(word);
-                match evaluate(word, context) {
+                match unbounded(word, context) {
                     Ok(Quantity::Number(number)) if number >= 0.0 && grows.is_none() => {
                         grows = Some(number);
                         near = true;
@@ -176,8 +176,8 @@ fn flex(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
             basis = wide.unwrap_or(basis);
         }
     }
-    out.push(("flex-grow", json!(grow)));
-    out.push(("flex-shrink", json!(shrink)));
+    out.push(("flex-grow", json!(grow.min(MOST_FLEX))));
+    out.push(("flex-shrink", json!(shrink.min(MOST_FLEX))));
     out.push(("flex-basis", basis));
     Ok(())
 }

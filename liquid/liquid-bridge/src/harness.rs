@@ -83,7 +83,8 @@ pub struct Host {
 impl Host {
     pub fn open(home: &Path, dir: &Path) -> Result<Self, String> {
         let socket = liquid_channel::socket_path_in(home);
-        let mut workspace = LiquidWorkspace::open_at(dir, &Scratch, app_runtime)?;
+        let mut workspace = LiquidWorkspace::open_at(dir, &Scratch, app_runtime)
+            .map_err(|unopened| unopened.text)?;
         workspace.serve(&socket)?;
         threads::set_host(AGENT_HOST.into());
         Ok(Self {

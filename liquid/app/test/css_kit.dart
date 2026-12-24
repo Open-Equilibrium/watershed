@@ -118,7 +118,7 @@ final class CssKit(final WidgetTester tester) {
           'timers': timers,
           ...state,
         },
-      }),
+      }).replaceAll('"1e999"', '1e999'),
     );
   }
 

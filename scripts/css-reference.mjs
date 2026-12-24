@@ -136,6 +136,7 @@ async function settle(page, { options }) {
       element.scrollTop = y;
       if (x) element.scrollLeft = x;
     }), [top, left].map(Number));
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   }
   if (options.hover) await centre(options.hover);
   if (options.active) {
@@ -160,7 +161,7 @@ async function snapshots(page, tools, item, scale, engine) {
       await settle(page, item);
       for (const time of options.at?.split(",").map(Number) ?? [null]) {
         if (time !== null) await page.evaluate(at => {
-          globalThis.held ??= document.getAnimations().filter(animation => animation.playState !== "paused");
+          globalThis.held ??= document.getAnimations().filter(animation => animation.timeline === document.timeline && animation.playState !== "paused");
           for (const animation of globalThis.held) {
             animation.pause();
             animation.currentTime = at;

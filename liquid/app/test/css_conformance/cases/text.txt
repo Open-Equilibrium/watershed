@@ -627,3 +627,52 @@ p { margin: 0 0 6px; font: 32px/40px Ahem; color: rgb(0 0 0 / .3); text-decorati
 p { margin: 0 0 6px; font: 30px/40px Ahem; color: rgb(0 0 0 / .3); text-decoration: underline #000; text-underline-offset: -8px; }
 ---
 <main><p>Xp/p_pX</p></main>
+
+=== inherit-zoomed
+.o { font-size: 20px; line-height: 30px; letter-spacing: 1px; text-indent: 4px; } .z { zoom: 2; } .f { font: inherit; } .s { font-size: inherit; } .l { letter-spacing: inherit; line-height: inherit; } .a { all: unset; display: block; zoom: 2; } .r { line-height: 1.5; } .b { border-spacing: inherit; } .t { zoom: 0.5; font: inherit; }
+---
+<div className="page">
+<div className="o"><p className="z">Hi you</p></div><div className="o"><p className="z f">Hi you</p></div><div className="o"><p className="z s">Hi you</p></div><div className="o"><p className="z l">Hi you</p></div><div className="o"><p className="a">Hi you</p></div><div className="o"><p className="t">Hi you</p></div><div className="o r"><p className="z">Hi you</p></div><div className="o r"><p className="z f">Hi you</p></div><div className="o r"><p className="z s">Hi you</p></div><div className="o r"><p className="z l">Hi you</p></div><div className="o r"><p className="a">Hi you</p></div><div className="o r"><p className="t">Hi you</p></div>
+</div>
+
+=== spaces-around-signs
+.r { position: relative; font-size: 12px; line-height: 20px; padding: 0 10px 0 22px; } .p { white-space: pre-wrap; } .q { white-space: pre; } .l { white-space: pre-line; } .s { position: absolute; left: 8px; background: teal; } .f { float: left; background: red; } .i { display: inline-block; background: gold; }
+---
+<div className="page">
+<div className="r p"><span className="s"> </span>text here</div>
+<div className="r p"><span className="s">  </span>text here</div>
+<div className="r p"><span className="s">+ </span>text here</div>
+<div className="r p"><span className="s"> +</span>text here</div>
+<div className="r p"><span className="f"> </span>text here</div>
+<div className="r p"><span className="f">  </span>text here</div>
+<div className="r p"><span className="f">+ </span>text here</div>
+<div className="r p"><span className="f"> +</span>text here</div>
+<div className="r p"><span className="i"> </span>text here</div>
+<div className="r p"><span className="i">  </span>text here</div>
+<div className="r p"><span className="i">+ </span>text here</div>
+<div className="r p"><span className="i"> +</span>text here</div>
+<div className="r q"><span className="s"> </span>text here</div>
+<div className="r q"><span className="s">  </span>text here</div>
+<div className="r q"><span className="s">+ </span>text here</div>
+<div className="r q"><span className="s"> +</span>text here</div>
+<div className="r q"><span className="f"> </span>text here</div>
+<div className="r q"><span className="f">  </span>text here</div>
+<div className="r q"><span className="f">+ </span>text here</div>
+<div className="r q"><span className="f"> +</span>text here</div>
+<div className="r q"><span className="i"> </span>text here</div>
+<div className="r q"><span className="i">  </span>text here</div>
+<div className="r q"><span className="i">+ </span>text here</div>
+<div className="r q"><span className="i"> +</span>text here</div>
+<div className="r l"><span className="s"> </span>text here</div>
+<div className="r l"><span className="s">  </span>text here</div>
+<div className="r l"><span className="s">+ </span>text here</div>
+<div className="r l"><span className="s"> +</span>text here</div>
+<div className="r l"><span className="f"> </span>text here</div>
+<div className="r l"><span className="f">  </span>text here</div>
+<div className="r l"><span className="f">+ </span>text here</div>
+<div className="r l"><span className="f"> +</span>text here</div>
+<div className="r l"><span className="i"> </span>text here</div>
+<div className="r l"><span className="i">  </span>text here</div>
+<div className="r l"><span className="i">+ </span>text here</div>
+<div className="r l"><span className="i"> +</span>text here</div>
+</div>

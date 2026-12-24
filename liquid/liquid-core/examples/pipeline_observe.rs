@@ -126,6 +126,7 @@ const OPENINGS: usize = 21;
 const WRITTEN_PAGES: usize = 1_000;
 const LABELS: usize = 12;
 const EPICS: usize = 200;
+const UNUSED_EPICS: usize = 1_800;
 const STAGES: usize = 4;
 const LANES: usize = 20;
 const CARDS: usize = 10;
@@ -473,7 +474,7 @@ fn open_links() {
         panic!("a Table")
     };
     let mut linked = Vec::new();
-    for _ in 0..EPICS {
+    for _ in 0..EPICS + UNUSED_EPICS {
         let add = Mutation::AddRow {
             block: epics.clone(),
             place: Place::Last,
@@ -548,6 +549,24 @@ fn open_links() {
             taken,
         );
     }
+    for (shown, groups) in [(false, EPICS), (true, EPICS + UNUSED_EPICS)] {
+        let query = RowQuery {
+            limit: CARDS,
+            empty_groups: Some(shown),
+            ..window(0)
+        };
+        let mut taken = Vec::new();
+        for _ in 0..FILTERED {
+            let start = Instant::now();
+            let read = workspace.groups(&block, &query, &epic);
+            taken.push(start.elapsed());
+            assert_eq!(read.expect("the Board reads").groups.len(), groups);
+        }
+        summary(
+            &format!("a Board of {OPENED_ROWS} rows by a Link field, {groups} columns"),
+            taken,
+        );
+    }
 }
 
 fn window(start: usize) -> RowQuery {
@@ -560,6 +579,7 @@ fn window(start: usize) -> RowQuery {
         limit: 100,
         search: None,
         totals: Vec::new(),
+        empty_groups: None,
     }
 }
 
@@ -828,6 +848,7 @@ fn main() {
         limit: 100,
         search: None,
         totals: Vec::new(),
+        empty_groups: None,
     };
     let start = Instant::now();
     let window = workspace

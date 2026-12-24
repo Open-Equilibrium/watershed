@@ -2,7 +2,9 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use serde_json::{Value, json};
 
+use super::wander::stand_last;
 use super::{Chance, Flaky, agrees, apply, created, new_page, read, row_query};
+use crate::database::Index;
 use crate::{
     ActionId, Actor, AgentProfileId, Allows, BlockId, Cell, Created, Document, Error, Field,
     FieldId, FieldKind, FieldMove, Filter, Grant, Layout, Match, Mutation, Operation, PageId,
@@ -380,6 +382,7 @@ impl World {
             panic!("the moved rows")
         };
         assert_eq!(made.len(), rows.len(), "{step}");
+        assert!(stand_last(&mut self.w, to, &made), "{step}");
         let left = self.rows(from);
         for ((row, made), held) in rows.iter().zip(&made).zip(&held) {
             assert!(!left.contains(row), "{step}");
@@ -801,6 +804,13 @@ impl World {
             let Ok(doc) = self.w.doc(&Document::Table(table.clone())) else {
                 continue;
             };
+            let fresh = Index::read(doc, &table).map(|index| (index.row_ids(), index.gone));
+            if let Ok((rows, left)) = fresh {
+                let index = self.w.database_index(&table).unwrap().1;
+                assert_eq!(index.row_ids(), rows, "{step}");
+                assert_eq!(index.gone, left, "{step}");
+            }
+            let doc = self.w.doc(&Document::Table(table.clone())).unwrap();
             let gone = row_move::all_moved(doc, &table);
             let closed = gone
                 .iter()

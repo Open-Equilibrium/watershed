@@ -26,12 +26,32 @@ pub struct Node<'t> {
 
 pub struct Elements<'t> {
     pub nodes: Vec<Node<'t>>,
-    around: &'t Surroundings,
+    pub around: &'t Surroundings,
     within: BTreeSet<usize>,
     pub work: Work,
     names: BTreeMap<&'t str, usize>,
     pub native: Cell<Option<usize>>,
     pub guise: Cell<Guise>,
+}
+
+impl Elements<'_> {
+    pub fn trail(&self, index: usize, tell: &mut dyn FnMut(&str, Option<&str>, usize)) {
+        let mut at = Some(index);
+        while let Some(index) = at {
+            let node = &self.nodes[index];
+            let key = node.json["props"]["key"].as_str();
+            let (mut place, mut passed) = (0, 1);
+            let mut before = node.previous.filter(|_| key.is_none());
+            while let Some(index) = before {
+                place += usize::from(self.nodes[index].tag == node.tag);
+                passed += 1;
+                before = self.nodes[index].previous;
+            }
+            self.work.spend(passed);
+            tell(node.tag, key, place);
+            at = node.parent;
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -331,4 +351,28 @@ fn spelled(prop: &str) -> bool {
     prop.starts_with("aria-")
         || prop.starts_with("data-")
         || matches!(prop, "draggable" | "contentEditable" | "spellCheck")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Elements;
+    use crate::MAX_CSS_STEPS;
+    use crate::css::Surroundings;
+    use serde_json::json;
+
+    #[test]
+    fn the_way_to_an_element_costs_every_sibling_it_passes() {
+        let many = (0..1000).map(|_| json!({"type": "b", "props": {}, "children": []}));
+        let last = json!({"type": "i", "props": {}, "children": []});
+        let all: Vec<_> = many.chain([last]).collect();
+        let page = json!({"type": "p", "props": {}, "children": all});
+        let around = Surroundings::default();
+        let elements = Elements::new(&page, &around);
+        let most = MAX_CSS_STEPS / 1000;
+        let ways = (0..=most).take_while(|_| {
+            elements.trail(1001, &mut |_, _, _| {});
+            elements.work.check().is_ok()
+        });
+        assert!(ways.count() < most);
+    }
 }

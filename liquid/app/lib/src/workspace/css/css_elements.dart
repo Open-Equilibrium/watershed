@@ -85,13 +85,13 @@ final class CssElements(final Scene scene) {
     }
     for (final text in scene.root!.all) {
       if (!text.isText || !text.inlines.contains(box)) continue;
-      final (pieces, parts) = (text.pieces!, text.lines?.parts ?? const []);
+      final (pieces, parts) = (text.drawn, text.lines?.parts ?? const []);
       final lines = [
         for (final part in parts.whereType<BoxPart>())
           if (identical(pieces[part.piece].host, box)) part.place,
       ];
       if (lines.isEmpty) break;
-      return (text, lines.reduce((a, b) => a.expandToInclude(b)));
+      return (text, lines.reduce(united));
     }
     return (box, .zero);
   }

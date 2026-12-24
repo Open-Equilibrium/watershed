@@ -26,9 +26,14 @@ pub fn flexed(sizes: &[f32], weights: &[f32], grows: bool) -> Vec<f32> {
     }
     let open = |at: &usize| weights[*at] > 0.0 && !whole(sizes[*at]);
     let open: Vec<usize> = (0..sizes.len()).filter(open).collect();
-    let mut left: f64 = open.iter().map(|at| f64::from(weights[*at])).sum();
+    let left: Vec<f64> = (open.iter())
+        .scan(0.0, |sum, at| {
+            *sum += f64::from(weights[*at]);
+            Some(*sum)
+        })
+        .collect();
     let mut rest = 0.0;
-    for at in open.into_iter().rev() {
+    for (at, left) in open.into_iter().zip(left).rev() {
         let weight = f64::from(weights[at]);
         let wanted = units(sizes[at]) + rest * weight / left;
         let part = match grows {
@@ -36,7 +41,6 @@ pub fn flexed(sizes: &[f32], weights: &[f32], grows: bool) -> Vec<f32> {
             false => (wanted - 0.5 - SLACK).ceil(),
         };
         rest += units(sizes[at]) - part;
-        left -= weight;
         parts[at] = px(part);
     }
     parts
