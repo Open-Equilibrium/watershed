@@ -13,6 +13,8 @@ enum Wrote {
     Cut(String),
 }
 
+type Shown = (Vec<String>, Vec<String>);
+
 struct Step {
     action: ActionId,
     wrote: Wrote,
@@ -149,15 +151,17 @@ impl Fleet {
             }),
         };
         let device = &mut self.devices[on];
-        if let Ok(applied) = apply(&mut device.workspace, mutation) {
-            let step = self.steps.len();
-            self.steps.push(Step {
-                action: applied.action,
-                wrote,
-                seen: device.seen.clone(),
-            });
-            device.seen.insert(step);
-        }
+        let applied = match apply(&mut device.workspace, mutation) {
+            Err(Error::NoChange) if matches!(wrote, Wrote::Value(..)) => return,
+            applied => applied.unwrap(),
+        };
+        let step = self.steps.len();
+        self.steps.push(Step {
+            action: applied.action,
+            wrote,
+            seen: device.seen.clone(),
+        });
+        device.seen.insert(step);
     }
 
     fn some_write(&mut self, on: usize, dice: &mut Dice) {
@@ -193,74 +197,118 @@ impl Fleet {
         among.iter().copied().filter(|step| !seen(step)).collect()
     }
 
-    fn may_hold(&self, row: usize, held: &str, undone: &HashSet<usize>) -> HashSet<String> {
+    fn values_of(&self, row: usize, steps: impl Iterator<Item = usize>) -> HashSet<String> {
+        let values = steps.filter_map(|step| match &self.steps[step].wrote {
+            Wrote::Value(on, value) if *on == row => Some(value.clone()),
+            _ => None,
+        });
+        values.collect()
+    }
+
+    fn standing(&self, row: usize, undone: &HashSet<usize>) -> HashSet<String> {
         let writes =
             |step: &usize| matches!(&self.steps[*step].wrote, Wrote::Value(on, _) if *on == row);
-        let value = |step: usize| match &self.steps[step].wrote {
-            Wrote::Value(_, value) => value.clone(),
-            _ => unreachable!(),
-        };
-        let all: HashSet<usize> = (0..self.steps.len()).filter(writes).collect();
-        let stays = |step: &usize| !undone.contains(step);
-        let shown = self.newest(&all);
-        let shown = shown.into_iter().filter(|step| value(*step) == held);
-        let (kept, mut open): (Vec<usize>, Vec<usize>) = shown.partition(stays);
-        let by = |others: bool| all.iter().filter(move |step| stays(step) == others);
-        let written_by_both =
-            by(false).any(|one| by(true).any(|other| value(*one) == value(*other)));
-        if written_by_both {
-            let mut found: HashSet<String> = by(true).map(|step| value(*step)).collect();
+        let rest = (0..self.steps.len()).filter(|step| !undone.contains(step) && writes(step));
+        let mut found = self.values_of(row, self.newest(&rest.collect()).into_iter());
+        if found.is_empty() {
             found.insert(VALUES[0].to_owned());
-            return found;
-        }
-        if all.is_empty() || !kept.is_empty() && open.is_empty() {
-            return HashSet::from([held.to_owned()]);
-        }
-        let rest: HashSet<usize> = all.iter().copied().filter(stays).collect();
-        let mut found: HashSet<String> = kept.into_iter().map(value).collect();
-        found.extend(self.newest(&rest).into_iter().map(value));
-        while let Some(step) = open.pop() {
-            let before: HashSet<usize> =
-                all.intersection(&self.steps[step].seen).copied().collect();
-            if before.is_empty() {
-                found.insert(VALUES[0].to_owned());
-            }
-            for before in self.newest(&before) {
-                if stays(&before) {
-                    found.insert(value(before));
-                } else {
-                    open.push(before);
-                }
-            }
         }
         found
     }
 
-    fn reads(&self, word: &str, undone: &HashSet<usize>) -> Option<bool> {
+    fn written_by_both(&self, row: usize, undone: &HashSet<usize>) -> bool {
+        let taken = self.values_of(row, undone.iter().copied());
+        !taken.is_disjoint(&self.standing(row, undone))
+    }
+
+    fn may_hold(&self, row: usize, held: &str, undone: &HashSet<usize>) -> HashSet<String> {
+        let stand = self.standing(row, undone);
+        if self.written_by_both(row, undone) {
+            let kept = (0..self.steps.len()).filter(|step| !undone.contains(step));
+            let mut found = self.values_of(row, kept);
+            found.insert(VALUES[0].to_owned());
+            return found;
+        }
+        if stand.contains(held) {
+            return HashSet::from([held.to_owned()]);
+        }
+        stand
+    }
+
+    fn undone_among(&self, wrote: &Wrote, undone: &HashSet<usize>) -> Vec<bool> {
         let steps = self.steps.iter().enumerate();
-        let of = |wrote: Wrote| {
-            let same = steps.clone().filter(move |(_, step)| step.wrote == wrote);
-            let undone = same.map(|(step, _)| undone.contains(&step));
-            undone.collect::<Vec<bool>>()
-        };
-        let cuts = of(Wrote::Cut(word.to_owned()));
-        if of(Wrote::Word(word.to_owned())).contains(&true) {
+        let same = steps.filter(|(_, step)| step.wrote == *wrote);
+        same.map(|(step, _)| undone.contains(&step)).collect()
+    }
+
+    fn cut_by_both(&self, word: &str, undone: &HashSet<usize>) -> bool {
+        let cuts = self.undone_among(&Wrote::Cut(word.to_owned()), undone);
+        cuts.contains(&true) && cuts.contains(&false)
+    }
+
+    fn reads(&self, word: &str, undone: &HashSet<usize>) -> Option<bool> {
+        let typed = self.undone_among(&Wrote::Word(word.to_owned()), undone);
+        if typed.contains(&true) {
             return Some(false);
         }
-        let cut_by_both = cuts.contains(&true) && cuts.contains(&false);
-        (!cut_by_both).then(|| !cuts.contains(&false))
+        let cuts = self.undone_among(&Wrote::Cut(word.to_owned()), undone);
+        (!self.cut_by_both(word, undone)).then(|| !cuts.contains(&false))
+    }
+
+    fn known(&self, (mut values, mut text): Shown, undone: &HashSet<usize>) -> Shown {
+        for (row, value) in values.iter_mut().enumerate() {
+            if self.written_by_both(row, undone) {
+                value.clear();
+            }
+        }
+        text.retain(|word| !self.cut_by_both(word, undone));
+        (values, text)
+    }
+
+    fn shown(&mut self, on: usize) -> Shown {
+        (self.values(on), self.words(on))
+    }
+
+    fn undone_elsewhere(&mut self, order: impl Iterator<Item = usize>, ids: &[ActionId]) -> Shown {
+        let mut stores = order.map(|on| self.devices[on].workspace.store.inner.clone());
+        let mut open = || {
+            let inner = stores.next()?;
+            let store = Flaky {
+                inner,
+                ..Flaky::default()
+            };
+            Workspace::open(store).ok()
+        };
+        let mut workspace = open().unwrap();
+        while let Some(mut other) = open() {
+            sent(&mut other, &mut workspace);
+        }
+        let _ = workspace.revert(&Actor::Person(PersonId::new("benni")), ids);
+        self.devices.push(Device {
+            workspace,
+            seen: HashSet::new(),
+        });
+        let shown = self.shown(self.devices.len() - 1);
+        self.devices.pop();
+        shown
     }
 
     fn undo(&mut self, undone: &HashSet<usize>) -> String {
-        for from in 1..self.devices.len() {
+        let count = self.devices.len();
+        let ids = undone.iter().map(|step| self.steps[*step].action.clone());
+        let ids: Vec<ActionId> = ids.collect();
+        let backwards = self.undone_elsewhere((0..count).rev(), &ids);
+        for from in 1..count {
             self.meet(from, 0);
         }
         let (values, text) = (self.values(0), self.words(0));
-        let ids = undone.iter().map(|step| self.steps[*step].action.clone());
-        let ids: Vec<ActionId> = ids.collect();
         let person = Actor::Person(PersonId::new("benni"));
         let done = self.devices[0].workspace.revert(&person, &ids);
-        let (now, read) = (self.values(0), self.words(0));
+        let (now, read) = self.shown(0);
+        for on in 1..count {
+            self.meet(0, on);
+        }
+        let after: Vec<_> = (1..count).map(|on| self.shown(on)).collect();
         let told = |what: &str| {
             let steps = self.steps.iter().enumerate();
             let steps = steps.map(|(at, step)| {
@@ -279,6 +327,16 @@ impl Fleet {
             )
         };
         let mut wrong = String::new();
+        let ours = (now.clone(), read.clone());
+        if self.known(backwards.clone(), undone) != self.known(ours, undone) {
+            wrong = told(&format!("another order of arrival shows {backwards:?}"));
+        }
+        if let Some(shown) = after
+            .iter()
+            .find(|shown| **shown != (now.clone(), read.clone()))
+        {
+            wrong = told(&format!("another device shows {shown:?}"));
+        }
         for (row, (held, now)) in values.iter().zip(&now).enumerate() {
             let may = self.may_hold(row, held, undone);
             if !may.contains(now) {
@@ -289,7 +347,11 @@ impl Fleet {
             Wrote::Word(word) => Some(word.as_str()),
             _ => None,
         });
-        for word in typed.chain(["Beds"]) {
+        let known: Vec<&str> = typed.chain(["Beds"]).collect();
+        if read.iter().any(|word| !known.contains(&word.as_str())) {
+            wrong = told(&format!("reads {read:?}"));
+        }
+        for word in known {
             let shown = read.iter().filter(|shown| *shown == word).count();
             let may = self.reads(word, undone);
             if shown > 1 || may.is_some_and(|may| may != (shown == 1)) {
@@ -300,7 +362,14 @@ impl Fleet {
     }
 }
 
-fn undone_on_many_devices(seed: u64) -> String {
+#[derive(Default)]
+struct Covered {
+    values: usize,
+    words: usize,
+    cuts: usize,
+}
+
+fn undone_on_many_devices(seed: u64, covered: &mut Covered) -> String {
     let mut dice = Dice(seed);
     let mut fleet = Fleet::new(2 + dice.below(3));
     let count = fleet.devices.len();
@@ -317,15 +386,33 @@ fn undone_on_many_devices(seed: u64) -> String {
     if undone.is_empty() {
         return String::new();
     }
+    for step in &undone {
+        *match &fleet.steps[*step].wrote {
+            Wrote::Value(..) => &mut covered.values,
+            Wrote::Word(_) => &mut covered.words,
+            Wrote::Cut(_) => &mut covered.cuts,
+        } += 1;
+    }
     fleet.undo(&undone)
 }
 
 #[test]
 fn undo_leaves_nothing_of_what_it_takes_back_whatever_each_device_had_seen() {
-    for seed in 0..400 {
-        let wrong = undone_on_many_devices(seed);
+    let mut covered = Covered::default();
+    let late = [1774, 1808, 4974, 5813, 6284];
+    for seed in (0..400).chain(late) {
+        let wrong = undone_on_many_devices(seed, &mut covered);
         assert!(wrong.is_empty(), "seed {seed}: {wrong}");
     }
+    let Covered {
+        values,
+        words,
+        cuts,
+    } = covered;
+    assert!(
+        values > 400 && words > 400 && cuts > 40,
+        "{values} {words} {cuts}"
+    );
 }
 
 #[test]
@@ -345,4 +432,40 @@ fn undo_takes_back_both_sides_when_a_later_change_saw_only_one() {
     let wrong = fleet.undo(&undone.collect());
     assert!(wrong.is_empty(), "{wrong}");
     assert_eq!(fleet.values(0), ["Open", "5", "Open"]);
+}
+
+#[test]
+fn undo_never_hides_a_write_that_stays_behind_one_it_takes_back() {
+    let dice = &mut Dice(0);
+    let value = |value: &str| Wrote::Value(0, value.to_owned());
+    let mut fleet = Fleet::new(3);
+    fleet.write(0, value("Here"), dice);
+    fleet.meet(0, 2);
+    fleet.write(2, value("There"), dice);
+    fleet.write(2, value("Settled"), dice);
+    for at in 0..5 {
+        fleet.write(1, value(&at.to_string()), dice);
+    }
+    let undone = (0..fleet.steps.len()).filter(|step| *step != 1);
+    let wrong = fleet.undo(&undone.collect());
+    assert!(wrong.is_empty(), "{wrong}");
+    assert_eq!(fleet.values(0)[0], "There");
+}
+
+#[test]
+fn undo_of_one_write_shows_the_write_that_stood_behind_it() {
+    let dice = &mut Dice(0);
+    let value = |value: &str| Wrote::Value(0, value.to_owned());
+    let mut fleet = Fleet::new(3);
+    fleet.write(0, value("Here"), dice);
+    fleet.write(1, value("There"), dice);
+    fleet.write(2, value("Settled"), dice);
+    fleet.meet(0, 2);
+    fleet.meet(1, 2);
+    let held = fleet.values(2)[0].clone();
+    let shown = |step: &Step| step.wrote == value(&held);
+    let shown = fleet.steps.iter().position(shown).unwrap();
+    let wrong = fleet.undo(&HashSet::from([shown]));
+    assert!(wrong.is_empty(), "{wrong}");
+    assert_ne!(fleet.values(0)[0], VALUES[0]);
 }
