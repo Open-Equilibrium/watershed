@@ -110,6 +110,10 @@ Before the workload used Sections and held off App Nap, on 2026-11-23 at `0d373b
 | Finding a row by its ID, anywhere in the Workspace | median 240 µs, p99 613 µs | median 263 µs, p99 1,451 µs | median 244 µs, p99 555 µs |
 | The same as a filter in the Table | median 3.25 ms | median 2.63 ms | median 2.82 ms |
 | Peak memory footprint of that process | 1.48 GB | 1.65 GB | 1.53 GB |
+| Packing a Table of 100,000 rows after many edits (2026-12-24, a probe with an encrypted replica; load average 14–38): inside an edit, Workspace held (`0fd550436`) | 0.8–1.6 s in 20 packings | — | — |
+| … beside the edits, Workspace held to copy it / to store it / the background thread's processor time (`perf/big-documents`) | 19 / 252 ms / 1.8 s | 14 / 136 ms / 1.7 s | 14 / 159 ms / 2.1 s |
+| The estimate of its memory with 100,000 rows / with 10,000 rows and 200,000 edits, against what is allocated: before | 209 of 219 MB / 147 of 86 MB | — | — |
+| … counted by the rows of the index | 196 of 219 MB / 82 of 86 MB | — | — |
 | Importing the 200 Markdown files as one Action (2026-11-30, `3d8ee53c`) | 1.56 s | 1.89 s | 1.75 s |
 | Exporting them again as 201 files, at `3d8ee53c` | 117 ms | 129 ms | 124 ms |
 | Peak memory footprint of the import process, at `3d8ee53c` | 146.3 MB | 146.3 MB | 147.0 MB |
@@ -128,7 +132,7 @@ Before the workload used Sections and held off App Nap, on 2026-11-23 at `0d373b
 | … a board at its point cap | 33.9 ms | 33.7 ms | 34.0 ms |
 | Peak memory footprint of the Whiteboard process | 130.9 MB | 130.9 MB | 131.7 MB |
 
-Each loaded Database Block keeps its rows with their cells as an index beside the Page's document, as the View order is kept, so adding a row does not read every row and a window is filtered and sorted from memory (client architecture rule 13). The maximum while adding rows is the snapshot written after every 1,000 chunks, which grows with the Database. With the Database, the pipeline process holds 25,000 more Actions with their changes in the in-memory store, which accounts for most of its larger footprint.
+Each loaded Database Block keeps its rows with their cells as an index beside the Page's document, as the View order is kept, so adding a row does not read every row and a window is filtered and sorted from memory (client architecture rule 13). The maximum while adding rows is the snapshot written after every 1,000 chunks, which grows with the Database; in the app the background thread writes it earlier, beside the edits. With the Database, the pipeline process holds 25,000 more Actions with their changes in the in-memory store, which accounts for most of its larger footprint.
 
 Opening a Table loads none of its rows' Pages: a row's entry only says whether its Page is written. The cold times before and after row Pages overlap; the load on the machine moves them more than any difference between the two. The larger footprint includes writing the 1,000 Pages.
 
