@@ -349,6 +349,7 @@ impl<S: Store> Workspace<S> {
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,
+            began: None,
             approver,
             quiet: self.stays_quiet(&call.actor, &fired),
         };

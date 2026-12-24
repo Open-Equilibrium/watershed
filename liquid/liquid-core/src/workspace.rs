@@ -15,6 +15,7 @@ use crate::past::Followed;
 use crate::review::Reviewed;
 use crate::root_map;
 use crate::store::{Store, Write};
+use crate::typing::{Held, Typing};
 use crate::{
     Action, ActionId, Actor, AreaId, BlockId, Changed, Created, Document, Error, INDEX_VERSION,
     IndexWrite, Operation, Origin, PageId, Permission, PersonId, SourceId, comment, database,
@@ -54,6 +55,9 @@ pub struct Workspace<S: Store> {
     pub(crate) row_pages: HashMap<PageId, crate::row_page::Home>,
     pub(crate) told: HashSet<ActionId>,
     pub(crate) pending: Vec<Write>,
+    pub(crate) typing: Option<Typing>,
+    pub(crate) held: Option<Held>,
+    pub(crate) ended: Vec<Changed>,
     pub(crate) reviewed: Reviewed,
     resting_bytes: usize,
     pub(crate) uses: u64,
@@ -93,7 +97,7 @@ impl Loaded {
         }
     }
 
-    fn rests(&self) -> bool {
+    pub(crate) fn rests(&self) -> bool {
         self.chunks > 0 && self.doc.pending_ops() == 0
     }
 
@@ -231,6 +235,7 @@ impl<S: Store> Workspace<S> {
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,
+            began: None,
             approver: None,
             quiet: false,
         };
@@ -263,6 +268,9 @@ impl<S: Store> Workspace<S> {
             row_pages: HashMap::new(),
             told: HashSet::new(),
             pending: Vec::new(),
+            typing: None,
+            held: None,
+            ended: Vec::new(),
             reviewed: Reviewed::default(),
             resting_bytes: RESTING_BYTES,
             uses: 0,
@@ -290,7 +298,7 @@ impl<S: Store> Workspace<S> {
         let owner = model::string(this.doc(&Document::Workspace)?, &ROOT, OWNER)
             .ok_or_else(|| Error::Document("the Workspace document names no owner".into()))?;
         this.owner = PersonId::new(owner);
-        this.scanning(prepare).ok();
+        this.resume_typing(prepare);
         this.drop_hostless_agent_grants().ok();
         this.deny_hostless_proposals().ok();
         Ok(this)
@@ -321,6 +329,9 @@ impl<S: Store> Workspace<S> {
 
     pub fn replace_store(&mut self, store: S) -> S {
         self.docs.clear();
+        self.typing = None;
+        self.held = None;
+        self.ended.clear();
         self.joined.clear();
         self.reviewed = Reviewed::default();
         std::mem::replace(&mut self.store, store)
@@ -411,11 +422,13 @@ impl<S: Store> Workspace<S> {
     }
 
     fn unkept(&self, mut keep: impl FnMut(&Document) -> bool) -> Vec<Document> {
+        let typed = self.typing.as_ref().map(|open| &open.page);
         let (kept, mut others): (Vec<&Document>, Vec<&Document>) =
             self.docs.keys().partition(|document| {
                 let read = |loaded: &Loaded| loaded.past.as_ref().is_some_and(Followed::is_read);
                 matches!(document, Document::Workspace | Document::Area(_))
                     || self.docs.get(document).is_some_and(read)
+                    || matches!(document, Document::Page(page) if Some(page) == typed)
                     || keep(document)
             });
         let kept: HashSet<&BlockId> = kept.into_iter().filter_map(table_of).collect();
@@ -507,6 +520,7 @@ impl<S: Store> Workspace<S> {
             };
             loaded.added = root_map::complete(&mut loaded.doc, root_map::names(document))?;
             self.docs.insert(document.clone(), loaded);
+            self.show_draft(document);
         }
         self.uses += 1;
         let loaded = self.docs.get_mut(document).expect("loaded above");
