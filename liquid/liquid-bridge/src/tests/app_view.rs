@@ -297,7 +297,7 @@ fn a_view_that_adds_many_rows_in_one_action_adds_them_all_and_one_undo_takes_the
         .unwrap();
     let tree = wait_for(&workspace, 4, &seen, |tree| shows_text(tree, "65 rows"));
     assert_eq!(tree["css"]["asks"], json!([]));
-    assert!(workspace.undo().unwrap());
+    assert!(workspace.undo().unwrap().is_some());
     wait_for(&workspace, 4, &seen, |tree| shows_text(tree, "0 rows"));
     workspace.close_app_view(4);
 }
