@@ -121,6 +121,11 @@ impl LiquidWorkspace {
             .map(Mirror::mirror)
     }
 
+    pub fn template_outgrown(&self, template: String) -> Result<bool, String> {
+        let template = given(&template, "template")?;
+        self.ask(|workspace| workspace.outgrown(&template))
+    }
+
     pub fn template_choices(&self, page: String) -> Result<BridgeTemplateChoices, String> {
         let page = given(&page, "page")?;
         self.ask(|workspace| workspace.template_choices(&page))

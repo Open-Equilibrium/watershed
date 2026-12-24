@@ -368,6 +368,10 @@ impl<S: Store> Workspace<S> {
         Ok(found)
     }
 
+    pub fn outgrown(&mut self, template: &PageId) -> Result<bool, Error> {
+        Ok(self.views(template, 0, MOST_BLOCKS + 1)?.len() > MOST_BLOCKS)
+    }
+
     pub(crate) fn check_still_shown(
         &mut self,
         mutation: &Mutation,
@@ -666,7 +670,7 @@ impl<S: Store> Workspace<S> {
             if !self.is_shown_template(template)? {
                 return Err(refused(OWN_TABLES));
             }
-            if self.views(template, 0, MOST_BLOCKS + 1)?.len() > MOST_BLOCKS {
+            if self.outgrown(template)? {
                 return Err(refused(TOO_MANY));
             }
         }

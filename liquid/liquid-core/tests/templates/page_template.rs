@@ -344,3 +344,26 @@ fn an_edit_of_a_block_the_template_shows_is_a_first_write() {
     let template = c.template.clone();
     assert_eq!(texts(&mut c.w, &template).concat()[1], "Who calls them");
 }
+
+#[test]
+fn a_template_that_grows_beyond_the_limit_is_still_shown_and_says_so() {
+    let mut c = Customers::new();
+    let grows = |c: &mut Customers, blocks: usize| {
+        let template = c.template.clone();
+        while c.w.views(&template, 0, usize::MAX).unwrap().len() < blocks {
+            section(&mut c.w, &template, None, "More");
+        }
+    };
+    grows(&mut c, 200);
+    assert!(!c.w.outgrown(&c.template).unwrap());
+    grows(&mut c, 201);
+    assert!(c.w.outgrown(&c.template).unwrap());
+    assert_eq!(c.texts().len(), 201);
+    c.write("Called on Monday");
+    assert_eq!(c.texts().len(), 202);
+
+    let (table, template) = (c.table.clone(), c.template.clone());
+    apply(&mut c.w, sets(&table, None)).unwrap();
+    let refused = apply(&mut c.w, sets(&table, Some(&template))).unwrap_err();
+    assert!(matches!(refused, Error::Refused(_)), "{refused:?}");
+}
