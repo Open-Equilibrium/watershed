@@ -60,7 +60,23 @@ fn said(snapshot: &Snapshot) -> serde_json::Value {
     serde_json::from_str(reply).unwrap_or_else(|e| panic!("{e}: {snapshot:#?}"))
 }
 
+fn on(account: &str, text: &str) -> StartThread {
+    let model = ModelChoice {
+        instance: account.to_owned(),
+        model: "claude-sonnet-5-5".to_owned(),
+        options: vec![],
+    };
+    StartThread {
+        model,
+        ..start(text, Workspace::Checkout, Permissions::FullAccess)
+    }
+}
+
 async fn rules(host: &remote::Host, text: &str) {
+    approve_rules(host, text).await.unwrap();
+}
+
+async fn approve_rules(host: &remote::Host, text: &str) -> Result<(), String> {
     let rules = Change::Instruction {
         name: "rules".to_owned(),
         text: Some(text.to_owned()),
@@ -71,7 +87,7 @@ async fn rules(host: &remote::Host, text: &str) {
         files: Some(files.into()),
     };
     let proposal = host.propose(text, vec![rules, skill]).await.unwrap();
-    host.approve(proposal).await.unwrap();
+    host.approve(proposal).await.map(drop)
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -89,16 +105,7 @@ async fn every_account_of_a_provider_takes_the_blocks_and_keeps_its_login_and_th
     }
     let start_on = async |host: &remote::Host, account: &str| {
         let project = host.project(&repo).await.unwrap();
-        let model = ModelChoice {
-            instance: account.to_owned(),
-            model: "claude-sonnet-5-5".to_owned(),
-            options: vec![],
-        };
-        let new = StartThread {
-            model,
-            ..start("hello", Workspace::Checkout, Permissions::FullAccess)
-        };
-        project.start(new).await.unwrap()
+        project.start(on(account, "hello")).await.unwrap()
     };
     let thread = start_on(&host, "work").await;
     let before = said(&wait(&thread, turns(1)).await);
@@ -201,6 +208,86 @@ async fn every_account_of_a_provider_takes_the_blocks_and_keeps_its_login_and_th
     assert_eq!(
         (&last["resumed"], &last["rules"]),
         (&json!(true), &json!("Later.\n"))
+    );
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_started_or_told_something_while_its_home_moves_runs() {
+    let (dir, repo, home) = fixture();
+    let accounts = Accounts {
+        home,
+        own: dir.path().join("own"),
+    };
+    let (service, host) = start_service(&accounts.home).await;
+    let project = host.project(&repo).await.unwrap();
+    let saved = async |account: &str| {
+        let managed = json!(accounts.managed(&format!("claude-{account}")));
+        accounts.store_like_t3(account).await;
+        host.provider_statuses().await.unwrap();
+        let saving = async {
+            while accounts.stored(account)["config"]["homePath"] != managed {
+                tokio::task::yield_now().await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(60), saving)
+            .await
+            .expect("T3 saves the new home");
+    };
+    for account in ["one", "two", "three"] {
+        put(accounts.own(account).join(".credentials.json"), account);
+        saved(account).await;
+        let thread = project.start(on(account, "hello")).await.unwrap();
+        wait(&thread, completed(1)).await;
+        saved(account).await;
+        tell(&thread, "again").await;
+        wait(&thread, completed(2)).await;
+    }
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_home_moves_once_the_turn_on_it_has_ended() {
+    let (dir, repo, home) = fixture();
+    let accounts = Accounts {
+        home,
+        own: dir.path().join("own"),
+    };
+    let (service, host) = start_service(&accounts.home).await;
+    let project = host.project(&repo).await.unwrap();
+    let go = dir.path().join("go");
+    assert!(Command::new("mkfifo").arg(&go).status().unwrap().success());
+    put(accounts.own("work").join(".credentials.json"), "work");
+    accounts.store_like_t3("work").await;
+    let thread = project
+        .start(on("work", &format!("wait for {}", go.display())))
+        .await
+        .unwrap();
+    until_running(&thread).await;
+    assert_refused(
+        approve_rules(&host, "Test first.").await,
+        "Proposal 1 is approved, but not every added provider has it yet, so Meta-Harness tries \
+         again: A thread is at work on work, so its home is set up after it.",
+    );
+    assert_eq!(
+        accounts.stored("work")["config"]["homePath"],
+        json!(accounts.own("work"))
+    );
+    tokio::task::spawn_blocking(move || std::fs::write(go, "go").unwrap())
+        .await
+        .unwrap();
+    let first = said(&wait(&thread, completed(1)).await);
+    assert_eq!(first["home"], json!(accounts.own("work")));
+    let managed = accounts.managed("claude-work");
+    settle("in a home of its own", async || {
+        (accounts.stored("work")["config"]["homePath"] == json!(managed)).then_some(())
+    })
+    .await;
+    tell(&thread, "again").await;
+    let second = said(&wait(&thread, completed(2)).await);
+    assert_eq!(
+        (&second["home"], &second["resumed"], &second["rules"]),
+        (&json!(managed), &json!(true), &json!("Test first.\n"))
     );
     service.stop().await;
 }
