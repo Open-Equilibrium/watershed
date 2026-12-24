@@ -202,7 +202,7 @@ impl<S: Store> Workspace<S> {
                 if matches!(&scope, Scope::Table(known) if readable.contains(known)) {
                     continue;
                 }
-                if !self.permission_allows(permission, &scope)?.read {
+                if !self.reads_scope(permission, &scope)? {
                     hidden.push(field.id.clone());
                     break;
                 }
@@ -399,25 +399,22 @@ impl<S: Store> Workspace<S> {
     }
 
     fn pair_reads(&mut self, first: &str, second: &str, walk: &mut Walk) -> Result<(), Error> {
-        match self.scope_named(first)? {
-            Some(Scope::Page(page)) => {
-                let (doc, _) = self.page(&page)?;
-                if let Some(block) = BlockId::parse(second)
-                    && let Some(setup) = chart::stored(doc, &block)
-                {
-                    walk.found.push(Scope::Page(page.clone()));
-                    walk.pending.push(Root::Chart(page, setup));
-                }
-            }
-            Some(source @ Scope::Source(_)) => walk.found.push(source),
-            _ => {
-                if let Some(table) = BlockId::parse(first) {
-                    walk.pending
-                        .push(Root::Field(table, FieldId::stored(second)));
-                }
-            }
+        if let (Some(page), Some(block)) = (PageId::parse(first), BlockId::parse(second))
+            && let Some((doc, _)) = known(self.page(&page))?
+            && let Some(setup) = chart::stored(doc, &block)
+        {
+            walk.found.push(Scope::Page(page.clone()));
+            walk.pending.push(Root::Chart(page, setup));
+            return Ok(());
         }
-        Ok(())
+        if let Some(table) = BlockId::parse(first) {
+            walk.pending
+                .push(Root::Field(table, FieldId::stored(second)));
+        }
+        match SourceId::parse(first) {
+            Some(source) => self.source_scope(source, walk),
+            None => Ok(()),
+        }
     }
 
     pub(crate) fn chart_scopes(
@@ -471,11 +468,13 @@ impl<S: Store> Workspace<S> {
         block: BlockId,
         walk: &mut Walk,
     ) -> Result<(), Error> {
-        if !walk.seen.insert(format!("calculation {page} {block}")) || self.page(&page).is_err() {
+        if !walk.seen.insert(format!("calculation {page} {block}")) {
             return Ok(());
         }
+        let Some((doc, _)) = known(self.page(&page))? else {
+            return Ok(());
+        };
         walk.found.push(Scope::Page(page.clone()));
-        let (doc, _) = self.page(&page)?;
         for formula in calculation::formulas(doc, &block) {
             walk.pending.push(Root::Formula(
                 Context::Line(page.clone(), block.clone()),
@@ -722,11 +721,16 @@ impl<S: Store> Workspace<S> {
         mutation: &Mutation,
     ) -> Result<(), Error> {
         for scope in self.derived_reads(mutation)? {
-            if !self.permission_allows(permission, &scope)?.read {
+            if !self.reads_scope(permission, &scope)? {
                 return Err(unreadable());
             }
         }
         Ok(())
+    }
+
+    fn reads_scope(&mut self, permission: &Permission, scope: &Scope) -> Result<bool, Error> {
+        let allows = known(self.permission_allows(permission, scope))?;
+        Ok(allows.is_some_and(|allows| allows.read))
     }
 
     pub(crate) fn check_copied(

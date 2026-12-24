@@ -312,10 +312,13 @@ impl Drop for Folder {
 const UNREAD: &[u8] = b"unreadable";
 
 pub fn unread(w: Workspace, area: &AreaId) -> (Workspace, Vec<u8>) {
-    let document = Document::Area(area.clone());
+    unread_document(w, &Document::Area(area.clone()))
+}
+
+pub fn unread_document(w: Workspace, document: &Document) -> (Workspace, Vec<u8>) {
     let mut store = w.into_store();
-    let whole = store.chunks(&document).unwrap();
-    assert!(store.replace(&document, &whole, UNREAD.into()).unwrap());
+    let whole = store.chunks(document).unwrap();
+    assert!(store.replace(document, &whole, UNREAD.into()).unwrap());
     (Workspace::open(store).unwrap(), whole.concat())
 }
 
