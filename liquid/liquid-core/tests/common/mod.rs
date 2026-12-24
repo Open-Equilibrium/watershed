@@ -309,6 +309,23 @@ impl Drop for Folder {
     }
 }
 
+const UNREAD: &[u8] = b"unreadable";
+
+pub fn unread(w: Workspace, area: &AreaId) -> (Workspace, Vec<u8>) {
+    let document = Document::Area(area.clone());
+    let mut store = w.into_store();
+    let whole = store.chunks(&document).unwrap();
+    assert!(store.replace(&document, &whole, UNREAD.into()).unwrap());
+    (Workspace::open(store).unwrap(), whole.concat())
+}
+
+pub fn read_again(w: Workspace, area: &AreaId, whole: Vec<u8>) -> Workspace {
+    let document = Document::Area(area.clone());
+    let mut store = w.into_store();
+    assert!(store.replace(&document, &[UNREAD.into()], whole).unwrap());
+    Workspace::open(store).unwrap()
+}
+
 pub fn table_in_area(workspace: &mut Workspace, area: &AreaId, name: &str) -> BlockId {
     let Created::Table(table) = created(
         workspace,

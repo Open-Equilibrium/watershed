@@ -501,6 +501,39 @@ fn line(formula: String) -> LineSetup {
 }
 
 #[test]
+fn a_formula_is_refused_while_the_area_of_what_it_reads_cannot_be_read() {
+    let (mut w, own, _) = private_page("Budget");
+    let costs = table_in_area(&mut w, &own, "Costs");
+    let total = field(&mut w, &costs, "Total", FieldKind::Formula);
+    let archive = area(&mut w, "Archive");
+    let folder = Folder::new("unread-formula");
+    let path = folder.0.join("ledger.csv");
+    std::fs::write(&path, "Date,Amount\n2026-10-24,3200\n").unwrap();
+    let added = w.add_source(&owner(), &archive, None, path.to_str().unwrap());
+    let Some(Created::Source(source)) = added.unwrap().created else {
+        panic!("a Source")
+    };
+    let Shown::Table(csv) = w.source_file(&source, "").unwrap().shown else {
+        panic!("a table")
+    };
+    allow_grant(&mut w, "t", Template::CanManage, Some(own), None);
+    let profile = AgentProfileId::new("scribe");
+    let agent = w.agent_actor("desk", "t", Some(&profile), &mut vec![]);
+    let set = Request {
+        actor: agent.unwrap(),
+        origin: Origin::Cli,
+        mutation: formula(
+            &costs,
+            &total,
+            format!("SUM({{{source}.{}}})", csv.columns[1].id),
+        ),
+    };
+    assert_eq!(w.apply(set.clone()), Err(unreadable()));
+    let (mut w, _) = unread(w, &archive);
+    assert!(matches!(w.apply(set), Err(Error::Document(_))));
+}
+
+#[test]
 fn derived_fields_hide_every_unreadable_reference_from_writes_reads_sorts_and_filters() {
     let mut office = Office::new();
     let page = office.page.clone();

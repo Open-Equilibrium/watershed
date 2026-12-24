@@ -1,7 +1,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
-use automerge::{ActorId, AutoCommit, ROOT};
+use automerge::{ActorId, AutoCommit, ROOT, ReadDoc};
 
 use crate::database::{Index, Indexed};
 use crate::model::{self, BLOCKS, TABLE, TABLES, VIEWS, WRITTEN};
@@ -360,6 +360,24 @@ impl<S: Store> Workspace<S> {
             Some(at) => Ok(Some(at)),
             None => unread.map_or(Ok(None), Err),
         }
+    }
+
+    pub(crate) fn was_row_page(&mut self, page: &PageId) -> Result<bool, Error> {
+        for (table, _) in model::children(self.doc(&Document::Workspace)?, TABLES) {
+            let table = BlockId::stored(&table);
+            let within = Document::Table(table.clone());
+            let found = self.visiting(within.clone(), |w| {
+                let doc = w.doc(&within)?;
+                let entry = database::any_entry(doc, &table);
+                let rows = entry.and_then(|entry| model::child(doc, &entry, database::ROWS));
+                let mut rows = rows.map(|rows| doc.keys(&rows)).into_iter().flatten();
+                Ok::<_, Error>(rows.any(|row| id_of(&table, &RowId::stored(&row)) == *page))
+            });
+            if matches!(found, Ok(true)) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     pub(crate) fn live_row_page(&mut self, page: &PageId) -> Result<Option<BlockId>, Error> {

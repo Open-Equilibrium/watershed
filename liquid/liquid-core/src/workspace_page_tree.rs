@@ -163,7 +163,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn area_with(&mut self, page: &PageId) -> Result<Option<AreaId>, Error> {
         match self.area_holding(PAGES, page.as_str()) {
-            Err(_) if self.row_of(page)?.is_some() => Ok(None),
+            Err(_) if self.row_of(page)?.is_some() || self.was_row_page(page)? => Ok(None),
             held => held,
         }
     }

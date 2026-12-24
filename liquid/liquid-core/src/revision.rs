@@ -1500,7 +1500,7 @@ impl<S: Store> Workspace<S> {
             Document::App(app) => changed.push(Changed::App(app.clone())),
             Document::Code(_) => {}
             Document::Comments(page) => {
-                if self.area_of(page).is_ok() {
+                if self.page_lives(page)? {
                     changed.push(self.comments_changed(page)?);
                     index.extend(self.comment_writes(page, None)?);
                 }

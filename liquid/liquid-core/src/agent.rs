@@ -3,6 +3,7 @@ use std::collections::HashSet;
 use automerge::ROOT;
 use automerge::transaction::Transactable;
 
+use crate::assign::known;
 use crate::formula::Formula;
 use crate::model::{self, NAME};
 use crate::role::{Allows, Scope};
@@ -290,10 +291,11 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    fn source_scope(&mut self, source: SourceId, walk: &mut Walk) {
-        if self.area_of_source(&source).is_ok() {
+    fn source_scope(&mut self, source: SourceId, walk: &mut Walk) -> Result<(), Error> {
+        if known(self.area_of_source(&source))?.is_some() {
             walk.found.push(Scope::Source(source));
         }
+        Ok(())
     }
 
     fn field_reads(
@@ -397,22 +399,23 @@ impl<S: Store> Workspace<S> {
     }
 
     fn pair_reads(&mut self, first: &str, second: &str, walk: &mut Walk) -> Result<(), Error> {
-        let page = PageId::parse(first).filter(|page| self.page(page).is_ok());
-        if let Some(page) = page {
-            let (doc, _) = self.page(&page)?;
-            if let Some(block) = BlockId::parse(second)
-                && let Some(setup) = chart::stored(doc, &block)
-            {
-                walk.found.push(Scope::Page(page.clone()));
-                walk.pending.push(Root::Chart(page, setup));
+        match self.scope_named(first)? {
+            Some(Scope::Page(page)) => {
+                let (doc, _) = self.page(&page)?;
+                if let Some(block) = BlockId::parse(second)
+                    && let Some(setup) = chart::stored(doc, &block)
+                {
+                    walk.found.push(Scope::Page(page.clone()));
+                    walk.pending.push(Root::Chart(page, setup));
+                }
             }
-        } else if let Some(source) =
-            SourceId::parse(first).filter(|source| self.area_of_source(source).is_ok())
-        {
-            walk.found.push(Scope::Source(source));
-        } else if let Some(table) = BlockId::parse(first) {
-            walk.pending
-                .push(Root::Field(table, FieldId::stored(second)));
+            Some(source @ Scope::Source(_)) => walk.found.push(source),
+            _ => {
+                if let Some(table) = BlockId::parse(first) {
+                    walk.pending
+                        .push(Root::Field(table, FieldId::stored(second)));
+                }
+            }
         }
         Ok(())
     }
@@ -454,7 +457,7 @@ impl<S: Store> Workspace<S> {
                     self.table_scope(home, walk)?;
                 }
             }
-            Some(ChartSource::Source(source)) => self.source_scope(source.clone(), walk),
+            Some(ChartSource::Source(source)) => self.source_scope(source.clone(), walk)?,
             Some(ChartSource::Calculation { page, block }) => walk
                 .pending
                 .push(Root::Calculation(page.clone(), block.clone())),
@@ -768,13 +771,17 @@ impl<S: Store> Workspace<S> {
         if self.table_name(&table)?.is_some() {
             return Ok(Some(Scope::Table(table)));
         }
-        if self.area_of(&page).is_ok() {
+        if self.any_table_name(&table).is_some() {
+            return Ok(None);
+        }
+        let page_in = known(self.area_of(&page));
+        if matches!(page_in, Ok(Some(_))) {
             return Ok(Some(Scope::Page(page)));
         }
-        Ok(self
-            .area_of_source(&source)
-            .is_ok()
-            .then_some(Scope::Source(source)))
+        if known(self.area_of_source(&source))?.is_some() {
+            return Ok(Some(Scope::Source(source)));
+        }
+        page_in.map(|_| None)
     }
 
     fn app_gate(&mut self, permission: &Permission, mutation: &Mutation) -> Result<Gate, Error> {
