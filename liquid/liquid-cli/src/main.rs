@@ -14,7 +14,7 @@ mod local;
 mod picture;
 mod protocol;
 mod relayed;
-use protocol::{too_large, usage};
+use protocol::{Connection, too_large, usage};
 
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
@@ -80,17 +80,21 @@ fn run(words: &[String]) -> Result<Response, Failure> {
     if let Some(file) = drawn {
         return picture::keep(connection.response()?, &file);
     }
-    if !sources.is_empty() {
-        match import::exchange(&mut connection, &sources) {
-            Ok(Some(reply)) => return Ok(reply),
-            Ok(None) => (),
-            Err(error) if error.code == "failed" => {
-                return connection.response().map_err(|_| error);
-            }
-            Err(error) => return Err(error),
-        }
+    if sources.is_empty() {
+        return connection.response();
     }
-    connection.response()
+    imported(&mut connection, &sources)
+}
+
+fn imported(connection: &mut Connection, sources: &[import::Source]) -> Result<Response, Failure> {
+    match import::exchange(connection, sources) {
+        Ok(Some(reply)) => Ok(reply),
+        Ok(None) => connection.response(),
+        Err(error) if error.code == "failed" && !connection.unheard => {
+            connection.response().map_err(|_| error)
+        }
+        Err(error) => Err(error),
+    }
 }
 
 fn sends_asset(command: &str, args: &Value) -> bool {

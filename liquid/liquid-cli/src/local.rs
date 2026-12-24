@@ -24,6 +24,7 @@ pub(super) fn open() -> Result<Connection, Failure> {
         reader: Box::new(BufReader::new(stream)),
         unanswered: || failed("Liquid closed the channel without an answer."),
         patience: LONGEST_ANSWER,
+        unheard: false,
         _ends: None,
     })
 }

@@ -89,6 +89,7 @@ fn called(
         reader: Box::new(BufReader::new(Moving(output, moved))),
         unanswered: || Failure::new("unanswered", UNANSWERED),
         patience: LONGEST_ANSWER,
+        unheard: false,
         _ends: Some(ends),
     };
     let mut line = String::new();
