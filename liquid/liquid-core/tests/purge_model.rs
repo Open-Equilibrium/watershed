@@ -691,7 +691,9 @@ impl Model {
                     let table = shown_block(kind).filter(|shown| matches!(shown, Key::Table(_)));
                     gap |= removed == Some(&key) && kind != "Section"
                         || table.is_some_and(|table| {
-                            lives(&self.state, &table) && !lives(state, &table)
+                            lives(start, &key)
+                                && lives(&self.state, &table)
+                                && !lives(state, &table)
                         });
                 }
             }
@@ -1774,7 +1776,28 @@ impl Model {
         }
     }
 
+    fn came_back(&self) -> Vec<(PageId, ViewId, String)> {
+        let lost = |held: &Option<Held>| held.as_ref().is_some_and(|held| held.lost);
+        let deltas = self.acts.iter().flat_map(|act| &act.delta);
+        let waited: BTreeSet<&Key> = deltas
+            .filter(|(_, before, after)| lost(before) || lost(after))
+            .map(|(key, ..)| key)
+            .collect();
+        let mut views = self.views(|_| true);
+        views.retain(|(page, view, _)| {
+            waited.contains(&Key::View(page.to_string(), view.to_string()))
+        });
+        views
+    }
+
     fn write_block(&mut self) {
+        let back = self.came_back();
+        if !back.is_empty() && self.dice.below(3) == 0 {
+            let (page, view, _) = self.dice.pick(&back).unwrap();
+            let remove = Mutation::RemoveView { page, view };
+            self.act("remove view", &owner(), remove);
+            return;
+        }
         let by = self.writer();
         let pages = self.any_pages();
         let Some(page) = self.dice.pick(&pages) else {
