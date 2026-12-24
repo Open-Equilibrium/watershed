@@ -676,3 +676,9 @@ p { margin: 0 0 6px; font: 30px/40px Ahem; color: rgb(0 0 0 / .3); text-decorati
 <div className="r l"><span className="i">+ </span>text here</div>
 <div className="r l"><span className="i"> +</span>text here</div>
 </div>
+
+=== text-that-breaks-anywhere
+.page { font: 20px/24px Ahem; } p { margin: 0 0 6px; width: 90px; line-break: anywhere; background: #ddeeff; }
+.min { width: min-content; } .pre { white-space: pre-wrap; } .keep { word-break: keep-all; } .no { white-space: nowrap; } .in { line-break: auto; } .in b { line-break: anywhere; font-weight: 400; } .table { display: flex; width: 150px; } .table span { line-break: anywhere; flex: 1; }
+---
+<div className="page"><p>xx,xxxx.xx</p><p>xxx xxx xx xxxx</p><p>xxxx xx</p><p className="min">xx x.</p><p className="pre">xxx   xxxx  x</p><p className="keep">xxxxxxx</p><p className="no">xxxxxxx</p><p className="in">xx <b>xxxxxx</b> xxx</p><p>xx/xx-xx(xx)</p><p>xxxe&#769;xxx</p><div className="table"><span>xxxxxxxx</span><span>x xx</span></div></div>

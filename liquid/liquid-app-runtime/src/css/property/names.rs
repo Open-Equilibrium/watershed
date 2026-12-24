@@ -187,7 +187,7 @@ pub const KEYWORDS: &[(&str, &str)] = &[
     ("white-space-collapse", "collapse preserve preserve-breaks"),
     ("overflow-wrap", "normal break-word anywhere"),
     ("word-break", "normal break-word break-all keep-all"),
-    ("line-break", "auto normal strict"),
+    ("line-break", "auto normal strict anywhere"),
     ("ruby-align", "space-around space-between center start"),
     ("ruby-position", "over under"),
     ("ruby-overhang", "auto none"),
