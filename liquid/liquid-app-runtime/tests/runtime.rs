@@ -432,6 +432,9 @@ fn the_seatbelt_profile_runs_only_the_worker_and_denies_reading_writing_and_loop
         vec!["/bin/cat", secret.to_str().unwrap()],
         vec!["/bin/cat", "/etc/hosts"],
         vec!["/bin/cat", "/usr/share/dict/README"],
+        vec!["/bin/cat", "/bin/cat"],
+        vec!["/bin/ls", "/System"],
+        vec!["/bin/ls", "/usr/lib"],
         vec!["/bin/ls", "/usr/share"],
         vec!["/bin/ls", zones.parent().unwrap().to_str().unwrap()],
         vec!["/bin/ls", "/private/etc"],
@@ -453,6 +456,112 @@ fn the_seatbelt_profile_runs_only_the_worker_and_denies_reading_writing_and_loop
     std::fs::remove_file(&secret).unwrap();
     assert!(!written.exists());
     assert!(listener.accept().is_err());
+}
+
+#[test]
+fn a_worker_without_requests_ends_without_a_complaint() {
+    let mut worker = Command::new(WORKER);
+    worker.args(["--confinement", "unconfined-for-tests"]);
+    let ended = worker.stdin(std::process::Stdio::null()).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&ended.stderr), "");
+    assert!(ended.status.success(), "{}", ended.status);
+}
+
+#[test]
+fn a_worker_holds_nothing_of_its_host_but_the_two_pipes() {
+    use rustix::fs::{Mode, OFlags, open};
+    let _inherited = open("/etc/hosts", OFlags::RDONLY, Mode::empty()).unwrap();
+    let worker = loaded();
+    let held = open_files(worker.pid().unwrap());
+    let pipes_and_nothing = ["0 pipe", "1 pipe", "2 /dev/null"];
+    assert_eq!(held, pipes_and_nothing);
+}
+
+#[cfg(target_os = "macos")]
+fn open_files(id: u32) -> Vec<String> {
+    let mut list = Command::new("/usr/sbin/lsof");
+    list.args([
+        "-w",
+        "-a",
+        "-p",
+        &id.to_string(),
+        "-d",
+        "0-9999",
+        "-F",
+        "ftn",
+    ]);
+    let list = list.output().expect("lsof runs").stdout;
+    let list = String::from_utf8_lossy(&list).into_owned();
+    let files = list.split("\nf").skip(1).map(|file| {
+        let parts: Vec<_> = file.lines().collect();
+        match parts[1] {
+            "tPIPE" => format!("{} pipe", parts[0]),
+            _ => format!("{} {}", parts[0], &parts[2][1..]),
+        }
+    });
+    files.collect()
+}
+
+#[cfg(target_os = "linux")]
+fn open_files(id: u32) -> Vec<String> {
+    let files = std::fs::read_dir(format!("/proc/{id}/fd")).expect("the worker runs");
+    let files = files.map(|file| {
+        let file = file.expect("the worker runs").path();
+        let target = std::fs::read_link(&file).expect("the file is open");
+        let target = target.to_string_lossy();
+        let target = target.split(":[").next().unwrap_or_default();
+        format!("{} {target}", file.file_name().expect("a number").display())
+    });
+    let mut files: Vec<_> = files.collect();
+    files.sort();
+    files
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_seatbelt_profile_hides_the_other_programs_and_which_mac_this_is() {
+    let folder = std::env::temp_dir().canonicalize().unwrap();
+    let probe = folder.join(format!("liquid-app-probe-{}", std::process::id()));
+    let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/probe.c");
+    let mut compiler = Command::new("/usr/bin/cc");
+    compiler
+        .args(["-Wno-deprecated-declarations", "-framework", "IOKit"])
+        .args(["-framework", "CoreFoundation", source, "-o"])
+        .arg(&probe);
+    assert!(compiler.status().unwrap().success());
+    let marker = "a-marker-only-this-test-knows";
+    let mut other = Command::new("/bin/sh")
+        .args(["-c", "read line; exit 0", marker])
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let program = probe.to_str().unwrap();
+    let asked = [program, &other.id().to_string(), marker];
+    let learned = |mut command: Command| {
+        let output = command.output().unwrap();
+        let lines = String::from_utf8(output.stdout).unwrap();
+        lines.lines().map(str::to_owned).collect::<Vec<_>>()
+    };
+    let mut free = Command::new(program);
+    free.args(&asked[1..]);
+    let free = learned(free);
+    let hidden = learned(confined(program, &asked));
+    drop(other.stdin.take());
+    other.wait().unwrap();
+    std::fs::remove_file(&probe).unwrap();
+    for known in [
+        "the running programs",
+        "the path of a program",
+        "the arguments of a program",
+        "the signing name of a program",
+        "the end of a program",
+        "the serial number",
+        "the hardware ID",
+        "asked everything",
+    ] {
+        assert!(free.iter().any(|line| line == known), "{known}: {free:?}");
+    }
+    assert_eq!(hidden, ["asked everything"]);
 }
 
 #[test]
