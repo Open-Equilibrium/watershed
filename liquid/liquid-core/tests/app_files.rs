@@ -176,6 +176,65 @@ fn a_file_of_an_undone_copy_is_there_when_a_redo_brings_the_copy_back() {
 }
 
 #[test]
+fn undo_and_redo_of_a_draft_name_the_picture_of_each_step() {
+    let mut shop = Shop::new();
+    let first = asset(&mut shop.w, "logo.png", &png(4, 3, b"first"));
+    let second = asset(&mut shop.w, "logo.png", &png(8, 6, b"second"));
+    shop.put("logo.png", &first).unwrap();
+    shop.w.undo(&owner()).unwrap().unwrap();
+    let summary = shop.w.app_summary(&shop.page, &shop.app).unwrap();
+    assert!(summary.draft.is_none());
+    shop.w.redo(&owner()).unwrap().unwrap();
+    shop.put("logo.png", &second).unwrap();
+    shop.w.undo(&owner()).unwrap().unwrap();
+    shop.applied(2);
+    assert_eq!(shop.held("logo.png"), Some(first.clone()));
+
+    shop.remove("logo.png").unwrap();
+    shop.w.undo(&owner()).unwrap().unwrap();
+    shop.put("other.png", &second).unwrap();
+    shop.applied(3);
+    assert_eq!(shop.held("logo.png"), Some(first));
+    assert_eq!(shop.held("other.png"), Some(second));
+}
+
+#[test]
+fn an_undone_copy_that_is_deleted_for_good_gives_up_its_file_and_stays_gone() {
+    let mut shop = Shop::new();
+    let logo = asset(&mut shop.w, "logo.png", &png(4, 3, b"logo"));
+    shop.put("logo.png", &logo).unwrap();
+    shop.applied(2);
+    let (copy, _) = shop.copied();
+    let undone = shop.w.undo(&owner()).unwrap().unwrap().action;
+    let (app, view) = (shop.app.clone(), shop.view.clone());
+    shop.removed_for_good(&app, &view);
+    assert!(shop.stored(&logo));
+    shop.w.purge(&owner(), &Purge::App(copy.clone())).unwrap();
+    assert!(!shop.stored(&logo));
+    assert!(shop.w.revert(&owner(), &[undone]).is_err());
+    assert!(shop.w.app(&shop.page, &copy).is_err());
+}
+
+#[test]
+fn a_page_deleted_for_good_leaves_the_files_of_its_app_until_the_app_goes_too() {
+    let mut shop = Shop::new();
+    let logo = asset(&mut shop.w, "logo.png", &png(4, 3, b"logo"));
+    shop.put("logo.png", &logo).unwrap();
+    shop.applied(2);
+    let page = shop.page.clone();
+    let delete = Mutation::DeletePage { page: page.clone() };
+    shop.change(delete.clone()).unwrap();
+    shop.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(shop.held("logo.png"), Some(logo.clone()));
+    shop.change(delete).unwrap();
+    shop.w.purge(&owner(), &Purge::Page(page)).unwrap();
+    assert!(shop.stored(&logo));
+    let app = shop.app.clone();
+    shop.w.purge(&owner(), &Purge::App(app)).unwrap();
+    assert!(!shop.stored(&logo));
+}
+
+#[test]
 fn versions_undo_and_the_comparison_name_the_picture_of_their_time() {
     let mut shop = Shop::new();
     let first = asset(&mut shop.w, "logo.png", &png(4, 3, b"first"));

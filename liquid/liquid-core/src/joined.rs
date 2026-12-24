@@ -292,6 +292,11 @@ fn within(name: &str) -> Range<String> {
     format!("{name}/")..format!("{name}0")
 }
 
+pub(crate) fn tables_of(doc: &AutoCommit, view: &ObjId) -> impl Iterator<Item = String> {
+    doc.map_range(view, within(TABLES))
+        .filter_map(|item| Some(item.key.split_once('/')?.1.to_owned()))
+}
+
 pub(crate) fn tables_at(
     doc: &AutoCommit,
     view: &ObjId,

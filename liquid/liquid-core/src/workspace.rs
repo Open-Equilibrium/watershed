@@ -2,14 +2,14 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use automerge::transaction::Transactable;
-use automerge::{ActorId, AutoCommit, ChangeHash, ROOT, ReadDoc};
+use automerge::{ActorId, AutoCommit, ChangeHash, Patch, ROOT, ReadDoc};
 
 use crate::app::{AppRuntime, AppRuntimeSource, Hosted};
 use crate::capability::CapabilityRef;
 use crate::history::Header;
 use crate::id::{random_bytes, taken};
 use crate::link_index;
-use crate::model::{self, NAME, OWNER, PAGES, TABLES};
+use crate::model::{self, AREAS, NAME, OWNER, PAGES, TABLES};
 use crate::order::Order;
 use crate::past::Followed;
 use crate::review::Reviewed;
@@ -45,6 +45,7 @@ pub struct Workspace<S: Store> {
     pub(crate) reading_charts: Vec<(PageId, BlockId)>,
     pub(crate) reading_depth: usize,
     pub(crate) reading_cut: bool,
+    pub(crate) unread_source: bool,
     pub(crate) app_runtime: Option<AppRuntimeSource>,
     pub(crate) app_hosts: HashMap<BlockId, Hosted>,
     pub(crate) app_leases: HashMap<BlockId, u64>,
@@ -256,6 +257,7 @@ impl<S: Store> Workspace<S> {
             reading_charts: Vec::new(),
             reading_depth: 0,
             reading_cut: false,
+            unread_source: false,
             app_runtime: None,
             app_hosts: HashMap::new(),
             app_leases: HashMap::new(),
@@ -350,7 +352,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn table_name(&mut self, table: &BlockId) -> Result<Option<String>, Error> {
         let doc = self.doc(&Document::Workspace)?;
-        Ok(model::live(doc, TABLES, table.as_str())
+        Ok(model::shown(doc, TABLES, table.as_str())
             .map(|entry| model::string(doc, &entry, NAME).unwrap_or_default()))
     }
 
@@ -519,6 +521,28 @@ impl<S: Store> Workspace<S> {
         Ok(&mut loaded.doc)
     }
 
+    pub(crate) fn held(&mut self, document: &Document) -> Result<Option<&mut AutoCommit>, Error> {
+        match self.doc(document) {
+            Ok(doc) => Ok(Some(doc)),
+            Err(Error::NotFound) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub(crate) fn patches_of(
+        &mut self,
+        document: &Document,
+        hash: &ChangeHash,
+    ) -> Result<Option<Vec<Patch>>, Error> {
+        let Some(doc) = self.held(document)? else {
+            return Ok(None);
+        };
+        let Some(change) = doc.get_change_by_hash(hash) else {
+            return Ok(None);
+        };
+        Ok(Some(crate::patch::of_change(doc, &change)))
+    }
+
     pub(crate) fn permit(&self, actor: &Actor) -> Result<Permission, Error> {
         match actor {
             Actor::Person(person) if *person == self.owner => Ok(Permission::Owner),
@@ -556,10 +580,16 @@ impl<S: Store> Workspace<S> {
                 Err(error) => unread = Some(error),
             }
         }
-        match (self.area_of_row_page(page), unread) {
-            (Err(Error::NotFound), Some(error)) => Err(error),
-            (found, _) => found,
+        let found = self.area_of_row_page(page);
+        if found == Err(Error::NotFound) && unread.is_some() {
+            self.area_with(page)?;
         }
+        found
+    }
+
+    pub(crate) fn area_lives(&mut self, area: &AreaId) -> Result<bool, Error> {
+        let workspace = self.doc(&Document::Workspace)?;
+        Ok(model::live(workspace, AREAS, area.as_str()).is_some())
     }
 
     pub(crate) fn page_lives(&mut self, page: &PageId) -> Result<bool, Error> {

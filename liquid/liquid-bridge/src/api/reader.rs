@@ -32,7 +32,7 @@ enum Given {
     Pages(AreaId, Kept<BridgePage>),
     Section(PageId, BlockId, Kept<BridgeParagraph>),
     Pending(Kept<BridgePending>),
-    Versions(Versions),
+    Versions(Box<Versions>),
 }
 
 struct Versions {
@@ -146,11 +146,11 @@ impl LiquidWorkspace {
 
     #[flutter_rust_bridge::frb(sync)]
     pub fn versions_reader(&self, page: String) -> Result<BridgeReader, String> {
-        Ok(self.reader(Given::Versions(Versions {
+        Ok(self.reader(Given::Versions(Box::new(Versions {
             page: given(&page, "page")?,
             walk: None,
             given: 0,
-        })))
+        }))))
     }
 
     fn reader(&self, given: Given) -> BridgeReader {

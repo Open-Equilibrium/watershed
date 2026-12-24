@@ -35,6 +35,8 @@ pub enum Operation {
         copied: Vec<CopiedRun>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         passed: Vec<ActionId>,
+        #[serde(default)]
+        purged: bool,
     },
     Restore {
         page: PageId,
@@ -104,6 +106,16 @@ pub enum Document {
 }
 
 impl Document {
+    pub(crate) fn id(&self) -> Option<&str> {
+        match self {
+            Self::Workspace => None,
+            Self::Area(area) => Some(area.as_str()),
+            Self::Page(page) => Some(page.as_str()),
+            Self::Table(block) | Self::App(block) | Self::Code(block) => Some(block.as_str()),
+            Self::Source(source) => Some(source.as_str()),
+        }
+    }
+
     pub fn key(&self) -> String {
         match self {
             Self::Workspace => "workspace".to_string(),

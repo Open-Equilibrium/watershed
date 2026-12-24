@@ -319,7 +319,7 @@ impl Model {
                 assert!(fails != Fails::Nothing, "Redo is refused: {error}");
                 return Err(error);
             }
-            Ok(done) => assert_eq!(done, !self.redo.is_empty(), "Redo"),
+            Ok(done) => assert_eq!(done.is_some(), !self.redo.is_empty(), "Redo"),
         }
         if let Some(Step { on, before }) = self.redo.pop() {
             let before = std::mem::replace(&mut self.now[on], before);

@@ -502,8 +502,10 @@ fn pending_reviews_survive_reopen_and_migration() {
     let mut db = create(&path());
     let p = page(&mut db);
     let actor = scribe(&mut db);
-    let [kept, left, reverted, restored] = ["A", "B", "C", "D"].map(|text| {
+    let mut last = None;
+    let [kept, left, reverted, restored, twice] = ["A", "B", "C", "D", "E"].map(|text| {
         let block = section(&mut db, &p);
+        last = Some(block.clone());
         db.apply(Request {
             actor: actor.clone(),
             origin: Origin::Cli,
@@ -517,6 +519,19 @@ fn pending_reviews_survive_reopen_and_migration() {
     db.revert(&owner(), std::slice::from_ref(&restored))
         .unwrap();
     db.undo(&owner()).unwrap().unwrap();
+    let revert = |db: &mut Replica, id: &ActionId| {
+        db.revert(&owner(), std::slice::from_ref(id))
+            .unwrap()
+            .action
+    };
+    let gone = revert(&mut db, &twice);
+    revert(&mut db, &gone);
+    let undone = db.undo(&owner()).unwrap().unwrap().action;
+    assert_eq!(db.to_review().unwrap().len(), 2);
+    db.undo(&owner()).unwrap().unwrap();
+    apply(&mut db, edit(&p, &last.unwrap(), 1, 1, ""));
+    revert(&mut db, &undone);
+    db.undo(&owner()).unwrap().unwrap();
     drop(db);
     for upgrade in [false, true] {
         if upgrade {
@@ -525,9 +540,8 @@ fn pending_reviews_survive_reopen_and_migration() {
                 .unwrap();
         }
         let pending = reopen().to_review().unwrap();
-        assert_eq!(pending.len(), 2);
-        assert_eq!(pending[0].action, restored);
-        assert_eq!(pending[1].action, left);
+        let pending: Vec<ActionId> = pending.into_iter().map(|kept| kept.action).collect();
+        assert_eq!(pending, [&twice, &restored, &left].map(Clone::clone));
     }
 }
 

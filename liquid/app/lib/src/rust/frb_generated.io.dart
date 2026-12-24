@@ -613,6 +613,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeLayout dco_decode_box_autoadd_bridge_layout(dynamic raw);
 
   @protected
+  BridgeLeft dco_decode_box_autoadd_bridge_left(dynamic raw);
+
+  @protected
   BridgeLimitPause dco_decode_box_autoadd_bridge_limit_pause(dynamic raw);
 
   @protected
@@ -1649,6 +1652,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeLayout dco_decode_bridge_layout(dynamic raw);
+
+  @protected
+  BridgeLeft dco_decode_bridge_left(dynamic raw);
 
   @protected
   BridgeLeftOut dco_decode_bridge_left_out(dynamic raw);
@@ -3764,6 +3770,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeLayout? dco_decode_opt_box_autoadd_bridge_layout(dynamic raw);
 
   @protected
+  BridgeLeft? dco_decode_opt_box_autoadd_bridge_left(dynamic raw);
+
+  @protected
   BridgeLimitPause? dco_decode_opt_box_autoadd_bridge_limit_pause(dynamic raw);
 
   @protected
@@ -4785,6 +4794,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeLayout sse_decode_box_autoadd_bridge_layout(
     SseDeserializer deserializer,
   );
+
+  @protected
+  BridgeLeft sse_decode_box_autoadd_bridge_left(SseDeserializer deserializer);
 
   @protected
   BridgeLimitPause sse_decode_box_autoadd_bridge_limit_pause(
@@ -6159,6 +6171,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeLayout sse_decode_bridge_layout(SseDeserializer deserializer);
+
+  @protected
+  BridgeLeft sse_decode_bridge_left(SseDeserializer deserializer);
 
   @protected
   BridgeLeftOut sse_decode_bridge_left_out(SseDeserializer deserializer);
@@ -9046,6 +9061,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeLeft? sse_decode_opt_box_autoadd_bridge_left(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeLimitPause? sse_decode_opt_box_autoadd_bridge_limit_pause(
     SseDeserializer deserializer,
   );
@@ -10298,6 +10318,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_layout(
     BridgeLayout self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_left(
+    BridgeLeft self,
     SseSerializer serializer,
   );
 
@@ -12124,6 +12150,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_layout(BridgeLayout self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bridge_left(BridgeLeft self, SseSerializer serializer);
 
   @protected
   void sse_encode_bridge_left_out(BridgeLeftOut self, SseSerializer serializer);
@@ -15857,6 +15886,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_layout(
     BridgeLayout? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_left(
+    BridgeLeft? self,
     SseSerializer serializer,
   );
 

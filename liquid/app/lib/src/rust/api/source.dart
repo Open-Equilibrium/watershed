@@ -91,6 +91,7 @@ class BridgeSource {
   final BridgeSourceKind kind;
   final BridgeSourceRepository? repository;
   final bool protected;
+  final bool gone;
 
   const BridgeSource({
     required this.id,
@@ -99,6 +100,7 @@ class BridgeSource {
     required this.kind,
     this.repository,
     required this.protected,
+    required this.gone,
   });
 
   @override
@@ -108,7 +110,8 @@ class BridgeSource {
       name.hashCode ^
       kind.hashCode ^
       repository.hashCode ^
-      protected.hashCode;
+      protected.hashCode ^
+      gone.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -120,7 +123,8 @@ class BridgeSource {
           name == other.name &&
           kind == other.kind &&
           repository == other.repository &&
-          protected == other.protected;
+          protected == other.protected &&
+          gone == other.gone;
 }
 
 class BridgeSourceFile {
