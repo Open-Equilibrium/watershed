@@ -38,7 +38,7 @@ class const SetPage({
       MetaLine(
         TextSpan(
           text: 'Capability set',
-          children: editedBy(caps, set.edited, agents, context.ws),
+          children: editedBy(context, caps, set.edited, agents, context.ws),
         ),
       ),
       _bar(context),

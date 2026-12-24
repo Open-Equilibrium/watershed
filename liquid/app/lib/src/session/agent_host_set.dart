@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../agent_hosts/agent_hosts.dart';
+import '../text.dart';
 import 'backend.dart';
 import 'host_notices.dart';
 import 'host_pins.dart';

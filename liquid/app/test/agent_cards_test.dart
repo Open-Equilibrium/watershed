@@ -145,6 +145,20 @@ Future<_Chat> _chat(
   return _Chat(kit, host, state);
 }
 
+BridgeAgentGrant _copyOf(
+  BridgeAgentGrant grant, [
+  BridgeGrantState state = .allowed,
+]) => BridgeAgentGrant(
+  host: grant.host,
+  hostName: grant.hostName,
+  linked: grant.linked,
+  thread: grant.thread,
+  profile: grant.profile,
+  role: grant.role,
+  expires: grant.expires,
+  state: state,
+);
+
 String _tableOf(CoreWorkspace core, String name) =>
     core.tables.firstWhere((table) => table.name == name).id;
 
@@ -231,6 +245,51 @@ void main() {
       expectNone(find.text('Allowed as Can edit · while this thread runs'));
     },
   );
+
+  testWidgets('the access of a thread on a linked host says how long it lasts '
+      'and why it ended', (tester) async {
+    final grant = BridgeAgentGrant(
+      host: _here,
+      hostName: 'Build server',
+      linked: true,
+      thread: _thread,
+      profile: 'other-agents',
+      role: canView,
+      expires: DateTime(2099, 12, 8, 9).millisecondsSinceEpoch,
+      state: .allowed,
+    );
+    final chat = await _chat(tester);
+    Future<void> show(BridgeAgentGrant grant, DateTime now) async {
+      chat.state.clock = () => now;
+      chat.kit.workspace.agentWork.grants.value = [grant];
+      await tester.pumpAndSettle();
+    }
+
+    for (final (now, left) in [
+      (DateTime(2099, 12, 1, 10), '7 days left'),
+      (DateTime(2099, 12, 7, 8), '2 days left'),
+      (DateTime(2099, 12, 7, 10), '23 hours left'),
+      (DateTime(2099, 12, 8, 8, 30), '1 hour left'),
+    ]) {
+      await show(_copyOf(grant), now);
+      expectOne(find.text('Allowed as Can view · $left'));
+    }
+    await tap(tester, find.byKey(const Key('revoke grant')));
+    expectNone(find.textContaining('It can ask again.'));
+    await tap(tester, find.widgetWithText(DangerButton, 'Revoke'));
+
+    await show(_copyOf(grant), DateTime(2099, 12, 8, 9));
+    expectOne(find.text('Access ended after 7 days'));
+    expectNone(find.byKey(const Key('revoke grant')));
+    await show(_copyOf(grant, .unlinked), DateTime(2099, 12, 2));
+    expectOne(find.text('Access ended when Build server was unlinked'));
+    chat.kit.core.link('env-other');
+    await tester.pumpAndSettle();
+    await show(_copyOf(grant, .unlinked), DateTime(2099, 12, 3));
+    expectOne(
+      find.textContaining('when “Build server” with host ID ${grant.host} was'),
+    );
+  });
 
   testWidgets(
     'a proposal by this thread waits in its Chat, and Allow on a deletion asks first and then approves it',

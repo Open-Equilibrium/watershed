@@ -31,6 +31,14 @@ String formatWorkingDuration(int ms) {
   return '${minutes ~/ 60}h ${minutes % 60}m';
 }
 
+String formatTimeLeft(Duration left) {
+  final hours = (left.inMinutes / 60).ceil().clamp(1, 24 * 365);
+  final (count, unit) = hours < 24
+      ? (hours, 'hour')
+      : ((hours / 24).ceil(), 'day');
+  return '$count $unit${count == 1 ? '' : 's'} left';
+}
+
 String formatTokens(int count) {
   if (count < 1000) return '$count';
   if (count < 999500) return '${(count / 1000).toStringAsPrecision(3)} k';

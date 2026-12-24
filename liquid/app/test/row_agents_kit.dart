@@ -46,6 +46,17 @@ BridgeAssign assignOf({
   task: task,
 );
 
+const assigningFields = [
+  BridgeField(id: 'name', name: 'Name', kind: .text, options: [], formula: ''),
+  BridgeField(
+    id: 'assign',
+    name: 'Assign',
+    kind: .button,
+    options: [],
+    formula: '',
+  ),
+];
+
 BridgeWorker workerIn(String thread, {String host = desk}) => BridgeWorker(
   host: host,
   hostName: 'This Mac',
@@ -158,9 +169,14 @@ class AssigningTable(final CoreWorkspace core, final String table) {
     return start;
   }
 
-  BridgeStart send(String name, String thread) {
+  BridgeStart send(String name, String thread, {String? over}) {
     final start = confirm(name);
-    core.now((bridge) => bridge.sendStart(start: start.id, thread: thread));
+    core
+      ..now((bridge) => bridge.startOrder(start: start.id, over: over))
+      ..now(
+        (bridge) =>
+            bridge.sendStart(start: start.id, thread: thread, over: over),
+      );
     return start;
   }
 
@@ -169,9 +185,9 @@ class AssigningTable(final CoreWorkspace core, final String table) {
     core.now((bridge) => bridge.refuseStart(start: start.id, reason: reason));
   }
 
-  BridgeWorker accept(String name, String thread) {
-    final start = send(name, thread);
-    core.now((bridge) => bridge.acceptStart(start: start.id));
+  BridgeWorker accept(String name, String thread, {String? over}) {
+    final start = send(name, thread, over: over);
+    core.now((bridge) => bridge.acceptStart(start: start.id, over: over));
     return workerOf(name)!;
   }
 

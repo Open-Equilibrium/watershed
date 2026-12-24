@@ -1,5 +1,6 @@
+use std::os::unix::fs::PermissionsExt;
 use std::panic::AssertUnwindSafe;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use liquid_app_runtime::Confinement;
@@ -8,6 +9,7 @@ use liquid_core::{AppRuntime, BlockId, Mutation};
 use super::access::{EDIT, every_kind, setup};
 use super::app_view::{TODO_UI, todo_fixture};
 use super::space::{Space, all_of, every_entry, mutation, query};
+use super::t3::until;
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{BridgeGrant, BridgeTargetKind};
 use crate::api::workspace::{
@@ -69,6 +71,50 @@ pub(super) fn app_on_new_page(
     let page = page.page.unwrap();
     let app = workspace.new_app(&page, "", files);
     (area, page, app)
+}
+
+pub(super) struct Held(PathBuf);
+
+impl Held {
+    pub(super) fn started(&self) {
+        until(|| self.0.join("started").exists());
+    }
+
+    pub(super) fn goes_on(&self) {
+        let _ = std::fs::write(self.0.join("go"), "");
+    }
+
+    pub(super) fn holds(&self) {
+        for told in ["started", "go"] {
+            let _ = std::fs::remove_file(self.0.join(told));
+        }
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.goes_on();
+    }
+}
+
+pub(super) fn held_app(core: &LiquidWorkspace, area: &str, folder: &Path) -> (String, Held) {
+    let program = folder.join("worker");
+    let script = "#!/bin/sh\ncd \"$(dirname \"$0\")\"\ntouch started\nfor turn in $(seq 400); do [ -f go ] && exit; sleep 0.05; done\n";
+    std::fs::write(&program, script).unwrap();
+    std::fs::set_permissions(&program, PermissionsExt::from_mode(0o700)).unwrap();
+    let app = "import {app} from 'liquid:app'; export default app({queries: {}, actions: {}});";
+    core.with_core(|core| core.set_app_runtime(test_app_runtime()))
+        .unwrap();
+    let page = core.make(mutation!(CreatePage, area = area, text = "Todos"));
+    let app = core.new_app(&page.page.unwrap(), "", &[("app.ts", app)]);
+    let confinement = Confinement::UnconfinedForTests;
+    let runtime = AppRuntime {
+        program,
+        confinement,
+    };
+    core.with_core(|core| core.set_app_runtime(runtime))
+        .unwrap();
+    (app, Held(folder.to_path_buf()))
 }
 
 struct Live {

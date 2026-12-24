@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../addressed_text.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import '../rust/api/history.dart';
@@ -447,7 +448,7 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
               crossAxisAlignment: .start,
               children: [
                 Text(_when(version)),
-                Text(
+                AddressedText(
                   version.savePoint
                       ? 'Save point'
                       : actorName(_state, version.actor, widget.agents),

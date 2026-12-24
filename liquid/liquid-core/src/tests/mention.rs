@@ -58,9 +58,9 @@ fn an_order_that_cannot_be_read_never_counts_as_a_deleted_comment() {
     let start = w.starts().unwrap().remove(0).id;
     w.docs.clear();
     w.store.unreadable = Some(crate::Document::Comments(page));
-    assert!(w.start_order(&start).is_err());
+    assert!(w.start_order(&start, None).is_err());
     w.store.unreadable = None;
-    let order = w.start_order(&start).unwrap().unwrap();
+    let order = w.start_order(&start, None).unwrap().unwrap();
     assert_eq!(order.stale, None);
     assert!(
         w.store

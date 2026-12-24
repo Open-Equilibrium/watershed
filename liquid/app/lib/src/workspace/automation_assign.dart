@@ -103,7 +103,7 @@ extension _AssignEditing on _AutomationEditorState {
               for (final (host, agent)
                   in agents?.persistent ?? const <(AssignHost, BridgeAgent)>[])
                 (
-                  '${agent.title} · ${host.name}',
+                  '${agent.title} · ${host.shown}',
                   agent.id == assign.agent?.id &&
                       host.environment == assign.host,
                   () => set(
@@ -130,6 +130,10 @@ extension _AssignEditing on _AutomationEditorState {
         if (assign.thread case final thread?) ...[
           _settings(index, assign, thread, set),
           _access(index, assign, thread, set),
+          if (_otherPairing(assign, thread) case final other?)
+            WarningNotice(other)
+          else if (_hostSees(assign, thread) case final seen?)
+            WarningNotice(seen.text, info: !seen.warns),
         ],
         _Line(keyword: 'to do', children: [_task(index, assign, set)]),
         if (_warning(assign) case final warning?)
@@ -186,12 +190,12 @@ extension _AssignEditing on _AutomationEditorState {
     const Text('on'),
     Token(
       name: 'assign host $index',
-      label: _hostFor(assign)?.name ?? _hostNamed(assign),
+      label: _hostNamed(assign),
       reference: true,
       danger: assign.host.isEmpty && hosts.isEmpty,
       choices: _choices(
         hosts,
-        (host) => (host.name, host.environment),
+        (host) => (host.shown, host.environment),
         assign.host,
         (host) => unawaited(() async {
           final next = await _newThreadOn(
@@ -205,8 +209,20 @@ extension _AssignEditing on _AutomationEditorState {
     ),
   ];
 
+  bool _onLinkedHost(BridgeAssign assign) => assign.host.isEmpty
+      ? !(_hostFor(assign)?.local ?? true)
+      : _agents?.onLinkedHost(assign.host) ?? true;
+
   String _hostNamed(BridgeAssign assign) =>
-      assign.host.isEmpty ? 'an agent host' : assign.hostName;
+      _hostFor(assign)?.shown ??
+      switch (assign) {
+        BridgeAssign(host: '') => 'an agent host',
+        _ when _onLinkedHost(assign) => _state.hostShown(
+          assign.host,
+          assign.hostName,
+        ),
+        _ => assign.hostName,
+      };
 
   void _setProject(
     void Function(BridgeAssign Function(BridgeAssign now)) set,
@@ -299,6 +315,42 @@ extension _AssignEditing on _AutomationEditorState {
     );
   }
 
+  void _chooseAccess(
+    void Function(BridgeAssign Function(BridgeAssign now)) set,
+    BridgeNewThread thread,
+    (String?, String?) access,
+  ) => access.$1 != null && (thread.role, thread.area) == access
+      ? unawaited(_state.choosePairing(widget.automation))
+      : _setThread(set, access: access);
+
+  String? _otherPairing(BridgeAssign assign, BridgeNewThread thread) {
+    if (thread.role == null || !_onLinkedHost(assign)) return null;
+    final host = _hostNamed(assign);
+    return switch (_automation) {
+      BridgeWorkspaceAutomation(pairing: .other) =>
+        'This is another pairing of $host. Choose the access again.',
+      BridgeWorkspaceAutomation(pairing: .missing, on_: true) =>
+        'The access was not chosen for this pairing of $host. '
+            'Choose the access again.',
+      _ => null,
+    };
+  }
+
+  ({String text, bool warns})? _hostSees(
+    BridgeAssign assign,
+    BridgeNewThread thread,
+  ) {
+    if (thread.role == null || !_onLinkedHost(assign)) return null;
+    final area = thread.area == null
+        ? null
+        : titled(_state.areas.value.byId(thread.area)?.name ?? '');
+    final role = _state.roles.value
+        .where((role) => role.id == thread.role)
+        .firstOrNull
+        ?.setup;
+    return hostSees(_hostNamed(assign), role, area);
+  }
+
   Widget _access(
     int index,
     BridgeAssign assign,
@@ -306,20 +358,16 @@ extension _AssignEditing on _AutomationEditorState {
     void Function(BridgeAssign Function(BridgeAssign now)) set,
   ) {
     final muted = compactStyle(context.ws.textMuted);
-    final host = _hostFor(assign);
-    if (host != null && !host.local && thread.role == null) {
-      return _Line(
-        keyword: 'and',
-        children: [
-          Text(
-            'no Workspace access. Only threads on this computer reach the '
-            'Workspace.',
-            style: muted,
-          ),
-        ],
-      );
-    }
+    final linked = _onLinkedHost(assign);
+    final access = linked
+        ? _agents?.accessOn(_hostFor(assign)?.environment ?? assign.host)
+        : BridgeHostAccess.ready;
+    final without = withoutCalls(_hostNamed(assign), access);
+    final again = _otherPairing(assign, thread) != null;
     final area = _state.areas.value.byId(thread.area);
+    final first = thread.role == null
+        ? _state.tables.value.byId(_table)?.area
+        : thread.area;
     return _Line(
       keyword: 'and',
       children: [
@@ -339,12 +387,13 @@ extension _AssignEditing on _AutomationEditorState {
               thread.role == null && !thread.askAccess,
               () => _setThread(set, access: (null, null)),
             ),
-            for (final role in _state.roles.value)
-              (
-                role.setup.name,
-                role.id == thread.role,
-                () => _setThread(set, access: (role.id, thread.area)),
-              ),
+            if (without == null)
+              for (final role in _state.roles.value)
+                (
+                  role.setup.name,
+                  role.id == thread.role && !again,
+                  () => _chooseAccess(set, thread, (role.id, first)),
+                ),
           ],
         ),
         if (thread.role != null) ...[
@@ -357,19 +406,29 @@ extension _AssignEditing on _AutomationEditorState {
             choices: [
               (
                 'all areas',
-                thread.area == null,
-                () => _setThread(set, access: (thread.role, null)),
+                thread.area == null && !again,
+                () => _chooseAccess(set, thread, (thread.role, null)),
               ),
               ..._choices(
                 _state.areas.value,
                 (known) => (titled(known.name), known.id),
-                thread.area,
-                (known) => _setThread(set, access: (thread.role, known.id)),
+                again ? null : thread.area,
+                (known) => _chooseAccess(set, thread, (thread.role, known.id)),
               ),
             ],
           ),
-          Text('until the thread is archived', style: muted),
         ],
+        if ([
+              if (thread.role != null &&
+                  !again &&
+                  (access == null || access == .ready))
+                'until the thread is archived${linked ? ', 7 days at most' : ''}',
+              ?without,
+              if (thread.role == null && without == null && linked)
+                'The agent sees only the row in its message.',
+            ]
+            case final notes when notes.isNotEmpty)
+          AddressedText(notes.join('. '), style: muted),
       ],
     );
   }
