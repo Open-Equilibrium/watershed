@@ -6,8 +6,8 @@ use common::*;
 use liquid_core::{
     Answer, Asking, Assign, Assignee, AutomationId, AutomationSetup, BlockId,
     Cell::{self, *},
-    CellInput, Created, EntryQuery, Error, FieldId, FieldKind as Kind, Fill, Found, MAX_FAILURES,
-    ModelPick,
+    CellInput, Created, EntryQuery, Error, FieldId, FieldKind as Kind, FieldMove, Fill, Found,
+    MAX_FAILURES, ModelPick,
     Mutation::*,
     NewThread, Origin, OutsideState, Permission, Request, RowId,
     Step::{self, Notify},
@@ -528,4 +528,36 @@ fn where_a_row_came_from_travels_with_it() {
         };
         assert_eq!(outside, expected);
     }
+}
+
+#[test]
+fn a_held_back_row_moves_only_once_it_is_let_through() {
+    let mut d = Desk::new();
+    let area = area(&mut d.w, "Log");
+    let log = table_in_area(&mut d.w, &area, "Log");
+    let received = d.receive();
+    let moving = MoveRows {
+        from: d.table.clone(),
+        rows: vec![received.clone()],
+        to: log.clone(),
+        fields: vec![(d.amount.clone(), FieldMove::LeaveOut)],
+        apart: false,
+    };
+    let refused = apply(&mut d.w, moving.clone()).unwrap_err();
+    let Error::Refused(told) = refused else {
+        panic!("a reason, not {refused:?}")
+    };
+    assert_eq!(
+        told,
+        "A row from outside is held back. Let it through before you move it."
+    );
+    assert_eq!(d.w.held_rows(&owner(), &d.table).unwrap().len(), 1);
+    assert!(d.w.rows(&log, &all()).unwrap().rows.is_empty());
+
+    let let_through = d.put(&received, OutsideState::LetThrough).unwrap().action;
+    apply(&mut d.w, moving).unwrap();
+    let moved = d.w.rows(&log, &all()).unwrap().rows;
+    assert_eq!(moved[0].outside, Some(OutsideState::LetThrough));
+    assert!(d.w.revert(&owner(), &[let_through]).is_err());
+    assert_eq!(d.w.rows(&log, &all()).unwrap().rows, moved);
 }

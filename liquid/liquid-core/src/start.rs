@@ -14,6 +14,7 @@ use crate::{
 };
 
 const THREAD: &str = "thread row ";
+const HELD_BACK: &str = "A row from outside is held back. Let it through before you move it.";
 const MAX_REASON: usize = 500;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -750,6 +751,11 @@ impl<S: Store> Workspace<S> {
         rows: &[RowId],
         apart: bool,
     ) -> Result<(), Error> {
+        for row in rows {
+            if self.withheld(table, row)? {
+                return Err(Error::Refused(HELD_BACK.into()));
+            }
+        }
         let moving: HashSet<&RowId> = rows.iter().collect();
         for kept in self.kept_starts()? {
             let waits = matches!(

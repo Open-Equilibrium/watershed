@@ -13,11 +13,11 @@ use crate::workspace::Written;
 use crate::{
     Action, ActionId, Actor, Applied, AskState, Asking, Assign, Assignee, AutomationId,
     AutomationSetup, AutomationStep, BlockId, Cell, CellInput, Changed, Created, Document,
-    EntryQuery, Error, FieldId, FieldKind, Fill, Filter, KeptKind, MAX_FAILURES, MarkState, Match,
-    MemoryStore, ModelPick, Mutation, NewThread, Operation, OptionId, Origin, OutsideState, PageId,
-    Permission, PersonId, Place, Regroup, Request, Row, RowId, RowQuery, StartFor, StartState,
-    Step, Store, Task, Template, ThreadPermissions, Trigger, Unsure, ValueChange, Work, Workspace,
-    Write,
+    EntryQuery, Error, FieldId, FieldKind, FieldMove, Fill, Filter, KeptKind, MAX_FAILURES,
+    MarkState, Match, MemoryStore, ModelPick, Mutation, NewThread, Operation, OptionId, Origin,
+    OutsideState, PageId, Permission, PersonId, Place, Regroup, Request, Row, RowId, RowQuery,
+    StartFor, StartState, Step, Store, Task, Template, ThreadPermissions, Trigger, Unsure,
+    ValueChange, Work, Workspace, Write,
 };
 
 const ROUNDS: u64 = 4;
@@ -221,6 +221,7 @@ struct Shop {
     page: PageId,
     table: BlockId,
     log: BlockId,
+    away: BlockId,
     title: FieldId,
     name: FieldId,
     sort: FieldId,
@@ -273,6 +274,7 @@ impl Shop {
         let (_, page) = new_page(&mut w);
         let table = Self::table(&mut w, &page, "Tickets");
         let log = Self::table(&mut w, &page, "Log");
+        let away = Self::table(&mut w, &page, "Away");
         let first = |w: &mut Workspace<Flaky>, table: &BlockId| {
             w.database(table).unwrap().unwrap().fields[0].id.clone()
         };
@@ -324,6 +326,7 @@ impl Shop {
             page,
             table,
             log,
+            away,
             title,
             name,
             sort,
@@ -1049,6 +1052,64 @@ impl Shop {
         let block = self.table.clone();
         self.quietly(Mutation::RemoveRows { block, rows })?;
         self.known.retain(|(of, _, _), _| *of != row);
+        Ok(())
+    }
+
+    fn away_and_undone(&mut self) -> Result<(), Error> {
+        let Some(row) = self.row() else {
+            return Ok(());
+        };
+        let table = self.table.clone();
+        let fields = [&self.sort, &self.done, &self.labels].map(FieldId::clone);
+        let to = self.away.clone();
+        let moving = Mutation::MoveRows {
+            from: table,
+            rows: vec![row.clone()],
+            to: to.clone(),
+            fields: fields
+                .iter()
+                .map(|field| (field.clone(), FieldMove::Add))
+                .collect(),
+            apart: false,
+        };
+        let withheld = self.withheld(&row);
+        let moved = match self.apply(owner(), Origin::Ui, moving) {
+            Err(error @ Error::Refused(_)) => {
+                assert!(withheld || self.going().iter().any(|((_, of), _)| *of == row));
+                return Err(error);
+            }
+            moved => moved?,
+        };
+        assert!(!withheld, "a held back row stays where it is");
+        self.owns(&moved.action, Vec::new(), true);
+        let added = self.w.database(&to)?.unwrap().fields;
+        let added = &added[added.len() - fields.len()..];
+        let shown = self.w.table_index(&to)?.1.rows.last().unwrap();
+        for (field, now) in fields.iter().zip(added) {
+            let of_field = |spot: &Spot| spot.0 == row && spot.1 == *field;
+            let known: Vec<_> = (self.known.iter())
+                .filter(|(spot, _)| of_field(spot))
+                .map(|(_, held)| held)
+                .collect();
+            let held = shown
+                .cells
+                .get(now.id.as_str())
+                .map_or(0, |cell| choices(cell).len());
+            assert_eq!(held, known.len(), "every value goes along");
+            let others = known.iter().filter(|held| held.by == By::Other).count();
+            assert_eq!(shown.by_ai(&now.id).len(), others, "and who wrote it");
+            let marked = known.iter().any(|held| {
+                held.mark
+                    .as_ref()
+                    .is_some_and(|(_, filled)| *filled == held.cell)
+            });
+            let mark = shown.marks.get(now.id.as_str());
+            assert_eq!(mark.is_some(), marked, "and what AI filled in");
+        }
+        let undone = self.w.undo(&owner())?.expect("the row goes back");
+        self.hear(&undone);
+        self.owns(&undone.action, vec![moved.action], false);
+        assert!(self.rows(&to).is_empty());
         Ok(())
     }
 
@@ -2037,7 +2098,7 @@ impl Shop {
             }
         }
         let before = self.values();
-        let choice = self.dice.roll(41);
+        let choice = self.dice.roll(42);
         let outcome = match choice {
             0..=2 => self.add(),
             3..=6 => self.write(),
@@ -2061,6 +2122,7 @@ impl Shop {
             36 => self.undo(),
             37 | 38 if !fails => self.cleared_then_converted(),
             39 | 40 if !fails => self.chosen_at_once(),
+            41 if !fails => self.away_and_undone(),
             _ => Ok(()),
         };
         self.w.store.device_failing = false;

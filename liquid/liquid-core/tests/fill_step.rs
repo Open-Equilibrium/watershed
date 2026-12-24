@@ -9,8 +9,8 @@ use liquid_core::{
     AutomationSetup, AutomationStep, BlockId,
     Cell::{self, *},
     CellInput, Changed, Choice, Created, Document, Entry, EntryQuery, Error, FieldId,
-    FieldKind as Kind, Fill, Filter, Grant, KeptKind, MAX_FAILURES, MarkState, Match, MemoryStore,
-    ModelPick,
+    FieldKind as Kind, FieldMove, Fill, Filter, Grant, KeptKind, MAX_FAILURES, MarkState, Match,
+    MemoryStore, ModelPick,
     Mutation::{self, *},
     NewThread, Operation, OptionId, PageId, Place, Purge, Ran, Regroup, RoleSetup, Row, RowId,
     RowQuery, RowsWaiting, Sort,
@@ -32,6 +32,88 @@ struct Desk {
     points: FieldId,
     row: RowId,
     automation: Option<AutomationId>,
+}
+
+struct Done {
+    table: BlockId,
+    priority: FieldId,
+    high: OptionId,
+    low: OptionId,
+    notes: FieldId,
+}
+
+impl Done {
+    fn level(&self, d: &Desk) -> FieldMove {
+        FieldMove::Into {
+            field: self.priority.clone(),
+            options: vec![
+                (d.high.clone(), self.high.clone()),
+                (d.low.clone(), self.low.clone()),
+            ],
+        }
+    }
+
+    fn examples(&self, d: &mut Desk, field: &FieldId) -> Vec<String> {
+        let title = d.w.database(&self.table).unwrap().unwrap().fields[0]
+            .id
+            .clone();
+        let mut fill = d.fill(&[field]);
+        if let Step::Fill(asked) = &mut fill {
+            asked.read = vec![title.clone()];
+        }
+        let mut setup = d.setup(vec![fill.into()]);
+        setup.trigger = Some(Trigger::RowAdded(self.table.clone()));
+        let setup = Box::new(setup);
+        let Created::Automation(automation) = created(&mut d.w, CreateAutomation { setup }) else {
+            panic!("an Automation")
+        };
+        apply(
+            &mut d.w,
+            SetAutomationOn {
+                automation,
+                on: true,
+            },
+        )
+        .unwrap();
+        let added = AddRow {
+            block: self.table.clone(),
+            place: Place::Last,
+            cells: vec![(title, Text("New".into()))],
+        };
+        apply(&mut d.w, added).unwrap();
+        let (_, _, ask) = d.next();
+        ask.examples
+            .iter()
+            .map(|like| like.row[0].1.clone())
+            .collect()
+    }
+
+    fn row(&self, d: &mut Desk) -> Row {
+        d.w.rows(&self.table, &all()).unwrap().rows.remove(0)
+    }
+
+    fn back(&self, d: &mut Desk, row: &RowId) {
+        let moving = MoveRows {
+            from: self.table.clone(),
+            rows: vec![row.clone()],
+            to: d.table.clone(),
+            fields: vec![
+                (
+                    self.priority.clone(),
+                    FieldMove::Into {
+                        field: d.priority.clone(),
+                        options: vec![
+                            (self.high.clone(), d.high.clone()),
+                            (self.low.clone(), d.low.clone()),
+                        ],
+                    },
+                ),
+                (self.notes.clone(), FieldMove::LeaveOut),
+            ],
+            apart: false,
+        };
+        apply(&mut d.w, moving).unwrap();
+    }
 }
 
 fn answer(percents: &[u8]) -> Answer {
@@ -233,6 +315,39 @@ impl Desk {
             several: false,
         };
         apply(&mut self.w, convert).unwrap()
+    }
+
+    fn done(&mut self) -> Done {
+        let table = table(&mut self.w, &self.page, "Done").0;
+        let priority = field(&mut self.w, &table, "Level", Kind::Select);
+        let low = option(&mut self.w, &table, &priority, "Minor");
+        let high = option(&mut self.w, &table, &priority, "Major");
+        let notes = field(&mut self.w, &table, "Notes", Kind::Text);
+        Done {
+            table,
+            priority,
+            high,
+            low,
+            notes,
+        }
+    }
+
+    fn move_over(&mut self, done: &Done, how: FieldMove) -> RowId {
+        let moving = MoveRows {
+            from: self.table.clone(),
+            rows: vec![self.row.clone()],
+            to: done.table.clone(),
+            fields: vec![
+                (self.priority.clone(), how),
+                (self.urgent.clone(), FieldMove::LeaveOut),
+                (self.points.clone(), FieldMove::LeaveOut),
+            ],
+            apart: false,
+        };
+        let Some(Created::Rows(made)) = apply(&mut self.w, moving).unwrap().created else {
+            panic!("rows")
+        };
+        made[0].clone()
     }
 
     fn button(&mut self, steps: Vec<AutomationStep>) -> FieldId {
@@ -2358,4 +2473,112 @@ fn a_try_asks_about_rows_the_person_sorted_and_counts_for_every_limit() {
     d.add("By AI");
     let row = d.row.clone();
     assert!(d.w.trial_ask(&d.table, &row, &fill).unwrap().is_none());
+}
+
+#[test]
+fn a_moved_row_keeps_what_ai_filled_in_and_how_sure_it_was() {
+    let mut d = Desk::filling(|_| Vec::new());
+    let done = d.done();
+    d.add("By AI");
+    d.answers(&[&[10, 90]]);
+    let mark = d.mark().unwrap();
+    let made = d.move_over(&done, done.level(&d));
+
+    let moved = done.row(&mut d);
+    assert_eq!(moved.cell(&done.priority), Some(&Select(done.low.clone())));
+    let [(field, carried)] = &moved.marks[..] else {
+        panic!("one mark, not {:?}", moved.marks)
+    };
+    assert_eq!((field, &carried.id), (&done.priority, &mark.id));
+    let low = Choice::Option(done.low.clone());
+    assert_eq!(carried.state, MarkState::Filled(low));
+    let chances = carried.chances.iter();
+    let chances: Vec<_> = chances
+        .map(|one| (one.choice.cell(), one.percent))
+        .collect();
+    let mut expected = vec![
+        (Select(done.high.clone()), 10),
+        (Select(done.low.clone()), 90),
+    ];
+    expected.sort_by_key(|(cell, _)| chances.iter().position(|(known, _)| known == cell));
+    assert_eq!(chances, expected);
+
+    done.back(&mut d, &made);
+    assert_eq!(d.cell(&d.priority.clone()), Select(d.low.clone()));
+    assert_eq!(d.mark(), Some(mark));
+}
+
+#[test]
+fn ais_value_never_becomes_a_persons_by_moving_the_row() {
+    for as_text in [false, true] {
+        let mut d = Desk::filling(|_| Vec::new());
+        let done = d.done();
+        let (field, how) = match as_text {
+            true => (
+                &done.notes,
+                FieldMove::Into {
+                    field: done.notes.clone(),
+                    options: Vec::new(),
+                },
+            ),
+            false => (&done.priority, done.level(&d)),
+        };
+        for (name, by_ai) in [("By AI", true), ("Mine", false)] {
+            d.add(name);
+            match by_ai {
+                true => drop(d.answers(&[&[1, 99]])),
+                false => drop(d.choose(&d.low.clone())),
+            }
+            d.move_over(&done, how.clone());
+        }
+        if as_text {
+            let convert = SetFieldKind {
+                block: done.table.clone(),
+                field: field.clone(),
+                kind: Kind::Select,
+                several: false,
+            };
+            apply(&mut d.w, convert).unwrap();
+        }
+        assert_eq!(done.examples(&mut d, field), ["Mine"]);
+    }
+}
+
+#[test]
+fn a_waiting_row_that_moves_ends_its_run_and_comes_back_without_the_mark() {
+    for answered in [false, true] {
+        let mut d = Desk::new();
+        let done = d.done();
+        let steps = vec![d.fill(&[&d.priority]).into(), d.if_high(notify("Now"))];
+        let button = d.button(steps);
+        d.press(&button);
+        if answered {
+            d.answers(&[&[55, 45]]);
+        }
+        assert!(d.mark().is_some());
+        let made = d.move_over(&done, done.level(&d));
+        assert!(done.row(&mut d).marks.is_empty());
+        while let Work::Ran(ran) = d.w.next_work(true).unwrap() {
+            assert!(ran.outcome.is_ok() && ran.notices.is_empty());
+        }
+        assert!(d.w.asks().unwrap().is_empty());
+        assert!(d.w.open_rows().unwrap().is_empty());
+
+        done.back(&mut d, &made);
+        assert_eq!(d.mark(), None);
+        assert!(d.choose(&d.high.clone()).ran.is_empty());
+    }
+}
+
+#[test]
+fn undo_brings_a_moved_row_back_with_ais_value() {
+    let mut d = Desk::filling(|_| Vec::new());
+    let done = d.done();
+    d.add("By AI");
+    d.answers(&[&[10, 90]]);
+    let before = d.shown();
+    d.move_over(&done, done.level(&d));
+    d.w.undo(&owner()).unwrap();
+    assert_eq!(d.shown(), before);
+    assert!(d.w.rows(&done.table, &all()).unwrap().rows.is_empty());
 }

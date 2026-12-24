@@ -749,6 +749,21 @@ impl Indexed {
         })
     }
 
+    pub(crate) fn by_ai(&self, field: &FieldId) -> Vec<String> {
+        let Some(cell) = self.cells.get(field.as_str()) else {
+            return Vec::new();
+        };
+        let filled = self.marks.contains_key(field.as_str());
+        let noted = |choice: &str| {
+            let mut notes = self.not_sorted.iter();
+            notes.any(|(of, known)| of == field.as_str() && known == choice)
+        };
+        let made = choices(cell).into_iter();
+        made.filter(|choice| filled || noted(choice))
+            .map(str::to_owned)
+            .collect()
+    }
+
     fn note(
         &mut self,
         doc: &mut AutoCommit,
@@ -1848,11 +1863,38 @@ pub(crate) fn carry_cell(
     row: &RowId,
     field: &FieldId,
     value: &Cell,
+    (by_ai, mark): (&[String], Option<&AiMark>),
 ) -> Result<(), Error> {
-    match value {
-        Cell::Agent(worker) => set_worker(doc, index, block, row, field, worker),
-        value => set_cell(doc, index, block, row, field, value, (true, &[])),
+    if let Cell::Agent(worker) = value {
+        return set_worker(doc, index, block, row, field, worker);
     }
+    set_cell(doc, index, block, row, field, value, (true, &[]))?;
+    let entry = self::row(doc, block, row)?;
+    if let Some(&at) = index.positions.get(row) {
+        let by_ai: Vec<&str> = by_ai.iter().map(String::as_str).collect();
+        index.rows[at].note(doc, &entry, field, (&[], &by_ai))?;
+    }
+    match mark {
+        Some(mark) => set_mark(doc, index, block, row, field, mark),
+        None => Ok(()),
+    }
+}
+
+pub(crate) fn clear_open_marks(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    row: &RowId,
+) -> Result<(), Error> {
+    let marks = index.marks(row).into_iter().flatten();
+    let open: Vec<FieldId> = marks
+        .filter(|(_, mark)| mark.open())
+        .map(|(field, _)| FieldId::stored(field))
+        .collect();
+    for field in open {
+        clear_mark(doc, index, block, row, &field)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn set_worker(
