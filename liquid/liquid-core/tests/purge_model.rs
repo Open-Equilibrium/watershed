@@ -620,12 +620,11 @@ impl Model {
     }
 
     fn done_with(&self) -> HashSet<usize> {
-        let mut done = HashSet::new();
-        for (at, act) in self.acts.iter().enumerate().rev() {
-            if !done.contains(&at) {
-                done.extend(act.kind.reverted().iter().chain(&act.passed).copied());
-            }
-        }
+        let mut done = self.undone();
+        let standing = self.acts.iter().enumerate();
+        let standing = standing.filter(|(at, _)| !done.contains(at));
+        let passed: Vec<usize> = standing.flat_map(|(_, act)| act.passed.clone()).collect();
+        done.extend(passed);
         done
     }
 
@@ -1330,7 +1329,7 @@ impl Model {
                 Some(_) => {}
             }
             let expected = self.taken_back(&group);
-            passed.extend(group.iter().copied());
+            passed.extend(self.with_again(&group));
             let nothing = self.passes(&group, &expected);
             candidates.push((group, expected));
             if !nothing {
@@ -1352,7 +1351,7 @@ impl Model {
                     if group == took {
                         break state;
                     }
-                    passed.extend(group);
+                    passed.extend(self.with_again(&group));
                 };
                 let state = state.unwrap_or_else(|key| panic!("a conflict at {key:?}"));
                 self.settle_left(Kind::Undo(took), state, &done.left);
@@ -1374,6 +1373,15 @@ impl Model {
                 panic!("undo {error:?}, expected {:?}", last.1.as_ref().err())
             }
         }
+    }
+
+    fn with_again(&self, group: &[usize]) -> Vec<usize> {
+        let again = group.iter().flat_map(|at| match &self.acts[*at].kind {
+            Kind::Redo(undos) => undos.as_slice(),
+            _ => &[],
+        });
+        let again = again.flat_map(|undo| self.acts[*undo].kind.reverted());
+        group.iter().chain(again).copied().collect()
     }
 
     fn took(&mut self) -> Vec<usize> {

@@ -379,6 +379,38 @@ fn the_first_value_goes_while_a_later_one_stays() {
 }
 
 #[test]
+fn a_step_that_was_taken_back_is_not_offered_again_after_a_refused_undo() {
+    let (mut w, area, trip) = private_page("Trip");
+    let costs = table_in_area(&mut w, &area, "Costs");
+    let name = w.database(&costs).unwrap().unwrap().fields[0].id.clone();
+    let row = row(&mut w, &costs);
+    let writer = scribe(&mut w, Template::CanManage);
+    let set = |text: &str| Mutation::SetCell {
+        block: costs.clone(),
+        row: row.clone(),
+        field: name.clone(),
+        value: Cell::Text(text.into()),
+    };
+    section(&mut w, &trip, None, "First");
+    section(&mut w, &trip, None, "Second");
+    let changed = apply(&mut w, set("Hotel")).unwrap().action;
+    w.revert(&owner(), &[changed]).unwrap();
+    w.undo(&owner()).unwrap().unwrap();
+    w.redo(&owner()).unwrap().unwrap();
+    let request = Request {
+        actor: writer,
+        origin: Origin::Cli,
+        mutation: set("Train"),
+    };
+    w.apply(request).unwrap();
+    assert_eq!(w.undo(&owner()), Err(Error::Conflict));
+    for left in [1, 0] {
+        w.undo(&owner()).unwrap().unwrap();
+        assert_eq!(views_on(&mut w, &trip), left);
+    }
+}
+
+#[test]
 fn undo_passes_over_what_already_is_as_it_was() {
     let (mut w, area, trip) = private_page("Trip");
     let scribe = scribe(&mut w, liquid_core::Template::CanEdit);
