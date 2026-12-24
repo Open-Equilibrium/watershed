@@ -78,6 +78,7 @@ impl Stage {
             home: folder.join("home"),
             t3: folder.join("t3"),
             relay: folder.join("relay"),
+            liq: folder.join("liq"),
             acp_agents: Vec::new(),
         })
         .await?;

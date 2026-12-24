@@ -1,0 +1,224 @@
+use std::fs::{self, File, OpenOptions, TryLockError};
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::files::{BUNDLE_INFO, create_folders, entries, is_missing, write_durably};
+
+pub const LAUNCH: &str = "launch";
+
+const VERSIONS: &str = "versions";
+pub(crate) const LOCK: &str = ".lock";
+pub(crate) const STATE: &str = "state.json";
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Installation {
+    prefix: PathBuf,
+}
+
+pub struct Held {
+    pub(crate) installation: Installation,
+    pub(crate) lock: File,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct State {
+    pub current: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) update: Option<Update>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last: Option<Outcome>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(crate) struct Update {
+    pub to: String,
+    pub home: PathBuf,
+    pub databases: Vec<PathBuf>,
+    pub phase: Phase,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub copied: Vec<PathBuf>,
+    #[serde(default)]
+    pub returning: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Phase {
+    Copying,
+    Trying,
+    Begun,
+    GoingBack,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct Outcome {
+    pub to: String,
+    pub kept: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed: Option<String>,
+}
+
+impl Installation {
+    pub fn at(prefix: impl Into<PathBuf>) -> Self {
+        Self {
+            prefix: prefix.into(),
+        }
+    }
+
+    pub fn of_launcher(program: &Path) -> Result<Self, String> {
+        program
+            .parent()
+            .and_then(Path::parent)
+            .filter(|prefix| prefix.join(VERSIONS).is_dir())
+            .map(Self::at)
+            .ok_or_else(|| not_installed(program))
+    }
+
+    pub fn of_version(program: &Path) -> Result<Self, String> {
+        program
+            .ancestors()
+            .nth(3)
+            .filter(|versions| versions.ends_with(VERSIONS))
+            .and_then(Path::parent)
+            .map(Self::at)
+            .ok_or_else(|| not_installed(program))
+    }
+
+    pub fn prefix(&self) -> &Path {
+        &self.prefix
+    }
+
+    pub fn versions(&self) -> PathBuf {
+        self.prefix.join(VERSIONS)
+    }
+
+    pub fn launcher(&self) -> PathBuf {
+        self.beside_launcher("meta")
+    }
+
+    pub fn beside_launcher(&self, name: &str) -> PathBuf {
+        program_in(&self.prefix, name)
+    }
+
+    pub fn program(&self, folder: &str, name: &str) -> Result<PathBuf, String> {
+        let versions = self.versions();
+        entries(&versions)
+            .ok()
+            .filter(|entries| entries.iter().any(|entry| entry.file_name() == folder))
+            .map(|_| program_in(&versions.join(folder), name))
+            .filter(|program| program.is_file())
+            .ok_or_else(|| format!("Meta-Harness {} is not installed.", version_of(folder)))
+    }
+
+    pub fn hold(&self) -> Result<Held, String> {
+        let path = self.versions().join(LOCK);
+        let failed = |e| format!("Could not lock {}: {e}", path.display());
+        create_folders(&self.versions()).map_err(failed)?;
+        let mut options = OpenOptions::new();
+        options.create(true).truncate(false).write(true);
+        #[cfg(windows)]
+        std::os::windows::fs::OpenOptionsExt::share_mode(&mut options, 3);
+        let lock = options.open(&path).map_err(failed)?;
+        match lock.try_lock() {
+            Ok(()) if is_at(&lock, &path) => Ok(Held {
+                installation: self.clone(),
+                lock,
+            }),
+            Ok(()) | Err(TryLockError::WouldBlock) => Err(format!(
+                "Another installation or update runs in {}.",
+                self.prefix.display()
+            )),
+            Err(TryLockError::Error(error)) => Err(failed(error)),
+        }
+    }
+
+    pub fn state(&self) -> Result<Option<State>, String> {
+        let path = self.versions().join(STATE);
+        let text = match fs::read(&path) {
+            Ok(text) => text,
+            Err(e) if is_missing(&e) => return Ok(None),
+            Err(e) => return Err(format!("Could not read {}: {e}", path.display())),
+        };
+        serde_json::from_slice(&text)
+            .map(Some)
+            .map_err(|e| format!("{} is damaged: {e}", path.display()))
+    }
+
+    pub(crate) fn settled(&self) -> Result<State, String> {
+        let state = self.state()?.unwrap_or_default();
+        if state.update.is_some() {
+            return Err(
+                "An update was interrupted, so nothing was changed. Start the login service or run \
+                 `meta serve` once to finish it, then try again."
+                    .to_owned(),
+            );
+        }
+        Ok(state)
+    }
+
+    pub fn may_serve(&self, program: &Path) -> Result<(), String> {
+        let current = self.settled()?.current;
+        let folder = program.ancestors().nth(2).and_then(Path::file_name);
+        if folder != Some(current.as_ref()) {
+            return Err(format!(
+                "Meta-Harness {} is the installed version. Run {} serve.",
+                version_of(&current),
+                self.launcher().display()
+            ));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn running(&self, folder: &str) -> Result<File, String> {
+        let info = self.versions().join(folder).join(BUNDLE_INFO);
+        let failed = |e: String| format!("Could not hold {}: {e}", info.display());
+        let lock = File::open(&info).map_err(|e| failed(e.to_string()))?;
+        lock.lock_shared().map_err(|e| failed(e.to_string()))?;
+        Ok(lock)
+    }
+}
+
+impl Held {
+    pub(crate) fn record(&self, state: &State) -> Result<(), String> {
+        let path = self.installation.versions().join(STATE);
+        let failed = |e: String| format!("Could not write {}: {e}", path.display());
+        let text = serde_json::to_vec(state).map_err(|e| failed(e.to_string()))?;
+        write_durably(&path, &text).map_err(|e| failed(e.to_string()))
+    }
+}
+
+pub(crate) fn program_in(folder: &Path, name: &str) -> PathBuf {
+    folder
+        .join("bin")
+        .join(format!("{name}{}", std::env::consts::EXE_SUFFIX))
+}
+
+pub(crate) fn version_of(folder: &str) -> &str {
+    folder
+        .split_once('_')
+        .map_or(folder, |(version, _)| version)
+}
+
+fn not_installed(program: &Path) -> String {
+    format!("{} is not an installed Meta-Harness.", program.display())
+}
+
+#[cfg(unix)]
+fn is_at(lock: &File, path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let place = |there: fs::Metadata| (there.dev(), there.ino());
+    match (lock.metadata(), fs::metadata(path)) {
+        (Ok(held), Ok(there)) => place(held) == place(there),
+        _ => false,
+    }
+}
+
+#[cfg(not(unix))]
+fn is_at(_lock: &File, _path: &Path) -> bool {
+    true
+}

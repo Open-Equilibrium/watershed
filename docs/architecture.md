@@ -9,6 +9,7 @@ Arrows mean “depends on.” This graph includes current Cargo workspace member
 ```mermaid
 flowchart TD
   MC[meta-harness-cli] --> M[meta-harness-core]
+  MC --> ML[meta-harness-launcher]
   L[liquid_bridge] --> M
   M --> V[visible-text]
   L --> LS[liquid-storage]
@@ -28,7 +29,7 @@ The package manifests, as `cargo metadata` resolves them, are the executable dep
 
 Liquid crates and their responsibilities: [liquid/README.md](../liquid/README.md).
 
-Meta-Harness crates: `meta-harness-core` holds the service and its API, the client that `meta` and Liquid use, remote access and host links, the central configuration, the pinned T3 Code server and its client protocol, and the host, thread and Git model. `meta-harness-cli` is `meta`: the service, configuration, remote access, host links and the login service.
+Meta-Harness crates: `meta-harness-core` holds the service and its API, the client that `meta` and Liquid use, remote access and host links, the central configuration, the pinned T3 Code server and its client protocol, and the host, thread and Git model. `meta-harness-cli` is `meta`: the service, configuration, remote access, host links and the login service. `meta-harness-launcher` is the [service launcher](concept/V-Spec_MetaHarness.html#updates): the installed `meta` program, the versions beside it and the trial of an update. Only a new installation replaces it, so it stays small and knows no other Meta-Harness crate.
 
 Shared crate: `visible-text` holds the one rule for characters a person cannot see. It depends on nothing.
 
@@ -44,7 +45,7 @@ Shared crate: `visible-text` holds the one rule for characters a person cannot s
 
 | Component | Module groups (responsibility) |
 |---|---|
-| `meta-harness-core` | `service/`, `api`, `remote/`, `hosts/` (the service, its API and client, remote access, host links); `host/`, `thread/`, `thread_*`, `instruction_sources`, `agents`, `handoff`, `composer`, `annotation`, `attachments`, `review`, `statistics`, `event`, `files`, `context` (the host, thread and agent model); `config/`, `host_settings` (configuration); `t3/` (the T3 Code server and protocol); `git/` (Git and GitHub); `store` (SQLite); `platform` (OS processes and files); `util` (text and time helpers) |
+| `meta-harness-core` | `service/`, `api`, `remote/`, `hosts/` (the service, its API and client, remote access, host links); `host/`, `thread/`, `thread_*`, `instruction_sources`, `agents`, `handoff`, `composer`, `annotation`, `attachments`, `review`, `statistics`, `event`, `files`, `context` (the host, thread and agent model); `config/`, `host_settings` (configuration); `t3/` (the T3 Code server and protocol); `git/` (Git and GitHub); `store` (SQLite); `release` (release statements and recovery notices); `platform` (OS processes and files); `util` (text and time helpers) |
 | `liquid-core` | `model`, `id`, `order`, `sort_key`, `patch`, `text_diff` (object model); `mutation`, `role`, `agent*` (the pipeline, its Role gate and grants); `workspace*`, `template*`, `liquid_template`, `section*`, `tab`, `connection`, `link_index`, `search`, `markdown`, `attachment` (Workspace reads and writes); `revision*`, `history`, `purge`, `proposal`, `review`, `store` (History and persistence); `database*`, `formula`, `calculation`, `chart*`, `past`, `zone`, `total`, `row_json`, `drawing`, `automation`, `step_condition`, `assign`, `start` (Tables and Blocks); `app*`, `mcp_value`, `skill_file` (Apps and agents' files); `capability*`, `source`, `cli` (Capabilities, Sources and `liq` commands) |
 | `liquid_bridge` | `api/*` (the calls the generated Dart bindings expose, one file per app area; `api/record.rs` is private); `convert`, `stream`, `subscriptions` (types and delta streams); `host_sets` (the capability sets an agent host gets); `channel`, `threads` (the Workspace channel); `replica_store`, `keys` (the replica and its key); `app_query`, `app_view` (App queries and views) |
 | `liquid/app/lib/src` | `rust/` (generated bindings); `session/` (Meta-Harness connections and shared session state); `agent/` (threads, and the shell for now), `agent_hosts/`, `browser/`, `capabilities/`, `diff/`, `settings/`, `terminal/`, `whiteboard/`, `workspace/` (feature areas); the shared UI above; `app`, `launch`, `settings_page`, `appearance` (the shell) |

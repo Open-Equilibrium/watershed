@@ -43,6 +43,7 @@ mod settings;
 mod support;
 mod terminal;
 mod threads;
+mod updates;
 mod window;
 
 use support::*;

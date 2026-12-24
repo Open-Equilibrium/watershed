@@ -1,5 +1,7 @@
 use super::*;
-use crate::testing::{Dir, put};
+use std::time::Duration;
+
+use crate::testing::{Dir, put, read};
 
 fn plan(dir: &Path, home: &str) -> Plan {
     Plan::new(dir.join("A & B/$bin/meta"), dir.join(home), |name| {
@@ -105,16 +107,16 @@ fn each_login_service_starts_the_installed_program_with_its_data_folder() {
     let dir = Dir::new();
     let plan = plan(&dir, "data");
     let program = dir.join("A & B/$bin/meta").display().to_string();
-    let unit = format!("\nExecStart=\"{}\" serve\n", program.replace('\\', "\\\\"));
+    let unit = format!("\nExecStart=\"{}\" launch\n", program.replace('\\', "\\\\"));
     assert!(unit_of(&plan).contains(&unit), "{}", unit_of(&plan));
     let program = program.replace('&', "&amp;");
     let arguments = format!(
         "<key>ProgramArguments</key>\n  <array>\n    <string>{program}</string>\n    \
-         <string>serve</string>\n  </array>\n"
+         <string>launch</string>\n  </array>\n"
     );
     assert!(plist_of(&plan).contains(&arguments), "{}", plist_of(&plan));
     let action = format!(
-        "<Command>conhost.exe</Command>\n      <Arguments>--headless \"{program}\" serve \
+        "<Command>conhost.exe</Command>\n      <Arguments>--headless \"{program}\" launch \
          --home \"{}\" --log \"{}\"</Arguments>\n",
         plan.home.display(),
         plan.home.join("service.log").display()
@@ -262,4 +264,21 @@ fn each_platform_places_its_service_file_where_its_manager_reads_it() {
         let odd = PathBuf::from(std::ffi::OsStr::from_bytes(b"/data/\xff"));
         assert!(Plan::new(PathBuf::from("/bin/meta"), odd, |_| None).is_err());
     }
+}
+
+#[test]
+fn a_stop_of_the_launcher_ends_before_launchd_kills_it() {
+    let dir = Dir::new();
+    let manager = Manager::launchd(&dir, 501);
+    let stopped = |step: &Step| match step.args.first() {
+        Some(first) if first == "print" => Err("Could not find service".to_owned()),
+        _ => Ok(()),
+    };
+    manager.install(&plan(&dir, "home"), stopped).unwrap();
+    let agent = read(&manager.file);
+    let (_, limit) = agent.split_once("<key>ExitTimeOut</key>").unwrap();
+    let limit = limit.trim().strip_prefix("<integer>").unwrap();
+    let limit: u64 = limit.split_once('<').unwrap().0.parse().unwrap();
+    let stops = meta_harness_launcher::Limits::default().stop;
+    assert!(stops + Duration::from_secs(5) <= Duration::from_secs(limit));
 }
