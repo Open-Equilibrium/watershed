@@ -312,7 +312,7 @@ class _TextState() extends State<_Text> implements CssTextControl {
       onTapOutside: (event) {
         if (!_input.owns(event)) _focus.unfocus();
       },
-      contextMenuBuilder: _paste.menu,
+      contextMenuBuilder: _menu,
       onEditingComplete: long ? null : _text.clearComposing,
       onSubmitted: long ? null : (_) => _input.submitted(box),
     );
@@ -353,6 +353,13 @@ class _TextState() extends State<_Text> implements CssTextControl {
           )
         : edged;
   }
+
+  Widget _menu(BuildContext context, EditableTextState editor) =>
+      ValueListenableBuilder(
+        valueListenable: _input.menus.yields,
+        builder: (context, yields, _) =>
+            yields ? const SizedBox.shrink() : _paste.menu(context, editor),
+      );
 
   Widget _unwrapped(Widget field, TextStyle style, {required bool long}) {
     final box = widget.box;
