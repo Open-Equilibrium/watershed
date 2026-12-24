@@ -540,7 +540,7 @@ void main() {
     final host = FakeAgentHost(git: git)..gitProjectList = [acmeGitLabProject];
     state = SessionState(host)..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
-    await state.loadStart();
+    await tester.pump();
     host.gitProjectsError = StateError('offline');
     await show(tester);
     expect(git.pullRequestProjects, [

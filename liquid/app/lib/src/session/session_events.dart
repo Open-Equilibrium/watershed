@@ -117,7 +117,7 @@ extension ThreadEvents on ThreadSession {
 
   void _apply(BridgeEvent event) {
     if (event.kind == .agentChanged) {
-      unawaited(_state.agents.agentChanged());
+      unawaited(_state.agents.agentChanged(address));
       unawaited(tools.read());
       unawaited(readHandoff());
       unawaited(_readTitle());
