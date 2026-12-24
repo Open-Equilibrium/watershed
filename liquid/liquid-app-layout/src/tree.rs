@@ -20,7 +20,6 @@ use taffy::{
     LayoutBlockContainer, LayoutContainingBlock, LayoutFlexboxContainer, LayoutGridContainer,
     LayoutPartialTree, MaybeResolve, ResolveOrZero, TraversePartialTree, compute_block_layout,
     compute_cached_layout, compute_hidden_layout, compute_leaf_layout, compute_oof_layout,
-    compute_root_layout,
 };
 
 pub const FIELDS: usize = 17;
@@ -79,7 +78,7 @@ pub(crate) struct Node {
     pub(crate) seen: Option<Box<Seen>>,
     pub(crate) asked: Option<Box<Style>>,
     pub(crate) sized: Cell<bool>,
-    natural: Option<Natural>,
+    pub(crate) natural: Option<Natural>,
     pub(crate) ratio: Option<f32>,
     pub(crate) leans: bool,
     pub(crate) limits: Option<Limits>,
@@ -311,7 +310,7 @@ impl LayoutTree {
         pass.limit();
         match fit {
             true => pass.fitted(room),
-            false => compute_root_layout(&mut pass, 0_usize.into(), room),
+            false => pass.spread(room),
         }
         if pass.steps > MAX_LAYOUT_STEPS {
             for node in &mut self.nodes {
@@ -378,84 +377,6 @@ impl Pass<'_, '_, '_> {
 
     pub(crate) fn node_mut(&mut self, id: NodeId) -> &mut Node {
         &mut self.tree.nodes[usize::from(id)]
-    }
-
-    fn fitted(&mut self, room: Size<AvailableSpace>) {
-        let root = NodeId::from(0_usize);
-        let style = self.node(root).style.clone();
-        let parent = room.into_options();
-        let calc = |handle, basis| self.tree.resolve(handle, basis);
-        let padding = style.padding.resolve_or_zero(parent.width, calc);
-        let border = style.border.resolve_or_zero(parent.width, calc);
-        let margin = style.margin.resolve_or_zero(parent.width, calc);
-        let (edge, away) = (
-            (padding + border).horizontal_axis_sum(),
-            margin.horizontal_axis_sum(),
-        );
-        let mut inputs = LayoutInput {
-            parent_size: parent,
-            available_space: Size {
-                width: room
-                    .width
-                    .map_definite_value(|width| (width - away).max(0.0)),
-                height: room.height,
-            },
-            known_dimensions: Size::NONE,
-            known_dimensions_are_definite: Size {
-                width: true,
-                height: true,
-            },
-            sizing_mode: SizingMode::InherentSize,
-            axis: RequestedAxis::Both,
-            run_mode: RunMode::PerformLayout,
-            vertical_margins_are_collapsible: Line::FALSE,
-        };
-        if self.node(root).natural.is_some() {
-            let output = self.child(root, inputs, None);
-            let layout = Layout {
-                size: output.size,
-                padding,
-                border,
-                margin,
-                ..Layout::with_order(0)
-            };
-            self.node_mut(root).layout = layout;
-            return;
-        }
-        let sized = style.size.width.maybe_resolve(parent.width, calc);
-        if sized.is_some() {
-            return compute_root_layout(self, root, room);
-        }
-        inputs.run_mode = RunMode::ComputeSize;
-        let mut wide = |width: AvailableSpace| {
-            let available_space = Size {
-                width,
-                ..inputs.available_space
-            };
-            let inputs = LayoutInput {
-                available_space,
-                ..inputs
-            };
-            self.child(root, inputs, None).size.width
-        };
-        let most = wide(AvailableSpace::MaxContent);
-        let asked = style.size.width;
-        let width = match inputs.available_space.width {
-            _ if asked == Dimension::min_content() => wide(AvailableSpace::MinContent),
-            _ if asked == Dimension::max_content() => most,
-            AvailableSpace::Definite(room) if asked.is_stretch() => room,
-            AvailableSpace::MaxContent => most,
-            AvailableSpace::Definite(room) if most <= room => most,
-            AvailableSpace::Definite(room) => wide(AvailableSpace::MinContent).max(room).min(most),
-            AvailableSpace::MinContent => wide(AvailableSpace::MinContent),
-        };
-        let inner = match style.box_sizing {
-            BoxSizing::BorderBox => width,
-            BoxSizing::ContentBox => (width - edge).max(0.0),
-        };
-        self.node_mut(root).style.size.width = Dimension::length(inner);
-        compute_root_layout(self, root, room);
-        self.node_mut(root).style = style;
     }
 
     pub(crate) fn inner_room(&self, id: NodeId, inputs: LayoutInput) -> Option<f32> {
