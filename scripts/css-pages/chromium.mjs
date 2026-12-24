@@ -60,6 +60,42 @@ document.head.append(link); await new Promise((done, failed) => Object.assign(li
   return { contentType: TYPES[found.split(".").pop()] ?? "text/plain", body: readFileSync(join(folder, found)) };
 }
 
+function frozen(held) {
+  const svg = document.querySelector("svg");
+  svg.pauseAnimations();
+  svg.setCurrentTime(held / 1000);
+  for (const animation of document.getAnimations()) {
+    animation.pause();
+    animation.currentTime = held;
+    animation.commitStyles();
+  }
+  const moves = [...svg.querySelectorAll("animate, animateTransform, animateMotion")];
+  const looks = moves.map(({ localName, targetElement: moved, attributes }) => {
+    if (localName === "animate") return [moved, attributes.attributeName.value, getComputedStyle(moved)[attributes.attributeName.value]];
+    const { a, b, c, d, e, f } = moved.parentElement.getScreenCTM().inverse().multiply(moved.getScreenCTM());
+    return [moved, "transform", `matrix(${[a, b, c, d, e, f].join()})`];
+  });
+  for (const [moved, name, value] of looks) {
+    if (name === "transform") Object.assign(moved.style, { transformOrigin: "0 0", transformBox: "view-box", translate: "none", rotate: "none", scale: "none" });
+    moved.style.setProperty(name, value);
+  }
+  for (const element of [svg, ...svg.querySelectorAll("*")]) if (getComputedStyle(element).animationName !== "none") element.style.animation = "none";
+  for (const move of moves) move.remove();
+  return new XMLSerializer().serializeToString(svg);
+}
+
+async function stilled(context, answer) {
+  const source = answer.contentType === TYPES.svg ? `${answer.body}` : "";
+  if (!/<animate|@keyframes/.test(source)) return answer;
+  const page = await context.newPage();
+  try {
+    await page.setContent(source);
+    return { ...answer, body: await page.evaluate(frozen, HELD) };
+  } finally {
+    await page.close();
+  }
+}
+
 function looks() {
   const out = [];
   const pen = new OffscreenCanvas(1, 1).getContext("2d");
@@ -144,11 +180,11 @@ export async function browserOf(engine) {
 export async function stageOf({ browser }) {
   const context = await browser.newContext({ deviceScaleFactor: 2 });
   const stage = { folder: "", faults: [], context };
-  await context.route("**/*", route => {
+  await context.route("**/*", async route => {
     const url = new URL(route.request().url());
     if (url.origin !== new URL(ORIGIN).origin) return route.abort();
     try {
-      return route.fulfill(served(stage.folder, url));
+      return await route.fulfill(await stilled(context, served(stage.folder, url)));
     } catch (error) {
       stage.faults.push(error.message);
       return route.abort();

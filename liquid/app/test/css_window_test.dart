@@ -153,6 +153,90 @@ void main() {
     expect(beats(), greaterThan(before));
   });
 
+  testWidgets('a moving SVG file keeps its App awake only where it is seen', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    Widget page({bool still = false}) => MaterialApp(
+      theme: liquidTheme(.light),
+      home: MediaQuery(
+        data: MediaQueryData(disableAnimations: still),
+        child: Material(
+          child: SingleChildScrollView(
+            controller: scroll,
+            child: CssView(app: kit.app, height: 600),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(page());
+    await tester.pump();
+    const moving = {
+      'animation-name': ['a'],
+      'animation-frames': [
+        [
+          [
+            1.0,
+            {'opacity': 0},
+            null,
+          ],
+        ],
+      ],
+      'animation-duration': [2],
+      'animation-iteration-count': [-1],
+      'animation-timing-function': ['linear'],
+    };
+    Map<String, Object?> file(int style) => {
+      'type': 'svg',
+      'id': null,
+      's': 1,
+      'props': {'viewBox': '0 0 9 9'},
+      'children': [
+        {
+          'type': 'rect',
+          'id': null,
+          's': style,
+          'props': {'width': '9', 'height': '9'},
+          'children': <Object?>[],
+        },
+      ],
+    };
+    void show(int style) => kit.answer(
+      el('html', 0, 0, [
+        el('img', 1, 1, [file(style)], {'src': 'a.svg'}),
+        el('div', 2, 2),
+      ]),
+      [
+        {'display': 'block'},
+        {'display': 'block', 'width': 40, 'height': 40},
+        {'display': 'block', 'height': 3000},
+        moving,
+        {...moving, 'display': 'none'},
+      ],
+    );
+    Future<bool> awake() async {
+      for (var turn = 0; turn < 4; turn++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      return tester.hasRunningAnimations;
+    }
+
+    show(3);
+    expect(await awake(), isTrue);
+    scroll.jumpTo(2000);
+    expect(await awake(), isFalse);
+    scroll.jumpTo(0);
+    expect(await awake(), isTrue);
+    show(4);
+    expect(await awake(), isFalse);
+    show(3);
+    expect(await awake(), isTrue);
+    await tester.pumpWidget(page(still: true));
+    expect(await awake(), isFalse);
+  });
+
   testWidgets('a refused mouse press moves no focus', (tester) async {
     final kit = CssKit(tester);
     await kit.show(

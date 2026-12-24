@@ -53,8 +53,21 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
   bool get heavy => root?.heavy ?? false;
 
   bool get moving => movers.any(
-    (box) => box.motion!.running || box.motion!.happened.isNotEmpty,
+    (box) =>
+        box.motion!.running && !_rests(box) || box.motion!.happened.isNotEmpty,
   );
+
+  bool _rests(Box box) {
+    if (!box.shape || box.id != null || relayout) return false;
+    var host = box;
+    while (host.shape) {
+      if (host.style.display == 'none') return true;
+      host = host.parent!;
+    }
+    if (host.parent case final img? when img.tag == 'img') host = img;
+    final place = placed(root!, host, host.rect);
+    return place.bottom < _from || place.top > _from + view * scale;
+  }
 
   void update(Json tree) {
     final css = tree['css']! as Json;

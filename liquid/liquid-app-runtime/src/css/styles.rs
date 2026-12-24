@@ -93,13 +93,10 @@ impl Styles {
             .find(gated)
             .map(|(_, rule)| rule.place());
         let link = styles.urls.first().map(|(_, place)| place.clone());
-        let Defined {
-            keyframes, fonts, ..
-        } = &styles.defined;
+        let fonts = &styles.defined.fonts;
         let refused = [
             (gated, "@media and @container"),
             (link, "url() of a file"),
-            (keyframes.first().map(|_| path.to_owned()), "@keyframes"),
             (fonts.first().map(|font| font.place.clone()), "@font-face"),
         ];
         for (place, what) in refused {

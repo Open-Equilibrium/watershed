@@ -27,6 +27,7 @@ mod script;
 mod selector;
 mod sheet;
 mod shown;
+mod smil;
 mod styles;
 mod svg;
 mod tokens;
