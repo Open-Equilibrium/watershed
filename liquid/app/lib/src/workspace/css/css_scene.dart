@@ -22,6 +22,7 @@ import 'css_snap.dart';
 import 'css_stacking.dart';
 import 'css_style.dart';
 import 'css_svg.dart';
+import 'css_timeline.dart';
 import 'css_tree.dart';
 import 'css_value.dart';
 
@@ -183,31 +184,16 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     if (_followers.isNotEmpty && !relayout) step(now);
   }
 
-  double? Function(List<Object?> timeline) _along(Box box) => (timeline) {
-    final [who, axis] = timeline;
-    Box? up = who == 'self' ? box : null;
-    if (who == 'nearest') {
-      up = box.anchor;
-      while (up != null && !up.style.scrolls) {
-        up = up.anchor;
-      }
-    }
-    if (who == 'self' && !box.style.scrolls) return null;
-    final stands = (up ?? root)?.style.vertical ?? false;
-    final down = axis == 'y' || axis == (stands ? 'inline' : 'block');
-    if (up == null) {
-      final range = down ? tall - view * scale : 0.0;
-      return range > 0 ? (_from / range).clamp(0.0, 1.0) : null;
-    }
-    final (range, at) = (up.scrollRange, up.scroll);
-    final far = down ? range.height : range.width;
-    return far > 0
-        ? ((down ? at.dy : at.dx).abs() / far).clamp(0.0, 1.0)
-        : null;
-  };
+  Along _along(Box box) =>
+      alongOf(box, (root: root, at: _from, view: view * scale, tall: tall));
 
   void step(double time) {
     now = time;
+    _sample(movers);
+    notifyListeners();
+  }
+
+  void _sample(List<Box> movers) {
     var arranged = false;
     for (final box in movers) {
       final before = box.style;
@@ -255,7 +241,6 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
         happened?.call(box, moment);
       }
     }
-    notifyListeners();
   }
 
   bool _lent(Box shape) {
@@ -317,13 +302,11 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
   Size layout(double width) {
     final top = root!;
     measure.view = view * scale;
-    final size = (_layout ??= BoxLayout(
-      top,
-      measure,
-    )).compute(width, view > 0 ? view * scale : maxContent);
-    tall = layRooms(top, measure, _held(top, size), view * scale, _from);
-    _look(top);
-    relayout = false;
+    _lay(top, width);
+    if (_followers.isNotEmpty) {
+      _sample(_followers);
+      if (relayout) _lay(top, width);
+    }
     for (final box in top.all) {
       if (box.base.snaps != null) _snap(box);
       box
@@ -331,6 +314,16 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
         ..record = null;
     }
     return Size(width, tall);
+  }
+
+  void _lay(Box top, double width) {
+    final size = (_layout ??= BoxLayout(
+      top,
+      measure,
+    )).compute(width, view > 0 ? view * scale : maxContent);
+    tall = layRooms(top, measure, _held(top, size), view * scale, _from);
+    _look(top);
+    relayout = false;
   }
 
   Size _held(Box root, Size size) {
