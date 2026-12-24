@@ -36,6 +36,7 @@ mod thread_reference;
 mod thread_sets;
 pub mod thread_signals;
 pub mod thread_state;
+mod unfinished_moves;
 mod util;
 
 pub use agents::{
@@ -166,6 +167,7 @@ pub use thread_reference::ThreadReference;
 pub use thread_sets::{CarriedTools, Ceilings, ThreadSet, ThreadTools};
 pub use thread_signals::Signals;
 pub use thread_state::ThreadState;
+pub use unfinished_moves::UnfinishedMove;
 pub use util::{json_size, rfc3339_millis};
 pub use visible_text::{from_visible, hides, visible, visible_lines, visible_name};
 

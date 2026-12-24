@@ -191,7 +191,7 @@ Rect placed(Box root, Box box, Rect rect) {
   if (box.flat && rect == box.rect) {
     final (text, pieces) = (box.anchor!, box.anchor!.drawn);
     return [
-      for (final part in text.lines!.parts.whereType<BoxPart>())
+      for (final part in text.lines!.placed.whereType<BoxPart>())
         if (identical(pieces[part.piece].host, box))
           placed(root, text, part.place),
     ].reduce(united);

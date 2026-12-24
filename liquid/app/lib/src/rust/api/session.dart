@@ -244,6 +244,8 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<List<BridgeModelFavorite>> favorites();
 
+  Future<void> finishMove({required String thread});
+
   Future<void> finishSignIn({
     required String instance,
     required BridgeSignInCode code,
@@ -397,6 +399,8 @@ abstract class AgentHost implements RustOpaqueInterface {
   Future<List<BridgeHostThread>> threads();
 
   Future<List<BridgeToolApproval>> toolApprovals();
+
+  Future<List<BridgeUnfinishedMove>> unfinishedMoves();
 
   Future<void> unusedHomeRead({required String instance});
 
