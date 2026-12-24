@@ -42,6 +42,7 @@ pub(super) fn config(home: &Path, acp_agents: Vec<AcpAgent>) -> ServiceConfig {
         home: home.to_owned(),
         t3: t3.into(),
         relay: home.join("meta"),
+        liq: home.join("liq"),
         acp_agents,
     }
 }

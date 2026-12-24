@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use meta_harness_core::write_atomic;
+use meta_harness_launcher::LAUNCH;
 
 use crate::ignore_missing;
 
@@ -443,7 +444,7 @@ fn plist_of(plan: &Plan) -> String {
   <key>ProgramArguments</key>
   <array>
     <string>{program}</string>
-    <string>serve</string>
+    <string>{LAUNCH}</string>
   </array>
   <key>EnvironmentVariables</key>
   <dict>
@@ -521,7 +522,7 @@ fn task_of(plan: &Plan) -> String {
   <Actions Context="Author">
     <Exec>
       <Command>conhost.exe</Command>
-      <Arguments>--headless {program} serve --home {home} --log {log}{environment}</Arguments>
+      <Arguments>--headless {program} {LAUNCH} --home {home} --log {log}{environment}</Arguments>
     </Exec>
   </Actions>
 </Task>
@@ -600,7 +601,7 @@ fn unit_of(plan: &Plan) -> String {
          [Service]\n\
          Type=simple\n\
          WorkingDirectory=%h\n\
-         ExecStart={} serve\n\
+         ExecStart={} {LAUNCH}\n\
          {}\
          KillMode=mixed\n\
          Restart=always\n\
