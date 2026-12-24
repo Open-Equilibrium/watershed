@@ -962,6 +962,9 @@ impl<S: Store> Workspace<S> {
                 Mutation::UnlinkAgentGrants { .. } => {
                     "Ended the access of an unlinked agent host's threads".into()
                 }
+                Mutation::WithdrawAgentGrant { .. } => {
+                    "Withdrew an agent thread's request for access".into()
+                }
                 Mutation::RevokeAgentGrant { .. } => "Revoked an agent thread's access".into(),
                 Mutation::CreateCapabilities { .. }
                 | Mutation::NewInstruction { .. }

@@ -912,6 +912,9 @@ impl<S: Store> Workspace<S> {
                 self.end_unlive_checks();
                 Ok(written)
             }
+            Mutation::WithdrawAgentGrant { host, thread } => {
+                self.write_agent_grant_state(host, thread, GrantState::Revoked)
+            }
             Mutation::RevokeAgentGrant { host, thread } => {
                 let written = self.write_agent_grant_state(host, thread, GrantState::Revoked)?;
                 self.end_unlive_checks();

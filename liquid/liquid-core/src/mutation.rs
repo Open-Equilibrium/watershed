@@ -1089,6 +1089,10 @@ pub enum Mutation {
     UnlinkAgentGrants {
         link: String,
     },
+    WithdrawAgentGrant {
+        host: String,
+        thread: String,
+    },
     CreateCapabilities {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<AreaId>,
