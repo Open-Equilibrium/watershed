@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../addressed_text.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import '../rust/api/history.dart';
@@ -211,16 +212,14 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
     try {
       final fields = await _restoresFields(version);
       if (fields == null) return;
-      final change = _state.edited(
-        fields
-            ? _state.workspace.restoreFields(
-                page: widget.page,
-                to: version.after,
-              )
-            : _state.workspace.restore(page: widget.page, to: version.after),
-      );
+      final (page, to) = (widget.page, version.after);
+      final Future<BridgeLeft?> change = fields
+          ? _state
+                .edited(_state.workspace.restoreFields(page: page, to: to))
+                .then((_) => null)
+          : _state.edited(_state.workspace.restore(page: page, to: to));
       _restoring = change.then((_) {}, onError: (Object _) {});
-      await change;
+      _state.tellLeft(await change);
     } on Object catch (error) {
       _state.report('Liquid did not restore this version: $error');
       return;
@@ -449,7 +448,7 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
               crossAxisAlignment: .start,
               children: [
                 Text(_when(version)),
-                Text(
+                AddressedText(
                   version.savePoint
                       ? 'Save point'
                       : actorName(_state, version.actor, widget.agents),

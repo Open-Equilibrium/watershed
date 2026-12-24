@@ -87,7 +87,12 @@ fn computed(
         let review = waits.or_else(|| kept.get(id).map(|by| ReviewState::Kept((*by).clone())));
         told.push((
             vec![id.clone()],
-            w.title(&action.operation, &titles, &mut Known::of(&known)),
+            w.title(
+                &crate::Permission::Owner,
+                &action.operation,
+                &titles,
+                &mut Known::of(&known),
+            ),
             undone.contains(id),
             review,
         ));
@@ -344,5 +349,52 @@ fn the_versions_of_a_page_are_the_same_whatever_a_step_reads() {
             assert!(workspace.store.actions_read <= step);
         }
         assert_eq!(found, all, "{step} Actions a step");
+    }
+}
+
+#[test]
+fn a_page_with_a_busy_table_shows_versions_at_the_first_step() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let (_, other) = new_page(&mut workspace);
+    let table = new_table(&mut workspace, &area, "Costs");
+    let add = |workspace: &mut Workspace<Flaky>, count: usize| {
+        for _ in 0..count {
+            let row = Mutation::AddRow {
+                block: table.clone(),
+                place: crate::Place::Last,
+                cells: Vec::new(),
+            };
+            apply(workspace, row).unwrap();
+        }
+    };
+    add(&mut workspace, 9);
+    for shown in [&page, &other] {
+        let show = Mutation::AddTableView {
+            page: shown.clone(),
+            after: None,
+            table: table.clone(),
+            title: String::new(),
+            tabs: Vec::new(),
+        };
+        apply(&mut workspace, show).unwrap();
+    }
+    add(&mut workspace, 9);
+
+    for shown in [&page, &other] {
+        let all = workspace.versions(shown).unwrap();
+        assert!(!all.is_empty());
+        for step in 1..20 {
+            let mut walk = workspace.walk_versions(shown).unwrap();
+            let mut found = workspace.next_versions(&mut walk, step).unwrap();
+            assert_eq!(found, all[..1], "{step} Actions a step");
+            workspace.store.history_failing = true;
+            assert!(walk.ended() || workspace.next_versions(&mut walk, step).is_err());
+            workspace.store.history_failing = false;
+            while !walk.ended() {
+                found.extend(workspace.next_versions(&mut walk, step).unwrap());
+            }
+            assert_eq!(found, all, "{step} Actions a step");
+        }
     }
 }

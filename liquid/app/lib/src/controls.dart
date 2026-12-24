@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'addressed_text.dart';
 import 'editing/line_field.dart' show inTextField;
 import 'shortcuts/keymap.dart';
 import 'shortcuts/shortcut_reveal.dart';
@@ -399,8 +400,10 @@ class const ActionDialog({
   final String? dismiss,
   final bool dismissible = true,
   final String? dismissReason,
+  final FocusNode? dismissFocus,
 }) extends StatelessWidget {
   VoidCallback? get _main => switch (actions.firstOrNull) {
+    _ when dismissFocus != null => null,
     PrimaryButton(:final onPressed) ||
     DangerButton(:final onPressed) => onPressed,
     _ => null,
@@ -413,7 +416,11 @@ class const ActionDialog({
     if (main == null ||
         event is! KeyDownEvent ||
         event.logicalKey != .enter ||
-        (field == null ? inTextField(focus) : field.maxLines != 1)) {
+        (field == null
+            ? inTextField(focus) ||
+                  focus != null &&
+                      Actions.maybeFind<ActivateIntent>(focus) != null
+            : field.maxLines != 1)) {
       return .ignored;
     }
     main();
@@ -430,7 +437,7 @@ class const ActionDialog({
     child: PopScope(
       canPop: dismissible,
       child: Focus(
-        autofocus: true,
+        autofocus: dismissFocus == null,
         onKeyEvent: (_, event) => _enter(event),
         child: Dialog(
           backgroundColor: Colors.transparent,
@@ -474,6 +481,7 @@ class const ActionDialog({
                             ? () => Navigator.of(context).pop(cancelled)
                             : null,
                         disabledReason: dismissReason,
+                        focusNode: dismissFocus,
                       ),
                       for (final action in actions.reversed)
                         ShortcutReveal.shown(context) &&
@@ -580,17 +588,20 @@ class const WarningNotice(
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final shown = SelectableText(
-      text,
-      style: TextStyle(
-        color: info
-            ? ws.textMuted
-            : danger
-            ? ws.danger
-            : ws.warning,
-        fontSize: WsMetrics.fsCompact,
-      ),
+    final style = TextStyle(
+      color: info
+          ? ws.textMuted
+          : danger
+          ? ws.danger
+          : ws.warning,
+      fontSize: WsMetrics.fsCompact,
     );
+    final shown = isAddressed(text)
+        ? SelectableText.rich(
+            TextSpan(children: addressedSpans(context, text)),
+            style: style,
+          )
+        : SelectableText(text, style: style);
     return Container(
       padding: const .symmetric(
         horizontal: WsMetrics.space4,

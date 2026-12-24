@@ -1,21 +1,25 @@
+use std::collections::HashSet;
+
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ROOT};
 use liquid_channel::MAX_CHANGE_BYTES;
 use serde::{Deserialize, Serialize};
 
 use crate::agent::{scope_of, sensitive_kind};
+use crate::assign::assign_summary;
 use crate::clock::now_ms;
 use crate::model;
-use crate::references::references;
-use crate::revision::{Known, quoted};
+use crate::references::{attachments, references};
+use crate::revision::Known;
 use crate::role::Scope;
 use crate::store::Store;
+use crate::told_name::{ToldName, names_later, quoted};
 use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
-    Action, ActionId, Actor, Applied, AreaId, BlockId, Capability, Changed, Created, Document,
-    Error, Limit, Mutation, Operation, Origin, PageId, Permission, Place, ProposalId, RowId,
-    Sensitive, Workspace,
+    Action, ActionId, Actor, Applied, AreaId, AttachmentId, AutomationSetup, BlockId, Capability,
+    Changed, Created, Document, Error, Limit, Mutation, Operation, Origin, PageId, Permission,
+    Place, ProposalId, RowId, Sensitive, Worker, Workspace,
 };
 
 pub(crate) const PROPOSALS: &str = "proposals";
@@ -184,6 +188,9 @@ fn gone(error: Error, missing: &str) -> Error {
 
 fn missing(steps: &[Staged]) -> String {
     let first = steps.first().map(|step| &step.mutation);
+    if matches!(first, Some(Mutation::MoveRows { .. })) {
+        return "A row, field or Table of this move no longer exists.".into();
+    }
     let noun = match first.and_then(scope_of) {
         Some(Scope::Area(_)) => "The area",
         Some(Scope::Page(_)) => "The Page",
@@ -206,8 +213,47 @@ fn hostless(actor: &Actor) -> bool {
     }
 }
 
+fn assigning(setup: &AutomationSetup) -> String {
+    let Some(assign) = setup.assigns() else {
+        return String::new();
+    };
+    let when = match (&setup.trigger, setup.assign_step()) {
+        (Some(trigger), Some((_, step))) if !step.only_if.is_empty() => {
+            let condition = ToldName::Condition(trigger.table().clone(), step.only_if.clone());
+            format!(", {}", condition.later())
+        }
+        _ => String::new(),
+    };
+    format!("; it {}{when}", assign_summary(assign))
+}
+
 impl<S: Store> Workspace<S> {
     pub fn proposals(&mut self) -> Result<Vec<Proposal>, Error> {
+        self.proposals_for(&Permission::Owner)
+    }
+
+    pub(crate) fn proposals_for(&mut self, reader: &Permission) -> Result<Vec<Proposal>, Error> {
+        let mut proposals = self.stored_proposals()?;
+        if !proposals.is_empty() {
+            let titles = self.page_titles()?;
+            let known = &mut Known::default();
+            for proposal in &mut proposals {
+                let description = self.stored_text(proposal);
+                proposal.description = self.names_told(reader, &description, &titles, known);
+            }
+        }
+        Ok(proposals)
+    }
+
+    fn stored_text(&mut self, proposal: &Proposal) -> String {
+        if names_later(&proposal.description) {
+            return proposal.description.clone();
+        }
+        self.described(&proposal.steps, proposal.run.as_ref())
+            .unwrap_or_else(|_| missing(&proposal.steps))
+    }
+
+    pub(crate) fn stored_proposals(&mut self) -> Result<Vec<Proposal>, Error> {
         Ok(read(self.doc(&Document::Workspace)?))
     }
 
@@ -236,7 +282,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn deny_hostless_proposals(&mut self) -> Result<(), Error> {
         let owner = Actor::Person(self.owner().clone());
-        for proposal in self.proposals()? {
+        for proposal in self.stored_proposals()? {
             if hostless(&proposal.actor) {
                 self.deny_stored(&owner, &Permission::Owner, proposal)?;
             }
@@ -245,10 +291,23 @@ impl<S: Store> Workspace<S> {
     }
 
     fn stored_proposal(&mut self, id: &ProposalId) -> Result<Proposal, Error> {
-        self.proposals()?
+        self.stored_proposals()?
             .into_iter()
             .find(|kept| kept.id == *id)
             .ok_or_else(|| Error::Refused("That proposal was already approved or denied.".into()))
+    }
+
+    pub fn proposed_workers(
+        &mut self,
+        proposal: &ProposalId,
+    ) -> Result<Vec<(RowId, Worker)>, Error> {
+        let mut workers = Vec::new();
+        for step in self.stored_proposal(proposal)?.steps {
+            if let Mutation::MoveRows { from, rows, .. } = &step.mutation {
+                workers.extend(self.row_workers(from, rows)?);
+            }
+        }
+        Ok(workers)
     }
 
     pub(crate) fn propose(
@@ -269,6 +328,58 @@ impl<S: Store> Workspace<S> {
         self.propose_staged(actor, origin, permission, vec![Staged::of(mutation)], None)
     }
 
+    fn described(
+        &mut self,
+        steps: &[Staged],
+        run: Option<&(BlockId, String)>,
+    ) -> Result<String, Error> {
+        let mut summary = Vec::new();
+        for step in steps {
+            let operation = Operation::Mutation(step.mutation.clone());
+            summary.push(self.nameless_title(&operation, &mut Known::default()));
+        }
+        let mut summary = summary.join("; ");
+        for step in steps {
+            match &step.mutation {
+                Mutation::CreateAutomation { setup } | Mutation::SetAutomation { setup, .. } => {
+                    summary.push_str(&assigning(setup));
+                }
+                Mutation::CreatePageFrom {
+                    template, parent, ..
+                } => {
+                    summary.push_str(&self.made_from(template, parent.as_ref())?);
+                }
+                Mutation::InsertTemplate { template, page, .. } => {
+                    summary.push_str(&self.made_from(template, Some(page))?);
+                }
+                Mutation::MoveRows {
+                    from, to, fields, ..
+                } => summary.push_str(&self.matching_summary(from, to, fields)?),
+                _ => {}
+            }
+        }
+        Ok(match run {
+            Some((app, action)) => {
+                let app = ToldName::App(app.clone()).later();
+                format!("Run {} of {app}: {summary}", quoted(action))
+            }
+            None => summary,
+        })
+    }
+
+    fn made_from(&mut self, template: &PageId, within: Option<&PageId>) -> Result<String, Error> {
+        let joined = match within {
+            Some(page) => self.template_of(page)?,
+            None => None,
+        };
+        let joined = joined.map(|joined| {
+            let joined = ToldName::Page(joined).later();
+            format!("; it becomes part of the template {joined}")
+        });
+        let made = ToldName::MadeFrom(template.clone()).later();
+        Ok(joined.unwrap_or_default() + &made)
+    }
+
     pub(crate) fn propose_staged(
         &mut self,
         actor: Actor,
@@ -285,56 +396,7 @@ impl<S: Store> Workspace<S> {
         }) {
             return Err(Error::NotAllowed);
         }
-        let titles = self.page_titles()?;
-        let summary: Vec<String> = steps
-            .iter()
-            .map(|step| {
-                self.title(
-                    &Operation::Mutation(step.mutation.clone()),
-                    &titles,
-                    &mut Known::default(),
-                )
-            })
-            .collect();
-        let mut summary = summary.join("; ");
-        for step in &steps {
-            if let Mutation::CreateAutomation { setup } | Mutation::SetAutomation { setup, .. } =
-                &step.mutation
-                && let Some(assign) = setup.assigns()
-            {
-                let when = self.assign_condition(setup)?;
-                summary = format!("{summary}; it {}{when}", self.assign_summary(assign)?);
-            }
-            if let Mutation::CreatePageFrom {
-                template,
-                parent: Some(page),
-                ..
-            }
-            | Mutation::InsertTemplate { template, page, .. } = &step.mutation
-                && let Some(joined) = self.under(page)?.template
-            {
-                summary = format!(
-                    "{summary}; it becomes part of the template {}{}",
-                    quoted(&joined),
-                    self.template_summary(template)?
-                );
-            } else if let Mutation::CreatePageFrom { template, .. }
-            | Mutation::InsertTemplate { template, .. } = &step.mutation
-            {
-                summary = format!("{summary}{}", self.template_summary(template)?);
-            }
-        }
-        let description = match &run {
-            Some((app, action)) => {
-                let name = self
-                    .apps()?
-                    .into_iter()
-                    .find(|entry| entry.id == *app)
-                    .map_or_else(String::new, |entry| entry.name);
-                format!("Run {action} of {name}: {summary}")
-            }
-            None => summary,
-        };
+        let description = self.described(&steps, run.as_ref())?;
         let proposal = Proposal {
             id: ProposalId::new()?,
             actor: actor.clone(),
@@ -382,11 +444,15 @@ impl<S: Store> Workspace<S> {
         Ok(Written::new(Document::Workspace, Changed::Proposals))
     }
 
-    pub(crate) fn forget_about(&mut self, ids: &[&str]) -> Result<bool, Error> {
+    pub(crate) fn forget_about(
+        &mut self,
+        ids: &[&str],
+    ) -> Result<Option<Vec<AttachmentId>>, Error> {
         let doc = self.doc(&Document::Workspace)?;
         let Some(map) = model::child(doc, &ROOT, PROPOSALS) else {
-            return Ok(false);
+            return Ok(None);
         };
+        let mut files = Vec::new();
         let stale: Vec<String> = model::sorted_in(doc, &map)
             .into_iter()
             .filter(|listed| {
@@ -394,14 +460,20 @@ impl<S: Store> Workspace<S> {
                 let run = named::<Option<(BlockId, String)>>(listed.get(RUN).unwrap_or_default());
                 (steps.iter().chain(&run)).any(|named| ids.contains(&named.as_str()))
             })
-            .map(|listed| listed.id)
+            .map(|listed| {
+                let steps = listed.get(MUTATION).unwrap_or_default();
+                if let Ok(steps) = serde_json::from_str::<Vec<Staged>>(steps) {
+                    files.extend(attachments(&steps));
+                }
+                listed.id
+            })
             .collect();
         for id in &stale {
             if let Some(entry) = model::live_in(doc, &map, id) {
                 retire(doc, &entry)?;
             }
         }
-        Ok(!stale.is_empty())
+        Ok((!stale.is_empty()).then_some(files))
     }
 
     fn authorize(
@@ -411,8 +483,14 @@ impl<S: Store> Workspace<S> {
         mutation: &Mutation,
     ) -> Result<(), Error> {
         self.permit(approver)?;
-        if !matches!(by, Permission::Owner) {
-            let scope = self.scope_of(mutation)?.ok_or(Error::NotAllowed)?;
+        if matches!(by, Permission::Owner) {
+            return Ok(());
+        }
+        let mut scopes = vec![self.scope_of(mutation)?.ok_or(Error::NotAllowed)?];
+        if let Mutation::MoveRows { to, .. } = mutation {
+            scopes.push(Scope::Table(to.clone()));
+        }
+        for scope in scopes {
             if !self.permission_allows(by, &scope)?.approve {
                 return Err(Error::Denied {
                     capability: Capability::Approve,
@@ -433,6 +511,7 @@ impl<S: Store> Workspace<S> {
         let missing = missing(&stored.steps);
         for step in &stored.steps {
             self.authorize(approver, by, &step.mutation)
+                .and_then(|()| self.check_still_named(&stored.actor, &step.mutation))
                 .map_err(|error| gone(error, &missing))?;
         }
         let prelude = self.unpropose(proposal)?;
@@ -478,6 +557,11 @@ impl<S: Store> Workspace<S> {
             self.authorize(approver, by, &step.mutation)
                 .map_err(|error| gone(error, &missing(&stored.steps)))?;
         }
+        let description = self.stored_text(&stored);
+        let files = attachments(&stored.steps).into_iter().collect();
+        let forgotten = self
+            .forgotten(files, &HashSet::new(), Some(&stored.id))
+            .unwrap_or_default();
         let written = self.unpropose(&stored.id)?;
         let id = ActionId::new()?;
         let action = Action {
@@ -487,7 +571,7 @@ impl<S: Store> Workspace<S> {
             permission: by.clone(),
             operation: Operation::Denied {
                 proposal: stored.id,
-                description: stored.description,
+                description,
                 targets: targets(&stored.steps),
             },
             changes: Vec::new(),
@@ -496,6 +580,7 @@ impl<S: Store> Workspace<S> {
             approver: Some(approver.clone()),
             quiet: false,
         };
+        self.pending.extend(forgotten);
         self.record(action, &written.touched, Vec::new(), Vec::new())?;
         Ok(Applied {
             action: id,

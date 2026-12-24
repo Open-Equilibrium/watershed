@@ -19,10 +19,12 @@ import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/github_accounts.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/host_notices.dart';
+import 'package:liquid/src/rust/api/hosts.dart';
 import 'package:liquid/src/rust/api/linked_thread.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/project_settings.dart';
 import 'package:liquid/src/rust/api/provider_setup.dart';
+import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/scheduled_tasks.dart';
 import 'package:liquid/src/rust/api/session.dart';
@@ -164,6 +166,23 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   Map<String, String> threadRoots = {};
   final startRoots = <String>[];
   final startThreads = <String>[];
+  final callingThreads = <String>[];
+  BridgeHostAccess access = .ready;
+  void Function()? answered;
+
+  @override
+  String? pairing;
+
+  @override
+  Future<BridgeHostAccess> answerTo(
+    LiquidWorkspace workspace,
+    String name,
+  ) async {
+    await hook('answer');
+    answered?.call();
+    return access;
+  }
+
   final startReviewComments = <BridgeReviewComment>[];
   final startPreviewAnnotations = <BridgePreviewAnnotation>[];
   Object? cloneError;
@@ -212,10 +231,12 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     List<BridgeThreadReference> threads = const [],
     BridgeSetChoice choice = defaultSet,
     BridgeToolChanges changes = noToolChanges,
+    bool passesCalls = false,
   }) async {
     startRoots.add(root);
     startTools.add((choice, changes));
     startThreads.add(thread);
+    if (passesCalls) callingThreads.add(thread);
     calls.add(
       'start $text ${model.model} base=$base worktree=$worktree ${permissions.name}${builtIn ? ' built-in' : ''}${_attached(attachments)}${branch == null ? '' : ' branch=$branch'}${title == null ? '' : ' title=$title'}',
     );
@@ -1432,6 +1453,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
 
 BridgeAgent agentOf(
   String name, {
+  String? id,
   bool named = true,
   String? title,
   String icon = '',
@@ -1441,7 +1463,7 @@ BridgeAgent agentOf(
   String? set,
   BridgePermissions permissions = .supervised,
 }) => BridgeAgent(
-  id: 'agent-$name',
+  id: id ?? 'agent-$name',
   setId: set,
   name: name,
   title: title ?? name,
@@ -1580,7 +1602,22 @@ class FakeSession({@override var String id = 'thread-1'})
     activity: current.activity,
     tools: tools,
     instructions: instructionSources,
+    earlier: current.earlier,
+    start: current.start,
   );
+
+  final earlierItems = <String, BridgeEarlierItems>{};
+
+  @override
+  Future<BridgeEarlierItems> earlier(String cursor) async {
+    calls.add('earlier $cursor');
+    await hook('earlier');
+    if (refuses) throw StateError('Not now.');
+    return earlierItems[cursor]!;
+  }
+
+  @override
+  void dropEarlier() => calls.add('drop earlier');
 
   final reviewComments = <BridgeReviewComment>[];
   final previewAnnotations = <BridgePreviewAnnotation>[];
@@ -3251,6 +3288,8 @@ BridgeSnapshot snapshotOf({
   BridgeThreadTools? tools,
   List<BridgeInstructionSource> instructions = const [],
   BridgeThreadActivity activity = idleActivity,
+  String? earlier,
+  int? start,
 }) => BridgeSnapshot(
   sequence: sequence,
   turns: turns,
@@ -3260,12 +3299,15 @@ BridgeSnapshot snapshotOf({
   tools: tools,
   instructions: instructions,
   activity: activity,
+  earlier: earlier,
+  start: start,
 );
 
 BridgeEvent event(
   BridgeEventKind kind,
   int sequence, {
   int? turn,
+  int? place,
   BridgeItem? item,
   String? text,
   BridgeUsage? usage,
@@ -3276,6 +3318,7 @@ BridgeEvent event(
   kind: kind,
   sequence: sequence,
   turn: turn,
+  place: place,
   item: item,
   text: text,
   usage: usage,
@@ -3353,8 +3396,12 @@ BridgeItem item(
 BridgeTaskStep step(String text, BridgeStepStatus status) =>
     BridgeTaskStep(text: text, status: status);
 
-BridgeTranscriptItem chatItem(BridgeItem item, int turn, String text) =>
-    BridgeTranscriptItem(item: item, turn: turn, text: text);
+BridgeTranscriptItem chatItem(
+  BridgeItem item,
+  int turn,
+  String text, {
+  int? place,
+}) => BridgeTranscriptItem(item: item, turn: turn, text: text, place: place);
 
 BridgeTranscriptItem userMessage(int turn, String text) =>
     chatItem(item(turn * 10 + 1, .userMessage, ended: true), turn, text);

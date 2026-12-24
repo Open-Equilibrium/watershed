@@ -1,22 +1,25 @@
 use liquid_core::{
-    Actor, AgentGrant, AgentProfileId, AppAction, AppConnection, AppDraft, AppEntry, AppSummary,
-    AppVersion, Applied, Area, BlockKind, ChangeKind, Created, Dependent, DraftChange, GrantState,
-    IdOffer, PageEntry, Proposal, RoleId, RowPlace, TableEntry, TextStyle, Tile, View,
+    Actor, AgentGrant, AgentProfileId, AppAction, AppConnection, AppDraft, AppEntry, AppFontFamily,
+    AppSummary, AppVersion, Applied, Area, BlockKind, ChangeKind, Created, Dependent, DraftChange,
+    GrantState, IdOffer, LinkedHost, PageEntry, Proposal, RoleId, RowPlace, TableEntry, TextStyle,
+    Tile, View,
 };
 
 use super::{Mirror, mirrors, same_fields, same_kinds};
+use crate::api::hosts::BridgeLinkedHost;
 use crate::api::role::BridgeAgentRole;
 use crate::api::workspace::{
     BridgeAgentGrant, BridgeApp, BridgeAppAction, BridgeAppChange, BridgeAppChangeKind,
-    BridgeAppConnection, BridgeAppDraft, BridgeAppEntry, BridgeAppFile, BridgeAppVersion,
-    BridgeAppView, BridgeAppViewKind, BridgeApplied, BridgeArea, BridgeBlockKind, BridgeDependent,
-    BridgeDependentKind, BridgeDraftConnection, BridgeGrantState, BridgeIdOffer, BridgePage,
-    BridgeProposal, BridgeRowPage, BridgeTable, BridgeTextStyle, BridgeTile, BridgeView,
+    BridgeAppConnection, BridgeAppDraft, BridgeAppEntry, BridgeAppFile, BridgeAppFonts,
+    BridgeAppVersion, BridgeAppView, BridgeAppViewKind, BridgeApplied, BridgeArea, BridgeBlockKind,
+    BridgeDependent, BridgeDependentKind, BridgeDraftConnection, BridgeGrantState, BridgeIdOffer,
+    BridgePage, BridgeProposal, BridgeRowPage, BridgeTable, BridgeTextStyle, BridgeTile,
+    BridgeView,
 };
 use crate::subscriptions::ViewOutcome;
 
 same_kinds! {
-    BridgeGrantState = GrantState { Requested, Allowed, Denied, Revoked }
+    BridgeGrantState = GrantState { Requested, Allowed, Denied, Revoked, Unlinked }
     BridgeAppChangeKind = ChangeKind { Added, Changed, Removed }
 }
 
@@ -34,6 +37,7 @@ fn agent_host(actor: &Actor) -> Option<String> {
 mirrors! {
     (area: Area) -> BridgeArea { id, name }
     (page: PageEntry) -> BridgePage { id, parent, title, icon, template, protected }
+    (host: LinkedHost) -> BridgeLinkedHost { id, name, address, linked }
     (table: TableEntry) -> BridgeTable { id, area, name, icon, protected, template }
     (view: View) -> BridgeView {
         kind_name: match &view.kind {
@@ -48,7 +52,8 @@ mirrors! {
         id, block, title, kind, tabs, tile,
     }
     (grant: AgentGrant) -> BridgeAgentGrant {
-        host, thread, profile, role, area, expires, state,
+        linked: grant.link.is_some(),
+        host, host_name, thread, profile, role, area, expires, state,
     }
     (role: (AgentProfileId, RoleId)) -> BridgeAgentRole {
         agent: role.0.to_string(),
@@ -65,6 +70,10 @@ mirrors! {
             .iter()
             .find_map(|step| liquid_core::sensitive_kind(&step.mutation))
             .mirror(),
+        moves: proposal
+            .steps
+            .iter()
+            .all(|step| matches!(step.mutation, liquid_core::Mutation::MoveRows { .. })),
         template: proposal.template().map(|from| from.template.to_string()),
         title: proposal.template().and_then(|from| from.title.map(str::to_owned)),
         area: proposal.template().map(|from| from.area.to_string()),
@@ -73,8 +82,12 @@ mirrors! {
         id, actor, at, description,
     }
     (offer: IdOffer) -> BridgeIdOffer { prefix, numbered, column, from_column, new_numbers }
-    (place: RowPlace) -> BridgeRowPage { page, area, table, row, title, written }
+    (place: RowPlace) -> BridgeRowPage {
+        moved_to: place.moved_to.map(|(table, _)| table.to_string()),
+        page, area, table, row, title, written,
+    }
     (app: AppEntry) -> BridgeAppEntry { id, page, name }
+    (family: AppFontFamily) -> BridgeAppFonts { key, fonts }
     (summary: AppSummary) -> BridgeApp { actions, connections, draft, versions }
     (action: AppAction) -> BridgeAppAction { name, description }
     (connection: AppConnection) -> BridgeAppConnection { alias, table }
@@ -84,6 +97,7 @@ mirrors! {
         host: draft.author.as_ref().and_then(agent_host),
         files: draft
             .files
+            .described()
             .into_iter()
             .map(|(path, text)| BridgeAppFile { path, text })
             .collect(),
@@ -190,12 +204,14 @@ impl Mirror<BridgeApplied> for Applied {
             at: None,
             field: None,
             row: None,
+            rows: Vec::new(),
             option: None,
             tab: None,
             elements: Vec::new(),
             line: None,
             automation: None,
             role: None,
+            comment: None,
             ran: self.ran.mirror(),
         };
         match self.created {
@@ -215,15 +231,16 @@ impl Mirror<BridgeApplied> for Applied {
             }
             Some(Created::Field(field)) => answer.field = Some(field.mirror()),
             Some(Created::Row(row)) => answer.row = Some(row.mirror()),
+            Some(Created::Rows(rows)) => answer.rows = rows.mirror(),
             Some(Created::Option(option)) => answer.option = Some(option.mirror()),
             Some(Created::Tab(tab)) => answer.tab = Some(tab.mirror()),
             Some(Created::Line(line)) => answer.line = Some(line.mirror()),
             Some(Created::Automation(automation)) => answer.automation = Some(automation.mirror()),
             Some(Created::Role(role)) => answer.role = Some(role.mirror()),
+            Some(Created::Comment(comment)) => answer.comment = Some(comment.mirror()),
             Some(Created::Elements(elements)) => answer.elements = elements.mirror(),
             Some(
-                Created::Rows(_)
-                | Created::Source(_)
+                Created::Source(_)
                 | Created::Sources(_)
                 | Created::SourceTab(_)
                 | Created::Proposal(_)

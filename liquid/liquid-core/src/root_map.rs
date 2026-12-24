@@ -9,8 +9,9 @@ use sha2::{Digest, Sha256};
 
 use crate::model::{self, APPS, AREAS, BLOCKS, PAGES, TABLES, VIEWS};
 use crate::{
-    Document, Error, agent, agent_grant, app, app_draft, automation, capability, capability_folder,
-    capability_set, link_index, proposal, role, section_value, source, source_tab,
+    Document, Error, agent, agent_grant, app, app_draft, app_files, automation, capability,
+    capability_folder, capability_set, comment, link_index, proposal, role, section_value, source,
+    source_tab,
 };
 
 pub(crate) const WORKSPACE: &[&str] = &[
@@ -37,16 +38,19 @@ pub(crate) const PAGE: &[&str] = &[BLOCKS, VIEWS];
 pub(crate) const TABLE: &[&str] = &[BLOCKS, VIEWS];
 pub(crate) const APP: &[&str] = &[
     VIEWS,
-    app::FILES,
+    app_files::FILES,
+    app_files::ASSETS,
     app::CONNECTIONS,
     app_draft::VERSIONS,
     app_draft::DRAFTS,
 ];
 pub(crate) const SOURCE: &[&str] = &[source_tab::TABS];
+pub(crate) const COMMENTS: &[&str] = &[comment::COMMENTS];
 pub(crate) const CODE: &[&str] = &[];
 
 pub(crate) fn names(document: &Document) -> &'static [&'static str] {
     match document {
+        Document::Comments(_) => COMMENTS,
         Document::Workspace => WORKSPACE,
         Document::Area(_) => AREA,
         Document::Page(_) => PAGE,
@@ -79,7 +83,7 @@ pub(crate) fn begin(
 }
 
 static CHANGES: LazyLock<BTreeMap<&'static str, Change>> = LazyLock::new(|| {
-    let all = [WORKSPACE, AREA, PAGE, TABLE, APP, SOURCE]
+    let all = [WORKSPACE, AREA, PAGE, TABLE, APP, SOURCE, COMMENTS]
         .into_iter()
         .flatten();
     all.map(|name| {

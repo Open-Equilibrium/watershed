@@ -91,7 +91,7 @@ async fn remote_access_checks_ports_pairing_names_and_handshake_limits_after_a_b
     drop(local);
     service.stop().await;
     let holder = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
-    let (_service, local) = start_service(&home).await;
+    let (service, local) = start_service(&home).await;
     let waiting = local.remote_status().await.unwrap().expect("still on");
     assert!(waiting.addresses.is_empty());
     assert!(waiting.waiting.is_some(), "on, not listening yet");
@@ -144,4 +144,5 @@ async fn remote_access_checks_ports_pairing_names_and_handshake_limits_after_a_b
         async || tablet.status().await.is_err().then_some(()),
     )
     .await;
+    service.stop().await;
 }

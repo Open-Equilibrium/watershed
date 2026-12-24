@@ -1,6 +1,6 @@
 use crate::{
     AppError,
-    transform::{self, Built},
+    transform::{self, Built, Import},
 };
 use std::{collections::HashMap, rc::Rc};
 
@@ -26,8 +26,8 @@ impl BuildCache {
             return Ok(built.clone());
         }
         let built = Rc::new(transform::build(name, source)?);
-        let imports = built.imports.iter().map(|(specifier, _)| specifier.len());
-        let retained = imports.map(|bytes| bytes + size_of::<(String, usize)>());
+        let imports = built.imports.iter().map(|import| import.name.len());
+        let retained = imports.map(|bytes| bytes + size_of::<Import>());
         let weight = name.len() + source.len() + built.code.len() + built.map.len();
         let weight = weight + retained.sum::<usize>();
         if let Some((.., old)) = self.entries.remove(name) {
@@ -57,7 +57,7 @@ mod tests {
             let imports = built
                 .imports
                 .iter()
-                .map(|(specifier, _)| specifier.len() + 32);
+                .map(|import| import.name.len() + size_of::<super::Import>());
             name.len() + source.len() + built.code.len() + built.map.len() + imports.sum::<usize>()
         };
         let a = "import { b } from \"./b\";\nexport const a = b;";

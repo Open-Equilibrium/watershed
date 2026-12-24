@@ -57,6 +57,7 @@ fn scribe() -> Actor {
         profile: AgentProfileId::new("scribe"),
         for_person: PersonId::new("observer"),
         host: String::new(),
+        host_name: String::new(),
         thread: "thread".into(),
     }
 }
@@ -78,6 +79,7 @@ impl Twins {
                 kind: RevertKind::Revert,
                 copied: Vec::new(),
                 passed: self.dice.some(&self.ids, 2),
+                purged: false,
             },
             1 if !self.ids.is_empty() => Operation::Keep {
                 kept: self.dice.some(&self.ids, 3),

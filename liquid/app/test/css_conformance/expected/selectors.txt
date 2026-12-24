@@ -1,0 +1,627 @@
+=== basic 1cc257c4
+# 400
+div.page 0 1 400 5
+ div 0 1 400 5
+ section 0 7 20 5
+ div.a 0 13 30 5
+ div 0 19 40 5
+ div.a.b 0 25 50 5
+ section.a 0 31 60 5
+ div.c 0 37 70 5
+ div 0 43 70 5
+# 400 2x
+div.page 0 1 400 5
+ div 0 1 400 5
+ section 0 7 20 5
+ div.a 0 13 30 5
+ div 0 19 40 5
+ div.a.b 0 25 50 5
+ section.a 0 31 60 5
+ div.c 0 37 70 5
+ div 0 43 70 5
+=== combinators a39f49fb
+# 400
+div.page 0 0 400 40
+ div.a 0 0 20 5
+ div.outer 0 5 10 5
+  div.a 0 5 30 5
+  div.deep 0 10 60 5
+ div.b 0 10 10 5
+ div.c 0 15 40 5
+ div.c 0 20 10 5
+ div.d 0 25 50 5
+ div.d 0 30 50 5
+ div.deep 0 35 10 5
+# 400 2x
+div.page 0 0 400 40
+ div.a 0 0 20 5
+ div.outer 0 5 10 5
+  div.a 0 5 30 5
+  div.deep 0 10 60 5
+ div.b 0 10 10 5
+ div.c 0 15 40 5
+ div.c 0 20 10 5
+ div.d 0 25 50 5
+ div.d 0 30 50 5
+ div.deep 0 35 10 5
+=== attributes ffb5ddc9
+# 400
+div.page 0 0 400 40
+ div 0 0 20 5
+ div 0 5 30 5
+ div 0 10 40 5
+ div 0 15 50 5
+ div 0 20 60 5
+ div 0 25 70 5
+ input 0 30 80 10
+# 400 2x
+div.page 0 0 400 40
+ div 0 0 20 5
+ div 0 5 30 5
+ div 0 10 40 5
+ div 0 15 50 5
+ div 0 20 60 5
+ div 0 25 70 5
+ input 0 30 80 10
+=== structure 3f3f2756
+# 400
+div.page 0 1 400 91
+ div.list 0 1 400 47
+  div 10 1 20 7
+  div 0 9 40 6
+  div 0 15 10 7
+  div 10 22 10 6
+  div 0 28 10 7
+  div 0 35 50 6
+  div 10 41 30 7
+ div.solo 0 48 400 5
+  div 0 48 60 5
+ div.void 0 53 400 9
+ div.void 0 62 400 30 | 0 67 20 20
+# 400 2x
+div.page 0 1 400 91
+ div.list 0 1 400 47
+  div 10 1 20 7
+  div 0 9 40 6
+  div 0 15 10 7
+  div 10 22 10 6
+  div 0 28 10 7
+  div 0 35 50 6
+  div 10 41 30 7
+ div.solo 0 48 400 5
+  div 0 48 60 5
+ div.void 0 53 400 9
+ div.void 0 62 400 30 | 0 67 20 20
+=== of-type c7bba8ab
+# 400
+div.page 0 0 400 30
+ div.list 0 0 400 30
+  div 0 0 10 5
+  section 0 5 20 5
+  div 0 10 10 5
+  section 0 15 40 5
+  section 0 20 30 5
+  div 0 25 50 5
+# 400 2x
+div.page 0 0 400 30
+ div.list 0 0 400 30
+  div 0 0 10 5
+  section 0 5 20 5
+  div 0 10 10 5
+  section 0 15 40 5
+  section 0 20 30 5
+  div 0 25 50 5
+=== logic 8c3de5cc
+# 400
+div.page 0 0 400 22
+ div.a 0 0 10 5
+ div.b 0 5 20 6
+ div.c 5 11 20 6
+ div.d 5 17 20 5
+# 400 2x
+div.page 0 0 400 22
+ div.a 0 0 10 5
+ div.b 0 5 20 6
+ div.c 5 11 20 6
+ div.d 5 17 20 5
+=== form-states ca7ea693
+# 400
+div.page 0 0 400 50
+ input 0 0 20 10
+ input 0 10 30 10
+ input 0 20 40 10
+ button 0 30 50 10
+ button 0 40 60 10
+# 400 2x
+div.page 0 0 400 50
+ input 0 0 20 10
+ input 0 10 30 10
+ input 0 20 40 10
+ button 0 30 50 10
+ button 0 40 60 10
+=== root 32e7e569
+# 400
+div.page 0 0 400 15
+ div.a 0 0 30 5
+ div.b 0 5 40 5
+ div.c 0 10 50 5
+# 400 2x
+div.page 0 0 400 15
+ div.a 0 0 30 5
+ div.b 0 5 40 5
+ div.c 0 10 50 5
+=== cascade 9c5c9a24
+# 400
+div.page 0 0 400 20
+ div.a 0 0 30 5
+ div.a 0 5 40 5
+ div.b 0 10 50 5
+ div.c 0 15 70 5
+# 400 2x
+div.page 0 0 400 20
+ div.a 0 0 30 5
+ div.a 0 5 40 5
+ div.b 0 10 50 5
+ div.c 0 15 70 5
+=== variables 0fd199e1
+# 400
+div.page 0 0 400 40
+ div.a 0 0 30 10
+ div.b 0 10 20 5
+  div.in 0 10 20 5
+ div.c 0 15 30 5
+ div.d 0 20 400 10
+ div.pair 0 30 40 10
+# 400 2x
+div.page 0 0 400 40
+ div.a 0 0 30 10
+ div.b 0 10 20 5
+  div.in 0 10 20 5
+ div.c 0 15 30 5
+ div.d 0 20 400 10
+ div.pair 0 30 40 10
+=== variables-inherit e134e47e
+# 400
+div.page 0 0 400 25
+ div.outer 0 0 80 25
+  div.a 0 0 50 5
+  div.mid 0 5 80 5
+   div.a 0 5 50 5
+  div.wide 0 10 80 5
+  div.initial 0 15 80 5
+  div.unset 0 20 80 5
+# 400 2x
+div.page 0 0 400 25
+ div.outer 0 0 80 25
+  div.a 0 0 50 5
+  div.mid 0 5 80 5
+   div.a 0 5 50 5
+  div.wide 0 10 80 5
+  div.initial 0 15 80 5
+  div.unset 0 20 80 5
+=== before-after fa063317
+# 400
+div.page 0 0 400 220
+ div.a 0 0 400 60 | 40 26 20 20
+ div.b 0 60 400 40 | 0 75 20 20
+ div.c 0 100 400 30
+ div.d 0 130 400 30 | 60 135 20 20
+ div.e 0 160 400 30 | 0 165 20 20
+ div.flex 0 190 400 30 | 190 195 20 20
+:
+2x fff
+1x -*6
+1x 000*6
+1x -*6 000*4
+1x fff
+1x f00*2
+1x -*2
+1x 000*2
+1x -*2
+1x fff
+2x fff*38 00f*2
+1x -*8
+1x 000*8
+1x -*8
+1x -*2
+1x 000*2
+1x -*2
+1x 0f0*2 fff*17 -*2 fff*17 0f0*2
+1x fff*19 000*2
+1x fff*19 -*2
+# 400 2x
+div.page 0 0 400 220
+ div.a 0 0 400 60 | 40 26 20 20
+ div.b 0 60 400 40 | 0 75 20 20
+ div.c 0 100 400 30
+ div.d 0 130 400 30 | 60 135 20 20
+ div.e 0 160 400 30 | 0 165 20 20
+ div.flex 0 190 400 30 | 190 195 20 20
+:
+2x fff
+1x -*6
+1x 000*6
+1x 000*10
+1x fff
+1x f00*2
+1x -*2
+1x 000*2
+1x -*2
+1x fff
+2x fff*38 00f*2
+1x -*8
+1x 000*8
+1x -*8
+1x -*2
+1x 000*2
+1x -*2
+1x 0f0*2 fff*17 -*2 fff*17 0f0*2
+1x fff*19 000*2
+1x fff*19 -*2
+=== placeholder ea6774bf
+# 400
+div.page 0 0 400 30
+ input 0 0 100 30
+:
+1x fff
+4x f00*8
+# 400 2x
+div.page 0 0 400 30
+ input 0 0 100 30
+:
+1x fff
+4x f00*8
+=== hover 81562c32
+# 400
+div.page 0 0 400 70
+ div.box 0 0 400 20
+  div.over 0 0 400 20
+   div.in 0 0 80 20
+   div.lid 0 0 400 20
+ div.b 0 20 40 30
+ div.a 0 50 40 20
+# 400 2x
+div.page 0 0 400 70
+ div.box 0 0 400 20
+  div.over 0 0 400 20
+   div.in 0 0 80 20
+   div.lid 0 0 400 20
+ div.b 0 20 40 30
+ div.a 0 50 40 20
+=== active 2c4d1bbe
+# 400
+div.page 0 0 400 30
+ div.a 0 0 60 20
+ div.b 0 20 400 10
+# 400 2x
+div.page 0 0 400 30
+ div.a 0 0 60 20
+ div.b 0 20 400 10
+=== focus 731f6715
+# 400
+div.page 0 0 400 60
+ div.box 0 0 400 40
+  input.a 10 10 60 20
+ button 0 40 40 20
+# 400 2x
+div.page 0 0 400 60
+ div.box 0 0 400 40
+  input.a 10 10 60 20
+ button 0 40 40 20
+=== focus-visible 75d18709
+# 400
+div.page 0 0 400 30
+ button.a 0 0 60 30
+# 400 2x
+div.page 0 0 400 30
+ button.a 0 0 60 30
+=== inherit-shorthands 487dad5b
+# 400
+div.outer 10 10 380 331
+ div.border 190 20 20 30 | 195 30 10 10
+ div.side 192.5 60 15 20 | 197.5 65 10 10
+ div.style 190 90 20 30 | 195 100 10 10
+ div.space 190 140 20 30 | 195 150 10 10
+ div.font 185 180 30 30
+  div.in 185 180 30 30 | 185 180 30 30
+ button.small 187 220 26 26 | 195 228 10 10
+ div.flow 195 251 10 45
+  span 195 251 10 20 | 195 256 10 10
+  span 195 276 10 20 | 195 281 10 10
+ div.wide 195 306 10 20
+  span 195 306 10 20 | 195 311 10 10
+# 400 2x
+div.outer 10 10 380 331
+ div.border 190 20 20 30 | 195 30 10 10
+ div.side 192.5 60 15 20 | 197.5 65 10 10
+ div.style 190 90 20 30 | 195 100 10 10
+ div.space 190 140 20 30 | 195 150 10 10
+ div.font 185 180 30 30
+  div.in 185 180 30 30 | 185 180 30 30
+ button.small 187 220 26 26 | 195 228 10 10
+ div.flow 195 251 10 45
+  span 195 251 10 20 | 195 256 10 10
+  span 195 276 10 20 | 195 281 10 10
+ div.wide 195 306 10 20
+  span 195 306 10 20 | 195 311 10 10
+=== reset-shorthands f12ac638
+# 400
+div.page 0 10 400 295
+ div.border 10 10 380 30 | 15 20 10 10
+ div.initial 10 50 380 30 | 15 60 10 10
+ div.side 10 90 380 35 | 20 100 10 10
+ div.style 10 135 380 30 | 15 145 10 10
+ div.font 10 175 380 50 | 20 190 20 20
+ div.space 0 235 400 30 | 5 245 10 10
+ div.axis 0 275 400 30 | 10 285 10 10
+# 400 2x
+div.page 0 10 400 295
+ div.border 10 10 380 30 | 15 20 10 10
+ div.initial 10 50 380 30 | 15 60 10 10
+ div.side 10 90 380 35 | 20 100 10 10
+ div.style 10 135 380 30 | 15 145 10 10
+ div.font 10 175 380 50 | 20 190 20 20
+ div.space 0 235 400 30 | 5 245 10 10
+ div.axis 0 275 400 30 | 10 285 10 10
+=== all-at-once 6cfcaa0b
+# 400
+div.page 0 0 400 170
+ div.unset 0 5 20 20 | 0 5 20 20
+ div.initial 20 8 16 16 | 20 8 16 16
+ div.revert 0 30 400 30 | 0 35 20 20
+ div.inherit 0 60 400 30 | 0 65 20 20
+ div.back 0 92 26 26 | 3 95 20 20
+ div 10 130 380 40 | 20 145 10 10
+# 400 2x
+div.page 0 0 400 170
+ div.unset 0 5 20 20 | 0 5 20 20
+ div.initial 20 8 16 16 | 20 8 16 16
+ div.revert 0 30 400 30 | 0 35 20 20
+ div.inherit 0 60 400 30 | 0 65 20 20
+ div.back 0 92 26 26 | 3 95 20 20
+ div 10 130 380 40 | 20 145 10 10
+=== ring-button 3f958e78
+# 400
+div.page 0 0 120 60
+ button.b 10 14 40 20
+:
+13x fff
+1x fff*10 -*40
+3x fff*9 -*42
+1x fff*9 -*5 efefef*32 -*5
+12x fff*9 -*4 efefef*34 -*4
+1x fff*9 -*5 efefef*32 -*5
+3x fff*9 -*42
+1x fff*10 -*40
+# 400 2x
+div.page 0 0 120 60
+ button.b 10 14 40 20
+:
+13x fff
+1x fff*11 -*38
+1x fff*10 -*3 005fcc*33 -*4
+1x fff*9 -*41
+1x fff*9 -*4 efefef*33 -*2 005fcc -
+13x fff*9 - 005fcc - efefef*35 - 005fcc -
+1x fff*9 - 005fcc -*2 efefef*34 - 005fcc -
+1x fff*9 -*39 005fcc -
+1x fff*9 -*3 005fcc*36 -*2
+1x fff*10 -*40
+=== ring-field 6954edf1
+# 400
+div.page 0 0 120 60
+ input.b 10 16 46 24
+:
+15x fff
+1x fff*10 -*46
+3x fff*9 -*48
+1x fff*9 -*6 fff*36 -*6
+1x fff*9 -*5 fff*38 -*5
+14x fff*9 -*4 fff*40 -*4
+1x fff*9 -*5 fff*38 -*5
+1x fff*9 -*6 fff*36 -*6
+3x fff*9 -*48
+1x fff*10 -*46
+# 400 dark
+div.page 0 0 120 60
+ input.b 10 16 46 24
+:
+14x fff
+1x fff*9 -*48
+4x fff*8 -*50
+1x fff*8 -*7 3b3b3b*36 -*7
+1x fff*8 -*6 3b3b3b*38 -*6
+14x fff*8 -*5 3b3b3b*40 -*5
+1x fff*8 -*6 3b3b3b*38 -*6
+1x fff*8 -*7 3b3b3b*36 -*7
+4x fff*8 -*50
+1x fff*9 -*48
+# 400 2x
+div.page 0 0 120 60
+ input.b 10 16 46 24
+:
+15x fff
+1x fff*9 -*45 fff -
+1x fff*9 -*5 005fcc*38 -*4
+1x fff*9 -*47
+1x fff*9 -*5 fff*38 -*2 005fcc -
+1x fff*9 -*4 fff*40 - 005fcc -
+16x fff*9 - 005fcc - fff*41 - 005fcc -
+1x fff*9 -*4 fff*40 - 005fcc -
+1x fff*9 -*47
+1x fff*10 -*2 005fcc*41 -*3
+1x fff*9 -*47
+# 400 2x dark
+div.page 0 0 120 60
+ input.b 10 16 46 24
+:
+14x fff
+1x fff*10 -*45
+1x fff*9 -*47
+1x fff*8 -*6 99c8ff*38 -*5
+1x fff*8 -*49
+1x fff*8 -*6 3b3b3b*38 -*2 99c8ff -*2
+1x fff*8 -*5 3b3b3b*40 - 99c8ff -*2
+16x fff*8 -*2 99c8ff - 3b3b3b*41 - 99c8ff -*2
+1x fff*8 -*5 3b3b3b*40 - 99c8ff -*2
+1x fff*8 -*49
+1x fff*8 -*4 99c8ff*41 -*4
+1x fff*9 -*48
+1x fff*10 -*46
+=== ring-tick 2ff3cabe
+# 400
+div.page 0 0 120 60
+ input.b 14 18 13 13
+:
+14x fff
+1x fff*11 -*19
+5x fff*10 -*21
+1x fff*10 -*7 fff*7 -*7
+7x fff*10 -*6 fff*9 -*6
+1x fff*10 -*7 fff*7 -*7
+5x fff*10 -*21
+1x fff*11 -*19
+# 400 2x
+div.page 0 0 120 60
+ input.b 14 18 13 13
+:
+14x fff
+1x fff*12 -*17
+1x fff*11 -*3 005fcc*12 -*4
+1x fff*10 -*20
+1x fff*10 -*18 005fcc -
+1x fff*10 - 005fcc -*16 005fcc -
+1x fff*10 - 005fcc -*4 fff*8 -*4 005fcc -
+8x fff*10 - 005fcc -*3 fff*10 -*3 005fcc -
+1x fff*10 - 005fcc -*4 fff*9 -*3 005fcc -
+2x fff*10 - 005fcc -*16 005fcc -
+1x fff*10 -*18 005fcc -
+1x fff*10 -*3 005fcc*15 -*2
+1x fff*11 -*19
+=== ring-element 625e8a31
+# 400
+div.page 0 0 120 60
+ div.b 10 10 40 20
+:
+8x fff
+1x fff*11 -*38
+1x fff*10 -*40
+1x fff*9 -*42
+1x fff*8 -*44
+1x fff*8 -*8 fff*28 -*8
+1x fff*8 -*6 fff*32 -*6
+2x fff*8 -*5 fff*34 -*5
+1x fff*8 -*4 fff*35 -*5
+7x fff*8 -*4 fff*36 -*4
+2x fff*8 -*5 fff*34 -*5
+1x fff*8 -*6 fff*32 -*6
+1x fff*8 -*9 fff*26 -*9
+1x fff*8 -*44
+1x fff*9 -*42
+1x fff*10 -*40
+1x fff*11 -*38
+# 400 2x
+div.page 0 0 120 60
+ div.b 10 10 40 20
+:
+8x fff
+1x fff*13 -*34
+1x fff*11 -*5 005fcc*28 -*5
+1x fff*10 -*36 005fcc -*3
+1x fff*9 -*2 005fcc -*4 fff*28 -*6
+1x fff*9 -*4 fff*33 -*5
+1x fff*8 -*4 fff*35 -*4
+2x fff*8 -*4 fff*36 - 005fcc -
+8x fff*8 - 005fcc - fff*37 - 005fcc -
+1x fff*8 -*4 fff*36 - 005fcc -
+1x fff*8 -*4 fff*35 -*2 005fcc -
+1x fff*8 -*2 005fcc -*2 fff*34 -*4
+1x fff*9 -*5 fff*31 -*3 005fcc -*2
+1x fff*9 -*38 005fcc -*2
+1x fff*10 -*4 005fcc*32 -*3
+1x fff*12 -*36
+=== ring-plain 6f9f1e21
+# 400
+div.page 0 0 120 60
+ div.b 10 10 40 20
+:
+8x fff
+1x fff*9 -*42
+3x fff*8 -*44
+1x fff*8 -*6 fff*32 -*6
+1x fff*8 -*5 fff*34 -*5
+12x fff*8 -*4 fff*36 -*4
+1x fff*8 -*5 fff*34 -*5
+1x fff*8 -*6 fff*32 -*6
+3x fff*8 -*44
+1x fff*9 -*42
+# 400 2x
+div.page 0 0 120 60
+ div.b 10 10 40 20
+:
+8x fff
+1x fff*10 -*39
+1x fff*9 -*4 005fcc*34 -*3
+1x fff*8 -*43
+1x fff*8 -*5 fff*34 -*2 005fcc -
+1x fff*8 -*4 fff*36 - 005fcc -
+14x fff*8 - 005fcc - fff*37 - 005fcc -
+1x fff*8 -*4 fff*36 - 005fcc -
+1x fff*8 -*43
+1x fff*9 -*2 005fcc*37 -*3
+1x fff*10 -*40
+=== booleans-as-words 792fc126
+# 400
+div.page 0 0 400 30
+ i 5 0 20 10
+ i 5 10 20 10
+ i 5 20 20 10
+:
+2x fff 369*4
+2x fff 933*4
+2x fff 369*4
+# 400 2x
+div.page 0 0 400 30
+ i 5 0 20 10
+ i 5 10 20 10
+ i 5 20 20 10
+:
+2x fff 369*4
+2x fff 933*4
+2x fff 369*4
+=== empty-with-texts-without-letters 9d7c09a5
+# 400
+div.page 0 0 200 52
+ p 0 0 200 9
+ p 0 13 200 9
+ p 0 26 200 6
+ p 0 36 200 6
+  b 3 39 0 0
+ p 0 46 200 6
+  b 3 49 0 0
+# 400 2x
+div.page 0 0 200 52
+ p 0 0 200 9
+ p 0 13 200 9
+ p 0 26 200 6
+ p 0 36 200 6
+  b 3 39 0 0
+ p 0 46 200 6
+  b 3 49 0 0
+=== unquoted-attribute-values ac858d88
+# 400
+div.page 0 0 400 30
+ div 0 0 10 5
+ div 0 5 10 5
+ div 0 10 10 5
+ div 0 15 10 5
+ div 0 20 10 5
+ div 0 25 10 5
+# 400 2x
+div.page 0 0 400 30
+ div 0 0 10 5
+ div 0 5 10 5
+ div 0 10 10 5
+ div 0 15 10 5
+ div 0 20 10 5
+ div 0 25 10 5

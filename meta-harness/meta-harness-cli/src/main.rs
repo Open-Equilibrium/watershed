@@ -1,5 +1,6 @@
 mod agents;
 mod args;
+mod device_call;
 mod guard;
 mod hosts;
 mod install;
@@ -106,8 +107,13 @@ fn main() -> ExitCode {
     for (name, value) in environment {
         unsafe { std::env::set_var(name, value) }
     }
-    if let [relay::COMMAND, rest @ ..] = &args[..] {
-        relay_tools(rest);
+    match &args[..] {
+        [relay::COMMAND, rest @ ..] => relay_tools(rest),
+        [device_call::COMMAND, thread] => device_call::run(thread),
+        ["serve", "--home", folder, ..] => unsafe {
+            std::env::set_var("META_HARNESS_HOME", folder);
+        },
+        _ => {}
     }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()

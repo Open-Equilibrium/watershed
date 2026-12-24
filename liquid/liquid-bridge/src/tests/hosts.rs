@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use meta_harness_core::{Access, ClientKind, Service, remote};
 
-use super::t3::{Home, config, stop};
+use super::t3::{Home, config, scripted_agent, stop};
 use crate::api::hosts::{
     BridgeReach, client_name, pair_with, reach_local_agent_host, reach_remote_with, tag,
 };
@@ -13,7 +13,7 @@ use crate::api::session::{AgentHost, RUNTIME};
 use crate::keys::{DeviceTokens, Tokens};
 
 #[derive(Default)]
-struct Memory(Mutex<HashMap<String, String>>);
+pub(super) struct Memory(Mutex<HashMap<String, String>>);
 
 impl Tokens for Memory {
     fn read(&self, address: &str) -> Result<Option<String>, String> {
@@ -37,7 +37,7 @@ impl Tokens for Memory {
 fn start(home: &Path) -> Service {
     RUNTIME
         .block_on(Service::start_with_remote(
-            config(home, Vec::new()),
+            config(home, vec![scripted_agent()]),
             Some(vec![Ipv4Addr::LOCALHOST.into()]),
         ))
         .expect("the service starts")
@@ -65,17 +65,18 @@ fn remote_on_free(local: &remote::Host) -> u16 {
 
 const CLIENT: &str = "liquid-studio-s-mac";
 
-struct Remote {
-    service: Service,
-    local: remote::Host,
-    url: String,
+pub(super) struct Remote {
+    pub(super) service: Service,
+    pub(super) local: remote::Host,
+    pub(super) url: String,
     port: u16,
-    home: Home,
+    pub(super) home: Home,
 }
 
 impl Remote {
-    fn new(name: &str) -> Self {
+    pub(super) fn new(name: &str) -> Self {
         let home = Home::new(name);
+        std::fs::write(home.0.join("liq"), "").expect("the host's liq");
         let service = start(&home.0);
         let local = RUNTIME.block_on(remote::Host::connect(&home.0, "test"));
         let local = local.expect("a local client connects");
@@ -89,7 +90,7 @@ impl Remote {
         }
     }
 
-    fn code(&self, kind: ClientKind) -> String {
+    pub(super) fn code(&self, kind: ClientKind) -> String {
         let code = RUNTIME.block_on(self.local.invite(kind, Access::Auto));
         code.expect("a code")
     }
@@ -140,6 +141,32 @@ fn agent_hosts_pair_connect_reach_and_are_forgotten_here_only() {
     assert!(connect().is_err());
     stop(remote.service);
     assert_eq!(here(), Ok(BridgeReach::Offline));
+}
+
+#[test]
+fn a_host_of_another_version_says_which_side_is_older() {
+    use std::io::{BufRead, BufReader, Write};
+    for (speaks, reach) in [
+        ("1", BridgeReach::HostOlder),
+        ("4000000000", BridgeReach::HostNewer),
+    ] {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let peer = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let asked = BufReader::new(socket.try_clone().unwrap()).lines();
+            assert!(asked.map_while(Result::ok).any(|line| line.is_empty()));
+            write!(
+                socket,
+                "HTTP/1.1 426 Upgrade Required\r\nmeta-harness-api: {speaks}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+            )
+            .unwrap();
+        });
+        let tokens = Memory::default();
+        tokens.write(&url, "token").unwrap();
+        assert_eq!(reach_remote_with(&tokens, &url), Ok(reach));
+        peer.join().unwrap();
+    }
 }
 
 #[test]

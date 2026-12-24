@@ -19,6 +19,7 @@ import '../capabilities/sidebar.dart';
 import '../diff/diff_model.dart';
 import '../diff/diff_settings.dart';
 import '../diff/diff_view.dart';
+import '../rust/api/moving.dart' show BridgeMovedSince;
 import '../rust/api/thread_tools.dart';
 import '../listening.dart';
 import '../owned_subtree.dart';
@@ -29,6 +30,7 @@ import '../session/backend.dart';
 import '../session/composer_menu.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
+import '../session/update_rows.dart';
 import '../session/turn_scope.dart';
 import '../settings/client_pages.dart';
 import '../settings/first_start.dart';
@@ -54,6 +56,7 @@ import '../workspace/chat_code.dart';
 import '../workspace/command_center.dart';
 import '../workspace/history_dialog.dart';
 import '../workspace/missing_workspace.dart';
+import '../workspace/moved_rows.dart' show offerMoveBack;
 import '../workspace/moved_rows_notice.dart';
 import '../workspace/open_aside.dart';
 import '../workspace/page_history.dart';
@@ -114,6 +117,7 @@ import 'tabs/tab_strip.dart';
 import 'threads_section.dart';
 import 'thread_undo_keys.dart';
 import 'title_bar.dart';
+import 'update_all_dialog.dart';
 
 class const AgentShell({
   super.key,
@@ -224,9 +228,13 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     final count = await askManyRows(
       context,
       many,
-      tableName(widget.workspace!, many.starts.first.table),
+      tableName(widget.workspace!, many.starts.first.row!.table),
     );
     if (mounted) many.assign(count ?? 0);
+  }
+
+  void _tellMovedSince(BridgeMovedSince since) {
+    if (mounted) offerMoveBack(context, widget.workspace!, since);
   }
 
   bool _threadShows() =>
@@ -345,6 +353,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     listen(_diffSettings, _hideWhitespace);
     _hideWhitespace();
     widget.workspace?.showAutomation = _showAutomations;
+    widget.workspace?.movedSince = _tellMovedSince;
     if (widget.state case final state?) {
       state.hostLabel = _hostName;
       state.openProvider = _showProviders;
@@ -539,7 +548,8 @@ class _AgentShellState() extends State<AgentShell> with Listening {
         when workspace.showAutomation == _showAutomations) {
       workspace
         ..rowAgents = null
-        ..showAutomation = null;
+        ..showAutomation = null
+        ..movedSince = null;
     }
     _rowAgents?.dispose();
     _notifications?.dispose();
@@ -1434,7 +1444,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     onNewSession: _newSession,
     onNewBuiltInThread: _newBuiltInThread,
     onShowSession: _showSession,
-    onProviders: _showProviders,
+    onUpdates: ({required results}) => _showUpdates(results: results),
     onProjectSettings: _showProjectSettings,
     onMove: widget.state == null ? null : _continueElsewhere,
   );
@@ -1585,6 +1595,23 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     _settings.value = .providers;
   }
 
+  void _showUpdates({UpdateScope? only, bool results = false}) {
+    final state = widget.state;
+    if (state == null) return;
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (_) => UpdateAllDialog(
+          state: state,
+          hosts: widget.agentHosts,
+          nameOf: _hostName,
+          only: only,
+          results: results,
+        ),
+      ),
+    );
+  }
+
   void _followHost() {
     final state = widget.state;
     final section = _settings.value;
@@ -1644,7 +1671,15 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                     final (_, address, environment, _) = _hosted!;
                     return ProvidersPane(
                       host: host,
-                      updates: widget.state?.hostNotices.updates,
+                      notices: widget.state?.hostNotices,
+                      address: address,
+                      top: switch (widget.state?.hostNotices) {
+                        final notices? => UpdatesLine(
+                          notices: notices,
+                          onUpdateAll: _showUpdates,
+                        ),
+                        null => null,
+                      },
                       place: _hostName(address),
                       reveal: _shownProvider,
                       onChanged: widget.state?.providersChanged,
@@ -1715,6 +1750,11 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                     (hosts) => AgentHostsPane(
                       hosts: hosts,
                       saveOutcome: (failure) => _saveOutcome(hosts, failure),
+                      updateNews: widget.state?.hostNotices.updateNews,
+                      updates: () => offeredCounts(
+                        widget.state?.hostNotices.shownUpdates ?? const {},
+                      ),
+                      onUpdate: (only) => _showUpdates(only: only),
                     ),
                   ),
                 ),

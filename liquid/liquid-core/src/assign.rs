@@ -7,14 +7,15 @@ use crate::Capability::Read;
 use crate::automation::{encode, field_text, fill};
 use crate::database::Database;
 use crate::store::{KeptKind, Store, Write};
+use crate::told_name::{self, ToldName};
 use crate::{
-    Actor, AreaId, Automation, AutomationId, AutomationSetup, BlockId, Error, FieldId, FieldKind,
-    Mutation, Permission, RoleId, Row, RowId, Step, Workspace,
+    Actor, AreaId, Automation, AutomationId, AutomationSetup, BlockId, ChosenPairing, Created,
+    Error, FieldId, FieldKind, Mutation, Permission, RoleId, Row, RowId, Step, Workspace,
 };
 
 pub const MAX_TASK: usize = 4_000;
 pub(crate) const MAX_NAME: usize = 200;
-const MAX_FIELD_NAME: usize = 80;
+pub(crate) const MAX_FIELD_NAME: usize = 80;
 const MAX_ROW_VALUE: usize = 4_000;
 const MAX_ROW_TEXT: usize = 40_000;
 
@@ -189,10 +190,6 @@ pub(crate) fn on_one_line(text: &str, most: usize) -> String {
     kept.chars().take(most).collect()
 }
 
-pub(crate) fn plain(name: &str) -> String {
-    on_one_line(&name.replace(['“', '”', '"', '„', '‟'], ""), MAX_FIELD_NAME)
-}
-
 impl Worker {
     pub(crate) fn label(&self) -> &str {
         self.agent.as_ref().map_or("Thread", |agent| &agent.name)
@@ -205,6 +202,12 @@ pub(crate) fn known<T>(found: Result<T, Error>) -> Result<Option<T>, Error> {
         Err(Error::NotFound) => Ok(None),
         Err(error) => Err(error),
     }
+}
+
+pub(crate) struct Arming {
+    automation: Option<AutomationId>,
+    on: bool,
+    chooses: bool,
 }
 
 impl<S: Store> Workspace<S> {
@@ -237,25 +240,53 @@ impl<S: Store> Workspace<S> {
         actor: &Actor,
         approver: Option<&Actor>,
         mutation: &Mutation,
-    ) -> Result<Option<(AutomationId, bool)>, Error> {
+    ) -> Result<Option<Arming>, Error> {
         let person = matches!(actor, Actor::Person(_)) && approver.is_none();
+        let arming = |automation: Option<&AutomationId>, on, chooses| {
+            Some(Arming {
+                automation: automation.cloned(),
+                on: on && person,
+                chooses: chooses && person,
+            })
+        };
         Ok(match mutation {
+            Mutation::CreateAutomation { .. } => arming(None, false, true),
             Mutation::SetAutomationOn { automation, on } => {
-                Some((automation.clone(), *on && person))
+                let missing = *on
+                    && known(self.automation(automation))?
+                        .is_some_and(|known| known.pairing == ChosenPairing::Missing);
+                arming(Some(automation), *on, missing)
             }
-            Mutation::SetAutomation { automation, .. }
-            | Mutation::SetAutomationRole { automation, .. } => {
+            Mutation::SetAutomation { automation, setup } => {
                 let known = known(self.automation(automation))?;
+                let given = |setup: &AutomationSetup| {
+                    let assign = setup.assigns()?;
+                    Some((assign.host.clone(), assign.access()?.clone()))
+                };
+                let before = known.as_ref().and_then(|known| given(&known.setup));
                 let on = known.is_some_and(|known| known.on);
-                Some((automation.clone(), on && person))
+                arming(Some(automation), on, before != given(setup))
+            }
+            Mutation::SetAutomationRole { automation, .. } => {
+                let known = known(self.automation(automation))?;
+                arming(Some(automation), known.is_some_and(|known| known.on), false)
             }
             _ => None,
         })
     }
 
-    pub(crate) fn arm(&mut self, automation: &AutomationId, on: bool) -> Result<(), Error> {
+    pub(crate) fn arm(&mut self, arming: Arming, made: Option<&Created>) -> Result<(), Error> {
+        let automation = match (arming.automation, made) {
+            (Some(automation), _) => automation,
+            (None, Some(Created::Automation(automation))) => automation.clone(),
+            (None, _) => return Ok(()),
+        };
+        if arming.chooses {
+            let chosen = self.pairing_now(&automation)?;
+            self.pending.extend(chosen);
+        }
         let (kind, id) = (KeptKind::Armed, automation.to_string());
-        let stored = self.automation(automation)?;
+        let (on, stored) = (arming.on, self.automation(&automation)?);
         let print = match on && stored.setup.assigns().is_some() {
             true => Some(fingerprint(&stored)?),
             false => None,
@@ -268,9 +299,14 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    pub(crate) fn shown_title(&mut self, table: &BlockId, row: &RowId) -> Result<String, Error> {
+    pub(crate) fn shown_title(
+        &mut self,
+        reader: &Permission,
+        table: &BlockId,
+        row: &RowId,
+    ) -> Result<String, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
-        let shown = self.shown_row(table, row)?;
+        let shown = self.shown_row(reader, table, row)?;
         Ok(database
             .title()
             .map(|field| field_text(field, &shown))
@@ -291,13 +327,18 @@ impl<S: Store> Workspace<S> {
         let hidden = self.hidden_fields(&role, table, &database, &[])?;
         match database.title() {
             Some(first) if hidden.contains(&first.id) => Ok(String::new()),
-            _ => Ok(on_one_line(&self.shown_title(table, row)?, MAX_NAME)),
+            _ => Ok(on_one_line(&self.shown_title(&role, table, row)?, MAX_NAME)),
         }
     }
 
-    fn shown_row(&mut self, table: &BlockId, row: &RowId) -> Result<Row, Error> {
+    fn shown_row(
+        &mut self,
+        reader: &Permission,
+        table: &BlockId,
+        row: &RowId,
+    ) -> Result<Row, Error> {
         let mut shown = self.calculated_row(table, row)?;
-        self.link_names(table, std::slice::from_mut(&mut shown))?;
+        self.link_names(reader, table, std::slice::from_mut(&mut shown))?;
         Ok(shown)
     }
 
@@ -307,7 +348,13 @@ impl<S: Store> Workspace<S> {
         let (at, _) = automation.setup.assign_step().ok_or(Error::NotFound)?;
         self.rehearse(&automation, &table, &row, at, |this| {
             let title = this.title_for(&automation.role, &table, &row)?;
-            Ok((title, this.assign_message(&automation, &table, &row, "")?))
+            let host = automation.setup.assigns().map(|assign| &*assign.host);
+            let liq = match automation.pairing {
+                ChosenPairing::Other => None,
+                _ => this.liq_on(host.unwrap_or_default())?,
+            };
+            let message = this.assign_message(&automation, &table, &row, "", liq.as_deref())?;
+            Ok((title, message))
         })
     }
 
@@ -317,12 +364,13 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         row: &RowId,
         message: &str,
+        liq: Option<&str>,
     ) -> Result<String, Error> {
         let assign = automation.setup.assigns().ok_or(Error::NotFound)?;
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let role = Permission::Role(automation.role.clone());
         let hidden = self.hidden_fields(&role, table, &database, &[])?;
-        let shown = self.shown_row(table, row)?;
+        let shown = self.shown_row(&role, table, row)?;
         let name = self.table_name(table)?.unwrap_or_default();
         let mut text = format!(
             "{DATA_NOTE}\n\nRow\nTable: {} ({table})\nRow: {row}\n",
@@ -347,41 +395,48 @@ impl<S: Store> Workspace<S> {
         if !message.is_empty() {
             text.push_str(&format!("Assignment: {message}\n"));
         }
+        if assign.access().is_some()
+            && let Some(liq) = liq
+        {
+            text.push_str(&format!(
+                "\nWorkspace\nThe person lets this thread use their Liquid Workspace. \
+                 Start with: \"{liq}\" help workspace\n"
+            ));
+        }
         text.push_str("\nTask\n");
         text.push_str(named(&assign.task, &database).trim());
         Ok(text)
     }
+}
 
-    pub(crate) fn assign_summary(&mut self, assign: &Assign) -> Result<String, Error> {
-        let host = &assign.host_name;
-        Ok(match &assign.to {
-            Assignee::Agent(agent) => format!("assigns rows to {} on {host}", agent.name),
-            Assignee::Thread(thread) => {
-                let access = match &thread.access {
-                    None => "no Workspace access".to_owned(),
-                    Some(access) => {
-                        let role = self.role(&access.role)?.setup.name;
-                        let whole = "the whole Workspace".to_owned();
-                        let area = match &access.area {
-                            None => whole,
-                            Some(area) => {
-                                let areas = self.areas()?;
-                                let known = areas.into_iter().find(|known| known.id == *area);
-                                format!("“{}”", known.map_or_else(String::new, |area| area.name))
-                            }
-                        };
-                        format!("Workspace access as “{role}” in {area}")
-                    }
-                };
-                format!(
-                    "assigns rows to a new thread in {} on {host} with {}, permissions {}, {access}",
-                    thread.project,
-                    thread.model.model,
-                    thread.permissions.label(),
-                )
-            }
-        })
-    }
+pub(crate) fn assign_summary(assign: &Assign) -> String {
+    let host = told_name::quoted(&assign.host_name);
+    let thread = match &assign.to {
+        Assignee::Agent(agent) => {
+            return format!(
+                "assigns rows to {} on {host}",
+                told_name::quoted(&agent.name)
+            );
+        }
+        Assignee::Thread(thread) => thread,
+    };
+    let access = match &thread.access {
+        None => "no Workspace access".to_owned(),
+        Some(Access { role, area }) => {
+            let area = area.as_ref().map_or_else(
+                || "the whole Workspace".to_owned(),
+                |area| ToldName::Area(area.clone()).later(),
+            );
+            let role = ToldName::Role(role.clone()).later();
+            format!("Workspace access as {role} in {area}")
+        }
+    };
+    format!(
+        "assigns rows to a new thread in {} on {host} with {}, permissions {}, {access}",
+        told_name::quoted(&thread.project),
+        told_name::quoted(&thread.model.model),
+        thread.permissions.label(),
+    )
 }
 
 pub(crate) fn agent_field(database: &Database) -> Option<FieldId> {
@@ -404,10 +459,11 @@ pub(crate) fn agent_name<'a>(taken: impl Iterator<Item = &'a str>) -> String {
     name
 }
 
-fn named(task: &str, database: &Database) -> String {
+pub(crate) fn named(task: &str, database: &Database) -> String {
     fill(task, |id| {
         let known = database.fields.iter().find(|field| field.id.as_str() == id);
-        let name = known.map_or_else(String::new, |field| plain(&field.name));
-        format!("the field “{name}”")
+        let name = known.map_or("", |field| &field.name);
+        let name = told_name::quoted(&on_one_line(name, MAX_FIELD_NAME));
+        format!("the field {name}")
     })
 }

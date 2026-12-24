@@ -357,7 +357,6 @@ class BridgeThreadActivity {
   final BridgeCompactFirst? compactFirst;
   final BridgeWorktreeSetup? setup;
   final BridgeThreadFailure? failure;
-  final PlatformInt64 revision;
 
   const BridgeThreadActivity({
     this.phase,
@@ -367,7 +366,6 @@ class BridgeThreadActivity {
     this.compactFirst,
     this.setup,
     this.failure,
-    this.revision = 0,
   });
 
   @override
@@ -378,8 +376,7 @@ class BridgeThreadActivity {
       suggestion.hashCode ^
       compactFirst.hashCode ^
       setup.hashCode ^
-      failure.hashCode ^
-      revision.hashCode;
+      failure.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -392,8 +389,7 @@ class BridgeThreadActivity {
           suggestion == other.suggestion &&
           compactFirst == other.compactFirst &&
           setup == other.setup &&
-          failure == other.failure &&
-          revision == other.revision;
+          failure == other.failure;
 }
 
 class BridgeThreadFailure {

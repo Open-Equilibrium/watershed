@@ -83,9 +83,9 @@ void main() {
       find.descendant(of: embed, matching: find.text('· Habits page')),
       findsOneWidget,
     );
-    expect(
-      find.descendant(of: embed, matching: find.text('Ready')),
-      findsOneWidget,
+    await core.shows(
+      tester,
+      find.descendant(of: embed, matching: find.bySemanticsLabel('Ready')),
     );
     expect(find.text('Draft to review'), findsOneWidget);
     expect(

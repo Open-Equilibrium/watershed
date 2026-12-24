@@ -3,13 +3,16 @@ use std::sync::Arc;
 
 use crate::database::{self, Index};
 use crate::joined::{self, Member};
+use crate::liquid_template::Shipped;
 use crate::order::Order;
+use crate::role::Scope;
 use crate::store::Store;
 use crate::template::{Copied, CopiedPart, Definition};
+use crate::told_name::quoted;
 use crate::workspace::Workspace;
 use crate::{
     BlockId, BlockKind, Cell, ChartValue, Database, Document, Error, FieldId, FieldKind, Layout,
-    Missing, PageId, SelectOption, Stays, chart, link_index, model, values,
+    Missing, PageId, Permission, SelectOption, Stays, chart, link_index, model, values,
 };
 
 const CARDS: usize = 3;
@@ -121,18 +124,54 @@ impl<S: Store> Workspace<S> {
         Ok(preview)
     }
 
-    pub(crate) fn template_summary(&mut self, template: &PageId) -> Result<String, Error> {
-        let preview = self.template_preview(template)?;
-        let tables = preview.tables.into_iter().map(|table| table.name);
-        let automations = preview.automations.into_iter().map(|(name, _)| name);
-        Ok([
-            ("Tables", tables.collect::<Vec<_>>()),
-            ("Automations, switched off", automations.collect()),
-        ]
-        .into_iter()
-        .filter(|(_, names)| !names.is_empty())
-        .map(|(kind, names)| format!("; {kind}: {}", names.join(", ")))
-        .collect())
+    pub(crate) fn template_summary(
+        &mut self,
+        reader: &Permission,
+        template: &PageId,
+    ) -> Result<String, Error> {
+        let (tables, automations) = match self.template_origin(template)? {
+            Shipped::File(file) => file.names(),
+            Shipped::Page(page) => self.template_names(reader, &page)?,
+        };
+        let listed = [
+            ("Tables", tables),
+            ("Automations, switched off", automations),
+        ];
+        let listed = listed.into_iter().filter(|(_, names)| !names.is_empty());
+        Ok(listed
+            .map(|(kind, names)| {
+                let names: Vec<_> = names.iter().map(|name| quoted(name)).collect();
+                format!("; {kind}: {}", names.join(", "))
+            })
+            .collect())
+    }
+
+    fn template_names(
+        &mut self,
+        reader: &Permission,
+        template: &PageId,
+    ) -> Result<(Vec<String>, Vec<String>), Error> {
+        self.area_of(template)?;
+        if !self.opens(reader, Scope::Page(template.clone()))? {
+            return Err(Error::NotFound);
+        }
+        let with = self.brought(template)?;
+        let chosen = self.chosen(template, &with)?;
+        let mut tables = Vec::new();
+        for (table, _) in &chosen.tables {
+            if self.shows_table(reader, table)? {
+                tables.extend(self.table_name(table)?);
+            }
+        }
+        let mut automations = Vec::new();
+        for (automation, stays) in self.automations_copied(&chosen)? {
+            let mut shown = stays.is_none();
+            for table in automation.setup.tables() {
+                shown = shown && self.shows_table(reader, table)?;
+            }
+            automations.extend(shown.then_some(automation.setup.name));
+        }
+        Ok((tables, automations))
     }
 
     fn preview_tabs(

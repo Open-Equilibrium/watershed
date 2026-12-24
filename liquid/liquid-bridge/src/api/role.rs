@@ -1,6 +1,7 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BridgeAllows {
     pub read: bool,
+    pub comment: bool,
     pub propose: bool,
     pub apply: bool,
     pub approve: bool,
@@ -44,6 +45,7 @@ pub struct BridgeRoleSetup {
 pub enum BridgeTemplate {
     CanManage,
     CanEdit,
+    CanComment,
     CanView,
 }
 

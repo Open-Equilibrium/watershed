@@ -292,6 +292,11 @@ fn within(name: &str) -> Range<String> {
     format!("{name}/")..format!("{name}0")
 }
 
+pub(crate) fn tables_of(doc: &AutoCommit, view: &ObjId) -> impl Iterator<Item = String> {
+    doc.map_range(view, within(TABLES))
+        .filter_map(|item| Some(item.key.split_once('/')?.1.to_owned()))
+}
+
 pub(crate) fn tables_at(
     doc: &AutoCommit,
     view: &ObjId,
@@ -713,6 +718,7 @@ fn table_field(joined: &Joined, tables: &[Member]) -> JoinedColumn {
             link: None,
             prefix: String::new(),
             former: Vec::new(),
+            brought: Vec::new(),
             several: false,
         },
         members: Vec::new(),
@@ -774,6 +780,7 @@ pub(crate) fn resolve(joined: &Joined, tables: &[Member], incomplete: bool) -> J
                 link: None,
                 prefix: String::new(),
                 former: Vec::new(),
+                brought: Vec::new(),
                 several: members.iter().any(|(_, field)| field.several),
             },
             members: members

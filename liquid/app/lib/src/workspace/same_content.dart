@@ -1,5 +1,6 @@
 import '../rust/api/automation.dart';
 import '../rust/api/chart.dart';
+import '../rust/api/comment.dart';
 import '../rust/api/database.dart';
 import '../rust/api/markdown.dart' show BridgePasted;
 import '../rust/api/section.dart' show BridgeParagraph, BridgeRun;
@@ -39,6 +40,7 @@ List<Object?>? _parts(Object? of) => switch (of) {
     of.values,
     of.toggleIds,
   ],
+  BridgeKnownAgents() => [(of.host, of.hostName), of.agents],
   BridgeStepCell() => [of.field, of.value, of.from, of.fromRow],
   BridgeTab() => [
     (of.id, of.name, of.layout, of.group, of.groupUnit, of.date, of.week),

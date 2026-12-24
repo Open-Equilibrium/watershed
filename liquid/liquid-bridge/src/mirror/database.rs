@@ -50,7 +50,7 @@ mirrors! {
             })
             .collect(),
         table: None,
-        id, computed, page,
+        id, computed, page, comments,
     }
     (limit: GroupLimit) -> BridgeGroupLimit { field, value, rows }
     (group: HiddenGroup) -> BridgeHiddenGroup { field, value }
@@ -153,6 +153,7 @@ impl Mirror<BridgeLinkedRow> for LinkedRow {
             page: self.page,
             shown_id: self.shown_id,
             table: None,
+            moved: self.moved.mirror(),
         }
     }
 }
@@ -215,6 +216,7 @@ impl Mirror<BridgeCell> for Cell {
                         page: false,
                         shown_id: None,
                         table: None,
+                        moved: None,
                     })
                     .collect(),
                 ..empty(BridgeCellKind::Links)

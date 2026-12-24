@@ -98,6 +98,7 @@ fn every_kind_of_cell_comes_back_as_it_was_set() {
             page: false,
             shown_id: None,
             table: None,
+            moved: None,
         }],
         ..cell(BridgeCellKind::Links)
     };
@@ -232,11 +233,11 @@ fn a_cell_that_links_removed_or_foreign_rows_still_changes() {
     }
     link(&changed, &lisbon, true);
     assert_eq!(links(&changed), [&*lisbon, &*porto]);
-    assert!(space.undo().unwrap());
+    assert!(space.undo().unwrap().is_some());
     space.make(mutation!(RemoveRow, block = &trips, row = &lisbon));
     link(&changed, &porto, false);
     assert!(links(&changed).is_empty());
-    assert!(space.undo().unwrap() && space.undo().unwrap());
+    assert!(space.undo().unwrap().is_some() && space.undo().unwrap().is_some());
     assert_eq!(links(&changed), [&*lisbon, &*porto]);
 
     let removed = space.make(mutation!(RemoveRow, block = &trips, row = &lisbon));

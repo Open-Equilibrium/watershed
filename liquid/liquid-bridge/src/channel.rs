@@ -3,24 +3,28 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex, Weak};
-use std::thread::JoinHandle;
+use std::thread::{Builder, JoinHandle};
 use std::time::Duration;
 
 use liquid_channel::{
     CLIENT_WAIT, Failure, MAX_CLIENTS, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Request, Response,
     off_path,
 };
-use liquid_core::{Actor, Changed, PageSearch};
+use liquid_core::{Actor, CheckRun, Lister, PageSearch};
 use rustix::event::{PollFd, PollFlags, poll};
 use serde_json::Value;
 
 use crate::api::replica::LiquidWorkspace;
-use crate::state::{Inner, state_of};
+use crate::life::Life;
+use crate::linked::Link;
+use crate::state::{Door, Inner, State, locked};
 use crate::threads;
 
 const FAILED_WAIT: Duration = Duration::from_millis(20);
 const BETWEEN_ROUNDS: Duration = Duration::from_millis(1);
+pub(crate) const SIGN_OF_LIFE: Duration = Duration::from_secs(3);
 
 pub(crate) fn link_liq(link: &Path, bundled: &Path) -> Option<String> {
     liquid_channel::point_liq_link(link, bundled)
@@ -35,7 +39,7 @@ pub(crate) struct Channel {
 }
 
 impl Channel {
-    pub(crate) fn start(path: &Path, state: Weak<Mutex<Inner>>) -> Result<Self, String> {
+    pub(crate) fn start(path: &Path, door: Door) -> Result<Self, String> {
         let folder = path
             .parent()
             .ok_or_else(|| "the channel path has no folder".to_string())?;
@@ -60,7 +64,7 @@ impl Channel {
             return Err(error.to_string());
         }
         let folder = folder.to_path_buf();
-        let accept = std::thread::spawn(move || accept_loop(listener, state, stopped, folder));
+        let accept = std::thread::spawn(move || accept_loop(listener, door, stopped, folder));
         Ok(Self {
             path: path.to_path_buf(),
             stop: Some(stop),
@@ -100,65 +104,139 @@ pub(crate) fn runs_on(mut stopped: &UnixStream, wait: impl Fn() -> rustix::io::R
     !matches!(stopped.read(&mut [0]), Ok(0))
 }
 
-fn accept_loop(
-    listener: UnixListener,
-    state: Weak<Mutex<Inner>>,
-    stopped: UnixStream,
-    folder: PathBuf,
-) {
+fn no_room() -> Failure {
+    Failure::new(
+        "busy",
+        "This computer has no room for another call right now. Try again.",
+    )
+}
+
+pub(crate) struct Client(Arc<AtomicUsize>);
+
+impl Client {
+    pub(crate) fn of(clients: &Arc<AtomicUsize>) -> Option<Self> {
+        let client = Self(Arc::clone(clients));
+        (clients.fetch_add(1, Ordering::SeqCst) < MAX_CLIENTS).then_some(client)
+    }
+}
+
+impl Drop for Client {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+fn accept_loop(listener: UnixListener, door: Door, stopped: UnixStream, folder: PathBuf) {
     let clients = Arc::new(AtomicUsize::new(0));
-    let mut serving: Vec<(UnixStream, JoinHandle<()>)> = Vec::new();
+    let life = Life::new();
+    let mut serving: Vec<(Weak<UnixStream>, JoinHandle<()>)> = Vec::new();
     while runs_on(&stopped, || until_ready(&listener, &stopped)) {
         match listener.accept() {
             Ok((stream, _)) => {
                 let _ = stream.set_nonblocking(false);
-                if clients.fetch_add(1, Ordering::SeqCst) >= MAX_CLIENTS {
-                    clients.fetch_sub(1, Ordering::SeqCst);
+                let Some(client) = Client::of(&clients) else {
                     let busy = Failure::limit(
                         "busy",
                         format!("The channel serves at most {MAX_CLIENTS} clients at once."),
                         MAX_CLIENTS,
                         None,
                     );
-                    let _ = answer(&stream, &Err(busy));
-                    continue;
-                }
-                let Ok(handle) = stream.try_clone() else {
-                    clients.fetch_sub(1, Ordering::SeqCst);
+                    let _ = answer(&mut &stream, &Err(busy));
                     continue;
                 };
-                let state = state.clone();
-                let clients = Arc::clone(&clients);
+                let stream = Arc::new(stream);
+                let served = Arc::clone(&stream);
+                let door = door.clone();
                 let folder = folder.clone();
-                let thread = std::thread::spawn(move || {
-                    serve(&stream, &state, &folder);
-                    clients.fetch_sub(1, Ordering::SeqCst);
+                let life = life.clone();
+                let thread = Builder::new().spawn(move || {
+                    let _client = client;
+                    serve(&served, &door, &folder, &life);
+                    drop(served);
                 });
                 serving.retain(|(_, thread)| !thread.is_finished());
-                serving.push((handle, thread));
+                match thread {
+                    Ok(thread) => serving.push((Arc::downgrade(&stream), thread)),
+                    Err(_) => drop(answer(&mut &*stream, &Err(no_room()))),
+                }
             }
             Err(error) if error.kind() == ErrorKind::WouldBlock => {}
             Err(_) => std::thread::sleep(FAILED_WAIT),
         }
     }
+    life.end();
     for (handle, thread) in serving {
-        let _ = handle.shutdown(std::net::Shutdown::Both);
+        if let Some(stream) = handle.upgrade() {
+            let _ = stream.shutdown(std::net::Shutdown::Both);
+        }
         let _ = thread.join();
     }
 }
 
-fn serve(stream: &UnixStream, state: &Weak<Mutex<Inner>>, folder: &Path) {
+fn serve(stream: &UnixStream, door: &Door, folder: &Path, life: &Life) {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(CLIENT_WAIT));
-    let outcome = if owner_only(stream) {
-        call(stream, state, folder)
-    } else {
-        Err(Failure::new(
+    if !owner_only(stream) {
+        let forbidden = Failure::new(
             "forbidden",
             "Only the account that runs Liquid may use the channel.",
-        ))
-    };
-    let _ = answer(stream, &outcome);
+        );
+        let _ = answer(&mut &*stream, &Err(forbidden));
+        return;
+    }
+    let out = Mutex::new(stream);
+    answered(&out, SIGN_OF_LIFE, || {
+        call(
+            &mut BufReader::new(stream),
+            &out,
+            door,
+            &Caller::Here { folder, life },
+        )
+    });
+}
+
+pub(crate) fn answered<W: Write + Send>(
+    out: &Mutex<W>,
+    alive: Duration,
+    work: impl FnOnce() -> Result<Value, Failure>,
+) {
+    answered_with(Builder::new(), out, alive, work);
+}
+
+pub(crate) fn answered_with<W: Write + Send>(
+    beside: Builder,
+    out: &Mutex<W>,
+    alive: Duration,
+    work: impl FnOnce() -> Result<Value, Failure>,
+) {
+    let outcome = std::thread::scope(|scope| {
+        let (working, done) = channel::<()>();
+        let goes_on = beside.spawn_scoped(scope, move || {
+            while done.recv_timeout(alive) == Err(RecvTimeoutError::Timeout) {
+                let mut out = locked(out);
+                let _ = out.write_all(b" ").and_then(|()| out.flush());
+            }
+        });
+        goes_on.map_err(|_| no_room())?;
+        let outcome = work();
+        drop(working);
+        outcome
+    });
+    let _ = answer(&mut *locked(out), &outcome);
+}
+
+struct Lines<'a, W>(&'a Mutex<W>, Vec<u8>);
+
+impl<W: Write> Write for Lines<'_, W> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.1.write(bytes)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        let mut out = locked(self.0);
+        out.write_all(&std::mem::take(&mut self.1))?;
+        out.flush()
+    }
 }
 
 fn owner_only(stream: &UnixStream) -> bool {
@@ -195,80 +273,185 @@ fn peer_uid(stream: &UnixStream) -> Option<u32> {
     (result == 0).then_some(uid)
 }
 
-fn call(stream: &UnixStream, state: &Weak<Mutex<Inner>>, folder: &Path) -> Result<Value, Failure> {
-    let mut reader = BufReader::new(stream);
-    let line = read_line(&mut reader)?;
+pub(crate) enum Caller<'a> {
+    Here {
+        folder: &'a Path,
+        life: &'a Life,
+    },
+    Linked {
+        link: &'a Link,
+        thread: &'a str,
+        life: &'a Life,
+    },
+}
+
+pub(crate) fn stopped() -> Failure {
+    Failure::new("stopped", "Liquid ended this call. Run the command again.")
+}
+
+impl Caller<'_> {
+    pub(crate) fn linked(&self) -> bool {
+        matches!(self, Self::Linked { .. })
+    }
+
+    pub(crate) fn life(&self) -> &Life {
+        match self {
+            Self::Here { life, .. } | Self::Linked { life, .. } => life,
+        }
+    }
+
+    pub(crate) fn actor(&self, inner: &mut Inner, thread: &str) -> Result<Actor, Failure> {
+        let actor = self.known(inner, thread)?;
+        match self.life().over() {
+            true => Err(stopped()),
+            false => Ok(actor),
+        }
+    }
+
+    fn known(&self, inner: &mut Inner, thread: &str) -> Result<Actor, Failure> {
+        match self {
+            Self::Here { folder, .. } => {
+                let host = threads::host().ok_or_else(|| {
+                    Failure::new(
+                        "busy",
+                        "Liquid is still connecting to this computer's agent host. Try again.",
+                    )
+                })?;
+                inner.know_this_computer()?;
+                if let Some(listing) = threads::listing() {
+                    inner.end_unlisted(&listing, Lister::Here(&listing.host))?;
+                }
+                let profile = threads::profile_of(folder, thread);
+                let mut announced = Vec::new();
+                let actor =
+                    inner
+                        .workspace
+                        .agent_actor(&host, thread, profile.as_ref(), &mut announced);
+                inner.notify(&announced);
+                actor
+            }
+            Self::Linked { link, thread, .. } => {
+                inner.know_this_computer()?;
+                let listed = locked(&link.listed).clone();
+                if let Some(listing) = listed {
+                    inner.end_unlisted(&listing, Lister::Over(&link.held.link))?;
+                }
+                inner.workspace.linked_agent_actor(&link.held.link, thread)
+            }
+        }
+    }
+
+    pub(crate) fn refusal(&self, door: &Door, failure: Failure) -> Failure {
+        let known = door.open().and_then(|workspace| {
+            let mut inner = workspace.state()?;
+            Ok(self.actor(&mut inner, "").err())
+        });
+        match known {
+            Ok(Some(known)) if known.code == liquid_core::no_access().code => known,
+            _ => failure,
+        }
+    }
+}
+
+pub(crate) fn call<W: Write>(
+    reader: &mut dyn BufRead,
+    out: &Mutex<W>,
+    door: &Door,
+    caller: &Caller<'_>,
+) -> Result<Value, Failure> {
+    let line = read_line(reader)?;
     let request: Request = serde_json::from_slice(&line).map_err(|error| {
         Failure::new(
             "bad_request",
             format!("The request is no JSON object: {error}."),
         )
     })?;
-    let shared = state
-        .upgrade()
-        .ok_or_else(|| Failure::new("closed", "The Workspace is closed."))?;
-    let workspace = LiquidWorkspace::shared(shared);
-    let host = threads::host().ok_or_else(|| {
-        Failure::new(
-            "busy",
-            "Liquid is still connecting to this computer's agent host. Try again.",
-        )
-    })?;
-    let profile = threads::profile_of(folder, &request.thread);
-    let mut inner = state_of(&workspace.inner).map_err(|error| Failure::new("stopped", error))?;
-    if let Some(listed) = threads::listing() {
-        let ended = inner
-            .workspace
-            .end_ended_agent_grants(listed.at, &listed.host, &listed.live);
-        if !matches!(&ended, Ok(done) if done.is_empty()) {
-            inner.notify(&[Changed::Workspace]);
+    let who = |inner: &mut Inner| caller.actor(inner, &request.thread);
+    let (command, args) = (request.command.as_str(), &request.args);
+    match command {
+        "page import" => {
+            let mut out = Lines(out, Vec::new());
+            return door.import_for(&who, args, reader, &mut out);
         }
-        ended?;
+        "app render" => return door.render_for(&who, args, reader, caller),
+        "app draft write" if !args["size"].is_null() => {
+            return door.write_asset_for(&who, args, reader, caller.life());
+        }
+        "chart read" => return door.chart_for(&who, args),
+        _ => {}
     }
-    let mut announced = Vec::new();
-    let actor =
-        inner
+    let begun = door.step(&who, |inner, actor| {
+        if let Some(check) = inner
             .workspace
-            .agent_actor(&host, &request.thread, profile.as_ref(), &mut announced);
-    inner.notify(&announced);
-    let actor: Actor = actor?;
-    drop(inner);
-    if request.command == "page import" {
-        let mut out = stream;
-        return workspace.import_for(actor, &request.args, &mut reader, &mut out);
+            .start_check(&actor, command, &request.args)?
+        {
+            return Ok(Begun::Check(check));
+        }
+        if command == "pages"
+            && let Some(search) = inner.workspace.page_search(&actor, &request.args)?
+        {
+            return Ok(Begun::Search(Box::new(search)));
+        }
+        let done = inner.workspace.cli(actor, command, request.args);
+        let (value, changed) = done?;
+        inner.notify(&changed);
+        Ok(Begun::Done(value))
+    })?;
+    match begun {
+        Begun::Done(value) => Ok(value),
+        Begun::Check(check) => {
+            let done = check.run();
+            door.step(&who, |inner, _| inner.workspace.end_check(done))
+        }
+        Begun::Search(mut search) => loop {
+            let found = door.step(&who, |inner, _| inner.workspace.search_on(&mut search))?;
+            if let Some(found) = found {
+                return Ok(found);
+            }
+            std::thread::sleep(BETWEEN_ROUNDS);
+        },
     }
-    if request.command == "chart read" {
-        let read = workspace.drawn(|inner| {
-            let asked = inner.workspace.asked_chart(&actor, &request.args);
-            asked.map(Some)
-        });
-        return Ok(read?.map_or(Value::Null, |(named, chart)| named.answer(&chart)));
-    }
-    let mut inner = state_of(&workspace.inner).map_err(|error| Failure::new("stopped", error))?;
-    if request.command == "pages"
-        && let Some(search) = inner.workspace.page_search(&actor, &request.args)?
-    {
-        drop(inner);
-        return pages_found(&workspace, search);
-    }
-    let (value, changed) = inner.workspace.cli(actor, &request.command, request.args)?;
-    inner.notify(&changed);
-    inner.release_unfollowed();
-    Ok(value)
 }
 
-fn pages_found(workspace: &LiquidWorkspace, mut search: PageSearch) -> Result<Value, Failure> {
-    loop {
-        let mut inner =
-            state_of(&workspace.inner).map_err(|error| Failure::new("stopped", error))?;
-        let round = inner.workspace.search_on(&mut search);
+enum Begun {
+    Done(Value),
+    Check(CheckRun),
+    Search(Box<PageSearch>),
+}
+
+pub(crate) type Who<'a> = dyn Fn(&mut Inner) -> Result<Actor, Failure> + 'a;
+
+impl Door {
+    pub(crate) fn step<T>(
+        &self,
+        who: &Who<'_>,
+        work: impl FnOnce(&mut Inner, Actor) -> Result<T, Failure>,
+    ) -> Result<T, Failure> {
+        let workspace = opened(self)?;
+        let mut inner = state(&workspace)?;
+        let actor = who(&mut inner)?;
+        let done = work(&mut inner, actor);
         inner.release_unfollowed();
-        drop(inner);
-        if let Some(found) = round? {
-            return Ok(found);
-        }
-        std::thread::sleep(BETWEEN_ROUNDS);
+        done
     }
+
+    fn chart_for(&self, who: &Who<'_>, args: &Value) -> Result<Value, Failure> {
+        let read = opened(self)?.drawn(|inner| {
+            let actor = who(inner)?;
+            inner.workspace.asked_chart(&actor, args).map(Some)
+        });
+        let answer = read?.map(|(named, chart)| named.answer(&chart));
+        self.step(who, |_, _| Ok(answer.unwrap_or_default()))
+    }
+}
+
+pub(crate) fn opened(door: &Door) -> Result<LiquidWorkspace, Failure> {
+    door.open().map_err(|error| Failure::new("closed", error))
+}
+
+pub(crate) fn state(workspace: &LiquidWorkspace) -> Result<State<'_>, Failure> {
+    let state = workspace.state();
+    state.map_err(|error| Failure::new("stopped", error))
 }
 
 pub(crate) fn read_line(reader: &mut dyn BufRead) -> Result<Vec<u8>, Failure> {
@@ -293,7 +476,7 @@ pub(crate) fn read_line(reader: &mut dyn BufRead) -> Result<Vec<u8>, Failure> {
     Ok(line)
 }
 
-pub(crate) fn answer(stream: &UnixStream, outcome: &Result<Value, Failure>) -> std::io::Result<()> {
+pub(crate) fn answer(out: &mut dyn Write, outcome: &Result<Value, Failure>) -> std::io::Result<()> {
     let response = Response::from(outcome.clone());
     let mut bytes = serde_json::to_vec(&response).unwrap_or_default();
     if bytes.len() + 1 > MAX_RESPONSE_BYTES {
@@ -306,13 +489,14 @@ pub(crate) fn answer(stream: &UnixStream, outcome: &Result<Value, Failure>) -> s
         .unwrap_or_default();
     }
     bytes.push(b'\n');
-    (&*stream).write_all(&bytes)
+    out.write_all(&bytes)?;
+    out.flush()
 }
 
 impl LiquidWorkspace {
     pub(crate) fn serve(&mut self, path: &Path) -> Result<(), String> {
         self.registry = Some(threads::folder_of(path));
-        self.channel = Some(Channel::start(path, Arc::downgrade(&self.inner))?);
+        self.channel = Some(Channel::start(path, self.door())?);
         Ok(())
     }
 }

@@ -16,6 +16,7 @@ class Gate(unittest.TestCase):
             deepEqual(plan('meta-harness/meta-harness-core/src/lib.rs'),
                 {python: true, rust: ['liquid-cli', 'liquid_bridge', 'meta-harness-cli', 'meta-harness-core'], flutter: ['test']});
             deepEqual(plan('liquid/liquid-cli/skills/liquid-apps/SKILL.md').flutter, ['test']);
+            deepEqual(plan('scripts/css-reference.mjs').flutter, ['test']);
             ok(plan('Cargo.lock').rust.includes('liquid-core'));
         """], check=True)
 

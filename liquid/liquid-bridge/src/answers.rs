@@ -1,10 +1,12 @@
 use std::path::Path;
 
 use liquid_core::{
-    AreaId, BlockId, Chart, ChartRead, Error, FieldId, Found, GroupUnit, Hit, OverTime, PageId,
-    Permission, RowId, RowPlace, RowQuery, SubGrouping, SubGroups, Used, ViewId, Workspace,
+    Actor, AreaId, BlockId, Chart, ChartRead, CommentId, Error, FieldId, Found, GroupUnit, Hit,
+    OverTime, PageId, Permission, RowId, RowPlace, RowQuery, SubGrouping, SubGroups, Used, ViewId,
+    Workspace,
 };
 
+use crate::api::comment::BridgeComments;
 use crate::api::database::BridgeRow;
 use crate::api::joined::{BridgeConversion, BridgeJoinedTable, BridgeJoinedTables};
 use crate::api::replica::LiquidWorkspace;
@@ -22,13 +24,14 @@ use crate::replica_store::Replica;
 use crate::state::{Charted, Inner};
 use crate::threads;
 
-const SEARCHED: [(Found, BridgeFound); 6] = [
+const SEARCHED: [(Found, BridgeFound); 7] = [
     (Found::Page, BridgeFound::Page),
     (Found::Table, BridgeFound::Table),
     (Found::Text, BridgeFound::Text),
     (Found::Source, BridgeFound::Source),
     (Found::Row, BridgeFound::Row),
     (Found::Media, BridgeFound::Media),
+    (Found::Comment, BridgeFound::Comment),
 ];
 
 pub(crate) struct Asked<'a> {
@@ -265,6 +268,7 @@ impl<'a> Asked<'a> {
                     if place.written {
                         answer.text = workspace.page_excerpt(&place.page)?;
                     }
+                    answer.earlier_page = workspace.earlier_page(&place.page)?.mirror();
                     answer.row_page = Some(place.mirror());
                 }
             }
@@ -455,6 +459,18 @@ impl<'a> Asked<'a> {
                 }
                 answer.agent_grants = grants.mirror();
             }
+            Kind::Comments => {
+                let page = self.page()?;
+                let all = workspace.comments(&page)?;
+                let mut comments = BridgeComments::of(all, |all| self.within(all).collect());
+                for (id, worker) in workspace.workers_on(&page)? {
+                    let shown = comments.comments.iter_mut();
+                    if let Some(comment) = shown.into_iter().find(|on| on.id == id.as_str()) {
+                        comment.asked.push(worker.mirror());
+                    }
+                }
+                answer.comments = Some(comments);
+            }
             Kind::AgentRoles => answer.agent_roles = workspace.agent_roles()?.mirror(),
             Kind::Formulas => {
                 answer.formulas = workspace.formula_last_values(&self.block()?)?.mirror();
@@ -495,8 +511,10 @@ fn placed(
     hits.into_iter()
         .map(|hit| {
             let place = hit_place(workspace, &hit)?;
+            let author = hit_author(workspace, &hit)?;
             Ok(BridgeHit {
                 found,
+                author: author.mirror(),
                 id: hit.id,
                 page: hit.page.mirror(),
                 row_page: place.mirror(),
@@ -509,7 +527,7 @@ fn placed(
 
 fn hit_place(workspace: &mut Workspace<Replica>, hit: &Hit) -> Result<Option<RowPlace>, Error> {
     match (&hit.page, hit.found) {
-        (Some(page), Found::Text | Found::Media) => workspace.row_place(page),
+        (Some(page), Found::Text | Found::Media | Found::Comment) => workspace.row_place(page),
         (_, Found::Row) => {
             let Some((table, row)) = hit.id.split_once('/') else {
                 return Ok(None);
@@ -521,6 +539,16 @@ fn hit_place(workspace: &mut Workspace<Replica>, hit: &Hit) -> Result<Option<Row
         }
         _ => Ok(None),
     }
+}
+
+fn hit_author(workspace: &mut Workspace<Replica>, hit: &Hit) -> Result<Option<Actor>, Error> {
+    let (Found::Comment, Some(page)) = (hit.found, &hit.page) else {
+        return Ok(None);
+    };
+    let Some(id) = CommentId::parse(&hit.id) else {
+        return Ok(None);
+    };
+    Ok(workspace.comment(page, &id)?.map(|comment| comment.author))
 }
 
 struct Unread(String);
@@ -579,6 +607,7 @@ fn nothing() -> BridgeAnswer {
         incomplete: false,
         rows: Vec::new(),
         row_page: None,
+        earlier_page: None,
         groups: Vec::new(),
         subs: Vec::new(),
         hits: Vec::new(),
@@ -595,5 +624,6 @@ fn nothing() -> BridgeAnswer {
         automations: Vec::new(),
         roles: Vec::new(),
         allows: Vec::new(),
+        comments: None,
     }
 }

@@ -80,6 +80,7 @@ pub(crate) async fn run(
             .map_or(Ok(Permissions::Supervised), permissions)?,
         message_id: None,
         thread: None,
+        device_calls: false,
         title: given.one("--title")?.map(str::to_owned),
         set: Default::default(),
         changes: Default::default(),

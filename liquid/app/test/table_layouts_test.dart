@@ -291,7 +291,8 @@ void main() {
     expect(view().tabs.first.group, isNotNull);
   });
 
-  final now = DateTime.now();
+  late DateTime now;
+  setUp(() => now = .now());
   String day(int month, int day) =>
       DateFormat('yyyy-MM-dd')
           .format(DateTime(now.year, now.month + month, day));

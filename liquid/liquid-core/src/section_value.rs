@@ -260,7 +260,13 @@ impl<S: Store> Workspace<S> {
         for (table, _, deleted) in model::placements(doc, model::TABLES) {
             let table = BlockId::stored(&table);
             let held = self.visiting(Document::Table(table.clone()), |w| {
-                let mut held = w.pages_of_gone_rows(&table)?;
+                let gone = w.documents_of_gone_rows(&table)?.into_iter();
+                let mut held: Vec<PageId> = gone
+                    .filter_map(|document| match document {
+                        Document::Page(page) => Some(page),
+                        _ => None,
+                    })
+                    .collect();
                 if !deleted {
                     held.extend(w.written_row_pages(&table)?);
                 }
@@ -362,17 +368,21 @@ impl<S: Store> Workspace<S> {
             }
             #[cfg(test)]
             RECALCULATED.with(|count| count.set(count.get() + 1));
+            self.unread_source = false;
             let (texts, reads) = self.evaluate_runs(&runs);
+            let mut turned: Vec<_> = runs.iter().zip(&texts).collect();
+            turned.retain(|(run, shown)| run.stored != **shown);
+            let page_unread =
+                |w: &mut Self| matches!(w.area_of(&page), Err(error) if error != Error::NotFound);
+            if self.unread_source || !turned.is_empty() && page_unread(self) {
+                turned.retain(|(run, _)| run.stored.is_empty());
+            }
             let doc = self.doc(&Document::Page(page.clone()))?;
             let object = model::section_object(doc, block.as_str()).ok_or(Error::NotFound)?;
-            let mut edited = false;
-            for (run, shown_text) in runs.iter().zip(&texts) {
-                if run.stored != *shown_text {
-                    section::set_value(doc, &object, run, shown_text)?;
-                    edited = true;
-                }
+            for (run, shown) in &turned {
+                section::set_value(doc, &object, run, shown)?;
             }
-            if edited {
+            if !turned.is_empty() {
                 wrote.push(page.clone());
                 changed_out.push(Changed::Block(page.clone(), block.clone()));
             }

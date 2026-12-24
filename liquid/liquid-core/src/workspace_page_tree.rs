@@ -2,7 +2,7 @@ use automerge::ROOT;
 
 use crate::connection;
 use crate::liquid_template::FROM_LIQUID;
-use crate::model::{self, PAGES, TITLE, VIEWS};
+use crate::model::{self, AREAS, PAGES, TITLE, VIEWS};
 use crate::store::Store;
 use crate::template::Copied;
 use crate::template_read::Threads;
@@ -44,6 +44,7 @@ impl<S: Store> Workspace<S> {
         for id in &pages {
             written.index.push(removed(Found::Page, id.as_str()));
             self.leave_page(id, &mut written)?;
+            written.index.extend(self.uncommented(id)?);
         }
         self.delete_template_automations(&pages, &mut written)?;
         for table in self.every_table()? {
@@ -138,18 +139,41 @@ impl<S: Store> Workspace<S> {
         Ok(Written::pages(&area))
     }
 
-    pub(crate) fn any_page(&mut self, page: &PageId) -> Option<(AreaId, String)> {
-        for area in model::areas(self.doc(&Document::Workspace).ok()?) {
-            let doc = self.doc(&Document::Area(area.id.clone())).ok()?;
-            let map = model::child(doc, &ROOT, PAGES)?;
-            if let Some(entry) = model::child(doc, &map, page.as_str()) {
-                return Some((
-                    area.id,
-                    model::string(doc, &entry, TITLE).unwrap_or_default(),
-                ));
+    pub(crate) fn area_holding(&mut self, map: &str, id: &str) -> Result<Option<AreaId>, Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        let mut areas: Vec<AreaId> = model::areas(doc).into_iter().map(|area| area.id).collect();
+        let hidden = model::placements(doc, AREAS).into_iter();
+        let hidden = hidden.filter(|(.., deleted)| *deleted);
+        areas.extend(hidden.map(|(area, ..)| AreaId::stored(&area)));
+        let mut unread = None;
+        for area in areas {
+            match self.doc(&Document::Area(area.clone())) {
+                Ok(doc) => {
+                    let held = model::child(doc, &ROOT, map);
+                    if held.is_some_and(|held| model::child(doc, &held, id).is_some()) {
+                        return Ok(Some(area));
+                    }
+                }
+                Err(Error::NotFound) => {}
+                Err(error) => unread = Some(error),
             }
         }
-        None
+        unread.map_or(Ok(None), Err)
+    }
+
+    pub(crate) fn area_with(&mut self, page: &PageId) -> Result<Option<AreaId>, Error> {
+        match self.area_holding(PAGES, page.as_str()) {
+            Err(_) if self.row_of(page)?.is_some() => Ok(None),
+            held => held,
+        }
+    }
+
+    pub(crate) fn any_page(&mut self, page: &PageId) -> Option<(AreaId, String)> {
+        let area = self.area_holding(PAGES, page.as_str()).ok()??;
+        let doc = self.doc(&Document::Area(area.clone())).ok()?;
+        let entry = model::child(doc, &model::child(doc, &ROOT, PAGES)?, page.as_str())?;
+        let title = model::string(doc, &entry, TITLE).unwrap_or_default();
+        Some((area, title))
     }
 
     pub(crate) fn branch(&mut self, area: &AreaId, root: &PageId) -> Result<Vec<PageId>, Error> {
