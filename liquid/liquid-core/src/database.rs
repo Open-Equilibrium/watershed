@@ -16,6 +16,7 @@ use crate::row_move::{self, Kept, RowAt};
 use crate::shown_id::{self, MAX_NUMBER, NumberedId};
 use crate::sort_key::{Gone, Ordered, Spot, order};
 use crate::template::{self, Names};
+use crate::typed_text::exact_number;
 use crate::values::{self, Held, Shape};
 use crate::{BlockId, Cell, Error, FieldId, FieldKind, OptionId, Place, RowId};
 
@@ -1429,14 +1430,11 @@ pub(crate) fn converted(
                 Cell::Empty
             }
         }
-        (FieldKind::Number, _) => {
-            let plain: String = trimmed.chars().filter(|c| *c != ',').collect();
-            match plain.parse::<f64>() {
-                _ if trimmed.is_empty() => Cell::Empty,
-                Ok(number) if number.is_finite() => Cell::Number(number),
-                _ => kept(),
-            }
-        }
+        (FieldKind::Number, _) => match exact_number(trimmed) {
+            _ if trimmed.is_empty() => Cell::Empty,
+            Some(number) => Cell::Number(number),
+            None => kept(),
+        },
         (FieldKind::Date, Cell::Date(date)) => Cell::Date(date.clone()),
         (FieldKind::Date, _) if valid_date(trimmed) => Cell::Date(trimmed.to_string()),
         (FieldKind::Date, _) => kept(),

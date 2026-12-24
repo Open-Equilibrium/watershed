@@ -7,7 +7,7 @@ use FieldKind as Kind;
 use common::*;
 use liquid_core::{
     BlockId, Cell, Error, FieldId, FieldKind, Filter, MAX_FILTER_TEXT, Match, Mutation::*,
-    NumberFormat, NumberStyle, OptionId, Place, RowId, Sort,
+    NumberFormat, NumberStyle, OptionId, Origin, Place, RowId, Sort,
 };
 
 fn sheet() -> (Workspace, BlockId) {
@@ -95,6 +95,56 @@ fn conversions_keep_unparsed_text_sort_it_after_numbers_and_group_it_as_blank() 
     );
     for kind in [Kind::File, Kind::Formula, Kind::Button] {
         assert_eq!(apply(&mut w, convert(kind)), Err(Error::WrongKind));
+    }
+}
+
+#[test]
+fn a_number_field_takes_no_text_it_would_change() {
+    let given = [
+        "1,234",
+        "-12,345,678.9",
+        "1.50",
+        "1e3",
+        "4000000000000000000000",
+        "123456789.012345",
+        "1,50",
+        "1,2345",
+        "1234,567",
+        "0,123",
+        ",123",
+        "1.234,5",
+        "1,234,5",
+        "1234567890123456",
+        "0.1234567890123456",
+        "1e999",
+        "1e-999",
+        "1e",
+    ];
+    let numbers = [1234., -12345678.9, 1.5, 1000., 4e21, 123456789.012345];
+    let numbers = numbers.map(Number);
+    let kept = given[numbers.len()..].iter();
+    let expected: Vec<_> = numbers
+        .into_iter()
+        .chain(kept.map(|text| Text((*text).into())))
+        .collect();
+    let (mut w, t) = sheet();
+    let own = field(&mut w, &t, "Amount", Kind::Text);
+    let found = w.add_found_field(owner(), Origin::Ui, &t).unwrap().field;
+    let rows = texts(&mut w, &t, &own, given.map(String::from));
+    for (row, text) in rows.iter().zip(given) {
+        set_cell(&mut w, &t, row, &found, Text(text.into()));
+    }
+    for f in [own, found] {
+        let told = w.conversion(&t, &f, Kind::Number, false).unwrap();
+        assert_eq!((told.values, told.fitting), (given.len(), 6));
+        let convert = SetFieldKind {
+            block: t.clone(),
+            field: f.clone(),
+            kind: Kind::Number,
+            several: false,
+        };
+        apply(&mut w, convert).unwrap();
+        assert_eq!(cells(&mut w, &t, &f, vec![]), expected);
     }
 }
 

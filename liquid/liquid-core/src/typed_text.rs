@@ -465,6 +465,24 @@ fn digits(text: &str, order: Order) -> Option<(f64, u8, Option<bool>)> {
     Some((read, shown, grouped))
 }
 
+pub(crate) fn exact_number(text: &str) -> Option<f64> {
+    let whole = text.split_once('.').map_or(text, |(whole, _)| whole);
+    if let Some((first, rest)) = whole.trim_start_matches(['+', '-']).split_once(',') {
+        let number = |group: &str| group.bytes().all(|byte| byte.is_ascii_digit());
+        let begins = (1..=3).contains(&first.len()) && number(first) && !first.starts_with('0');
+        let mut groups = rest.split(',');
+        if !begins || !groups.all(|group| group.len() == 3 && number(group)) {
+            return None;
+        }
+    }
+    let plain = whole.replace(',', "") + &text[whole.len()..];
+    let said = plain.split(['e', 'E']).next()?.replace(['+', '-', '.'], "");
+    let said = said.trim_matches('0');
+    let number = plain.parse::<f64>().ok()?;
+    let held = number.is_finite() && said.is_empty() == (number == 0.0);
+    (held && said.len() <= MAX_DIGITS).then_some(number)
+}
+
 fn shows(read: &TypedNumber, exact: f64) -> bool {
     let places = match read.style {
         NumberStyle::Percent => i32::from(read.decimals) + 2,
