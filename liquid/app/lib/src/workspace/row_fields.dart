@@ -10,12 +10,14 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_cell.dart';
 import 'agent_review.dart';
+import 'ai_value.dart';
 import 'cell_pickers.dart';
 import 'cell_values.dart';
 import 'field_panel.dart' show fieldKindIcon;
 import 'link_menu.dart';
 import 'lookup.dart';
 import 'moved_rows.dart' show movedLinks;
+import 'same_content.dart';
 import 'table_cells.dart';
 import 'table_data.dart';
 import 'values_menu.dart';
@@ -83,6 +85,18 @@ class _RowFieldsState() extends State<RowFields> {
         )
         .then((_) => _changed(), onError: (Object _) => _refused(field.id));
     _changed();
+  }
+
+  BridgeAiMark? _mark(BridgeField field) =>
+      sameContent(_held(field), cellOf(widget.row, field.id))
+      ? markOn(widget.row, field.id)
+      : null;
+
+  void _choose(BridgeField field, BridgeCell cell) {
+    _mark(field) != null && sameContent(_held(field), cell)
+        ? _data.setCell(widget.row.id, field.id, cell).ignore()
+        : _write(field, cell);
+    _closePick();
   }
 
   void _changed() {
@@ -220,7 +234,14 @@ class _RowFieldsState() extends State<RowFields> {
         value: held,
       );
 
-  Widget _shown(BridgeField field, BridgeCell? held) {
+  Widget _shown(BridgeField field, BridgeCell? held) => AiValue(
+    state: _data.views.state,
+    mark: _mark(field),
+    named: true,
+    child: _plain(field, held),
+  );
+
+  Widget _plain(BridgeField field, BridgeCell? held) {
     final empty = switch (field.kind) {
       .checkbox || .formula => false,
       .link => held == null || held.links.isEmpty,
@@ -356,14 +377,16 @@ class _RowFieldsState() extends State<RowFields> {
       .select => _picked(
         field,
         held,
-        height: SelectPicker.heightFor(field.options.length),
+        height: SelectPicker.heightFor(
+          field.options.length,
+          mark: _mark(field),
+        ),
         menu: () => SelectPicker(
           field: field,
           text: _pickText,
-          onPick: (option) {
-            _write(field, textValue(.select, option.id));
-            _closePick();
-          },
+          mark: _mark(field),
+          onClear: () => _choose(field, emptyValue),
+          onPick: (option) => _choose(field, textValue(.select, option.id)),
           onCreate: (name) {
             unawaited(_create(field, name));
             _closePick();
@@ -396,6 +419,7 @@ class _RowFieldsState() extends State<RowFields> {
         AgentCell(
           state: _data.views.state,
           table: _data.block,
+          fields: _data.database.fields,
           row: widget.row.id,
           title: rowTitle(widget.row, _data.database),
           worker: workerOn(widget.row),

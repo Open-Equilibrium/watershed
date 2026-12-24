@@ -38,7 +38,7 @@ ${[for (final BridgeAppAction(:name, :description) in actions) '    $name: actio
 });
 """;
 
-class CoreWorkspace() implements CoreCalls {
+class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
   this {
     CoreLibrary.instance.startClock();
     open();
@@ -55,7 +55,8 @@ class CoreWorkspace() implements CoreCalls {
   void open() => bridge = CoreLibrary.instance.open(
     (Directory('${_folder.path}/workspace')..createSync()).path,
     _key,
-    this,
+    calls: this,
+    model: model,
   );
 
   void reopen() {
@@ -115,6 +116,21 @@ class CoreWorkspace() implements CoreCalls {
   String? person(Map<String, Object?> mutation) {
     final done = CoreLibrary.instance.ask(bridge, {'person': mutation}) as Map;
     return done['row'] as String?;
+  }
+
+  void tellModel(Map<String, Object?> told) =>
+      CoreLibrary.instance.ask(bridge, {'model': told});
+
+  String receive(String table, Map<String, Object?> cells) {
+    final got = CoreLibrary.instance.ask(bridge, {
+      'outside': [
+        table,
+        [
+          for (final MapEntry(:key, :value) in cells.entries) [key, value],
+        ],
+      ],
+    });
+    return (got! as Map)['row'] as String;
   }
 
   String addApp(
@@ -285,6 +301,7 @@ class CoreWorkspace() implements CoreCalls {
   final answers = <String, Object?>{};
   final unknown = <String, String?>{};
   final otherIds = <String, BridgeCell>{};
+  final elsewhere = <String, String>{};
   bool closedTables = false;
 
   String? unsaved;
@@ -392,6 +409,13 @@ class CoreWorkspace() implements CoreCalls {
         }
       }
     }
+    if (answer case BridgeAnswer(:final rows) when elsewhere.isNotEmpty) {
+      for (final BridgeRow(:id, :marks) in rows) {
+        if (elsewhere[id] case final computer?) {
+          marks.setAll(0, [for (final mark in marks) _markAt(mark, computer)]);
+        }
+      }
+    }
     if (deferredKinds.contains(query.kind)) {
       final release = Completer<void>();
       deferred!.add(release);
@@ -415,6 +439,17 @@ class CoreWorkspace() implements CoreCalls {
     return answer;
   }
 }
+
+BridgeAiMark _markAt(BridgeAiMark mark, String computer) => BridgeAiMark(
+  id: mark.id,
+  field: mark.field,
+  at: mark.at,
+  automation: mark.automation,
+  state: mark.state,
+  computer: computer,
+  here: false,
+  chances: mark.chances,
+);
 
 class _Unsaved(
   @override final String? text,

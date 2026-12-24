@@ -40,6 +40,7 @@ class CoreKit({final bool statusBar = false}) {
   late CoreWorkspace core;
   late WorkspaceState workspace;
   late String page;
+  Map<String, Object?>? model;
   final _ids = <String, String>{};
   final _made = Map<TablePart, String>.identity();
 
@@ -145,7 +146,7 @@ class CoreKit({final bool statusBar = false}) {
     SectionMarkdown.write = (paragraphs) => markdownOf(paragraphs: paragraphs);
     _ids.clear();
     _made.clear();
-    core = CoreWorkspace();
+    core = CoreWorkspace(model: model);
     for (final MapEntry(:key, :value) in device.entries) {
       core.now((bridge) => bridge.remember(key: key, value: value));
     }

@@ -128,6 +128,7 @@ fn desk() -> Desk {
         trigger: Some(Trigger::Clicked(table.clone(), button)),
         conditions: Vec::new(),
         steps: vec![Step::Assign(Box::new(assign)).into()],
+        outside: false,
     };
     let setup = Box::new(setup);
     let Created::Automation(automation) =

@@ -123,6 +123,7 @@ fn a_copied_block_brings_no_template_an_agent_may_not_read() {
         row: true,
     };
     let setup = Box::new(AutomationSetup {
+        outside: false,
         name: "Begin the report".into(),
         trigger: Some(Trigger::RowAdded(habits)),
         conditions: Vec::new(),
@@ -176,6 +177,7 @@ fn an_app_on_a_template_and_on_one_below_it_belongs_to_the_outer_one() {
         row: true,
     };
     let setup = Box::new(AutomationSetup {
+        outside: false,
         name: "Begin the report".into(),
         trigger: Some(Trigger::RowAdded(habits)),
         conditions: Vec::new(),
@@ -234,6 +236,7 @@ fn on_new_row(w: &mut Workspace, table: BlockId, template: &PageId, area: &AreaI
         row: false,
     };
     let setup = Box::new(AutomationSetup {
+        outside: false,
         name: "Begin".into(),
         trigger: Some(Trigger::RowAdded(table)),
         conditions: Vec::new(),

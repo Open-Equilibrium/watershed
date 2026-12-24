@@ -76,7 +76,7 @@ fn record<S: Store>(workspace: &mut Workspace<S>, document: &Document) {
     };
     let touched = std::slice::from_ref(document);
     workspace
-        .record(action, touched, Vec::new(), Vec::new())
+        .record(action, touched, Vec::new(), Vec::new(), &mut Vec::new())
         .unwrap();
 }
 
@@ -296,6 +296,7 @@ fn neither_undo_nor_an_older_version_removes_a_map() {
         (&page, &Gone::new()),
         &[first],
         (&Others::default(), &Copies::none()),
+        false,
     )
     .unwrap();
     assert!(taken.is_ok());
@@ -547,6 +548,7 @@ fn an_app_apply_from_before_is_taken_back_inside_the_map_that_is_there() {
         (&app, &Gone::new()),
         &[applied],
         (&Others::default(), &copies),
+        false,
     )
     .unwrap();
     let Ok(taken) = taken else { panic!("settled") };
@@ -560,6 +562,7 @@ fn an_app_apply_from_before_is_taken_back_inside_the_map_that_is_there() {
         (&app, &Gone::new()),
         &[edited],
         (&Others::default(), &copies),
+        false,
     )
     .unwrap();
     assert!(taken.is_ok());
