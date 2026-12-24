@@ -9,7 +9,6 @@ import 'css_box.dart';
 import 'css_control.dart';
 import 'css_input.dart';
 import 'css_kinds.dart';
-import 'css_layers.dart';
 import 'css_paste.dart';
 import 'css_shape.dart';
 import 'css_suggestions.dart';
@@ -167,7 +166,7 @@ class _TextState() extends State<_Text> implements CssTextControl {
   bool takes(String key) => switch (key) {
     'ArrowUp' || 'ArrowDown' => widget.box.kind == 'number' || _offered,
     'Enter' || 'Escape' => offering,
-    'Tab' => widget.box.layer != null,
+    'Tab' => true,
     _ => false,
   };
 

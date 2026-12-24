@@ -75,7 +75,7 @@ KeyEventResult keyed(CssInput input, Box box, KeyEvent event) {
   if (!up && box.kind == 'radio' && _turns.containsKey(name)) {
     return after(() => _turn(input, box, _turns[name]!));
   }
-  if (name == 'Tab' && (heard || box.layer != null) && !up) {
+  if (name == 'Tab' && !box.isMoment && !up) {
     final back = HardwareKeyboard.instance.isShiftPressed;
     return after(() => input.leave(box, back: back));
   }

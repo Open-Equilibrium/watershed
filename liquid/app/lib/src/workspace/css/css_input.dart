@@ -12,6 +12,7 @@ import 'css_keyboard.dart';
 import 'css_keys.dart';
 import 'css_kinds.dart';
 import 'css_layers.dart';
+import 'css_limits.dart';
 import 'css_moments.dart';
 import 'css_notes.dart';
 import 'css_presses.dart';
@@ -20,6 +21,7 @@ import 'css_scroll.dart';
 import 'css_touch.dart';
 import 'css_value.dart';
 
+const _lastTurn = 32767;
 const _hover = 1;
 const _active = 2;
 const _focus = 4 | 8 | 16;
@@ -497,28 +499,39 @@ final class CssInput({
     if (_chain(box).any((up) => up.sensitive & _focus != 0)) restyle();
   }
 
-  void leave(Box box, {required bool back}) {
-    if (box.layer case final modal?) return _turn(modal, box, back ? -1 : 1);
-    final node = focusOf(box);
-    if (back) {
-      node.previousFocus();
-    } else {
-      node.nextFocus();
-    }
+  int turnOf(Box box) {
+    final turn = number(box.props['tabIndex']).clamp(0, _lastTurn).toInt();
+    return (turn == 0 ? _lastTurn + 1 : turn) * (maxNodes + 1) + (box.id ?? 0);
   }
 
-  void _turn(Box modal, Box box, int by) {
+  void leave(Box given, {required bool back}) {
+    final box = now(given);
+    final modal = box.layer;
+    final id = box.id ?? 0;
     final stops = [
-      for (final other in modal.all)
+      for (final other in (modal ?? scene.root!).all)
         if (focusable(other) &&
             number(other.props['tabIndex']) >= 0 &&
             !other.isLayer)
           other,
     ];
-    if (stops.isEmpty) return focusOf(modal).requestFocus();
+    final near = back
+        ? stops.where((stop) => stop.id! < id).lastOrNull
+        : stops.where((stop) => stop.id! > id).firstOrNull;
+    stops.sort((one, other) => turnOf(one).compareTo(turnOf(other)));
     final at = stops.indexWhere((stop) => identical(stop.token, box.token));
-    final next = at < 0 && by < 0 ? stops.length - 1 : at + by;
-    focusOf(stops[next % stops.length]).requestFocus();
+    final next = at < 0
+        ? near
+        : (back ? stops.take(at).lastOrNull : stops.elementAtOrNull(at + 1));
+    final edge = back ? stops.lastOrNull : stops.firstOrNull;
+    final to = next ?? (modal == null ? null : edge ?? modal);
+    if (to != null) {
+      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(focusOf(to));
+    } else if (back) {
+      focusOf(box).previousFocus();
+    } else {
+      focusOf(box).nextFocus();
+    }
   }
 
   KeyEventResult key(Box box, KeyEvent event) {
