@@ -79,6 +79,15 @@ pub(crate) fn find_most(cells: &[Given], region: &Region, tables: &[RowNames]) -
     days.next().or_else(|| numbers.next()).unwrap_or(found)
 }
 
+pub(crate) fn number_format(cells: &[Given], region: &Region) -> NumberFormat {
+    let mut formats = region.number_orders().into_iter().filter_map(|order| {
+        let numbers = cells.iter().filter_map(|cell| region.number(cell, order));
+        let numbers = one_style(numbers.collect())?;
+        (!numbers.is_empty()).then(|| format_of(&numbers))
+    });
+    formats.next().unwrap_or_default()
+}
+
 pub(crate) fn two_ways(cells: &[Given], kind: FieldKind, region: &Region) -> bool {
     let read = |cell: &Given| -> [Option<String>; 2] {
         match kind {

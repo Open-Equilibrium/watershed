@@ -259,10 +259,10 @@ impl TableImport {
             if width > MAX_FIELDS {
                 return false;
             }
-            rows += sheet.read.total;
-            cells += sheet.read.total * width;
+            rows += sheet.read.total.saturating_sub(1);
+            cells += sheet.read.total.saturating_sub(1) * width;
         }
-        rows <= MAX_IMPORTED_ROWS + self.sheets.len() && cells <= MAX_IMPORTED_CELLS
+        rows <= MAX_IMPORTED_ROWS && cells <= MAX_IMPORTED_CELLS
     }
 }
 

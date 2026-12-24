@@ -367,6 +367,18 @@ fn error_values_and_times_are_said_and_a_column_can_be_left_out_or_renamed() {
 }
 
 #[test]
+fn a_column_turned_into_numbers_by_hand_keeps_their_currency() {
+    let text = "Name,Amount\nA,open\nB,\"1.240,00 €\"\nC,\"860,00 €\"\nD,none\n";
+    let mut desk = desk(&[("Rates.csv", text)]);
+    assert_eq!(desk.check().sheets[0].columns[1].kind.kind, FieldKind::Text);
+    desk.column(0, 1, choice(None, Some(FieldKind::Number)));
+    let amount = desk.check().sheets[0].columns[1].clone();
+    let euro = NumberStyle::Currency("EUR".into());
+    assert_eq!(amount.kind.format.style, euro);
+    assert_eq!(amount.misfit.unwrap().examples, ["open", "none"]);
+}
+
+#[test]
 fn a_day_that_can_be_read_two_ways_is_said_and_can_be_turned() {
     let mut desk = desk(&[("Days.csv", "Name,Due\nA,03/04/2026\nB,05/06/2026\n")]);
     let due = desk.check().sheets[0].columns[1].clone();
@@ -574,6 +586,17 @@ fn a_table_that_changed_since_the_check_is_checked_again() {
 
 #[test]
 fn a_file_too_long_or_without_rows_says_so_and_nothing_is_written() {
+    for (first, fits) in [("7", false), ("No.", true)] {
+        let numbers = format!("{first}{}", "\n7".repeat(20_000));
+        let check = desk(&[("log.csv", &numbers)]).check();
+        assert_eq!((check.sheets[0].total, check.fits), (20_001, fits));
+        assert_eq!(check.rows, if fits { 20_000 } else { 0 });
+    }
+    let sevens = "7,7,7,7,7,7,7,7,7,7\n";
+    for (first, fits) in [(sevens, false), ("a,b,c,d,e,f,g,h,i,j\n", true)] {
+        let wide = format!("{first}{}", sevens.repeat(20_000));
+        assert_eq!(desk(&[("log.csv", &wide)]).check().fits, fits);
+    }
     let long = "a,b\n".repeat(20_002);
     let mut long = desk(&[("log.csv", &long)]);
     let check = long.check();
