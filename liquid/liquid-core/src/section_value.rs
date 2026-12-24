@@ -368,17 +368,21 @@ impl<S: Store> Workspace<S> {
             }
             #[cfg(test)]
             RECALCULATED.with(|count| count.set(count.get() + 1));
+            self.unread_source = false;
             let (texts, reads) = self.evaluate_runs(&runs);
+            let mut turned: Vec<_> = runs.iter().zip(&texts).collect();
+            turned.retain(|(run, shown)| run.stored != **shown);
+            let page_unread =
+                |w: &mut Self| matches!(w.area_of(&page), Err(error) if error != Error::NotFound);
+            if self.unread_source || !turned.is_empty() && page_unread(self) {
+                turned.retain(|(run, _)| run.stored.is_empty());
+            }
             let doc = self.doc(&Document::Page(page.clone()))?;
             let object = model::section_object(doc, block.as_str()).ok_or(Error::NotFound)?;
-            let mut edited = false;
-            for (run, shown_text) in runs.iter().zip(&texts) {
-                if run.stored != *shown_text {
-                    section::set_value(doc, &object, run, shown_text)?;
-                    edited = true;
-                }
+            for (run, shown) in &turned {
+                section::set_value(doc, &object, run, shown)?;
             }
-            if edited {
+            if !turned.is_empty() {
                 wrote.push(page.clone());
                 changed_out.push(Changed::Block(page.clone(), block.clone()));
             }

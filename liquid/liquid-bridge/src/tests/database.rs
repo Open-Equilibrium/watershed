@@ -12,7 +12,7 @@ fn text(value: &str) -> BridgeCell {
     written(BridgeCellKind::Text, value)
 }
 
-fn first_field(space: &Space, table: &str) -> String {
+pub(super) fn first_field(space: &Space, table: &str) -> String {
     let database = space.find(query!(Database, block = table)).database;
     database.unwrap().fields[0].id.clone()
 }

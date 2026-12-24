@@ -93,6 +93,10 @@ fn everyday(doc: &mut AutoCommit, content: &Content) -> Result<(), Error> {
         return Ok(());
     }
     let id = SetId::stored(content.area.as_str());
+    let sets = model::top(doc, SETS.map)?;
+    if model::child(doc, &sets, id.as_str()).is_some_and(|set| model::is_undone(doc, &set)) {
+        doc.delete(&sets, id.as_str())?;
+    }
     let set = add_set(doc, &id, EVERYDAY)?;
     for (key, entry) in entries {
         switch(doc, &set, key, entry, true)?;

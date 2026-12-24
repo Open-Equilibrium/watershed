@@ -628,7 +628,7 @@ impl<S: Store> Workspace<S> {
         if !crate::model::has_all(doc, &target) {
             return Err(Error::Purged);
         }
-        let then = doc.fork_at(&target)?;
+        let then = crate::model::as_of(doc, &target)?;
         Ok((
             action,
             model::string(&then, &ROOT, ENTRY).unwrap_or_default(),

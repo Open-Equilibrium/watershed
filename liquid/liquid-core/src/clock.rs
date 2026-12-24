@@ -6,6 +6,8 @@ pub(crate) fn since_epoch() -> Duration {
         .unwrap_or_default();
     #[cfg(feature = "test-clock")]
     let now = now + passed::total();
+    #[cfg(test)]
+    let now = fixed::now().unwrap_or(now);
     now
 }
 
@@ -26,5 +28,21 @@ pub mod passed {
 
     pub(crate) fn total() -> Duration {
         Duration::from_millis(MILLIS.load(Ordering::Relaxed))
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod fixed {
+    use std::cell::Cell;
+    use std::time::Duration;
+
+    thread_local!(static NOW: Cell<Option<Duration>> = const { Cell::new(None) });
+
+    pub(crate) fn set(seconds: i64) {
+        NOW.set(Some(Duration::from_secs(seconds as u64)));
+    }
+
+    pub(super) fn now() -> Option<Duration> {
+        NOW.get()
     }
 }

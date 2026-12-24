@@ -7,6 +7,7 @@ import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
+import 'package:liquid/src/workspace/page_views.dart' show keptViewWindows;
 import 'package:liquid/src/workspace/windowed_list.dart' show windowItems;
 import 'package:liquid/src/workspace/workspace_state.dart' show OpenPage;
 
@@ -255,12 +256,11 @@ void main() {
           page: kit.page,
           view: last.view,
           at: 1,
-          text: 'Line\n```\ncode\n```\n' * 250,
+          text: 'Line\n```\ncode\n```\n' * 210,
         ),
       );
     }
     final count = kit.core.ask(.views, page: kit.page).count;
-    expect(count, greaterThan(2400));
     final first = kit.newApp();
     await tester.pumpAndSettle();
     final controller = tester
@@ -274,11 +274,13 @@ void main() {
         )
         .controller!;
     final windows = (count / windowItems).ceil();
+    expect(windows, greaterThan(2 * keptViewWindows));
     int reads() => kit.core.asked.where((asked) => asked.kind == .views).length;
     kit.core.asked.clear();
 
-    for (var step = 1; step <= 26; step++) {
-      controller.jumpTo(controller.position.maxScrollExtent * step / 26);
+    const steps = keptViewWindows + 2;
+    for (var step = 1; step <= steps; step++) {
+      controller.jumpTo(controller.position.maxScrollExtent * step / steps);
       await tester.pumpAndSettle();
     }
     final settled = reads();

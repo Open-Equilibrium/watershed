@@ -388,8 +388,8 @@ pub fn set_chart(
         setup: ChartSetup {
             kind: liquid_core::ChartKind::Bar,
             source: Some(source),
-            group: None,
             value,
+            ..Default::default()
         },
     }
 }

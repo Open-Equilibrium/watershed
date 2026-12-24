@@ -4,7 +4,7 @@ use super::wander::Wander;
 use super::*;
 use crate::revision::Known;
 use crate::revision::together;
-use crate::{EntryQuery, Operation, ReviewState};
+use crate::{EntryQuery, Operation, ReviewState, SAVE_POINT_GAP_MS};
 
 fn renames(action: &Action, page: &PageId, known: &HashMap<ActionId, Action>) -> bool {
     match &action.operation {
@@ -258,4 +258,143 @@ fn an_earlier_version_reads_the_same_history_however_much_was_changed_since() {
         apply(&mut workspace, edit).unwrap();
     }
     assert_eq!(read(&mut workspace), before);
+}
+
+#[test]
+fn a_change_the_document_does_not_have_is_refused_also_beside_the_newest() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    add_text(&mut workspace, &page, None, "Five days");
+    let doc = workspace.doc(&Document::Page(page)).unwrap();
+    let mut heads = crate::root_map::heads(doc);
+    assert!(crate::model::as_of(doc, &heads).is_ok());
+    heads.push(automerge::ChangeHash([7; 32]));
+    assert!(crate::model::as_of(doc, &heads).is_err());
+}
+
+#[test]
+fn a_version_is_shown_without_reading_what_changed_before_it() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    for number in 0..300 {
+        let rename = Mutation::RenamePage {
+            page: page.clone(),
+            title: format!("Trip {number}"),
+        };
+        apply(&mut workspace, rename).unwrap();
+    }
+    let (_, view) = add_text(&mut workspace, &page, None, "Five days");
+    let newest = workspace.history(None, 1).unwrap().remove(0).id;
+    add_text(&mut workspace, &page, Some(view), "Six days");
+    workspace.store.actions_read = 0;
+    let mut then = workspace.preview(&page, &newest).unwrap();
+    let marks = workspace.version_marks(&page, &newest).unwrap();
+    assert_eq!(then.views(&page, 0, 9).unwrap().len(), 1);
+    assert_eq!(marks.leaving, 1);
+    assert!(then.store.index_entries().is_empty());
+    assert!(workspace.store.actions_read < 20);
+}
+
+#[test]
+fn the_versions_of_a_page_are_the_same_whatever_a_step_reads() {
+    let owner = PersonId::new("benni");
+    let mut workspace = Workspace::create(owner.clone(), Flaky::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let (_, other) = new_page(&mut workspace);
+    for number in 0..12 {
+        add_text(&mut workspace, &page, None, &format!("Day {number}"));
+        add_text(&mut workspace, &other, None, "Elsewhere");
+    }
+    let mut written = workspace.history(None, 24).unwrap();
+    let shown = Document::Page(page.clone());
+    written.retain(|action| action.changes.iter().any(|(changed, _)| *changed == shown));
+    written.reverse();
+    let minute = 60_000;
+    let guest = Actor::Person(PersonId::new("guest"));
+    for (number, action) in written.iter_mut().enumerate() {
+        action.at = number as i64 * minute + if number >= 9 { SAVE_POINT_GAP_MS } else { 0 };
+        if (4..7).contains(&number) {
+            action.actor = guest.clone();
+        }
+    }
+    let mut marker = written[0].clone();
+    (marker.id, marker.changes) = (ActionId::new().unwrap(), Vec::new());
+    let rewritten = Commit {
+        action: &marker,
+        writes: Vec::new(),
+        redact: written.clone(),
+        index: Vec::new(),
+    };
+    workspace.store.commit(&rewritten).unwrap();
+
+    let all = workspace.versions(&page).unwrap();
+    let newest: Vec<_> = all
+        .iter()
+        .take(4)
+        .map(|version| (version.after.clone(), version.save_point))
+        .collect();
+    let at = |number: usize, save_point| (written[number].id.clone(), save_point);
+    assert_eq!(
+        newest,
+        [at(11, false), at(8, true), at(6, false), at(3, false)]
+    );
+
+    for step in 1..20 {
+        let mut walk = workspace.walk_versions(&page).unwrap();
+        let mut found = Vec::new();
+        while !walk.ended() {
+            assert_eq!(workspace.next_versions(&mut walk, 0).unwrap(), []);
+            workspace.store.actions_read = 0;
+            found.extend(workspace.next_versions(&mut walk, step).unwrap());
+            assert!(workspace.store.actions_read <= step);
+        }
+        assert_eq!(found, all, "{step} Actions a step");
+    }
+}
+
+#[test]
+fn a_page_with_a_busy_table_shows_versions_at_the_first_step() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let (_, other) = new_page(&mut workspace);
+    let table = new_table(&mut workspace, &area, "Costs");
+    let add = |workspace: &mut Workspace<Flaky>, count: usize| {
+        for _ in 0..count {
+            let row = Mutation::AddRow {
+                block: table.clone(),
+                place: crate::Place::Last,
+                cells: Vec::new(),
+            };
+            apply(workspace, row).unwrap();
+        }
+    };
+    add(&mut workspace, 9);
+    for shown in [&page, &other] {
+        let show = Mutation::AddTableView {
+            page: shown.clone(),
+            after: None,
+            table: table.clone(),
+            title: String::new(),
+            tabs: Vec::new(),
+        };
+        apply(&mut workspace, show).unwrap();
+    }
+    add(&mut workspace, 9);
+
+    for shown in [&page, &other] {
+        let all = workspace.versions(shown).unwrap();
+        assert!(!all.is_empty());
+        for step in 1..20 {
+            let mut walk = workspace.walk_versions(shown).unwrap();
+            let mut found = workspace.next_versions(&mut walk, step).unwrap();
+            assert_eq!(found, all[..1], "{step} Actions a step");
+            workspace.store.history_failing = true;
+            assert!(walk.ended() || workspace.next_versions(&mut walk, step).is_err());
+            workspace.store.history_failing = false;
+            while !walk.ended() {
+                found.extend(workspace.next_versions(&mut walk, step).unwrap());
+            }
+            assert_eq!(found, all, "{step} Actions a step");
+        }
+    }
 }

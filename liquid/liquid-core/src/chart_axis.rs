@@ -1,0 +1,222 @@
+use serde::{Deserialize, Serialize};
+
+use crate::chart::{ChartPoint, ChartSetup, ChartValue};
+use crate::chart_sum::Found;
+use crate::database::valid_date;
+use crate::database_query::{civil, civil_from_days, days_from_civil};
+use crate::store::Store;
+use crate::{Cell, Error, FieldId, FieldKind, GroupUnit, PageId, Row, Used, Workspace};
+
+pub const MAX_CHART_STEPS: usize = 400;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ChartEdge {
+    #[default]
+    Open,
+    Day(String),
+    Field(FieldId),
+}
+
+impl ChartEdge {
+    pub(crate) fn is_open(&self) -> bool {
+        *self == Self::Open
+    }
+
+    pub(crate) fn field(&self) -> Option<&FieldId> {
+        match self {
+            Self::Field(field) => Some(field),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChartAxis {
+    pub unit: GroupUnit,
+    pub steps: Vec<String>,
+    pub undated: usize,
+    pub cut: bool,
+    pub even: Option<f64>,
+}
+
+pub(crate) fn day_of(date: &str) -> i64 {
+    let (year, month, day) = civil(date);
+    days_from_civil(year, month, day)
+}
+
+pub(crate) fn date_of(day: i64) -> String {
+    let (year, month, day) = civil_from_days(day);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+impl GroupUnit {
+    pub(crate) fn first_day(self, day: i64) -> i64 {
+        match self {
+            Self::Day => day,
+            Self::Week => day - (day + 3).rem_euclid(7),
+            Self::Month => {
+                let (year, month, _) = civil_from_days(day);
+                days_from_civil(year, month, 1)
+            }
+        }
+    }
+
+    pub(crate) fn next(self, start: i64) -> i64 {
+        match self {
+            Self::Day => start + 1,
+            Self::Week => start + 7,
+            Self::Month => self.first_day(start + 31),
+        }
+    }
+}
+
+pub(crate) struct Steps {
+    pub(crate) starts: Vec<i64>,
+    pub(crate) cut: bool,
+}
+
+impl Steps {
+    pub(crate) fn between(unit: GroupUnit, first: i64, last: i64) -> Self {
+        let mut starts = std::collections::VecDeque::new();
+        let mut at = unit.first_day(last);
+        let mut cut = false;
+        while first <= last && at >= unit.first_day(first) {
+            if starts.len() == MAX_CHART_STEPS {
+                cut = true;
+                break;
+            }
+            starts.push_front(at);
+            at = unit.first_day(at - 1);
+        }
+        Self {
+            starts: starts.into(),
+            cut,
+        }
+    }
+
+    pub(crate) fn at(&self, unit: GroupUnit, day: i64) -> Option<usize> {
+        self.starts.binary_search(&unit.first_day(day)).ok()
+    }
+
+    pub(crate) fn axis(&self, unit: GroupUnit, undated: usize) -> ChartAxis {
+        ChartAxis {
+            unit,
+            steps: self.starts.iter().map(|start| date_of(*start)).collect(),
+            undated,
+            cut: self.cut,
+            even: None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Edges {
+    pub(crate) from: Option<i64>,
+    pub(crate) to: Option<i64>,
+}
+
+pub(crate) fn check<S: Store>(
+    workspace: &mut Workspace<S>,
+    page: &PageId,
+    setup: &ChartSetup,
+    before: &ChartSetup,
+) -> Result<(), Error> {
+    for (edge, before) in [(&setup.from, &before.from), (&setup.to, &before.to)] {
+        if edge == before {
+            continue;
+        }
+        let fits = match edge {
+            ChartEdge::Open => true,
+            ChartEdge::Day(date) => valid_date(date),
+            ChartEdge::Field(field) => match workspace.row_of(page)? {
+                None => false,
+                Some((table, _)) => workspace
+                    .table_fields(&table)?
+                    .iter()
+                    .any(|known| known.id == *field && known.kind == FieldKind::Date),
+            },
+        };
+        if !fits {
+            return Err(Error::WrongKind);
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn edges<S: Store>(
+    workspace: &mut Workspace<S>,
+    page: &PageId,
+    setup: &ChartSetup,
+    uses: &mut Vec<Used>,
+) -> Result<Edges, Error> {
+    let mut row = None;
+    if setup.from.field().or(setup.to.field()).is_some()
+        && let Some((table, id)) = workspace.row_of(page)?
+    {
+        row = workspace.one_row(&table, &id)?.rows.pop();
+        uses.push(Used::Table(table));
+    }
+    let day = |edge: &ChartEdge| match edge {
+        ChartEdge::Open => None,
+        ChartEdge::Day(date) => Some(day_of(date)),
+        ChartEdge::Field(field) => match row.as_ref()?.cell(field)? {
+            Cell::Date(date) => Some(day_of(date)),
+            _ => None,
+        },
+    };
+    Ok(Edges {
+        from: day(&setup.from),
+        to: day(&setup.to),
+    })
+}
+
+pub(crate) fn by_date(
+    rows: &[Row],
+    field: &FieldId,
+    setup: &ChartSetup,
+    edges: Edges,
+) -> (Vec<ChartPoint>, ChartAxis) {
+    let day = |row: &Row| match row.cell(field) {
+        Some(Cell::Date(date)) => Some(day_of(date)),
+        _ => None,
+    };
+    let inside = |day: &i64| {
+        edges.from.is_none_or(|from| from <= *day) && edges.to.is_none_or(|to| *day <= to)
+    };
+    let dated: Vec<(i64, &Row)> = rows
+        .iter()
+        .filter_map(|row| Some((day(row).filter(inside)?, row)))
+        .collect();
+    let undated = rows.iter().filter(|row| day(row).is_none()).count();
+    let days = dated.iter().map(|(day, _)| *day);
+    let first = edges.from.or(days.clone().min()).or(edges.to);
+    let last = edges.to.or(days.max()).or(edges.from);
+    let steps = match first.zip(last) {
+        Some((first, last)) => Steps::between(setup.unit, first, last),
+        None => Steps {
+            starts: Vec::new(),
+            cut: false,
+        },
+    };
+    let mut found = vec![Found::default(); steps.starts.len()];
+    for (day, row) in dated {
+        let number = match &setup.value {
+            ChartValue::Count => Some(1.0),
+            ChartValue::Sum(field) | ChartValue::Average(field) => row.number(field),
+        };
+        if let (Some(at), Some(number)) = (steps.at(setup.unit, day), number) {
+            found[at].add(number);
+        }
+    }
+    let points = found
+        .iter()
+        .zip(&steps.starts)
+        .filter_map(|(step, start)| {
+            Some(ChartPoint {
+                label: date_of(*start),
+                value: step.value(&setup.value)?,
+            })
+        })
+        .collect();
+    (points, steps.axis(setup.unit, undated))
+}

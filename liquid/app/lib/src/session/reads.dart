@@ -8,7 +8,7 @@ class OwedRead(final Future<bool> Function() _read, {var bool _owed = false}) {
 
   void owe() => _owed = true;
 
-  void settle() => _owed = false;
+  void settle() => _owed = _again = false;
 
   Future<void> again() => _owed ? call() : Future.value();
 

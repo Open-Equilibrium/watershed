@@ -1,0 +1,351 @@
+=== margin-collapse-siblings 651ee78d
+# 400
+div.page 0 0 400 70
+ div.a 0 0 400 10
+ div.b 0 40 400 10
+ div.c 0 60 400 10
+# 400 2x
+div.page 0 0 400 70
+ div.a 0 0 400 10
+ div.b 0 40 400 10
+ div.c 0 60 400 10
+=== margin-collapse-parent 8cc90dd4
+# 400
+div.page 0 20 400 262
+ div.outer 0 20 400 10
+  div.a 0 20 400 10
+ div.outer.stop 0 50 400 31
+  div.a 0 71 400 10
+ div.outer.line 0 101 400 31
+  div.a 0 122 400 10
+ div.outer.root 0 152 400 50
+  div.a 0 172 400 10
+ div.outer.clip 0 202 400 50
+  div.a 0 222 400 10
+ div.outer 0 272 400 10
+  div.a 0 272 400 10
+# 400 2x
+div.page 0 20 400 262
+ div.outer 0 20 400 10
+  div.a 0 20 400 10
+ div.outer.stop 0 50 400 31
+  div.a 0 71 400 10
+ div.outer.line 0 101 400 31
+  div.a 0 122 400 10
+ div.outer.root 0 152 400 50
+  div.a 0 172 400 10
+ div.outer.clip 0 202 400 50
+  div.a 0 222 400 10
+ div.outer 0 272 400 10
+  div.a 0 272 400 10
+=== margin-collapse-empty 3f901661
+# 400
+div.page 0 0 400 100
+ div.a 0 0 400 10
+ div.empty 0 30 400 0
+ div.a 0 40 400 10
+ div.tall 0 65 400 10
+ div.tall 0 90 400 10
+# 400 2x
+div.page 0 0 400 100
+ div.a 0 0 400 10
+ div.empty 0 30 400 0
+ div.a 0 40 400 10
+ div.tall 0 65 400 10
+ div.tall 0 90 400 10
+=== margin-first-child a9d83c61
+# 400
+div.page 0 30 400 50
+ div.a 0 30 400 10
+ div.a 0 70 400 10
+# 400 2x
+div.page 0 30 400 50
+ div.a 0 30 400 10
+ div.a 0 70 400 10
+=== margin-no-collapse-items 91a148f7
+# 400
+div.page 0 0 400 120
+ div.flex 0 0 400 60
+  div.a 0 10 400 10
+  div.a 0 40 400 10
+ div.grid 0 60 400 60
+  div.a 0 70 400 10
+  div.a 0 100 400 10
+# 400 2x
+div.page 0 0 400 120
+ div.flex 0 0 400 60
+  div.a 0 10 400 10
+  div.a 0 40 400 10
+ div.grid 0 60 400 60
+  div.a 0 70 400 10
+  div.a 0 100 400 10
+=== inline-blocks b77a1307
+# 400
+div.page 0 0 400 49
+ span.a 0 20 70 20
+ span.b 90 0 70 40
+ span.a 180 20 70 20
+ span.b 270 0 70 40
+# 240
+div.page 0 0 240 98
+ span.a 0 20 70 20
+ span.b 90 0 70 40
+ span.a 0 69 70 20
+ span.b 90 49 70 40
+# 400 2x
+div.page 0 0 400 49
+ span.a 0 20 70 20
+ span.b 90 0 70 40
+ span.a 180 20 70 20
+ span.b 270 0 70 40
+# 240 2x
+div.page 0 0 240 98
+ span.a 0 20 70 20
+ span.b 90 0 70 40
+ span.a 0 69 70 20
+ span.b 90 49 70 40
+=== inline-block-baseline 5e5a63f1
+# 400
+div.page 0 0 400 51 | 0 16 20 20
+ span.a 20 2 40 30
+ span.b 60 1 40 50 | 70 16 20 20
+ span.c 100 0 40 40 | 100 0 40 40
+# 400 2x
+div.page 0 0 400 51 | 0 16 20 20
+ span.a 20 2 40 30
+ span.b 60 1 40 50 | 70 16 20 20
+ span.c 100 0 40 40 | 100 0 40 40
+=== vertical-align 69bc72a4
+# 400
+div.page 0 0 400 392
+ div.row.v1 0 0 400 49 | 0 24 20 20
+  span.a 20 0 20 40
+  span.t 40 30 10 10
+ div.row.v2 0 49 400 49 | 0 73 20 20
+  span.a 20 49 20 40
+  span.t 40 76 10 10
+ div.row.v3 0 98 400 49 | 0 122 20 20
+  span.a 20 98 20 40
+  span.t 40 98 10 10
+ div.row.v4 0 147 400 49 | 0 171 20 20
+  span.a 20 147 20 40
+  span.t 40 186 10 10
+ div.row.v5 0 196 400 49 | 0 220 20 20
+  span.a 20 196 20 40
+  span.t 40 220 10 10
+ div.row.v6 0 245 400 49 | 0 269 20 20
+  span.a 20 245 20 40
+  span.t 40 279 10 10
+ div.row.v7 0 294 400 49 | 0 318 20 20
+  span.a 20 294 20 40
+  span.t 40 329 10 10
+ div.row.v8 0 343 400 49 | 0 367 20 20
+  span.a 20 343 20 40
+  span.t 40 365.34 10 10
+# 400 2x
+div.page 0 0 400 392
+ div.row.v1 0 0 400 49 | 0 24 20 20
+  span.a 20 0 20 40
+  span.t 40 30 10 10
+ div.row.v2 0 49 400 49 | 0 73 20 20
+  span.a 20 49 20 40
+  span.t 40 76 10 10
+ div.row.v3 0 98 400 49 | 0 122 20 20
+  span.a 20 98 20 40
+  span.t 40 98 10 10
+ div.row.v4 0 147 400 49 | 0 171 20 20
+  span.a 20 147 20 40
+  span.t 40 186 10 10
+ div.row.v5 0 196 400 49 | 0 220 20 20
+  span.a 20 196 20 40
+  span.t 40 220 10 10
+ div.row.v6 0 245 400 49 | 0 269 20 20
+  span.a 20 245 20 40
+  span.t 40 279 10 10
+ div.row.v7 0 294 400 49 | 0 318 20 20
+  span.a 20 294 20 40
+  span.t 40 328.5 10 10
+ div.row.v8 0 343 400 49 | 0 367 20 20
+  span.a 20 343 20 40
+  span.t 40 365.84 10 10
+=== block-in-inline 18aaa8a9
+# 400
+div.page 0 0 400 30 | 40 5 20 20
+ span 0 5 40 20 | 0 5 20 20
+  span.a 20 5 20 20 | 20 5 20 20
+# 400 2x
+div.page 0 0 400 30 | 40 5 20 20
+ span 0 5 40 20 | 0 5 20 20
+  span.a 20 5 20 20 | 20 5 20 20
+=== relative-width-in-shrink 30a3bc39
+# 400
+div.page 0 0 400 30
+ div.shrink 0 1 80 20
+  div.wide 0 1 80 10
+  div.half 0 11 40 10
+# 400 2x
+div.page 0 0 400 30
+ div.shrink 0 1 80 20
+  div.wide 0 1 80 10
+  div.half 0 11 40 10
+=== vertical-align-length 110702ea
+# 400
+div.page 0 0 400 154
+ div 0 0 400 39 | 0 14 60 20
+  span.a.up 20 0 20 20
+ div 0 39 400 31 | 0 44 60 20
+  span.a.down 20 50 20 20
+ div 0 70 400 44 | 0 89 60 20
+  span.a.share 20 70 20 20
+ div 0 114 400 40 | 0 129 20 20
+  span.em 20 119 20 20 | 20 119 20 20
+# 400 2x
+div.page 0 0 400 154
+ div 0 0 400 39 | 0 14 60 20
+  span.a.up 20 0 20 20
+ div 0 39 400 31 | 0 44 60 20
+  span.a.down 20 50 20 20
+ div 0 70 400 44 | 0 89 60 20
+  span.a.share 20 70 20 20
+ div 0 114 400 40 | 0 129 20 20
+  span.em 20 119 20 20 | 20 119 20 20
+=== inline-block-painted bdb7bd54
+# 400
+div.page 0 0 400 39 | 0 14 20 20
+ span.a 20 0 30 30
+ span.b 50 15 20 20
+  span.c 55 20 10 10
+:
+1x fff*4 00f*6
+1x fff*4 00f f00*4 00f
+1x -*4 00f f00*4 00f
+1x 000*4 00f f00*4 00f 0f0*4
+1x 000*4 00f f00*4 00f 0f0 ff0*2 0f0
+1x 000*4 00f*6 0f0 ff0*2 0f0
+1x 000*4 fff*6 0f0*4
+# 400 2x
+div.page 0 0 400 39 | 0 14 20 20
+ span.a 20 0 30 30
+ span.b 50 15 20 20
+  span.c 55 20 10 10
+:
+1x fff*4 00f*6
+2x fff*4 00f f00*4 00f
+1x 000*4 00f f00*4 00f 0f0*4
+1x 000*4 00f f00*4 00f 0f0 ff0*2 0f0
+1x 000*4 00f*6 0f0 ff0*2 0f0
+1x 000*4 fff*6 0f0*4
+=== only-inline-children 04980b46
+# 400
+div.page 0 0 400 141
+ p 0 0 400 21
+  small 0 6 40 10 | 0 6 40 10
+ p 0 25 400 21 | 0 28 14 14
+  small 14 31 40 10 | 14 31 40 10
+ p 0 50 400 21
+  small 0 56 40 10 | 20 56 20 10
+   b 0 56 10 10 | 0 56 10 10
+ div.pre 0 75 400 29
+ div.pre 0 104 400 29
+ div.pre 0 133 400 8
+:
+1x fff
+2x 000*4 fff*2 000*2
+2x fff
+1x -*3
+2x 000*7 fff*2 000*2
+1x -*3
+2x fff
+2x 000*2 fff*2 000*4
+1x -*2
+# 400 2x
+div.page 0 0 400 141
+ p 0 0 400 21
+  small 0 6.5 40 10 | 0 6.5 40 10
+ p 0 25 400 21 | 0 28.5 14 14
+  small 14 31.5 40 10 | 14 31.5 40 10
+ p 0 50 400 21
+  small 0 56.5 40 10 | 20 56.5 20 10
+   b 0 56.5 10 10 | 0 56.5 10 10
+ div.pre 0 75 400 29
+ div.pre 0 104 400 29
+ div.pre 0 133 400 8
+:
+1x fff
+2x 000*4 fff*2 000*2
+2x fff
+1x -*3
+2x 000*7 fff*2 000*2
+1x -*3
+2x fff
+2x 000*2 fff*2 000*4
+=== a-body-starts-at-its-first-margin 48dcd1b1
+# 400
+div.page 20 17 360 77
+ p 20 17 60 30 | 20 22 20 20
+ p 20 64 60 30 | 20 69 40 20
+:
+16x fff
+2x -*400
+2x fc0*19 -*2 39c*58 -*2 fc0*319
+1x fc0*19 -*22 39c*38 -*2 fc0*319
+2x fc0*18 -*23 39c*38 -*2 fc0*319
+18x fc0*18 -*3 000*18 -*2 39c*38 -*2 fc0*319
+1x fc0*18 -*23 39c*38 -*2 fc0*319
+1x fc0*19 -*22 39c*38 -*2 fc0*319
+3x fc0*19 -*2 39c*58 -*2 fc0*319
+2x fc0*19 -*62 fc0*319
+15x fc0*400
+2x fc0*19 -*62 fc0*319
+2x fc0*19 -*2 39c*58 -*2 fc0*319
+1x fc0*19 -*42 39c*18 -*2 fc0*319
+2x fc0*18 -*43 39c*18 -*2 fc0*319
+18x fc0*18 -*3 000*38 -*2 39c*18 -*2 fc0*319
+1x fc0*18 -*43 39c*18 -*2 fc0*319
+1x fc0*19 -*42 39c*18 -*2 fc0*319
+3x fc0*19 -*2 39c*58 -*2 fc0*319
+2x -*400
+# 400 2x
+div.page 20 17 360 77
+ p 20 17 60 30 | 20 22 20 20
+ p 20 64 60 30 | 20 69 40 20
+:
+16x fff
+1x -*400
+4x fc0*19 - 39c*59 - fc0*320
+1x fc0*19 -*22 39c*38 - fc0*320
+19x fc0*19 - 000*19 -*2 39c*38 - fc0*320
+1x fc0*19 -*22 39c*38 - fc0*320
+4x fc0*19 - 39c*59 - fc0*320
+1x fc0*19 -*61 fc0*320
+16x fc0*400
+1x fc0*19 -*61 fc0*320
+4x fc0*19 - 39c*59 - fc0*320
+1x fc0*19 -*42 39c*18 - fc0*320
+19x fc0*19 - 000*39 -*2 39c*18 - fc0*320
+1x fc0*19 -*42 39c*18 - fc0*320
+4x fc0*19 - 39c*59 - fc0*320
+1x -*400
+=== a-body-with-padding-holds-margins 9ad251dd
+# 400
+p 0 18 60 30 | 0 23 20 20
+:
+17x fc0*400
+2x -*61 fc0*339
+2x 39c*59 -*2 fc0*339
+3x -*21 39c*38 -*2 fc0*339
+18x 000*19 -*2 39c*38 -*2 fc0*339
+2x -*21 39c*38 -*2 fc0*339
+3x 39c*59 -*2 fc0*339
+2x -*400
+# 400 2x
+p 0 18 60 30 | 0 23 20 20
+:
+17x fc0*400
+1x -*60 fc0*340
+4x 39c*59 - fc0*340
+1x -*21 39c*38 - fc0*340
+19x 000*19 -*2 39c*38 - fc0*340
+1x -*21 39c*38 - fc0*340
+4x 39c*59 - fc0*340
+1x -*400

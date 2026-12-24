@@ -6,9 +6,11 @@ import 'dart:io';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
 import 'package:flutter_rust_bridge/src/generalized_frb_rust_binding/generalized_frb_rust_binding.dart';
 import 'package:flutter_rust_bridge/src/main_components/port_manager.dart';
+import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/media.dart';
 import 'package:liquid/src/rust/api/reader.dart';
 import 'package:liquid/src/rust/api/replica.dart';
+import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/frb_generated.dart';
 import 'package:liquid/src/workspace/workspace_state.dart' as requests;
@@ -54,6 +56,16 @@ external int _open(
 )
 external void _ask(int port, Pointer<Uint8> asked, int length);
 
+@Native<Void Function(Int64, Pointer<Uint8>, Size)>(
+  symbol: 'liquid_test_stage',
+  assetId: _asset,
+  isLeaf: true,
+)
+external void _stage(int port, Pointer<Uint8> asked, int length);
+
+@Native<Size Function(Int64)>(symbol: 'liquid_test_session', assetId: _asset)
+external int _session(int port);
+
 @Native<Void Function(Uint64)>(symbol: 'liquid_test_passed', assetId: _asset)
 external void _setPassed(int millis);
 
@@ -85,6 +97,7 @@ class CoreLibrary._() {
   final _ports = Expando<int>();
   final _readers =
       Expando<({CoreCalls? calls, String name, Map<String, dynamic> args})>();
+  final _awaited = <int, void Function(Uint8List)>{};
   final _streams = <int, void Function(Uint8List)>{};
   RustStreamSink<dynamic>? _sink;
   bool _direct = false;
@@ -137,10 +150,28 @@ class CoreLibrary._() {
     final port = _ports[workspace]!;
     final request = utf8.encode(jsonEncode(asked));
     _ask(port, request.address, request.length);
+    return _answered(port);
+  }
+
+  Object? _answered(int port) {
     final answer = jsonDecode(utf8.decode(_receive(port)!)) as Map;
     deliver();
     if (answer['error'] case final String error) throw StateError(error);
     return answer['answer'];
+  }
+
+  int newStage() => _newPort();
+
+  Object? stage(int port, Map<String, Object?> asked) {
+    final request = utf8.encode(jsonEncode(asked));
+    _stage(port, request.address, request.length);
+    return _answered(port);
+  }
+
+  AgentSession session(int stage) {
+    final opened = _session(stage);
+    if (opened == 0) throw StateError(utf8.decode(_receive(stage)!));
+    return AgentSessionImpl.frbInternalSseDecode(.from(opened), 0);
   }
 
   Duration _passed = .zero;
@@ -174,7 +205,18 @@ class CoreLibrary._() {
     return task.codec.decodeObject(bytes);
   }
 
+  Future<S> _later<S, E extends Object>(NormalTask<S, E> task) {
+    final (port, answer) = (_newPort(), Completer<S>());
+    _awaited[port] = (bytes) =>
+        answer.complete(Future.sync(() => task.codec.decodeObject(bytes)));
+    task.callFfi(port);
+    return answer.future;
+  }
+
   void deliver() {
+    for (final port in [..._awaited.keys]) {
+      if (_receive(port) case final got?) _awaited.remove(port)!(got);
+    }
     for (var port = _arrived(); port != 0; port = _arrived()) {
       final got = _receive(port)!;
       _streams[port]?.call(got);
@@ -196,6 +238,7 @@ class CoreLibrary._() {
       calls?.begins(name, args);
       return Future.sync(() => _run(task));
     }
+    if (task.argValues.firstOrNull is AgentSession) return _later(task);
     if (_direct) {
       try {
         _answer = _run(task);
@@ -212,12 +255,13 @@ class CoreLibrary._() {
   BridgeReader _reader(
     LiquidWorkspace workspace,
     BridgeReader reader, {
-    BridgeQuery? reads,
+    required String name,
+    Map<String, dynamic> args = const {},
   }) {
     _readers[reader] = (
       calls: _calls[workspace],
-      name: 'LiquidWorkspace_${reads == null ? 'to_review' : 'query'}',
-      args: {'query': ?reads},
+      name: 'LiquidWorkspace_$name',
+      args: args,
     );
     return reader;
   }
@@ -305,13 +349,23 @@ class _Api(
   );
 
   @override
+  Stream<BridgeEvent> crateApiSessionAgentSessionEvents({
+    required AgentSession that,
+    required int id,
+  }) => _core._stream(
+    _codec(sse_decode_bridge_event),
+    () => super.crateApiSessionAgentSessionEvents(that: that, id: id),
+  );
+
+  @override
   BridgeReader crateApiReplicaLiquidWorkspacePagesReader({
     required LiquidWorkspace that,
     required String area,
   }) => _core._reader(
     that,
     super.crateApiReplicaLiquidWorkspacePagesReader(that: that, area: area),
-    reads: requests.query(.pages, area: area),
+    name: 'query',
+    args: {'query': requests.query(.pages, area: area)},
   );
 
   @override
@@ -326,7 +380,8 @@ class _Api(
       page: page,
       block: block,
     ),
-    reads: requests.query(.section, page: page, block: block),
+    name: 'query',
+    args: {'query': requests.query(.section, page: page, block: block)},
   );
 
   @override
@@ -335,6 +390,18 @@ class _Api(
   }) => _core._reader(
     that,
     super.crateApiReplicaLiquidWorkspacePendingReader(that: that),
+    name: 'to_review',
+  );
+
+  @override
+  BridgeReader crateApiReplicaLiquidWorkspaceVersionsReader({
+    required LiquidWorkspace that,
+    required String page,
+  }) => _core._reader(
+    that,
+    super.crateApiReplicaLiquidWorkspaceVersionsReader(that: that, page: page),
+    name: 'versions',
+    args: {'page': page},
   );
 
   @override

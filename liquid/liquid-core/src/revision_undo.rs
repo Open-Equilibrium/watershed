@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, Change, ChangeHash, ROOT};
+use automerge::{AutoCommit, Change, ChangeHash, ObjId, ROOT};
 
 use crate::connection::{self, Connection};
 use crate::copies::{Copies, Open};
@@ -14,9 +14,9 @@ use crate::source::SOURCES;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
-    Action, ActionId, Actor, Applied, BlockId, Changed, CopiedRun, Database, Document, Error, Left,
-    Mutation, Operation, Origin, PageId, Permission, RevertKind, SourceId, Target, ViewId,
-    row_move, section,
+    Action, ActionId, Actor, Applied, AreaId, BlockId, Changed, CopiedRun, Database, Document,
+    Error, Left, Mutation, Operation, Origin, PageId, Permission, RevertKind, SourceId, Target,
+    ViewId, row_move, section,
 };
 
 #[derive(Default)]
@@ -38,6 +38,7 @@ impl ViewsOn {
     }
 }
 
+type Turned = Vec<(ObjId, bool)>;
 type TakenIn = (Vec<Document>, Taken);
 type OpenIn = (Document, Open);
 
@@ -154,18 +155,20 @@ fn loaded_changes(doc: &mut AutoCommit, hashes: &[ChangeHash]) -> Result<Vec<Cha
         .collect()
 }
 
-pub(crate) fn left_standing<'a>(later: impl Iterator<Item = &'a Action>) -> HashSet<&'a ActionId> {
-    let mut standing = HashSet::new();
-    for action in later {
-        if let Operation::Revert { reverted, .. } = &action.operation
-            && reverted.iter().all(|id| standing.contains(id))
-        {
-            for id in reverted {
-                standing.remove(id);
-            }
-        } else {
-            standing.insert(&action.id);
+pub(crate) fn left_standing(newest_first: &[Action]) -> HashSet<&ActionId> {
+    let within: HashSet<&ActionId> = newest_first.iter().map(|action| &action.id).collect();
+    let (mut standing, mut undone) = (HashSet::new(), HashSet::new());
+    for action in newest_first {
+        if undone.contains(&action.id) {
+            continue;
         }
+        if let Operation::Revert { reverted, .. } = &action.operation {
+            undone.extend(reverted);
+            if reverted.iter().all(|id| within.contains(id)) {
+                continue;
+            }
+        }
+        standing.insert(&action.id);
     }
     standing
 }
@@ -197,12 +200,7 @@ impl<S: Store> Workspace<S> {
         kind: RevertKind,
         past: &mut Past,
     ) -> Result<Applied, Error> {
-        if actions
-            .iter()
-            .any(|action| action.changes.is_empty() || !self.kept(action))
-        {
-            return Err(Error::Purged);
-        }
+        self.all_kept(actions)?;
         let replayed = match kind {
             RevertKind::Redo => {
                 let Operation::Revert { reverted, .. } = &actions[0].operation else {
@@ -210,12 +208,7 @@ impl<S: Store> Workspace<S> {
                 };
                 self.reach(past, reverted)?;
                 let group = past.chosen(reverted)?;
-                if group
-                    .iter()
-                    .any(|action| action.changes.is_empty() || !self.kept(action))
-                {
-                    return Err(Error::Purged);
-                }
+                self.all_kept(&group)?;
                 group
             }
             RevertKind::Undo | RevertKind::Revert => actions.to_vec(),
@@ -228,8 +221,16 @@ impl<S: Store> Workspace<S> {
                 stepped.push(document.clone());
             }
         }
-        let mut parts = Parts::new();
         for document in &stepped {
+            if let Document::Source(source) = document {
+                self.area_holding(SOURCES, source.as_str())?;
+            }
+        }
+        let turned = self.areas_turned(actions)?;
+        stepped.retain(|document| !turned.contains(document));
+        stepped.extend(turned.iter().cloned());
+        let mut parts = Parts::new();
+        for document in stepped.iter().filter(|kept| !turned.contains(kept)) {
             let hashes = oldest_first(actions.iter().chain(&replayed), document);
             if let Some(part) = self.part_of(document, &hashes)? {
                 parts.insert(document.clone(), part);
@@ -239,7 +240,20 @@ impl<S: Store> Workspace<S> {
         let rows = self.rows_of(&stepped, &parts)?;
         let shown = self.shown_in(&stepped, &parts)?;
         let held = self.live_connections(&stepped, &parts)?;
-        let repositories = self.repositories()?;
+        let within = |document: &Document| {
+            matches!(
+                document,
+                Document::Workspace | Document::Area(_) | Document::Source(_)
+            )
+        };
+        let repositories = match stepped.iter().any(within) {
+            true => Some(self.known_repositories()?.0),
+            false => None,
+        };
+        let grants = match stepped.contains(&Document::Workspace) {
+            true => Some(self.unread_grants()?),
+            false => None,
+        };
         let oldest = |kept: &Action| actions.iter().any(|action| action.id == kept.id);
         let since = past.actions.iter().rposition(oldest).unwrap_or(0);
         self.refuse_moved_since(actions, &past.actions[..since])?;
@@ -273,8 +287,13 @@ impl<S: Store> Workspace<S> {
                     if !taken.changed && kind == RevertKind::Revert {
                         return Err(taken.unwritten());
                     }
-                    self.refuse_repository_clash(&repositories)?;
+                    if let Some(repositories) = &repositories {
+                        self.refuse_repository_clash(repositories)?;
+                    }
                     let mut written = self.reconnect(&stepped, &shown, held, &mut parts)?;
+                    if let Some(grants) = &grants {
+                        self.refuse_unread_grants(grants)?;
+                    }
                     written.touched.extend(touched);
                     for document in &written.touched {
                         let holds = matches!(document, Document::Workspace | Document::Area(_));
@@ -303,6 +322,34 @@ impl<S: Store> Workspace<S> {
         written
     }
 
+    fn all_kept(&mut self, actions: &[Action]) -> Result<(), Error> {
+        for action in actions {
+            if action.changes.is_empty() || !self.kept(action)? {
+                return Err(Error::Purged);
+            }
+        }
+        Ok(())
+    }
+
+    fn areas_turned(&mut self, actions: &[Action]) -> Result<Vec<Document>, Error> {
+        let changes = actions.iter().flat_map(|action| &action.changes);
+        let mut turned = Vec::new();
+        for (_, hash) in changes.filter(|(document, _)| *document == Document::Workspace) {
+            let doc = self.doc(&Document::Workspace)?;
+            for path in crate::revision_changes::written_paths(doc, hash) {
+                if let [areas, area, rest @ ..] = &path[..]
+                    && areas == AREAS
+                    && rest.iter().all(|key| key == model::DELETED)
+                {
+                    turned.push(Document::Area(AreaId::stored(area)));
+                }
+            }
+        }
+        turned.sort_by_key(Document::key);
+        turned.dedup();
+        Ok(turned)
+    }
+
     fn shown_in(
         &mut self,
         documents: &[Document],
@@ -318,7 +365,7 @@ impl<S: Store> Workspace<S> {
                     let areas = self.areas()?.into_iter();
                     shown.extend(areas.map(|area| Document::Area(area.id)));
                 }
-                Document::Area(area) => {
+                Document::Area(area) if self.area_lives(area)? => {
                     let pages = self.pages(area)?.into_iter();
                     shown.extend(pages.map(|page| Document::Page(page.id)));
                     let sources = self.sources(area)?.into_iter();
@@ -376,8 +423,11 @@ impl<S: Store> Workspace<S> {
                 continue;
             };
             for (page, view) in self.table_views(table)? {
-                let shown = self.area_of(&page).is_ok()
-                    && matches!(self.view(&page, &view)?, Some(shown) if shown.block == *table);
+                let shown = match self.view(&page, &view) {
+                    Err(Error::NotFound) => false,
+                    shown => shown?.is_some_and(|shown| shown.block == *table),
+                };
+                let shown = shown && self.page_lives(&page)?;
                 if !shown {
                     let holder = document.clone();
                     stale.push(Connection::View { holder, page, view });
@@ -396,7 +446,7 @@ impl<S: Store> Workspace<S> {
         let mut live = Vec::new();
         for document in documents {
             let shown = match document {
-                Document::Page(page) => self.area_of(page).is_ok(),
+                Document::Page(page) => self.page_lives(page)?,
                 Document::Table(table) => self.table_name(table)?.is_some(),
                 _ => false,
             };
@@ -447,7 +497,9 @@ impl<S: Store> Workspace<S> {
             .map(|table| Target::Table(BlockId::stored(table)))
             .collect();
         for area in self.all_areas()? {
-            let doc = self.doc(&Document::Area(area.id))?;
+            let Ok(doc) = self.doc(&Document::Area(area.id)) else {
+                continue;
+            };
             let pages = model::purged(doc, PAGES);
             gone.extend(pages.iter().map(|id| Target::Page(PageId::stored(id))));
             let sources = model::purged(doc, SOURCES);
@@ -476,38 +528,76 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
-    fn leave(&mut self, document: &Document) -> Result<Written, Error> {
+    fn holder_of(&mut self, document: &Document) -> Result<Option<(Document, ObjId)>, Error> {
         let (holder, map) = match document {
-            Document::Page(page) => match self.any_page(page) {
-                Some((area, _)) => (Document::Area(area), PAGES),
-                None => return Ok(Written::default()),
-            },
-            Document::Source(source) => {
-                (Document::Area(self.area_holding_source(source)?), SOURCES)
-            }
-            Document::Table(_) => (Document::Workspace, TABLES),
-            Document::Area(_) => (Document::Workspace, AREAS),
-            _ => return Ok(Written::default()),
+            Document::Page(page) => (self.area_with(page)?, PAGES),
+            Document::Source(source) => (self.area_holding(SOURCES, source.as_str())?, SOURCES),
+            Document::Table(_) => (None, TABLES),
+            Document::Area(_) => (None, AREAS),
+            _ => return Ok(None),
+        };
+        let holder = match (holder, document) {
+            (Some(area), _) => Document::Area(area),
+            (None, Document::Page(_) | Document::Source(_)) => return Ok(None),
+            (None, _) => Document::Workspace,
         };
         let doc = self.doc(&holder)?;
         let entry = document.id().and_then(|id| {
             let map = model::child(doc, &ROOT, map)?;
             model::child(doc, &map, id)
         });
-        let Some(entry) = entry else {
+        Ok(entry.map(|entry| (holder, entry)))
+    }
+
+    fn leave_all(&mut self, left: &[Document]) -> Result<Written, Error> {
+        let mut written = Written::default();
+        let mut hidden: Vec<(ObjId, bool)> = Vec::new();
+        for document in left {
+            let area = match (document, self.holder_of(document)?) {
+                (Document::Area(_), _) => document.clone(),
+                (_, Some((area @ Document::Area(_), _))) => area,
+                _ => continue,
+            };
+            let Some((workspace, entry)) = self.holder_of(&area)? else {
+                continue;
+            };
+            let doc = self.doc(&workspace)?;
+            if model::deleted(doc, &entry) {
+                hidden.push((entry.clone(), model::is_undone(doc, &entry)));
+                model::revive(doc, &entry)?;
+            }
+        }
+        for document in left {
+            written.absorb(self.leave(document)?);
+        }
+        let doc = self.doc(&Document::Workspace)?;
+        for (area, undone) in &hidden {
+            if *undone {
+                model::mark_undone(doc, area)?;
+            } else {
+                model::mark_deleted(doc, area)?;
+            }
+        }
+        written
+            .touched
+            .extend((!hidden.is_empty()).then_some(Document::Workspace));
+        Ok(written)
+    }
+
+    fn leave(&mut self, document: &Document) -> Result<Written, Error> {
+        if let Document::Area(area) = document {
+            return self.leave_area(area);
+        }
+        let Some((holder, entry)) = self.holder_of(document)? else {
             return Ok(Written::default());
         };
+        let doc = self.doc(&holder)?;
         let undone = model::is_undone(doc, &entry);
         model::revive(doc, &entry)?;
         let written = match document {
             Document::Page(page) => self.write_delete_page(page)?,
             Document::Source(source) => self.write_remove_source(source)?,
             Document::Table(table) => self.write_delete_table(table)?,
-            Document::Area(area) => {
-                let written = self.leave_area(area)?;
-                model::mark_deleted(self.doc(&holder)?, &entry)?;
-                written
-            }
             _ => Written::default(),
         };
         if undone {
@@ -552,11 +642,21 @@ impl<S: Store> Workspace<S> {
     }
 
     fn newly_waiting(&mut self, stepped: &[Document], before: &ViewsOn) -> Result<Left, Error> {
-        let now = self.views_on(stepped)?;
+        let mut now = self.views_on(stepped)?;
+        for document in stepped {
+            if let Document::Page(page) = document
+                && !self.page_lives(page)?
+            {
+                now.waiting.retain(|(on, _), _| on != page);
+            }
+        }
         Ok(now.left(|view| !before.shown.contains(view) && !before.waiting.contains_key(view)))
     }
 
-    pub(crate) fn settle_lost(&mut self, page: &PageId) -> Result<Vec<Connection>, Error> {
+    pub(crate) fn turned_views(
+        &mut self,
+        page: &PageId,
+    ) -> Result<(Turned, Vec<Connection>), Error> {
         let doc = self.page_doc(page)?;
         let mut views = model::children(doc, VIEWS);
         views.retain(|(_, view)| !model::deleted(doc, view) || model::is_lost(doc, view));
@@ -572,7 +672,7 @@ impl<S: Store> Workspace<S> {
         let (mut lost, mut turned) = (Vec::new(), Vec::new());
         for (id, hidden, view, mut holders) in views {
             let lives =
-                |(map, block): &(&str, String)| model::live(workspace, map, block).is_some();
+                |(map, block): &(&str, String)| model::shown(workspace, map, block).is_some();
             let gone = !holders.iter().any(lives);
             if gone != hidden {
                 turned.push((view, gone));
@@ -590,6 +690,21 @@ impl<S: Store> Workspace<S> {
                 }
             }));
         }
+        Ok((turned, lost))
+    }
+
+    fn concerned(&mut self, page: &PageId, holder: &Document) -> Result<bool, Error> {
+        let (turned, lost) = match self.turned_views(page) {
+            Err(Error::NotFound) => return Ok(false),
+            found => found?,
+        };
+        let on =
+            |lost: &Connection| matches!(lost, Connection::View { holder: on, .. } if on == holder);
+        Ok(!turned.is_empty() || lost.iter().any(on))
+    }
+
+    pub(crate) fn settle_lost(&mut self, page: &PageId) -> Result<Vec<Connection>, Error> {
+        let (turned, lost) = self.turned_views(page)?;
         if !turned.is_empty() {
             let doc = self.page_doc(page)?;
             for (view, gone) in &turned {
@@ -615,6 +730,7 @@ impl<S: Store> Workspace<S> {
         for document in live.iter() {
             if let Document::Page(page) = document
                 && !matches!(parts.get(document), Some(Part::Texts(_)))
+                && self.page_lives(page)?
             {
                 lost.extend(self.settle_lost(page)?);
             }
@@ -625,7 +741,10 @@ impl<S: Store> Workspace<S> {
             }
             for page in self.shown_on(holder)? {
                 let document = Document::Page(page.clone());
-                if live.contains(&document) || !self.page_lives(&page)? {
+                if live.contains(&document)
+                    || !self.concerned(&page, holder)?
+                    || !self.page_lives(&page)?
+                {
                     continue;
                 }
                 let before = self.pending_in(&document);
@@ -658,15 +777,29 @@ impl<S: Store> Workspace<S> {
         let came = self.moved(now.difference(shown).cloned().collect())?;
         let mut left = self.moved(shown.difference(&now).cloned().collect())?;
         left.sort_by_key(|document| (matches!(document, Document::Table(_)), document.key()));
+        let mut beside = Vec::new();
         for document in &left {
-            written.absorb(self.leave(document)?);
+            let goes = match self.holder_of(document)? {
+                Some((holder, entry)) if left.contains(&holder) => {
+                    !model::deleted(self.doc(&holder)?, &entry)
+                }
+                _ => false,
+            };
+            if !goes {
+                beside.push(document.clone());
+            }
         }
+        written.absorb(self.leave_all(&beside)?);
+        parts.retain(|document, part| !matches!(part, Part::Texts(_)) || !came.contains(document));
         let mut live = came.clone();
         live.extend(stepped.iter().cloned());
         let apps = left.iter().filter(|left| matches!(left, Document::App(_)));
         let holders: Vec<Document> = came.iter().chain(apps).cloned().collect();
         let hidden = self.lost_views(&holders, &mut live, parts)?;
         let connected = self.live_connections(&live, parts)?;
+        written
+            .changed
+            .extend(connection::read_otherwise(&connected, &held));
         let mut lost = held;
         lost.extend(self.connections_of(&left)?);
         lost.extend(self.stale_views(&came)?);
@@ -840,6 +973,13 @@ impl<S: Store> Workspace<S> {
         touched.sort_by_key(Document::key);
         touched.dedup();
         let (mut changed, mut index) = self.reindex(&touched, before, parts)?;
+        let joined = written.changed.iter().filter_map(|changed| match changed {
+            Changed::Block(page, block) => Some((page.clone(), block.clone())),
+            _ => None,
+        });
+        let mut joined: Vec<(PageId, BlockId)> = joined.collect();
+        joined.retain(|(page, _)| self.page_lives(page).is_ok());
+        index.extend(self.block_entries(joined)?);
         changed.extend(written.changed);
         index.extend(written.index);
         self.refresh_shown_values(&mut touched, &mut changed, &mut index)?;
@@ -981,7 +1121,7 @@ impl<S: Store> Workspace<S> {
     fn newest_to_undo(&mut self, actor: &Actor, past: &mut Past) -> Result<Vec<Action>, Error> {
         let mut group: Vec<Action> = Vec::new();
         while let Some(action) = self.next_own(actor, past)? {
-            let counts = !past.undone.contains(&action.id)
+            let undoes = !past.undone.contains(&action.id)
                 && match &action.operation {
                     Operation::Mutation(Mutation::FollowConversationTitle { .. }) => false,
                     Operation::Mutation(_) | Operation::Restore { .. } | Operation::App { .. } => {
@@ -989,8 +1129,12 @@ impl<S: Store> Workspace<S> {
                     }
                     Operation::Revert { kind, .. } => *kind != RevertKind::Undo,
                     _ => false,
-                }
-                && self.kept(&action);
+                };
+            let counts = undoes
+                && match self.kept(&action) {
+                    Err(_) if !group.is_empty() => false,
+                    kept => kept?,
+                };
             let joins = counts
                 && group.last().is_none_or(|newer| {
                     let mut changes = group.iter().flat_map(|member| &member.changes);
@@ -1025,7 +1169,7 @@ impl<S: Store> Workspace<S> {
         while let Some(action) = self.next_own(actor, past)? {
             let passed = past.undone.contains(&action.id)
                 || matches!(action.operation, Operation::Keep { .. });
-            if !passed && !self.kept(&action) {
+            if !passed && !self.kept(&action).unwrap_or(true) {
                 return Ok(None);
             }
             match &action.operation {

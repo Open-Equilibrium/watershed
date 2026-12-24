@@ -39,12 +39,22 @@ func pagesCall(
   of registry: FlutterPluginRegistry, beside browser: BrowserViews
 ) -> FlutterMethodCallHandler {
   { [weak registry] call, result in
-    guard call.method == "end", let registry, let args = call.arguments as? [String: Any],
-      let id = args["id"] as? Int64, let open = args["open"] as? [Int64]
+    guard let registry, let args = call.arguments as? [String: Any], let id = args["id"] as? Int64
     else { return result(FlutterMethodNotImplemented) }
     let page = { (id: Int64) in
       FWFWebViewFlutterWKWebViewExternalAPI.webView(
         forIdentifier: id, withPluginRegistry: registry)
+    }
+    if call.method == "encrypt" {
+      guard let shown = page(id) else {
+        return result(FlutterError(code: "no-view", message: "The page has no view.", details: nil))
+      }
+      return keepEncrypted(shown) { failure in
+        result(failure.map { FlutterError(code: "rules", message: $0, details: nil) })
+      }
+    }
+    guard call.method == "end", let open = args["open"] as? [Int64] else {
+      return result(FlutterMethodNotImplemented)
     }
     if let closed = page(id) { endPage(closed) { open.compactMap(page) + browser.all } }
     result(nil)

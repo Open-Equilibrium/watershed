@@ -4,9 +4,10 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    ActionId, Actor, AgentProfileId, Allows, AreaId, BlockId, Cell, Created, Error, FieldKind,
-    Found, Grant, MAX_MOVED_ROWS, MarkdownFile, Mutation, Origin, PageId, Permission, Place,
-    ProposalId, Repository, Request, RowId, Target, Template,
+    ActionId, Actor, AgentProfileId, Allows, AreaId, BlockId, Cell, ChartEdge, ChartSetup,
+    ChartSource, Created, Error, FieldKind, Found, Grant, GroupUnit, MAX_MOVED_ROWS, MarkdownFile,
+    Mutation, Origin, PageId, Permission, Place, ProposalId, Repository, Request, RowId, Target,
+    Template,
 };
 use serde_json::{Value, json};
 
@@ -767,6 +768,92 @@ fn a_move_is_refused_in_its_dry_run_for_what_would_refuse_it() {
         planned["fields"][1],
         json!({"field": "Low", "goes": "field", "to": "Weight", "rows_into_page": 1})
     );
+}
+
+#[test]
+fn liq_reads_what_a_chart_shows() {
+    let (mut w, area, page) = private_page("Clinic");
+    let table = table_in_area(&mut w, &area, "Visits");
+    let day = field(&mut w, &table, "Day", FieldKind::Date);
+    for date in ["2026-01-05", "2026-01-07", "2026-01-07", ""] {
+        let visit = row(&mut w, &table);
+        if !date.is_empty() {
+            set_cell(&mut w, &table, &visit, &day, Cell::Date(date.into()));
+        }
+    }
+    let along = ChartSetup {
+        source: Some(ChartSource::Table(table.clone())),
+        group: Some(day),
+        unit: GroupUnit::Day,
+        ..Default::default()
+    };
+    let left = ChartSetup {
+        source: Some(ChartSource::Table(table)),
+        unit: GroupUnit::Month,
+        over_time: true,
+        even: true,
+        ..Default::default()
+    };
+    let blocks = [chart_block(&mut w, &page), chart_block(&mut w, &page)];
+    let mut set = |block: &BlockId, setup: &ChartSetup| {
+        let set = Mutation::SetChart {
+            page: page.clone(),
+            block: block.clone(),
+            setup: setup.clone(),
+        };
+        apply(&mut w, set).unwrap();
+        w.chart(&page, block).unwrap().unwrap().points
+    };
+    set(&blocks[0], &along);
+    let begins = set(&blocks[1], &left)[0].label.clone();
+    let next_year = begins[..4].parse::<u32>().unwrap() + 1;
+    let until = ChartSetup {
+        to: ChartEdge::Day(format!("{next_year}-12-31")),
+        ..left
+    };
+    set(&blocks[1], &until);
+    let [visits, left] = blocks.map(|block| block.to_string());
+    let actor = scribe(&mut w, Template::CanView);
+    let mut run = |command: &str, args: Value| {
+        let answer = w.cli(actor.clone(), command, args);
+        answer.map(|(answer, _)| answer)
+    };
+    let listed = run("page read", json!({"page": "Clinic"})).unwrap();
+    let ids = listed["charts"].as_array().unwrap().iter();
+    let mut ids: Vec<_> = ids.map(|chart| chart["id"].as_str().unwrap()).collect();
+    ids.sort_unstable();
+    let mut made = [visits.as_str(), left.as_str()];
+    made.sort_unstable();
+    assert_eq!(ids, made);
+
+    let mut read = |chart: &str| run("chart read", json!({"page": "Clinic", "chart": chart}));
+    let expected = json!({
+        "id": visits, "title": "", "page": page.to_string(), "kind": "bar", "source": "Visits",
+        "unit": "day", "from": "2026-01-05", "to": "2026-01-07", "undated": 1,
+        "points": [
+            {"label": "2026-01-05", "value": 1.0},
+            {"label": "2026-01-06", "value": 0.0},
+            {"label": "2026-01-07", "value": 2.0},
+        ],
+    });
+    assert_eq!(read(&visits).unwrap(), expected);
+    let left = read(&left).unwrap();
+    assert_eq!(left["over_time"], json!(true));
+    assert_eq!(left["points"][0], json!({"label": begins, "value": 4.0}));
+    let even = left["even"].as_array().unwrap();
+    let first = begins[5..7].parse::<u32>().unwrap();
+    let months = 25 - first;
+    let expected: Vec<Value> = (0..months)
+        .map(|at| {
+            let month = first - 1 + at;
+            let year = next_year - 1 + month / 12;
+            let label = format!("{year}-{:02}-01", month % 12 + 1);
+            let pace = 4.0 * (1.0 - f64::from(at + 1) / f64::from(months));
+            json!({"label": label, "value": pace})
+        })
+        .collect();
+    assert_eq!(*even, expected);
+    assert_eq!(read("Nope").unwrap_err().code, "not_found");
 }
 
 fn below(w: &mut Workspace, area: &AreaId, parent: &PageId, title: &str) -> PageId {

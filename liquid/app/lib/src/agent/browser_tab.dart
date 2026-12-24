@@ -67,6 +67,7 @@ class const BrowserTab({
   final ValueChanged<String>? onReveal,
   final VoidCallback? onFloat,
   final VoidCallback? onMoveToServer,
+  final ValueChanged<String>? onAskAgain,
   final BrowserDefaults defaults = const BrowserDefaults(),
 }) extends StatefulWidget {
   @override
@@ -234,24 +235,34 @@ class _BrowserTabState() extends State<BrowserTab> {
     }
   }
 
-  void _open(Uri address) {
+  void _open(Uri address, {bool guessed = false}) {
     final relayed = _viaRelay(address);
     if (relayed && widget.relay == null) {
       widget.onError(_noSession);
       return;
     }
     widget.page.allowRelay(relayed ? address : null);
-    _load(address, person: true);
+    _load(address, person: true, guessed: guessed);
   }
 
-  void _load(Uri address, {required bool person}) {
+  void _load(Uri address, {required bool person, bool guessed = false}) {
     if (_viaRelay(address)) {
       if (widget.relay case final relay?) {
         unawaited(_openRelay(relay, address, person: person));
       }
     } else {
-      unawaited(widget.page.load(address, person: person));
+      unawaited(widget.page.load(address, person: person, guessed: guessed));
     }
+  }
+
+  ({String host, VoidCallback run})? _askAgain() {
+    final url = _status.url;
+    final forget = widget.onAskAgain;
+    if (url == null || forget == null || !url.isScheme('http')) return null;
+    final host = browserPlainHostOf(url);
+    return widget.defaults.profiles.plainOf(widget.page.profile).contains(host)
+        ? (host: host, run: () => forget(host))
+        : null;
   }
 
   void _openFind() {
@@ -333,7 +344,7 @@ class _BrowserTabState() extends State<BrowserTab> {
       widget.page.allowRelay(url);
       unawaited(_openRelay(relay, url, person: true, pastCache: true));
     } else if (_mustLoad) {
-      _load(url, person: true);
+      _load(url, person: true, guessed: widget.page.guesses(url));
     } else {
       unawaited(widget.page.hardReload());
     }
@@ -422,7 +433,7 @@ class _BrowserTabState() extends State<BrowserTab> {
   void _refresh() {
     final url = widget.page.target;
     if (url != null && (_viaRelay(url) || _mustLoad)) {
-      _open(url);
+      _open(url, guessed: widget.page.guesses(url));
       return;
     }
     unawaited(widget.page.reload());
@@ -431,7 +442,7 @@ class _BrowserTabState() extends State<BrowserTab> {
   void _reload() {
     final url = widget.page.target;
     if (url != null && _mayLoad(url) && (_viaRelay(url) || _mustLoad)) {
-      _load(url, person: true);
+      _load(url, person: true, guessed: widget.page.guesses(url));
     } else if (widget.page.unloadedUrl == null) {
       unawaited(widget.page.reload());
     }
@@ -450,6 +461,7 @@ class _BrowserTabState() extends State<BrowserTab> {
   @override
   Widget build(BuildContext context) {
     final url = widget.page.target;
+    final shown = widget.page.dialog?.url ?? url;
     final loading = _status.loading;
     final found = widget.page.found;
     final viewport = widget.page.viewport;
@@ -504,14 +516,18 @@ class _BrowserTabState() extends State<BrowserTab> {
                   address: _address,
                   focus: _focus,
                   note: _status.wished == null
-                      ? null
+                      ? browserNotSecure(_status.url)
+                            ? 'Not secure'
+                            : null
                       : loading
                       ? 'Opening'
                       : 'Not open',
                   onKeyEvent: _key,
                   onError: widget.onError,
-                  navigate: (url) {
-                    _open(url);
+                  navigate: (url, {required guessed}) {
+                    guessed && browserIsNearby(url)
+                        ? _open(url.replace(scheme: 'http'))
+                        : _open(url, guessed: guessed);
                     unawaited(widget.page.focus());
                   },
                   search: widget.defaults.searchTemplate,
@@ -524,9 +540,9 @@ class _BrowserTabState() extends State<BrowserTab> {
                       icon: LucideIcons.externalLink,
                       tooltip: 'Open in system browser',
                       disabledReason: openPageFirst,
-                      onPressed: url == null
+                      onPressed: shown == null
                           ? null
-                          : () => widget.onOpenInBrowser(url),
+                          : () => widget.onOpenInBrowser(shown),
                     ),
                     LiquidIconButton(
                       key: const Key('browser annotate'),
@@ -613,6 +629,7 @@ class _BrowserTabState() extends State<BrowserTab> {
                         enabled: url != null,
                       ),
                       profile: profiles.nameOf(widget.page.profile),
+                      askAgain: _askAgain(),
                       clearCookies: () => unawaited(widget.page.clearCookies()),
                       clearCache: () => unawaited(widget.page.clearCache()),
                     ),

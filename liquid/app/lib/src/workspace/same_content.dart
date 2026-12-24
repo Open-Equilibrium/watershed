@@ -1,4 +1,5 @@
 import '../rust/api/automation.dart';
+import '../rust/api/chart.dart';
 import '../rust/api/comment.dart';
 import '../rust/api/database.dart';
 import '../rust/api/markdown.dart' show BridgePasted;
@@ -46,6 +47,12 @@ List<Object?>? _parts(Object? of) => switch (of) {
     of.subGroup,
     if (of.subGroup != null) of.subFolded,
     of.limits,
+  ],
+  BridgeChartSetup() => [
+    (of.kind, of.table, of.page, of.block, of.source),
+    (of.group, of.value, of.field, of.unit),
+    (of.from, of.to, of.overTime, of.even),
+    of.filters,
   ],
   BridgeGroupLimit() => [of.field, of.value, of.rows],
   BridgeFilter() => [of.field, of.matches, of.value, of.until],

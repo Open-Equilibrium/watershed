@@ -341,6 +341,7 @@ impl<S: Store> Workspace<S> {
             "pages" => self.pages_listed(call),
             "page read" => self.page_read(call),
             "page new" => self.page_new(call),
+            "chart read" => self.chart_read(call),
             "comment list" => self.comments_listed(call),
             "comment add" => self.comment_added(call),
             "comment reply" => self.comment_answered(call),

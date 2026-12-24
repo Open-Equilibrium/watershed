@@ -1,6 +1,6 @@
 use liquid_core::{
     Cell, Database, Field, FieldId, FieldKind, FieldTotal, Filter, Group, GroupLimit, GroupUnit,
-    JoinedRow, Layout, LinkedRow, Match, NumberFormat, NumberStyle, Row, SelectOption, Sort,
+    JoinedRow, Layout, LinkedRow, Match, NumberFormat, NumberStyle, Row, RowId, SelectOption, Sort,
     SubCell, SubGroup, SubGrouping, Tab, TabSetup, Total, Value,
 };
 
@@ -45,7 +45,7 @@ mirrors! {
             .cells
             .into_iter()
             .map(|(field, cell)| BridgeFieldCell {
-                value: linked(cell, row.links.iter().find(|(known, _)| *known == field)),
+                value: linked(cell, names(&row.links, &field)),
                 field: field.to_string(),
             })
             .collect(),
@@ -107,7 +107,7 @@ impl Mirror<BridgeRow> for JoinedRow {
 
 impl<R: Mirror<BridgeRow>> Mirror<BridgeGroup> for Group<R> {
     fn mirror(self) -> BridgeGroup {
-        let mut value = named(self.value, self.linked.as_slice());
+        let mut value = linked(self.value, self.linked.as_slice());
         if let (Some(shown), Some(linked)) = (value.links.first_mut(), self.linked) {
             shown.table = Some(linked.table.mirror());
         }
@@ -141,29 +141,31 @@ impl<R: Mirror<BridgeRow>> Mirror<BridgeSubCell> for SubCell<R> {
     }
 }
 
-fn linked(cell: Cell, names: Option<&(FieldId, Vec<LinkedRow>)>) -> BridgeCell {
-    named(cell, names.map_or(&[][..], |(_, names)| names))
+impl Mirror<BridgeLinkedRow> for LinkedRow {
+    fn mirror(self) -> BridgeLinkedRow {
+        BridgeLinkedRow {
+            id: self.id.mirror(),
+            name: self.name,
+            page: self.page,
+            shown_id: self.shown_id,
+            table: None,
+            moved: self.moved.mirror(),
+        }
+    }
 }
 
-fn named(cell: Cell, names: &[LinkedRow]) -> BridgeCell {
+fn names<'a>(links: &'a [(FieldId, Vec<LinkedRow>)], field: &FieldId) -> &'a [LinkedRow] {
+    let named = links.iter().find(|(known, _)| known == field);
+    named.map_or(&[], |(_, names)| names)
+}
+
+pub(super) fn linked(cell: Cell, names: &[LinkedRow]) -> BridgeCell {
     let Cell::Links(rows) = cell else {
         return cell.mirror();
     };
+    let known = |id: &RowId| names.iter().find(|known| known.id == *id).cloned();
     BridgeCell {
-        links: rows
-            .iter()
-            .filter_map(|id| {
-                let known = names.iter().find(|known| known.id == *id)?;
-                Some(BridgeLinkedRow {
-                    id: id.to_string(),
-                    name: known.name.clone(),
-                    page: known.page,
-                    shown_id: known.shown_id.clone(),
-                    table: None,
-                    moved: known.moved.clone().mirror(),
-                })
-            })
-            .collect(),
+        links: rows.iter().filter_map(known).map(Mirror::mirror).collect(),
         ..BridgeCell::empty(BridgeCellKind::Links)
     }
 }

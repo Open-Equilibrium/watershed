@@ -3,9 +3,12 @@ use std::collections::{HashMap, HashSet};
 use automerge::legacy::Key;
 
 use crate::database::{CELLS, Indexed, ROWS};
-use crate::model::{self, BLOCK, BLOCKS, DELETED, PAGES, SORT, TABLES, TEXT, VIEWS, WRITTEN};
+use crate::model::{
+    self, AREA, AREAS, BLOCK, BLOCKS, DELETED, PAGES, SORT, TABLES, TEXT, VIEWS, WRITTEN,
+};
 use crate::revision_undo::{carrier, reverters};
 use crate::row_move::RowAt;
+use crate::source::SOURCES;
 use crate::store::Store;
 use crate::values::field_of;
 use crate::workspace::Workspace;
@@ -141,6 +144,7 @@ pub struct Version {
     pub save_point: bool,
 }
 
+#[derive(Clone)]
 pub(crate) struct RowPage {
     pub(crate) places: Vec<RowAt>,
     pub(crate) text: Vec<Document>,
@@ -172,7 +176,7 @@ pub(crate) fn together(newer: &Action, older: &Action) -> bool {
         && newer.at - older.at <= TYPING_PAUSE_MS
 }
 
-fn undone(newest_first: &[Action]) -> HashSet<ActionId> {
+pub(crate) fn undone(newest_first: &[Action]) -> HashSet<ActionId> {
     let mut undone = HashSet::new();
     for action in newest_first {
         if let Operation::Revert { reverted, .. } = &action.operation
@@ -381,7 +385,7 @@ impl<S: Store> Workspace<S> {
             };
             let deleted_source = match &action.operation {
                 Operation::Mutation(Mutation::RemoveSource { source })
-                    if self.area_of_source(source).is_err()
+                    if matches!(self.area_of_source(source), Err(Error::NotFound))
                         && self
                             .any_source_name(source)
                             .is_some_and(|name| !name.is_empty()) =>
@@ -405,7 +409,8 @@ impl<S: Store> Workspace<S> {
             let carried = carrier(&reverters, &action.id);
             let revertable = !undone
                 && known.get(&carried).is_some_and(|carried| {
-                    revertable(carried) && !carried.changes.is_empty() && self.kept(carried)
+                    let changes = revertable(carried) && !carried.changes.is_empty();
+                    changes && self.kept(carried).unwrap_or(false)
                 });
             entries.push(Entry {
                 actions: vec![action.id.clone()],
@@ -495,12 +500,10 @@ impl<S: Store> Workspace<S> {
             let undoes = undoes.entry(document.clone()).or_default();
             undoes.extend(keys.into_iter().chain(holders));
         }
-        let later = || {
-            let later = recent[..oldest].iter().rev();
-            later.filter(|action| !ids.contains(&action.id))
-        };
-        let standing = crate::revision_undo::left_standing(later());
-        for action in later().filter(|action| standing.contains(&action.id)) {
+        let standing = crate::revision_undo::left_standing(&recent[..oldest]);
+        let later = recent[..oldest].iter().rev();
+        let later = later.filter(|action| !ids.contains(&action.id));
+        for action in later.filter(|action| standing.contains(&action.id)) {
             for (document, hash) in &action.changes {
                 let Some(keys) = undoes.get(document) else {
                     continue;
@@ -1180,14 +1183,22 @@ impl<S: Store> Workspace<S> {
         Ok(found)
     }
 
-    pub(crate) fn kept(&mut self, action: &Action) -> bool {
-        !content_purged(action)
-            && action.changes.iter().all(|(document, hash)| {
-                self.doc(document)
-                    .ok()
-                    .and_then(|doc| doc.get_change_meta_by_hash(hash).map(|_| ()))
-                    .is_some()
-            })
+    pub(crate) fn kept(&mut self, action: &Action) -> Result<bool, Error> {
+        if content_purged(action) {
+            return Ok(false);
+        }
+        let mut unread = None;
+        for (document, hash) in &action.changes {
+            match self.held(document) {
+                Ok(doc) => {
+                    if doc.is_none_or(|doc| doc.get_change_meta_by_hash(hash).is_none()) {
+                        return Ok(false);
+                    }
+                }
+                Err(error) => unread = Some(error),
+            }
+        }
+        unread.map_or(Ok(true), Err)
     }
 
     pub(crate) fn part_of(
@@ -1208,7 +1219,17 @@ impl<S: Store> Workspace<S> {
                 .collect()
         };
         Ok(match document {
-            Document::Workspace => Some(Part::Entries(under(TABLES))),
+            Document::Workspace => {
+                let (mut entries, areas) = (under(TABLES), under(AREAS));
+                if !areas.is_empty() {
+                    let tables = model::children(doc, TABLES).into_iter();
+                    entries.extend(tables.filter_map(|(id, table)| {
+                        let area = model::string(doc, &table, AREA)?;
+                        areas.contains(&area).then_some(id)
+                    }));
+                }
+                Some(Part::Entries(entries))
+            }
             Document::Area(_) => paths
                 .iter()
                 .all(|path| path.first().is_some_and(|key| key == PAGES))
@@ -1311,7 +1332,7 @@ impl<S: Store> Workspace<S> {
                         }
                     }
                 }
-                Document::Area(area) => {
+                Document::Area(area) if self.area_lives(area)? => {
                     for page in self.pages(area)? {
                         if holds(part, page.id.as_str()) {
                             held.page(page.id, None);
@@ -1322,7 +1343,8 @@ impl<S: Store> Workspace<S> {
                         .extend(sources.into_iter().map(|id| (crate::Found::Source, id)));
                 }
                 Document::Table(table) => self.hold_rows(table, &mut held)?,
-                Document::App(_)
+                Document::Area(_)
+                | Document::App(_)
                 | Document::Source(_)
                 | Document::Code(_)
                 | Document::Comments(_) => {}
@@ -1459,6 +1481,9 @@ impl<S: Store> Workspace<S> {
             }
             Document::Area(area) => {
                 changed.extend([Changed::Pages(area.clone()), Changed::Templates]);
+                if !self.area_lives(area)? {
+                    return Ok(());
+                }
                 for page in self.pages(area)? {
                     if holds(part, page.id.as_str()) {
                         index.push(page_entry(&page.id, &page.title));
@@ -1470,10 +1495,10 @@ impl<S: Store> Workspace<S> {
                 }
             }
             Document::Source(source) => {
-                if let Ok(area) = self.area_holding_source(source) {
-                    changed.push(Changed::Pages(area));
+                if let Ok(area) = self.area_holding(SOURCES, source.as_str()) {
+                    changed.extend(area.map(Changed::Pages));
+                    index.push(self.source_index(source));
                 }
-                index.push(self.source_index(source));
             }
             Document::Page(page) => {
                 changed.push(Changed::Views(page.clone()));

@@ -1,22 +1,27 @@
 use std::path::Path;
 
 use liquid_core::{
-    Actor, AreaId, BlockId, CommentId, Error, FieldId, Found, GroupUnit, Hit, PageId, Permission,
-    RowId, RowPlace, RowQuery, SubGrouping, SubGroups, ViewId, Workspace,
+    Actor, AreaId, BlockId, Chart, ChartRead, CommentId, Error, FieldId, Found, GroupUnit, Hit,
+    OverTime, PageId, Permission, RowId, RowPlace, RowQuery, SubGrouping, SubGroups, Used, ViewId,
+    Workspace,
 };
 
 use crate::api::comment::BridgeComments;
 use crate::api::database::BridgeRow;
 use crate::api::joined::{BridgeConversion, BridgeJoinedTable, BridgeJoinedTables};
+use crate::api::replica::LiquidWorkspace;
 use crate::api::role::BridgeRoleAllows;
 use crate::api::workspace::{
-    BridgeAnswer, BridgeFound, BridgeHit, BridgeQuery, BridgeQueryKind as Kind, BridgeShown,
+    BridgeAnswer, BridgeChange, BridgeFound, BridgeHit, BridgeQuery, BridgeQueryKind as Kind,
+    BridgeResource, BridgeShown,
 };
+use crate::charts::Settled;
 use crate::given::{each_given, given, window};
 use crate::message::message;
 use crate::mirror::Mirror;
 use crate::mirror::database::{filters, sorts, totals};
 use crate::replica_store::Replica;
+use crate::state::{Charted, Inner};
 use crate::threads;
 
 const SEARCHED: [(Found, BridgeFound); 7] = [
@@ -111,6 +116,73 @@ impl<'a> Asked<'a> {
     ) -> Result<RowQuery, Unread> {
         let page: Option<PageId> = given(&self.query.page, "page")?;
         Ok(workspace.on_page(page.as_ref(), table, self.asked_rows()?)?)
+    }
+
+    fn planned(
+        &self,
+        inner: &mut Inner,
+        page: &PageId,
+        block: &BlockId,
+    ) -> Result<Option<(Vec<BridgeChange>, ChartRead)>, String> {
+        let read = inner.workspace.read_chart(page, block).map_err(message)?;
+        Ok(read.map(|read| {
+            let own = Used::Block(page.clone(), block.clone());
+            let uses = read.uses().iter().cloned().chain([own]);
+            let from = uses.map(|used| inner.subscriptions.standing(used.mirror()));
+            (from.collect(), read)
+        }))
+    }
+
+    pub(crate) fn chart(&self, of: &LiquidWorkspace) -> Result<BridgeAnswer, String> {
+        let (page, block) = (self.page()?, self.block()?);
+        let charted = |inner: &mut Inner, drawn_from, settled: Settled<Chart>| {
+            if let Settled::OverTime(plan, _) = &settled {
+                let page = page.clone();
+                let tables = plan.tables().cloned().collect();
+                inner
+                    .charted
+                    .insert(block.clone(), Charted { page, tables });
+            } else {
+                inner.charted.remove(&block);
+            }
+            let chart = settled.chart();
+            Ok(BridgeAnswer {
+                follows: chart.uses.clone().mirror(),
+                drawn_from,
+                chart: Some(chart.mirror()),
+                ..nothing()
+            })
+        };
+        let read = |inner: &mut Inner| self.planned(inner, &page, &block);
+        let answer = of.settled(read, OverTime::draw, charted)?;
+        Ok(answer.unwrap_or_else(nothing))
+    }
+
+    pub(crate) fn chart_moves(&self, of: &LiquidWorkspace) -> Result<BridgeAnswer, String> {
+        let (page, block) = (self.page()?, self.block()?);
+        let step = self.query.step.as_deref().ok_or("the step is missing")?;
+        let named = |inner: &mut Inner, mut drawn_from: Vec<BridgeChange>, settled| {
+            let Settled::OverTime(plan, moves) = settled else {
+                return Ok(nothing());
+            };
+            let moves = inner.workspace.chart_moves(&plan, moves).map_err(message)?;
+            let named = moves.named.iter().cloned();
+            let mut follows: Vec<BridgeResource> =
+                named.map(Used::Table).map(Mirror::mirror).collect();
+            follows.retain(|named| drawn_from.iter().all(|from| from.resource != *named));
+            for named in &follows {
+                drawn_from.push(inner.subscriptions.standing(named.clone()));
+            }
+            Ok(BridgeAnswer {
+                follows,
+                drawn_from,
+                moves: Some(moves.mirror()),
+                ..nothing()
+            })
+        };
+        let read = |inner: &mut Inner| self.planned(inner, &page, &block);
+        let answer = of.settled(read, |plan| plan.moves(step), named)?;
+        Ok(answer.unwrap_or_else(nothing))
     }
 
     fn sub_groups(
@@ -224,11 +296,8 @@ impl<'a> Asked<'a> {
                     answer.lines = calculation.lines.mirror();
                 }
             }
-            Kind::Chart => {
-                if let Some(chart) = workspace.chart(&self.page()?, &self.block()?)? {
-                    answer.follows = chart.uses.clone().mirror();
-                    answer.chart = Some(chart.mirror());
-                }
+            Kind::Chart | Kind::ChartMoves => {
+                return Err("a Chart is read outside the Workspace".into());
             }
             Kind::Conversation => {
                 answer.conversation = workspace
@@ -549,6 +618,8 @@ fn nothing() -> BridgeAnswer {
         chart: None,
         conversation: None,
         follows: Vec::new(),
+        drawn_from: Vec::new(),
+        moves: None,
         automations: Vec::new(),
         roles: Vec::new(),
         allows: Vec::new(),

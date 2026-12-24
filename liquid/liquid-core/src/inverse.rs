@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, Change, ChangeHash, ObjId, Prop, ROOT, ReadDoc};
+use automerge::{AutoCommit, Change, ChangeHash, ObjId, Prop, ROOT, ReadDoc, ScalarValue};
 
 use crate::copies::{Copies, Heads, Held, Made, Open, Units, alike, fields, pair_copies, places};
 use crate::inverse_sequence::{Aligned, Rewrite, put};
@@ -479,6 +479,13 @@ fn always_there(map: &ObjId, key: &str) -> bool {
     }
 }
 
+pub(crate) const HIDDEN: Held = Held::Scalar(ScalarValue::Boolean(true));
+
+fn returned(doc: &AutoCommit, (was, here): (&ObjId, &ObjId), before: &[ChangeHash]) -> bool {
+    held(doc, was, model::DELETED, Some(before)) == Some(HIDDEN)
+        && held(doc, here, model::DELETED, None) == Some(Held::Scalar(ScalarValue::Boolean(false)))
+}
+
 struct Inverse {
     entries: BTreeSet<Vec<String>>,
     texts: usize,
@@ -584,7 +591,26 @@ impl Inverse {
                 if !found.made && was == made {
                     continue;
                 }
+                if key == model::LOST && was.is_none() && returned(doc, (id, &here), &before) {
+                    entries.insert(entry_of(&under(&found.path, model::DELETED)));
+                    maps.push((here.clone(), model::DELETED.to_owned(), Some(HIDDEN)));
+                    continue;
+                }
+                if key == model::DELETED
+                    && was == Some(HIDDEN)
+                    && held(doc, id, model::LOST, Some(&before)).is_none()
+                    && model::is_lost(doc, &here)
+                {
+                    entries.insert(entry_of(&under(&found.path, model::LOST)));
+                    maps.push((here.clone(), model::LOST.to_owned(), None));
+                    continue;
+                }
                 let now = held(doc, &here, key, None);
+                let hides = |obj, heads| held(doc, obj, model::DELETED, heads) == Some(HIDDEN);
+                let shown = key == model::LOST && was.is_some() && !hides(id, Some(&after[..]));
+                if shown && now.is_none() && hides(&here, None) {
+                    continue;
+                }
                 let made = (made.as_ref(), &after[..]);
                 let unchanged = match unchanged(doc, made, now.as_ref(), copies)? {
                     Ok(unchanged) => unchanged,

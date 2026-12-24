@@ -33,7 +33,8 @@ ShownChat _read(
   List<BridgeMention> mentions = const [],
   int? visited,
   bool whole = false,
-}) => ShownChat.read(
+  bool isWindow = false,
+}) => .read(
   before,
   spans: whole
       ? [
@@ -43,6 +44,7 @@ ShownChat _read(
   visibility: visibility,
   limited: limited,
   linked: false,
+  whole: !isWindow,
   turns: turns,
   unfolded: unfolded,
   mentions: mentions,
@@ -133,6 +135,93 @@ void main() {
     }
   });
 
+  test('earlier items read in pages stand where a whole read has them', () {
+    final dice = Random(3);
+    for (var round = 0; round < 300; round++) {
+      final views = <ItemView>[];
+      for (var turn = 1; turn <= 8; turn++) {
+        final strayed = max(1, turn - dice.nextInt(12) ~/ 9);
+        for (var index = dice.nextInt(4); index >= 0; index--) {
+          views.add(
+            ItemView(
+              id: views.length + 1,
+              kind: .assistantMessage,
+              turn: strayed,
+            ),
+          );
+        }
+      }
+      final turns = [for (var turn = 1; turn <= 8; turn++) turnOf(turn)];
+      final cuts = [
+        for (var cut = 0; cut < 3; cut++) dice.nextInt(views.length + 1),
+      ]..sort();
+      final log = ChatLog(views.sublist(cuts.last), turns);
+      for (final (page, cut) in [
+        0,
+        ...cuts.take(2),
+      ].indexed.toList().reversed) {
+        log.addEarlier(views.sublist(cut, cuts[page]));
+      }
+      List<int> ids(ChatLog log) => [for (final item in log.items) item.id];
+      expect(ids(log), ids(ChatLog(views, turns)), reason: 'round $round');
+    }
+  });
+
+  test('a late item stands where a whole read has it', () {
+    final dice = Random(5);
+    List<int> ids(ChatLog log) => [for (final item in log.items) item.id];
+    final turns = [for (var turn = 1; turn <= 8; turn++) turnOf(turn)];
+    for (var round = 0; round < 300; round++) {
+      final views = [
+        for (var place = -3; place < 30; place++)
+          ItemView(
+            id: place + 4,
+            kind: .assistantMessage,
+            turn: max(1, place ~/ 4 - dice.nextInt(12) ~/ 9),
+            place: place < 0 ? null : place,
+          ),
+      ];
+      final late = [
+        for (final view in views.skip(3))
+          if (dice.nextInt(3) == 0) view,
+      ]..shuffle(dice);
+      final read = views.where((view) => !late.contains(view)).toList();
+      final log = ChatLog(read, turns);
+      late.forEach(log.add);
+      final whole = ids(ChatLog(views, turns));
+      expect(ids(log), whole, reason: 'round $round');
+      final again = ChatLog([...read, ...late], turns);
+      expect(ids(again), whole, reason: 'round $round');
+    }
+  });
+
+  test('a window marks the last visit and places mentions only in what is '
+      'read', () {
+    final turns = [
+      for (var turn = 1; turn <= 6; turn++) turnOf(turn, startedMs: turn * 10),
+    ];
+    final log = ChatLog([
+      for (var turn = 3; turn <= 6; turn++) ...[
+        ItemView(id: turn * 10 + 1, kind: .userMessage, turn: turn),
+        ItemView(id: turn * 10 + 2, kind: .assistantMessage, turn: turn),
+      ],
+    ]);
+    ShownChat read(int visited, {bool isWindow = true}) => _read(
+      null,
+      log,
+      turns,
+      visited: visited,
+      isWindow: isWindow,
+      mentions: [_mention(25), _mention(45)],
+    );
+    expect(read(45).divider, 51);
+    expect(read(25).divider, 31);
+    expect(read(25, isWindow: false).divider, isNull);
+    expect(read(15).divider, isNull);
+    expect(read(45).mentionsAfter.keys, [42]);
+    expect(read(45, isWindow: false).mentionsAfter.keys, [31, 42]);
+  });
+
   test('an unchanged turn keeps its row at the end', () {
     final turns = [turnOf(1, checkpoint: true, endedMs: 5)];
     final log = ChatLog([ItemView(id: 1, kind: .userMessage, turn: 1)], turns);
@@ -203,7 +292,7 @@ void _random(Random random, String reason) {
               : BridgeChatEvent(
                   kind: random.nextBool() ? .subagent : .compaction,
                   state:
-                      BridgeChatEventState.values[random.nextInt(
+                      .values[random.nextInt(
                         BridgeChatEventState.values.length,
                       )],
                   from: const [],

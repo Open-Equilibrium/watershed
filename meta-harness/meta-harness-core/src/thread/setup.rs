@@ -192,7 +192,7 @@ impl HeldSetup {
 }
 
 fn followed_up(projection: &Projection) -> Option<u64> {
-    let told: Vec<(&Value, Option<u64>)> = projection
+    let told: Vec<_> = projection
         .messages
         .iter()
         .filter(|message| message["role"] == "user")
@@ -203,10 +203,13 @@ fn followed_up(projection: &Projection) -> Option<u64> {
         .iter()
         .filter(|run| run["status"] == "queued")
         .filter(|run| !told.iter().any(|(id, _)| **id == run["userMessageId"]))
-        .map(|run| millis(&run["requestedAt"]));
-    let sent: Vec<Option<u64>> = told.iter().map(|(_, at)| *at).chain(queued).collect();
-    if sent.len() > 1 {
-        sent.into_iter().flatten().max()
+        .map(|run| (&run["userMessageId"], millis(&run["requestedAt"])));
+    let sent: Vec<_> = told.iter().copied().chain(queued).collect();
+    let runs = projection.runs.iter();
+    let first = runs.min_by_key(|run| run["ordinal"].as_u64());
+    let is_later = |(id, _): &(&Value, _)| first.is_some_and(|run| run["userMessageId"] != **id);
+    if sent.len() > 1 || sent.iter().any(is_later) {
+        sent.into_iter().filter_map(|(_, at)| at).max()
     } else {
         None
     }

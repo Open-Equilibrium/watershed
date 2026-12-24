@@ -18,6 +18,20 @@ func browserData(_ what: String?) -> Set<String>? {
 
 final class BrowserProfiles {
   private let incognito = WKWebsiteDataStore.nonPersistent()
+  private var kept: [String: BrowserSites] = [:]
+  private let allowed: (_ profile: String, _ host: String) -> Void
+
+  init(allowed: @escaping (_ profile: String, _ host: String) -> Void = { _, _ in }) {
+    self.allowed = allowed
+  }
+
+  func sites(_ profile: String) -> BrowserSites {
+    if let sites = kept[profile] { return sites }
+    let sites = BrowserSites()
+    sites.allowed = { [allowed] in allowed(profile, $0) }
+    kept[profile] = sites
+    return sites
+  }
 
   static var supported: Bool {
     if #available(macOS 14, *) { return true }

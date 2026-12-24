@@ -286,6 +286,8 @@ impl Host {
                 thread: thread.to_owned(),
                 handoff: handoff.to_owned(),
             });
+        free_device_calls(thread: &str) -> () =>
+            Call::Hosts(HostsCall::FreeDeviceCalls(thread.to_owned()));
         revoke_client(name: &str) -> () => Call::Hosts(HostsCall::Revoke(name.to_owned()));
         host_add(address: &str, code: &str, access: Option<Access>) -> (String, Access) =>
             Call::Hosts(HostsCall::Add {

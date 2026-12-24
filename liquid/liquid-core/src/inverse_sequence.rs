@@ -5,8 +5,9 @@ use automerge::marks::{ExpandMark, Mark};
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ChangeHash, ObjId, ObjType, ReadDoc, ScalarValue, ValueRef};
 
+use crate::chart::READERS;
 use crate::copies::{Copies, Held, Made, Open, Units, Was, fields, was};
-use crate::{Error, section};
+use crate::{Error, model, section};
 
 fn by_name(marks: &[Mark]) -> BTreeMap<&str, Vec<&Mark>> {
     let mut named: BTreeMap<&str, Vec<&Mark>> = BTreeMap::new();
@@ -246,6 +247,7 @@ impl Aligned {
             return 0;
         }
         let mut left = 0;
+        let mut stays_out: Vec<Range<usize>> = Vec::new();
         let (mut first, mut made) = (0, 0);
         for end in 0..=self.kept.len() {
             let kept = self.kept.get(end).copied();
@@ -260,9 +262,7 @@ impl Aligned {
                     for at in self.after_now[made..until].iter().flatten() {
                         was[*at] = Was::NOTHING;
                     }
-                    let returned = first..end;
-                    gaps.values_mut()
-                        .for_each(|lost| lost.retain(|at| !returned.contains(at)));
+                    stays_out.push(first..end);
                     left += 1;
                 } else {
                     let own = |was: &Was| was.after.is_some_and(|at| (made..until).contains(&at));
@@ -270,6 +270,13 @@ impl Aligned {
                 }
             }
             (first, made) = (end + 1, until + 1);
+        }
+        let returns = |at: &usize| {
+            let next = stays_out.partition_point(|out| out.end <= *at);
+            stays_out.get(next).is_none_or(|out| !out.contains(at))
+        };
+        if !stays_out.is_empty() {
+            gaps.values_mut().for_each(|lost| lost.retain(returns));
         }
         left
     }
@@ -306,6 +313,11 @@ impl Aligned {
         was: &mut [Was],
     ) -> bool {
         let count = self.now.items.len();
+        let mut kept = false;
+        let mut leave = |at: usize| {
+            kept |= was[at] != Was::NOTHING;
+            was[at] = Was::NOTHING;
+        };
         let mut end = 0;
         for &later in rewritten {
             if later < end {
@@ -320,18 +332,18 @@ impl Aligned {
                 .take_while(joined)
                 .last()
                 .map_or(later, |at| at + 1);
-            was[start..end].fill(Was::NOTHING);
+            (start..end).for_each(&mut leave);
             let stays = |at: &usize| !own(&self.was[*at]);
             let before = (0..start).rev().find(stays);
             let after = (end..count).find(stays);
             if before.is_some_and(|at| at + 1 < start && self.in_word(at)) {
-                was[start - 1] = Was::NOTHING;
+                leave(start - 1);
             }
             if after.is_some_and(|at| at > end && self.in_word(at)) {
-                was[end] = Was::NOTHING;
+                leave(end);
             }
         }
-        was != self.was
+        kept
     }
 
     fn opened(&self, was: &mut [Was], gaps: &mut BTreeMap<usize, Vec<usize>>) -> Option<usize> {
@@ -686,8 +698,14 @@ pub(crate) fn put(
     match value {
         Held::Scalar(value) => doc.put(map, key, value)?,
         Held::Object(kind, from) => {
+            let known = model::child(doc, map, key).filter(|_| kind == ObjType::Map);
+            let mut readers = known.map_or_else(Vec::new, |known| doc.keys(known).collect());
+            readers.retain(|key| key.starts_with(READERS));
             let made = doc.put_object(map, key, kind)?;
             revive(doc, (kind, &from), heads, &made, copies)?;
+            for reader in readers {
+                doc.put(&made, reader, "")?;
+            }
             copies.0.push((from, made));
         }
     }

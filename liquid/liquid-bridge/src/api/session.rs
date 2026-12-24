@@ -7,8 +7,8 @@ use std::time::Duration;
 use meta_harness_core::remote::{Host, Preview, Project, Stream, Thread};
 use meta_harness_core::{
     Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, Outgoing,
-    PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange, ProviderStatusKey, Resumed,
-    ReviewComment, StartThread, StreamPoint, ThreadChange, ThreadEvent, ThreadReference,
+    PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange, ProviderStatusKey, Reach,
+    Resumed, ReviewComment, StartThread, StreamPoint, ThreadChange, ThreadEvent, ThreadReference,
     ThreadSummary, TurnStatus, Watch, Workspace, default_home, from_visible, visible,
     visible_lines, visible_name,
 };
@@ -31,13 +31,16 @@ use crate::api::host_settings::{BridgeHostSettings, BridgeHostSettingsPatch};
 use crate::api::provider_setup::BridgeSetupOffer;
 use crate::api::record::{README, THREAD_FILE, download_dir, record_name, write_folder};
 use crate::api::terminal::{BridgeTerminalEvent, grid};
-use crate::api::thread::{BridgeContext, BridgeSnapshot, BridgeStatistics, BridgeTurn};
+use crate::api::thread::{
+    BridgeContext, BridgeEarlierItems, BridgeSnapshot, BridgeStatistics, BridgeTurn,
+};
 use crate::api::thread_tools::{BridgeSetChoice, BridgeToolChanges};
 use crate::api::usage::BridgeProviderLimits;
 use crate::convert;
 use crate::frb_generated::StreamSink;
 use crate::keys::{DeviceTokens, Tokens};
 use crate::mirror::Mirror;
+use crate::state::locked;
 use crate::stream::{self, Missed, Opened, attach, attach_results, next_item, until_ended};
 use crate::threads;
 use liquid_core::LIQUID_AI;
@@ -909,6 +912,7 @@ impl AgentProject {
             permissions: permissions_of(permissions),
             message_id: None,
             thread: Some(thread),
+            device_calls: false,
             title,
             set: choice.to_core()?,
             changes: changes.mirror(),
@@ -1134,8 +1138,8 @@ fn pump(mut events: Stream<ThreadEvent>) -> tokio::sync::mpsc::Receiver<ThreadEv
     receiver
 }
 
-async fn open_stream(thread: &Thread) -> Result<(BridgeSnapshot, Opened), String> {
-    let (mut snapshot, events) = thread.subscribe().await?;
+async fn open_stream(thread: &Thread, reach: Reach) -> Result<(BridgeSnapshot, Opened), String> {
+    let (mut snapshot, events) = thread.subscribe_through(&reach).await?;
     let point = snapshot.point.take();
     let opened = Opened {
         point,
@@ -1147,15 +1151,16 @@ async fn open_stream(thread: &Thread) -> Result<(BridgeSnapshot, Opened), String
 async fn open_again(
     thread: &Thread,
     point: Option<&StreamPoint>,
+    reach: Reach,
 ) -> Result<Option<(Missed, Opened)>, String> {
     if thread.ended().await? {
         return Ok(None);
     }
     let Some(point) = point else {
-        let (snapshot, opened) = open_stream(thread).await?;
+        let (snapshot, opened) = open_stream(thread, reach).await?;
         return Ok(Some((Missed::Everything(Box::new(snapshot)), opened)));
     };
-    let (resumed, events) = thread.resume(point).await?;
+    let (resumed, events) = thread.resume(point, &reach).await?;
     let (missed, point) = match resumed {
         Resumed::Missed { events, point } => (Missed::Events(events), Some(point)),
         Resumed::Snapshot(mut snapshot) => {
@@ -1171,12 +1176,16 @@ async fn open_again(
 async fn resubscribe(
     thread: Thread,
     point: Option<StreamPoint>,
+    loaded: Arc<Mutex<stream::Loaded>>,
     mut ended: tokio::sync::watch::Receiver<()>,
 ) -> Option<(Missed, Opened)> {
-    stream::reconnect(&mut ended, || open_again(&thread, point.as_ref()))
-        .await?
-        .ok()
-        .flatten()
+    stream::reconnect(&mut ended, || {
+        let (thread, point, loaded) = (&thread, point.as_ref(), &loaded);
+        stream::through(loaded, move |reach| open_again(thread, point, reach))
+    })
+    .await?
+    .ok()
+    .flatten()
 }
 
 pub struct BridgeSubscription {
@@ -1199,6 +1208,7 @@ pub struct AgentSession {
     last_subscription: AtomicI64,
     credit: Arc<stream::Credit>,
     ended: tokio::sync::watch::Sender<()>,
+    loaded: Arc<Mutex<stream::Loaded>>,
     servers: Mutex<Option<Watch<Vec<LocalServer>>>>,
     automations: Mutex<Option<Watch<Vec<Automation>>>>,
     servers_generation: stream::Generation,
@@ -1232,6 +1242,7 @@ impl AgentSession {
             last_subscription: AtomicI64::default(),
             credit: Arc::default(),
             ended: tokio::sync::watch::channel(()).0,
+            loaded: Arc::default(),
             servers: Mutex::default(),
             automations: Mutex::default(),
             servers_generation: stream::Generation::default(),
@@ -1294,7 +1305,7 @@ impl AgentSession {
     }
 
     pub fn subscribe(&self) -> Result<BridgeSubscription, String> {
-        let (snapshot, opened) = run(open_stream(&self.thread))?;
+        let (snapshot, opened) = self.open()?;
         let id = self.last_subscription.fetch_add(1, Ordering::Relaxed) + 1;
         let mut subscriptions = self
             .subscriptions
@@ -1338,7 +1349,7 @@ impl AgentSession {
         &self,
         deliver: impl FnMut(BridgeEvent) -> bool + Send + 'static,
     ) -> Result<BridgeSnapshot, String> {
-        let (snapshot, opened) = run(open_stream(&self.thread))?;
+        let (snapshot, opened) = self.open()?;
         self.spawn_stream(opened, deliver, None);
         Ok(snapshot)
     }
@@ -1351,9 +1362,10 @@ impl AgentSession {
     ) {
         let thread = self.thread.clone();
         let ended = self.ended.subscribe();
+        let loaded = self.loaded.clone();
         let forwarding = stream::forward(
             opened,
-            move |point| resubscribe(thread.clone(), point, ended.clone()),
+            move |point| resubscribe(thread.clone(), point, loaded.clone(), ended.clone()),
             self.credit.clone(),
             deliver,
         );
@@ -1372,11 +1384,32 @@ impl AgentSession {
     }
 
     pub fn snapshot(&self) -> Result<BridgeSnapshot, String> {
-        self.credit.begin_snapshot();
-        let snapshot = run(self.thread.snapshot()).map(convert::snapshot);
-        self.credit
-            .end_snapshot(snapshot.as_ref().ok().map(|snapshot| snapshot.sequence));
-        snapshot
+        let thread = &self.thread;
+        let through = |reach| async move { thread.snapshot_through(&reach).await };
+        let read = || run(stream::through(&self.loaded, through)).map(convert::snapshot);
+        self.credit.read(read, |snapshot| snapshot.sequence)
+    }
+
+    fn open(&self) -> Result<(BridgeSnapshot, Opened), String> {
+        let open = |reach| open_stream(&self.thread, reach);
+        run(stream::through(&self.loaded, open))
+    }
+
+    pub fn earlier(&self, cursor: String) -> Result<BridgeEarlierItems, String> {
+        let drops = locked(&self.loaded).drops;
+        let read = || run(self.thread.earlier(&cursor));
+        let page = self.credit.read(read, |page| convert::int(page.sequence))?;
+        let mut loaded = locked(&self.loaded);
+        if let Some(from) = page.from.clone().filter(|_| loaded.drops == drops) {
+            loaded.reach = from;
+        }
+        drop(loaded);
+        Ok(convert::earlier_items(page))
+    }
+
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn drop_earlier(&self) {
+        locked(&self.loaded).drop_earlier();
     }
 
     #[allow(clippy::too_many_arguments)]

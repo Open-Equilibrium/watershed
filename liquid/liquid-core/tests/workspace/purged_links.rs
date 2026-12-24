@@ -365,3 +365,38 @@ fn an_earlier_title_is_gone_from_the_entries_of_a_rename_and_its_undo() {
     let shown = format!("{:?}", entries(&mut w));
     assert!(!shown.contains("Secret plan") && !shown.contains("Open plan"));
 }
+
+#[test]
+fn an_earlier_title_is_gone_from_the_entries_of_the_page_above() {
+    let (mut w, area, _) = private_page("Trip");
+    let plan = page(&mut w, &area, "Plan");
+    let create = |title: &str| Mutation::CreatePage {
+        table: None,
+        id: None,
+        area: area.clone(),
+        parent: Some(plan.clone()),
+        title: title.into(),
+    };
+    let created = apply(&mut w, create("Secret notes")).unwrap().created;
+    let Some(Created::Page(notes)) = created else {
+        panic!("a Page")
+    };
+    section(&mut w, &notes, None, "Note");
+    let page = plan.clone();
+    let deleted = apply(&mut w, Mutation::DeletePage { page }).unwrap().action;
+    let back = w.revert(&owner(), from_ref(&deleted)).unwrap().action;
+    let rename = Mutation::RenamePage {
+        page: notes.clone(),
+        title: "Notes".into(),
+    };
+    apply(&mut w, rename).unwrap();
+    w.purge(&owner(), &Purge::Page(notes.clone())).unwrap();
+    let gone = apply(&mut w, Mutation::DeletePage { page: notes });
+    let kept = w.changes(&[gone.unwrap().action]).unwrap();
+    assert_eq!(kept[0].before.as_deref(), Some("Notes"));
+    for id in [deleted, back] {
+        let shown = format!("{:?}", w.changes(&[id]).unwrap());
+        assert!(!shown.contains("Secret notes"), "{shown}");
+        assert!(shown.contains("Plan") && shown.contains("Notes"), "{shown}");
+    }
+}
