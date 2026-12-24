@@ -494,6 +494,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> setZone({required List<BridgeZoneOffset> offsets});
 
+  Future<void> sourceChanged({required String sourceId});
+
   Future<BridgeSourceFile> sourceFile({
     required String sourceId,
     required String inside,
@@ -575,6 +577,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String tabId,
     required String name,
     required BridgeSourceTabSetup tabSetup,
+  });
+
+  Future<List<String>> valuesShown({
+    required String page,
+    required String block,
   });
 
   Future<BridgeVersionMarks> versionMarks({

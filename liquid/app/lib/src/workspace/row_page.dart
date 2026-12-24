@@ -46,7 +46,7 @@ class _RowPageState() extends State<RowPage> {
   late final _writer = PageViews(_state, '');
   final _group = Object();
   late final _follows = FollowedSources(
-    _state.workspace,
+    _state,
     changed: () => unawaited(_read()),
     failed: _state.readFailed,
   );

@@ -124,6 +124,7 @@ bool keepLayout(Box old, Box next) {
       ..border = a.border
       ..padding = a.padding
       ..inset = a.inset
+      ..gone = a.gone
       ..columns = a.columns
       ..lines = a.lines
       ..basis = a.basis
