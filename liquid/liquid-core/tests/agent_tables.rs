@@ -632,3 +632,46 @@ fn a_formula_that_replaces_another_waits_and_shows_both() {
     let approved = desk.w.approve(&owner(), &Permission::Owner, &waiting.id);
     assert_eq!(approved.map(drop), Err(liquid_core::Error::Loses));
 }
+
+#[test]
+fn a_field_filters_rows_and_views_by_the_same_rules() {
+    let mut desk = Desk::new(Template::CanEdit);
+    let fields = json!([{"name": "Ticket"}, {"name": "Done"}, {"name": "Done!"}, {"name": "New!"}]);
+    desk.table_new("Tickets", fields).unwrap();
+    for ticket in [
+        json!(["Ticket=Printer", "Done=yes", "Done!=no", "New!=yes"]),
+        json!(["Ticket=Door", "Done=no", "Done!=yes"]),
+    ] {
+        let ticket = json!({"table": "Tickets", "set": ticket});
+        desk.liq("row add", ticket).unwrap();
+    }
+    let read = desk.liq("table read", json!({"table": "Tickets"})).unwrap();
+    let ids = [1, 2].map(|at| read["fields"][at]["id"].as_str().unwrap().to_owned());
+    let view = json!({"page": desk.page.to_string(), "table": "Tickets"});
+    let view = desk.liq("view new", view).unwrap()["view"].clone();
+    let mut found = |wanted: &str| {
+        let rows = json!({"table": "Tickets", "where": [wanted]});
+        let rows = desk.liq("table rows", rows);
+        let set = json!({"view": view, "tab": "Table", "where": [wanted]});
+        let shown = desk.liq("view set", set);
+        let shown =
+            shown.and_then(|_| desk.liq("view rows", json!({"view": view, "tab": "Table"})));
+        let [rows, shown] = [rows, shown].map(|rows| {
+            let rows = rows.map_err(|failure| failure.code)?;
+            let rows = rows["rows"].as_array().unwrap().iter();
+            Ok(rows
+                .map(|row| row["cells"]["Ticket"].as_str().unwrap().to_owned())
+                .collect::<Vec<_>>())
+        });
+        assert_eq!(rows, shown, "{wanted}");
+        rows
+    };
+    let only = |ticket: &str| Ok::<_, String>(vec![ticket.to_owned()]);
+    let [done, marked] = &ids;
+    assert_eq!(found("Ticket!=Door"), only("Printer"));
+    assert_eq!(found("Done!=yes"), Err("ambiguous".into()));
+    assert_eq!(found(&format!("{done}!=yes")), only("Door"));
+    assert_eq!(found(&format!("{marked}=yes")), only("Door"));
+    assert_eq!(found(&format!("{marked}!=yes")), only("Printer"));
+    assert_eq!(found("New!=yes"), only("Printer"));
+}

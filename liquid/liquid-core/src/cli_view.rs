@@ -2,7 +2,7 @@ use liquid_channel::{Failure, ROWS_DEFAULT, ROWS_MAX};
 use serde_json::{Map, Value, json};
 
 use crate::cli::{Answer, Call, missing, pick, sorting, usage};
-use crate::cli_table::{any_of, cell_of, fitting, sorted_by};
+use crate::cli_table::{Asked, any_of, cell_of, fitting, sorted_by};
 use crate::database_query::{Filter, Match, RowQuery, usable};
 use crate::joined::table_column;
 use crate::joined_query::{Plan, Source};
@@ -42,10 +42,10 @@ pub(crate) fn column_named<'a>(plan: &'a Plan, name: &str) -> Result<&'a JoinedC
 }
 
 pub(crate) fn wanted(plan: &Plan, pair: &str) -> Result<Filter, Failure> {
-    let (name, value) = pair
-        .split_once('=')
-        .ok_or_else(|| usage(format!("{pair} is not =-separated")))?;
-    let field = &column_named(plan, name)?.field;
+    let columns = plan.shown.columns.iter();
+    let asked = Asked::of(pair, columns.map(|column| &column.field))?;
+    let value = asked.value;
+    let field = &column_named(plan, asked.name)?.field;
     let cell = cell_of(&any_of(field), value).map_err(|failure| {
         if field.options.is_empty() {
             return failure;
@@ -64,7 +64,8 @@ pub(crate) fn wanted(plan: &Plan, pair: &str) -> Result<Filter, Failure> {
             ),
         )
     })?;
-    fitting(&plan.database, field, Match::of(cell), value)
+    let filter = fitting(&plan.database, field, Match::of(cell), value)?;
+    asked.turned(&plan.database, filter)
 }
 
 fn row_listed(plan: &Plan, member: &Source, group: Option<&FieldId>, row: &JoinedRow) -> Value {

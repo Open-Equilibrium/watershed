@@ -127,6 +127,59 @@ fn split(pair: &str) -> Result<(&str, &str), Failure> {
         .ok_or_else(|| usage(format!("{pair} is not =-separated")))
 }
 
+pub(crate) struct Asked<'a> {
+    pub(crate) name: &'a str,
+    pub(crate) value: &'a str,
+    not: bool,
+}
+
+impl<'a> Asked<'a> {
+    pub(crate) fn of<'f>(
+        pair: &'a str,
+        fields: impl Iterator<Item = &'f Field> + Clone,
+    ) -> Result<Self, Failure> {
+        let (name, value) = split(pair)?;
+        let named = |name: &str| {
+            let mut fields = fields.clone();
+            fields.any(|field| field.id.as_str() == name || field.name == name)
+        };
+        let not = name.strip_suffix('!');
+        match (named(name), not) {
+            (true, Some(other)) if named(other) => Err(Failure::new(
+                "ambiguous",
+                format!(
+                    "{pair} can mean the field {name} or not the field {other}. Give the field's id."
+                ),
+            )),
+            (false, Some(name)) => Ok(Self {
+                name,
+                value,
+                not: true,
+            }),
+            _ => Ok(Self {
+                name,
+                value,
+                not: false,
+            }),
+        }
+    }
+
+    pub(crate) fn turned(&self, database: &Database, filter: Filter) -> Result<Filter, Failure> {
+        if !self.not {
+            return Ok(filter);
+        }
+        let matches = match filter.matches {
+            Match::Empty => Match::NotEmpty,
+            Match::Is(cell @ Cell::Links(_)) | Match::AnyOf(cell) => Match::NoneOf(cell),
+            Match::Is(cell) => Match::IsNot(cell),
+            other => other,
+        };
+        let filter = Filter { matches, ..filter };
+        check_filter(database, &filter)?;
+        Ok(filter)
+    }
+}
+
 pub(crate) fn any_of(field: &Field) -> Field {
     Field {
         several: true,
@@ -399,12 +452,12 @@ impl<S: Store> Workspace<S> {
         &mut self,
         call: &Call,
         (database, hidden): (&Database, &[FieldId]),
-        name: &str,
-        text: &str,
+        pair: &str,
     ) -> Result<Filter, Failure> {
-        let field = any_of(readable_field(database, hidden, name)?);
-        let matches = Match::of(self.given_cell(call, &field, text)?);
-        fitting(database, &field, matches, text)
+        let asked = Asked::of(pair, database.fields.iter())?;
+        let field = any_of(readable_field(database, hidden, asked.name)?);
+        let matches = Match::of(self.given_cell(call, &field, asked.value)?);
+        asked.turned(database, fitting(database, &field, matches, asked.value)?)
     }
 
     pub(crate) fn rows_listed(&mut self, call: &Call) -> Answer {
@@ -422,8 +475,7 @@ impl<S: Store> Workspace<S> {
         let hidden = self.hidden_fields(call.permission, &table, &database, &[])?;
         let mut filters = Vec::new();
         for pair in call.strings("where")? {
-            let (name, text) = split(pair)?;
-            filters.push(self.table_filter(call, (&database, &hidden), name, text)?);
+            filters.push(self.table_filter(call, (&database, &hidden), pair)?);
         }
         let mut sorts = Vec::new();
         for spec in call.strings("sort")? {

@@ -126,13 +126,13 @@ table rows returns a cursor while more rows remain: pass it back as --cursor to 
 A Table can give its rows IDs such as APP-142 (a field of the kind id, which cannot be set): use one wherever a command takes a row or a row's Page.
 A Table's fields are named by their name or id in --set field=value and --where field=value.
 A select or link field holds one value or several; table read tells which (\"several\"). Set several as a list: --set 'Labels=[\"Export\",\"Safari\"]'; an empty list clears it. row set --add Labels=Export and --remove Labels=Export change one value and leave the others. A link takes a row's id, or its title when only one row has it.
---where Labels=Export finds the rows that have the value, also among others; a list finds those with any of its values.
+--where Labels=Export finds the rows that have the value, also among others; a list finds those with any of its values. --where Labels!=Export finds the others, --where Labels= those without a value.
 table read <table> returns its fields (name, kind, the prefix of an id, the option names of a select, the table a link leads to, and the formula text where there is one) and the Views that show it.
 A View can show the rows of several Tables. view rows <view> reads them as its tab does, also for a View of one Table: each row names its table and its cells by column. Change a row with row set in its own table. incomplete is true when the View has Tables you may not read: their rows, counts and names are left out.
 table new makes a Table at the end of a Page. Its fields come as JSON on stdin: [{\"name\": \"Task\"}, {\"name\": \"State\", \"kind\": \"select\", \"options\": [\"Open\", \"Done\"]}, {\"name\": \"Customer\", \"kind\": \"link\", \"table\": \"Customers\"}, {\"name\": \"ID\", \"kind\": \"id\", \"prefix\": \"APP\"}]. The first field is the row's title and holds text; \"several\": true lets a select or link hold several values.
 field add adds one field: --kind text (the default), number, select, date, checkbox, link (with --to), formula (with --formula) or id (with --prefix). A formula names fields as {Price} * {Count} and those of linked rows as a list: SUM({Customer}.{Rate}).
 field set changes one thing at a time. A change that would lose or alter values now, and every field rm and option rm, waits for the person.
-A View shows a Table as a table, a board (needs --group) or a calendar (needs --date). view new adds one to the end of a Page, view tab adds a tab to a View, view set changes a tab; what you leave out stays. --where and --sort replace those the tab has: --where State=Open, --where State!=Done, --where Due= for an empty one. table read shows each tab's layout, group, date and sort.
+A View shows a Table as a table, a board (needs --group) or a calendar (needs --date). view new adds one to the end of a Page, view tab adds a tab to a View, view set changes a tab; what you leave out stays. --where and --sort replace those the tab has. table read shows each tab's layout, group, date and sort.
 ";
 
 const WORKFLOW: &str = "\

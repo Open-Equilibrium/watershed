@@ -7,7 +7,7 @@ use crate::cli::{Answer, Call, answer, missing, pick, sorting, usage};
 use crate::cli_table::{readable_field, sorted_by};
 use crate::cli_view::{column_named, wanted};
 use crate::database::{Database, Field};
-use crate::database_query::{Filter, Match, check_filter};
+use crate::database_query::Filter;
 use crate::joined_query::Plan;
 use crate::role::Scope;
 use crate::store::Store;
@@ -45,19 +45,6 @@ fn layout_named(name: &str) -> Result<Layout, Failure> {
     found.ok_or_else(|| usage("--layout takes table, board or calendar."))
 }
 
-fn except(filter: Filter) -> Filter {
-    let matches = match filter.matches {
-        Match::Empty => Match::NotEmpty,
-        Match::Is(cell @ crate::Cell::Links(_)) | Match::AnyOf(cell) => Match::NoneOf(cell),
-        Match::Is(cell) => Match::IsNot(cell),
-        other => other,
-    };
-    Filter {
-        field: filter.field,
-        matches,
-    }
-}
-
 impl<S: Store> Workspace<S> {
     fn shown_in(
         &mut self,
@@ -80,25 +67,10 @@ impl<S: Store> Workspace<S> {
     }
 
     fn filter_for(&mut self, call: &Call, shown: &Shown, pair: &str) -> Result<Filter, Failure> {
-        let (name, value) = pair
-            .split_once('=')
-            .ok_or_else(|| usage(format!("{pair} is not =-separated")))?;
-        let (name, not) = match name.strip_suffix('!') {
-            Some(name) => (name, true),
-            None => (name, false),
-        };
-        let filter = match shown {
-            Shown::Table(database, hidden) => {
-                self.table_filter(call, (database, hidden), name, value)?
-            }
-            Shown::View(plan) => wanted(plan, &format!("{name}={value}"))?,
-        };
-        if !not {
-            return Ok(filter);
+        match shown {
+            Shown::Table(database, hidden) => self.table_filter(call, (database, hidden), pair),
+            Shown::View(plan) => wanted(plan, pair),
         }
-        let filter = except(filter);
-        check_filter(shown.database(), &filter)?;
-        Ok(filter)
     }
 
     fn shape(
