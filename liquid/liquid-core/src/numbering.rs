@@ -107,6 +107,7 @@ fn starts_over(doc: &AutoCommit, table: &ObjId) -> Result<bool, Error> {
     let added = doc.map_range(&fields, ..).any(|field| {
         let kind = model::string(doc, &field.id(), model::KIND);
         database::kind(kind.as_deref()) == Some(FieldKind::Id)
+            && !model::is_undone(doc, &field.id())
     });
     let begun = counts(doc, table, &in_round(BEGUN, round(doc, table)));
     let given = given(doc, table);

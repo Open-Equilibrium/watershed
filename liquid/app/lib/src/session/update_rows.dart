@@ -198,4 +198,4 @@ String? updateDetail(UpdateRow row, UpdateStatus status) {
 }
 
 UpdateStage hostStage(Iterable<UpdateStage> stages) =>
-    UpdateStage.values.firstWhere(stages.contains);
+    .values.firstWhere(stages.contains);
