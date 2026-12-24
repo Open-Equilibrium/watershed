@@ -101,6 +101,7 @@ fn begin(project: &AgentProject, prompt: &str) -> AgentSession {
             Vec::new(),
             BridgeSetChoice::no_set(),
             BridgeToolChanges::default(),
+            false,
         )
         .expect("session starts")
 }
@@ -267,6 +268,7 @@ fn a_session_starts_under_its_given_id_branch_and_title_and_only_a_built_in_one_
             Vec::new(),
             BridgeSetChoice::no_set(),
             BridgeToolChanges::default(),
+            false,
         )
         .expect("session starts");
     assert_eq!(ordinary.id(), given);
@@ -543,6 +545,7 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
             Vec::new(),
             BridgeSetChoice::no_set(),
             BridgeToolChanges::default(),
+            false,
         )
         .expect("session starts in the existing worktree");
     follow_turns(&second, 1);
@@ -581,6 +584,7 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
             Vec::new(),
             BridgeSetChoice::no_set(),
             BridgeToolChanges::default(),
+            false,
         )
         .expect("session starts in the project folder");
     follow_turns(&checkout, 1);
@@ -645,6 +649,7 @@ fn a_draft_start_carries_its_annotations_and_diff_comments_into_the_first_messag
             }],
             BridgeSetChoice::no_set(),
             BridgeToolChanges::default(),
+            false,
         )
         .expect("session starts");
     follow_turns(&session, 1);
@@ -986,6 +991,7 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
             Vec::new(),
             BridgeSetChoice::no_set(),
             BridgeToolChanges::default(),
+            false,
         )
         .expect("session starts");
     follow(&asked, |s| {

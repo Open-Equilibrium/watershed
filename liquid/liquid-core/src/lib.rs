@@ -1,5 +1,6 @@
 mod agent;
 mod agent_grant;
+mod agent_link;
 mod app;
 mod app_check;
 mod app_checks;
@@ -123,7 +124,8 @@ mod values;
 mod workspace;
 mod workspace_commit;
 pub use agent::{LIQUID_AI, OTHER_AGENTS, sensitive_kind};
-pub use agent_grant::{AgentGrant, GrantState, MAX_AGENT_GRANTS};
+pub use agent_grant::{AgentGrant, GrantState, Lister, MAX_AGENT_GRANTS};
+pub use agent_link::{ChosenPairing, HeldLink, LinkedHost, callable, link_of, no_access};
 pub use liquid_template::TemplateEntry;
 pub use template_automation::{Missing, Stays};
 pub use template_preview::{
@@ -228,7 +230,7 @@ pub use model::{
 };
 pub use mutation::{
     Actor, Applied, Cell, Changed, Created, Error, FieldKind, Left, Limit, Mutation, Origin, Place,
-    Regroup, Request, TextStyle, ValueChange,
+    Regroup, Request, TextStyle, Unopened, ValueChange,
 };
 pub use numbering::IdOffer;
 pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};

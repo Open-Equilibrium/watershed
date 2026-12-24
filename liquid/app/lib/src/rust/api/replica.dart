@@ -16,6 +16,7 @@ import 'database.dart';
 import 'drawing.dart';
 import 'handoff.dart';
 import 'history.dart';
+import 'hosts.dart';
 import 'joined.dart';
 import 'markdown.dart';
 import 'media.dart';
@@ -33,12 +34,13 @@ import 'thread_tools.dart';
 import 'workspace.dart';
 
 // These functions are ignored because they are not marked as `pub`: `acted`, `app_at`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LiquidWorkspace>>
 abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<bool> acceptMention({required String start});
 
-  Future<BridgeRan?> acceptStart({required String start});
+  Future<BridgeRan?> acceptStart({required String start, String? over});
 
   Future<String> addBytes({required List<int> bytes});
 
@@ -77,6 +79,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String role,
     String? area,
     PlatformInt64? expires,
+  });
+
+  Future<BridgeHostAccess> answerHost({
+    required AgentHost host,
+    required String name,
   });
 
   Future<List<String>> appDrops({
@@ -251,6 +258,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<String?> channelNotice();
 
+  Future<void> choosePairing({required String automation});
+
   Future<void> close({required PlatformInt64 subscription});
 
   Future<void> closeAppView({required PlatformInt64 view});
@@ -304,6 +313,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<BridgeKnownAgents?> knownAgents();
 
+  Future<BridgeKnownHosts> knownHosts();
+
   Future<String?> liqNotice();
 
   Future<void> locateSource({required String sourceId, required String path});
@@ -319,9 +330,6 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String text,
     String? answers,
   });
-
-  static Future<String?> missingFile({required String dir}) =>
-      RustLib.instance.api.crateApiReplicaLiquidWorkspaceMissingFile(dir: dir);
 
   Future<BridgeMoveOffer> moveOffer({
     required String from,
@@ -446,7 +454,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String value,
   });
 
-  Future<bool> sendStart({required String start, required String thread});
+  Future<bool> sendStart({
+    required String start,
+    required String thread,
+    String? over,
+  });
 
   Future<void> setReadThrough({required String sourceId, String? host});
 
@@ -470,7 +482,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<List<BridgeSource>> sources({required String area});
 
-  Future<BridgeOrder?> startOrder({required String start});
+  Future<BridgeOrder?> startOrder({required String start, String? over});
 
   Future<List<BridgeStart>> starts();
 
@@ -511,6 +523,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<BridgeLeft?> undo();
 
+  Future<void> unlinkForgottenHosts();
+
   Future<bool> unsendStart({required String start, required String thread});
 
   Future<void> updateSourceTab({
@@ -527,3 +541,29 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   BridgeReader versionsReader({required String page});
 }
+
+class BridgeUnopened implements FrbException {
+  final BridgeUnopenedWhy why;
+  final String text;
+  final bool untouched;
+
+  const BridgeUnopened({
+    required this.why,
+    required this.text,
+    required this.untouched,
+  });
+
+  @override
+  int get hashCode => why.hashCode ^ text.hashCode ^ untouched.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeUnopened &&
+          runtimeType == other.runtimeType &&
+          why == other.why &&
+          text == other.text &&
+          untouched == other.untouched;
+}
+
+enum BridgeUnopenedWhy { missing, newer, held, noKey, wrongKey, other }

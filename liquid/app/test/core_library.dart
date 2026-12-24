@@ -49,6 +49,13 @@ external int _open(
   Pointer<Uint8> key,
 );
 
+@Native<Void Function(Pointer<Uint8>, Size, Pointer<Uint8>)>(
+  symbol: 'liquid_test_newer',
+  assetId: _asset,
+  isLeaf: true,
+)
+external void _newer(Pointer<Uint8> folder, int length, Pointer<Uint8> key);
+
 @Native<Void Function(Int64, Pointer<Uint8>, Size)>(
   symbol: 'liquid_test_ask',
   assetId: _asset,
@@ -103,6 +110,10 @@ class CoreLibrary._() {
   bool _direct = false;
   late dynamic _answer;
 
+  Uint8List keychain = Uint8List(32);
+
+  late final _Api _api;
+
   void _load() {
     try {
       _newPort();
@@ -121,22 +132,26 @@ class CoreLibrary._() {
     );
     final binding = GeneralizedFrbRustBinding(library);
     final handler = _Handler(this);
-    RustLib.initMock(
-      api: _Api(
-        this,
-        handler: handler,
-        wire: .fromExternalLibrary(library),
-        generalizedFrbRustBinding: binding,
-        portManager: PortManager(binding, handler),
-      ),
+    _api = _Api(
+      this,
+      handler: handler,
+      wire: .fromExternalLibrary(library),
+      generalizedFrbRustBinding: binding,
+      portManager: PortManager(binding, handler),
     );
+    RustLib.initMock(api: _api);
   }
 
-  LiquidWorkspace open(String folder, Uint8List key, CoreCalls calls) {
+  void saveByANewerLiquid(String folder) {
+    final path = utf8.encode(folder);
+    _newer(path.address, path.length, keychain.address);
+  }
+
+  LiquidWorkspace open(String folder, Uint8List key, [CoreCalls? calls]) {
     final port = _newPort();
     final path = utf8.encode(folder);
     final opened = _open(port, path.address, path.length, key.address);
-    if (opened == 0) throw StateError(utf8.decode(_receive(port)!));
+    if (opened == 0) throw _api.unopened(_receive(port)!);
     final workspace = LiquidWorkspaceImpl.frbInternalSseDecode(
       .from(opened),
       0,
@@ -333,6 +348,14 @@ class _Api(
     decodeSuccessData: decodeSuccessData,
     decodeErrorData: sse_decode_AnyhowException,
   );
+
+  BridgeUnopened unopened(Uint8List told) =>
+      sse_decode_bridge_unopened(.new(told.buffer.asByteData()));
+
+  @override
+  Future<LiquidWorkspace> crateApiReplicaLiquidWorkspaceOpen({
+    required String dir,
+  }) => Future.sync(() => _core.open(dir, _core.keychain));
 
   @override
   Stream<BridgeChange> crateApiReplicaLiquidWorkspaceSubscribe({

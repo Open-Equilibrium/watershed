@@ -4,6 +4,7 @@ import '../controls.dart';
 import '../format.dart';
 import '../owned_subtree.dart';
 import '../rust/api/workspace.dart';
+import '../workspace/host_names.dart';
 import '../workspace/roles.dart' show agentRoleOf;
 import 'agent_card_frame.dart';
 import 'agent_cards.dart';
@@ -43,9 +44,24 @@ class _GrantCardState() extends State<GrantCard> {
   @override
   Widget build(BuildContext context) => switch (widget.grant.state) {
     .requested => _asking(),
+    .allowed when _over => const CardLine('Access ended after 7 days'),
     .allowed => _allowed(context),
+    .unlinked => CardLine(
+      'Access ended when '
+      '${widget.cards.workspace.hostShown(widget.grant.host, widget.grant.hostName)} '
+      'was unlinked',
+    ),
     _ => const CardLine('Denied'),
   };
+
+  Duration? get _left {
+    final BridgeAgentGrant(:linked, :expires) = widget.grant;
+    if (!linked || expires == null) return null;
+    return DateTime.fromMillisecondsSinceEpoch(expires)
+        .difference(widget.cards.state.clock());
+  }
+
+  bool get _over => _left != null && _left! <= .zero;
 
   Widget _asking() {
     final workspace = widget.cards.workspace;
@@ -121,9 +137,12 @@ class _GrantCardState() extends State<GrantCard> {
     final until = grant.expires;
     final text = [
       'Allowed as $role${area == null ? '' : ' in $area'}',
-      until == null
-          ? 'while this thread runs'
-          : 'until ${formatClockMs(until)}',
+      if (_left case final left?)
+        formatTimeLeft(left)
+      else if (until == null)
+        'while this thread runs'
+      else
+        'until ${formatClockMs(until)}',
     ].join(' · ');
     return CardLine(
       text,
@@ -149,7 +168,8 @@ class _GrantCardState() extends State<GrantCard> {
         action: 'Revoke',
         children: [
           Text(
-            '$name stops working in your Workspace from this thread. It can ask again.',
+            '$name stops working in your Workspace from this thread.'
+            '${widget.grant.linked ? '' : ' It can ask again.'}',
             style: DangerDialog.text(context),
           ),
         ],

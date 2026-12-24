@@ -1,5 +1,5 @@
 use std::process::Command;
-use std::sync::atomic::AtomicBool;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use liquid_channel::Failure;
@@ -7,8 +7,11 @@ use liquid_core::{AppAsset, Error};
 use serde_json::{Value, json};
 
 use super::app_view::todo_fixture;
+use super::t3::until;
 use crate::api::replica::LiquidWorkspace;
+use crate::life::Life;
 use crate::render::picture;
+use crate::turns::Turns;
 
 const DRAWN: &str = r#"
 read -r options; read -r first; read -r second; read -r tree
@@ -43,14 +46,11 @@ fn drawn_by(
     let options = json!({"width": 340, "do": ["x".repeat(100_000)]});
     let read = Box::new(|_: &AppAsset| Err(Error::NotFound));
     render.give(vec![b"a,b".to_vec(), b"c".to_vec()]);
-    let drawn = picture(
-        render,
-        read,
-        &options,
-        program,
-        wait,
-        &AtomicBool::new(stop),
-    );
+    let life = Life::new();
+    if stop {
+        life.end();
+    }
+    let drawn = picture(render, read, &options, program, wait, &life);
     if let Ok(process) = std::fs::read_to_string(&id) {
         std::fs::remove_file(&id).unwrap();
         let mut check = Command::new("/bin/kill");
@@ -85,6 +85,37 @@ fn a_picture_comes_from_a_second_process_that_is_ended_with_its_answer_or_its_ti
     let short = Duration::from_secs(1);
     let late = drawn_by(&workspace, &app, "exec sleep 30", short, false).unwrap_err();
     assert!(late.error.contains("within 1 seconds"), "{late:?}");
-    drawn_by(&workspace, &app, "exec sleep 30", long, true).unwrap_err();
+    let stopped = drawn_by(&workspace, &app, "exec sleep 30", long, true).unwrap_err();
+    assert_eq!(stopped.code, "stopped");
     assert!(start.elapsed() < long, "{:?}", start.elapsed());
+}
+
+#[test]
+fn drawing_goes_in_turn_and_an_agent_of_this_computer_goes_first() {
+    let (turns, went) = (Turns::default(), Mutex::new(Vec::new()));
+    let life = Life::new();
+    let soon = Instant::now() + Duration::from_secs(20);
+    let first = turns.take(true, soon, &life).unwrap();
+    std::thread::scope(|scope| {
+        let callers = [Some("host a"), Some("host b"), Some("host a"), None];
+        for (at, link) in callers.into_iter().enumerate() {
+            let (turns, went, life) = (&turns, &went, &life);
+            scope.spawn(move || {
+                let _turn = turns.take(link.is_some(), soon, life).unwrap();
+                went.lock().unwrap().push(link);
+            });
+            until(|| turns.waiting() == at + 1);
+        }
+        let ended = Life::new();
+        ended.end();
+        let refused = turns.take(false, soon, &ended).err().unwrap();
+        assert_eq!(refused.code, "stopped");
+        let late = turns.take(false, Instant::now(), &life).err().unwrap();
+        assert_eq!(late.code, "busy");
+        drop(first);
+    });
+    let went = went.into_inner().unwrap();
+    let expected = [None, Some("host a"), Some("host b"), Some("host a")];
+    assert_eq!(went, expected);
+    drop(turns.take(false, soon, &life).unwrap());
 }
