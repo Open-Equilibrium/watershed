@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/chart.dart';
@@ -212,6 +213,47 @@ void main() {
     }
     expect(kit.core.sourcesOf(area()), isEmpty);
     expectNone(inSidebar('gone.csv'));
+  });
+
+  testWidgets('a Source deleted for good keeps its place under its Page and in '
+      'its Chart, says so and can only be removed', (tester) async {
+    const says = 'This Source was deleted for good';
+    await kit.show(tester, const [
+      ChartPart(BridgeChartSetup(kind: .bar, value: .count)),
+    ]);
+    final source = kit.core.addSource('bank.csv', utf8.encode('Amount\n1\n'));
+    kit.core.now(
+      (bridge) => bridge.moveSource(sourceId: source, parent: kit.page),
+    );
+    kit.change(
+      mutation(
+        .setChart,
+        page: kit.page,
+        block: kit.blockAt(0),
+        chart: BridgeChartSetup(kind: .bar, source: source, value: .count),
+      ),
+    );
+    await kit.workspace.apply(mutation(.deletePage, page: kit.page));
+    kit.core.now((bridge) => bridge.purge(source: source));
+    await kit.workspace.undo();
+    await settle(tester);
+    kit.workspace.open.value = OpenPage(area(), kit.page);
+    await settle(tester);
+    expectOne(find.text(says));
+    expectNone(inSidebar(says));
+    expect(kit.workspace.sources(area()).value, isEmpty);
+    await tester.tap(find.byKey(const Key('disclosure')).first);
+    await settle(tester);
+    await tester.tap(inSidebar(says));
+    await settle(tester);
+    expect(kit.workspace.open.value?.source, isNull);
+
+    await tester.tap(inSidebar(says), buttons: kSecondaryButton);
+    await settle(tester);
+    await tester.tap(find.text('Remove Source'));
+    await settle(tester);
+    expect(kit.core.sourcesOf(area()), isEmpty);
+    expectNone(find.text(says));
   });
 
   testWidgets('a long PDF renders only the pages near the view', (

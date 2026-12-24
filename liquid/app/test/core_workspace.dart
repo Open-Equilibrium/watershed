@@ -180,6 +180,11 @@ class CoreWorkspace() implements CoreCalls {
 
   void isHere(String host) => CoreLibrary.instance.ask(bridge, {'here': host});
 
+  void showWithoutTable(String page, String view) =>
+      CoreLibrary.instance.ask(bridge, {
+        'without_table': [page, view],
+      });
+
   String? remembered(String key) =>
       now((bridge) => bridge.remembered(key: key));
 

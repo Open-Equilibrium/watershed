@@ -256,10 +256,10 @@ impl LiquidWorkspace {
     pub(crate) fn change_maybe(
         &self,
         change: impl FnOnce(&mut Workspace<Replica>, &Actor) -> Result<Option<Applied>, Error>,
-    ) -> Result<bool, String> {
+    ) -> Result<Option<Applied>, String> {
         match self.change(|workspace, actor| change(workspace, actor)?.ok_or(Error::NoChange)) {
-            Ok(_) => Ok(true),
-            Err(Error::NoChange) => Ok(false),
+            Ok(applied) => Ok(Some(applied)),
+            Err(Error::NoChange) => Ok(None),
             Err(error) => Err(message(error)),
         }
     }

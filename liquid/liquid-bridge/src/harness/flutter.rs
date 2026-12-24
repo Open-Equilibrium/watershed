@@ -149,6 +149,14 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
         let link = link.as_str().ok_or("no link")?;
         return linking(&workspace, |known| known.unlink_host(link).map(|()| true));
     }
+    if let Some(shown) = asked.remove("without_table") {
+        let (page, view) = serde_json::from_value(shown).map_err(|error| error.to_string())?;
+        let mut inner = state_of(&workspace.inner)?;
+        let done = inner.workspace.show_without_table(&page, &view);
+        done.map_err(|error| format!("{error:?}"))?;
+        inner.notify(&[Changed::Views(page)]);
+        return Ok(Value::Null);
+    }
     let request: Request = asked
         .remove("agent")
         .map(serde_json::from_value)

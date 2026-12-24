@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../rust/api/source.dart';
 import '../theme/icons.dart';
 
+const sourceDeletedForGood = 'This Source was deleted for good';
+
 String fileSize(int bytes) => switch (bytes) {
   < 1024 => '$bytes B',
   < 1024 * 1024 => '${(bytes / 1024).round()} KB',

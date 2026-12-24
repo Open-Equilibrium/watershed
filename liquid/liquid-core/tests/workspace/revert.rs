@@ -116,8 +116,17 @@ impl Walk {
         for row in self.workspace.rows(&self.table, &all()).unwrap().rows {
             slots.insert(row.id.to_string(), "there".into());
             for field in [&self.amount, &self.links] {
-                if let Some(cell) = row.cell(field) {
-                    slots.insert(format!("{} {field}", row.id), format!("{cell:?}"));
+                match row.cell(field) {
+                    Some(Cell::Links(links)) => {
+                        let links = links.iter().enumerate();
+                        slots.extend(links.map(|(at, link)| {
+                            (format!("{} {field} {link}", row.id), at.to_string())
+                        }));
+                    }
+                    Some(cell) => {
+                        slots.insert(format!("{} {field}", row.id), format!("{cell:?}"));
+                    }
+                    None => {}
                 }
             }
         }
@@ -427,8 +436,10 @@ impl Walk {
             match error {
                 Error::Conflict => {
                     let left = wanted.left.iter().any(|left| !left.is_empty());
-                    let left = left || !wanted.hidden.is_empty();
-                    let clash = wanted.clash || wanted.gone || left && wanted.nothing;
+                    let open = !wanted.hidden.is_empty() || !wanted.placed.is_empty();
+                    let left = left || open || wanted.rewritten;
+                    let clash =
+                        wanted.clash || wanted.gone || wanted.rewritten || left && wanted.nothing;
                     assert!(clash, "{told}: {all:#?}");
                 }
                 Error::NoChange => assert!(wanted.nothing, "{told}: {all:#?}"),
@@ -436,7 +447,10 @@ impl Walk {
             }
             return;
         }
-        let left = reverted.unwrap().left.cells;
+        let liquid_core::Left {
+            cells: left, texts, ..
+        } = reverted.unwrap().left;
+        assert!(texts == 0 || wanted.rewritten, "{told}: {:#?}", self.told());
         assert!(
             (0..6).any(|way| wanted.leaves(way, left)),
             "{told}: {left} left instead of {:?}: {:#?}",
@@ -459,7 +473,12 @@ impl Walk {
         }
         self.enter(told.clone(), before.clone(), held);
         let now = self.shown();
-        wanted.met(&now, &before.0, &format!("{told}: {:#?}", self.told()));
+        wanted.met(
+            &now,
+            &before.0,
+            texts > 0,
+            &format!("{told}: {:#?}", self.told()),
+        );
         if self.steps.below(2) == 0 {
             self.workspace.undo(&owner()).unwrap().unwrap();
             let app = before.0[&app].slots.get("draft");
@@ -477,11 +496,14 @@ impl Walk {
 struct Wanted {
     ways: Vec<Held>,
     later: HashSet<char>,
+    passing: HashSet<char>,
     left: Vec<BTreeSet<String>>,
     hidden: BTreeSet<String>,
+    placed: BTreeSet<String>,
     clash: bool,
     gone: bool,
     nothing: bool,
+    rewritten: bool,
 }
 
 impl Wanted {
@@ -494,13 +516,25 @@ impl Wanted {
         let mut wanted = Self {
             ways: vec![now.clone(); 6],
             later: HashSet::new(),
+            passing: HashSet::new(),
             left: vec![BTreeSet::new(); 6],
             hidden: BTreeSet::new(),
+            placed: BTreeSet::new(),
             clash: false,
             gone: false,
             nothing: false,
+            rewritten: false,
         };
         for document in now.keys() {
+            let mut moved = HashSet::new();
+            for entry in group.iter().map(|at| &entries[*at]) {
+                let held = [&entry.before, &entry.after].map(|held| &held[document].texts);
+                for (from, to) in [(held[0], held[1]), (held[1], held[0])] {
+                    let units = from.keys().filter(|unit| !to.contains_key(unit));
+                    let again = units.copied().filter(|unit| !moved.insert(*unit));
+                    wanted.passing.extend(again);
+                }
+            }
             let touching = entries.iter().enumerate();
             let touching: Vec<usize> = touching
                 .filter(|(_, entry)| entry.documents.contains(document))
@@ -567,6 +601,10 @@ impl Wanted {
             .collect();
         self.later
             .extend(now.texts.keys().filter(|unit| !units.contains(unit)));
+        self.rewritten |= after
+            .texts
+            .keys()
+            .any(|unit| !before.texts.contains_key(unit) && !now.texts.contains_key(unit));
         for unit in units {
             match (before.texts.get(&unit), after.texts.get(&unit)) {
                 (None, _) => {
@@ -629,6 +667,15 @@ impl Wanted {
             if was == made {
                 continue;
             }
+            if key.split(' ').count() == 3 {
+                let there = [was, made, now.slots.get(key)].into_iter().flatten();
+                if there.collect::<BTreeSet<_>>().len() > 1 {
+                    self.placed.insert(key.clone());
+                }
+                if was.is_some() == made.is_some() {
+                    continue;
+                }
+            }
             if let Some((row, _)) = key.split_once(' ') {
                 if !after.slots.contains_key(row) || before.slots.contains_key(row) {
                     let row = now.slots.contains_key(row);
@@ -656,27 +703,38 @@ impl Wanted {
 
     fn hides(&self, key: &str) -> bool {
         let row = key.split_once(' ').map(|(row, _)| row);
-        row.is_some_and(|row| self.hidden.contains(row))
+        row.is_some_and(|row| self.hidden.contains(row)) || self.placed.contains(key)
     }
 
     fn leaves(&self, way: usize, left: usize) -> bool {
-        let known = self.left[way].iter().filter(|key| !self.hides(key)).count();
-        (known..=known + 2 * self.hidden.len()).contains(&left)
+        let known = self.left[way].iter().filter(|key| !self.hides(key));
+        let cells = known.map(|key| key.split(' ').take(2).collect::<Vec<_>>());
+        let known = cells.collect::<HashSet<_>>().len();
+        (known..=known + 2 * self.hidden.len() + self.placed.len()).contains(&left)
     }
 
-    fn met(&self, now: &Held, held: &Held, told: &str) {
+    fn met(&self, now: &Held, held: &Held, texts: bool, told: &str) {
         for (document, shown) in now {
             let ways = self.ways.iter().map(|way| &way[document]);
             let ways: Vec<&Shown> = ways.collect();
             let there: Vec<&char> = shown.texts.keys().collect();
+            let was: Vec<&char> = held[document].texts.keys().collect();
+            let mixed = |way: &Shown| {
+                let moved = |unit: &char| way.texts.contains_key(unit) == there.contains(&unit);
+                let units = way.texts.keys().chain(there.iter().copied());
+                units.filter(|unit| !moved(unit)).all(|unit| {
+                    self.passing.contains(unit) || there.contains(&unit) == was.contains(&unit)
+                })
+            };
             assert!(
                 ways.iter()
-                    .any(|way| there == way.texts.keys().collect::<Vec<_>>()),
+                    .any(|way| there == way.texts.keys().collect::<Vec<_>>() || texts && mixed(way)),
                 "{there:?} instead of {:?}: {told}",
                 ways[0].texts.keys()
             );
             for (unit, marks) in &shown.texts {
                 let met = ways.iter().any(|way| way.texts.get(unit) == Some(marks));
+                let met = met || texts && ways.iter().all(|way| !way.texts.contains_key(unit));
                 assert!(
                     met || self.later.contains(unit),
                     "{unit} is {marks:?} instead of {:?}: {told}",
@@ -686,7 +744,11 @@ impl Wanted {
             let keys = shown.slots.keys().chain(held[document].slots.keys());
             for key in keys {
                 let value = shown.slots.get(key);
-                let met = ways.iter().any(|way| way.slots.get(key) == value);
+                let link = key.split(' ').count() == 3;
+                let met = ways.iter().map(|way| way.slots.get(key));
+                let mut met =
+                    met.map(|met| met == value || link && met.is_some() == value.is_some());
+                let met = met.any(|met| met);
                 assert!(met || self.hides(key), "{key} is {value:?}: {told}");
             }
         }
@@ -707,7 +769,7 @@ fn walked(seed: u64, count: usize) {
 
 #[test]
 fn reverting_any_group_takes_back_only_what_it_changed() {
-    for seed in seeds(1..13).chain([1_640, 2_168, 2_814]) {
+    for seed in seeds(1..13).chain([1_640, 1_880, 2_168, 2_814]) {
         walked(seed, 40);
     }
 }

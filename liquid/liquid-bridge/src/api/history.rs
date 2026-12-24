@@ -150,6 +150,17 @@ pub struct BridgeRowVersion {
     pub fields: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BridgeLeft {
+    pub cells: u32,
+    pub texts: u32,
+    pub blocks: u32,
+    pub hidden: u32,
+    pub views: u32,
+    pub app_views: u32,
+    pub purged: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeReverted {
     pub action: Option<String>,
@@ -158,6 +169,7 @@ pub struct BridgeReverted {
     pub later_action: Option<String>,
     pub later_title: Option<String>,
     pub page: Option<String>,
+    pub left: Option<BridgeLeft>,
 }
 
 impl LiquidWorkspace {
@@ -183,9 +195,13 @@ impl LiquidWorkspace {
             later_action: None,
             later_title: None,
             page: None,
+            left: None,
         };
         match self.change(|workspace, owner| workspace.revert(owner, &actions)) {
-            Ok(applied) => answer.action = Some(applied.action.mirror()),
+            Ok(applied) => {
+                answer.action = Some(applied.action.mirror());
+                answer.left = Some(applied.left.mirror());
+            }
             Err(Error::Conflict) => {
                 answer.conflict = true;
                 let page = self.ask(|workspace| workspace.page_holding(&actions))?;
@@ -224,12 +240,14 @@ impl LiquidWorkspace {
             .map(Mirror::mirror)
     }
 
-    pub fn undo(&self) -> Result<bool, String> {
-        self.change_maybe(|workspace, owner| workspace.undo(owner))
+    pub fn undo(&self) -> Result<Option<BridgeLeft>, String> {
+        let applied = self.change_maybe(|workspace, owner| workspace.undo(owner))?;
+        Ok(applied.map(|applied| applied.left.mirror()))
     }
 
-    pub fn redo(&self) -> Result<bool, String> {
-        self.change_maybe(|workspace, owner| workspace.redo(owner))
+    pub fn redo(&self) -> Result<Option<BridgeLeft>, String> {
+        let applied = self.change_maybe(|workspace, owner| workspace.redo(owner))?;
+        Ok(applied.map(|applied| applied.left.mirror()))
     }
 
     pub fn version_marks(&self, page: String, to: String) -> Result<BridgeVersionMarks, String> {
@@ -238,10 +256,11 @@ impl LiquidWorkspace {
             .map(Mirror::mirror)
     }
 
-    pub fn restore(&self, page: String, to: String) -> Result<(), String> {
+    pub fn restore(&self, page: String, to: String) -> Result<Option<BridgeLeft>, String> {
         let (page, to) = version_at(&page, &to)?;
-        self.change_maybe(|workspace, owner| workspace.restore(owner, &page, &to).map(Some))
-            .map(drop)
+        let applied =
+            self.change_maybe(|workspace, owner| workspace.restore(owner, &page, &to).map(Some))?;
+        Ok(applied.map(|applied| applied.left.mirror()))
     }
 
     pub fn row_version(&self, page: String, to: String) -> Result<BridgeRowVersion, String> {

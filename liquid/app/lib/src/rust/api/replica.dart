@@ -370,7 +370,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<String?> readThrough({required String sourceId});
 
-  Future<bool> redo();
+  Future<BridgeLeft?> redo();
 
   Future<bool> refuseStart({required String start, required String reason});
 
@@ -387,7 +387,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> renameSource({required String sourceId, required String name});
 
-  Future<void> restore({required String page, required String to});
+  Future<BridgeLeft?> restore({required String page, required String to});
 
   Future<void> restoreFields({required String page, required String to});
 
@@ -497,7 +497,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<List<BridgePending>> toReview();
 
-  Future<bool> undo();
+  Future<BridgeLeft?> undo();
 
   Future<void> unlinkForgottenHosts();
 

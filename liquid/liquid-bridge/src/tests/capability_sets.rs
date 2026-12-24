@@ -479,7 +479,7 @@ fn a_joining_hosts_sets_beside_the_own_ones_leave_its_threads_and_agents_their_t
     let later = begin(&project, 3, default, servers(&[]));
     assert_eq!(shown(&later).1, Some(joined.set.clone()));
 
-    assert!(joined.space.undo().unwrap());
+    assert!(joined.space.undo().unwrap().is_some());
     let ids = vec![shared.set.clone()];
     let unknown = joined.space.capabilities_unknown_sets(ids.clone());
     assert_eq!(unknown.unwrap(), ids);
