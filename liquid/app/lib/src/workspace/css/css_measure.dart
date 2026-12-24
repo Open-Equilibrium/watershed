@@ -72,6 +72,7 @@ final class BoxMeasure(final AppInk ink) implements LayoutHost {
         height: size.height,
         baseline: baseline,
         reach: 0,
+        deep: 0,
         floats: const [],
       );
     }
@@ -84,6 +85,7 @@ final class BoxMeasure(final AppInk ink) implements LayoutHost {
         height: size.height,
         baseline: -1,
         reach: box.content.width,
+        deep: 0,
         floats: const [],
       );
     }
@@ -103,6 +105,7 @@ final class BoxMeasure(final AppInk ink) implements LayoutHost {
       height: knownHeight >= 0 ? knownHeight : lines.height,
       baseline: lines.first ?? -1,
       reach: lines.reach(made, back: box.parent!.style.rtl),
+      deep: lines.deep == 0 ? 0 : lines.deep + _below(box.parent!, made),
       floats: lines.floats,
     );
   }
@@ -133,18 +136,19 @@ final class BoxMeasure(final AppInk ink) implements LayoutHost {
     );
     final pieces = box.drawn;
     final bounds = Map<Box, Rect>.identity();
-    for (final piece in pieces) {
-      if (!piece.atomic) continue;
-      piece.host
-        ..anchor = null
-        ..pos = .zero;
+    for (final (parts, gone) in [(lines.gone, true), (lines.parts, false)]) {
+      for (final part in parts) {
+        if (part is BoxPart || part is AtomicPart) {
+          pieces[part.piece].host.gone = gone;
+        }
+      }
     }
     lead(
       box,
       standing ? Size(flow.basis, height) : Size(width, flow.basis),
       standing: standing,
     );
-    for (final part in lines.parts) {
+    for (final part in lines.placed) {
       part.stood = standing ? stoodIn(width, part.rect) : null;
       final rect = part.place;
       switch (part) {
@@ -179,6 +183,11 @@ final class BoxMeasure(final AppInk ink) implements LayoutHost {
     placeSpots(box);
   }
 
+  double _below(Box around, double width) =>
+      around.style.clipsX || around.style.clipsY
+      ? resolve(around.style.map['padding-bottom'], width)
+      : 0;
+
   Measured _widget(
     Box box,
     double knownWidth,
@@ -192,6 +201,7 @@ final class BoxMeasure(final AppInk ink) implements LayoutHost {
       height: knownHeight >= 0 ? knownHeight : size.height,
       baseline: -1,
       reach: 0,
+      deep: 0,
       floats: const [],
     );
   }

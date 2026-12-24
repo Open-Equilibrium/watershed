@@ -55,9 +55,17 @@ final class SceneParts(final Scene scene, final CssInput input) {
     final shut = !scene.open(box);
     return ExcludeFocus(
       excluding: shut,
-      child: ExcludeSemantics(excluding: shut, child: _inOrder(box, child)),
+      child: ExcludeSemantics(
+        excluding: shut,
+        child: _inTurn(box, _inOrder(box, child)),
+      ),
     );
   }
+
+  Widget _inTurn(Box box, Widget child) => FocusTraversalOrder(
+    order: NumericFocusOrder((box.id ?? 0).toDouble()),
+    child: child,
+  );
 
   Widget _inOrder(Box box, Widget child) => Semantics(
     sortKey: OrdinalSortKey((_order[box] ?? 0).toDouble()),
@@ -159,30 +167,36 @@ final class SceneParts(final Scene scene, final CssInput input) {
     return ScenePart(
       key: ValueKey(('focus', box.token)),
       box: box,
-      child: silent
-          ? focus
-          : Semantics(
-              container: true,
-              sortKey: OrdinalSortKey((_order[box] ?? 0).toDouble()),
-              button: !region && !box.links,
-              link: box.links,
-              enabled: region ? null : !box.disabled,
-              label: name,
-              hint: columnWords(cellOf(box)),
-              value: CssPicker.fits(box) ? '${box.props['value'] ?? ''}' : null,
-              onTap: region
-                  ? null
-                  : () => input.click(box, box.global + box.size.center(.zero)),
-              child: CssPicker.fits(box)
-                  ? CssNote(
-                      box: box,
-                      note: input.note,
-                      child: CssPicker(box: box, input: input, child: focus),
-                    )
-                  : box.kind == 'list'
-                  ? CssNote(box: box, note: input.note, child: focus)
-                  : focus,
-            ),
+      child: _inTurn(
+        box,
+        silent
+            ? focus
+            : Semantics(
+                container: true,
+                sortKey: OrdinalSortKey((_order[box] ?? 0).toDouble()),
+                button: !region && !box.links,
+                link: box.links,
+                enabled: region ? null : !box.disabled,
+                label: name,
+                hint: columnWords(cellOf(box)),
+                value: CssPicker.fits(box)
+                    ? '${box.props['value'] ?? ''}'
+                    : null,
+                onTap: region
+                    ? null
+                    : () =>
+                          input.click(box, box.global + box.size.center(.zero)),
+                child: CssPicker.fits(box)
+                    ? CssNote(
+                        box: box,
+                        note: input.note,
+                        child: CssPicker(box: box, input: input, child: focus),
+                      )
+                    : box.kind == 'list'
+                    ? CssNote(box: box, note: input.note, child: focus)
+                    : focus,
+              ),
+      ),
     );
   }
 }
