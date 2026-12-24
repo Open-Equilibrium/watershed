@@ -153,6 +153,7 @@ fn a_table_reads_in_one_walk_what_its_rows_read_one_by_one() {
         let mut here = table();
         let mut there = crate::model::load(&here.save(), &ActorId::random()).unwrap();
         for _ in 0..6 {
+            let mut index = Index::read(&here, &block).unwrap();
             for _ in 0..60 {
                 change(&mut here, &mut dice);
                 change(&mut there, &mut dice);
@@ -160,14 +161,15 @@ fn a_table_reads_in_one_walk_what_its_rows_read_one_by_one() {
             here.merge(&mut there).unwrap();
             there.merge(&mut here).unwrap();
             ROWS_SOUGHT.set(0);
-            let mut index = Index::read(&here, &block).unwrap();
+            let fresh = Index::read(&here, &block).unwrap();
             assert_eq!(ROWS_SOUGHT.get(), 0);
-            let walked = entries(&index);
+            let walked = entries(&fresh);
             index.reread(&here, &block, &rows).unwrap();
             assert_eq!(walked, entries(&index), "seed {seed}");
+            assert_eq!(index.gone, fresh.gone, "seed {seed}");
             let there = Index::read(&there, &block).unwrap();
             assert_eq!(walked, entries(&there));
-            assert_eq!(index.gone, there.gone);
+            assert_eq!(fresh.gone, there.gone);
             gone += there.gone.len();
             let cells = walked.iter().flat_map(|(_, cells, _)| cells);
             several += cells

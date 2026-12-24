@@ -829,9 +829,14 @@ impl Model {
             _ => {}
         }
         let seen = self.observe();
-        let state = self.absorbed(&seen);
-        let delta = differences(&self.state, &state);
+        let mut state = self.absorbed(&seen);
         let (named, gone, ended) = on;
+        for key in ended.iter().filter(|key| matches!(key, Key::Comment(..))) {
+            if let Some(held) = state.get_mut(key) {
+                held.gone = true;
+            }
+        }
+        let delta = differences(&self.state, &state);
         if let Some(gone) = &gone {
             assert_same(&self.seen(gone), &seen);
         }

@@ -256,6 +256,26 @@ fn stands_below(
     if let (Mutation::MoveRows { to, .. }, Some(Created::Rows(made))) = (mutation, created) {
         return stand_last(workspace, to, made);
     }
+    if let (
+        Mutation::AddRow {
+            block,
+            place: Place::Last,
+            ..
+        },
+        Some(Created::Row(row)),
+    )
+    | (
+        Mutation::MoveRow {
+            block,
+            row,
+            place: Place::Last,
+            ..
+        },
+        None,
+    ) = (mutation, created)
+    {
+        return stand_last(workspace, block, std::slice::from_ref(row));
+    }
     let (order, above, new) = match (mutation, created) {
         (
             Mutation::AddRow {

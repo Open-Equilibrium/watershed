@@ -36,7 +36,7 @@ impl Device {
 
 #[test]
 fn two_devices_that_add_move_delete_and_bring_back_keep_one_order() {
-    let mut deepest = 0;
+    let (mut deepest, mut ties) = (0, 0);
     for seed in 0..200 {
         let mut dice = Dice(seed);
         let mut devices = [Device::default(), Device::default()];
@@ -91,11 +91,16 @@ fn two_devices_that_add_move_delete_and_bring_back_keep_one_order() {
                     let [one, other] = &mut devices;
                     one.receive(other);
                     other.receive(one);
-                    assert_eq!(one.sorted(false), other.sorted(false));
+                    let shown = one.sorted(false);
+                    let mut mirrored = other.sorted(false);
+                    mirrored.reverse();
+                    mirrored.sort_by(order);
+                    assert_eq!(shown, mirrored);
+                    ties += shown.windows(2).filter(|two| two[0].0 == two[1].0).count();
                 }
                 _ => {}
             }
         }
     }
-    assert!(deepest > 1, "{deepest}");
+    assert!(deepest > 1 && ties > 100, "{deepest} {ties}");
 }

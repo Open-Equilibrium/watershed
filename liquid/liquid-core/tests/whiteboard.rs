@@ -133,12 +133,13 @@ fn what_replaces_an_element_stays_above_it_when_a_removed_neighbour_returns() {
             replaces: Some(low.clone()),
             ..rectangle()
         };
-        apply(&mut w, edit(vec![part.clone(), part], vec![low])).unwrap();
-        let parts = shown(&mut w);
+        apply(&mut w, edit(vec![part.clone(), part], vec![low.clone()])).unwrap();
+        let [one, other, above] = shown(&mut w).try_into().unwrap();
+        assert!(one != other && above == high && ![&one, &other].contains(&&low));
         w.revert(&owner(), &[removed.action]).unwrap();
         assert_eq!(
             shown(&mut w),
-            [&parts[0], &parts[1], &middle, &high].map(Clone::clone)
+            [&one, &other, &middle, &high].map(Clone::clone)
         );
     }
 }
