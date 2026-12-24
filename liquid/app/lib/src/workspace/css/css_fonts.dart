@@ -522,7 +522,11 @@ final class const CssFonts([
 
   String _named(String family) => _spelled[family.toLowerCase()] ?? family;
 
+  static EmojiWay? _wayOf(List<Object?> faces) =>
+      faces.firstOrNull is EmojiWay ? faces.first! as EmojiWay : null;
+
   bool varies(List<Object?> faces, String text) =>
+      text.runes.any(_wayOf(faces)?.takes ?? (_) => false) ||
       _lent.isNotEmpty ||
       text.runes.any(isSymbol) ||
       ranged(faces) ||
@@ -566,6 +570,8 @@ final class const CssFonts([
       pick(faces, 0x20).families.first == system;
 
   FontPick pick(List<Object?> faces, int code, {bool emoji = false}) {
+    final way = _wayOf(faces);
+    emoji = emoji || (way?.draws(code) ?? false);
     final families = <String>[if (emoji) emojiFont];
     CssFace? first;
     FaceWish? wish;
@@ -619,7 +625,8 @@ final class const CssFonts([
     if (!emoji) {
       final base = families.firstOrNull ?? last;
       final own = base == system;
-      final symbol = _lent[code] ?? symbolFont(code, base, system: own);
+      final symbol =
+          _lent[code] ?? symbolFont(code, base, system: own, way: way);
       if (symbol != null) families.insert(own ? 0 : families.length, symbol);
       if (own && symbol == interfaceFont) scale = interfaceScale;
     }

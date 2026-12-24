@@ -52,20 +52,6 @@ extension on CssKit {
 }
 
 void main() {
-  test('a weight a family lacks takes the cut Chromium takes', () {
-    final taken = [
-      for (final (family, weight) in const [
-        ('Helvetica', 300.0),
-        ('Helvetica', 700.0),
-        ('Seravek', 600.0),
-        ('Seravek', 500.0),
-        ('Iowan Old Style', 800.0),
-        ('Superclarendon', 800.0),
-      ])
-        CssFonts.hundreds(family, weight),
-    ];
-    expect(taken, [400, 700, 700, 500, 900, 900]);
-  });
   test('letters of other scripts are spaced as their system font is', () {
     final spaces = {
       for (final letter in ['ж', 'א', 'ა', 'क', 'ক', 'ಕ', 'ب', 'ก', '水'])
@@ -90,6 +76,40 @@ void main() {
     expect(weight('gill sans', 900), 900);
     expect(weight('helvetica neue', 600), weight('Helvetica Neue', 600));
     expect(weight('Helvetica Neue', 600), 700);
+    expect(weight('Helvetica', 300), 400);
+    expect(weight('Seravek', 500), 500);
+    expect(weight('Seravek', 600), 700);
+    expect(weight('Superclarendon', 800), 900);
+  });
+
+  test('emoji are shown as the App asks', () {
+    String shown(String way, String letter) {
+      final faces = CssStyle({
+        'font-family': ['Georgia'],
+        'font-variant-emoji': way,
+      }).faces;
+      final families = const CssFonts()
+          .pick(faces, letter.runes.first)
+          .families;
+      return families.take(2).join('|');
+    }
+
+    expect(
+      [
+        for (final way in ['normal', 'text', 'emoji', 'unicode'])
+          shown(way, '♟'),
+      ],
+      [
+        'Georgia|Menlo',
+        'Georgia|Menlo',
+        'Apple Color Emoji|Georgia',
+        'Georgia|Menlo',
+      ],
+    );
+    expect(shown('text', '☔'), 'Georgia|Apple Symbols');
+    expect(shown('text', '⭐'), 'Georgia|STIX Two Math');
+    expect(shown('unicode', '⭐'), 'Apple Color Emoji|Georgia');
+    expect(shown('emoji', 'a'), startsWith('Georgia'));
   });
 
   test('a font that macOS only offers for download counts as missing', () {
