@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::time::Duration;
 
 use automerge::transaction::Transactable;
 use automerge::{ActorId, AutoCommit, ChangeHash, Patch, ROOT, ReadDoc};
@@ -18,7 +19,8 @@ use crate::store::{Store, Write};
 use crate::typing::{Held, Typing};
 use crate::{
     Action, ActionId, Actor, AreaId, BlockId, Changed, Created, Document, Error, INDEX_VERSION,
-    IndexWrite, Operation, Origin, PageId, Permission, PersonId, SourceId, comment, database,
+    IndexWrite, Operation, Origin, PageId, Permission, PersonId, SourceId, clock, comment,
+    database,
 };
 
 pub const MAX_DEVICE_KEY: usize = 256;
@@ -29,13 +31,13 @@ pub const MAX_DEVICE_VALUES: usize = 10_000;
 
 pub const RESTING_BYTES: usize = 128 * 1024 * 1024;
 
+pub const LAST_TABLE_STAYS: Duration = Duration::from_secs(60);
+
 const BYTES_PER_DOCUMENT: usize = 150_000;
 
-const BYTES_PER_CHANGE: usize = 300;
+const BYTES_PER_CHANGE: usize = 170;
 
-const BYTES_PER_OPERATION: usize = 12;
-
-const BYTES_PER_INDEXED_OPERATION: usize = 100;
+const BYTES_PER_OPERATION: usize = 26;
 
 pub struct Workspace<S: Store> {
     pub(crate) store: S,
@@ -60,6 +62,8 @@ pub struct Workspace<S: Store> {
     pub(crate) ended: Vec<Changed>,
     pub(crate) reviewed: Reviewed,
     resting_bytes: usize,
+    last_table: Option<(Document, u64, i64)>,
+    last_table_stays: Duration,
     pub(crate) uses: u64,
     pub(crate) joined: Vec<crate::joined_query::Held>,
     pub(crate) zone: crate::Zone,
@@ -107,15 +111,11 @@ impl Loaded {
 
     fn memory(&self) -> usize {
         let held = self.doc.stats();
-        let (operation, copies) = if self.databases.is_empty() {
-            (BYTES_PER_OPERATION, 1)
-        } else {
-            (BYTES_PER_INDEXED_OPERATION, 2)
-        };
         BYTES_PER_DOCUMENT
-            + held.num_ops as usize * operation
+            + held.num_ops as usize * BYTES_PER_OPERATION
             + held.num_changes as usize * BYTES_PER_CHANGE
-            + self.uncompressed * copies
+            + self.uncompressed
+            + (self.databases.values().map(database::Index::memory)).sum::<usize>()
     }
 
     pub(crate) fn unwritten(&mut self, made: ChangeHash) -> Vec<u8> {
@@ -273,6 +273,8 @@ impl<S: Store> Workspace<S> {
             ended: Vec::new(),
             reviewed: Reviewed::default(),
             resting_bytes: RESTING_BYTES,
+            last_table: None,
+            last_table_stays: LAST_TABLE_STAYS,
             uses: 0,
             joined: Vec::new(),
             zone: crate::Zone::default(),
@@ -403,6 +405,19 @@ impl<S: Store> Workspace<S> {
             }
         }
         resting.sort_unstable_by_key(|(used, _)| *used);
+        let table = |(_, document): &(u64, Document)| matches!(document, Document::Table(_));
+        let seen = self.last_table.take();
+        if let Some(at) = resting.iter().rposition(table) {
+            let now = clock::now_ms();
+            let (used, document) = resting[at].clone();
+            let since = seen
+                .filter(|(_, seen, since)| *seen == used && *since <= now)
+                .map_or(now, |(.., since)| since);
+            if !self.leaves_in(since, now).is_zero() {
+                resting.remove(at);
+            }
+            self.last_table = Some((document, used, since));
+        }
         let mut held = self.loaded_bytes();
         for (_, document) in resting {
             if held <= self.resting_bytes {
@@ -413,12 +428,30 @@ impl<S: Store> Workspace<S> {
         self.keep_joined();
     }
 
+    pub fn last_table_leaves_in(&self) -> Option<Duration> {
+        let (document, _, since) = self.last_table.as_ref()?;
+        if !self.docs.contains_key(document) || self.loaded_bytes() <= self.resting_bytes {
+            return None;
+        }
+        Some(self.leaves_in(*since, clock::now_ms()))
+    }
+
+    fn leaves_in(&self, since: i64, now: i64) -> Duration {
+        let quiet = u64::try_from(now - since).unwrap_or(u64::MAX);
+        self.last_table_stays
+            .saturating_sub(Duration::from_millis(quiet))
+    }
+
     pub fn loaded_bytes(&self) -> usize {
         self.docs.values().map(Loaded::memory).sum()
     }
 
     pub fn set_resting_bytes(&mut self, bytes: usize) {
         self.resting_bytes = bytes;
+    }
+
+    pub fn set_last_table_stays(&mut self, stays: Duration) {
+        self.last_table_stays = stays;
     }
 
     fn unkept(&self, mut keep: impl FnMut(&Document) -> bool) -> Vec<Document> {

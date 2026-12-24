@@ -240,5 +240,10 @@ impl Inner {
             _ => true,
         });
         self.workspace.retain_apps(app);
+        if self.workspace.last_table_leaves_in().is_some()
+            && let Some(waker) = &self.typing
+        {
+            let _ = waker.send(());
+        }
     }
 }

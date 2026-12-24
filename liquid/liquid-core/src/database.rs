@@ -282,7 +282,18 @@ impl Ordered for Indexed {
     }
 }
 
+const SAMPLED_ROWS: usize = 64;
+
+pub(crate) const ID_BYTES: usize = 32;
+
 impl Index {
+    pub(crate) fn memory(&self) -> usize {
+        let step = self.rows.len().div_ceil(SAMPLED_ROWS).max(1);
+        let sampled = self.rows.iter().step_by(step).map(Indexed::memory);
+        let (count, bytes) = sampled.fold((0, 0), |(count, all), row| (count + 1, all + row));
+        self.rows.len() * bytes / count.max(1)
+    }
+
     pub(crate) fn read(doc: &AutoCommit, block: &BlockId) -> Result<Self, Error> {
         let entry = entry(doc, block)?;
         let shapes = shapes(doc, &map(doc, &entry, FIELDS)?);
@@ -710,6 +721,14 @@ impl Indexed {
             written: row.get(WRITTEN) == Some("true"),
             kept: Kept::read(row),
         }
+    }
+
+    fn memory(&self) -> usize {
+        let key = size_of::<String>() + ID_BYTES;
+        let place = key + size_of::<usize>();
+        let cells = self.cells.capacity() * (key + size_of::<Cell>());
+        let held: usize = self.cells.values().map(Cell::held_bytes).sum();
+        size_of::<Self>() + place + ID_BYTES + self.sort.len() + cells + held
     }
 
     pub(crate) fn brought(&self) -> Option<&NumberedId> {

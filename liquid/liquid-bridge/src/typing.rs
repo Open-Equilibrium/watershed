@@ -36,6 +36,15 @@ fn run(woken: &Receiver<()>, mut rest: impl FnMut() -> Option<Duration>) {
 pub(crate) fn rest(shared: &Weak<Mutex<Inner>>, pause: &mut Duration) -> Option<Duration> {
     let shared = shared.upgrade()?;
     let mut inner = open_state(&shared).ok()?;
+    let typing = rest_typing(&mut inner, pause);
+    if inner.workspace.last_table_leaves_in() == Some(Duration::ZERO) {
+        inner.release_unfollowed();
+    }
+    let table = inner.workspace.last_table_leaves_in();
+    typing.into_iter().chain(table).min()
+}
+
+fn rest_typing(inner: &mut Inner, pause: &mut Duration) -> Option<Duration> {
     let held = inner.workspace.typing_held().is_some();
     if !held {
         *pause = PAUSE;
