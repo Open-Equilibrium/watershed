@@ -108,13 +108,13 @@ const monthNames = [
 
 String shortMonth(DateTime at) => monthNames[at.month - 1].substring(0, 3);
 
-int _dayOf(DateTime at) =>
+int calendarDay(DateTime at) =>
     DateTime.utc(at.year, at.month, at.day).millisecondsSinceEpoch ~/ 86400000;
 
 String formatDayAware(DateTime at, DateTime now) {
   final time = formatClock(at);
   final year = at.year == now.year ? '' : ' ${at.year}';
-  return switch (_dayOf(at) - _dayOf(now)) {
+  return switch (calendarDay(at) - calendarDay(now)) {
     0 => time,
     -1 => 'yesterday at $time',
     1 => 'tomorrow at $time',
