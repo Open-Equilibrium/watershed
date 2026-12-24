@@ -602,6 +602,7 @@ impl<S: Store> Workspace<S> {
         let mut after: Option<ViewId> = None;
         self.write_lines(page, &mut after, &mut lines, written)?;
         written.touched.push(Document::Page(page.clone()));
+        written.changed.push(Changed::Views(page.clone()));
         for file in files {
             let made = self.write_add_media_block(
                 page,
@@ -733,6 +734,7 @@ impl<S: Store> Workspace<S> {
                 .is_some_and(|row| row.written)
             {
                 written.index.extend(self.page_text(&page)?);
+                written.changed.extend(self.reckoned(&page)?);
             }
         }
         self.relink_table(to)?;

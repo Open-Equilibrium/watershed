@@ -1396,6 +1396,7 @@ impl<S: Store> Workspace<S> {
         for page in after.pages.keys() {
             if after.holds_anew(page, &before) {
                 index.extend(self.page_text(page)?);
+                changed.extend(self.reckoned(page)?);
             }
         }
         for page in before.without(&after) {
