@@ -8,7 +8,7 @@ import 'host_notices.dart';
 import 'host_pins.dart';
 
 class AgentHostSet(
-  final void Function() _announced,
+  final void Function(String? address) _announced,
   final void Function(String? address) _threadsChanged,
 ) {
   final _hosts =
@@ -79,7 +79,7 @@ class AgentHostSet(
       backend: host,
       environment: environment,
       heard: [
-        host.agentAnnouncements().listen((_) => _announced()),
+        host.agentAnnouncements().listen((_) => _announced(address)),
         host.threadChanges().listen((_) => _threadsChanged(address)),
         host.notices().listen(
           (told) => notices.put(address, told),

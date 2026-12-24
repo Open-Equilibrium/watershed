@@ -1,5 +1,6 @@
 part of 'session_state.dart';
 
+const _atOnce = 8;
 const _mentionsTakeNoAttachments =
     'Attachments do not go to another agent yet. Remove them to send.';
 const _mentionsTakeNoThreads =
@@ -147,7 +148,7 @@ extension SessionActions on SessionState {
       link.key,
       watching: watching,
     );
-    await loadStart();
+    await loadThreadsOf(listed.address);
   }, watching ? 'watch the pull request' : 'stop watching the pull request');
 
   Future<bool> onlySessionInWorktree(HostThread listed) =>
@@ -157,7 +158,7 @@ extension SessionActions on SessionState {
       main?.delete(listed, worktree: worktree) ??
       act(() async {
         await _delete(listed, worktree: worktree);
-        await loadStart();
+        await loadThreadsOf(listed.address);
       }, 'delete the thread');
 
   Future<void> _delete(HostThread listed, {required bool worktree}) async {
@@ -196,9 +197,9 @@ extension SessionActions on SessionState {
     Future<void> Function(HostThread listed) run,
   ) async {
     final failures = <HostThread, Object>{};
-    Future<void> onHost(HostBackend host) async {
-      for (final listed in threads) {
-        if (!identical(listed.host, host)) continue;
+    Future<void> runNext(Iterator<HostThread> left) async {
+      while (left.moveNext()) {
+        final listed = left.current;
         try {
           await run(listed);
         } on Object catch (error) {
@@ -207,23 +208,30 @@ extension SessionActions on SessionState {
       }
     }
 
+    Future<void> onHost(String? address, Iterable<HostThread> threads) async {
+      final left = threads.iterator;
+      await Future.wait([for (var n = 0; n < _atOnce; n++) runNext(left)]);
+      await loadThreadsOf(address);
+    }
+
     await Future.wait([
-      for (final host in {for (final listed in threads) listed.host})
-        onHost(host),
+      for (final address in {for (final listed in threads) listed.address})
+        onHost(address, threads.where((listed) => listed.address == address)),
     ]);
-    await loadStart();
-    if (failures.isNotEmpty) {
+    final failed = threads.where(failures.containsKey).toList();
+    if (failed.isNotEmpty) {
       final named = [
-        for (final MapEntry(key: listed, value: error) in failures.entries)
-          '“${listed.thread.title}” on ${hostNameOf(listed.address)}: $error',
+        for (final listed in failed)
+          '“${listed.thread.title}” on ${hostNameOf(listed.address)}: '
+              '${failures[listed]}',
       ];
       notify(
         .error,
-        'Failed to $what ${plural(failures.length, 'thread')}. '
+        'Failed to $what ${plural(failed.length, 'thread')}. '
         '${named.join('; ')}',
       );
     }
-    return failures.keys.toList();
+    return failed;
   }
 
   Future<bool> changeThread(
@@ -233,7 +241,7 @@ extension SessionActions on SessionState {
   }) => act(
     () async {
       await _change(listed, change, undoable: undoable);
-      await loadStart();
+      await loadThreadsOf(listed.address);
     },
     switch (change) {
       .autoSettle || .neverAutoSettle => 'update auto-settle',
@@ -288,14 +296,14 @@ extension SessionActions on SessionState {
     threadUndo.offer(action, _keyOn(host, id), () async {
       final root = (listedThread(id, host) ?? listed).root;
       await host.undoThread(root, id, undo, placement);
-      await loadStart();
+      await loadThreadsOf(listed.address);
       return null;
     });
   }
 
   Future<void> snoozeThread(HostThread listed, DateTime until) => act(() async {
     await _snooze(listed, until);
-    await loadStart();
+    await loadThreadsOf(listed.address);
   }, 'snooze the thread');
 
   Future<void> _snooze(HostThread listed, DateTime until) async {
@@ -321,7 +329,7 @@ extension SessionActions on SessionState {
       before: before,
       after: after,
     );
-    await loadStart();
+    await loadThreadsOf(listed.address);
   }, pinned ? 'reorder pinned threads' : 'reorder active threads');
 
   Future<List<BridgeHostProject>> hostProjectsOf(String? address) async =>
@@ -350,7 +358,7 @@ extension SessionActions on SessionState {
       return false;
     }
     notify(.info, 'Thread workspace updated');
-    await loadStart();
+    await loadThreadsOf(listed.address);
     await _reopenMoved(listed);
     return true;
   }
@@ -393,11 +401,11 @@ extension SessionActions on SessionState {
           _moveKept(key, null);
           threadUndo.offer(.archive, key, () async {
             await host.archive(root, id, archived: false);
-            await loadStart();
+            await loadThreadsOf(listed.address);
             return null;
           });
         }
-        await loadStart();
+        await loadThreadsOf(listed.address);
       }, archived ? 'archive the thread' : 'restore the thread');
 
   HostThread? listedThread(String? id, HostBackend? host) => recent.value
@@ -720,7 +728,7 @@ extension ThreadActions on ThreadSession {
         if (picked != null) {
           unawaited(_linkIssue(host, root!, picked.detail.summary));
         }
-        unawaited(_state.loadStart());
+        unawaited(_state.loadThreadsOf(address));
         final attached = await attach(next);
         if (resumed && attached) {
           _state.notify(
@@ -1000,7 +1008,7 @@ extension ThreadActions on ThreadSession {
       return;
     }
     if (!forked._left) await shown._load(forked);
-    unawaited(_state.loadStart());
+    unawaited(_state.loadThreadsOf(address));
   }
 
   Future<void> setModel(BridgeModelChoice next) async {
@@ -1124,7 +1132,7 @@ extension ThreadActions on ThreadSession {
     final thread = listed.thread;
     if (thread.state == .completed || thread.state == .failed) {
       if (await _state.act(session.visit, 'mark the thread read')) {
-        await _state.loadThreads();
+        await _state.loadThreadsOf(address);
       }
     } else if (thread.placement.completedRun && !thread.running) {
       await _state.changeThread(listed, .markUnread);
@@ -1144,7 +1152,7 @@ extension ThreadActions on ThreadSession {
     for (final view in _state.viewsOf(this)) {
       view.sessionTitle.value = title;
     }
-    await _state.loadStart();
+    await _state.loadThreadsOf(address);
   }, 'rename the thread');
 
   Future<String?> exportRecord({required String host, required String day}) =>
