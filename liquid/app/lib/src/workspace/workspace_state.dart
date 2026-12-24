@@ -33,6 +33,7 @@ import 'pending_setup.dart';
 import 'repository_rows.dart';
 import 'row_agents.dart';
 import 'row_pages.dart';
+import 'source_files.dart';
 import 'undo_notice.dart';
 import 'unsaved_pages.dart';
 import 'workspace_templates.dart';
@@ -420,16 +421,22 @@ abstract final class SourcePlatform() {
     try {
       return switch (FileSystemEntity.typeSync(path)) {
         .directory => Directory(path).watch(recursive: true),
-        .notFound => const Stream.empty(),
-        _ => File(path).parent.watch().where(
-          (event) =>
-              event.path == path ||
-              (event is FileSystemMoveEvent && event.destination == path),
-        ),
+        _ => watchFolder(File(path).parent.path).where((at) => at == path),
       };
     } on FileSystemException {
       return const Stream.empty();
     }
+  };
+
+  static Stream<String> Function(String folder) watchFolder = (folder) {
+    final watched = Directory(folder);
+    if (!watched.existsSync()) return const Stream.empty();
+    return watched.watch().expand(
+      (event) => [
+        event.path,
+        if (event case FileSystemMoveEvent(:final destination?)) destination,
+      ],
+    );
   };
 }
 
@@ -903,6 +910,8 @@ class WorkspaceState(
 
   final goneSources = ValueNotifier(const <String>{});
 
+  late final sourceFiles = SourceFiles(this);
+
   Stream<void> watchSource(String source) async* {
     final path = await workspace.sourcePath(sourceId: source);
     if (path != null) yield* SourcePlatform.watch(path);
@@ -1129,7 +1138,9 @@ class WorkspaceState(
     if (path == null) return;
     try {
       await workspace.locateSource(sourceId: source, path: path);
-      if (!_disposed) _located.add(source);
+      if (_disposed) return;
+      unawaited(sourceFiles.find(source));
+      _located.add(source);
     } on Object catch (error) {
       report('Liquid did not use this file: $error');
     }
@@ -1876,6 +1887,7 @@ class WorkspaceState(
     }
     goneSources.dispose();
     agentWork.dispose();
+    sourceFiles.dispose();
     await _located.close();
     await _rereads.close();
   }

@@ -16,6 +16,7 @@ import '../theme/tokens.g.dart';
 import 'app_picker.dart';
 import 'block_insert.dart';
 import 'explorer.dart' show untitled;
+import 'follow.dart';
 import 'formula_field.dart';
 import 'formula_references.dart';
 import 'formula_text.dart';
@@ -73,6 +74,8 @@ class SectionBlockState()
   Timer? _pause;
 
   BlockWatch? _changes;
+  String _values = '';
+  late final _files = FollowedSources(_state, changed: () {}, failed: _report);
   KeptRead<BridgeParagraph>? _kept;
 
   final _rows = GlobalKey<RowOfferState>();
@@ -126,6 +129,7 @@ class SectionBlockState()
     );
     _announced = 0;
     _shown = null;
+    _values = '';
     _changes = BlockWatch(
       widget.views,
       block,
@@ -155,6 +159,7 @@ class SectionBlockState()
   void dispose() {
     _pause?.cancel();
     _changes?.dispose();
+    _files.dispose();
     _kept?.dispose();
     widget.views.caret.removeListener(_takeCaret);
     widget.views.state.pendingPlacementsDropped.removeListener(_forgetPending);
@@ -216,8 +221,35 @@ class SectionBlockState()
     _chain = EditChain();
     _shown = math.max(_shown ?? 0, announced);
     model.load(stored);
+    unawaited(_computeValues(block, stored));
     if (!_loaded) setState(() => _loaded = true);
     _loads.value++;
+  }
+
+  Future<void> _computeValues(
+    String block,
+    List<BridgeParagraph> stored,
+  ) async {
+    final values = [
+      for (final paragraph in stored)
+        for (final run in paragraph.runs)
+          for (final mark in run.marks)
+            if (mark.kind == .value) '${mark.formula}\n${mark.shown}',
+    ].join('\n');
+    if (values == _values) return;
+    _values = values;
+    try {
+      final read = await _state.workspace.valuesShown(
+        page: _page,
+        block: block,
+      );
+      if (!mounted || block != _block) return;
+      _files.sync([
+        for (final source in read) BridgeResource(kind: .source, block: source),
+      ]);
+    } on Object catch (error) {
+      _report(error);
+    }
   }
 
   void _send(List<BridgeSectionEdit> edits) {

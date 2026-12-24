@@ -171,6 +171,9 @@ void main() {
       mutation(.createPage, area: kit.core.areas.single.id, text: 'Sums'),
     );
     final away = kit.change(mutation(.addCalculationBlock, page: other.page));
+    kit.change(
+      mutation(.createTable, area: kit.core.areas.single.id, text: 'Trips'),
+    );
     final choose = inChart(find.text('Choose data'));
     final never = find.text(
       'Choose its data from a Table, a calculation or a Source',
@@ -196,25 +199,29 @@ void main() {
         of(table: expensesView.block),
         () => kit.change(mutation(.deleteTable, block: expensesView.block)),
         'The Table this Chart shows was deleted.',
+        'Deleted Table',
       ),
       (
         of(source: source),
         () => kit.core.now((bridge) => bridge.removeSource(sourceId: source)),
         'The Source this Chart shows was deleted.',
+        'Deleted Source',
       ),
       (
         of(page: kit.page, block: budget.block),
         () =>
             kit.change(mutation(.removeView, page: kit.page, view: budget.id)),
         'The Calculation this Chart shows was deleted.',
+        'Deleted Calculation',
       ),
       (
         of(page: other.page, block: away.block),
         () => kit.change(mutation(.deletePage, page: other.page)),
         'The Page of this Calculation was deleted.',
+        'Deleted Calculation',
       ),
     ];
-    for (final (setup, delete, says) in cases) {
+    for (final (setup, delete, says, chosen) in cases) {
       kit.change(
         mutation(.setChart, page: kit.page, block: chart.block, chart: setup),
       );
@@ -229,6 +236,12 @@ void main() {
 
       await tap(tester, choose);
       expectOne(panel);
+      final rowsFrom = inPanel(find.text(chosen)).first;
+      final named = tester.widgetList(find.textContaining('Deleted')).length;
+      await tap(tester, rowsFrom);
+      expectOne(find.textContaining('Trips · Table').hitTestable());
+      expect(find.textContaining('Deleted'), findsNWidgets(named));
+      await tap(tester, rowsFrom);
       await tap(tester, choose);
       expectNone(panel);
 

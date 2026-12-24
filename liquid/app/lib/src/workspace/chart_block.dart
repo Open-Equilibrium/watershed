@@ -44,26 +44,22 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
   BridgeChart? _chart;
   BridgeDatabase? _database;
   List<BridgeColumn> _columns = const [];
-  String? _watched;
-  StreamSubscription<void>? _watch;
-  Timer? _settle;
   List<ChartSourceChoice> _sources = const [];
   List<ChartUser> _users = const [];
   List<BridgeField> _rowDates = const [];
   Timer? _midnight;
   int _reads = 0;
   late final BlockWatch _changes;
-  StreamSubscription<String>? _located;
   int _picture = 0;
   List<BridgeChange> _drawnFrom = const [];
   final _named = <BridgeResource>{};
   late final _namesFollowed = FollowedSources(
-    _state.workspace,
+    _state,
     changed: () => mounted ? setState(_forgetTips) : null,
     failed: _report,
   );
   late final FollowedSources _sourcesFollowed = FollowedSources(
-    _state.workspace,
+    _state,
     changed: () => unawaited(_read()),
     failed: _report,
   );
@@ -83,19 +79,11 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
       _report,
       settled: false,
     );
-    _located = _state.located.listen((source) {
-      if (source != _watched) return;
-      _follow(source, again: true);
-      unawaited(_read());
-    });
   }
 
   @override
   void dispose() {
     _changes.dispose();
-    unawaited(_watch?.cancel());
-    unawaited(_located?.cancel());
-    _settle?.cancel();
     _midnight?.cancel();
     _sourcesFollowed.dispose();
     _namesFollowed.dispose();
@@ -122,11 +110,9 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
       final database = table == null
           ? null
           : (await _state.read(query(.database, block: table))).database;
-      final source = chart?.setup.source;
       final columns = chart?.columns ?? const <BridgeColumn>[];
       final users = await _usersOf(chart?.usedBy ?? const []);
       if (!mounted || read != _reads) return;
-      _follow(source);
       _drawAtMidnight(chart);
       setState(() {
         _forgetTips();
@@ -225,21 +211,6 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
     return users;
   }
 
-  void _follow(String? source, {bool again = false}) {
-    if (source == _watched && !again) return;
-    _watched = source;
-    unawaited(_watch?.cancel());
-    _watch = source == null
-        ? null
-        : _state.watchSource(source).listen((_) {
-            _settle?.cancel();
-            _settle = Timer(
-              const Duration(milliseconds: 200),
-              () => unawaited(_read()),
-            );
-          });
-  }
-
   Future<void> _loadSources() async {
     try {
       final tables = _state.templates.offered(
@@ -315,7 +286,9 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
 
   String? _sourceName(BridgeChart? chart) {
     final setup = _setup;
-    if (chart != null && sameSource(setup, chart.setup)) return chart.source;
+    if (chart != null && sameSource(setup, chart.setup)) {
+      return chart.source ?? chart.deleted;
+    }
     return _sources.where((source) => source.feeds(setup)).firstOrNull?.name;
   }
 
@@ -396,7 +369,12 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
                     onTap: toggle,
                   ),
                 ),
-                if (chart?.problem == null) ...[
+                if (chart?.problem != null) ...[
+                  if (chart?.source case final source?) ...[
+                    const SizedBox(width: WsMetrics.space3),
+                    Text('from ${titled(source)}', style: faint),
+                  ],
+                ] else ...[
                   const SizedBox(width: WsMetrics.space3),
                   GestureDetector(
                     key: const Key('chart data'),
