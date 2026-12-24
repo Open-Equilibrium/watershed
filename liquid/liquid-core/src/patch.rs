@@ -1,7 +1,10 @@
+use std::collections::HashMap;
+
 use automerge::legacy::{ObjectId, OpId};
 use automerge::transaction::Transactable;
 use automerge::{
-    AutoCommit, Change, ObjId, ObjType, Patch, PatchAction, ROOT, ReadDoc, ScalarValue, Value,
+    AutoCommit, Change, ObjId, ObjType, Patch, PatchAction, Prop, ROOT, ReadDoc, ScalarValue,
+    Value, ValueRef,
 };
 
 use crate::Error;
@@ -45,6 +48,58 @@ pub(crate) fn object(id: &ObjectId) -> ObjId {
     match id {
         ObjectId::Root => ROOT,
         ObjectId::Id(OpId(counter, actor)) => ObjId::Id(*counter, actor.clone(), 0),
+    }
+}
+
+const LOOKED_UP: usize = 64;
+
+#[derive(Default)]
+pub(crate) struct Holders {
+    known: HashMap<ObjId, Option<(ObjId, Prop)>>,
+    looked_up: usize,
+}
+
+impl Holders {
+    pub(crate) fn path(&mut self, doc: &AutoCommit, object: &ObjId) -> Vec<(ObjId, Prop)> {
+        let mut path = Vec::new();
+        let mut at = object.clone();
+        while let Some((holder, prop)) = self.holder(doc, &at) {
+            at.clone_from(&holder);
+            path.push((holder, prop));
+        }
+        path.reverse();
+        path
+    }
+
+    fn holder(&mut self, doc: &AutoCommit, object: &ObjId) -> Option<(ObjId, Prop)> {
+        if let Some(known) = self.known.get(object) {
+            return known.clone();
+        }
+        self.looked_up += 1;
+        if self.looked_up == LOOKED_UP {
+            self.walk(doc);
+            return self.holder(doc, object);
+        }
+        let mut parents = doc.parents(object).into_iter().flatten();
+        let found = parents.next().map(|parent| (parent.obj, parent.prop));
+        self.known.insert(object.clone(), found.clone());
+        found
+    }
+
+    fn walk(&mut self, doc: &AutoCommit) {
+        let mut open = vec![ROOT];
+        while let Some(map) = open.pop() {
+            for item in doc.map_range(&map, ..) {
+                let ValueRef::Object(kind) = item.value else {
+                    continue;
+                };
+                if kind == ObjType::Map {
+                    open.push(item.id());
+                }
+                let place = (map.clone(), Prop::Map(item.key.to_string()));
+                self.known.insert(item.id(), Some(place));
+            }
+        }
     }
 }
 

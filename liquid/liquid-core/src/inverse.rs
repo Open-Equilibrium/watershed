@@ -8,7 +8,7 @@ use crate::calculation::LINES;
 use crate::copies::{Copies, Heads, Held, Made, Open, Units, alike, fields, pair_copies, places};
 use crate::inverse_sequence::{Aligned, Rewrite, put};
 use crate::inverse_staying::{Others, Staying};
-use crate::patch::{self, object};
+use crate::patch::{self, Holders, object};
 use crate::source::SOURCES;
 use crate::{
     BlockId, CopiedRun, Document, Error, FieldId, connection, database, link_index, model,
@@ -141,25 +141,22 @@ fn align(
 
 fn touched(doc: &AutoCommit, changes: &[Change]) -> BTreeMap<ObjId, Touched> {
     let mut all: BTreeMap<ObjId, Touched> = BTreeMap::new();
+    let mut holders = Holders::default();
     for change in changes {
         for (id, operation) in (change.start_op().get()..).zip(change.decode().operations) {
             let container = object(&operation.obj);
             let entry = all
                 .entry(container.clone())
                 .or_insert_with_key(|container| {
-                    let mut child = container.clone();
-                    let mut path = Vec::new();
-                    let parents = doc.parents_at(container, change.deps());
-                    for parent in parents.into_iter().flatten() {
-                        path.push(match parent.prop {
-                            Prop::Map(key) => Step::Key(key),
-                            Prop::Seq(_) => Step::Item(parent.obj.clone(), child),
-                        });
-                        child = parent.obj;
-                    }
-                    path.reverse();
+                    let holders = holders.path(doc, container);
+                    let held = holders.iter().skip(1).map(|(object, _)| object);
+                    let steps = holders.iter().zip(held.chain([container]));
+                    let step = |((holder, prop), held): (&(ObjId, Prop), &ObjId)| match prop {
+                        Prop::Map(key) => Step::Key(key.clone()),
+                        Prop::Seq(_) => Step::Item(holder.clone(), held.clone()),
+                    };
                     Touched {
-                        path,
+                        path: steps.map(step).collect(),
                         ..Touched::default()
                     }
                 });
