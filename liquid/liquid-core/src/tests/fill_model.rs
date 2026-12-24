@@ -48,6 +48,7 @@ fn owner() -> Actor {
 
 fn whole() -> RowQuery {
     RowQuery {
+        empty_groups: None,
         sorts: Vec::new(),
         filters: Vec::new(),
         unit: crate::GroupUnit::default(),

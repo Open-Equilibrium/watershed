@@ -23,6 +23,7 @@ pub struct RowQuery {
     pub limit: usize,
     pub search: Option<String>,
     pub totals: Vec<crate::FieldTotal>,
+    pub empty_groups: Option<bool>,
 }
 
 impl RowQuery {

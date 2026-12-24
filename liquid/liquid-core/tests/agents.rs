@@ -1090,7 +1090,7 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
     fields.insert("setup".into(), setup);
     let joined = json!({
         "tables": [other], "column": any, "option": any, "value": null, "values": [any],
-        "shown": true, "kind": "Text", "row": bug,
+        "shown": true, "hidden": true, "kind": "Text", "row": bug,
     });
     fields.extend(joined.as_object().unwrap().clone());
     let mut changes = Vec::new();
@@ -1100,7 +1100,7 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
         if name.ends_with("Line") && name != "AddLine" {
             given["line"] = json!(any);
         }
-        if name == "SetTabLimit" {
+        if ["SetTabLimit", "SetTabHidden"].contains(&name.as_str()) {
             given["value"] = json!("Empty");
         }
         if name == "DuplicatePage" {

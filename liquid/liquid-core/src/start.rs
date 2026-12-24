@@ -332,7 +332,7 @@ impl<S: Store> Workspace<S> {
                 question: course.question,
                 open: course.open.clone(),
                 filled: course.filled.clone(),
-                outside: self.outside(table, row)?.is_some() && !automation.setup.outside,
+                outside: self.outside_state(table, row)?.is_some() && !automation.setup.outside,
             })),
         };
         kept.write()

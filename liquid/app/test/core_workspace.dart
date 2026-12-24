@@ -55,7 +55,7 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
   void open() => bridge = CoreLibrary.instance.open(
     (Directory('${_folder.path}/workspace')..createSync()).path,
     _key,
-    this,
+    calls: this,
     model: model,
   );
 

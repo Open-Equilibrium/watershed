@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::database_query;
-use crate::row_page::holder;
+use crate::row_page::{holder, id_of};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
@@ -431,6 +431,11 @@ impl<S: Store> Workspace<S> {
             );
         }
         Ok(writes)
+    }
+
+    pub(crate) fn every_row_page(&mut self, table: &BlockId) -> Result<Vec<PageId>, Error> {
+        let index = self.table_index(table)?.1;
+        Ok(index.entries().map(|(row, _)| id_of(table, row)).collect())
     }
 
     pub fn written_row_pages(&mut self, table: &BlockId) -> Result<Vec<PageId>, Error> {

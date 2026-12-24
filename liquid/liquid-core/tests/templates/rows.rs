@@ -14,22 +14,26 @@ impl Board {
         (ticket, page)
     }
 
-    fn links(&mut self, page: &PageId) -> Vec<String> {
-        let mut links = Vec::new();
-        for view in self.w.views(page, 0, usize::MAX).unwrap() {
-            let Some(text) = self.w.section(page, &view.block).unwrap() else {
-                continue;
-            };
-            let runs = text.into_iter().flat_map(|paragraph| paragraph.runs);
-            links.extend(runs.flat_map(|run| run.marks).filter_map(|mark| {
-                let TextMark::Link(link) = mark else {
-                    return None;
-                };
-                Some(link.strip_prefix(PAGE_LINK)?.to_owned())
-            }));
-        }
-        links
+    pub(super) fn links(&mut self, page: &PageId) -> Vec<String> {
+        links(&mut self.w, page)
     }
+}
+
+pub(super) fn links(w: &mut Workspace, page: &PageId) -> Vec<String> {
+    let mut links = Vec::new();
+    for view in w.views(page, 0, usize::MAX).unwrap() {
+        let Some(text) = w.section(page, &view.block).unwrap() else {
+            continue;
+        };
+        let runs = text.into_iter().flat_map(|paragraph| paragraph.runs);
+        links.extend(runs.flat_map(|run| run.marks).filter_map(|mark| {
+            let TextMark::Link(link) = mark else {
+                return None;
+            };
+            Some(link.strip_prefix(PAGE_LINK)?.to_owned())
+        }));
+    }
+    links
 }
 
 #[test]
@@ -68,6 +72,25 @@ fn the_pages_of_the_rows_come_along_and_point_at_what_is_new() {
     assert_eq!(texts(&mut b.w, &kept).concat().len(), 2);
     assert!(kept != about && kept != new);
     assert_eq!(b.w.written_row_pages(&tickets).unwrap(), [about]);
+}
+
+#[test]
+fn a_link_to_a_row_nobody_wrote_about_leads_to_the_row_of_the_copy() {
+    let mut b = Board::new();
+    let ticket = b.ticket();
+    let about = b.w.row_page(&b.tickets, &ticket).unwrap();
+    let page = b.page.clone();
+    link_to(&mut b.w, &page, &about);
+    let template = b.save(b.whole());
+    let made = b.from(&template);
+    for copy in [template, made] {
+        let own = b.shown(&copy, BlockKind::Database);
+        let row = b.w.row_page(&own, &ticket).unwrap();
+        let links = b.links(&copy);
+        assert!(links.contains(&row.to_string()));
+        assert!(!links.contains(&about.to_string()));
+        assert!(b.w.written_row_pages(&own).unwrap().is_empty());
+    }
 }
 
 #[test]

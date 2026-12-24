@@ -1113,6 +1113,8 @@ enum BridgeMutationKind {
   setTabSubGroup,
   setTabSubFolded,
   setTabLimit,
+  setTabEmptyGroups,
+  setTabHidden,
   moveTab,
   removeTab,
   turnIntoCode,
@@ -1344,6 +1346,7 @@ class BridgeQuery {
   final bool several;
   final String? step;
   final BridgeSubGrouping? sub;
+  final bool? emptyGroups;
 
   const BridgeQuery({
     required this.kind,
@@ -1366,6 +1369,7 @@ class BridgeQuery {
     this.several = false,
     this.step,
     this.sub,
+    this.emptyGroups,
   });
 
   @override
@@ -1389,7 +1393,8 @@ class BridgeQuery {
       fieldKind.hashCode ^
       several.hashCode ^
       step.hashCode ^
-      sub.hashCode;
+      sub.hashCode ^
+      emptyGroups.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1415,7 +1420,8 @@ class BridgeQuery {
           fieldKind == other.fieldKind &&
           several == other.several &&
           step == other.step &&
-          sub == other.sub;
+          sub == other.sub &&
+          emptyGroups == other.emptyGroups;
 }
 
 enum BridgeQueryKind {

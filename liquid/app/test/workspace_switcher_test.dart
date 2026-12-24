@@ -15,22 +15,15 @@ void main() {
   late Map<String, CoreWorkspace> opened;
   late Workspaces workspaces;
 
-  Future<Workspaces> show(WidgetTester tester, {bool failNew = false}) async {
+  Future<Workspaces> show(WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     opened = {};
     workspaces = await Workspaces.load('/workspaces', (path) async {
-      if (failNew && !path.endsWith('/Workspace')) {
-        return (
-          state: null,
-          problem: 'The Workspace did not open: no key',
-          missing: null,
-        );
-      }
       final core = opened.putIfAbsent(path.split('/').last, CoreWorkspace.new);
       if (core.bridge.isDisposed) core.reopen();
       final state = WorkspaceState(core.bridge);
       state.open.value = await state.start();
-      return (state: state, problem: null, missing: null);
+      return (state: state, problem: null, unopened: null);
     });
     await tester.pumpWidget(
       LiquidApp(

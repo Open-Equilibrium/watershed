@@ -71,7 +71,7 @@ fn unreadable() -> Error {
 }
 
 impl<S: Store> Workspace<S> {
-    pub(crate) fn outside(
+    pub(crate) fn outside_state(
         &mut self,
         table: &BlockId,
         row: &RowId,
@@ -81,7 +81,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn withheld(&mut self, table: &BlockId, row: &RowId) -> Result<bool, Error> {
-        let state = self.outside(table, row)?;
+        let state = self.outside_state(table, row)?;
         Ok(state.is_some_and(OutsideState::withheld))
     }
 
@@ -142,7 +142,7 @@ impl<S: Store> Workspace<S> {
         (table, row): (&BlockId, &RowId),
         (to, added): (&BlockId, &RowId),
     ) -> Result<(), Error> {
-        let Some(state) = self.outside(table, row)? else {
+        let Some(state) = self.outside_state(table, row)? else {
             return Ok(());
         };
         let (stamp, _) = database::held(self.table_doc(table)?, table, row)?;
@@ -208,7 +208,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn check_ask(&mut self, table: &BlockId, row: &RowId) -> Result<Option<Ask>, Error> {
-        if self.outside(table, row)? != Some(OutsideState::Unchecked) {
+        if self.outside_state(table, row)? != Some(OutsideState::Unchecked) {
             return Ok(None);
         }
         let fields = self.fields_of(table)?;
@@ -254,7 +254,7 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         row: &RowId,
     ) -> Result<Option<Applied>, Error> {
-        if self.outside(table, row)? != Some(OutsideState::Unchecked) {
+        if self.outside_state(table, row)? != Some(OutsideState::Unchecked) {
             return Ok(None);
         }
         let place = (table.clone(), row.clone());

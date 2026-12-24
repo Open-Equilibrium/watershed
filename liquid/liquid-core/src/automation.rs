@@ -14,12 +14,12 @@ use crate::clock;
 use crate::database::Database;
 use crate::database_query;
 use crate::fill::{Asked, Fill, Filled};
-use crate::liquid_template::Shipped;
 use crate::local_model::Answer;
 use crate::model;
 use crate::role::Scope;
 use crate::step_condition::holds;
 use crate::store::Store;
+use crate::template_automation::Copying;
 use crate::values::{ids, without};
 use crate::waiting_run::WaitingRun;
 use crate::workspace::Written;
@@ -512,13 +512,17 @@ pub(crate) fn read(doc: &AutoCommit) -> Vec<Automation> {
         .collect()
 }
 
+pub(crate) fn template_of(doc: &AutoCommit, setup: &AutomationSetup) -> Option<PageId> {
+    setup.tables().find_map(|table| {
+        let entry = model::entry(doc, model::TABLES, table.as_str())?;
+        entry.get(model::TEMPLATE).map(PageId::stored)
+    })
+}
+
 fn from_entry(doc: &AutoCommit, listed: model::Entry) -> Option<Automation> {
     let mut setup: AutomationSetup = serde_json::from_str(listed.get(SETUP)?).ok()?;
     setup.outside = setup.passes_outside();
-    let template = setup.tables().find_map(|table| {
-        let entry = model::entry(doc, model::TABLES, table.as_str())?;
-        entry.get(model::TEMPLATE).map(PageId::stored)
-    });
+    let template = template_of(doc, &setup);
     Some(Automation {
         id: AutomationId::stored(&listed.id),
         owner: setup.owner(),
@@ -942,49 +946,55 @@ impl<S: Store> Workspace<S> {
         automation: &Automation,
         table: &BlockId,
     ) -> Result<(), Error> {
-        let mut needs = vec![(Read, table.clone())];
+        let mut needs = vec![(Read, Scope::Table(table.clone()))];
         for step in &automation.setup.steps {
             match &step.act {
                 Step::Set { .. } | Step::Change { .. } | Step::Fill(_) => {
-                    needs.push((Apply, table.clone()));
+                    needs.push((Apply, Scope::Table(table.clone())));
                 }
                 Step::AddRow { table: to, .. } => {
-                    needs.push((Apply, to.clone()));
+                    needs.push((Apply, Scope::Table(to.clone())));
                 }
                 Step::CreatePage {
                     template,
                     area,
+                    parent,
                     row,
                     ..
                 } => {
-                    if *row {
-                        needs.push((Apply, table.clone()));
+                    let within = if *row {
+                        needs.push((Apply, Scope::Table(table.clone())));
+                        self.table_template(table)?
                     } else {
                         self.require_area(automation, area, Apply)?;
-                    }
-                    let Shipped::Page(template) = self.template_origin(template)? else {
+                        self.template_above(parent.as_ref())?
+                    };
+                    let copying = self.copies_of(template, within, *row)?;
+                    let Copying::Page(from, with, becomes) = copying else {
                         continue;
                     };
-                    let from = self.area_of(&template)?;
-                    self.require_area(automation, &from, Read)?;
-                    for page in self.pages_of_template(&template)? {
-                        for shown in self.views(&page, 0, usize::MAX)? {
-                            for table in shown.tables() {
-                                if self.table_template(table)?.is_none() {
-                                    needs.push((Apply, table.clone()));
-                                }
-                            }
-                        }
+                    let uses = self.uses(&from, &with, &becomes)?;
+                    for page in uses.pages {
+                        let area = self.area_of(&page)?;
+                        self.require_area(automation, &area, Read)?;
+                        needs.push((Read, Scope::Page(page)));
                     }
+                    let own = uses.tables.into_iter().map(Scope::Table);
+                    needs.extend(own.map(|table| (Read, table)));
+                    let shared = uses.shares.into_iter().map(Scope::Table);
+                    needs.extend(shared.map(|table| (Apply, table)));
                 }
                 Step::Notify { .. } | Step::Assign(_) => {}
             }
         }
-        for (capability, table) in needs {
-            if !self.allows(&automation.role, &table)?.allows(capability) {
+        for (capability, scope) in needs {
+            if !self
+                .scope_allows(&automation.role, &scope)?
+                .allows(capability)
+            {
                 return Err(Error::Denied {
                     capability,
-                    table: self.table_name(&table)?.unwrap_or_default(),
+                    table: self.scope_name(&scope)?,
                 });
             }
         }

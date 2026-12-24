@@ -555,7 +555,8 @@ extension _SentenceEditing on _AutomationEditorState {
           ],
         );
       case .createPage:
-        final chosen = _state.templates.listed.byId(step.template);
+        final templates = _state.templates.usableIn(_automation?.template);
+        final chosen = templates.byId(step.template);
         final area = _state.areas.value.byId(step.area);
         final parent = _pagesIn(step.area).byId(step.parent);
         final title = _fieldOf(step.field);
@@ -584,7 +585,7 @@ extension _SentenceEditing on _AutomationEditorState {
             reference: true,
             danger: step.template != null && chosen == null,
             choices: _choices(
-              _state.templates.listed,
+              templates,
               (known) => (titled(known.title), known.id),
               step.template,
               (known) => set(
