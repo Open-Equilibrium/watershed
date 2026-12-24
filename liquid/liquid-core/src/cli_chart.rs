@@ -34,8 +34,8 @@ impl ChartName {
         });
         answer["source"] = json!(chart.source_name);
         answer["points"] = points(&chart.points);
-        if let Some(gone) = chart.gone {
-            answer["problem"] = json!(gone.says(self.may_change));
+        if let Some(problem) = chart.problem {
+            answer["problem"] = json!(problem.says(self.may_change));
         }
         if let Some(axis) = &chart.axis {
             describe(axis, &mut answer);

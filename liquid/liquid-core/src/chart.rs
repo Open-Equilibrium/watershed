@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use crate::MAX_OPTIONS;
 use crate::calculation;
 use crate::chart_axis::{self, ChartAxis, ChartEdge};
-use crate::chart_gone::ChartGone;
 use crate::chart_past::{self, DrawnAt};
+use crate::chart_problem::ChartProblem;
 use crate::database_query::{asks_for_links, check_filter, numbered, trimmed};
 use crate::model::{self, BLOCKS, KIND};
 use crate::store::Store;
@@ -96,14 +96,14 @@ pub struct Chart {
     pub uses: Vec<Used>,
     pub used_by: Vec<Used>,
     pub columns: Vec<crate::Column>,
-    pub gone: Option<ChartGone>,
+    pub problem: Option<ChartProblem>,
     pub(crate) broken: bool,
 }
 
 impl Chart {
     pub(crate) fn unseen(setup: ChartSetup) -> Self {
         Self {
-            gone: setup.source.as_ref().map(ChartGone::of),
+            problem: setup.source.as_ref().map(ChartProblem::of),
             setup,
             source_name: None,
             points: Vec::new(),
@@ -287,18 +287,18 @@ pub(crate) fn read<S: Store>(
     let mut uses = Vec::new();
     let mut columns = Vec::new();
     let mut broken = false;
-    let mut gone = None;
+    let mut problem = None;
     let source = setup.source.clone();
     let lost = |workspace: &mut Workspace<S>| {
         let source = source.as_ref()?;
-        Some(ChartGone::left(workspace, source))
+        Some(ChartProblem::left(workspace, source))
     };
     let mut axis = None;
     let (source_name, mut points) = match &setup.source {
         None => (None, Vec::new()),
         Some(ChartSource::Table(table)) => match workspace.database(table)? {
             None => {
-                gone = lost(workspace);
+                problem = lost(workspace);
                 uses.push(Used::Table(table.clone()));
                 (None, Vec::new())
             }
@@ -331,12 +331,13 @@ pub(crate) fn read<S: Store>(
                 columns = table.columns;
                 (Some(name), points)
             }
+            Err(_) if workspace.area_of_source(source) == Err(Error::NotFound) => {
+                problem = lost(workspace);
+                (None, Vec::new())
+            }
             Err(_) => {
-                broken = true;
-                if workspace.area_of_source(source) == Err(Error::NotFound) {
-                    gone = lost(workspace);
-                }
-                (workspace.source_name(source).ok(), Vec::new())
+                problem = Some(ChartProblem::UNREAD);
+                (workspace.any_source_name(source), Vec::new())
             }
         },
         Some(ChartSource::Calculation { page: on, block }) => {
@@ -353,9 +354,9 @@ pub(crate) fn read<S: Store>(
             };
             match calculation {
                 None => {
-                    gone = match left {
+                    problem = match left {
                         true => lost(workspace),
-                        false => Some(ChartGone::CALCULATION),
+                        false => Some(ChartProblem::CALCULATION),
                     };
                     (None, Vec::new())
                 }
@@ -398,8 +399,8 @@ pub(crate) fn read<S: Store>(
         uses,
         used_by: Vec::new(),
         columns,
-        gone,
-        broken: broken || gone.is_some(),
+        problem,
+        broken: broken || problem.is_some(),
     }))
 }
 

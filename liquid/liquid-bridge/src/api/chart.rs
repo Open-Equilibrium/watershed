@@ -70,6 +70,7 @@ pub struct BridgeChart {
     pub setup: BridgeChartSetup,
     pub source: Option<String>,
     pub problem: Option<String>,
+    pub deleted: Option<String>,
     pub points: Vec<BridgeChartPoint>,
     pub axis: Option<BridgeChartAxis>,
     pub columns: Vec<super::source::BridgeColumn>,

@@ -32,9 +32,9 @@ mod capability_tools;
 mod capability_transfer;
 mod chart;
 mod chart_axis;
-mod chart_gone;
 mod chart_moves;
 mod chart_past;
+mod chart_problem;
 mod chart_sum;
 mod cli;
 mod cli_chart;
@@ -183,9 +183,9 @@ pub use chart::{
     Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, MAX_CHART_POINTS,
 };
 pub use chart_axis::{ChartAxis, ChartEdge, MAX_CHART_STEPS};
-pub use chart_gone::ChartGone;
 pub use chart_moves::{ChartMoves, MovedCell, MovedRow, RowTurn};
 pub use chart_past::{ChartRead, DrawnAt, MAX_PAST_BYTES, OverTime};
+pub use chart_problem::ChartProblem;
 pub use cli_chart::ChartName;
 pub use cli_search::PageSearch;
 pub use comment::{Comment, MAX_COMMENT, MAX_COMMENTS};
