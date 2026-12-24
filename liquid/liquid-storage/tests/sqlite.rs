@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used)]
 mod before;
 mod common;
+mod search;
 mod tidy;
 
 use common::{KEY, Replica, apply, create, edit, owner, page, section};
@@ -391,13 +392,13 @@ fn an_index_without_the_tables_of_row_pages_is_built_again() {
         )
         .unwrap();
     let mut store = reopen().into_store();
-    let hits = store.matched(&["budg".into()], Found::Text, 9).unwrap();
+    let hits = store.matched(&["budg".into()], &[Found::Text], 9).unwrap();
     let expected = IndexMatch {
         id: text.to_string(),
         page: Some(note),
         table: Some(table),
     };
-    assert_eq!(hits, [expected]);
+    assert_eq!(hits, [(Found::Text, expected)]);
 }
 
 #[test]

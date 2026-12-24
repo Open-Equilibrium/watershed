@@ -5,7 +5,7 @@ use std::path::Path;
 use liquid_core::{
     Action, ActionId, AttachmentId, Commit, Document, Error, Found, IndexMatch, IndexWrite,
     KeptKind, LOOSE_CHUNKS, MAX_DEVICE_VALUES, MAX_LOOSE_BYTES, PageId, SourceId, Store, Unopened,
-    Write, check_kept, is_chunk_of,
+    Write, check_kept,
 };
 use rusqlite::{
     Connection, ErrorCode, OpenFlags, OptionalExtension, Params, config::DbConfig, params,
@@ -59,6 +59,7 @@ const DEVICE: &str = "
 
 pub struct Sqlite {
     connection: Connection,
+    excerpts: Option<Box<Connection>>,
     logged: bool,
 }
 
@@ -155,6 +156,7 @@ impl Sqlite {
         tx.commit().map_err(failed)?;
         Ok(Self {
             connection,
+            excerpts: None,
             logged: false,
         })
     }
@@ -877,14 +879,7 @@ impl Store for Sqlite {
     }
 
     fn indexed(&mut self, found: Found, id: &str) -> Result<Vec<(String, String)>, Error> {
-        let sql = "SELECT search_rows.id, search.text FROM search_rows
-                   JOIN search ON search.rowid = search_rows.row
-                   WHERE search_rows.found = ?1 AND search_rows.id >= ?2 AND search_rows.id < ?3";
-        let keys = [found.key(), id, &format!("{id}$")];
-        let mut rows: Vec<(String, String)> =
-            collect(&self.connection, sql, keys, |r| Ok((r.get(0)?, r.get(1)?)))?;
-        rows.retain(|(row, _)| is_chunk_of(row, id));
-        Ok(rows)
+        search::indexed(&self.connection, found, id)
     }
 
     fn indexed_of(&mut self, found: Found) -> Result<Vec<(String, Option<PageId>)>, Error> {
@@ -899,10 +894,10 @@ impl Store for Sqlite {
     fn matched(
         &mut self,
         words: &[String],
-        found: Found,
+        kinds: &[Found],
         limit: usize,
-    ) -> Result<Vec<IndexMatch>, Error> {
-        search::matched(&self.connection, words, found, limit)
+    ) -> Result<Vec<(Found, IndexMatch)>, Error> {
+        search::matched(&self.connection, words, kinds, limit)
     }
 
     fn every_match(&mut self, words: &[String], found: Found) -> Result<Vec<IndexMatch>, Error> {
@@ -915,7 +910,11 @@ impl Store for Sqlite {
         found: Found,
         id: &str,
     ) -> Result<Option<String>, Error> {
-        search::matched_text(&self.connection, words, found, id)
+        let excerpts = match &mut self.excerpts {
+            Some(excerpts) => excerpts,
+            none => none.insert(Box::new(search::excerpts(&self.connection)?)),
+        };
+        search::matched_text(&self.connection, excerpts, words, found, id)
     }
 }
 
