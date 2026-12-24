@@ -28,31 +28,42 @@ enum PieceKind() {
 
 final class Piece {
   const Piece(this.kind, this.host, {this.text = '', this.edge = true})
-    : joints = const [];
+    : joints = const [],
+      look = null;
+
+  Piece.leading(Piece plain, CssStyle this.look, String? text)
+    : kind = plain.kind,
+      host = plain.host,
+      text = text ?? plain.text,
+      joints = plain.joints,
+      edge = plain.edge;
 
   Piece.joined(Piece before, String text)
     : kind = before.kind,
       host = before.host,
       text = '${before.text}$text',
       joints = [...before.joints, before.text.length],
+      look = null,
       edge = true;
 
-  const Piece.atomic(this.host)
+  const Piece.atomic(this.host, [this.text = '\ufffc'])
     : kind = .atomic,
-      text = '\ufffc',
       joints = const [],
+      look = null,
       edge = true;
 
   const Piece.float(this.host)
     : kind = .float,
       text = '',
       joints = const [],
+      look = null,
       edge = true;
 
   const Piece.spot(this.host)
     : kind = .spot,
       text = '',
       joints = const [],
+      look = null,
       edge = false;
 
   final PieceKind kind;
@@ -60,22 +71,23 @@ final class Piece {
   final String text;
   final List<int> joints;
   final bool edge;
+  final CssStyle? look;
 
   bool get atomic => kind == .atomic;
 
   bool get holds => atomic || kind == .float;
 
-  bool get leans =>
-      kind == .spot &&
-      (host.base.display.startsWith('inline') || host.parent!.flat);
+  bool get leans => kind == .spot && (host.base.inlined || host.parent!.flat);
   bool get fills => atomic || kind == .text;
 
-  CssStyle get style => atomic ? host.parent!.style : host.style;
+  CssStyle get style => look ?? (atomic ? host.parent!.style : host.style);
 }
 
 typedef Window = ({double from, double view, double tall});
 
 typedef CrossedRoom = ({double? along, double? across, EdgeInsets padding});
+
+const rubyTag = '#ruby';
 
 final class Box(
   final String tag,
@@ -98,6 +110,8 @@ final class Box(
   GridCell? cell;
   ColumnStrip? columns;
   Json? tabled;
+  Json? placedBefore;
+  ({Json node, bool standing})? source;
 
   Object token = Object();
   Box? parent;
@@ -119,8 +133,10 @@ final class Box(
   BoxLayout? layout;
 
   TextFlow? flow;
+  double? basis;
   InlineLines? lines;
   Motion? motion;
+  Glide? glide;
   RenderBox? child;
   Offset childPlace = .zero;
   (ui.Picture, bool)? drawing;
@@ -133,6 +149,7 @@ final class Box(
   bool heavy = false;
   late Box owner;
   List<Box> layers = [];
+  (Rect?,)? reach;
   Record? _record;
 
   Record? get record => _record;
@@ -148,6 +165,14 @@ final class Box(
   String? markerText;
 
   bool get isText => pieces != null;
+
+  CssStyle? leading;
+
+  List<Piece> leads = const [];
+
+  late final List<Piece> drawn = leads.isEmpty
+      ? pieces!
+      : [...pieces!, ...leads];
 
   Rect get rect => Offset.zero & size;
 
@@ -196,6 +221,14 @@ final class Box(
 
   Box get home => flat ? anchor!.anchor! : this;
 
+  bool get cutAway {
+    var top = this;
+    while (top.anchor != null) {
+      top = top.anchor!;
+    }
+    return top.parent != null;
+  }
+
   Offset get global {
     var at = pos;
     for (var up = anchor; up != null; up = up.anchor) {
@@ -228,12 +261,24 @@ final class Box(
   bool flat = false;
   Box? held;
 
-  late final bool _item = const {
+  bool? _within;
+
+  bool get _item => _within ??= const {
     'flex',
     'inline-flex',
     'grid',
     'inline-grid',
   }.contains(parent?.base.display);
+
+  void leave() {
+    parent = null;
+    atomic = false;
+    _within = null;
+    room = null;
+    if (grid != null) return;
+    placedBefore = tabled;
+    tabled = cell = null;
+  }
 
   Box get top {
     var box = this;
@@ -253,7 +298,7 @@ final class Box(
     return found;
   }();
 
-  late final bool alone = atomic || parent == null || _item || base.floats;
+  bool get alone => atomic || parent == null || _item || base.floats;
 
   int? get z => isRoom
       ? _above
@@ -267,6 +312,8 @@ final class Box(
       tag == stripTag ||
       (parent?.style.deepens ?? false) && (style.positioned || style.turns);
 
+  late final bool clones = style.str('box-decoration-break') == 'clone';
+
   bool get heading => _heading.hasMatch(tag);
 
   String? word(String name) =>
@@ -274,12 +321,17 @@ final class Box(
 
   bool get disabled => props['disabled'] == true;
 
-  Iterable<Box> get all sync* {
-    yield this;
-    yield* inlines;
-    for (final child in children) {
-      yield* child.all;
+  List<Box> get all {
+    final found = <Box>[];
+    void add(Box box) {
+      found
+        ..add(box)
+        ..addAll(box.inlines);
+      box.children.forEach(add);
     }
+
+    add(this);
+    return found;
   }
 }
 

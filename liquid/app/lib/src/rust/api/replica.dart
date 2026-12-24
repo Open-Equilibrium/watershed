@@ -34,6 +34,7 @@ import 'thread_tools.dart';
 import 'workspace.dart';
 
 // These functions are ignored because they are not marked as `pub`: `acted`, `app_at`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LiquidWorkspace>>
 abstract class LiquidWorkspace implements RustOpaqueInterface {
@@ -330,9 +331,6 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     String? answers,
   });
 
-  static Future<String?> missingFile({required String dir}) =>
-      RustLib.instance.api.crateApiReplicaLiquidWorkspaceMissingFile(dir: dir);
-
   Future<BridgeMoveOffer> moveOffer({
     required String from,
     required List<String> rows,
@@ -502,7 +500,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String query,
   });
 
-  Future<List<BridgeTemplateAutomation>> templateAutomations({
+  Future<BridgeTemplateAlong> templateAlong({
     required String page,
     required BridgeCopied copied,
   });
@@ -543,3 +541,29 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   BridgeReader versionsReader({required String page});
 }
+
+class BridgeUnopened implements FrbException {
+  final BridgeUnopenedWhy why;
+  final String text;
+  final bool untouched;
+
+  const BridgeUnopened({
+    required this.why,
+    required this.text,
+    required this.untouched,
+  });
+
+  @override
+  int get hashCode => why.hashCode ^ text.hashCode ^ untouched.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeUnopened &&
+          runtimeType == other.runtimeType &&
+          why == other.why &&
+          text == other.text &&
+          untouched == other.untouched;
+}
+
+enum BridgeUnopenedWhy { missing, newer, held, noKey, wrongKey, other }

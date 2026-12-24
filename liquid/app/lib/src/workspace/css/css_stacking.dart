@@ -21,6 +21,7 @@ void arrange(Box top) {
       ..layered = layered
       ..owner = layered ? box : owner
       ..layers = []
+      ..reach = null
       ..record = null;
     final inner = stacks ? box : context;
     if (layered && !identical(box, top)) context.layers.add(box);

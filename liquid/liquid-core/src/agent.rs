@@ -3,11 +3,13 @@ use std::collections::HashSet;
 use automerge::ROOT;
 use automerge::transaction::Transactable;
 
+use crate::assign::known;
 use crate::formula::Formula;
 use crate::model::{self, NAME};
 use crate::role::{Allows, Scope};
 use crate::store::Store;
 use crate::template_automation::Copying;
+use crate::template_brought::Becomes;
 use crate::workspace::Written;
 use crate::{
     Actor, AgentProfileId, AreaId, BlockId, Capability, Changed, ChartEdge, ChartSetup,
@@ -201,7 +203,7 @@ impl<S: Store> Workspace<S> {
                 if matches!(&scope, Scope::Table(known) if readable.contains(known)) {
                     continue;
                 }
-                if !self.permission_allows(permission, &scope)?.read {
+                if !self.reads_scope(permission, &scope)? {
                     hidden.push(field.id.clone());
                     break;
                 }
@@ -290,10 +292,11 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    fn source_scope(&mut self, source: SourceId, walk: &mut Walk) {
-        if self.area_of_source(&source).is_ok() {
+    fn source_scope(&mut self, source: SourceId, walk: &mut Walk) -> Result<(), Error> {
+        if known(self.area_of_source(&source))?.is_some() {
             walk.found.push(Scope::Source(source));
         }
+        Ok(())
     }
 
     fn field_reads(
@@ -397,24 +400,28 @@ impl<S: Store> Workspace<S> {
     }
 
     fn pair_reads(&mut self, first: &str, second: &str, walk: &mut Walk) -> Result<(), Error> {
-        let page = PageId::parse(first).filter(|page| self.page(page).is_ok());
-        if let Some(page) = page {
-            let (doc, _) = self.page(&page)?;
-            if let Some(block) = BlockId::parse(second)
-                && let Some(setup) = chart::stored(doc, &block)
-            {
-                walk.found.push(Scope::Page(page.clone()));
+        if let (Some(page), Some(block)) = (PageId::parse(first), BlockId::parse(second))
+            && let Some((doc, _)) = known(self.page(&page))?
+            && let Some(setup) = chart::stored(doc, &block)
+        {
+            if self.page_scope(&page, walk)? {
                 walk.pending.push(Root::Chart(page, setup));
             }
-        } else if let Some(source) =
-            SourceId::parse(first).filter(|source| self.area_of_source(source).is_ok())
-        {
-            walk.found.push(Scope::Source(source));
-        } else if let Some(table) = BlockId::parse(first) {
+            return Ok(());
+        }
+        if let Some(table) = BlockId::parse(first) {
             walk.pending
                 .push(Root::Field(table, FieldId::stored(second)));
         }
-        Ok(())
+        match SourceId::parse(first) {
+            Some(source) => self.source_scope(source, walk),
+            None => Ok(()),
+        }
+    }
+
+    fn page_scope(&mut self, page: &PageId, walk: &mut Walk) -> Result<bool, Error> {
+        walk.found.push(Scope::Page(page.clone()));
+        self.page_lives(page)
     }
 
     pub(crate) fn chart_scopes(
@@ -454,7 +461,7 @@ impl<S: Store> Workspace<S> {
                     self.table_scope(home, walk)?;
                 }
             }
-            Some(ChartSource::Source(source)) => self.source_scope(source.clone(), walk),
+            Some(ChartSource::Source(source)) => self.source_scope(source.clone(), walk)?,
             Some(ChartSource::Calculation { page, block }) => walk
                 .pending
                 .push(Root::Calculation(page.clone(), block.clone())),
@@ -468,12 +475,17 @@ impl<S: Store> Workspace<S> {
         block: BlockId,
         walk: &mut Walk,
     ) -> Result<(), Error> {
-        if !walk.seen.insert(format!("calculation {page} {block}")) || self.page(&page).is_err() {
+        if !walk.seen.insert(format!("calculation {page} {block}")) {
             return Ok(());
         }
-        walk.found.push(Scope::Page(page.clone()));
-        let (doc, _) = self.page(&page)?;
-        for formula in calculation::formulas(doc, &block) {
+        let Some((doc, _)) = known(self.page(&page))? else {
+            return Ok(());
+        };
+        let formulas = calculation::formulas(doc, &block);
+        if !self.page_scope(&page, walk)? {
+            return Ok(());
+        }
+        for formula in formulas {
             walk.pending.push(Root::Formula(
                 Context::Line(page.clone(), block.clone()),
                 formula,
@@ -720,11 +732,16 @@ impl<S: Store> Workspace<S> {
         mutation: &Mutation,
     ) -> Result<(), Error> {
         for scope in self.derived_reads(mutation)? {
-            if !self.permission_allows(permission, &scope)?.read {
+            if !self.reads_scope(permission, &scope)? {
                 return Err(unreadable());
             }
         }
         Ok(())
+    }
+
+    fn reads_scope(&mut self, permission: &Permission, scope: &Scope) -> Result<bool, Error> {
+        let allows = known(self.permission_allows(permission, scope))?;
+        Ok(allows.is_some_and(|allows| allows.read))
     }
 
     pub(crate) fn check_copied(
@@ -732,10 +749,16 @@ impl<S: Store> Workspace<S> {
         permission: &Permission,
         copying: Copying,
     ) -> Result<bool, Error> {
-        let (page, with) = match copying {
+        let (page, with, becomes) = match copying {
             Copying::File(file) => return Ok(file.brings_automations()),
-            Copying::Page(page, with) => (page, with),
+            Copying::Page(page, with, becomes) => (page, with, becomes),
         };
+        let mut proposes = false;
+        if let Becomes::Same(template) = &becomes {
+            for scope in self.staying_scopes(template)? {
+                proposes |= self.scope_gate(permission, &scope)? == Gate::Propose;
+            }
+        }
         let mut scopes = vec![Scope::Page(page.clone())];
         if with.pages {
             let area = self.area_of(&page)?;
@@ -748,8 +771,18 @@ impl<S: Store> Workspace<S> {
             &with,
             crate::template_read::Threads::LeftOut,
             PageId::new()?,
+            &becomes,
         )?;
-        for id in &parts.outside {
+        let stays = parts.stays.automations.iter();
+        let stays = stays.filter_map(|(_, setup)| setup.as_ref());
+        let named = parts
+            .automations
+            .iter()
+            .map(|part| &part.setup)
+            .chain(stays);
+        let named = named.flat_map(crate::AutomationSetup::templates);
+        let named = named.map(PageId::to_string).collect::<Vec<_>>();
+        for id in parts.outside.iter().chain(&parts.sources).chain(&named) {
             scopes.extend(self.scope_named(id)?);
         }
         for scope in scopes {
@@ -757,7 +790,19 @@ impl<S: Store> Workspace<S> {
                 return Err(unreadable());
             }
         }
-        Ok(!parts.automations.is_empty())
+        self.all_stay_in_template(&parts.outside, becomes.within())?;
+        proposes |= !parts.automations.is_empty() || !parts.stays.automations.is_empty();
+        proposes |= self.sensitive_in(permission, Sensitive::Deletion)?
+            && !self.apps_without_view(&parts.stays)?.is_empty();
+        Ok(proposes)
+    }
+
+    fn staying_scopes(&mut self, template: &PageId) -> Result<Vec<Scope>, Error> {
+        let own = self.brought(template)?;
+        let pages = self.pages_copied(template, &own)?.into_iter();
+        let tables = self.copied_tables(&own)?.into_iter();
+        let tables = tables.map(|(table, _)| Scope::Table(table));
+        Ok(pages.map(Scope::Page).chain(tables).collect())
     }
 
     fn scope_named(&mut self, id: &str) -> Result<Option<Scope>, Error> {
@@ -769,13 +814,17 @@ impl<S: Store> Workspace<S> {
         if self.table_name(&table)?.is_some() {
             return Ok(Some(Scope::Table(table)));
         }
-        if self.area_of(&page).is_ok() {
+        if self.any_table_name(&table).is_some() {
+            return Ok(None);
+        }
+        let page_in = known(self.area_of(&page));
+        if matches!(page_in, Ok(Some(_))) {
             return Ok(Some(Scope::Page(page)));
         }
-        Ok(self
-            .area_of_source(&source)
-            .is_ok()
-            .then_some(Scope::Source(source)))
+        if known(self.area_of_source(&source))?.is_some() {
+            return Ok(Some(Scope::Source(source)));
+        }
+        page_in.map(|_| None)
     }
 
     fn app_gate(&mut self, permission: &Permission, mutation: &Mutation) -> Result<Gate, Error> {

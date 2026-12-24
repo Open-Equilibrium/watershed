@@ -80,12 +80,13 @@ pub(crate) struct Node {
     pub(crate) asked: Option<Box<Style>>,
     pub(crate) sized: Cell<bool>,
     natural: Option<Natural>,
-    ratio: Option<f32>,
+    pub(crate) ratio: Option<f32>,
+    pub(crate) leans: bool,
     pub(crate) limits: Option<Limits>,
     pub(crate) unlimited: bool,
     centers: bool,
     squeezes: bool,
-    crosses: bool,
+    pub(crate) crosses: bool,
     contained: Size<Option<f32>>,
     room: Option<f32>,
     pub(crate) calcs: Calcs,
@@ -108,6 +109,10 @@ pub(crate) struct Node {
 }
 
 impl Node {
+    pub(crate) fn keeps(&self) -> bool {
+        self.ratio.is_some() || self.natural.is_some()
+    }
+
     fn dressed(index: usize, given: &Map<String, Value>) -> Self {
         let (style, mut calcs) = style::read(index, given);
         let natural = Natural::read(given);
@@ -118,6 +123,7 @@ impl Node {
             asked: seen::asked(&style, seen.as_deref()),
             seen,
             sized: Cell::new(false),
+            leans: false,
             ratio: own.filter(|_| natural.is_none()),
             natural,
             limits: Limits::read(given, &mut calcs),
@@ -285,6 +291,7 @@ impl LayoutTree {
         let room = Size { width, height };
         let floats = |node: &Node| node.floats > 0 || node.style.float.is_floated();
         self.floating = self.nodes.iter().any(floats);
+        self.lean();
         if self.floating {
             for node in &mut self.nodes {
                 node.forget();
@@ -625,7 +632,7 @@ impl Pass<'_, '_, '_> {
 
     fn fitting(&mut self, id: NodeId, mut inputs: LayoutInput) -> LayoutInput {
         let node = self.node(id);
-        let style = &node.style;
+        let (style, leans) = (&node.style, node.leans);
         let boxes = style.display != Display::None && !node.children.is_empty();
         let calc = |handle, basis| self.tree.resolve(handle, basis);
         let sized = style
@@ -651,7 +658,10 @@ impl Pass<'_, '_, '_> {
             };
             self.child(id, inputs, None).size.width
         };
-        let most = wide(AvailableSpace::MaxContent);
+        let mut most = wide(AvailableSpace::MaxContent);
+        if leans {
+            most = most.max(wide(AvailableSpace::MinContent));
+        }
         inputs.known_dimensions.width = Some(match most <= room {
             true => most,
             false => wide(AvailableSpace::MinContent).max(room),

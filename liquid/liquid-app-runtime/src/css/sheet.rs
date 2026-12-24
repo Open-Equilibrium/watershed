@@ -58,6 +58,7 @@ pub struct Keyframes {
 #[derive(Debug, Default)]
 pub struct Sheet {
     pub rules: Vec<Rule>,
+    pub gated: Option<String>,
     pub defined: Defined,
     pub urls: Vec<(String, String)>,
     pub notes: Vec<String>,
@@ -434,6 +435,9 @@ impl Parser<'_> {
             return failure(start, format!("@{name} has no {{ }} block"));
         }
         let mut inner = self.deeper(scope, start)?;
+        if matches!(name.as_str(), "media" | "container") && self.sheet.gated.is_none() {
+            self.sheet.gated = Some(self.place(start));
+        }
         match name.as_str() {
             "media" => {
                 let query = media::query(rest).or_else(|message| failure(start, message))?;

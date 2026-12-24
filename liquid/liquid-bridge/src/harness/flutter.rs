@@ -4,17 +4,18 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Condvar, LazyLock, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
-use flutter_rust_bridge::for_generated::{DartAbi, rust_auto_opaque_encode};
+use flutter_rust_bridge::for_generated::{DartAbi, SseSerializer, rust_auto_opaque_encode};
 
 use liquid_channel::{Failure, Request};
 use liquid_core::{
-    Actor, AgentProfileId, AppRuntime, Changed, Created, Error, HeldLink, LIQUID_AI, Workspace,
+    Actor, AgentProfileId, AppRuntime, Changed, Created, Error, HeldLink, LIQUID_AI, Unopened,
+    Workspace,
 };
 use liquid_storage::Sqlite;
 use serde_json::{Map, Value, json};
 
-use crate::api::replica::LiquidWorkspace;
-use crate::frb_generated::MoiArc;
+use crate::api::replica::{BridgeUnopened, LiquidWorkspace};
+use crate::frb_generated::{MoiArc, SseEncode};
 use crate::keys::DATABASE_FILE;
 use crate::message::message;
 use crate::opening::SessionLock;
@@ -225,6 +226,19 @@ fn app_runtime() -> Result<AppRuntime, Error> {
     ))
 }
 
+unsafe fn folder_at<'a>(folder: *const u8, length: usize) -> &'a Path {
+    let folder = unsafe { std::slice::from_raw_parts(folder, length) };
+    Path::new(std::str::from_utf8(folder).expect("a folder in UTF-8"))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn liquid_test_newer(folder: *const u8, length: usize, key: *const [u8; 32]) {
+    let (folder, key) = unsafe { (folder_at(folder, length), *key) };
+    Sqlite::open(&folder.join(DATABASE_FILE), &key)
+        .and_then(Sqlite::saved_by_a_newer_liquid)
+        .expect("a closed Workspace file");
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn liquid_test_open(
     port: i64,
@@ -232,15 +246,13 @@ pub unsafe extern "C" fn liquid_test_open(
     length: usize,
     key: *const [u8; 32],
 ) -> usize {
-    let (folder, key) = unsafe { (std::slice::from_raw_parts(folder, length), *key) };
-    let opened = std::str::from_utf8(folder)
-        .map_err(|error| error.to_string())
-        .and_then(|folder| {
-            let lock = SessionLock::take(&Path::new(folder).join("replica.lock"), "this replica")?;
-            let file = Path::new(folder).join(DATABASE_FILE);
+    let (folder, key) = unsafe { (folder_at(folder, length), *key) };
+    let opened = SessionLock::take(&folder.join("replica.lock"))
+        .map_err(Error::Storage)
+        .and_then(|lock| {
             LiquidWorkspace::open_replica(
-                || Sqlite::open(&file, &key)?.unsynced(),
-                lock,
+                || Sqlite::open(&folder.join(DATABASE_FILE), &key)?.unsynced(),
+                lock.ok_or(Error::Unopened(Unopened::Held))?,
                 app_runtime,
             )
         });
@@ -255,8 +267,10 @@ pub unsafe extern "C" fn liquid_test_open(
             open.insert(port, state);
             opened
         }
-        Err(reason) => {
-            keep_for(port, reason.into_bytes());
+        Err(error) => {
+            let mut told = SseSerializer::new();
+            BridgeUnopened::from(error).sse_encode(&mut told);
+            keep_for(port, told.cursor.into_inner());
             0
         }
     }

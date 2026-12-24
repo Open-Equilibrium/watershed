@@ -1,6 +1,7 @@
 use automerge::{AutoCommit, ROOT, ReadDoc};
 use serde::{Deserialize, Serialize};
 
+use crate::assign::known;
 use crate::capability_folder::{
     CapabilityFolder, CliEntry, FolderKind, clis, folder_in, folders, skipped_version,
 };
@@ -441,7 +442,7 @@ impl<S: Store> Workspace<S> {
             | Mutation::DeletePage { page }
             | Mutation::MovePage { page, .. }
             | Mutation::DuplicatePage { page, .. }
-            | Mutation::ProtectPage { page, .. } => self.area_of(page).ok() == Some(fixed),
+            | Mutation::ProtectPage { page, .. } => known(self.area_of(page))? == Some(fixed),
             _ => false,
         };
         if refused {

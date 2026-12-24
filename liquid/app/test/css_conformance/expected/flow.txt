@@ -349,3 +349,91 @@ p 0 18 60 30 | 0 23 20 20
 1x -*21 39c*38 - fc0*340
 4x 39c*59 - fc0*340
 1x -*400
+=== a-body-with-its-own-margin 26ba05e3
+# 400
+div 12 12 376 70
+ p 12 12 376 30 | 12 17 60 20
+ p 12 52 376 30 | 12 57 60 20
+# 400 2x
+div 12 12 376 70
+ p 12 12 376 30 | 12 17 60 20
+ p 12 52 376 30 | 12 57 60 20
+=== a-body-and-a-page-with-margins a6d5a647
+# 400
+div.page 32 12 336 69
+ p 32 12 336 30 | 32 17 60 20
+ p 32 51 336 30 | 32 56 60 20
+# 400 2x
+div.page 32 12 336 69
+ p 32 12 336 30 | 32 17 60 20
+ p 32 51 336 30 | 32 56 60 20
+=== a-narrow-body-in-the-middle 4f05a6a1
+# 400
+div.page 100 0 200 30
+ p 100 0 200 30 | 100 5 60 20
+# 400 2x
+div.page 100 0 200 30
+ p 100 0 200 30 | 100 5 60 20
+=== a-body-with-margins-of-its-own-beside-loose-boxes 37f22e7b
+# 400
+div.page 20 8 368 30 | 20 13 60 20
+ div.a 0 0 9 9
+ div.f 391 3 9 9
+# 400 2x
+div.page 20 8 368 30 | 20 13 60 20
+ div.a 0 0 9 9
+ div.f 391 3 9 9
+=== a-padded-body-with-a-margin 4a0adcb8
+# 400
+div.page 18 25 364 30
+ p 18 25 364 30 | 18 30 60 20
+# 400 2x
+div.page 18 25 364 30
+ p 18 25 364 30 | 18 30 60 20
+=== a-body-with-a-negative-margin d04016b0
+# 400
+div.page -6 7 406 30
+ p -6 7 406 30 | -6 12 60 20
+# 400 2x
+div.page -6 7 406 30
+ p -6 7 406 30 | -6 12 60 20
+=== a-body-with-a-share-of-the-page 8d991dac
+# 400
+p 10 0 380 150 | 10 5 60 20
+# 400 2x
+p 10 0 380 150 | 10 5 60 20
+=== a-body-with-a-share-of-no-height 1eba54bc
+# 400
+p 10 0 380 30 | 10 5 60 20
+# 400 2x
+p 10 0 380 30 | 10 5 60 20
+=== a-body-in-a-page-of-full-height dcf79544
+# 400
+p 10 0 60 30 | 10 5 60 20
+# 400 2x
+p 10 0 60 30 | 10 5 60 20
+=== a-body-as-high-as-its-page 5ca0d484
+# 400
+p 10 285 60 30 | 10 290 60 20
+# 400 2x
+p 10 285 60 30 | 10 290 60 20
+=== a-body-at-least-half-as-high-as-its-page 5daefeb6
+# 400
+p 10 135 60 30 | 10 140 60 20
+# 400 2x
+p 10 135 60 30 | 10 140 60 20
+=== a-body-at-most-a-share-and-a-step-high 2809e326
+# 400
+p 10 145 60 30 | 10 150 60 20
+# 400 2x
+p 10 145 60 30 | 10 150 60 20
+=== a-body-in-a-page-of-a-set-height c06217a3
+# 400
+p 10 0 380 75 | 10 5 60 20
+# 400 2x
+p 10 0 380 75 | 10 5 60 20
+=== a-body-at-least-half-as-high-as-nothing 002308ba
+# 400
+p 10 0 60 30 | 10 5 60 20
+# 400 2x
+p 10 0 60 30 | 10 5 60 20

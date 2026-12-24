@@ -117,7 +117,7 @@ class _LookRowsState() extends State<LookRows> {
           ),
         ],
       ),
-      below: _Sample(look: look, font: font),
+      below: _Sample(look: look.drawn, font: font),
     );
   }
 
