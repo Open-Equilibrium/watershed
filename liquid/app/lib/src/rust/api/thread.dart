@@ -13,7 +13,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'thread_tools.dart';
 import 'timeline.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeContext {
   final PlatformInt64? tokens;
@@ -33,6 +33,37 @@ class BridgeContext {
           tokens == other.tokens &&
           window == other.window &&
           compactsAt == other.compactsAt;
+}
+
+class BridgeEarlierItems {
+  final List<BridgeTranscriptItem> transcript;
+  final String? earlier;
+  final PlatformInt64? start;
+  final PlatformInt64 sequence;
+
+  const BridgeEarlierItems({
+    required this.transcript,
+    this.earlier,
+    this.start,
+    required this.sequence,
+  });
+
+  @override
+  int get hashCode =>
+      transcript.hashCode ^
+      earlier.hashCode ^
+      start.hashCode ^
+      sequence.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeEarlierItems &&
+          runtimeType == other.runtimeType &&
+          transcript == other.transcript &&
+          earlier == other.earlier &&
+          start == other.start &&
+          sequence == other.sequence;
 }
 
 class BridgeModelUsage {
@@ -115,6 +146,8 @@ class BridgeSnapshot {
   final BridgeThreadTools? tools;
   final List<BridgeInstructionSource> instructions;
   final BridgeThreadActivity activity;
+  final String? earlier;
+  final PlatformInt64? start;
 
   const BridgeSnapshot({
     required this.sequence,
@@ -125,6 +158,8 @@ class BridgeSnapshot {
     this.tools,
     required this.instructions,
     required this.activity,
+    this.earlier,
+    this.start,
   });
 
   @override
@@ -136,7 +171,9 @@ class BridgeSnapshot {
       handoff.hashCode ^
       tools.hashCode ^
       instructions.hashCode ^
-      activity.hashCode;
+      activity.hashCode ^
+      earlier.hashCode ^
+      start.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -150,7 +187,9 @@ class BridgeSnapshot {
           handoff == other.handoff &&
           tools == other.tools &&
           instructions == other.instructions &&
-          activity == other.activity;
+          activity == other.activity &&
+          earlier == other.earlier &&
+          start == other.start;
 }
 
 class BridgeStatistics {
@@ -230,16 +269,19 @@ class BridgeToolCalls {
 class BridgeTranscriptItem {
   final BridgeItem item;
   final PlatformInt64 turn;
+  final PlatformInt64? place;
   final String text;
 
   const BridgeTranscriptItem({
     required this.item,
     required this.turn,
+    this.place,
     required this.text,
   });
 
   @override
-  int get hashCode => item.hashCode ^ turn.hashCode ^ text.hashCode;
+  int get hashCode =>
+      item.hashCode ^ turn.hashCode ^ place.hashCode ^ text.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -248,6 +290,7 @@ class BridgeTranscriptItem {
           runtimeType == other.runtimeType &&
           item == other.item &&
           turn == other.turn &&
+          place == other.place &&
           text == other.text;
 }
 

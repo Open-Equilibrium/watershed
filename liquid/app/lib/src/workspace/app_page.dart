@@ -12,8 +12,9 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'app_draft.dart';
-import 'app_kit.dart';
+import 'app_error.dart';
 import 'app_view.dart';
+import 'css/css_view.dart';
 import 'lookup.dart';
 import 'workspace_state.dart';
 
@@ -186,17 +187,19 @@ class _AppPageState() extends State<AppPage> {
                 ),
               ),
             ),
-            _Part.app => ListenableBuilder(
-              listenable: _app,
-              builder: (context, _) => SingleChildScrollView(
-                padding: const .all(WsMetrics.space7),
-                child: Align(
-                  alignment: .topCenter,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: WsMetrics.widthReading,
+            _Part.app => LayoutBuilder(
+              builder: (context, size) => ListenableBuilder(
+                listenable: _app,
+                builder: (context, _) => SingleChildScrollView(
+                  padding: const .all(WsMetrics.space7),
+                  child: Align(
+                    alignment: .topCenter,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: WsMetrics.widthReading,
+                      ),
+                      child: _tree(size.maxHeight - WsMetrics.space7 * 2),
                     ),
-                    child: _tree(),
                   ),
                 ),
               ),
@@ -207,8 +210,8 @@ class _AppPageState() extends State<AppPage> {
     );
   }
 
-  Widget _tree() {
-    if (_app.tree case final tree?) return AppKit(node: tree, send: _app.send);
+  Widget _tree(double height) {
+    if (_app.tree != null) return CssView(app: _app, height: height);
     if (_app.error case final error?) return AppErrorView(message: error);
     return const LoadingRow();
   }

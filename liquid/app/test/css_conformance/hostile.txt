@@ -1,0 +1,266 @@
+=== shadows-of-shadows end=drawn
+.s { filter: drop-shadow(0 0 0 red); }
+---
+<div className="page">{Array.from({ length: 8 }).reduce((inner) => <div className="s">{inner}</div>, <p>x</p>)}</div>
+
+=== many-shadows-of-shadows end=missing
+.s { filter: drop-shadow(1px 0 0 red) drop-shadow(0 1px 0 red) drop-shadow(1px 1px 0 red) drop-shadow(0 2px 0 red); }
+---
+<div className="page">{Array.from({ length: 7 }).reduce((inner) => <div className="s">{inner}</div>, <p>x</p>)}</div>
+
+=== merges-of-merges end=missing
+rect { filter: url(#f); }
+---
+<svg width="100" height="50"><filter id="f"><feFlood floodColor="red" />{Array.from({ length: 23 }, (_, i) => <feMerge key={i}><feMergeNode /><feMergeNode /><feMergeNode /></feMerge>)}</filter><rect width="50" height="50" /></svg>
+
+=== blurred-merges end=missing
+rect { filter: url(#f); }
+---
+<svg width="100" height="50"><filter id="f">{Array.from({ length: 12 }, (_, i) => [<feGaussianBlur key={`b${i}`} stdDeviation="1" />, <feMerge key={i}><feMergeNode /><feMergeNode in="SourceGraphic" /><feMergeNode /></feMerge>])}</filter><rect width="50" height="50" /></svg>
+
+=== clips-again-and-again end=missing
+---
+<div className="page"><canvas width="100" height="50" /></div>
+---
+---
+const c = canvas.getContext("2d");
+c.beginPath(); c.arc(50, 25, 40, 0, 6);
+for (let i = 0; i < 9000; i++) c.clip();
+for (let i = 0; i < 9000; i++) c.setTransform(1, 0, 0, 1, i % 2, 0);
+c.fillRect(0, 0, 100, 50);
+
+=== a-long-path-filled-often end=missing
+---
+<div className="page"><canvas width="100" height="50" /></div>
+---
+---
+const c = canvas.getContext("2d");
+c.beginPath();
+for (let i = 0; i < 9900; i++) c.lineTo(i % 100, i % 47);
+for (let i = 0; i < 9900; i++) c.fill();
+
+=== a-long-path-turned-often end=missing
+---
+<div className="page"><canvas width="100" height="50" /></div>
+---
+---
+const c = canvas.getContext("2d");
+c.beginPath();
+for (let i = 0; i < 9900; i++) { c.rotate(0.01); c.lineTo(i % 100, i % 47); }
+c.fill();
+
+=== planes-that-cross end=drawn
+.s { position: relative; height: 200px; transform-style: preserve-3d; }
+.s > i { position: absolute; left: 20px; top: 20px; width: 100px; height: 100px; background: #0a02; }
+---
+<div className="page"><div className="s">{Array.from({ length: 400 }, (_, i) => <i key={i} style={{ transform: `translate3d(${i % 17}px, ${i % 13}px, ${i % 11}px) rotate3d(${i % 7}, ${i % 5}, ${1 + i % 3}, ${i * 7}deg)` }} />)}</div></div>
+
+=== planes-in-a-row end=drawn
+.s { position: relative; height: 200px; transform-style: preserve-3d; }
+.s > i { position: absolute; width: 100px; height: 100px; background: #0a02; }
+---
+<div className="page"><div className="s">{Array.from({ length: 1200 }, (_, i) => <i key={i} style={{ transform: `translateZ(${i / 100}px)` }} />)}</div></div>
+
+=== a-gradient-through-many-lines end=missing
+.s { width: 1px; }
+.s span { color: transparent; background: linear-gradient(red, blue); background-clip: text; }
+---
+<div className="page"><div className="s"><span>{"a ".repeat(20000)}</span></div></div>
+
+=== a-background-behind-many-lines end=missing
+.s { width: 1px; }
+.s span { background: #0a02; }
+---
+<div className="page"><div className="s"><span>{"a ".repeat(40000)}</span></div></div>
+
+=== frames-of-tiny-tiles end=drawn
+.s { width: 300px; height: 200px; border: 90px solid; border-image: linear-gradient(red, blue) 1% / 1px repeat; }
+---
+<div className="page">{Array.from({ length: 400 }, (_, i) => <div key={i} className="s" />)}</div>
+
+=== patterns-in-patterns end=drawn
+---
+<svg width="100" height="50"><defs>{Array.from({ length: 14 }, (_, i) => <pattern key={i} id={`p${i}`} width="4" height="4" patternUnits="userSpaceOnUse">{[0, 1, 2, 3].map((j) => <rect key={j} x={j} width="1" height="4" fill={i ? `url(#p${i - 1})` : "red"} />)}</pattern>)}</defs><rect width="100" height="50" fill="url(#p13)" /></svg>
+
+=== masks-in-masks end=missing
+---
+<svg width="100" height="50"><defs>{Array.from({ length: 12 }, (_, i) => <mask key={i} id={`m${i}`}>{[0, 1, 2, 3].map((j) => <rect key={j} x={j} width="50" height="40" fill="white" mask={i ? `url(#m${i - 1})` : undefined} />)}</mask>)}</defs><rect width="100" height="50" mask="url(#m11)" /></svg>
+
+=== marks-on-marks end=drawn
+---
+<svg width="100" height="50"><defs>{Array.from({ length: 8 }, (_, i) => <marker key={i} id={`m${i}`} markerWidth="4" markerHeight="4"><polyline points={"0,0 1,1 ".repeat(20)} stroke="red" markerMid={i ? `url(#m${i - 1})` : undefined} /></marker>)}</defs><polyline points={"0,0 9,9 ".repeat(20)} stroke="red" markerMid="url(#m7)" /></svg>
+
+=== shadows-in-columns end=missing
+.page { columns: 40px; height: 100px; }
+.s { filter: drop-shadow(1px 0 0 red) drop-shadow(0 1px 0 red); }
+---
+<div className="page">{Array.from({ length: 8 }).reduce((inner) => <div className="s">{inner}</div>, <p>{"word ".repeat(400)}</p>)}</div>
+
+=== shadows-on-many-lines end=missing
+.s { width: 1px; text-shadow: 0 0 1px red, 0 0 2px red, 0 0 3px red, 0 0 4px red, 0 0 5px red, 0 0 6px red, 0 0 7px red, 0 0 8px red; }
+---
+<div className="page"><p className="s">{"a ".repeat(20000)}</p></div>
+
+=== merges-in-groups end=drawn
+g, rect { filter: url(#f); }
+---
+<svg width="100" height="50"><filter id="f"><feMerge><feMergeNode /><feMergeNode /><feMergeNode /></feMerge><feMerge><feMergeNode /><feMergeNode /><feMergeNode /></feMerge></filter>{Array.from({ length: 8 }).reduce((inner) => <g>{inner}</g>, <rect width="50" height="50" />)}</svg>
+
+=== patterns-in-masks-in-marks end=missing
+---
+<svg width="100" height="50"><defs>{Array.from({ length: 5 }, (_, i) => [<pattern key={`p${i}`} id={`p${i}`} width="4" height="4" patternUnits="userSpaceOnUse">{[0, 1, 2, 3].map((j) => <rect key={j} x={j} width="1" height="4" fill="red" mask={i ? `url(#m${i - 1})` : undefined} />)}</pattern>, <marker key={`k${i}`} id={`k${i}`} markerWidth="4" markerHeight="4"><rect width="4" height="4" fill={`url(#p${i})`} /></marker>, <mask key={`m${i}`} id={`m${i}`}><polyline points={"0,0 40,40 ".repeat(6)} stroke="white" markerMid={`url(#k${i})`} /></mask>])}</defs><rect width="100" height="50" mask="url(#m4)" /></svg>
+
+=== saves-and-clips-without-end end=drawn
+---
+<div className="page"><canvas width="100" height="50" /></div>
+---
+---
+const c = canvas.getContext("2d");
+for (let i = 0; i < 3400; i++) { c.save(); c.beginPath(); c.arc(50, 25, 40, 0, 6); c.clip(); c.rotate(0.001); }
+for (let i = 0; i < 1000; i++) c.fillRect(0, 0, 100, 50);
+
+=== veils-over-veils end=drawn
+.page { position: relative; height: 1000px; }
+.w { position: absolute; inset: 0; opacity: 0.5; }
+---
+<div className="page">{Array.from({ length: 900 }, (_, i) => <i key={i} className="w">a</i>)}</div>
+
+=== values-that-double end=4096
+.page { --v0: 1px; --v1: var(--v0) var(--v0); --v2: var(--v1) var(--v1); --v3: var(--v2) var(--v2); --v4: var(--v3) var(--v3); --v5: var(--v4) var(--v4); --v6: var(--v5) var(--v5); --v7: var(--v6) var(--v6); --v8: var(--v7) var(--v7); --v9: var(--v8) var(--v8); --v10: var(--v9) var(--v9); --v11: var(--v10) var(--v10); --v12: var(--v11) var(--v11); --v13: var(--v12) var(--v12); --v14: var(--v13) var(--v13); --v15: var(--v14) var(--v14); --v16: var(--v15) var(--v15); --v17: var(--v16) var(--v16); --v18: var(--v17) var(--v17); --v19: var(--v18) var(--v18); --v20: var(--v19) var(--v19); --v21: var(--v20) var(--v20); --v22: var(--v21) var(--v21); --v23: var(--v22) var(--v22); --v24: var(--v23) var(--v23); --v25: var(--v24) var(--v24); --v26: var(--v25) var(--v25); --v27: var(--v26) var(--v26); --v28: var(--v27) var(--v27); --v29: var(--v28) var(--v28); width: calc(var(--v29)); }
+---
+<div className="page">x</div>
+
+=== values-of-many-doubled end=4096
+.page { --v0: 1px; --v1: var(--v0) var(--v0); --v2: var(--v1) var(--v1); --v3: var(--v2) var(--v2); --v4: var(--v3) var(--v3); --v5: var(--v4) var(--v4); --v6: var(--v5) var(--v5); --v7: var(--v6) var(--v6); --v8: var(--v7) var(--v7); --v9: var(--v8) var(--v8); --v10: var(--v9) var(--v9); --v11: var(--v10) var(--v10); }
+i { --w: var(--v11); width: var(--w); }
+---
+<div className="page">{Array.from({ length: 1500 }, (_, i) => <i key={i}>x</i>)}</div>
+
+=== parents-of-many-parents end=drawn
+.a, .b, .c { .a, .b, .c { .a, .b, .c { .a, .b, .c { .a, .b, .c { .a, .b, .c { .a, .b, .c { .a, .b, .c { .a, .b, .c { .a, .b, .c { color: red; }}}}}}}}}}
+---
+<div className="page"><p className="a b c">x</p></div>
+
+=== ancestors-that-never-match end=drawn
+.n i i i i i i i i i i i i u { color: red; }
+---
+<div className="page">{Array.from({ length: 6 }).reduce((inner) => <i>{inner}{inner ? <b>x</b> : null}</i>, <b>x</b>)}</div>
+
+=== brothers-that-never-match end=drawn
+.n ~ i ~ i ~ i ~ i ~ i ~ i ~ i { color: red; }
+---
+<div className="page">{Array.from({ length: 1900 }, (_, i) => <i key={i}>x</i>)}</div>
+
+=== has-in-every-box end=drawn
+.page:has(i ~ i ~ i ~ u) i, i:has(~ i ~ i ~ u) { color: red; }
+---
+<div className="page">{Array.from({ length: 1900 }, (_, i) => <i key={i}>x</i>)}</div>
+
+=== counted-among-many end=20000000
+i:nth-last-child(2n+1 of :nth-child(3n of i)) { color: red; }
+---
+<div className="page">{Array.from({ length: 1900 }, (_, i) => <i key={i}>x</i>)}</div>
+
+=== sums-in-sums end=deeper
+.page { width: 10px; }
+---
+<div className="page"><p style={{ width: "calc(1px + ".repeat(5000) + "1px" + ")".repeat(5000) }}>x</p></div>
+
+=== a-value-without-end end=red
+.page { width: 10px; }
+---
+<div className="page"><p style={{ boxShadow: Array.from({ length: 20000 }, (_, i) => `${i}px 0 0 red`).join(", ") }}>x</p></div>
+
+=== tracks-without-end end=drawn
+.g { display: grid; width: 100000000px; grid-template-columns: repeat(auto-fill, 1px); }
+---
+<div className="page"><div className="g">{Array.from({ length: 1000 }, (_, i) => <i key={i}>x</i>)}</div></div>
+
+=== items-over-all-tracks end=drawn
+.g { display: grid; grid-template-columns: repeat(500, auto); }
+.g > i { grid-column: 1 / span 499; }
+---
+<div className="page"><div className="g">{Array.from({ length: 1500 }, (_, i) => <i key={i}>x</i>)}</div></div>
+
+=== grids-in-grids end=drawn
+.g { display: grid; grid-template-columns: repeat(200, auto); }
+.s { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+---
+<div className="page"><div className="g">{Array.from({ length: 6 }).reduce((inner) => <div className="s">{inner}<i>x</i></div>, <i>x</i>)}</div></div>
+
+=== tables-in-tables end=drawn
+.t { display: table; padding: 1px; }
+---
+<div className="page">{Array.from({ length: 6 }).reduce((inner) => <div className="t">{inner}<i className="t">x</i></div>, <i>x</i>)}</div>
+
+=== cells-over-all-columns end=large
+---
+<div className="page"><table><tbody>{Array.from({ length: 600 }, (_, i) => <tr key={i}><td colSpan={1000}>x</td><td rowSpan={60000}>x</td></tr>)}</tbody></table></div>
+
+=== rows-of-rows end=drawn
+.f { display: flex; flex-wrap: wrap; align-items: center; }
+---
+<div className="page">{Array.from({ length: 6 }).reduce((inner) => <div className="f">{inner}<i>x</i></div>, <i>x</i>)}</div>
+
+=== floats-of-many-heights end=drawn
+i { float: left; width: 1px; }
+p { width: 200px; }
+---
+<div className="page"><p>{Array.from({ length: 1500 }, (_, i) => <i key={i} style={{ height: 1 + (i % 97) }} />)}{"a ".repeat(20000)}</p></div>
+
+=== columns-in-columns end=deeply
+.c { columns: 2; }
+---
+<div className="page">{Array.from({ length: 6 }).reduce((inner) => <div className="c">{inner}<p>x</p></div>, <p>{"word ".repeat(400)}</p>)}</div>
+
+=== columns-in-few-columns end=drawn
+.c { columns: 2; }
+---
+<div className="page">{Array.from({ length: 4 }).reduce((inner) => <div className="c">{inner}<p>x</p></div>, <p>{"word ".repeat(400)}</p>)}</div>
+
+=== boxes-that-ask-their-size end=drawn
+.c { container-type: inline-size; }
+@container (min-width: 1px) { .c { padding: 1px; } }
+---
+<div className="page">{Array.from({ length: 6 }).reduce((inner) => <div className="c">{inner}</div>, <p>x</p>)}</div>
+
+=== a-word-without-end end=drawn
+.page { width: 60px; overflow-wrap: anywhere; hyphens: auto; }
+---
+<div className="page">{"a".repeat(200000)}</div>
+
+=== numbers-beyond-numbers end=drawn
+.page { width: 1e308px; margin: -1e308px; font-size: 1e30px; letter-spacing: 1e38px; transform: scale(1e300) rotate(1e300turn); }
+---
+<div className="page">x</div>
+
+=== a-state-that-sets-itself end=time
+---
+<div className="page">{said}<canvas width="1" height="1" /></div>
+---
+---
+say(said + "x");
+for (;;) say(`${Math.random()}`);
+
+=== boxes-that-each-cost-more-than-half end=missing
+.page { height: 100px; overflow: hidden; }
+.s { position: relative; margin-bottom: -59999px; }
+.s > i { display: block; margin-bottom: -59999px; width: 10px; height: 60000px; border: 1px solid; border-image: linear-gradient(red, blue) 1% / 1px repeat; }
+input { width: 1px; }
+---
+<div className="page">{Array.from({ length: 95 }, (_, i) => <div key={i} className="s"><input />{Array.from({ length: 17 }, (_, j) => <i key={j} />)}</div>)}</div>
+
+=== canvases-that-each-cost-all end=missing
+---
+import { useLayoutEffect, useRef } from "liquid:app";
+import "./styles.css";
+export default function View() {
+  const all = useRef([]);
+  useLayoutEffect(() => {
+    for (const one of all.current) {
+      const c = one.getContext("2d");
+      for (let i = 0; i < 330; i++) c.fillRect(0, 0, 4000, 4000);
+    }
+  }, []);
+  return <div>{Array.from({ length: 60 }, (_, i) => <canvas key={i} width="40" height="40" ref={(one) => { all.current[i] = one; }} />)}</div>;
+}

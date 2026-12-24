@@ -1,0 +1,194 @@
+=== lengths widths=400,240
+.page { font-size: 10px; }
+.row { height: 5px; }
+.v1 { width: 50px; }
+.v2 { width: 3em; }
+.v3 { width: 3rem; }
+.v4 { width: 5ch; }
+.v5 { width: 5ex; }
+.v6 { width: 2lh; }
+.v7 { width: 60pt; }
+.v8 { width: 0.5in; }
+.v9 { width: 2cm; }
+.v10 { width: 20mm; }
+.v11 { width: 10vw; }
+.v12 { width: 10svw; }
+.v13 { width: 10dvw; }
+.v14 { width: 10lvw; }
+.v15 { width: 10vi; }
+.v16 { width: 10vh; }
+.v17 { width: 10svh; }
+.v18 { width: 10dvh; }
+.v19 { width: 10lvh; }
+.v20 { width: 10vb; }
+.v21 { width: 10vmin; }
+.v22 { width: 10vmax; }
+.v23 { width: 25%; }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+  <div className="row v5" />
+  <div className="row v6" />
+  <div className="row v7" />
+  <div className="row v8" />
+  <div className="row v9" />
+  <div className="row v10" />
+  <div className="row v11" />
+  <div className="row v12" />
+  <div className="row v13" />
+  <div className="row v14" />
+  <div className="row v15" />
+  <div className="row v16" />
+  <div className="row v17" />
+  <div className="row v18" />
+  <div className="row v19" />
+  <div className="row v20" />
+  <div className="row v21" />
+  <div className="row v22" />
+  <div className="row v23" />
+</div>
+
+=== viewport-height
+.page { min-height: 100vh; display: flex; flex-direction: column; }
+.half { height: 50vh; }
+.rest { flex: 1; }
+.small { height: 10svh; }
+---
+<div className="page"><div className="half" /><div className="rest" /><div className="small" /></div>
+
+=== viewport-height-fixed
+.page { height: 100vh; display: grid; grid-template-rows: auto 1fr; }
+.head { height: 40px; }
+.full { height: 100%; width: 20px; }
+---
+<div className="page"><div className="head" /><div className="main"><div className="full" /></div></div>
+
+=== calc widths=400,240
+.row { height: 5px; }
+.v1 { width: calc(100% - 50px); }
+.v2 { width: calc(50% + 10px * 2); }
+.v3 { width: calc((100% - 20px) / 3); }
+.v4 { width: min(50%, 100px); }
+.v5 { width: max(50%, 100px); }
+.v6 { width: clamp(100px, 50%, 150px); }
+.v7 { width: calc(100px - 2em); }
+.v8 { width: min(100%, calc(50px + 10%)); }
+.v9 { width: calc(1px * round(10.4)); }
+.v10 { width: calc(10px * sqrt(16)); }
+.v11 { width: calc(10px * pow(2, 3)); }
+.v12 { width: calc(1px * hypot(30, 40)); }
+.v13 { width: calc(1px * abs(-20)); }
+.v14 { width: calc(10px * cos(0deg)); }
+.v15 { width: calc(10px + 10px * sin(90deg)); }
+.v16 { width: calc(10px + 10px * tan(45deg)); }
+.v17 { width: calc(1px * mod(18, 5)); }
+.v18 { width: calc(1px * rem(18, 5)); }
+.v19 { width: calc(20px + 10px * sign(-3)); }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+  <div className="row v5" />
+  <div className="row v6" />
+  <div className="row v7" />
+  <div className="row v8" />
+  <div className="row v9" />
+  <div className="row v10" />
+  <div className="row v11" />
+  <div className="row v12" />
+  <div className="row v13" />
+  <div className="row v14" />
+  <div className="row v15" />
+  <div className="row v16" />
+  <div className="row v17" />
+  <div className="row v18" />
+  <div className="row v19" />
+</div>
+
+=== em-context
+.outer { font-size: 10px; }
+.a { font-size: 2em; width: 2em; padding: 1em; }
+.b { font-size: 1.5rem; margin-left: 1em; width: 1rem; height: 1em; }
+html { font-size: 10px; }
+---
+<div className="page"><div className="outer"><div className="a">x</div><div className="b" /></div></div>
+
+=== container-units widths=400,240
+.page > div { height: 10px; }
+.a { width: 10cqw; }
+.b { width: 10cqi; }
+.c { width: 10cqh; }
+---
+<div className="page">
+  <div className="a" />
+  <div className="b" />
+  <div className="c" />
+</div>
+
+=== angle-units paint=5
+.page { display: flex; gap: 20px; padding: 20px; }
+.page > div { width: 40px; height: 20px; background: #f00; }
+.a { transform: rotate(100grad); }
+.b { transform: rotate(1.5708rad); }
+.c { transform: rotate(0.25turn); }
+.d { transform: rotate(90deg); }
+---
+<div className="page">
+  <div className="a" />
+  <div className="b" />
+  <div className="c" />
+  <div className="d" />
+</div>
+
+=== digit-widths-by-weight
+.page { font-size: 40px; }
+.page > div { height: 10px; width: 4ch; }
+.a { font-family: "Avenir Next"; font-weight: 700; }
+.b { font-family: "Avenir Next"; font-weight: 300; }
+.c { font-family: "Gill Sans"; font-weight: 800; }
+.d { font-family: Georgia, serif; font-weight: 600; }
+.e { font-family: Seravek; font-weight: 200; }
+.f { font-family: system-ui; font-weight: 800; }
+.g { font-family: "Avenir Next"; font-weight: 500; }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="d" /><div className="e" /><div className="f" /><div className="g" /></div>
+
+=== html-and-body-sizes
+html { font-size: 20px; } body { font-size: 12px; }
+.a { width: 5rem; height: 1rem; } .b { width: 5em; height: 1em; }
+---
+<div className="page"><div className="a" /><div className="b" /></div>
+
+=== lengths-from-installed-fonts
+.page { width: 380px; } i, b { display: block; box-sizing: border-box; width: 20ch; height: 3ex; border-top: 1cap solid #369; } .a { font: 16px "Kohinoor Devanagari"; } .b { font: italic 17px "Iowan Old Style"; } .c { font: 700 16px "Hiragino Sans"; } .d { font: 16px "Apple SD Gothic Neo"; } .e { font: 350 18px "Gill Sans"; } .f { font: 700 18px "Georgia"; } .g { font: italic 700 18px "Charter"; } .h { font: 16px "Geeza Pro"; } .j { font: 500 16px "PingFang SC"; } .k { font: 16px "No Such Font", Thonburi; }
+---
+<div className="page"><i className="a" /><i className="b" /><i className="c" /><i className="d" /><i className="e" /><b className="f" /><b className="g" /><i className="h" /><i className="j" /><i className="k" /></div>
+
+=== sizes-by-what-is-inside paint=2 widths=300
+.page { font: 10px/1.7 Ahem; } .page > div { margin-bottom: 4px; background: #dde; } .a { max-width: fit-content; } .b { min-width: max-content; width: 10px; } .c { max-width: min-content; } .e { height: 3lh; } .f { width: stretch; margin: 0 20px; } .g { height: 60px; } .g > i { display: block; width: 30px; height: stretch; background: #a00; } .h { font: 20px system-ui; } .h > i { display: block; width: 2lh; height: 1lh; background: #00a; } .j { min-height: 2lh; line-height: 13px; }
+---
+<div className="page"><div className="a">XX XXX XX</div><div className="b">XX XXX</div><div className="c">XX XXX</div><div className="e">X</div><div className="f">X</div><div className="g"><i /></div><div className="h"><i /></div><div className="j">X</div></div>
+
+=== long-ways-to-a-length
+.page > div { height: 5px; }
+.a { width: calc(1000px * 10000 / 100000); }
+.b { width: calc(100px * 100000 / 100000); }
+.c { width: calc(3000000px / 30000); }
+.d { width: calc(1px * infinity * 0); height: 6px; }
+.e { width: min(infinity * 1px, 50px); }
+.f { width: calc((50% * 100000) / 200000); }
+.g { width: mod(130%, 100%); }
+.h { width: hypot(30%, 40%); }
+.i { width: abs(-20%); }
+.j { width: calc(100px * sign(-20%) * -1); }
+.k { width: calc(100px * (30% / 60%)); }
+.l { width: round(33%, 25%); }
+.m { width: calc(1px * (hypot(30px) + pow(2, 3) + log(8, 2) + exp(0))); }
+.n { width: calc(100px * progress(5px, 0px, 20px)); }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="d" /><div className="e" /><div className="f" /><div className="g" /><div className="h" /><div className="i" /><div className="j" /><div className="k" /><div className="l" /><div className="m" /><div className="n" /></div>

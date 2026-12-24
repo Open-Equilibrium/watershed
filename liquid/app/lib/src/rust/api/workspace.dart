@@ -24,7 +24,7 @@ import 'session.dart';
 import 'source.dart';
 import 'templates.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
 
 class BridgeAgentGrant {
   final String host;
@@ -99,6 +99,8 @@ class BridgeAnswer {
   final BridgeChart? chart;
   final BridgeConversation? conversation;
   final List<BridgeResource> follows;
+  final List<BridgeChange> drawnFrom;
+  final BridgeChartMoves? moves;
   final List<BridgeWorkspaceAutomation> automations;
   final List<BridgeRole> roles;
   final List<BridgeRoleAllows> allows;
@@ -141,6 +143,8 @@ class BridgeAnswer {
     this.chart,
     this.conversation,
     required this.follows,
+    this.drawnFrom = const [],
+    this.moves,
     required this.automations,
     required this.roles,
     required this.allows,
@@ -185,6 +189,8 @@ class BridgeAnswer {
       chart.hashCode ^
       conversation.hashCode ^
       follows.hashCode ^
+      drawnFrom.hashCode ^
+      moves.hashCode ^
       automations.hashCode ^
       roles.hashCode ^
       allows.hashCode ^
@@ -231,6 +237,8 @@ class BridgeAnswer {
           chart == other.chart &&
           conversation == other.conversation &&
           follows == other.follows &&
+          drawnFrom == other.drawnFrom &&
+          moves == other.moves &&
           automations == other.automations &&
           roles == other.roles &&
           allows == other.allows &&
@@ -420,6 +428,24 @@ class BridgeAppFile {
           runtimeType == other.runtimeType &&
           path == other.path &&
           text == other.text;
+}
+
+class BridgeAppFonts {
+  final String key;
+  final List<Uint8List> fonts;
+
+  const BridgeAppFonts({required this.key, required this.fonts});
+
+  @override
+  int get hashCode => key.hashCode ^ fonts.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeAppFonts &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          fonts == other.fonts;
 }
 
 class BridgeAppVersion {
@@ -1283,6 +1309,7 @@ class BridgeQuery {
   final List<String> tables;
   final BridgeFieldKind? fieldKind;
   final bool several;
+  final String? step;
   final BridgeSubGrouping? sub;
 
   const BridgeQuery({
@@ -1304,6 +1331,7 @@ class BridgeQuery {
     this.tables = const [],
     this.fieldKind,
     this.several = false,
+    this.step,
     this.sub,
   });
 
@@ -1327,6 +1355,7 @@ class BridgeQuery {
       tables.hashCode ^
       fieldKind.hashCode ^
       several.hashCode ^
+      step.hashCode ^
       sub.hashCode;
 
   @override
@@ -1352,6 +1381,7 @@ class BridgeQuery {
           tables == other.tables &&
           fieldKind == other.fieldKind &&
           several == other.several &&
+          step == other.step &&
           sub == other.sub;
 }
 
@@ -1392,6 +1422,7 @@ enum BridgeQueryKind {
   appDraft,
   idAtEnd,
   idOffer,
+  chartMoves,
   comments,
 }
 

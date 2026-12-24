@@ -1,16 +1,19 @@
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{self, BufReader, Read};
+use std::io::{self, Read};
 
 use liquid_channel::{
-    COMMANDS, Failure, MAX_REQUEST_BYTES, Request, Response, TOPICS, agent_reference,
-    topic_reference,
+    CLIENT_WAIT, COMMANDS, Failure, MAX_REQUEST_BYTES, RENDER_WAIT, Request, Response, TOPICS,
+    agent_reference, topic_reference,
 };
 use serde_json::{Value, json};
 
 mod import;
+mod local;
+mod picture;
 mod protocol;
-use protocol::{failed, read_response, too_large, usage};
+mod relayed;
+use protocol::{too_large, usage};
 
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
@@ -47,22 +50,41 @@ fn run(words: &[String]) -> Result<Response, Failure> {
                 "liq runs inside a T3 Code agent thread; T3CODE_THREAD_ID is not set.",
             )
         })?;
-    let (request, paths) = parse(words, thread)?;
-    let path = liquid_channel::socket_path().map_err(failed)?;
+    let (mut request, paths) = parse(words, thread)?;
+    let picture = match request.command.as_str() {
+        "app render" => Some((
+            picture::target(&mut request.args)?,
+            picture::given(&mut request.args)?,
+        )),
+        _ => None,
+    };
+    let wait = match request.command.as_str() {
+        "app check" | "app press" | "app render" => RENDER_WAIT + CLIENT_WAIT,
+        _ => CLIENT_WAIT,
+    };
     let sources = import::gather(&paths)?;
-    let stream = protocol::send(&path, request)?;
-    let mut reader = BufReader::new(&stream);
+    let mut connection = protocol::send(request, wait)?;
+    if let Some((file, given)) = picture {
+        if let Err(error) = picture::send(&mut connection.writer, given) {
+            return Err(connection
+                .response()
+                .ok()
+                .and_then(|refused| refused.error)
+                .unwrap_or(error));
+        }
+        return picture::keep(connection.response()?, &file);
+    }
     if !sources.is_empty() {
-        match import::exchange(&stream, &mut reader, &sources) {
+        match import::exchange(&mut connection, &sources) {
             Ok(Some(reply)) => return Ok(reply),
             Ok(None) => (),
             Err(error) if error.code == "failed" => {
-                return read_response(&mut reader).map_err(|_| error);
+                return connection.response().map_err(|_| error);
             }
             Err(error) => return Err(error),
         }
     }
-    read_response(&mut reader)
+    connection.response()
 }
 
 fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failure> {
@@ -135,7 +157,7 @@ fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failu
                 args["text"] = text_input(last)?.into();
                 continue;
             }
-            "set" | "add" | "remove" | "where" | "sort" | "field" | "total" | "map"
+            "set" | "add" | "remove" | "where" | "sort" | "field" | "total" | "do" | "map"
             | "leave-out" => json!(all),
             "row" | "page" if command.name == "row move" => json!(all),
             "limit" => json!(

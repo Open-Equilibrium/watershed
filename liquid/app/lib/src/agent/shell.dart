@@ -30,6 +30,7 @@ import '../session/backend.dart';
 import '../session/composer_menu.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
+import '../session/update_rows.dart';
 import '../session/turn_scope.dart';
 import '../settings/client_pages.dart';
 import '../settings/first_start.dart';
@@ -116,6 +117,7 @@ import 'tabs/tab_strip.dart';
 import 'threads_section.dart';
 import 'thread_undo_keys.dart';
 import 'title_bar.dart';
+import 'update_all_dialog.dart';
 
 class const AgentShell({
   super.key,
@@ -1442,7 +1444,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     onNewSession: _newSession,
     onNewBuiltInThread: _newBuiltInThread,
     onShowSession: _showSession,
-    onProviders: _showProviders,
+    onUpdates: ({required results}) => _showUpdates(results: results),
     onProjectSettings: _showProjectSettings,
     onMove: widget.state == null ? null : _continueElsewhere,
   );
@@ -1593,6 +1595,23 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     _settings.value = .providers;
   }
 
+  void _showUpdates({UpdateScope? only, bool results = false}) {
+    final state = widget.state;
+    if (state == null) return;
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (_) => UpdateAllDialog(
+          state: state,
+          hosts: widget.agentHosts,
+          nameOf: _hostName,
+          only: only,
+          results: results,
+        ),
+      ),
+    );
+  }
+
   void _followHost() {
     final state = widget.state;
     final section = _settings.value;
@@ -1652,7 +1671,15 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                     final (_, address, environment, _) = _hosted!;
                     return ProvidersPane(
                       host: host,
-                      updates: widget.state?.hostNotices.updates,
+                      notices: widget.state?.hostNotices,
+                      address: address,
+                      top: switch (widget.state?.hostNotices) {
+                        final notices? => UpdatesLine(
+                          notices: notices,
+                          onUpdateAll: _showUpdates,
+                        ),
+                        null => null,
+                      },
                       place: _hostName(address),
                       reveal: _shownProvider,
                       onChanged: widget.state?.providersChanged,
@@ -1723,6 +1750,11 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                     (hosts) => AgentHostsPane(
                       hosts: hosts,
                       saveOutcome: (failure) => _saveOutcome(hosts, failure),
+                      updateNews: widget.state?.hostNotices.updateNews,
+                      updates: () => offeredCounts(
+                        widget.state?.hostNotices.shownUpdates ?? const {},
+                      ),
+                      onUpdate: (only) => _showUpdates(only: only),
                     ),
                   ),
                 ),

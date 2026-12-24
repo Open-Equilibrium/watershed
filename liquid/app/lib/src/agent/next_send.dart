@@ -38,15 +38,12 @@ class NextSend(final SessionState state) extends ChangeNotifier {
   bool get _asked =>
       thread.request.value != null || thread.secretRequest.value != null;
 
-  bool get _hasMessages =>
-      thread.items.value.any((item) => item.kind == .userMessage);
-
-  bool get offersClear => _hasMessages && !_asked;
+  bool get offersClear => thread.hasMessages && !_asked;
 
   bool get _approving =>
       thread.requests.value.any((request) => request.approval != null);
 
-  bool get startsFresh => intent.fresh && _hasMessages && !_approving;
+  bool get startsFresh => intent.fresh && thread.hasMessages && !_approving;
 
   bool get _idle =>
       thread.status.value == RunStatus.idle &&

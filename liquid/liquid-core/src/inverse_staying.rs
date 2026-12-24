@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use automerge::{ActorId, AutoCommit, ChangeHash, ObjId, ROOT};
 
 use crate::calculation::LINES;
-use crate::copies::{Copies, Heads, Held, Units, Was, fields, was};
+use crate::copies::{Copies, Heads, Held, Units, Was, alike, fields, was};
 use crate::drawing::ELEMENTS;
 use crate::inverse::{Settled, by_key, held};
 use crate::inverse_sequence::{Aligned, Rewrite};
@@ -150,9 +150,13 @@ impl Staying {
             ) else {
                 continue;
             };
-            let entries = listed(doc, &made, Some(after)).into_iter();
-            let entries = entries.map(|(id, _)| (here.clone(), id, None));
-            self.maps.extend(entries);
+            for (id, _) in listed(doc, &made, Some(after)) {
+                let was = held(doc, &made, &id, Some(after));
+                let now = held(doc, &here, &id, None);
+                if alike(doc, (was.as_ref(), Some(after)), (now.as_ref(), None))? {
+                    self.maps.push((here.clone(), id, None));
+                }
+            }
         }
         if let (Some(made), Some(here)) = (
             by_key(doc, made, TEXT, Some(after)),

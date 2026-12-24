@@ -13,17 +13,18 @@ class ChatFind() {
   RegExp? pattern;
   var _matches = const <_Match>[];
   var _at = 0;
+  var _isExact = false;
   final _read = <int, ({String text, List<String> blocks})>{};
 
   int get count => _matches.length;
 
   ItemView? get item => _matches.isEmpty ? null : _matches[_at].item;
 
-  String get label => pattern == null
+  bool get isExact => _isExact;
+
+  String label({required bool whole}) => pattern == null
       ? ''
-      : _matches.isEmpty
-      ? '0/0'
-      : '${_at + 1}/$count';
+      : '${_matches.isEmpty ? 0 : _at + 1}/$count${whole ? '' : '+'}';
 
   int? activeIn(ItemView item) =>
       this.item?.id == item.id ? _matches[_at].nth : null;
@@ -51,6 +52,7 @@ class ChatFind() {
     var best = -1;
     var at = -1;
     var index = 0;
+    _isExact = false;
     for (final item in items) {
       final said = (item.kind == .userMessage) == near.fromPerson;
       for (final block in _blocks(item)) {
@@ -64,6 +66,7 @@ class ChatFind() {
                 _shared(_bare(block.substring(match.end)), after);
             if (shared >= best) {
               best = shared;
+              _isExact = shared == before.length + after.length;
               at = index;
             }
           }
@@ -87,13 +90,21 @@ class ChatFind() {
     return at;
   }
 
-  void refresh(List<ItemView> items) {
+  void refresh(List<ItemView> items, {FoundNear? near}) {
     final before = _matches.isEmpty ? null : _matches[_at];
     _matches = _find(items);
-    final at = _matches.indexWhere(
-      (match) => match.item.id == before?.item.id && match.nth == before?.nth,
-    );
-    _at = at >= 0 ? at : _at.clamp(0, _matches.isEmpty ? 0 : count - 1);
+    final at = near != null
+        ? _nearest(items, near)
+        : _matches.indexWhere(
+            (match) =>
+                match.item.id == before?.item.id && match.nth == before?.nth,
+          );
+    final last = _matches.isEmpty ? 0 : count - 1;
+    _at = at >= 0
+        ? at
+        : before == null
+        ? last
+        : _at.clamp(0, last);
   }
 
   void step(int by) {

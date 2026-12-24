@@ -10,6 +10,7 @@ import 'package:liquid/src/agent/image_viewer.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/browser/keep_download.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
+import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
 import 'chat_kit.dart';
@@ -182,6 +183,26 @@ void main() {
     expectNone(find.text('Retry'));
   });
 
+  testDiagrams('a diagram that gave no picture keeps its code and is drawn by '
+      'a new page on Retry', (tester) async {
+    await show(tester, _fenced(_flow));
+    await say(tester, pages.single, {
+      'type': 'failed',
+      'message': 'The diagram gave no picture.',
+      'again': true,
+    });
+    expectOne(find.textContaining('The diagram gave no picture.'));
+    expectOne(_code);
+    expect(pages.single.closed, isTrue);
+    await tap(tester, find.text('Retry'));
+    await say(tester, pages.last, {..._drawn(), 'image': ''});
+    expectNone(_diagram);
+    expectOne(_code);
+    await tap(tester, find.text('Retry'));
+    await say(tester, pages.last, _drawn());
+    expectOne(_diagram);
+  });
+
   testDiagrams('a page that stops is opened again on Retry', (tester) async {
     await show(tester, _fenced(_flow));
     pages.single.gone('');
@@ -237,8 +258,15 @@ void main() {
   testDiagrams('a diagram nobody waits for any more is not drawn', (
     tester,
   ) async {
-    await show(tester, '${_fenced('${_flow}1')}\n\n${_fenced('${_flow}2')}');
-    await show(tester, _fenced('${_flow}3'));
+    for (final text in [
+      '${_fenced('${_flow}1')}\n\n${_fenced('${_flow}2')}',
+      _fenced('${_flow}3'),
+    ]) {
+      await pumpApp(
+        tester,
+        Scaffold(body: MarkdownView(text: text, chat: true)),
+      );
+    }
     final page = pages.single;
     await say(tester, page, _drawn());
     await say(tester, page, _drawn());
@@ -246,6 +274,18 @@ void main() {
       [for (final wish in page.asked) wish['source']],
       ['${_flow}1', '${_flow}3'],
     );
+    expectOne(_diagram);
+  });
+
+  testDiagrams('a drawing nobody waits for any more ends with its page and is '
+      'asked for anew where it is shown again', (tester) async {
+    await show(tester, _fenced(_flow));
+    expect(pages.single.asked, hasLength(1));
+    await show(tester, 'No diagram');
+    expect(pages.single.closed, isTrue);
+    await show(tester, _fenced(_flow));
+    await say(tester, pages.last, _drawn());
+    expect(pages, hasLength(2));
     expectOne(_diagram);
   });
 
@@ -365,10 +405,11 @@ void main() {
         {'key': r'16:\nope{', 'tex': r'\nope{', 'size': 16},
       ],
     });
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    await answer(
+      tester,
+      'The drawn formula',
+      () => pages.single.asked.last.containsKey('formulas'),
     );
-    await tester.pump();
     final formulas = pages.single.asked.last['formulas']! as Map;
     final drawn = formulas['16:x^2']! as Map;
     expect(formulas, hasLength(1));
@@ -411,14 +452,13 @@ void main() {
       final refused = find.textContaining(
         'Its formulas are too large to show.',
       );
-      await tester.runAsync(() async {
-        for (var wait = 0; wait < 100 && refused.evaluate().isEmpty; wait++) {
-          await Future<void>.delayed(const Duration(milliseconds: 50));
-          await tester.pump();
-        }
-      });
+      await answer(
+        tester,
+        'The refusal or the drawn formulas',
+        () => refused.evaluate().isNotEmpty || pages.single.asked.length > 1,
+      );
       expectOne(refused);
-      expect(pages.single.asked, hasLength(1));
+      expect(pages.single.asked.single, isNot(contains('formulas')));
       expectOne(_code);
     });
   }

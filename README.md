@@ -13,6 +13,7 @@ From the repository root, build with `cargo build --locked --workspace`. See [te
 | Products and readiness | [Vision](VISION.md), [open work](PLAN.md), [native targets](PLATFORMS.md) |
 | Vocabulary and dependencies | [Glossary](GLOSSARY.md), [crate map and module boundaries](docs/architecture.md) |
 | Meta-Harness | [Install](meta-harness/README.md#install), [service, API and CLI](docs/concept/V-Spec_MetaHarness.html#surfaces), [providers](docs/concept/V-Spec_MetaHarness.html#t3-stack) |
+| Releases and updates | [Target](docs/concept/V-Spec_MetaHarness.html#updates), [download trust](SECURITY.md#download-trust) |
 | Agent configuration | [Host](docs/concept/V-Spec_MetaHarness.html#config), [Liquid editor](docs/concept/V-Spec_Liquid.html#permissions) |
 | Remote access and host links | [Pairing commands](meta-harness/README.md#remote-access-and-host-links), [orchestration](docs/concept/V-Spec_MetaHarness.html#orchestration), [service trust](SECURITY.md#meta-harness-service-and-configuration) |
 | Sessions | [Governance](SECURITY.md#meta-harness-agent-sessions), [host moves](docs/concept/V-Spec_MetaHarness.html#host-move), [durability](docs/concept/V-Spec_MetaHarness.html#durability), [record export](docs/concept/V-Spec_MetaHarness.html#boundary) |
@@ -22,7 +23,7 @@ From the repository root, build with `cargo build --locked --workspace`. See [te
 | Workspace access | [Role enforcement](SECURITY.md#liquid-workspace-access--external-agent-edits), [grants](docs/concept/V-Spec_Liquid.html#agent-grants), [History and CLI/API](docs/concept/V-Spec_Liquid.html#history) |
 | Liquid agents | [Workspace channel](docs/concept/liquid-client-architecture.md#workspace-channel), [skills, liq link and built-in thread](docs/concept/liquid-client-architecture.md#agent-skills-and-the-built-in-thread) |
 | Private texts | [Encryption, key and limits](SECURITY.md#private-texts) |
-| Apps and extensions | [SDKs, App kit and MCP](docs/concept/V-Spec_Liquid.html#apps), [build and runtime](docs/concept/liquid-client-architecture.md#app-code), [confinement](SECURITY.md#liquid-app-runtime) |
+| Apps and extensions | [SDKs, App CSS and MCP](docs/concept/V-Spec_Liquid.html#apps), [writing Apps](liquid/liquid-app-runtime/AUTHORING.md), [build and runtime](docs/concept/liquid-client-architecture.md#app-code), [confinement](SECURITY.md#liquid-app-runtime) |
 | WebKit | [Browser tab](SECURITY.md#liquid-browser-tab), [HTML renders](SECURITY.md#liquid-html-renders) |
 | Verification | [Tests and CI](TESTING.md#ci), [performance evidence](PERFORMANCE.md#evidence-convention), [dependency updates and monthly audit](SECURITY.md#supply-chain) |
 | Contributions | [Contributing](CONTRIBUTING.md), [repository rules](AGENTS.md), [Dart syntax](liquid/README.md#dart-syntax), [design and tokens](docs/design/guidelines.md) |

@@ -378,8 +378,7 @@ void main() {
     '↓ in the title of a long Page moves into its first Section, not to a new one at the end',
     (tester) async {
       await kit.show(tester, [
-        for (var table = 0; table < 120; table++)
-          const TablePart([], fields: []),
+        for (var board = 0; board < 120; board++) const WhiteboardPart(),
         const TextPart('Hello'),
       ]);
       await tester.tap(find.byKey(const Key('page-title')));
@@ -397,8 +396,7 @@ void main() {
     (tester) async {
       await kit.show(tester, [
         const CodePart('x = 1'),
-        for (var table = 0; table < 120; table++)
-          const TablePart([], fields: []),
+        for (var board = 0; board < 120; board++) const WhiteboardPart(),
         const TextPart('Hello'),
       ]);
       final section = kit.core.viewsOf(kit.page)[121].id;
@@ -431,8 +429,7 @@ void main() {
     (tester) async {
       await kit.show(tester, [
         TablePart(expenses),
-        for (var table = 0; table < 119; table++)
-          const TablePart([], fields: []),
+        for (var board = 0; board < 119; board++) const WhiteboardPart(),
       ]);
       await tester.tap(find.byKey(const Key('page-title')));
       final scroll = find.byType(CustomScrollView).last;
@@ -483,8 +480,7 @@ void main() {
     (tester) async {
       await kit.show(tester, [
         TablePart(expenses),
-        for (var table = 0; table < 119; table++)
-          const TablePart([], fields: []),
+        for (var board = 0; board < 119; board++) const WhiteboardPart(),
         const TextPart('Hello'),
       ]);
       await tester.tap(find.byKey(const Key('page-title')));
@@ -678,13 +674,12 @@ void main() {
     'a click below a Section whose typed text is still saving adds the paragraph after that text, while the Section is off screen',
     (tester) async {
       await kit.show(tester, [
-        for (var table = 0; table < 120; table++)
-          const TablePart([], fields: []),
+        for (var board = 0; board < 120; board++) const WhiteboardPart(),
         const TextPart('Hello'),
       ]);
       final scroll = find.byType(CustomScrollView).last;
       for (var drag = 0; drag < 3; drag++) {
-        await tester.drag(scroll, const Offset(0, -10000));
+        await tester.drag(scroll, const Offset(0, -30000));
         await tester.pumpAndSettle();
       }
       await place(tester, 0, (para: 0, offset: 5));
@@ -692,7 +687,7 @@ void main() {
       kit.core.gatedKinds = {.editSection};
       await typeIn(tester, ' world');
       for (var drag = 0; drag < 3; drag++) {
-        await tester.drag(scroll, const Offset(0, 10000));
+        await tester.drag(scroll, const Offset(0, 30000));
         await tester.pumpAndSettle();
       }
       expectNone(find.byType(SectionEditor));
@@ -708,11 +703,10 @@ void main() {
   );
 
   testWidgets(
-    '⏎ in the title of a long Page with only Tables enters the new Section once the view list shows it',
+    '⏎ in the title of a long Page with only Whiteboards enters the new Section once the view list shows it',
     (tester) async {
       await kit.show(tester, [
-        for (var table = 0; table < 120; table++)
-          const TablePart([], fields: []),
+        for (var board = 0; board < 120; board++) const WhiteboardPart(),
       ]);
       await tester.tap(find.byKey(const Key('page-title')));
       kit.core.gate = Completer<void>();
@@ -779,11 +773,10 @@ void main() {
   );
 
   testWidgets(
-    '⏎ in the title of a Page with exactly 100 Tables moves the caret into the new Section',
+    '⏎ in the title of a Page with exactly 100 Whiteboards moves the caret into the new Section',
     (tester) async {
       await kit.show(tester, [
-        for (var table = 0; table < 100; table++)
-          const TablePart([], fields: []),
+        for (var board = 0; board < 100; board++) const WhiteboardPart(),
       ]);
       await tester.tap(find.byKey(const Key('page-title')));
       await key(tester, .enter);

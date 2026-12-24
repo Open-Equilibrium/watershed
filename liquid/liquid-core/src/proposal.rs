@@ -237,7 +237,7 @@ impl<S: Store> Workspace<S> {
             let known = &mut Known::default();
             for proposal in &mut proposals {
                 let description = self.stored_text(proposal);
-                proposal.description = self.told(reader, &description, &titles, known);
+                proposal.description = self.names_told(reader, &description, &titles, known);
             }
         }
         Ok(proposals)

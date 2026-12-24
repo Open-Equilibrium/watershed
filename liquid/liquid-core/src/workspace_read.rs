@@ -14,7 +14,7 @@ use crate::workspace::Workspace;
 use crate::{
     Action, ActionId, Area, AreaId, BlockId, Cell, Code, Conversation, Document, Error, Field,
     FieldId, FieldKind, LinkedRow, Media, PageEntry, PageId, Permission, RowId, TableEntry, Used,
-    View, ViewId, calculation, chart, conversation, database, drawing, total,
+    View, ViewId, calculation, conversation, database, drawing, total,
 };
 
 #[cfg(test)]
@@ -119,14 +119,6 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
     ) -> Result<Option<calculation::Calculation>, Error> {
         calculation::read(self, page, block)
-    }
-
-    pub fn chart(&mut self, page: &PageId, block: &BlockId) -> Result<Option<chart::Chart>, Error> {
-        let Some(mut chart) = chart::read(self, page, block)? else {
-            return Ok(None);
-        };
-        chart.used_by = chart::users(self, page, block)?;
-        Ok(Some(chart))
     }
 
     pub fn conversation(
@@ -452,7 +444,7 @@ impl<S: Store> Workspace<S> {
         Ok(uses)
     }
 
-    fn table_fields(&mut self, table: &BlockId) -> Result<Vec<Field>, Error> {
+    pub(crate) fn table_fields(&mut self, table: &BlockId) -> Result<Vec<Field>, Error> {
         Ok(self
             .database(table)?
             .map_or_else(Vec::new, |database| database.fields))
@@ -620,6 +612,32 @@ impl<S: Store> Workspace<S> {
             .filter(|field| query.limit == usize::MAX || read.contains(field))
             .cloned()
             .collect();
+        self.read_columns(reader, table, database, query, &read)
+    }
+
+    pub(crate) fn matching_columns(
+        &mut self,
+        reader: &Permission,
+        table: &BlockId,
+        database: &Database,
+        query: &database_query::RowQuery,
+        fields: &[FieldId],
+    ) -> Result<(Vec<database::Row>, Vec<Used>), Error> {
+        let mut read = fields.to_vec();
+        read.extend(database_query::compared(query).cloned());
+        read.sort_unstable();
+        read.dedup();
+        self.read_columns(reader, table, database, query, &read)
+    }
+
+    fn read_columns(
+        &mut self,
+        reader: &Permission,
+        table: &BlockId,
+        database: &Database,
+        query: &database_query::RowQuery,
+        read: &[FieldId],
+    ) -> Result<(Vec<database::Row>, Vec<Used>), Error> {
         let all = database_query::RowQuery {
             sorts: Vec::new(),
             ..query.clone()
@@ -630,8 +648,8 @@ impl<S: Store> Workspace<S> {
             database_query::asked_links(database, query.asked()),
         )?;
         let (_, index) = self.database_index(table)?;
-        let mut rows = database_query::columns(index, database, &all, &gone, &read);
-        let uses = calculation::fill(self, table, &mut rows, Some(&read))?;
+        let mut rows = database_query::columns(index, database, &all, &gone, read);
+        let uses = calculation::fill(self, table, &mut rows, Some(read))?;
         if total::links(database, &query.totals).next().is_some() {
             self.link_names(reader, table, &mut rows)?;
         }

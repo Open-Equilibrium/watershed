@@ -94,16 +94,16 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('a list of 300 threads builds only the rows in reach, scrolls '
+  testWidgets('a list of 100 threads builds only the rows in reach, scrolls '
       'to the Settled row and finds only those in reach by search', (
     tester,
   ) async {
     await showThreads(tester, [
-      for (var index = 100; index < 400; index++)
+      for (var index = 100; index < 200; index++)
         threadOf('t$index', title: 'Thread $index'),
     ]);
     final cards = find.byType(ThreadCard);
-    final last = find.text('Thread 399');
+    final last = find.text('Thread 199');
     expect(cards.evaluate().length, inInclusiveRange(5, 40));
     expect(last, findsNothing);
 

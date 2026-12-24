@@ -5,13 +5,13 @@ import 'package:flutter/material.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import '../rust/api/history.dart';
+import '../rust/api/reader.dart';
 import '../rust/api/workspace.dart' show BridgeRowPage;
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'automations.dart' show DialogHeader;
-import 'confirm_danger.dart';
 import 'history_dialog.dart' show actorName, dayOf;
 import 'lookup.dart';
 import 'page_view.dart';
@@ -32,15 +32,19 @@ class const PageHistoryDialog({
 }
 
 class _PageHistoryDialogState() extends State<PageHistoryDialog> {
-  List<BridgeVersion> _versions = const [];
+  _VersionRead? _read;
   BridgeVersion? _chosen;
   WorkspaceState? _preview;
   BridgeVersion? _loaded;
   BridgeVersionMarks? _marks;
   Map<String, int> _elsewhere = const {};
   int _reads = 0;
+  int _listings = 0;
+  Future<void>? _restoring;
 
   WorkspaceState get _state => widget.state;
+
+  List<BridgeVersion> get _versions => _read?.versions ?? const [];
 
   final _root = FocusNode(debugLabel: 'Page history');
 
@@ -60,6 +64,7 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
   @override
   void dispose() {
     unawaited(_close(_preview));
+    _read?.dispose();
     _root.dispose();
     super.dispose();
   }
@@ -72,14 +77,50 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
   }
 
   Future<void> _readVersions() async {
+    final listing = ++_listings;
     try {
       if (_area == null) await _state.rowPages.find(widget.page);
-      final versions = await _state.workspace.versions(page: widget.page);
-      if (!mounted) return;
-      setState(() => _versions = versions);
-      if (versions.firstOrNull case final newest?) await _choose(newest);
+      if (!mounted || listing != _listings) return;
+      final shown = _versions.length;
+      final read = _VersionRead(
+        _state.workspace.versionsReader(page: widget.page),
+      );
+      do {
+        await read.next();
+      } while (read.more && read.versions.length < shown);
+      if (!mounted || listing != _listings) {
+        read.dispose();
+        return;
+      }
+      _read?.dispose();
+      setState(() => _read = read);
+      if (_versions.firstOrNull case final newest?) await _choose(newest);
     } on Object catch (error) {
       _state.readFailed(error);
+    }
+  }
+
+  Future<void> _readOn(_VersionRead read) async {
+    try {
+      await read.next();
+      if (mounted) setState(() {});
+    } on Object catch (error) {
+      _state.readFailed(error);
+    }
+  }
+
+  Future<int?> _countVersions(bool Function() wanted) async {
+    final (workspace, page) = (_state.workspace, widget.page);
+    await _restoring;
+    final read = _VersionRead(workspace.versionsReader(page: page));
+    try {
+      while (read.more) {
+        if (!wanted()) return null;
+        await read.next();
+      }
+      return read.versions.length;
+    } finally {
+      read.dispose();
     }
   }
 
@@ -171,13 +212,13 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
       final fields = await _restoresFields(version);
       if (fields == null) return;
       final (page, to) = (widget.page, version.after);
-      if (fields) {
-        await _state.edited(_state.workspace.restoreFields(page: page, to: to));
-      } else {
-        _state.tellLeft(
-          await _state.edited(_state.workspace.restore(page: page, to: to)),
-        );
-      }
+      final Future<BridgeLeft?> change = fields
+          ? _state
+                .edited(_state.workspace.restoreFields(page: page, to: to))
+                .then((_) => null)
+          : _state.edited(_state.workspace.restore(page: page, to: to));
+      _restoring = change.then((_) {}, onError: (Object _) {});
+      _state.tellLeft(await change);
     } on Object catch (error) {
       _state.report('Liquid did not restore this version: $error');
       return;
@@ -186,19 +227,35 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
   }
 
   Future<void> _purge() async {
-    final confirmed = await confirmDanger(
-      context,
-      title: 'Delete the earlier versions of “$_title”?',
-      action: 'Delete earlier versions',
-      text:
-          'The Page stays as it is now. Its ${_versions.length} '
-          '${_versions.length == 1 ? 'version' : 'versions'}, and everything '
-          'only they still hold, such as deleted text, leave this device '
-          'for good. History keeps its entries without their content, and '
-          'none of them can be reverted afterwards. Tables it shows keep '
-          'their own versions; delete those in their menu.',
+    final title = 'Delete the earlier versions of “$_title”?';
+    var asking = true;
+    final counted = _countVersions(() => asking);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => LoadedDialog(
+        onError: _state.readFailed,
+        title: title,
+        load: counted,
+        settle: (count) => count == null ? false : null,
+        builder: (context, count) => DangerDialog(
+          title: title,
+          action: 'Delete earlier versions',
+          children: [
+            Text(
+              'The Page stays as it is now. Its $count '
+              '${count == 1 ? 'version' : 'versions'}, and everything '
+              'only they still hold, such as deleted text, leave this device '
+              'for good. History keeps its entries without their content, and '
+              'none of them can be reverted afterwards. Tables it shows keep '
+              'their own versions; delete those in their menu.',
+              style: DangerDialog.text(context),
+            ),
+          ],
+        ),
+      ),
     );
-    if (!confirmed || !mounted) return;
+    asking = false;
+    if (confirmed != true || !mounted) return;
     await _state.purge('the earlier versions', page: widget.page);
     await _readVersions();
   }
@@ -354,43 +411,69 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
 
   Widget _list(BuildContext context) {
     final ws = context.ws;
-    return ListView(
+    final read = _read;
+    final versions = _versions;
+    return ListView.builder(
+      key: const Key('page versions'),
       padding: const .all(WsMetrics.space3),
-      children: [
-        Padding(
-          padding: const .fromLTRB(
-            WsMetrics.space2,
-            0,
-            WsMetrics.space2,
-            WsMetrics.space2,
-          ),
-          child: Text('Versions of $_title', style: smallStyle(ws.textFaint)),
-        ),
-        for (final version in _versions)
-          InkWell(
-            borderRadius: .circular(WsMetrics.radius),
-            onTap: () => unawaited(_choose(version)),
-            child: Container(
-              padding: const .symmetric(
-                horizontal: WsMetrics.space3,
-                vertical: WsMetrics.space2,
-              ),
-              decoration: roundedBox(version == _chosen ? ws.selected : null),
-              child: Column(
-                crossAxisAlignment: .start,
-                children: [
-                  Text(_when(version)),
-                  Text(
-                    version.savePoint
-                        ? 'Save point'
-                        : actorName(_state, version.actor, widget.agents),
-                    style: smallStyle(ws.textFaint),
-                  ),
-                ],
-              ),
+      itemCount: 1 + versions.length + (read?.more ?? false ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return Padding(
+            padding: const .fromLTRB(
+              WsMetrics.space2,
+              0,
+              WsMetrics.space2,
+              WsMetrics.space2,
+            ),
+            child: Text('Versions of $_title', style: smallStyle(ws.textFaint)),
+          );
+        }
+        if (index > versions.length) {
+          unawaited(_readOn(read!));
+          return const SizedBox.shrink();
+        }
+        final version = versions[index - 1];
+        return InkWell(
+          borderRadius: .circular(WsMetrics.radius),
+          onTap: () => unawaited(_choose(version)),
+          child: Container(
+            padding: const .symmetric(
+              horizontal: WsMetrics.space3,
+              vertical: WsMetrics.space2,
+            ),
+            decoration: roundedBox(version == _chosen ? ws.selected : null),
+            child: Column(
+              crossAxisAlignment: .start,
+              children: [
+                Text(_when(version)),
+                Text(
+                  version.savePoint
+                      ? 'Save point'
+                      : actorName(_state, version.actor, widget.agents),
+                  style: smallStyle(ws.textFaint),
+                ),
+              ],
             ),
           ),
-      ],
+        );
+      },
     );
   }
+}
+
+class _VersionRead(final BridgeReader _reader) {
+  var versions = const <BridgeVersion>[];
+  var more = true;
+  Future<void>? _next;
+
+  Future<void> next() => _next ??= _read().whenComplete(() => _next = null);
+
+  Future<void> _read() async {
+    final part = await _reader.read();
+    versions = [...versions, ...part.versions];
+    more = part.more;
+  }
+
+  void dispose() => _reader.dispose();
 }

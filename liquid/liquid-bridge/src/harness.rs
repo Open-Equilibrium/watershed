@@ -8,7 +8,7 @@ use liquid_app_runtime::Confinement;
 use liquid_core::{AppRuntime, Applied, Error, Mutation};
 
 use crate::api::replica::LiquidWorkspace;
-use crate::keys::Keys;
+use crate::keys::{KEY_NAME_FILE, Keys};
 use crate::threads;
 
 fn keychain() -> &'static Mutex<HashMap<String, [u8; 32]>> {
@@ -65,6 +65,12 @@ fn app_runtime_at(program: PathBuf) -> AppRuntime {
         program,
         confinement,
     }
+}
+
+pub fn key(dir: &Path) -> Option<(String, String)> {
+    let name = std::fs::read_to_string(dir.join(KEY_NAME_FILE)).ok()?;
+    let key = Scratch.read(&name).ok()??;
+    Some((name, key.iter().map(|byte| format!("{byte:02x}")).collect()))
 }
 
 pub const AGENT_HOST: &str = "desk";

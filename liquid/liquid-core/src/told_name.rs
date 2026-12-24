@@ -78,7 +78,7 @@ pub(crate) fn names_later(text: &str) -> bool {
 }
 
 impl<S: Store> Workspace<S> {
-    pub(crate) fn told(
+    pub(crate) fn names_told(
         &mut self,
         reader: &Permission,
         text: &str,

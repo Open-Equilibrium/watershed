@@ -11,11 +11,14 @@ typedef PressureHide = ({
   int? until,
 });
 
+typedef UpdateHide = ({String environment, String instance, String? latest});
+
 @immutable
 class const SidebarSettings({
   final List<ProjectPlace> projects = const [],
   final List<String?> hiddenHosts = const [],
   final List<PressureHide> hiddenPressure = const [],
+  final List<UpdateHide> hiddenUpdates = const [],
 }) {
   factory SidebarSettings.fromJson(Map<String, Object?> json) =>
       SidebarSettings(
@@ -49,6 +52,22 @@ class const SidebarSettings({
                   until: _time(hide['until']),
                 ),
         ],
+        hiddenUpdates: [
+          if (json['hiddenUpdates'] case final List<Object?> hidden)
+            for (final hide in hidden)
+              if (hide case {
+                'environment': final String environment,
+                'instance': final String instance,
+              })
+                (
+                  environment: environment,
+                  instance: instance,
+                  latest: switch (hide['latest']) {
+                    final String latest => latest,
+                    _ => null,
+                  },
+                ),
+        ],
       );
 
   bool shows(ProjectPlace place) =>
@@ -70,16 +89,22 @@ class const SidebarSettings({
           'until': ?until,
         },
     ],
+    'hiddenUpdates': [
+      for (final (:environment, :instance, :latest) in hiddenUpdates)
+        {'environment': environment, 'instance': instance, 'latest': ?latest},
+    ],
   };
 
   SidebarSettings copyWith({
     List<ProjectPlace>? projects,
     List<String?>? hiddenHosts,
     List<PressureHide>? hiddenPressure,
+    List<UpdateHide>? hiddenUpdates,
   }) => SidebarSettings(
     projects: projects ?? this.projects,
     hiddenHosts: hiddenHosts ?? this.hiddenHosts,
     hiddenPressure: hiddenPressure ?? this.hiddenPressure,
+    hiddenUpdates: hiddenUpdates ?? this.hiddenUpdates,
   );
 }
 
@@ -121,6 +146,21 @@ class SidebarSettingsController([
 
   Future<void> hidePressure(List<PressureHide> hidden) =>
       change(value.copyWith(hiddenPressure: hidden));
+
+  Future<void> hideUpdates(List<UpdateHide> hidden) => change(
+    value.copyWith(
+      hiddenUpdates: [
+        for (final old in value.hiddenUpdates)
+          if (!hidden.any(
+            (hide) =>
+                hide.environment == old.environment &&
+                hide.instance == old.instance,
+          ))
+            old,
+        ...hidden,
+      ],
+    ),
+  );
 
   Future<void> toggleHost(String? address) =>
       hideHosts(_toggled(value.hiddenHosts, address));

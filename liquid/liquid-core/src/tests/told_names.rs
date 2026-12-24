@@ -328,7 +328,7 @@ impl Named {
     fn told(&mut self, reader: &Permission, name: &ToldName) -> String {
         let titles = self.w.page_titles().unwrap();
         let known = &mut crate::revision::Known::default();
-        self.w.told(reader, &name.later(), &titles, known)
+        self.w.names_told(reader, &name.later(), &titles, known)
     }
 }
 

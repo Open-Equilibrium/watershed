@@ -176,7 +176,7 @@ void main() {
     await tester.pump();
     tester
         .state<SelectableRegionState>(find.byType(SelectableRegion))
-        .selectAll(SelectionChangedCause.keyboard);
+        .selectAll(.keyboard);
     await tester.pumpAndSettle();
     await tap(tester, find.text('Cite'));
     expect(selected, [for (var n = 0; n < 80; n++) 'Line $n'].join());

@@ -65,6 +65,10 @@ impl<T: Clone + PartialEq> Latest<T> {
         self.flush()
     }
 
+    pub(crate) fn waiting(&mut self) -> Option<T> {
+        self.pending.take()
+    }
+
     pub(crate) fn confirm(&mut self, applied: u64) -> bool {
         self.credit.confirm(applied);
         self.flush()
@@ -149,17 +153,19 @@ impl Subscriptions {
         if self.is_open(subscription) {
             return Err(format!("subscription {subscription} is already open"));
         }
-        let seq = self.seqs.get(&resource).copied().unwrap_or_default();
-        let current = BridgeChange {
-            resource: resource.clone(),
-            seq,
-        };
-        if deliver(current) {
+        if deliver(self.standing(resource.clone())) {
             self.open.insert(subscription, (resource, deliver));
         } else {
             self.ended.insert(subscription);
         }
         Ok(())
+    }
+
+    pub(crate) fn standing(&self, resource: BridgeResource) -> BridgeChange {
+        BridgeChange {
+            seq: self.seqs.get(&resource).copied().unwrap_or_default(),
+            resource,
+        }
     }
 
     pub(crate) fn close(&mut self, subscription: i64) -> Option<BridgeResource> {

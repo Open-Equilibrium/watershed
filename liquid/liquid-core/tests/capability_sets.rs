@@ -767,6 +767,20 @@ fn what_a_host_already_uses_stays_on_when_a_new_workspace_takes_it_over() {
 }
 
 #[test]
+fn a_take_over_that_was_undone_can_be_done_again() {
+    let mut w = capabilities();
+    for _ in 0..2 {
+        done(&mut w, take_over("github"));
+        assert_eq!(only_set(&mut w).name, "Everyday");
+        assert_eq!(only_set(&mut w).servers.len(), 1);
+        w.undo(&owner()).unwrap().unwrap();
+        assert!(tree(&mut w).sets.is_empty());
+    }
+    w.redo(&owner()).unwrap().unwrap();
+    assert_eq!(only_set(&mut w).servers.len(), 1);
+}
+
+#[test]
 fn a_new_workspace_takes_over_a_hosts_sets_with_its_ids_as_one_step_that_undo_takes_back() {
     let mut w = capabilities();
     let (hiring, review) = (SetId::new().unwrap(), SetId::new().unwrap());

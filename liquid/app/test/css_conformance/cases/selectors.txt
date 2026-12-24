@@ -1,0 +1,346 @@
+=== basic
+div { height: 5px; }
+section { width: 20px; height: 5px; }
+.a { width: 30px; }
+#one { width: 40px; }
+.a.b { width: 50px; }
+section.a { width: 60px; }
+.page * { margin-top: 1px; }
+.c, #two { width: 70px; }
+---
+<div className="page">
+  <div />
+  <section />
+  <div className="a" />
+  <div id="one" />
+  <div className="a b" />
+  <section className="a" />
+  <div className="c" />
+  <div id="two" />
+</div>
+
+=== combinators
+.page div { height: 5px; width: 10px; }
+.page > .a { width: 20px; }
+.outer .a { width: 30px; }
+.b + .c { width: 40px; }
+.b ~ .d { width: 50px; }
+.page > .outer > .deep { width: 60px; }
+---
+<div className="page">
+  <div className="a" />
+  <div className="outer"><div className="a" /><div className="deep" /></div>
+  <div className="b" />
+  <div className="c" />
+  <div className="c" />
+  <div className="d" />
+  <div className="d" />
+  <div className="deep" />
+</div>
+
+=== attributes
+[data-k] { width: 20px; height: 5px; }
+[data-k="one"] { width: 30px; }
+[data-k^="two"] { width: 40px; }
+[data-k$="end"] { width: 50px; }
+[data-k*="mid"] { width: 60px; }
+[data-k~="word"] { width: 70px; }
+input[type="checkbox"] { width: 80px; height: 10px; margin: 0; display: block; }
+---
+<div className="page">
+  <div data-k="x" />
+  <div data-k="one" />
+  <div data-k="two-x" />
+  <div data-k="x-end" />
+  <div data-k="amidb" />
+  <div data-k="a word b" />
+  <input type="checkbox" />
+</div>
+
+=== structure
+.list > div { width: 10px; height: 5px; }
+.list > div:first-child { width: 20px; }
+.list > div:last-child { width: 30px; }
+.list > div:nth-child(2) { width: 40px; }
+.list > div:nth-child(3n + 1) { margin-left: 10px; }
+.list > div:nth-child(even) { height: 6px; }
+.list > div:nth-child(odd) { height: 7px; }
+.list > div:nth-last-child(2) { width: 50px; }
+.list > div:nth-child(-n + 2) { margin-top: 1px; }
+.solo > div:only-child { width: 60px; height: 5px; }
+.void:empty { height: 9px; }
+---
+<div className="page">
+  <div className="list"><div /><div /><div /><div /><div /><div /><div /></div>
+  <div className="solo"><div /></div>
+  <div className="void" />
+  <div className="void">x</div>
+</div>
+
+=== of-type
+.list > * { width: 10px; height: 5px; }
+.list > section:first-of-type { width: 20px; }
+.list > section:last-of-type { width: 30px; }
+.list > section:nth-of-type(2) { width: 40px; }
+.list > div:nth-last-of-type(1) { width: 50px; }
+---
+<div className="page"><div className="list"><div /><section /><div /><section /><section /><div /></div></div>
+
+=== logic
+.page > div { width: 10px; height: 5px; }
+.page > div:not(.a) { width: 20px; }
+.page > :is(.b, .c) { height: 6px; }
+.page > :where(.c) { height: 9px; }
+.page > div:not(:first-child):not(.b) { margin-left: 5px; }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="d" /></div>
+
+=== form-states
+input, button { display: block; width: 20px; height: 10px; margin: 0; padding: 0; border: 0; }
+input:checked { width: 30px; }
+input:disabled { width: 40px; }
+button:enabled { width: 50px; }
+button:disabled { width: 60px; }
+---
+<div className="page">
+  <input type="checkbox" />
+  <input type="checkbox" checked={true} />
+  <input disabled={true} />
+  <button />
+  <button disabled={true} />
+</div>
+
+=== root
+:root { --w: 30px; }
+:root .a { width: var(--w); height: 5px; }
+body .b { width: 40px; height: 5px; }
+html .c { width: 50px; height: 5px; }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /></div>
+
+=== cascade
+.a { width: 10px; height: 5px; }
+.a { width: 20px; }
+#one { width: 30px; }
+.a.a { width: 40px; }
+.b { width: 50px !important; height: 5px; }
+#two { width: 60px; }
+.page .c { width: 70px; height: 5px; }
+.c { width: 80px; }
+---
+<div className="page">
+  <div className="a" id="one" />
+  <div className="a" />
+  <div className="b" id="two" />
+  <div className="c" />
+</div>
+
+=== variables
+.page { --gap: 10px; --size: calc(var(--gap) * 3); --tone: #f00; }
+.a { width: var(--size); height: var(--gap); }
+.b { --gap: 20px; width: var(--gap); height: var(--none, 5px); }
+.b > .in { width: var(--gap); height: 5px; }
+.c { width: var(--size); height: 5px; --gap: 1px; }
+.d::before { content: ""; display: block; width: var(--size); height: var(--gap); }
+.pair { --pad: 5px 15px; padding: var(--pad); width: 10px; }
+---
+<div className="page">
+  <div className="a" />
+  <div className="b"><div className="in" /></div>
+  <div className="c" />
+  <div className="d" />
+  <div className="pair" />
+</div>
+
+=== variables-inherit
+.outer { --w: 50px; }
+.a { width: var(--w); height: 5px; }
+.wide { width: inherit; height: 5px; }
+.outer { width: 80px; }
+.initial { width: initial; height: 5px; }
+.unset { width: unset; height: 5px; }
+---
+<div className="page">
+  <div className="outer">
+    <div className="a" />
+    <div className="mid"><div className="a" /></div>
+    <div className="wide" />
+    <div className="initial" />
+    <div className="unset" />
+  </div>
+</div>
+
+=== before-after paint=10
+.a::before { content: "xx"; }
+.a::after { content: "p"; font-size: 40px; }
+.b::before { content: ""; display: block; height: 10px; width: 20px; background: #f00; }
+.c { position: relative; height: 30px; }
+.c::after { content: ""; position: absolute; right: 0; bottom: 0; width: 20px; height: 20px; background: #00f; }
+.d::before { content: attr(data-n) "x"; }
+.e::before { content: none; }
+.flex { display: flex; justify-content: space-between; }
+.flex::before, .flex::after { content: ""; width: 20px; height: 10px; background: #0f0; }
+---
+<div className="page">
+  <div className="a">x</div>
+  <div className="b">x</div>
+  <div className="c" />
+  <div className="d" data-n="xx">x</div>
+  <div className="e">x</div>
+  <div className="flex">x</div>
+</div>
+
+=== placeholder paint=5
+input { font: 20px/1.5 Ahem; border: 0; padding: 0; width: 100px; display: block; background: #fff; }
+input::placeholder { color: #f00; opacity: 1; }
+---
+<div className="page"><input placeholder="xx" /></div>
+
+=== hover hover=.in
+.a, .b, .in { width: 40px; height: 20px; }
+.a:hover { width: 60px; }
+.box:hover .in { width: 80px; }
+.box:hover + .b { height: 30px; }
+.over { position: relative; height: 20px; }
+.lid { position: absolute; inset: 0; pointer-events: none; }
+---
+<div className="page">
+  <div className="box"><div className="over"><div className="in" /><div className="lid" /></div></div>
+  <div className="b" />
+  <div className="a" />
+</div>
+
+=== active active=.a
+.a { width: 40px; height: 20px; }
+.a:active { width: 60px; }
+.page:active .b { height: 10px; }
+---
+<div className="page"><div className="a" /><div className="b" /></div>
+
+=== focus focus=.a
+input, button { width: 40px; height: 20px; border: 0; padding: 0; display: block; }
+input:focus { width: 60px; outline: none; }
+.box:focus-within { padding: 10px; }
+button:focus-visible { width: 90px; }
+---
+<div className="page"><div className="box"><input className="a" /></div><button /></div>
+
+=== focus-visible focus=.a
+button { width: 40px; height: 20px; border: 0; padding: 0; display: block; outline: none; }
+button:focus-visible { width: 60px; }
+button:focus { height: 30px; }
+---
+<div className="page"><button className="a" /></div>
+
+=== inherit-shorthands
+.outer { border: 5px solid #f00; overflow: hidden; padding: 5px; margin: 10px; font: 10px/2 Ahem; list-style: none; text-decoration: underline; gap: 5px; place-items: center; border-radius: 10px; flex-flow: column; display: flex; background: #ccc; }
+.outer > div { margin-bottom: 5px; }
+.border { border: inherit; }
+.side { border-left: inherit; }
+.style { border-width: 5px; border-style: inherit; }
+.space { padding: inherit; margin: inherit; }
+.font { font-size: 30px; line-height: 1; }
+.font > .in { font: inherit; }
+.small { font: inherit; }
+.flow { display: flex; gap: inherit; flex-flow: inherit; }
+.wide { display: grid; place-items: inherit; }
+---
+<div className="outer">
+  <div className="border">x</div>
+  <div className="side">x</div>
+  <div className="style">x</div>
+  <div className="space">x</div>
+  <div className="font"><div className="in">x</div></div>
+  <button className="small">x</button>
+  <div className="flow"><span>x</span><span>x</span></div>
+  <div className="wide"><span>x</span></div>
+</div>
+
+=== reset-shorthands
+.page > div { border: 5px solid #f00; overflow: hidden; font: 10px/2 Ahem; margin: 10px; padding: 5px; }
+.page > .border { border: unset; }
+.page > .initial { border: initial; }
+.page > .side { border-top: unset; }
+.page > .style { border-style: unset; }
+.page > .font { font: unset; }
+.page > .space { margin: initial; padding: revert; }
+.page > .axis { margin-inline: initial; padding-block: unset; }
+---
+<div className="page">
+  <div className="border">x</div>
+  <div className="initial">x</div>
+  <div className="side">x</div>
+  <div className="style">x</div>
+  <div className="font">x</div>
+  <div className="space">x</div>
+  <div className="axis">x</div>
+</div>
+
+=== all-at-once
+.page > div { border: 5px solid #f00; font: 10px/2 Ahem; margin: 10px; padding: 5px; display: flex; }
+.page > .unset { all: unset; }
+.page > .initial { all: initial; font-family: Ahem; }
+.page > .revert { all: revert; }
+.page > .inherit { all: inherit; }
+.page > .back { all: unset; border: 3px solid #00f; }
+---
+<div className="page">
+  <div className="unset">x</div>
+  <div className="initial">x</div>
+  <div className="revert">x</div>
+  <div className="inherit">x</div>
+  <div className="back">x</div>
+  <div>x</div>
+</div>
+
+=== ring-button focus=.b paint=1
+.page { padding: 10px; width: 100px; height: 40px; }
+.b { width: 40px; height: 20px; }
+---
+<div className="page"><button className="b" /></div>
+
+=== ring-field focus=.b paint=1 dark
+.page { padding: 10px; width: 100px; height: 40px; }
+.b { font: 10px Ahem; width: 40px; height: 20px; caret-color: transparent; border: 1px solid #ff0000; }
+---
+<div className="page"><input className="b" /></div>
+
+=== ring-tick focus=.b paint=1
+.page { padding: 10px; width: 100px; height: 40px; }
+---
+<div className="page"><input className="b" type="checkbox" /></div>
+
+=== ring-element focus=.b paint=1
+.page { padding: 10px; width: 100px; height: 40px; }
+.b { width: 40px; height: 20px; border-radius: 6px; }
+---
+<div className="page"><div className="b" tabIndex={0} /></div>
+
+=== ring-plain focus=.b paint=1
+.page { padding: 10px; width: 100px; height: 40px; }
+.b { width: 40px; height: 20px; }
+---
+<div className="page"><div className="b" tabIndex={0} /></div>
+
+=== booleans-as-words paint=5
+i { display: block; width: 20px; height: 10px; background: #cccccc; }
+[data-on=true] { background: #336699; }
+[data-on=false] { background: #993333; }
+[data-on] { margin-left: 5px; }
+---
+<div className="page"><i data-on={true} /><i data-on={false} /><i data-on="true" /></div>
+
+=== empty-with-texts-without-letters
+.page { width: 200px; font: 10px Ahem; } p { margin: 0 0 4px; } p:empty { height: 9px; } p:not(:empty) { padding: 3px; }
+---
+<div className="page"><p>{""}</p><p>{""}{""}</p><p> </p><p>{""}<b /></p><p><b /></p></div>
+
+=== unquoted-attribute-values
+.page > div { width: 10px; height: 5px; }
+[data-a^=ab] { width: 20px; }
+[data-b|=en] { width: 30px; }
+[data-c~=two] { width: 40px; }
+[data-d$=YZ i] { width: 50px; }
+[data-e*=i] { width: 60px; }
+---
+<div className="page"><div data-a="abc" /><div data-b="en-GB" /><div data-c="one two" /><div data-d="xyz" /><div data-e="lid" /><div data-e="LID" /></div>

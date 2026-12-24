@@ -657,8 +657,8 @@ fn a_chart_on_a_row_page_depends_on_the_table_it_reads() {
             setup: ChartSetup {
                 kind: ChartKind::Bar,
                 source: Some(ChartSource::Table(table.clone())),
-                group: None,
                 value: ChartValue::Count,
+                ..Default::default()
             },
         };
         apply(&mut t.w, set).unwrap();
@@ -1051,4 +1051,29 @@ fn a_row_page_offers_no_version_from_while_its_row_was_deleted() {
     let versions = offered(&mut t.w);
     assert!(!versions.contains(&removed), "{versions:?}");
     assert_eq!(versions[..2], [shown, before]);
+}
+
+#[test]
+fn a_row_page_written_before_its_row_was_deleted_offers_no_version_from_then() {
+    let mut t = tickets();
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    table_view(&mut t.w, &page, &t.table);
+    let scribe = scribe(&mut t.w, Template::CanEdit);
+    let remove = Mutation::RemoveRow {
+        block: t.table.clone(),
+        row: t.row.clone(),
+    };
+    let removed = Request {
+        actor: scribe,
+        origin: Origin::Cli,
+        mutation: remove,
+    };
+    t.w.apply(removed).unwrap();
+    let asked = t.w.proposals().unwrap().remove(0).id;
+    let approved = t.w.approve(&owner(), &Permission::Owner, &asked);
+    let removed = approved.unwrap().action;
+    let back = t.w.revert(&owner(), &[removed]).unwrap().action;
+    let versions = t.w.versions(&page).unwrap();
+    assert_eq!(versions[0].after, back);
+    assert!(versions.iter().all(|version| version.actor == owner()));
 }

@@ -16,8 +16,8 @@ use crate::workspace_index::removed;
 use crate::workspace_page::fresh_view;
 use crate::{
     Actor, Applied, AreaId, BlockId, BlockKind, Cell, Changed, ChartSource, Created, Document,
-    Error, FieldId, FieldKind, Formula, Layout, Media, Mutation, Origin, PageId, Permission, Place,
-    Request, RowId, TabSetup, Target, ValueChange, ViewId, calculation, chart, connection,
+    Error, FieldId, FieldKind, Formula, Found, Layout, Media, Mutation, Origin, PageId, Permission,
+    Place, Request, RowId, TabSetup, Target, ValueChange, ViewId, calculation, chart, connection,
     database, link_index, numbering, tab, values,
 };
 
@@ -420,6 +420,7 @@ impl<S: Store> Workspace<S> {
         let mut written = Written::new(Document::Workspace, Changed::Tables);
         written.changed.push(Changed::Table(table.clone()));
         written.absorb(left);
+        written.index.push(removed(Found::Table, table.as_str()));
         written
             .index
             .extend(rows.iter().map(|(found, key)| removed(*found, key)));
@@ -436,7 +437,7 @@ impl<S: Store> Workspace<S> {
         }
         written = written.also(touched);
         for (page, view) in shown {
-            if own.contains(&page) {
+            if own.contains(&page) || !self.page_lives(&page)? {
                 continue;
             }
             let (doc, order) = match self.page(&page) {

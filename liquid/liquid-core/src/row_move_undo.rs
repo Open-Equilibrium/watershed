@@ -198,7 +198,7 @@ impl<S: Store> Workspace<S> {
                 caused.insert(&action.id);
             }
         }
-        let standing = left_standing(later.iter().rev());
+        let standing = left_standing(later);
         let counts =
             |action: &&Action| standing.contains(&action.id) && !caused.contains(&action.id);
         let reached = chains.iter().flat_map(|chain| &chain.reached);

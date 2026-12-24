@@ -1,0 +1,58 @@
+=== snap-initial widths=400
+.track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; width: 200px; height: 40px; margin-bottom: 6px; }
+.track i { flex: 0 0 60px; }
+.track b { flex: 0 0 80px; background: #dddddd; }
+.start b { scroll-snap-align: start; }
+.end b { scroll-snap-align: end; }
+.middle b { scroll-snap-align: center; }
+.margin b { scroll-snap-align: start; scroll-margin-left: 25px; }
+.padding { scroll-padding: 0 0 0 10%; }
+.padding b { scroll-snap-align: start; }
+.near { scroll-snap-type: x proximity; }
+.near b { scroll-snap-align: start; }
+.far i { flex-basis: 150px; }
+.edge { border: 5px solid #ff0000; padding: 0 15px; }
+.edge b { scroll-snap-align: start; }
+.hidden { overflow: hidden; }
+.hidden b { scroll-snap-align: start; }
+.none b { scroll-snap-align: none; }
+---
+<div className="page">
+  <div className="track start"><i /><b>a</b><b>b</b><b>c</b><b>d</b></div>
+  <div className="track end"><i /><b>a</b><b>b</b><b>c</b><b>d</b></div>
+  <div className="track middle"><i /><b>a</b><b>b</b><b>c</b><b>d</b></div>
+  <div className="track margin"><i /><b>a</b><b>b</b><b>c</b><b>d</b></div>
+  <div className="track padding"><i /><b>a</b><b>b</b><b>c</b><b>d</b></div>
+  <div className="track near"><i /><b>a</b><b>b</b><b>c</b><b>d</b></div>
+  <div className="track near far"><i /><b>a</b><b>b</b><b>c</b><b>d</b></div>
+  <div className="track edge"><i /><b>a</b><b>b</b><b>c</b><b>d</b></div>
+  <div className="track hidden"><i /><b>a</b><b>b</b><b>c</b><b>d</b></div>
+  <div className="track none"><i /><b>a</b><b>b</b><b>c</b><b>d</b></div>
+</div>
+
+=== snap-axes widths=400
+.box { overflow: auto; width: 200px; height: 90px; margin-bottom: 6px; }
+.box p { margin: 0 0 0 50px; width: 260px; height: 70px; background: #dddddd; }
+.box i { display: block; height: 30px; }
+.both { scroll-snap-type: both mandatory; }
+.both p { scroll-snap-align: start; }
+.mixed { scroll-snap-type: both mandatory; }
+.mixed p { scroll-snap-align: start none; }
+.block { scroll-snap-type: block mandatory; }
+.block p { scroll-snap-align: end start; }
+.inline { scroll-snap-type: inline mandatory; }
+.inline p { scroll-snap-align: start center; }
+.tall p { height: 200px; scroll-snap-align: start; }
+.tall { scroll-snap-type: y mandatory; }
+.deep { scroll-snap-type: y mandatory; }
+.deep div { height: 40px; overflow: auto; }
+.deep p { scroll-snap-align: start; }
+---
+<div className="page">
+  <div className="box both"><i /><p>a</p><p>b</p><p>c</p></div>
+  <div className="box mixed"><i /><p>a</p><p>b</p><p>c</p></div>
+  <div className="box block"><i /><p>a</p><p>b</p><p>c</p></div>
+  <div className="box inline"><i /><p>a</p><p>b</p><p>c</p></div>
+  <div className="box tall"><i /><p>a</p><p>b</p><p>c</p></div>
+  <div className="box deep"><i /><div><i /><p>a</p></div><p>b</p><p>c</p></div>
+</div>

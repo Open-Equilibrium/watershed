@@ -1,0 +1,24 @@
+effects blur-turned: painting: the edge of a blur in a turned box is spread otherwise by the software raster
+fields file-fields-cut-in-the-middle: painting: letters get other shades of grey from Linux's font renderer than from macOS's
+fields moments-default: layout and painting: letters are measured in whole or other fractions of a dot by Linux's font renderer
+fields offers: painting: letters get other shades of grey from Linux's font renderer than from macOS's
+fields press-types: painting: letters get other shades of grey from Linux's font renderer than from macOS's
+flex text-fits-its-line: layout and painting: letters are measured in whole or other fractions of a dot by Linux's font renderer
+fonts metrics-at-halves: layout: letters are measured in whole or other fractions of a dot by Linux's font renderer
+hyphens hyphens-auto-fonts: lines and layout: Flutter hyphenates words only on macOS
+hyphens hyphens-auto: lines and layout: Flutter hyphenates words only on macOS
+hyphens hyphens-last-word: lines and layout: Flutter hyphenates words only on macOS
+inline inline-nested-faded: painting: letters get other shades of grey from Linux's font renderer than from macOS's
+parts many-shares-of-odd-room: painting: letters get other shades of grey from Linux's font renderer than from macOS's
+svg small-words-in-huge-units: painting: letters get other shades of grey from Linux's font renderer than from macOS's
+text balanced-lines-of-many-kinds: layout: Flutter hyphenates words only on macOS
+text hard-spaces-share-in-spread-lines: painting: letters get other shades of grey from Linux's font renderer than from macOS's
+text last-words-kept-company: lines and layout: Flutter hyphenates words only on macOS
+text lines-at-parts-of-dots: painting: the lines the text engine draws through text cover other parts of a dot
+text lines-in-boxes-at-parts-of-dots: painting: the lines the text engine draws through text cover other parts of a dot
+text lines-on-other-sizes-inside: painting: the lines the text engine draws through text cover other parts of a dot
+text strikes-over-other-sizes: painting: the lines the text engine draws through text cover other parts of a dot
+text text-shadow-blur: painting: letters get other shades of grey from Linux's font renderer than from macOS's
+text underlines-leave-hard-gaps: painting: letters get other shades of grey from Linux's font renderer than from macOS's
+text underlines-run-under-slashes: painting: letters get other shades of grey from Linux's font renderer than from macOS's
+text words-in-64ths: layout: letters are measured in whole or other fractions of a dot by Linux's font renderer

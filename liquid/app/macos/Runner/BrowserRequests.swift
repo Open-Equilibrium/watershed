@@ -7,6 +7,7 @@ private let menuPressCounts: TimeInterval = 60
 private let hostInPrompt = 60
 
 private let mostAsked = 32
+private let plainFile = "It comes from an unencrypted address."
 private let cannotResume =
   "only the page itself can ask for it. Use the page's own button to download it."
 let pressScript = """
@@ -72,21 +73,12 @@ final class PersonPress {
 }
 
 func isLoopback(_ url: URL) -> Bool {
-  guard var host = url.host?.lowercased() else { return false }
-  if host.hasSuffix(".") { host.removeLast() }
+  guard let host = plainHost(url) else { return false }
   if host == "localhost" || host.hasSuffix(".localhost") { return true }
-  var short = in_addr()
-  if inet_aton(host, &short) != 0 {
-    let address = UInt32(bigEndian: short.s_addr)
-    return address >> 24 == 127 || address == 0
-  }
-  var long = in6_addr()
-  guard inet_pton(AF_INET6, host, &long) == 1 else { return false }
-  let bytes = withUnsafeBytes(of: &long) { Array($0) }
-  let empty = { (part: ArraySlice<UInt8>) in part.allSatisfy { $0 == 0 } }
-  if empty(bytes[..<15]) && bytes[15] <= 1 { return true }
-  return empty(bytes[..<10]) && bytes[10...11] == [0xff, 0xff]
-    && (bytes[12] == 127 || empty(bytes[12...]))
+  guard let address = numericHost(host) else { return false }
+  let empty = address.dropLast().allSatisfy { $0 == 0 }
+  if address.count == 4 { return address[0] == 127 || (empty && address[3] == 0) }
+  return empty && address[15] <= 1
 }
 
 struct LoopbackReach: Equatable {
@@ -141,9 +133,12 @@ func isAttachment(_ response: URLResponse) -> Bool {
   return disposition.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("attachment")
 }
 
+typealias MayFetch = (URL, @escaping (Bool) -> Void) -> Void
+
 final class BrowserDownload: NSObject, WKDownloadDelegate {
   private let report: (BrowserRequest) -> Void
   private let ended: (BrowserDownload) -> Void
+  private let mayFetch: MayFetch
   private let limit: Int64
   private var file: URL?
   private var name = "download"
@@ -152,10 +147,13 @@ final class BrowserDownload: NSObject, WKDownloadDelegate {
   private weak var download: WKDownload?
 
   init(
-    limit: Int64 = browserDownloadLimit, report: @escaping (BrowserRequest) -> Void,
+    limit: Int64 = browserDownloadLimit,
+    mayFetch: @escaping MayFetch = { $1(true) },
+    report: @escaping (BrowserRequest) -> Void,
     ended: @escaping (BrowserDownload) -> Void
   ) {
     self.limit = limit
+    self.mayFetch = mayFetch
     self.report = report
     self.ended = ended
   }
@@ -165,7 +163,7 @@ final class BrowserDownload: NSObject, WKDownloadDelegate {
     self.download = download
     size = download.progress.observe(\.completedUnitCount) { [weak self] now, _ in
       guard let self, now.completedUnitCount > self.limit else { return }
-      DispatchQueue.main.async { self.refuse() }
+      DispatchQueue.main.async { self.refuse(self.tooLarge) }
     }
   }
 
@@ -185,6 +183,19 @@ final class BrowserDownload: NSObject, WKDownloadDelegate {
     suggestedFilename: String, completionHandler: @escaping @MainActor (URL?) -> Void
   ) {
     completionHandler(destination(for: response, name: suggestedFilename))
+  }
+
+  func download(
+    _ download: WKDownload, willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest,
+    decisionHandler: @escaping @MainActor (WKDownload.RedirectPolicy) -> Void
+  ) {
+    guard let url = request.url else { return decisionHandler(.cancel) }
+    if name == "download", !url.lastPathComponent.isEmpty { name = url.lastPathComponent }
+    mayFetch(url) { [self] may in
+      decisionHandler(may ? .allow : .cancel)
+      if !may { refuse(plainFile) }
+    }
   }
 
   func downloadDidFinish(_ download: WKDownload) { finished() }
@@ -214,10 +225,10 @@ final class BrowserDownload: NSObject, WKDownloadDelegate {
     if let file { try? FileManager.default.removeItem(at: file) }
   }
 
-  private func refuse() {
+  private func refuse(_ message: String) {
     guard !over else { return }
     drop()
-    tell(tooLarge)
+    tell(message)
   }
 
   private func fail(_ message: String) {
@@ -245,8 +256,13 @@ final class BrowserDownloads {
 
   deinit { quitting.map(NotificationCenter.default.removeObserver) }
 
-  func follow(_ download: WKDownload, report: @escaping (BrowserRequest) -> Void) {
-    let following = BrowserDownload(report: report) { [weak self] in self?.running.remove($0) }
+  func follow(
+    _ download: WKDownload, mayFetch: @escaping MayFetch,
+    report: @escaping (BrowserRequest) -> Void
+  ) {
+    let following = BrowserDownload(mayFetch: mayFetch, report: report) { [weak self] in
+      self?.running.remove($0)
+    }
     running.insert(following)
     following.follow(download)
   }
@@ -272,9 +288,15 @@ private func mainNavigation(of action: WKNavigationAction) -> AnyObject? {
   return action.value(forKey: "_mainFrameNavigation") as AnyObject?
 }
 
+private func ownNavigation(of response: WKNavigationResponse) -> AnyObject? {
+  guard response.responds(to: Selector(("_navigation"))) else { return nil }
+  return response.value(forKey: "_navigation") as AnyObject?
+}
+
 final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
   let press = PersonPress()
-  let dialogs = PageDialogs()
+  let dialogs: PageDialogs
+  let encryption: PageEncryption
   private var pressed: (navigation: AnyObject?, leaves: Bool) = (nil, false)
   private weak var view: BrowserView?
   private let report: (BrowserRequest, _ main: Bool) -> Void
@@ -285,10 +307,15 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
   private var held: [HeldNavigation]?
   private var refused: Set<Bool> = []
 
-  init(report: @escaping (BrowserRequest, _ main: Bool) -> Void) { self.report = report }
+  init(_ sites: BrowserSites, report: @escaping (BrowserRequest, _ main: Bool) -> Void) {
+    self.report = report
+    dialogs = PageDialogs()
+    encryption = PageEncryption(sites, asking: dialogs, press: press)
+  }
 
   func watch(_ view: BrowserView) {
     self.view = view
+    encryption.view = view
     view.uiDelegate = self
     view.navigationDelegate = self
     monitor = NSEvent.addLocalMonitorForEvents(
@@ -352,13 +379,16 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
   }
 
   func start(_ url: URL) {
-    view?.startDownload(using: URLRequest(url: url)) { [weak self] in
-      self?.follow($0, main: false)
+    encryption.mayFetch(url) { [weak self] may in
+      guard may else { return }
+      self?.view?.startDownload(using: URLRequest(url: url)) { self?.follow($0, main: false) }
     }
   }
 
   private func follow(_ download: WKDownload, main: Bool) {
-    browserDownloads.follow(download) { [report] in report($0, main) }
+    browserDownloads.follow(download, mayFetch: encryption.mayFetch) { [report] in
+      report($0, main)
+    }
   }
 
   func mayDownload(
@@ -379,6 +409,7 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
   func webView(_ webView: WKWebView, didCommit committed: WKNavigation!) {
     press.end()
     dialogs.end()
+    encryption.shown(committed)
     explained = false
     refused = []
     view?.committed(committed)
@@ -401,7 +432,7 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
   func webView(
     _ webView: WKWebView, didFailProvisionalNavigation failed: WKNavigation!,
     withError error: Error
-  ) { view?.failed(error, of: failed) }
+  ) { if !encryption.failed(error, by: failed) { view?.failed(error, of: failed) } }
 
   @objc(_webView:navigation:didSameDocumentNavigation:)
   func webView(_ webView: WKWebView, moved navigation: WKNavigation?, how: Int) { view?.moved() }
@@ -447,8 +478,10 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
 
   func webView(
     _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-    decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
+    preferences: WKWebpagePreferences,
+    decisionHandler: @escaping @MainActor (WKNavigationActionPolicy, WKWebpagePreferences) -> Void
   ) {
+    let decide = { (policy: WKNavigationActionPolicy) in decisionHandler(policy, preferences) }
     let request = navigationAction.request
     let source = PageFrame(source: navigationAction)
     let main = navigationAction.targetFrame?.isMainFrame ?? false
@@ -460,20 +493,35 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
     if navigationAction.shouldPerformDownload {
       let may = mayDownload(
         request.url, name: nil, by: source, resumable: canRepeat(request), main: main)
-      return decisionHandler(may ? .download : .cancel)
+      guard may, let url = request.url else { return decide(.cancel) }
+      return encryption.mayFetch(url) { decide($0 ? .download : .cancel) }
     }
     guard mayShow(request.url, inFrame: navigationAction.targetFrame.map { !$0.isMainFrame } ?? false)
-    else { return decisionHandler(.cancel) }
+    else { return decide(.cancel) }
     asked = asked.suffix(mostAsked - 1) + [(request.url, main, source, canRepeat(request))]
     let asks = HeldNavigation(
-      main: main, url: request.url, navigation: navigation, answer: decisionHandler)
+      main: main, url: request.url, navigation: navigation,
+      answer: { [weak self] policy in
+        guard main, policy == .allow, let self else { return decide(policy) }
+        self.encryption.decide(
+          request, by: navigation, from: source,
+          returns: navigationAction.navigationType == .backForward,
+          pressed: self.leaves(by: navigation)
+        ) { way in
+          if #available(macOS 15.2, *) {
+            preferences.preferredHTTPSNavigationPolicy =
+              way == .upgrade ? .errorOnFailure : .keepAsRequested
+          }
+          decide(way == .cancel ? .cancel : .allow)
+        }
+      })
     if main, pressed.navigation !== navigation {
       pressed = (navigation, press.counts(for: source))
     }
     if held != nil {
       held?.append(asks)
     } else {
-      decisionHandler(navigationAction.targetFrame == nil || reaches(asks) ? .allow : .cancel)
+      asks.answer(navigationAction.targetFrame == nil || reaches(asks) ? .allow : .cancel)
     }
   }
 
@@ -481,18 +529,30 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
     _ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
     decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void
   ) {
-    let response = navigationResponse.response
-    if !navigationResponse.canShowMIMEType || isAttachment(response) {
-      let main = navigationResponse.isForMainFrame
-      let ask =
-        asked.last { $0.url == response.url && $0.main == main }
-        ?? asked.last { main && $0.main }
-      let may = mayDownload(
-        response.url, name: response.suggestedFilename, by: ask?.frame,
-        resumable: ask?.resumable ?? false, main: main)
-      return decisionHandler(may ? .download : .cancel)
+    guard navigationResponse.isForMainFrame, let url = navigationResponse.response.url else {
+      return receive(navigationResponse, decisionHandler)
     }
-    decisionHandler(.allow)
+    let navigation = ownNavigation(of: navigationResponse) ?? view?.records.navigation
+    encryption.mayShow(url, by: navigation) { [weak self] may in
+      guard may, let self else { return decisionHandler(.cancel) }
+      self.receive(navigationResponse, decisionHandler)
+    }
+  }
+
+  private func receive(
+    _ navigationResponse: WKNavigationResponse,
+    _ answer: @escaping @MainActor (WKNavigationResponsePolicy) -> Void
+  ) {
+    let response = navigationResponse.response
+    guard !navigationResponse.canShowMIMEType || isAttachment(response) else { return answer(.allow) }
+    let main = navigationResponse.isForMainFrame
+    let ask =
+      asked.last { $0.url == response.url && $0.main == main }
+      ?? asked.last { main && $0.main }
+    let may = mayDownload(
+      response.url, name: response.suggestedFilename, by: ask?.frame,
+      resumable: ask?.resumable ?? false, main: main)
+    answer(may ? .download : .cancel)
   }
 
   func webView(

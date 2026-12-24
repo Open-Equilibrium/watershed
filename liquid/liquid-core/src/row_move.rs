@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use automerge::legacy::Key;
 use automerge::transaction::Transactable;
@@ -43,6 +43,7 @@ pub enum FieldMove {
 }
 
 pub(crate) type RowAt = (BlockId, RowId);
+pub(crate) type MovedOn = HashMap<String, Vec<RowAt>>;
 type Matching = Vec<(FieldId, FieldMove)>;
 type Shown = Vec<(String, Option<PageId>)>;
 
@@ -416,6 +417,16 @@ impl<S: Store> Workspace<S> {
             Err(error) => return Err(error),
         };
         Ok(moved(doc, table, row).map_or_else(|| (table.clone(), row.clone()), |moved| moved.to))
+    }
+
+    pub(crate) fn moved_on(&mut self, table: &BlockId) -> Result<MovedOn, Error> {
+        if self.table_name(table)?.is_none() {
+            return Ok(MovedOn::new());
+        }
+        let moved = self.table_index(table)?.1.moved.clone().into_iter();
+        moved
+            .map(|(row, (there, now))| Ok((row.to_string(), self.places_of(&there, &now)?)))
+            .collect()
     }
 
     pub(crate) fn places_of(&mut self, table: &BlockId, row: &RowId) -> Result<Vec<RowAt>, Error> {

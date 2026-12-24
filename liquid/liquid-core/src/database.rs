@@ -260,7 +260,7 @@ pub(crate) struct Unlinked {
     pub(crate) rows: Arc<HashSet<RowId>>,
 }
 
-fn stamp() -> u64 {
+pub(crate) fn stamp() -> u64 {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
@@ -1259,7 +1259,7 @@ pub(crate) fn conversion(
     Ok(told)
 }
 
-fn display(cell: &Cell, names: &HashMap<String, String>) -> String {
+pub(crate) fn display(cell: &Cell, names: &HashMap<String, String>) -> String {
     match cell {
         Cell::Empty => String::new(),
         Cell::Text(text) | Cell::Date(text) => text.clone(),
@@ -1277,7 +1277,12 @@ fn display(cell: &Cell, names: &HashMap<String, String>) -> String {
     }
 }
 
-fn converted(cell: &Cell, text: &str, to: FieldKind, options: &HashMap<String, String>) -> Cell {
+pub(crate) fn converted(
+    cell: &Cell,
+    text: &str,
+    to: FieldKind,
+    options: &HashMap<String, String>,
+) -> Cell {
     let kept = || {
         if text.is_empty() {
             Cell::Empty
@@ -1470,6 +1475,22 @@ pub(crate) fn linkable(doc: &AutoCommit, block: &BlockId, row: &RowId) -> Result
     }
 }
 
+pub(crate) fn shows_field(
+    doc: &AutoCommit,
+    block: &BlockId,
+    field: &str,
+    option: Option<&str>,
+) -> bool {
+    let fields = entry(doc, block).and_then(|entry| map(doc, &entry, FIELDS));
+    let Some(field) = (fields.ok()).and_then(|fields| model::live_in(doc, &fields, field)) else {
+        return false;
+    };
+    option.is_none_or(|option| {
+        let options = model::child(doc, &field, OPTIONS);
+        options.is_some_and(|options| model::live_in(doc, &options, option).is_some())
+    })
+}
+
 pub(crate) fn row_existed(
     doc: &AutoCommit,
     block: &BlockId,
@@ -1544,6 +1565,33 @@ pub(crate) fn any_cell(
     }
     let shapes = HashMap::from([(field.id.to_string(), shape)]);
     cells(doc, &rows, row.as_str(), &shapes).remove(field.id.as_str())
+}
+
+pub(crate) fn numbered_row(
+    doc: &AutoCommit,
+    block: &BlockId,
+    row: &RowId,
+    database: &Database,
+) -> Result<Option<(Option<String>, bool)>, Error> {
+    let entry = entry(doc, block)?;
+    let rows = map(doc, &entry, ROWS)?;
+    let Some(stored) = model::entry_in(doc, &rows, row.as_str()) else {
+        return Ok(None);
+    };
+    let number_key = numbering::number_key(doc, &entry);
+    let read = Indexed::read(doc, &rows, &stored, &HashMap::new(), &number_key);
+    let mut fields = database.fields.iter();
+    let id = fields.find(|field| field.kind == FieldKind::Id);
+    let shown_id = id.map(|field| {
+        let numbered = || NumberedId {
+            prefix: field.prefix.clone(),
+            number: read.number,
+            shared: false,
+            brought: false,
+        };
+        read.brought().cloned().unwrap_or_else(numbered).to_string()
+    });
+    Ok(Some((shown_id, read.written)))
 }
 
 pub(crate) fn row_cells(

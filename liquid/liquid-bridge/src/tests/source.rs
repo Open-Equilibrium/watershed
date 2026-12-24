@@ -1,5 +1,6 @@
 use super::space::{Space, every_entry, mutation, query};
 use crate::api::chart::{BridgeChartKind, BridgeChartSetup, BridgeChartValue};
+use crate::api::database::BridgeGroupUnit;
 use crate::api::source::{
     BridgeFileView, BridgeRead, BridgeSourceFilter, BridgeSourceKind, BridgeSourceList,
     BridgeSourceRepository, BridgeSourceTab, BridgeSourceTabSetup,
@@ -85,6 +86,12 @@ fn a_source_feeds_a_chart_moves_is_found_again_and_leaves_no_name_behind() {
         group: Some(table.columns[0].id.clone()),
         value: BridgeChartValue::Sum,
         field: Some(table.columns[1].id.clone()),
+        filters: Vec::new(),
+        unit: Some(BridgeGroupUnit::Month),
+        from: None,
+        to: None,
+        over_time: false,
+        even: false,
     };
     let set = mutation!(SetChart, page = page, block = &chart, chart = setup.clone());
     space.make(set);
@@ -107,7 +114,7 @@ fn a_source_feeds_a_chart_moves_is_found_again_and_leaves_no_name_behind() {
         space.source_path(file.clone()).unwrap().as_ref(),
         Some(&found)
     );
-    let version = space.versions(page.clone()).unwrap().remove(0).after;
+    let version = space.versions(page).remove(0).after;
     let preview = space.preview(page.clone(), version).unwrap();
     assert!(preview.locate_source(file.clone(), found).is_err());
 

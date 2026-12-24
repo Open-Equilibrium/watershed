@@ -90,7 +90,9 @@ pub(crate) fn remove(doc: &mut AutoCommit, obj: &ObjId, key: &str) -> Result<(),
         && doc.object_type(&entry)? == ObjType::Map
         && let Some((deleted, _)) = doc.get(&entry, DELETED)?
     {
-        if deleted.as_bool() == Some(true) {
+        if model::is_lost(doc, &entry) {
+            doc.delete(&entry, model::LOST)?;
+        } else if deleted.as_bool() == Some(true) {
             return Ok(());
         }
         return model::mark_undone(doc, &entry);
