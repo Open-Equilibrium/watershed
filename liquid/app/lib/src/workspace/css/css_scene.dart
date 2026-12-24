@@ -25,6 +25,8 @@ import 'css_svg.dart';
 import 'css_tree.dart';
 import 'css_value.dart';
 
+const _wide = 1e6;
+
 final class Scene(final AppInk ink) extends ChangeNotifier {
   late final measure = BoxMeasure(ink);
   late final _painter = ScenePainter(ContentPainter(measure));
@@ -45,6 +47,8 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
   double view = 0;
   double tall = 0;
   double _from = 0;
+  bool full = false;
+  Rect? _band;
   final snapped = <Object, Snap>{};
   bool Function(Box box)? drifting;
   final _interned = <String, CssStyle>{};
@@ -53,8 +57,21 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
   bool get heavy => root?.heavy ?? false;
 
   bool get moving => movers.any(
-    (box) => box.motion!.running || box.motion!.happened.isNotEmpty,
+    (box) =>
+        box.motion!.running && !_rests(box) || box.motion!.happened.isNotEmpty,
   );
+
+  bool _rests(Box box) {
+    if (!box.shape || box.id != null || relayout) return false;
+    var host = box;
+    while (host.shape) {
+      if (host.style.display == 'none') return true;
+      host = host.parent!;
+    }
+    if (host.parent case final img? when img.tag == 'img') host = img;
+    final place = placed(root!, host, host.rect);
+    return place.bottom < _from || place.top > _from + view * scale;
+  }
 
   void update(Json tree) {
     final css = tree['css']! as Json;
@@ -110,7 +127,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
         ..record = null
         ..columns?.forget();
       final (bitmap, drawing) = (box.bitmap, box.drawing?.$1);
-      if (!kept.contains(bitmap)) bitmap?.dispose();
+      if (!kept.contains(bitmap)) bitmap?.clear();
       if (!kept.contains(drawing)) drawing?.dispose();
     }
   }
@@ -309,7 +326,9 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     relayout = false;
     for (final box in top.all) {
       if (box.base.snaps != null) _snap(box);
-      box.record = null;
+      box
+        ..reach = null
+        ..record = null;
     }
     return Size(width, tall);
   }
@@ -347,7 +366,21 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
   }
 
   void paint(PaintingContext context, Offset offset) =>
-      _painter.paint(context, offset, root!);
+      _painter.paint(context, offset, root!, seen: _band, full: full);
+
+  void look(double top, double bottom, double most) {
+    from = top;
+    final band = _band;
+    if (band != null && band.top <= top && band.bottom >= bottom) return;
+    final room = math.max(bottom - top, 0) / 2;
+    _band = .fromLTRB(
+      -_wide,
+      top - room,
+      _wide,
+      math.max(bottom, top + most) + room,
+    );
+    if (band != null) painted();
+  }
 
   Box? hit(Offset at) => switch (root) {
     final root? => _reached(root, hitBox(root, at, whole)),

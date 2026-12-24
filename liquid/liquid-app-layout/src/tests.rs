@@ -156,6 +156,12 @@ fn a_picture_takes_the_size_css_gives_replaced_elements() {
             json!({"width": 60, "padding-left": 20, "box-sizing": "border-box"}),
             [60.0, 20.0],
         ),
+        (
+            &block,
+            &json!([2800, 1574, 2800.0 / 1574.0, 2]),
+            json!({"width": 744}),
+            [744.0, 418.218_75],
+        ),
         (&block, &drawing, json!({}), [60.0, 30.0]),
         (&block, &drawing, json!({"height": 30}), [60.0, 30.0]),
         (&block, &bare, json!({}), [300.0, 150.0]),

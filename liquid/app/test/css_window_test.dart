@@ -153,6 +153,90 @@ void main() {
     expect(beats(), greaterThan(before));
   });
 
+  testWidgets('a moving SVG file keeps its App awake only where it is seen', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    Widget page({bool still = false}) => MaterialApp(
+      theme: liquidTheme(.light),
+      home: MediaQuery(
+        data: MediaQueryData(disableAnimations: still),
+        child: Material(
+          child: SingleChildScrollView(
+            controller: scroll,
+            child: CssView(app: kit.app, height: 600),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(page());
+    await tester.pump();
+    const moving = {
+      'animation-name': ['a'],
+      'animation-frames': [
+        [
+          [
+            1.0,
+            {'opacity': 0},
+            null,
+          ],
+        ],
+      ],
+      'animation-duration': [2],
+      'animation-iteration-count': [-1],
+      'animation-timing-function': ['linear'],
+    };
+    Map<String, Object?> file(int style) => {
+      'type': 'svg',
+      'id': null,
+      's': 1,
+      'props': {'viewBox': '0 0 9 9'},
+      'children': [
+        {
+          'type': 'rect',
+          'id': null,
+          's': style,
+          'props': {'width': '9', 'height': '9'},
+          'children': <Object?>[],
+        },
+      ],
+    };
+    void show(int style) => kit.answer(
+      el('html', 0, 0, [
+        el('img', 1, 1, [file(style)], {'src': 'a.svg'}),
+        el('div', 2, 2),
+      ]),
+      [
+        {'display': 'block'},
+        {'display': 'block', 'width': 40, 'height': 40},
+        {'display': 'block', 'height': 3000},
+        moving,
+        {...moving, 'display': 'none'},
+      ],
+    );
+    Future<bool> awake() async {
+      for (var turn = 0; turn < 4; turn++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      return tester.hasRunningAnimations;
+    }
+
+    show(3);
+    expect(await awake(), isTrue);
+    scroll.jumpTo(2000);
+    expect(await awake(), isFalse);
+    scroll.jumpTo(0);
+    expect(await awake(), isTrue);
+    show(4);
+    expect(await awake(), isFalse);
+    show(3);
+    expect(await awake(), isTrue);
+    await tester.pumpWidget(page(still: true));
+    expect(await awake(), isFalse);
+  });
+
   testWidgets('a refused mouse press moves no focus', (tester) async {
     final kit = CssKit(tester);
     await kit.show(
@@ -272,6 +356,64 @@ void main() {
     expect((once.a * 255).round(), closeTo(128, 1));
     expect(await kit.pixel(50, 60), once);
     expect((await kit.pixel(30, 60)).a, 0);
+  });
+
+  testWidgets('a canvas shows another as it was when it took it', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    final canvas = el('canvas', 1, 0, [], {'ref': 7});
+    await kit.show(
+      el('html', 0, 0, [canvas]),
+      [_block],
+      state: {
+        'asks': [
+          [
+            1,
+            -1,
+            'draw',
+            2,
+            1,
+            [1, 0xffff0000, 25, 0, 0, 1, 1, 1, 0xff0000ff, 25, 1, 0, 1, 1],
+          ],
+          [
+            2,
+            7,
+            'draw',
+            100,
+            40,
+            [13, 0, 57, -1, 0, 0, 40, 40],
+          ],
+          [
+            3,
+            -1,
+            'draw',
+            2,
+            1,
+            [1, 0xff00ff00, 25, 0, 0, 2, 1],
+          ],
+          [
+            4,
+            7,
+            'draw',
+            100,
+            40,
+            [57, -1, 60, 0, 40, 40, 57, 7, 0, 20, 0, 0],
+          ],
+          [5, -1, 'draw', 0, 0, <Object?>[]],
+        ],
+      },
+    );
+    await tester.pump();
+    await tester.pump();
+    final [red, blue, none, green] = [
+      for (final x in [18, 22, 50, 80]) await kit.pixel(x, 46),
+    ];
+    expect((red.r, red.b), (1, 0));
+    expect((blue.r, blue.b), (0, 1));
+    expect(none.a, 0);
+    expect((green.g, green.a), (1, 1));
+    expect(kit.reported, isEmpty);
   });
 
   String packed(List<int> pixels) => base64.encode(zlib.encode(pixels));

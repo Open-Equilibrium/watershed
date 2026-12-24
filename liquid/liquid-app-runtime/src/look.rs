@@ -33,6 +33,12 @@ impl Picture {
         })
     }
 
+    fn moves(&self) -> bool {
+        let styles = self.tree["css"]["styles"].as_array();
+        let mut styles = styles.into_iter().flatten();
+        styles.any(|style| style["animation-name"].is_array())
+    }
+
     fn inside(&self, first: usize) -> Value {
         let mut tree = self.tree["children"][0].clone();
         stand(&mut tree, first);
@@ -107,6 +113,15 @@ impl Look {
             let picture = Picture::new(own.as_ref().unwrap_or(&plain), &drawing, &mut work)?;
             pictures.insert(name.clone(), picture);
         }
+        let still = styles.urls.iter().filter(|(url, _)| {
+            let picture: Option<&Picture> = pictures.get(url);
+            picture.is_some_and(Picture::moves)
+        });
+        let still = still.map(|(url, place)| {
+            format!("{place}: {url} stands still in url(); show it in <img> to let it move")
+        });
+        let still: Vec<String> = still.collect();
+        styles.notes.extend(still);
         let images = pictures.keys().chain(app.assets.keys()).cloned().collect();
         Ok(Self {
             styles,
@@ -301,7 +316,6 @@ mod tests {
     fn a_style_in_an_svg_file_names_what_it_cannot_do_at_its_line() {
         for (rules, named) in [
             ("@media (width > 1px) { a { fill: red } }", "a.svg:2:"),
-            ("@keyframes a { to { fill: red } }", "@keyframes"),
             (
                 "@font-face { font-family: A; src: url(a.ttf) }",
                 "@font-face",
@@ -319,5 +333,127 @@ mod tests {
         let mut tree = json!({"type": "p", "props": {}, "children": many});
         let error = look.embed(&mut tree).expect_err("costly");
         assert!(error.message().contains("filter"), "{error}");
+    }
+
+    #[test]
+    fn a_moving_svg_file_says_that_it_stands_still_in_url() {
+        let svg = "<svg><g><animate attributeName='opacity' to='0' dur='1s'/></g></svg>";
+        let css = "p { background: url(a.svg) }";
+        let texts = [("a.svg", svg), ("a.css", css), ("ui.tsx", "")];
+        let files: BTreeMap<String, String> = texts
+            .map(|(name, text)| (name.to_owned(), text.to_owned()))
+            .into();
+        let import = crate::transform::Import {
+            name: "./a.css".to_owned(),
+            at: 0,
+            bound: false,
+            erased: false,
+        };
+        let entry = crate::transform::Built {
+            imports: vec![import],
+            ..Default::default()
+        };
+        let modules = Modules::from([
+            ("ui.tsx".to_owned(), entry.into()),
+            ("a.css".to_owned(), Default::default()),
+        ]);
+        let look = Look::new(&files.into(), &modules, "ui.tsx").expect("a look");
+        assert_eq!(look.notes().len(), 1, "{:?}", look.notes());
+        assert!(look.notes()[0].contains("a.svg stands still"));
+    }
+
+    fn moved(svg: &str) -> Vec<Value> {
+        let look = look(svg).unwrap_or_else(|told| panic!("{svg}: {told}"));
+        let styles = look.pictures["a.svg"].tree["css"]["styles"].as_array();
+        let moving = styles.into_iter().flatten().cloned();
+        moving
+            .filter(|style| style["animation-name"].is_array())
+            .collect()
+    }
+
+    #[test]
+    fn an_svg_file_moves_by_its_style_and_by_its_own_elements() {
+        let turn = "@keyframes a { to { rotate: 90deg } } g { animation: a 2s infinite }";
+        let styles = moved(&format!("<svg><style>{turn}</style><g/></svg>"));
+        assert_eq!(
+            styles[0]["animation-frames"][0][0][1]["rotate"],
+            json!([["rotate", 0.0, 0.0, 1.0, 90.0]]),
+            "{styles:?}"
+        );
+        let styles = moved(
+            "<svg><g id='b' opacity='0'><path/>\
+             <animate attributeName='opacity' dur='4s' begin='1s' repeatCount='indefinite' calcMode='discrete' values='0;1;0;' keyTimes='0;.25;.5'/>\
+             <animateMotion dur='2s' fill='freeze' path='M10 0 h10 v-30' keyPoints='0;0;1' keyTimes='0;0.5;1' calcMode='linear'/></g>\
+             <animate href='#b' attributeName='fill' from='red' to='blue' dur='.5s'/></svg>",
+        );
+        let style = &styles[0];
+        let each = |name: &str| {
+            let numbers = style[name].as_array().into_iter().flatten();
+            numbers.filter_map(Value::as_f64).collect::<Vec<_>>()
+        };
+        assert_eq!(each("animation-duration"), [4.0, 2.0, 0.5]);
+        assert_eq!(each("animation-delay"), [1.0, 0.0, 0.0]);
+        assert_eq!(each("animation-iteration-count"), [-1.0, 1.0, 1.0]);
+        assert_eq!(
+            style["animation-fill-mode"],
+            json!(["none", "forwards", "none"])
+        );
+        let steps = |at: usize, name: &str| {
+            let steps = style["animation-frames"][at].as_array().expect("steps");
+            let step = |step: &Value| (step[0].as_f64().expect("a time"), step[1][name].clone());
+            steps.iter().map(step).collect::<Vec<_>>()
+        };
+        let shown = [(0.0, 0.0), (0.25, 1.0), (0.5, 0.0), (1.0, 0.0)];
+        assert_eq!(
+            steps(0, "opacity"),
+            shown.map(|(at, value)| (at, json!(value)))
+        );
+        let way = steps(1, "translate");
+        let times: Vec<f64> = way.iter().map(|(at, _)| *at).collect();
+        assert_eq!(times, [0.0, 0.5, 0.625, 1.0], "{way:?}");
+        assert!(way[2].1.to_string().contains("20.0"), "{way:?}");
+        assert_eq!(steps(2, "fill")[1].1, "#0000ffff");
+    }
+
+    #[test]
+    fn a_movement_an_svg_file_cannot_have_is_named_at_its_line() {
+        let long = "M0 0 ".to_owned() + &"h1 v1 ".repeat(200);
+        for (element, named) in [
+            (
+                "animate attributeName='opacity' values='0;1'",
+                "needs a dur",
+            ),
+            (
+                "animate attributeName='opacity' to='1' dur='1s' begin='x.click'",
+                "is no time",
+            ),
+            (
+                "animate attributeName='opacity' values='0;1' keyTimes='0;.5' dur='1s'",
+                "end with 1",
+            ),
+            (
+                "animate attributeName='opacity' by='1' dur='1s'",
+                "use to or values",
+            ),
+            (
+                "animate attributeName='opacity' to='}' dur='1s'",
+                "not readable",
+            ),
+            (
+                "animate attributeName='opacity' to='1' dur='1s' href='#none'",
+                "#none",
+            ),
+            ("animateMotion dur='1s'", "needs path"),
+            ("animateMotion dur='1s' path='M0 0'", "no length"),
+            (
+                &format!("animateMotion dur='1s' path='{long}'"),
+                "more than 256 steps",
+            ),
+        ] {
+            let told = look(&format!("<svg>\n<g><{element}/></g></svg>"));
+            let told = told.err().unwrap_or_default();
+            assert!(told.contains(named), "{element}: {told}");
+            assert!(told.contains("line 2") || named == "#none", "{told}");
+        }
     }
 }

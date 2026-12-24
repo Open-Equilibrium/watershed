@@ -370,14 +370,14 @@ export default () => <main>{Array.from({ length: 90 }, (_, at) =>
         session.run("app check", json!({})).unwrap()["errors"].clone()
     };
     assert_eq!(
-        errors(".key:hover, section:active { filter: brightness(1.1) }"),
+        errors(".key:hover, section:active { filter: blur(2px) }"),
         json!([])
     );
     for css in [
-        "main:hover .key { filter: brightness(1.1) }",
-        "main:has(.key:active) section { filter: brightness(1.1) }",
-        "main:has(.k7:hover) .key { filter: brightness(1.1) }",
-        ".key { filter: brightness(1.1) }",
+        "main:hover .key { filter: blur(2px) }",
+        "main:has(.key:active) section { filter: blur(2px) }",
+        "main:has(.k7:hover) .key { filter: blur(2px) }",
+        ".key { filter: blur(2px) }",
     ] {
         let found = errors(css);
         let said = found[0].as_str().unwrap_or_default();
@@ -388,7 +388,7 @@ export default () => <main>{Array.from({ length: 90 }, (_, at) =>
 #[test]
 fn a_check_names_the_pointer_places_it_left_untried_and_only_those() {
     let mut session = Session::new();
-    let css = ".key:hover { filter: brightness(1.1) }";
+    let css = ".key:hover { filter: blur(2px) }";
     session.write("look.css", css).unwrap();
     let mut untried = |kinds: usize| {
         let ui = format!(

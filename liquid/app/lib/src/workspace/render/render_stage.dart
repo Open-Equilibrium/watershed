@@ -31,6 +31,7 @@ class RenderStage({
   final bool dark = false,
   final bool reduced = false,
   final double width = 760,
+  final bool full = true,
 }) {
   final scroll = ScrollController();
   final _picture = GlobalKey();
@@ -59,7 +60,11 @@ class RenderStage({
                     listenable: app,
                     builder: (_, _) => app.tree == null
                         ? const SizedBox(height: 40)
-                        : CssView(app: app, height: size.maxHeight - 2 * _edge),
+                        : CssView(
+                            app: app,
+                            height: size.maxHeight - 2 * _edge,
+                            full: full,
+                          ),
                   ),
                 ),
               ),

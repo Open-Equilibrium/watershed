@@ -146,6 +146,7 @@ final class Box(
   bool heavy = false;
   late Box owner;
   List<Box> layers = [];
+  (Rect?,)? reach;
   Record? _record;
 
   Record? get record => _record;

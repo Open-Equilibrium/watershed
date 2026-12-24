@@ -106,10 +106,19 @@ const PAGE = only("document.documentElement", {
   classList: "keep the class in state and write it in the className of your outermost element", dataset: "write data- attributes on your outermost element",
 });
 globalThis.document = only("the document of an App", {
-  documentElement: PAGE, addEventListener: WINDOW.addEventListener, removeEventListener: WINDOW.removeEventListener,
+  documentElement: PAGE,
+  getElementById(id) {
+    const shown = view?.orders.at(-1)?.[1] ?? [];
+    const found = shown.find((node) => node.order >= 0 && node.props.id !== undefined && `${node.props.id}` === `${id}`);
+    return found && id !== "" ? handle(found) : null;
+  },
+  createElement(tag) {
+    if (`${tag}`.toLowerCase() !== "canvas") throw new Error(`document.createElement makes only a "canvas" to draw on out of sight; render a <${tag}> in the view`);
+    return hiddenCanvas();
+  },
+  addEventListener: WINDOW.addEventListener, removeEventListener: WINDOW.removeEventListener,
 }, "use state, className and ref", {
-  getElementById: REF, querySelector: REF, querySelectorAll: REF, getElementsByClassName: REF, getElementsByTagName: REF,
-  createElement: "render the element; to make a picture larger, draw it on its own small <canvas> and give that a CSS width, smooth or with image-rendering: pixelated; for drawings on top, lay a second <canvas> over it with position: absolute",
+  querySelector: REF, querySelectorAll: REF, getElementsByClassName: REF, getElementsByTagName: REF,
   createElementNS: "render the element, for example <svg>", createTextNode: "render the text",
   body: "style body in a .css file; for elements use a ref", head: "import a .css file in ui.tsx",
   title: "a person names the App; show a heading in the view", cookie: "keep data in a table of the App", location: "Apps have no address; keep the open part in state",

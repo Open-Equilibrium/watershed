@@ -52,6 +52,17 @@ function notify() {
   for (const observer of [...view.observers]) observer.look();
 }
 
+function sized(node, side, size) {
+  if (node.type !== "canvas" || node.id >= 0) throw new Error("write width and height on the element, for example <canvas width={size}>");
+  node.props[side] = size;
+  const [width, height] = sizeOf(node);
+  if (node.pen) {
+    Object.assign(node.pen, { width, height });
+    node.pen.reset();
+  }
+  weigh(node);
+}
+
 class AppElement {
   #node;
   constructor(node) { this.#node = node; }
@@ -103,8 +114,8 @@ class AppElement {
   }
   get width() { return this.#node.type === "canvas" ? sizeOf(this.#node)[0] : this.offsetWidth; }
   get height() { return this.#node.type === "canvas" ? sizeOf(this.#node)[1] : this.offsetHeight; }
-  set width(_) { throw new Error("write width and height on the element, for example <canvas width={size}>"); }
-  set height(_) { this.width = 0; }
+  set width(size) { sized(this.#node, "width", size); }
+  set height(size) { sized(this.#node, "height", size); }
   getContext(kind) { return penOf(this.#node, kind); }
   click() {
     const outer = view.coded;

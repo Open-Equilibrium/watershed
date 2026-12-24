@@ -22,6 +22,7 @@ final class CssAsks({
   required final CssInput input,
   required final CssScroll scrolls,
   required final CssFiles files,
+  required final CanvasDraws draws,
 }) {
   bool get told => _told == app.ran;
   int _told = 0;
@@ -33,25 +34,29 @@ final class CssAsks({
     for (final ask in asks.cast<List<Object?>>()) {
       final [turn as int, id, what, ...rest] = ask;
       if (turn <= app.ran) continue;
-      if (what != 'draw') return;
+      if (what != 'draw') break;
       app.ran = turn;
-      _drawn(id, rest);
+      _draw(id! as int, rest);
     }
+    settled();
   }
 
-  void _drawn(Object? id, List<Object?> rest) {
+  void _draw(int id, List<Object?> rest) {
     final [width, height, commands] = rest;
-    final box = elements[id];
-    if (box == null || box.tag != 'canvas') return;
-    final scene = elements.scene;
-    final bitmap = box.bitmap ??= CanvasBitmap();
     final size = Size(number(width), number(height));
-    if (bitmap.draw(size, commands! as List<Object?>, scene.ink)) {
-      box.owner.record = null;
-      scene.painted();
+    draws.add(id, size, commands! as List<Object?>);
+  }
+
+  void settled() {
+    final scene = elements.scene;
+    final drawn = draws.flush(scene.ink);
+    if (drawn.isEmpty) return;
+    for (final id in drawn) {
+      elements[id]?.owner.record = null;
     }
+    scene.painted();
     final held = scene.root!.all.fold(
-      0.0,
+      draws.hiddenPixels,
       (sum, box) => sum + (box.bitmap?.pixels ?? 0),
     );
     if (held > maxImagesPixels) {
@@ -67,10 +72,11 @@ final class CssAsks({
       app.ran = turn;
       _run(id, what, rest);
     }
+    settled();
   }
 
   void _run(Object? id, String what, List<Object?> rest) {
-    if (what == 'draw') return _drawn(id, rest);
+    if (what == 'draw') return _draw(id! as int, rest);
     if (what == 'failed') return _failed('${rest.firstOrNull}');
     final busy = AppLinks.asking || CssFiles.asking;
     if (busy && _taking.contains(what)) return;

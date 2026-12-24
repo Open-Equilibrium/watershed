@@ -29,9 +29,13 @@ impl Asks {
 
     pub fn draw(&mut self, mut said: Vec<Value>, weight: Weight) -> Result<(), AppError> {
         let sent = self.sent;
-        let unsent = |ask: &&mut Ask| ask.turn > sent && ask.weight.is_some();
-        let same = |ask: &&mut Ask| ask.said[0] == said[0];
-        let before = self.held.iter_mut().rev().filter(unsent).find(same);
+        let unsent = |ask: &&mut Ask| ask.turn > sent && !weight.reads();
+        let same = |ask: &Ask| ask.weight.is_some() && ask.said[0] == said[0];
+        let reads = |ask: &Ask| ask.weight.is_some_and(Weight::reads);
+        let mut recent = self.held.iter_mut().rev().take_while(unsent);
+        let before = recent
+            .find(|ask| same(ask) || reads(ask))
+            .filter(|ask| same(ask));
         match before {
             Some(before) if before.said[2..4] == said[2..4] => {
                 let more = said[4].as_array_mut().map(std::mem::take);

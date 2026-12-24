@@ -45,7 +45,7 @@ mod tests {
         assert!(super::check(&nodes(crate::MAX_VIEW_NODES - 1)).is_ok());
         refused(
             nodes(crate::MAX_VIEW_NODES),
-            "the App view has more than 2000 nodes; show fewer rows",
+            "the App view has more than 3000 nodes; show fewer rows",
         );
         let timers = vec![json!([1, 50]); crate::MAX_VIEW_TIMERS + 1];
         let busy = json!({"type": "div", "timers": timers});

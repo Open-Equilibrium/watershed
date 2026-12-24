@@ -11,7 +11,7 @@ import '../app_address.dart';
 import '../app_view.dart';
 import 'css_asks.dart';
 import 'css_assets.dart';
-import 'css_box.dart';
+import 'css_bitmap.dart';
 import 'css_canvas.dart';
 import 'css_elements.dart';
 import 'css_events.dart';
@@ -36,6 +36,7 @@ class const CssView({
   super.key,
   required final AppView app,
   final double? height,
+  final bool full = false,
 }) extends StatefulWidget {
   @override
   State<CssView> createState() => CssViewState();
@@ -49,9 +50,16 @@ class CssViewState()
     AppInk(
       fonts: CssFonts(),
       images: _assets.image,
+      canvases: _draws.image,
       settled: _assets.settled,
       cut: _cut,
     ),
+  );
+  late final CanvasDraws _draws = CanvasDraws(
+    shown: (id) => switch (elements[id]) {
+      final box? when box.tag == 'canvas' => box.bitmap ??= CanvasBitmap(),
+      _ => null,
+    },
   );
   late final elements = CssElements(scene);
   late final _events = CssEvents(
@@ -83,6 +91,7 @@ class CssViewState()
     input: input,
     scrolls: _scrolls,
     files: _files,
+    draws: _draws,
   );
   late final _timers = CssTimers((id) => widget.app.send(id, null));
   late final _parts = SceneParts(scene, input);
@@ -121,6 +130,7 @@ class CssViewState()
   @override
   void initState() {
     super.initState();
+    scene.full = widget.full;
     widget.app
       ..onFrame = ((frame) => _guarded(() => _framed(frame)))
       ..addListener(_listened);
@@ -146,7 +156,10 @@ class CssViewState()
     final media = MediaQuery.of(context);
     final ws = context.ws;
     _window = media.size.height;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _resized());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _resized();
+      _look();
+    });
     _around = {
       'dark': Theme.of(context).brightness == .dark,
       'reduced': media.disableAnimations,
@@ -190,6 +203,7 @@ class CssViewState()
     _scrolls.dispose();
     input.dispose();
     _assets.dispose();
+    _draws.clear();
     scene.dispose();
     super.dispose();
   }
@@ -224,9 +238,7 @@ class CssViewState()
     scene.ink
       ..fonts = fonts
       ..renew();
-    for (final box in scene.root?.all ?? const <Box>[]) {
-      if (box.bitmap?.flush(scene.ink) ?? false) box.owner.record = null;
-    }
+    if (scene.root != null) _asks.settled();
     scene.forget();
   }
 
@@ -294,6 +306,7 @@ class CssViewState()
     _notices.clear();
     _timers.clear();
     elements.reset();
+    _draws.clear();
     _files.release();
     _events.release();
     _restyle(fresh: true);
@@ -406,7 +419,11 @@ class CssViewState()
         visible = rect.overlaps(window);
         final view = window.shift(-rect.topLeft);
         elements.window = view.topLeft * scene.scale & view.size * scene.scale;
-        scene.from = view.top * scene.scale;
+        scene.look(
+          view.top * scene.scale,
+          view.bottom * scene.scale,
+          _window * scene.scale,
+        );
       }
     }
     _inView = visible;
@@ -506,7 +523,12 @@ class CssViewState()
         box,
         replay(
           frame['draw']! as List<Object?>,
-          AppInk(fonts: scene.ink.fonts, images: _assets.image, cut: _cut),
+          AppInk(
+            fonts: scene.ink.fonts,
+            images: _assets.image,
+            canvases: _draws.image,
+            cut: _cut,
+          ),
         ),
       );
     }

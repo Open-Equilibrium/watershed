@@ -285,6 +285,20 @@ fn an_app_view_spends_bounded_work_on_effects_variables_and_styles() {
         error.contains("at most 64 can; put one effect on"),
         "{error}"
     );
+    for free in [
+        ".a { filter: grayscale(1) sepia(0.5) }",
+        "@keyframes dim { to { filter: brightness(0.5) } } .a { animation: dim 1s }",
+    ] {
+        assert!(styled(free, &blurred, &around).is_ok(), "{free}");
+    }
+    for costly in [
+        "filter: grayscale(1) blur(1px)",
+        "filter: invert(1) invert(1) invert(1) invert(1) invert(1)",
+        "backdrop-filter: grayscale(1)",
+    ] {
+        let error = styled(&format!(".a {{ {costly} }}"), &blurred, &around).unwrap_err();
+        assert!(error.contains("at most 64 can"), "{costly}: {error}");
+    }
     let css = "@keyframes glow { to { filter: blur(1px) } } .a { animation: glow 1s }";
     let error = styled(css, &blurred, &around).unwrap_err();
     assert!(
@@ -438,6 +452,18 @@ fn scrollbar_parts_colour_the_thumb_and_say_what_does_not_show() {
             notes,
             "{css}"
         );
+    }
+}
+
+#[test]
+fn a_drawing_gives_the_size_of_its_words_without_a_unit() {
+    for size in [json!("34"), json!(34), json!(" 34px ")] {
+        let mut text = node("text", "", json!([]));
+        text["props"] = json!({"fontSize": size, "letterSpacing": "-1.5"});
+        let made = styled("", &text, &Surroundings::default()).unwrap();
+        let style = at(&made, &[]);
+        assert_eq!(style["font-size"], 34.0, "{size}");
+        assert_eq!(style["letter-spacing"], -1.5, "{size}");
     }
 }
 

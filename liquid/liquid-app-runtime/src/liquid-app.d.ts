@@ -131,6 +131,8 @@ declare global {
   const window: AppWindow;
   const document: Pick<AppWindow, "addEventListener" | "removeEventListener"> & {
     readonly documentElement: Readonly<Pick<AppElement, "clientWidth" | "clientHeight" | "scrollLeft" | "scrollTop" | "scrollWidth" | "scrollHeight">>;
+    getElementById(id: string): AppElement | null;
+    createElement(tag: "canvas"): AppElement;
   };
   class ImageData {
     constructor(width: number, height: number);
@@ -147,7 +149,7 @@ declare global {
   interface CanvasRenderingContext2D {
     readonly canvas: AppElement | null; width: number; height: number; fillStyle: string | CanvasGradient; strokeStyle: string | CanvasGradient; lineWidth: number; globalAlpha: number;
     font: string; textAlign: "start" | "end" | "left" | "right" | "center"; textBaseline: "alphabetic" | "top" | "middle" | "bottom" | "hanging" | "ideographic";
-    lineCap: "butt" | "round" | "square"; lineJoin: "miter" | "round" | "bevel"; shadowBlur: number; shadowColor: string; globalCompositeOperation: string;
+    lineCap: "butt" | "round" | "square"; lineJoin: "miter" | "round" | "bevel"; shadowBlur: number; shadowColor: string; globalCompositeOperation: string; imageSmoothingEnabled: boolean;
     reset(): void; save(): void; restore(): void; beginPath(): void; closePath(): void;
     stroke(path?: Path2D): void; fill(rule?: "nonzero" | "evenodd"): void; fill(path: Path2D, rule?: "nonzero" | "evenodd"): void; clip(rule?: "nonzero" | "evenodd"): void; clip(path: Path2D, rule?: "nonzero" | "evenodd"): void;
     fillRect(x: number, y: number, w: number, h: number): void; strokeRect(x: number, y: number, w: number, h: number): void; clearRect(x: number, y: number, w: number, h: number): void;
