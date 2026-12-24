@@ -1,8 +1,10 @@
 use crate::grid;
-use crate::length::{Calcs, number};
+use crate::length::Calcs;
 use serde_json::{Map, Value};
 use taffy::prelude::*;
 use taffy::{Clear, Direction, Float, LengthPercentageAuto, Overflow, Point};
+
+const MAX_FACTOR: f64 = 1e24;
 
 struct Reader<'a> {
     calcs: Calcs,
@@ -47,8 +49,8 @@ impl Reader<'_> {
     }
 
     fn factor(&self, name: &str, fallback: f32) -> f32 {
-        let factor = self.style.get(name).and_then(number);
-        factor.unwrap_or(fallback).max(0.0)
+        let factor = self.style.get(name).and_then(Value::as_f64);
+        factor.map_or(fallback, |factor| factor.clamp(0.0, MAX_FACTOR) as f32)
     }
 
     fn fixed(&mut self, name: &str) -> LengthPercentage {

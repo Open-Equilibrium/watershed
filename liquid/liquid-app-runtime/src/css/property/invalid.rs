@@ -22,10 +22,7 @@ const UNBUILT_FAMILIES: [&str; 6] = [
 ];
 
 const UNBUILT_WORDS: &[(&str, &str)] = &[
-    (
-        "display",
-        "-webkit-flex -webkit-inline-flex flow math ruby ruby-text",
-    ),
+    ("display", "-webkit-flex -webkit-inline-flex flow math"),
     ("break-before", "always recto verso"),
     ("break-after", "always recto verso"),
     ("flex-wrap", "balance"),

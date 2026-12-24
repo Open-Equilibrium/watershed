@@ -3,9 +3,11 @@ use super::container::Held;
 use super::counting::Counting;
 use super::elements::{At, Elements, Guise};
 use super::font_face::Descriptors;
+use super::gliding::{Gliding, Moves, glide};
 use super::letter::out_of_flow;
 use super::media::Screen;
 use super::open::Open;
+use super::opening::Opening;
 use super::parts::is_part;
 use super::property::{INHERITED, longhands};
 use super::selector::{Element, Generated, closest};
@@ -14,6 +16,7 @@ use super::styles::{Match, Origin, Styles};
 use super::tokens::{Scanner, print};
 use super::value::Metrics;
 use super::variables::Variables;
+use super::work::Work;
 use crate::error::{limit, run};
 use crate::{AppError, MAX_CSS_EFFECTS, MAX_VIEW_DEPTH, MAX_VIEW_NODES, MAX_WORKER_RESPONSE_BYTES};
 use serde::Deserialize;
@@ -58,6 +61,7 @@ pub struct Surroundings {
     pub active: BTreeSet<u32>,
     pub focus: Option<u32>,
     pub keyboard: bool,
+    pub everywhere: bool,
 }
 
 impl Default for Surroundings {
@@ -77,6 +81,7 @@ impl Default for Surroundings {
             active: BTreeSet::new(),
             focus: None,
             keyboard: false,
+            everywhere: false,
         }
     }
 }
@@ -115,6 +120,9 @@ pub struct Pass<'s, 't> {
     pub at: usize,
     pub containers: Vec<Held>,
     pub letter: Option<usize>,
+    pub opening: Opening,
+    pub gliding: Gliding,
+    pub part: Option<Generated>,
     pub copying: Vec<usize>,
     counting: Counting,
     sizes: &'t BTreeMap<u32, (f64, f64)>,
@@ -125,9 +133,43 @@ pub struct Pass<'s, 't> {
     live: usize,
 }
 
+#[cfg(test)]
 pub fn style(styles: &Styles, root: &Json, around: &Surroundings) -> Result<Json, AppError> {
+    style_after(styles, root, around, None)
+}
+
+pub fn style_after(
+    styles: &Styles,
+    root: &Json,
+    around: &Surroundings,
+    moves: Option<(&mut Moves, f64)>,
+) -> Result<Json, AppError> {
+    passed(styles, root, around, moves, &mut Work::default()).map(|(tree, _)| tree)
+}
+
+pub fn style_alone(
+    styles: &Styles,
+    root: &Json,
+    work: &mut Work,
+) -> Result<(Json, usize), AppError> {
+    let around = Surroundings {
+        theme: [("text".to_owned(), "#000".to_owned())].into(),
+        ..Surroundings::default()
+    };
+    passed(styles, root, &around, None, work)
+}
+
+fn passed(
+    styles: &Styles,
+    root: &Json,
+    around: &Surroundings,
+    moves: Option<(&mut Moves, f64)>,
+    work: &mut Work,
+) -> Result<(Json, usize), AppError> {
     let page = json!({"type": "html", "props": {}, "children": [root]});
-    let elements = Elements::new(&page, around);
+    let mut elements = Elements::new(&page, around);
+    elements.work.follow(work);
+    let elements = elements;
     let mut pass = Pass {
         styles,
         elements: &elements,
@@ -142,6 +184,9 @@ pub fn style(styles: &Styles, root: &Json, around: &Surroundings) -> Result<Json
         at: 0,
         containers: Vec::new(),
         letter: None,
+        opening: Opening::default(),
+        gliding: Gliding::default(),
+        part: None,
         copying: Vec::new(),
         counting: Counting::default(),
         sizes: &around.containers,
@@ -157,17 +202,28 @@ pub fn style(styles: &Styles, root: &Json, around: &Surroundings) -> Result<Json
         let tokens = Scanner::new(given).until(&[]).unwrap_or_default();
         (format!("--liquid-{name}").into(), Rc::new(tokens))
     });
-    let mut tree = pass.element(0, &Computed::base(theme.collect(), around.scale))?;
-    if pass.effects > MAX_CSS_EFFECTS {
+    let base = Computed::base(theme.collect(), around.scale);
+    let mut tree = pass.element(0, &base)?;
+    let crowded = pass.effects > MAX_CSS_EFFECTS;
+    if crowded && !around.everywhere {
         return Err(limit(format!(
-            "the App view uses filter, backdrop-filter, mix-blend-mode or mask-image on {} elements; at most {MAX_CSS_EFFECTS} can",
+            "the App view uses filter, backdrop-filter, mix-blend-mode or mask-image on {} elements; at most {MAX_CSS_EFFECTS} can; put one effect on an element around several of them",
             pass.effects
         )));
     }
     elements.work.check()?;
+    work.follow(&elements.work);
+    let effects = pass.effects;
+    let canvases = std::mem::take(&mut pass.canvases);
+    if let Some((moves, now)) = moves {
+        glide(&mut pass, &mut tree, &base, moves, now);
+    }
     let fonts: Vec<_> = styles.defined.fonts.iter().map(Descriptors::json).collect();
-    tree["css"] = json!({"styles": pass.table, "scale": around.scale, "fonts": fonts, "canvases": [pass.canvases.maps, pass.canvases.places], "notes": pass.notes});
-    Ok(tree)
+    tree["css"] = json!({"styles": pass.table, "scale": around.scale, "fonts": fonts, "canvases": [canvases.maps, canvases.places], "notes": pass.notes});
+    if crowded {
+        tree["css"]["crowded"] = json!(true);
+    }
+    Ok((tree, effects))
 }
 
 #[derive(Default)]
@@ -203,6 +259,16 @@ impl Canvases {
 }
 
 impl Pass<'_, '_> {
+    pub fn again(&mut self, base: &Computed) -> Result<Json, AppError> {
+        self.canvases = Canvases::default();
+        self.containers.clear();
+        self.counting = Counting::default();
+        self.opening = Opening::default();
+        self.letter = None;
+        (self.copied, self.live) = (0, 0);
+        self.element(0, base)
+    }
+
     pub fn element(&mut self, index: usize, parent: &Computed) -> Result<Json, AppError> {
         self.depth += 1;
         if self.depth > MAX_VIEW_DEPTH + 1 {
@@ -237,15 +303,21 @@ impl Pass<'_, '_> {
         } else {
             None
         };
+        let heights = match &html {
+            Some(html) => Some(self.heights(html)?),
+            None => None,
+        };
         let parent = html.as_deref().unwrap_or(parent);
         let computed = self.styled(index, None, parent)?;
+        self.watch((index, None), &computed);
         let props = node.json["props"].as_object();
         if node.json["type"] == "canvas" {
             self.canvases.add(&computed.variables)?;
         }
         let now = node.json["now"].as_object();
+        let named = self.elements.around.everywhere;
         let props: Map<String, Json> = (props.into_iter().flatten())
-            .filter(|(name, _)| !matches!(name.as_str(), "className" | "style"))
+            .filter(|(name, _)| *name != "style" && (named || *name != "className"))
             .chain(now.into_iter().flatten().filter(|(name, _)| *name != "is"))
             .map(|(name, value)| (name.clone(), value.clone()))
             .collect();
@@ -255,8 +327,15 @@ impl Pass<'_, '_> {
             self.elements.native.set(native.then_some(index));
         }
         self.stands(index, &computed)?;
+        if computed.word("display") == "ruby-text" && parent.word("display") != "ruby" {
+            return Err(run(format!(
+                "<{}> gives a reading only straight inside <ruby> without another display: <ruby>漢字<rt>かんじ</rt></ruby>",
+                node.tag
+            )));
+        }
         let held = self.containers.len();
         let letter = self.heads(index, &computed);
+        let mut opening = self.opens(index, &computed)?;
         self.contain(index, &computed);
         let gone = computed
             .values
@@ -272,7 +351,9 @@ impl Pass<'_, '_> {
             Some(json!([marker.id, self.words(index, &marker)?]))
         };
         let mut children = Vec::new();
+        self.opening = opening.clone();
         if let Some(before) = self.generated(index, Generated::Before, "::before", &computed)? {
+            opening.owner = None;
             children.push(before);
         }
         let (mut inner, mut parts) = (node.children.iter(), node.parts.iter());
@@ -286,10 +367,17 @@ impl Pass<'_, '_> {
                 Some(_) => inner.next(),
                 None if shut => continue,
                 None => {
-                    children.extend(self.lettered(child, &computed)?);
+                    let line = opening.line.clone();
+                    let words = self.lettered(child, line.as_deref().unwrap_or(&computed))?;
+                    children.extend(words);
+                    if child.as_str().is_none_or(|text| !text.trim().is_empty()) {
+                        opening.owner = None;
+                    }
                     continue;
                 }
             };
+            self.opening = opening.clone();
+            opening.owner = None;
             let mut made = self.element(next.copied().unwrap_or(index), &computed)?;
             if details && !summed && child["type"] == "summary" {
                 summed = true;
@@ -304,6 +392,7 @@ impl Pass<'_, '_> {
         if node.tag == "use" {
             children = self.copied(index, &computed)?.into_iter().collect();
         }
+        self.opening = opening.clone();
         if let Some(after) = self.generated(index, Generated::After, "::after", &computed)? {
             children.push(after);
         }
@@ -314,6 +403,12 @@ impl Pass<'_, '_> {
         self.counting.leave();
         self.counting.hidden -= usize::from(gone);
         let mut made = json!({"type": node.tag, "id": index, "s": computed.id, "props": props, "children": children});
+        if let Some(line) = opening.line {
+            made["f"] = json!(line.id);
+        }
+        if let Some(heights) = heights {
+            made["heights"] = heights;
+        }
         let contains = computed
             .values
             .get("container-type")
@@ -408,7 +503,10 @@ impl Pass<'_, '_> {
         parent: &Computed,
     ) -> Result<Rc<Computed>, AppError> {
         let computed = self.computed(index, generated, parent)?;
-        self.effects += usize::from(computed.costly());
+        let costly = computed.costly()
+            || self.elements.around.everywhere
+                && self.matched(index, generated).iter().any(may_cost);
+        self.effects += usize::from(costly);
         self.live += usize::from(computed.has_effect("backdrop-filter"));
         Ok(computed)
     }
@@ -513,7 +611,9 @@ impl Pass<'_, '_> {
         if matched.is_empty() {
             return Ok(None);
         }
+        let line = std::mem::take(&mut self.opening).line;
         let computed = self.styled(index, Some(which), parent)?;
+        self.watch((index, Some(which)), &computed);
         let written = computed.values.get("content").is_some_and(Json::is_array);
         if !written || computed.word("display") == "none" || self.counting.hidden > 0 {
             return Ok(None);
@@ -529,9 +629,11 @@ impl Pass<'_, '_> {
             }
             _ => vec![json!(text)],
         };
-        Ok(Some(
-            json!({"type": name, "s": computed.id, "props": {}, "children": children}),
-        ))
+        let mut made = json!({"type": name, "s": computed.id, "props": {}, "children": children});
+        if let Some(line) = line.filter(|_| matches!(computed.word("display"), "" | "inline")) {
+            made["f"] = json!(self.computed(index, Some(which), &line)?.id);
+        }
+        Ok(Some(made))
     }
 
     fn words(&mut self, index: usize, computed: &Computed) -> Result<Option<String>, AppError> {
@@ -574,6 +676,20 @@ impl Pass<'_, '_> {
             });
         outer.chain(body).collect()
     }
+}
+
+fn may_cost(held: &Match) -> bool {
+    let named = [
+        "filter",
+        "backdrop-filter",
+        "mix-blend-mode",
+        "mask",
+        "mask-image",
+    ];
+    let name = &held.declaration.name;
+    let name = name.strip_prefix("-webkit-").unwrap_or(name);
+    let usual = ["none", "normal"].contains(&&*print(&held.declaration.value));
+    named.contains(&name) && !usual
 }
 
 fn descends(name: &str) -> bool {

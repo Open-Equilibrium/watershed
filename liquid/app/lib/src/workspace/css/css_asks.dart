@@ -22,36 +22,41 @@ final class CssAsks({
   required final CssInput input,
   required final CssScroll scrolls,
   required final CssFiles files,
+  required final CanvasDraws draws,
 }) {
-  bool get told => _told == app.ran;
-  int _told = 0;
+  bool get told => _told == (app.ran, app.drew);
+  (int, int) _told = (0, 0);
 
-  void tell() => _told = app.ran;
+  void tell() => _told = (app.ran, app.drew);
 
-  void draw(List<Object?> asks) {
+  void draw(List<Object?> asked) {
     elements.scene.ink.renew();
-    for (final ask in asks.cast<List<Object?>>()) {
-      final [turn as int, id, what, ...rest] = ask;
-      if (turn <= app.ran) continue;
-      if (what != 'draw') return;
-      app.ran = turn;
-      _drawn(id, rest);
+    var (count, bytes) = (0, 0);
+    for (final draw in asked.cast<List<Object?>>()) {
+      final [turn as int, id as int, width, height, commands as List] = draw;
+      if (turn <= app.drew) continue;
+      app.drew = turn;
+      final size = Size(number(width), number(height));
+      final parts = draws.add(id, size, commands);
+      count += parts.count;
+      bytes += parts.bytes;
+      if (count > maxDrawCommands || bytes > maxDrawBytes) {
+        throw const AppRefused('Its canvases draw too much at once.');
+      }
     }
+    settled();
   }
 
-  void _drawn(Object? id, List<Object?> rest) {
-    final [width, height, commands] = rest;
-    final box = elements[id];
-    if (box == null || box.tag != 'canvas') return;
+  void settled() {
     final scene = elements.scene;
-    final bitmap = box.bitmap ??= CanvasBitmap();
-    final size = Size(number(width), number(height));
-    if (bitmap.draw(size, commands! as List<Object?>, scene.ink)) {
-      box.owner.record = null;
-      scene.painted();
+    final drawn = draws.flush(scene.ink);
+    if (drawn.isEmpty) return;
+    for (final id in drawn) {
+      elements[id]?.owner.record = null;
     }
+    scene.painted();
     final held = scene.root!.all.fold(
-      0.0,
+      draws.hiddenPixels,
       (sum, box) => sum + (box.bitmap?.pixels ?? 0),
     );
     if (held > maxImagesPixels) {
@@ -60,7 +65,6 @@ final class CssAsks({
   }
 
   void run(List<Object?> asks) {
-    elements.scene.ink.renew();
     for (final ask in asks.cast<List<Object?>>()) {
       final [turn as int, id, what as String, ...rest] = ask;
       if (turn <= app.ran) continue;
@@ -70,7 +74,6 @@ final class CssAsks({
   }
 
   void _run(Object? id, String what, List<Object?> rest) {
-    if (what == 'draw') return _drawn(id, rest);
     if (what == 'failed') return _failed('${rest.firstOrNull}');
     final busy = AppLinks.asking || CssFiles.asking;
     if (busy && _taking.contains(what)) return;

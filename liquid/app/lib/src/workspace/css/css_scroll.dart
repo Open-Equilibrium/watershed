@@ -195,7 +195,9 @@ final class CssScroll(
     for (final layer in scene.root!.all.where((inner) => inner.within(box))) {
       layer.owner.record = null;
     }
-    scene.painted();
+    scene
+      ..painted()
+      ..scrolled();
     moved();
     scrolled(box);
   }

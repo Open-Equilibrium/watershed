@@ -45,7 +45,7 @@ List<Object?> _in(int index) => [
 
 extension on CssKit {
   String shown(int index) =>
-      state.scene.ink.fonts.pick([_own(index), 'Next'], 0x20).families.first;
+      state.scene.ink.fonts.pick([_own(index), 'Georgia'], 0x20).families.first;
 
   Future<void> settle() =>
       answer(tester, 'The end of every font check', () => !state.loading);
@@ -78,6 +78,14 @@ void main() {
     expect(weight('Helvetica Neue', 600), 700);
   });
 
+  test('a font that macOS only offers for download counts as missing', () {
+    String shown(String family) =>
+        const CssFonts().pick([family, 'Menlo'], 0x41).families.first;
+    expect(shown('Nanum Pen Script'), 'Menlo');
+    expect(shown('ヒラギノ角ゴ ProN'), 'ヒラギノ角ゴ ProN');
+    expect(shown('gill sans'), 'Gill Sans');
+  }, skip: !Platform.isMacOS);
+
   test('a letter and its vowel sign keep one space between them', () {
     final style = CssStyle(const {
       'font-faces': ['system-ui'],
@@ -92,6 +100,21 @@ void main() {
     expect(spaces['ू'], 0);
   });
 
+  test('only letters of the interface font take its rounded widths', () {
+    double space(String family, double share) =>
+        CssStyle({
+              'font-faces': [family],
+              'font-size': 20,
+            })
+            .spans('a', const CssFonts(), drift: (share, (_) => 0))
+            .single
+            .$2
+            .letterSpacing!;
+    for (final (family, more) in [('system-ui', 0.2), ('Gill Sans', 0.0)]) {
+      expect(space(family, 0.01), closeTo(space(family, 0) + more, 1e-9));
+    }
+  });
+
   test('a letter with several marks stays in one piece', () {
     final style = CssStyle(const {
       'font-faces': ['system-ui'],
@@ -101,6 +124,45 @@ void main() {
     final codes = 'जोड़ें'.runes.toSet();
     final parts = style.spans('जोड़ें', fonts, strangers: codes).toList();
     expect([for (final (text, _) in parts) text], ['जोड़ें']);
+  });
+
+  test('a measured height keeps the exact share its font gives', () {
+    for (final (units, part) in [
+      (1000, 1050),
+      (1000, 285),
+      (2048, 1901),
+      (2048, 2049),
+      (2816, 2728),
+    ]) {
+      final share = part / units;
+      for (final noise in [-2e-7, 0, 2e-7]) {
+        expect(
+          shareOf(share + noise),
+          closeTo(share, units == 2816 ? 1e-5 : 1e-12),
+        );
+      }
+    }
+  });
+
+  test('a height halfway between two pixels rounds up', () {
+    for (final (share, size, whole) in [(1.05, 30, 32), (1.005, 100, 101)]) {
+      expect(wholeOf(share * size), whole);
+    }
+    expect(wholeOf(31.499), 31);
+  });
+
+  test('the height of a font is read from its own bytes', () {
+    expect(headOf(_ahem), (
+      ascent: 52429 / 65536,
+      descent: 13107 / 65536,
+      gap: 0,
+    ));
+    for (final length in [0, 11, 12, 40, 200, 260]) {
+      expect(headOf(_ahem.sublist(0, length)), isNull);
+    }
+    final wild = Uint8List.fromList(_ahem)..fillRange(20, 24, 255);
+    expect(() => headOf(wild), returnsNormally);
+    expect(headOf(Uint8List(64)..[5] = 9), isNull);
   });
 
   testWidgets('text shows in the next family until its font is checked', (
@@ -123,11 +185,40 @@ void main() {
       ['b.ttf'],
     ]);
     expect(find.byKey(const Key('refused')), findsNothing);
-    expect(kit.shown(0), 'Next');
+    expect(kit.shown(0), 'Georgia');
     checked.complete(BridgeAppFonts(key: 'mark', fonts: [_ahem]));
     await kit.settle();
     expect(kit.shown(0), startsWith('app-font-'));
   });
+
+  testWidgets('a local() font that is not installed gives way to the next '
+      'source', (tester) async {
+    final asked = <String>[];
+    final kit = CssKit(tester)
+      ..workspace.fonts = (files, held) async {
+        asked.addAll(files);
+        return BridgeAppFonts(key: 'local', fonts: [_ahem]);
+      };
+    Map<String, Object?> local(String family, String? file) => {
+      ..._face('Mark', ''),
+      'file': file,
+      'local': [family, 400, false],
+    };
+    await kit.show(
+      _text,
+      _in(0),
+      fonts: [
+        local('Nanum Pen Script', null),
+        local('Nanum Pen Script', 'a.ttf'),
+        local('Menlo', 'b.ttf'),
+      ],
+    );
+    await kit.settle();
+    expect(kit.shown(0), 'Georgia');
+    expect(kit.shown(1), startsWith('app-font-'));
+    expect(kit.shown(2), 'Menlo');
+    expect(asked, ['a.ttf']);
+  }, skip: !Platform.isMacOS);
 
   testWidgets('a kept font is named again and not sent again', (tester) async {
     final held = <List<String>>[];
@@ -179,7 +270,7 @@ void main() {
     );
     await kit.settle();
     for (final index in [0, 1, 2, maxAppFonts]) {
-      expect(kit.shown(index), 'Next');
+      expect(kit.shown(index), 'Georgia');
     }
     expect(kit.shown(3), startsWith('app-font-'));
   });
@@ -193,7 +284,7 @@ void main() {
         ? throw 'its check took longer than 5000 ms'
         : BridgeAppFonts(key: 'slow', fonts: [_ahem]);
     await kit.show(_text, _in(0), fonts: [_face('Slow', 'slow.ttf')]);
-    expect((tries, kit.shown(0)), (1, 'Next'));
+    expect((tries, kit.shown(0)), (1, 'Georgia'));
     await tester.pump(const Duration(seconds: 5));
     await tester.pump(const Duration(seconds: 10));
     await kit.settle();
