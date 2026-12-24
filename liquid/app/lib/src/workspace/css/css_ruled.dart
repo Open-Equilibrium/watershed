@@ -81,9 +81,14 @@ Iterable<Ruled> ruled(
         ? math.max(1.0, resolve(given, style.fontSize).roundToDouble())
         : math.max(1.0, size / 10);
     final offset = style.map['text-underline-offset'];
-    final gap = offset is num || offset is List
-        ? resolve(offset, style.fontSize).roundToDouble()
+    final far = offset is num || offset is List
+        ? resolve(offset, style.fontSize)
         : null;
+    final gap = !own.vertical
+        ? far?.roundToDouble()
+        : flips
+        ? far?.ceilToDouble()
+        : far?.floorToDouble();
     final under = own.vertical
         ? baseline + font.descent + 1
         : baseline + font.under(size);
@@ -92,8 +97,7 @@ Iterable<Ruled> ruled(
       final through = line == 'line-through';
       final over = !through && (line == 'overline') != flips;
       final y = switch (line) {
-        'underline' when flips =>
-          top - 1 - (gap ?? 0) - thick.floorToDouble(),
+        'underline' when flips => top - 1 - (gap ?? 0) - thick.floorToDouble(),
         'underline' => under + (gap ?? math.max(own.vertical ? 0 : 1, usual)),
         'overline' when flips => under,
         'overline' => top - thick.floorToDouble(),

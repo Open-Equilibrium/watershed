@@ -236,6 +236,11 @@ p { margin: 0; }
   <p className="x k">x</p><p className="x l">x</p><p className="x o">x</p><p className="x i">x</p>
 </div>
 
+=== heights-of-cut-sizes
+.page { line-height: 40px; font-family: Ahem; } p { margin: 0; } .a { font-size: 20.629px; } .b { font-size: 20.62px; } .c { font-size: 20.63px; } .d { font-size: 10.3146px; }
+---
+<div className="page"><p className="a">x</p><p className="b">x</p><p className="c">x</p><p className="d">x</p></div>
+
 === strong-in-heavy-text
 @font-face { font-family: Mix; src: url("./liquid-serif-bold.ttf") format("truetype"); font-weight: 100 700; }
 @font-face { font-family: Mix; src: url("./excalifont.ttf") format("truetype"); font-weight: 800 900; }
