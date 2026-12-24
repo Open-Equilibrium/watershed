@@ -61,6 +61,7 @@ mod timeline;
 mod timeouts;
 mod tool_approvals;
 mod tools;
+mod undo;
 mod usage;
 #[cfg(unix)]
 mod versions;

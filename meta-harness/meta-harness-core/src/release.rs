@@ -45,7 +45,7 @@ pub struct ReleaseFile {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
 pub struct RecoveryNotice {
-    number: u64,
+    pub(crate) number: u64,
     #[serde(deserialize_with = "public_key")]
     release_key: PublicKey,
     withdrawn: BTreeSet<Version>,
@@ -118,6 +118,7 @@ impl ReleaseKeys {
         sent: Option<&[u8]>,
     ) -> Result<Option<RecoveryNotice>, String> {
         let path = home.join(NOTICE_FILE);
+        let _alone = sent.map(|_| alone(&path)).transpose()?;
         let known = match std::fs::read(&path) {
             Ok(known) => Some(self.recovery_notice(&known)?),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
@@ -133,6 +134,17 @@ impl ReleaseKeys {
         crate::store::write_private(&path, &String::from_utf8_lossy(sent))?;
         Ok(Some(new))
     }
+}
+
+fn alone(file: &Path) -> Result<std::fs::File, String> {
+    let path = file.with_extension("lock");
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&path);
+    lock.and_then(|lock| lock.lock().map(|()| lock))
+        .map_err(|e| format!("Could not lock {}: {e}", path.display()))
 }
 
 impl ReleaseStatement {

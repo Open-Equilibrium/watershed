@@ -1903,6 +1903,8 @@ version = "0.0.0"
 dependencies = [
  "getrandom 0.4.4",
  "meta-harness-core",
+ "meta-harness-launcher",
+ "rusqlite",
  "rustix",
  "serde",
  "serde_json",
@@ -1931,6 +1933,17 @@ dependencies = [
  "tokio-tungstenite",
  "visible-text",
  "windows-sys 0.101.0",
+]
+
+[[package]]
+name = "meta-harness-launcher"
+version = "0.0.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

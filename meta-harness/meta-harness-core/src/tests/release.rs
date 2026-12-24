@@ -279,7 +279,19 @@ fn a_file_of_another_length_than_signed_is_refused() {
 fn an_endless_file_is_refused_after_its_size() {
     let release = Keys::new().release(&statement("1.4.0")).unwrap();
     let file = release.newer_file(version("1.3.0"), "linux-x64").unwrap();
-    assert!(file.check(std::io::repeat(0)).is_err());
+    let mut content = Endless(0);
+    assert!(file.check(&mut content).is_err());
+    assert!(content.0 < 1024 * 1024, "{} bytes read", content.0);
+}
+
+struct Endless(usize);
+
+impl std::io::Read for Endless {
+    fn read(&mut self, part: &mut [u8]) -> std::io::Result<usize> {
+        self.0 += part.len();
+        assert!(self.0 < 64 * 1024 * 1024, "the file is read without an end");
+        Ok(part.len())
+    }
 }
 
 #[test]
@@ -354,6 +366,26 @@ fn only_the_recovery_key_signs_a_recovery_notice() {
         read(&statement("1.4.0"), &keys.recovery),
         "The recovery notice has a form this Meta-Harness does not know. Install the release by hand."
     );
+}
+
+#[test]
+fn the_highest_of_many_recovery_notices_at_once_is_kept() {
+    let (keys, home) = (Keys::new(), super::Dir::new());
+    let built_in = keys.built_in();
+    let highest = |sent: Option<&[u8]>| {
+        let known = built_in.newest_recovery_notice(&home, sent).unwrap();
+        known.map(|notice| notice.number)
+    };
+    for round in 0..20 {
+        std::thread::scope(|threads| {
+            for number in 1..=8 {
+                let number = round * 8 + number;
+                let sent = signed(&recovery(number, &keys.release), &keys.recovery);
+                threads.spawn(move || assert!(highest(Some(&sent)) >= Some(number)));
+            }
+        });
+        assert_eq!(highest(None), Some(round * 8 + 8));
+    }
 }
 
 #[test]

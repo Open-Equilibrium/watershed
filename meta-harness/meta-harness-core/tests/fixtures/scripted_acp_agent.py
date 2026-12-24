@@ -12,6 +12,7 @@ cancelled = {}
 replies = {}
 instructions = {}
 servers = {}
+resumes = any(os.path.exists(os.path.join(home, "resumes-sessions")) for home in sys.argv[1:])
 
 
 def send(message):
@@ -195,7 +196,9 @@ def prompt(mid, sid, script):
     elif script.startswith("delegate-to "):
         say(sid, json.dumps(call_t3(sid, "delegate_task", {
             "task": "print 2", "target": {"environmentId": script[len("delegate-to "):]}})))
-    elif script == "wait":
+    elif script in ("wait", "say-wait"):
+        if script == "say-wait":
+            say(sid, "Waiting.")
         cancelled[sid].wait()
         reason = "cancelled"
     else:
@@ -213,10 +216,10 @@ for raw in sys.stdin:
         replies[mid][0].set()
     elif method == "initialize":
         send({"jsonrpc": "2.0", "id": mid, "result": {
-            "protocolVersion": 1, "agentCapabilities": {"loadSession": False, "mcpCapabilities": {"http": True}}, "authMethods": [],
+            "protocolVersion": 1, "agentCapabilities": {"loadSession": resumes, "mcpCapabilities": {"http": True}}, "authMethods": [],
             "agentInfo": {"name": "scripted", "version": "0.0.1"}}})
-    elif method == "session/new":
-        sid = f"s{os.getpid()}-{len(sessions) + 1}"
+    elif method in ("session/new", "session/load"):
+        sid = params.get("sessionId") or f"s{os.getpid()}-{len(sessions) + 1}"
         sessions[sid] = params.get("cwd") or os.getcwd()
         servers[sid] = params.get("mcpServers") or []
         cancelled[sid] = threading.Event()
@@ -230,7 +233,7 @@ for raw in sys.stdin:
             instructions[sid] = named.group(1)
         lines = [line.split("<")[0].strip() for line in text.splitlines()]
         handoff = "Imported conversation history from the previous host" in text
-        script = "" if handoff else next((line for line in reversed(lines) if line.startswith(("append ", "beside ", "steps ", "stream ", "paragraphs ", "print ", "link ", "delegate ", "delegate-to ")) or line in ("ask", "secret", "secrets", "wait", "plan", "fill", "instruct", "reinstruct", "rename", "rewrite-wait", "rewrite-task-wait", "redirect", "servers", "offered", "tools", "tools-unnamed", "spawn", "spawn-silent", "delegate")), "")
+        script = "" if handoff else next((line for line in reversed(lines) if line.startswith(("append ", "beside ", "steps ", "stream ", "paragraphs ", "print ", "link ", "delegate ", "delegate-to ")) or line in ("ask", "secret", "secrets", "wait", "say-wait", "plan", "fill", "instruct", "reinstruct", "rename", "rewrite-wait", "rewrite-task-wait", "redirect", "servers", "offered", "tools", "tools-unnamed", "spawn", "spawn-silent", "delegate")), "")
         threading.Thread(target=prompt, args=(mid, sid, script)).start()
     elif method == "session/cancel":
         cancelled[params["sessionId"]].set()
