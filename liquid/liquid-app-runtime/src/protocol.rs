@@ -1,5 +1,5 @@
 use crate::{
-    AppError,
+    AppError, AppSource,
     error::{too_big, worker},
 };
 use serde::{Deserialize, Serialize};
@@ -14,7 +14,8 @@ use std::{
 pub enum Request {
     Load {
         entry: String,
-        files: BTreeMap<String, String>,
+        #[serde(flatten)]
+        app: AppSource,
     },
     Call {
         export: String,

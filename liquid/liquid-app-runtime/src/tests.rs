@@ -401,6 +401,39 @@ fn free_markup_that_cannot_work_fails_at_its_line() {
 }
 
 #[test]
+fn a_picture_reaches_the_worker_by_name_and_size_and_never_as_text() {
+    let ui = "import logo from \"./logo.png\";
+export default () => <main><img src={logo} /><img src=\"./gone.png\" /></main>;";
+    let open = json!({"op": "open_view", "view": 1});
+    let shown = |ui: &str, assets: Value| {
+        let mut app = load("app.ts", &[("app.ts", BARE), ("ui.tsx", ui)]);
+        app["assets"] = assets;
+        exchange_values(&[app, open.clone()])
+    };
+    let logo = json!({"logo.png": {"picture": {"width": 4, "height": 3}}});
+    let seen = shown(&ui.replace("./gone.png", "logo.png"), logo.clone());
+    let images = &seen[1]["value"]["children"][0]["children"];
+    assert_eq!(images[0]["props"]["src"], "logo.png", "{seen:?}");
+    assert_eq!(images[1]["props"]["src"], "logo.png");
+    assert!(text(shown(ui, logo)[1].clone()).contains("no image file ./gone.png"));
+    let outside = json!({"../logo.png": {"picture": {"width": 4, "height": 3}}});
+    assert!(text(shown(ui, outside)[0].clone()).contains("relative paths"));
+    let module = json!({"ui.tsx": {"picture": {"width": 4, "height": 3}}});
+    let module = text(shown(ui, module)[0].clone());
+    assert!(
+        module.contains("ui.tsx: only a picture or font"),
+        "{module}"
+    );
+    let mut told = load("app.ts", &[("app.ts", BARE), ("logo.png", "iVBORw0KGgo=")]);
+    told["assets"] = json!({});
+    let refused = exchange(&[told]).remove(0);
+    assert!(
+        refused.contains("logo.png: a picture or font is a file, not text"),
+        "{refused}"
+    );
+}
+
+#[test]
 fn a_view_with_drawings_and_a_canvas_stays_within_its_bounds() {
     let show = |ui: &str, frame: bool| {
         let source = format!("import many from \"./many.svg\";\n{ui}");

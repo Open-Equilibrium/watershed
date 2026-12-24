@@ -632,6 +632,7 @@ impl<S: Store> Workspace<S> {
                 Mutation::CreateApp { .. } => "Created an App".into(),
                 Mutation::AddAppView { .. } => "Added an App View".into(),
                 Mutation::SetAppDraftFile { .. }
+                | Mutation::SetAppDraftAsset { .. }
                 | Mutation::RemoveAppDraftFile { .. }
                 | Mutation::SetAppDraftSummary { .. } => "Changed an App draft".into(),
                 Mutation::SetAppDraftCheck { .. } => "Checked an App draft".into(),

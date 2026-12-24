@@ -9,8 +9,9 @@ use sha2::{Digest, Sha256};
 
 use crate::model::{self, APPS, AREAS, BLOCKS, PAGES, TABLES, VIEWS};
 use crate::{
-    Document, Error, agent, agent_grant, app, app_draft, automation, capability, capability_folder,
-    capability_set, comment, link_index, proposal, role, section_value, source, source_tab,
+    Document, Error, agent, agent_grant, app, app_draft, app_files, automation, capability,
+    capability_folder, capability_set, comment, link_index, proposal, role, section_value, source,
+    source_tab,
 };
 
 pub(crate) const WORKSPACE: &[&str] = &[
@@ -37,7 +38,8 @@ pub(crate) const PAGE: &[&str] = &[BLOCKS, VIEWS];
 pub(crate) const TABLE: &[&str] = &[BLOCKS, VIEWS];
 pub(crate) const APP: &[&str] = &[
     VIEWS,
-    app::FILES,
+    app_files::FILES,
+    app_files::ASSETS,
     app::CONNECTIONS,
     app_draft::VERSIONS,
     app_draft::DRAFTS,

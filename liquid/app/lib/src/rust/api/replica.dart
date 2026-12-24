@@ -94,6 +94,12 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required List<String> held,
   });
 
+  Future<BridgeAppPicture?> appPicture({
+    required String page,
+    required String block,
+    required String path,
+  });
+
   Future<BridgeApplied> apply({required BridgeMutation mutation});
 
   Future<String> approve({required String proposal});

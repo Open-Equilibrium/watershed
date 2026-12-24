@@ -7,6 +7,7 @@ pub use app_checks::{CheckDone, CheckRun, MAX_CHECK_SESSIONS};
 mod app_cli;
 mod app_copy;
 mod app_draft;
+mod app_files;
 mod app_font;
 mod app_render;
 mod app_run;
@@ -144,14 +145,14 @@ mod workspace_write;
 mod zone;
 
 pub use app::{
-    AppAction, AppBlock, AppCall, AppConnection, AppEntry, AppRuntime, AppSummary, MAX_APP_BYTES,
-    read_set_touched,
+    AppAction, AppBlock, AppCall, AppConnection, AppEntry, AppRuntime, AppSummary, read_set_touched,
 };
 pub use app_draft::{
     AppDraft, AppVersion, ChangeKind, DraftChange, MAX_SUMMARY_BYTES, actor_label,
 };
+pub use app_files::{AppAsset, AppFiles, MAX_APP_ASSET_BYTES, MAX_APP_ASSETS, MAX_APP_BYTES};
 pub use app_font::AppFontFamily;
-pub use app_render::{AppRender, OpenRender};
+pub use app_render::{AppRender, OpenRender, ReadAsset};
 pub use app_run::{APP_PAGE_ROWS, ActionRun, MAX_APP_PAGE_ROWS, QueryLease, QueryRun};
 pub use assign::{
     Access, Assign, Assignee, MAX_TASK, ModelPick, NamedAgent, NewThread, ThreadPermissions, Worker,

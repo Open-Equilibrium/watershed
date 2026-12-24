@@ -1,9 +1,8 @@
-use std::collections::BTreeMap;
-
 use automerge::ROOT;
 use automerge::transaction::Transactable;
 
 use super::{add_text, apply, created, new_page};
+use crate::app_files::AppFiles;
 use crate::told_name::ToldName;
 use crate::workspace::{Loaded, Written};
 use crate::{
@@ -155,7 +154,7 @@ impl Named {
         let (reads, reads_nothing) = (role("Known", true), role("Nothing", false));
         let first = w.database(&table).unwrap().unwrap().fields[0].id.clone();
         let app = BlockId::new().unwrap();
-        let mut doc = w.new_app_document("app.ts", &BTreeMap::new()).unwrap();
+        let mut doc = w.new_app_document("app.ts", &AppFiles::default()).unwrap();
         doc.put(ROOT, crate::model::AREA, area.as_str()).unwrap();
         let mut written = w
             .place_new_app(&page, None, &app, "Known", doc, Written::default())

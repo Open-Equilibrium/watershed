@@ -1,16 +1,14 @@
-use std::{collections::BTreeSet, thread};
+use std::collections::BTreeSet;
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
 use liquid_app_runtime::{
-    AppError, AppErrorKind, MAX_APP_FONT_BYTES, MAX_APP_FONTS, RebuiltFont, rebuild_font,
+    AppError, AppErrorKind, Asset, MAX_APP_FONT_BYTES, MAX_APP_FONTS, rebuild_font,
 };
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::app::{AppBlock, AppRuntime};
-
-const MAX_FONT_CHECKS: usize = 3;
+use crate::Error;
+use crate::app::{AppBlock, AppRuntime, app_error};
+use crate::app_files::{AppAsset, AppFiles};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppFontFamily {
@@ -24,19 +22,21 @@ impl AppRuntime {
         app: &AppBlock,
         files: &[String],
         held: &[String],
-    ) -> Result<AppFontFamily, AppError> {
+        mut read: impl FnMut(&AppAsset) -> Result<Vec<u8>, Error>,
+    ) -> Result<AppFontFamily, Error> {
         if files.len() > MAX_APP_FONTS {
-            return Err(too_many());
+            return Err(app_error(too_many()));
         }
         let mut seen = BTreeSet::new();
-        let texts: Vec<&String> = files
+        let assets: Vec<&AppAsset> = files
             .iter()
             .filter(|name| seen.insert(*name))
-            .filter_map(|name| app.files.get(name))
+            .filter_map(|name| app.files.assets.get(name))
+            .filter(|asset| matches!(asset.facts, Asset::Font(_)))
             .collect();
         let mut hasher = Sha256::new();
-        for text in &texts {
-            hasher.update(Sha256::digest(text.as_bytes()));
+        for asset in &assets {
+            hasher.update(asset.attachment.as_str());
         }
         let key: String = hasher
             .finalize()
@@ -46,66 +46,48 @@ impl AppRuntime {
         let mut fonts = Vec::new();
         let mut size = Size::default();
         if !held.contains(&key) {
-            for text in texts {
-                match self.font(text) {
+            for asset in assets {
+                match rebuild_font(&self.program, self.confinement, &read(asset)?) {
                     Ok(font) => {
-                        size.add(font.bytes.len())?;
+                        size.add(font.bytes.len() as u64).map_err(app_error)?;
                         fonts.push(font.bytes);
                     }
                     Err(error) if error.kind() == AppErrorKind::Build => {}
-                    Err(error) => return Err(error),
+                    Err(error) => return Err(app_error(error)),
                 }
             }
         }
         Ok(AppFontFamily { key, fonts })
     }
+}
 
-    fn font(&self, text: &str) -> Result<RebuiltFont, AppError> {
-        let text: String = text.split_ascii_whitespace().collect();
-        let bytes = STANDARD
-            .decode(text)
-            .map_err(|_| AppError::new(AppErrorKind::Build, "a font is stored as base64 text"))?;
-        rebuild_font(&self.program, self.confinement, &bytes)
-    }
+#[derive(Default)]
+pub(crate) struct FontReport {
+    pub(crate) errors: Vec<String>,
+    pub(crate) notes: Vec<String>,
+}
 
-    pub(crate) fn font_report(&self, app: &AppBlock, faces: &Value) -> FontReport {
-        let mut report = FontReport::default();
+impl FontReport {
+    pub(crate) fn of(files: &AppFiles, faces: &Value) -> Self {
+        let mut report = Self::default();
         let faces = faces.as_array().into_iter().flatten();
         if faces.clone().count() > MAX_APP_FONTS {
             report.errors.push(too_many().message().to_owned());
             return report;
         }
         let mut seen = BTreeSet::new();
-        let faces: Vec<_> = faces
-            .filter_map(|face| {
-                let (file, place) = (face["file"].as_str()?, face["place"].as_str()?);
-                let text = app.files.get(file).filter(|_| seen.insert(file))?;
-                Some((file, place, text))
-            })
-            .collect();
         let mut size = Size::default();
         let mut fits = Ok(());
-        for side in faces.chunks(MAX_FONT_CHECKS) {
-            let checked: Vec<_> = thread::scope(|scope| {
-                let started = side
-                    .iter()
-                    .map(|(.., text)| scope.spawn(|| self.font(text)));
-                let started: Vec<_> = started.collect();
-                started.into_iter().map(|check| check.join()).collect()
-            });
-            for ((file, place, _), checked) in side.iter().zip(checked) {
-                match checked {
-                    Ok(Ok(font)) => {
-                        fits = size.add(font.bytes.len());
-                        let notes = font.dropped.iter().map(|dropped| dropped.hint());
-                        let notes = notes.map(|hint| format!("{place}: {file}: {hint}"));
-                        report.notes.extend(notes);
-                    }
-                    Ok(Err(error)) => report.errors.push(format!("{place}: {file}: {error}")),
-                    Err(_) => report
-                        .errors
-                        .push(format!("{place}: {file}: its check failed")),
-                }
+        for face in faces {
+            let (Some(file), Some(place)) = (face["file"].as_str(), face["place"].as_str()) else {
+                continue;
+            };
+            let asset = files.assets.get(file).filter(|_| seen.insert(file));
+            if let Some(Asset::Font(font)) = asset.map(|asset| &asset.facts) {
+                fits = size.add(font.bytes);
+                let notes = font.dropped.iter().map(|dropped| dropped.hint());
+                let notes = notes.map(|hint| format!("{place}: {file}: {hint}"));
+                report.notes.extend(notes);
             }
         }
         if let Err(error) = fits {
@@ -116,18 +98,12 @@ impl AppRuntime {
 }
 
 #[derive(Default)]
-pub(crate) struct FontReport {
-    pub(crate) errors: Vec<String>,
-    pub(crate) notes: Vec<String>,
-}
-
-#[derive(Default)]
-struct Size(usize);
+struct Size(u64);
 
 impl Size {
-    fn add(&mut self, bytes: usize) -> Result<(), AppError> {
-        self.0 += bytes;
-        if self.0 <= MAX_APP_FONT_BYTES {
+    fn add(&mut self, bytes: u64) -> Result<(), AppError> {
+        self.0 = self.0.saturating_add(bytes);
+        if self.0 <= MAX_APP_FONT_BYTES as u64 {
             return Ok(());
         }
         Err(AppError::new(
@@ -156,7 +132,7 @@ mod tests {
     #[test]
     fn the_fonts_of_an_app_share_one_limit() {
         let mut size = Size::default();
-        assert!(size.add(MAX_APP_FONT_BYTES).is_ok());
+        assert!(size.add(MAX_APP_FONT_BYTES as u64).is_ok());
         let over = size.add(1).unwrap_err();
         assert!(over.message().contains("use fewer fonts"), "{over}");
         assert!(size.add(0).is_err());

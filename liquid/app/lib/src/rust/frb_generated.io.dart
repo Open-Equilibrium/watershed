@@ -395,6 +395,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeAppDraft dco_decode_box_autoadd_bridge_app_draft(dynamic raw);
 
   @protected
+  BridgeAppPicture dco_decode_box_autoadd_bridge_app_picture(dynamic raw);
+
+  @protected
   BridgeApproval dco_decode_box_autoadd_bridge_approval(dynamic raw);
 
   @protected
@@ -1051,6 +1054,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeAppFonts dco_decode_bridge_app_fonts(dynamic raw);
+
+  @protected
+  BridgeAppPicture dco_decode_bridge_app_picture(dynamic raw);
 
   @protected
   BridgeAppVersion dco_decode_bridge_app_version(dynamic raw);
@@ -3650,6 +3656,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeAppDraft? dco_decode_opt_box_autoadd_bridge_app_draft(dynamic raw);
 
   @protected
+  BridgeAppPicture? dco_decode_opt_box_autoadd_bridge_app_picture(dynamic raw);
+
+  @protected
   BridgeApproval? dco_decode_opt_box_autoadd_bridge_approval(dynamic raw);
 
   @protected
@@ -4581,6 +4590,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeAppPicture sse_decode_box_autoadd_bridge_app_picture(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeApproval sse_decode_box_autoadd_bridge_approval(
     SseDeserializer deserializer,
   );
@@ -5489,6 +5503,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeAppFonts sse_decode_bridge_app_fonts(SseDeserializer deserializer);
+
+  @protected
+  BridgeAppPicture sse_decode_bridge_app_picture(SseDeserializer deserializer);
 
   @protected
   BridgeAppVersion sse_decode_bridge_app_version(SseDeserializer deserializer);
@@ -9010,6 +9027,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeAppPicture? sse_decode_opt_box_autoadd_bridge_app_picture(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeApproval? sse_decode_opt_box_autoadd_bridge_approval(
     SseDeserializer deserializer,
   );
@@ -10178,6 +10200,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_bridge_app_picture(
+    BridgeAppPicture self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_bridge_approval(
     BridgeApproval self,
     SseSerializer serializer,
@@ -11317,6 +11345,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_app_fonts(
     BridgeAppFonts self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_app_picture(
+    BridgeAppPicture self,
     SseSerializer serializer,
   );
 
@@ -15964,6 +15998,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_app_draft(
     BridgeAppDraft? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_app_picture(
+    BridgeAppPicture? self,
     SseSerializer serializer,
   );
 

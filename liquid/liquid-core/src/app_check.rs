@@ -3,6 +3,7 @@ use serde_json::{Value, json};
 
 use crate::Error;
 use crate::app_copy::{AppCopy, CopySource, ON_COPY, error_text};
+use crate::app_font::FontReport;
 
 const VIEW: u64 = 1;
 const REHEARSAL: u64 = 2;
@@ -51,7 +52,7 @@ impl AppCheck {
     fn start(&mut self, source: CopySource) -> Result<(), String> {
         let (runtime, app) = self.copy.runtime_and_app().map_err(error_text)?;
         let (mut worker, report) = runtime
-            .load(&app.entry, app.files.clone())
+            .load(&app.entry, app.files.source())
             .map_err(error_text)?;
         self.built = true;
         self.declaration = report.declaration;
@@ -62,7 +63,7 @@ impl AppCheck {
         let tree = worker.open_view(VIEW, self);
         self.worker = Some(worker);
         self.tree = tree.map_err(|error| error.message().to_owned())?;
-        let fonts = runtime.font_report(&app, &self.tree["css"]["fonts"]);
+        let fonts = FontReport::of(&app.files, &self.tree["css"]["fonts"]);
         self.errors.extend(fonts.errors);
         self.notes.extend(fonts.notes);
         self.note(&self.tree["css"].clone());

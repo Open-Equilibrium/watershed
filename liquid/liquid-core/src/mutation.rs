@@ -628,6 +628,12 @@ pub enum Mutation {
         path: String,
         text: String,
     },
+    SetAppDraftAsset {
+        page: PageId,
+        block: BlockId,
+        path: String,
+        asset: crate::AppAsset,
+    },
     RemoveAppDraftFile {
         page: PageId,
         block: BlockId,
@@ -1269,6 +1275,7 @@ impl Mutation {
             | Self::CreateApp { page, .. }
             | Self::AddAppView { page, .. }
             | Self::SetAppDraftFile { page, .. }
+            | Self::SetAppDraftAsset { page, .. }
             | Self::RemoveAppDraftFile { page, .. }
             | Self::SetAppDraftConnection { page, .. }
             | Self::RemoveAppDraftConnection { page, .. }
