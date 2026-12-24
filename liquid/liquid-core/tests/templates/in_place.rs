@@ -2,8 +2,8 @@ use super::brought_templates::{as_template, fills, on_new_row, page};
 use super::*;
 use automerge::AutoCommit;
 use liquid_core::{
-    Actor, Automation, Document, MemoryStore, Origin, Permission, Request, Step, Store,
-    Template as Access, Write,
+    Actor, AgentProfileId, Automation, Document, MemoryStore, Origin, Permission, Request, Step,
+    Store, Template as Access, Write,
 };
 
 fn board() -> (Board, PageId, BlockId) {
@@ -187,4 +187,61 @@ fn an_agent_lets_no_table_join_a_template_with_a_table_it_may_not_change() {
     assert!(matches!(refused, Err(Error::Denied { .. })), "{refused:?}");
     assert!(b.w.proposals().unwrap().is_empty());
     assert_eq!(state(&mut b, &template), before);
+}
+
+fn below(b: &mut Board, table: &BlockId, area: &AreaId, parent: &PageId) {
+    let draft = page(&mut b.w, area, None, "Notes");
+    let step = Step::CreatePage {
+        template: as_template(&mut b.w, &draft, copied(&[], true)),
+        area: area.clone(),
+        parent: Some(parent.clone()),
+        title: None,
+        row: false,
+    };
+    on_new_row(b, table, step);
+}
+
+#[test]
+fn what_an_agent_may_not_read_hinders_no_table_from_joining_where_nothing_changes_it() {
+    let mut b = Board::new();
+    let (here, tickets) = (b.area.clone(), b.tickets.clone());
+    let template = b.save(copied(&[(&tickets, true)], true));
+    let own = b.shown(&template, BlockKind::Database);
+    let away = area(&mut b.w, "Secret");
+    let plan = page(&mut b.w, &away, None, "Plan");
+    below(&mut b, &own, &away, &plan);
+    allow_grant(&mut b.w, "t", Access::CanEdit, Some(here), None);
+    let profile = AgentProfileId::new("scribe");
+    let agent = b.w.agent_actor("desk", "t", Some(&profile), &mut vec![]);
+    let agent = agent.unwrap();
+    let before = b.w.automations().unwrap();
+    let change = joins(&b, &template);
+    asks(&mut b, &agent, change).unwrap();
+    assert_eq!(b.w.automations().unwrap(), before);
+    assert_ne!(b.linked(&own).unwrap(), b.epics);
+}
+
+#[test]
+fn a_page_step_goes_to_the_area_of_the_row_that_joined() {
+    let mut b = Board::new();
+    let tickets = b.tickets.clone();
+    let away = area(&mut b.w, "Plans");
+    let plans = table_in_area(&mut b.w, &away, "Plans");
+    let plan = common::row(&mut b.w, &plans);
+    let plan = b.w.row_page(&plans, &plan).unwrap();
+    let template = b.save(copied(&[(&tickets, true)], true));
+    show(&mut b.w, &template, &plans);
+    let own = b.shown(&template, BlockKind::Database);
+    below(&mut b, &own, &away, &plan);
+    let joins = SetTemplateTables {
+        page: template.clone(),
+        with: copied(&[(&plans, true)], false),
+    };
+    apply(&mut b.w, joins).unwrap();
+    let steps = own_automation(&mut b, &template).setup.steps;
+    let Step::CreatePage { area, parent, .. } = &steps[0].act else {
+        panic!("a step that makes a Page");
+    };
+    assert_ne!(parent.as_ref(), Some(&plan));
+    assert_eq!(*area, b.area);
 }

@@ -697,8 +697,11 @@ impl<S: Store> Workspace<S> {
                 }
             }
             if own {
+                parts.outside.extend(names.outside());
                 let setup = automation.setup.clone().renamed(names, &made)?;
+                let named = names.outside();
                 if setup != automation.setup {
+                    parts.outside.extend(named);
                     staying.automations.push((automation.id, Some(setup)));
                 }
                 continue;
