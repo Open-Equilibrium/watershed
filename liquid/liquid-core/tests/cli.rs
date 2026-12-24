@@ -5,9 +5,9 @@ mod common;
 use common::*;
 use liquid_core::{
     ActionId, Actor, AgentProfileId, Allows, AreaId, BlockId, Cell, ChartEdge, ChartSetup,
-    ChartSource, Created, Error, FieldKind, Found, Grant, GroupUnit, MAX_MOVED_ROWS, MarkdownFile,
-    Mutation, Origin, PageId, Permission, Place, ProposalId, Repository, Request, RowId, Target,
-    Template,
+    ChartSource, Created, Error, FieldKind, Filter, Found, Grant, GroupUnit, MAX_MOVED_ROWS,
+    MarkdownFile, Match, Mutation, Origin, PageId, Permission, Place, ProposalId, Repository,
+    Request, RowId, Target, Template,
 };
 use serde_json::{Value, json};
 
@@ -854,6 +854,87 @@ fn liq_reads_what_a_chart_shows() {
         .collect();
     assert_eq!(*even, expected);
     assert_eq!(read("Nope").unwrap_err().code, "not_found");
+}
+
+#[test]
+fn liq_reads_no_chart_that_counts_a_row_in_a_table_its_role_may_not_read() {
+    let (mut w, area, page) = private_page("Plan");
+    let [epics, tickets, private] =
+        ["Epics", "Tickets", "Private"].map(|name| table_in_area(&mut w, &area, name));
+    let link = field(&mut w, &epics, "Ticket", FieldKind::Link);
+    let target = Mutation::SetFieldLink {
+        block: epics.clone(),
+        field: link.clone(),
+        table: Some(tickets.clone()),
+    };
+    apply(&mut w, target).unwrap();
+    let [linked, loose] = [(); 2].map(|()| row(&mut w, &tickets));
+    let epic = row(&mut w, &epics);
+    let links = Cell::Links(vec![linked.clone()]);
+    set_cell(&mut w, &epics, &epic, &link, links);
+    let [now, over_time] = [false, true].map(|over_time| {
+        let chart = chart_block(&mut w, &page);
+        let set = Mutation::SetChart {
+            page: page.clone(),
+            block: chart.clone(),
+            setup: ChartSetup {
+                source: Some(ChartSource::Table(epics.clone())),
+                filters: vec![Filter {
+                    field: link.clone(),
+                    matches: Match::NotEmpty,
+                }],
+                unit: GroupUnit::Month,
+                over_time,
+                ..Default::default()
+            },
+        };
+        apply(&mut w, set).unwrap();
+        chart.to_string()
+    });
+    let actor = scribe(&mut w, Template::CanView);
+    let read = Allows {
+        read: true,
+        ..Allows::default()
+    };
+    let on = [
+        Target::Page(page.clone()),
+        Target::Table(epics.clone()),
+        Target::Table(tickets.clone()),
+    ];
+    let grants = on.map(|target| Grant {
+        target,
+        allows: read,
+    });
+    let narrow = role(&mut w, grants.into(), Vec::new());
+    allow_role(&mut w, narrow);
+    let shown = |w: &mut Workspace, chart: &str| {
+        let asked = json!({"page": page.to_string(), "chart": chart});
+        let answer = w.cli(actor.clone(), "chart read", asked);
+        let answer = answer.map(|(answer, _)| answer["points"][0]["value"].clone());
+        answer.map_err(|failure| failure.code)
+    };
+    let leave = |w: &mut Workspace, row: &RowId| {
+        let moving = Mutation::MoveRows {
+            from: tickets.clone(),
+            rows: vec![row.clone()],
+            to: private.clone(),
+            fields: Vec::new(),
+            apart: false,
+        };
+        apply(w, moving).unwrap();
+    };
+    assert_eq!(shown(&mut w, &now), Ok(json!(1.0)));
+    assert_eq!(shown(&mut w, &over_time), Ok(json!(1.0)));
+    leave(&mut w, &loose);
+    assert_eq!(shown(&mut w, &now), Ok(json!(1.0)));
+    leave(&mut w, &linked);
+    for chart in [&now, &over_time] {
+        assert_eq!(shown(&mut w, chart), Err("denied".into()));
+    }
+    let known = scribe(&mut w, Template::CanView);
+    set_agent_role(&mut w, Template::CanView.id());
+    assert_eq!(known, actor);
+    assert_eq!(shown(&mut w, &now), Ok(json!(1.0)));
 }
 
 fn below(w: &mut Workspace, area: &AreaId, parent: &PageId, title: &str) -> PageId {

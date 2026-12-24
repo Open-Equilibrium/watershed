@@ -2,11 +2,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::database::{Away, Field, Index, Unlinked};
-use crate::database_query::{Gone, GroupUnit};
+use crate::database_query::{Gone, GroupUnit, asked_links};
 use crate::grouping::{Group, Places, Positions};
 use crate::role::Scope;
 use crate::store::Store;
-use crate::{BlockId, Cell, Error, FieldKind, Permission, RowId, Workspace};
+use crate::{BlockId, Cell, ChartSetup, Error, FieldKind, Permission, RowId, Workspace};
 
 impl<S: Store> Workspace<S> {
     fn linking(
@@ -224,6 +224,29 @@ impl<S: Store> Workspace<S> {
             gone.add(field.id.clone(), rows);
         }
         Ok(gone)
+    }
+
+    pub(crate) fn counted_homes(
+        &mut self,
+        table: &BlockId,
+        setup: &ChartSetup,
+    ) -> Result<HashSet<BlockId>, Error> {
+        let mut homes = HashSet::new();
+        let Some(database) = self.database(table)? else {
+            return Ok(homes);
+        };
+        for field in asked_links(&database, &setup.filters) {
+            if !self.read_target(&Permission::Owner, table, field)? {
+                continue;
+            }
+            if let Some(target) = field.link.as_ref().filter(|_| setup.over_time) {
+                let places = self.moved_on(target)?.into_values().flatten();
+                homes.extend(places.map(|(there, _)| there));
+            } else if let Some(away) = self.table_index(table)?.1.away.get(&field.id) {
+                homes.extend(away.linked.keys().cloned());
+            }
+        }
+        Ok(homes)
     }
 
     pub(crate) fn live_links(
