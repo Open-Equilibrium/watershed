@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 
+import '../controls.dart' show GhostButton;
 import '../menu.dart';
 import '../rust/api/chart.dart';
 import '../rust/api/database.dart';
@@ -395,16 +396,18 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
                     onTap: toggle,
                   ),
                 ),
-                const SizedBox(width: WsMetrics.space3),
-                GestureDetector(
-                  key: const Key('chart data'),
-                  behavior: .opaque,
-                  onTap: _togglePanel,
-                  child: Text(switch (chart?.source) {
-                    final source? => 'from ${titled(source)}',
-                    null => 'Choose data',
-                  }, style: faint),
-                ),
+                if (chart?.problem == null) ...[
+                  const SizedBox(width: WsMetrics.space3),
+                  GestureDetector(
+                    key: const Key('chart data'),
+                    behavior: .opaque,
+                    onTap: _togglePanel,
+                    child: Text(switch (chart?.source) {
+                      final source? => 'from ${titled(source)}',
+                      null => 'Choose data',
+                    }, style: faint),
+                  ),
+                ],
               ],
             ),
           ),
@@ -412,13 +415,30 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
             height: chartHeight,
             child: switch (chart) {
               null => const SizedBox.shrink(),
-              BridgeChart(source: null, :final setup) => Center(
-                child: ValueListenableBuilder(
-                  valueListenable: _state.goneSources,
-                  builder: (context, gone, _) => Text(
-                    gone.contains(setup.source) ? sourceDeletedForGood : 'Choose its data from a Table, a calculation or a Source',
-                    style: faint,
-                  ),
+              BridgeChart(:final problem?) => Center(
+                child: Wrap(
+                  alignment: .center,
+                  crossAxisAlignment: .center,
+                  spacing: WsMetrics.space3,
+                  runSpacing: WsMetrics.space2,
+                  children: [
+                    Text(
+                      problem,
+                      textAlign: .center,
+                      style: compactStyle(ws.textMuted),
+                    ),
+                    GhostButton(
+                      key: const Key('chart data'),
+                      label: 'Choose data',
+                      onPressed: _togglePanel,
+                    ),
+                  ],
+                ),
+              ),
+              BridgeChart(source: null) => Center(
+                child: Text(
+                  'Choose its data from a Table, a calculation or a Source',
+                  style: faint,
                 ),
               ),
               BridgeChart(:final points) when points.isEmpty => Center(
