@@ -490,7 +490,9 @@ final class CssStyle(final Json map) {
         : null;
     final track = switch (tracks) {
       null => 0.0,
-      '' => fonts.track(families.first, size) + drift.$1,
+      '' =>
+        fonts.track(families.first, size) +
+            (families.first == CssFonts.system ? drift.$1 : 0),
       indian => fonts.track(indian, size),
       _ => fonts.track(tracks, size),
     };

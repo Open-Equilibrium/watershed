@@ -20,10 +20,10 @@ typedef Glyph = ({double left, double right, bool upright, String sign});
 typedef Metrics = ({double ascent, double descent, double gap, bool raised});
 
 (double, double) _reach(Metrics font, double size) {
-  var up = (font.ascent * size).roundToDouble();
-  final down = (font.descent * size).roundToDouble();
+  var up = wholeOf(font.ascent * size);
+  final down = wholeOf(font.descent * size);
   if (font.raised) up += (0.15 * (up + down)).roundToDouble();
-  final gap = (font.gap * size).roundToDouble();
+  final gap = wholeOf(font.gap * size);
   final above = up + (gap / 2).floorToDouble();
   return (above, up + down + gap - above);
 }
@@ -53,8 +53,8 @@ class const Shaped._(
     Iterable<(ui.Paragraph, ui.Paint?)> more = const [],
     Iterable<(Metrics, double)> others = const [],
   }) {
-    final descent = (font.descent * size).roundToDouble();
-    var ascent = (font.ascent * size).roundToDouble();
+    final descent = wholeOf(font.descent * size);
+    var ascent = wholeOf(font.ascent * size);
     if (font.raised) ascent += (0.15 * (ascent + descent)).roundToDouble();
     var mixed = false;
     var (most, least) = _reach(font, size);
@@ -85,7 +85,7 @@ class const Shaped._(
   double get letterAscent => ascent;
   double under(double size) => 0;
 
-  double get tall => ascent + descent + gap.roundToDouble();
+  double get tall => ascent + descent + wholeOf(gap);
 
   void paint(ui.Canvas canvas, ui.Offset start, [ui.Offset thrown = .zero]) {
     final at = start + thrown - ui.Offset(lead, baseline);
@@ -286,15 +286,25 @@ final class TextShaper(final AppInk ink) {
   }
 
   Drift _drift(String text, CssStyle style, Set<int> strangers) {
-    if (text.isEmpty || !ink.fonts.isSystem(style.faces)) return undrifted;
+    final fonts = ink.fonts;
+    final home = fonts.isSystem(style.faces);
+    bool holds(int code) => strangers.contains(code)
+        ? fonts.pick(style.faces, code).families.first == CssFonts.system &&
+              fonts.tracksFor(code) == ''
+        : home;
+    final own = home || strangers.isNotEmpty
+        ? [
+            for (final code in text.runes)
+              if (holds(code)) String.fromCharCode(code),
+          ]
+        : const <String>[];
+    if (own.isEmpty && !home) return undrifted;
     if (_drifts.length > maxShapes) _drifts.clear();
-    final own = [
-      for (final code in text.runes)
-        if (!strangers.contains(code)) String.fromCharCode(code),
-    ];
     final drifts = [
       for (final letter in own)
-        if (letter.codeUnitAt(0) > 0x20 && letter.codeUnitAt(0) <= 0x2100)
+        if (letter.codeUnitAt(0) > 0x20 &&
+            letter.codeUnitAt(0) <= 0x2100 &&
+            !_joins.hasMatch(letter))
           _rounding(letter, style, CssFonts.systemUnits, strange: false),
     ];
     return (
@@ -327,6 +337,8 @@ final class TextShaper(final AppInk ink) {
       return (_whole(parts) + _whole(whole - parts) - whole) / units;
     }();
   }
+
+  static final _joins = RegExp(r'\p{Mn}', unicode: true);
 
   static double _whole(double units) => (units + 1 / 64).roundToDouble();
 
@@ -471,8 +483,8 @@ final class TextShaper(final AppInk ink) {
 
     final (own, kana) = (of(code), of(0x3042));
     final (up, down) = (
-      (own.ascent * size).roundToDouble(),
-      (own.descent * size).roundToDouble(),
+      wholeOf(own.ascent * size),
+      wholeOf(own.descent * size),
     );
     final fonts = ink.fonts;
     final packed = fonts.pick(style.faces, code).face != null;

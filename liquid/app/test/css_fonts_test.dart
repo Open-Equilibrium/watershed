@@ -92,6 +92,21 @@ void main() {
     expect(spaces['ू'], 0);
   });
 
+  test('only letters of the interface font take its rounded widths', () {
+    double space(String family, double share) =>
+        CssStyle({
+              'font-faces': [family],
+              'font-size': 20,
+            })
+            .spans('a', const CssFonts(), drift: (share, (_) => 0))
+            .single
+            .$2
+            .letterSpacing!;
+    for (final (family, more) in [('system-ui', 0.2), ('Gill Sans', 0.0)]) {
+      expect(space(family, 0.01), closeTo(space(family, 0) + more, 1e-9));
+    }
+  });
+
   test('a letter with several marks stays in one piece', () {
     final style = CssStyle(const {
       'font-faces': ['system-ui'],
@@ -103,10 +118,35 @@ void main() {
     expect([for (final (text, _) in parts) text], ['जोड़ें']);
   });
 
+  test('a measured height keeps the exact share its font gives', () {
+    for (final (units, part) in [
+      (1000, 1050),
+      (1000, 285),
+      (2048, 1901),
+      (2048, 2049),
+      (2816, 2728),
+    ]) {
+      final share = part / units;
+      for (final noise in [-2e-7, 0, 2e-7]) {
+        expect(
+          shareOf(share + noise),
+          closeTo(share, units == 2816 ? 1e-5 : 1e-12),
+        );
+      }
+    }
+  });
+
+  test('a height halfway between two pixels rounds up', () {
+    for (final (share, size, whole) in [(1.05, 30, 32), (1.005, 100, 101)]) {
+      expect(wholeOf(share * size), whole);
+    }
+    expect(wholeOf(31.499), 31);
+  });
+
   test('the height of a font is read from its own bytes', () {
     expect(headOf(_ahem), (
-      ascent: shareOf(0.8),
-      descent: shareOf(0.2),
+      ascent: 52429 / 65536,
+      descent: 13107 / 65536,
       gap: 0,
     ));
     for (final length in [0, 11, 12, 40, 200, 260]) {
