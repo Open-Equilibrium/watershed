@@ -1,8 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/side_row.dart';
+import 'package:liquid/src/theme/font_probe.dart';
 import 'package:liquid/src/theme/glass.dart';
+import 'package:liquid/src/theme/look.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 
@@ -27,6 +31,29 @@ void main() {
     );
     expect(body.text.style?.fontFamily, isNot('Liquid Serif'));
   });
+
+  testWidgets('a chosen font that is no longer installed is kept and not '
+      'drawn', (tester) async {
+    const gone = 'Nanum Pen Script';
+    const look = Look(
+      interfaceFont: gone,
+      separateFonts: true,
+      picks: {
+        .prompt: (family: gone, size: 14),
+        .code: (family: 'Monaco', size: 13),
+        .terminal: (family: gone, size: 12),
+      },
+    );
+    final theme = liquidTheme(.light, look);
+    final drawn = theme.extension<WsTheme>()!.look;
+    expect(theme.textTheme.bodyMedium!.fontFamily, isNot(gone));
+    expect(drawn.interfaceFont, isEmpty);
+    expect(drawn.used(.prompt), (family: '', size: 14));
+    expect(drawn.codeFonts.first, 'Monaco');
+    expect(drawn.terminalFonts, isNot(contains(gone)));
+    expect(look.picked(.terminal).family, gone);
+    expect(FontProbe.installed(gone), isFalse);
+  }, skip: !Platform.isMacOS);
 
   testWidgets('glass turns opaque under Increase Contrast', (tester) async {
     Future<Color> surface({required bool highContrast}) async {
