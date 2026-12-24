@@ -359,7 +359,10 @@ fn pointed(tree: &Value) -> Vec<Vec<u64>> {
         way.0
             .push_str(&format!("{}{}", node["type"], node["props"]["className"]));
         way.1.extend(node["id"].as_u64());
-        let inner = children(node).fold(false, |held, child| visit(child, way, found) || held);
+        let mut inner = false;
+        for child in children(node) {
+            inner |= visit(child, way, found);
+        }
         let reacts = inner || node["d"].is_u64();
         if reacts && !inner && found.len() < MAX_POINTED {
             found.entry(way.0.clone()).or_insert_with(|| way.1.clone());
