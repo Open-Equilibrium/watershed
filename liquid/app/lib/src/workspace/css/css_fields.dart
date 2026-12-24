@@ -57,13 +57,15 @@ class const CssField({
           enabled: open != null,
           label: box.word('aria-label'),
           value: labelOfChoice(box),
+          onTap: open,
           child: Focus(
             focusNode: input.focusOf(box),
             canRequestFocus: open != null,
             onFocusChange: (on) => input.focused(box, on: on),
             child: GestureDetector(
               behavior: .opaque,
-              onTap: open,
+              excludeFromSemantics: true,
+              onTap: open == null ? null : () => input.menus.once(open),
               child: const SizedBox.expand(),
             ),
           ),
@@ -217,6 +219,11 @@ class _TextState() extends State<_Text> implements CssTextControl {
     }
   }
 
+  @override
+  void shut() => _focus.context
+      ?.findAncestorStateOfType<EditableTextState>()
+      ?.hideToolbar(false);
+
   void _slid() => _input.events.later(_input.now(widget.box), 'onScroll');
 
   @override
@@ -356,9 +363,16 @@ class _TextState() extends State<_Text> implements CssTextControl {
 
   Widget _menu(BuildContext context, EditableTextState editor) =>
       ValueListenableBuilder(
-        valueListenable: _input.menus.yields,
-        builder: (context, yields, _) =>
-            yields ? const SizedBox.shrink() : _paste.menu(context, editor),
+        valueListenable: _input.menus.turn,
+        builder: (context, turn, _) {
+          if (turn == .usual) return _paste.menu(context, editor);
+          if (turn == .refused) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (editor.mounted) editor.hideToolbar(false);
+            });
+          }
+          return const SizedBox.shrink();
+        },
       );
 
   Widget _unwrapped(Widget field, TextStyle style, {required bool long}) {
@@ -579,7 +593,9 @@ class const _Range({required final Box box, required final CssInput input})
             semanticFormatterCallback: text,
             onChanged: box.disabled
                 ? null
-                : (value) => input.changed(box, {'value': text(value)}),
+                : (value) => input.menus.once(
+                    () => input.changed(box, {'value': text(value)}),
+                  ),
           ),
         ),
       ),
