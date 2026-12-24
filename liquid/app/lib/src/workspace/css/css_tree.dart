@@ -550,7 +550,7 @@ final class _Run(final _Builder builder, final Box box) {
 
       made.leads = [
         for (final (index, piece) in list.indexed)
-          Piece.leading(piece, look(piece), leads[index]),
+          .leading(piece, look(piece), leads[index]),
       ];
     }
     builder._adopt(box, made);

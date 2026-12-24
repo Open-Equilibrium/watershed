@@ -9,8 +9,7 @@ import 'package:liquid/src/workspace/css/css_style.dart';
 
 Future<void> load(Map<String, Uint8List> fonts) async {
   for (final MapEntry(key: family, value: bytes) in fonts.entries) {
-    final loader = FontLoader(family)
-      ..addFont(.value(ByteData.sublistView(bytes)));
+    final loader = FontLoader(family)..addFont(.value(.sublistView(bytes)));
     await loader.load();
   }
 }
