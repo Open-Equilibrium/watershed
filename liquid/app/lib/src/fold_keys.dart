@@ -8,13 +8,13 @@ class const FoldKeys({
   required final Widget child,
 }) extends StatelessWidget {
   KeyEventResult _key(FocusNode node, KeyEvent event) {
-    final folds = switch (event.logicalKey) {
-      .arrowRight => open == false,
-      .arrowLeft => open == true,
-      _ => false,
+    final opens = switch (event.logicalKey) {
+      .arrowRight => true,
+      .arrowLeft => false,
+      _ => null,
     };
-    if (event is! KeyDownEvent || !folds) return .ignored;
-    onToggle();
+    if (open == null || opens == null || event is KeyUpEvent) return .ignored;
+    if (open != opens) onToggle();
     return .handled;
   }
 

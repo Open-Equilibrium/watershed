@@ -105,6 +105,7 @@ void main() {
     await tester.pumpAndSettle();
     expectOne(find.text('The project could not be searched.'));
     await tester.enterText(find.byType(TextField), 'alpha');
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     expectOne(find.text('1 results in 1 file'));
   });
