@@ -296,6 +296,40 @@ fn big_tables_used_in_turns_stay_nearly_packed() {
 }
 
 #[test]
+fn a_page_near_its_byte_cap_is_packed_before_an_edit_is_refused() {
+    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (_, page) = new_page(&mut w);
+    let (block, view) = add_text(&mut w, &page, None, "");
+    let named = |seed: u64, length: usize| Mutation::RenameView {
+        page: page.clone(),
+        view: view.clone(),
+        title: unlike(seed, length),
+    };
+    apply(&mut w, named(1, 1_400_000)).unwrap();
+    let document = Document::Page(page.clone());
+    let bytes = |w: &mut Workspace<Flaky>| {
+        let chunks = w.store.chunks(&document).unwrap();
+        (chunks.len(), chunks.iter().map(Vec::len).sum::<usize>())
+    };
+    w.page_bytes = bytes(&mut w).1 + 60_000;
+    let typed: String = "Lisbon and Porto. ".repeat(20);
+    let mut packed = 0;
+    for _ in 0..3 {
+        let before = bytes(&mut w).0;
+        typing(&mut w, &page, &block, &typed);
+        packed += usize::from(bytes(&mut w).0 < before + typed.len());
+        w.close_page(&page);
+    }
+    assert!(packed > 0, "it reached the cap");
+    assert!(bytes(&mut w).1 <= w.page_bytes);
+    let text = text_of(&mut w, &page, &block).unwrap();
+    assert_eq!(text.len(), 3 * typed.len());
+    let refused = apply(&mut w, named(2, 200_000)).unwrap_err();
+    assert_eq!(refused, Error::TooLarge, "too large even when packed");
+    assert_eq!(text_of(&mut w, &page, &block).unwrap(), text);
+}
+
+#[test]
 fn a_big_document_is_packed_from_the_copy_in_memory_after_many_edits() {
     let Big {
         mut w,
