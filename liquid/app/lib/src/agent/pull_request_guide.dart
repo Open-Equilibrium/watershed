@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../diff/diff_lines.dart';
 import '../diff/diff_model.dart';
+import '../highlight.dart';
 import '../rust/api/git.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -320,26 +322,11 @@ class const _Excerpt({
             Text('This file is not in the loaded diff.', style: muted)
           else ...[
             for (final line in shown)
-              Container(
-                color: switch (line.kind) {
-                  .added => ws.diffAdd,
-                  .removed => ws.diffDel,
-                  _ => null,
-                },
-                child: Row(
-                  crossAxisAlignment: .start,
-                  children: [
-                    SizedBox(
-                      width: WsMetrics.space4,
-                      child: Text(switch (line.kind) {
-                        .added => '+',
-                        .removed => '−',
-                        _ => '',
-                      }, style: mono),
-                    ),
-                    Expanded(child: Text(line.text, style: mono)),
-                  ],
-                ),
+              UnifiedLineRow(
+                line: line,
+                language: languageOf(excerpt.path),
+                numbers: false,
+                wrap: true,
               ),
             if (picked.length > shown.length)
               Text(

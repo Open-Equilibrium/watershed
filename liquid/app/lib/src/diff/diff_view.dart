@@ -47,7 +47,7 @@ class const DiffView({
 class _DiffViewState() extends State<DiffView> with Listening {
   late final _thread = widget.state.thread;
   List<BridgeFileChange> _changes = const [];
-  BridgeFileChange? _selected;
+  String? _selected;
   var _line = -1;
   final _stack = GlobalKey<StackedDiffState>();
 
@@ -141,9 +141,10 @@ class _DiffViewState() extends State<DiffView> with Listening {
       _opened = true;
       _selected =
           changes
-              .where((change) => change.path == _selected?.path)
-              .firstOrNull ??
-          changes.firstOrNull;
+              .where((change) => change.path == _selected)
+              .firstOrNull
+              ?.path ??
+          changes.firstOrNull?.path;
     });
   }
 
@@ -183,27 +184,26 @@ class _DiffViewState() extends State<DiffView> with Listening {
 
   int get _testCount => _changes.where((c) => isTestFile(c.path)).length;
 
-  void _reveal(BridgeFileChange change) {
+  void _reveal(String path) {
     setState(() {
-      _selected = change;
+      _selected = path;
       _line = -1;
     });
-    if (_visible.contains(change)) _scrollToFile(change);
+    if (_visible.any((change) => change.path == path)) {
+      scrollToRow(this, _scroll, _keys.putIfAbsent(path, GlobalKey.new));
+    }
   }
-
-  void _scrollToFile(BridgeFileChange change) =>
-      scrollToRow(this, _scroll, _keys.putIfAbsent(change.path, GlobalKey.new));
 
   void _move(int step) {
     final files = _visible;
     if (files.isEmpty) return;
-    final index = files.indexWhere((file) => file.path == _selected?.path);
+    final index = files.indexWhere((file) => file.path == _selected);
     final next = (index < 0 ? (step > 0 ? -1 : files.length) : index) + step;
-    if (next >= 0 && next < files.length) _reveal(files[next]);
+    if (next >= 0 && next < files.length) _reveal(files[next].path);
   }
 
   DiffPlace? get _place => switch (_selected) {
-    final file? => (file: file, line: _line),
+    final path? => (path: path, line: _line),
     null => null,
   };
 
@@ -214,7 +214,7 @@ class _DiffViewState() extends State<DiffView> with Listening {
         : await _stack.currentState?.nextChange(from, by);
     if (!mounted || next == null || _place != from) return;
     setState(() {
-      _selected = next.file;
+      _selected = next.path;
       _line = next.line;
     });
     WidgetsBinding.instance.addPostFrameCallback(
@@ -236,7 +236,7 @@ class _DiffViewState() extends State<DiffView> with Listening {
   });
 
   String get _selectedFolder {
-    final path = _selected?.path;
+    final path = _selected;
     if (path == null || !path.contains('/')) return '';
     return path.substring(0, path.lastIndexOf('/'));
   }
@@ -633,7 +633,7 @@ class _DiffViewState() extends State<DiffView> with Listening {
                 if (!_testHidden(change.path)) change,
             ],
             folded: _folded,
-            selected: _selected?.path,
+            selected: _selected,
             onTap: _reveal,
             onFold: _toggleFolder,
             stack: ValueListenableBuilder(

@@ -8,13 +8,20 @@ class const FileRow({
   required final String name,
   required final int depth,
   required final String folder,
+  final String? path,
   final BridgeFileChange? change,
 });
 
-List<FileRow> fileTree(List<BridgeFileChange> changes) {
+List<FileRow> fileTree(
+  List<BridgeFileChange> changes, {
+  Iterable<String> unchanged = const [],
+}) {
   final root = _Folder('');
-  for (final change in changes) {
-    final parts = change.shown.split('/');
+  for (final (path, shown, change) in [
+    for (final change in changes) (change.path, change.shown, change),
+    for (final path in unchanged) (path, path, null),
+  ]) {
+    final parts = shown.split('/');
     var folder = root;
     for (final part in parts.take(parts.length - 1)) {
       folder = folder.folders.putIfAbsent(
@@ -22,7 +29,7 @@ List<FileRow> fileTree(List<BridgeFileChange> changes) {
         () => _Folder(folder.path.isEmpty ? part : '${folder.path}/$part'),
       );
     }
-    folder.files[parts.last] = change;
+    folder.files[parts.last] = (path: path, change: change);
   }
   final rows = <FileRow>[];
   void visit(_Folder folder, int depth) {
@@ -37,7 +44,8 @@ List<FileRow> fileTree(List<BridgeFileChange> changes) {
           name: name,
           depth: depth,
           folder: folder.path,
-          change: folder.files[name],
+          path: folder.files[name]!.path,
+          change: folder.files[name]!.change,
         ),
       );
     }
@@ -49,7 +57,7 @@ List<FileRow> fileTree(List<BridgeFileChange> changes) {
 
 class _Folder(final String path) {
   final folders = <String, _Folder>{};
-  final files = <String, BridgeFileChange>{};
+  final files = <String, ({String path, BridgeFileChange? change})>{};
 }
 
 enum DiffKind() {

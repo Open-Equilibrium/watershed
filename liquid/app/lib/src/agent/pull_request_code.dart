@@ -755,9 +755,9 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
             files: () => _changes,
             selected: _selected,
             folded: _folded,
-            onTap: (change) {
-              setState(() => _selected = change.path);
-              _reveal(change.path);
+            onTap: (path) {
+              setState(() => _selected = path);
+              _reveal(path);
             },
             onFold: (folder) => setState(() {
               if (!_folded.remove(folder)) _folded.add(folder);

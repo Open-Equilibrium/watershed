@@ -10,9 +10,11 @@ Widget diffWithTree({
   required Widget stack,
   required bool showTree,
   required List<BridgeFileChange> Function() files,
+  Iterable<String> unchanged = const [],
+  List<Widget> above = const [],
   required Set<String> folded,
   required String? selected,
-  required ValueChanged<BridgeFileChange> onTap,
+  required ValueChanged<String> onTap,
   required ValueChanged<String> onFold,
 }) => LayoutBuilder(
   builder: (context, box) {
@@ -20,7 +22,7 @@ Widget diffWithTree({
     bool hidden(FileRow row) => folded.any(
       (folder) =>
           row.folder.startsWith('$folder/') ||
-          (row.change != null && row.folder == folder),
+          (row.path != null && row.folder == folder),
     );
     return Row(
       children: [
@@ -34,11 +36,12 @@ Widget diffWithTree({
             child: ListView(
               padding: const .all(WsMetrics.space3),
               children: [
-                for (final row in fileTree(files()))
+                ...above,
+                for (final row in fileTree(files(), unchanged: unchanged))
                   if (!hidden(row))
                     FileTile(
                       row: row,
-                      selected: row.change?.path == selected,
+                      selected: row.path != null && row.path == selected,
                       folded: folded.contains(row.folder),
                       onTap: onTap,
                       onFold: onFold,
@@ -57,13 +60,13 @@ class const FileTile({
   required final FileRow row,
   required final bool selected,
   required final bool folded,
-  required final ValueChanged<BridgeFileChange> onTap,
+  required final ValueChanged<String> onTap,
   required final ValueChanged<String> onFold,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final change = row.change;
+    final FileRow(:path, :change) = row;
     Widget letter(String mark, Color color) =>
         Text(mark, style: smallStyle(color, WsMetrics.fwSemibold));
     final lead = switch (change?.status) {
@@ -71,6 +74,7 @@ class const FileTile({
       .deleted => letter('D', ws.danger),
       .modified => letter('M', ws.warning),
       .renamed => letter('R', ws.accent),
+      null when path != null => null,
       null => Icon(
         folded ? LucideIcons.chevronRight : LucideIcons.chevronDown,
         size: 14,
@@ -79,7 +83,7 @@ class const FileTile({
     };
     return InkWell(
       canRequestFocus: false,
-      onTap: change == null ? () => onFold(row.folder) : () => onTap(change),
+      onTap: path == null ? () => onFold(row.folder) : () => onTap(path),
       borderRadius: .circular(WsMetrics.radius),
       child: Container(
         height: WsMetrics.rowNav,
@@ -91,7 +95,7 @@ class const FileTile({
         child: Row(
           children: [
             SizedBox(width: 16, child: lead),
-            if (change == null) ...[
+            if (path == null) ...[
               const SizedBox(width: WsMetrics.space1),
               Icon(LucideIcons.folder, size: 14, color: ws.textFaint),
             ],

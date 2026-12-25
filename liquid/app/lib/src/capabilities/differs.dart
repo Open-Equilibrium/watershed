@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../diff/diff_lines.dart';
 import '../diff/diff_model.dart';
 import '../rust/api/diff_lines.dart';
 import '../theme/icons.dart';
@@ -73,43 +74,10 @@ class const CompactDiff({
                 ],
               ),
             ),
-            for (final line in lines) _line(context, line),
+            for (final line in lines)
+              UnifiedLineRow(line: line, numbers: false, wrap: true),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _line(BuildContext context, DiffLine line) {
-    final ws = context.ws;
-    final (sign, fill) = switch (line.kind) {
-      .removed => ('−', ws.diffDel),
-      .added => ('+', ws.diffAdd),
-      _ => (' ', null),
-    };
-    final style = monoStyle(context).copyWith(fontSize: WsMetrics.fsSmall);
-    return Container(
-      color: fill,
-      padding: const .symmetric(horizontal: WsMetrics.space3),
-      child: Text.rich(
-        TextSpan(
-          children: [
-            TextSpan(
-              text: line.kind == .hunk ? '' : '$sign ',
-              style: TextStyle(
-                fontWeight: fill == null ? null : .w700,
-                color: fill == null ? ws.textMuted : ws.text,
-              ),
-            ),
-            TextSpan(
-              text: line.text,
-              style: line.kind == .hunk ? TextStyle(color: ws.textMuted) : null,
-            ),
-          ],
-        ),
-        style: style,
-        softWrap: false,
-        overflow: .fade,
       ),
     );
   }

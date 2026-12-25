@@ -20,7 +20,7 @@ import 'diff_settings.dart';
 
 typedef FilePatch = ({DiffLines lines, String? note, VoidCallback? open});
 
-typedef DiffPlace = ({BridgeFileChange file, int line});
+typedef DiffPlace = ({String path, int line});
 
 void scrollToRow(
   State state,
@@ -159,10 +159,7 @@ class StackedDiffState() extends State<StackedDiff> {
 
   Future<DiffPlace?> nextChange(DiffPlace from, int by) async {
     final files = widget.files;
-    var at = math.max(
-      0,
-      files.indexWhere((file) => file.path == from.file.path),
-    );
+    var at = math.max(0, files.indexWhere((file) => file.path == from.path));
     int? line = from.line;
     for (; at >= 0 && at < files.length; at += by) {
       final file = files[at];
@@ -171,7 +168,7 @@ class StackedDiffState() extends State<StackedDiff> {
         final next = (by > 0 ? changes : changes.reversed)
             .where((change) => line == null || (change - line) * by > 0)
             .firstOrNull;
-        if (next != null) return (file: file, line: next);
+        if (next != null) return (path: file.path, line: next);
       }
       line = null;
     }
@@ -280,7 +277,7 @@ class StackedDiffState() extends State<StackedDiff> {
 
   bool _placed(BridgeFileChange change, _Patch patch, int at) {
     final place = widget.place;
-    if (place == null || place.file.path != change.path) return false;
+    if (place == null || place.path != change.path) return false;
     if (widget.settings.layout == .stacked) return at == place.line;
     final (:left, :right) = patch.split[at];
     return left == place.line || right == place.line;
