@@ -73,7 +73,7 @@ List<Object?>? _parts(Object? of) => switch (of) {
     (of.from, of.to, of.overTime, of.even),
     of.filters,
   ],
-  BridgeFilter() => [of.field, of.matches, of.value, of.until],
+  BridgeFilter() => [of.field, of.matches, of.value, of.until, of.moving],
   BridgeCell() => [
     (of.kind, of.text, of.number, of.checked, of.worker),
     of.files,

@@ -73,9 +73,17 @@ BridgeFilter groupFilter(
   );
 }
 
+DateTime _dayIn(BridgeMovingDate moving) {
+  final now = DateTime.now();
+  return DateTime(now.year, now.month, now.day + (moving == .tomorrow ? 1 : 0));
+}
+
 List<BridgeCell> filledBy(BridgeFilter filter) => switch (filter) {
   BridgeFilter(matches: .is_ || .contains, value: final value?) =>
     value.kind != .checkbox || value.checked ? [value] : const [],
+  BridgeFilter(matches: .moving, :final moving?) => [
+    textValue(.date, isoDay(_dayIn(moving))),
+  ],
   BridgeFilter(matches: .allOf, value: final value?) => [value],
   BridgeFilter(matches: .anyOf, value: final value?) => [
     for (final option in value.options) textValue(.select, option),

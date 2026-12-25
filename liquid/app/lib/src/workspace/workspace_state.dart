@@ -1392,7 +1392,7 @@ class WorkspaceState(
   late final _zone = HeldZone(workspace);
 
   Future<BridgeAnswer> read(BridgeQuery asked) async {
-    if (asked.kind == .chart || asked.kind == .chartMoves) await _zone.hold();
+    if (_zone.hold() case final holding?) await holding;
     final answer = await workspace.query(query: asked);
     readSucceeded();
     return answer;

@@ -1,3 +1,8 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show VoidCallback;
+
+import '../format.dart' show calendarDay;
 import '../rust/api/chart.dart';
 import '../rust/api/replica.dart';
 
@@ -38,11 +43,49 @@ List<BridgeZoneOffset> zoneOffsets(
   return found;
 }
 
+class NewDay(final VoidCallback _begins) {
+  Timer? _midnight;
+  Timer? _look;
+  int _day = 0;
+
+  void watch(bool wanted) {
+    if (!wanted) return dispose();
+    if (_midnight != null) return;
+    _day = calendarDay(.now());
+    _wait();
+    _look = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (calendarDay(.now()) != _day) _begin();
+    });
+  }
+
+  void _wait() {
+    final now = DateTime.now();
+    final next = DateTime(now.year, now.month, now.day + 1);
+    _midnight = Timer(
+      next.difference(now) + const Duration(seconds: 1),
+      _begin,
+    );
+  }
+
+  void _begin() {
+    _midnight?.cancel();
+    _day = calendarDay(.now());
+    _wait();
+    _begins();
+  }
+
+  void dispose() {
+    _midnight?.cancel();
+    _look?.cancel();
+    _midnight = _look = null;
+  }
+}
+
 class HeldZone(final LiquidWorkspace _workspace) {
   Object? _known;
-  Future<void> _set = Future.value();
+  Future<void>? _holding;
 
-  Future<void> hold() {
+  Future<void>? hold() {
     final now = DateTime.now();
     final known = (
       now.year * 12 + now.month,
@@ -51,14 +94,17 @@ class HeldZone(final LiquidWorkspace _workspace) {
       DateTime(now.year).timeZoneOffset,
       DateTime(now.year, 7).timeZoneOffset,
     );
-    if (known == _known) return _set;
+    if (known == _known) return _holding;
     _known = known;
-    return _set = _workspace.setZone(offsets: zoneOffsets(now)).onError((
-      Object error,
-      StackTrace trace,
-    ) {
-      _known = null;
-      Error.throwWithStackTrace(error, trace);
-    });
+    late final Future<void> holding;
+    return _holding = holding = _workspace
+        .setZone(offsets: zoneOffsets(now))
+        .onError((Object error, StackTrace trace) {
+          _known = null;
+          Error.throwWithStackTrace(error, trace);
+        })
+        .whenComplete(() {
+          if (identical(_holding, holding)) _holding = null;
+        });
   }
 }

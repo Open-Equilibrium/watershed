@@ -40,8 +40,10 @@ List<_Test> _tests(BridgeFieldKind kind) => switch (kind) {
   ],
   .date => const [
     ('is', .is_, null),
+    ('is in', .moving, null),
     ('is before', .below, null),
     ('is after', .above, null),
+    ('is between', .between, null),
     ('is empty', .empty, null),
     ('is not empty', .notEmpty, null),
   ],
@@ -88,7 +90,7 @@ BridgeFilter _firstCondition(BridgeField field) => field.kind == .checkbox
     : BridgeFilter(field: field.id, matches: .notEmpty);
 
 bool _needsValue(BridgeMatch match) => switch (match) {
-  .empty || .notEmpty || .between || .thisRow => false,
+  .empty || .notEmpty || .moving || .thisRow => false,
   _ => true,
 };
 
