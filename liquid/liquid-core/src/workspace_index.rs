@@ -10,6 +10,16 @@ use crate::{
     database, model, search_words,
 };
 
+#[derive(Default)]
+pub(crate) struct Stale {
+    writes: Vec<IndexWrite>,
+    blocks: Vec<(PageId, BlockId)>,
+    tables: Vec<BlockId>,
+    whole: BTreeSet<BlockId>,
+    gone: Vec<BlockId>,
+    named: Vec<(BlockId, RowId)>,
+}
+
 pub(crate) fn row_key(table: &BlockId, row: &RowId) -> String {
     format!("{table}/{row}")
 }
@@ -631,14 +641,18 @@ impl<S: Store> Workspace<S> {
         written: &Written,
         leaving: Option<(PageId, BlockId)>,
     ) -> Result<Vec<IndexWrite>, Error> {
-        let mut writes = written.index.clone();
-        let mut blocks: Vec<(PageId, BlockId)> = leaving.into_iter().collect();
-        let mut tables: Vec<BlockId> = Vec::new();
-        let mut whole: BTreeSet<BlockId> = BTreeSet::new();
-        let mut gone: Vec<BlockId> = Vec::new();
-        let mut named: Vec<(BlockId, RowId)> = Vec::new();
-        let mut cells: Vec<(BlockId, RowId, FieldId)> = Vec::new();
-        let mut rows: Vec<(BlockId, RowId)> = Vec::new();
+        let mut stale = Stale {
+            blocks: leaving.into_iter().collect(),
+            ..Stale::default()
+        };
+        let Stale {
+            writes,
+            blocks,
+            tables,
+            whole,
+            gone,
+            named,
+        } = &mut stale;
         match (mutation, &written.created) {
             (Mutation::CreatePage { title, .. }, Some(Created::Page(page))) => {
                 writes.push(page_entry(page, title));
@@ -694,56 +708,8 @@ impl<S: Store> Workspace<S> {
                 tables.push(table.clone());
                 whole.insert(table.clone());
             }
-            (
-                Mutation::AddRow {
-                    block, cells: set, ..
-                }
-                | Mutation::AddViewRow {
-                    block, cells: set, ..
-                },
-                Some(Created::Row(row)),
-            ) => {
-                rows.push((block.clone(), row.clone()));
-                cells.extend(
-                    set.iter()
-                        .map(|(field, _)| (block.clone(), row.clone(), field.clone())),
-                );
-            }
-            (Mutation::AddRows { block, rows: added }, Some(Created::Rows(made))) => {
-                for (row, set) in made.iter().zip(added) {
-                    rows.push((block.clone(), row.clone()));
-                    cells.extend(
-                        set.iter()
-                            .map(|(field, _)| (block.clone(), row.clone(), field.clone())),
-                    );
-                }
-            }
-            (Mutation::SetRows { block, sets }, _) => {
-                for (rows, set) in sets {
-                    cells.extend(rows.iter().flat_map(|row| {
-                        set.iter()
-                            .map(|(field, _)| (block.clone(), row.clone(), field.clone()))
-                    }));
-                }
-            }
-            (Mutation::RemoveRows { block, rows: gone }, _) => {
-                for row in gone {
-                    rows.push((block.clone(), row.clone()));
-                    named.push((block.clone(), row.clone()));
-                }
-            }
-            (
-                Mutation::SetCells {
-                    block,
-                    row,
-                    cells: set,
-                },
-                _,
-            ) => {
-                cells.extend(
-                    set.iter()
-                        .map(|(field, _)| (block.clone(), row.clone(), field.clone())),
-                );
+            (Mutation::RemoveRows { block, rows }, _) => {
+                named.extend(rows.iter().map(|row| (block.clone(), row.clone())));
             }
             (
                 Mutation::ChangeTables { tables: changes }
@@ -757,69 +723,22 @@ impl<S: Store> Workspace<S> {
                     if change.fields.iter().any(|field| !field.added) {
                         whole.insert(table.clone());
                     }
-                    for row in &change.rows {
-                        rows.push((table.clone(), row.row.clone()));
-                        let set = row.cells.iter();
-                        cells.extend(
-                            set.map(|(field, _)| (table.clone(), row.row.clone(), field.clone())),
-                        );
-                    }
-                    for row in &change.removed {
-                        rows.push((table.clone(), row.clone()));
-                        named.push((table.clone(), row.clone()));
-                    }
+                    named.extend(
+                        change
+                            .removed
+                            .iter()
+                            .map(|row| (table.clone(), row.clone())),
+                    );
                 }
             }
-            (
-                Mutation::ChangeValues {
-                    block,
-                    row,
-                    cells: set,
-                    values,
-                },
-                _,
-            ) => {
-                let fields = set.iter().map(|(field, _)| field);
-                let fields = fields.chain(values.iter().map(|change| &change.field));
-                cells.extend(fields.map(|field| (block.clone(), row.clone(), field.clone())));
-            }
-            (
-                Mutation::SetCell {
-                    block, row, field, ..
-                }
-                | Mutation::SetFirstCell {
-                    block, row, field, ..
-                },
-                _,
-            ) => cells.push((block.clone(), row.clone(), field.clone())),
-            (
-                Mutation::MoveRow { block, row, .. } | Mutation::MoveViewRow { block, row, .. },
-                _,
-            ) => {
-                let fields = mutation.regrouped().into_iter();
-                cells.extend(fields.map(|(field, ..)| (block.clone(), row.clone(), field.clone())));
-            }
-            (
-                Mutation::MoveRows {
-                    from,
-                    rows: left,
-                    to,
-                    ..
-                },
-                Some(Created::Rows(made)),
-            ) => {
-                rows.extend(made.iter().map(|row| (to.clone(), row.clone())));
-                rows.extend(left.iter().map(|row| (from.clone(), row.clone())));
-                named.extend(left.iter().map(|row| (from.clone(), row.clone())));
+            (Mutation::MoveRows { from, rows, to, .. }, Some(Created::Rows(made))) => {
+                named.extend(rows.iter().map(|row| (from.clone(), row.clone())));
                 named.extend(made.iter().map(|row| (to.clone(), row.clone())));
             }
             (
                 Mutation::RemoveRow { block, row } | Mutation::SetOutsideRow { block, row, .. },
                 _,
-            ) => {
-                rows.push((block.clone(), row.clone()));
-                named.push((block.clone(), row.clone()));
-            }
+            ) => named.push((block.clone(), row.clone())),
             (
                 Mutation::RenameField { block, .. }
                 | Mutation::RemoveField { block, .. }
@@ -842,15 +761,34 @@ impl<S: Store> Workspace<S> {
             ) => writes.extend(self.comment_writes(page, Some(comment))?),
             _ => {}
         }
-        let mut names: HashMap<BlockId, Option<FieldId>> = HashMap::new();
-        for (table, row, field) in cells {
-            if !names.contains_key(&table) {
-                names.insert(table.clone(), self.first_field(&table)?);
+        self.stale_writes(stale, written)
+    }
+
+    pub(crate) fn stale_writes(
+        &mut self,
+        stale: Stale,
+        written: &Written,
+    ) -> Result<Vec<IndexWrite>, Error> {
+        let Stale {
+            writes: told,
+            mut blocks,
+            mut tables,
+            mut whole,
+            gone,
+            mut named,
+        } = stale;
+        let mut writes = written.index.clone();
+        writes.extend(told);
+        let mut rows = named.clone();
+        let mut names: HashMap<&BlockId, Option<FieldId>> = HashMap::new();
+        for (table, row, field) in &written.cells {
+            if !names.contains_key(table) {
+                names.insert(table, self.first_field(table)?);
             }
-            if names[&table].as_ref() == Some(&field) {
+            if names[table].as_ref() == Some(field) {
                 named.push((table.clone(), row.clone()));
             }
-            rows.push((table, row));
+            rows.push((table.clone(), row.clone()));
         }
         let mut dependents = Vec::new();
         for table in &whole {

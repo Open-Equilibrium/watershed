@@ -109,6 +109,7 @@ mod table_reads;
 mod template;
 mod tidy;
 mod told_names;
+mod told_search;
 mod typing;
 mod typing_fill;
 mod typing_rows;
@@ -916,13 +917,14 @@ fn two_replicas_that_each_remove_a_different_tab_leave_the_view_one_tab() {
 fn denials_survive_capacity_pressure() {
     let mut w = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     for i in 1..crate::MAX_AGENT_GRANTS {
-        w.write_agent_grant(
-            "desk",
-            &i.to_string(),
-            true,
-            &[("profile", "scribe"), ("state", "denied")],
-        )
-        .unwrap();
+        let _ = w
+            .write_agent_grant(
+                "desk",
+                &i.to_string(),
+                true,
+                &[("profile", "scribe"), ("state", "denied")],
+            )
+            .unwrap();
     }
     let request = |thread: &str| Mutation::RequestAgentGrant {
         host: "desk".into(),
@@ -4064,16 +4066,19 @@ fn read(workspace: &mut Workspace<Flaky>) -> (Vec<String>, String) {
     (workspace.store.inner.index_entries(), shown)
 }
 
-fn agrees(workspace: &mut Workspace<Flaky>, step: &str) -> (Vec<String>, String) {
+fn fresh(workspace: &mut Workspace<Flaky>) -> Workspace<Flaky> {
     let mut store = workspace.store.inner.clone();
     store.drop_index();
-    let mut fresh = Workspace::open(Flaky {
+    Workspace::open(Flaky {
         inner: store,
         ..Flaky::default()
     })
-    .unwrap();
+    .unwrap()
+}
+
+fn agrees(workspace: &mut Workspace<Flaky>, step: &str) -> (Vec<String>, String) {
     let found = read(workspace);
-    assert_eq!(found, read(&mut fresh), "after {step}");
+    assert_eq!(found, read(&mut fresh(workspace)), "after {step}");
     found
 }
 

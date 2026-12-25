@@ -63,7 +63,7 @@ fn two_grants_over_a_link() -> Workspace<Flaky> {
     for thread in ["t1", "t2"] {
         apply(&mut w, allow(thread)).unwrap();
         let over = [("link", "link")];
-        w.write_agent_grant("now", thread, false, &over).unwrap();
+        let _ = w.write_agent_grant("now", thread, false, &over).unwrap();
     }
     apply(&mut w, allow("a local thread")).unwrap();
     w

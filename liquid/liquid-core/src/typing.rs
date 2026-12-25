@@ -352,7 +352,7 @@ impl<S: Store> Workspace<S> {
 
     fn write_key(&mut self, typing: &Typing, edits: &[SectionEdit]) -> Result<(), Error> {
         let before = self.page_doc(&typing.page)?.pending_ops();
-        self.write_edit_section(&typing.page, &typing.block, edits)?;
+        let _ = self.write_edit_section(&typing.page, &typing.block, edits)?;
         if self.page_doc(&typing.page)?.pending_ops() == before {
             return Err(Error::NoChange);
         }

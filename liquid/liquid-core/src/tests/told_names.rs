@@ -245,7 +245,7 @@ impl Named {
                 name,
             },
             ToldName::App(app) => {
-                self.w.rename_app(app, SECRET).unwrap();
+                let _ = self.w.rename_app(app, SECRET).unwrap();
                 return "Secret";
             }
             ToldName::Automation(automation) => {
@@ -311,7 +311,7 @@ impl Named {
                 field: field.clone(),
             },
             ToldName::App(app) => {
-                self.w.unregister_app(app).unwrap();
+                let _ = self.w.unregister_app(app).unwrap();
                 return true;
             }
             ToldName::Automation(automation) => Mutation::RemoveAutomation {

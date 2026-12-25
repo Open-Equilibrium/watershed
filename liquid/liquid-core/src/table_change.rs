@@ -158,7 +158,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         for (change, others) in tables.iter().zip(&kept) {
-            self.write_changed_cells(change, others, by_person)?;
+            self.write_changed_cells(change, others, by_person, &mut written)?;
             self.write_removed_rows(change, &mut written)?;
         }
         Ok(written)
@@ -230,6 +230,7 @@ impl<S: Store> Workspace<S> {
         change: &TableChange,
         others: &Others,
         by_person: bool,
+        written: &mut Written,
     ) -> Result<(), Error> {
         let table = &change.table;
         let turned = change.fields.iter().map(|field| &field.field);
@@ -246,12 +247,16 @@ impl<S: Store> Workspace<S> {
                     Some(others) if row.kept => !others.contains(&row.row),
                     _ => by_person,
                 };
-                if !writer.set(doc, index, &cells, field, (value, by_person))? {
+                if writer.set(doc, index, &cells, field, (value, by_person))? {
+                    let cell = (table.clone(), row.row.clone(), field.clone());
+                    written.cells.push(cell);
+                } else {
                     linked.push((field, value, by_person));
                 }
             }
             for (field, value, by_person) in linked {
-                self.write_set_cell(table, &row.row, field, value, by_person)?;
+                let cell = self.write_set_cell(table, &row.row, field, value, by_person)?;
+                written.absorb_cells(cell);
             }
         }
         Ok(())

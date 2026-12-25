@@ -172,7 +172,7 @@ impl<S: Store> Workspace<S> {
             (None, Some(database)) => database_query::spelled(&database, &shown.tabs),
             _ => Vec::new(),
         };
-        self.write_tabs(page, view, |doc, entry| {
+        let _ = self.write_tabs(page, view, |doc, entry| {
             for (tab, setup) in &spelled {
                 crate::tab::set(doc, entry, &tab.id, &tab.setup, setup)?;
             }
@@ -239,7 +239,7 @@ impl<S: Store> Workspace<S> {
         if shown.block != *table {
             self.write_view_head(page, view, &shown.block, table, &mut written)?;
         }
-        self.write_tabs(page, view, |doc, entry| {
+        let _ = self.write_tabs(page, view, |doc, entry| {
             for tab in &shown.tabs {
                 let mut own = owned(&tab.setup, table, &columns);
                 own.filters.retain_mut(|filter| {

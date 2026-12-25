@@ -555,19 +555,17 @@ impl<S: Store> Workspace<S> {
         (to, row): (&BlockId, &RowId),
         wanted: &Wanted,
         (before, after): (&Cell, &Cell),
-    ) -> Result<(), Error> {
+    ) -> Result<Written, Error> {
         let field = wanted.field;
         if wanted.whole() {
-            self.write_set_cell(to, row, field, after, false)?;
-            return Ok(());
+            return self.write_set_cell(to, row, field, after, false);
         }
         let change = ValueChange {
             field: field.clone(),
             add: changed(wanted.holds, Some(after), &Cell::Empty, before),
             remove: changed(wanted.holds, Some(before), &Cell::Empty, after),
         };
-        self.write_change_values(to, row, &change, false)?;
-        Ok(())
+        self.write_change_values(to, row, &change, false)
     }
 
     pub(crate) fn change_rows(
@@ -577,6 +575,7 @@ impl<S: Store> Workspace<S> {
         triggering: &HashMap<String, Cell>,
         change: &ChangeRows,
         room: &mut usize,
+        written: &mut Written,
     ) -> Result<Vec<ChangedCells>, Error> {
         let to = &change.table;
         let found = self.rows_to_change(role, (table, row), change)?;
@@ -596,7 +595,8 @@ impl<S: Store> Workspace<S> {
                     spend(room, text)?;
                 }
                 let before = now.clone();
-                self.write_wanted((to, &changing), wanted, (&before, &after))?;
+                let cell = self.write_wanted((to, &changing), wanted, (&before, &after))?;
+                written.absorb_cells(cell);
                 copied |= wanted.copies();
                 cells.push(MovedCell {
                     field: wanted.field.clone(),

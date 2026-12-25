@@ -24,9 +24,9 @@ use crate::zone::Moment;
 #[cfg(any(test, feature = "test-clock"))]
 use crate::zone::Zone;
 use crate::{
-    Action, ActionId, Actor, AreaId, BlockId, Changed, Created, Document, Error, INDEX_VERSION,
-    IndexWrite, Operation, Origin, PageId, Permission, PersonId, RowId, SourceId, clock, comment,
-    database,
+    Action, ActionId, Actor, AreaId, BlockId, Changed, Created, Document, Error, FieldId,
+    INDEX_VERSION, IndexWrite, Operation, Origin, PageId, Permission, PersonId, RowId, SourceId,
+    clock, comment, database,
 };
 
 pub const MAX_DEVICE_KEY: usize = 256;
@@ -172,9 +172,13 @@ impl Loaded {
     }
 }
 
+pub(crate) type CellAt = (BlockId, RowId, FieldId);
+
+#[must_use]
 #[derive(Default)]
 pub(crate) struct Written {
     pub(crate) created: Option<Created>,
+    pub(crate) cells: Vec<CellAt>,
     pub(crate) changed: Vec<Changed>,
     pub(crate) touched: Vec<Document>,
     pub(crate) new: Vec<(Document, AutoCommit)>,
@@ -184,11 +188,16 @@ pub(crate) struct Written {
 
 impl Written {
     pub(crate) fn absorb(&mut self, other: Self) {
+        self.cells.extend(other.cells);
         self.touched.extend(other.touched);
         self.changed.extend(other.changed);
         self.index.extend(other.index);
         self.new.extend(other.new);
         self.taken.extend(other.taken);
+    }
+
+    pub(crate) fn absorb_cells(&mut self, other: Self) {
+        self.cells.extend(other.cells);
     }
 
     pub(crate) fn replace(&mut self, item: &CapabilityRef) {
@@ -198,6 +207,7 @@ impl Written {
     pub(crate) fn new(touched: Document, changed: Changed) -> Self {
         Self {
             created: None,
+            cells: Vec::new(),
             changed: vec![changed],
             touched: vec![touched],
             new: Vec::new(),

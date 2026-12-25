@@ -8,6 +8,7 @@ use crate::local_model::{Answer, Ask, Example, Question};
 use crate::step_condition::known;
 use crate::store::Store;
 use crate::told_name::fields_later;
+use crate::workspace::Written;
 use crate::{
     ActionId, Automation, AutomationSetup, BlockId, Cell, Error, Field, FieldId, FieldKind,
     OutsideState, Permission, Row, RowId, Step, Workspace, database,
@@ -352,8 +353,8 @@ impl<S: Store> Workspace<S> {
         automation: &Automation,
         (table, row): (&BlockId, &RowId),
         fill: &Fill,
-        asked: &Asked,
-        answers: &[Answer],
+        (asked, answers): (&Asked, &[Answer]),
+        written: &mut Written,
     ) -> Result<Filled, Error> {
         let (id, at) = (ActionId::new()?.to_string(), now_ms());
         let mut filled = Filled {
@@ -367,7 +368,7 @@ impl<S: Store> Workspace<S> {
             match &state {
                 MarkState::Filled(choice) => {
                     let value: Cell = choice.cell();
-                    self.write_set_cell(table, row, field, &value, false)?;
+                    written.absorb_cells(self.write_set_cell(table, row, field, &value, false)?);
                     filled.fields.push(field.clone());
                 }
                 _ => filled.open.push(field.clone()),

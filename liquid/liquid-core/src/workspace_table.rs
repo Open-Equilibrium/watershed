@@ -680,11 +680,11 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         place: Place<&RowId>,
         (cells, by_person): (&[(FieldId, Cell)], bool),
-    ) -> Result<RowId, Error> {
+    ) -> Result<(RowId, Written), Error> {
         let (doc, index) = self.table_index(block)?;
         let row = database::add_row(doc, index, block, place)?;
-        self.write_cells(block, &row, (cells, by_person))?;
-        Ok(row)
+        let written = self.write_cells(block, &row, (cells, by_person))?;
+        Ok((row, written))
     }
 
     pub(crate) fn write_cells(
@@ -692,11 +692,12 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         row: &RowId,
         (cells, by_person): (&[(FieldId, Cell)], bool),
-    ) -> Result<(), Error> {
+    ) -> Result<Written, Error> {
+        let mut written = table_changed(block, None);
         for (field, value) in cells {
-            self.write_set_cell(block, row, field, value, by_person)?;
+            written.absorb_cells(self.write_set_cell(block, row, field, value, by_person)?);
         }
-        Ok(())
+        Ok(written)
     }
 
     pub(crate) fn write_remove_rows(
@@ -753,9 +754,11 @@ impl<S: Store> Workspace<S> {
             }
         }
         let (doc, index) = self.table_index(block)?;
-        let written = (by_person, gone.as_slice());
-        database::set_cell(doc, index, block, row, field, &value, written)?;
-        Ok(table_changed(block, None))
+        let how = (by_person, gone.as_slice());
+        database::set_cell(doc, index, block, row, field, &value, how)?;
+        let mut written = table_changed(block, None);
+        written.cells = vec![(block.clone(), row.clone(), field.clone())];
+        Ok(written)
     }
 
     pub(crate) fn held_cell(

@@ -708,7 +708,7 @@ impl<S: Store> Workspace<S> {
                 return Err(Error::TooMany);
             }
         }
-        self.set_protected(scope, false)?;
+        let _ = self.set_protected(scope, false)?;
         let mut snapshots = Vec::new();
         for role in roles {
             if role.template == Some(Template::CanManage) {
@@ -764,7 +764,7 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
     ) -> Result<(), Error> {
         let held = self.page_protection(area, page)?;
-        self.protect_as(&Scope::Table(table.clone()), &held)?;
+        let _ = self.protect_as(&Scope::Table(table.clone()), &held)?;
         Ok(())
     }
 

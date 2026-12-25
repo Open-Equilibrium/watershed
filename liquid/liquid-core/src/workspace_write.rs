@@ -648,27 +648,34 @@ impl<S: Store> Workspace<S> {
                 place,
                 cells,
             } => {
-                let row = self.write_row(block, place.as_ref(), (cells, by_person))?;
-                Ok(table_changed(block, Some(Created::Row(row))))
+                let (row, mut written) =
+                    self.write_row(block, place.as_ref(), (cells, by_person))?;
+                written.created = Some(Created::Row(row));
+                Ok(written)
             }
             Mutation::AddRows { block, rows } => {
-                let made: Vec<_> = rows
-                    .iter()
-                    .map(|cells| self.write_row(block, crate::Place::Last, (cells, by_person)))
-                    .collect::<Result<_, _>>()?;
-                Ok(table_changed(block, Some(Created::Rows(made))))
+                let mut written = table_changed(block, None);
+                let mut made = Vec::with_capacity(rows.len());
+                for cells in rows {
+                    let (row, new) =
+                        self.write_row(block, crate::Place::Last, (cells, by_person))?;
+                    made.push(row);
+                    written.absorb_cells(new);
+                }
+                written.created = Some(Created::Rows(made));
+                Ok(written)
             }
             Mutation::SetCells { block, row, cells } => {
-                self.write_cells(block, row, (cells, by_person))?;
-                Ok(table_changed(block, None))
+                self.write_cells(block, row, (cells, by_person))
             }
             Mutation::SetRows { block, sets } => {
+                let mut written = table_changed(block, None);
                 for (rows, cells) in sets {
                     for row in rows {
-                        self.write_cells(block, row, (cells, by_person))?;
+                        written.absorb_cells(self.write_cells(block, row, (cells, by_person))?);
                     }
                 }
-                Ok(table_changed(block, None))
+                Ok(written)
             }
             Mutation::ChangeTables { tables } => self.write_change_tables(tables, by_person),
             Mutation::ImportTables {
@@ -700,12 +707,14 @@ impl<S: Store> Workspace<S> {
             Mutation::MoveRow {
                 block, row, place, ..
             } => {
+                let mut written = table_changed(block, None);
                 for (field, from, to) in mutation.regrouped() {
-                    self.write_drag(block, row, field, from, (to, by_person))?;
+                    let dragged = self.write_drag(block, row, field, from, (to, by_person))?;
+                    written.absorb_cells(dragged);
                 }
                 let (doc, index) = self.table_index(block)?;
                 database::move_row(doc, index, block, row, place.as_ref())?;
-                Ok(table_changed(block, None))
+                Ok(written)
             }
             Mutation::SetOutsideRow {
                 block,

@@ -641,7 +641,7 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         row: &RowId,
         template: &PageId,
-    ) -> Result<Option<(Mutation, Written)>, Error> {
+    ) -> Result<Option<Written>, Error> {
         let page = self.row_page(table, row)?;
         if self.holds_own(&page)? {
             return Ok(None);
@@ -649,12 +649,7 @@ impl<S: Store> Workspace<S> {
         self.hold_as_stored(&page)?;
         let mut written = self.write_insert_template(&page, None, template)?;
         self.mark_row_pages(&mut written)?;
-        let made = Mutation::InsertTemplate {
-            page,
-            after: None,
-            template: template.clone(),
-        };
-        Ok(Some((made, written)))
+        Ok(Some(written))
     }
 
     fn pages_belonging(
