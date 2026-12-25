@@ -10,7 +10,6 @@ const RECORDS_MAX: usize = 200;
 const SERIALIZED_MAX: usize = 16_000_000;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
-#[serde(default)]
 pub struct Outgoing {
     pub attachments: Vec<Attachment>,
     pub review_comments: Vec<ReviewComment>,

@@ -130,7 +130,6 @@ pub struct LogEntry {
 pub struct Current {
     pub revision: u64,
     pub blocks: Blocks,
-    #[serde(default)]
     pub values: BTreeMap<String, ValueKeys>,
     pub sets: Option<Sets>,
 }
