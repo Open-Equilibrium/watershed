@@ -2113,6 +2113,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgePermissions dco_decode_bridge_permissions(dynamic raw);
 
   @protected
+  BridgePlannedRow dco_decode_bridge_planned_row(dynamic raw);
+
+  @protected
   BridgePlannedStep dco_decode_bridge_planned_step(dynamic raw);
 
   @protected
@@ -3436,6 +3439,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgePending> dco_decode_list_bridge_pending(dynamic raw);
+
+  @protected
+  List<BridgePlannedRow> dco_decode_list_bridge_planned_row(dynamic raw);
 
   @protected
   List<BridgePlannedStep> dco_decode_list_bridge_planned_step(dynamic raw);
@@ -7189,6 +7195,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgePermissions sse_decode_bridge_permissions(SseDeserializer deserializer);
 
   @protected
+  BridgePlannedRow sse_decode_bridge_planned_row(SseDeserializer deserializer);
+
+  @protected
   BridgePlannedStep sse_decode_bridge_planned_step(
     SseDeserializer deserializer,
   );
@@ -9044,6 +9053,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgePending> sse_decode_list_bridge_pending(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgePlannedRow> sse_decode_list_bridge_planned_row(
     SseDeserializer deserializer,
   );
 
@@ -13976,6 +13990,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_planned_row(
+    BridgePlannedRow self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_planned_step(
     BridgePlannedStep self,
     SseSerializer serializer,
@@ -16399,6 +16419,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_pending(
     List<BridgePending> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_planned_row(
+    List<BridgePlannedRow> self,
     SseSerializer serializer,
   );
 

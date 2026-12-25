@@ -35183,18 +35183,35 @@ impl SseDecode for crate::api::session::BridgePermissions {
     }
 }
 
+impl SseDecode for crate::api::automation::BridgePlannedRow {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_title = <String>::sse_decode(deserializer);
+        let mut var_changes = <Vec<crate::api::chart::BridgeMovedCell>>::sse_decode(deserializer);
+        let mut var_hidden = <Vec<String>>::sse_decode(deserializer);
+        return crate::api::automation::BridgePlannedRow {
+            title: var_title,
+            changes: var_changes,
+            hidden: var_hidden,
+        };
+    }
+}
+
 impl SseDecode for crate::api::automation::BridgePlannedStep {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_what = <String>::sse_decode(deserializer);
         let mut var_skipped = <Option<String>>::sse_decode(deserializer);
         let mut var_waits = <Option<String>>::sse_decode(deserializer);
-        let mut var_rows = <Vec<String>>::sse_decode(deserializer);
+        let mut var_fields = <Vec<crate::api::database::BridgeField>>::sse_decode(deserializer);
+        let mut var_rows =
+            <Vec<crate::api::automation::BridgePlannedRow>>::sse_decode(deserializer);
         let mut var_more = <i64>::sse_decode(deserializer);
         return crate::api::automation::BridgePlannedStep {
             what: var_what,
             skipped: var_skipped,
             waits: var_waits,
+            fields: var_fields,
             rows: var_rows,
             more: var_more,
         };
@@ -42366,6 +42383,20 @@ impl SseDecode for Vec<crate::api::history::BridgePending> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::history::BridgePending>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::automation::BridgePlannedRow> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::automation::BridgePlannedRow>::sse_decode(
                 deserializer,
             ));
         }
@@ -58180,12 +58211,35 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::session::BridgePermissions>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::automation::BridgePlannedRow {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.title.into_into_dart().into_dart(),
+            self.changes.into_into_dart().into_dart(),
+            self.hidden.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::automation::BridgePlannedRow
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::automation::BridgePlannedRow>
+    for crate::api::automation::BridgePlannedRow
+{
+    fn into_into_dart(self) -> crate::api::automation::BridgePlannedRow {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::automation::BridgePlannedStep {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.what.into_into_dart().into_dart(),
             self.skipped.into_into_dart().into_dart(),
             self.waits.into_into_dart().into_dart(),
+            self.fields.into_into_dart().into_dart(),
             self.rows.into_into_dart().into_dart(),
             self.more.into_into_dart().into_dart(),
         ]
@@ -70520,13 +70574,23 @@ impl SseEncode for crate::api::session::BridgePermissions {
     }
 }
 
+impl SseEncode for crate::api::automation::BridgePlannedRow {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.title, serializer);
+        <Vec<crate::api::chart::BridgeMovedCell>>::sse_encode(self.changes, serializer);
+        <Vec<String>>::sse_encode(self.hidden, serializer);
+    }
+}
+
 impl SseEncode for crate::api::automation::BridgePlannedStep {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.what, serializer);
         <Option<String>>::sse_encode(self.skipped, serializer);
         <Option<String>>::sse_encode(self.waits, serializer);
-        <Vec<String>>::sse_encode(self.rows, serializer);
+        <Vec<crate::api::database::BridgeField>>::sse_encode(self.fields, serializer);
+        <Vec<crate::api::automation::BridgePlannedRow>>::sse_encode(self.rows, serializer);
         <i64>::sse_encode(self.more, serializer);
     }
 }
@@ -75719,6 +75783,16 @@ impl SseEncode for Vec<crate::api::history::BridgePending> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::history::BridgePending>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::automation::BridgePlannedRow> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::automation::BridgePlannedRow>::sse_encode(item, serializer);
         }
     }
 }

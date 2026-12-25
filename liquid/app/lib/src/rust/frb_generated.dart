@@ -30318,17 +30318,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgePlannedRow dco_decode_bridge_planned_row(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return BridgePlannedRow(
+      title: dco_decode_String(arr[0]),
+      changes: dco_decode_list_bridge_moved_cell(arr[1]),
+      hidden: dco_decode_list_String(arr[2]),
+    );
+  }
+
+  @protected
   BridgePlannedStep dco_decode_bridge_planned_step(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return BridgePlannedStep(
       what: dco_decode_String(arr[0]),
       skipped: dco_decode_opt_String(arr[1]),
       waits: dco_decode_opt_String(arr[2]),
-      rows: dco_decode_list_String(arr[3]),
-      more: dco_decode_i_64(arr[4]),
+      fields: dco_decode_list_bridge_field(arr[3]),
+      rows: dco_decode_list_bridge_planned_row(arr[4]),
+      more: dco_decode_i_64(arr[5]),
     );
   }
 
@@ -35120,6 +35134,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<BridgePending> dco_decode_list_bridge_pending(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_pending).toList();
+  }
+
+  @protected
+  List<BridgePlannedRow> dco_decode_list_bridge_planned_row(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_bridge_planned_row).toList();
   }
 
   @protected
@@ -45082,6 +45102,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgePlannedRow sse_decode_bridge_planned_row(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_title = sse_decode_String(deserializer);
+    var var_changes = sse_decode_list_bridge_moved_cell(deserializer);
+    var var_hidden = sse_decode_list_String(deserializer);
+    return BridgePlannedRow(
+      title: var_title,
+      changes: var_changes,
+      hidden: var_hidden,
+    );
+  }
+
+  @protected
   BridgePlannedStep sse_decode_bridge_planned_step(
     SseDeserializer deserializer,
   ) {
@@ -45089,12 +45122,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_what = sse_decode_String(deserializer);
     var var_skipped = sse_decode_opt_String(deserializer);
     var var_waits = sse_decode_opt_String(deserializer);
-    var var_rows = sse_decode_list_String(deserializer);
+    var var_fields = sse_decode_list_bridge_field(deserializer);
+    var var_rows = sse_decode_list_bridge_planned_row(deserializer);
     var var_more = sse_decode_i_64(deserializer);
     return BridgePlannedStep(
       what: var_what,
       skipped: var_skipped,
       waits: var_waits,
+      fields: var_fields,
       rows: var_rows,
       more: var_more,
     );
@@ -51608,6 +51643,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <BridgePending>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_bridge_pending(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<BridgePlannedRow> sse_decode_list_bridge_planned_row(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BridgePlannedRow>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bridge_planned_row(deserializer));
     }
     return ans_;
   }
@@ -62552,6 +62601,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bridge_planned_row(
+    BridgePlannedRow self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.title, serializer);
+    sse_encode_list_bridge_moved_cell(self.changes, serializer);
+    sse_encode_list_String(self.hidden, serializer);
+  }
+
+  @protected
   void sse_encode_bridge_planned_step(
     BridgePlannedStep self,
     SseSerializer serializer,
@@ -62560,7 +62620,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.what, serializer);
     sse_encode_opt_String(self.skipped, serializer);
     sse_encode_opt_String(self.waits, serializer);
-    sse_encode_list_String(self.rows, serializer);
+    sse_encode_list_bridge_field(self.fields, serializer);
+    sse_encode_list_bridge_planned_row(self.rows, serializer);
     sse_encode_i_64(self.more, serializer);
   }
 
@@ -67694,6 +67755,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_bridge_pending(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_bridge_planned_row(
+    List<BridgePlannedRow> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bridge_planned_row(item, serializer);
     }
   }
 
