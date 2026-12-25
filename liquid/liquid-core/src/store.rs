@@ -192,7 +192,7 @@ pub trait Store {
         document: &Document,
         chunks: &[Vec<u8>],
         snapshot: Vec<u8>,
-    ) -> Result<bool, Error>;
+    ) -> Result<Option<usize>, Error>;
     fn loose(&mut self) -> Result<Vec<Document>, Error>;
     fn tidy(&mut self) -> Result<bool, Error>;
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error>;
@@ -458,13 +458,14 @@ impl Store for MemoryStore {
         document: &Document,
         chunks: &[Vec<u8>],
         snapshot: Vec<u8>,
-    ) -> Result<bool, Error> {
+    ) -> Result<Option<usize>, Error> {
         let stored = self.chunks.get_mut(document);
-        let Some(stored) = stored.filter(|stored| *stored == chunks) else {
-            return Ok(false);
+        let Some(stored) = stored.filter(|stored| !chunks.is_empty() && stored.starts_with(chunks))
+        else {
+            return Ok(None);
         };
-        *stored = vec![snapshot];
-        Ok(true)
+        stored.splice(..chunks.len(), [snapshot]);
+        Ok(Some(stored.len() - 1))
     }
 
     fn loose(&mut self) -> Result<Vec<Document>, Error> {

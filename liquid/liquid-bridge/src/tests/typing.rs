@@ -590,7 +590,10 @@ fn a_text_that_comes_back_with_another_change_is_announced() {
         inner.workspace.replace_store(Replica::Closed)
     };
     let chunks = store.chunks(&page).unwrap();
-    assert!(store.replace(&page, &chunks, b"spoiled".into()).unwrap());
+    assert_eq!(
+        store.replace(&page, &chunks, b"spoiled".into()),
+        Ok(Some(0))
+    );
     failing.fail(Fails::EveryWrite);
     let core = Workspace::open(store).unwrap();
     let failing = Failing {

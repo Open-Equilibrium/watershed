@@ -69,7 +69,8 @@ pub struct Workspace<S: Store> {
     pub(crate) ended: Vec<Changed>,
     pub(crate) reviewed: Reviewed,
     resting_bytes: usize,
-    last_table: Option<LastTable>,
+    pub(crate) unpacked: HashSet<Document>,
+    last_table: Option<(Document, u64, i64)>,
     last_table_stays: Duration,
     pub(crate) uses: u64,
     pub(crate) joined: Vec<crate::joined_query::Held>,
@@ -77,14 +78,6 @@ pub struct Workspace<S: Store> {
     pub(crate) past_limit: usize,
     pub(crate) changes: u64,
     pub(crate) commented: Option<comment::Commented>,
-}
-
-#[derive(Clone)]
-struct LastTable {
-    document: Document,
-    used: u64,
-    since: i64,
-    leaves: bool,
 }
 
 pub(crate) struct Loaded {
@@ -125,10 +118,14 @@ impl Loaded {
     }
 
     pub(crate) fn was_packed(&mut self, bytes: usize) {
-        self.chunks = 1;
-        self.bytes = bytes;
-        self.packed = bytes;
-        self.slow = false;
+        self.has_packed(bytes, 0, 0);
+    }
+
+    pub(crate) fn has_packed(&mut self, packed: usize, later: usize, later_bytes: usize) {
+        self.chunks = 1 + later;
+        self.bytes = packed + later_bytes;
+        self.packed = packed;
+        self.slow &= later > 0;
     }
 
     pub(crate) fn grew(&mut self, change: &automerge::Change) {
@@ -306,6 +303,7 @@ impl<S: Store> Workspace<S> {
             ended: Vec::new(),
             reviewed: Reviewed::default(),
             resting_bytes: RESTING_BYTES,
+            unpacked: HashSet::new(),
             last_table: None,
             last_table_stays: LAST_TABLE_STAYS,
             uses: 0,
@@ -406,12 +404,12 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn close_page(&mut self, page: &PageId) {
-        self.docs.remove(&Document::Page(page.clone()));
+        self.unload(&Document::Page(page.clone()));
     }
 
     pub fn retain_loaded(&mut self, keep: impl FnMut(&Document) -> bool) {
         for document in self.unkept(keep) {
-            self.docs.remove(&document);
+            self.unload(&document);
         }
         self.keep_joined();
     }
@@ -425,6 +423,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn rest_unkept(&mut self, keep: impl FnMut(&Document) -> bool) -> bool {
+        let known = self.unpacked.len();
         let mut resting = Vec::new();
         for document in self.unkept(keep) {
             let rests = matches!(document, Document::Page(_) | Document::Table(_));
@@ -434,67 +433,56 @@ impl<S: Store> Workspace<S> {
                 .filter(|loaded| rests && loaded.rests())
             {
                 Some(loaded) => resting.push((loaded.used, document)),
-                None => drop(self.docs.remove(&document)),
+                None => drop(self.unload(&document)),
             }
         }
         resting.sort_unstable_by_key(|(used, _)| *used);
         let table = |(_, document): &(u64, Document)| matches!(document, Document::Table(_));
         let seen = self.last_table.take();
-        let mut held = self.loaded_bytes();
-        let mut packs = false;
         if let Some(at) = resting.iter().rposition(table) {
             let now = clock::now_ms();
             let (used, document) = resting[at].clone();
-            let seen = seen.filter(|last| last.used == used && last.since <= now);
-            let mut last = seen.unwrap_or(LastTable {
-                document,
-                used,
-                since: now,
-                leaves: false,
-            });
-            if held > self.resting_bytes && self.leaves_in(&last, now).is_zero() && !last.leaves {
-                last.leaves = true;
-                packs = !self.leaves_in(&last, now).is_zero();
-            }
-            if !self.leaves_in(&last, now).is_zero() {
+            let since = seen
+                .filter(|(_, seen, since)| *seen == used && *since <= now)
+                .map_or(now, |(.., since)| since);
+            if !self.leaves_in(since, now).is_zero() {
                 resting.remove(at);
             }
-            self.last_table = Some(last);
+            self.last_table = Some((document, used, since));
         }
+        let mut held = self.loaded_bytes();
         for (_, document) in resting {
             if held <= self.resting_bytes {
                 break;
             }
-            held -= self.docs.remove(&document).map_or(0, |gone| gone.memory());
+            held -= self.unload(&document);
         }
         self.keep_joined();
-        packs
+        self.unpacked.len() > known
+    }
+
+    fn unload(&mut self, document: &Document) -> usize {
+        let Some(gone) = self.docs.remove(document) else {
+            return 0;
+        };
+        if gone.reads_slowly() {
+            self.unpacked.insert(document.clone());
+        }
+        gone.memory()
     }
 
     pub fn last_table_leaves_in(&self) -> Option<Duration> {
-        let last = self.last_table.as_ref()?;
-        if !self.docs.contains_key(&last.document) || self.loaded_bytes() <= self.resting_bytes {
+        let (document, _, since) = self.last_table.as_ref()?;
+        if !self.docs.contains_key(document) || self.loaded_bytes() <= self.resting_bytes {
             return None;
         }
-        Some(self.leaves_in(last, clock::now_ms()))
+        Some(self.leaves_in(*since, clock::now_ms()))
     }
 
-    fn leaves_in(&self, last: &LastTable, now: i64) -> Duration {
-        let loaded = self.docs.get(&last.document);
-        let waits = last.leaves && loaded.is_some_and(Loaded::reads_slowly);
-        let longer = if waits {
-            LAST_TABLE_STAYS
-        } else {
-            Duration::ZERO
-        };
-        let quiet = u64::try_from(now - last.since).unwrap_or(u64::MAX);
-        (self.last_table_stays + longer).saturating_sub(Duration::from_millis(quiet))
-    }
-
-    pub(crate) fn leaves(&self, document: &Document, loaded: &Loaded) -> bool {
-        self.last_table.as_ref().is_some_and(|last| {
-            last.leaves && last.used == loaded.used && last.document == *document
-        })
+    fn leaves_in(&self, since: i64, now: i64) -> Duration {
+        let quiet = u64::try_from(now - since).unwrap_or(u64::MAX);
+        self.last_table_stays
+            .saturating_sub(Duration::from_millis(quiet))
     }
 
     pub fn loaded_bytes(&self) -> usize {
@@ -548,7 +536,7 @@ impl<S: Store> Workspace<S> {
         let loaded = self.docs.contains_key(&document);
         let found = read(self);
         if !loaded {
-            self.docs.remove(&document);
+            self.unload(&document);
         }
         found
     }
@@ -609,6 +597,7 @@ impl<S: Store> Workspace<S> {
                 _ => return Err(Error::NotFound),
             };
             loaded.added = root_map::complete(&mut loaded.doc, root_map::names(document))?;
+            self.unpacked.remove(document);
             self.docs.insert(document.clone(), loaded);
             self.show_draft(document);
         }

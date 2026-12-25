@@ -1,6 +1,6 @@
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use liquid_core::{Document, Error};
 
@@ -13,11 +13,13 @@ pub(crate) type Waker = Sender<()>;
 
 pub(crate) struct Pace {
     pub(crate) quiet: Duration,
+    pub(crate) busy: Duration,
     pub(crate) longest: Duration,
 }
 
 const PACE: Pace = Pace {
     quiet: Duration::from_secs(3),
+    busy: Duration::from_secs(60),
     longest: Duration::from_secs(600),
 };
 
@@ -61,21 +63,23 @@ pub(crate) fn run(
     mut tell: impl FnMut(Error),
 ) {
     let mut wait = pace.quiet;
-    let mut waiting = false;
+    let mut since = None;
     loop {
-        if !waiting && woken.recv().is_err() {
+        if since.is_none() && woken.recv().is_err() {
             return;
         }
-        waiting = true;
-        match woken.recv_timeout(wait) {
-            Ok(()) => continue,
+        let begun = *since.get_or_insert_with(Instant::now);
+        let left = wait.max(pace.busy).saturating_sub(begun.elapsed());
+        match woken.recv_timeout(wait.min(left)) {
+            Ok(()) if !left.is_zero() => continue,
             Err(RecvTimeoutError::Disconnected) => return,
-            Err(RecvTimeoutError::Timeout) => {}
+            _ => {}
         }
+        since = Some(Instant::now());
         match tidy() {
             Ok(()) => {
                 wait = pace.quiet;
-                waiting = false;
+                since = None;
             }
             Err(Stop::Woken) => {}
             Err(Stop::Closed) => return,
@@ -131,7 +135,6 @@ fn pack(shared: &Weak<Mutex<Inner>>, document: &Document, between: &dyn Fn()) ->
     with(shared, |inner| {
         if !inner.closing {
             inner.workspace.replace_packed(packed)?;
-            inner.release_unfollowed();
         }
         Ok(())
     })
