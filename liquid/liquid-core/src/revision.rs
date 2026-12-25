@@ -602,6 +602,14 @@ impl<S: Store> Workspace<S> {
                 let Some(keys) = undoes.get(document) else {
                     continue;
                 };
+                let may_touch = self.held(document)?.is_some_and(|doc| {
+                    let change = doc.get_change_by_hash(hash);
+                    change
+                        .is_some_and(|change| crate::patch::may_touch(doc, &change, keys, &turned))
+                });
+                if !may_touch {
+                    continue;
+                }
                 let Some(patches) = self.patches_of(document, hash)? else {
                     continue;
                 };
