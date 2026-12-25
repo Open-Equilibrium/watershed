@@ -387,7 +387,7 @@ impl Shared {
         let ours = counted(ours.map(|line| line.text.as_str()));
         let lost: Vec<_> = ours
             .iter()
-            .filter(|(text, count)| stand.get(*text).unwrap_or(&0) < count)
+            .filter(|(text, count)| stand.get(*text).unwrap_or(&0) < *count)
             .collect();
         let works = told.iter().flat_map(|told| &told.work);
         let mut in_text = works.clone().filter(|work| work.on == WorkedOn::Block);
