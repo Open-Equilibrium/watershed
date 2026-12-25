@@ -1313,6 +1313,19 @@ class const _Breadcrumb({
                             ),
                           const MenuDivider(),
                           if (ofRow) ...[
+                            if (state.rowPages[open.page]?.startsAgain ?? false)
+                              MenuRow(
+                                key: const Key('start page again'),
+                                icon: LucideIcons.rotateCcw,
+                                label: 'Start again from the template',
+                                onTap: () => choose(
+                                  () => unawaited(
+                                    state.templates.startAgain(open.rowOf!, [
+                                      open.row!,
+                                    ]),
+                                  ),
+                                ),
+                              ),
                             moveToRow(
                               () => choose(
                                 () => unawaited(

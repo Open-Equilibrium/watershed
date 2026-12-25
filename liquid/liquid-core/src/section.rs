@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use automerge::marks::{ExpandMark, Mark};
 use automerge::transaction::Transactable;
@@ -855,6 +855,52 @@ pub(crate) fn copy_between(
 ) -> Result<(), Error> {
     let spans: Vec<Span> = source.spans(from)?.collect();
     write_spans(target, spans, (0, source.length(from)), to, Some(names))
+}
+
+pub(crate) fn letters(spans: &[Span]) -> String {
+    let texts = spans.iter().map(|span| match span {
+        Span::Text { text, .. } => text.as_str(),
+        Span::Block(_) => "",
+    });
+    texts.collect()
+}
+
+pub(crate) fn lay(
+    doc: &mut AutoCommit,
+    text: &ObjId,
+    spans: Vec<Span>,
+    names: &Names,
+) -> Result<(), Error> {
+    let mut at = 0;
+    let mut marked = Vec::new();
+    for span in spans {
+        match span {
+            Span::Block(held) => {
+                let kept = [ID, STYLE].into_iter();
+                let mut marker: HashMap<&str, hydrate::Value> = kept
+                    .filter_map(|key| Some((key, ScalarValue::from(scalar(&held, key)?).into())))
+                    .collect();
+                let level = u64::from(level(&held));
+                marker.insert(INDENT, ScalarValue::from(level).into());
+                let marker = hydrate::Value::Map(marker.into());
+                doc.batch_create_object(text, at, &marker, true)?;
+                at += 1;
+            }
+            Span::Text { text, marks } => {
+                let end = at + width(&text);
+                marked.extend(
+                    found(marks.as_deref())
+                        .into_iter()
+                        .map(|mark| (at, end, mark)),
+                );
+                at = end;
+            }
+        }
+    }
+    for (start, end, held) in marked {
+        mark(doc, text, start, end, &held.renamed(names))?;
+    }
+    Ok(())
 }
 
 pub(crate) fn write_spans(

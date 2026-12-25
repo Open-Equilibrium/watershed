@@ -58,7 +58,7 @@ Watershed-authored files remain licensed under `AGPL-3.0-only` unless otherwise 
 
 ## hexane
 
-- Purpose: the compressed columns under Automerge, which holds Liquid's documents; `hexane` 1.0.0-alpha.6 with one line added, copied to `liquid/third-party/hexane` (ADR-0409).
+- Purpose: the compressed columns under Automerge, which holds Liquid's documents; `hexane` 1.0.0-alpha.6 with two changes, copied to `liquid/third-party/hexane` (ADR-0409).
 - License: MIT; the published crate holds no license file, so the text is that of its repository.
 - License text: `liquid/third-party/hexane/LICENSE`, shipped as an app asset and shown in Settings → General → Licenses.
 - Copyright notice: `Copyright (c) 2019-2021 the Automerge contributors`.

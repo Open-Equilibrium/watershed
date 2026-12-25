@@ -46,6 +46,7 @@ import '../format.dart';
 
 part 'automation_assign.dart';
 part 'automation_cells.dart';
+part 'automation_change_rows.dart';
 part 'automation_fill.dart';
 part 'automation_only_if.dart';
 part 'automation_sentence.dart';
@@ -482,6 +483,17 @@ class _AutomationEditorState() extends State<AutomationEditor> {
                             () => addStep(
                               BridgeStep(
                                 kind: .addRow,
+                                table: _table,
+                                cells: const [],
+                              ),
+                            ),
+                          ),
+                          (
+                            'change rows',
+                            false,
+                            () => addStep(
+                              BridgeStep(
+                                kind: .changeRows,
                                 table: _table,
                                 cells: const [],
                               ),
