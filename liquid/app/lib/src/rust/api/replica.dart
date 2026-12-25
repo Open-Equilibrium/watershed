@@ -544,6 +544,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String thread,
   });
 
+  Future<BridgeRoleLack?> roleLacks({required String automation});
+
   Future<List<BridgeRowId>> rowIds({required BridgeQuery query});
 
   Future<BridgeAssignedRow?> rowOfThread({

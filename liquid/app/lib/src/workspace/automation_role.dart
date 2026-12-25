@@ -3,13 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../rust/api/automation.dart';
-import '../rust/api/role.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'automation_tokens.dart';
-import 'lookup.dart';
-import 'roles.dart' show allowed;
 import 'workspace_state.dart';
 
 class AutomationRole(final WorkspaceState _state) extends ChangeNotifier {
@@ -18,10 +15,15 @@ class AutomationRole(final WorkspaceState _state) extends ChangeNotifier {
     _state.tables.addListener(_read);
   }
 
-  final _allows = <String, Map<String, BridgeAllows>>{};
   BridgeWorkspaceAutomation? _automation;
+  BridgeRoleLack? _lacks;
+  var _known = false;
   var _reads = 0;
   var _disposed = false;
+
+  bool get known => _known;
+
+  BridgeRoleLack? get lacks => _lacks;
 
   void follow(BridgeWorkspaceAutomation? automation) {
     if (automation == _automation) return;
@@ -29,57 +31,21 @@ class AutomationRole(final WorkspaceState _state) extends ChangeNotifier {
     _read();
   }
 
-  List<(String, String)> get _needs {
-    final setup = _automation?.setup;
-    final table = setup?.trigger?.table;
-    if (setup == null || table == null) return const [];
-    return [
-      ('Read', table),
-      for (final step in setup.steps) ...[
-        if (step.table case final read? when step.kind == .changeRows)
-          ('Read', read),
-        if (switch (step.kind) {
-              .set_ || .change || .fill || .assign => table,
-              .addRow || .changeRows => step.table,
-              .createPage => step.row ? table : null,
-              .notify => null,
-            }
-            case final changed?)
-          ('Apply', changed),
-      ],
-    ];
-  }
-
-  bool get known => _needs.isNotEmpty && _allows.isNotEmpty;
-
-  ({String capability, String table})? get lacks {
-    for (final (capability, table) in _needs) {
-      final allows = _allows[table]?[_automation!.role];
-      if (allows != null && !allowed(allows, capability)) {
-        return (
-          capability: capability,
-          table: _state.tables.value.byId(table)?.name ?? 'a deleted Table',
-        );
-      }
-    }
-    return null;
-  }
-
   void _read() {
+    final automation = _automation;
+    if (automation == null) return;
     final read = ++_reads;
     unawaited(() async {
-      final found = <String, Map<String, BridgeAllows>>{};
+      BridgeRoleLack? lacks;
+      var known = automation.setup.trigger != null;
       try {
-        for (final table in {for (final (_, table) in _needs) table}) {
-          found[table] = await _state.allowsOn(table);
-        }
+        lacks = await _state.workspace.roleLacks(automation: automation.id);
       } on Object {
-        return;
+        known = false;
       }
       if (_disposed || read != _reads) return;
-      _allows
-        ..clear()
-        ..addAll(found);
+      _lacks = lacks;
+      _known = known;
       notifyListeners();
     }());
   }
@@ -93,6 +59,14 @@ class AutomationRole(final WorkspaceState _state) extends ChangeNotifier {
   }
 }
 
+extension RoleLackText on BridgeRoleLack {
+  String get does => switch (capability) {
+    'Read' => 'read',
+    _ when area => 'add Pages to',
+    _ => 'change rows in',
+  };
+}
+
 class const RunsAs({
   super.key,
   required final WorkspaceState state,
@@ -103,7 +77,7 @@ class const RunsAs({
   Widget build(BuildContext context) {
     final ws = context.ws;
     final missing = switch (role.lacks) {
-      (:final capability, :final table) => 'allows no $capability on $table',
+      final lack? => 'allows no ${lack.capability} on ${lack.name}',
       null => null,
     };
     return Row(

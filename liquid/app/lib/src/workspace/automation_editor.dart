@@ -388,13 +388,11 @@ class _AutomationEditorState() extends State<AutomationEditor> {
                     stays,
                     info: template != null,
                   ),
-                if (_role.lacks case (:final capability, :final table)?)
+                if (_role.lacks case final lack?)
                   WarningNotice(
                     key: const Key('role too narrow'),
-                    'This Automation cannot '
-                    '${capability == 'Read' ? 'read' : 'change rows in'} '
-                    '“$table” until you choose a Role that can under '
-                    '“Runs as”.',
+                    'This Automation cannot ${lack.does} “${lack.name}” until '
+                    'you choose a Role that can under “Runs as”.',
                   ),
                 _when(),
                 if (setup.trigger != null) ...[
