@@ -249,7 +249,7 @@ class const _FootRow(
         child: SideLine(
           onTap: onTap,
           children: [
-            Icon(icon, size: WsMetrics.iconSm, color: ws.textMuted),
+            SmallIcon(icon, ws.textMuted),
             const SizedBox(width: sideInset),
             Expanded(
               child: Text(label, style: TextStyle(color: ws.textMuted)),

@@ -127,9 +127,7 @@ class _PreviousAgentsState() extends State<_PreviousAgents> {
           onTap: () => setState(() => _open = !_open),
           children: [
             Icon(LucideIcons.bot, size: 16, color: ws.textFaint),
-            const Flexible(
-              child: Text('Previous agents', maxLines: 1, overflow: .ellipsis),
-            ),
+            const Flexible(child: OneLine('Previous agents', null)),
             if (failed > 0)
               Text('$failed failed', style: small.copyWith(color: ws.danger)),
             if (!_open)
@@ -181,7 +179,7 @@ class const _LineageRow({
           onTap: openBeside ?? open,
           children: [
             Icon(_relationIcon(row.relation), size: 16, color: ws.textFaint),
-            Flexible(child: Text(row.title, maxLines: 1, overflow: .ellipsis)),
+            Flexible(child: OneLine(row.title, null)),
             Text(
               _outcome(row),
               style: row.failed

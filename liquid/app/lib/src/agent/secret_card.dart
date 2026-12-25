@@ -219,7 +219,7 @@ class _SecretCardState() extends State<SecretCard> with Listening<SecretCard> {
     child: Row(
       spacing: WsMetrics.space3,
       children: [
-        Icon(LucideIcons.keyRound, size: WsMetrics.iconSm, color: ws.warning),
+        SmallIcon(LucideIcons.keyRound, ws.warning),
         Flexible(
           child: Text(
             _secret.label,
@@ -232,11 +232,7 @@ class _SecretCardState() extends State<SecretCard> with Listening<SecretCard> {
             mainAxisAlignment: .end,
             spacing: WsMetrics.space2,
             children: [
-              Icon(
-                LucideIcons.shieldCheck,
-                size: WsMetrics.iconSm,
-                color: ws.textMuted,
-              ),
+              SmallIcon(LucideIcons.shieldCheck, ws.textMuted),
               Flexible(
                 child: Text(
                   _secret.file ? secretFileNote(many: true) : _storedNote,
@@ -334,7 +330,7 @@ class _SecretCardState() extends State<SecretCard> with Listening<SecretCard> {
       child: Row(
         spacing: WsMetrics.space3,
         children: [
-          Icon(icon, size: WsMetrics.iconSm, color: ws.textMuted),
+          SmallIcon(icon, ws.textMuted),
           Expanded(
             child: Text(
               '${_secret.label} · $words',

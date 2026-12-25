@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
@@ -194,11 +195,7 @@ class _PullRequestRowState() extends State<_PullRequestRow> {
           onTap: () => unawaited(
             widget.state.watchPullRequest(listed, link, watching: false),
           ),
-          child: Icon(
-            LucideIcons.eye,
-            size: WsMetrics.iconSm,
-            color: context.ws.textMuted,
-          ),
+          child: SmallIcon(LucideIcons.eye, context.ws.textMuted),
         ),
       ),
     );
@@ -230,10 +227,9 @@ class _PullRequestRowState() extends State<_PullRequestRow> {
           children: [
             Icon(presentation.icon, size: 16, color: presentation.tone),
             Expanded(
-              child: Text(
+              child: OneLine(
                 '#${pr.number}: ${detail?.title ?? pr.title}',
-                maxLines: 1,
-                overflow: .ellipsis,
+                null,
               ),
             ),
             ?watching,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../rust/api/details.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -44,12 +45,8 @@ class const _RepositoryRow({required final BridgeRepository repository})
     return CardRow(
       children: [
         Icon(LucideIcons.folderGit, size: 16, color: ws.textFaint),
-        Flexible(
-          child: Text(repository.name, maxLines: 1, overflow: .ellipsis),
-        ),
-        Flexible(
-          child: Text(branch, maxLines: 1, overflow: .ellipsis, style: muted),
-        ),
+        Flexible(child: OneLine(repository.name, null)),
+        Flexible(child: OneLine(branch, muted)),
         if (pull != null) Text('#$pull', style: muted),
         if (changed) ...[
           Text(

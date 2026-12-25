@@ -197,12 +197,7 @@ class _RowState() extends State<_Row> {
                         crossAxisAlignment: .start,
                         children: [
                           if (widget.title case final title?)
-                            Text(
-                              title,
-                              maxLines: 1,
-                              overflow: .ellipsis,
-                              style: strong,
-                            )
+                            OneLine(title, strong)
                           else
                             BrowserAddressText(widget.address, style: strong),
                           if (widget.title != null || note != null)

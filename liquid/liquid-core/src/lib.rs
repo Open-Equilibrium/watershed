@@ -1,3 +1,4 @@
+mod address_kind;
 mod agent;
 mod agent_grant;
 mod agent_link;
@@ -5,6 +6,7 @@ mod ai_mark;
 mod app;
 mod app_check;
 mod app_checks;
+pub use address_kind::AddressKind;
 pub use app_checks::{CheckDone, CheckRun, MAX_CHECK_SESSIONS};
 mod app_cli;
 mod app_copy;

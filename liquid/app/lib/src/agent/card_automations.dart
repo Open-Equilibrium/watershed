@@ -131,14 +131,7 @@ class const _AutomationRow({
             Positioned(
               right: -2,
               bottom: -2,
-              child: Container(
-                width: 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  color: automationColor(ws, task.lastRun),
-                  shape: .circle,
-                ),
-              ),
+              child: ColourDot(automationColor(ws, task.lastRun), size: 6),
             ),
           ],
         ),
@@ -152,22 +145,15 @@ class const _AutomationRow({
                 spacing: WsMetrics.space2,
                 children: [
                   Flexible(
-                    child: Text(
-                      task.title,
-                      maxLines: 1,
-                      overflow: .ellipsis,
-                      style: const TextStyle(height: 1.2),
-                    ),
+                    child: OneLine(task.title, const TextStyle(height: 1.2)),
                   ),
                   if (task.lastRun == .queued)
                     Text('Queued', style: smallStyle(ws.accent)),
                 ],
               ),
-              Text(
+              OneLine(
                 automationLine(task, .now()),
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: TextStyle(
+                TextStyle(
                   fontSize: WsMetrics.fsCaption,
                   fontWeight: WsMetrics.fwRegular,
                   height: 1.2,

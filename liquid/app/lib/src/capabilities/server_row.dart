@@ -374,19 +374,12 @@ class const _ToolRow({
         children: [
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: room.maxWidth * 0.7),
-            child: Text(
-              tool.name,
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: monoStyle(context),
-            ),
+            child: OneLine(tool.name, monoStyle(context)),
           ),
           Expanded(
-            child: Text(
+            child: OneLine(
               tool.description,
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: captionStyle(context.ws.textFaint),
+              captionStyle(context.ws.textFaint),
             ),
           ),
         ],

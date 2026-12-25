@@ -140,10 +140,9 @@ class _SetsButtonState() extends State<SetsButton> {
                       WsMetrics.fwMedium,
                     ),
                   ),
-                  Icon(
+                  SmallIcon(
                     LucideIcons.chevronDown,
-                    size: WsMetrics.iconSm,
-                    color: open ? ws.text : ws.textMuted,
+                    open ? ws.text : ws.textMuted,
                   ),
                 ],
               ),
@@ -203,11 +202,9 @@ class _SetsPanelState() extends State<_SetsPanel> {
     child: Row(
       children: [
         Expanded(
-          child: Text(
+          child: OneLine(
             widget.item.title,
-            maxLines: 1,
-            overflow: .ellipsis,
-            style: compactStyle(ws.text, WsMetrics.fwSemibold),
+            compactStyle(ws.text, WsMetrics.fwSemibold),
           ),
         ),
         Text(switch (on) {

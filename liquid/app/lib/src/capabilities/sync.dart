@@ -459,20 +459,23 @@ class CapabilitiesSync({
     }
   }
 
-  Set<CapabilityBlock> _heldBlocks() {
+  Set<CapabilityBlock> _heldBlocks() => {
+    for (final block in {
+      for (final item in _items?.items ?? const <AreaItem>[]) item.block,
+      ..._desired.keys,
+    })
+      if (_isHeld(block)) block,
+  };
+
+  bool _isHeld(CapabilityBlock block) {
     final items = _items;
-    if (items == null) return const {};
-    final listed = {
-      for (final item in items.items) item.block,
-      for (final skill in items.liquidSkills)
-        (kind: BridgeConfigKind.skill, name: skill.name),
-    };
-    return {
-      for (final item in items.items)
-        if (item.code.any(_heldCode)) item.block,
-      for (final block in _desired.keys)
-        if (!listed.contains(block)) block,
-    };
+    if (items == null) return false;
+    final own = items.items.where((item) => item.block == block);
+    if (own.isNotEmpty) return own.any((item) => item.code.any(_heldCode));
+    return _desired.containsKey(block) &&
+        !items.liquidSkills.any(
+          (skill) => block == (kind: BridgeConfigKind.skill, name: skill.name),
+        );
   }
 
   bool _heldCode(String id) =>
@@ -486,12 +489,9 @@ class CapabilitiesSync({
     Map<CapabilityBlock, Object> current,
   ) async {
     if (held.isEmpty) return {...desired};
-    final compared = await hosts.links.compare(
-      address,
-      _items!.area,
-      capabilitiesOf(desired),
-      environment: environment,
-    );
+    final compared = await hosts.links
+        .host(address, environment)
+        .capabilitiesCompare(_items!.area, capabilitiesOf(desired));
     final differs = {
       for (final entry in compared.blocks)
         if (entry.state == .differs) blockOf(entry),
@@ -598,10 +598,9 @@ class CapabilitiesSync({
         }
         brought = ids.difference(host.lost);
       }
-      final current = await hosts.links.current(
-        address,
-        environment: environment,
-      );
+      final current = await hosts.links
+          .host(address, environment)
+          .capabilitiesCurrent();
       final now = versionsOf(current);
       chosen.removeWhere((block, choice) {
         final changed = !sameVersion(now[block], choice.version);
@@ -635,14 +634,14 @@ class CapabilitiesSync({
           send[block] = version;
         }
       }
-      final report = await hosts.links.apply(
-        address,
-        follows,
-        capabilitiesOf(send, sets: sets, sent: plan.sent),
-        _blocks(overwrite),
-        _blocks(plan.leave),
-        environment: environment,
-      );
+      final report = await hosts.links
+          .host(address, environment)
+          .capabilitiesApply(
+            follows,
+            capabilitiesOf(send, sets: sets, sent: plan.sent),
+            _blocks(overwrite),
+            _blocks(plan.leave),
+          );
       _record(host, send, report);
       host
         ..held = (sets: sets)
@@ -749,7 +748,7 @@ class CapabilitiesSync({
             liquidSkills: held.liquidSkills,
           );
     final theirs = versionsOf(
-      await hosts.links.current(address, environment: environment),
+      await hosts.links.host(address, environment).capabilitiesCurrent(),
     );
     final BridgeTakenOver(:created, :left) = await model.addSets(
       name,
@@ -807,7 +806,7 @@ class CapabilitiesSync({
   }
 
   bool _changed(_Host host, CapabilityBlock block) {
-    if (_heldBlocks().contains(block)) return false;
+    if (_isHeld(block)) return false;
     final base = host.base ?? (host.assumed = {..._desired});
     return !sameVersion(_desired[block], base[block]);
   }
@@ -836,7 +835,7 @@ class CapabilitiesSync({
 
   String? holdingFileOf(String itemId) {
     final block = blockOfItem(itemId);
-    if (block == null || !_heldBlocks().contains(block)) return null;
+    if (block == null || !_isHeld(block)) return null;
     return [
       for (final item in _items!.items)
         if (item.block == block) ...item.code,
@@ -1084,22 +1083,18 @@ class CapabilitiesSync({
       final environment = host.environment;
       try {
         if (!await _onArea(address, environment, follows)) continue;
-        final report = await hosts.links.compare(
-          address,
-          items.area,
-          capabilitiesOf(_desired),
-          environment: environment,
-        );
+        final report = await hosts.links
+            .host(address, environment)
+            .capabilitiesCompare(items.area, capabilitiesOf(_desired));
         try {
           sets[address] = await _setsOn(address, environment);
           lost[address] = await _unknown(_idsOf(sets[address]));
         } on Object {
           lost[address] = null;
         }
-        final current = await hosts.links.current(
-          address,
-          environment: environment,
-        );
+        final current = await hosts.links
+            .host(address, environment)
+            .capabilitiesCurrent();
         final now = versionsOf(current);
         final plan = await model.forHost(
           held: {...now.keys},
@@ -1182,7 +1177,7 @@ class CapabilitiesSync({
   };
 
   Future<BridgeHostSets?> _setsOn(String? address, String? environment) async =>
-      (await hosts.links.sets(address, environment: environment)).sets;
+      (await hosts.links.host(address, environment).capabilitiesSets()).sets;
 
   Future<Set<String>> _unknown(Set<String> ids) async =>
       ids.isEmpty ? ids : await model.unknownSets(ids);

@@ -27,6 +27,19 @@ fn a_window_counts_days_in_the_clients_time_zone_as_t3_does() {
     assert!(period(u32::MAX, NOW, "Pacific/Auckland").is_err());
 }
 
+#[test]
+fn a_plan_weighs_only_the_windows_it_scales() {
+    let codex = |window| crate::plan_capacity("codex", window, "ChatGPT Pro 100 Subscription");
+    assert_eq!(
+        (codex("session"), codex("weekly"), codex("monthly")),
+        (Some(5), Some(5), None)
+    );
+    let claude = |window, plan| crate::plan_capacity("claudeAgent", window, plan);
+    assert_eq!(claude("session", "Max"), Some(5));
+    assert_eq!(claude("weekly", "Max"), None);
+    assert_eq!(claude("session", "Unheard of"), None);
+}
+
 fn summary_reply() -> Value {
     json!({
         "readAt": "2026-12-07T12:00:00.000Z",

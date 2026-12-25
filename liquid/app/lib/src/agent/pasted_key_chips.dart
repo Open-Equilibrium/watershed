@@ -141,26 +141,14 @@ class _KeyChipState() extends State<_KeyChip> {
                 mainAxisSize: .min,
                 spacing: WsMetrics.space2,
                 children: [
-                  Icon(
+                  SmallIcon(
                     duplicate
                         ? LucideIcons.triangleAlert
                         : LucideIcons.keyRound,
-                    size: WsMetrics.iconSm,
-                    color: ws.warning,
+                    ws.warning,
                   ),
-                  Flexible(
-                    child: Text(
-                      item.name,
-                      maxLines: 1,
-                      overflow: .ellipsis,
-                      style: compactStyle(ws.text),
-                    ),
-                  ),
-                  Icon(
-                    LucideIcons.chevronDown,
-                    size: WsMetrics.iconSm,
-                    color: ws.textMuted,
-                  ),
+                  Flexible(child: OneLine(item.name, compactStyle(ws.text))),
+                  SmallIcon(LucideIcons.chevronDown, ws.textMuted),
                 ],
               ),
             ),

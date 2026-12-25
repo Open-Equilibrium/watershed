@@ -9,6 +9,17 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
+BridgeHostSettings patchedHostSettings({
+  required BridgeHostSettings settings,
+  required BridgeHostSettingsPatch patch,
+}) => RustLib.instance.api.crateApiHostSettingsPatchedHostSettings(
+  settings: settings,
+  patch: patch,
+);
+
+List<BridgeSnoozePreset> snoozeDefaults() =>
+    RustLib.instance.api.crateApiHostSettingsSnoozeDefaults();
+
 enum BridgeBranchNamingMode { static_, semantic, custom }
 
 enum BridgeDefaultMergeMethod { lastSelected, merge, squash, rebase }
@@ -198,7 +209,7 @@ class BridgeHostSettingsPatch {
   const BridgeHostSettingsPatch({
     this.settleOnMerge,
     this.settleAfterDays,
-    required this.settleAfterOff,
+    this.settleAfterOff = false,
     this.keepPullRequests,
     this.startFromRemote,
     this.writingMode,

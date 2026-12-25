@@ -132,12 +132,7 @@ class _MediaTileState() extends State<MediaTile> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final name = Text(
-      widget.name,
-      maxLines: 1,
-      overflow: .ellipsis,
-      style: compactStyle(ws.text),
-    );
+    final name = OneLine(widget.name, compactStyle(ws.text));
     if (!_sound) {
       return SizedBox.fromSize(
         size: _tile,
