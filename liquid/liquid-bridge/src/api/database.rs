@@ -20,6 +20,29 @@ pub enum BridgeFieldKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeFieldUse {
+    Group,
+    Sort,
+    Filter,
+    Sum,
+    ChartGroup,
+    OverTime,
+    Watch,
+    Condition,
+    Set,
+    Copy,
+    Read,
+    Fill,
+    Write,
+    Convert,
+}
+
+#[frb(sync)]
+pub fn kinds_for(wanted: BridgeFieldUse) -> Vec<BridgeFieldKind> {
+    crate::mirror::database::kinds_for(wanted)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeCellKind {
     Empty,
     Text,

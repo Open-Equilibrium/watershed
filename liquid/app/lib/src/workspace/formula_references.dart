@@ -21,7 +21,7 @@ Future<FormulaReferences> loadFormulaReferences(
   );
   final found = <Suggestion>[];
   final linkTargets = <String, List<Suggestion>>{};
-  for (final table in tables.take(50)) {
+  for (final table in tables) {
     final database = (await state.read(query(.database, block: table.id)))
         .database;
     for (final field in database?.fields ?? const []) {
@@ -46,7 +46,7 @@ Future<FormulaReferences> loadFormulaReferences(
     for (final area in state.areas.value)
       for (final source in state.sources(area.id).value)
         if (tabular(source)) source,
-  ].take(50);
+  ];
   for (final source in sources) {
     try {
       final file = await state.workspace.sourceFile(

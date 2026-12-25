@@ -25,7 +25,7 @@ use crate::sort_key::{Gone, Ordered, Spot, order};
 use crate::template::{self, Names};
 use crate::typed_text::exact_number;
 use crate::values::{self, Held, Shape};
-use crate::{BlockId, Cell, Error, FieldId, FieldKind, OptionId, Place, RowId};
+use crate::{BlockId, Cell, Error, FieldId, FieldKind, FieldUse, OptionId, Place, RowId};
 
 const DATABASE: &str = "database";
 pub(crate) const FIELDS: &str = "fields";
@@ -954,20 +954,10 @@ pub(crate) fn kind_name(kind: FieldKind) -> &'static str {
 }
 
 pub(crate) fn kind(name: Option<&str>) -> Option<FieldKind> {
-    Some(match name? {
-        "text" => FieldKind::Text,
-        "number" => FieldKind::Number,
-        "select" => FieldKind::Select,
-        "date" => FieldKind::Date,
-        "checkbox" => FieldKind::Checkbox,
-        "file" => FieldKind::File,
-        "formula" => FieldKind::Formula,
-        "button" => FieldKind::Button,
-        "link" => FieldKind::Link,
-        "agent" => FieldKind::Agent,
-        "id" => FieldKind::Id,
-        _ => return None,
-    })
+    let name = name?;
+    FieldKind::ALL
+        .into_iter()
+        .find(|kind| kind_name(*kind) == name)
 }
 
 fn kind_label(kind: FieldKind) -> String {
@@ -1286,7 +1276,7 @@ pub(crate) fn set_format(
     format: &NumberFormat,
 ) -> Result<(), Error> {
     let (entry, kind) = field(doc, block, field_id)?;
-    if !matches!(kind, FieldKind::Number | FieldKind::Formula) {
+    if !kind.serves(FieldUse::Sum) {
         return Err(Error::WrongKind);
     }
     let currency = match &format.style {
@@ -1312,14 +1302,7 @@ pub(crate) fn set_format(
 const SHOWN_KEPT: usize = 3;
 
 pub(crate) fn convertible(kind: FieldKind) -> bool {
-    matches!(
-        kind,
-        FieldKind::Text
-            | FieldKind::Number
-            | FieldKind::Select
-            | FieldKind::Date
-            | FieldKind::Checkbox
-    )
+    kind.serves(FieldUse::Convert)
 }
 
 pub(crate) fn set_kind(

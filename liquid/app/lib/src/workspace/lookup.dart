@@ -11,6 +11,15 @@ extension OptionLookup on Iterable<BridgeOption> {
       where((option) => option.id == id).firstOrNull;
 }
 
+final _kindsFor = {
+  for (final wanted in BridgeFieldUse.values)
+    wanted: {...kindsFor(wanted: wanted)},
+};
+
+extension FieldUses on BridgeFieldKind {
+  bool serves(BridgeFieldUse wanted) => _kindsFor[wanted]!.contains(this);
+}
+
 extension FieldById on Iterable<BridgeField> {
   BridgeField? byId(String? id) => where((field) => field.id == id).firstOrNull;
 }

@@ -90,7 +90,7 @@ extension _SentenceEditing on _AutomationEditorState {
 
   Iterable<BridgeField> _fillable(BridgeDatabase? target) =>
       (target?.fields ?? const <BridgeField>[]).where(
-        (field) => _copyable(field.kind) || _linksHere(field),
+        (field) => field.kind.serves(.copy) || _linksHere(field),
       );
 
   BridgeField? _fieldOf(String? id) => _database?.fields.byId(id);
@@ -233,8 +233,9 @@ extension _SentenceEditing on _AutomationEditorState {
             _fieldOf(_field),
             _fieldChoices(
               _fields(
-                (known) =>
-                    clicked ? known.kind == .button : _conditionable(known),
+                (known) => clicked
+                    ? known.kind == .button
+                    : known.kind.serves(.watch),
               ),
               _field,
               (known) => _setTrigger(field: known.id),
@@ -420,7 +421,7 @@ extension _SentenceEditing on _AutomationEditorState {
         if (_linksHere(field))
           ('this row', cell.fromRow, () => set(_firstCell(field))),
         ..._fieldChoices(
-          _fields((known) => known.kind == field.kind && _copyable(known.kind)),
+          _fields((known) => known.kind == field.kind && known.kind.serves(.copy)),
           cell.from,
           (known) => set(BridgeStepCell(field: cell.field, from: known.id)),
         ),
@@ -500,7 +501,7 @@ extension _SentenceEditing on _AutomationEditorState {
             step.field,
             field,
             _fieldChoices(
-              _fields((known) => _settable.contains(known.kind)),
+              _fields((known) => known.kind.serves(.set_)),
               step.field,
               (known) => set(known.id, emptyValue),
             ),

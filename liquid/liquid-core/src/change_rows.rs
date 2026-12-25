@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 
 use crate::assign::{MAX_NAME, on_one_line};
-use crate::automation::{MAX_CONDITIONS, copyable, given, spend};
+use crate::automation::{MAX_CONDITIONS, given, spend};
 use crate::broken_reference::{Broken, Part, Problem};
 use crate::role::Scope;
 use crate::store::Store;
@@ -11,8 +11,8 @@ use crate::values::{self, changed, ids};
 use crate::workspace::Written;
 use crate::{
     Attention, Automation, AutomationSetup, BlockId, Cell, CellInput, Database, Error, Field,
-    FieldId, FieldKind, Filter, GroupUnit, Match, MovedCell, OptionId, Permission, RowId, RowQuery,
-    Step, ValueChange, Workspace, database, database_query, row_move,
+    FieldId, FieldKind, FieldUse, Filter, GroupUnit, Match, MovedCell, OptionId, Permission, RowId,
+    RowQuery, Step, ValueChange, Workspace, database, database_query, row_move,
 };
 
 pub const MAX_CHANGED_ROWS: usize = 1_000;
@@ -395,7 +395,7 @@ impl<S: Store> Workspace<S> {
                     let linked = linked.ok_or(Error::WrongKind)?;
                     return self.check_links(to, field, &linked);
                 }
-                match source == target && copyable(target) {
+                match source == target && target.serves(FieldUse::Copy) {
                     true => Ok(()),
                     false => Err(Error::WrongKind),
                 }

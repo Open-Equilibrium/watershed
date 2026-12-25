@@ -8,8 +8,8 @@ use crate::joined::table_column;
 use crate::model::{self, NAME, ROW_FILTER, ROW_SORT, SORT, Siblings};
 use crate::template::Names;
 use crate::{
-    Cell, Database, Error, Field, FieldId, FieldKind, Filter, GroupUnit, MAX_OPTIONS, Place, Sort,
-    TabId,
+    Cell, Database, Error, Field, FieldId, FieldKind, FieldUse, Filter, GroupUnit, MAX_OPTIONS,
+    Place, Sort, TabId,
 };
 
 pub const MAX_TABS: usize = 50;
@@ -411,17 +411,7 @@ pub(crate) fn check(
 ) -> Result<(), Error> {
     let kept = |same: fn(&TabSetup, &TabSetup) -> bool| before.is_some_and(|b| same(b, after));
     let kind = |field: &FieldId| database.field(field).map(|field| field.kind);
-    let groups = |group: &FieldId| {
-        Ok::<_, Error>(matches!(
-            kind(group)?,
-            FieldKind::Select
-                | FieldKind::Checkbox
-                | FieldKind::Text
-                | FieldKind::Number
-                | FieldKind::Date
-                | FieldKind::Link
-        ))
-    };
+    let groups = |group: &FieldId| Ok::<_, Error>(kind(group)?.serves(FieldUse::Group));
     if let Some(group) = &after.group
         && !kept(|a, b| a.group == b.group)
         && !groups(group)?
@@ -471,7 +461,7 @@ pub(crate) fn check(
             return Err(Error::TooMany);
         }
         for total in &after.totals {
-            let numbers = matches!(kind(&total.field)?, FieldKind::Number | FieldKind::Formula);
+            let numbers = kind(&total.field)?.serves(FieldUse::Sum);
             if total.total.numeric() && !numbers {
                 return Err(Error::WrongKind);
             }

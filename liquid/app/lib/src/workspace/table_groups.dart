@@ -15,16 +15,6 @@ final _iso = DateFormat('yyyy-MM-dd');
 
 String isoDay(DateTime day) => _iso.format(day);
 
-const groupable = {
-  BridgeFieldKind.select,
-  BridgeFieldKind.checkbox,
-  BridgeFieldKind.text,
-  BridgeFieldKind.number,
-  BridgeFieldKind.date,
-  BridgeFieldKind.formula,
-  BridgeFieldKind.link,
-};
-
 List<BridgeField> cardFieldsOf(
   BridgeTab tab,
   List<BridgeField> fields,

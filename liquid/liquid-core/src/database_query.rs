@@ -9,7 +9,7 @@ use crate::grouping::{self, Group, Places, SubGrouping, SubGroups};
 use crate::moving_date::{self, MovingDate, Today};
 use crate::row_order::{Key, Keys, Order, arranged, positions};
 use crate::shown_id;
-use crate::{Cell, Error, Field, FieldId, FieldKind, RowId, Tab, TabSetup, values};
+use crate::{Cell, Error, Field, FieldId, FieldKind, FieldUse, RowId, Tab, TabSetup, values};
 
 pub const MAX_FILTER_TEXT: usize = 1_000;
 
@@ -220,6 +220,10 @@ pub(crate) fn fulfils(
         Some(gone) if gone.contains(row.id()) => None,
         _ => row.value(field),
     };
+    let unanswered = cell.is_none() && row.computed(field).is_some();
+    if unanswered && *wanted == Match::Is(Cell::Checkbox(false)) {
+        return false;
+    }
     matches(cell.as_deref(), wanted)
 }
 
@@ -539,11 +543,9 @@ pub(crate) fn matching<R: QueryRow>(
 }
 
 pub(crate) fn check_sort(database: &Database, sort: &Sort) -> Result<(), Error> {
-    match database.field(&sort.field)?.kind {
-        FieldKind::File | FieldKind::Button | FieldKind::Link | FieldKind::Agent => {
-            Err(Error::WrongKind)
-        }
-        _ => Ok(()),
+    match database.field(&sort.field)?.kind.serves(FieldUse::Sort) {
+        true => Ok(()),
+        false => Err(Error::WrongKind),
     }
 }
 
@@ -629,9 +631,10 @@ pub(crate) fn check_filter(database: &Database, filter: &Filter) -> Result<(), E
         (FieldKind::Id, Match::Contains(_)) => Err(Error::TooLong),
         (FieldKind::Date, Match::Moving(_)) => Ok(()),
         (FieldKind::Date, Match::Between(from, to)) if valid_date(from) && valid_date(to) => Ok(()),
-        (FieldKind::Checkbox, Match::Is(Cell::Checkbox(_)) | Match::IsNot(Cell::Checkbox(_))) => {
-            Ok(())
-        }
+        (
+            FieldKind::Checkbox | FieldKind::Formula,
+            Match::Is(Cell::Checkbox(_)) | Match::IsNot(Cell::Checkbox(_)),
+        ) => Ok(()),
         (
             FieldKind::Select,
             Match::Is(Cell::Select(option)) | Match::IsNot(Cell::Select(option)),

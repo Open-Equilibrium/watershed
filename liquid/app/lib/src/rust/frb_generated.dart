@@ -119,7 +119,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -53008329;
+  int get rustContentHash => 960180493;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -2981,6 +2981,10 @@ abstract class RustLibApi extends BaseApi {
   Uint32List crateApiMarkdownChatMarkdownTasks({required String text});
 
   Future<void> crateApiHostsForgetAgentHost({required String address});
+
+  List<BridgeFieldKind> crateApiDatabaseKindsFor({
+    required BridgeFieldUse wanted,
+  });
 
   String crateApiMarkdownMarkdownOf({
     required List<BridgeParagraph> paragraphs,
@@ -23981,6 +23985,35 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  List<BridgeFieldKind> crateApiDatabaseKindsFor({
+    required BridgeFieldUse wanted,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_bridge_field_use(wanted, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 532,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_bridge_field_kind,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiDatabaseKindsForConstMeta,
+        argValues: [wanted],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDatabaseKindsForConstMeta =>
+      const TaskConstMeta(debugName: "kinds_for", argNames: ["wanted"]);
+
+  @override
   String crateApiMarkdownMarkdownOf({
     required List<BridgeParagraph> paragraphs,
   }) {
@@ -23992,7 +24025,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 532,
+            funcId: 533,
           )!;
         },
         codec: SseCodec(
@@ -24019,7 +24052,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 533,
+            funcId: 534,
           )!;
         },
         codec: SseCodec(
@@ -24050,7 +24083,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 534,
+            funcId: 535,
             port: port_,
           );
         },
@@ -24084,7 +24117,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 535,
+            funcId: 536,
           )!;
         },
         codec: SseCodec(
@@ -24114,7 +24147,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 536,
+            funcId: 537,
             port: port_,
           );
         },
@@ -24147,7 +24180,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 537,
+            funcId: 538,
             port: port_,
           );
         },
@@ -24180,7 +24213,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 538,
+            funcId: 539,
             port: port_,
           );
         },
@@ -24211,7 +24244,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 539,
+            funcId: 540,
           )!;
         },
         codec: SseCodec(
@@ -24242,7 +24275,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 540,
+            funcId: 541,
           )!;
         },
         codec: SseCodec(
@@ -28201,6 +28234,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       total: dco_decode_bridge_total(arr[1]),
       formula: dco_decode_opt_String(arr[2]),
     );
+  }
+
+  @protected
+  BridgeFieldUse dco_decode_bridge_field_use(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return BridgeFieldUse.values[raw as int];
   }
 
   @protected
@@ -35478,6 +35517,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<BridgeFieldCell> dco_decode_list_bridge_field_cell(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_field_cell).toList();
+  }
+
+  @protected
+  List<BridgeFieldKind> dco_decode_list_bridge_field_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_bridge_field_kind).toList();
   }
 
   @protected
@@ -43034,6 +43079,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       total: var_total,
       formula: var_formula,
     );
+  }
+
+  @protected
+  BridgeFieldUse sse_decode_bridge_field_use(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return BridgeFieldUse.values[inner];
   }
 
   @protected
@@ -52040,6 +52092,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <BridgeFieldCell>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_bridge_field_cell(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<BridgeFieldKind> sse_decode_list_bridge_field_kind(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BridgeFieldKind>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bridge_field_kind(deserializer));
     }
     return ans_;
   }
@@ -62048,6 +62114,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bridge_field_use(
+    BridgeFieldUse self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
   void sse_encode_bridge_file_asset(
     BridgeFileAsset self,
     SseSerializer serializer,
@@ -68929,6 +69004,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_bridge_field_cell(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_bridge_field_kind(
+    List<BridgeFieldKind> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bridge_field_kind(item, serializer);
     }
   }
 

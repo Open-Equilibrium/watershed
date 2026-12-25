@@ -390,17 +390,8 @@ class const _FieldRow({
     );
   }
 
-  static const _convertible = {
-    BridgeFieldKind.text,
-    BridgeFieldKind.number,
-    BridgeFieldKind.select,
-    BridgeFieldKind.date,
-    BridgeFieldKind.checkbox,
-  };
-
   bool _changes(_Clash clash) =>
-      _convertible.contains(clash.field.kind) &&
-      _convertible.contains(_field.kind);
+      clash.field.kind.serves(.convert) && _field.kind.serves(.convert);
 }
 
 class const _Link({

@@ -2,14 +2,6 @@ part of 'automation_editor.dart';
 
 typedef _Test = (String label, BridgeMatch match, bool? checked);
 
-const _settable = {
-  BridgeFieldKind.text,
-  BridgeFieldKind.number,
-  BridgeFieldKind.select,
-  BridgeFieldKind.date,
-  BridgeFieldKind.checkbox,
-};
-
 const _severalTests = <_Test>[
   ('contains any of', .anyOf, null),
   ('contains all of', .allOf, null),
@@ -94,11 +86,7 @@ bool _needsValue(BridgeMatch match) => switch (match) {
   _ => true,
 };
 
-bool _conditionable(BridgeField field) =>
-    field.kind != .button && field.kind != .agent && field.kind != .id;
-
-bool _copyable(BridgeFieldKind kind) =>
-    kind != .select && _settable.contains(kind);
+bool _conditionable(BridgeField field) => field.kind.serves(.condition);
 
 BridgeStepCell _firstCell(BridgeField field) => field.kind == .link
     ? BridgeStepCell(field: field.id, fromRow: true)

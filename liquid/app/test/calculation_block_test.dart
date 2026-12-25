@@ -160,4 +160,23 @@ void main() {
     expect(linesOf(0).single.label, 'Rent');
     expectOne(inBlock(find.text('Rent')));
   });
+
+  testWidgets('a formula finds the fields of every Table', (tester) async {
+    await kit.show(tester, [
+      CalculationPart([setup('Rent', '900')]),
+    ]);
+    for (var at = 1; at <= 51; at++) {
+      kit.change(
+        mutation(
+          .createTable,
+          area: kit.core.areas.first.id,
+          text: 'Trip $at',
+        ),
+      );
+    }
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(ValueKey('value ${kit.id('line 0')}')));
+    await type(tester, '=Trip 51');
+    expect(find.textContaining('Trip 51.', findRichText: true), findsWidgets);
+  });
 }

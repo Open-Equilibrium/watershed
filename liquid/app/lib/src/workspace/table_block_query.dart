@@ -12,6 +12,7 @@ extension _TableBlockQuery on _TableBlockState {
   }
 
   void _sortBy(BridgeField field) {
+    if (!field.kind.serves(.sort)) return;
     final sorts = _liveSorts;
     final only = sorts.length == 1 ? sorts.first : null;
     final next = switch (only) {
@@ -131,7 +132,7 @@ extension _TableBlockQuery on _TableBlockState {
     final chosen = calendar ? _dateOf(database) : _groupOf(database);
     final eligible = [
       for (final field in database.fields)
-        if (calendar ? field.kind == .date : groupable.contains(field.kind))
+        if (calendar ? field.kind == .date : field.kind.serves(.group))
           field,
     ];
     return QueryAnchor(
@@ -209,7 +210,7 @@ extension _TableBlockQuery on _TableBlockState {
           checked: chosen == null,
         ),
         for (final field in database.fields)
-          if (field.id != group.id && groupable.contains(field.kind))
+          if (field.id != group.id && field.kind.serves(.group))
             queryChoice(
               close,
               fieldKindIcon(field.kind),
@@ -268,7 +269,7 @@ extension _TableBlockQuery on _TableBlockState {
 
     final filterable = [
       for (final field in database.fields)
-        if (field.kind != .button && field.kind != .agent) field,
+        if (field.kind.serves(.filter)) field,
     ];
     return Padding(
       padding: const .only(top: WsMetrics.space1, bottom: WsMetrics.space2),

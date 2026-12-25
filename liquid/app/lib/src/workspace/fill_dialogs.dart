@@ -22,13 +22,11 @@ const unsureChoices = [
 ];
 
 bool fillableField(BridgeField field) =>
-    field.kind == .select && !field.several && field.options.isNotEmpty ||
-    field.kind == .checkbox;
+    field.kind.serves(.fill) &&
+    !field.several &&
+    (field.kind != .select || field.options.isNotEmpty);
 
-bool readableField(BridgeField field) => switch (field.kind) {
-  .button || .agent || .file => false,
-  _ => true,
-};
+bool readableField(BridgeField field) => field.kind.serves(.read);
 
 List<String> firstSources(BridgeDatabase database, Iterable<String> fill) {
   final usable = database.fields.where(

@@ -23,14 +23,6 @@ enum _Open() {
   options,
 }
 
-const convertible = [
-  BridgeFieldKind.text,
-  BridgeFieldKind.number,
-  BridgeFieldKind.select,
-  BridgeFieldKind.date,
-  BridgeFieldKind.checkbox,
-];
-
 final _numbered = RegExp(r'^Column \d+$');
 
 const _currencies = ['USD', 'EUR', 'GBP'];
@@ -302,7 +294,7 @@ class _FieldMenuState() extends State<FieldMenu> {
       );
     }
     final choices = [
-      ...widget.field.found ? addableFields : convertible,
+      ...widget.field.found ? addableFields : kindsFor(wanted: .convert),
       if (widget.field.found && ids != null) BridgeFieldKind.id,
     ];
     final entries = <MenuEntry>[

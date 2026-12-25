@@ -1,8 +1,8 @@
 use liquid_core::{
     AiMark, Cell, Chance, Choice, Database, EmptyGroups, Field, FieldId, FieldKind, FieldTotal,
-    Filter, Group, GroupLimit, GroupUnit, HiddenGroup, JoinedRow, Layout, LinkedRow, MarkState,
-    Match, MovingDate, NumberFormat, NumberStyle, OutsideState, Row, RowId, SelectOption, Sort,
-    SubCell, SubGroup, SubGrouping, Tab, TabSetup, Total, Value,
+    FieldUse, Filter, Group, GroupLimit, GroupUnit, HiddenGroup, JoinedRow, Layout, LinkedRow,
+    MarkState, Match, MovingDate, NumberFormat, NumberStyle, OutsideState, Row, RowId,
+    SelectOption, Sort, SubCell, SubGroup, SubGrouping, Tab, TabSetup, Total, Value,
 };
 
 use super::{Mirror, mirrors, same_kinds};
@@ -10,10 +10,11 @@ use crate::api::calculation::BridgeValueKind;
 use crate::api::database::{
     BridgeAiMark, BridgeCell, BridgeCellKind, BridgeChance, BridgeComputed, BridgeDatabase,
     BridgeEmptyGroups, BridgeField, BridgeFieldCell, BridgeFieldKind, BridgeFieldTotal,
-    BridgeFilter, BridgeGroup, BridgeGroupLimit, BridgeGroupUnit, BridgeHiddenGroup, BridgeLayout,
-    BridgeLinkedRow, BridgeMarkState, BridgeMatch, BridgeMovingDate, BridgeNewValue,
-    BridgeNumberFormat, BridgeNumberStyle, BridgeOption, BridgeOutside, BridgeRow, BridgeSort,
-    BridgeSubCell, BridgeSubGroup, BridgeSubGrouping, BridgeTab, BridgeTotal,
+    BridgeFieldUse, BridgeFilter, BridgeGroup, BridgeGroupLimit, BridgeGroupUnit,
+    BridgeHiddenGroup, BridgeLayout, BridgeLinkedRow, BridgeMarkState, BridgeMatch,
+    BridgeMovingDate, BridgeNewValue, BridgeNumberFormat, BridgeNumberStyle, BridgeOption,
+    BridgeOutside, BridgeRow, BridgeSort, BridgeSubCell, BridgeSubGroup, BridgeSubGrouping,
+    BridgeTab, BridgeTotal,
 };
 use crate::api::media::BridgeMedia;
 use crate::given::{each, each_given, given, needed, units};
@@ -21,6 +22,9 @@ use crate::given::{each, each_given, given, needed, units};
 same_kinds! {
     BridgeFieldKind = FieldKind {
         Text, Number, Select, Date, Checkbox, File, Formula, Button, Link, Agent, Id,
+    }
+    BridgeFieldUse = FieldUse {
+        Group, Sort, Filter, Sum, ChartGroup, OverTime, Watch, Condition, Set, Copy, Read, Fill, Write, Convert,
     }
     BridgeGroupUnit = GroupUnit { Day, Week, Month }
     BridgeLayout = Layout { Table, Board, Calendar }
@@ -458,6 +462,14 @@ pub(crate) fn sorts(sorts: &[BridgeSort]) -> Result<Vec<Sort>, String> {
 
 pub(crate) fn filters(filters: &[BridgeFilter]) -> Result<Vec<Filter>, String> {
     each(filters, filter)
+}
+
+pub(crate) fn kinds_for(wanted: BridgeFieldUse) -> Vec<BridgeFieldKind> {
+    let wanted = wanted.mirror();
+    let serving = FieldKind::ALL
+        .into_iter()
+        .filter(|kind| kind.serves(wanted));
+    serving.map(Mirror::mirror).collect()
 }
 
 pub(crate) fn values_that_stay(asked: &[BridgeFilter], week_begins: i64) -> Vec<BridgeNewValue> {

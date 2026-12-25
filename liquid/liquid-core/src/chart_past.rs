@@ -16,8 +16,8 @@ use crate::values::{self, Shape};
 use crate::workspace::Loaded;
 use crate::zone::Moment;
 use crate::{
-    BlockId, Cell, Database, Document, Error, Field, FieldId, FieldKind, Filter, PageId, Used,
-    Workspace,
+    BlockId, Cell, Database, Document, Error, Field, FieldId, FieldKind, FieldUse, Filter, PageId,
+    Used, Workspace,
 };
 
 pub const MAX_PAST_BYTES: usize = 128 * 1024 * 1024;
@@ -44,16 +44,15 @@ pub struct OverTime {
     moved: MovedOn,
 }
 
-fn stored(kind: FieldKind) -> bool {
-    !matches!(kind, FieldKind::Formula | FieldKind::Id | FieldKind::Button)
-}
-
 pub(crate) fn check(database: &Database, setup: &ChartSetup) -> Result<(), Error> {
     let read = setup.filters.iter().map(|filter| &filter.field);
     let mut read = read.chain(setup.value.field());
     let fits = setup.group.is_none()
         && setup.kind != ChartKind::Pie
-        && read.all(|field| database.field(field).is_ok_and(|field| stored(field.kind)));
+        && read.all(|field| {
+            let field = database.field(field);
+            field.is_ok_and(|field| field.kind.serves(FieldUse::OverTime))
+        });
     fits.then_some(()).ok_or(Error::WrongKind)
 }
 

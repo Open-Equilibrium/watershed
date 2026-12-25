@@ -177,7 +177,7 @@ extension _TableBlockGrid on _TableBlockState {
       controller: menu,
       onTapOutside: (_) => menu.hide(),
       menu: (_) => TotalMenu(
-        numeric: numericField(field),
+        numeric: field.kind.serves(.sum),
         formula: !_overTables,
         chosen: set?.total,
         onPick: (total) {

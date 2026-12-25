@@ -26,9 +26,9 @@ use crate::waiting_run::WaitingRun;
 use crate::workspace::Written;
 use crate::{
     Action, ActionId, Actor, AreaId, AutomationId, AutomationStep, BlockId, Broken, Cell,
-    ChangeRows, Changed, ChosenPairing, Created, Document, Error, FieldId, FieldKind, Filter,
-    Limit, Match, Mutation, Operation, OptionId, Origin, OutsideState, PageId, Permission, Place,
-    RowId, Skipped, StepKind, ValueChange, Workspace, database,
+    ChangeRows, Changed, ChosenPairing, Created, Document, Error, FieldId, FieldKind, FieldUse,
+    Filter, Limit, Match, Mutation, Operation, OptionId, Origin, OutsideState, PageId, Permission,
+    Place, RowId, Skipped, StepKind, ValueChange, Workspace, database,
 };
 
 pub(crate) const AUTOMATIONS: &str = "automations";
@@ -476,13 +476,6 @@ pub(crate) fn given(input: &mut CellInput, option: &OptionId, used: &mut bool) -
     }
 }
 
-pub(crate) fn copyable(kind: FieldKind) -> bool {
-    matches!(
-        kind,
-        FieldKind::Text | FieldKind::Number | FieldKind::Date | FieldKind::Checkbox
-    )
-}
-
 fn names(matches: &Match, option: &OptionId) -> bool {
     matches!(matches, Match::Is(value) | Match::IsNot(value) if chose(value, option))
 }
@@ -673,10 +666,7 @@ impl<S: Store> Workspace<S> {
                 self.table_doc(table)?;
             }
             Trigger::FieldChanged(table, field) => {
-                if matches!(
-                    self.kind_of(table, field)?,
-                    FieldKind::Formula | FieldKind::Button | FieldKind::Agent | FieldKind::Id
-                ) {
+                if !self.kind_of(table, field)?.serves(FieldUse::Watch) {
                     return Err(Error::WrongKind);
                 }
             }

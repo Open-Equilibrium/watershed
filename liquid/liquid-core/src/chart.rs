@@ -15,9 +15,9 @@ use crate::model::{self, BLOCKS, KIND};
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
-    BlockId, BlockKind, Cell, Changed, Document, Error, Failure, FieldId, FieldKind, Filter,
-    Formula, GroupUnit, LineStyle, MeantDays, PageId, Permission, RowQuery, SourceId, SourceTable,
-    Used, Value, Workspace, moving_date,
+    BlockId, BlockKind, Cell, Changed, Document, Error, Failure, FieldId, FieldKind, FieldUse,
+    Filter, Formula, GroupUnit, LineStyle, MeantDays, PageId, Permission, RowQuery, SourceId,
+    SourceTable, Used, Value, Workspace, moving_date,
 };
 
 pub(crate) const SETUP: &str = "chart";
@@ -215,15 +215,12 @@ pub(crate) fn set<S: Store>(
                     .ok_or(Error::NotFound)
             };
             if let Some(group) = &setup.group
-                && !matches!(
-                    kind(group)?,
-                    FieldKind::Select | FieldKind::Checkbox | FieldKind::Text | FieldKind::Date
-                )
+                && !kind(group)?.serves(FieldUse::ChartGroup)
             {
                 return Err(Error::WrongKind);
             }
             if let ChartValue::Sum(field) | ChartValue::Average(field) = &setup.value
-                && !matches!(kind(field)?, FieldKind::Number | FieldKind::Formula)
+                && !kind(field)?.serves(FieldUse::Sum)
             {
                 return Err(Error::WrongKind);
             }

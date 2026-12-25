@@ -445,7 +445,7 @@ class _AutomationEditorState() extends State<AutomationEditor> {
                             false,
                             () {
                               final field = _fields(
-                                (field) => _settable.contains(field.kind),
+                                (field) => field.kind.serves(.set_),
                               ).firstOrNull;
                               if (field == null) return;
                               addStep(

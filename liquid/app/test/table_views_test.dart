@@ -299,6 +299,48 @@ void main() {
     expectOne(shows('table sort', 'Sort'));
   });
 
+  testWidgets('a field without an order is not offered for sorting, and a '
+      'click on its header changes nothing', (tester) async {
+    BridgeField field(String name, BridgeFieldKind kind) => BridgeField(
+      id: name,
+      name: name,
+      kind: kind,
+      options: const [],
+      formula: '',
+      link: kind == .link ? 'trips' : null,
+    );
+    final unsorted = [
+      field('Trip', .link),
+      field('Receipt', .file),
+      field('Approve', .button),
+    ];
+    await kit.show(tester, [
+      TablePart(
+        const [],
+        name: 'Trips',
+        hidden: 'trips',
+        fields: [expenseFields.first],
+      ),
+      TablePart(rows, fields: [...expenseFields, ...unsorted]),
+    ]);
+    for (final field in unsorted) {
+      final header = inside(
+        find.byKey(const Key('table columns')),
+        find.text(field.name),
+      );
+      await tester.ensureVisible(header.first);
+      await tester.pumpAndSettle();
+      await tap(tester, header.first);
+      expectNone(find.textContaining('Liquid did not save'));
+    }
+    expect(kit.applied(.setTabSort), isEmpty);
+    await tap(tester, sortButton);
+    expectOne(menuText('Amount'));
+    for (final field in unsorted) {
+      expectNone(menuText(field.name));
+    }
+  });
+
   testWidgets('several filters must all hold, and each one can be removed', (
     tester,
   ) async {

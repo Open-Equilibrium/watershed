@@ -123,7 +123,7 @@ extension _TableBlockLayouts on _TableBlockState {
     return database.fields
             .where(
               (field) =>
-                  field.id == _tab.group && groupable.contains(field.kind),
+                  field.id == _tab.group && field.kind.serves(.group),
             )
             .firstOrNull ??
         (_tab.layout == .board
@@ -141,7 +141,7 @@ extension _TableBlockLayouts on _TableBlockState {
     return group == null ||
             sub == null ||
             sub.id == group.id ||
-            !groupable.contains(sub.kind)
+            !sub.kind.serves(.group)
         ? null
         : sub;
   }

@@ -248,10 +248,11 @@ extension _TableBlockRange on _TableBlockState {
             field: filter.field,
             value: linksValue([BridgeLinkedRow(id: here, name: '')]),
           ),
-      for (final MapEntry(key: field, value: values)
-          in _state.newRowValues(_liveFilters).entries)
-        if (_database?.fields.byId(field)?.kind != .id)
-          BridgeFieldCell(field: field, value: values.first),
+      for (final MapEntry(key: field, :value)
+          in _state
+              .newRowCells(_liveFilters, _database?.fields ?? const [])
+              .entries)
+        BridgeFieldCell(field: field, value: value),
     ];
   }
 

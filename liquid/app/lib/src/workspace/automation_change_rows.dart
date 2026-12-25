@@ -134,7 +134,7 @@ extension _ChangeRowsEditing on _AutomationEditorState {
     List<BridgeStepCell> others,
   ) => (target?.fields ?? const <BridgeField>[]).where(
     (field) =>
-        (field.kind == .link || _settable.contains(field.kind)) &&
+        (field.kind == .link || field.kind.serves(.set_)) &&
         _openChanges(field, others).isNotEmpty,
   );
 
@@ -185,7 +185,7 @@ extension _ChangeRowsEditing on _AutomationEditorState {
         ? const <BridgeField>[]
         : linking
         ? _linksAlike(field)
-        : _fields((known) => known.kind == field.kind && _copyable(known.kind));
+        : _fields((known) => known.kind == field.kind && known.kind.serves(.copy));
     final sources = <Choice>[
       if (field != null) ...[
         if (!linking)

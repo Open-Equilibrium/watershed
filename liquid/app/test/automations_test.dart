@@ -487,6 +487,11 @@ void main() {
     await tap(tester, find.text('New Automation'));
     await choose(tester, 'when', 'a field changes');
     await choose(tester, 'table', 'Expenses');
+    final watched = tester.widget<Token>(find.byKey(const Key('token field')));
+    expect([
+      for (final (name, _, _) in watched.choices)
+        if (name == 'Label' || name == 'Amount') name,
+    ], ['Amount']);
     await choose(tester, 'field', 'Amount');
     await choose(tester, 'add condition', 'Label');
     await choose(tester, 'test 0', 'contains');

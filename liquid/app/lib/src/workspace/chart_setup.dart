@@ -118,21 +118,14 @@ ChartAlong? alongOf(BridgeChartSetup setup, List<BridgeField> fields) {
 }
 
 bool _stored(BridgeField? field) =>
-    field == null ||
-    switch (field.kind) {
-      .formula || .id || .button => false,
-      _ => true,
-    };
+    field == null || field.kind.serves(.overTime);
 
 List<BridgeField> chartFilterFields(
   List<BridgeField> fields, {
   required bool overTime,
 }) => [
   for (final field in fields)
-    if (field.kind != .button &&
-        field.kind != .agent &&
-        (!overTime || _stored(field)))
-      field,
+    if (field.kind.serves(.filter) && (!overTime || _stored(field))) field,
 ];
 
 bool readsOverTime(BridgeChartSetup setup, List<BridgeField> fields) =>
