@@ -1,8 +1,10 @@
+use std::cell::LazyCell;
 use std::collections::{HashMap, HashSet};
 use std::io;
 
 use sha2::{Digest, Sha256};
 
+use crate::automation::fill;
 use crate::dry_run::Made;
 use crate::store::Store;
 use crate::values;
@@ -27,6 +29,7 @@ pub struct FieldLoss {
     pub name: String,
     pub kind: Option<FieldKind>,
     pub links: bool,
+    pub formula: bool,
     pub rows: usize,
     pub shown: Vec<Lost>,
 }
@@ -43,6 +46,21 @@ pub(crate) struct Altered {
     pub(crate) held: Vec<String>,
     pub(crate) from: String,
     pub(crate) to: String,
+}
+
+struct Turned<'a> {
+    table: &'a BlockId,
+    changes: Vec<&'a TableChange>,
+    known: Field,
+    turns: Vec<&'a FieldChange>,
+    last: &'a FieldChange,
+}
+
+struct Replaced {
+    table: BlockId,
+    field: FieldId,
+    was: String,
+    now: String,
 }
 
 struct Emptied {
@@ -96,6 +114,7 @@ pub(crate) fn may_lose(mutation: &Mutation) -> bool {
         Mutation::SetFieldKind { .. }
             | Mutation::SetFieldSeveral { several: false, .. }
             | Mutation::SetFieldLink { .. }
+            | Mutation::SetFieldFormula { .. }
             | Mutation::ChangeTables { .. }
     )
 }
@@ -171,17 +190,18 @@ impl<S: Store> Workspace<S> {
         Ok(shown.collect())
     }
 
-    fn emptied(
-        &mut self,
-        known: &Field,
-        turns: &[&FieldChange],
-        changes: &[&TableChange],
-    ) -> Result<Option<Emptied>, Error> {
-        let table = &changes[0].table;
-        let mut turned = turns
+    fn emptied(&mut self, turned: Turned) -> Result<Option<Emptied>, Error> {
+        let Turned {
+            table,
+            changes,
+            known,
+            turns,
+            ..
+        } = turned;
+        let mut differing = turns
             .iter()
             .filter(|it| (it.kind, it.several) != (known.kind, known.several));
-        let kind = turned.next_back().map(|it| it.kind);
+        let kind = differing.next_back().map(|it| it.kind);
         let elsewhere = |it: &&FieldChange| it.link.is_some() && it.link != known.link;
         let links = known.kind == FieldKind::Link && turns.iter().any(elsewhere);
         if kind.is_none() && !links {
@@ -209,8 +229,8 @@ impl<S: Store> Workspace<S> {
             .collect();
         let target = turns.iter().rev().find_map(|it| it.link.clone());
         let mut rows = Vec::new();
-        for row in self.rows_with(table, known)? {
-            let mut lost = altered(known, row, false);
+        for row in self.rows_with(table, &known)? {
+            let mut lost = altered(&known, row, false);
             lost.to = match (written.get(&lost.row), &target) {
                 (Some(Cell::Links(linked)), Some(target)) => {
                     let titles = linked.iter().map(|row| self.row_title(target, row));
@@ -233,24 +253,41 @@ impl<S: Store> Workspace<S> {
         }))
     }
 
-    fn emptied_by(&mut self, tables: &[TableChange]) -> Result<Vec<Emptied>, Error> {
+    fn changed_fields<'a>(&mut self, tables: &'a [TableChange]) -> Result<Vec<Turned<'a>>, Error> {
         let mut found = Vec::new();
         let mut seen = HashSet::new();
-        for change in tables {
-            if !seen.insert(&change.table) {
+        for TableChange { table, .. } in tables {
+            if !seen.insert(table) {
                 continue;
             }
-            let changes = tables.iter().filter(|it| it.table == change.table);
+            let changes = tables.iter().filter(|it| it.table == *table);
             let changes: Vec<&TableChange> = changes.collect();
-            let turns = || changes.iter().flat_map(|it| &it.fields);
-            if turns().all(|turn| turn.added) {
+            let turns: Vec<&FieldChange> = changes.iter().flat_map(|it| &it.fields).collect();
+            if turns.iter().all(|turn| turn.added) {
                 continue;
             }
-            let database = self.database(&change.table)?.ok_or(Error::NotFound)?;
-            for known in &database.fields {
-                let turns: Vec<&FieldChange> = turns().filter(|it| it.field == known.id).collect();
-                found.extend(self.emptied(known, &turns, &changes)?);
+            let database = self.database(table)?.ok_or(Error::NotFound)?;
+            for known in database.fields {
+                let turns = turns.iter().filter(|it| it.field == known.id);
+                let turns: Vec<&FieldChange> = turns.copied().collect();
+                if let Some(last) = turns.last().copied() {
+                    found.push(Turned {
+                        table,
+                        changes: changes.clone(),
+                        known,
+                        turns,
+                        last,
+                    });
+                }
             }
+        }
+        Ok(found)
+    }
+
+    fn emptied_by(&mut self, tables: &[TableChange]) -> Result<Vec<Emptied>, Error> {
+        let mut found = Vec::new();
+        for turned in self.changed_fields(tables)? {
+            found.extend(self.emptied(turned)?);
         }
         Ok(found)
     }
@@ -305,8 +342,89 @@ impl<S: Store> Workspace<S> {
         }
     }
 
+    fn formula_loss(
+        &mut self,
+        Replaced {
+            table,
+            field,
+            was,
+            now,
+        }: &Replaced,
+    ) -> Result<FieldLoss, Error> {
+        let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let used = |id: &FieldId| [was, now].iter().any(|text| text.contains(id.as_str()));
+        let mut names: HashMap<String, String> = HashMap::new();
+        for link in database.fields.iter().filter(|field| used(&field.id)) {
+            if let Some(target) = &link.link {
+                let linked = self.database(target)?.map(|linked| linked.fields);
+                let linked = linked.into_iter().flatten();
+                names.extend(linked.map(|field| (field.id.to_string(), field.name)));
+            }
+        }
+        let own = database.fields.iter();
+        names.extend(own.map(|field| (field.id.to_string(), field.name.clone())));
+        let told = |formula: &str| {
+            fill(formula, |id| {
+                format!("{{{}}}", names.get(id).map_or("#REF!", |name| shown(name)))
+            })
+        };
+        Ok(FieldLoss {
+            table: table.clone(),
+            name: database.field(field)?.name.clone(),
+            kind: None,
+            links: false,
+            formula: true,
+            rows: 1,
+            shown: vec![Lost {
+                title: String::new(),
+                from: told(was),
+                to: told(now),
+            }],
+        })
+    }
+
+    fn replaced_formulas(&mut self, mutation: &Mutation) -> Result<Vec<Replaced>, Error> {
+        let asked = match mutation {
+            Mutation::SetFieldFormula {
+                block,
+                field,
+                formula,
+            } => {
+                let database = self.database(block)?.ok_or(Error::NotFound)?;
+                let known = database.field(field)?.clone();
+                vec![(block, known, formula.as_str())]
+            }
+            Mutation::ChangeTables { tables } => {
+                let turned = self.changed_fields(tables)?.into_iter();
+                let asked = turned.map(
+                    |Turned {
+                         table, known, last, ..
+                     }| {
+                        let formula = match last.kind {
+                            FieldKind::Formula => last.formula.as_str(),
+                            _ => "",
+                        };
+                        (table, known, formula)
+                    },
+                );
+                asked.collect()
+            }
+            _ => Vec::new(),
+        };
+        let replaced = asked
+            .into_iter()
+            .filter(|(_, known, now)| !known.formula.is_empty() && known.formula != *now);
+        let replaced = replaced.map(|(table, known, now)| Replaced {
+            table: table.clone(),
+            field: known.id,
+            was: known.formula,
+            now: now.to_owned(),
+        });
+        Ok(replaced.collect())
+    }
+
     pub(crate) fn loses(&mut self, mutation: &Mutation) -> Result<bool, Error> {
-        Ok(!self.altered_by(mutation)?.is_empty())
+        Ok(!self.replaced_formulas(mutation)?.is_empty() || !self.altered_by(mutation)?.is_empty())
     }
 
     fn field_loss(
@@ -315,6 +433,29 @@ impl<S: Store> Workspace<S> {
         made: &Made,
         told: &mut Told,
     ) -> Result<(), Error> {
+        let known = LazyCell::new(|| {
+            let made = made.iter();
+            made.map(|(proposed, row)| (row.as_str(), proposed.as_str()))
+                .collect::<HashMap<&str, &str>>()
+        });
+        let proposed = |id: &str| known.get(id).copied().unwrap_or(id).to_owned();
+        let replaced = match self.replaced_formulas(mutation) {
+            Err(Error::NotFound) => return Ok(()),
+            replaced => replaced?,
+        };
+        for replaced in replaced {
+            let held = fill(&replaced.was, |id| format!("{{{}}}", proposed(id)));
+            let loss = self.formula_loss(&replaced)?;
+            let shown: Vec<_> = loss
+                .shown
+                .iter()
+                .map(|lost| (&lost.from, &lost.to))
+                .collect();
+            let mut hasher = Hashed(&mut told.hasher);
+            serde_json::to_writer(&mut hasher, &(mutation, held, shown))
+                .map_err(|_| Error::WrongKind)?;
+            told.fields.push(loss);
+        }
         let lost = match self.altered_by(mutation) {
             Err(Error::NotFound) => return Ok(()),
             lost => lost?,
@@ -322,11 +463,6 @@ impl<S: Store> Workspace<S> {
         if lost.is_empty() {
             return Ok(());
         }
-        let made = made
-            .iter()
-            .map(|(proposed, row)| (row.as_str(), proposed.as_str()));
-        let made: HashMap<&str, &str> = made.collect();
-        let proposed = |id: &str| made.get(id).copied().unwrap_or(id).to_owned();
         let mut hasher = Hashed(&mut told.hasher);
         serde_json::to_writer(&mut hasher, mutation).map_err(|_| Error::WrongKind)?;
         for altered in lost.iter().flat_map(|field| &field.rows) {
@@ -359,11 +495,20 @@ impl<S: Store> Workspace<S> {
                 table,
                 kind,
                 links,
+                formula: false,
                 rows,
                 shown,
             });
         }
         Ok(())
+    }
+
+    pub(crate) fn losses(&mut self, changes: &[Mutation]) -> Result<Vec<FieldLoss>, Error> {
+        let mut told = Told::default();
+        for change in changes {
+            self.field_loss(change, &Made::new(), &mut told)?;
+        }
+        Ok(told.fields)
     }
 
     pub fn proposed_loss(&mut self, proposal: &Proposal) -> Result<Option<Loss>, Error> {

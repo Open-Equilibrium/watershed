@@ -307,6 +307,41 @@ fn a_column_is_named_hidden_and_its_values_ordered_for_this_view_only() {
 }
 
 #[test]
+fn a_column_a_person_named_stays_when_its_field_gets_the_name_of_another() {
+    let mut desk = Desk::new();
+    let (tickets, requests) = (desk.tickets.id.clone(), desk.requests.id.clone());
+    let mut add = |block: &BlockId, name: &str| {
+        let add = Mutation::AddField {
+            block: block.clone(),
+            place: Place::Last,
+            name: name.into(),
+            kind: FieldKind::Text,
+        };
+        let Some(Created::Field(field)) = apply(&mut desk.w, add).unwrap().created else {
+            panic!("a field")
+        };
+        field
+    };
+    add(&tickets, "Place");
+    let site = add(&requests, "Site");
+    let name = Mutation::NameColumn {
+        page: desk.page.clone(),
+        view: desk.view.clone(),
+        column: desk.column("Site").field.id,
+        name: "Where".into(),
+    };
+    apply(&mut desk.w, name).unwrap();
+    let rename = Mutation::RenameField {
+        block: requests,
+        field: site,
+        name: "Place".into(),
+    };
+    apply(&mut desk.w, rename).unwrap();
+    assert_eq!(desk.column("Where").members.len(), 1);
+    assert_eq!(desk.column("Place").members.len(), 1);
+}
+
+#[test]
 fn deleting_a_table_takes_it_out_of_its_views_and_undo_brings_both_back() {
     let mut desk = Desk::new();
     let page = desk.page.clone();

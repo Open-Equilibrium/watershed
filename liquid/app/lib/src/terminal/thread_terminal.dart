@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flterm/flterm.dart' show TerminalController;
+import 'package:flterm/flterm.dart' show TerminalConfig, TerminalController;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart' show FocusNode;
@@ -30,7 +30,12 @@ class ThreadTerminal(
       ..onResize = (cols, rows) => unawaited(resize(cols, rows));
   }
 
-  final TerminalController controller = TerminalController();
+  final controller = TerminalController(
+    config: const TerminalConfig(
+      scrollbackMaxBytes: 10_000_000,
+      kittyImageStorageLimit: 0,
+    ),
+  );
   final focus = FocusNode(debugLabel: 'terminal');
   final finding = ValueNotifier(false);
 

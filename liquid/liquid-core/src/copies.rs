@@ -8,8 +8,7 @@ use automerge::{
     ValueRef,
 };
 
-use crate::inverse_moment::Shown;
-use crate::{CopiedRun, Document, Error, inverse};
+use crate::{CopiedRun, Document, Error, inverse_shown};
 
 pub(crate) type Heads<'a> = Option<&'a [ChangeHash]>;
 
@@ -115,7 +114,7 @@ pub(crate) fn fields(doc: &AutoCommit, map: &ObjId, heads: Heads) -> Vec<(String
     let read = range(doc, map, heads).map(|item| {
         let id = item.id();
         let several = (item.conflict)
-            .then(|| inverse::shown_in(doc, map, &item.key, heads))
+            .then(|| inverse_shown::shown_in(doc, map, &item.key, heads))
             .flatten();
         let held = several.unwrap_or_else(|| Held::of(item.value, || id));
         (item.key.to_string(), held)
@@ -123,16 +122,20 @@ pub(crate) fn fields(doc: &AutoCommit, map: &ObjId, heads: Heads) -> Vec<(String
     read.collect()
 }
 
-pub(crate) fn first_fields(
-    doc: &AutoCommit,
-    map: &ObjId,
-    heads: Heads,
-    most: usize,
-) -> Vec<(String, Shown)> {
+pub(crate) struct First {
+    pub(crate) key: String,
+    pub(crate) stood: (Held, ObjId),
+    pub(crate) single: bool,
+}
+
+pub(crate) fn first_fields(doc: &AutoCommit, map: &ObjId, heads: Heads, most: usize) -> Vec<First> {
     let read = range(doc, map, heads).map(|item| {
         let id = item.id();
-        let held = Some(Held::of(item.value, || id));
-        (item.key.to_string(), (held, item.conflict))
+        First {
+            key: item.key.to_string(),
+            single: !item.conflict,
+            stood: (Held::of(item.value, || id.clone()), id),
+        }
     });
     read.take(most).collect()
 }
@@ -199,6 +202,10 @@ impl Copy {
     fn of(run: &CopiedRun) -> Option<(ActorId, u64, Self)> {
         let by = ActorId::try_from(run.from.1.as_str()).ok()?;
         let made = ActorId::try_from(run.made.1.as_str()).ok()?;
+        run.made.0.checked_add(run.count)?;
+        if run.from.0 >= run.made.0 {
+            return None;
+        }
         let copy = Self {
             count: run.count,
             by,
