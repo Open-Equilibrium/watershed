@@ -140,7 +140,8 @@ impl<S: Store> Workspace<S> {
         unit: GroupUnit,
         empty: Option<bool>,
     ) -> Result<Places<'_>, Error> {
-        Places::new(field, unit, self.positions([(table, field)]), empty)
+        let stride = self.stride(unit);
+        Places::new(field, stride, self.positions([(table, field)]), empty)
     }
 
     pub(crate) fn both_places(

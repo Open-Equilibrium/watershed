@@ -13,7 +13,6 @@ import 'board_card.dart';
 import 'board_column.dart';
 import 'card_layout.dart';
 import 'cell_values.dart';
-import 'joined_data.dart';
 import 'lookup.dart';
 import 'new_row_entry.dart';
 import 'same_content.dart';
@@ -435,10 +434,12 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
       ? Opacity(opacity: refused == null ? 1 : 0.45, child: child)
       : child;
 
+  Map<String, List<BridgeCell>> _filled = const {};
+
   Widget _new(_Cell cell) {
     if (joined case final joined?) {
       final offered = joined.offered({
-        ...JoinedData.wanted(widget.tab.filters),
+        ..._filled,
         for (final MapEntry(:key, :value) in _valuesOf(cell).entries)
           key: [value],
       });
@@ -811,6 +812,9 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
 
   @override
   Widget build(BuildContext context) {
+    if (joined != null) {
+      _filled = widget.data.views.state.newRowValues(widget.tab.filters);
+    }
     if (widget.group == null) {
       return missingField(
         'A Board groups its rows by a Select field.',

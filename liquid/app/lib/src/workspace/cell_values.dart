@@ -83,9 +83,6 @@ String movingDateName(BridgeMovingDate moving) => switch (moving) {
 BridgeFilter movingFilter(String field, BridgeMovingDate moving) =>
     BridgeFilter(field: field, matches: .moving, moving: moving);
 
-bool readsToday(List<BridgeFilter> filters) =>
-    filters.any((filter) => filter.matches == .moving);
-
 BridgeMatch matchOf(BridgeField field, BridgeMatch match) => switch (match) {
   _ when !field.several || field.kind != .select => match,
   .is_ => .anyOf,

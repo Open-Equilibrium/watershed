@@ -1,3 +1,4 @@
+use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,6 +20,9 @@ use crate::root_map;
 use crate::store::{Store, Write};
 use crate::typing::{Held, Typing};
 use crate::workspace_commit::holds_large_change;
+use crate::zone::Moment;
+#[cfg(any(test, feature = "test-clock"))]
+use crate::zone::Zone;
 use crate::{
     Action, ActionId, Actor, AreaId, BlockId, Changed, Created, Document, Error, INDEX_VERSION,
     IndexWrite, Operation, Origin, PageId, Permission, PersonId, RowId, SourceId, clock, comment,
@@ -75,10 +79,14 @@ pub struct Workspace<S: Store> {
     last_table_stays: Duration,
     pub(crate) uses: u64,
     pub(crate) joined: Vec<crate::joined_query::Held>,
-    pub(crate) zone: crate::Zone,
+    pub(crate) week_begins: i64,
+    pub(crate) read_at: Option<OnceCell<Moment>>,
+    #[cfg(any(test, feature = "test-clock"))]
+    pub(crate) stands_in: Option<Zone>,
     pub(crate) past_limit: usize,
     pub(crate) changes: u64,
     pub(crate) commented: Option<comment::Commented>,
+    pub(crate) importing: Option<crate::ImportProgress>,
     pub(crate) noted: Vec<(PageId, String, bool)>,
 }
 
@@ -311,6 +319,7 @@ impl<S: Store> Workspace<S> {
             replica: None,
             failed_checks: HashMap::new(),
             typing: None,
+            importing: None,
             held: None,
             ended: Vec::new(),
             reviewed: Reviewed::default(),
@@ -320,7 +329,12 @@ impl<S: Store> Workspace<S> {
             last_table_stays: LAST_TABLE_STAYS,
             uses: 0,
             joined: Vec::new(),
-            zone: crate::Zone::default(),
+            week_begins: 0,
+            read_at: None,
+            #[cfg(test)]
+            stands_in: Some(Zone::UTC),
+            #[cfg(all(feature = "test-clock", not(test)))]
+            stands_in: None,
             past_limit: crate::MAX_PAST_BYTES,
             changes: 0,
             commented: None,

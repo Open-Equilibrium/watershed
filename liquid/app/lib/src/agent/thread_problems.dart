@@ -11,6 +11,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'end_work.dart';
 import 'notice_box.dart';
 
 const _foldedLines = 3;
@@ -44,6 +45,8 @@ class _ThreadProblemsState() extends State<ThreadProblems> with Listening {
     }
     listen(_thread.status, _statusChanged);
     listen(_thread.activity, _rebuild);
+    listen(_thread.tools, _rebuild);
+    listen(_thread.queued, _rebuild);
     listen(_dismissed, _rebuild);
     unawaited(_read());
   }
@@ -55,6 +58,7 @@ class _ThreadProblemsState() extends State<ThreadProblems> with Listening {
         _run != RunStatus.idle && _thread.status.value == RunStatus.idle;
     _run = _thread.status.value;
     if (ended) unawaited(_read());
+    _rebuild();
   }
 
   Future<void> _read() async {
@@ -91,6 +95,7 @@ class _ThreadProblemsState() extends State<ThreadProblems> with Listening {
         .where((status) => status.instance == instance)
         .firstOrNull;
     final notices = [
+      if (_thread.tools.reachesLost) _lost(),
       if (status case BridgeProviderStatus(
         setup: BridgeSetupOffer(:final missing?),
       ))
@@ -120,6 +125,21 @@ class _ThreadProblemsState() extends State<ThreadProblems> with Listening {
       ),
     );
   }
+
+  Widget _lost() => NoticeBox(
+    icon: LucideIcons.triangleAlert,
+    iconColor: context.ws.warning,
+    title: 'This thread still reaches tools it lost',
+    description: lostTools,
+    actions: [
+      SecondaryButton(
+        key: const Key('end work here'),
+        focusable: true,
+        label: '${endingLabel(1, _thread.queuedMessages)}…',
+        onPressed: () => showEndWork(context, widget.state, [_thread.place]),
+      ),
+    ],
+  );
 
   Widget? _setup(BridgeProviderStatus status, BridgeSetupNeed missing) {
     final key = _key([status.instance, missing.name]);

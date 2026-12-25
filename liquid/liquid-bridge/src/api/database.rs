@@ -341,6 +341,17 @@ pub struct BridgeComputed {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct BridgeNewValue {
+    pub field: String,
+    pub values: Vec<BridgeCell>,
+}
+
+#[frb(sync)]
+pub fn values_that_stay(filters: Vec<BridgeFilter>, week_begins: i64) -> Vec<BridgeNewValue> {
+    crate::mirror::database::values_that_stay(&filters, week_begins)
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct BridgeFieldCell {
     pub field: String,
     pub value: BridgeCell,

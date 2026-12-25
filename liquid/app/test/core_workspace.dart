@@ -119,6 +119,9 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
     return done['row'] as String?;
   }
 
+  void beginWeeks(int daysAfterMonday) =>
+      CoreLibrary.instance.ask(bridge, {'week': daysAfterMonday});
+
   void tellModel(Map<String, Object?> told) =>
       CoreLibrary.instance.ask(bridge, {'model': told});
 

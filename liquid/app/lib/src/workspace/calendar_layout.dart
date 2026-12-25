@@ -14,7 +14,6 @@ import 'agent_review.dart';
 import 'cell_values.dart';
 import 'card_layout.dart';
 import 'comments.dart' show CommentCount;
-import 'joined_data.dart';
 import 'new_row_entry.dart';
 import 'row_page_mark.dart';
 import 'table_data.dart';
@@ -29,11 +28,14 @@ const _shownPerDay = 3;
 const _rowsRead = 1000;
 const _listWidth = 260.0;
 
-DateTime weekStart(DateTime day) =>
-    DateTime(day.year, day.month, day.day - (day.weekday - DateTime.monday));
+DateTime weekStart(DateTime day, int begins) => DateTime(
+  day.year,
+  day.month,
+  day.day - (day.weekday - DateTime.monday - begins) % 7,
+);
 
-String weekLabel(DateTime day, String locale) {
-  final start = weekStart(day);
+String weekLabel(DateTime day, String locale, int begins) {
+  final start = weekStart(day, begins);
   final end = DateTime(start.year, start.month, start.day + 6);
   return '${DateFormat.MMMd(locale).format(start)} – '
       '${DateFormat.MMMd(locale).format(end)}';
@@ -89,15 +91,15 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
   }
 
   void _span() {
+    final begins = widget.data.views.state.weekBegins;
     if (widget.tab.week) {
-      _first = weekStart(widget.month);
+      _first = weekStart(widget.month, begins);
       _weeks = 1;
       return;
     }
-    final starts = MaterialLocalizations.of(context).firstDayOfWeekIndex;
     final month = DateTime(widget.month.year, widget.month.month);
-    final back = (month.weekday % 7 - starts) % 7;
-    _first = DateTime(month.year, month.month, 1 - back);
+    _first = weekStart(month, begins);
+    final back = (month.weekday - _first!.weekday) % 7;
     final days = DateTime(month.year, month.month + 1, 0).day;
     _weeks = ((back + days) / 7).ceil();
   }
@@ -402,7 +404,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
     final data = joined;
     if (data == null || _entering != day) return child;
     final offered = data.offered({
-      ...JoinedData.wanted(widget.tab.filters),
+      ...widget.data.views.state.newRowValues(widget.tab.filters),
       widget.date!.id: [_dayValue(day)],
     });
     void close() => setState(() => _entering = null);

@@ -713,6 +713,7 @@ pub enum BridgeResourceKind {
     Templates,
     Reviews,
     Capabilities,
+    Today,
     Asks,
     LocalModel,
     Comments,

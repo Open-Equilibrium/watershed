@@ -230,6 +230,7 @@ pub enum Used {
     Table(BlockId),
     Block(PageId, BlockId),
     Source(SourceId),
+    Today,
 }
 
 type Key = (String, String, String);
@@ -779,15 +780,21 @@ pub(crate) fn evaluate_uses<S: Store>(
     }
 }
 
+const TODAY: &str = "today";
+
 pub(crate) fn used_key(used: &Used) -> String {
     match used {
         Used::Table(table) => format!("table:{table}"),
         Used::Block(page, block) => format!("block:{page}:{block}"),
         Used::Source(source) => format!("source:{source}"),
+        Used::Today => TODAY.to_owned(),
     }
 }
 
 pub(crate) fn used_of(text: &str) -> Option<Used> {
+    if text == TODAY {
+        return Some(Used::Today);
+    }
     if let Some(table) = text.strip_prefix("table:") {
         return Some(Used::Table(BlockId::parse(table)?));
     }

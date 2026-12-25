@@ -32,6 +32,7 @@ import 'role.dart';
 import 'section.dart';
 import 'session.dart';
 import 'source.dart';
+import 'table_files.dart';
 import 'templates.dart';
 import 'thread_tools.dart';
 import 'workspace.dart';
@@ -267,6 +268,13 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<String?> channelNotice();
 
+  Future<BridgeImportCheck> checkImport({
+    required BridgeTableImport files,
+    BridgeImportPlace? place,
+    required BridgeImportChoices choices,
+    required BridgeRegion region,
+  });
+
   Future<BridgeApplied> chooseFoundKind({
     required String table,
     required String field,
@@ -317,6 +325,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required BridgeClipboard copied,
   });
 
+  Future<void> dayBegan();
+
   Future<String> deny({required String proposal});
 
   Future<String> denyAgentGrant({required String host, required String thread});
@@ -325,6 +335,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<List<BridgeObjectChange>> entryChanges({
     required List<String> actions,
+  });
+
+  Future<BridgeTableExport> exportCells({
+    required BridgeCellRange range,
+    required List<String> names,
   });
 
   Future<BridgeExport> exportMarkdown({
@@ -360,6 +375,14 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String area,
     String? parent,
     required List<String> paths,
+  });
+
+  Future<BridgeImportedTables> importTables({
+    required BridgeTableImport files,
+    BridgeImportPlace? place,
+    required BridgeImportChoices choices,
+    required BridgeRegion region,
+    required String checked,
   });
 
   Future<void> keep({required List<String> actions});
@@ -408,8 +431,13 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     String? after,
   });
 
-  static Future<LiquidWorkspace> open({required String dir}) =>
-      RustLib.instance.api.crateApiReplicaLiquidWorkspaceOpen(dir: dir);
+  static Future<LiquidWorkspace> open({
+    required String dir,
+    required PlatformInt64 weekBegins,
+  }) => RustLib.instance.api.crateApiReplicaLiquidWorkspaceOpen(
+    dir: dir,
+    weekBegins: weekBegins,
+  );
 
   Stream<BridgeAppView> openAppView({
     required PlatformInt64 view,
@@ -558,8 +586,6 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> setReadThrough({required String sourceId, String? host});
 
-  Future<void> setZone({required List<BridgeZoneOffset> offsets});
-
   Future<void> sourceChanged({required String sourceId});
 
   Future<BridgeSourceFile> sourceFile({
@@ -665,6 +691,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   });
 
   BridgeReader versionsReader({required String page});
+
+  Future<BridgeNamedRange> wholeTable({required String table});
 
   Future<BridgeModelTurn> workOnNext();
 }

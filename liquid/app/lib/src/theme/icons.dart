@@ -128,6 +128,7 @@ abstract final class LucideIcons() {
   static const image = IconData(0xe0f6, fontFamily: _family);
   static const camera = IconData(0xe064, fontFamily: _family);
   static const pictureInPicture2 = IconData(0xe3af, fontFamily: _family);
+  static const upload = IconData(0xe19e, fontFamily: _family);
   static const download = IconData(0xe0b2, fontFamily: _family);
   static const paperclip = IconData(0xe12d, fontFamily: _family);
   static const lasso = IconData(0xe1ce, fontFamily: _family);

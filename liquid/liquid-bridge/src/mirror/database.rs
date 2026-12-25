@@ -12,9 +12,9 @@ use crate::api::database::{
     BridgeDatabase, BridgeEmptyGroups, BridgeField, BridgeFieldCell, BridgeFieldKind,
     BridgeFieldTotal, BridgeFilter, BridgeGroup, BridgeGroupLimit, BridgeGroupUnit,
     BridgeHiddenGroup, BridgeLayout, BridgeLinkedRow, BridgeMarkState, BridgeMatch,
-    BridgeMovingDate, BridgeNumberFormat, BridgeNumberStyle, BridgeOption, BridgeOutside,
-    BridgeRow, BridgeSort, BridgeSubCell, BridgeSubGroup, BridgeSubGrouping, BridgeTab,
-    BridgeTotal,
+    BridgeMovingDate, BridgeNewValue, BridgeNumberFormat, BridgeNumberStyle, BridgeOption,
+    BridgeOutside, BridgeRow, BridgeSort, BridgeSubCell, BridgeSubGroup, BridgeSubGrouping,
+    BridgeTab, BridgeTotal,
 };
 use crate::api::media::BridgeMedia;
 use crate::given::{each, each_given, given, needed, units};
@@ -463,6 +463,26 @@ pub(crate) fn sorts(sorts: &[BridgeSort]) -> Result<Vec<Sort>, String> {
 
 pub(crate) fn filters(filters: &[BridgeFilter]) -> Result<Vec<Filter>, String> {
     each(filters, filter)
+}
+
+pub(crate) fn values_that_stay(asked: &[BridgeFilter], week_begins: i64) -> Vec<BridgeNewValue> {
+    let named = asked.iter().filter_map(|filter| filter.value.as_ref());
+    let named: Vec<&BridgeLinkedRow> = named.flat_map(|value| &value.links).collect();
+    let filters: Vec<Filter> = asked.iter().flat_map(filter).collect();
+    let found = liquid_core::values_that_stay(&filters, week_begins);
+    let found = found.into_iter().map(|(field, values)| {
+        let mut values: Vec<BridgeCell> = values.mirror();
+        for link in values.iter_mut().flat_map(|value| &mut value.links) {
+            if let Some(known) = named.iter().find(|known| known.id == link.id) {
+                *link = (*known).clone();
+            }
+        }
+        BridgeNewValue {
+            field: field.mirror(),
+            values,
+        }
+    });
+    found.collect()
 }
 
 pub(crate) fn filter(filter: &BridgeFilter) -> Result<Filter, String> {

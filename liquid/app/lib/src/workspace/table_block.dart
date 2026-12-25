@@ -24,6 +24,7 @@ import '../shortcuts/keymap.dart';
 import '../shortcuts/paste_keys.dart';
 import '../rust/api/replica.dart' show LiquidWorkspace;
 import '../rust/api/workspace.dart';
+import '../rust/api/table_files.dart' show BridgeNamedRange;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -40,6 +41,7 @@ import 'field_panel.dart';
 import 'formula_field.dart';
 import 'formula_text.dart';
 import 'held_row.dart';
+import 'import_files.dart';
 import 'joined_data.dart';
 import 'joined_dialogs.dart';
 import 'joined_menus.dart';
@@ -58,6 +60,7 @@ import 'row_page_mark.dart';
 import 'section/section_links.dart';
 import 'table_cells.dart';
 import 'table_data.dart';
+import 'table_export_dialog.dart';
 import 'table_query.dart';
 import 'table_range.dart';
 import 'table_groups.dart';
@@ -81,7 +84,6 @@ import 'region.dart';
 import 'reread.dart';
 import 'same_content.dart';
 import 'workspace_state.dart';
-import 'zone.dart';
 
 part 'table_block_data.dart';
 part 'table_block_tabs.dart';
@@ -148,7 +150,6 @@ class _TableBlockState()
   String? _formulaTotal;
 
   int _revision = 0;
-  late final _newDay = NewDay(() => unawaited(_read()));
 
   Map<String, BridgeHeldRow> _heldRows = const {};
 
@@ -390,7 +391,6 @@ class _TableBlockState()
   void initState() {
     super.initState();
     _shownTab = _tab;
-    _watchDay();
     _cells.rangeKeys = _rangeKey;
     _rows.addListener(_changed);
     _lookUpRow();
@@ -455,7 +455,6 @@ class _TableBlockState()
     unawaited(_settled?.cancel());
     widget.views.caret.removeListener(_takeCaret);
     _state.pendingPlacementsDropped.removeListener(_forgetRow);
-    _newDay.dispose();
     _rows.dispose();
     _sideways.dispose();
     _down.dispose();

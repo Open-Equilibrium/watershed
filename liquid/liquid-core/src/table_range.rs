@@ -94,8 +94,12 @@ impl CellRange {
     }
 
     pub(crate) fn check(&self) -> Result<(), Error> {
+        one_change(self.rows.len(), self.width())?;
+        self.whole()
+    }
+
+    pub(crate) fn whole(&self) -> Result<(), Error> {
         let width = self.width();
-        one_change(self.rows.len(), width)?;
         let known = |row: &RangeRow| row.table < self.tables.len();
         let even = self.tables.iter().all(|it| it.fields.len() == width);
         if width == 0 || !even || !self.rows.iter().all(known) {
@@ -118,7 +122,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn range_shown(
         &mut self,
         range: &CellRange,
-        computed: bool,
+        reader: Option<&Permission>,
     ) -> Result<Vec<Shown>, Error> {
         let mut shown = Vec::with_capacity(range.tables.len());
         for (at, RangeTable { table, .. }) in range.tables.iter().enumerate() {
@@ -132,8 +136,8 @@ impl<S: Store> Workspace<S> {
             let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
             let (_, index) = self.table_index(table)?;
             let mut rows = database_query::search_rows(index, &live, Some(&ids));
-            if computed {
-                self.fill_rows(&Permission::Owner, table, &mut rows)?;
+            if let Some(reader) = reader {
+                self.fill_rows(reader, table, &mut rows)?;
             }
             let rows: HashMap<RowId, Row> =
                 rows.into_iter().map(|row| (row.id.clone(), row)).collect();
@@ -152,7 +156,7 @@ impl<S: Store> Workspace<S> {
         range: &CellRange,
     ) -> Result<Applied, Error> {
         range.check()?;
-        let shown = self.range_shown(range, false)?;
+        let shown = self.range_shown(range, None)?;
         let mut tables: Vec<TableChange> = Vec::new();
         for (at, RangeTable { table, fields }) in range.tables.iter().enumerate() {
             let database = &shown[at].database;
@@ -243,7 +247,7 @@ impl<S: Store> Workspace<S> {
 
     pub fn range_summary(&mut self, range: &CellRange) -> Result<RangeSummary, Error> {
         range.check()?;
-        let shown = self.range_shown(range, true)?;
+        let shown = self.range_shown(range, Some(&Permission::Owner))?;
         let rows = range.distinct();
         let mut formats: Vec<&NumberFormat> = Vec::new();
         let mut numbers: Vec<f64> = Vec::new();
@@ -280,7 +284,7 @@ impl<S: Store> Workspace<S> {
         region: &Region,
     ) -> Result<Clipboard, Error> {
         range.check()?;
-        let shown = self.range_shown(range, true)?;
+        let shown = self.range_shown(range, Some(&Permission::Owner))?;
         let columns: Vec<OwnColumn> = (0..range.width())
             .map(|at| {
                 let mut fields = range

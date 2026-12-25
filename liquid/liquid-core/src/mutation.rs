@@ -740,6 +740,16 @@ pub enum Mutation {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<ViewId>,
     },
+    ImportTables {
+        file: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        place: Option<crate::ImportPlace>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        made: Vec<(BlockId, String)>,
+        tables: Vec<crate::TableChange>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        starts: bool,
+    },
     PasteTable {
         page: PageId,
         after: Option<ViewId>,
@@ -1342,6 +1352,10 @@ impl Mutation {
             | Self::AddDatabaseBlock { page, .. }
             | Self::DuplicateTable { page, .. }
             | Self::PasteTable { page, .. }
+            | Self::ImportTables {
+                place: Some(crate::ImportPlace::Page { page, .. }),
+                ..
+            }
             | Self::AddTableView { page, .. }
             | Self::RenameView { page, .. }
             | Self::SetViewTable { page, .. }
@@ -1401,6 +1415,11 @@ impl Mutation {
             Self::AddColumn { tables, .. } => tables.iter().collect(),
             Self::AddViewRow { block, .. } | Self::MoveViewRow { block, .. } => vec![block],
             Self::ChangeTables { tables } => tables.iter().map(|it| &it.table).collect(),
+            Self::ImportTables { made, tables, .. } => {
+                let made = |it: &&BlockId| made.iter().any(|(table, _)| table == *it);
+                let tables = tables.iter().map(|it| &it.table);
+                tables.filter(|it| !made(it)).collect()
+            }
             Self::MoveRows { to, .. } => vec![to],
             _ => Vec::new(),
         }
@@ -1444,6 +1463,22 @@ impl Mutation {
                     .into_iter()
                     .map(crate::TableChange::recorded)
                     .collect(),
+            },
+            Self::ImportTables {
+                file,
+                place,
+                made,
+                tables,
+                starts,
+            } => Self::ImportTables {
+                file,
+                place,
+                made,
+                tables: tables
+                    .into_iter()
+                    .map(crate::TableChange::recorded)
+                    .collect(),
+                starts,
             },
             Self::PasteTable {
                 page,
@@ -1616,6 +1651,7 @@ pub enum Changed {
     Reviews,
     Capabilities,
     Source(crate::SourceId),
+    Today,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1693,6 +1729,7 @@ pub enum Error {
     NoGrant,
     Purged,
     Random,
+    Canceled,
     Unopened(Unopened),
     Refused(String),
     Document(String),

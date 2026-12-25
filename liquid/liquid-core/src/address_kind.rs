@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{Field, FieldKind, NumberFormat, NumberStyle, database};
+use crate::{Field, FieldKind, FoundKind, NumberFormat, NumberStyle, database};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AddressKind {
@@ -99,10 +99,20 @@ impl NumberFormat {
     }
 }
 
+fn kind_name(kind: FieldKind, format: &NumberFormat) -> &'static str {
+    let address = format.address();
+    address.map_or_else(|| database::kind_name(kind), AddressKind::name)
+}
+
+impl FoundKind {
+    pub(crate) fn kind_name(&self) -> &'static str {
+        kind_name(self.kind, &self.format)
+    }
+}
+
 impl Field {
     pub(crate) fn kind_name(&self) -> &'static str {
-        let address = self.format.address();
-        address.map_or_else(|| database::kind_name(self.kind), AddressKind::name)
+        kind_name(self.kind, &self.format)
     }
 
     pub(crate) fn kind_label(&self) -> String {

@@ -686,6 +686,12 @@ impl<S: Store> Workspace<S> {
                 Ok(table_changed(block, None))
             }
             Mutation::ChangeTables { tables } => self.write_change_tables(tables, by_person),
+            Mutation::ImportTables {
+                place,
+                made,
+                tables,
+                ..
+            } => self.write_import_tables(place.as_ref(), made, tables, by_person),
             Mutation::ChangeValues {
                 block,
                 row,

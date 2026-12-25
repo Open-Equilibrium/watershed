@@ -98,13 +98,9 @@ extension _TableBlockTabs on _TableBlockState {
     _compareShown();
   }
 
-  void _watchDay() =>
-      _newDay.watch(!widget.fullPage && readsToday(_shownTab.filters));
-
   void _compareShown() {
     final (before, now) = (_shownTab, _tab);
     _shownTab = now;
-    _watchDay();
     if (!sameContent(before.totals, now.totals)) unawaited(_totalsChanged());
     if (!sameSetup(before, now)) _tabChanged();
   }

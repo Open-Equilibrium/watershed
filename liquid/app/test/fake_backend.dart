@@ -1679,7 +1679,10 @@ class FakeSession({@override var String id = 'thread-1'})
   }
 
   @override
-  Future<void> stop() async => calls.add('stop');
+  Future<void> stop() async {
+    calls.add('stop');
+    await hook('stop');
+  }
 
   @override
   Future<List<BridgeTurn>> turns() async {
@@ -1870,8 +1873,11 @@ class FakeSession({@override var String id = 'thread-1'})
   @override
   Future<void> cancelQueued(int turn) async {
     calls.add('cancel $turn');
+    whenCancelled?.call();
     await hook('cancelQueued');
   }
+
+  void Function()? whenCancelled;
 
   @override
   bool outcomeUnknown(Object error) => '$error'.contains('before it answered');
@@ -3189,8 +3195,10 @@ BridgeThreadSummary threadOf(
   String? provider,
   String? model,
   List<String> earlierProviders = const [],
+  bool reachesLost = false,
 }) => BridgeThreadSummary(
   id: id,
+  reachesLost: reachesLost,
   provider: provider,
   model: model,
   earlierProviders: earlierProviders,

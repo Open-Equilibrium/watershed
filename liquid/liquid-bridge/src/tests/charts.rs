@@ -8,11 +8,11 @@ use super::database::first_field;
 use super::space::{Space, all_of, cell, mutation, query, written};
 use crate::api::chart::{
     BridgeChart, BridgeChartEdge, BridgeChartKind, BridgeChartSetup, BridgeChartValue,
-    BridgeRowTurn, BridgeZoneOffset,
+    BridgeRowTurn,
 };
 use crate::api::database::{
     BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeFilter, BridgeGroupUnit, BridgeLinkedRow,
-    BridgeMatch,
+    BridgeMatch, BridgeMovingDate, BridgeSubGrouping,
 };
 use crate::api::workspace::{BridgeAnswer, BridgeResource, BridgeResourceKind};
 
@@ -154,11 +154,10 @@ fn after_a_second() -> i64 {
 }
 
 fn split_days_at(space: &Space, moment: i64) {
-    let hour = 3_600;
-    let evening = (36 * hour - moment).rem_euclid(24 * hour) - 18 * hour;
-    let offset = |from, seconds| BridgeZoneOffset { from, seconds };
-    let zone = vec![offset(0, evening), offset(moment, evening + 6 * hour)];
-    space.set_zone(zone).unwrap();
+    let past = moment.rem_euclid(24 * 3_600);
+    let (hours, minutes, seconds) = (past / 3_600, past / 60 % 60, past % 60);
+    let zone = format!("HERE+{hours:02}:{minutes:02}:{seconds:02}");
+    space.state().unwrap().workspace.stand_in(&zone);
 }
 
 fn values(chart: &BridgeChart) -> Vec<f64> {
@@ -199,14 +198,146 @@ fn a_day_is_the_readers_and_not_the_one_of_utc() {
         ..board.over_time()
     };
     board.draw(&days);
-    let half = 12 * 3_600;
-    let last = |seconds: i64| {
-        let offset = BridgeZoneOffset { from: 0, seconds };
-        board.space.set_zone(vec![offset]).unwrap();
+    let last = |zone: &str| {
+        board.space.state().unwrap().workspace.stand_in(zone);
         board.read().points.pop().unwrap().label
     };
-    let (west, east) = (last(-half), last(half));
+    let (west, east) = (last("WEST+12"), last("EAST-12"));
     assert!(west < east, "{west} {east}");
+}
+
+#[test]
+fn an_answer_that_depends_on_today_follows_the_day_and_hears_the_next() {
+    let board = Board::new("chart-today");
+    let space = &board.space;
+    let today = all_of(BridgeResourceKind::Today);
+    let page = &space.page;
+    let view = mutation!(
+        AddTableView,
+        page = page,
+        block = &board.table,
+        text = "All"
+    );
+    let view = space.make(view).view.unwrap();
+    space.make(mutation!(
+        SetViewTables,
+        page = page,
+        view = &view,
+        tables = vec![board.table.clone(), space.table("Others")]
+    ));
+    let joined = space.find(query!(JoinedTables, page = page, view = &view));
+    let columns = joined.joined.unwrap().columns.into_iter();
+    let columns: Vec<_> = columns.map(|column| column.field).collect();
+    let column = |name: &str| {
+        let mut columns = columns.iter();
+        columns
+            .find(|column| column.name == name)
+            .unwrap()
+            .id
+            .clone()
+    };
+    let due = |matches, moving| BridgeFilter {
+        field: board.day.clone(),
+        matches,
+        value: None,
+        until: None,
+        moving,
+    };
+    let moving = due(BridgeMatch::Moving, Some(BridgeMovingDate::Today));
+    for (filter, depends) in [(due(BridgeMatch::NotEmpty, None), false), (moving, true)] {
+        board.draw(&BridgeChartSetup {
+            filters: vec![filter.clone()],
+            ..board.sum()
+        });
+        let (table, day) = (&board.table, &board.day);
+        let filters = || vec![filter.clone()];
+        let sub = BridgeSubGrouping {
+            field: board.points.clone(),
+            folded: Vec::new(),
+            hidden: Vec::new(),
+            most: 10,
+        };
+        let read = [
+            board.answer(),
+            space.find(query!(Rows, block = table, filters = filters())),
+            space.find(query!(Rows, block = table, within = filters())),
+            space.find(query!(
+                Groups,
+                block = table,
+                field = day,
+                filters = filters()
+            )),
+            space.find(query!(
+                Groups,
+                block = table,
+                field = day,
+                sub = sub,
+                filters = filters()
+            )),
+        ];
+        let filters = || {
+            let field = column("Day");
+            vec![BridgeFilter {
+                field,
+                ..filter.clone()
+            }]
+        };
+        let sub = BridgeSubGrouping {
+            field: column("Points"),
+            folded: Vec::new(),
+            hidden: Vec::new(),
+            most: 10,
+        };
+        let (view, day) = (&view, &column("Day"));
+        let over_tables = [
+            space.find(query!(Rows, page = page, view = view, filters = filters())),
+            space.find(query!(
+                Groups,
+                page = page,
+                view = view,
+                field = day,
+                filters = filters()
+            )),
+            space.find(query!(
+                Groups,
+                page = page,
+                view = view,
+                field = day,
+                sub = sub,
+                filters = filters()
+            )),
+        ];
+        let follows = read.map(|answer| answer.follows.contains(&today));
+        assert_eq!(follows, [depends; 5]);
+        let follows = over_tables.map(|answer| answer.follows.contains(&today));
+        assert_eq!(follows, [depends; 3]);
+    }
+    let heard = space.hear(1, today);
+    let table = space.hear(2, board.follows_table());
+    space.day_began().unwrap();
+    let told = [&heard, &table].map(|heard| heard.lock().unwrap().len());
+    assert_eq!(told, [2, 1]);
+}
+
+#[test]
+fn an_earlier_version_counts_its_weeks_from_the_same_day() {
+    let board = Board::new("chart-weeks");
+    let space = &board.space;
+    let weeks = BridgeChartSetup {
+        group: Some(board.day.clone()),
+        unit: Some(BridgeGroupUnit::Week),
+        filters: Vec::new(),
+        ..board.sum()
+    };
+    board.draw(&weeks);
+    space.state().unwrap().workspace.begin_weeks(6);
+    let version = space.versions(&space.page).remove(0).after;
+    let then = space.preview(space.page.clone(), version).unwrap();
+    for shown in [&space.workspace, &then] {
+        let asked = query!(Chart, page = &space.page, block = &board.chart);
+        let axis = shown.find(asked).chart.unwrap().axis.unwrap();
+        assert_eq!(axis.steps, ["2026-01-04", "2026-01-11", "2026-01-18"]);
+    }
 }
 
 #[test]

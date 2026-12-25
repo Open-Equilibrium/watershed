@@ -39,7 +39,7 @@ import 'source_files.dart';
 import 'undo_notice.dart';
 import 'unsaved_pages.dart';
 import 'workspace_templates.dart';
-import 'zone.dart';
+import 'new_day.dart';
 
 const window = 500;
 
@@ -454,6 +454,7 @@ typedef WriteInTurn = Future<T> Function<T>(
 class WorkspaceState(
   final LiquidWorkspace workspace, {
   final SettingsFile? layout,
+  final int weekBegins = 0,
 }) {
   CopiedView? copiedView;
 
@@ -640,7 +641,7 @@ class WorkspaceState(
 
   static const _quietly = Duration(milliseconds: 500);
 
-  final working = ValueNotifier<String?>(null);
+  final working = ValueNotifier<Working?>(null);
   var revising = false;
   var revised = 0;
 
@@ -670,16 +671,26 @@ class WorkspaceState(
     }
   }
 
-  Future<T> _slowly<T>(String text, Future<T> Function() work) async {
-    void say(String? text) {
-      if (!_disposed) working.value = text;
+  Future<T> _slowly<T>(
+    String text,
+    Future<T> Function() work, {
+    String Function()? told,
+    VoidCallback? cancel,
+  }) async {
+    void say(Working? now) {
+      if (!_disposed) working.value = now;
     }
 
-    final slow = Timer(_quietly, () => say(text));
+    void tell() => say((text: told?.call() ?? text, cancel: cancel));
+    Timer? slow;
+    slow = Timer(_quietly, () {
+      tell();
+      if (told != null) slow = Timer.periodic(_quietly, (_) => tell());
+    });
     try {
       return await work();
     } finally {
-      slow.cancel();
+      slow?.cancel();
       say(null);
     }
   }
@@ -1123,17 +1134,6 @@ class WorkspaceState(
     return area != null;
   }
 
-  Future<void> pickMarkdown(
-    String area, {
-    String? parent,
-    bool Function()? here,
-  }) async {
-    final paths = await SourcePlatform.pick(multiple: true);
-    if (paths.isNotEmpty) {
-      await importMarkdown(area, parent: parent, paths: paths, here: here);
-    }
-  }
-
   Future<void> importMarkdown(
     String area, {
     String? parent,
@@ -1391,10 +1391,21 @@ class WorkspaceState(
 
   void readSucceeded() => _show(null);
 
-  late final _zone = HeldZone(workspace);
+  late final newDay = NewDay(
+    () => unawaited(workspace.dayBegan().onError(_missedDay)),
+  );
+
+  void _missedDay(Object error, StackTrace _) => readFailed(error);
+
+  Map<String, List<BridgeCell>> newRowValues(List<BridgeFilter> filters) => {
+    for (final found in valuesThatStay(
+      filters: filters,
+      weekBegins: weekBegins,
+    ))
+      found.field: found.values,
+  };
 
   Future<BridgeAnswer> read(BridgeQuery asked) async {
-    if (_zone.hold() case final holding?) await holding;
     final answer = await workspace.query(query: asked);
     readSucceeded();
     return answer;
@@ -1490,9 +1501,16 @@ class WorkspaceState(
     return done;
   }
 
-  Future<T> inTurn<T>(String text, Future<T> Function(WriteInTurn write) work) {
+  Future<T> inTurn<T>(
+    String text,
+    Future<T> Function(WriteInTurn write) work, {
+    String Function()? told,
+    VoidCallback? cancel,
+  }) {
     Future<T> enter() {
-      final done = _applied.then((_) => _slowly(text, () => work(_written)));
+      final done = _applied.then(
+        (_) => _slowly(text, () => work(_written), told: told, cancel: cancel),
+      );
       _applied = done.then<void>((_) {}, onError: (_) {});
       return done;
     }
@@ -1508,7 +1526,6 @@ class WorkspaceState(
   }
 
   Future<OpenPage?> start({bool show = true}) async {
-    await _zone.hold();
     await _loadLayout();
     await _loadRecent();
     await keptTabs.load();

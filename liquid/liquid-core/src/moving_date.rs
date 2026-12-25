@@ -1,9 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-use crate::chart_axis::date_of;
-use crate::clock;
-use crate::store::Store;
-use crate::{Database, Filter, GroupUnit, Match, Workspace};
+use crate::chart_axis::{Stride, date_of};
+use crate::{Database, Filter, GroupUnit, Match};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MovingDate {
@@ -13,6 +11,12 @@ pub enum MovingDate {
     NextSevenDays,
     ThisMonth,
     PastSevenDays,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Today {
+    pub(crate) day: i64,
+    pub(crate) week_begins: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,10 +61,15 @@ impl MovingDate {
         Self::ALL.into_iter().find(|moving| moving.words() == text)
     }
 
-    fn days(self, today: i64) -> (String, String) {
+    fn days(self, now: Today) -> (String, String) {
+        let today = now.day;
         let whole = |unit: GroupUnit| {
-            let first = unit.first_day(today);
-            (first, unit.next(first) - 1)
+            let stride = Stride {
+                unit,
+                week_begins: now.week_begins,
+            };
+            let first = stride.first_day(today);
+            (first, stride.next(first) - 1)
         };
         let (from, until) = match self {
             Self::Today => (today, today),
@@ -75,7 +84,7 @@ impl MovingDate {
 }
 
 impl Match {
-    pub(crate) fn on(&self, today: i64) -> Option<Self> {
+    pub(crate) fn on(&self, today: Today) -> Option<Self> {
         let Self::Moving(moving) = self else {
             return None;
         };
@@ -84,7 +93,7 @@ impl Match {
     }
 }
 
-pub(crate) fn settle<'a>(filters: impl IntoIterator<Item = &'a mut Filter>, today: i64) {
+pub(crate) fn settle<'a>(filters: impl IntoIterator<Item = &'a mut Filter>, today: Today) {
     for filter in filters {
         if let Some(days) = filter.matches.on(today) {
             filter.matches = days;
@@ -95,7 +104,7 @@ pub(crate) fn settle<'a>(filters: impl IntoIterator<Item = &'a mut Filter>, toda
 pub(crate) fn meant<'a>(
     database: &Database,
     filters: impl IntoIterator<Item = &'a Filter>,
-    today: i64,
+    today: Today,
 ) -> Vec<MeantDays> {
     let filters = filters.into_iter();
     let moving = filters.filter_map(|filter| {
@@ -111,10 +120,4 @@ pub(crate) fn meant<'a>(
         })
     });
     moving.collect()
-}
-
-impl<S: Store> Workspace<S> {
-    pub(crate) fn today(&self) -> i64 {
-        self.zone.day(clock::since_epoch().as_secs() as i64)
-    }
 }

@@ -214,7 +214,8 @@ impl<S: Store> Workspace<S> {
         empty: Option<bool>,
     ) -> Result<Places<'_>, Error> {
         let linking = self.positions(plan.linking(column));
-        Places::new(plan.database.field(column)?, unit, linking, empty)
+        let stride = self.stride(unit);
+        Places::new(plan.database.field(column)?, stride, linking, empty)
     }
 
     fn name_joined<'a>(

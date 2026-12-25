@@ -3,9 +3,11 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show WidgetsBinding;
 
 import 'agent/chat_settings.dart';
 import 'agent_hosts/agent_hosts.dart';
+import 'app_locale.dart';
 import 'rust/api/capabilities.dart';
 import 'rust/api/github.dart';
 import 'rust/api/replica.dart';
@@ -360,9 +362,12 @@ class RustAgentHostLinks(
 }
 
 Future<WorkspaceOpened> openWorkspace(String dir, {required bool show}) async {
+  final weekBegins = weekBeginsAfterMonday(
+    WidgetsBinding.instance.platformDispatcher.locales,
+  );
   final LiquidWorkspace workspace;
   try {
-    workspace = await LiquidWorkspace.open(dir: dir);
+    workspace = await LiquidWorkspace.open(dir: dir, weekBegins: weekBegins);
   } on Object catch (error) {
     final unopened = error is BridgeUnopened
         ? error
@@ -376,6 +381,7 @@ Future<WorkspaceOpened> openWorkspace(String dir, {required bool show}) async {
   final (state, problem) = await startWorkspace(
     workspace,
     show: show,
+    weekBegins: weekBegins,
     layout: SettingsFile(File('$dir/sidebar.json')),
   );
   return (state: state, problem: problem, unopened: null);
@@ -384,9 +390,14 @@ Future<WorkspaceOpened> openWorkspace(String dir, {required bool show}) async {
 Future<(WorkspaceState, String?)> startWorkspace(
   LiquidWorkspace workspace, {
   required bool show,
+  int weekBegins = 0,
   SettingsFile? layout,
 }) async {
-  final state = WorkspaceState(workspace, layout: layout);
+  final state = WorkspaceState(
+    workspace,
+    layout: layout,
+    weekBegins: weekBegins,
+  );
   try {
     state.open.value = await state.start(show: show);
   } on Object catch (error) {

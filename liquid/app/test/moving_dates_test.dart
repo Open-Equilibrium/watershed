@@ -1,9 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/app_locale.dart';
 import 'package:liquid/src/menu.dart';
+import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/calculation_block.dart';
+import 'package:liquid/src/workspace/cell_values.dart';
+import 'package:liquid/src/workspace/section/section_model.dart' show edit;
 import 'package:liquid/src/workspace/table_groups.dart' show isoDay;
+import 'package:liquid/src/workspace/workspace_state.dart' show query;
 
 import 'automations_test.dart' show addAutomation, openAutomations, saved;
 import 'core_kit.dart';
@@ -45,9 +52,49 @@ void main() {
     kit.core.pass(const Duration(days: 1));
     final now = DateTime.now();
     final midnight = DateTime(now.year, now.month, now.day + 1);
-    await tester.pump(midnight.difference(now) + const Duration(seconds: 2));
+    await tester.pump(midnight.difference(now) + const Duration(minutes: 1));
     await tester.pumpAndSettle();
   }
+
+  BridgeFilter onDate(
+    BridgeMatch matches, {
+    int? day,
+    BridgeMovingDate? moving,
+  }) => BridgeFilter(
+    field: kit.id('date'),
+    matches: matches,
+    value: day == null ? null : textValue(.date, dayAt(day)),
+    moving: moving,
+  );
+
+  Future<void> setTab(
+    WidgetTester tester,
+    BridgeMutationKind kind, {
+    CoreKit? of,
+    List<BridgeFilter> filters = const [],
+    BridgeLayout layout = .table,
+    bool on = false,
+  }) async {
+    final shown = of ?? kit;
+    final view = shown.views.first;
+    shown.change(
+      mutation(
+        kind,
+        page: shown.page,
+        view: view.id,
+        tab: view.tabs.first.id,
+        filters: filters,
+        layout: layout,
+        on: on,
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Map<String, String?> newest() => {
+    for (final cell in kit.core.rowsOf(kit.views.first.block).last.cells)
+      kit.nameOf(cell.field)!: kit.nameOf(cell.value.text),
+  };
 
   Future<void> type(WidgetTester tester, String field, String text) async {
     await tester.enterText(find.byKey(Key(field)), text);
@@ -104,6 +151,59 @@ void main() {
       (cell) => cell.field == kit.id('date'),
     );
     expect(date.value.text, dayAt(1));
+  });
+
+  testWidgets('a new row gets the one day that every filter of the field '
+      'takes, and none where there is none', (tester) async {
+    await kit.show(tester, [TablePart(around())]);
+    final next = onDate(.moving, moving: .nextSevenDays);
+    for (final (filters, day) in [
+      ([onDate(.moving, moving: .tomorrow), next], 1),
+      ([next, onDate(.moving, moving: .tomorrow)], 1),
+      ([next, onDate(.is_, day: 3)], 3),
+      ([next, onDate(.above, day: 3)], 4),
+      ([onDate(.above, day: 3), onDate(.below, day: 0)], null),
+    ]) {
+      await setTab(tester, .setTabFilter, filters: filters);
+      await tap(tester, find.text('New'));
+      expect(newest()['date'], day == null ? null : dayAt(day));
+    }
+  });
+
+  testWidgets('a new card gets the day its filters take, and the column or '
+      'the day the person chose stands', (tester) async {
+    await kit.show(tester, [
+      TablePart([
+        ...around(),
+        expenseRow('r5', 'Rent', dayAt(1), 'home', 1, false),
+      ]),
+    ]);
+    await setTab(
+      tester,
+      .setTabFilter,
+      filters: [
+        onDate(.moving, moving: .nextSevenDays),
+        onDate(.above, day: 0),
+      ],
+    );
+    await setTab(tester, .setTabLayout, layout: .board);
+    final home = find.ancestor(
+      of: inside(find.byKey(const Key('column header')), find.text('Home')),
+      matching: find.byKey(const Key('board column')),
+    );
+    await tap(tester, inside(home, find.text('New')));
+    expect(newest(), {'category': 'home', 'date': dayAt(1)});
+    await key(tester, .escape);
+
+    await setTab(tester, .setTabLayout, layout: .calendar);
+    final mouse = await tester.createGesture(kind: .mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(
+      location: tester.getCenter(find.byKey(Key('day ${dayAt(0)}'))),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(Key('add on ${dayAt(0)}')));
+    expect(newest(), {'date': dayAt(0)});
   });
 
   testWidgets('before, after and between take days and keep what was typed', (
@@ -179,6 +279,179 @@ void main() {
     before = reads();
     await nextDay(tester);
     expect(reads(), before);
+  });
+
+  testWidgets('everything that counts the rows of today moves on at midnight, '
+      'and nothing is read again where nothing counts them', (tester) async {
+    await kit.show(tester, [
+      const TextPart('Due '),
+      TablePart([
+        expenseRow('r1', 'Today', dayAt(0), 'food', 70, false),
+        expenseRow('r2', 'Tomorrow', dayAt(1), 'food', 80, false),
+        expenseRow('r3', 'Too', dayAt(1), 'food', 90, false),
+      ]),
+      const ChartPart(BridgeChartSetup(kind: .bar, value: .count)),
+      const CalculationPart([
+        BridgeLineSetup(label: 'Due', formula: '', style: .plain),
+      ]),
+      const ChartPart(BridgeChartSetup(kind: .bar, value: .count)),
+    ]);
+    final [section, table, chart, calculation, drawn] = [
+      for (final view in kit.views) view.block,
+    ];
+    final sum = 'SUM({${kit.page}.$chart})';
+    void draw(String block, BridgeChartSetup setup) => kit.change(
+      mutation(.setChart, page: kit.page, block: block, chart: setup),
+    );
+    void count(BridgeFilter filter) => draw(
+      chart,
+      BridgeChartSetup(
+        kind: .bar,
+        table: table,
+        value: .count,
+        filters: [filter],
+      ),
+    );
+    count(onDate(.is_, day: 0));
+    final counted = kit
+        .change(
+          mutation(
+            .addField,
+            block: table,
+            last: true,
+            text: 'Counted',
+            fieldKind: .formula,
+          ),
+        )
+        .field;
+    kit
+      ..change(
+        mutation(.setFieldFormula, block: table, field: counted, text: sum),
+      )
+      ..change(
+        mutation(
+          .setLine,
+          page: kit.page,
+          block: calculation,
+          line: kit.id('line 0'),
+          lineSetup: BridgeLineSetup(label: 'Due', formula: sum, style: .plain),
+        ),
+      )
+      ..change(
+        mutation(
+          .editSection,
+          page: kit.page,
+          block: section,
+          edits: [edit(.value, at: 5, text: sum)],
+        ),
+      );
+    draw(
+      drawn,
+      BridgeChartSetup(
+        kind: .bar,
+        page: kit.page,
+        block: calculation,
+        value: .count,
+      ),
+    );
+    await tester.pumpAndSettle();
+    void expectCounted(int rows) {
+      final charts = find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            (widget.properties.label?.endsWith(' $rows') ?? false),
+      );
+      expect(charts, findsNWidgets(2));
+      expect(kit.inTable(find.text('$rows')), findsNWidgets(3));
+      expectOne(inside(find.byType(CalculationBlock), find.text('$rows')));
+      expect(kit.texts.last, 'Due $rows');
+      expect(fieldOf(tester, 0).widget.controller.text, 'Due $rows');
+    }
+
+    expectCounted(1);
+    kit.core.asked.clear();
+    await nextDay(tester);
+    expect(kit.core.asked, isEmpty);
+    expectCounted(1);
+
+    count(onDate(.moving, moving: .today));
+    await tester.pumpAndSettle();
+    expectCounted(1);
+    await nextDay(tester);
+    expectCounted(2);
+  });
+
+  testWidgets('the week of a filter, of groups and of the Calendar begins on '
+      'the day the region says', (tester) async {
+    final today = DateTime.now().weekday;
+    for (final (begins, back) in [
+      (0, today - DateTime.monday),
+      (6, today % DateTime.daysPerWeek),
+    ]) {
+      final kit = CoreKit(weekBegins: begins);
+      final days = [
+        for (final day in [-1, 0, 6, 7]) dayAt(day - back),
+      ];
+      await kit.show(tester, [
+        TablePart([
+          for (final (at, day) in days.indexed)
+            expenseRow('r$at', 'Row $at', day, 'food', 1, false),
+        ]),
+      ]);
+      final table = kit.views.first.block;
+      final groups = kit.core
+          .now(
+            (bridge) => bridge.query(
+              query: query(
+                .groups,
+                block: table,
+                field: kit.id('date'),
+                groupUnit: .week,
+              ),
+            ),
+          )
+          .groups;
+      expect(
+        {for (final group in groups) group.value.text: group.count},
+        {dayAt(-back - 7): 1, dayAt(-back): 2, dayAt(-back + 7): 1},
+      );
+      await setTab(
+        tester,
+        .setTabFilter,
+        of: kit,
+        filters: [
+          BridgeFilter(
+            field: kit.id('date'),
+            matches: .moving,
+            moving: .thisWeek,
+          ),
+        ],
+      );
+      await setTab(tester, .setTabLayout, of: kit, layout: .calendar);
+      await setTab(tester, .setTabWeek, of: kit, on: true);
+      await tap(tester, find.byKey(const Key('this month')));
+      for (final (at, day) in days.indexed) {
+        final within = at == 1 || at == 2 ? findsOneWidget : findsNothing;
+        expect(find.byKey(Key('day $day')), within);
+        expect(find.text('Row $at'), within);
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  test('a region says on which day its week begins', () {
+    expect(
+      [
+        for (final locale in const [
+          Locale('de', 'AT'),
+          Locale('en', 'GB'),
+          Locale('en', 'US'),
+          Locale('xx'),
+        ])
+          weekBeginsAfterMonday([locale]),
+      ],
+      [0, 0, 6, 6],
+    );
   });
 
   testWidgets('a condition of an Automation takes a moving date and two days', (

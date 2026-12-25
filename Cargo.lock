@@ -1809,6 +1809,7 @@ dependencies = [
  "base64",
  "encoding_rs",
  "getrandom 0.4.4",
+ "jiff",
  "liquid-app-runtime",
  "liquid-channel",
  "pulldown-cmark",

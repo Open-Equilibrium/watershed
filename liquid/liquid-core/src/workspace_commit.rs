@@ -70,7 +70,15 @@ pub(crate) fn trigger(
             .map(|row| (crate::Trigger::RowAdded(to.clone()), row.clone()))
             .collect(),
         (Mutation::SetCells { block, row, cells }, _) => changed(block, row, cells),
-        (Mutation::ChangeTables { tables }, _) => {
+        (
+            Mutation::ChangeTables { tables }
+            | Mutation::ImportTables {
+                tables,
+                starts: true,
+                ..
+            },
+            _,
+        ) => {
             let rows = |change: &crate::TableChange| {
                 let rows = change.rows.iter().flat_map(|row| {
                     let added = (
@@ -228,6 +236,15 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn commit_with(
+        &mut self,
+        turn: Turn,
+        stamp: Option<Stamp>,
+        settle: impl FnOnce(&mut Self) -> Result<(), Error>,
+    ) -> Result<Applied, Error> {
+        self.on_one_day(|w| w.commit_now(turn, stamp, settle))
+    }
+
+    fn commit_now(
         &mut self,
         turn: Turn,
         stamp: Option<Stamp>,
