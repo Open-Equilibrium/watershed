@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/review_drafts.dart';
@@ -314,16 +315,29 @@ class _PullRequestThreadViewState() extends State<PullRequestThreadView> {
                 ),
               ),
             if (canReply)
-              TextField(
-                key: Key('thread reply ${thread.id}'),
-                controller: _reply,
-                onChanged: (text) => widget.state.replyDrafts[_draft] = text,
-                minLines: 1,
-                maxLines: 4,
-                style: compactStyle(ws.text),
-                decoration: .collapsed(
-                  hintText: 'Reply',
-                  hintStyle: TextStyle(color: ws.textMuted),
+              CallbackShortcuts(
+                bindings: {
+                  const SingleActivator(.enter, meta: true): () =>
+                      unawaited(_send()),
+                  const SingleActivator(.enter, control: true): () =>
+                      unawaited(_send()),
+                },
+                child: WithoutKeys(
+                  builder: (keys) => TextField(
+                    key: Key('thread reply ${thread.id}'),
+                    controller: _reply,
+                    inputFormatters: [keys],
+                    contextMenuBuilder: keys.menu,
+                    onChanged: (text) =>
+                        widget.state.replyDrafts[_draft] = text,
+                    minLines: 1,
+                    maxLines: 4,
+                    style: compactStyle(ws.text),
+                    decoration: .collapsed(
+                      hintText: 'Reply',
+                      hintStyle: TextStyle(color: ws.textMuted),
+                    ),
+                  ),
                 ),
               ),
             Wrap(
@@ -337,10 +351,16 @@ class _PullRequestThreadViewState() extends State<PullRequestThreadView> {
                     onPressed: () => unawaited(_resolve()),
                   ),
                 if (canReply)
-                  PrimaryButton(
-                    key: Key('thread send ${thread.id}'),
-                    label: 'Reply',
-                    onPressed: () => unawaited(_send()),
+                  ValueListenableBuilder(
+                    valueListenable: _reply,
+                    builder: (context, typed, _) => PrimaryButton(
+                      key: Key('thread send ${thread.id}'),
+                      label: 'Reply',
+                      onPressed: typed.text.trim().isEmpty
+                          ? null
+                          : () => unawaited(_send()),
+                      disabledReason: 'Write something first',
+                    ),
                   ),
               ],
             ),
@@ -399,32 +419,52 @@ class const _CommentEditor({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return Column(
-      crossAxisAlignment: .stretch,
-      spacing: WsMetrics.space2,
-      children: [
-        TextField(
-          key: Key('edit $id'),
-          controller: controller,
-          autofocus: true,
-          minLines: 1,
-          maxLines: 8,
-          inputFormatters: [LengthLimitingTextInputFormatter(commentMaxLength)],
-          style: compactStyle(ws.text),
-          decoration: .collapsed(
-            hintText: 'Edit comment',
-            hintStyle: TextStyle(color: ws.textMuted),
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(.enter, meta: true): onSave,
+        const SingleActivator(.enter, control: true): onSave,
+        const SingleActivator(.escape): onCancel,
+      },
+      child: Column(
+        crossAxisAlignment: .stretch,
+        spacing: WsMetrics.space2,
+        children: [
+          WithoutKeys(
+            builder: (keys) => TextField(
+              key: Key('edit $id'),
+              contextMenuBuilder: keys.menu,
+              controller: controller,
+              autofocus: true,
+              minLines: 1,
+              maxLines: 8,
+              inputFormatters: [
+                keys,
+                LengthLimitingTextInputFormatter(commentMaxLength),
+              ],
+              style: compactStyle(ws.text),
+              decoration: .collapsed(
+                hintText: 'Edit comment',
+                hintStyle: TextStyle(color: ws.textMuted),
+              ),
+            ),
           ),
-        ),
-        Wrap(
-          alignment: .end,
-          spacing: WsMetrics.space2,
-          children: [
-            GhostButton(label: 'Cancel', onPressed: onCancel),
-            PrimaryButton(label: 'Save', onPressed: onSave),
-          ],
-        ),
-      ],
+          Wrap(
+            alignment: .end,
+            spacing: WsMetrics.space2,
+            children: [
+              GhostButton(label: 'Cancel', onPressed: onCancel),
+              ValueListenableBuilder(
+                valueListenable: controller,
+                builder: (context, typed, _) => PrimaryButton(
+                  label: 'Save',
+                  onPressed: typed.text.trim().isEmpty ? null : onSave,
+                  disabledReason: 'Write something first',
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

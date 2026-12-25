@@ -49,6 +49,8 @@ class _DiffViewState() extends State<DiffView> with Listening {
   late final _thread = widget.state.thread;
   List<BridgeFileChange> _changes = const [];
   BridgeFileChange? _selected;
+  var _line = -1;
+  final _stack = GlobalKey<StackedDiffState>();
 
   int _generation = 0;
 
@@ -183,12 +185,15 @@ class _DiffViewState() extends State<DiffView> with Listening {
   int get _testCount => _changes.where((c) => isTestFile(c.path)).length;
 
   void _reveal(BridgeFileChange change) {
-    setState(() => _selected = change);
+    setState(() {
+      _selected = change;
+      _line = -1;
+    });
     if (_visible.contains(change)) _scrollToFile(change);
   }
 
   void _scrollToFile(BridgeFileChange change) =>
-      scrollToFile(this, _scroll, _keys, change.path);
+      scrollToRow(this, _scroll, _keys.putIfAbsent(change.path, GlobalKey.new));
 
   void _move(int step) {
     final files = _visible;
@@ -196,6 +201,26 @@ class _DiffViewState() extends State<DiffView> with Listening {
     final index = files.indexWhere((file) => file.path == _selected?.path);
     final next = (index < 0 ? (step > 0 ? -1 : files.length) : index) + step;
     if (next >= 0 && next < files.length) _reveal(files[next]);
+  }
+
+  DiffPlace? get _place => switch (_selected) {
+    final file? => (file: file, line: _line),
+    null => null,
+  };
+
+  Future<void> _moveChange(int by) async {
+    final from = _place;
+    final next = from == null
+        ? null
+        : await _stack.currentState?.nextChange(from, by);
+    if (!mounted || next == null || _place != from) return;
+    setState(() {
+      _selected = next.file;
+      _line = next.line;
+    });
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _stack.currentState?.showPlace(by),
+    );
   }
 
   void _toggleFile(String path) => setState(() {
@@ -259,7 +284,10 @@ class _DiffViewState() extends State<DiffView> with Listening {
     bindings: {
       ...Fixed.previousOrNextFile.bind([() => _move(-1), () => _move(1)]),
       ...Fixed.foldFolder.bind([_fold, _unfold]),
-      ...Fixed.previousOrNextHunk.bind([() => _move(-1), () => _move(1)]),
+      ...Fixed.previousOrNextHunk.bind([
+        () => unawaited(_moveChange(-1)),
+        () => unawaited(_moveChange(1)),
+      ]),
       ...Fixed.unifiedOrSplit.bind([_switchLayout]),
       ...Fixed.hideWhitespace.bind([_switchWhitespace]),
       ...Fixed.turnMenu.bind([() => _turnMenu.currentState?.show()]),
@@ -612,6 +640,8 @@ class _DiffViewState() extends State<DiffView> with Listening {
             stack: ValueListenableBuilder(
               valueListenable: _thread.diff.comments,
               builder: (context, saved, _) => StackedDiff(
+                key: _stack,
+                place: _place,
                 files: visible,
                 generation: _generation,
                 load: _load,

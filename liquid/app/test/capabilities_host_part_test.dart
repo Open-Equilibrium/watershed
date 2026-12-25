@@ -244,6 +244,8 @@ void main() {
         'Build’s change is not kept. It gets the Workspace’s version again:',
       ),
     );
+    expectOne(find.text('+   "command": "gh2"'));
+    expectOne(find.text('−   "command": "gh"'));
     await tap(tester, find.text('Cancel'));
     expect(links.hosts[build]!.blocks[github], '{\n  "command": "gh2"\n}');
 

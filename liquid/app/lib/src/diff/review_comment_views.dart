@@ -132,7 +132,14 @@ class _ReviewCommentBoxState() extends State<ReviewCommentBox> {
                     icon: LucideIcons.quote,
                     onPressed: _quote,
                   ),
-                PrimaryButton(label: widget.submitLabel, onPressed: _send),
+                ValueListenableBuilder(
+                  valueListenable: _text,
+                  builder: (context, typed, _) => PrimaryButton(
+                    label: widget.submitLabel,
+                    onPressed: typed.text.trim().isEmpty ? null : _send,
+                    disabledReason: 'Write something first',
+                  ),
+                ),
               ],
             ),
           ],

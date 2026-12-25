@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -357,6 +358,34 @@ void main() {
       kit.core.called('entry_changes').last['actions'],
       kit.core.entries()[1].actions,
     );
+  });
+
+  testWidgets('an entry says how many of its changes it leaves out', (
+    tester,
+  ) async {
+    final kit = CoreKit();
+    await kit.budget(tester, const [TextPart('Rent')]);
+    kit.core.answers['entry_changes'] = [
+      for (var n = 1; n <= 60; n++)
+        BridgeObjectChange(
+          kind: 'Row',
+          name: 'Row $n',
+          after: 'Row $n',
+          valuesBefore: const [],
+          valuesAfter: const [],
+        ),
+    ];
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    final left = inHistory(find.text('and 10 more changes'));
+    await tester.scrollUntilVisible(
+      left,
+      600,
+      scrollable: inside(
+        find.byKey(const Key('history detail')),
+        find.byType(Scrollable),
+      ).first,
+    );
+    expectOne(left);
   });
 
   testWidgets('a refused revert fills its dialog when the answer arrives and '

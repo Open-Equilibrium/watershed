@@ -20,14 +20,16 @@ import 'diff_settings.dart';
 
 typedef FilePatch = ({List<DiffLine> lines, String? note, VoidCallback? open});
 
-void scrollToFile(
+typedef DiffPlace = ({BridgeFileChange file, int line});
+
+void scrollToRow(
   State state,
   ScrollController scroll,
-  Map<String, GlobalKey> keys,
-  String path, {
+  GlobalKey row, {
+  int by = 1,
   bool wrapped = false,
 }) {
-  final context = keys[path]?.currentContext;
+  final context = row.currentContext;
   if (context != null) {
     unawaited(
       Scrollable.ensureVisible(
@@ -40,23 +42,21 @@ void scrollToFile(
   if (!scroll.hasClients) return;
   final position = scroll.position;
   final pixels = position.pixels;
-  final next = math.min(
-    pixels + position.viewportDimension,
+  final next = (pixels + by * position.viewportDimension).clamp(
+    0.0,
     position.maxScrollExtent,
   );
   var again = wrapped;
-  if (next > pixels) {
+  if (next != pixels) {
     scroll.jumpTo(next);
   } else if (!wrapped) {
-    scroll.jumpTo(0);
+    scroll.jumpTo(by > 0 ? 0 : position.maxScrollExtent);
     again = true;
   } else {
     return;
   }
   WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (state.mounted) {
-      scrollToFile(state, scroll, keys, path, wrapped: again);
-    }
+    if (state.mounted) scrollToRow(state, scroll, row, by: by, wrapped: again);
   });
 }
 
@@ -98,6 +98,7 @@ class const StackedDiff({
   required final ValueChanged<String> onToggle,
   required final Map<String, GlobalKey> keys,
   required final ScrollController controller,
+  final DiffPlace? place,
   final DiffComments? comments,
   final Widget? Function(BridgeFileChange change)? headerTrailing,
   final Iterable<Widget> Function(BridgeFileChange change, DiffLine line)?
@@ -105,7 +106,7 @@ class const StackedDiff({
   final Widget? footer,
 }) extends StatefulWidget {
   @override
-  State<StackedDiff> createState() => _StackedDiffState();
+  State<StackedDiff> createState() => StackedDiffState();
 }
 
 class _Patch(final int generation, final FilePatch result) {
@@ -114,10 +115,19 @@ class _Patch(final int generation, final FilePatch result) {
     for (final (index, line) in result.lines.indexed) line: index,
   };
   late final widest = widestLines(result.lines);
+  late final changes = [
+    for (final (index, line) in result.lines.indexed)
+      if (_changed(line) && (index == 0 || !_changed(result.lines[index - 1])))
+        index,
+  ];
+
+  static bool _changed(DiffLine line) =>
+      line.kind == .added || line.kind == .removed;
 }
 
-class _StackedDiffState() extends State<StackedDiff> {
-  final _requested = <String, int>{};
+class StackedDiffState() extends State<StackedDiff> {
+  final _requested = <String, (int, Future<_Patch>)>{};
+  final _place = GlobalKey();
   final _loaded = <String, _Patch>{};
 
   static const _mostWaiting = 40;
@@ -127,19 +137,48 @@ class _StackedDiffState() extends State<StackedDiff> {
     return patch?.generation == widget.generation ? patch : null;
   }
 
-  void _requestLoad(BridgeFileChange change) {
+  Future<_Patch> _request(BridgeFileChange change) {
     final generation = widget.generation;
-    if (_requested[change.path] == generation) return;
-    _requested[change.path] = generation;
+    if (_requested[change.path] case (final at, final patch)
+        when at == generation) {
+      return patch;
+    }
+    final patch = widget
+        .load(change)
+        .then((result) => _Patch(generation, result));
+    _requested[change.path] = (generation, patch);
     unawaited(
-      widget.load(change).then((result) {
-        if (!mounted || _requested[change.path] != generation) return;
-        setState(() {
-          _loaded[change.path] = _Patch(generation, result);
-        });
+      patch.then((patch) {
+        if (!mounted || _requested[change.path]?.$1 != generation) return;
+        setState(() => _loaded[change.path] = patch);
       }),
     );
+    return patch;
   }
+
+  Future<DiffPlace?> nextChange(DiffPlace from, int by) async {
+    final files = widget.files;
+    var at = math.max(
+      0,
+      files.indexWhere((file) => file.path == from.file.path),
+    );
+    int? line = from.line;
+    for (; at >= 0 && at < files.length; at += by) {
+      final file = files[at];
+      if (!widget.collapsed.contains(file.path)) {
+        final changes = (await _request(file)).changes;
+        final next = (by > 0 ? changes : changes.reversed)
+            .where((change) => line == null || (change - line) * by > 0)
+            .firstOrNull;
+        if (next != null) return (file: file, line: next);
+      }
+      line = null;
+    }
+    return null;
+  }
+
+  void showPlace(int by) =>
+      scrollToRow(this, widget.controller, _place, by: by);
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -204,7 +243,7 @@ class _StackedDiffState() extends State<StackedDiff> {
   Widget _body(BuildContext context, BridgeFileChange change, int at) {
     final patch = _current(change);
     if (patch == null) {
-      _requestLoad(change);
+      unawaited(_request(change));
       final lines = (change.added + change.removed).clamp(1, _mostWaiting);
       return SizedBox(height: lines * UnifiedLineRow.heightIn(context));
     }
@@ -228,6 +267,7 @@ class _StackedDiffState() extends State<StackedDiff> {
       );
     }
     return _Row(
+      key: _placed(change, patch, at) ? _place : null,
       change: change,
       patch: patch,
       at: at,
@@ -235,6 +275,17 @@ class _StackedDiffState() extends State<StackedDiff> {
       comments: widget.comments,
       below: widget.below,
     );
+  }
+
+  bool _placed(BridgeFileChange change, _Patch patch, int at) {
+    final place = widget.place;
+    if (place == null || place.file.path != change.path) return false;
+    if (widget.settings.layout == .stacked) return at == place.line;
+    final SplitRow(:left, :right) = patch.split[at];
+    return [
+      left,
+      right,
+    ].any((line) => line != null && patch.indexes[line] == place.line);
   }
 
   double _codeWidth(BuildContext context) {
@@ -262,6 +313,7 @@ class _StackedDiffState() extends State<StackedDiff> {
 }
 
 class const _Row({
+  super.key,
   required final BridgeFileChange change,
   required final _Patch patch,
   required final int at,

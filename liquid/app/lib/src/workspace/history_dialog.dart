@@ -31,16 +31,19 @@ import '../format.dart';
 const historyWidth = 1060.0;
 const _limit = 60;
 
-String dayOf(DateTime at, DateTime now) =>
+String dayOf(DateTime at, DateTime now, {bool thisYear = true}) =>
     switch (calendarDay(now) - calendarDay(at)) {
       0 => 'Today',
       1 => 'Yesterday',
+      _ when !thisYear && at.year == now.year => DateFormat.MMMd(
+        'en_US',
+      ).format(at),
       _ => DateFormat.yMMMd('en_US').format(at),
     };
 
 String whenOf(int at) {
   final time = DateTime.fromMillisecondsSinceEpoch(at);
-  return '${dayOf(time, .now())} ${formatClock(time)}';
+  return '${dayOf(time, .now(), thisYear: false)} ${formatClock(time)}';
 }
 
 DateTime timeOf(BridgeEntry entry) =>
@@ -627,6 +630,8 @@ class _HistoryDialogState() extends State<HistoryDialog> {
         if (_changes.isNotEmpty) ...[
           const SizedBox(height: WsMetrics.space4),
           for (final change in _changes.take(50)) changeRow(context, change),
+          if (_changes.length > 50)
+            Text('and ${_changes.length - 50} more changes'),
         ],
         if (entry.purged || (!entry.revertable && !entry.undone))
           Padding(

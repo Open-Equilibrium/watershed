@@ -124,6 +124,12 @@ void main() {
     );
   });
 
+  testWidgets('versions are dated as those of a Page', (tester) async {
+    await _openDraft(tester);
+    await _openVersions(tester);
+    expect(find.textContaining('Today '), findsNWidgets(2));
+  });
+
   testWidgets('a restore that would drop data waits for confirmation', (
     tester,
   ) async {

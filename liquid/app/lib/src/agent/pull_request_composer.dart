@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../listening.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/review_drafts.dart';
@@ -158,6 +161,11 @@ class _PullRequestComposerState()
         pending.isEmpty &&
         verdict == BridgeReviewVerdict.comment &&
         widget.text.text.trim().isNotEmpty;
+    final empty =
+        pending.isEmpty &&
+        verdict == BridgeReviewVerdict.comment &&
+        widget.text.text.trim().isEmpty;
+    void send() => unawaited(_send(verdict));
     return Container(
       padding: const .all(WsMetrics.space3),
       decoration: BoxDecoration(color: ws.subtle),
@@ -165,18 +173,28 @@ class _PullRequestComposerState()
         crossAxisAlignment: .stretch,
         spacing: WsMetrics.space2,
         children: [
-          TextField(
-            key: const Key('pull request composer'),
-            controller: widget.text,
-            focusNode: widget.focus,
-            minLines: 1,
-            maxLines: 4,
-            style: compactStyle(ws.text),
-            decoration: .collapsed(
-              hintText: pending.isEmpty
-                  ? 'Leave a comment…'
-                  : 'Summarize your review or add line comments',
-              hintStyle: TextStyle(color: ws.textMuted),
+          CallbackShortcuts(
+            bindings: {
+              const SingleActivator(.enter, meta: true): send,
+              const SingleActivator(.enter, control: true): send,
+            },
+            child: WithoutKeys(
+              builder: (keys) => TextField(
+                key: const Key('pull request composer'),
+                inputFormatters: [keys],
+                contextMenuBuilder: keys.menu,
+                controller: widget.text,
+                focusNode: widget.focus,
+                minLines: 1,
+                maxLines: 4,
+                style: compactStyle(ws.text),
+                decoration: .collapsed(
+                  hintText: pending.isEmpty
+                      ? 'Leave a comment…'
+                      : 'Summarize your review or add line comments',
+                  hintStyle: TextStyle(color: ws.textMuted),
+                ),
+              ),
             ),
           ),
           Row(
@@ -206,7 +224,8 @@ class _PullRequestComposerState()
                 label: pending.isEmpty
                     ? 'Send'
                     : 'Submit review (${pending.length})',
-                onPressed: () => _send(verdict),
+                onPressed: empty ? null : send,
+                disabledReason: 'Write something first',
               ),
             ],
           ),

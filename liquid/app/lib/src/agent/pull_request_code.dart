@@ -202,7 +202,7 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
     if (widget.reveal case final path? when path != old.reveal) {
       _selected = path;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) scrollToFile(this, _scroll, _keys, path);
+        if (mounted) _reveal(path);
       });
     }
   }
@@ -216,6 +216,9 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
     _draftText.dispose();
     super.dispose();
   }
+
+  void _reveal(String path) =>
+      scrollToRow(this, _scroll, _keys.putIfAbsent(path, GlobalKey.new));
 
   void _read() {
     _generation++;
@@ -772,7 +775,7 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
             folded: _folded,
             onTap: (change) {
               setState(() => _selected = change.path);
-              scrollToFile(this, _scroll, _keys, change.path);
+              _reveal(change.path);
             },
             onFold: (folder) => setState(() {
               if (!_folded.remove(folder)) _folded.add(folder);

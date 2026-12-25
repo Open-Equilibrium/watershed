@@ -279,7 +279,7 @@ void main() {
     await tap(tester, find.text('Load more comments'));
     expect(git.calls, contains('pr 7 thread t1 more next'));
     expectOne(find.text('Second'));
-    await tester.enterText(find.byKey(const Key('thread reply t1')), 'Done');
+    await typeInto(tester, find.byKey(const Key('thread reply t1')), 'Done');
     await tap(tester, find.byKey(const Key('thread send t1')));
     expect(git.calls, contains('pr 7 thread t1 reply Done'));
     await tap(tester, find.byKey(const Key('thread resolve t1')));
@@ -336,7 +336,7 @@ void main() {
       detail: pullRequestDetailOf(editComment: true),
     );
     await tap(tester, find.byTooltip('Edit comment'));
-    await tester.enterText(find.byKey(const Key('edit t1-1')), 'Renamed');
+    await typeInto(tester, find.byKey(const Key('edit t1-1')), 'Renamed');
     await tap(tester, find.text('Save'));
     expect(git.calls, ['pr 7 comment t1-1 edit Renamed']);
     expectOne(find.text('Renamed'));
@@ -449,6 +449,7 @@ void main() {
     expectOne(find.text('A risk to judge'));
     expectOne(find.text('The new call'));
     expectOne(find.text('new'));
+    expect(find.text('+'), findsWidgets);
     expectOne(find.text('Is the old path still reached?'));
     expectOne(find.text('Written before the latest push.'));
     await tap(tester, find.text('Next: Saving'));
@@ -623,13 +624,15 @@ void main() {
     final git = await pump(tester, files: [aFile]);
     await tester.tap(find.bySemanticsLabel('Comment on line 2'));
     await tester.pumpAndSettle();
-    await tester.enterText(
+    await typeInto(
+      tester,
       find.byKey(const Key('diff-comment-field')),
       'Rename',
     );
     await tap(tester, find.text('Add to review'));
     expectOne(find.text('Pending. Sent when you submit the review'));
-    await tester.enterText(
+    await typeInto(
+      tester,
       find.byKey(const Key('pull request composer')),
       'Two notes',
     );
@@ -680,12 +683,12 @@ void main() {
     (tester) async {
       final git = await pump(tester);
       await tap(tester, find.text('Timeline'));
-      await tester.enterText(find.byType(TextField), 'Looks good');
+      await typeInto(tester, find.byType(TextField), 'Looks good');
       await tap(tester, find.text('Send'));
       expect(git.calls, contains('pr 7 comment Looks good'));
 
       await tap(tester, find.text('Approve'));
-      await tester.enterText(find.byType(TextField), 'Ship it');
+      await typeInto(tester, find.byType(TextField), 'Ship it');
       await tap(tester, find.text('Send'));
       expect(git.calls, contains('pr 7 review approve Ship it'));
     },
@@ -924,7 +927,7 @@ void main() {
   Future<void> writeComment(WidgetTester tester, String text) async {
     await tester.tap(find.bySemanticsLabel('Comment on line 2'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('diff-comment-field')), text);
+    await typeInto(tester, find.byKey(const Key('diff-comment-field')), text);
     await tap(tester, find.text('Add to review'));
   }
 
@@ -1069,7 +1072,7 @@ void main() {
     await tester.pumpAndSettle();
     final reply = git.gates['replyToPullRequestThread'] = Completer<void>();
     final action = git.gates['runPullRequestAction'] = Completer<void>();
-    await tester.enterText(find.byKey(const Key('thread reply t1')), 'Done');
+    await typeInto(tester, find.byKey(const Key('thread reply t1')), 'Done');
     await tester.tap(find.byKey(const Key('thread send t1')));
     await tester.tap(find.text('Ready for review'));
     await tester.pump();
@@ -1107,7 +1110,8 @@ void main() {
     );
     expectOne(find.text('Rename it'));
     git.failures['pullRequestThreads'] = StateError('offline');
-    await tester.enterText(
+    await typeInto(
+      tester,
       find.byKey(const Key('pull request composer')),
       'Looks good',
     );
@@ -1130,8 +1134,8 @@ void main() {
     await tester.pumpAndSettle();
     final comment = find.byKey(const Key('diff-comment-field'));
     final reply = find.byKey(const Key('thread reply t1'));
-    await tester.enterText(comment, 'Rename it here');
-    await tester.enterText(reply, 'Done in the next push');
+    await typeInto(tester, comment, 'Rename it here');
+    await typeInto(tester, reply, 'Done in the next push');
     git.changedFiles = [aFile];
     await chooseMore(tester, 'Refresh');
     expectOne(find.text('Rename it here'));
@@ -1174,7 +1178,8 @@ void main() {
     final (state, git) = await pumpTab(tester, detail: pullRequestDetailOf());
     await tester.tap(find.bySemanticsLabel('Comment on line 2'));
     await tester.pumpAndSettle();
-    await tester.enterText(
+    await typeInto(
+      tester,
       find.byKey(const Key('diff-comment-field')),
       'Rename it here',
     );
@@ -1217,7 +1222,7 @@ void main() {
         await tester.sendKeyUpEvent(.shiftLeft);
         await tester.pumpAndSettle();
       }
-      await tester.enterText(find.byKey(const Key('diff-comment-field')), text);
+      await typeInto(tester, find.byKey(const Key('diff-comment-field')), text);
       await tap(tester, find.text('Add to review'));
     }
 
@@ -1239,7 +1244,7 @@ void main() {
     );
     final reply = find.byKey(const Key('thread reply t1'));
     final sending = git.gates['replyToPullRequestThread'] = Completer<void>();
-    await tester.enterText(reply, 'Done');
+    await typeInto(tester, reply, 'Done');
     await tap(tester, find.byKey(const Key('thread send t1')));
     await tester.enterText(reply, 'One more thing');
     sending.complete();
@@ -1253,7 +1258,7 @@ void main() {
     final git = await pump(tester);
     final composer = find.byKey(const Key('pull request composer'));
     final sending = git.gates['commentOnPullRequest'] = Completer<void>();
-    await tester.enterText(composer, 'Looks good');
+    await typeInto(tester, composer, 'Looks good');
     await tap(tester, find.text('Send'));
     await tester.enterText(composer, 'One more thing');
     sending.complete();
@@ -1289,14 +1294,15 @@ void main() {
       size: const Size(800, 900),
     );
     await writeComment(tester, 'Drop it');
-    await tester.enterText(find.byKey(const Key('thread reply t1')), 'Done');
+    await typeInto(tester, find.byKey(const Key('thread reply t1')), 'Done');
     expectOne(find.text('Submit review (1)'));
 
     await state.openThread('thread-1', address: 'remote', root: acmeRoot);
     await tester.pumpAndSettle();
     expectNone(find.text('Done'));
     expectNone(find.text('Submit review (1)'));
-    await tester.enterText(
+    await typeInto(
+      tester,
       find.byKey(const Key('pull request composer')),
       'Fine',
     );

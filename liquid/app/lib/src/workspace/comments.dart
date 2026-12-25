@@ -7,6 +7,7 @@ import '../controls.dart';
 import '../format.dart';
 import '../links/thread_link.dart';
 import '../menu.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../rust/api/comment.dart';
 import '../rust/api/workspace.dart';
 import '../session/agents_state.dart' show HostAgent;
@@ -703,63 +704,70 @@ class _CommentBoxState() extends State<CommentBox> {
         const SingleActivator(.enter, control: true): _send,
         if (widget.onCancel != null) const SingleActivator(.escape): _cancel,
       },
-      child: Column(
-        crossAxisAlignment: .stretch,
-        children: [
-          Container(
-            constraints: const BoxConstraints(minHeight: 40),
-            padding: const EdgeInsetsDirectional.only(
-              start: WsMetrics.space3,
-              end: WsMetrics.space2,
-            ),
-            decoration: BoxDecoration(
-              color: ws.surface,
-              borderRadius: .circular(WsMetrics.radius),
-              border: .all(color: _focus.hasFocus ? ws.focus : ws.borderStrong),
-            ),
-            child: Row(
-              crossAxisAlignment: .end,
-              children: [
-                Expanded(
-                  child: Padding(
-                    padding: const .symmetric(vertical: 9),
-                    child: MentionField(
-                      agents: agents,
-                      text: _text,
-                      child: TextField(
-                        controller: _text,
-                        focusNode: _focus,
-                        autofocus: widget.autofocus,
-                        minLines: 1,
-                        maxLines: 12,
-                        readOnly: _sending,
-                        style: uiStyle(ws.text)
-                            .copyWith(height: WsMetrics.lhUi / WsMetrics.fsUi),
-                        decoration: .collapsed(
-                          hintText: widget.hint,
-                          hintStyle: TextStyle(color: ws.textFaint),
+      child: WithoutKeys(
+        builder: (keys) => Column(
+          crossAxisAlignment: .stretch,
+          children: [
+            Container(
+              constraints: const BoxConstraints(minHeight: 40),
+              padding: const EdgeInsetsDirectional.only(
+                start: WsMetrics.space3,
+                end: WsMetrics.space2,
+              ),
+              decoration: BoxDecoration(
+                color: ws.surface,
+                borderRadius: .circular(WsMetrics.radius),
+                border: .all(
+                  color: _focus.hasFocus ? ws.focus : ws.borderStrong,
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: .end,
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const .symmetric(vertical: 9),
+                      child: MentionField(
+                        agents: agents,
+                        text: _text,
+                        child: TextField(
+                          inputFormatters: [keys],
+                          contextMenuBuilder: keys.menu,
+                          controller: _text,
+                          focusNode: _focus,
+                          autofocus: widget.autofocus,
+                          minLines: 1,
+                          maxLines: 12,
+                          readOnly: _sending,
+                          style: uiStyle(
+                            ws.text,
+                          ).copyWith(height: WsMetrics.lhUi / WsMetrics.fsUi),
+                          decoration: .collapsed(
+                            hintText: widget.hint,
+                            hintStyle: TextStyle(color: ws.textFaint),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(width: WsMetrics.space2),
-                Padding(
-                  padding: const .symmetric(vertical: 6),
-                  child: SendButton(
-                    label: widget.send,
-                    busy: _sending,
-                    onPressed: _said.isEmpty || _sending ? null : _send,
-                    disabledReason: _sending
-                        ? 'Sending'
-                        : 'Write something first',
+                  const SizedBox(width: WsMetrics.space2),
+                  Padding(
+                    padding: const .symmetric(vertical: 6),
+                    child: SendButton(
+                      label: widget.send,
+                      busy: _sending,
+                      onPressed: _said.isEmpty || _sending ? null : _send,
+                      disabledReason: _sending
+                          ? 'Sending'
+                          : 'Write something first',
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          if (agents != null) UnknownAgent(known: agents.known, text: _text),
-        ],
+            if (agents != null) UnknownAgent(known: agents.known, text: _text),
+          ],
+        ),
       ),
     );
   }

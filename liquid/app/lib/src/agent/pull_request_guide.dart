@@ -323,7 +323,20 @@ class const _Excerpt({
                   .removed => ws.diffDel,
                   _ => null,
                 },
-                child: Text(line.text, style: mono),
+                child: Row(
+                  crossAxisAlignment: .start,
+                  children: [
+                    SizedBox(
+                      width: WsMetrics.space4,
+                      child: Text(switch (line.kind) {
+                        .added => '+',
+                        .removed => '−',
+                        _ => '',
+                      }, style: mono),
+                    ),
+                    Expanded(child: Text(line.text, style: mono)),
+                  ],
+                ),
               ),
             if (lines.length > shown.length)
               Text(

@@ -7,6 +7,7 @@ import 'package:liquid/src/editing/lines.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/agent/file_selection.dart';
 import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/diff/diff_lines.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/diff/diff_view.dart';
 import 'package:liquid/src/diff/file_tile.dart';
@@ -139,6 +140,45 @@ void main() {
       expect(rect.bottom, lessThanOrEqualTo(list.bottom));
     },
   );
+
+  testWidgets('⌥↓ and ⌥↑ go to the next change, also in the next file, and ↓ '
+      'to the next file', (tester) async {
+    String changes(String name) => [
+      for (final at in [10, 200, 400])
+        '@@ -$at,51 +$at,51 @@\n-old\n+$name $at\n${' same\n' * 50}',
+    ].join();
+    await show(
+      tester,
+      turns: twoTurns,
+      changes: [fileOf('a.txt'), fileOf('b.txt')],
+      patches: {'a.txt': changes('a'), 'b.txt': changes('b')},
+    );
+    final list = tester.getRect(
+      find.descendant(
+        of: find.byType(StackedDiff),
+        matching: find.byType(ListView),
+      ),
+    );
+    void expectOnTop(Finder finder) => expect(
+      tester.getRect(finder).top,
+      inInclusiveRange(list.top, list.top + 3 * UnifiedLineRow.height),
+    );
+    for (final text in ['a 10', 'a 200', 'a 400', 'b 10', 'b 200']) {
+      await chord(tester, .altLeft, .arrowDown);
+      expectOnTop(containing(text));
+    }
+    for (final text in ['b 10', 'a 400']) {
+      await chord(tester, .altLeft, .arrowUp);
+      expectOnTop(containing(text));
+    }
+    await key(tester, .arrowDown);
+    expectOnTop(
+      find.descendant(
+        of: find.byType(StackedDiff),
+        matching: find.text('b.txt'),
+      ),
+    );
+  });
 
   testWidgets('a cut file says so below its lines and still opens', (
     tester,
@@ -465,7 +505,7 @@ void main() {
     await chooseScope(tester, 'Latest turn', 'Changes');
     await tap(tester, find.bySemanticsLabel('Comment on line 2'));
     final field = find.byKey(const Key('diff-comment-field'));
-    await tester.enterText(field, 'In this one.');
+    await typeInto(tester, field, 'In this one.');
     await tap(tester, find.text('Comment'));
     expectOne(find.text('In this one.'));
     await tap(tester, find.bySemanticsLabel('Comment on line 3'));
@@ -488,7 +528,7 @@ void main() {
     expectNone(find.text('In this one.'));
     expectNone(field);
     await tap(tester, find.bySemanticsLabel('Comment on line 2'));
-    await tester.enterText(field, 'In api.');
+    await typeInto(tester, field, 'In api.');
     await tap(tester, find.text('Comment'));
     expectOne(find.text('In api.'));
     final [_, own, other] = state.thread.diff.comments.value;
@@ -575,7 +615,8 @@ void main() {
     await tester.sendKeyUpEvent(.shiftLeft);
     await tester.pumpAndSettle();
 
-    await tester.enterText(
+    await typeInto(
+      tester,
       find.byKey(const Key('diff-comment-field')),
       'Rename this.',
     );
@@ -620,7 +661,8 @@ void main() {
     final chip = find.text('a.txt +2');
     await tester.tap(find.bySemanticsLabel('Comment on line 2'));
     await tester.pumpAndSettle();
-    await tester.enterText(
+    await typeInto(
+      tester,
       find.byKey(const Key('diff-comment-field')),
       'Rename this.',
     );

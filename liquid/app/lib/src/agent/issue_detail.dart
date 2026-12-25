@@ -6,6 +6,7 @@ import '../choice_rows.dart';
 import '../controls.dart';
 import '../listening.dart';
 import '../menu.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
@@ -257,10 +258,14 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
             spacing: WsMetrics.space2,
             children: [
               Expanded(
-                child: TextField(
-                  key: const Key('issue title'),
-                  controller: _title,
-                  autofocus: true,
+                child: WithoutKeys(
+                  builder: (keys) => TextField(
+                    key: const Key('issue title'),
+                    controller: _title,
+                    autofocus: true,
+                    inputFormatters: [keys],
+                    contextMenuBuilder: keys.menu,
+                  ),
                 ),
               ),
               GhostButton(
@@ -367,11 +372,15 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
         ),
         const SizedBox(height: WsMetrics.space4),
         if (_editingBody) ...[
-          TextField(
-            key: const Key('issue body'),
-            controller: _body,
-            minLines: 3,
-            maxLines: 12,
+          WithoutKeys(
+            builder: (keys) => TextField(
+              key: const Key('issue body'),
+              controller: _body,
+              minLines: 3,
+              maxLines: 12,
+              inputFormatters: [keys],
+              contextMenuBuilder: keys.menu,
+            ),
           ),
           Row(
             mainAxisAlignment: .end,
@@ -526,16 +535,20 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
               children: [
                 Semantics(
                   label: 'Add a comment',
-                  child: TextField(
-                    key: const Key('issue comment'),
-                    controller: _comment,
-                    minLines: 2,
-                    maxLines: 8,
-                    decoration: InputDecoration(
-                      hintText: 'Leave a comment',
-                      filled:
-                          _detail.commentAudiences && _audience == 'internal',
-                      fillColor: ws.warning.withValues(alpha: 0.08),
+                  child: WithoutKeys(
+                    builder: (keys) => TextField(
+                      key: const Key('issue comment'),
+                      controller: _comment,
+                      inputFormatters: [keys],
+                      contextMenuBuilder: keys.menu,
+                      minLines: 2,
+                      maxLines: 8,
+                      decoration: InputDecoration(
+                        hintText: 'Leave a comment',
+                        filled:
+                            _detail.commentAudiences && _audience == 'internal',
+                        fillColor: ws.warning.withValues(alpha: 0.08),
+                      ),
                     ),
                   ),
                 ),
@@ -560,9 +573,15 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
                         entries: (choose) =>
                             choiceRows(_audiences, _audience, choose),
                       ),
-                    PrimaryButton(
-                      label: _busy ? 'Posting comment' : 'Comment',
-                      onPressed: () => unawaited(_send()),
+                    ValueListenableBuilder(
+                      valueListenable: _comment,
+                      builder: (context, typed, _) => PrimaryButton(
+                        label: _busy ? 'Posting comment' : 'Comment',
+                        onPressed: typed.text.trim().isEmpty
+                            ? null
+                            : () => unawaited(_send()),
+                        disabledReason: 'Write something first',
+                      ),
                     ),
                   ],
                 ),
