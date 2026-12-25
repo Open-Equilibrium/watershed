@@ -145,6 +145,8 @@ void main() {
       ]);
       final board = kit.boardOf(tester);
       if (paged) board.sheets = const [Rect.fromLTWH(0, 0, 600, 800)];
+      board.notifyListeners();
+      await tester.pumpAndSettle();
       kit.core.refuseNext = 1;
       final first = board.elements.single;
       unawaited(
@@ -190,9 +192,10 @@ void main() {
         }
         final before = reads(.drawing);
         unawaited(board.edit(remove: [box.id!]));
-        same(board, 'at once');
+        final atOnce = board.elements.map(_seen).toList();
         await tester.pumpAndSettle();
         same(board, 'without its box');
+        expect(atOnce, board.elements.map(_seen));
         expect(reads(.drawing), before);
       },
     );

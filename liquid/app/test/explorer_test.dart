@@ -325,7 +325,7 @@ void main() {
     await typeTitle(tester, 'Trip');
     final area = kit.core.areas.single.id;
     kit.change(
-      mutation(.createPage, area: area, text: 'Day one', page: pageId()),
+      mutation(.createPage, area: area, text: 'Day one', parent: pageId()),
     );
     await tester.pumpAndSettle();
     Future<void> foldAndUnfold() async {
@@ -350,7 +350,7 @@ void main() {
     expectOne(find.text('Delete the Page “Trip”?'));
     await tap(tester, find.text('Cancel'));
     await choose('Save as template');
-    expect(kit.core.pagesOf(area).last.template, isTrue);
+    expect(kit.core.pagesOf(area).where((page) => page.template), hasLength(1));
     await foldAndUnfold();
     await renameTripToPorto(tester);
     expectOne(inSidebar('Porto'));

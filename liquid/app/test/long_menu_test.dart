@@ -290,7 +290,12 @@ void main() {
     final shown = [
       for (final table in kit.workspace.tables.value) titled(table.name),
     ];
-    await _mouseAt(tester, tester.getCenter(find.text(shown[2])));
+    await _mouseAt(
+      tester,
+      tester.getCenter(
+        inside(find.byKey(const Key('table picker')), find.text(shown[2])),
+      ),
+    );
     expect(_lit(tester, shown[2]), isTrue);
     await tester.enterText(find.byKey(const Key('table search')), 'T');
     await tester.pumpAndSettle();

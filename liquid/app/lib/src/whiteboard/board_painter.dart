@@ -76,7 +76,7 @@ class BoardPainter({
     ..translate(-board.origin.dx, -board.origin.dy);
 
   static double _pastPixel(double at) =>
-      ((at - at.floorToDouble()) * 1024).roundToDouble() / 1024;
+      ((at - at.floorToDouble()) * 65536).roundToDouble() / 65536;
 
   (ui.Image, Offset)? _kept(Size size, Rect view) {
     final kept = this.kept;
