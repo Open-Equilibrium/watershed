@@ -46,6 +46,7 @@ mod terminal;
 mod threads;
 mod updates;
 mod window;
+mod workflows;
 
 use support::*;
 
