@@ -360,7 +360,8 @@ impl<S: Store> Workspace<S> {
         self.pending.clear();
         self.noted.clear();
         self.files_due.clear();
-        self.docs.retain(|_, loaded| loaded.chunks > 0);
+        self.docs
+            .retain(|_, loaded| loaded.chunks > 0 && loaded.brought.is_empty());
         for loaded in self.docs.values_mut() {
             loaded.follows.check_again();
             if loaded.doc.rollback() > 0 {

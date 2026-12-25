@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use automerge::transaction::Transactable;
-use automerge::{ActorId, AutoCommit, ChangeHash, Patch, ROOT, ReadDoc};
+use automerge::{ActorId, AutoCommit, Change, ChangeHash, Patch, ROOT, ReadDoc};
 
 use crate::app::{AppRuntime, AppRuntimeSource, Hosted};
 use crate::capability::CapabilityRef;
@@ -89,6 +89,7 @@ pub(crate) struct Loaded {
     pub(crate) added: Vec<&'static str>,
     pub(crate) past: Option<Followed>,
     pub(crate) follows: Follows,
+    pub(crate) brought: Vec<Change>,
 }
 
 impl Loaded {
@@ -105,11 +106,12 @@ impl Loaded {
             added: Vec::new(),
             past: None,
             follows: Follows::default(),
+            brought: Vec::new(),
         }
     }
 
     pub(crate) fn rests(&self) -> bool {
-        self.chunks > 0 && self.doc.pending_ops() == 0
+        self.chunks > 0 && self.brought.is_empty() && self.doc.pending_ops() == 0
     }
 
     pub(crate) fn grew(&mut self, change: &automerge::Change) {
@@ -131,6 +133,7 @@ impl Loaded {
 
     pub(crate) fn unwritten(&mut self, made: ChangeHash) -> Vec<u8> {
         let mut changes = self.follows.take_unstored();
+        changes.append(&mut self.brought);
         let mut chunk = Vec::new();
         if self.chunks > 0 {
             chunk = root_map::chunk(&std::mem::take(&mut self.added));

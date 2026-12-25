@@ -1,11 +1,11 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, Change, ChangeHash, PatchAction, Prop, ROOT};
 
 use crate::copies::Held;
 use crate::database;
-use crate::model::{self, BLOCKS, SORT, VIEWS, WRITTEN};
+use crate::model::{self, BLOCKS, DELETED, SORT, VIEWS, WRITTEN};
 use crate::order::Order;
 use crate::page_begun::{Begun, Entry, Part, begin, is_begun};
 use crate::role::Scope;
@@ -14,13 +14,12 @@ use crate::row_page::{CLOSED, has_content, holder};
 use crate::section::{set_value, value_runs};
 use crate::sort_key::as_placed;
 use crate::store::Store;
-use crate::template::{Names, PagePart};
+use crate::template::Names;
 use crate::template_read::Threads;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_table::table_changed;
 use crate::{
     BlockId, BlockKind, Changed, Document, Error, Mutation, PageId, Permission, RowId, Used, View,
-    ViewId,
 };
 
 const MAX_PAGES_STARTED_AGAIN: usize = 100;
@@ -52,6 +51,13 @@ pub(crate) struct Follows {
 pub(crate) fn fixed_id(page: &PageId, part: &str) -> String {
     let digest = u128::from_be_bytes(seed(&format!("page-template/{page}/{part}")));
     format!("{digest:032x}")
+}
+
+fn id_in(page: &PageId, part: &str, again: Option<usize>) -> String {
+    match again {
+        Some(again) => fixed_id(page, &format!("{again}/{part}")),
+        None => fixed_id(page, part),
+    }
 }
 
 pub(crate) fn set(doc: &mut AutoCommit, table: &BlockId, template: &PageId) -> Result<(), Error> {
@@ -301,7 +307,7 @@ impl<S: Store> Workspace<S> {
             ..Follows::default()
         };
         if let Some(template) = template {
-            let part = self.template_part(&template, page, &before)?;
+            let part = self.template_part(&template, page, &before, None)?;
             let mut base = self.unwritten_row_page(page)?.doc;
             let first = match loaded.chunks {
                 0 => loaded.doc.get_changes(&[]),
@@ -346,7 +352,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<(), Error> {
         let mut anew = self.begun_doc(&Document::Page(page.clone()))?.doc;
         let mut base = self.unwritten_row_page(page)?.doc;
-        let part = self.template_part(template, page, &Follows::default())?;
+        let part = self.template_part(template, page, &Follows::default(), None)?;
         let made = begin(&mut anew, &mut base, part)?;
         assert!(made == changes, "a Page shows what it would show anew");
         Ok(())
@@ -455,14 +461,18 @@ impl<S: Store> Workspace<S> {
         template: &PageId,
         page: &PageId,
         before: &Follows,
+        again: Option<usize>,
     ) -> Result<Part, Error> {
         let mut views = self.views(template, 0, usize::MAX)?;
         let mut names = Names::default();
         names.set(template.as_str(), page.as_str());
         for view in &views {
-            names.set(view.id.as_str(), &fixed_id(page, view.id.as_str()));
+            names.set(view.id.as_str(), &id_in(page, view.id.as_str(), again));
             if copies_block(view) {
-                names.set(view.block.as_str(), &fixed_id(page, view.block.as_str()));
+                names.set(
+                    view.block.as_str(),
+                    &id_in(page, view.block.as_str(), again),
+                );
             }
         }
         let named = |view: &View| entries_of(view, |id| names.of(id));
@@ -518,6 +528,7 @@ impl<S: Store> Workspace<S> {
             entries,
             kept,
             tied,
+            hidden: again.is_some(),
         })
     }
 
@@ -710,18 +721,22 @@ impl<S: Store> Workspace<S> {
         fits(blocks)?;
         let mut written = Written::default();
         let mut placed: Vec<(PageId, Vec<View>)> = Vec::new();
-        let mut parts = None;
         for page in again {
+            let hidden = self.bring_again(&page, &template)?;
             let views = self.views(&page, 0, usize::MAX)?;
             if let (Some(first), Some(last)) = (views.first(), views.last()) {
                 written.absorb(self.write_remove_views(&page, &first.id, &last.id)?);
             }
-            let part = match &mut parts {
-                Some(part) => part,
-                none => none.insert(self.template_page(&page, &template)?),
-            };
             written.absorb(Written::views(&page));
-            let views = self.place_again(&page, part)?;
+            let loaded = self.docs.get_mut(&Document::Page(page.clone()));
+            let loaded = loaded.ok_or(Error::NotFound)?;
+            for (map, id) in hidden {
+                let entries = model::child(&loaded.doc, &ROOT, map).ok_or(Error::NotFound)?;
+                let entry = model::child(&loaded.doc, &entries, &id).ok_or(Error::NotFound)?;
+                loaded.doc.put(&entry, DELETED, false)?;
+            }
+            loaded.order = None;
+            let views = self.views(&page, 0, usize::MAX)?;
             placed.push((page, views));
         }
         self.show_placed(&placed, &mut written)?;
@@ -731,27 +746,30 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    fn template_page(&mut self, page: &PageId, template: &PageId) -> Result<PagePart, Error> {
-        let copying = self.copies_onto(page, template)?;
-        let parts = self.template_definition(copying, PageId::new()?)?;
-        let owner = self.template_of(page)?;
-        self.all_stay_in_template(&parts.outside, owner.as_ref())?;
-        parts.pages.into_iter().next().ok_or(Error::NotFound)
-    }
-
-    fn place_again(&mut self, page: &PageId, part: &PagePart) -> Result<Vec<View>, Error> {
-        let mut names = Names::default();
-        names.set(part.id.as_str(), page.as_str());
-        for view in Order::read(&part.doc).window(0, usize::MAX) {
-            names.set(view.id.as_str(), ViewId::new()?.as_str());
-            if copies_block(&view) {
-                names.block(&view.block)?;
-            }
-        }
-        self.place_views(page, None, &part.doc, &names)?;
+    fn bring_again(&mut self, page: &PageId, template: &PageId) -> Result<BTreeSet<Entry>, Error> {
+        let views = self.views(template, 0, usize::MAX)?;
+        let doc = self.page_doc(page)?;
+        debug_assert_eq!(doc.pending_ops(), 0, "fixed changes come before the Action");
+        let known: HashSet<String> = model::children(doc, VIEWS)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        let taken = |again: usize| {
+            let mut ids = views
+                .iter()
+                .map(|view| id_in(page, view.id.as_str(), Some(again)));
+            ids.any(|id| known.contains(&id))
+        };
+        let again = (1..).find(|again| !taken(*again)).ok_or(Error::TooMany)?;
+        let part = self.template_part(template, page, &Follows::default(), Some(again))?;
+        let entries = part.entries.clone();
+        let mut base = self.unwritten_row_page(page)?.doc;
         let loaded = self.docs.get_mut(&Document::Page(page.clone()));
-        loaded.ok_or(Error::NotFound)?.order = None;
-        self.views(page, 0, usize::MAX)
+        let loaded = loaded.ok_or(Error::NotFound)?;
+        let changes = begin(&mut loaded.doc, &mut base, part)?;
+        let changes = changes.into_iter().map(|(_, change)| change);
+        loaded.brought.extend(changes);
+        Ok(entries)
     }
 
     pub(crate) fn write_page_template(

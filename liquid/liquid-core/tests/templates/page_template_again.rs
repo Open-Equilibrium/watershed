@@ -1,6 +1,8 @@
-use super::page_template::{Customers, sets};
+use std::collections::BTreeSet;
+
+use super::page_template::{Customers, all_agree, sets};
 use super::*;
-use liquid_core::{Actor, AgentProfileId, Grant, Origin, Request, Target};
+use liquid_core::{ActionId, Actor, AgentProfileId, Grant, Origin, Request, Target};
 
 impl Customers {
     pub(super) fn again(&self, rows: Vec<RowId>) -> Mutation {
@@ -177,4 +179,188 @@ fn pages_with_too_many_blocks_together_do_not_start_again_at_once() {
     let again = c.again([&rows[..2], &rows[1..2]].concat());
     apply(&mut c.w, again).unwrap();
     assert_eq!(c.texts_of(&rows[1]).len(), 200);
+}
+
+impl Customers {
+    fn starts_again(&mut self) -> Applied {
+        let again = self.again(vec![self.row.clone()]);
+        apply(&mut self.w, again).unwrap()
+    }
+
+    fn written_on_three_devices() -> [Self; 3] {
+        let mut c = Self::new();
+        c.write("Called on Monday");
+        c.change_template("Who pays them");
+        c.on_devices()
+    }
+}
+
+const OLD: [&str; 3] = ["# Contact", "Who calls them", "Called on Monday"];
+const ANEW: [&str; 2] = ["# Contact", "Who pays them"];
+
+#[test]
+fn devices_that_start_a_page_again_offline_end_with_one_set_of_blocks() {
+    let [mut desk, mut laptop, mut phone] = Customers::written_on_three_devices();
+    let done = desk.starts_again();
+    laptop.starts_again();
+    laptop.write("Paid on Tuesday");
+    let page = desk.page();
+    let block = desk.w.views(&page, 0, 10).unwrap()[1].block.clone();
+    apply(&mut desk.w, splice(&page, &block, 1, 3, "Ada")).unwrap();
+    let texts = all_agree(&mut desk, &mut laptop, &mut phone);
+    assert_eq!(texts, ["# Contact", "Ada pays them", "Paid on Tuesday"]);
+
+    desk.w.revert(&owner(), &[done.action]).unwrap();
+    let texts = all_agree(&mut desk, &mut laptop, &mut phone);
+    let mut all = [&OLD[..], &["Paid on Tuesday"]].concat();
+    let mut texts = texts;
+    (all.sort_unstable(), texts.sort());
+    assert_eq!(texts, all);
+}
+
+#[test]
+fn one_undo_takes_back_what_two_devices_started_again() {
+    for later in [false, true] {
+        let [mut desk, mut laptop, mut phone] = Customers::written_on_three_devices();
+        let done = [desk.starts_again(), laptop.starts_again()];
+        assert_eq!(all_agree(&mut desk, &mut laptop, &mut phone), ANEW);
+        let [first, second] = done.map(|done| done.action);
+        match later {
+            true => laptop.w.revert(&owner(), &[second]).unwrap(),
+            false => desk.w.revert(&owner(), &[first]).unwrap(),
+        };
+        assert_eq!(all_agree(&mut desk, &mut laptop, &mut phone), OLD);
+    }
+}
+
+#[test]
+fn devices_that_start_again_from_other_versions_of_the_template_lose_nothing() {
+    for turned in [false, true] {
+        let [mut desk, mut laptop, mut phone] = Customers::written_on_three_devices();
+        laptop.change_template("Who writes to them");
+        desk.starts_again();
+        laptop.starts_again();
+        let mut texts = match turned {
+            true => all_agree(&mut laptop, &mut desk, &mut phone),
+            false => all_agree(&mut desk, &mut laptop, &mut phone),
+        };
+        texts.sort();
+        assert_eq!(texts, ["# Contact", "Who pays them", "Who writes to them"]);
+        assert_eq!(phone.shown().0.len(), 2);
+    }
+}
+
+#[test]
+fn an_undo_on_one_device_never_empties_a_page_the_other_started_again() {
+    for letters in 1..=40 {
+        let [mut desk, mut laptop, mut phone] = Customers::written_on_three_devices();
+        for (device, letters) in [(&mut desk, 20), (&mut laptop, letters)] {
+            let noted = device.write(&"x".repeat(letters));
+            device.w.revert(&owner(), &[noted.action]).unwrap();
+        }
+        laptop.starts_again();
+        let done = desk.starts_again();
+        desk.w.revert(&owner(), &[done.action]).unwrap();
+        let texts = all_agree(&mut desk, &mut laptop, &mut phone);
+        for part in ["# Contact", "Who "] {
+            let part = texts.iter().any(|text| text.starts_with(part));
+            assert!(part, "{letters} letters: {texts:?}");
+        }
+        match letters {
+            1..=20 => assert_eq!(texts, OLD),
+            40 => assert_eq!(texts, ANEW),
+            _ => {}
+        }
+    }
+}
+
+struct Round {
+    c: Customers,
+    began: Option<(ActionId, BTreeSet<String>)>,
+}
+
+#[test]
+fn devices_agree_on_pages_started_again_in_any_order() {
+    let seeds = std::env::var("START_AGAIN_SEEDS").ok();
+    let seeds = seeds.map_or(30, |seeds| seeds.parse().unwrap());
+    for seed in 1..=seeds {
+        rounds_of_starting_again(seed);
+    }
+}
+
+fn rounds_of_starting_again(seed: u64) {
+    let mut random = common::Random::of(seed);
+    let mut c = Customers::new();
+    c.write("own-0.");
+    let mut devices: [Round; 2] = c.on_devices().map(|c| Round { c, began: None });
+    let mut kept = BTreeSet::from(["own-0.".to_owned()]);
+    let mut count = 0;
+    for round in 0..6 {
+        let mut either = BTreeSet::new();
+        let mut gone = BTreeSet::new();
+        let mut new_template = false;
+        let mut undone = false;
+        for step in 0..8 {
+            let device = &mut devices[random.below(2)];
+            count += 1;
+            match random.below(6) {
+                0..3 => {
+                    let word = format!("own-{count}.");
+                    device.c.write(&word);
+                    kept.insert(word);
+                }
+                3 if step < 2 => {
+                    device.c.change_template(&format!("Who asks {count}"));
+                    new_template = true;
+                }
+                4 if device.began.is_none() => {
+                    let shown = device.c.texts().into_iter();
+                    let words = shown.filter(|text| text.starts_with("own-")).collect();
+                    let done = device.c.starts_again();
+                    device.began = Some((done.action, words));
+                }
+                5 if random.below(3) == 0 => {
+                    if let Some((action, words)) = device.began.take() {
+                        device.c.w.revert(&owner(), &[action]).unwrap();
+                        either.extend(words);
+                        undone = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let started = devices.iter_mut().filter_map(|device| device.began.take());
+        let started: Vec<_> = started.collect();
+        for (_, words) in &started {
+            gone.extend(words.iter().cloned());
+        }
+        let [first, second] = &mut devices;
+        first.c.receive(&mut [&mut second.c]);
+        second.c.receive(&mut [&mut first.c]);
+        let shown = first.c.shown();
+        let told = format!("seed {seed}, round {round}: {:?}", shown.1);
+        assert_eq!(second.c.shown(), shown, "{told}");
+        assert!(!shown.1.is_empty(), "{told}");
+        let words: Vec<_> = shown
+            .1
+            .iter()
+            .filter(|text| text.starts_with("own-"))
+            .collect();
+        let unique: BTreeSet<_> = words.iter().map(|word| (*word).clone()).collect();
+        assert_eq!(unique.len(), words.len(), "{told}");
+        for word in kept.difference(&gone) {
+            assert!(
+                either.contains(word) || unique.contains(word),
+                "{word} in {told}"
+            );
+        }
+        for word in gone.difference(&either) {
+            assert!(!unique.contains(word), "{word} in {told}");
+        }
+        if !undone && !new_template && !started.is_empty() {
+            let rest = shown.1.iter().filter(|text| !text.starts_with("own-"));
+            assert_eq!(rest.count(), 2, "{told}");
+        }
+        kept = unique;
+    }
 }
