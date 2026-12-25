@@ -28,7 +28,7 @@ Meta-Harness's T3 server runs project Git on its host as shipped. Liquid present
 
 ## Meta-Harness agent sessions
 
-Meta-Harness starts pinned T3 on 127.0.0.1 with telemetry and `t3 connect` activity publishing off. It issues a local, unlogged owner bearer token per connection. HTTP reads of T3 `/api` routes (file previews, PR diffs) send it only to that loopback origin, without proxies or redirects. One service owns T3's data folder. Before launch it stops the process in `server-runtime.json` only if still running the pinned `t3 serve`.
+Meta-Harness starts pinned T3 on 127.0.0.1 with telemetry and `t3 connect` activity publishing off. It issues a local, unlogged owner bearer token per connection. HTTP reads of T3 `/api` routes (file previews, PR diffs) send it only to that loopback origin, without proxies or redirects. One service owns T3's data folder. Before launch it stops the process in `server-runtime.json` only if still running the pinned `t3 serve`. **Accepted risk until T3 0.1.18:** the pinned 0.1.17 carries Node 26.14.0, whose `JSON.parse` can corrupt memory (CVE-2026-143945), and T3 reads notebooks from foreign checkouts and webhook bodies with it.
 
 T3 Permissions governs unattended actions. Full access, T3's default, gives agents and tools the user's OS permissions. A thread shown in two views keeps the narrower choice: a view raises a thread's Permissions only when the person chose more in that view.
 
@@ -73,6 +73,8 @@ Liquid reads a subagent on a host it has no connection to only through the threa
 ### Terminal access
 
 Only local bearer clients and paired devices may run agents through the Meta-Harness API, open thread terminals or use preview relays. Linked hosts cannot use these calls. Terminals run the host shell with user permissions. Neither Liquid nor Meta-Harness logs or stores terminal bytes. T3 deletes logged output on close.
+
+Liquid gives each terminal 10 MB of scrollback, because under a small limit plain output can corrupt memory in the pinned Ghostty once the terminal is about 320 columns wide (GHSA-w9q4-5jvv-mcv4). **Accepted risk:** upstream proves no limit safe; the fix comes with libghostty 0.0.14. The terminal shows no pictures: it drops Kitty graphics undecoded, since one of 33 KB could hold the app still for half a minute.
 
 ### Preview relay
 
@@ -322,9 +324,9 @@ An artifact is a report a pull request's checks or author published on GitHub, s
 
 Dependency policy requires minimal dependencies, exact pins and committed lockfiles. CI runs `cargo audit` (RustSec), `cargo deny` ([licenses, bans, sources and advisories](deny.toml)) and `pnpm audit`. Build scripts and procedural macros execute during compilation. Isolation must limit damage regardless of language.
 
-TLS: rustls uses its aws-lc-rs provider, which compiles AWS-LC from the `aws-lc-sys` crate and offers hybrid X25519MLKEM768 post-quantum key exchange first by default. [The Cargo configuration](.cargo/config.toml) sets `AWS_LC_SYS_USE_SYSTEM=0`, so a build never links an AWS-LC it happens to find on the machine. The `ring` provider is not used: rustls 0.23.48 deprecates it, and it has no post-quantum key exchange.
+TLS: rustls uses its aws-lc-rs provider, which compiles AWS-LC from the `aws-lc-sys` crate and offers hybrid X25519MLKEM768 post-quantum key exchange first by default. [The Cargo configuration](.cargo/config.toml) forces `AWS_LC_SYS_USE_SYSTEM=0`, whatever the shell sets, so a build never links an AWS-LC it happens to find on the machine. The `ring` provider is not used: rustls 0.23.48 deprecates it, and it has no post-quantum key exchange.
 
-Liquid builds libghostty from source (`source: compile`), never prebuilt. Both libghostty and flterm are pre-1.0 with one maintainer each. CI verifies the Zig 0.16.0 archive SHA-256 and pinned Ghostty commit SHA. Local builds verify neither, using `zig` on PATH and source from `GHOSTTY_SRC`, a root `ghostty/` checkout or GitHub archive.
+Liquid builds libghostty from source (`source: compile`), never prebuilt. Both libghostty and flterm are pre-1.0 with one maintainer each. CI verifies the Zig 0.16.0 archive SHA-256 and pinned Ghostty commit SHA. Local builds verify neither, using `zig` on PATH and the pinned commit's GitHub archive, which the build hook keeps in its cache; it does not see `GHOSTTY_SRC`.
 
 [`liquid/viewers.lock`](liquid/viewers.lock) pins the six npm packages of the Office viewer and pele, which draws Mermaid diagrams, with their SHA-512. [The installer](scripts/install-viewers.mjs) runs no package script, unpacks an archive only after its digest matches, packs only the files the viewer needs, removes only files an earlier inventory names and writes the inventory of the installed files last; an app build whose viewer, lock or installer differs from the inventory, or that has none after an interrupted installation, fails. Registry signatures and build provenance of these versions are verified. **Accepted risks:** both projects are young; the Office viewer has one npm maintainer, pele four. pele's bundle was rebuilt byte for byte from its public source. Of the Office engines only the font decoder was rebuilt byte for byte from source; for the others the provenance record is the only proof.
 
@@ -335,5 +337,5 @@ Every dependency addition or pin change, including Dependabot, checks the new ve
 [Dependabot](.github/dependabot.yml) groups weekly Cargo, pub, npm and GitHub Actions updates at least three days old. The monthly audit extends beyond automation.
 
 - **Builds.** Both `rust-toolchain.toml` files, Flutter in `liquid/app/pubspec.yaml`, `.node-version`, pnpm, [CI tools and downloads](.github/workflows/ci.yml) including flutter_rust_bridge codegen, [T3](meta-harness/t3.lock) and its declared Node version, [the Office viewer and pele](liquid/viewers.lock).
-- **Native dependencies.** Vendored C including SQLCipher and OpenSSL, [third-party material](THIRD_PARTY_NOTICES.md), Bubblewrap and `sandbox-exec`. For libghostty, flterm and Zig, include pins, checksums, releases, advisories and maintainers.
+- **Native dependencies.** Vendored C including SQLCipher and OpenSSL, [third-party material](THIRD_PARTY_NOTICES.md) and `sandbox-exec`. For libghostty, flterm and Zig, include pins, checksums, releases, advisories and maintainers.
 - **Upstreams.** Verify identity, maintainer concentration, releases, platform bug responses and upstream-only advisories for untrusted input parsers, cryptography and native code.
