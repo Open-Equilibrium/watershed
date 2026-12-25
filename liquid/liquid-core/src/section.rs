@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use automerge::marks::{ExpandMark, Mark};
 use automerge::transaction::Transactable;
@@ -335,6 +335,26 @@ fn unmark(
     Ok(())
 }
 
+fn laid(doc: &AutoCommit, text: &ObjId, (start, end): (usize, usize)) -> Result<Vec<Mark>, Error> {
+    let mut laid = marks::of(doc, text, None)?;
+    laid.retain(|mark| mark.start < end && start < mark.end);
+    Ok(laid)
+}
+
+fn clear(
+    doc: &mut AutoCommit,
+    text: &ObjId,
+    (start, end): (usize, usize),
+    goes: impl Fn(&str) -> bool,
+) -> Result<(), Error> {
+    let laid = laid(doc, text, (start, end))?;
+    let names: BTreeSet<&str> = laid.iter().map(Mark::name).collect();
+    for name in names.into_iter().filter(|name| goes(name)) {
+        unmark(doc, text, start, end, name)?;
+    }
+    Ok(())
+}
+
 fn marks_at(doc: &AutoCommit, text: &ObjId, at: usize) -> Result<Vec<TextMark>, Error> {
     Ok(found(Some(&doc.get_marks(text, at, None)?)))
 }
@@ -420,7 +440,9 @@ pub(crate) fn edit(doc: &mut AutoCommit, text: &ObjId, edit: &SectionEdit) -> Re
                 return Err(Error::OutOfRange);
             }
             let found = marker(doc, text, *at).ok_or(Error::OutOfRange)?;
-            doc.put(&found, INDENT, u64::from(*level))?;
+            if indent_of(doc, &found)? != u64::from(*level) {
+                doc.put(&found, INDENT, u64::from(*level))?;
+            }
         }
         SectionEdit::Append { style } => {
             let end = doc.length(text);
@@ -428,7 +450,10 @@ pub(crate) fn edit(doc: &mut AutoCommit, text: &ObjId, edit: &SectionEdit) -> Re
         }
         SectionEdit::Style { at, style } => {
             let found = marker(doc, text, *at).ok_or(Error::OutOfRange)?;
-            doc.put(&found, STYLE, model::style_name(*style)?)?;
+            let name = model::style_name(*style)?;
+            if model::style(model::string(doc, &found, STYLE).as_deref()) != *style {
+                doc.put(&found, STYLE, name)?;
+            }
         }
         SectionEdit::Mark {
             start,
@@ -436,7 +461,14 @@ pub(crate) fn edit(doc: &mut AutoCommit, text: &ObjId, edit: &SectionEdit) -> Re
             mark: added,
         } => {
             range(doc, text, *start, *end)?;
-            mark(doc, text, *start, *end, added)?;
+            let laid = laid(doc, text, (*start, *end))?;
+            let stands = laid.iter().any(|known| {
+                let known_as = TextMark::of(known.name(), known.value());
+                known.start <= *start && *end <= known.end && known_as.as_ref() == Some(added)
+            });
+            if !stands {
+                mark(doc, text, *start, *end, added)?;
+            }
         }
         SectionEdit::Unmark {
             start,
@@ -444,18 +476,11 @@ pub(crate) fn edit(doc: &mut AutoCommit, text: &ObjId, edit: &SectionEdit) -> Re
             mark: removed,
         } => {
             range(doc, text, *start, *end)?;
-            unmark(doc, text, *start, *end, removed.name())?;
+            clear(doc, text, (*start, *end), |name| name == removed.name())?;
         }
         SectionEdit::Clear { start, end } => {
             range(doc, text, *start, *end)?;
-            let laid = marks::of(doc, text, None)?;
-            let laid = laid
-                .iter()
-                .filter(|mark| mark.start < *end && *start < mark.end);
-            let laid: HashSet<&str> = laid.map(|mark| mark.name()).collect();
-            for name in MARKS.into_iter().filter(|name| laid.contains(name)) {
-                unmark(doc, text, *start, *end, name)?;
-            }
+            clear(doc, text, (*start, *end), |name| MARKS.contains(&name))?;
         }
         SectionEdit::Value { .. } => return Err(Error::WrongKind),
     }

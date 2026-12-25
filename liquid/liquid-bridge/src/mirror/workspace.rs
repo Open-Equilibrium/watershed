@@ -199,27 +199,32 @@ impl ViewOutcome {
     }
 }
 
+pub(crate) fn applied(action: String) -> BridgeApplied {
+    BridgeApplied {
+        action,
+        area: None,
+        page: None,
+        block: None,
+        view: None,
+        at: None,
+        field: None,
+        row: None,
+        rows: Vec::new(),
+        option: None,
+        tab: None,
+        elements: Vec::new(),
+        line: None,
+        automation: None,
+        role: None,
+        comment: None,
+        ran: Vec::new(),
+    }
+}
+
 impl Mirror<BridgeApplied> for Applied {
     fn mirror(self) -> BridgeApplied {
-        let mut answer = BridgeApplied {
-            action: self.action.mirror(),
-            area: None,
-            page: None,
-            block: None,
-            view: None,
-            at: None,
-            field: None,
-            row: None,
-            rows: Vec::new(),
-            option: None,
-            tab: None,
-            elements: Vec::new(),
-            line: None,
-            automation: None,
-            role: None,
-            comment: None,
-            ran: self.ran.mirror(),
-        };
+        let mut answer = applied(self.action.mirror());
+        answer.ran = self.ran.mirror();
         match self.created {
             Some(Created::Area(area)) => answer.area = Some(area.mirror()),
             Some(Created::Page(page)) => answer.page = Some(page.mirror()),
