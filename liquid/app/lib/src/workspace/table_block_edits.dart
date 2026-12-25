@@ -120,6 +120,10 @@ extension _TableBlockEdits on _TableBlockState {
     }
   }
 
+  void _rowPointed() {
+    if (mounted) _point(() {});
+  }
+
   void _menusChanged() {
     if (mounted) _update(() {});
   }

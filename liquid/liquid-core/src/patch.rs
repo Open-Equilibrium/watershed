@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use automerge::legacy::{ObjectId, OpId, OpType};
+use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::transaction::Transactable;
 use automerge::{
     AutoCommit, Change, ChangeHash, ObjId, ObjType, Patch, PatchAction, Prop, ROOT, ReadDoc,
@@ -182,6 +182,30 @@ fn of_objects(doc: &mut AutoCommit, change: &Change, typed: &HashSet<ObjId>) -> 
         return doc.diff(&from, &to);
     }
     patches
+}
+
+pub(crate) fn may_touch(
+    doc: &AutoCommit,
+    change: &Change,
+    keys: &HashSet<(ObjId, String)>,
+    holders: &HashSet<ObjId>,
+) -> bool {
+    let mut above = Holders::default();
+    let mut known = HashSet::new();
+    change.decode().operations.iter().any(|operation| {
+        let object = object(&operation.obj);
+        let key = match &operation.key {
+            Key::Map(key) => Some(key.to_string()),
+            Key::Seq(_) => None,
+        };
+        let uncovers = key.is_some() && matches!(operation.action, OpType::Delete);
+        uncovers
+            || !holders.is_empty() && known.insert(object.clone()) && {
+                let mut path = above.path(doc, &object).into_iter();
+                path.any(|(holder, _)| holders.contains(&holder))
+            }
+            || key.is_some_and(|key| keys.contains(&(object, key)))
+    })
 }
 
 pub(crate) fn touched(patches: &[Patch]) -> Vec<(ObjId, String)> {

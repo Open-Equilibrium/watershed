@@ -124,7 +124,7 @@ pub(crate) fn moved_since(
     table: &BlockId,
     then: &[ChangeHash],
 ) -> Result<Vec<(&'static str, String)>, Error> {
-    let past = doc.fork_at(then)?;
+    let past = model::earlier(doc, then)?;
     let mut apart = HashSet::new();
     let (before, now) = (all_moved(&past, table), all_moved(doc, table));
     let differs = |known: &[(RowId, RowAt)], one: &(RowId, RowAt)| !known.contains(one);

@@ -7,6 +7,7 @@ use automerge::{AutoCommit, ChangeHash, ObjType, ReadDoc, ScalarValue, Value};
 use crate::automation::{ATTENTION, LAST};
 use crate::database::{CELLS, FIELDS, LINK, OPTIONS, ROWS};
 use crate::link_index::LINKS;
+use crate::marks;
 use crate::model::{self, APPS, BLOCKS, DELETED, SORT, TABLES, TEXT, VIEWS};
 use crate::proposal::PROPOSALS;
 use crate::review_lines::thread_of;
@@ -152,11 +153,7 @@ fn gathered(
     match value {
         Value::Scalar(value) => ids.push(scalar_ids(value).collect()),
         Value::Object(ObjType::Text) => {
-            let marks = match heads {
-                Some(heads) => doc.marks_at(id, heads),
-                None => doc.marks(id),
-            };
-            let marks = marks.unwrap_or_default();
+            let marks = marks::of(doc, id, heads).unwrap_or_default();
             ids.extend(marks.iter().map(|mark| scalar_ids(mark.value()).collect()));
         }
         Value::Object(ObjType::List) => {

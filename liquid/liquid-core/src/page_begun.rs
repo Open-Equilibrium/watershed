@@ -143,7 +143,7 @@ pub(crate) fn once_begun(
     {
         return Ok(heads);
     }
-    let then = doc.fork_at(&heads)?;
+    let then = model::earlier(doc, &heads)?;
     if has_content(&then, &Order::read(&then)) {
         return Ok(heads);
     }
@@ -155,7 +155,7 @@ pub(crate) fn once_begun(
         }
     }
     let all: Vec<ChangeHash> = heads.into_iter().chain(first).collect();
-    Ok(root_map::heads(&mut doc.fork_at(&all)?))
+    Ok(root_map::heads(&mut model::only_until(doc, &all)?))
 }
 
 fn below_every_person(doc: &mut AutoCommit) -> Result<(), Error> {
