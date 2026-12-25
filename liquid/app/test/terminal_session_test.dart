@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flterm/flterm.dart' show TerminalController;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:libghostty/libghostty.dart' show LibGhostty;
 import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/terminal/thread_terminal.dart';
 
@@ -115,5 +116,36 @@ void main() {
       addTearDown(shown.dispose);
       expect(shown.format(), matches(RegExp('font-weight: ?bold[^<]*>bold')));
     }
+  });
+
+  test('a picture in the output is dropped before it is unpacked', () async {
+    final session = FakeSession();
+    final terminal = ThreadTerminal(
+      'term-1',
+      session,
+      onError: fail,
+      onExit: () {},
+    );
+    addTearDown(terminal.close);
+    await terminal.attach();
+    var unpacked = 0;
+    LibGhostty.setPngDecoder((png) {
+      unpacked++;
+      return null;
+    });
+    addTearDown(LibGhostty.clearPngDecoder);
+
+    const png =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgAB'
+        'SK+kcQAAAABJRU5ErkJggg==';
+    session.emitTerminal(
+      'term-1',
+      _event(.output, '\x1b_Ga=T,f=100,i=7;$png\x1b\\after'),
+    );
+    await pumpEventQueue();
+    expect(unpacked, 0);
+    final shown = terminal.controller.createFormatter(format: .plain);
+    addTearDown(shown.dispose);
+    expect(shown.format(), contains('after'));
   });
 }

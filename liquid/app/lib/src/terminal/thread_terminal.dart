@@ -31,7 +31,10 @@ class ThreadTerminal(
   }
 
   final controller = TerminalController(
-    config: const TerminalConfig(scrollbackMaxBytes: 10_000_000),
+    config: const TerminalConfig(
+      scrollbackMaxBytes: 10_000_000,
+      kittyImageStorageLimit: 0,
+    ),
   );
   final focus = FocusNode(debugLabel: 'terminal');
   final finding = ValueNotifier(false);
