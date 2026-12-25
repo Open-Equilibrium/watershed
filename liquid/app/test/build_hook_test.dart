@@ -1,4 +1,3 @@
-import 'package:flutter_rust_bridge_hooks/flutter_rust_bridge_hooks.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../hook/build.dart';
@@ -14,16 +13,11 @@ void main() {
     expect(log.toString(), isNot(contains('not-for-logs')));
   });
 
-  test('only an unoptimized bridge holds the test entry', () {
+  test('the sources of a build are read with their spaces', () {
     expect(
-      {
-        for (final mode in FlutterRustBridgeBuildMode.values)
-          mode.name: bridgeFeatures(mode),
-      },
-      {
-        for (final mode in FlutterRustBridgeBuildMode.values)
-          mode.name: mode.name == 'debug' ? ['test-harness'] : isEmpty,
-      },
+      sources('/t/lib.dylib: /a/lib.rs /a/two\\ words.rs\n')
+          .map((file) => file.path),
+      ['/a/lib.rs', '/a/two%20words.rs'],
     );
   });
 

@@ -26,12 +26,10 @@ final class AppWorker._(final Process _process) {
   static final _fonts = <Uint8List, Future<RebuiltFont>>{};
 
   static String _program() {
-    final target = Platform.environment['CARGO_TARGET_DIR'] ?? '../../target';
-    final program = File('$target/debug/liquid-app-worker');
+    final program = File('../../target/debug/liquid-app-worker');
     if (!program.existsSync()) {
       throw StateError(
-        'build the App worker first: cargo build -p liquid-app-runtime '
-        '--features worker,unconfined-for-tests',
+        'the App worker is missing: flutter test builds it with the bridge',
       );
     }
     return program.absolute.path;

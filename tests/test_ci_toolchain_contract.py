@@ -235,7 +235,7 @@ class CiWorkflowContractTest(unittest.TestCase):
     def test_jobs_that_compile_the_bridge_restore_and_save_the_folder_its_hook_builds_into(self) -> None:
         workflow = workflow_text()
         hook = (ROOT / "liquid/app/hook/build.dart").read_text(encoding="utf-8")
-        target = re.search(r"'CARGO_TARGET_DIR': input\.packageRoot\s*\.resolve\('([^']+)'\)", hook)[1]
+        target = re.search(r"target = input\.packageRoot\.resolve\('([^']+)'\);", hook)[1]
         for job, builds in (("liquid", ("Run a shard of the Liquid app tests",)),
                             ("macos-liquid", ("Run the platform-dependent Liquid app tests", "Build the Liquid macOS app"))):
             names = list(all_steps(workflow)[job])
@@ -395,8 +395,7 @@ class CiWorkflowContractTest(unittest.TestCase):
 
             flutter = "test --concurrency=3 --file-reporter json"
             ran = dart_shards("0 2", "3 0")
-            self.assertEqual(ran[::2], [worker, worker])
-            self.assertTrue(all(line.startswith(f"|{flutter} --coverage test/") for line in ran[1::2]))
+            self.assertTrue(all(line.startswith(f"|{flutter} --coverage test/") for line in ran))
             self.assertEqual(sorted(word for line in ran for word in line.split() if "test/" in word),
                              ["test/a_test.dart", "test/b/b_test.dart", "test/core_workspace_test.dart"])
             self.assertEqual(gate("dart-coverage")[0], 0)
@@ -418,11 +417,11 @@ class CiWorkflowContractTest(unittest.TestCase):
             (root / "liquid/app/test/a_test.dart").write_text("import 'fixture.dart';\n")
             commit()
             both = f"|{flutter} test/core_workspace_test.dart test/e_test.dart"
-            self.assertEqual(gate("flutter-platform"), (0, [worker, both]))
+            self.assertEqual(gate("flutter-platform"), (0, [both]))
             for alone in ("  FontLoader('Menlo');\n", "@Timeout(Duration(minutes: 5))\nlibrary;\n"):
                 (root / "liquid/app/test/d_test.dart").write_text(alone)
-                self.assertEqual(gate("dart-shard", SHARD="1/1"), (0, [worker, f"|{flutter} --coverage [test/e_test.dart] [test/a_test.dart] "
-                                                                              "[test/b/b_test.dart test/core_workspace_test.dart] test/d_test.dart"]))
+                self.assertEqual(gate("dart-shard", SHARD="1/1"), (0, [f"|{flutter} --coverage [test/e_test.dart] [test/a_test.dart] "
+                                                                      "[test/b/b_test.dart test/core_workspace_test.dart] test/d_test.dart"]))
             for broken in ("test/a_test.dart", "test/d_test.dart"):
                 self.assertNotEqual(gate("dart-shard", SHARD="1/1", STUB_FAILED=broken)[0], 0)
                 self.assertIn(f"Failed tests:\n{broken}: works\n", said[-1])
@@ -432,17 +431,17 @@ class CiWorkflowContractTest(unittest.TestCase):
                 self.assertNotEqual(gate("dart-shard", SHARD="1/1", **{hidden: "test/a_test.dart"})[0], 0)
                 self.assertNotEqual(gate("flutter-platform", **{hidden: "test/e_test.dart"})[0], 0)
             commit("liquid/app/test/a_test.dart", "liquid/app/test/e_test.dart")
-            self.assertEqual(gate("flutter-platform", GATE_BASE="HEAD~1"), (0, [worker, f"|{flutter} test/e_test.dart"]))
+            self.assertEqual(gate("flutter-platform", GATE_BASE="HEAD~1"), (0, [f"|{flutter} test/e_test.dart"]))
             commit("liquid/app/test/a_test.dart")
-            self.assertEqual(gate("flutter-platform", GATE_BASE="HEAD~1"), (0, [worker, both]))
+            self.assertEqual(gate("flutter-platform", GATE_BASE="HEAD~1"), (0, [both]))
             commit("liquid/app/test/a_test.dart", "scripts/check-new.mjs")
-            self.assertEqual(gate("flutter-platform", GATE_BASE="HEAD~1"), (0, [worker, both]))
+            self.assertEqual(gate("flutter-platform", GATE_BASE="HEAD~1"), (0, [both]))
             self.assertEqual(gate("windows", GATE_BASE="HEAD~1"), (0, [liq, f"|{nextest} -p meta-harness-core"]))
             commit("liquid/app/test/css_glass_test.dart")
             drawn = "test/css_glass_test.dart"
             self.assertEqual(gate("flutter-platform"), (0, [
-                worker, f"|{flutter} test/core_workspace_test.dart {drawn} test/e_test.dart",
-                worker, f"|{flutter} --enable-impeller {drawn}"]))
+                f"|{flutter} test/core_workspace_test.dart {drawn} test/e_test.dart",
+                f"|{flutter} --enable-impeller {drawn}"]))
             self.assertEqual(gate("dart-shard", SHARD="1/1", STUB_SKIPPED=drawn)[0], 0)
             self.assertNotEqual(gate("flutter-platform", STUB_SKIPPED=drawn)[0], 0)
             (root / "liquid/app/test/core_workspace_test.dart").unlink()

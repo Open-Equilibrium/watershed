@@ -1,5 +1,5 @@
 use std::collections::{HashMap, VecDeque};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Condvar, LazyLock, Mutex, PoisonError, Weak};
 use std::time::Duration;
@@ -306,12 +306,8 @@ pub extern "C" fn liquid_test_passed(millis: u64) {
 }
 
 fn app_runtime() -> Result<AppRuntime, Error> {
-    let target = std::env::var_os("CARGO_TARGET_DIR").map_or_else(
-        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target"),
-        PathBuf::from,
-    );
     Ok(super::app_runtime_at(
-        target.join("debug/liquid-app-worker"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/liquid-app-worker"),
     ))
 }
 

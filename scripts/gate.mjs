@@ -93,15 +93,12 @@ function hostTests() {
 }
 
 function flutterTest(paths, runElsewhere, ...args) {
-  run(...appWorker);
   const { passed, ran, skipped } = flutterTests(paths, ...args);
   if (!passed) throw new Error("Flutter tests failed");
   const missing = [...paths.filter(path => !ran.has(path)).map(path => ({ path, name: "no test ran" })), ...skipped]
     .filter(({ path }) => !runElsewhere.includes(path));
   if (missing.length) throw new Error(`tests that run on no host:\n${missing.map(({ path, name }) => `${path}: ${name}`).join("\n")}`);
 }
-
-const appWorker = ["cargo", "build", "--locked", "--workspace", "--all-features", "--bin", "liquid-app-worker"];
 
 function dartShard() {
   const part = shard();
@@ -187,7 +184,7 @@ async function main([mode, arg, extra]) {
   if ((windows || suite === "rust") && !packages.length) packages = suitePackages(select(["Cargo.toml"]).rust);
   const rust = (!ci || suite === "rust" || windows) && packages.length;
   if (rust && packages.some(name => name.startsWith("liquid")) && !packages.includes("liquid-app-runtime")) {
-    run(...appWorker);
+    run("cargo", "build", "--locked", "--workspace", "--all-features", "--bin", "liquid-app-worker");
   }
   if (windows) run("cargo", "build", "--locked", "-p", "liquid-cli");
   const python = (!ci || suite === "python") && plan.python &&
@@ -206,7 +203,6 @@ async function main([mode, arg, extra]) {
     return;
   }
   if (!ci && plan.flutter.length) {
-    run(...appWorker);
     const files = plan.flutter.includes("test") ? testFiles() : plan.flutter;
     const drawn = process.platform === "darwin" ? drawnTests(files) : [];
     const runs = [flutterTests(files), ...(drawn.length ? [flutterTests(drawn, "--enable-impeller")] : [])];
