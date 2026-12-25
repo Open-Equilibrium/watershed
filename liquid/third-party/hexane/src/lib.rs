@@ -117,6 +117,7 @@ pub mod bijou {
     }
 }
 
+mod arena;
 pub mod bool;
 pub(crate) mod btree;
 pub mod codec;
