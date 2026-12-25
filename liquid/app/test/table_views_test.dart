@@ -466,7 +466,7 @@ void main() {
     await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expect(view().tabs.single.name, 'Due dates');
-    expect(kit.core.asked.map((asked) => asked.kind), isNot(contains(.rows)));
+    expect(kit.core.asked.where((asked) => asked.kind == .rows), isEmpty);
     await tap(tester, tab('Due dates'));
     await tap(tester, menuText('Rename'));
     await tester.enterText(find.byKey(const Key('tab name')), 'Discarded');
