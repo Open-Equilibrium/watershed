@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
+use crate::address_kind::AddressKind;
 use crate::typed_text::{Order, Tick, TypedNumber};
 use crate::{BlockId, FieldKind, Given, NumberFormat, NumberStyle, Region, values};
 
@@ -46,6 +47,7 @@ pub fn find_kind(cells: &[Given], region: &Region, tables: &[RowNames]) -> Found
         .or_else(|| date(&filled, region))
         .or_else(|| number(&filled, region))
         .or_else(|| link(&filled, tables))
+        .or_else(|| address(&filled))
         .or_else(|| select(&filled))
         .unwrap_or_else(|| FieldKind::Text.into())
 }
@@ -109,6 +111,15 @@ fn link(filled: &[&Given], tables: &[RowNames]) -> Option<FoundKind> {
     Some(FoundKind {
         table: Some(named.table.clone()),
         ..FieldKind::Link.into()
+    })
+}
+
+fn address(filled: &[&Given]) -> Option<FoundKind> {
+    let read = all(filled, |cell| AddressKind::guessed(&cell.text))?;
+    let one = read.iter().all(|address| *address == read[0]);
+    one.then(|| FoundKind {
+        format: NumberFormat::of_address(read[0]),
+        ..FieldKind::Text.into()
     })
 }
 

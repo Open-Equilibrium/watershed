@@ -78,6 +78,7 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::SetOption { block: table, .. }
         | Mutation::RemoveOption { block: table, .. }
         | Mutation::SetFieldKind { block: table, .. }
+        | Mutation::SetFieldAddress { block: table, .. }
         | Mutation::SetFieldFormat { block: table, .. }
         | Mutation::AddRow { block: table, .. }
         | Mutation::AddRows { block: table, .. }

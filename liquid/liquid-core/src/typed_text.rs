@@ -224,7 +224,7 @@ impl Region {
 
     pub(crate) fn shown(&self, number: f64, format: &NumberFormat) -> String {
         let (sign, percent, least) = match &format.style {
-            NumberStyle::Plain => (String::new(), false, 0),
+            NumberStyle::Plain | NumberStyle::Address(_) => (String::new(), false, 0),
             NumberStyle::Percent => (String::new(), true, 0),
             NumberStyle::Currency(code) => (self.sign_of(code), false, 2),
         };

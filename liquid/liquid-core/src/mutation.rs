@@ -929,6 +929,11 @@ pub enum Mutation {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rest: Option<String>,
     },
+    SetFieldAddress {
+        block: BlockId,
+        field: FieldId,
+        address: crate::AddressKind,
+    },
     SetFieldFormat {
         block: BlockId,
         field: FieldId,

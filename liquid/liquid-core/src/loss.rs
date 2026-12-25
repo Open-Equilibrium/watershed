@@ -94,6 +94,7 @@ pub(crate) fn may_lose(mutation: &Mutation) -> bool {
     matches!(
         mutation,
         Mutation::SetFieldKind { .. }
+            | Mutation::SetFieldAddress { .. }
             | Mutation::SetFieldSeveral { several: false, .. }
             | Mutation::SetFieldLink { .. }
             | Mutation::ChangeTables { .. }
@@ -259,6 +260,7 @@ impl<S: Store> Workspace<S> {
         let (table, field) = match mutation {
             Mutation::ChangeTables { tables } => return self.emptied_by(tables),
             Mutation::SetFieldKind { block, field, .. }
+            | Mutation::SetFieldAddress { block, field, .. }
             | Mutation::SetFieldSeveral { block, field, .. }
             | Mutation::SetFieldLink { block, field, .. } => (block.clone(), field.clone()),
             _ => return Ok(Vec::new()),
@@ -272,6 +274,7 @@ impl<S: Store> Workspace<S> {
             field,
             kind: match mutation {
                 Mutation::SetFieldKind { kind, .. } => Some(*kind),
+                Mutation::SetFieldAddress { .. } => Some(FieldKind::Text),
                 _ => None,
             },
             links: matches!(mutation, Mutation::SetFieldLink { .. }),
@@ -289,6 +292,10 @@ impl<S: Store> Workspace<S> {
             } => {
                 let (doc, index) = self.table_index(block)?;
                 database::altered(doc, index, block, field, (*kind, *several))
+            }
+            Mutation::SetFieldAddress { block, field, .. } => {
+                let (doc, index) = self.table_index(block)?;
+                database::altered(doc, index, block, field, (FieldKind::Text, false))
             }
             Mutation::SetFieldSeveral {
                 block,

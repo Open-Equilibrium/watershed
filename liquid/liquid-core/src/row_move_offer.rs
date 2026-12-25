@@ -7,8 +7,8 @@ use crate::store::Store;
 use crate::told_name::{ToldName, quoted};
 use crate::workspace::Workspace;
 use crate::{
-    BlockId, Cell, Document, Error, Field, FieldId, FieldKind, FieldMove, OptionId, Permission,
-    RowId, Worker,
+    AddressKind, BlockId, Cell, Document, Error, Field, FieldId, FieldKind, FieldMove, OptionId,
+    Permission, RowId, Worker,
 };
 
 type Matching = Vec<(FieldId, FieldMove)>;
@@ -27,6 +27,7 @@ pub struct OfferedField {
     pub field: FieldId,
     pub name: String,
     pub kind: FieldKind,
+    pub address: Option<AddressKind>,
     pub shown: String,
     pub filled: usize,
     pub how: FieldMove,
@@ -331,6 +332,7 @@ impl<S: Store> Workspace<S> {
                 field: id,
                 name: field.name.clone(),
                 kind: field.kind,
+                address: field.format.address(),
                 shown: held
                     .first()
                     .map_or_else(String::new, |(_, text)| text.clone()),

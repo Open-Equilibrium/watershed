@@ -82,6 +82,7 @@ fn text_of<S: Store>(
     Some(lines.join("\n"))
 }
 
+mod address_kinds;
 mod agent_link;
 #[path = "../tests/common/before.rs"]
 mod before;
