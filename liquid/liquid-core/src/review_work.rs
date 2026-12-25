@@ -618,7 +618,12 @@ impl<S: Store> Workspace<S> {
         });
         let grown = grown.map(|(_, action, made, _)| ((*action).clone(), made.place.clone()));
         let written = since.written_on_pages();
-        let tried = self.staying(together, grown.collect(), (&theirs, &written))?;
+        let is_made = |document: &Document, block: &str| {
+            let path = [BLOCKS, block].map(str::to_owned);
+            let known = places.get(document);
+            known.is_some_and(|known| (0..=path.len()).any(|end| known.contains_key(&path[..end])))
+        };
+        let tried = self.staying(together, grown.collect(), (&theirs, &written), is_made)?;
         for ((_, action, made, mut worked), sought) in all.into_iter().zip(sought) {
             if tried.staying.contains(&made.place) {
                 continue;
@@ -654,6 +659,11 @@ impl<S: Store> Workspace<S> {
                 let from = worked.from;
                 let counted = Counted { work, from };
                 found.entry(action.clone()).or_default().push(counted);
+            }
+        }
+        for (document, lost) in &tried.lost {
+            for (put, people) in self.linked_by(document, &written[document], lost)? {
+                since.told_in_text(&put, people, &mut found);
             }
         }
         for (document, back) in tried.back {

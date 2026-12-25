@@ -49,6 +49,7 @@ struct Step {
 #[derive(Default)]
 struct Slot {
     owners: Vec<Arc<Writer>>,
+    last_owners: Vec<Arc<Writer>>,
     puts: Vec<ChangeHash>,
     since: i64,
     is_loose: bool,
@@ -490,7 +491,7 @@ impl<S: Store> Workspace<S> {
                     since = since.min(slot.since);
                     lost.extend(slot.owners.iter().cloned());
                 } else {
-                    slot.owners.clear();
+                    slot.last_owners = std::mem::take(&mut slot.owners);
                 }
             }
             if step.writer.is_agent {
@@ -531,8 +532,12 @@ impl<S: Store> Workspace<S> {
         let mut found = Vec::new();
         for ((_, path), (document, slot)) in slots {
             let place = (document, path);
-            if !slot.owners.is_empty() && self.place_holds(&place, id, None)? {
-                let owners = slot.owners.into_iter();
+            let owners = match slot.owners.is_empty() && slot.puts.is_empty() {
+                true => slot.last_owners,
+                false => slot.owners,
+            };
+            if !owners.is_empty() && self.place_holds(&place, id, None)? {
+                let owners = owners.into_iter();
                 found.extend(owners.map(|owner| (owner, place.clone())));
             }
         }

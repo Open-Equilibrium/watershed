@@ -58,6 +58,7 @@ struct Crew {
     renamed: HashSet<String>,
     typed: HashMap<OptionId, String>,
     stranded: HashSet<String>,
+    hidden: HashSet<String>,
     linked: HashSet<String>,
     referred: HashSet<String>,
     kinds: HashMap<ActionId, usize>,
@@ -188,6 +189,7 @@ impl Crew {
             renamed: HashSet::new(),
             typed: HashMap::new(),
             stranded: HashSet::new(),
+            hidden: HashSet::new(),
             linked: HashSet::new(),
             referred: HashSet::new(),
             kinds: HashMap::new(),
@@ -347,7 +349,9 @@ impl Crew {
     fn joined_facts(&mut self, (page, view): (&PageId, &View), within: &Within, facts: &mut Facts) {
         let shown = self.here.joined_tables(&Permission::Owner, page, &view.id);
         let shown = shown.unwrap();
-        for table in shown.tables.iter().filter(|table| table.id != view.block) {
+        let joined = shown.tables.iter().filter(|table| table.id != view.block);
+        let joined: Vec<_> = joined.collect();
+        for table in &joined {
             let fact = Fact {
                 within: within.clone(),
                 uses: vec![(WorkedOn::Table, table.name.clone())],
@@ -368,6 +372,9 @@ impl Crew {
                 uses.push((WorkedOn::Table, table));
             }
             if !uses.is_empty() {
+                if let [only] = joined[..] {
+                    uses.push((WorkedOn::Table, only.name.clone()));
+                }
                 let within = within.clone();
                 let key = at(&[&view.id, &"column", &column.field.name]);
                 facts.insert(key, Fact { within, uses });
@@ -1240,7 +1247,9 @@ fn values_in(facts: &Facts, on: WorkedOn, name: &str) -> Vec<usize> {
 }
 
 fn unseen(crew: &Crew, facts: &Facts) -> usize {
-    let held = crew.linked.iter().chain(&crew.stranded);
+    let held = (crew.linked.iter())
+        .chain(&crew.stranded)
+        .chain(&crew.hidden);
     let held = held.filter(|fact| !stays(facts, fact));
     held.filter_map(|fact| cell_of(fact))
         .collect::<HashSet<_>>()
@@ -1319,7 +1328,12 @@ fn reverts_take_no_work_untold(seed: u64) -> HashMap<&'static str, usize> {
                     continue;
                 }
                 let after = crew.facts();
+                let hides = |work: &&WorkDone| [WorkedOn::Kind, WorkedOn::Table].contains(&work.on);
+                let hides: Vec<WorkDone> = work.iter().filter(hides).cloned().collect();
                 for (fact, known) in before {
+                    if cell_of(&fact).is_some() && !stays(&after, &fact) && names(&hides, &known) {
+                        crew.hidden.insert(fact.clone());
+                    }
                     let hidden = was_hidden(&crew, &chosen, (&fact, &known));
                     let told = hidden || stays(&after, &fact) || names(&work, &known);
                     assert!(

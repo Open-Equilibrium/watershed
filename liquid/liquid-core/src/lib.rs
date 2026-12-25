@@ -113,6 +113,7 @@ mod review;
 mod review_behind;
 mod review_inside;
 mod review_lines;
+mod review_links;
 mod review_moves;
 mod review_replay;
 mod review_stand;

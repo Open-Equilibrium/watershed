@@ -15,7 +15,7 @@ use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{Action, ActionId, Actor, Document, Error, Operation};
 
-type Mark = (String, String);
+pub(crate) type Mark = (String, String);
 pub(crate) type Marks = Rc<BTreeSet<Mark>>;
 type On = (String, Option<ChangeHash>);
 
@@ -72,15 +72,15 @@ impl Past {
     }
 }
 
-enum Writer {
+pub(crate) enum Writer {
     Person,
     Agent,
     Copy(Box<Copies>),
 }
 
-type Written = Rc<(ActionId, Actor, Writer)>;
+pub(crate) type Written = Rc<(ActionId, Actor, Writer)>;
 
-struct Writers<'a> {
+pub(crate) struct Writers<'a> {
     page: &'a Document,
     known: HashMap<ChangeHash, Written>,
     last: Option<ActionId>,
@@ -89,7 +89,7 @@ struct Writers<'a> {
 }
 
 impl<'a> Writers<'a> {
-    fn on(page: &'a Document) -> Self {
+    pub(crate) fn on(page: &'a Document) -> Self {
         Self {
             page,
             known: HashMap::new(),
@@ -121,7 +121,11 @@ impl<'a> Writers<'a> {
             .extend(changes.map(|(_, hash)| (hash, known.clone())));
     }
 
-    fn of<S: Store>(&mut self, store: &mut S, hash: &ChangeHash) -> Result<Option<Written>, Error> {
+    pub(crate) fn of<S: Store>(
+        &mut self,
+        store: &mut S,
+        hash: &ChangeHash,
+    ) -> Result<Option<Written>, Error> {
         while !self.is_whole && !self.known.contains_key(hash) {
             let page = std::slice::from_ref(self.page);
             let actions = store.history_of(page, self.last.as_ref(), batch_after(self.count))?;

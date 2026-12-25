@@ -634,6 +634,31 @@ fn a_reference_a_person_removed_and_an_agent_wrote_again_is_the_agents() {
 }
 
 #[test]
+fn a_link_that_a_revert_brings_back_after_everyone_removed_it_is_told() {
+    let mut desk = Desk::new();
+    let (tickets, customer) = customer(&mut desk);
+    let (added, mara) = agents_row(&mut desk);
+    let ticket = row(&mut desk.w, &tickets);
+    let to = |value: Cell| Mutation::SetCell {
+        block: tickets.clone(),
+        row: ticket.clone(),
+        field: customer.clone(),
+        value,
+    };
+    let mara = Cell::Links(vec![mara]);
+    desk.person(to(mara.clone()));
+    let (removed, _) = desk.act(to(Cell::Empty));
+    desk.person(to(mara.clone()));
+    desk.person(to(Cell::Empty));
+    assert_eq!(desk.work(&added), None);
+    desk.w.revert(&owner(), &[removed]).unwrap();
+    let rows = desk.w.rows(&tickets, &all()).unwrap().rows;
+    let stands = rows[0].cell(&customer) == Some(&mara);
+    let uses = desk.work(&added).map(|taken| taken.work[0].uses);
+    assert_eq!(uses, stands.then_some(1));
+}
+
+#[test]
 fn a_formula_that_reaches_a_field_through_a_link_uses_it() {
     let mut desk = Desk::new();
     let (tickets, customer) = customer(&mut desk);

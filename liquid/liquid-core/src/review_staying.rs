@@ -1,10 +1,11 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
-use automerge::{AutoCommit, ChangeHash, ObjId, ScalarValue};
+use automerge::{AutoCommit, ChangeHash, ObjId};
 
 use crate::copies::{Copies, Units};
 use crate::model::{self, BLOCK, BLOCKS, VIEWS};
-use crate::review_behind::{Marks, Theirs, marked};
+use crate::review_behind::{Mark, Marks, Theirs, marked};
+use crate::review_links::linked_in;
 use crate::review_moves::text_in;
 use crate::review_stand::value_in;
 use crate::review_work::Place;
@@ -23,17 +24,6 @@ fn block_in(doc: &AutoCommit, path: &[String]) -> Option<String> {
         }
         path => path.last().cloned(),
     }
-}
-
-fn linked_in(text: &Units) -> HashMap<(&str, &str), usize> {
-    let mut linked = HashMap::new();
-    for mark in &text.marks {
-        if let ScalarValue::Str(value) = mark.value() {
-            let known = linked.entry((mark.name(), value.as_str()));
-            *known.or_default() += mark.end - mark.start;
-        }
-    }
-    linked
 }
 
 fn keeps(left: &Units, copies: &Copies, theirs: &Theirs) -> bool {
@@ -64,6 +54,7 @@ fn copied_on(document: &Document, copied: &[CopiedRun]) -> Copies {
 pub(crate) struct Tried {
     pub(crate) staying: HashSet<Place>,
     pub(crate) back: HashMap<Document, HashSet<ObjId>>,
+    pub(crate) lost: HashMap<Document, BTreeSet<Mark>>,
 }
 
 impl<S: Store> Workspace<S> {
@@ -72,6 +63,7 @@ impl<S: Store> Workspace<S> {
         together: &[ActionId],
         grown: Vec<(ActionId, Place)>,
         (theirs, written): (&OnPages, &WrittenOn),
+        is_made: impl Fn(&Document, &str) -> bool,
     ) -> Result<Tried, Error> {
         let (mut ids, places): (Vec<ActionId>, Vec<Place>) = grown.into_iter().unzip();
         ids.dedup();
@@ -82,6 +74,16 @@ impl<S: Store> Workspace<S> {
             let theirs = theirs.get(document).and_then(|known| known.get(&block));
             texts.push((text_in(doc, &block, None), block, theirs));
         }
+        let mut linked: HashMap<&Document, HashMap<Mark, usize>> = HashMap::new();
+        for (document, blocks) in written {
+            let blocks: HashSet<&String> = blocks.iter().map(|(block, _)| block).collect();
+            let doc = self.doc(document)?;
+            let known = linked.entry(document).or_default();
+            for block in blocks.into_iter().filter(|block| !is_made(document, block)) {
+                linked_in(&text_in(doc, block, None), known);
+            }
+        }
+        linked.retain(|_, known| !known.is_empty());
         let first = if written.is_empty() && ids.is_empty() {
             &[]
         } else {
@@ -97,9 +99,10 @@ impl<S: Store> Workspace<S> {
                     }
                     let left = text_in(doc, block, None);
                     let copies = copied_on(document, &taken.copied);
-                    let linked = linked_in(&left);
-                    let mut links = linked_in(was).into_iter();
-                    if links.all(|(mark, signs)| linked.get(&mark) >= Some(&signs))
+                    let (mut held, mut links) = (HashMap::new(), HashMap::new());
+                    linked_in(&left, &mut held);
+                    linked_in(was, &mut links);
+                    if (links.iter()).all(|(mark, signs)| held.get(mark) >= Some(signs))
                         && theirs.is_none_or(|theirs| keeps(&left, &copies, theirs))
                     {
                         tried.staying.insert((document.clone(), path.clone()));
@@ -114,6 +117,19 @@ impl<S: Store> Workspace<S> {
                             let left = text_in(doc, block, None).items.into_iter();
                             back.extend(left.flat_map(|unit| copies.line(unit.id)));
                         }
+                    }
+                }
+                for (document, was) in &linked {
+                    let doc = workspace.doc(document)?;
+                    let mut left = HashMap::new();
+                    let blocks = written[*document].iter().map(|(block, _)| block);
+                    for block in blocks.collect::<HashSet<_>>() {
+                        linked_in(&text_in(doc, block, None), &mut left);
+                    }
+                    let lost = (was.iter()).filter(|(mark, signs)| left.get(mark) < Some(signs));
+                    let lost: BTreeSet<Mark> = lost.map(|(mark, _)| mark.clone()).collect();
+                    if !lost.is_empty() {
+                        tried.lost.insert((*document).clone(), lost);
                     }
                 }
                 Ok(tried)
