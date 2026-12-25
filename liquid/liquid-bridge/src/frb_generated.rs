@@ -39353,6 +39353,7 @@ impl SseDecode for crate::api::session::BridgeThreadSummary {
         let mut var_provider = <Option<String>>::sse_decode(deserializer);
         let mut var_model = <Option<String>>::sse_decode(deserializer);
         let mut var_earlierProviders = <Vec<String>>::sse_decode(deserializer);
+        let mut var_reachesLost = <bool>::sse_decode(deserializer);
         return crate::api::session::BridgeThreadSummary {
             id: var_id,
             title: var_title,
@@ -39372,6 +39373,7 @@ impl SseDecode for crate::api::session::BridgeThreadSummary {
             provider: var_provider,
             model: var_model,
             earlier_providers: var_earlierProviders,
+            reaches_lost: var_reachesLost,
         };
     }
 }
@@ -39385,11 +39387,13 @@ impl SseDecode for crate::api::thread_tools::BridgeThreadTools {
         let mut var_changes =
             <crate::api::thread_tools::BridgeToolChanges>::sse_decode(deserializer);
         let mut var_pending = <bool>::sse_decode(deserializer);
+        let mut var_reachesLost = <bool>::sse_decode(deserializer);
         return crate::api::thread_tools::BridgeThreadTools {
             kind: var_kind,
             set_id: var_setId,
             changes: var_changes,
             pending: var_pending,
+            reaches_lost: var_reachesLost,
         };
     }
 }
@@ -63820,6 +63824,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeThreadSummary 
             self.provider.into_into_dart().into_dart(),
             self.model.into_into_dart().into_dart(),
             self.earlier_providers.into_into_dart().into_dart(),
+            self.reaches_lost.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -63843,6 +63848,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::thread_tools::BridgeThreadToo
             self.set_id.into_into_dart().into_dart(),
             self.changes.into_into_dart().into_dart(),
             self.pending.into_into_dart().into_dart(),
+            self.reaches_lost.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -73834,6 +73840,7 @@ impl SseEncode for crate::api::session::BridgeThreadSummary {
         <Option<String>>::sse_encode(self.provider, serializer);
         <Option<String>>::sse_encode(self.model, serializer);
         <Vec<String>>::sse_encode(self.earlier_providers, serializer);
+        <bool>::sse_encode(self.reaches_lost, serializer);
     }
 }
 
@@ -73844,6 +73851,7 @@ impl SseEncode for crate::api::thread_tools::BridgeThreadTools {
         <Option<String>>::sse_encode(self.set_id, serializer);
         <crate::api::thread_tools::BridgeToolChanges>::sse_encode(self.changes, serializer);
         <bool>::sse_encode(self.pending, serializer);
+        <bool>::sse_encode(self.reaches_lost, serializer);
     }
 }
 

@@ -33343,8 +33343,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeThreadSummary dco_decode_bridge_thread_summary(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 18)
-      throw Exception('unexpected arr length: expect 18 but see ${arr.length}');
+    if (arr.length != 19)
+      throw Exception('unexpected arr length: expect 19 but see ${arr.length}');
     return BridgeThreadSummary(
       id: dco_decode_String(arr[0]),
       title: dco_decode_String(arr[1]),
@@ -33366,6 +33366,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       provider: dco_decode_opt_String(arr[15]),
       model: dco_decode_opt_String(arr[16]),
       earlierProviders: dco_decode_list_String(arr[17]),
+      reachesLost: dco_decode_bool(arr[18]),
     );
   }
 
@@ -33373,13 +33374,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeThreadTools dco_decode_bridge_thread_tools(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return BridgeThreadTools(
       kind: dco_decode_bridge_thread_set_kind(arr[0]),
       setId: dco_decode_opt_String(arr[1]),
       changes: dco_decode_bridge_tool_changes(arr[2]),
       pending: dco_decode_bool(arr[3]),
+      reachesLost: dco_decode_bool(arr[4]),
     );
   }
 
@@ -48810,6 +48812,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_provider = sse_decode_opt_String(deserializer);
     var var_model = sse_decode_opt_String(deserializer);
     var var_earlierProviders = sse_decode_list_String(deserializer);
+    var var_reachesLost = sse_decode_bool(deserializer);
     return BridgeThreadSummary(
       id: var_id,
       title: var_title,
@@ -48829,6 +48832,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       provider: var_provider,
       model: var_model,
       earlierProviders: var_earlierProviders,
+      reachesLost: var_reachesLost,
     );
   }
 
@@ -48841,11 +48845,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_setId = sse_decode_opt_String(deserializer);
     var var_changes = sse_decode_bridge_tool_changes(deserializer);
     var var_pending = sse_decode_bool(deserializer);
+    var var_reachesLost = sse_decode_bool(deserializer);
     return BridgeThreadTools(
       kind: var_kind,
       setId: var_setId,
       changes: var_changes,
       pending: var_pending,
+      reachesLost: var_reachesLost,
     );
   }
 
@@ -65558,6 +65564,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.provider, serializer);
     sse_encode_opt_String(self.model, serializer);
     sse_encode_list_String(self.earlierProviders, serializer);
+    sse_encode_bool(self.reachesLost, serializer);
   }
 
   @protected
@@ -65570,6 +65577,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.setId, serializer);
     sse_encode_bridge_tool_changes(self.changes, serializer);
     sse_encode_bool(self.pending, serializer);
+    sse_encode_bool(self.reachesLost, serializer);
   }
 
   @protected

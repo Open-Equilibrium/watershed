@@ -1858,6 +1858,7 @@ class BridgeThreadSummary {
   final String? provider;
   final String? model;
   final List<String> earlierProviders;
+  final bool reachesLost;
 
   const BridgeThreadSummary({
     required this.id,
@@ -1878,6 +1879,7 @@ class BridgeThreadSummary {
     this.provider,
     this.model,
     this.earlierProviders = const [],
+    this.reachesLost = false,
   });
 
   @override
@@ -1899,7 +1901,8 @@ class BridgeThreadSummary {
       signals.hashCode ^
       provider.hashCode ^
       model.hashCode ^
-      earlierProviders.hashCode;
+      earlierProviders.hashCode ^
+      reachesLost.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1923,7 +1926,8 @@ class BridgeThreadSummary {
           signals == other.signals &&
           provider == other.provider &&
           model == other.model &&
-          earlierProviders == other.earlierProviders;
+          earlierProviders == other.earlierProviders &&
+          reachesLost == other.reachesLost;
 }
 
 enum BridgeThreadUndo { settle, snooze, unpin }
