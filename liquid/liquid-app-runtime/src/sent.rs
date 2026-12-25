@@ -503,7 +503,7 @@ mod tests {
     #[test]
     fn one_changed_field_sends_its_own_way_down_and_nothing_else() {
         let row = |at: usize, value: &str| {
-            json!({"type": "tr", "id": at, "s": 1, "props": {"key": format!("/.{}", at % 499)}, "children": [
+            json!({"type": "tr", "id": at, "s": 1, "props": {"key": at % 499}, "children": [
                 {"type": "input", "id": null, "s": 0, "props": {"value": value}, "children": []}, "words"]})
         };
         let table = |value: &str| {
@@ -534,7 +534,7 @@ mod tests {
         let table = |rows: std::ops::Range<usize>| {
             let count = rows.len();
             let rows = rows.enumerate().map(|(at, row)| {
-                json!({"type": "tr", "id": at * 3 + 1, "s": 0, "props": {"key": format!("/.{row}")}, "children": [
+                json!({"type": "tr", "id": at * 3 + 1, "s": 0, "props": {"key": row}, "children": [
                     {"type": "td", "id": at * 3 + 2, "s": 0, "props": {}, "children": ["words"]},
                     {"type": "td", "id": null, "s": 0, "props": {}, "children": []},
                     {"type": "td", "id": at * 3 + 3, "s": 0, "props": {}, "children": []}]})
