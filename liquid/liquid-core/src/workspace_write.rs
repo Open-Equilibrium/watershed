@@ -513,6 +513,16 @@ impl<S: Store> Workspace<S> {
             Mutation::SetTableIcon { block, icon } => {
                 self.write_table_field(block, ICON, checked_icon(icon)?)
             }
+            Mutation::AddTableBlock { page, name, fields } => {
+                self.write_add_table_block(page, name, fields)
+            }
+            Mutation::AddFields { block, fields } => self.write_add_fields(block, fields),
+            Mutation::SetTab {
+                page,
+                view,
+                tab,
+                change,
+            } => self.write_set_tab(page, view, tab, change),
             Mutation::SetPageTemplate { block, template } => {
                 self.write_page_template(block, template.as_ref())
             }
@@ -630,6 +640,21 @@ impl<S: Store> Workspace<S> {
                 database::choose_kind(self.table_doc(block)?, block, field)?;
                 let mut written =
                     self.write_set_several(block, field, *several, rest.as_deref())?;
+                self.field_retyped(block, field, &mut written)?;
+                Ok(written)
+            }
+            Mutation::SetFieldAddress {
+                block,
+                field,
+                address,
+            } => {
+                let (doc, index) = self.table_index(block)?;
+                let found = database::choose_kind(doc, block, field)?;
+                match database::set_address(doc, index, block, field, *address) {
+                    Err(Error::NoChange) if found => {}
+                    set => set?,
+                }
+                let mut written = table_changed(block, None);
                 self.field_retyped(block, field, &mut written)?;
                 Ok(written)
             }

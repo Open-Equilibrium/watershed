@@ -745,9 +745,12 @@ void main() {
 
     testWidgets('Labs turns Workflows on, saved to T3 Code', (tester) async {
       await show(tester);
-      project.hostSettingsValue = applyHostSettingsPatch(
-        project.hostSettingsValue,
-        const BridgeHostSettingsPatch(settleAfterOff: false, workflows: false),
+      project.hostSettingsValue = patchedHostSettings(
+        settings: project.hostSettingsValue,
+        patch: const BridgeHostSettingsPatch(
+          settleAfterOff: false,
+          workflows: false,
+        ),
       );
       await openSettings(tester, 'Labs');
       await tapShown(tester, setting('workflows-enabled'));

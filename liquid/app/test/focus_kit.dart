@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/workspace/section/section_links.dart';
 
 List<String> heardAnnouncements() {
   final heard = <String>[];
@@ -174,6 +175,14 @@ Future<String?> copied(
   await copy();
   await tester.pumpAndSettle();
   return text;
+}
+
+List<String> askedOfSystem() {
+  final asked = <String>[];
+  final system = Links.system;
+  Links.system = (method, url) async => asked.add('$method $url');
+  addTearDown(() => Links.system = system);
+  return asked;
 }
 
 Finder inside(Finder outer, Finder inner) =>

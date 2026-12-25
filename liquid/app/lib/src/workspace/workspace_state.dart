@@ -88,6 +88,7 @@ BridgeMutation mutation(
   String? row,
   String? option,
   BridgeNumberFormat? format,
+  BridgeAddressKind? address,
   BridgeGroupUnit? groupUnit,
   List<String>? cardFields,
   BridgeFieldKind? fieldKind,
@@ -156,6 +157,7 @@ BridgeMutation mutation(
   row: row,
   option: option,
   format: format,
+  address: address,
   groupUnit: groupUnit,
   cardFields: cardFields,
   fieldKind: fieldKind,
@@ -553,19 +555,33 @@ class WorkspaceState(
     }
   }
 
+  Future<({BridgeWorkTaken? taken})?> workRevertedWith(
+    List<String> actions,
+  ) async {
+    await settled;
+    try {
+      return (taken: await workspace.workRevertedWith(actions: actions));
+    } on Object catch (error) {
+      report('Liquid did not revert this: $error');
+      return null;
+    }
+  }
+
   Future<BridgeReverted?> revertChanges(
     List<String> actions, {
+    String? told,
     bool explain = true,
-  }) => track(_revertChanges(actions, explain));
+  }) => track(_revertChanges(actions, told, explain));
 
   Future<BridgeReverted?> _revertChanges(
     List<String> actions,
+    String? told,
     bool explain,
   ) async {
     await settled;
     final BridgeReverted reverted;
     try {
-      reverted = await edited(workspace.revert(actions: actions));
+      reverted = await edited(workspace.revert(actions: actions, told: told));
     } on Object catch (error) {
       report('Liquid did not revert this: $error');
       return null;
@@ -574,7 +590,7 @@ class WorkspaceState(
       report('Its content was deleted for good, so it cannot be reverted.');
     } else if (reverted.refused && explain) {
       reportConflict(reverted);
-    } else if (!reverted.refused) {
+    } else if (!reverted.refused && reverted.work == null) {
       rowAgents?.reverted(actions);
       tellLeft(reverted.left);
     }

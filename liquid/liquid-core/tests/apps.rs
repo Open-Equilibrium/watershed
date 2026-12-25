@@ -1,8 +1,5 @@
-#![allow(clippy::unwrap_used)]
-
-#[path = "common/before.rs"]
-mod before;
-mod common;
+use crate::before;
+use crate::common;
 
 use std::collections::BTreeMap;
 use std::slice::from_ref;
@@ -1684,6 +1681,44 @@ fn an_app_reads_and_writes_several_values_and_asks_before_it_keeps_only_one() {
     apply_draft(&mut w, &p, &app, 2, "One label", true).unwrap();
     let all = query_value(&mut w, &p, &app, "all");
     assert_eq!(all, json!(["Export", "Export", null]));
+}
+
+const CONTACTS: &str = r#"import { app, query, action, table, text, number, link } from "liquid:app";
+const people = table("People", {name:text()});
+const teams = table("Teams", {name:text()});
+const contacts = table("Contacts", {name:text(),phone:text(),boss:link(people)});
+export default app({tables:{people,teams,contacts},
+ queries:{all:query(db=>db.table(contacts).list().map(row=>row.fields.phone))},
+ actions:{add:action({description:"Add",args:{phone:text()}},(db,args)=>
+   db.table(contacts).insert({name:"x",phone:args.phone,boss:[db.table(people).insert({name:"Mara"})]}))}});"#;
+
+#[test]
+fn an_app_asks_before_a_new_type_or_a_new_link_target_loses_values() {
+    let (mut w, _, p) = app_workspace();
+    let (app, _) = create_app(&mut w, &p, CONTACTS);
+    let source = CONTACTS
+        .replacen("phone:text(),boss", "phone:number(),boss", 1)
+        .replacen("link(people)", "link(teams)", 1);
+    draft_file(&mut w, &p, &app, "app.ts", &source);
+    let drops = |w: &mut Workspace| w.app_drops(&p, &app, None).unwrap();
+    assert_eq!(drops(&mut w), Vec::<String>::new());
+    for phone in ["17", "0660", "0699"] {
+        w.run_action(&p, &app, &owner_call(), "add", json!({ "phone": phone }))
+            .unwrap();
+    }
+    let lost = [
+        "2 values in phone of Contacts, such as “0660”",
+        "the links in boss of Contacts on 3 rows",
+    ];
+    assert_eq!(drops(&mut w), lost);
+    let refused = app_error(apply_draft(&mut w, &p, &app, 2, "Numbers", false));
+    assert!(
+        refused.contains(lost[0]) && refused.contains(lost[1]),
+        "{refused}"
+    );
+    let all = query_value(&mut w, &p, &app, "all");
+    assert_eq!(all, json!(["17", "0660", "0699"]));
+    apply_draft(&mut w, &p, &app, 2, "Numbers", true).unwrap();
 }
 
 #[test]

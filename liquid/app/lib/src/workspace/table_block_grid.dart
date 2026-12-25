@@ -198,12 +198,7 @@ extension _TableBlockGrid on _TableBlockState {
           child: set == null
               ? Opacity(
                   opacity: _footerHovered || touchFirst ? 1 : 0,
-                  child: Text(
-                    'Calculate',
-                    style: faint,
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                  ),
+                  child: OneLine('Calculate', faint),
                 )
               : _totalText(field, set.total, value, numbers),
         ),
@@ -351,6 +346,7 @@ extension _TableBlockGrid on _TableBlockState {
       days: days,
       uploading: uploading,
       format: field.format,
+      address: field.address,
       onLink: switch (field.link) {
         final table? => (row) => unawaited(_state.openRow(table, row)),
         null => null,
@@ -517,12 +513,19 @@ extension _TableBlockGrid on _TableBlockState {
                               Icon(
                                 fields[index].id == tableColumn
                                     ? LucideIcons.table
-                                    : fieldKindIcon(fields[index].kind),
+                                    : fields[index].shown.icon,
                                 size: 14,
                                 color: ws.textFaint,
                               ),
                               const SizedBox(width: WsMetrics.space2),
-                              Expanded(child: cellText(fields[index].name)),
+                              Expanded(
+                                child: reviewedField(
+                                  context,
+                                  _block,
+                                  fields[index].id,
+                                  cellText(fields[index].name),
+                                ),
+                              ),
                               if (_liveSorts
                                       .where(
                                         (sort) =>

@@ -22,15 +22,15 @@ import 'usage_quotas.dart';
 const _headlineWidth = 176.0;
 const _segmentHeight = 32.0;
 
-String paceTip(UsagePace pace) => switch (pace) {
+String paceTip(BridgePace pace) => switch (pace) {
   .ahead => 'Ahead of pace: spending faster than the window elapses',
-  .on => 'On pace with the window',
+  .on_ => 'On pace with the window',
   .under => 'Under pace: headroom left for the rest of the window',
 };
 
-IconData paceIcon(UsagePace pace) => switch (pace) {
+IconData paceIcon(BridgePace pace) => switch (pace) {
   .ahead => LucideIcons.trendingUp,
-  .on => LucideIcons.gauge,
+  .on_ => LucideIcons.gauge,
   .under => LucideIcons.trendingDown,
 };
 
@@ -135,13 +135,6 @@ String _shortName(LimitAccount account) =>
       null => driverName(account.driver),
     };
 
-String? _until(int? at, int now, String prefix) {
-  if (at == null) return null;
-  if (at <= now) return 'resets now';
-  if (at - now < 60000) return 'Resets momentarily';
-  return '$prefix ${countdown(at - now)}';
-}
-
 String _credits(int count) =>
     '$count reset ${count == 1 ? 'credit' : 'credits'} banked';
 
@@ -203,11 +196,7 @@ class _UsageLimitsViewState() extends State<UsageLimitsView> {
           crossAxisAlignment: .start,
           spacing: WsMetrics.space2,
           children: [
-            Icon(
-              LucideIcons.triangleAlert,
-              size: WsMetrics.iconSm,
-              color: tone,
-            ),
+            SmallIcon(LucideIcons.triangleAlert, tone),
             Expanded(
               child: Column(
                 crossAxisAlignment: .stretch,
@@ -327,11 +316,7 @@ class _UsageLimitsViewState() extends State<UsageLimitsView> {
             if (window.pace case final pace?)
               Tooltip(
                 message: paceTip(pace),
-                child: Icon(
-                  paceIcon(pace),
-                  size: WsMetrics.iconSm,
-                  color: ws.textMuted,
-                ),
+                child: SmallIcon(paceIcon(pace), ws.textMuted),
               ),
           ],
         ),
@@ -409,11 +394,9 @@ class _UsageLimitsViewState() extends State<UsageLimitsView> {
       height: _segmentHeight,
       alignment: .center,
       decoration: roundedBox(null, border: ws.border),
-      child: Text(
+      child: OneLine(
         '${_shortName(account)} \$0 cap',
-        maxLines: 1,
-        overflow: .ellipsis,
-        style: smallStyle(ws.textMuted),
+        smallStyle(ws.textMuted),
       ),
     );
   }
@@ -445,12 +428,12 @@ class _UsageLimitsViewState() extends State<UsageLimitsView> {
         driverColor(context, account.driver);
     final label = [
       '$name: $shown% $shownUsageWord',
-      ?_until(at, now, 'resets in'),
+      ?resetsIn(at, now),
       if (timeLeft != null) '$timeLeft% of the window left',
       if (credits > 0) _credits(credits),
     ].join(', ');
     final text = smallStyle(ws.text, WsMetrics.fwMedium);
-    final resets = _until(at, now, '↻');
+    final resets = resetsIn(at, now, '↻');
     final segment = Container(
       height: _segmentHeight,
       clipBehavior: .antiAlias,
@@ -477,14 +460,7 @@ class _UsageLimitsViewState() extends State<UsageLimitsView> {
                 ),
               ),
               if (resets != null)
-                Flexible(
-                  child: Text(
-                    resets,
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                    style: smallStyle(ws.textMuted),
-                  ),
-                ),
+                Flexible(child: OneLine(resets, smallStyle(ws.textMuted))),
               if (credits > 0) ...[
                 Icon(LucideIcons.ticket, size: 12, color: ws.text),
                 Text('$credits', style: text),
@@ -692,7 +668,7 @@ class const _SegmentDetails({
           if (at != null)
             row(
               'Resets',
-              [formatClockMs(at), ?_until(at, now, 'in')].join(' · '),
+              [formatClockMs(at), ?resetsIn(at, now, 'in')].join(' · '),
             ),
           if (timeLeft != null)
             row('Even pace', '${shownUsage(timeLeft)}% $shownUsageWord by now'),

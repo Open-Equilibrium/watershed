@@ -5,7 +5,7 @@ use liquid_channel::{Failure, MAX_CHANGE_BYTES, MAX_ROWS_PER_CHANGE, ROWS_DEFAUL
 use serde_json::{Map, Value, json};
 
 use crate::cli::{Answer, Call, answer, missing, pick, sorting, usage};
-use crate::database::{self, Database, Field, valid_date};
+use crate::database::{Database, Field, valid_date};
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort, check_filter, check_sort};
 use crate::mutation::Cells;
 use crate::role::Scope;
@@ -13,8 +13,8 @@ use crate::row_json::{field_json, value_json};
 use crate::store::Store;
 use crate::{
     BlockId, Cell, Created, Document, Error, FieldId, FieldKind, FieldTotal, LinkedRow, MeantDays,
-    MovingDate, Mutation, PageId, Place, Row, RowId, TableEntry, Total, ValueChange, Workspace,
-    moving_date, values,
+    MovingDate, Mutation, PageId, Place, Row, RowId, TabSetup, TableEntry, Total, ValueChange,
+    Workspace, moving_date, values,
 };
 
 const ONE_WAY: &str = "Give the values with --file or in the command, not both.";
@@ -142,15 +142,30 @@ pub(crate) fn total_named(name: &str) -> Option<Total> {
     })
 }
 
-pub(crate) fn field_named<'a>(database: &'a Database, name: &str) -> Result<&'a Field, Failure> {
-    database
-        .fields
-        .iter()
-        .find(|field| field.id.as_str() == name || field.name == name)
-        .ok_or_else(|| Failure::new("not_found", format!("No field named {name}.")))
+fn shape_json(database: &Database, setup: &TabSetup) -> Value {
+    let named = |field: &FieldId| database.field(field).ok().map(|field| field.name.as_str());
+    let sorts = setup.sorts.iter().filter_map(|sort| {
+        let order = if sort.descending { "desc" } else { "asc" };
+        named(&sort.field).map(|name| format!("{name}:{order}"))
+    });
+    json!({
+        "name": setup.name,
+        "layout": setup.layout.key(),
+        "group": setup.group.as_ref().and_then(named),
+        "date": setup.date.as_ref().and_then(named),
+        "sort": sorts.collect::<Vec<_>>(),
+        "filters": setup.filters.len(),
+    })
 }
 
-fn readable_field<'a>(
+pub(crate) fn field_named<'a>(database: &'a Database, name: &str) -> Result<&'a Field, Failure> {
+    let known = database.fields.iter();
+    let known = known.map(|field| (&field.id, field.name.as_str()));
+    let field = pick(name, "field", known.collect())?;
+    Ok(database.field(field)?)
+}
+
+pub(crate) fn readable_field<'a>(
     database: &'a Database,
     hidden: &[FieldId],
     name: &str,
@@ -168,6 +183,77 @@ fn readable_field<'a>(
 pub(crate) fn split(pair: &str) -> Result<(&str, &str), Failure> {
     pair.split_once('=')
         .ok_or_else(|| usage(format!("{pair} is not =-separated")))
+}
+
+pub(crate) struct Asked<'a> {
+    pub(crate) name: &'a str,
+    pub(crate) value: &'a str,
+    not: bool,
+}
+
+impl<'a> Asked<'a> {
+    pub(crate) fn of<'f>(
+        pair: &'a str,
+        fields: impl Iterator<Item = &'f Field> + Clone,
+    ) -> Result<Self, Failure> {
+        let (name, value) = split(pair)?;
+        let named = |name: &str| {
+            let mut fields = fields.clone();
+            fields.any(|field| field.id.as_str() == name || field.name == name)
+        };
+        let not = name.strip_suffix('!');
+        let is_id = |name: &&str| fields.clone().any(|field| field.id.as_str() == *name);
+        if let Some(name) = not.filter(is_id) {
+            return Ok(Self {
+                name,
+                value,
+                not: true,
+            });
+        }
+        match (named(name), not) {
+            (true, Some(other)) if named(other) => Err(Failure::new(
+                "ambiguous",
+                format!(
+                    "{pair} can mean the field {name} or not the field {other}. Give the field's id."
+                ),
+            )),
+            (false, Some(name)) => Ok(Self {
+                name,
+                value,
+                not: true,
+            }),
+            _ => Ok(Self {
+                name,
+                value,
+                not: false,
+            }),
+        }
+    }
+
+    pub(crate) fn turned(&self, database: &Database, filter: Filter) -> Result<Filter, Failure> {
+        if !self.not {
+            return Ok(filter);
+        }
+        let matches = match filter.matches {
+            Match::Empty => Match::NotEmpty,
+            Match::Is(cell @ Cell::Links(_)) | Match::AnyOf(cell) => Match::NoneOf(cell),
+            Match::Is(cell) => Match::IsNot(cell),
+            Match::Moving(moving) => {
+                return Err(Failure::new(
+                    "bad_value",
+                    format!(
+                        "{}!= takes a date such as 2026-12-31, not {}.",
+                        self.name,
+                        moving.words()
+                    ),
+                ));
+            }
+            other => other,
+        };
+        let filter = Filter { matches, ..filter };
+        check_filter(database, &filter)?;
+        Ok(filter)
+    }
 }
 
 pub(crate) fn any_of(field: &Field) -> Field {
@@ -512,7 +598,7 @@ impl<S: Store> Workspace<S> {
         pick(given, "Table", found)
     }
 
-    fn table_named(&mut self, call: &Call) -> Result<(BlockId, Database), Failure> {
+    pub(crate) fn table_named(&mut self, call: &Call) -> Result<(BlockId, Database), Failure> {
         let table = self.table_id(call)?;
         let database = self.database(&table)?.ok_or_else(|| missing("Table"))?;
         Ok((table, database))
@@ -531,7 +617,7 @@ impl<S: Store> Workspace<S> {
                 let mut value = json!({
                     "id": field.id.to_string(),
                     "name": field.name,
-                    "kind": database::kind_name(field.kind),
+                    "kind": field.kind_name(),
                 });
                 if !field.options.is_empty() {
                     value["options"] = json!(
@@ -573,19 +659,20 @@ impl<S: Store> Workspace<S> {
                 if !view.tables().contains(&table) {
                     continue;
                 }
-                let tabs: Vec<Value> = view
-                    .tabs
-                    .iter()
-                    .map(|tab| json!({"name": tab.setup.name, "layout": tab.setup.layout.key()}))
-                    .collect();
+                let plan = match view.joined {
+                    Some(_) => Some(self.joined_plan(call.permission, &page, &view.id)?),
+                    None => None,
+                };
+                let shown = plan.as_ref().map_or(&database, |plan| &plan.database);
+                let tabs = view.tabs.iter().map(|tab| shape_json(shown, &tab.setup));
+                let tabs: Vec<Value> = tabs.collect();
                 let mut listed = json!({
                     "id": view.id.to_string(),
                     "page": page.to_string(),
                     "title": view.title,
                     "tabs": tabs,
                 });
-                if view.joined.is_some() {
-                    let plan = self.joined_plan(call.permission, &page, &view.id)?;
+                if let Some(plan) = plan {
                     let names = plan.shown.tables.iter().map(|table| table.name.as_str());
                     listed["tables"] = names.collect();
                     listed["incomplete"] = json!(plan.shown.incomplete);
@@ -630,6 +717,21 @@ impl<S: Store> Workspace<S> {
         Ok(answer(&self.write_as(call, set)?))
     }
 
+    pub(crate) fn table_filter(
+        &mut self,
+        call: &Call,
+        (database, hidden): (&Database, &[FieldId]),
+        pair: &str,
+    ) -> Result<Filter, Failure> {
+        let asked = Asked::of(pair, database.fields.iter())?;
+        let field = any_of(readable_field(database, hidden, asked.name)?);
+        let matches = match moving(&field, asked.value) {
+            Some(moving) => Match::Moving(moving),
+            None => Match::of(self.given_cell(call, &field, asked.value, &mut Titles::new())?),
+        };
+        asked.turned(database, fitting(database, &field, matches, asked.value)?)
+    }
+
     pub(crate) fn rows_listed(&mut self, call: &Call) -> Answer {
         let (table, database) = self.table_named(call)?;
         let holds = format!("A page holds at most {ROWS_MAX} rows.");
@@ -637,13 +739,7 @@ impl<S: Store> Workspace<S> {
         let hidden = self.hidden_fields(call.permission, &table, &database, &[])?;
         let mut filters = Vec::new();
         for pair in call.strings("where")? {
-            let (name, text) = split(pair)?;
-            let field = any_of(readable_field(&database, &hidden, name)?);
-            let matches = match moving(&field, text) {
-                Some(moving) => Match::Moving(moving),
-                None => Match::of(self.given_cell(call, &field, text, &mut Titles::new())?),
-            };
-            filters.push(fitting(&database, &field, matches, text)?);
+            filters.push(self.table_filter(call, (&database, &hidden), pair)?);
         }
         let mut sorts = Vec::new();
         for spec in call.strings("sort")? {

@@ -51,6 +51,7 @@ fn a_file_is_checked_imported_exported_and_updates_the_table_it_came_from() {
         field: None,
         name: None,
         kind: None,
+        address: None,
         several: false,
         table: None,
         turned: false,

@@ -68,54 +68,34 @@ ThreadList partitionThreads(Iterable<HostThread> threads, DateTime now) {
     }
   }
   return ThreadList(
-    pinned: _pinnedOrder(pinned),
-    working: _newestFirst(working, (p) => p.sentMs),
-    active: [...active]
-      ..sort((a, b) {
-        final byKey = a.thread.placement.activeOrderKey.compareTo(
-          b.thread.placement.activeOrderKey,
-        );
-        return byKey != 0 ? byKey : a.thread.id.compareTo(b.thread.id);
-      }),
-    snoozed: _ascending(snoozed, (p) => p.snoozedUntilMs),
-    settled: _newestFirst(settled, (p) => p.settledMs),
+    pinned: [
+      ..._sorted(
+        pinned.where((listed) => listed.thread.placement.pinOrderKey != null),
+        (placement) => placement.pinOrderKey!,
+      ),
+      ..._sorted(
+        pinned.where((listed) => listed.thread.placement.pinOrderKey == null),
+        (placement) => placement.createdMs ?? 0,
+        newest: true,
+      ),
+    ],
+    working: _sorted(working, (p) => p.sentMs ?? 0, newest: true),
+    active: _sorted(active, (p) => p.activeOrderKey),
+    snoozed: _sorted(snoozed, (p) => p.snoozedUntilMs ?? 0),
+    settled: _sorted(settled, (p) => p.settledMs ?? 0, newest: true),
   );
 }
-
-List<HostThread> _pinnedOrder(List<HostThread> rows) {
-  final keyed =
-      rows.where((r) => r.thread.placement.pinOrderKey != null).toList()
-        ..sort((a, b) {
-          final byKey = a.thread.placement.pinOrderKey!.compareTo(
-            b.thread.placement.pinOrderKey!,
-          );
-          return byKey != 0 ? byKey : a.thread.id.compareTo(b.thread.id);
-        });
-  final unkeyed = _newestFirst(
-    rows.where((r) => r.thread.placement.pinOrderKey == null).toList(),
-    (p) => p.createdMs,
-  );
-  return [...keyed, ...unkeyed];
-}
-
-List<HostThread> _newestFirst(
-  List<HostThread> rows,
-  int? Function(BridgeThreadPlacement) of,
-) => _sorted(rows, of, descending: true);
-
-List<HostThread> _ascending(
-  List<HostThread> rows,
-  int? Function(BridgeThreadPlacement) of,
-) => _sorted(rows, of, descending: false);
 
 List<HostThread> _sorted(
-  List<HostThread> rows,
-  int? Function(BridgeThreadPlacement) of, {
-  required bool descending,
-}) {
-  int at(HostThread row) => of(row.thread.placement) ?? 0;
-  return [...rows]..sort((a, b) {
-    final byTime = descending ? at(b).compareTo(at(a)) : at(a).compareTo(at(b));
-    return byTime != 0 ? byTime : a.thread.id.compareTo(b.thread.id);
+  Iterable<HostThread> rows,
+  Comparable<Object> Function(BridgeThreadPlacement placement) key, {
+  bool newest = false,
+}) => [...rows]
+  ..sort((a, b) {
+    final order = key(a.thread.placement).compareTo(key(b.thread.placement));
+    return order == 0
+        ? a.thread.id.compareTo(b.thread.id)
+        : newest
+        ? -order
+        : order;
   });
-}

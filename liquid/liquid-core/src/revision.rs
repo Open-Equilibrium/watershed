@@ -263,9 +263,9 @@ fn purged_title(kind: &str) -> &'static str {
         | "UpdateSourceTab"
         | "MoveSourceTab"
         | "RemoveSourceTab" => "Changed a Source",
-        "AddField" | "AddIdField" | "SetPrefix" | "RenameField" | "RemoveField"
+        "AddField" | "AddFields" | "AddIdField" | "SetPrefix" | "RenameField" | "RemoveField"
         | "SetFieldFormula" | "AddOption" | "SetOption" | "RemoveOption" | "SetFieldSeveral"
-        | "SetFieldKind" | "SetFieldFormat" => "Changed fields",
+        | "SetFieldKind" | "SetFieldAddress" | "SetFieldFormat" => "Changed fields",
         "AddComment" | "EditComment" | "ResolveComment" | "DeleteComment" => "Changed a comment",
         "Proposed" | "Denied" => "Proposal",
         _ => "Changed a Block",
@@ -911,6 +911,7 @@ impl<S: Store> Workspace<S> {
                 | Mutation::AddTab { page: on, .. }
                 | Mutation::RenameTab { page: on, .. }
                 | Mutation::SetTabLayout { page: on, .. }
+                | Mutation::SetTab { page: on, .. }
                 | Mutation::SetTabGroup { page: on, .. }
                 | Mutation::SetTabGroupUnit { page: on, .. }
                 | Mutation::SetTabWeek { page: on, .. }
@@ -936,6 +937,7 @@ impl<S: Store> Workspace<S> {
                     format!("Changed a Block on {}", page(on))
                 }
                 Mutation::AddDatabaseBlock { name, .. }
+                | Mutation::AddTableBlock { name, .. }
                 | Mutation::PasteTable { name, .. }
                 | Mutation::CreateTable { name, .. } => {
                     format!("Created the Table {}", quoted(name))
@@ -995,6 +997,7 @@ impl<S: Store> Workspace<S> {
                     format!("Started {what} again from the Page template{named}")
                 }
                 Mutation::AddField { block, .. }
+                | Mutation::AddFields { block, .. }
                 | Mutation::AddIdField { block, .. }
                 | Mutation::SetPrefix { block, .. }
                 | Mutation::RenameField { block, .. }
@@ -1005,6 +1008,7 @@ impl<S: Store> Workspace<S> {
                 | Mutation::SetOption { block, .. }
                 | Mutation::RemoveOption { block, .. }
                 | Mutation::SetFieldKind { block, .. }
+                | Mutation::SetFieldAddress { block, .. }
                 | Mutation::SetFieldSeveral { block, .. }
                 | Mutation::SetFieldFormat { block, .. } => {
                     format!("Changed the fields of {}", table(block))
@@ -1281,6 +1285,7 @@ impl<S: Store> Workspace<S> {
                 let every_row = matches!(
                     mutation,
                     Mutation::SetFieldKind { .. }
+                        | Mutation::SetFieldAddress { .. }
                         | Mutation::RemoveOption { .. }
                         | Mutation::ChangeTables { .. }
                         | Mutation::ImportTables { .. }

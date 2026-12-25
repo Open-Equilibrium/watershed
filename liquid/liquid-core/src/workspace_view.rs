@@ -10,8 +10,8 @@ use crate::order::Order;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
-    BlockId, BlockKind, Changed, Created, Document, Error, Layout, PageId, Place, TabId, TabSetup,
-    Tile, View, ViewId, tab,
+    BlockId, BlockKind, Changed, Created, Document, Error, Layout, PageId, Place, TabChange, TabId,
+    TabSetup, Tile, View, ViewId, tab,
 };
 
 type Removed = (Vec<Document>, Vec<Changed>, Option<BlockId>);
@@ -418,11 +418,35 @@ impl<S: Store> Workspace<S> {
         tab: &TabId,
         filters: &[Filter],
     ) -> Result<Written, Error> {
+        let filters = self.numbered_filters(page, view, filters)?;
+        self.write_tab(page, view, tab, |setup| setup.filters = filters)
+    }
+
+    pub(crate) fn write_set_tab(
+        &mut self,
+        page: &PageId,
+        view: &ViewId,
+        tab: &TabId,
+        change: &TabChange,
+    ) -> Result<Written, Error> {
+        let mut change = change.clone();
+        if let Some(filters) = &mut change.filters {
+            *filters = self.numbered_filters(page, view, filters)?;
+        }
+        self.write_tab(page, view, tab, |setup| change.onto(setup))
+    }
+
+    fn numbered_filters(
+        &mut self,
+        page: &PageId,
+        view: &ViewId,
+        filters: &[Filter],
+    ) -> Result<Vec<Filter>, Error> {
         let table = table_of(self.page(page)?.1, view)?;
         let database = self.view_database(page, view, &table)?;
         let mut filters = filters.to_vec();
         database_query::numbered(&database, &mut filters)?;
-        self.write_tab(page, view, tab, |setup| setup.filters = filters)
+        Ok(filters)
     }
 
     pub(crate) fn write_tabs(

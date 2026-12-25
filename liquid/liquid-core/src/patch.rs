@@ -1,10 +1,10 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use automerge::legacy::{ObjectId, OpId};
+use automerge::legacy::{ObjectId, OpId, OpType};
 use automerge::transaction::Transactable;
 use automerge::{
-    AutoCommit, Change, ObjId, ObjType, Patch, PatchAction, Prop, ROOT, ReadDoc, ScalarValue, Span,
-    Value, ValueRef, hydrate,
+    AutoCommit, Change, ChangeHash, ObjId, ObjType, Patch, PatchAction, Prop, ROOT, ReadDoc,
+    ScalarValue, Span, Value, ValueRef, hydrate,
 };
 
 use crate::Error;
@@ -104,12 +104,56 @@ impl Holders {
     }
 }
 
+pub(crate) fn made_by(change: &Change, object: &ObjId) -> bool {
+    matches!(object, ObjId::Id(counter, actor, _)
+        if actor == change.actor_id()
+            && (change.start_op().get()..=change.max_op()).contains(counter))
+}
+
+fn typed_in(doc: &AutoCommit, change: &Change) -> HashSet<ObjId> {
+    let mut left: HashMap<OpId, ObjId> = HashMap::new();
+    for (at, operation) in (change.start_op().get()..).zip(&change.decode().operations) {
+        let text = object(&operation.obj);
+        let is_piece = matches!(operation.action, OpType::Put(_) | OpType::Make(_));
+        if operation.insert && is_piece && doc.object_type(&text).ok() == Some(ObjType::Text) {
+            left.insert(OpId(at, change.actor_id().clone()), text);
+        } else if matches!(operation.action, OpType::Delete) {
+            for gone in operation.pred.iter() {
+                left.remove(gone);
+            }
+        }
+    }
+    let mut found: HashSet<ObjId> = left.values().cloned().collect();
+    found.extend(
+        left.into_keys()
+            .map(|OpId(at, actor)| ObjId::Id(at, actor, 0)),
+    );
+    found
+}
+
+fn text_place(doc: &AutoCommit, text: &ObjId, at: &[ChangeHash]) -> Option<Patch> {
+    let mut path: Vec<_> = doc.parents_at(text, at).ok()?.collect();
+    path.reverse();
+    Some(Patch {
+        obj: text.clone(),
+        path: path.into_iter().map(|up| (up.obj, up.prop)).collect(),
+        action: PatchAction::DeleteSeq {
+            index: 0,
+            length: 0,
+        },
+    })
+}
+
 pub(crate) fn of_change(doc: &mut AutoCommit, change: &Change) -> Vec<Patch> {
-    let made = |object: &ObjId| {
-        matches!(object, ObjId::Id(counter, actor, _)
-            if actor == change.actor_id()
-                && (change.start_op().get()..=change.max_op()).contains(counter))
-    };
+    of_objects(doc, change, &HashSet::new())
+}
+
+pub(crate) fn places_of_change(doc: &mut AutoCommit, change: &Change) -> Vec<Patch> {
+    let typed = typed_in(doc, change);
+    of_objects(doc, change, &typed)
+}
+
+fn of_objects(doc: &mut AutoCommit, change: &Change, typed: &HashSet<ObjId>) -> Vec<Patch> {
     let (from, to) = (change.deps().to_vec(), vec![change.hash()]);
     let mut objects: Vec<ObjId> = change
         .decode()
@@ -124,12 +168,16 @@ pub(crate) fn of_change(doc: &mut AutoCommit, change: &Change) -> Vec<Patch> {
     }
     let mut patches = Vec::new();
     for object in &objects {
-        patches.extend(doc.diff_obj(object, &from, &to, false).unwrap_or_default());
+        if !typed.contains(object) {
+            patches.extend(doc.diff_obj(object, &from, &to, false).unwrap_or_default());
+        } else if doc.object_type(object).ok() == Some(ObjType::Text) {
+            patches.extend(text_place(doc, object, &to));
+        }
     }
     let reappears = patches
         .iter()
         .flat_map(shown_objects)
-        .any(|object| !made(object));
+        .any(|object| !made_by(change, object));
     if reappears {
         return doc.diff(&from, &to);
     }

@@ -1,9 +1,6 @@
-#![allow(clippy::unwrap_used)]
-
-#[path = "../common/mod.rs"]
-mod common;
 mod remote;
 
+use crate::common;
 use automerge::AutoCommit;
 use common::*;
 use liquid_core::{
@@ -222,6 +219,33 @@ impl Tickets {
         let added = json!({"table": "Tickets", "set": ["Name=Found on the way"]});
         self.w.cli(actor, "row add", added).is_ok()
     }
+}
+
+#[test]
+fn a_thread_that_works_on_an_added_row_is_told_before_the_row_goes() {
+    let mut t = Tickets::on();
+    let scribe = scribe(&mut t.w, Template::CanEdit);
+    let add = Mutation::AddRow {
+        block: t.table.clone(),
+        place: liquid_core::Place::Last,
+        cells: vec![(t.title.clone(), Text("Fix the export".into()))],
+    };
+    let added = t.w.apply(liquid_core::Request {
+        actor: scribe,
+        origin: liquid_core::Origin::Cli,
+        mutation: add,
+    });
+    let added = added.unwrap();
+    let Some(Created::Row(row)) = added.created else {
+        panic!("a row")
+    };
+    t.row = row;
+    let ids = [added.action];
+    assert_eq!(t.w.work_reverted_with(&ids).unwrap(), None);
+    t.accepted("t1");
+    assert!(t.worker().is_some());
+    let work = t.w.work_reverted_with(&ids).unwrap().unwrap().work;
+    assert_eq!(work[0].values, 2);
 }
 
 #[test]

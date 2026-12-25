@@ -10,55 +10,6 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-BridgeHostSettings applyHostSettingsPatch(
-  BridgeHostSettings settings,
-  BridgeHostSettingsPatch patch,
-) => BridgeHostSettings(
-  settleOnMerge: patch.settleOnMerge ?? settings.settleOnMerge,
-  settleAfterDays: patch.settleAfterOff
-      ? null
-      : patch.settleAfterDays ?? settings.settleAfterDays,
-  keepPullRequests: patch.keepPullRequests ?? settings.keepPullRequests,
-  startFromRemote: patch.startFromRemote ?? settings.startFromRemote,
-  writingMode: patch.writingMode ?? settings.writingMode,
-  customInstructions: patch.customInstructions ?? settings.customInstructions,
-  followTemplates: patch.followTemplates ?? settings.followTemplates,
-  snoozePresets: patch.snoozePresets ?? settings.snoozePresets,
-  autoResumeLimitedThreads:
-      patch.autoResumeLimitedThreads ?? settings.autoResumeLimitedThreads,
-  snoozeLimitedThreads:
-      patch.snoozeLimitedThreads ?? settings.snoozeLimitedThreads,
-  addProjectBaseDirectory:
-      patch.addProjectBaseDirectory ?? settings.addProjectBaseDirectory,
-  ghqCloneLayout: patch.ghqCloneLayout ?? settings.ghqCloneLayout,
-  threadTitleInstructions:
-      patch.threadTitleInstructions ?? settings.threadTitleInstructions,
-  worktreesDirectory: patch.worktreesDirectory ?? settings.worktreesDirectory,
-  worktreeSubmodules: patch.worktreeSubmodules ?? settings.worktreeSubmodules,
-  branchNamingMode: patch.branchNamingMode ?? settings.branchNamingMode,
-  branchNamePrefix: patch.branchNamePrefix ?? settings.branchNamePrefix,
-  branchNameInstructions:
-      patch.branchNameInstructions ?? settings.branchNameInstructions,
-  worktreeKeepWhen: patch.worktreeKeepWhen ?? settings.worktreeKeepWhen,
-  worktreeAfter: patch.worktreeAfter ?? settings.worktreeAfter,
-  worktreeSettledAfter:
-      patch.worktreeSettledAfter ?? settings.worktreeSettledAfter,
-  worktreeOnDelete: patch.worktreeOnDelete ?? settings.worktreeOnDelete,
-  worktreeOnMerge: patch.worktreeOnMerge ?? settings.worktreeOnMerge,
-  worktreeUnchanged: patch.worktreeUnchanged ?? settings.worktreeUnchanged,
-  worktreePolicyOverrides: settings.worktreePolicyOverrides,
-  workflows: patch.workflows ?? settings.workflows,
-  autoUpdateProviders:
-      patch.autoUpdateProviders ?? settings.autoUpdateProviders,
-  mergeMethod: patch.mergeMethod ?? settings.mergeMethod,
-  removeAgentCredits: patch.removeAgentCredits ?? settings.removeAgentCredits,
-  gitFetchSeconds: patch.gitFetchSeconds ?? settings.gitFetchSeconds,
-  continueAfterRestarts:
-      patch.continueAfterRestarts ?? settings.continueAfterRestarts,
-  keepAwake: patch.keepAwake ?? settings.keepAwake,
-  suggestPrompts: patch.suggestPrompts ?? settings.suggestPrompts,
-);
-
 class const LiveHost({
   super.key,
   required final HostBackend Function() find,
@@ -169,7 +120,7 @@ class _HostSettingsPaneState()
   Future<BridgeHostSettings> load() => widget.host.hostSettings();
 
   void _save(BridgeHostSettingsPatch patch) => save(
-    applyHostSettingsPatch(settings!, patch),
+    patchedHostSettings(settings: settings!, patch: patch),
     (host) => host.updateHostSettings(patch),
     onSaved: () => widget.onSaved?.call(),
   );

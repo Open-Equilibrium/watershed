@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -17,11 +18,7 @@ class const AppErrorView({super.key, required final String message})
         Row(
           spacing: WsMetrics.space2,
           children: [
-            Icon(
-              LucideIcons.triangleAlert,
-              size: WsMetrics.iconSm,
-              color: ws.danger,
-            ),
+            SmallIcon(LucideIcons.triangleAlert, ws.danger),
             Text(
               'This App could not run.',
               style: appType(

@@ -119,7 +119,6 @@ pub struct Automation {
     pub next_run_ms: Option<u64>,
     pub last_run: RunStatus,
     pub blocked_by_policy: Option<String>,
-    #[serde(default)]
     pub delivery: Option<Delivery>,
 }
 
@@ -132,15 +131,10 @@ pub enum Pace {
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct UsageWindow {
-    #[serde(default)]
     pub id: String,
-    #[serde(default)]
     pub kind: String,
-    #[serde(default)]
     pub used_percent: f64,
-    #[serde(default)]
     pub duration_mins: Option<u64>,
-    #[serde(default)]
     pub window_end_ms: Option<u64>,
     pub label: String,
     pub remaining_percent: i64,
@@ -152,7 +146,6 @@ pub struct UsageWindow {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct UsageLimits {
     pub notice: Option<String>,
-    #[serde(default)]
     pub needs_access: bool,
     pub windows: Vec<UsageWindow>,
 }

@@ -29,7 +29,6 @@ struct Entry {
     after: Held,
     exact: (String, String),
     open: bool,
-    with: BTreeSet<usize>,
 }
 
 struct Walk {
@@ -306,7 +305,6 @@ impl Walk {
             after,
             exact: (before.1, exact),
             open: true,
-            with: BTreeSet::new(),
         });
     }
 
@@ -390,14 +388,6 @@ impl Walk {
             let held = oldest.before[&app].slots.get("draft").cloned();
             self.draft = held.map(|held| held.parse().unwrap());
             assert_eq!(self.exact(), wanted, "undone: {:#?}", self.told());
-            let entries = self.entries.iter().enumerate();
-            let with: BTreeSet<usize> = entries
-                .filter(|(_, entry)| reverted.contains(&entry.id))
-                .map(|(at, _)| at)
-                .collect();
-            for at in &with {
-                self.entries[*at].with.extend(&with);
-            }
             states.push((wanted, self.draft));
         }
         states.pop();
@@ -419,7 +409,6 @@ impl Walk {
         for _ in 0..1 + self.steps.below(4) {
             let at = *self.steps.of(&open);
             group.insert(at);
-            group.extend(&self.entries[at].with);
         }
         let ids: Vec<ActionId> = group
             .iter()
@@ -772,4 +761,28 @@ fn reverting_any_group_takes_back_only_what_it_changed() {
     for seed in seeds(1..13).chain([1_640, 1_880, 2_168, 2_814]) {
         walked(seed, 40);
     }
+}
+
+#[test]
+fn a_change_reverts_alone_after_the_revert_of_its_group_was_undone() {
+    let (mut w, _, page) = private_page("Launch");
+    let mut add = |text| {
+        let (block, _) = section(&mut w, &page, None, text);
+        (block, w.history(None, 1).unwrap().remove(0).id)
+    };
+    let ((first, one), (second, two)) = (add("one"), add("two"));
+    let shown = |w: &mut Workspace| -> Vec<BlockId> {
+        let views = w.views(&page, 0, 9).unwrap();
+        views.into_iter().map(|view| view.block).collect()
+    };
+    for _ in 0..2 {
+        w.revert(&owner(), &[one.clone(), two.clone()]).unwrap();
+        assert_eq!(shown(&mut w), []);
+        w.undo(&owner()).unwrap().unwrap();
+        assert_eq!(shown(&mut w), [second.clone(), first.clone()]);
+    }
+    w.revert(&owner(), &[one]).unwrap();
+    assert_eq!(shown(&mut w), [second]);
+    w.revert(&owner(), &[two]).unwrap();
+    assert_eq!(shown(&mut w), []);
 }

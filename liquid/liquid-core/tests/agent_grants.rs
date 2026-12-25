@@ -1,6 +1,4 @@
-#![allow(clippy::unwrap_used)]
-
-mod common;
+use crate::common;
 
 use Template::{CanComment, CanEdit, CanManage, CanSuggest, CanView};
 use common::*;
@@ -150,6 +148,24 @@ fn an_agent_does_what_the_lesser_of_its_role_and_the_grants_role_allows() {
             assert_eq!((told.as_str(), grew), expected, "{profile:?}, {grant:?}");
         }
     }
+}
+
+#[test]
+fn every_built_in_role_is_listed_once_under_its_own_id() {
+    let (mut w, _, _) = private_page("Budget");
+    let listed: Vec<_> = w
+        .roles()
+        .unwrap()
+        .into_iter()
+        .map(|role| (role.id, role.template))
+        .collect();
+    let known = [CanManage, CanEdit, CanSuggest, CanComment, CanView];
+    assert_eq!(
+        listed,
+        known.map(|template| (template.id(), Some(template)))
+    );
+    let ids: std::collections::HashSet<_> = listed.iter().map(|(id, _)| id.as_str()).collect();
+    assert_eq!(ids.len(), known.len());
 }
 
 #[test]

@@ -19,19 +19,12 @@ pub struct IssueQuery {
     pub state: String,
     pub involvement: String,
     pub query: Option<String>,
-    #[serde(default)]
     pub labels: Vec<String>,
-    #[serde(default)]
     pub assignee: Option<String>,
-    #[serde(default)]
     pub sort: Option<String>,
-    #[serde(default)]
     pub hidden_projects: Vec<String>,
-    #[serde(default)]
     pub host: Option<String>,
-    #[serde(default)]
     pub cursors: BTreeMap<String, String>,
-    #[serde(default)]
     pub project: Option<String>,
 }
 
@@ -141,7 +134,6 @@ pub struct IssueListing {
     pub scopes: Vec<IssueScope>,
     pub trackers: Vec<IssueTracker>,
     pub next_cursors: BTreeMap<String, String>,
-    #[serde(default)]
     pub reason: Option<ReadProblem>,
 }
 

@@ -1,13 +1,13 @@
 use std::io::Read;
 use std::path::Path;
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
 use crate::Blocks;
 use crate::agents::{self, Agent};
 use crate::config::json;
-use crate::store::failed;
+use crate::database::Database;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS thread_start (
@@ -82,12 +82,10 @@ pub(crate) fn record(
     folder: &str,
     found: &[Found],
 ) -> Result<(), String> {
-    db.execute(
+    db.run(
         "INSERT OR REPLACE INTO thread_start (thread, folder, instructions) VALUES (?1, ?2, ?3)",
         params![thread, folder, json(&found)],
     )
-    .map_err(failed)
-    .map(|_| ())
 }
 
 pub(crate) fn since_start(
@@ -97,10 +95,7 @@ pub(crate) fn since_start(
     found: Vec<Found>,
 ) -> Result<Vec<InstructionSource>, String> {
     let sql = "SELECT instructions FROM thread_start WHERE thread = ?1 AND folder = ?2";
-    let start: Option<String> = db
-        .query_row(sql, [thread, folder], |row| row.get(0))
-        .optional()
-        .map_err(failed)?;
+    let start: Option<String> = db.found(sql, [thread, folder], |row| row.get(0))?;
     if start.is_none() {
         record(db, thread, folder, &found)?;
     }
@@ -117,7 +112,5 @@ pub(crate) fn since_start(
 }
 
 pub(crate) fn forget(db: &Connection, thread: &str) -> Result<(), String> {
-    db.execute("DELETE FROM thread_start WHERE thread = ?1", [thread])
-        .map_err(failed)
-        .map(|_| ())
+    db.run("DELETE FROM thread_start WHERE thread = ?1", [thread])
 }

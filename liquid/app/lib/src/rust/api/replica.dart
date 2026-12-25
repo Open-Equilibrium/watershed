@@ -266,6 +266,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required BridgeSourceRepository repositoryTo,
   });
 
+  Future<List<BridgeThreadChanges>> changesToReview({required String page});
+
   Future<String?> channelNotice();
 
   Future<BridgeImportCheck> checkImport({
@@ -279,6 +281,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String table,
     required String field,
     required BridgeFieldKind kind,
+    BridgeAddressKind? address,
     required BridgeRegion region,
   });
 
@@ -530,7 +533,9 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<bool> retryStart({required String start});
 
-  Future<BridgeReverted> revert({required List<String> actions});
+  Future<BridgeReverted> revert({required List<String> actions, String? told});
+
+  Future<BridgeRevertedAll> revertAll({required List<String> actions});
 
   Future<BridgeReviewMarks> reviewMarks({required String page});
 
@@ -696,6 +701,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<BridgeNamedRange> wholeTable({required String table});
 
   Future<BridgeModelTurn> workOnNext();
+
+  Future<BridgeWorkTaken?> workRevertedWith({required List<String> actions});
 }
 
 class BridgeUnopened implements FrbException {

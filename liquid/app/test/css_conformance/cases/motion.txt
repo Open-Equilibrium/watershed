@@ -516,3 +516,17 @@
 .page { width: 300px; } .s { height: 100px; width: 200px; overflow: auto; } .t { height: 30px; margin-bottom: 10px; width: 100px; background: gold; animation: grow linear both; animation-timeline: view(); } @keyframes grow { from { width: 20px; opacity: 0.2; } to { width: 180px; opacity: 1; } } .p { animation: grow linear both; animation-timeline: scroll(); height: 200px; background: silver; }
 ---
 <div className="page"><div className="s"><div className="t">a</div><div className="t">a</div><div className="t">b</div></div><div className="s"><div className="p">p</div></div></div>
+
+=== registered-in-one-state hover=.page at=0,100,250,450 paint=4
+@property --w { syntax: '<length>'; inherits: true; initial-value: 40px; } .page { width: 300px; } .a { width: var(--w); height: 20px; margin-bottom: 4px; background: gold; } .page:hover .a { --w: 200px; } .page:hover .end { transition: --w 0.4s linear; } .start { transition: --w 0.4s linear; } .page:hover .start { transition: none; } .off { display: none; } .page:hover .off { display: block; } .p::before { content: 'Go'; display: block; width: var(--w); background: teal; } .page:hover .p { width: 250px; } .page:hover .p::before { --w: 160px; transition: --w 0.4s linear; } .n::before { display: none; } .page:hover .n::before { display: block; }
+---
+<div className="page">
+<p className="a end">a</p><p className="a start">b</p><p className="a end off">c</p><div className="off"><p className="a end">d</p></div><div className="a p">e</div><div className="a p n">f</div><p className="a">g</p>
+</div>
+
+=== registered-from-its-parent hover=.page at=0,100,250,450 paint=4
+@property --w { syntax: '<length>'; inherits: true; initial-value: 40px; } .page { width: 300px; } .page:hover { --w: 200px; } .a { width: var(--w); height: 20px; margin-bottom: 4px; background: gold; } .page:hover .end { transition: --w 0.4s linear; } .start { transition: --w 0.4s linear; } .page:hover .start { transition: none; }
+---
+<div className="page">
+<p className="a end">a</p><p className="a start">b</p><p className="a">c</p>
+</div>

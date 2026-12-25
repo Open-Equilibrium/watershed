@@ -604,7 +604,7 @@ impl<S: Store> Workspace<S> {
     fn add_like(&mut self, table: &BlockId, field: &Field) -> Result<Field, Error> {
         let doc = self.table_doc(table)?;
         let added = database::add_field(doc, table, Place::Last, &field.name, field.kind)?;
-        if field.kind == FieldKind::Number {
+        if field.kind == FieldKind::Number || field.format.address().is_some() {
             database::set_format(doc, table, &added, &field.format)?;
         }
         if values::holds_values(field.kind) {

@@ -137,19 +137,12 @@ pub struct HostSettings {
     pub worktree_unchanged: bool,
     pub worktree_policy_overrides: bool,
     pub workflows: bool,
-    #[serde(default)]
     pub auto_update_providers: bool,
-    #[serde(default)]
     pub merge_method: DefaultMergeMethod,
-    #[serde(default)]
     pub remove_agent_credits: bool,
-    #[serde(default)]
     pub git_fetch_seconds: u32,
-    #[serde(default)]
     pub continue_after_restarts: bool,
-    #[serde(default)]
     pub keep_awake: bool,
-    #[serde(default)]
     pub suggest_prompts: bool,
 }
 
@@ -178,14 +171,12 @@ pub struct HostSettingsPatch {
     pub worktree_on_merge: Option<bool>,
     pub worktree_unchanged: Option<bool>,
     pub workflows: Option<bool>,
-    #[serde(default)]
     pub auto_update_providers: Option<bool>,
     pub merge_method: Option<DefaultMergeMethod>,
     pub remove_agent_credits: Option<bool>,
     pub git_fetch_seconds: Option<u32>,
     pub continue_after_restarts: Option<bool>,
     pub keep_awake: Option<bool>,
-    #[serde(default)]
     pub suggest_prompts: Option<bool>,
 }
 

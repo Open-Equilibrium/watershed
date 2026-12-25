@@ -90,12 +90,7 @@ class _ModelOfferState() extends State<ModelOffer> {
             child: Tooltip(
               message: widget.text,
               excludeFromSemantics: true,
-              child: Text(
-                widget.text,
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: compactStyle(context.ws.textMuted),
-              ),
+              child: OneLine(widget.text, compactStyle(context.ws.textMuted)),
             ),
           ),
           SecondaryButton(

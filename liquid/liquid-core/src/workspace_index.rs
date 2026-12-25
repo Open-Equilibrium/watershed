@@ -687,6 +687,7 @@ impl<S: Store> Workspace<S> {
             }
             (
                 Mutation::AddDatabaseBlock { .. }
+                | Mutation::AddTableBlock { .. }
                 | Mutation::PasteTable { .. }
                 | Mutation::DuplicateTable { .. },
                 Some(Created::Block { block: table, .. }),
@@ -824,6 +825,7 @@ impl<S: Store> Workspace<S> {
                 Mutation::RenameField { block, .. }
                 | Mutation::RemoveField { block, .. }
                 | Mutation::SetFieldKind { block, .. }
+                | Mutation::SetFieldAddress { block, .. }
                 | Mutation::SetFieldSeveral { block, .. }
                 | Mutation::SetOption { block, .. }
                 | Mutation::RemoveOption { block, .. }

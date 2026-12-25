@@ -14,7 +14,6 @@ const _maxFileBytes = 50 * 1024 * 1024;
 const _maxImageTotalBytes = 80 * 1024 * 1024;
 const _maxImageSourceBytes = 50 * 1024 * 1024;
 final _heic = RegExp(r'\.hei[cf]$', caseSensitive: false);
-const _imageTypes = {'image/gif', 'image/jpeg', 'image/png', 'image/webp'};
 
 const attachmentOnlyPrompt =
     '[User attached one or more files without additional text. '
@@ -407,7 +406,7 @@ class ComposerAttachments({
 }
 
 BridgeAttachmentKind _kindOf(String name) =>
-    _imageTypes.contains(_mimeTypeOf(name)) ? .image : .file;
+    pictureTypes.contains(_mimeTypeOf(name)) ? .image : .file;
 
 String _mimeTypeOf(String name) {
   final mime = mediaTypeOf(name);

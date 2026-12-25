@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../hidden_characters.dart';
 import '../rust/api/git.dart';
 import '../rust/api/source.dart';
 import '../theme/theme.dart';
@@ -226,17 +227,6 @@ String? issueViewNameProblem(
 }
 
 final issueViews = IssueViews();
-
-final _hidden = RegExp(
-  r'[\p{Cf}\p{Cc}\u{FE00}-\u{FE0F}\u{E0100}-\u{E01EF}]',
-  unicode: true,
-);
-
-String escapeHidden(String text) => text.replaceAllMapped(
-  _hidden,
-  (match) =>
-      '<U+${match[0]!.runes.first.toRadixString(16).toUpperCase().padLeft(4, '0')}>',
-);
 
 class const IssueViewNameDialog({
   super.key,

@@ -6,6 +6,7 @@ import '../choice_rows.dart';
 import '../controls.dart';
 import '../listening.dart';
 import '../format.dart';
+import '../hidden_characters.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
