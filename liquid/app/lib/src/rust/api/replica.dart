@@ -32,6 +32,7 @@ import 'role.dart';
 import 'section.dart';
 import 'session.dart';
 import 'source.dart';
+import 'table_files.dart';
 import 'templates.dart';
 import 'thread_tools.dart';
 import 'workspace.dart';
@@ -267,6 +268,13 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<String?> channelNotice();
 
+  Future<BridgeImportCheck> checkImport({
+    required BridgeTableImport files,
+    BridgeImportPlace? place,
+    required BridgeImportChoices choices,
+    required BridgeRegion region,
+  });
+
   Future<BridgeApplied> chooseFoundKind({
     required String table,
     required String field,
@@ -326,6 +334,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required List<String> actions,
   });
 
+  Future<BridgeTableExport> exportCells({
+    required BridgeCellRange range,
+    required List<String> names,
+  });
+
   Future<BridgeExport> exportMarkdown({
     required String page,
     required bool subpages,
@@ -359,6 +372,14 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String area,
     String? parent,
     required List<String> paths,
+  });
+
+  Future<BridgeImportedTables> importTables({
+    required BridgeTableImport files,
+    BridgeImportPlace? place,
+    required BridgeImportChoices choices,
+    required BridgeRegion region,
+    required String checked,
   });
 
   Future<void> keep({required List<String> actions});
@@ -664,6 +685,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   });
 
   BridgeReader versionsReader({required String page});
+
+  Future<BridgeNamedRange> wholeTable({required String table});
 
   Future<BridgeModelTurn> workOnNext();
 }
