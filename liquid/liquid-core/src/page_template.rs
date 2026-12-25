@@ -24,6 +24,7 @@ use crate::{
 };
 
 pub const MAX_PAGES_STARTED_AGAIN: usize = 100;
+const MAX_BLOCKS_STARTED_AGAIN: usize = 2_000;
 
 const NOT_WRITTEN: &str =
     "Nobody has written on these Pages yet, so they already show the template.";
@@ -157,6 +158,25 @@ fn hidden(table: &str) -> String {
     format!(
         "This Page shows the Page template of \u{201c}{table}\u{201d}, which this Role may not read."
     )
+}
+
+pub(crate) fn fits(mut blocks: Vec<usize>) -> Result<(), Error> {
+    blocks.sort_unstable_by(|one, other| other.cmp(one));
+    let mut sum = 0;
+    let within = blocks.iter().take_while(|blocks| {
+        sum += **blocks;
+        sum <= MAX_BLOCKS_STARTED_AGAIN
+    });
+    let most = within.count().max(1);
+    if blocks.len() <= most {
+        return Ok(());
+    }
+    let why = match blocks.first() == blocks.last() {
+        true => format!("each has {} Blocks", blocks[0]),
+        false => "together they have more than 2,000 Blocks".to_owned(),
+    };
+    let pages = format!("At most {most} of these Pages at once: {why}.");
+    Err(Error::Refused(pages))
 }
 
 impl<S: Store> Workspace<S> {
@@ -650,18 +670,28 @@ impl<S: Store> Workspace<S> {
         if !self.is_shown_template(&template)? {
             return Err(refused(OWN_TABLES));
         }
-        let mut written = Written::default();
-        let mut placed: Vec<(PageId, Vec<View>)> = Vec::new();
-        let mut parts = None;
+        let mut again = Vec::new();
         for row in rows.iter().collect::<BTreeSet<_>>() {
             let page = self.row_page(table, row)?;
             if self.is_closed(&page)? {
                 return Err(refused(CLOSED));
             }
-            if !self.holds_own(&page)? {
-                continue;
+            if self.holds_own(&page)? {
+                let views = self.views(&page, 0, usize::MAX)?;
+                again.push((page, views));
             }
-            let views = self.views(&page, 0, usize::MAX)?;
+        }
+        let new = self.views(&template, 0, usize::MAX)?.len();
+        fits(
+            again
+                .iter()
+                .map(|(_, views)| views.len().max(new))
+                .collect(),
+        )?;
+        let mut written = Written::default();
+        let mut placed: Vec<(PageId, Vec<View>)> = Vec::new();
+        let mut parts = None;
+        for (page, views) in again {
             if let (Some(first), Some(last)) = (views.first(), views.last()) {
                 written.absorb(self.write_remove_views(&page, &first.id, &last.id)?);
             }
@@ -669,8 +699,9 @@ impl<S: Store> Workspace<S> {
                 Some(part) => part,
                 none => none.insert(self.template_page(&page, &template)?),
             };
-            placed.push((page.clone(), self.place_again(&page, part)?));
             written.absorb(Written::views(&page));
+            let views = self.place_again(&page, part)?;
+            placed.push((page, views));
         }
         self.show_placed(&placed, &mut written)?;
         match written.touched.is_empty() {

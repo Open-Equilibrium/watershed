@@ -137,3 +137,30 @@ fn an_agent_starts_no_page_again_from_a_template_it_may_not_read() {
     });
     assert!(matches!(refused, Err(Error::Denied { .. })), "{refused:?}");
 }
+
+#[test]
+fn pages_with_too_many_blocks_together_do_not_start_again_at_once() {
+    let mut c = Customers::new();
+    let table = c.table.clone();
+    let rows: Vec<_> = (0..12).map(|_| common::row(&mut c.w, &table)).collect();
+    for row in &rows[1..] {
+        c.write_on(row, "Mine");
+    }
+    let template = c.template.clone();
+    let mut last = c.w.views(&template, 0, 10).unwrap()[1].id.clone();
+    for _ in 2..200 {
+        last = section(&mut c.w, &template, Some(&last), "More").1;
+    }
+    let told = "At most 10 of these Pages at once: each has 200 Blocks.";
+    let again = c.again(rows.clone());
+    let refused = apply(&mut c.w, again);
+    assert_eq!(refused.unwrap_err(), Error::Refused(told.into()));
+    assert_eq!(
+        c.texts_of(&rows[1]),
+        ["# Contact", "Who calls them", "Mine"]
+    );
+
+    let again = c.again([&rows[..2], &rows[1..2]].concat());
+    apply(&mut c.w, again).unwrap();
+    assert_eq!(c.texts_of(&rows[1]).len(), 200);
+}
