@@ -328,6 +328,28 @@ void main() {
     await app.press('d');
     expect(app.text('c'), '30/0/400');
   });
+  testWidgets('a line goes back to its start when the field is left', (
+    tester,
+  ) async {
+    const at = 'const at = document.getElementById("at");';
+    final app = await apps.open(
+      tester,
+      '<div><input id="at" defaultValue="${'x' * 20}" />'
+      '<textarea id="b" defaultValue="${'x ' * 20}" />'
+      '<button className="b" onClick={() => { $at at.focus(); at.scrollLeft = 290; document.getElementById("b").scrollTop = 40; }}>x</button>'
+      '<button className="f" onClick={() => document.getElementById("b").focus()}>x</button></div>',
+      css:
+          'input, textarea { display: block; width: 100px; height: 40px; padding: 0; border: 0; '
+          'font: 20px/20px Ahem; }',
+    );
+    Iterable<double> scrolled() => tester
+        .widgetList<TextField>(find.byType(TextField))
+        .map((field) => field.scrollController!.offset);
+    await app.press('b');
+    expect(scrolled(), [290, 40]);
+    await app.press('f');
+    expect(scrolled(), [0, 40]);
+  });
   testWidgets('text an App makes editable is written in its place', (
     tester,
   ) async {

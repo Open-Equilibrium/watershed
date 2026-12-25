@@ -2,13 +2,60 @@ use super::condition::Condition;
 use super::container::{Query, same, style};
 use super::media::{self, Screen};
 use super::open::Open;
-use super::sheet::supports;
+use super::sheet::{Declaration, supports};
 use super::tokens::{Scanner, Token, cost, print, split, trimmed};
 use crate::{MAX_CSS_EXPANSION, MAX_CSS_NESTING, MAX_CSS_VARIABLE_TOKENS};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 pub type Variables = BTreeMap<Rc<str>, Rc<Vec<Token>>>;
+
+pub fn keep(variables: &mut Variables, name: &str, value: Option<Rc<Vec<Token>>>) {
+    match value {
+        Some(value) => variables.insert(name.into(), value),
+        None => variables.remove(name),
+    };
+}
+
+pub fn registered_first<'n>(
+    set: &BTreeMap<&'n str, &Rc<Declaration>>,
+    is_known: impl Fn(&str) -> bool,
+) -> Vec<&'n str> {
+    let (mut seen, mut order) = (BTreeSet::new(), Vec::new());
+    for name in set.keys().filter(|name| is_known(name)) {
+        visit(set, name, 0, &mut seen, &mut order);
+    }
+    order.retain(|name| is_known(name));
+    let others = set.keys().filter(|name| !is_known(name));
+    order.extend(others);
+    order
+}
+
+fn visit<'n>(
+    set: &BTreeMap<&'n str, &Rc<Declaration>>,
+    name: &str,
+    depth: usize,
+    seen: &mut BTreeSet<&'n str>,
+    order: &mut Vec<&'n str>,
+) {
+    let Some((name, held)) = set.get_key_value(name) else {
+        return;
+    };
+    if depth > MAX_CSS_NESTING || !seen.insert(name) {
+        return;
+    }
+    let mut left: Vec<&Token> = held.value.iter().collect();
+    while let Some(token) = left.pop() {
+        if let Token::Function(kind, args) = token
+            && kind == "var"
+            && let Some(Token::Ident(name)) = trimmed(args).first()
+        {
+            visit(set, name, depth + 1, seen, order);
+        }
+        left.extend(token.inner());
+    }
+    order.push(name);
+}
 
 const PERSONAL: [&str; 3] = ["attr", "sibling-index", "sibling-count"];
 const AROUND: [&str; 14] = [
@@ -61,7 +108,9 @@ pub struct Expansion<'v> {
     depth: usize,
     values: usize,
     bytes: usize,
-    pub missing: bool,
+    missing: bool,
+    unknown: Option<String>,
+    pub read: BTreeSet<String>,
 }
 
 impl<'v> Expansion<'v> {
@@ -74,6 +123,8 @@ impl<'v> Expansion<'v> {
             values: 0,
             bytes: 0,
             missing: false,
+            unknown: None,
+            read: BTreeSet::new(),
         }
     }
 
@@ -97,7 +148,23 @@ impl<'v> Expansion<'v> {
         Ok(())
     }
 
-    pub fn expand(&mut self, value: &[Token]) -> Result<Vec<Token>, String> {
+    pub fn whole(&mut self, value: &[Token]) -> Result<Option<Vec<Token>>, String> {
+        let made = self.expand(value);
+        if self.missing {
+            Ok(None)
+        } else {
+            made.map(Some)
+        }
+    }
+
+    pub fn unknown(self) -> Option<String> {
+        let name = self.unknown.filter(|_| self.missing)?;
+        Some(format!(
+            "{name} is not defined; define it on :root or give var() a fallback"
+        ))
+    }
+
+    fn expand(&mut self, value: &[Token]) -> Result<Vec<Token>, String> {
         if self.depth > MAX_CSS_NESTING || self.open.len() > MAX_CSS_NESTING {
             return Err(format!("var() nests deeper than {MAX_CSS_NESTING}"));
         }
@@ -138,16 +205,25 @@ impl<'v> Expansion<'v> {
             return Err(format!("{name} refers to itself"));
         }
         let variables = self.variables;
-        let Some(held) = variables.get(name.as_str()) else {
-            let found = fallback(args).ok_or_else(|| {
-                format!("{name} is not defined; define it on :root or give var() a fallback")
-            })?;
+        if let Some(held) = variables.get(name.as_str()) {
+            if !self.facts.open.registered.is_empty() && !self.read.contains(name) {
+                self.read.insert(name.clone());
+            }
+            let before = std::mem::take(&mut self.missing);
+            self.open.push(name.clone());
+            let made = self.expand(trimmed(held))?;
+            self.open.pop();
+            let found = !std::mem::replace(&mut self.missing, before);
+            if found {
+                return Ok(made);
+            }
+        }
+        if let Some(found) = fallback(args) {
             return self.inner(trimmed(found));
-        };
-        self.open.push(name.clone());
-        let made = self.expand(trimmed(held))?;
-        self.open.pop();
-        Ok(made)
+        }
+        self.unknown.get_or_insert_with(|| name.clone());
+        self.missing = true;
+        Ok(Vec::new())
     }
 
     fn environment(&mut self, args: &[Token]) -> Result<Vec<Token>, String> {

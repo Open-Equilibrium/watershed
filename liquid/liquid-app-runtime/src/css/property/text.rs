@@ -179,16 +179,17 @@ fn list_style(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
 }
 
 fn variant(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
-    const PARTS: [&str; 4] = [
+    const PARTS: [&str; 5] = [
         "font-variant-caps",
         "font-variant-numeric",
         "font-variant-ligatures",
         "font-variant-east-asian",
+        "font-variant-emoji",
     ];
     if is(value, "normal") {
         return Ok(());
     }
-    let mut lists: [Vec<String>; 4] = Default::default();
+    let mut lists: [Vec<String>; 5] = Default::default();
     for word in words(value) {
         let alone = std::slice::from_ref(word);
         let mut scratch = Props::new();
