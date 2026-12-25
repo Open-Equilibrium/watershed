@@ -88,6 +88,7 @@ mod loss;
 mod markdown;
 mod markdown_escape;
 mod markdown_growing;
+mod marks;
 mod mcp_value;
 mod mention;
 mod model;

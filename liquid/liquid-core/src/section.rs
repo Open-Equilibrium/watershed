@@ -6,6 +6,7 @@ use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc, ScalarValue, Span, Va
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::marks;
 use crate::model::{self, BLOCK, BLOCKS, KIND, STYLE, TEXT, VIEWS};
 use crate::template::Names;
 use crate::{BlockId, Error, ParagraphId, TextStyle, section_value, value_link};
@@ -466,8 +467,7 @@ pub(crate) struct ValueRun {
 }
 
 pub(crate) fn value_runs(doc: &AutoCommit, text: &ObjId) -> Result<Vec<ValueRun>, Error> {
-    let mut runs: Vec<ValueRun> = doc
-        .marks(text)?
+    let mut runs: Vec<ValueRun> = marks::of_text(doc, text)?
         .iter()
         .filter_map(|found| match TextMark::of(found.name(), found.value()) {
             Some(TextMark::Value { formula, shown, id }) => Some(ValueRun {
@@ -507,7 +507,7 @@ fn is_legacy_value(name: &str, value: &ScalarValue) -> bool {
 
 pub(crate) fn migrate_values(doc: &mut AutoCommit, text: &ObjId) -> Result<bool, Error> {
     let mut legacy = Vec::new();
-    for found in doc.marks(text)?.iter() {
+    for found in marks::of_text(doc, text)?.iter() {
         if let ScalarValue::Str(formula) = found.value()
             && is_legacy_value(found.name(), found.value())
         {
@@ -583,8 +583,7 @@ fn read_legacy_paragraph(doc: &AutoCommit, block: &str) -> Result<LegacyParagrap
             marks: Vec::new(),
         });
     };
-    let marks = doc
-        .marks(&text)?
+    let marks = marks::of(doc, &text, None)?
         .iter()
         .map(|found| {
             (
@@ -751,8 +750,7 @@ pub(crate) fn write_lines(
     }
     if !fresh {
         exact(doc, text, (gap.at, at), &[])?;
-        let around: HashSet<&str> = doc
-            .marks(text)?
+        let around: HashSet<&str> = marks::of(doc, text, None)?
             .iter()
             .filter(|mark| mark.start < at && gap.at < mark.end)
             .filter_map(|mark| TextMark::of(mark.name(), mark.value()))
