@@ -126,6 +126,40 @@ void main() {
     },
   );
 
+  testWidgets('Load more adds the next page, names each pull request once and '
+      'asks again for a page that failed', (tester) async {
+    final git = await pumpPage(
+      tester,
+      listed: [summaryOf(number: 7, title: 'Add a feature')],
+    );
+    expectNone(find.text('Load more'));
+    git
+      ..listNext = [const BridgeListCursor(key: 'page', cursor: 'next')]
+      ..listedNext = [
+        summaryOf(number: 7, title: 'Add a feature'),
+        summaryOf(number: 3, title: 'Older work'),
+      ];
+    await tap(tester, find.text('Closed'));
+    git.failures['listMore'] = StateError('rate limited');
+    await tap(tester, find.text('Load more'));
+    expectOne(find.textContaining('rate limited'));
+    await tap(tester, find.text('Retry'));
+    expect(git.calls.last, 'list closed all');
+    expectOne(find.text('Older work'));
+    expectOne(find.text('Add a feature'));
+    expectNone(find.text('Load more'));
+
+    final late = git.gates['listMore'] = Completer<void>();
+    await tap(tester, find.text('Merged'));
+    await tap(tester, find.text('Load more'));
+    expectOne(find.text('Loading…'));
+    await tap(tester, find.text('Open'));
+    late.complete();
+    await tester.pumpAndSettle();
+    expectNone(find.text('Older work'));
+    expectOne(find.text('Load more'));
+  });
+
   testWidgets('the page lists the open thread\'s project in a Git thread and '
       'every Git project of its agent host otherwise', (tester) async {
     final inGit = await pumpPage(tester);

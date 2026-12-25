@@ -60,6 +60,11 @@ class _PullRequestsPageState() extends GitListState<PullRequestsPage> {
   final _sizes = PullRequestSizes();
   var _sort = PullRequestSort.ready;
   var _listed = const <BridgePullRequestSummary>[];
+  var _cursors = const <BridgeListCursor>[];
+  final _moreProblems = <String>{};
+  String? _moreFailed;
+  var _loadingMore = false;
+  var _listReads = 0;
   String _query = '';
   @override
   SessionState get session => widget.state;
@@ -85,31 +90,70 @@ class _PullRequestsPageState() extends GitListState<PullRequestsPage> {
     );
   }
 
+  Future<BridgePullRequestListing> _page(
+    GitScope scope, [
+    List<BridgeListCursor>? cursors,
+  ]) => pages
+      .checkout(scope)
+      .pullRequests(
+        BridgePullRequestFilter(
+          state: _filters[_Filter.state] ?? _Filter.state.initial,
+          involvement:
+              _filters[_Filter.involvement] ?? _Filter.involvement.initial,
+          draft: _filters[_Filter.draft],
+          review: _filters[_Filter.review],
+          checks: _filters[_Filter.checks],
+          query: _query.isEmpty ? null : _query,
+          projects: scope.projects,
+          cursors: cursors,
+        ),
+      );
+
   Future<BridgePullRequestListing?> _read() async {
+    final read = ++_listReads;
+    _loadingMore = false;
     final scope = _scope = await pages.scope();
     if (scope == null || !mounted) {
       return const BridgePullRequestListing(pullRequests: [], problems: []);
     }
     final listing = await session.tryRead(
-      pages
-          .checkout(scope)
-          .pullRequests(
-            BridgePullRequestFilter(
-              state: _filters[_Filter.state] ?? _Filter.state.initial,
-              involvement:
-                  _filters[_Filter.involvement] ?? _Filter.involvement.initial,
-              draft: _filters[_Filter.draft],
-              review: _filters[_Filter.review],
-              checks: _filters[_Filter.checks],
-              query: _query.isEmpty ? null : _query,
-              projects: scope.projects,
-            ),
-          ),
+      _page(scope),
       'Could not list pull requests',
     );
+    if (read != _listReads) return listing;
     _listed = listing?.pullRequests ?? const [];
+    _cursors = listing?.nextCursors ?? const [];
+    _moreFailed = null;
+    _moreProblems.clear();
     _measure();
     return listing;
+  }
+
+  Future<void> _loadMore() async {
+    final scope = _scope;
+    if (scope == null || _loadingMore) return;
+    final read = _listReads;
+    setState(() {
+      _loadingMore = true;
+      _moreFailed = null;
+    });
+    try {
+      final page = await _page(scope, _cursors);
+      if (read != _listReads || !mounted) return;
+      final known = {for (final pull in _listed) pull.url};
+      _listed = [
+        ..._listed,
+        for (final pull in page.pullRequests)
+          if (known.add(pull.url)) pull,
+      ];
+      _cursors = page.nextCursors ?? const [];
+      _moreProblems.addAll(page.problems);
+      _measure();
+    } on Object catch (error) {
+      if (read == _listReads) _moreFailed = '$error';
+    } finally {
+      if (read == _listReads && mounted) setState(() => _loadingMore = false);
+    }
   }
 
   void _reload() {
@@ -227,18 +271,28 @@ class _PullRequestsPageState() extends GitListState<PullRequestsPage> {
             'appear here.',
       );
     }
-    final pulls = listed.pullRequests;
     final unfiltered = _query.isEmpty && _filters.isEmpty;
     return Column(
       crossAxisAlignment: .stretch,
       children: [
-        for (final problem in listed.problems) GitProblem(problem),
+        for (final problem in {...listed.problems, ..._moreProblems})
+          GitProblem(problem),
         Expanded(
-          child: pulls.isEmpty
+          child: _listed.isEmpty && _cursors.isEmpty
               ? PageNotice(unfiltered ? 'No pull requests yet.' : 'No results')
               : ListenableBuilder(
                   listenable: _sizes,
-                  builder: (context, _) => ListView(children: _rows(pulls)),
+                  builder: (context, _) => ListView(
+                    children: [
+                      ..._rows(_listed),
+                      if (_cursors.isNotEmpty)
+                        LoadMoreRow(
+                          loading: _loadingMore,
+                          failed: _moreFailed,
+                          onLoad: () => unawaited(_loadMore()),
+                        ),
+                    ],
+                  ),
                 ),
         ),
       ],

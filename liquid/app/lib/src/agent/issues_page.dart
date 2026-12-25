@@ -656,10 +656,7 @@ class _IssuesPageState() extends GitListState<IssuesPage> with Listening {
     BridgeIssueTracker? tracker, {
     required int sections,
   }) {
-    final ws = context.ws;
     final more = _cursors.keys.any((key) => key.startsWith('$host '));
-    final failed = _moreFailed[host];
-    final muted = smallStyle(ws.textMuted);
     return [
       if (sections > 1)
         Padding(
@@ -675,7 +672,7 @@ class _IssuesPageState() extends GitListState<IssuesPage> with Listening {
               escapeHidden(host),
               if (tracker != null) plural(tracker.projects, 'project'),
             ].join(' · '),
-            style: muted.copyWith(fontWeight: WsMetrics.fwMedium),
+            style: smallStyle(context.ws.textMuted, WsMetrics.fwMedium),
           ),
         ),
       for (final issue in _issues)
@@ -686,30 +683,12 @@ class _IssuesPageState() extends GitListState<IssuesPage> with Listening {
             updated: issue.updated,
             onTap: () => _openIssue(issue.reference),
           ),
-      if (more) ...[
-        if (failed != null)
-          Padding(
-            padding: const .symmetric(horizontal: WsMetrics.space4),
-            child: Text(
-              failed.isEmpty ? 'The next page failed.' : failed,
-              style: muted.copyWith(color: ws.danger),
-            ),
-          ),
-        Align(
-          alignment: .centerLeft,
-          child: Padding(
-            padding: const .symmetric(horizontal: WsMetrics.space2),
-            child: GhostButton(
-              label: _loadingMore == host
-                  ? 'Loading…'
-                  : failed != null
-                  ? 'Retry'
-                  : 'Load more',
-              onPressed: () => unawaited(_loadMore(host)),
-            ),
-          ),
+      if (more)
+        LoadMoreRow(
+          loading: _loadingMore == host,
+          failed: _moreFailed[host],
+          onLoad: () => unawaited(_loadMore(host)),
         ),
-      ],
     ];
   }
 
