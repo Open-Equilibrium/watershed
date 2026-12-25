@@ -124,7 +124,7 @@ pub struct Pass<'s, 't> {
     pub gliding: Gliding,
     pub part: Option<Generated>,
     pub copying: Vec<usize>,
-    counting: Counting,
+    pub counting: Counting,
     sizes: &'t BTreeMap<u32, (f64, f64)>,
     canvases: Canvases,
     depth: usize,
@@ -378,8 +378,12 @@ impl Pass<'_, '_> {
             };
             self.opening = opening.clone();
             opening.owner = None;
-            let mut made = self.element(next.copied().unwrap_or(index), &computed)?;
-            if details && !summed && child["type"] == "summary" {
+            let summary = details && !summed && child["type"] == "summary";
+            self.gliding.shut += usize::from(shut && !summary);
+            let made = self.element(next.copied().unwrap_or(index), &computed);
+            self.gliding.shut -= usize::from(shut && !summary);
+            let mut made = made?;
+            if summary {
                 summed = true;
                 children.insert(front, made);
                 continue;
