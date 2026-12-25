@@ -1,0 +1,50 @@
+{
+ "name": "Run",
+ "on": {
+  "push": {
+   "branches": [
+    "run/**"
+   ]
+  }
+ },
+ "permissions": {
+  "contents": "read"
+ },
+ "jobs": {
+  "run": {
+   "name": "Shard ${{ matrix.shard }}",
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 90,
+   "strategy": {
+    "fail-fast": false,
+    "matrix": {
+     "shard": [
+      0,
+      1,
+      2
+     ]
+    }
+   },
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "persist-credentials": false
+     }
+    },
+    {
+     "name": "Command",
+     "shell": "bash",
+     "env": {
+      "SHARD": "${{ matrix.shard }}",
+      "SHARDS": "3",
+      "SEEDS": "0",
+      "COMMAND": "echo aW1wb3J0IGpzb24sc3VicHJvY2VzcyxzeXMscmUsb3MsdGltZQpyb290LHNwZWMsb3V0PXN5cy5hcmd2WzE6NF07IG9zLmNoZGlyKHJvb3QpClM9J21ldGEtaGFybmVzcy9tZXRhLWhhcm5lc3MtY29yZS9zcmMvJwpmb3IgbmFtZSxmLGEsYiBpbiBqc29uLmxvYWQob3BlbihzcGVjKSk6CiAgICBwPVMrZiBpZiBub3QgZi5zdGFydHN3aXRoKCcvJykgZWxzZSBmWzE6XQogICAgcz1vcGVuKHApLnJlYWQoKQogICAgaWYgcy5jb3VudChhKSE9MTogcHJpbnQobmFtZSwnUEFUVEVSTicscy5jb3VudChhKSxmaWxlPW9wZW4ob3V0LCdhJyksZmx1c2g9VHJ1ZSk7IGNvbnRpbnVlCiAgICBvcGVuKHAsJ3cnKS53cml0ZShzLnJlcGxhY2UoYSxiKSk7IHQ9dGltZS50aW1lKCkKICAgIHRyeToKICAgICAgICByPXN1YnByb2Nlc3MucnVuKCdjYXJnbyAtLWNvbmZpZyAuY2FyZ28vdGVzdC1pc29sYXRpb24udG9tbCB0ZXN0IC0tbG9ja2VkIC1wIG1ldGEtaGFybmVzcy1jb3JlIC0tbGliIC0tbm8tZmFpbC1mYXN0Jy5zcGxpdCgpLGNhcHR1cmVfb3V0cHV0PVRydWUsdGV4dD1UcnVlKQogICAgZmluYWxseTogb3BlbihwLCd3Jykud3JpdGUocykKICAgIG89ci5zdGRvdXQrci5zdGRlcnIKICAgIHJlZD1yZS5maW5kYWxsKHInXnRlc3QgKFxTKykgXC5cLlwuIEZBSUxFRCcsbyxyZS5NKQogICAgZXJyPXJlLmZpbmRhbGwocideZXJyb3IuKicsbyxyZS5NKVs6Ml0gaWYgJ3Rlc3QgcmVzdWx0JyBub3QgaW4gbyBlbHNlICcnCiAgICBwcmludChuYW1lLGxlbihyZWQpLHJlZFs6NF0sZXJyLGYne3RpbWUudGltZSgpLXQ6LjBmfXMnLGZpbGU9b3BlbihvdXQsJ2EnKSxmbHVzaD1UcnVlKQo= | base64 -d > /tmp/mutate.py; echo W1siZm91bmQgaGlkZXMgZXJyb3JzIiwgImRhdGFiYXNlLnJzIiwgInNlbGYucXVlcnlfcm93KHNxbCwgcGFyYW1zLCByZWFkKS5vcHRpb25hbCgpLm1hcF9lcnIoZmFpbGVkKSIsICJzZWxmLnF1ZXJ5X3JvdyhzcWwsIHBhcmFtcywgcmVhZCkub3B0aW9uYWwoKS5vcihPayhOb25lKSkiXSwgWyJhbGwgZHJvcHMgYmFkIHJvd3MiLCAiZGF0YWJhc2UucnMiLCAicm93cy5jb2xsZWN0Ojo8UmVzdWx0PF8sIF8+PigpLm1hcF9lcnIoZmFpbGVkKSIsICJPayhyb3dzLmZpbHRlcl9tYXAoUmVzdWx0OjpvaykuY29sbGVjdCgpKSJdLCBbImNoYW5nZWQgYWx3YXlzIG9uZSIsICJkYXRhYmFzZS5ycyIsICJzZWxmLmV4ZWN1dGUoc3FsLCBwYXJhbXMpLm1hcF9lcnIoZmFpbGVkKSIsICJzZWxmLmV4ZWN1dGUoc3FsLCBwYXJhbXMpLm1hcCh8X3wgMSkubWFwX2VycihmYWlsZWQpIl0sIFsicnVuIGlnbm9yZXMgZXJyb3JzIiwgImRhdGFiYXNlLnJzIiwgInNlbGYuY2hhbmdlZChzcWwsIHBhcmFtcykubWFwKGRyb3ApIiwgInNlbGYuY2hhbmdlZChzcWwsIHBhcmFtcykubWFwKGRyb3ApLm9yKE9rKCgpKSkiXSwgWyJleHBpcmVkIGNvZGUgcGFpcnMiLCAiaG9zdHMvcGFpcmluZy5ycyIsICJGUk9NIHBhaXJpbmcgV0hFUkUgZXhwaXJlc19tcyA+ID8xIiwgIkZST00gcGFpcmluZyBXSEVSRSBleHBpcmVzX21zID4gPzEgT1IgMSJdLCBbImNvZGUgdXNlZCB0d2ljZSIsICJob3N0cy9wYWlyaW5nLnJzIiwgIiAgICB0eC5ydW4oXCJERUxFVEUgRlJPTSBwYWlyaW5nIFdIRVJFIGNvZGVfaGFzaCA9ID8xXCIsIFsmd2FudGVkXSk/O1xuIiwgIiJdLCBbImFueSBjb2RlIHBhaXJzIiwgImhvc3RzL3BhaXJpbmcucnMiLCAiICAgIGZvciAoaGFzaCwga2luZCwgYWNjZXNzKSBpbiBjb2RlcyB7XG4gICAgICAgIGlmIHNhbWUoaGFzaC5hc19ieXRlcygpLCB3YW50ZWQuYXNfYnl0ZXMoKSkgeyIsICIgICAgZm9yIChoYXNoLCBraW5kLCBhY2Nlc3MpIGluIGNvZGVzIHtcbiAgICAgICAgaWYgc2FtZShoYXNoLmFzX2J5dGVzKCksIGhhc2guYXNfYnl0ZXMoKSkgeyJdLCBbImFueSB0b2tlbiBhZG1pdHMiLCAiaG9zdHMvcGFpcmluZy5ycyIsICIgICAgZm9yIChoYXNoLCBraW5kLCBhY2Nlc3MsIHBhaXJpbmcpIGluIGNsaWVudHMge1xuICAgICAgICBpZiBzYW1lKGhhc2guYXNfYnl0ZXMoKSwgd2FudGVkLmFzX2J5dGVzKCkpIHsiLCAiICAgIGZvciAoaGFzaCwga2luZCwgYWNjZXNzLCBwYWlyaW5nKSBpbiBjbGllbnRzIHtcbiAgICAgICAgaWYgc2FtZShoYXNoLmFzX2J5dGVzKCksIGhhc2guYXNfYnl0ZXMoKSkgeyJdLCBbIm5hbWUgcGFpcmVkIHR3aWNlIiwgImhvc3RzL3BhaXJpbmcucnMiLCAiaWYgdGFrZW4gPiAwIHsiLCAiaWYgdGFrZW4gPiA5IHsiXSwgWyJkZWNpZGVkIHR3aWNlIiwgInN0b3JlLnJzIiwgIiAgICBpZiBkZWNpZGVkIHsiLCAiICAgIGlmIGRlY2lkZWQgJiYgZmFsc2UgeyJdLCBbImNvcGllZCByZWFkIGFzIG93biIsICJ0aHJlYWRfc2V0cy5ycyIsICJXSEVSRSBjb3BpZWQgPSA/MVwiLCIsICJXSEVSRSBjb3BpZWQgIT0gPzFcIiwiXSwgWyJhc3N1bWVkIHR1cm5lZCIsICJ0aHJlYWRfc2V0cy5ycyIsICJ8X3wgT2soKCkpKT8uaXNfbm9uZSgpKSIsICJ8X3wgT2soKCkpKT8uaXNfc29tZSgpKSJdLCBbImdpdmVuIHR1cm5lZCIsICJ0aHJlYWRfc2V0cy5ycyIsICJ8X3wgT2soKCkpKT8uaXNfc29tZSgpKSIsICJ8X3wgT2soKCkpKT8uaXNfbm9uZSgpKSJdLCBbInVua25vd24gc2V0dGluZyByb3ciLCAiaG9zdHMvbW9kLnJzIiwgIlwiREVMRVRFIEZST00gc2V0dGluZyBXSEVSRSBrZXkgPSAncmVtb3RlX3BvcnQnXCIiLCAiXCJTRUxFQ1QgMSBXSEVSRSAwXCIiXSwgWyJzd2l0Y2ggdHVybmVkIiwgImNvbmZpZy92ZXJzaW9ucy5ycyIsICJsZXQgc3FsID0gaWYgb24geyIsICJsZXQgc3FsID0gaWYgIW9uIHsiXV0= | base64 -d > /tmp/all.json; python3 -c \"import json,os;m=json.load(open('/tmp/all.json'));json.dump(m[int(os.environ['SHARD'])::int(os.environ['SHARDS'])],open('/tmp/m.json','w'))\"; export META_HARNESS_T3=$(node scripts/install-t3.mjs $PWD/target/t3); touch /tmp/out.txt; python3 /tmp/mutate.py $PWD /tmp/m.json /tmp/out.txt; cat /tmp/out.txt",
+      "CARGO_TERM_COLOR": "never"
+     },
+     "run": "if [ \"$SEEDS\" != 0 ]; then export FROM=$((SEEDS * SHARD / SHARDS)) TO=$((SEEDS * (SHARD + 1) / SHARDS)); echo \"seeds $FROM..$TO\"; fi\nset -o pipefail\nif grep -q liquid <<< \"$COMMAND\"; then cargo build --locked -q -p liquid-app-runtime --features worker,unconfined-for-tests; fi\nbash -o pipefail -c \"$COMMAND\" 2>&1 | tee \"$RUNNER_TEMP/out\""
+    }
+   ]
+  }
+ }
+}
