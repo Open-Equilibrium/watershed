@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/workspace/formula_field.dart';
+import 'package:liquid/src/workspace/formula_references.dart';
 import 'package:liquid/src/workspace/formula_text.dart';
 
 import 'focus_kit.dart';
@@ -123,5 +124,22 @@ void main() {
       ['null|1a', '1a|2b', 'null|3c'],
     );
     expect(storedFormula('to "pay"', const []), '"to ""pay"""');
+  });
+
+  testWidgets('a formula finds every Table of a large Workspace', (
+    tester,
+  ) async {
+    await kit.show(tester, [table]);
+    final area = kit.core.areas.first.id;
+    for (var at = 0; at < 501; at++) {
+      kit.change(mutation(.createTable, area: area, text: 'Sheet $at'));
+    }
+    final found = await tester.runAsync(
+      () => loadFormulaReferences(kit.workspace, page: kit.page),
+    );
+    final tables = {
+      for (final name in found!.names) name.name.split('.').first,
+    };
+    expect(tables, containsAll([for (var at = 0; at < 501; at++) 'Sheet $at']));
   });
 }

@@ -151,10 +151,10 @@ extension _TableBlockJoined on _TableBlockState {
     );
   }
 
-  BridgeCell _heldBy(BridgeRow row, BridgeField? field, BridgeCell shown) =>
-      field == null || field.several
-      ? shown
-      : _dataNow.groupIn(row, field) ?? emptyValue;
+  BridgeCell _heldBy(BridgeRow row, BridgeField? field, BridgeCell shown) {
+    final own = field == null ? null : _dataNow.groupIn(row, field);
+    return own?.kind == .date ? own! : shown;
+  }
 
   List<Regrouping> _regroupings(
     String line,

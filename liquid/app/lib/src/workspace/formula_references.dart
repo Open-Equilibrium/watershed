@@ -15,10 +15,7 @@ Future<FormulaReferences> loadFormulaReferences(
   required String page,
   String? except,
 }) async {
-  final tables = state.templates.offered(
-    (await state.read(query(.tables))).tables,
-    page: page,
-  );
+  final tables = state.templates.offered(await state.allTables(), page: page);
   final found = <Suggestion>[];
   final linkTargets = <String, List<Suggestion>>{};
   for (final table in tables) {

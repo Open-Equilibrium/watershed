@@ -171,7 +171,7 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
 
   Future<List<ChartUser>> _usersOf(List<BridgeResource> readers) async {
     if (readers.isEmpty) return const [];
-    final tables = (await _state.read(query(.tables))).tables;
+    final tables = await _state.allTables();
     final users = <ChartUser>[];
     for (final reader in readers) {
       if (reader.kind == .table) {
@@ -200,7 +200,7 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
   Future<void> _loadSources() async {
     try {
       final tables = _state.templates.offered(
-        (await _state.read(query(.tables))).tables,
+        await _state.allTables(),
         page: _page,
       );
       final views = await _state.viewsOfPages();

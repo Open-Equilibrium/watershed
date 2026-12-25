@@ -215,16 +215,18 @@ pub(crate) fn fulfils(
     field: &FieldId,
     wanted: &Match,
     gone: Option<&HashSet<RowId>>,
+    computed: bool,
 ) -> bool {
     let cell = match gone {
         Some(gone) if gone.contains(row.id()) => None,
         _ => row.value(field),
     };
-    let unanswered = cell.is_none() && row.computed(field).is_some();
-    if unanswered && *wanted == Match::Is(Cell::Checkbox(false)) {
-        return false;
-    }
-    matches(cell.as_deref(), wanted)
+    answers(cell.as_deref(), computed, wanted)
+}
+
+pub(crate) fn answers(cell: Option<&Cell>, computed: bool, wanted: &Match) -> bool {
+    let unanswered = computed && cell.is_none();
+    !(unanswered && *wanted == Match::Is(Cell::Checkbox(false))) && matches(cell, wanted)
 }
 
 pub(crate) trait QueryRow {
@@ -496,9 +498,10 @@ pub(crate) fn matching<R: QueryRow>(
         .filter(|(_, row)| {
             #[cfg(test)]
             SOUGHT.set(SOUGHT.get() + 1);
-            filters
-                .iter()
-                .all(|(filter, gone)| fulfils(row, &filter.field, &filter.matches, *gone))
+            filters.iter().all(|(filter, gone)| {
+                let computed = row.computed(&filter.field).is_some();
+                fulfils(row, &filter.field, &filter.matches, *gone, computed)
+            })
         })
         .collect();
     if !R::COMPUTED

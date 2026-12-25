@@ -1683,7 +1683,7 @@ class WorkspaceState(
   Future<void> setWorkspaceIcon(String icon) =>
       apply(mutation(.setWorkspaceIcon, text: icon));
 
-  Future<void> _readTables() async {
+  Future<List<BridgeTable>> allTables() async {
     final read = <BridgeTable>[];
     var count = 0;
     do {
@@ -1692,6 +1692,11 @@ class WorkspaceState(
       if (answer.tables.isEmpty) break;
       read.addAll(answer.tables);
     } while (read.length < count);
+    return read;
+  }
+
+  Future<void> _readTables() async {
+    final read = await allTables();
     if (_disposed) return;
     tablesRead = true;
     tables.value = read;

@@ -122,17 +122,19 @@ class _JoinedColumnMenuState() extends State<JoinedColumnMenu> {
             ),
           const MenuDivider(),
         ],
-        MenuRow(
-          icon: LucideIcons.arrowUp,
-          label: 'Sort ascending',
-          onTap: () => widget.onSort(false),
-        ),
-        MenuRow(
-          icon: LucideIcons.arrowDown,
-          label: 'Sort descending',
-          onTap: () => widget.onSort(true),
-        ),
-        const MenuDivider(),
+        if (widget.field.kind.serves(.sort)) ...[
+          MenuRow(
+            icon: LucideIcons.arrowUp,
+            label: 'Sort ascending',
+            onTap: () => widget.onSort(false),
+          ),
+          MenuRow(
+            icon: LucideIcons.arrowDown,
+            label: 'Sort descending',
+            onTap: () => widget.onSort(true),
+          ),
+          const MenuDivider(),
+        ],
         MenuRow(
           icon: LucideIcons.columns3,
           label: 'Select column',

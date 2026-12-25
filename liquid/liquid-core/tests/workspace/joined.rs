@@ -1202,6 +1202,65 @@ fn a_formula_joins_the_column_of_its_result() {
 }
 
 #[test]
+fn a_group_by_a_yes_or_no_formula_reads_the_rows_it_counts() {
+    let mut desk = Desk::new();
+    let [tickets, requests] = [&desk.tickets, &desk.requests].map(|sheet| sheet.id.clone());
+    let cheap = field(&mut desk.w, &tickets, "Cheap", FieldKind::Formula);
+    let set = Mutation::SetFieldFormula {
+        block: tickets.clone(),
+        field: cheap,
+        formula: format!("1/{{{}}} > 0.3", desk.tickets.cost),
+    };
+    apply(&mut desk.w, set).unwrap();
+    desk.choose(&[requests.clone(), tickets]);
+    let others = ["Printer jams", "Refund"];
+    let grouped = |desk: &mut Desk, kind| {
+        let column = desk.column("Cheap").field;
+        assert_eq!(column.kind, kind);
+        let groups = desk.groups(&Permission::Owner, &all(), &column.id);
+        for Group { names, group } in &groups {
+            let matches = match &group.value {
+                Cell::Empty => Match::Empty,
+                value => Match::Is(value.clone()),
+            };
+            let within = Filter {
+                field: column.id.clone(),
+                matches,
+            };
+            let query = RowQuery {
+                within: vec![within],
+                ..all()
+            };
+            assert_eq!(&desk.names(&query), names, "{:?}", group.value);
+        }
+        let shown = groups.into_iter();
+        shown
+            .map(|group| (group.group.value, group.names))
+            .collect::<Vec<_>>()
+    };
+    let named = |names: &[&str]| names.iter().map(ToString::to_string).collect::<Vec<_>>();
+    assert_eq!(
+        grouped(&mut desk, FieldKind::Formula),
+        [
+            (Cell::Empty, named(&[others[0], others[1], "Someday"])),
+            (Cell::Checkbox(false), named(&["Login fails"])),
+            (Cell::Checkbox(true), named(&["Dark mode"])),
+        ]
+    );
+    field(&mut desk.w, &requests, "Cheap", FieldKind::Checkbox);
+    assert_eq!(
+        grouped(&mut desk, FieldKind::Checkbox),
+        [
+            (
+                Cell::Checkbox(false),
+                named(&[others[0], others[1], "Login fails", "Someday"])
+            ),
+            (Cell::Checkbox(true), named(&["Dark mode"])),
+        ]
+    );
+}
+
+#[test]
 fn liq_reads_a_view_by_its_columns_and_names_each_rows_table() {
     let mut desk = Desk::new();
     let (product, support) = (desk.product.clone(), desk.support.clone());

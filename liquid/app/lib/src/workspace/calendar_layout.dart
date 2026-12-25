@@ -401,10 +401,10 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
   Widget _withEntry(String day, Widget child) {
     final data = joined;
     if (data == null || _entering != day) return child;
-    final offered = data.offered({
-      ...widget.data.views.state.newRowValues(widget.tab.filters),
-      widget.date!.id: [_dayValue(day)],
-    });
+    final offered = data.offered(
+      widget.data.views.state.newRowValues(widget.tab.filters),
+      {widget.date!.id: _dayValue(day)},
+    );
     void close() => setState(() => _entering = null);
     return AnchoredMenu(
       key: ValueKey('entry $day'),

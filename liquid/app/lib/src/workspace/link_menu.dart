@@ -44,7 +44,7 @@ class _LinkMenuState() extends State<LinkMenu> {
     final choices = table == null
         ? [
             for (final known in _offered(
-              (await widget.data.read(query(.tables))).tables,
+              await widget.data.views.state.allTables(),
             ))
               (id: known.id, name: known.name, shownId: null),
           ]

@@ -440,12 +440,9 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
   Map<String, List<BridgeCell>> _filled = const {};
 
   Widget _new(_Cell cell) {
+    final offered = joined?.offered(_filled, _valuesOf(cell)) ?? const {};
+    if (_computed && offered.isEmpty) return const SizedBox.shrink();
     if (joined case final joined?) {
-      final offered = joined.offered({
-        ..._filled,
-        for (final MapEntry(:key, :value) in _valuesOf(cell).entries)
-          key: [value],
-      });
       if (_entering == cell.key && offered.isNotEmpty) {
         return NewRowEntry(
           data: joined,
@@ -459,7 +456,6 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
         NewRowButton(data: joined, offered: offered.keys),
       );
     }
-    if (_computed) return const SizedBox.shrink();
     final ws = context.ws;
     return _newButton(
       () => _add(cell),

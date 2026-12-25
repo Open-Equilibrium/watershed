@@ -130,8 +130,9 @@ class JoinedData(
       return group.text == table ? emptyValue : null;
     }
     final native = nativeOf(table, column.id);
+    if (native?.kind == .formula) return null;
     if (group.kind == .empty) return emptyValue;
-    if (native == null || native.kind == .formula) return null;
+    if (native == null) return null;
     if (group.kind == .links) {
       return group.links.every((link) => link.table == native.link)
           ? unnamed(group)
@@ -238,21 +239,29 @@ class JoinedData(
       this.table(table).database.fields.title;
 
   Map<String, Map<String, BridgeCell>> offered(
-    Map<String, List<BridgeCell>> wanted,
-  ) => {
-    for (final table in joined.tables) table.id: ?cellsFor(table.id, wanted),
+    Map<String, List<BridgeCell>> filtered, [
+    Map<String, BridgeCell> grouped = const {},
+  ]) => {
+    for (final table in joined.tables)
+      table.id: ?cellsFor(table.id, filtered, grouped),
   };
 
   Map<String, BridgeCell>? cellsFor(
     String table,
-    Map<String, List<BridgeCell>> wanted,
-  ) {
+    Map<String, List<BridgeCell>> filtered, [
+    Map<String, BridgeCell> grouped = const {},
+  ]) {
     final cells = <String, BridgeCell>{};
-    for (final MapEntry(key: id, value: groups) in wanted.entries) {
+    final wanted = {
+      for (final MapEntry(key: id, :value) in filtered.entries)
+        if (nativeOf(table, id)?.kind.serves(.write) ?? true) id: value,
+      for (final MapEntry(key: id, :value) in grouped.entries) id: [value],
+    };
+    for (final MapEntry(key: id, value: values) in wanted.entries) {
       final column = joined.column(id)?.field;
-      if (column == null || column.kind == .id) continue;
-      final cell = groups
-          .map((group) => cellFor(table, column, group))
+      if (column == null) continue;
+      final cell = values
+          .map((value) => cellFor(table, column, value))
           .nonNulls
           .firstOrNull;
       if (cell == null) return null;

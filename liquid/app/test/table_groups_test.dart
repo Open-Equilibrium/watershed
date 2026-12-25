@@ -85,8 +85,11 @@ void main() {
 
   late TestGesture mouse;
 
-  Future<void> show(WidgetTester tester) async {
-    await kit.show(tester, [TablePart(expenseRows)]);
+  Future<void> show(
+    WidgetTester tester, {
+    List<BridgeField> fields = expenseFields,
+  }) async {
+    await kit.show(tester, [TablePart(expenseRows, fields: fields)]);
     mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(location: const Offset(1300, 850));
     addTearDown(mouse.removePointer);
@@ -117,6 +120,40 @@ void main() {
     expect(
       (kit.nameOf(moved.field), kit.nameOf(moved.cell?.text)),
       ('category', 'food'),
+    );
+  });
+
+  testWidgets('a row dropped on a row of another month takes its day', (
+    tester,
+  ) async {
+    await show(tester);
+    await groupBy(tester, 'date');
+    await dragRowOnto(tester, 'r1', cell('r2'));
+    final moved = applied(.moveRow).single;
+    expect(
+      (kit.nameOf(moved.row), kit.nameOf(moved.field), moved.cell?.text),
+      ('r1', 'date', '2026-10-30'),
+    );
+  });
+
+  testWidgets('rows without a result change places in the group they share', (
+    tester,
+  ) async {
+    const share = BridgeField(
+      id: 'share',
+      name: 'Share',
+      kind: .formula,
+      options: [],
+      formula: 'IF({amount} > 90, 1 / 0, "")',
+    );
+    await show(tester, fields: [...expenseFields, share]);
+    await groupBy(tester, 'share');
+    expectOne(find.byKey(const Key('group header')));
+    await dragRowOnto(tester, 'r3', cell('r1'));
+    final moved = applied(.moveRow).single;
+    expect(
+      (kit.nameOf(moved.row), moved.after, moved.field),
+      ('r3', null, null),
     );
   });
 

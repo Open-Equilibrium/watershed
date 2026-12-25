@@ -10,6 +10,7 @@ import 'package:liquid/src/rust/api/joined.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/joined_data.dart';
+import 'package:liquid/src/workspace/new_row_entry.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_kit.dart';
@@ -432,6 +433,121 @@ void main() {
       {for (final cell in added.cells) cell.field: cell.value.text},
       {kit.id('progress'): kit.id('waiting'), kit.id('title'): 'Export to PDF'},
     );
+  });
+
+  testWidgets('a column without an order offers no sorting', (tester) async {
+    await showBoth(
+      tester,
+      firstFields: [
+        ticketFields.first,
+        field('receipt', 'Receipt', .file),
+        ...ticketFields.skip(1),
+      ],
+      secondFields: [...requestFields, field('proof', 'Receipt', .file)],
+    );
+    await openColumn(tester, 'Status');
+    expectOne(find.text('Sort ascending'));
+    await key(tester, .escape);
+    await openColumn(tester, 'Receipt');
+    expectOne(find.text('Select column'));
+    expectNone(find.text('Sort ascending'));
+    expectNone(find.text('Sort descending'));
+  });
+
+  testWidgets('a row moves onto one whose computed number failed and keeps '
+      'its value', (tester) async {
+    const share = BridgeField(
+      id: 'share',
+      name: 'Share',
+      kind: .formula,
+      options: [],
+      formula: '1 / {points}',
+    );
+    await showBoth(
+      tester,
+      firstFields: [...ticketFields, share],
+      secondFields: [...requestFields, field('part', 'Share', .number)],
+    );
+    expect(columnOf('Share').field.kind, BridgeFieldKind.number);
+    change(.setTabGroup, field: columnId('Share'), tab: true);
+    await tester.pumpAndSettle();
+    final mouse = await tester.createGesture(kind: .mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(
+      location: tester.getCenter(cellOf(requests, 'q1', 'Subject')),
+    );
+    await tester.pumpAndSettle();
+    final grip = find.byKey(const Key('row menu button'));
+    await tester.timedDrag(
+      grip,
+      tester.getCenter(cellOf(tickets, 't2', 'Subject')) -
+          tester.getCenter(grip),
+      const Duration(milliseconds: 400),
+    );
+    await tester.pumpAndSettle();
+    final moved = kit.applied(.moveViewRow).single;
+    expect((moved.row, moved.field), (kit.id('q1'), null));
+  });
+
+  const effort = BridgeField(
+    id: 'effort',
+    name: 'Effort',
+    kind: .formula,
+    options: [],
+    formula: 'IF({points} > 4, "big", "")',
+  );
+
+  testWidgets('a Board by a Formula offers New only where a new row stands', (
+    tester,
+  ) async {
+    await showBoth(
+      tester,
+      layout: .board,
+      firstFields: [...ticketFields, effort],
+    );
+    change(.setTabGroup, field: columnId('Effort'), tab: true);
+    await tester.pumpAndSettle();
+    expectOne(inside(column('big'), card('Login fails')));
+    expectNone(inside(column('big'), find.byType(NewRowButton)));
+    final rest = column('No Effort');
+    expectOne(inside(rest, card('Slow start')));
+    expectOne(inside(rest, card('Refund')));
+    await tap(tester, inside(rest, find.text('New in Requests')));
+    await tester.enterText(find.byKey(const Key('new row title')), 'Export');
+    await key(tester, .enter);
+    expect(kit.applied(.addViewRow).single.block, requests);
+    expectOne(inside(rest, card('Export')));
+  });
+
+  testWidgets('a filter by a Formula keeps New for the Tables that have it', (
+    tester,
+  ) async {
+    await showBoth(
+      tester,
+      layout: .board,
+      firstFields: [...ticketFields, effort],
+    );
+    change(
+      .setTabFilter,
+      tab: true,
+      filters: [
+        BridgeFilter(
+          field: columnId('Effort'),
+          matches: .contains,
+          value: text('big'),
+        ),
+      ],
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, inside(column('Open'), find.text('New in Tickets')));
+    await tester.enterText(find.byKey(const Key('new row title')), 'Export');
+    await key(tester, .enter);
+    final added = kit.applied(.addViewRow).single;
+    expect(added.block, tickets);
+    expect(added.cells.map((cell) => kit.nameOf(cell.field)).toSet(), {
+      'state',
+      'subject',
+    });
   });
 
   testWidgets('a new row of joined Tables gets the day that every filter of '

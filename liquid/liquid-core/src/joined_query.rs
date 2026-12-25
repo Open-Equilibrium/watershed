@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::database::{Database, Field, Index, NumberStyle};
-use crate::database_query::{self, Gone, QueryRow, fulfils, matches};
+use crate::database_query::{self, Gone, QueryRow, answers, fulfils, matches};
 use crate::joined::{self, Joined, JoinedTables, Member, Rank, table_column};
 use crate::row_move::{self, RowAt};
 use crate::row_order::{Key, Keys, positions};
@@ -84,7 +84,7 @@ pub(crate) struct Held {
 
 enum Test<'a> {
     Always(bool),
-    Cell(FieldId, Match, Option<&'a HashSet<RowId>>),
+    Cell(FieldId, Match, Option<&'a HashSet<RowId>>, bool),
     Option(FieldId, HashSet<OptionId>, bool),
     Every(FieldId, Vec<HashSet<OptionId>>),
 }
@@ -295,20 +295,27 @@ impl Source {
         }
     }
 
-    fn test<'a>(&self, filter: &Filter, gone: &'a Gone, this_row: &[RowAt]) -> Test<'a> {
+    fn test<'a>(
+        &self,
+        plan: &Plan,
+        filter: &Filter,
+        gone: &'a Gone,
+        this_row: &[RowAt],
+    ) -> Test<'a> {
         if self.withholds(&filter.field) {
             return Test::Always(false);
         }
         if filter.field == table_column() {
             return Test::Always(matches(Some(&self.table), &filter.matches));
         }
+        let computed = database_query::is_formula(&plan.database, &filter.field);
         let Some(native) = self.native(&filter.field).cloned() else {
-            return Test::Always(matches(None, &filter.matches));
+            return Test::Always(answers(None, computed, &filter.matches));
         };
         let field = self.database.field(&native).ok();
         match &filter.matches {
             Match::ThisRow => match field.and_then(|field| row_move::linking(field, this_row)) {
-                Some(linking) => Test::Cell(native, linking, None),
+                Some(linking) => Test::Cell(native, linking, None, computed),
                 None => Test::Always(false),
             },
             found if field.is_some_and(|field| field.kind == FieldKind::Select) => {
@@ -355,7 +362,7 @@ impl Source {
                 match database_query::numbered(&self.database, std::slice::from_mut(&mut own)) {
                     Ok(()) => {
                         database_query::whole_id(&self.database, &mut own);
-                        Test::Cell(native, own.matches, None)
+                        Test::Cell(native, own.matches, None, computed)
                     }
                     Err(_) => Test::Always(matches!(found, Match::IsNot(_))),
                 }
@@ -365,7 +372,12 @@ impl Source {
                     field: native.clone(),
                     matches: found.clone(),
                 };
-                Test::Cell(native, found.clone(), gone.of(&self.database, &own))
+                Test::Cell(
+                    native,
+                    found.clone(),
+                    gone.of(&self.database, &own),
+                    computed,
+                )
             }
         }
     }
@@ -380,7 +392,7 @@ impl Source {
         let tests: Vec<Test> = asked
             .filters
             .iter()
-            .map(|filter| self.test(filter, gone, &asked.this_row))
+            .map(|filter| self.test(plan, filter, gone, &asked.this_row))
             .collect();
         let withheld = asked.groups.iter().any(|group| self.withholds(group));
         if withheld || tests.iter().any(|test| matches!(test, Test::Always(false))) {
@@ -468,7 +480,7 @@ impl Source {
 fn passes(test: &Test<'_>, row: &impl QueryRow) -> bool {
     match test {
         Test::Always(passes) => *passes,
-        Test::Cell(field, found, gone) => fulfils(row, field, found, *gone),
+        Test::Cell(field, found, gone, computed) => fulfils(row, field, found, *gone, *computed),
         Test::Option(field, among, wanted) => {
             let among = match row.value(field).as_deref() {
                 Some(Cell::Select(option)) => among.contains(option),
