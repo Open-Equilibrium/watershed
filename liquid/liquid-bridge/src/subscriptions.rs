@@ -126,6 +126,7 @@ pub(crate) struct Subscriptions {
     open: HashMap<i64, (BridgeResource, Deliver)>,
     queries: HashMap<i64, AppQuery>,
     ready: VecDeque<i64>,
+    held: Vec<BlockId>,
     closed: HashSet<i64>,
     ended: HashSet<i64>,
     seqs: HashMap<BridgeResource, i64>,
@@ -242,7 +243,8 @@ impl Subscriptions {
     }
 
     pub(crate) fn next_ready(&mut self) -> Option<Rerun> {
-        while let Some(subscription) = self.ready.pop_front() {
+        while let Some(at) = self.ready.iter().position(|next| self.may_run(*next)) {
+            let subscription = self.ready.remove(at)?;
             let Some(query) = self.queries.get_mut(&subscription) else {
                 continue;
             };
@@ -263,7 +265,23 @@ impl Subscriptions {
     }
 
     pub(crate) fn has_ready(&self) -> bool {
-        !self.ready.is_empty()
+        self.ready.iter().any(|next| self.may_run(*next))
+    }
+
+    fn may_run(&self, subscription: i64) -> bool {
+        self.queries
+            .get(&subscription)
+            .is_none_or(|query| !self.held.contains(&query.block))
+    }
+
+    pub(crate) fn hold(&mut self, app: &BlockId) {
+        self.held.push(app.clone());
+    }
+
+    pub(crate) fn release(&mut self, app: &BlockId) {
+        if let Some(at) = self.held.iter().position(|held| held == app) {
+            self.held.swap_remove(at);
+        }
     }
 
     pub(crate) fn complete(&mut self, subscription: i64, (reads, outcome): Settled) {
