@@ -268,6 +268,7 @@ struct Shop {
     clash: Option<Spot>,
     clashes: HashSet<Spot>,
     beneath: HashMap<Spot, Cell>,
+    ran_at_once: HashSet<(Spot, OptionId)>,
     veiled: HashSet<(RowId, FieldId)>,
     revived: HashSet<(RowId, FieldId)>,
     back: HashSet<RowId>,
@@ -375,6 +376,7 @@ impl Shop {
             clash: None,
             clashes: HashSet::new(),
             beneath: HashMap::new(),
+            ran_at_once: HashSet::new(),
             veiled: HashSet::new(),
             revived: HashSet::new(),
             back: HashSet::new(),
@@ -1870,6 +1872,14 @@ impl Shop {
             let spot = (row, field, String::new());
             let ours = self.known.get(&spot).cloned();
             let ours = ours.filter(|_| at_once.contains(&spot));
+            let runs = self.written[then..].iter().flat_map(|(.., diff)| diff);
+            let runs = runs.filter(|(of, ..)| *of == spot);
+            let runs = runs.filter_map(|(.., made)| made.as_ref());
+            let runs = runs.filter_map(|held| match (&held.cell, held.by) {
+                (Cell::Select(option), By::Other) => Some((spot.clone(), option.clone())),
+                _ => None,
+            });
+            self.ran_at_once.extend(runs);
             let now = read.get(&spot).unwrap().cell.clone();
             let shown = self.plain(&now);
             if (ours.as_ref()).is_some_and(|held| self.plain(&held.cell) != value) {
@@ -2054,7 +2064,13 @@ impl Shop {
             held.is_some_and(|held| self.plain(&held.cell) == **value)
         });
         let beneath = beneath.map(|(spot, _)| spot);
-        let beside: HashSet<Spot> = beside.chain(beneath).cloned().collect();
+        let of_run = (self.ran_at_once.iter()).filter(|(spot, option)| {
+            let held = now.get(spot).filter(|held| held.by == By::Other);
+            held.is_some_and(|held| held.cell == Cell::Select(option.clone()))
+                && by(&known, spot) == Some(By::Person)
+        });
+        let of_run = of_run.map(|(spot, _)| spot);
+        let beside: HashSet<Spot> = (beside.chain(beneath).chain(of_run)).cloned().collect();
         let again = |spot: &Spot| {
             expected.rows_again.contains(&spot.0)
                 || expected.spots_again.contains(spot)

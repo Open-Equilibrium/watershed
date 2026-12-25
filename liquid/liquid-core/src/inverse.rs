@@ -540,6 +540,7 @@ fn changed_since(
     left: &mut Left,
 ) -> Settled<()> {
     let doc = current.doc;
+    let plain = Moment::of(doc, before.heads);
     let mut rows = KeysOfRow::default();
     let mut settled = HashSet::new();
     for (id, found) in touched.iter().filter(|(_, found)| !found.made) {
@@ -558,11 +559,11 @@ fn changed_since(
             if beside_cell(key).is_some() && open(&was) && open(&made) {
                 continue;
             }
-            if alike(
-                doc,
-                (was.as_ref(), before.heads),
-                (made.as_ref(), after.heads),
-            )? {
+            let stood = shown(&plain, at, key);
+            let made = (made.as_ref(), after.heads);
+            if alike(doc, (was.as_ref(), before.heads), made)?
+                && alike(doc, (stood.as_ref(), before.heads), made)?
+            {
                 continue;
             }
             let whole = !rows.several(doc, path, values::field_of(&field));
