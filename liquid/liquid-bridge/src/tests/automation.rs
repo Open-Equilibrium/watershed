@@ -356,7 +356,7 @@ fn a_stopped_run_reaches_history_and_last_run_with_its_reason() {
     };
     space.make(mutation!(CreateAutomation, automation_setup = setup));
     let row = space.row(&table);
-    assert!(!space.revert(vec![extra.action]).unwrap().conflict);
+    assert!(!space.revert(vec![extra.action], None).unwrap().conflict);
     let reason = Some("its condition uses a field that was deleted");
     let ran = space.press(table, row, button).unwrap().remove(0);
     assert_eq!((ran.failure.as_deref(), ran.action), (reason, None));

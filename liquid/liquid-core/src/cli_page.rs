@@ -167,7 +167,7 @@ impl<S: Store> Workspace<S> {
             return Ok(page);
         }
         if linked.is_some() {
-            return pick(given, "Page", Vec::new());
+            return pick(given, "Page", Vec::<(PageId, String)>::new());
         }
         match self.page_of_row(call, given)? {
             Some(page) => Ok(page),

@@ -8,8 +8,8 @@ let owner = null;
 class Node {
   constructor(type, parent) {
     Object.assign(this, {
-      type, parent, props: null, kids: null, seen: 0, turn: 0, order: -1, cells: null, at: 0,
-      ids: null, id: 0, heard: null, key: "", ref: null, element: null, box: null, held: null, given: null,
+      type, parent, place: 0, props: null, kids: null, seen: 0, turn: 0, order: -1, cells: null, at: 0,
+      ids: null, id: 0, heard: null, ref: null, element: null, box: null, held: null, given: null,
       host: null, form: null, pick: null, options: [], legend: null, out: null, inner: [], own: null, pen: null, entry: null, shown: "", looks: null, styled: null, sides: null,
     });
   }
@@ -19,7 +19,7 @@ function place(parent, given, type) {
   const kids = parent.kids ??= new Map();
   let name = given;
   let node = kids.get(name);
-  if (node !== undefined && node.turn === view.turn) node = kids.get(name = `${given}/${parent.seen}`);
+  if (node !== undefined && node.turn === view.turn) node = kids.get(name = `/${parent.seen}${given}`);
   if (node === undefined || node.type !== type) {
     if (node !== undefined) view.gone.push(node);
     node = new Node(type, parent);
@@ -97,8 +97,9 @@ function component(child, node, out) {
   outer.push(...inner, ...own);
 }
 
-function hosted(child, node, key) {
+function hosted(child, node) {
   const { type } = child;
+  node.place ||= ++view.nodes;
   if (node.order !== view.order.length) view.moved = true;
   node.order = view.order.length;
   view.order.push(node);
@@ -117,7 +118,7 @@ function hosted(child, node, key) {
     if (node.id === 0) follow(node);
   } else if (node.id === 0 && view.eager.length < WATCHED && (type === "textarea" || awaited(node, child.props))) view.eager.push(node);
   if (node.id !== 0) props.ref = node.id;
-  if (key) props.key = key;
+  props.key = node.place;
   if (props.autoFocus && node.props === null) view.first = node;
   node.props = child.props;
   if (node.looks) props.style = worn(node);
@@ -154,14 +155,11 @@ function encode(children, parent, out) {
     const key = list ? undefined : child.props.key;
     const own = key === undefined || key === null ? index : `.${key}`;
     const node = place(parent, own, list ? LIST : child.type);
-    const within = typeof parent.type === "string" ? "" : parent.key;
-    const named = own !== index || within !== "" ? `${within}/${own}` : "";
-    if (list || typeof child.type !== "string") node.key = named;
     if (list) encode(child, node, out);
     else if (child.type === Fragment) encode(child.children, node, out);
     else if (typeof child.type === "function") component(child, node, out);
     else {
-      out.push(hosted(child, node, named));
+      out.push(hosted(child, node));
       continue;
     }
     sweep(node);
@@ -272,7 +270,7 @@ globalThis.__liquid_view = {
   mount(component) {
     if (typeof component !== "function") throw new Error("ui.tsx exports its view as the default function");
     view = {
-      component, top: new Node(null, null), turn: view?.turn ?? 0, dirty: true, fault: null, moved: true, handlers: view?.handlers ?? 0, tracked: 0, follows: 0,
+      component, top: new Node(null, null), turn: view?.turn ?? 0, dirty: true, fault: null, moved: true, nodes: view?.nodes ?? 0, handlers: view?.handlers ?? 0, tracked: 0, follows: 0,
       cells: 0, placed: false, waits: false, first: null, look: false, tree: null, themes: [], asks: SAID, gone: [], pending: [], orders: [], spare: [],
       host: null, last: null, stale: false, told: false, restore: new Set(), queue: [], layers: [],
       canvases: [], order: [], refs: [], effects: [], referred: new Set(), listeners: new Map(), slots: new Map(),
