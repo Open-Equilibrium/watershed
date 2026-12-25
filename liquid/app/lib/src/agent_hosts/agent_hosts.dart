@@ -4,11 +4,11 @@ import 'package:flutter/foundation.dart';
 
 import '../rust/api/capabilities.dart';
 import '../rust/api/hosts.dart';
-import '../session/backend.dart';
 import '../settings_file.dart';
 import '../text.dart';
 import '../workspace/workspace_switcher.dart' show unnamedWorkspace;
 import '../workspace/workspaces.dart';
+import 'host_capabilities.dart';
 
 export '../text.dart' show messageOf;
 
@@ -214,7 +214,7 @@ abstract interface class AgentHostLinks() {
 
   String? environmentOf(String? address);
 
-  HostBackend host(String? address, [String? environment]);
+  HostCapabilities host(String? address, [String? environment]);
 
   void disconnect(String address);
 
