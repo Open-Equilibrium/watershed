@@ -168,6 +168,14 @@ mod typed_text;
 mod typing;
 mod value_link;
 mod values;
+mod version_block;
+mod version_changes;
+mod version_head;
+mod version_order;
+mod version_preview;
+mod version_result;
+mod version_table;
+mod version_text;
 mod waiting_run;
 mod workspace;
 mod workspace_commit;
@@ -362,6 +370,14 @@ pub use tidy::{BIG_LOOSE_CHUNKS, LooseDocument, PackedDocument};
 pub use told_name::quoted;
 pub use total::{FieldTotal, Total};
 pub use typed_text::{Given, Region};
+pub use version_changes::{
+    MovedFrom, PartChange, PartShown, VersionBefore, VersionBlock, VersionChanges,
+    VersionParagraph, VersionPart,
+};
+pub use version_preview::VersionDocuments;
+pub use version_result::EarlierResult;
+pub use version_table::{RowChanged, VersionCell, VersionRow, VersionTable, VersionValue};
+pub use version_text::{Piece, PieceChange};
 pub use waiting_run::{AskState, OpenRow, RowsWaiting, Waiting};
 pub use workspace::{MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, Workspace};
 pub use workspace_markdown::{

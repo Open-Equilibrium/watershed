@@ -131,6 +131,29 @@ pub(crate) fn complete(
     Ok(added)
 }
 
+pub(crate) fn complete_shown(doc: &mut AutoCommit, names: &[&'static str]) -> Result<(), Error> {
+    let mut heads = doc.get_heads();
+    let known = heads.len();
+    for name in names {
+        if doc.get(ROOT, *name)?.is_none() {
+            heads.push(CHANGES[name].hash());
+        }
+    }
+    if heads.len() > known {
+        doc.integrate();
+        let missing = heads[known..].iter();
+        let missing: Vec<_> = missing
+            .filter(|hash| doc.get_change_by_hash(hash).is_none())
+            .collect();
+        let missing = CHANGES
+            .values()
+            .filter(|change| missing.contains(&&change.hash()));
+        doc.apply_changes(missing.cloned())?;
+        doc.isolate(&heads);
+    }
+    Ok(())
+}
+
 #[cfg(debug_assertions)]
 pub(crate) fn check(document: &Document, doc: &mut AutoCommit, made: &ChangeHash, returns: bool) {
     let names = names(document);

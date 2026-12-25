@@ -54,7 +54,7 @@ struct EverRows {
 fn ever_rows(doc: &mut AutoCommit) -> EverRows {
     let mut entries: HashMap<OpId, String> = HashMap::new();
     let mut written = Vec::new();
-    for change in doc.get_changes(&[]) {
+    for change in model::shown_changes(doc) {
         let change = change.decode();
         for (at, op) in (change.start_op.get()..).zip(change.operations) {
             let Key::Map(key) = op.key else {

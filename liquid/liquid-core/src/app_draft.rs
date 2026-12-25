@@ -117,7 +117,7 @@ fn stored_versions(doc: &AutoCommit, app: &ObjId) -> Vec<(ActionId, String)> {
         .collect()
 }
 
-fn changes(current: &AppFiles, draft: &AppFiles) -> Vec<DraftChange> {
+pub(crate) fn changes(current: &AppFiles, draft: &AppFiles) -> Vec<DraftChange> {
     let (current, draft) = (current.described(), draft.described());
     let paths: BTreeSet<&String> = current.keys().chain(draft.keys()).collect();
     paths

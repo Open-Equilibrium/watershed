@@ -13,8 +13,9 @@ use common::*;
 use liquid_core::{
     ActionId, Actor, AgentProfileId, Allows, AppCall, AreaId, Assign, Assignee, AutomationSetup,
     BlockId, Cell, Changed, ChartSource, ChartValue, Created, Document, Error, FieldKind, Fill,
-    Found, Grant, Mutation, NamedAgent, Operation, Origin, PageId, Permission, PersonId, Purge,
-    SectionEdit, Sensitive, Step, Store, Target, Template, Trigger, Unsure, Write,
+    Found, Grant, Mutation, NamedAgent, Operation, Origin, PageId, PartChange, PartShown,
+    Permission, PersonId, Purge, Request, SectionEdit, Sensitive, Step, Store, Target, Template,
+    Trigger, Unsure, Write,
 };
 use serde_json::{Value, json};
 
@@ -533,7 +534,7 @@ fn a_version_from_after_an_app_action_comes_back_without_the_app_deleted_for_goo
     w.revert(&owner(), from_ref(&gone)).unwrap();
     splice_first(&mut w, &page);
     let marks = w.version_marks(&page, &then).unwrap();
-    assert_eq!((marks.returning.len(), marks.changing.len()), (0, 1));
+    assert_eq!((marks.tables.len(), marks.leaving), (0, 0));
     let mut shown = w.preview(&page, &then).unwrap();
     assert_eq!(shown.views(&page, 0, 9).unwrap().len(), 1);
     w.restore(&owner(), &page, &then).unwrap();
@@ -1010,6 +1011,45 @@ fn an_applied_draft_is_v2_and_undo_returns_to_v1() {
         [(1, "First version".to_owned(), true)]
     );
     assert!(w.app_summary(&page, &app).unwrap().draft.is_some());
+}
+
+#[test]
+fn a_version_shows_the_lines_an_applied_draft_changed_and_never_the_draft() {
+    let (mut w, _, page) = app_workspace();
+    let (text, _) = section(&mut w, &page, None, "Drink water");
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let of_app = |w: &mut Workspace, to: &ActionId| {
+        let changes = w.version_changes(&page, to).unwrap();
+        let apps = changes.parts.into_iter();
+        let mut apps = apps.filter_map(|part| match part.shown {
+            PartShown::Block(block) => Some((part.change, part.notes, block.files)),
+            PartShown::Paragraph(_) => None,
+        });
+        apps.next().unwrap()
+    };
+    let scribe = scribe(&mut w, Template::CanManage);
+    let hey = HABITS.replace("\"hi\"", "\"hey\"");
+    draft_file(&mut w, &page, &app, "app.ts", &hey);
+    let edit = Request {
+        actor: scribe,
+        origin: Origin::Cli,
+        mutation: splice(&page, &text, 1, 0, "Always "),
+    };
+    let edited = w.apply(edit).unwrap().action;
+    assert_eq!(of_app(&mut w, &edited), (PartChange::Same, vec![], vec![]));
+
+    let applied = apply_draft(&mut w, &page, &app, 2, "Says hey", false);
+    let (change, notes, files) = of_app(&mut w, &applied.unwrap().action);
+    assert_eq!((change, notes), (PartChange::Changed, vec![]));
+    let [file] = &files[..] else {
+        panic!("{files:?}");
+    };
+    assert_eq!(file.path, "app.ts");
+    let lines = file.patch.lines().skip(1);
+    let changed: Vec<&str> = lines.filter(|line| !line.starts_with(' ')).collect();
+    assert_eq!(changed.len(), 2);
+    assert!(changed[0].starts_with('-') && changed[0].contains("\"hi\""));
+    assert!(changed[1].starts_with('+') && changed[1].contains("\"hey\""));
 }
 
 #[test]

@@ -105,7 +105,7 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    fn zone(&self) -> Zone {
+    pub(crate) fn zone(&self) -> Zone {
         #[cfg(any(test, feature = "test-clock"))]
         if let Some(zone) = &self.stands_in {
             return zone.clone();

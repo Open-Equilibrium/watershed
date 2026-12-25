@@ -502,22 +502,30 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
         section: &mut [Paragraph],
     ) {
-        let reads = self.at_one_look(|w| {
-            let mut reads = BTreeSet::new();
-            let runs = section.iter_mut().flat_map(|paragraph| &mut paragraph.runs);
-            for mark in runs.flat_map(|run| &mut run.marks) {
-                if let TextMark::Value { formula, shown, .. } = mark {
-                    let now = w.evaluated(formula, Some(page));
-                    *shown = if now.unread { String::new() } else { now.shown };
-                    reads.extend(now.reads);
-                }
-            }
-            reads
-        });
+        let runs = section.iter_mut().flat_map(|paragraph| &mut paragraph.runs);
+        let marks = runs.flat_map(|run| &mut run.marks);
+        let reads = self.at_one_look(|w| w.show_today(page, marks));
         let loaded = self.docs.get_mut(&Document::Page(page.clone()));
         if let Some(held) = loaded.and_then(|loaded| loaded.follows.valued.get_mut(block)) {
             *held = Some(reads);
         }
+    }
+
+    pub(crate) fn show_today<'a>(
+        &mut self,
+        page: &PageId,
+        marks: impl Iterator<Item = &'a mut TextMark>,
+    ) -> BTreeSet<Used> {
+        let mut reads = BTreeSet::new();
+        let mut alike = Alike::new();
+        for mark in marks {
+            if let TextMark::Value { formula, shown, .. } = mark {
+                let now = self.evaluated_alike(formula, page, &mut alike);
+                *shown = if now.unread { String::new() } else { now.shown };
+                reads.extend(now.reads);
+            }
+        }
+        reads
     }
 
     pub(crate) fn first_shown(&mut self, formula: &str) -> String {
@@ -570,6 +578,16 @@ impl<S: Store> Workspace<S> {
         Ok(tables && sections && rows && entries)
     }
 
+    pub(crate) fn migrate_values_of(&mut self, pages: &[PageId]) {
+        for pass in [
+            Self::migrate_tables,
+            Self::migrate_sections,
+            Self::migrate_entries,
+        ] {
+            self.migrate_each(pages, pass);
+        }
+    }
+
     fn pages_beside_the_live(&mut self, pages: &mut Vec<PageId>) -> Result<bool, Error> {
         for area in self.all_areas()? {
             let doc = self.doc(&Document::Area(area.id))?;
@@ -619,7 +637,7 @@ impl<S: Store> Workspace<S> {
                 continue;
             }
             if pass(self, page).is_err() {
-                self.docs.clear();
+                self.read_again();
                 complete = false;
             }
             self.close_page(page);

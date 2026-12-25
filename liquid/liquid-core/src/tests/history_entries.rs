@@ -237,11 +237,7 @@ fn an_earlier_version_reads_the_same_history_however_much_was_changed_since() {
     let read = |workspace: &mut Workspace<Flaky>| {
         workspace.store.actions_read = 0;
         let documents = workspace.version_documents(&page, &then).unwrap();
-        assert!(
-            documents
-                .iter()
-                .any(|(document, _)| *document == Document::Table(holder.clone()))
-        );
+        assert!(documents.holds(&Document::Table(holder.clone())));
         workspace.store.actions_read
     };
     let before = read(&mut workspace);

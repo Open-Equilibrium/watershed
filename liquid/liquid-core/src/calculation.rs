@@ -185,6 +185,38 @@ pub(crate) fn remove_line(
     model::mark_deleted(doc, &entry)
 }
 
+pub(crate) fn lines(doc: &AutoCommit, block: &BlockId) -> Vec<(String, LineSetup)> {
+    let lines = stored(doc, block).unwrap_or_default().into_iter();
+    lines.map(|line| (line.id, line.setup)).collect()
+}
+
+pub(crate) fn named<S: Store>(
+    workspace: &mut Workspace<S>,
+    page: &PageId,
+    formula: &str,
+) -> String {
+    let mut values = Values::new(workspace);
+    values.home = Some(page.clone());
+    let mut names = values.names(formula).into_iter();
+    let (mut shown, mut quoted, mut inside) = (String::new(), false, false);
+    for at in formula.chars() {
+        match at {
+            '"' => quoted = !quoted,
+            '{' if !quoted => {
+                inside = true;
+                let name = names.next().flatten();
+                shown.push_str(name.as_deref().unwrap_or("#REF!"));
+            }
+            _ => {}
+        }
+        if !inside {
+            shown.push(at);
+        }
+        inside &= at != '}';
+    }
+    shown
+}
+
 pub(crate) fn formulas(doc: &AutoCommit, block: &BlockId) -> Vec<String> {
     stored(doc, block)
         .unwrap_or_default()

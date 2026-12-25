@@ -113,6 +113,7 @@ mod typing;
 mod typing_fill;
 mod typing_rows;
 mod value_links;
+mod version_changes;
 mod wander;
 
 #[derive(Default)]

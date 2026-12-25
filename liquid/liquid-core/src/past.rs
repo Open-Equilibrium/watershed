@@ -8,7 +8,7 @@ use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::{ActorId, AutoCommit, Change, ChangeHash, ScalarValue};
 
 use crate::database::{CELLS, FIELDS, OPTIONS, ROWS};
-use crate::model::{BLOCKS, DELETED, KIND, NAME};
+use crate::model::{self, BLOCKS, DELETED, KIND, NAME};
 use crate::values::field_of;
 
 pub(crate) const STILL: i64 = i64::MAX;
@@ -465,7 +465,7 @@ impl Follower {
             let changes = match step {
                 Step::Whole(mut doc, wanted) => {
                     *past = Some(Past::of(wanted));
-                    doc.get_changes(&[])
+                    model::shown_changes(&mut doc)
                 }
                 Step::Changes(changes) => changes,
             };

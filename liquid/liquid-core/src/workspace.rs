@@ -54,6 +54,7 @@ pub struct Workspace<S: Store> {
     pub(crate) reading_depth: usize,
     pub(crate) reading_cut: bool,
     pub(crate) unread_source: bool,
+    pub(crate) lacking: Option<HashSet<Document>>,
     pub(crate) files: crate::source_read::FileReads,
     pub(crate) files_due: BTreeSet<(PageId, BlockId)>,
     pub(crate) files_waiting: BTreeSet<(PageId, BlockId)>,
@@ -97,6 +98,7 @@ pub(crate) struct Loaded {
     pub(crate) bytes: usize,
     pub(crate) packed: usize,
     pub(crate) slow: bool,
+    pub(crate) stays: bool,
     pub(crate) uncompressed: usize,
     pub(crate) order: Option<Order>,
     pub(crate) databases: HashMap<BlockId, database::Index>,
@@ -116,6 +118,7 @@ impl Loaded {
             bytes: 0,
             packed: 0,
             slow: false,
+            stays: false,
             uncompressed: 0,
             order: None,
             databases: HashMap::new(),
@@ -303,6 +306,7 @@ impl<S: Store> Workspace<S> {
             reading_depth: 0,
             reading_cut: false,
             unread_source: false,
+            lacking: None,
             files: crate::source_read::FileReads::default(),
             files_due: BTreeSet::new(),
             files_waiting: BTreeSet::new(),
@@ -350,11 +354,46 @@ impl<S: Store> Workspace<S> {
         Self::opened(store, |w| w.migrate_content().map(drop))
     }
 
+    pub(crate) fn open_copies(
+        store: S,
+        copies: Vec<(Document, AutoCommit)>,
+    ) -> Result<Self, Error> {
+        let mut this = Self::with(store, PersonId::new(""))?;
+        let mut pages = Vec::new();
+        for (document, doc) in copies {
+            if let Document::Page(page) = &document {
+                pages.push(page.clone());
+            }
+            this.hold_copy(document, doc)?;
+        }
+        this.prepared(|w| w.migrate_pages(&pages))
+    }
+
+    pub(crate) fn hold_copy(&mut self, document: Document, doc: AutoCommit) -> Result<(), Error> {
+        let mut held = Loaded::new(model::written_by(&self.device, doc)?, 1);
+        held.stays = true;
+        self.docs.insert(document, held);
+        Ok(())
+    }
+
+    pub(crate) fn read_again(&mut self) {
+        self.docs.retain(|_, loaded| loaded.stays);
+        for loaded in self.docs.values_mut() {
+            loaded.doc.rollback();
+            loaded.order = None;
+            loaded.databases.clear();
+        }
+    }
+
     fn opened(
         store: S,
         prepare: impl FnOnce(&mut Self) -> Result<(), Error>,
     ) -> Result<Self, Error> {
-        let mut this = Self::with(store, PersonId::new(""))?;
+        Self::with(store, PersonId::new(""))?.prepared(prepare)
+    }
+
+    fn prepared(self, prepare: impl FnOnce(&mut Self) -> Result<(), Error>) -> Result<Self, Error> {
+        let mut this = self;
         let owner = model::string(this.doc(&Document::Workspace)?, &ROOT, OWNER)
             .ok_or_else(|| Error::Document("the Workspace document names no owner".into()))?;
         this.owner = PersonId::new(owner);
@@ -489,6 +528,9 @@ impl<S: Store> Workspace<S> {
     }
 
     fn unload(&mut self, document: &Document) -> usize {
+        if self.docs.get(document).is_some_and(|loaded| loaded.stays) {
+            return 0;
+        }
         let Some(gone) = self.docs.remove(document) else {
             return 0;
         };
@@ -630,7 +672,15 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn doc(&mut self, document: &Document) -> Result<&mut AutoCommit, Error> {
         let new = !self.docs.contains_key(document);
         if new {
-            let loaded = self.begun_doc(document)?;
+            let loaded = match self.begun_doc(document) {
+                Err(Error::NotFound) => {
+                    if let Some(lacking) = &mut self.lacking {
+                        lacking.insert(document.clone());
+                    }
+                    return Err(Error::NotFound);
+                }
+                loaded => loaded?,
+            };
             self.docs.insert(document.clone(), loaded);
         }
         if let Document::Page(page) = document {

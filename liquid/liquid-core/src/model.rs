@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet};
 
 use automerge::transaction::Transactable;
 use automerge::{
-    ActorId, AutoCommit, AutomergeError, ChangeHash, LoadOptions, ObjId, ObjType, ROOT, ReadDoc,
-    ScalarValue, ScalarValueRef, TextEncoding, Value, ValueRef,
+    ActorId, AutoCommit, AutomergeError, Change, ChangeHash, LoadOptions, ObjId, ObjType, ROOT,
+    ReadDoc, ScalarValue, ScalarValueRef, TextEncoding, Value, ValueRef,
 };
 
 use crate::sort_key::{Gone, Ordered, Spot, order};
@@ -202,6 +202,28 @@ pub(crate) fn as_of(doc: &mut AutoCommit, heads: &[ChangeHash]) -> Result<AutoCo
     } else {
         doc.fork_at(heads)?
     })
+}
+
+pub(crate) fn show_at(
+    doc: &mut AutoCommit,
+    heads: &[ChangeHash],
+    names: &[&'static str],
+) -> Result<AutoCommit, Error> {
+    let now = crate::root_map::heads(doc);
+    let mut then = doc.clone();
+    if !now.iter().all(|hash| heads.contains(hash)) || !has_all(doc, heads) {
+        then.isolate(heads);
+        crate::root_map::complete_shown(&mut then, names)?;
+    }
+    Ok(then)
+}
+
+pub(crate) fn shown_changes(doc: &mut AutoCommit) -> Vec<Change> {
+    let heads = doc.get_heads();
+    let later: HashSet<ChangeHash> = doc.get_changes(&heads).iter().map(Change::hash).collect();
+    let mut all = doc.get_changes(&[]);
+    all.retain(|change| !later.contains(&change.hash()));
+    all
 }
 
 pub(crate) fn insert(

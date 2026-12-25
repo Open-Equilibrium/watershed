@@ -52,6 +52,13 @@ impl TextMark {
         }
     }
 
+    pub(crate) fn formula(&self) -> Option<&str> {
+        match self {
+            Self::Value { formula, .. } => Some(formula),
+            _ => None,
+        }
+    }
+
     fn renamed(self, names: &Names) -> Self {
         match self {
             Self::Link(url) => Self::Link(names.within(&url)),
@@ -482,6 +489,13 @@ pub(crate) fn value_runs(doc: &AutoCommit, text: &ObjId) -> Result<Vec<ValueRun>
         .collect();
     runs.sort_by_key(|run| run.start);
     Ok(runs)
+}
+
+pub(crate) fn values_in(doc: &AutoCommit, text: &ObjId) -> Result<Vec<ValueRun>, Error> {
+    match doc.text(text)?.contains(VALUE) {
+        true => value_runs(doc, text),
+        false => Ok(Vec::new()),
+    }
 }
 
 pub(crate) fn set_value(

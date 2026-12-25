@@ -4,7 +4,7 @@ use liquid_core::{
     ActionId, Actor, AgentProfileId, AreaId, BlockId, Cell, Changed, Created, Document, EntryQuery,
     Error, FieldId, FieldKind, Grant, MemoryStore, Mutation, NumberFormat, NumberStyle, Operation,
     Origin, PageId, PersonId, Place, Purge, Request, RevertKind, ReviewState, RowId, SectionEdit,
-    SourceId, SourceKind, Target, Template, TextStyle,
+    SourceId, SourceKind, Store, Target, Template, TextStyle,
 };
 use serde_json::json;
 
@@ -213,7 +213,7 @@ fn a_long_section_edit_shows_as_a_change_and_a_refused_revert_names_the_later_ch
     let changes = budget.workspace.changes(from_ref(&edit)).unwrap();
     assert_eq!((changes.len(), changes[0].kind.as_str()), (1, "Text"));
     let marks = budget.workspace.version_marks(&budget.page, &then).unwrap();
-    assert_eq!(marks.changing, [budget.text.clone()]);
+    assert_eq!((marks.tables.len(), marks.leaving), (0, 0));
     let views = budget.workspace.views(&budget.page, 0, 2).unwrap();
     let mut rename = |at: usize, title: &str| {
         let rename = Mutation::RenameView {
@@ -712,14 +712,17 @@ fn a_source_deleted_for_good_stays_gone_when_its_page_or_an_earlier_version_come
     } = subpage_with_a_source();
     let then = workspace.history(None, 1).unwrap()[0].id.clone();
     let deleted = delete_page(&mut workspace, &page);
-    let kept = workspace.version_documents(&page, &then).unwrap();
-    let mut old = Workspace::open(MemoryStore::holding(kept.clone())).unwrap();
+    let mut old = workspace.preview(&page, &then).unwrap();
     assert_eq!(old.sources(&area).unwrap()[0].name, "list.txt");
-    let without = kept
-        .into_iter()
-        .filter(|(document, _)| !matches!(document, Document::Source(_)));
-    let mut broken = Workspace::open(MemoryStore::holding(without.collect())).unwrap();
-    assert_eq!(broken.placed_sources(&area), Err(Error::NotFound));
+    let other = subpage_with_a_source();
+    let mut store = other.workspace.into_store();
+    let without = [Document::Workspace, Document::Area(other.area.clone())];
+    let without = without.map(|document| {
+        let bytes = store.chunks(&document).unwrap().concat();
+        (document, bytes)
+    });
+    let mut broken = Workspace::open(MemoryStore::holding(without.into())).unwrap();
+    assert_eq!(broken.placed_sources(&other.area), Err(Error::NotFound));
 
     workspace
         .purge(&owner(), &Purge::Source(source.clone()))

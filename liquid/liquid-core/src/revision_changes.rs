@@ -47,8 +47,7 @@ pub struct ProposedChanges {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct VersionMarks {
-    pub returning: Vec<BlockId>,
-    pub changing: Vec<BlockId>,
+    pub tables: Vec<BlockId>,
     pub leaving: usize,
 }
 
@@ -462,7 +461,7 @@ fn shown(compared: Compared) -> Vec<ObjectChange> {
 }
 
 impl<S: Store> Workspace<S> {
-    fn change_name(&mut self, named: &Named) -> Result<String, Error> {
+    pub(crate) fn change_name(&mut self, named: &Named) -> Result<String, Error> {
         let found = match named {
             Named::Table(table) => self.table_name(table),
             Named::Field(table, id) => {
@@ -747,31 +746,7 @@ impl<S: Store> Workspace<S> {
             }
             match (&document, &past) {
                 (Document::Page(_), Some(past)) => {
-                    let untitled = &mut |_: Named| String::new();
-                    let live = |doc: &AutoCommit| -> Vec<String> {
-                        model::child(doc, &ROOT, BLOCKS)
-                            .map(|blocks| {
-                                doc.map_range(&blocks, ..)
-                                    .map(|item| item.key.to_string())
-                                    .filter(|key| object(doc, &[BLOCKS, key]).is_some())
-                                    .collect()
-                            })
-                            .unwrap_or_default()
-                    };
-                    let (was, now) = (live(past), live(doc));
-                    let known: HashSet<&String> = was.iter().collect();
-                    let kept: HashSet<&String> = now.iter().collect();
-                    for block in &was {
-                        let target = Target::Block(block.clone());
-                        if !kept.contains(block) {
-                            marks.returning.push(BlockId::stored(block));
-                        } else if summary(past, &target, untitled)
-                            != summary(doc, &target, untitled)
-                        {
-                            marks.changing.push(BlockId::stored(block));
-                        }
-                    }
-                    marks.leaving += now.iter().filter(|block| !known.contains(block)).count();
+                    marks.leaving = crate::version_changes::blocks_added(past, doc);
                 }
                 (Document::Table(table), _) => {
                     let mut current = crate::root_map::heads(doc);
@@ -779,7 +754,7 @@ impl<S: Store> Workspace<S> {
                     current.sort();
                     past.sort();
                     if current != past {
-                        marks.changing.push(table.clone());
+                        marks.tables.push(table.clone());
                     }
                 }
                 _ => {}
