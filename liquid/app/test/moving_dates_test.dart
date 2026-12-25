@@ -9,6 +9,7 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/calculation_block.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/section/section_model.dart' show edit;
+import 'package:liquid/src/workspace/section_block.dart';
 import 'package:liquid/src/workspace/table_groups.dart' show isoDay;
 import 'package:liquid/src/workspace/workspace_state.dart' show query;
 
@@ -365,7 +366,7 @@ void main() {
       expect(kit.inTable(find.text('$rows')), findsNWidgets(3));
       expectOne(inside(find.byType(CalculationBlock), find.text('$rows')));
       expect(kit.texts.last, 'Due $rows');
-      expect(fieldOf(tester, 0).widget.controller.text, 'Due $rows');
+      expectOne(inside(find.byType(SectionBlock), find.text('$rows')));
     }
 
     expectCounted(1);

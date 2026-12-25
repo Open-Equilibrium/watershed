@@ -83,9 +83,13 @@ void main() {
         '$locales Liquid speaks', (tester) async {
       tester.platformDispatcher.localesTestValue = locales;
       addTearDown(tester.platformDispatcher.clearLocalesTestValue);
-      final Workspaces(:current) = await show(tester);
-      addTearDown(current!.workspace.dispose);
-      expect((current.weekBegins, core.weeksBegun.last), (begins, begins));
+      final state = await tester.runAsync(() async {
+        final state = (await openWorkspace(folder, show: false)).state!;
+        await state.dispose();
+        state.workspace.dispose();
+        return state;
+      });
+      expect((state!.weekBegins, core.weeksBegun.last), (begins, begins));
     });
   }
 
