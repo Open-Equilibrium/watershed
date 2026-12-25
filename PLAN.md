@@ -90,7 +90,7 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 - Localize Liquid text. Remove pre-release Block/database migration and its tests before release.
 - Automations, after Fill (ADR-0387): choose the Local model, its runtime and the least memory, then add its process without network, its download with the file check, and a trial on at least 100 real rows; until then the app hides the feature. Then rows from an incoming webhook, after its own security review and with a decision on who checks rows where no Local model runs.
 - Add Automation notifications using Source column formulas. Decide cross-Page storage for synchronized Chart and Calculation Views.
-- Left from the Tables concept (ADR-0244), next: .xlsx and .csv import and export, formulas translated where Excel has the function; more field kinds (person, URL, email, phone, status, created and edited time and by whom) and layouts (list, gallery, timeline).
+- Left from the Tables concept (ADR-0244), next: .xlsx import and export, formulas translated where Excel has the function; more field kinds (person, URL, email, phone, status, created and edited time and by whom) and layouts (list, gallery, timeline).
 
 - **Left from assigning rows (ADR-0375, [mockup](docs/design/mockups/liquid-rows-and-agents.html)).** A row’s Page going along in the message.
 - **Left from “Move to…” (ADR-0404).** Selecting several rows in a Table or Board; core, dialog and `liq row move` already take several.

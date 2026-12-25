@@ -329,14 +329,20 @@ impl<S: Store> Workspace<S> {
             database_query::asked_links(&database, query.asked()),
         )?;
         let (_, index) = self.table_index(table)?;
-        let mut rows = database_query::rows(index, &database, query, &gone)?;
+        let order = index.order(&database, query, gone.clone());
+        let mut rows = database_query::rows(index, &database, query, &order);
         let mut uses = Vec::new();
         if filled {
             let (all, used) = self.formula_rows(reader, table, &database, query, &[])?;
             rows.totals = total::compute(&all, &database.fields, &query.totals);
             uses = used;
         } else if !query.totals.is_empty() {
-            rows.totals = database_query::totals(index, &database, query, &gone);
+            let every = database_query::RowQuery {
+                limit: usize::MAX,
+                ..query.clone()
+            };
+            let all = index.order(&database, &every, gone).every(index);
+            rows.totals = total::compute(&all, &database.fields, &query.totals);
         }
         rows.uses = also(uses, self.fill_rows(reader, table, &mut rows.rows)?);
         Ok(rows)
@@ -369,9 +375,9 @@ impl<S: Store> Workspace<S> {
             database_query::asked_links(&database, query.asked()),
         )?;
         let (_, index) = self.table_index(table)?;
-        let rows = database_query::matching(&database, query, &gone, index.rows.iter());
-        let rows = rows.into_iter().skip(query.start).take(query.limit);
-        Ok(rows.map(|row| row.id.clone()).collect())
+        let order = index.order(&database, query, gone);
+        let window = order.window(query.start, query.limit);
+        Ok(window.map(|at| index.rows[at].id.clone()).collect())
     }
 
     pub fn one_row(&mut self, table: &BlockId, row: &RowId) -> Result<database_query::Rows, Error> {
@@ -420,8 +426,8 @@ impl<S: Store> Workspace<S> {
         } else {
             let links = database_query::asked_links(&database, query.asked());
             let gone = self.gone_links(&Permission::Owner, table, links)?;
-            let index = self.held_index(table).ok_or(Error::NotFound)?;
-            let rows = database_query::matching(&database, query, &gone, index.rows.iter());
+            let order = self.database_index(table)?.1.order(&database, query, gone);
+            let rows = order.every(self.held_index(table).ok_or(Error::NotFound)?);
             let places = self.places(table, grouped[0], query.unit, query.empty_groups)?;
             let mut groups = database_query::groups(&database, query, field, places, rows);
             let mut uses = Vec::new();
@@ -463,9 +469,9 @@ impl<S: Store> Workspace<S> {
         } else {
             let links = database_query::asked_links(&database, query.asked());
             let gone = self.gone_links(&Permission::Owner, table, links)?;
+            let order = self.database_index(table)?.1.order(&database, query, gone);
             let places = self.both_places(table, grouped, query.unit, query.empty_groups)?;
-            let index = self.held_index(table).ok_or(Error::NotFound)?;
-            let rows = database_query::matching(&database, query, &gone, index.rows.iter());
+            let rows = order.every(self.held_index(table).ok_or(Error::NotFound)?);
             let (found, mut rows) =
                 database_query::sub_groups(&database, query.limit, asked, places, &rows);
             let uses = self.fill_rows(&Permission::Owner, table, &mut rows)?;
@@ -705,10 +711,8 @@ impl<S: Store> Workspace<S> {
         if total::links(database, &query.totals).next().is_some() {
             self.finish_rows(reader, table, &mut rows)?;
         }
-        Ok((
-            database_query::matching(database, query, &Gone::default(), rows.into_iter()),
-            uses,
-        ))
+        let rows = database_query::matching(database, query, &Gone::default(), rows.into_iter());
+        Ok((rows.into_iter().map(|(_, row)| row).collect(), uses))
     }
 
     fn formula_page(
@@ -784,7 +788,8 @@ impl<S: Store> Workspace<S> {
             database_query::asked_links(database, all.asked()),
         )?;
         let (_, index) = self.database_index(table)?;
-        let mut rows = database_query::rows(index, database, &all, &gone)?;
+        let order = index.order(database, &all, gone);
+        let mut rows = database_query::rows(index, database, &all, &order);
         rows.uses = self.fill_rows(reader, table, &mut rows.rows)?;
         Ok(rows)
     }

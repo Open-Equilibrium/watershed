@@ -229,6 +229,9 @@ pub(super) async fn change_task(
         }
         staying(shared, &agent.id).await?;
     }
+    if matches!(change, TaskChange::RunNow) {
+        sets::before_run(shared, &task).await?;
+    }
     let (changed, webhook) = scheduled_tasks::change(&shared.host, &task, change).await?;
     if let Some(agent) = agent {
         absorb_task(shared, &agent, id, &changed)?;
@@ -543,6 +546,7 @@ async fn send_mention(
     });
     let context = json!({"version": 1, "records": [record]});
     let sent = format!("Mentioned in {reference}: {text}");
+    sets::before_turn(shared, target.id()).await?;
     target.post_with_context(&message, &sent, context).await?;
     let agent = named(shared, &agent.id)?;
     agents::add_mention(&shared.store.db(), &agent, thread, &message, text)?;
@@ -1038,6 +1042,7 @@ async fn introduce(shared: &Shared, agent: &Agent, thread: &Thread) -> Result<()
     }
     let message = agents::message_id(&agent.id, agent.generation);
     let opening = agents::opening(agent, &agents::instructions(agent)?, None);
+    sets::before_turn(shared, thread.id()).await?;
     thread.send_once(&message, &opening, false).await?;
     arrival::end(&shared.store.db(), &agent.id)
 }
@@ -1069,10 +1074,10 @@ async fn open_agent(
         changes: Default::default(),
         outgoing: Default::default(),
     };
-    let tools = sets::tools(shared, &agent.thread)?;
     let using = project.client.using(&start.model.instance).await?;
-    project
-        .launch(using, &agent.thread, left, start, &tools)
+    let (threads, store) = (&shared.thread_sets, &shared.store);
+    threads
+        .begin(store, project, using, &agent.thread, left, start)
         .await?;
     match project.open_started(&agent.thread).await {
         Ok(thread) => {
