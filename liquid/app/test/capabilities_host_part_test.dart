@@ -234,6 +234,7 @@ void main() {
     expectOne(find.text('− Workspace'));
     expectOne(find.text('+ Build'));
     expect(find.textContaining('"gh2"'), findsOneWidget);
+    expectNone(find.text('2'));
     expectOne(
       find.text(
         'Take over makes Build’s version the Workspace’s and sends it to This Mac and Laptop. Overwrite gives Build the Workspace’s version again.',

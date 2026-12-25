@@ -1045,8 +1045,8 @@ pub(crate) fn file_asset(asset: FileAsset) -> BridgeFileAsset {
 pub(crate) fn pull_request_file(file: PullRequestFile) -> BridgePullRequestFile {
     let lines = patch_lines(&visible_lines(&file.patch));
     BridgePullRequestFile {
-        lines: (&*lines).into(),
-        without_spaces: (&*ignoring_spaces(&lines)).into(),
+        lines: BridgeDiffLines::of(&lines),
+        without_spaces: BridgeDiffLines::of(&ignoring_spaces(&lines)),
         file: BridgeFileChange {
             shown: visible_name(&file.path),
             path: file.path,
@@ -1165,7 +1165,7 @@ pub(crate) fn turn_diff(diff: TurnDiff) -> BridgeTurnDiff {
 
 pub(crate) fn file_patch(patch: FilePatch) -> BridgeFilePatch {
     BridgeFilePatch {
-        lines: BridgeDiffLines::of_patch(&visible_lines(&patch.text)),
+        lines: BridgeDiffLines::of(&patch_lines(&visible_lines(&patch.text))),
         cut: patch.cut,
     }
 }

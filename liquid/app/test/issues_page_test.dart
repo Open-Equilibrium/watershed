@@ -667,6 +667,27 @@ void main() {
     );
   });
 
+  testWidgets('a comment says when it is internal, and offers no reaction '
+      'where the tracker takes none', (tester) async {
+    await openCrash(
+      tester,
+      detail: detailOf(
+        comments: const [
+          BridgeIssueComment(
+            id: 'c1',
+            author: 'bo',
+            body: 'Same here.',
+            at: '2026-11-15T10:00:00.000Z',
+            internal: true,
+            reactions: [],
+          ),
+        ],
+      ),
+    );
+    expectOne(find.text('Internal note'));
+    expectNone(find.byTooltip('Add a reaction'));
+  });
+
   testWidgets('a comment goes as an internal note or a reply to the customer '
       'where the tracker has both, and its draft waits while the issue is '
       'closed', (tester) async {

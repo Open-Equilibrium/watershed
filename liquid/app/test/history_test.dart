@@ -12,6 +12,7 @@ import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/workspace/host_names.dart';
 import 'package:liquid/src/workspace/field_panel.dart' show fieldKindName;
 import 'package:liquid/src/workspace/section/section_model.dart';
+import 'package:liquid/src/workspace/value_change.dart';
 
 import 'automations_test.dart' show addAutomation;
 import 'core_kit.dart';
@@ -329,6 +330,20 @@ void main() {
     await tap(tester, find.byKey(const Key('sidebar history')));
     expectOne(inHistory(find.textContaining(' · started no Automation')));
     expectOne(inHistory(find.textContaining('It started none.')));
+  });
+
+  testWidgets('a value that is gone or new stands alone', (tester) async {
+    await pumpApp(
+      tester,
+      const Column(
+        children: [
+          ValueChange(before: 'Rent', after: ''),
+          ValueChange(before: '', after: 'Food'),
+        ],
+      ),
+    );
+    expectOne(find.text('removed: Rent'));
+    expectOne(find.text('added: Food'));
   });
 
   testWidgets('an entry lists what it changed, Revert lists what comes back, '

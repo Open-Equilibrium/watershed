@@ -61,28 +61,22 @@ class const ReviewCommentBox({
   Widget build(BuildContext context) {
     final ws = context.ws;
     final modifier = defaultTargetPlatform == .macOS ? '⌘' : 'Ctrl';
-    bool comment(String text) {
-      onComment(text);
-      return true;
-    }
-
     return CommentField(
       fieldKey: const Key('diff-comment-field'),
       text: text,
       hint: 'Add a comment…',
       label: 'Comment on lines $rangeLabel',
       send: submitLabel,
-      onSend: comment,
+      onSend: (text) {
+        onComment(text);
+        return true;
+      },
       onCancel: onCancel,
       autofocus: true,
       minLines: 2,
       maxLines: 6,
       style: Theme.of(context).textTheme.bodyLarge,
-      decoration: const InputDecoration(
-        hintText: 'Add a comment…',
-        isDense: true,
-        border: .none,
-      ),
+      decoration: const InputDecoration(isDense: true, border: .none),
       layout: (text, field, send) => Container(
         padding: const .all(WsMetrics.space3),
         decoration: roundedBox(ws.surface, border: ws.border),

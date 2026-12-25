@@ -5,14 +5,9 @@ import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-List<InlineSpan> valueChange(
-  WsPalette ws,
-  String before,
-  String after, {
-  String between = ' → ',
-}) => [
+List<InlineSpan> valueChange(WsPalette ws, String before, String after) => [
   if (before.isNotEmpty) changedSpan(changeLook(ws, .removed), before),
-  if (before.isNotEmpty && after.isNotEmpty) TextSpan(text: between),
+  if (before.isNotEmpty && after.isNotEmpty) const TextSpan(text: ' → '),
   if (after.isNotEmpty) changedSpan(changeLook(ws, .added), after),
 ];
 
@@ -21,7 +16,6 @@ class const ValueChange({
   final String name = '',
   required final String before,
   required final String after,
-  final String between = ' → ',
   final TextStyle? style,
 }) extends StatelessWidget {
   @override
@@ -31,7 +25,7 @@ class const ValueChange({
       TextSpan(
         children: [
           if (name.isNotEmpty) TextSpan(text: '$name '),
-          ...valueChange(ws, before, after, between: between),
+          ...valueChange(ws, before, after),
         ],
       ),
       style: style ?? uiStyle(ws.text).tabular,

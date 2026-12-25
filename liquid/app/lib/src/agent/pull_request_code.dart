@@ -99,7 +99,6 @@ class _PullRequestCodeState()
   late List<BridgeFileChange> changes;
   late Map<String, DiffLines> _lines;
   String? _lastTicked;
-  var _generation = 0;
   final _draftText = TextEditingController();
   final _ticked = <String, DateTime?>{};
   final _commitsShown = ValueNotifier(_commitPage);
@@ -207,7 +206,7 @@ class _PullRequestCodeState()
   DiffSettingsController get diffSettings => widget.settings;
 
   void _read() {
-    _generation++;
+    generation++;
     _readHidden = _hideWhitespace;
     final draft = commentDraft;
     final ends = draft == null
@@ -663,7 +662,7 @@ class _PullRequestCodeState()
     final settings = widget.settings.value;
     final stack = StackedDiff(
       files: stackedFiles,
-      generation: _generation,
+      generation: generation,
       load: (change) async =>
           (lines: _linesOf(change.path), note: null, open: null),
       settings: DiffSettings(layout: settings.layout, wordWrap: _wrap),
@@ -681,7 +680,9 @@ class _PullRequestCodeState()
       children: [
         _toolbar(),
         Expanded(
-          child: withTree(show: _treeShown, files: () => changes, stack: stack),
+          child: withFileKeys(
+            child: withTree(show: _treeShown, files: changes, stack: stack),
+          ),
         ),
       ],
     );

@@ -50,12 +50,7 @@ class const RemoteComment({
               ),
           ],
         ),
-        ReactionBar(
-          key: ValueKey(id),
-          reactions: reactions,
-          canReact: onReact != null,
-          onReact: onReact ?? (_, _) async => false,
-        ),
+        ReactionBar(key: ValueKey(id), reactions: reactions, onReact: onReact),
       ],
     );
   }

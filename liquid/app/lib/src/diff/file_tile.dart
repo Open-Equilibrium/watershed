@@ -12,7 +12,7 @@ class const FileTile({
   required final bool selected,
   required final bool folded,
   required final FocusNode focus,
-  final bool marksFocus = false,
+  required final bool marksFocus,
   required final ValueChanged<String> onTap,
   required final ValueChanged<String> onFold,
 }) extends StatelessWidget {

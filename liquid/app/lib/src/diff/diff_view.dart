@@ -50,8 +50,6 @@ class _DiffViewState() extends State<DiffView> with Listening, DiffFiles {
   var _line = -1;
   final _stack = GlobalKey<StackedDiffState>();
 
-  int _generation = 0;
-
   static const _textless =
       'No text changes to show, as for a binary file or a new file mode.';
   static const _cut = 'This file is too large to show in full.';
@@ -59,7 +57,6 @@ class _DiffViewState() extends State<DiffView> with Listening, DiffFiles {
       'This diff exceeds the size limit. Some changes may be missing here.';
   bool _loaded = false;
 
-  var _opened = false;
   final _turnMenu = GlobalKey<MenuButtonState<DiffScope>>();
 
   DiffComments _comments(List<BridgeReviewComment> saved) {
@@ -98,7 +95,7 @@ class _DiffViewState() extends State<DiffView> with Listening, DiffFiles {
   void _rebuild() => setState(_anew);
 
   void _anew() {
-    _generation++;
+    generation++;
     _line = -1;
   }
 
@@ -107,12 +104,11 @@ class _DiffViewState() extends State<DiffView> with Listening, DiffFiles {
     if (read == null) return;
     setState(() {
       changes = read;
-      _loaded = true;
       _anew();
-      if (!_opened && widget.settings.value.filesCollapsed) {
+      if (!_loaded && widget.settings.value.filesCollapsed) {
         collapsed.addAll(changes.map((change) => change.path));
       }
-      _opened = true;
+      _loaded = true;
       selectedFile =
           changes
               .where((change) => change.path == selectedFile)
@@ -163,12 +159,12 @@ class _DiffViewState() extends State<DiffView> with Listening, DiffFiles {
   };
 
   Future<void> _moveChange(int by) async {
-    final (from, generation) = (_place, _generation);
+    final (from, asked) = (_place, generation);
     final next = from == null
         ? null
         : await _stack.currentState?.nextChange(from, by);
     if (!mounted || next == null) return;
-    if (_place != from || _generation != generation) return;
+    if (_place != from || generation != asked) return;
     setState(() {
       selectedFile = next.path;
       _line = next.line;
@@ -528,14 +524,15 @@ class _DiffViewState() extends State<DiffView> with Listening, DiffFiles {
         Expanded(
           child: withTree(
             show: settings.fileTree,
-            files: () => withoutHiddenTests,
+            files: withoutHiddenTests,
+            marksFocus: false,
             stack: ValueListenableBuilder(
               valueListenable: _thread.diff.comments,
               builder: (context, saved, _) => StackedDiff(
                 key: _stack,
                 place: _place,
                 files: stackedFiles,
-                generation: _generation,
+                generation: generation,
                 load: _load,
                 settings: settings,
                 collapsed: collapsed,

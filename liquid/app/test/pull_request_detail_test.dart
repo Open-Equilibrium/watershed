@@ -1,14 +1,17 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/armed_action.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/pull_request_actions.dart';
 import 'package:liquid/src/agent/pull_request_guide.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
+import 'package:liquid/src/agent/pull_request_thread.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
+import 'package:liquid/src/diff/file_tile.dart';
 import 'package:liquid/src/diff/review_comments.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -65,6 +68,11 @@ BridgeReviewThread threadOf(
   commentCount: more == null ? 1 : 2,
   more: more,
   canResolve: true,
+);
+
+final sendReply = inside(
+  find.byKey(const ValueKey('t1')),
+  find.widgetWithText(PrimaryButton, 'Reply'),
 );
 
 void main() {
@@ -134,11 +142,55 @@ void main() {
     expectOne(find.text('+2 −1'));
     expectOne(find.text('new'));
     expectOne(find.text('old'));
+    expect(find.text('−'), findsWidgets);
     expectNone(find.text('a.rs'));
     await tap(tester, find.text('Show file tree'));
     expectOne(find.text('a.rs'));
     expectOne(find.text('src'));
-    expectOne(find.text('Hide file tree'));
+    await tap(tester, find.text('Hide file tree'));
+    expectNone(find.text('a.rs'));
+  });
+
+  testWidgets('↑ and ↓ choose a file of the Code tab, ← and → fold its folder, '
+      'and a reply keeps the keys typed in it', (tester) async {
+    await pump(
+      tester,
+      files: [aFile, pullFileOf('README.md')],
+      threads: [threadOf('t1', path: 'src/a.rs', line: 2)],
+    );
+    await tap(tester, find.text('Show file tree'));
+    for (
+      var tabs = 0;
+      tabs < 40 && FocusManager.instance.primaryFocus?.debugLabel != 'files';
+      tabs++
+    ) {
+      await key(tester, .tab);
+    }
+    final folded = inside(find.byType(FileTile), find.text('a.rs'));
+    for (final (step, name) in <(LogicalKeyboardKey, String)>[
+      (.arrowDown, 'a.rs'),
+      (.arrowDown, 'README.md'),
+      (.arrowUp, 'a.rs'),
+    ]) {
+      await key(tester, step);
+      expect(
+        tester.getSemantics(inside(find.byType(FileTile), find.text(name))),
+        isSemantics(isSelected: true, isLiveRegion: true),
+      );
+      final ring = inside(find.byType(FileTile), find.byType(FocusRing));
+      expect(tester.widget<FocusRing>(ring).shown, isTrue);
+    }
+    await key(tester, .arrowLeft);
+    expectNone(folded);
+    await key(tester, .arrowRight);
+    expectOne(folded);
+
+    final reply = find.byKey(const Key('thread reply t1'));
+    await typeInto(tester, reply, 'Done');
+    await key(tester, .arrowLeft);
+    expectOne(folded);
+    expect(textIn(tester, reply).controller.selection.baseOffset, 3);
+    await tap(tester, find.text('Hide file tree'));
   });
 
   testWidgets('the Code tab hides whitespace changes and test files, folds '
@@ -253,7 +305,7 @@ void main() {
     expect(git.calls, contains('pr 7 thread t1 more next'));
     expectOne(find.text('Second'));
     await typeInto(tester, find.byKey(const Key('thread reply t1')), 'Done');
-    await tap(tester, find.byKey(const Key('thread send t1')));
+    await tap(tester, sendReply);
     expect(git.calls, contains('pr 7 thread t1 reply Done'));
     await tap(tester, find.byKey(const Key('thread resolve t1')));
     expect(git.calls, contains('pr 7 thread t1 resolved=true'));
@@ -309,7 +361,10 @@ void main() {
       detail: pullRequestDetailOf(editComment: true),
     );
     await tap(tester, find.byTooltip('Edit comment'));
-    await typeInto(tester, find.byKey(const Key('edit t1-1')), 'Renamed');
+    final edit = find.byKey(const Key('edit t1-1'));
+    await typeInto(tester, edit, 'a' * (commentMaxLength + 1));
+    expect(textIn(tester, edit).controller.text, hasLength(commentMaxLength));
+    await typeInto(tester, edit, 'Renamed');
     await tap(tester, find.text('Save'));
     expect(git.calls, ['pr 7 comment t1-1 edit Renamed']);
     expectOne(find.text('Renamed'));
@@ -603,6 +658,7 @@ void main() {
       'Rename',
     );
     await tap(tester, find.text('Add to review'));
+    expectNone(find.byKey(const Key('diff-comment-field')));
     expectOne(find.text('Pending. Sent when you submit the review'));
     await typeInto(
       tester,
@@ -1038,7 +1094,7 @@ void main() {
     final reply = git.gates['replyToPullRequestThread'] = Completer<void>();
     final action = git.gates['runPullRequestAction'] = Completer<void>();
     await typeInto(tester, find.byKey(const Key('thread reply t1')), 'Done');
-    await tester.tap(find.byKey(const Key('thread send t1')));
+    await tester.tap(sendReply);
     await tester.tap(find.text('Ready for review'));
     await tester.pump();
     await pumpApp(tester, const SizedBox());
@@ -1110,7 +1166,7 @@ void main() {
     await tap(tester, find.text('src/a.rs'));
     expectOne(find.text('Rename it here'));
     expectOne(find.text('Done in the next push'));
-    await tap(tester, find.byKey(const Key('thread send t1')));
+    await tap(tester, sendReply);
     expectNone(find.text('Done in the next push'));
   });
 
@@ -1183,7 +1239,9 @@ void main() {
     );
   });
 
-  testWidgets('a range of lines stays within one hunk', (tester) async {
+  testWidgets('a range of lines stays within one hunk of one file', (
+    tester,
+  ) async {
     final git = await pump(
       tester,
       files: [
@@ -1191,6 +1249,7 @@ void main() {
           'src/a.rs',
           '@@ -0,0 +1,2 @@\n+one\n+two\n@@ -9,0 +20 @@\n+twenty\n',
         ),
+        pullFileOf('src/b.rs', '@@ -0,0 +30 @@\n+thirty\n'),
       ],
     );
     Future<void> comment(int line, String? extendTo, String text) async {
@@ -1208,10 +1267,12 @@ void main() {
 
     await comment(1, '2', 'Both');
     await comment(1, '20', 'Only the last');
-    await tap(tester, find.text('Submit review (2)'));
-    final [both, last] = git.reviewed.single;
+    await comment(20, '30', 'Only the other file');
+    await tap(tester, find.text('Submit review (3)'));
+    final [both, last, other] = git.reviewed.single;
     expect((both.start?.newLine, both.position.newLine), (1, 2));
     expect((last.start, last.position.newLine), (null, 20));
+    expect((other.start, other.position.newLine), (null, 30));
   });
 
   testWidgets('what is typed while a reply is being sent stays', (
@@ -1225,7 +1286,7 @@ void main() {
     final reply = find.byKey(const Key('thread reply t1'));
     final sending = git.gates['replyToPullRequestThread'] = Completer<void>();
     await typeInto(tester, reply, 'Done');
-    await tap(tester, find.byKey(const Key('thread send t1')));
+    await tap(tester, sendReply);
     await tester.enterText(reply, 'One more thing');
     sending.complete();
     await tester.pumpAndSettle();

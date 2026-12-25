@@ -21,6 +21,7 @@ mixin DiffFiles<T extends StatefulWidget> on State<T> {
   final fileKeys = <String, GlobalKey>{};
   final diffScroll = ScrollController();
   final filesFocus = FocusNode(debugLabel: 'files');
+  var generation = 0;
   String? selectedFile;
   ReviewDraft? commentDraft;
 
@@ -194,44 +195,41 @@ mixin DiffFiles<T extends StatefulWidget> on State<T> {
       );
 
   Widget withTree({
-    required bool show,
-    required List<BridgeFileChange> Function() files,
+    bool show = true,
+    required List<BridgeFileChange> files,
     required Widget stack,
     List<Widget> above = const [],
-    bool marksFocus = false,
-  }) => LayoutBuilder(
-    builder: (context, box) {
-      if (!show) return stack;
-      return Row(
-        children: [
-          Expanded(child: stack),
-          SizedBox(
-            width: box.maxWidth * 0.4,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(left: BorderSide(color: context.ws.border)),
-              ),
-              child: ListView(
-                padding: const .all(WsMetrics.space3),
-                children: [
-                  ...above,
-                  for (final row in treeOf(files()))
-                    FileTile(
-                      row: row,
-                      selected: row.path != null && row.path == shownFile,
-                      folded: folded.contains(row.folder),
-                      focus: filesFocus,
-                      marksFocus: marksFocus,
-                      onTap: reveal,
-                      onFold: toggleFolder,
-                    ),
-                ],
-              ),
+    bool marksFocus = true,
+  }) => Row(
+    crossAxisAlignment: .stretch,
+    children: [
+      Expanded(flex: 3, child: stack),
+      if (show)
+        Expanded(
+          flex: 2,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(left: BorderSide(color: context.ws.border)),
+            ),
+            child: ListView(
+              padding: const .all(WsMetrics.space3),
+              children: [
+                ...above,
+                for (final row in treeOf(files))
+                  FileTile(
+                    row: row,
+                    selected: row.path != null && row.path == shownFile,
+                    folded: folded.contains(row.folder),
+                    focus: filesFocus,
+                    marksFocus: marksFocus,
+                    onTap: reveal,
+                    onFold: toggleFolder,
+                  ),
+              ],
             ),
           ),
-        ],
-      );
-    },
+        ),
+    ],
   );
 
   Widget? testsToggle({required String shown}) {

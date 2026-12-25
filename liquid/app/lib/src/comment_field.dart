@@ -11,7 +11,6 @@ import 'theme/tokens.g.dart';
 class const CommentField({
   super.key,
   final Key? fieldKey,
-  final Key? sendKey,
   final TextEditingController? text,
   final String initial = '',
   final (Map<Object, String> drafts, Object name)? draft,
@@ -30,8 +29,6 @@ class const CommentField({
   final TextStyle? style,
   final InputDecoration? decoration,
   final List<Widget> extras = const [],
-  final Widget Function({required VoidCallback? onPressed, required bool busy})?
-  button,
   final Widget Function(TextEditingController text, Widget field, Widget send)?
   layout,
 }) extends StatefulWidget {
@@ -99,15 +96,18 @@ class _CommentFieldState() extends State<CommentField> {
     final onPressed = locked || (_said.isEmpty && !widget.sendsEmpty)
         ? null
         : _send;
-    final button = switch (widget.button) {
-      final build? => build(onPressed: onPressed, busy: _busy),
-      null => PrimaryButton(
-        key: widget.sendKey,
-        label: widget.send,
-        onPressed: onPressed,
-        disabledReason: 'Write something first',
-      ),
-    };
+    final button = widget.lockedWhileSending
+        ? SendButton(
+            label: widget.send,
+            busy: _busy,
+            onPressed: onPressed,
+            disabledReason: _busy ? 'Sending' : 'Write something first',
+          )
+        : PrimaryButton(
+            label: widget.send,
+            onPressed: onPressed,
+            disabledReason: 'Write something first',
+          );
     final field = WithoutKeys(
       builder: (keys) => TextField(
         key: widget.fieldKey,
@@ -125,11 +125,12 @@ class _CommentFieldState() extends State<CommentField> {
         maxLines: widget.maxLines,
         style: widget.style ?? compactStyle(ws.text),
         decoration:
-            widget.decoration ??
-            .collapsed(
-              hintText: widget.hint,
-              hintStyle: TextStyle(color: ws.textMuted),
-            ),
+            (widget.decoration ??
+                    .collapsed(
+                      hintText: null,
+                      hintStyle: TextStyle(color: ws.textMuted),
+                    ))
+                .copyWith(hintText: widget.hint),
       ),
     );
     final named = widget.label == null

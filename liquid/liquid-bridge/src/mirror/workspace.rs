@@ -7,7 +7,7 @@ use liquid_core::{
 };
 
 use super::{Mirror, mirrors, same_fields, same_kinds};
-use crate::api::diff_lines::BridgeFileLines;
+use crate::api::diff_lines::{BridgeDiffLines, BridgeFileLines};
 use crate::api::events::{BridgeChangeStatus, BridgeFileChange};
 use crate::api::hosts::BridgeLinkedHost;
 use crate::api::role::BridgeAgentRole;
@@ -117,7 +117,7 @@ mirrors! {
             added: count(&change.lines, DiffLine::is_added),
             removed: count(&change.lines, DiffLine::is_removed),
         },
-        lines: (&*change.lines).into(),
+        lines: BridgeDiffLines::of(&change.lines),
     }
     (draft: AppDraft) -> BridgeAppDraft {
         host: draft.author.as_ref().and_then(agent_host),
