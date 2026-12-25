@@ -277,6 +277,11 @@ class SectionBlockState()
     }
   }
 
+  bool _keepsText(BridgeSectionEdit edit) => switch (edit.kind) {
+    .style || .mark || .unmark || .clear || .indent => true,
+    .splice || .insert || .split || .value || .append => false,
+  };
+
   Future<void> _pump() async {
     if (_writing != null) return;
     _pause?.cancel();
@@ -313,13 +318,23 @@ class SectionBlockState()
         while (_queue.isNotEmpty && _queue.first is List<BridgeSectionEdit>) {
           edits.addAll(_queue.removeAt(0) as List<BridgeSectionEdit>);
         }
-        await views.write(
-          mutation(.editSection, page: _page, block: block, edits: edits),
-          [block],
-          chain: _chain,
-        );
+        final BridgeApplied done;
+        try {
+          done = await views.write(
+            mutation(.editSection, page: _page, block: block, edits: edits),
+            [block],
+            chain: _chain,
+          );
+        } on Object {
+          if (!edits.every(_keepsText)) rethrow;
+          typed = false;
+          _chain = EditChain();
+          continue;
+        }
         typed &= edits.every((edit) => edit.kind != .value);
-        if (_shown case final shown?) _shown = shown + 1;
+        if (_shown case final shown? when done.action.isNotEmpty) {
+          _shown = shown + 1;
+        }
       }
     } on Object {
       typed = false;
