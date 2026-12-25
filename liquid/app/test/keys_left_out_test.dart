@@ -241,6 +241,9 @@ void main() {
           }
         }
         await typeInto(tester, field, '');
+        await typeInto(tester, field, fakeKey());
+        expect(text(), isEmpty);
+        await typeInto(tester, field, '');
         await pasteInto(tester, field, fakeKey(), plain: true);
         expect(text(), fakeKey());
       }, variant: TargetPlatformVariant.only(.macOS));

@@ -9,6 +9,7 @@ import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/theme/theme.dart';
 
 import 'capabilities_host_fake.dart';
+import 'core_library.dart';
 import 'focus_kit.dart';
 
 void main() {
@@ -17,6 +18,8 @@ void main() {
   late List<String> notices;
   late int opened;
   CapabilitiesSync? sync;
+
+  setUpAll(() => CoreLibrary.instance);
 
   setUp(() {
     links = FakeHostLinks();

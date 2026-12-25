@@ -1,4 +1,6 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/comment_field.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'comment_fields_kit.dart';
@@ -11,7 +13,7 @@ void main() {
   for (final MapEntry(key: name, value: open) in commentFields.entries) {
     testWidgets('a $name is sent with ⌘⏎, and says why it cannot be sent '
         'while it is empty', (tester) async {
-      final (:field, :sent, :said) = await open(tester);
+      final (:field, :sent, :said, refused: _) = await open(tester);
       final dimmed = find.byTooltip('Write something first');
       await typeInto(tester, field, ' ');
       final waiting = dimmed.evaluate().length;
@@ -24,5 +26,49 @@ void main() {
       await chord(tester, .metaLeft, .enter);
       expect(sent(), contains(said('Looks good')));
     });
+
+    if (name == 'comment on a line') continue;
+    testWidgets('a $name that is refused stays written', (tester) async {
+      final (:field, :sent, :said, :refused) = await open(tester);
+      final text = refused!();
+      await typeInto(tester, field, text);
+      await chord(tester, .metaLeft, .enter);
+      expect(sent(), isNot(contains(said(text.trim()))));
+      expect(textIn(tester, field).controller.text, text);
+    });
   }
+
+  testWidgets('a refused comment waits for its field to be shown again, and '
+      'esc gives it up', (tester) async {
+    final drafts = <String, String>{};
+    final asked = <String>[];
+    var left = 0;
+    Future<void> show() => pumpApp(
+      tester,
+      Scaffold(
+        body: CommentField(
+          draft: (drafts, 'page'),
+          hint: 'Comment',
+          send: 'Send',
+          onSend: (text) {
+            asked.add(text);
+            return false;
+          },
+          onCancel: () => left++,
+        ),
+      ),
+    );
+    await show();
+    await typeInto(tester, find.byType(TextField), 'Looks good');
+    await chord(tester, .controlLeft, .enter);
+    expect(asked, ['Looks good']);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await show();
+    expectOne(find.text('Looks good'));
+
+    await tap(tester, find.byType(TextField));
+    await key(tester, .escape);
+    expect(left, 1);
+    expect(drafts, isEmpty);
+  });
 }

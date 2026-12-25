@@ -16,9 +16,15 @@ typedef CommentCase = ({
   Finder field,
   Iterable<String> Function() sent,
   String Function(String text) said,
+  String Function()? refused,
 });
 
 Finder _key(String key) => find.byKey(Key(key));
+
+String Function() _refusal(FakeGit git, String call) => () {
+  git.failures[call] = StateError('offline');
+  return 'Looks good';
+};
 
 const _place = (environment: null, url: 'https://github.com/o/r/pull/7');
 
@@ -73,6 +79,7 @@ final commentFields = <String, Future<CommentCase> Function(WidgetTester)>{
       field: inside(_key('write comment'), find.byType(TextField)),
       sent: () => kit.commentsOn(kit.pageOf('t1')).map((made) => made.text),
       said: (String text) => text,
+      refused: () => 'word ' * 2001,
     );
   },
   'comment on a line': (tester) async {
@@ -89,6 +96,7 @@ final commentFields = <String, Future<CommentCase> Function(WidgetTester)>{
       field: _key('diff-comment-field'),
       sent: () => sent,
       said: (String text) => text,
+      refused: null,
     );
   },
   'comment on a pull request': (tester) async {
@@ -114,6 +122,7 @@ final commentFields = <String, Future<CommentCase> Function(WidgetTester)>{
       field: _key('pull request composer'),
       sent: () => git.calls,
       said: (String text) => 'pr 7 comment $text',
+      refused: _refusal(git, 'commentOnPullRequest'),
     );
   },
   'reply in a pull request': (tester) async {
@@ -122,6 +131,7 @@ final commentFields = <String, Future<CommentCase> Function(WidgetTester)>{
       field: _key('thread reply t1'),
       sent: () => git.calls,
       said: (String text) => 'pr 7 thread t1 reply $text',
+      refused: _refusal(git, 'replyToPullRequestThread'),
     );
   },
   'edited comment of a pull request': (tester) async {
@@ -131,6 +141,7 @@ final commentFields = <String, Future<CommentCase> Function(WidgetTester)>{
       field: _key('edit t1-1'),
       sent: () => git.calls,
       said: (String text) => 'pr 7 comment t1-1 edit $text',
+      refused: _refusal(git, 'updatePullRequestComment'),
     );
   },
   'comment on an issue': (tester) async {
@@ -144,6 +155,7 @@ final commentFields = <String, Future<CommentCase> Function(WidgetTester)>{
       field: _key('issue comment'),
       sent: () => git.calls,
       said: (String text) => 'issue 7 comment $text',
+      refused: _refusal(git, 'commentOnIssue'),
     );
   },
 };
