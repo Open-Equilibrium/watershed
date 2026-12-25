@@ -770,7 +770,7 @@ fn a_linked_thread_hears_of_its_own_proposal_and_raises_no_request() {
     waiting["again"] = json!(1_000);
     assert_eq!(wait("t1").unwrap(), waiting);
     assert_eq!(wait("t2").unwrap_err().code, "not_found");
-    desk.open().approve(id.into()).unwrap();
+    desk.open().approve(id.into(), None).unwrap();
     assert_eq!(wait("t1").unwrap(), told("allowed"));
 
     let bare = ask("t3", "status", &Value::Null, "grant").unwrap_err();

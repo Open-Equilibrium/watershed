@@ -43,7 +43,8 @@ extension _SentenceEditing on _AutomationEditorState {
                 for (final step in now.steps)
                   if (step.kind != .set_ &&
                       step.kind != .change &&
-                      step.kind != .fill)
+                      step.kind != .fill &&
+                      !step.filters.any((filter) => filter.matches == .thisRow))
                     BridgeStep(
                       assign: _moved(step.assign, fields),
                       kind: step.kind,
@@ -56,6 +57,7 @@ extension _SentenceEditing on _AutomationEditorState {
                         for (final cell in step.cells)
                           if (cell.from == null && !cell.fromRow) cell,
                       ],
+                      filters: step.filters,
                       message: step.kind == .notify
                           ? shownMessage(step.message ?? '', fields)
                           : null,
@@ -124,16 +126,15 @@ extension _SentenceEditing on _AutomationEditorState {
     return (change) => edit(
       change == null
           ? null
-          : (now) => _onlyIf(change(now), now?.onlyIf ?? const []),
+          : (now) => _copied(change(now), onlyIf: now?.onlyIf ?? const []),
     );
   }
 
   _Edit<BridgeStepCell> _editCell(int index, BridgeStep step, int at) {
     final edit = _editStep(index);
     return (change) => edit(
-      (now) => BridgeStep(
-        kind: now!.kind,
-        table: now.table,
+      (now) => _copied(
+        now!,
         cells: changed(now.cells, step.cells.length, at, change),
       ),
     );
@@ -182,13 +183,14 @@ extension _SentenceEditing on _AutomationEditorState {
     BridgeField? field,
     List<Choice> choices, {
     String? unset,
+    bool fits = true,
   }) {
     final set = id != null || unset == null;
     return Token(
       name: name,
       label: field?.name ?? (set ? 'a removed field' : unset),
       reference: set,
-      danger: set && field == null,
+      danger: set && (field == null || !fits),
       choices: choices,
     );
   }
@@ -252,16 +254,29 @@ extension _SentenceEditing on _AutomationEditorState {
     _Edit<BridgeFilter> edit, {
     required String keyword,
     required String at,
+    String? table,
   }) {
-    final field = _fieldOf(condition.field);
-    final comparable = _comparable(field, _lastResults[condition.field]);
+    final fields = table == null
+        ? _fields(_conditionable)
+        : _filterable(_databases[table]);
+    final results = table == null
+        ? _lastResults
+        : _formulaLast[table] ?? const {};
+    final field = fields
+        .where((known) => known.id == condition.field)
+        .firstOrNull;
+    final here = table != null && _linksHere(field);
+    final comparable = _comparable(field, results[condition.field]);
     final matches = comparable == null
         ? condition.matches
         : matchOf(comparable, condition.matches);
     final several = matchesSeveral(matches);
     final tests = several || (comparable != null && _holdsSeveral(comparable))
         ? _severalTests
-        : _tests(comparable?.kind ?? .file);
+        : [
+            if (here || matches == .thisRow) _isThisRow,
+            ..._tests(comparable?.kind ?? .file),
+          ];
     final shown =
         tests
             .where(
@@ -273,7 +288,13 @@ extension _SentenceEditing on _AutomationEditorState {
             ?.$1 ??
         'is';
     void set(BridgeMatch matches, BridgeCell? value) => edit(
-      (now) => BridgeFilter(field: now!.field, matches: matches, value: value),
+      (now) => BridgeFilter(
+        field: now!.field,
+        matches: matches,
+        value: value,
+        until: matches == .between ? now.until ?? value?.text : null,
+        moving: matches == .moving ? now.moving ?? .nextSevenDays : null,
+      ),
     );
     return _Line(
       keyword: keyword,
@@ -285,18 +306,22 @@ extension _SentenceEditing on _AutomationEditorState {
           condition.field,
           field,
           _fieldChoices(
-            _fields(_conditionable),
+            fields,
             condition.field,
             (known) => edit(
-              (_) => _firstCondition(
-                _comparable(known, _lastResults[known.id]) ?? known,
-              ),
+              (_) => table != null && _linksHere(known)
+                  ? BridgeFilter(field: known.id, matches: .thisRow)
+                  : _firstCondition(
+                      _comparable(known, results[known.id]) ?? known,
+                    ),
             ),
           ),
+          fits: field == null || _fits(field, condition.value),
         ),
         Token(
           name: 'test $at',
           label: shown,
+          danger: matches == .thisRow && !here,
           choices: [
             for (final (label, match, checked) in tests)
               (
@@ -346,8 +371,38 @@ extension _SentenceEditing on _AutomationEditorState {
                 field: now!.field,
                 matches: now.matches,
                 value: value,
+                until: now.until,
               ),
             ),
+          ),
+        if (matches == .between) ...[
+          const Text('and'),
+          _value(
+            'until $at',
+            comparable,
+            textValue(.date, condition.until ?? ''),
+            (until) => edit(
+              (now) => BridgeFilter(
+                field: now!.field,
+                matches: now.matches,
+                value: now.value,
+                until: until.text,
+              ),
+            ),
+          ),
+        ],
+        if (condition.moving case final moving?)
+          Token(
+            name: 'value $at',
+            label: movingDateName(moving).toLowerCase(),
+            choices: [
+              for (final each in BridgeMovingDate.values)
+                (
+                  movingDateName(each).toLowerCase(),
+                  each == moving,
+                  () => edit((now) => movingFilter(now!.field, each)),
+                ),
+            ],
           ),
       ],
     );
@@ -533,27 +588,31 @@ extension _SentenceEditing on _AutomationEditorState {
                 ),
               ),
             ]),
-            for (var at = 0; at < step.cells.length; at++)
-              _cellLine(index, at, step, target),
-            _Line(
-              keyword: step.cells.isEmpty ? 'with' : 'and',
-              children: [
-                Token(
-                  name: 'add cell $index',
-                  label: 'cell',
-                  add: true,
-                  choices: _fieldChoices(
-                    _fillable(target),
-                    null,
-                    (known) => _editCell(index, step, step.cells.length)(
-                      (_) => _firstCell(known),
+            _Within([
+              for (var at = 0; at < step.cells.length; at++)
+                _cellLine(index, at, step, target),
+              _Line(
+                keyword: step.cells.isEmpty ? 'with' : 'and',
+                children: [
+                  Token(
+                    name: 'add cell $index',
+                    label: 'cell',
+                    add: true,
+                    choices: _fieldChoices(
+                      _fillable(target),
+                      null,
+                      (known) => _editCell(index, step, step.cells.length)(
+                        (_) => _firstCell(known),
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
+            ]),
           ],
         );
+      case .changeRows:
+        return _changeRows(index, step, line);
       case .createPage:
         final templates = _state.templates.usableIn(_automation?.template);
         final chosen = templates.byId(step.template);

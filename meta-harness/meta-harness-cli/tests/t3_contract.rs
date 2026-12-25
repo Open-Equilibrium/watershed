@@ -5,9 +5,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use meta_harness_core::{
-    Access, Blocks, CapabilitySet, ClientKind, Follows, McpServer, Permissions, Service,
-    ServiceConfig, SetChoice, Sets, StartThread, ToolChoice, TurnStatus, ValueKind, Workspace,
-    remote,
+    Access, Blocks, CapabilitySet, ClientKind, Delivery, Follows, McpServer, NewAgent, NewTask,
+    Permissions, Schedule, ScheduleKind, Service, ServiceConfig, SetChoice, Sets, StartThread,
+    TaskChange, TaskDestination, TaskSetup, TaskWorkspace, ToolChoice, TurnStatus, ValueKind,
+    Workspace, remote,
 };
 use meta_harness_launcher::{Installation, Launcher, Limits};
 use serde_json::{Value, json};
@@ -33,6 +34,7 @@ const EVERY: Tools = (
 const READING: Tools = (&["read_thing"], &["read_thing", "twin"]);
 const WRITING: Tools = (&["write_thing"], &["write_thing"]);
 const NOTHING: Tools = (&[], &[]);
+const OWED: &str = "may still reach tools it no longer has";
 
 fn script() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../meta-harness-core/tests/fixtures/mcp_server.py")
@@ -200,8 +202,9 @@ async fn a_thread_and_its_copies_use_only_the_tools_their_set_gives() {
     let early = contract.uses(false, EVERY, "a copy without a limit").await;
     assert_ne!(early, hiring.id());
 
-    contract.limit(ToolChoice::ReadOnly).await;
     let early = project.open(&early).await.unwrap();
+    ended(&early, 1).await;
+    contract.limit(ToolChoice::ReadOnly).await;
     tell(&early, "tools").await;
     let used = contract
         .uses(true, READING, "a copy made before the limit")
@@ -298,6 +301,231 @@ async fn a_thread_and_its_copies_use_only_the_tools_their_set_gives() {
     let error = host.look_up_tools("leaky").await.unwrap_err();
     assert!(error.contains("repeats a stored value"), "{error}");
     assert!(!error.contains("tok-"), "{error}");
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_starts_no_turn_with_tools_it_lost_while_it_worked() {
+    let dir = tempdir::Dir::new();
+    let (home, log) = (dir.path().join("home"), dir.path().join("log"));
+    let config = ServiceConfig {
+        relay: env!("CARGO_BIN_EXE_meta").into(),
+        ..service_config(&home)
+    };
+    let service = Service::start(config).await.unwrap();
+    let repo = dir.path().join("repo");
+    seed_repo(&repo);
+    let mut contract = Contract {
+        host: remote::Host::connect(&home, "contract").await.unwrap(),
+        blocks: docs(&log, "http://127.0.0.1:9/".to_owned()),
+        used: repo.join("used.jsonl"),
+        read: 0,
+    };
+    contract.limit(ToolChoice::All).await;
+    let project = contract.host.project(&repo).await.unwrap();
+    let begun = StartThread {
+        set: SetChoice::Id("hiring".to_owned()),
+        ..start("secret", Workspace::Checkout, Permissions::FullAccess)
+    };
+    let thread = project.start(begun).await.unwrap();
+    let asked = async |thread: &remote::Thread, turns: usize| {
+        let asks =
+            |s: &meta_harness_core::Snapshot| s.turns.len() == turns && s.requests.len() == 1;
+        wait(thread, asks).await.requests[0].id.clone()
+    };
+    let request = asked(&thread, 1).await;
+    let say = |text: &'static str| thread.send_with(text, false, Default::default());
+    contract.limit(ToolChoice::ReadOnly).await;
+    let early = say("tools").await;
+    let canceled = thread.recover_from_limit(Some(false), None).await;
+    assert!(!canceled.is_err_and(|error| error.contains(OWED)));
+    thread.decline_secret(&request).await.unwrap();
+    if early.is_err() {
+        ended(&thread, 1).await;
+        say("tools").await.unwrap();
+    }
+    contract.uses(true, READING, "the turn after a limit").await;
+    assert!(early.unwrap_err().contains(OWED));
+    ended(&thread, 2).await;
+
+    say("secret").await.unwrap();
+    let request = asked(&thread, 3).await;
+    contract
+        .limit(ToolChoice::Selected(Default::default()))
+        .await;
+    say("tools").await.unwrap();
+    thread.decline_secret(&request).await.unwrap();
+    let narrowed = "a message queued after the relay had less to give";
+    contract.uses(true, NOTHING, narrowed).await;
+    ended(&thread, 4).await;
+
+    contract.limit(ToolChoice::All).await;
+    say("secret").await.unwrap();
+    let request = asked(&thread, 5).await;
+    say("tools").await.unwrap();
+    wait(&thread, |s| s.turns.len() == 6).await;
+    contract.limit(ToolChoice::ReadOnly).await;
+    let queued = thread.send_queued_now(6).await.unwrap_err();
+    assert!(queued.contains(OWED), "{queued}");
+    thread.cancel_queued(6).await.unwrap();
+    thread.decline_secret(&request).await.unwrap();
+    ended(&thread, 5).await;
+    say("tools").await.unwrap();
+    contract.uses(true, READING, "the message sent again").await;
+
+    contract.limit(ToolChoice::All).await;
+
+    let agent = contract.host.agent_create(NewAgent {
+        name: Some("scout".to_owned()),
+        root: repo.to_string_lossy().into_owned(),
+        model: model(),
+        permissions: Permissions::FullAccess,
+        instructions: String::new(),
+        request: Some("secret".to_owned()),
+        thread: None,
+        set: SetChoice::Id("hiring".to_owned()),
+    });
+    let agent = agent.await.unwrap();
+    let scout = project.open(&agent.thread).await.unwrap();
+    let request = asked(&scout, 1).await;
+    contract.limit(ToolChoice::ReadOnly).await;
+    let root = repo.to_string_lossy();
+    let mention = || {
+        contract
+            .host
+            .agent_mention(&agent.id, &root, thread.id(), "Go")
+    };
+    let early = mention().await.unwrap_err();
+    assert!(early.contains(OWED), "{early}");
+    scout.decline_secret(&request).await.unwrap();
+    ended(&scout, 1).await;
+    mention().await.unwrap();
+
+    contract.limit(ToolChoice::All).await;
+    let projects = contract.host.task_projects().await.unwrap();
+    let id = projects.into_iter().next().unwrap().id;
+    let routine = contract.host.add_task(secrets(id)).await.unwrap().id;
+    let run = || contract.host.change_task(&routine, TaskChange::RunNow);
+    let mut tasks = contract.host.watch_scheduled_tasks().await.unwrap();
+    run().await.unwrap();
+    let bound = async {
+        let mut listed = tasks.current();
+        loop {
+            let task = listed
+                .into_iter()
+                .find(|task| task.automation.id == routine);
+            if let Some(thread) = task.and_then(|task| task.thread) {
+                return thread;
+            }
+            listed = tasks.changed().await.unwrap();
+        }
+    };
+    let bound = soon("the thread of the routine", bound).await;
+    let bound = project.open(&bound).await.unwrap();
+    let request = asked(&bound, 1).await;
+    bound.decline_secret(&request).await.unwrap();
+    ended(&bound, 1).await;
+    let hiring = SetChoice::Id("hiring".to_owned());
+    let set = bound.set_tools(hiring, Default::default(), Default::default());
+    set.await.unwrap();
+    bound.run_automation_now(&routine).await.unwrap();
+    let request = asked(&bound, 2).await;
+    contract.limit(ToolChoice::ReadOnly).await;
+    let run = || contract.host.change_task(&routine, TaskChange::RunNow);
+    let refusals = [
+        run().await.map(drop).unwrap_err(),
+        bound.run_automation_now(&routine).await.unwrap_err(),
+    ];
+    for refused in refusals {
+        assert!(refused.contains(OWED), "{refused}");
+    }
+    bound.decline_secret(&request).await.unwrap();
+    ended(&bound, 2).await;
+    run().await.unwrap();
+    asked(&bound, 3).await;
+    service.stop().await;
+}
+
+fn secrets(project: String) -> NewTask {
+    NewTask {
+        id: None,
+        title: "Secrets".to_owned(),
+        prompt: "secret".to_owned(),
+        schedule: Schedule {
+            kind: ScheduleKind::Interval,
+            every_ms: Some(3_600_000),
+            time_of_day: None,
+            weekdays: Vec::new(),
+            run_at: None,
+        },
+        delivery: Delivery::Queue,
+        filters: Vec::new(),
+        signature: None,
+        setup: TaskSetup {
+            project,
+            destination: TaskDestination::Continue,
+            workspace: TaskWorkspace::Checkout,
+            model: model(),
+            permissions: Permissions::FullAccess,
+        },
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_from_before_the_sets_keeps_no_server_its_first_set_leaves_out() {
+    let dir = tempdir::Dir::new();
+    let (home, log) = (dir.path().join("home"), dir.path().join("log"));
+    let config = ServiceConfig {
+        relay: env!("CARGO_BIN_EXE_meta").into(),
+        ..service_config(&home)
+    };
+    let service = Service::start(config).await.unwrap();
+    let repo = dir.path().join("repo");
+    seed_repo(&repo);
+    let host = remote::Host::connect(&home, "contract").await.unwrap();
+    let mut blocks = docs(&log, "http://127.0.0.1:9/".to_owned());
+    blocks.mcp_servers.retain(|name, _| name == "docs");
+    let follow = async |sets: Option<Sets>| {
+        let north = Follows {
+            workspace: "w1".to_owned(),
+            name: "North".to_owned(),
+        };
+        let applied = host.apply(north, blocks.clone(), sets, Vec::new(), Vec::new());
+        applied.await.unwrap();
+    };
+    follow(None).await;
+    let project = host.project(&repo).await.unwrap();
+    let begin = async |text: &str| {
+        let begun = start(text, Workspace::Checkout, Permissions::FullAccess);
+        project.start(begun).await.unwrap()
+    };
+    let said = async |thread: &remote::Thread, turns: usize| {
+        ended(thread, turns).await;
+        let said = thread.snapshot().await.unwrap().transcript;
+        said.last().unwrap().text.clone()
+    };
+    let idle = begin("offered").await;
+    assert_eq!(said(&idle, 1).await, "offered: docs");
+    let working = begin("secret").await;
+    let request = wait(&working, |s| s.requests.len() == 1).await;
+    let request = request.requests[0].id.clone();
+
+    follow(Some(Sets::default())).await;
+    let early = working
+        .send_with("offered", false, Default::default())
+        .await;
+    let early = early.unwrap_err();
+    assert!(
+        early.starts_with("This thread may still reach tools"),
+        "{early}"
+    );
+    working.decline_secret(&request).await.unwrap();
+    ended(&working, 1).await;
+    tell(&working, "offered").await;
+    let after = said(&working, 2).await;
+    tell(&idle, "offered").await;
+    let rested = said(&idle, 2).await;
+    assert_eq!([after, rested], ["offered: ", "offered: "]);
     service.stop().await;
 }
 

@@ -12,6 +12,7 @@ import 'follow.dart';
 import 'section/section_model.dart' show SectionModel;
 import 'media_block.dart';
 import 'paste.dart';
+import 'row_picks.dart' show PicksOnPage;
 import 'windowed_list.dart';
 import 'workspace_state.dart';
 
@@ -292,6 +293,8 @@ class PageViews(final WorkspaceState state, final String page)
 
   final cellDrops = <String, CellDrop>{};
 
+  final picks = PicksOnPage();
+
   final uploads = ValueNotifier<List<PendingUpload>>(const []);
 
   void addUpload(PendingUpload upload) {
@@ -323,6 +326,7 @@ class PageViews(final WorkspaceState state, final String page)
         }),
       );
     }
+    state.newDay.follow();
     _followed = follow(
       state.workspace,
       BridgeResource(kind: .views, page: page),
@@ -714,7 +718,10 @@ class PageViews(final WorkspaceState state, final String page)
     _keepFloors?.cancel();
     _keep();
     _disposed = true;
-    unawaited(_followed?.cancel());
+    if (_followed case final followed?) {
+      state.newDay.leave();
+      unawaited(followed.cancel());
+    }
     _views.dispose();
     caret.dispose();
     _seek.dispose();

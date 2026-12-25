@@ -262,12 +262,6 @@ class JoinedData(
     return cells;
   }
 
-  static Map<String, List<BridgeCell>> wanted(List<BridgeFilter> filters) => {
-    for (final filter in filters)
-      if (filledBy(filter) case final cells when cells.isNotEmpty)
-        filter.field: cells,
-  };
-
   BridgeMutation changeView(
     BridgeMutationKind kind, {
     String? table,

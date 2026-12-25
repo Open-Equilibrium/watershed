@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 use crate::assign::on_one_line;
 use crate::automation::{Course, Given, Run, tokens};
 use crate::calculation::value_of;
+use crate::change_rows::{MAX_CHANGED_ROWS, PlannedRow};
+use crate::moving_date::Today;
 use crate::skipped_step::{SkipReason, StepKind, field_names};
 use crate::store::Store;
 use crate::told_name;
@@ -32,14 +34,17 @@ impl From<Step> for AutomationStep {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PlannedStep {
     pub what: String,
     pub skipped: Option<String>,
     pub waits: Option<String>,
+    pub fields: Vec<Field>,
+    pub rows: Vec<PlannedRow>,
+    pub more: usize,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TestPlan {
     pub title: String,
     pub steps: Vec<PlannedStep>,
@@ -59,14 +64,13 @@ impl AutomationSetup {
     }
 }
 
-pub(crate) fn holds(shown: &Row, condition: &Filter) -> bool {
+pub(crate) fn holds(shown: &Row, condition: &Filter, today: Today) -> bool {
+    let days = condition.matches.on(today);
+    let wanted = days.as_ref().unwrap_or(&condition.matches);
     match shown.computed(&condition.field) {
         Some(Value::Error(_)) => false,
-        Some(value) => database_query::matches(
-            database_query::value_cell(value).as_ref(),
-            &condition.matches,
-        ),
-        None => database_query::matches(shown.cell(&condition.field), &condition.matches),
+        Some(value) => database_query::matches(database_query::value_cell(value).as_ref(), wanted),
+        None => database_query::matches(shown.cell(&condition.field), wanted),
     }
 }
 
@@ -81,6 +85,7 @@ pub(crate) fn reads(act: &Step) -> Vec<FieldId> {
                 CellInput::Value(_) | CellInput::TriggerRow => None,
             })
             .collect(),
+        Step::ChangeRows(change) => change.reads().cloned().collect(),
         Step::CreatePage { title, .. } => title.iter().cloned().collect(),
         Step::Notify { message } => named(message),
         Step::Assign(assign) => {
@@ -142,6 +147,7 @@ pub(crate) fn condition_text(fields: &[Field], condition: &Filter) -> String {
         Match::Below(value) if dated(value) => format!("is before {}", shown(value)),
         Match::Above(value) => format!("is more than {}", shown(value)),
         Match::Below(value) => format!("is less than {}", shown(value)),
+        Match::Moving(moving) => moving.said(),
         Match::Between(from, to) => format!("is between {} and {}", value(from), value(to)),
     };
     format!("{} {said}", quoted(&field.name))
@@ -166,11 +172,12 @@ impl<S: Store> Workspace<S> {
             return Ok(None);
         }
         let shown = self.calculated_row(table, row)?;
+        let today = self.today();
         for condition in conditions {
             if matches!(shown.computed(&condition.field), Some(Value::Error(_))) {
                 return Ok(Some(SkipReason::FormulaError(condition.field.clone())));
             }
-            if !holds(&shown, condition) {
+            if !holds(&shown, condition, today) {
                 return Ok(Some(SkipReason::NotMet(condition.clone())));
             }
         }
@@ -205,6 +212,9 @@ impl<S: Store> Workspace<S> {
                 what: self.step_text(&fields, &StepKind::of(&step.act))?,
                 skipped: None,
                 waits: None,
+                fields: Vec::new(),
+                rows: Vec::new(),
+                more: 0,
             });
         }
         let broken = self.broken(&automation)?;
@@ -222,6 +232,20 @@ impl<S: Store> Workspace<S> {
         for skip in run.skipped {
             steps[skip.step - 1].skipped = Some(skip.reason.text(&fields));
         }
+        for change in run.changing {
+            let planned = &mut steps[change.step - 1];
+            let rows = match change.count {
+                1 => "1 row".into(),
+                MAX_CHANGED_ROWS => "1,000 rows".into(),
+                count => format!("{count} rows"),
+            };
+            planned.what = planned
+                .what
+                .replacen("change rows", &format!("change {rows}"), 1);
+            planned.more = change.count - change.rows.len();
+            planned.fields = change.fields;
+            planned.rows = change.rows;
+        }
         for (step, needs) in run.waiting {
             let needs = field_names(&fields, &needs);
             steps[step - 1].waits = Some(format!("depends on what AI fills in for {needs}"));
@@ -230,7 +254,7 @@ impl<S: Store> Workspace<S> {
             title: self.title_for(&automation.role, &table, &row)?,
             steps,
             failure: match broken {
-                Some(broken) => Some(Error::Refused(broken.text(&fields))),
+                Some(broken) => Some(Error::Refused(self.broken_text(&broken)?)),
                 None => tried.err(),
             },
         })

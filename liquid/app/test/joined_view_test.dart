@@ -434,6 +434,41 @@ void main() {
     );
   });
 
+  testWidgets('a new row of joined Tables gets the day that every filter of '
+      'the field takes', (tester) async {
+    final due = field('due', 'Due', .date);
+    await showBoth(
+      tester,
+      firstFields: [...ticketFields, due],
+      secondFields: [...requestFields, field('until', 'Due', .date)],
+    );
+    BridgeFilter moving(BridgeMovingDate date) =>
+        BridgeFilter(field: columnId('Due'), matches: .moving, moving: date);
+    change(
+      .setTabFilter,
+      tab: true,
+      filters: [moving(.nextSevenDays), moving(.tomorrow)],
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('New'));
+    await tap(tester, find.byKey(Key('new in $requests')));
+    await tester.enterText(
+      find.byKey(const Key('new row title')),
+      'Export to PDF',
+    );
+    await key(tester, .enter);
+    final now = DateTime.now();
+    final added = kit.applied(.addViewRow).single;
+    expect(
+      {for (final cell in added.cells) cell.field: cell.value.text},
+      {
+        kit.id('until'): DateFormat('yyyy-MM-dd')
+            .format(DateTime(now.year, now.month, now.day + 1)),
+        kit.id('title'): 'Export to PDF',
+      },
+    );
+  });
+
   testWidgets('a card dropped on a value takes the option of its own '
       'Table', (tester) async {
     await showBoth(tester, layout: .board);

@@ -22,6 +22,7 @@ liquid-app-runtime.workspace = true
 liquid-channel.workspace = true
 encoding_rs.workspace = true
 getrandom.workspace = true
+jiff.workspace = true
 pulldown-cmark.workspace = true
 sha2.workspace = true
 serde.workspace = true

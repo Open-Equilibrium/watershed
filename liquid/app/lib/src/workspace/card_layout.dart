@@ -109,15 +109,16 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
   }
 
   Future<void> addRow(Map<String, BridgeCell?> values) async {
+    final filled = widget.data.views.state.newRowValues([
+      for (final filter in widget.tab.filters)
+        if (filter.matches != .contains) filter,
+    ]);
     final cells = {
       for (final MapEntry(:key, :value) in values.entries) key: ?value,
-      for (final filter in widget.tab.filters)
-        if (!values.containsKey(filter.field) &&
-            widget.data.database.fields.byId(filter.field)?.kind != .id)
-          if (filter.matches == .is_)
-            filter.field: ?filter.value
-          else if (filter.matches != .contains)
-            filter.field: ?filledBy(filter).firstOrNull,
+      for (final MapEntry(key: field, value: offered) in filled.entries)
+        if (!values.containsKey(field) &&
+            widget.data.database.fields.byId(field)?.kind != .id)
+          field: offered.first,
     };
     final adding = _adding = Object();
     try {
@@ -144,7 +145,13 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
     });
   }
 
+  KeyEventResult? pickKey(String card, KeyEvent event) => null;
+
+  void focusCard(String card) => _cards[card]?.requestFocus();
+
   KeyEventResult _cardKey(BridgeRow row, String card, KeyEvent event) {
+    if (event is KeyUpEvent) return .ignored;
+    if (pickKey(card, event) case final done?) return done;
     if (event is! KeyDownEvent) return .ignored;
     if (Keymap.of(context).pressed(event, .openRowInNewTab)) {
       unawaited(widget.data.open(row));
@@ -165,6 +172,7 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
     String? card,
     String? note,
     bool echoed = false,
+    bool? picked,
     ValueChanged<bool>? onFocus,
   }) {
     final ws = context.ws;
@@ -182,11 +190,14 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
         builder: (context) => Semantics(
           container: true,
           button: true,
+          selected: picked,
           child: DecoratedBox(
             position: .foreground,
             decoration: BoxDecoration(
               borderRadius: .circular(WsMetrics.radius),
               border: Focus.of(context).hasPrimaryFocus
+                  ? .all(color: ws.accent, width: picked == null ? 2 : 3)
+                  : picked ?? false
                   ? .all(color: ws.accent, width: 2)
                   : echoed
                   ? .all(color: ws.borderStrong, width: 2)

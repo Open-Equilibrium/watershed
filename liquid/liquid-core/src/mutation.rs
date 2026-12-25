@@ -80,6 +80,19 @@ impl Cell {
         matches!(self, Cell::Id(id) if id.shared)
     }
 
+    pub(crate) fn held_bytes(&self) -> usize {
+        let ids = |many: usize| many * (size_of::<String>() + crate::database::ID_BYTES);
+        match self {
+            Cell::Empty | Cell::Number(_) | Cell::Checkbox(_) | Cell::Id(_) => 0,
+            Cell::Text(text) | Cell::Date(text) => text.len(),
+            Cell::Select(_) => crate::database::ID_BYTES,
+            Cell::Options(options) => ids(options.len()),
+            Cell::Links(rows) => ids(rows.len()),
+            Cell::Files(files) => files.len() * size_of::<crate::Media>(),
+            Cell::Agent(_) => size_of::<crate::Worker>(),
+        }
+    }
+
     pub(crate) fn text(&self, field: &crate::Field) -> String {
         match self {
             Cell::Select(option) => field
@@ -540,6 +553,13 @@ pub enum Mutation {
         delete: usize,
         text: String,
     },
+    EditPage {
+        page: PageId,
+        read: ActionId,
+        passages: Vec<crate::Passage>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        hidden: Vec<String>,
+    },
     SetCodeLanguage {
         page: PageId,
         block: BlockId,
@@ -719,6 +739,16 @@ pub enum Mutation {
         layout: Layout,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<ViewId>,
+    },
+    ImportTables {
+        file: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        place: Option<crate::ImportPlace>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        made: Vec<(BlockId, String)>,
+        tables: Vec<crate::TableChange>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        starts: bool,
     },
     PasteTable {
         page: PageId,
@@ -977,6 +1007,8 @@ pub enum Mutation {
     SetRows {
         block: BlockId,
         sets: Vec<(Vec<RowId>, Cells)>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        placed: Option<(Vec<RowId>, Place<RowId>)>,
     },
     SetFirstCell {
         block: BlockId,
@@ -1015,6 +1047,16 @@ pub enum Mutation {
     SetTemplateTables {
         page: PageId,
         with: crate::Copied,
+    },
+    SetPageTemplate {
+        block: BlockId,
+        template: Option<PageId>,
+    },
+    StartPagesAgain {
+        block: BlockId,
+        rows: Vec<RowId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        template: Option<PageId>,
     },
     SetTemplateRemoved {
         template: PageId,
@@ -1288,6 +1330,7 @@ impl Mutation {
             | Self::InsertTemplate { page, .. }
             | Self::CopyBlock { page, .. }
             | Self::PasteMarkdown { page, .. }
+            | Self::EditPage { page, .. }
             | Self::SetCodeLanguage { page, .. }
             | Self::AddMediaBlock { page, .. }
             | Self::AddWhiteboardBlock { page, .. }
@@ -1306,6 +1349,10 @@ impl Mutation {
             | Self::AddDatabaseBlock { page, .. }
             | Self::DuplicateTable { page, .. }
             | Self::PasteTable { page, .. }
+            | Self::ImportTables {
+                place: Some(crate::ImportPlace::Page { page, .. }),
+                ..
+            }
             | Self::AddTableView { page, .. }
             | Self::RenameView { page, .. }
             | Self::SetViewTable { page, .. }
@@ -1365,6 +1412,11 @@ impl Mutation {
             Self::AddColumn { tables, .. } => tables.iter().collect(),
             Self::AddViewRow { block, .. } | Self::MoveViewRow { block, .. } => vec![block],
             Self::ChangeTables { tables } => tables.iter().map(|it| &it.table).collect(),
+            Self::ImportTables { made, tables, .. } => {
+                let made = |it: &&BlockId| made.iter().any(|(table, _)| table == *it);
+                let tables = tables.iter().map(|it| &it.table);
+                tables.filter(|it| !made(it)).collect()
+            }
             Self::MoveRows { to, .. } => vec![to],
             _ => Vec::new(),
         }
@@ -1389,10 +1441,17 @@ impl Mutation {
             | Self::MoveRow { block, row, .. }
             | Self::MoveViewRow { block, row, .. }
             | Self::RemoveRow { block, row } => Some((block, vec![row])),
-            Self::SetRows { block, sets } => {
-                Some((block, sets.iter().flat_map(|(rows, _)| rows).collect()))
+            Self::SetRows {
+                block,
+                sets,
+                placed,
+            } => {
+                let set = sets.iter().flat_map(|(rows, _)| rows);
+                let placed = placed.iter().flat_map(|(rows, _)| rows);
+                Some((block, set.chain(placed).collect()))
             }
             Self::RemoveRows { block, rows }
+            | Self::StartPagesAgain { block, rows, .. }
             | Self::MoveRows {
                 from: block, rows, ..
             } => Some((block, rows.iter().collect())),
@@ -1407,6 +1466,22 @@ impl Mutation {
                     .into_iter()
                     .map(crate::TableChange::recorded)
                     .collect(),
+            },
+            Self::ImportTables {
+                file,
+                place,
+                made,
+                tables,
+                starts,
+            } => Self::ImportTables {
+                file,
+                place,
+                made,
+                tables: tables
+                    .into_iter()
+                    .map(crate::TableChange::recorded)
+                    .collect(),
+                starts,
             },
             Self::PasteTable {
                 page,
@@ -1450,6 +1525,12 @@ impl Mutation {
                 at,
                 delete,
                 text: String::new(),
+            },
+            Self::EditPage { page, read, .. } => Self::EditPage {
+                page,
+                read,
+                passages: Vec::new(),
+                hidden: Vec::new(),
             },
             Self::CreateApp {
                 page,
@@ -1573,6 +1654,7 @@ pub enum Changed {
     Reviews,
     Capabilities,
     Source(crate::SourceId),
+    Today,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1644,10 +1726,13 @@ pub enum Error {
     App(String),
     Changed,
     Conflict,
+    Loses,
+    Passage(crate::PassageError),
     MovedSince(Box<crate::MovedSince>),
     NoGrant,
     Purged,
     Random,
+    Canceled,
     Unopened(Unopened),
     Refused(String),
     Document(String),

@@ -2,8 +2,10 @@ use flutter_rust_bridge::frb;
 
 use liquid_core::{ActionId, Error, PageId, Purge, Workspace};
 
+use super::files::BridgeTextSpan;
 use super::moving::BridgeMovedSince;
 use super::replica::LiquidWorkspace;
+use super::workspace::BridgeResource;
 use crate::given::{each_given, given};
 use crate::message::message;
 use crate::mirror::Mirror;
@@ -62,6 +64,14 @@ pub struct BridgeObjectChange {
     pub name: String,
     pub before: Option<String>,
     pub after: Option<String>,
+    pub values_before: Vec<BridgeTextSpan>,
+    pub values_after: Vec<BridgeTextSpan>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeProposedChanges {
+    pub changes: Vec<BridgeObjectChange>,
+    pub follows: Vec<BridgeResource>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -245,6 +255,12 @@ impl LiquidWorkspace {
             .map(Mirror::mirror)
     }
 
+    pub fn proposed_changes(&self, proposal: String) -> Result<BridgeProposedChanges, String> {
+        let proposal = given(&proposal, "proposal")?;
+        self.ask(|workspace| workspace.proposed_changes(&proposal))
+            .map(Mirror::mirror)
+    }
+
     pub fn undo(&self) -> Result<Option<BridgeLeft>, String> {
         let applied = self.change_maybe(|workspace, owner| workspace.undo(owner))?;
         Ok(applied.map(|applied| applied.left.mirror()))
@@ -302,7 +318,11 @@ impl LiquidWorkspace {
 
     pub fn preview(&self, page: String, to: String) -> Result<LiquidWorkspace, String> {
         let (page, to) = version_at(&page, &to)?;
-        LiquidWorkspace::version(self.ask(|workspace| workspace.version_documents(&page, &to))?)
+        let (documents, week_begins) = self.ask(|workspace| {
+            let documents = workspace.version_documents(&page, &to)?;
+            Ok((documents, workspace.week_begins()))
+        })?;
+        LiquidWorkspace::version(documents, week_begins)
     }
 }
 

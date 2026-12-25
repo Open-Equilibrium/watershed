@@ -314,20 +314,13 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
 
   void _confirm() {
     if (_disposed || asking.value != null) return;
-    final groups = <String, List<BridgeStart>>{};
-    for (final start in _unconfirmed) {
-      (groups[start.row!.automation] ??= []).add(start);
+    final starts = _unconfirmed.toList();
+    if (starts.length > askAbove ||
+        starts.any((start) => _unsaved.contains(start.id))) {
+      asking.value = ManyRows(starts, (count) => _assign(starts, count));
+    } else {
+      _settle(starts);
     }
-    final few = <BridgeStart>[];
-    for (final starts in groups.values) {
-      if (starts.length > askAbove ||
-          starts.any((start) => _unsaved.contains(start.id))) {
-        asking.value ??= ManyRows(starts, (count) => _assign(starts, count));
-      } else {
-        few.addAll(starts);
-      }
-    }
-    _settle(few);
   }
 
   void _assign(List<BridgeStart> starts, int count) {

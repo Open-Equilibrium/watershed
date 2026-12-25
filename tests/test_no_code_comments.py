@@ -20,7 +20,7 @@ class CodeComments(unittest.TestCase):
         self.assertEqual(comments.find_comments("a.rs", "\n\n// here"), [(3, "// here")])
 
     def test_only_product_sources_are_comment_free(self):
-        for path in [".codex/a.py", ".agents/a.py", "frb_generated.rs", "lib/src/rust/api/a.dart",
+        for path in [".codex/a.py", ".agents/a.py", "liquid/third-party/a/src/lib.rs", "frb_generated.rs", "lib/src/rust/api/a.dart",
                      "a.g.dart", "GeneratedPluginRegistrant.swift", "README.md"]:
             self.assertFalse(comments.is_checked(path), path)
         self.assertTrue(comments.is_checked("lib/main.dart"))

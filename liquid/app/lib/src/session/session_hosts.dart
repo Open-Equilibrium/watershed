@@ -140,6 +140,7 @@ extension SessionHosts on SessionState {
 
   void _agentsAnnounced(String? address) {
     unawaited(agents.agentChanged(address));
+    unawaited(_rereadThreads(address));
     for (final SessionState(:thread) in together) {
       if (thread.draft) unawaited(thread.tools.read());
     }

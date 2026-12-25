@@ -8,7 +8,7 @@ import 'package:liquid/src/agent/diagram_file.dart';
 import 'package:liquid/src/agent/diagram_page.dart';
 import 'package:liquid/src/agent/image_viewer.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
-import 'package:liquid/src/browser/keep_download.dart';
+import 'package:liquid/src/downloads_folder.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/paste.dart';

@@ -20,6 +20,7 @@ Observational evidence for `liquid-core`'s mutation pipeline, `liquid-storage`'s
 | A Chart over time | `target/release/examples/past_observe` after `cargo build --release -p liquid-core --features test-clock --example past_observe` | A Table of 50,000 rows and 200,000 changes over 380 days, charted as the sum of a number of all rows not yet done, one point per day, with the in-memory store: the first read, the size of its index, then 200 changed cells, each with the Chart drawn again, and the first tip of a day once the Workspace was opened anew; with `--versions` one cell set 10,000 times instead, read as written and once more after the Table was packed and opened again (ADR-0395) | Loading, bridge and UI |
 | Row IDs | `/usr/bin/time -l target/release/examples/pipeline_observe --ids` | A Table of 50,000 rows with the in-memory store: opened 21 times, 21 rows added, an ID field added, 21 more rows added, then opened 21 times again, each time with one row searched by its ID and filtered by it (ADR-0386) | Reading and writing the encrypted replica, bridge and UI |
 | Large paste | `target/release/examples/paste_observe <rows>` after `cargo build --release -p liquid-core --example paste_observe` | Rows of 10 columns written into an empty Table as one Action, as a paste does, with the in-memory store, then written over with other values, undone twice and redone (ADR-0398) | Reading the clipboard, writing the encrypted replica, bridge and UI |
+| .csv import | `target/release/examples/import_observe <rows>` after `cargo build --release -p liquid-core --example import_observe` | A file of 10 columns read, checked and imported as a new Table with the in-memory store; then a second file that changes 9 cells of every row, undone; the Table exported; then the first import undone | Reading the file from disk, writing the encrypted replica, bridge and UI |
 | Markdown import | `/usr/bin/time -l target/release/examples/pipeline_observe --markdown` | 200 Markdown files of 527 KiB together, each with two headings, 40 to-dos with bold, italic and a link to the next file, a thematic break, a table and a code block, imported into one folder as one Action with the in-memory store; then the folder's Page exported again with its subpages | Reading files, attachments, bridge and UI |
 | Durable typing | `/usr/bin/time -l target/release/examples/replica_observe` after `cargo build --release -p liquid-storage --example replica_observe` | 2,000 keystrokes appended to one Section in an encrypted replica, each its own Action and durable commit; then 1,000 Sections on that Page | Bridge and UI |
 | Reopening a long Page | `/usr/bin/time -l target/release/examples/replica_observe <path>` with the path that run printed | A new process opens the replica, finds the Page through its area and reads all its 1,001 Views in order | the same |
@@ -29,6 +30,14 @@ Observational evidence for `liquid-core`'s mutation pipeline, `liquid-storage`'s
 | Typing in a file | `flutter drive --driver=test_driver/integration_test.dart --target=integration_test/file_typing_test.dart -d macos --profile` in `liquid/app` | The editor of the Files tab, 600 × 600 points, with a Dart file of 500, 5,000 and 50,000 lines, each with and without word wrap; 60 characters typed near its top, one every 30 ms after the frame before, 6 at 50,000 lines; per keystroke the time to take the text and the time to build its frame | The keyboard and the system's text input, Meta-Harness, saving, raster and presenting |
 
 ## Observations
+
+Imports of .csv files on 2026-12-25 at `a73bb9814`, load average 13 to 26, two runs of 1,000 rows and three of the others, in seconds. An import and its undo hold the Workspace until they end. 20,000 rows are the most one import takes; it shows its progress and can be canceled.
+
+| Rows of 10 columns | Check | Import | Check an update | Update | Undo the update | Export | Undo the import |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | 0.01–0.02 | 0.2–0.3 | 0.01–0.02 | 0.2–0.3 | 0.6–0.8 | 0.01 | 0.1–0.2 |
+| 5,000 | 0.07–0.10 | 1.2–3.5 | 0.1–0.3 | 1.3–4.6 | 3.2–7.5 | 0.01–0.02 | 0.5–0.6 |
+| 20,000 | 0.3–0.4 | 5.3–6.6 | 0.4–1.0 | 7.0–12.3 | 16.5–26.3 | 0.1–0.2 | 4.0–4.9 |
 
 Large pastes on 2026-12-24 at `1f4308c4d`, load average 27 to 30, four runs of 10,000 rows and three of 1,000, in seconds. An undo also counts the cells changed since; in ten alternating runs with 3,000 rows that took 15% longer than `e3f68275b`, which does not count them, and undoing added rows 1.7 s instead of 0.8 s.
 
@@ -118,6 +127,16 @@ Before the workload used Sections and held off App Nap, on 2026-11-23 at `0d373b
 | Finding a row by its ID, anywhere in the Workspace | median 240 µs, p99 613 µs | median 263 µs, p99 1,451 µs | median 244 µs, p99 555 µs |
 | The same as a filter in the Table | median 3.25 ms | median 2.63 ms | median 2.82 ms |
 | Peak memory footprint of that process | 1.48 GB | 1.65 GB | 1.53 GB |
+| Packing a Table of 100,000 rows after many edits (2026-12-24, a probe with an encrypted replica; load average 14–38): inside an edit, Workspace held (`0fd550436`) | 0.8–1.6 s in 20 packings | — | — |
+| … beside the edits, Workspace held to copy it / to store it / the background thread's processor time (`perf/big-documents`) | 19 / 252 ms / 1.8 s | 14 / 136 ms / 1.7 s | 14 / 159 ms / 2.1 s |
+| The estimate of its memory with 100,000 rows / with 10,000 rows and 200,000 edits, against what is allocated: before | 209 of 219 MB / 147 of 86 MB | — | — |
+| … counted by the rows of the index | 196 of 219 MB / 82 of 86 MB | — | — |
+| Command Center search over all kinds, processor time, median of 5 (2026-12-24, a probe with an encrypted replica; load average 23–28): 5,000 Pages and a Section of 1 MB, typed "s" / "safari" / "safari ticket", before (`0fd550436`) | 5,478 / 187 / 1,164 ms | — | — |
+| … one query for all kinds, the excerpt cut from the hit alone (`perf/search-and-versions`) | 72 / 38 / 92 ms | — | — |
+| … a Table of 100,000 rows, before | 885 / 398 / 526 ms | — | — |
+| … after | 279 / 137 / 261 ms | — | — |
+| All versions of a row's Page, processor time, two rows: 100,000 rows and 20,000 edits / 10,000 rows and 200,000 edits / 10,000 rows and 20,000 edits, before (`0fd550436`) | 76.5 / 1,059 / 24.8 s | 76.4 / 1,048 / 24.5 s | — |
+| … the row asked for only while a version waits (`perf/search-and-versions`); the longest round, 0.5–6.1 s of wall time, is the one that loads the Table | 2.9 / 1.1 / 0.2 s | 2.8 / 1.0 / 0.2 s | — |
 | Importing the 200 Markdown files as one Action (2026-11-30, `3d8ee53c`) | 1.56 s | 1.89 s | 1.75 s |
 | Exporting them again as 201 files, at `3d8ee53c` | 117 ms | 129 ms | 124 ms |
 | Peak memory footprint of the import process, at `3d8ee53c` | 146.3 MB | 146.3 MB | 147.0 MB |
@@ -136,7 +155,7 @@ Before the workload used Sections and held off App Nap, on 2026-11-23 at `0d373b
 | … a board at its point cap | 33.9 ms | 33.7 ms | 34.0 ms |
 | Peak memory footprint of the Whiteboard process | 130.9 MB | 130.9 MB | 131.7 MB |
 
-Each loaded Database Block keeps its rows with their cells as an index beside the Page's document, as the View order is kept, so adding a row does not read every row and a window is filtered and sorted from memory (client architecture rule 13). The maximum while adding rows is the snapshot written after every 1,000 chunks, which grows with the Database. With the Database, the pipeline process holds 25,000 more Actions with their changes in the in-memory store, which accounts for most of its larger footprint.
+Each loaded Database Block keeps its rows with their cells as an index beside the Page's document, as the View order is kept, so adding a row does not read every row and a window is filtered and sorted from memory (client architecture rule 13). The maximum while adding rows is the snapshot written after every 1,000 chunks, which grows with the Database; in the app the background thread writes it earlier, beside the edits. With the Database, the pipeline process holds 25,000 more Actions with their changes in the in-memory store, which accounts for most of its larger footprint.
 
 Opening a Table loads none of its rows' Pages: a row's entry only says whether its Page is written. The cold times before and after row Pages overlap; the load on the machine moves them more than any difference between the two. The larger footprint includes writing the 1,000 Pages.
 

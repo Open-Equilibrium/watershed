@@ -250,6 +250,7 @@ impl<S: Store> Workspace<S> {
                 Database {
                     name: view.title.clone(),
                     fields: columns.into_iter().map(|column| column.field).collect(),
+                    page_template: None,
                 }
             }
         };

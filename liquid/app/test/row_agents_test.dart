@@ -343,6 +343,27 @@ void main() {
     expect(bench.started, hasLength(6));
   });
 
+  testWidgets('the limit counts the agents of all Automations together', (
+    tester,
+  ) async {
+    final bench = await _bench(tester);
+    bench.pressAll(4);
+    bench.table
+      ..switchTo(on: false)
+      ..automate(assignOf(agent: true));
+    for (final row in ['r5', 'r6', 'r7']) {
+      bench.press(row);
+    }
+    await _settle(tester);
+    expect(bench.started, isEmpty);
+    expect(bench.agents.asking.value!.starts, hasLength(7));
+    bench.agents.asking.value!.assign(RowAgents.askAbove);
+    await _settle(tester);
+    expect(bench.agents.asking.value, isNull);
+    expect(bench.startCalls, containsAll(['drop r6', 'drop r7']));
+    expect(bench.startCalls, isNot(contains('drop r5')));
+  });
+
   testWidgets('rows a person declined are not asked about again', (
     tester,
   ) async {
