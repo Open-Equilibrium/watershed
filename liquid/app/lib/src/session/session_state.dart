@@ -107,6 +107,8 @@ const openFailure = 'Could not open the thread';
 
 String newThreadId() => 'thread-${randomHex(12)}';
 
+typedef Working = ({String text, VoidCallback? cancel});
+
 @immutable
 class const Notice(
   final NoticeLevel level,

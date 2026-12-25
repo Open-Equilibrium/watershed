@@ -361,9 +361,16 @@ impl<S: Store> Workspace<S> {
         {
             *template = self.table_shows(block)?;
         }
-        if let Mutation::ImportMarkdown { files, .. } = &mutation
-            && files.iter().map(|file| file.text.len()).sum::<usize>() > MAX_CHANGE_BYTES
-        {
+        let bytes = match &mutation {
+            Mutation::ImportMarkdown { files, .. } => {
+                files.iter().map(|file| file.text.len()).sum()
+            }
+            Mutation::ImportTables { tables, .. } => {
+                serde_json::to_vec(tables).map_or(usize::MAX, |tables| tables.len())
+            }
+            _ => 0,
+        };
+        if bytes > MAX_CHANGE_BYTES {
             return Err(Error::Limit(Limit {
                 name: "MAX_CHANGE_BYTES",
                 value: MAX_CHANGE_BYTES,

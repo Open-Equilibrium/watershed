@@ -186,12 +186,22 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         id: Option<&ViewId>,
     ) -> Result<Written, Error> {
+        self.write_named_table((page, after), (name, name), table, id)
+    }
+
+    pub(crate) fn write_named_table(
+        &mut self,
+        (page, after): (&PageId, Option<&ViewId>),
+        (name, title): (&str, &str),
+        table: &BlockId,
+        id: Option<&ViewId>,
+    ) -> Result<Written, Error> {
         let area = self.area_of(page)?;
         let template = self.template_of(page)?;
         let part = self.empty_table(name, Some(table))?;
         let (table, written) = self.write_new_table(&area, part, template.as_ref())?;
         let tab = TabSetup::of(Layout::Table);
-        self.show_new_table(written, page, after, &table, name, &[tab], id)
+        self.show_new_table(written, page, after, &table, title, &[tab], id)
     }
 
     pub(crate) fn write_first_table(

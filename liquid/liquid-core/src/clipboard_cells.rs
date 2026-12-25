@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use crate::csv_file::Records;
 use crate::table_range::{OwnCells, OwnColumn};
 use crate::{Error, Given, Limit};
 
@@ -7,7 +8,6 @@ pub const MAX_PASTED_ROWS: usize = 10_000;
 pub const MAX_PASTED_CELLS: usize = 100_000;
 pub const MAX_PASTED_BYTES: usize = 10 * 1024 * 1024;
 const MAX_SPAN: usize = 1_000;
-const MAX_UNCLOSED: usize = 1_000;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Clipboard {
@@ -159,55 +159,11 @@ pub(crate) fn copied(clipboard: &Clipboard) -> Result<Copied, Error> {
 
 fn text_cells(text: &str) -> Result<Sheet, Error> {
     let mut sheet = Sheet::default();
-    let mut rest = text;
-    let mut row = Vec::new();
-    let mut unclosed = 0;
-    while !rest.is_empty() {
-        let whole = (rest.starts_with('"') && unclosed < MAX_UNCLOSED).then(|| quoted(rest));
-        unclosed += usize::from(matches!(whole, Some(None)));
-        let (cell, left) = whole.flatten().unwrap_or_else(|| {
-            let end = rest.find(['\t', '\n', '\r']).unwrap_or(rest.len());
-            (rest[..end].to_owned(), &rest[end..])
-        });
-        row.push(Given::text(cell));
-        sheet.fits(row.len())?;
-        if let Some(left) = left.strip_prefix('\t') {
-            rest = left;
-            if left.is_empty() || left.starts_with(['\n', '\r']) {
-                row.push(Given::default());
-                rest = line_end(left).unwrap_or(left);
-                sheet.row(std::mem::take(&mut row))?;
-            }
-            continue;
-        }
-        sheet.row(std::mem::take(&mut row))?;
-        rest = line_end(left).unwrap_or(left);
+    let mut records = Records::of(text, '\t');
+    while let Some(row) = records.next(MAX_PASTED_CELLS + 1) {
+        sheet.row(row.into_iter().map(Given::text).collect())?;
     }
     Ok(sheet)
-}
-
-fn line_end(text: &str) -> Option<&str> {
-    ["\r\n", "\n", "\r"]
-        .iter()
-        .find_map(|end| text.strip_prefix(end))
-}
-
-fn quoted(text: &str) -> Option<(String, &str)> {
-    let mut rest = text.strip_prefix('"')?;
-    let mut cell = String::new();
-    loop {
-        let end = rest.find('"')?;
-        cell.push_str(&rest[..end]);
-        rest = &rest[end + 1..];
-        match rest.strip_prefix('"') {
-            Some(more) => {
-                cell.push('"');
-                rest = more;
-            }
-            None => break,
-        }
-    }
-    (rest.is_empty() || rest.starts_with(['\t', '\n', '\r'])).then_some((cell, rest))
 }
 
 struct Tag<'a> {

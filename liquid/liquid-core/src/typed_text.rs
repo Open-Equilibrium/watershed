@@ -2,6 +2,7 @@ use crate::database::valid_date;
 use crate::{Cell, NumberFormat, NumberStyle};
 
 const MAX_DIGITS: usize = 15;
+const LONGEST_MOMENT: usize = 80;
 const DAY_ONE: i64 = 25_569;
 const ENGLISH_MONTHS: [&str; 12] = [
     "january",
@@ -105,9 +106,9 @@ impl Given {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Order {
-    decimal: char,
+    pub(crate) decimal: char,
     group: char,
-    day_first: bool,
+    pub(crate) day_first: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -409,6 +410,39 @@ fn parts(text: &str) -> Option<([&str; 3], bool)> {
         _ => false,
     };
     fits.then_some((parts, first == "."))
+}
+
+pub(crate) fn without_time(text: &str) -> Option<&str> {
+    if text.len() > LONGEST_MOMENT {
+        return None;
+    }
+    let gaps = text.match_indices([' ', 'T']);
+    let (day, time) = gaps
+        .map(|(at, _)| (text[..at].trim_end_matches(','), &text[at + 1..]))
+        .find(|(_, time)| is_time(time))?;
+    let midnight = time.bytes().all(|byte| byte == b'0' || byte == b':');
+    (!midnight && !day.is_empty()).then_some(day)
+}
+
+fn is_time(text: &str) -> bool {
+    let text = text.trim();
+    let end = text.find(|it: char| !it.is_ascii_digit() && !":.".contains(it));
+    let (clock, rest) = text.split_at(end.unwrap_or(text.len()));
+    let mut parts = clock.split(':');
+    let below = |part: Option<&str>, end: f64| {
+        let part = part.filter(|part| part.starts_with(|it: char| it.is_ascii_digit()));
+        part.and_then(|part| part.parse::<f64>().ok())
+            .is_some_and(|part| part < end)
+    };
+    let whole = below(parts.next(), 24.0) && below(parts.next(), 60.0);
+    let seconds = parts.next();
+    let whole = whole && (seconds.is_none() || below(seconds, 61.0)) && parts.next().is_none();
+    let rest = rest.trim().to_ascii_lowercase();
+    let zone = rest.strip_prefix(['+', '-']);
+    let zone = zone.is_some_and(|zone| {
+        !zone.is_empty() && zone.bytes().all(|it| it.is_ascii_digit() || it == b':')
+    });
+    whole && (["", "am", "pm", "z", "utc"].contains(&rest.as_str()) || zone)
 }
 
 fn unsigned(text: &str) -> (bool, &str) {

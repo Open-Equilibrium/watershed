@@ -45,6 +45,7 @@ mod space;
 mod stream;
 mod sub_groups;
 mod t3;
+mod table_files;
 mod templates;
 #[cfg(feature = "test-harness")]
 mod test_entry;
