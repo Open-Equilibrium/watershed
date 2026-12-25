@@ -4,7 +4,7 @@ use liquid_channel::{CODE_LINK, Failure, PAGES_DEFAULT, PAGES_MAX};
 use serde_json::{Value, json};
 
 use crate::cli::{Answer, Call, answer, pick, usage};
-use crate::model::{PAGES, live};
+use crate::model::{self, PAGES, live};
 use crate::page_edit;
 use crate::role::Scope;
 use crate::section_value::NOT_COMPUTED;
@@ -56,6 +56,24 @@ impl<S: Store> Workspace<S> {
             self.row_of(page)?.is_some() || self.areas()?.iter().any(|known| known.id == area);
         let place = self.place_scope(page)?;
         Ok(shown && self.may_read(call, &place)?)
+    }
+
+    pub(crate) fn read_when_deleted(
+        &mut self,
+        call: &Call,
+        page: &PageId,
+    ) -> Result<bool, Failure> {
+        if self.page_lives(page)? {
+            return Ok(false);
+        }
+        let Some((area, _)) = self.any_page(page) else {
+            return Ok(false);
+        };
+        let doc = self.doc(&Document::Area(area.clone()))?;
+        let Some(entry) = model::any_page(doc, page) else {
+            return Ok(false);
+        };
+        Ok(self.reads_pages(call.permission, &area)?(&entry))
     }
 
     pub(crate) fn pages_listed(&mut self, call: &Call) -> Answer {
@@ -311,7 +329,7 @@ impl<S: Store> Workspace<S> {
         Ok(usable)
     }
 
-    fn template_id(&mut self, call: &Call, given: &str) -> Result<PageId, Failure> {
+    pub(crate) fn template_id(&mut self, call: &Call, given: &str) -> Result<PageId, Failure> {
         let usable = self.usable_templates(call)?.into_iter();
         let found = usable.map(|entry| (entry.id, entry.title)).collect();
         pick(given, "template", found)

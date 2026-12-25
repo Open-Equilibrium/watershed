@@ -40,10 +40,20 @@ impl<S: Store> Workspace<S> {
         proposer: &Actor,
         mutation: &Mutation,
     ) -> Result<(), Error> {
-        let (Mutation::MoveRows { .. }, Actor::Agent { .. }) = (mutation, proposer) else {
+        let named = matches!(
+            mutation,
+            Mutation::MoveRows { .. } | Mutation::StartPagesAgain { .. }
+        );
+        if !named || !matches!(proposer, Actor::Agent { .. }) {
             return Ok(());
-        };
+        }
         let reader = self.proposer_rights(proposer)?;
+        if let Mutation::StartPagesAgain {
+            block, template, ..
+        } = mutation
+        {
+            return self.check_still_read(&reader, block, template.as_ref());
+        }
         match self.named_by(&reader, mutation)? {
             Named::Withheld => Err(Error::Refused(
                 "This move would write a name into the row that its agent may not read. \

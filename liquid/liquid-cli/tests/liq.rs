@@ -235,6 +235,7 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         "tables": ["", {}],
         "sources": ["", {}],
         "table read": ["T", {"table":"T"}],
+        "table template": ["T --template P", {"table":"T","template":"P","none":false}],
         "table rows": ["T --field x --field y --where x=1 --search z --sort y:desc --total x:sum --limit 3 --cursor c",
             {"table":"T","field":["x","y"],"where":["x=1"],"search":"z","sort":["y:desc"],"total":["x:sum"],"limit":3,"cursor":"c"}],
         "view rows": ["V --tab Board --where x=1 --sort y:desc --limit 3 --cursor c",
