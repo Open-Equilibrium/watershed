@@ -336,7 +336,7 @@ void main() {
       tester,
       '<div><input id="at" defaultValue="${'x' * 20}" />'
       '<textarea id="b" defaultValue="${'x ' * 20}" />'
-      '<button className="b" onClick={() => { $at at.focus(); at.scrollLeft = 300; document.getElementById("b").scrollTop = 40; }}>x</button>'
+      '<button className="b" onClick={() => { $at at.focus(); at.scrollLeft = 290; document.getElementById("b").scrollTop = 40; }}>x</button>'
       '<button className="f" onClick={() => document.getElementById("b").focus()}>x</button></div>',
       css:
           'input, textarea { display: block; width: 100px; height: 40px; padding: 0; border: 0; '
@@ -346,7 +346,7 @@ void main() {
         .widgetList<TextField>(find.byType(TextField))
         .map((field) => field.scrollController!.offset);
     await app.press('b');
-    expect(scrolled(), [300, 40]);
+    expect(scrolled(), [290, 40]);
     await app.press('f');
     expect(scrolled(), [0, 40]);
   });
