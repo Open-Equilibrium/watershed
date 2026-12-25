@@ -14,6 +14,7 @@ import 'import_files.dart';
 import 'lookup.dart';
 import 'moved_rows.dart' show staysBehindText;
 import 'page_icon.dart';
+import 'page_template.dart';
 import 'page_views.dart';
 import 'stored_name.dart';
 import 'table_block.dart';
@@ -56,6 +57,7 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
   final _nameHint = ValueNotifier(false);
 
   List<_Shown> _shown = const [];
+  String? _pageTemplate;
   StreamSubscription<BridgeChange>? _followed;
   int _reads = 0;
 
@@ -97,7 +99,14 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
           title: at.title,
         ));
       }
-      if (mounted && read == _reads) setState(() => _shown = shown);
+      final database = await widget.state.read(
+        query(.database, block: widget.table),
+      );
+      if (!mounted || read != _reads) return;
+      setState(() {
+        _shown = shown;
+        _pageTemplate = database.database?.pageTemplate;
+      });
     } on Object catch (error) {
       if (mounted) widget.state.readFailed(error);
     }
@@ -308,6 +317,12 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
                               ),
                             MoreMenu(
                               key: const Key('table actions'),
+                              setting: () => pageTemplateSetting(
+                                context,
+                                widget.state,
+                                widget.table,
+                                template: _pageTemplate,
+                              ),
                               plain: [
                                 if (table.protected)
                                   (

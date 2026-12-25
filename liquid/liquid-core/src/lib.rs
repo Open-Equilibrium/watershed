@@ -91,6 +91,9 @@ mod mutation;
 mod numbering;
 mod order;
 mod outside_row;
+mod page_begun;
+mod page_template;
+mod page_told;
 mod past;
 mod paste_fit;
 mod paste_questions;
@@ -284,6 +287,7 @@ pub use mutation::{
 };
 pub use numbering::IdOffer;
 pub use outside_row::{HeldRow, Misfit, OutsideState};
+pub use page_told::Heard;
 pub use pasted_table::MadeTable;
 pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
 pub use proposal::{FromTemplate, Proposal, Under};
