@@ -316,6 +316,9 @@ impl<S: Store> Workspace<S> {
                 Document::Workspace => String::new(),
                 _ => continue,
             };
+            if !self.store.keeps_under(KeptKind::Run, &whole)? {
+                continue;
+            }
             let paths = written_paths(self.doc(document)?, hash);
             let reached: HashSet<String> = paths.iter().filter_map(|path| reached(path)).collect();
             let within = match reached.iter().next() {

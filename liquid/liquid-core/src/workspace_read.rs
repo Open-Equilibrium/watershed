@@ -94,7 +94,13 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         block: &BlockId,
     ) -> Result<Option<Vec<crate::Paragraph>>, Error> {
-        Ok(model::section(self.page_doc(page)?, block.as_str()))
+        let mut section = model::section(self.page_doc(page)?, block.as_str());
+        if let Some(section) = &mut section
+            && self.shows_values(page, block)
+        {
+            self.show_values(page, block, section);
+        }
+        Ok(section)
     }
 
     pub fn code(&mut self, page: &PageId, block: &BlockId) -> Result<Option<Code>, Error> {
@@ -165,6 +171,7 @@ impl<S: Store> Workspace<S> {
         Ok(Some(database::Database {
             name,
             fields: read.fields.clone(),
+            page_template: read.page_template.clone(),
         }))
     }
 
@@ -340,15 +347,24 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         query: &database_query::RowQuery,
     ) -> Result<Vec<RowId>, Error> {
+        self.row_ids_for(&Permission::Owner, table, query)
+    }
+
+    pub(crate) fn row_ids_for(
+        &mut self,
+        reader: &Permission,
+        table: &BlockId,
+        query: &database_query::RowQuery,
+    ) -> Result<Vec<RowId>, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let query = &database_query::checked(&database, query)?;
         if database_query::by_formula(&database, query) {
-            let (rows, _) = self.formula_rows(&Permission::Owner, table, &database, query, &[])?;
+            let (rows, _) = self.formula_rows(reader, table, &database, query, &[])?;
             let rows = rows.into_iter().skip(query.start).take(query.limit);
             return Ok(rows.map(|row| row.id).collect());
         }
         let gone = self.gone_links(
-            &Permission::Owner,
+            reader,
             table,
             database_query::asked_links(&database, query.asked()),
         )?;

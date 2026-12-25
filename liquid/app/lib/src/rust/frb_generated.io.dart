@@ -1280,6 +1280,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeCell dco_decode_bridge_cell(dynamic raw);
 
   @protected
+  BridgeCellChange dco_decode_bridge_cell_change(dynamic raw);
+
+  @protected
   BridgeCellFill dco_decode_bridge_cell_fill(dynamic raw);
 
   @protected
@@ -6139,6 +6142,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeCell sse_decode_bridge_cell(SseDeserializer deserializer);
+
+  @protected
+  BridgeCellChange sse_decode_bridge_cell_change(SseDeserializer deserializer);
 
   @protected
   BridgeCellFill sse_decode_bridge_cell_fill(SseDeserializer deserializer);
@@ -12498,6 +12504,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_cell(BridgeCell self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bridge_cell_change(
+    BridgeCellChange self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_bridge_cell_fill(

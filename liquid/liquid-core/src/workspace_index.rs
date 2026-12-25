@@ -228,6 +228,9 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn text_blocks(&mut self, page: &PageId) -> Result<Vec<BlockId>, Error> {
+        if self.only_shown(page)? {
+            return Ok(Vec::new());
+        }
         Ok(self
             .views(page, 0, usize::MAX)?
             .into_iter()
@@ -256,6 +259,9 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn view_entry(&mut self, page: &PageId) -> Result<IndexWrite, Error> {
+        if self.only_shown(page)? {
+            return Ok(removed(Found::View, page.as_str()));
+        }
         let mut tables: Vec<&str> = self
             .page(page)?
             .1
@@ -348,8 +354,11 @@ impl<S: Store> Workspace<S> {
         let table = self.held_by(page)?;
         let mut writes = Vec::new();
         for block in blocks {
-            writes.extend(self.text_writes((page, table.as_ref()), block, anew)?);
-            writes.push(self.media_entry((page, table.as_ref()), block)?);
+            let section = model::section_text(self.page_doc(page)?, block.as_str());
+            if section.is_none() {
+                writes.push(self.media_entry((page, table.as_ref()), block)?);
+            }
+            writes.extend(self.text_writes((page, table.as_ref()), block, section, anew)?);
         }
         writes.push(self.view_entry(page)?);
         Ok(writes)
@@ -365,7 +374,7 @@ impl<S: Store> Workspace<S> {
         }
         let mut writes = Vec::new();
         for (page, blocks) in pages {
-            if self.page_lives(&page)? {
+            if self.page_lives(&page)? && !self.only_shown(&page)? {
                 writes.extend(self.entries_on(&page, &blocks, false)?);
             }
         }
@@ -540,10 +549,10 @@ impl<S: Store> Workspace<S> {
         &mut self,
         (page, table): (&PageId, Option<&BlockId>),
         block: &BlockId,
+        section: Option<String>,
         anew: bool,
     ) -> Result<Vec<IndexWrite>, Error> {
-        let doc = self.page_doc(page)?;
-        let text = match model::section_text(doc, block.as_str()) {
+        let text = match section {
             Some(text) => Some(text),
             None => match self.code(page, block)? {
                 Some(code) => Some(code.text),
@@ -876,6 +885,12 @@ impl<S: Store> Workspace<S> {
         pages.dedup();
         for page in pages {
             writes.extend(self.view_writes(&page)?);
+        }
+        for document in &written.touched {
+            if let Document::Page(page) = document {
+                let begun = self.begun_blocks(page)?.into_iter();
+                blocks.extend(begun.map(|block| (page.clone(), block)));
+            }
         }
         blocks.sort();
         blocks.dedup();

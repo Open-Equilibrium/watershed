@@ -18,6 +18,8 @@ const _severalTests = <_Test>[
   ('is not empty', .notEmpty, null),
 ];
 
+const _Test _isThisRow = ('is this row', .thisRow, null);
+
 bool _holdsSeveral(BridgeField field) => field.several && field.kind == .select;
 
 List<_Test> _tests(BridgeFieldKind kind) => switch (kind) {
@@ -73,7 +75,7 @@ BridgeFilter _firstCondition(BridgeField field) => field.kind == .checkbox
     : BridgeFilter(field: field.id, matches: .notEmpty);
 
 bool _needsValue(BridgeMatch match) => switch (match) {
-  .empty || .notEmpty || .between => false,
+  .empty || .notEmpty || .between || .thisRow => false,
   _ => true,
 };
 

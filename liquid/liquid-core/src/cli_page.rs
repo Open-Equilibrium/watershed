@@ -51,7 +51,8 @@ impl<S: Store> Workspace<S> {
         };
         let shown =
             self.row_of(page)?.is_some() || self.areas()?.iter().any(|known| known.id == area);
-        Ok(shown && self.may_read(call, &Scope::Page(page.clone()))?)
+        let place = self.place_scope(page)?;
+        Ok(shown && self.may_read(call, &place)?)
     }
 
     pub(crate) fn pages_listed(&mut self, call: &Call) -> Answer {
@@ -184,7 +185,10 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn page_read(&mut self, call: &Call) -> Answer {
         let page = self.any_page_id(call, call.required("page")?)?;
-        let charts = self.charts_listed(&page)?;
+        let charts = match self.hidden_template(call.permission, &page)? {
+            Some(_) => json!([]),
+            None => self.charts_listed(&page)?,
+        };
         let export = self.export_markdown_as(call.permission, &page, false)?;
         let left_out: Vec<Value> = export
             .left_out
@@ -198,6 +202,9 @@ impl<S: Store> Workspace<S> {
             "left_out": left_out,
             "charts": charts,
         });
+        if let Some(note) = self.told_of_template(call.permission, &page)? {
+            answer["note"] = json!(note);
+        }
         if self.has_uncomputed(&page)? {
             answer["problem"] = json!(NOT_COMPUTED);
         }
@@ -248,7 +255,7 @@ impl<S: Store> Workspace<S> {
         Ok(usable)
     }
 
-    fn template_id(&mut self, call: &Call, given: &str) -> Result<PageId, Failure> {
+    pub(crate) fn template_id(&mut self, call: &Call, given: &str) -> Result<PageId, Failure> {
         let usable = self.usable_templates(call)?.into_iter();
         let found = usable.map(|entry| (entry.id, entry.title)).collect();
         pick(given, "template", found)

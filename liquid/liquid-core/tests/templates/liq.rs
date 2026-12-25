@@ -130,6 +130,48 @@ fn liq_names_no_template_that_shows_what_the_agent_may_not_read() {
 }
 
 #[test]
+fn liq_sets_names_and_clears_the_page_template_of_a_table() {
+    let mut b = Board::new();
+    let shown = b.save(Copied::default());
+    let scribe = scribe(&mut b.w, Template::CanEdit);
+    let table = b.tickets.to_string();
+    let read = |b: &mut Board, by: &Actor| {
+        let read = b.liq(by, "table read", json!({"table": table})).unwrap();
+        read["page_template"].clone()
+    };
+    let set = |args: Value| {
+        let mut all = json!({"table": table});
+        all.as_object_mut()
+            .unwrap()
+            .extend(args.as_object().unwrap().clone());
+        all
+    };
+    assert_eq!(read(&mut b, &scribe), Value::Null);
+    for wrong in [json!({}), json!({"template": shown.as_str(), "none": true})] {
+        let refused = b.liq(&scribe, "table template", set(wrong));
+        assert_eq!(refused.unwrap_err(), "usage");
+    }
+    let unknown = b.liq(&scribe, "table template", set(json!({"template": "Nope"})));
+    assert_eq!(unknown.unwrap_err(), "not_found");
+
+    let given = set(json!({"template": shown.as_str()}));
+    let made = b.liq(&scribe, "table template", given.clone()).unwrap();
+    if made["proposal"].is_string() {
+        let proposal = b.w.proposals().unwrap().remove(0).id;
+        b.w.approve(&owner(), &Permission::Owner, &proposal)
+            .unwrap();
+    }
+    let named = json!({"id": shown.as_str(), "title": "Ticket board"});
+    assert_eq!(read(&mut b, &scribe), named);
+    let again = b.liq(&scribe, "table template", given);
+    assert_eq!(again.unwrap_err(), "no_change");
+
+    let cleared = b.liq(&owner(), "table template", set(json!({"none": true})));
+    assert!(cleared.unwrap()["action"].is_string());
+    assert_eq!(read(&mut b, &scribe), Value::Null);
+}
+
+#[test]
 fn a_proposed_page_names_the_page_it_goes_under_and_the_template_it_joins() {
     let mut b = Board::new();
     let plans = common::page(&mut b.w, &b.area, "Plans");

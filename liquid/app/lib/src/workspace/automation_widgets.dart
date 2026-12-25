@@ -13,6 +13,7 @@ String lastRun(BridgeLastRun? last) {
       'AI was not sure in ${plural(last.unsure.toInt(), 'row')}',
     if (last.assigned > 0) rows(last.assigned.toInt(), 'assigned'),
     if (last.set_ > 0) rows(last.set_.toInt(), 'set'),
+    if (last.changed > 0) rows(last.changed.toInt(), 'changed'),
     if (last.added > 0) rows(last.added.toInt(), 'added'),
     if (last.pages > 0)
       'created ${last.pages} ${last.pages == 1 ? 'Page' : 'Pages'}',
@@ -84,6 +85,18 @@ class const _Facts({required final List<(String, Widget)> facts})
       ],
     );
   }
+}
+
+class const _Within(final List<Widget> lines) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const .only(left: _Line.keywordWidth, top: WsMetrics.space2),
+    child: Column(
+      crossAxisAlignment: .stretch,
+      spacing: WsMetrics.space2,
+      children: lines,
+    ),
+  );
 }
 
 class const _Line({

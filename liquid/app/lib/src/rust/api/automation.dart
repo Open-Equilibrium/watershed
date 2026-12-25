@@ -12,7 +12,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'session.dart';
 import 'templates.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeAssign {
   final String host;
@@ -161,6 +161,8 @@ class BridgeAutomationSetup {
           outside == other.outside;
 }
 
+enum BridgeCellChange { set_, add, remove }
+
 enum BridgeChosenPairing { same, other, missing }
 
 class BridgeFill {
@@ -209,6 +211,7 @@ class BridgeLastRun {
   final PlatformInt64 skipped;
   final PlatformInt64 filled;
   final PlatformInt64 unsure;
+  final PlatformInt64 changed;
   final String? stopped;
 
   const BridgeLastRun({
@@ -222,6 +225,7 @@ class BridgeLastRun {
     this.skipped = 0,
     this.filled = 0,
     this.unsure = 0,
+    this.changed = 0,
     this.stopped,
   });
 
@@ -237,6 +241,7 @@ class BridgeLastRun {
       skipped.hashCode ^
       filled.hashCode ^
       unsure.hashCode ^
+      changed.hashCode ^
       stopped.hashCode;
 
   @override
@@ -254,6 +259,7 @@ class BridgeLastRun {
           skipped == other.skipped &&
           filled == other.filled &&
           unsure == other.unsure &&
+          changed == other.changed &&
           stopped == other.stopped;
 }
 
@@ -361,11 +367,24 @@ class BridgePlannedStep {
   final String what;
   final String? skipped;
   final String? waits;
+  final List<String> rows;
+  final PlatformInt64 more;
 
-  const BridgePlannedStep({required this.what, this.skipped, this.waits});
+  const BridgePlannedStep({
+    required this.what,
+    this.skipped,
+    this.waits,
+    this.rows = const [],
+    this.more = 0,
+  });
 
   @override
-  int get hashCode => what.hashCode ^ skipped.hashCode ^ waits.hashCode;
+  int get hashCode =>
+      what.hashCode ^
+      skipped.hashCode ^
+      waits.hashCode ^
+      rows.hashCode ^
+      more.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -374,7 +393,9 @@ class BridgePlannedStep {
           runtimeType == other.runtimeType &&
           what == other.what &&
           skipped == other.skipped &&
-          waits == other.waits;
+          waits == other.waits &&
+          rows == other.rows &&
+          more == other.more;
 }
 
 class BridgeRan {
@@ -534,6 +555,7 @@ class BridgeStep {
   final BridgeAssign? assign;
   final List<BridgeFilter> onlyIf;
   final BridgeFill? fill;
+  final List<BridgeFilter> filters;
 
   const BridgeStep({
     required this.kind,
@@ -550,6 +572,7 @@ class BridgeStep {
     this.assign,
     this.onlyIf = const [],
     this.fill,
+    this.filters = const [],
   });
 
   @override
@@ -567,7 +590,8 @@ class BridgeStep {
       row.hashCode ^
       assign.hashCode ^
       onlyIf.hashCode ^
-      fill.hashCode;
+      fill.hashCode ^
+      filters.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -587,7 +611,8 @@ class BridgeStep {
           row == other.row &&
           assign == other.assign &&
           onlyIf == other.onlyIf &&
-          fill == other.fill;
+          fill == other.fill &&
+          filters == other.filters;
 }
 
 class BridgeStepCell {
@@ -595,17 +620,23 @@ class BridgeStepCell {
   final BridgeCell? value;
   final String? from;
   final bool fromRow;
+  final BridgeCellChange change;
 
   const BridgeStepCell({
     required this.field,
     this.value,
     this.from,
     this.fromRow = false,
+    this.change = BridgeCellChange.set_,
   });
 
   @override
   int get hashCode =>
-      field.hashCode ^ value.hashCode ^ from.hashCode ^ fromRow.hashCode;
+      field.hashCode ^
+      value.hashCode ^
+      from.hashCode ^
+      fromRow.hashCode ^
+      change.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -615,10 +646,20 @@ class BridgeStepCell {
           field == other.field &&
           value == other.value &&
           from == other.from &&
-          fromRow == other.fromRow;
+          fromRow == other.fromRow &&
+          change == other.change;
 }
 
-enum BridgeStepKind { set_, change, addRow, createPage, notify, assign, fill }
+enum BridgeStepKind {
+  set_,
+  change,
+  addRow,
+  createPage,
+  notify,
+  assign,
+  fill,
+  changeRows,
+}
 
 class BridgeTestMessage {
   final String title;

@@ -10,6 +10,7 @@ use liquid_channel::MAX_CHANGE_BYTES;
 
 use crate::Capability::{Apply, Read};
 use crate::agent_grant::{HostLink, Through};
+use crate::change_rows;
 use crate::clock;
 use crate::database::Database;
 use crate::database_query;
@@ -24,10 +25,10 @@ use crate::values::{ids, without};
 use crate::waiting_run::WaitingRun;
 use crate::workspace::Written;
 use crate::{
-    Action, ActionId, Actor, AreaId, AutomationId, AutomationStep, BlockId, Broken, Cell, Changed,
-    ChosenPairing, Created, Document, Error, FieldId, FieldKind, Filter, Limit, Match, Mutation,
-    Operation, OptionId, Origin, OutsideState, PageId, Permission, Place, RowId, Skipped, StepKind,
-    ValueChange, Workspace, database,
+    Action, ActionId, Actor, AreaId, AutomationId, AutomationStep, BlockId, Broken, Cell,
+    ChangeRows, Changed, ChosenPairing, Created, Document, Error, FieldId, FieldKind, Filter,
+    Limit, Match, Mutation, Operation, OptionId, Origin, OutsideState, PageId, Permission, Place,
+    RowId, Skipped, StepKind, ValueChange, Workspace, database,
 };
 
 pub(crate) const AUTOMATIONS: &str = "automations";
@@ -43,6 +44,7 @@ pub const MAX_AUTOMATIONS: usize = 500;
 pub const MAX_CONDITIONS: usize = 20;
 pub const MAX_STEPS: usize = 20;
 pub const MAX_AUTOMATION_TEXT: usize = 1_000;
+const MAX_PLANNED_ROWS: usize = 20;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Trigger {
@@ -81,6 +83,7 @@ pub enum Step {
         table: BlockId,
         cells: Vec<(FieldId, CellInput)>,
     },
+    ChangeRows(Box<ChangeRows>),
     CreatePage {
         template: PageId,
         area: AreaId,
@@ -130,6 +133,8 @@ pub struct LastRun {
     pub at: i64,
     pub set: usize,
     pub added: usize,
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub changed: usize,
     pub notified: usize,
     #[serde(default)]
     pub pages: usize,
@@ -147,6 +152,16 @@ pub struct LastRun {
     pub run: Option<ActionId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stopped: Option<Broken>,
+}
+
+fn is_none(count: &usize) -> bool {
+    *count == 0
+}
+
+pub(crate) struct Changing {
+    pub(crate) step: usize,
+    pub(crate) count: usize,
+    pub(crate) titles: Vec<String>,
 }
 
 #[derive(Default)]
@@ -211,6 +226,7 @@ pub(crate) struct Run<'a> {
     open: Vec<FieldId>,
     pub(crate) skipped: Vec<Skipped>,
     pub(crate) waiting: Vec<(usize, Vec<FieldId>)>,
+    pub(crate) changing: Vec<Changing>,
     room: usize,
 }
 
@@ -242,6 +258,7 @@ impl<'a> Run<'a> {
             open: course.open.clone(),
             skipped: Vec::new(),
             waiting: Vec::new(),
+            changing: Vec::new(),
             room: MAX_CHANGE_BYTES,
         }
     }
@@ -297,6 +314,7 @@ impl AutomationSetup {
             .map(Trigger::table)
             .chain(self.steps.iter().filter_map(|step| match &step.act {
                 Step::AddRow { table, .. } => Some(table),
+                Step::ChangeRows(change) => Some(&change.table),
                 _ => None,
             }))
     }
@@ -361,6 +379,9 @@ impl AutomationSetup {
                         !target && !source
                     });
                     used |= cells.len() != before;
+                }
+                Step::ChangeRows(change) => {
+                    return change.drop_used((table, field), option, own, &mut used);
                 }
                 Step::CreatePage {
                     title, row: false, ..
@@ -444,14 +465,14 @@ fn strip(value: &mut Cell, option: &OptionId, used: &mut bool) -> bool {
     *value != Cell::Empty
 }
 
-fn given(input: &mut CellInput, option: &OptionId, used: &mut bool) -> bool {
+pub(crate) fn given(input: &mut CellInput, option: &OptionId, used: &mut bool) -> bool {
     match input {
         CellInput::Value(value) => strip(value, option, used),
         CellInput::Trigger(_) | CellInput::TriggerRow => true,
     }
 }
 
-fn copyable(kind: FieldKind) -> bool {
+pub(crate) fn copyable(kind: FieldKind) -> bool {
     matches!(
         kind,
         FieldKind::Text | FieldKind::Number | FieldKind::Date | FieldKind::Checkbox
@@ -692,19 +713,10 @@ impl<S: Store> Workspace<S> {
                     return Err(Error::TooMany);
                 }
                 for (field, input) in cells {
-                    match input {
-                        CellInput::Value(value) => self.check_value(to, field, value)?,
-                        CellInput::Trigger(from) => {
-                            let source = self.kind_of(table, from)?;
-                            let target = self.kind_of(to, field)?;
-                            if source != target || !copyable(target) {
-                                return Err(Error::WrongKind);
-                            }
-                        }
-                        CellInput::TriggerRow => self.check_links(to, field, table)?,
-                    }
+                    self.check_input((table, input), (to, field))?;
                 }
             }
+            Step::ChangeRows(change) => self.check_change(table, change)?,
             Step::CreatePage {
                 template,
                 row: true,
@@ -800,7 +812,12 @@ impl<S: Store> Workspace<S> {
         Ok(setup)
     }
 
-    fn check_links(&mut self, from: &BlockId, field: &FieldId, to: &BlockId) -> Result<(), Error> {
+    pub(crate) fn check_links(
+        &mut self,
+        from: &BlockId,
+        field: &FieldId,
+        to: &BlockId,
+    ) -> Result<(), Error> {
         match database::link_target(self.table_doc(from)?, from, field)? {
             Some(target) if target == *to => Ok(()),
             _ => Err(Error::WrongKind),
@@ -838,6 +855,12 @@ impl<S: Store> Workspace<S> {
                 database_query::numbered(&database, &mut step.only_if)?;
             }
         }
+        for step in &mut setup.steps {
+            if let Step::ChangeRows(change) = &mut step.act {
+                let database = self.database(&change.table)?.ok_or(Error::NotFound)?;
+                database_query::numbered(&database, &mut change.filters)?;
+            }
+        }
         self.check(&setup)?;
         Ok(setup)
     }
@@ -861,9 +884,15 @@ impl<S: Store> Workspace<S> {
         automation: &AutomationId,
         setup: &AutomationSetup,
     ) -> Result<Written, Error> {
-        let setup = self.settled(setup)?;
+        let stored = self.automation(automation)?;
+        let mut setup = setup.clone();
+        let lost = self.take_lost(&mut setup, &stored.setup)?;
+        let broken = !lost.is_empty();
+        let mut setup = self.settled(&setup)?;
+        change_rows::put_back(&mut setup, lost);
+        check_size(&setup)?;
         let mut written = written();
-        let off = !self.automation(automation)?.on && !setup.asks_first();
+        let off = !stored.on && !setup.asks_first();
         let setup = encode(&self.with_agent_field(&setup, &mut written)?)?;
         let doc = self.doc(&Document::Workspace)?;
         let entry = entry(doc, automation)?;
@@ -871,7 +900,7 @@ impl<S: Store> Workspace<S> {
         if off {
             doc.put(&entry, ON, false)?;
         }
-        if doc.get(&entry, ATTENTION)?.is_some() {
+        if !broken && doc.get(&entry, ATTENTION)?.is_some() {
             doc.delete(&entry, ATTENTION)?;
         }
         Ok(written)
@@ -954,6 +983,10 @@ impl<S: Store> Workspace<S> {
                 }
                 Step::AddRow { table: to, .. } => {
                     needs.push((Apply, Scope::Table(to.clone())));
+                }
+                Step::ChangeRows(change) => {
+                    let to = Scope::Table(change.table.clone());
+                    needs.extend([(Read, to.clone()), (Apply, to)]);
                 }
                 Step::CreatePage {
                     template,
@@ -1101,9 +1134,11 @@ impl<S: Store> Workspace<S> {
                         setup.label_removed_field(table, &field.id, &field.name);
                     }
                 }
-                setup.steps.retain(
-                    |step| !matches!(&step.act, Step::AddRow { table: to, .. } if to == table),
-                );
+                setup.steps.retain(|step| match &step.act {
+                    Step::AddRow { table: to, .. } => to != table,
+                    Step::ChangeRows(change) => change.table != *table,
+                    _ => true,
+                });
                 doc.put(&entry, SETUP, encode(&setup)?)?;
                 turn_off(doc, &entry, &attention)?;
             }
@@ -1523,6 +1558,7 @@ impl<S: Store> Workspace<S> {
             open,
             skipped,
             waiting,
+            changing,
             room,
         } = run;
         let (table, row) = (table.clone(), *row);
@@ -1589,24 +1625,13 @@ impl<S: Store> Workspace<S> {
                     let added = database::add_row(doc, index, to, Place::Last)?;
                     let mut filled = Vec::with_capacity(cells.len());
                     for (field, input) in cells {
-                        let own;
-                        let value = match input {
-                            CellInput::Value(value) => value,
-                            CellInput::Trigger(from) => {
-                                let copied = triggering.get(from.as_str());
-                                if let Some(Cell::Text(text)) = copied {
-                                    spend(room, text)?;
-                                }
-                                copied.unwrap_or(&Cell::Empty)
-                            }
-                            CellInput::TriggerRow => {
-                                self.check_links(to, field, &table)?;
-                                own = Cell::Links(vec![row.clone()]);
-                                &own
-                            }
-                        };
-                        self.write_set_cell(to, &added, field, value, false)?;
-                        filled.push((field.clone(), value.clone()));
+                        let place = (&table, row);
+                        let value = self.given_value(place, &triggering, (to, field), input)?;
+                        if let (CellInput::Trigger(_), Cell::Text(text)) = (input, &value) {
+                            spend(room, text)?;
+                        }
+                        self.write_set_cell(to, &added, field, &value, false)?;
+                        filled.push((field.clone(), value));
                     }
                     if (cells.iter()).any(|(_, input)| matches!(input, CellInput::Trigger(_))) {
                         self.keep_origin((&table, row), (to, &added))?;
@@ -1624,6 +1649,42 @@ impl<S: Store> Workspace<S> {
                         ..Written::default()
                     };
                     made.push((add, written));
+                }
+                Step::ChangeRows(change) => {
+                    let rows = self.change_rows(&role, (&table, row), &triggering, change, room)?;
+                    if matches!(given, Given::Plan) {
+                        let mut titles = Vec::new();
+                        for (changed, _) in rows.iter().take(MAX_PLANNED_ROWS) {
+                            titles.push(self.title_for(
+                                &automation.role,
+                                &change.table,
+                                changed,
+                            )?);
+                        }
+                        changing.push(Changing {
+                            step: at + 1,
+                            count: rows.len(),
+                            titles,
+                        });
+                    }
+                    if rows.is_empty() {
+                        continue;
+                    }
+                    for (_, cells) in rows
+                        .iter()
+                        .filter(|(changed, _)| change.table == table && changed == row)
+                    {
+                        open.retain(|open| !cells.iter().any(|(field, _)| field == open));
+                    }
+                    last.changed += rows.len();
+                    touched.push(Document::Table(change.table.clone()));
+                    changed.push(Changed::Table(change.table.clone()));
+                    let sets = rows.into_iter();
+                    let set = Mutation::SetRows {
+                        block: change.table.clone(),
+                        sets: sets.map(|(row, cells)| (vec![row], cells)).collect(),
+                    };
+                    made.push((set, Written::default()));
                 }
                 Step::CreatePage {
                     template,
@@ -1886,7 +1947,7 @@ fn joined(mut ran: Vec<Ran>) -> Ran {
     last
 }
 
-fn spend(room: &mut usize, text: &str) -> Result<(), Error> {
+pub(crate) fn spend(room: &mut usize, text: &str) -> Result<(), Error> {
     *room = room.checked_sub(text.len()).ok_or(Error::Limit(Limit {
         name: "MAX_CHANGE_BYTES",
         value: MAX_CHANGE_BYTES,
