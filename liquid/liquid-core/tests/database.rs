@@ -179,7 +179,7 @@ fn a_person_changes_a_field_to_what_its_texts_say_in_their_region() {
             Kind::Text,
             some(&["€3,50", "€4,00"]),
             Kind::Number,
-            (euro.clone(), vec![Number(3.5), Number(4.)]),
+            (euro, vec![Number(3.5), Number(4.)]),
         ),
         (
             Kind::Text,

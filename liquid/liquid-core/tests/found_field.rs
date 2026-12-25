@@ -239,7 +239,7 @@ fn options_made_from_text_ignore_case_and_never_join_two_there_are() {
     }
     let (table, field) = (s.table.clone(), s.field.clone());
     let choose = |s: &mut Sheet| {
-        let select = FieldKind::Select;
+        let select = (FieldKind::Select, None);
         s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, select, &region())
             .unwrap();
         let options = s.read().options.into_iter();

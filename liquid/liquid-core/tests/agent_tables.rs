@@ -669,7 +669,7 @@ fn an_id_names_its_own_field_and_option_and_a_name_only_one() {
     let named = Mutation::SetOption {
         block: tasks.clone(),
         field: second.clone(),
-        option: open.clone(),
+        option: open,
         name: done.to_string(),
         color: 0,
     };

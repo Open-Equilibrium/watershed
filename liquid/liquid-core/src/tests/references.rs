@@ -301,7 +301,7 @@ impl Bench {
         let own = Mutation::AddRow {
             block: table.clone(),
             place: Place::Last,
-            cells: vec![(name.clone(), Cell::Text("Press".into()))],
+            cells: vec![(name, Cell::Text("Press".into()))],
         };
         let Created::Row(row) = created(&mut w, own) else {
             panic!("a row")
