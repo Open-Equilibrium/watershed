@@ -339,8 +339,7 @@ void main() {
     kit.write(edit(.insert, at: 5, text: ' due'));
     await tap(tester, find.byKey(const Key('sidebar history')));
     await tap(tester, inHistory(find.text(textEdited)).first);
-    expectOne(inHistory(find.text('Was: Rent')));
-    expect(inHistory(find.text('Rent due')), findsWidgets);
+    expectOne(inHistory(find.text('removed: Rent → added: Rent due')));
 
     await tap(tester, find.text('Revert…'));
     expectOne(find.text('Comes back: Rent'));

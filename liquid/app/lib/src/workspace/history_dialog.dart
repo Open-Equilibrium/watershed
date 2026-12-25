@@ -25,6 +25,7 @@ import 'page_icon.dart';
 import 'roles.dart' show otherAgents;
 import 'section/section_paragraph.dart' show markedStyle;
 import 'test_plan.dart' show skippedSteps;
+import 'value_change.dart';
 import 'workspace_state.dart';
 import '../format.dart';
 
@@ -770,38 +771,54 @@ TextSpan _told(BuildContext context, String text, List<BridgeTextSpan> values) {
   );
 }
 
+const _oneLine = 80;
+
 Widget changeRow(
   BuildContext context,
   BridgeObjectChange change, {
   bool back = false,
 }) {
   final ws = context.ws;
-  final before = change.before;
+  final BridgeObjectChange(:before, :after) = change;
+  final onOneLine = switch ((before, after)) {
+    (final before?, final after?)
+        when !back &&
+            change.valuesBefore.isEmpty &&
+            change.valuesAfter.isEmpty &&
+            !'$before$after'.contains('\n') &&
+            before.length + after.length < _oneLine =>
+      ValueChange(before: before, after: after),
+    _ => null,
+  };
   return Padding(
     padding: const .only(bottom: WsMetrics.space2),
     child: Column(
       crossAxisAlignment: .start,
       children: [
         Text(change.kind, style: smallStyle(ws.textMuted)),
-        if (!back)
+        if (onOneLine != null)
+          onOneLine
+        else ...[
+          if (!back)
+            Text.rich(_told(context, after ?? 'Deleted', change.valuesAfter)),
           Text.rich(
-            _told(context, change.after ?? 'Deleted', change.valuesAfter),
+            TextSpan(
+              children: before == null
+                  ? [
+                      TextSpan(
+                        text: back
+                            ? 'Goes away: it did not exist before'
+                            : 'New',
+                      ),
+                    ]
+                  : [
+                      TextSpan(text: back ? 'Comes back: ' : 'Was: '),
+                      _told(context, before, change.valuesBefore),
+                    ],
+            ),
+            style: smallStyle(ws.textFaint),
           ),
-        Text.rich(
-          TextSpan(
-            children: before == null
-                ? [
-                    TextSpan(
-                      text: back ? 'Goes away: it did not exist before' : 'New',
-                    ),
-                  ]
-                : [
-                    TextSpan(text: back ? 'Comes back: ' : 'Was: '),
-                    _told(context, before, change.valuesBefore),
-                  ],
-          ),
-          style: smallStyle(ws.textFaint),
-        ),
+        ],
       ],
     ),
   );
