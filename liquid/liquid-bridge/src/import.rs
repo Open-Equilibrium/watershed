@@ -4,11 +4,12 @@ use std::path::{Path, PathBuf};
 
 use liquid_channel::{
     Failure, MAX_IMPORT_FILES, MAX_IMPORT_IMAGE, MAX_IMPORT_IMAGES, MAX_IMPORT_PAGES,
-    MAX_IMPORT_PATH, MAX_IMPORT_TEXT, MAX_RESPONSE_BYTES,
+    MAX_IMPORT_PATH, MAX_IMPORT_TEXT, MAX_RESPONSE_BYTES, MAX_TABLE_FILE_BYTES,
 };
 use liquid_core::{
-    Applied, AreaId, AttachmentId, Created, MarkdownFile, MarkdownImage, Media, Mutation, Origin,
-    PageId, Request, markdown_images, resolve_markdown_path,
+    Applied, AreaId, AttachmentId, Created, ImportedFile, MAX_SOURCE_FILE, MarkdownFile,
+    MarkdownImage, Media, Mutation, Origin, PageId, Request, TableImport, markdown_images,
+    resolve_markdown_path,
 };
 use serde_json::{Value, json};
 
@@ -64,6 +65,15 @@ fn over_path() -> Failure {
         MAX_IMPORT_PATH as u64,
         format!("A path in an import has at most {MAX_IMPORT_PATH} bytes (MAX_IMPORT_PATH)."),
     )
+}
+
+fn over_tables() -> Failure {
+    let most = MAX_TABLE_FILE_BYTES;
+    let told = format!(
+        "Liquid imports at most {} MiB of tables at once (MAX_TABLE_FILE_BYTES).",
+        most >> 20
+    );
+    Failure::limit("limit", told, most, Some("table import"))
 }
 
 fn over_wanted() -> Failure {
@@ -185,6 +195,34 @@ fn chosen(paths: &[String]) -> Result<Vec<Found>, String> {
         return Err(NO_MARKDOWN.into());
     }
     Ok(found)
+}
+
+pub(crate) fn table_files(paths: &[String]) -> Result<TableImport, String> {
+    let mut left = MAX_SOURCE_FILE;
+    let mut files = Vec::with_capacity(paths.len());
+    for path in paths {
+        let failed = |error: std::io::Error| format!("{path}: {error}");
+        let over = || {
+            format!(
+                "Liquid imports at most {} MiB at once.",
+                MAX_SOURCE_FILE >> 20
+            )
+        };
+        let disk = PathBuf::from(path).canonicalize().map_err(failed)?;
+        if !disk.is_file() {
+            return Err(format!("{path} is not a regular file"));
+        }
+        let mut bytes = Vec::new();
+        std::fs::File::open(&disk)
+            .and_then(|file| file.take(left + 1).read_to_end(&mut bytes))
+            .map_err(failed)?;
+        left = left.checked_sub(bytes.len() as u64).ok_or_else(over)?;
+        files.push(ImportedFile {
+            name: name_of(&disk)?,
+            bytes,
+        });
+    }
+    TableImport::of(files).map_err(message)
 }
 
 fn inside(disk: &Path, root: &Path) -> Option<(PathBuf, u64)> {
@@ -310,6 +348,44 @@ impl Door {
         let images = self.gathered(|images| self.receive_images(reader, &wanted, room, images))?;
         let applied = self.import(who, Origin::Cli, under, files, images)?;
         Ok(json!({"page": imported(&applied), "action": applied.action.mirror()}))
+    }
+
+    pub(crate) fn import_tables_for(
+        &self,
+        who: &Who<'_>,
+        args: &Value,
+        reader: &mut dyn BufRead,
+    ) -> Result<Value, Failure> {
+        self.step(who, |_, _| Ok(()))?;
+        let refused = |error| Failure::new("refused", error);
+        let wrong = |error: String| Failure::new("bad_request", error);
+        let mut left = MAX_TABLE_FILE_BYTES as u64;
+        let mut files = Vec::new();
+        for file in args["files"].as_array().into_iter().flatten() {
+            let (Some(name), Some(size)) = (file["name"].as_str(), file["bytes"].as_u64()) else {
+                return Err(wrong("A file takes a name and its bytes.".into()));
+            };
+            spend(&mut left, size, over_tables)?;
+            let mut bytes = Vec::new();
+            Read::take(&mut *reader, size)
+                .read_to_end(&mut bytes)
+                .map_err(|error| wrong(error.to_string()))?;
+            if bytes.len() as u64 != size {
+                return Err(wrong("The import ended early.".into()));
+            }
+            let name = name_of(Path::new(name)).map_err(refused)?;
+            files.push(ImportedFile { name, bytes });
+        }
+        if files.is_empty() {
+            return Err(Failure::new("usage", "table import takes a .csv file."));
+        }
+        let mut import = TableImport::of(files)?;
+        self.step(who, |inner, actor| {
+            let mut changed = Vec::new();
+            let told = (inner.workspace).agent_import(&actor, args, &mut import, &mut changed);
+            inner.notify(&changed);
+            told
+        })
     }
 
     fn target(&self, who: &Who<'_>, args: &Value) -> Result<Under, Failure> {

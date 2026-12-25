@@ -17,7 +17,7 @@ import '../rust/api/source.dart';
 import '../session/session_state.dart';
 import 'agent_review.dart' show ReviewCount;
 import 'area_heading.dart';
-import 'markdown_drop.dart';
+import 'import_files.dart';
 import 'open_aside.dart';
 import 'page_delete.dart';
 import 'page_icon.dart';
@@ -644,7 +644,7 @@ class _AreaState() extends State<_Area> {
 
   var _dropsOver = 0;
 
-  Widget _dropped(Widget child) => MarkdownDrop(
+  Widget _dropped(Widget child) => ImportDrop(
     state: widget.state,
     area: widget.area.id,
     onOver: (over) => setState(() => _dropsOver += over ? 1 : -1),

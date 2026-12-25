@@ -3,9 +3,9 @@ use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use encoding_rs::{Encoding, UTF_8, WINDOWS_1252};
 use sha2::{Digest, Sha256};
 
+use crate::csv_file::{Records, decode};
 use crate::{Error, FieldId, MAX_FIELDS};
 
 pub const MAX_SOURCE_FILE: u64 = 50 * 1024 * 1024;
@@ -199,50 +199,14 @@ pub(crate) fn number(text: &str, comma: bool) -> Option<f64> {
     text.replace(',', "").parse().ok()
 }
 
-fn parse_csv(text: &str, separator: char) -> Vec<Vec<String>> {
-    let mut rows = Vec::new();
-    let mut row = Vec::new();
-    let mut cell = String::new();
-    let mut quoted = false;
-    let mut explicit = false;
-    let mut chars = text.chars().peekable();
-    while let Some(next) = chars.next() {
-        match next {
-            '"' if quoted && chars.peek() == Some(&'"') => {
-                chars.next();
-                cell.push('"');
-            }
-            '"' if quoted => quoted = false,
-            '"' if cell.is_empty() => {
-                quoted = true;
-                explicit = true;
-            }
-            '\r' if !quoted => {}
-            '\n' if !quoted => {
-                if explicit || !row.is_empty() || !cell.is_empty() {
-                    row.push(std::mem::take(&mut cell));
-                    rows.push(std::mem::take(&mut row));
-                }
-                explicit = false;
-            }
-            separator_char if !quoted && separator_char == separator => {
-                row.push(std::mem::take(&mut cell));
-            }
-            other => cell.push(other),
-        }
-    }
-    if explicit || !cell.is_empty() || !row.is_empty() {
-        row.push(cell);
-        rows.push(row);
-    }
-    rows
-}
-
 fn table(text: &str, tab: bool) -> Result<SourceTable, Error> {
     #[cfg(test)]
     count(1);
     let first = text.lines().next().unwrap_or_default();
-    let header_width = |separator| parse_csv(first, separator).first().map_or(0, Vec::len);
+    let header_width = |separator| {
+        let header = Records::of(first, separator).next(MAX_FIELDS + 1);
+        header.map_or(0, |header| header.len())
+    };
     let separator = if tab {
         '\t'
     } else if header_width(';') > header_width(',') {
@@ -251,7 +215,14 @@ fn table(text: &str, tab: bool) -> Result<SourceTable, Error> {
         ','
     };
     let comma = separator == ';';
-    let mut rows = parse_csv(text, separator);
+    let mut records = Records::of(text, separator);
+    let mut rows = Vec::new();
+    while let Some(row) = records.next_filled(MAX_FIELDS + 1) {
+        if row.len() > MAX_FIELDS {
+            return Err(Error::TooLarge);
+        }
+        rows.push(row);
+    }
     let header = if rows.is_empty() {
         Vec::new()
     } else {
@@ -329,17 +300,6 @@ fn read_capped(path: &Path) -> Result<Vec<u8>, Error> {
         return Err(Error::TooLarge);
     }
     Ok(bytes)
-}
-
-fn decode(bytes: &[u8]) -> String {
-    let (marked, bom) = Encoding::for_bom(bytes).unwrap_or((UTF_8, 0));
-    let body = &bytes[bom..];
-    let encoding = if marked == UTF_8 && std::str::from_utf8(body).is_err() {
-        WINDOWS_1252
-    } else {
-        marked
-    };
-    encoding.decode_without_bom_handling(body).0.into_owned()
 }
 
 fn extension(path: &Path) -> String {

@@ -95,7 +95,16 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::SetOutsideRow { block: table, .. }
         | Mutation::ProtectTable { table, .. }
         | Mutation::UnprotectTable { table } => Scope::Table(table.clone()),
-        Mutation::ChangeTables { tables } => Scope::Table(tables.first()?.table.clone()),
+        Mutation::ImportTables {
+            place: Some(crate::ImportPlace::Area { area, .. }),
+            ..
+        } => Scope::Area(area.clone()),
+        Mutation::ChangeTables { tables }
+        | Mutation::ImportTables {
+            place: None,
+            tables,
+            ..
+        } => Scope::Table(tables.first()?.table.clone()),
         Mutation::CreateApp { .. }
         | Mutation::SetAppDraftFile { .. }
         | Mutation::SetAppDraftAsset { .. }
@@ -245,6 +254,13 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn derived_reads(&mut self, mutation: &Mutation) -> Result<Vec<Scope>, Error> {
         let root = match mutation {
             Mutation::ChangeTables { tables } => return self.change_reads(tables),
+            Mutation::ImportTables { made, tables, .. } => {
+                let mut found = self.change_reads(tables)?;
+                found.retain(|scope| {
+                    !matches!(scope, Scope::Table(it) if made.iter().any(|(made, _)| made == it))
+                });
+                return Ok(found);
+            }
             Mutation::PasteTable { change, .. } => {
                 return self.change_reads(std::slice::from_ref(change));
             }

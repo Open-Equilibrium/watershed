@@ -372,6 +372,7 @@ impl<S: Store> Workspace<S> {
             "sources" => self.sources_listed(call),
             "table rows" => self.rows_listed(call),
             "table read" => self.table_read(call),
+            "table export" => self.table_exported(call),
             "table template" => self.table_template_set(call),
             "view rows" => self.view_rows(call),
             "row add" => self.row_add(call),
