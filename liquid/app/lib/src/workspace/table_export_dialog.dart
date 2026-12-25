@@ -3,8 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
-import '../browser/keep_download.dart';
 import '../controls.dart';
+import '../downloads_folder.dart';
 import '../format.dart';
 import '../reveal_file.dart';
 import '../rust/api/table_files.dart';

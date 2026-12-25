@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/status_bar.dart';
-import 'package:liquid/src/browser/keep_download.dart';
+import 'package:liquid/src/downloads_folder.dart';
 import 'package:liquid/src/reveal_file.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
