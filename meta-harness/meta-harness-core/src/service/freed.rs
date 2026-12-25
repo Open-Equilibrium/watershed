@@ -17,9 +17,9 @@ use crate::{hosts, remote, util::TIMEOUT};
 const FIRST_RETRY: Duration = Duration::from_secs(1);
 const AT_ONCE: usize = 8;
 
-type Departed = HashMap<String, Handoff>;
+pub(super) type Departed = HashMap<String, Handoff>;
 
-fn departed_in(shell: &Value) -> Departed {
+pub(super) fn departed_in(shell: &Value) -> Departed {
     let threads = crate::host::each(&shell["snapshot"]["threads"]);
     let departed = threads.filter_map(|thread| {
         let handoff = Handoff::deserialize(&thread["handoff"]).ok()?;
@@ -30,10 +30,14 @@ fn departed_in(shell: &Value) -> Departed {
 }
 
 pub(super) async fn keep_told(shared: Arc<Shared>) {
-    follow_departed(&shared.host.client, |departed| tell(&shared, departed)).await;
+    let waits = "threads that moved away have no Workspace there yet";
+    follow_departed(&shared.host.client, waits, |departed| {
+        tell(&shared, departed)
+    })
+    .await;
 }
 
-async fn follow_departed<F, Fut>(client: &Client, tell: F)
+pub(super) async fn follow_departed<F, Fut>(client: &Client, waits: &str, tell: F)
 where
     F: FnMut(Departed) -> Fut,
     Fut: Future<Output = Result<(), String>>,
@@ -49,12 +53,15 @@ where
     });
     tokio::select! {
         () = following => {}
-        () = until_told(departed, tell) => {}
+        () = until_told(departed, waits, tell) => {}
     }
 }
 
-async fn until_told<F, Fut>(mut departed: watch::Receiver<Option<Departed>>, mut tell: F)
-where
+async fn until_told<F, Fut>(
+    mut departed: watch::Receiver<Option<Departed>>,
+    waits: &str,
+    mut tell: F,
+) where
     F: FnMut(Departed) -> Fut,
     Fut: Future<Output = Result<(), String>>,
 {
@@ -68,7 +75,7 @@ where
         if waiting != said
             && let Some(error) = &waiting
         {
-            eprintln!("meta: threads that moved away have no Workspace there yet: {error}");
+            eprintln!("meta: {waits}: {error}");
         }
         let retries = waiting.is_some();
         said = waiting;
@@ -103,40 +110,6 @@ async fn tell(shared: &Shared, departed: Departed) -> Result<(), String> {
     } else {
         Err(waiting.join("; "))
     }
-}
-
-pub(super) async fn may_move(
-    shared: &Shared,
-    thread: &str,
-    environment: &str,
-) -> Result<(), String> {
-    let calls = shared.device_calls_of(thread).await;
-    if calls.is_ok_and(|calls| calls.stay_here()) {
-        return Ok(());
-    }
-    let linked = hosts::linked_environment(&shared.store.db(), environment)?.ok_or(
-        "This thread was not moved: this host is not linked to the other one, so the version of \
-         Meta-Harness there could not be read. Link the other host here, then move the thread again.",
-    )?;
-    let there = remote::Host::connect_to(&linked.address, &linked.token, &shared.name).await;
-    let Err(error) = there else {
-        return Ok(());
-    };
-    let name = linked.name;
-    Err(match remote::older_side(&error) {
-        Some(remote::OlderSide::Client) => format!(
-            "This thread was not moved: {name} has a newer Meta-Harness. Update Meta-Harness on \
-             this host, then move the thread again."
-        ),
-        Some(remote::OlderSide::Host) => format!(
-            "This thread was not moved: {name} has an older Meta-Harness. Update Meta-Harness on \
-             {name}, then move the thread again."
-        ),
-        None => format!(
-            "This thread was not moved: the version of Meta-Harness on {name} could not be read. \
-             Update Meta-Harness on {name} and check that it runs, then move the thread again."
-        ),
-    })
 }
 
 async fn free_there(shared: &Shared, thread: &str, handoff: &Handoff) -> Result<(), String> {
@@ -192,7 +165,7 @@ mod tests {
         .await;
         let client = fake.client().await;
         let (threads, looked) = (kept(), watch::channel(None).0);
-        let telling = follow_departed(&client, |departed| {
+        let telling = follow_departed(&client, "", |departed| {
             let untold = threads.untold(&moves(&departed)).unwrap();
             if departed.contains_key("moved") {
                 looked.send_replace(Some(untold));
@@ -213,7 +186,7 @@ mod tests {
         assert!(moved("departing").is_empty());
         let (found, departed) = watch::channel(Some(moved("departed")));
         let (started, tries) = (Instant::now(), RefCell::new(Vec::new()));
-        let telling = until_told(departed, |departed: Departed| {
+        let telling = until_told(departed, "", |departed: Departed| {
             let mut tries = tries.borrow_mut();
             tries.push((started.elapsed().as_secs(), departed.len()));
             std::future::ready(if tries.len() < 12 || departed.is_empty() {

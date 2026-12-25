@@ -1,4 +1,4 @@
-use liquid_core::{AreaId, BlockId, Changed, PageId, Used};
+use liquid_core::{AreaId, BlockId, Changed, PageId, SourceId, Used};
 
 use super::Mirror;
 use crate::api::workspace::{BridgeResource, BridgeResourceKind as Kind};
@@ -11,6 +11,7 @@ impl Mirror<BridgeResource> for Used {
             Self::Block(page, block) => {
                 BridgeResource::new(Kind::Block, None, Some(page), Some(block))
             }
+            Self::Source(source) => BridgeResource::of_source(&source),
         }
     }
 }
@@ -25,11 +26,21 @@ impl BridgeResource {
         }
     }
 
+    fn of_source(source: &SourceId) -> Self {
+        Self {
+            block: Some(source.to_string()),
+            ..Self::new(Kind::Source, None, None, None)
+        }
+    }
+
     pub(crate) fn all_of(kind: Kind) -> Self {
         Self::new(kind, None, None, None)
     }
 
     pub(crate) fn normalized(&self) -> Result<Self, String> {
+        if self.kind == Kind::Source {
+            return given(&self.block, "source").map(|source| Self::of_source(&source));
+        }
         let area = || given(&self.area, "area").map(Some);
         let page = || given(&self.page, "page").map(Some);
         let block = || given(&self.block, "block").map(Some);
@@ -50,7 +61,8 @@ impl BridgeResource {
             | Kind::Proposals
             | Kind::Templates
             | Kind::Reviews
-            | Kind::Capabilities => (None, None, None),
+            | Kind::Capabilities
+            | Kind::Source => (None, None, None),
         };
         Ok(Self::new(self.kind, area, page, block))
     }
@@ -76,6 +88,7 @@ impl BridgeResource {
             Changed::Templates => (Kind::Templates, None, None, None),
             Changed::Reviews => (Kind::Reviews, None, None, None),
             Changed::Capabilities => (Kind::Capabilities, None, None, None),
+            Changed::Source(source) => return Self::of_source(source),
         };
         Self::new(kind, area.cloned(), page.cloned(), block.cloned())
     }
@@ -95,5 +108,9 @@ impl BridgeResource {
 
     pub(crate) fn table(&self) -> Option<&str> {
         self.block.as_deref().filter(|_| self.kind == Kind::Table)
+    }
+
+    pub(crate) fn source(&self) -> Option<&str> {
+        self.block.as_deref().filter(|_| self.kind == Kind::Source)
     }
 }

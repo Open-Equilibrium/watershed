@@ -69,6 +69,21 @@ pub(crate) fn trigger(
             .map(|row| (crate::Trigger::RowAdded(to.clone()), row.clone()))
             .collect(),
         (Mutation::SetCells { block, row, cells }, _) => changed(block, row, cells),
+        (Mutation::ChangeTables { tables }, _) => {
+            let rows = |change: &crate::TableChange| {
+                let rows = change.rows.iter().flat_map(|row| {
+                    let added = (
+                        crate::Trigger::RowAdded(change.table.clone()),
+                        row.row.clone(),
+                    );
+                    let mut fired = changed(&change.table, &row.row, &row.cells);
+                    fired.splice(0..0, row.added.then_some(added));
+                    fired
+                });
+                rows.collect::<Vec<_>>()
+            };
+            tables.iter().flat_map(rows).collect()
+        }
         (
             Mutation::ChangeValues {
                 block,
@@ -88,9 +103,6 @@ pub(crate) fn trigger(
         }
         (
             Mutation::SetCell {
-                block, row, field, ..
-            }
-            | Mutation::SetFirstCell {
                 block, row, field, ..
             },
             _,
@@ -131,6 +143,35 @@ fn append_unwritten(
         document: document.clone(),
         chunk,
     });
+}
+
+fn append(
+    loaded: &mut Loaded,
+    document: &Document,
+    made: ChangeHash,
+    cap: usize,
+    writes: &mut Vec<Write>,
+) -> bool {
+    append_unwritten(loaded, document, made, writes);
+    let Some(mut change) = loaded.doc.get_change_by_hash(&made) else {
+        return false;
+    };
+    loaded.grew(&change);
+    let document = document.clone();
+    if change.len() >= COMPACT_CHANGE || loaded.chunks >= COMPACT_AFTER {
+        let snapshot = loaded.doc.save();
+        loaded.bytes = snapshot.len();
+        loaded.chunks = 1;
+        let oversized = is_oversized(&document, loaded, cap);
+        writes.push(Write::Replace { document, snapshot });
+        return oversized;
+    }
+    let chunk = change.bytes().into_owned();
+    loaded.bytes += chunk.len();
+    loaded.chunks += 1;
+    let oversized = is_oversized(&document, loaded, cap);
+    writes.push(Write::Append { document, chunk });
+    oversized
 }
 
 impl<S: Store> Workspace<S> {
@@ -292,6 +333,7 @@ impl<S: Store> Workspace<S> {
         }
         let changed = &mut written.changed;
         self.record(action, &written.touched, Vec::new(), index, changed)?;
+        self.settle_files(changed);
         let ran = self.run_fired(&actor, &fired, &id, changed);
         Ok(Applied {
             action: id,
@@ -304,6 +346,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn rollback(&mut self) {
         self.pending.clear();
+        self.files_due.clear();
         self.docs.retain(|_, loaded| loaded.chunks > 0);
         for loaded in self.docs.values_mut() {
             if loaded.doc.rollback() > 0 {
@@ -311,6 +354,41 @@ impl<S: Store> Workspace<S> {
                 loaded.databases.clear();
             }
         }
+    }
+
+    pub(crate) fn write_unrecorded(
+        &mut self,
+        touched: &[Document],
+        index: &[IndexWrite],
+    ) -> Result<(), Error> {
+        let mut writes = std::mem::take(&mut self.pending);
+        if touched.is_empty() && writes.is_empty() {
+            return Ok(());
+        }
+        debug_assert!(
+            self.typing.is_none() || self.held.is_some(),
+            "typing is finished before a write"
+        );
+        self.changes += 1;
+        let time = clock::since_epoch().as_secs() as i64;
+        let mut oversized = false;
+        for document in touched {
+            let Some(loaded) = self.docs.get_mut(document) else {
+                continue;
+            };
+            let options = CommitOptions::default().with_time(time);
+            if let Some(hash) = loaded.doc.commit_with(options) {
+                oversized |= append(loaded, document, hash, self.page_bytes, &mut writes);
+            }
+        }
+        let stored = match oversized {
+            true => Err(Error::TooLarge),
+            false => self.store.write_indexed(&writes, index),
+        };
+        if stored.is_err() {
+            self.docs.retain(|document, _| !touched.contains(document));
+        }
+        stored
     }
 
     pub(crate) fn record(
@@ -407,26 +485,7 @@ impl<S: Store> Workspace<S> {
             #[cfg(debug_assertions)]
             crate::root_map::check(document, &mut loaded.doc, &hash, returns);
             action.changes.push((document.clone(), hash));
-            let document = document.clone();
-            append_unwritten(loaded, &document, hash, &mut writes);
-            let change = loaded.doc.get_change_by_hash(&hash);
-            if let Some(change) = &change {
-                loaded.grew(change);
-            }
-            let large = change.as_ref().is_some_and(|it| it.len() >= COMPACT_CHANGE);
-            if large || loaded.chunks >= COMPACT_AFTER {
-                let snapshot = loaded.doc.save();
-                loaded.bytes = snapshot.len();
-                loaded.chunks = 1;
-                oversized |= is_oversized(&document, loaded, cap);
-                writes.push(Write::Replace { document, snapshot });
-            } else if let Some(mut change) = change {
-                let chunk = change.bytes().into_owned();
-                loaded.bytes += chunk.len();
-                loaded.chunks += 1;
-                oversized |= is_oversized(&document, loaded, cap);
-                writes.push(Write::Append { document, chunk });
-            }
+            oversized |= append(loaded, document, hash, cap, &mut writes);
         }
         let mut documents: Vec<Document> = action
             .changes

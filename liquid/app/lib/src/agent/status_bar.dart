@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../listening.dart';
@@ -20,6 +21,8 @@ class const StatusBar({
   super.key,
   required final SessionState state,
   required final String keys,
+  final ValueListenable<String?>? cells,
+  final ValueListenable<String?>? working,
 }) extends StatefulWidget {
   @override
   State<StatusBar> createState() => _StatusBarState();
@@ -82,6 +85,8 @@ class _StatusBarState() extends State<StatusBar> with Listening<StatusBar> {
           state.thread.totals,
           state.notice,
           state.notices,
+          ?widget.cells,
+          ?widget.working,
         ]),
         builder: (context, _) {
           final (label, color) = statusLabel(
@@ -89,7 +94,9 @@ class _StatusBarState() extends State<StatusBar> with Listening<StatusBar> {
             state.thread.status.value,
           );
           final totals = state.thread.totals.value;
-          final notice = state.notice.value;
+          final working = widget.working?.value;
+          final notice = working == null ? state.notice.value : null;
+          final cells = working ?? widget.cells?.value;
           final more = state.notices.value.length - 1;
           return Row(
             children: [
@@ -125,13 +132,13 @@ class _StatusBarState() extends State<StatusBar> with Listening<StatusBar> {
                             ],
                             Flexible(
                               child: Text(
-                                notice?.text ?? '● $label',
+                                notice?.text ?? cells ?? '● $label',
                                 key: const Key('status'),
                                 maxLines: 1,
                                 overflow: .ellipsis,
                                 style: text.copyWith(
                                   color: notice == null
-                                      ? color
+                                      ? (cells == null ? color : ws.textMuted)
                                       : _tone(context, notice.level),
                                 ),
                               ),

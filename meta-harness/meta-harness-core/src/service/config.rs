@@ -1,4 +1,5 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -16,6 +17,7 @@ use crate::host::provider_setup::{self, SignIns};
 use crate::relay::Relay;
 use crate::store::Store;
 use crate::t3::Client;
+use crate::thread_state::works_on;
 use crate::util::lock;
 
 const LOOK: Duration = Duration::from_secs(30);
@@ -32,6 +34,7 @@ pub(crate) struct Tools {
     serial: tokio::sync::Mutex<()>,
     soon: tokio::sync::Notify,
     outcome: Mutex<Outcome>,
+    at_work: Mutex<BTreeSet<String>>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -137,6 +140,18 @@ impl Tools {
         }
     }
 
+    pub async fn look_after_work(&self, t3: &Client) {
+        t3.follow_shell(|shell| self.look_once_free(shell)).await;
+    }
+
+    fn look_once_free(&self, shell: &Value) {
+        let mut waiting = lock(&self.at_work);
+        if waiting.iter().any(|instance| !works_on(shell, instance)) {
+            waiting.clear();
+            self.look_soon();
+        }
+    }
+
     async fn place_homes(
         &self,
         store: &Store,
@@ -148,10 +163,26 @@ impl Tools {
             return Ok(());
         };
         let (moved, mut failures) = homes.settle(store, &self.person, &instances);
+        lock(&self.at_work).clear();
         for (instance, entry) in moved {
             let save = save_instance(t3, json!({}), "upsert", &instance, Some(entry.clone()));
-            match provider_setup::replace(t3, &self.sign_ins, &instance, save).await {
-                Ok(()) => drop(instances.insert(instance, entry)),
+            let home = &entry["config"]["homePath"];
+            let new_home = (instances
+                .get(&instance)
+                .map(|old| &old["config"]["homePath"])
+                != Some(home))
+            .then(|| home.as_str().map(Path::new))
+            .flatten();
+            let replaced = provider_setup::replace(t3, &self.sign_ins, &instance, new_home, save);
+            match replaced.await {
+                Ok(true) => drop(instances.insert(instance, entry)),
+                Ok(false) => {
+                    failures.push(format!(
+                        "A thread is at work on {instance}, so its home is set up after it."
+                    ));
+                    lock(&self.at_work).insert(instance);
+                    self.look_once_free(&*t3.shell().await?);
+                }
                 Err(error) => failures.push(error),
             }
         }
@@ -269,7 +300,10 @@ impl Shared {
             let _edits = self.host.provider_edits().await;
             self.look_at_tools().await;
         };
-        self.tools.keep(LOOK, look).await;
+        tokio::join!(
+            self.tools.keep(LOOK, look),
+            self.tools.look_after_work(&self.host.client),
+        );
     }
 
     pub(super) async fn start_sign_in(

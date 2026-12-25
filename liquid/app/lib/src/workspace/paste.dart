@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
+import '../rust/api/cells.dart';
 import 'language_picker.dart';
 
 class const Pasted({
@@ -12,6 +13,7 @@ class const Pasted({
   final String? text,
   final String? linkTitle,
   final String? html,
+  final String? cells,
   final int? change,
 });
 
@@ -23,12 +25,32 @@ const _clipboard = MethodChannel('liquid/clipboard');
 Future<void> writeRichClipboard({
   String? text,
   String? html,
+  String? cells,
   Uint8List? image,
 }) => _clipboard.invokeMethod<void>('write', {
   'text': ?text,
   'html': ?html,
+  'cells': ?cells,
   'image': ?image,
 });
+
+Future<void> Function(BridgeClipboard copied) writeCells = (copied) async {
+  try {
+    await writeRichClipboard(
+      text: copied.text,
+      html: copied.html,
+      cells: copied.own,
+    );
+  } on MissingPluginException catch (_) {
+    await writeClipboard(copied.text ?? '');
+  }
+};
+
+BridgeClipboard cellsOf(Pasted pasted, {bool plain = false}) => BridgeClipboard(
+  text: pasted.text,
+  html: plain ? null : pasted.html,
+  own: plain ? null : pasted.cells,
+);
 
 Future<Pasted> Function() readClipboard = () async {
   try {
@@ -49,6 +71,7 @@ Pasted pastedFrom(Map<String, Object?> read) {
     text: pasted.text,
     linkTitle: _linkTitle(read),
     html: read['html'] as String?,
+    cells: read['cells'] as String?,
     change: change,
   );
 }

@@ -9,7 +9,6 @@ import '../menu.dart';
 import '../rust/api/database.dart';
 import '../rust/api/media.dart';
 import '../shortcuts/keymap.dart';
-import '../shortcuts/paste_keys.dart';
 import '../theme/theme.dart';
 import 'ai_value.dart';
 import 'cell_pickers.dart';
@@ -18,6 +17,7 @@ import 'file_cells.dart';
 import 'lookup.dart';
 import 'media_block.dart';
 import 'paste.dart';
+import 'same_content.dart';
 import 'table_cells.dart';
 import 'table_data.dart';
 
@@ -32,6 +32,12 @@ class CellSelection({
     BridgeCell cell,
   )
   write,
+  required final Future<void> Function(
+    BridgeRow row,
+    BridgeField field,
+    String text,
+  )
+  typeFound,
   required final void Function(int row, int field) reveal,
   required final VoidCallback leave,
   required final void Function(String problem) report,
@@ -93,6 +99,10 @@ class CellSelection({
 
   KeyEventResult Function(KeyEvent event)? pickKeys;
 
+  KeyEventResult Function(KeyEvent event)? rangeKeys;
+
+  VoidCallback? onPlaced;
+
   String? _rowId;
   String? _fieldId;
 
@@ -118,7 +128,7 @@ class CellSelection({
 
   var _disposed = false;
 
-  (BridgeRow, BridgeField, BridgeCell?)? get _target {
+  (BridgeRow, BridgeField, BridgeCell?)? get target {
     final (row, field) = selected ?? (-1, -1);
     final all = fields();
     final read = rowAt(row);
@@ -165,6 +175,16 @@ class CellSelection({
           );
   }
 
+  void put(int row, int field) {
+    _place(row, field);
+    _changed();
+  }
+
+  void refuse(String problem) {
+    error = problem;
+    _changed();
+  }
+
   void select(int row, int field) {
     closePick(stay: false);
     if (editing && !commit(stay: false)) return;
@@ -180,7 +200,7 @@ class CellSelection({
     _place(row, field);
     cellsFocus.requestFocus();
     _changed();
-    final target = _target;
+    final target = this.target;
     if (target == null) {
       _explain();
       return;
@@ -189,7 +209,10 @@ class CellSelection({
     if (column.kind == .checkbox) {
       _toggle(read, column, cell);
     } else if (again && _edits(column.kind)) {
-      _startEdit(_shown(column.kind, cell));
+      _startEdit(
+        _unwritten[(rowKey(read), column.id)]?.text ??
+            typedText(column, cell, numbers),
+      );
     } else if (again && _picks(column.kind)) {
       _startPick('');
     }
@@ -198,9 +221,9 @@ class CellSelection({
   static bool _picks(BridgeFieldKind kind) =>
       kind == .select || kind == .date || kind == .file || kind == .link;
 
-  BridgeRow? get pickedRow => _target?.$1;
+  BridgeRow? get pickedRow => target?.$1;
 
-  List<BridgeMedia> get pickedFiles => switch (_target) {
+  List<BridgeMedia> get pickedFiles => switch (target) {
     (final row, final field, final cell?) when cell.kind == .files =>
       _written[(rowKey(row), field.id)] ?? cell.files,
     _ => const [],
@@ -224,6 +247,7 @@ class CellSelection({
   Future<void> _adding = Future.value();
 
   final _written = <(String, String), List<BridgeMedia>>{};
+  final _unwritten = <(String, String), ({String text, BridgeCell? over})>{};
 
   final _uploads = <(String, String), List<PendingUpload>>{};
 
@@ -310,7 +334,7 @@ class CellSelection({
       ].every((same) => same);
 
   Future<void> addPickedFiles() async {
-    final target = _target;
+    final target = this.target;
     closePick();
     if (target == null) return;
     final (row, field, _) = target;
@@ -319,7 +343,7 @@ class CellSelection({
   }
 
   void removeFile(int index) {
-    if (_target case (final row, final field, final cell?)
+    if (target case (final row, final field, final cell?)
         when cell.kind == .files && index < cell.files.length) {
       final key = (rowKey(row), field.id);
       final held = _written[key] ?? cell.files;
@@ -334,28 +358,24 @@ class CellSelection({
     }
   }
 
-  Future<void> _pasteFiles(String row, String field) async {
-    final Pasted pasted;
-    try {
-      pasted = await readClipboard();
-    } on Object catch (error) {
-      report('Liquid could not read the clipboard: $error');
-      return;
-    }
+  Future<void> pasteFiles(
+    (BridgeRow, BridgeField, BridgeCell?) target,
+    Pasted pasted,
+  ) async {
     final sources = [
       ...await sourcesOfPaths(pasted.files, report),
       if (pasted.files.isEmpty && pasted.image != null)
         MediaSource.bytes('Pasted image.png', pasted.image!),
     ];
-    await _queue(row, field, sources);
+    await _queue(rowKey(target.$1), target.$2.id, sources);
   }
 
-  BridgeField? get picked => picking ? _target?.$2 : null;
+  BridgeField? get picked => picking ? target?.$2 : null;
 
   void _startPick(String typed) {
     final (row, field) = selected!;
     reveal(row, field);
-    if (_target case (_, final column, final cell)
+    if (target case (_, final column, final cell)
         when typed.isEmpty && column.kind == .date) {
       typed = _shownDay(cell);
     }
@@ -368,7 +388,7 @@ class CellSelection({
   }
 
   void pick(BridgeOption option) {
-    if (_target case (final row, final field, final cell)
+    if (target case (final row, final field, final cell)
         when cell?.kind != .select ||
             cell?.text != option.id ||
             pickedMark != null) {
@@ -377,20 +397,20 @@ class CellSelection({
     closePick();
   }
 
-  BridgeAiMark? get pickedMark => switch (_target) {
+  BridgeAiMark? get pickedMark => switch (target) {
     (final row, final field, _) => markOn(row, field.id),
     null => null,
   };
 
   void clearPick() {
-    if (_target case (final row, final field, _)) {
+    if (target case (final row, final field, _)) {
       _write(row, field, emptyValue);
     }
     closePick();
   }
 
   void create(String name) {
-    final target = _target;
+    final target = this.target;
     closePick();
     if (target == null) return;
     final (row, field, _) = target;
@@ -403,7 +423,7 @@ class CellSelection({
   }
 
   void pickDay(DateTime? day, {bool stay = true}) {
-    if (_target case (final row, final field, final cell)) {
+    if (target case (final row, final field, final cell)) {
       final stored = day == null ? null : storedDays.format(day);
       final kept = stored == null
           ? cell == null || cell.kind == .empty
@@ -427,12 +447,18 @@ class CellSelection({
 
   bool enterDay({bool stay = true}) {
     final typed = pickText.text;
-    if (_target case (_, _, final cell)
+    if (target case (_, _, final cell)
         when typed.isNotEmpty && typed == _shownDay(cell)) {
       closePick(stay: stay);
       return true;
     }
     final day = parseDay(typed, days);
+    if (target case (final row, final field, _)
+        when field.found && day == null && typed.trim().isNotEmpty) {
+      _type(row, field, typed);
+      closePick(stay: stay);
+      return true;
+    }
     if (typed.trim().isNotEmpty && day == null) {
       error = '“$typed” is no date.';
       _changed();
@@ -463,7 +489,9 @@ class CellSelection({
 
   void _place(int row, int field) {
     selected = (row, field);
+    onPlaced?.call();
     explaining = false;
+    error = null;
     _rowId = _keyAt(row);
     final all = fields();
     _fieldId = field < all.length ? all[field].id : null;
@@ -514,6 +542,7 @@ class CellSelection({
 
   void clear() {
     selected = null;
+    onPlaced?.call();
     editing = false;
     picking = false;
     explaining = false;
@@ -533,14 +562,11 @@ class CellSelection({
 
   static bool _edits(BridgeFieldKind kind) => kind == .text || kind == .number;
 
-  String _shown(BridgeFieldKind kind, BridgeCell? cell) => switch (cell?.kind) {
-    .text => cell!.text ?? '',
-    .number => numberText(numbers, cell!.number),
-    _ => '',
-  };
-
   void _startEdit(String text) {
-    _edited = _target;
+    _edited = target;
+    if (_edited case (final row, final field, _)) {
+      _unwritten.remove((rowKey(row), field.id));
+    }
     final (row, field) = selected!;
     reveal(row, field);
     edit.value = TextEditingValue(
@@ -563,6 +589,11 @@ class CellSelection({
     }
     final (row, field, before) = target;
     final typed = edit.text;
+    if (field.found) {
+      if (typed != typedText(field, before, numbers)) _type(row, field, typed);
+      _endEdit(stay: stay);
+      return true;
+    }
     final BridgeCell cell;
     if (typed.trim().isEmpty) {
       cell = emptyValue;
@@ -578,9 +609,23 @@ class CellSelection({
     } else {
       cell = textValue(.text, typed);
     }
-    if (typed != _shown(field.kind, before)) _write(row, field, cell);
+    if (typed != typedText(field, before, numbers)) _write(row, field, cell);
     _endEdit(stay: stay);
     return true;
+  }
+
+  void _type(BridgeRow row, BridgeField field, String typed) {
+    final at = (rowKey(row), field.id);
+    typeFound(row, field, typed).then(
+      (_) {},
+      onError: (Object problem) {
+        final refusal = 'Liquid did not write “$typed”: $problem';
+        if (_disposed) return report(refusal);
+        final now = rowNamed(at.$1) ?? row;
+        _unwritten[at] = (text: typed, over: cellOf(now, at.$2));
+        refuse(refusal);
+      },
+    );
   }
 
   double? _parse(String typed) {
@@ -624,17 +669,24 @@ class CellSelection({
   }
 
   void read(int? Function(String row) rowIndex) {
-    BridgeCell? shown((String, String) at) {
-      final index = rowIndex(at.$1);
-      final row = index == null ? null : rowAt(index);
-      return row?.cells.where((cell) => cell.field == at.$2).firstOrNull?.value;
-    }
+    BridgeRow? rowOf((String, String) at) => switch (rowIndex(at.$1)) {
+      final index? => rowAt(index),
+      null => null,
+    };
+    BridgeCell? shown((String, String) at) => switch (rowOf(at)) {
+      final row? => cellOf(row, at.$2),
+      null => null,
+    };
 
     _ticks.removeWhere((at, checked) {
-      final index = rowIndex(at.$1);
-      if (index == null || rowAt(index) == null) return false;
+      if (rowOf(at) == null) return false;
       return (shown(at)?.checked ?? false) == checked;
     });
+    _unwritten.removeWhere(
+      (at, kept) =>
+          rowOf(at) != null &&
+          !sameContent(shown(at) ?? emptyValue, kept.over ?? emptyValue),
+    );
     _written.removeWhere(
       (at, files) => _sameFiles(shown(at)?.files ?? const [], files),
     );
@@ -686,9 +738,11 @@ class CellSelection({
       );
       return .handled;
     }
+    if (!cellsFocus.hasPrimaryFocus) return .ignored;
+    if (rangeKeys?.call(event) == .handled) return .handled;
     final row = _selectedRow;
     if (row == null || fields().isEmpty) return .ignored;
-    final target = _target;
+    final target = this.target;
     final (field, cell) = (target?.$2, target?.$3);
     final edits = field != null && _edits(field.kind);
     final picks = field != null && _picks(field.kind);
@@ -725,7 +779,10 @@ class CellSelection({
       case .tab:
         _tab(back: keys.isShiftPressed);
       case .enter || .numpadEnter when edits:
-        _startEdit(_shown(field.kind, cell));
+        _startEdit(
+          _unwritten[(rowKey(row), field.id)]?.text ??
+              typedText(field, cell, numbers),
+        );
       case .enter || .numpadEnter when picks:
         _startPick('');
       case .enter || .numpadEnter when field?.kind == .agent:
@@ -737,10 +794,6 @@ class CellSelection({
         leave();
       case .space when field?.kind == .checkbox:
         if (event is! KeyRepeatEvent) _toggle(row, field!, cell);
-      case .keyV when field?.kind == .file && isPaste(event):
-        if (event is! KeyRepeatEvent) {
-          unawaited(_pasteFiles(rowKey(row), field!.id));
-        }
       case .backspace || .delete:
         if (field != null && cell != null && cell.kind != .empty) {
           _write(row, field, emptyValue);
@@ -753,7 +806,7 @@ class CellSelection({
             keys.isMetaPressed) {
           return .ignored;
         }
-        if (edits) {
+        if (edits || field != null && field.found && field.kind == .checkbox) {
           _startEdit(typed);
         } else if (picks) {
           _startPick(typed);

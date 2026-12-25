@@ -231,6 +231,28 @@ enum Fixed(
     Keys(.backspace),
     Keys(.delete),
   ], repeats: false),
+  extendSelection('Extend the selection', .table, '⇧↑↓←→', [
+    Keys(.arrowUp, shift: true),
+    Keys(.arrowDown, shift: true),
+    Keys(.arrowLeft, shift: true),
+    Keys(.arrowRight, shift: true),
+  ]),
+  extendToEnd('Extend to the end of the values', .table, '⇧⌘↑↓←→', [
+    Keys(.arrowUp, shift: true, meta: true),
+    Keys(.arrowDown, shift: true, meta: true),
+    Keys(.arrowLeft, shift: true, meta: true),
+    Keys(.arrowRight, shift: true, meta: true),
+  ], repeats: false),
+  selectRows('Select whole rows', .table, '⇧Space', [
+    Keys(.space, shift: true),
+  ], repeats: false),
+  selectColumn('Select the column', .table, '⌃Space', [
+    Keys(.space, control: true),
+  ], repeats: false),
+  clearCells('Clear the cells', .table, '⌫', [
+    Keys(.backspace),
+    Keys(.delete),
+  ], repeats: false),
   browserZoomIn('Zoom in', .browser, '⌘=', [
     Keys(.equal, meta: true),
     Keys(.equal, meta: true, shift: true),
@@ -419,6 +441,7 @@ enum Command {
     liquid: true,
   ),
   insertRowBelow('Insert a row below', .table, Keys(.enter, shift: true)),
+  fillDown('Fill down', .table, Keys(.keyD, meta: true)),
   openRow('Open the selected row as a Page', .table, Keys(.space)),
   openRowInNewTab(
     'Open the row as a Page in a new tab, or from its card',

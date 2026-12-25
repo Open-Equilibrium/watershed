@@ -572,6 +572,15 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(board.string(forType: .html), "<b>kept</b>")
   }
 
+  func testCopiedCellsComeBackBesideTheirText() {
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    XCTAssertTrue(writeClipboard(["text": "Aster\t10", "cells": "own"], to: board))
+    let read = clipboardFlavors(board)
+    XCTAssertEqual(read["cells"] as? String, "own")
+    XCTAssertEqual(read["text"] as? String, "Aster\t10")
+  }
+
   func testRefusedHelperShowsItsOwnMessage() {
     let refusal = helperRefusal(status: 1, said: Data("  Caps Lock is still held by Liquid\n".utf8))
     XCTAssertEqual(refusal.localizedDescription, "Caps Lock is still held by Liquid")

@@ -6,6 +6,7 @@ import '../rust/api/capabilities.dart';
 import '../rust/api/capabilities_area.dart';
 import '../rust/api/history.dart';
 import '../workspace/agent_review.dart';
+import '../workspace/reread.dart';
 import '../workspace/workspace_state.dart';
 
 typedef AskTide = Future<void> Function(String request);

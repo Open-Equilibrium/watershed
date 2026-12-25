@@ -190,7 +190,7 @@ fn a_chart_is_read_over_the_channel_with_the_rights_of_the_thread() {
     let chart = chart.block.unwrap();
     let setup = BridgeChartSetup {
         kind: BridgeChartKind::Line,
-        table: Some(table),
+        table: Some(table.clone()),
         page: None,
         block: None,
         source: None,
@@ -222,6 +222,11 @@ fn a_chart_is_read_over_the_channel_with_the_rights_of_the_thread() {
         ),
         (&json!("Tickets"), &json!(true), &json!(1.0))
     );
+    assert_eq!(answer.get("problem"), None);
+    workspace.make(mutation!(DeleteTable, block = &table));
+    let problem = read("thread-1").unwrap()["problem"].clone();
+    let problem = problem.as_str().unwrap();
+    assert!(problem.starts_with("The Table this Chart shows was deleted."));
     let unknown = json!({"page": "Sprint 12", "chart": "Burndown"});
     let unknown = served.ask("thread-1", "chart read", unknown);
     assert_eq!(unknown.unwrap_err().code, "not_found");

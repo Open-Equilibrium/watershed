@@ -43,6 +43,7 @@ impl Caller {
                         | HostsCall::CarryTools { .. }
                         | HostsCall::Adopted { .. }
                         | HostsCall::FreeDeviceCalls(_)
+                        | HostsCall::HoldsLimits
                 )
             ),
         }

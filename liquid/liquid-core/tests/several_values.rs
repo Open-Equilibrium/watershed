@@ -1116,25 +1116,6 @@ fn an_agents_added_value_is_marked_at_its_cell() {
     assert_eq!(cells, [&t.labels]);
 }
 
-struct Random(u64);
-
-impl Random {
-    fn below(&mut self, end: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        (self.0 % end as u64) as usize
-    }
-
-    fn some(&mut self, among: &[usize], most: usize) -> Vec<usize> {
-        let mut left = among.to_vec();
-        let count = (1 + self.below(most)).min(left.len());
-        (0..count)
-            .map(|_| left.swap_remove(self.below(left.len())))
-            .collect()
-    }
-}
-
 const VALUES: usize = 70;
 const LIMIT: usize = 50;
 const LISTED: usize = 5;
@@ -1537,7 +1518,7 @@ fn values_behave_like_a_plain_list_through_edits_merges_undo_and_the_limit() {
     let mut largest = 0;
     for mut start in [Device::select(), Device::link()] {
         for seed in 1..=5_u64 {
-            let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+            let mut random = Random::of(seed);
             let mut both;
             (start, both) = start.apart();
             for _ in 0..3 {
