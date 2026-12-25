@@ -249,11 +249,12 @@ fn a_big_table_with_many_edits_is_packed_once_it_left_memory() {
     fixed::set(now + 60);
     assert_eq!(read.rest(), (true, false, None));
     read.w.database(&read.table).unwrap();
-    assert!(!read.is_loose(), "a call loaded it again");
-    assert_eq!(read.rest(), (false, true, Some(60)));
-    fixed::set(now + 120);
-    assert_eq!(read.rest(), (true, false, None), "it wakes again");
-    assert!(read.is_loose());
+    assert!(read.is_loose(), "also while a call loaded it again");
+    let taken = read.w.loose_document(&read.document()).unwrap();
+    read.edit(1);
+    assert!(read.w.replace_packed(taken.packed().unwrap()).unwrap());
+    assert!(!read.is_loose(), "it is packed");
+    assert_eq!(read.stored().len(), 2);
 
     let mut fits = begin(BIG_LOOSE_CHUNKS);
     fits.w.set_resting_bytes(usize::MAX);
@@ -283,10 +284,14 @@ fn big_tables_used_in_turns_stay_nearly_packed() {
         for document in big.w.loose_documents().unwrap() {
             let packed = big.w.loose_document(&document).unwrap().packed().unwrap();
             big.set(format!("Between {turn}"));
+            big.w.database(&other).unwrap();
+            big.w.rest_unkept(|_| false);
+            assert!(!big.w.is_table_loaded(&big.table), "it left meanwhile");
             assert!(
                 big.w.replace_packed(packed).unwrap(),
                 "an edit came in between"
             );
+            assert!(!big.is_loose(), "packed once");
         }
         most = most.max(big.stored().len());
     }
