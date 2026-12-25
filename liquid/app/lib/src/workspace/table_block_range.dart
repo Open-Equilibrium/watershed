@@ -482,7 +482,7 @@ extension _TableBlockRange on _TableBlockState {
     if (_fillOffer != null) _fillOffer = null;
     unawaited(_summary());
     _announceLater();
-    if (mounted) _update(() {});
+    if (mounted) _point(() {});
   }
 
   Future<void> _summarize() async {

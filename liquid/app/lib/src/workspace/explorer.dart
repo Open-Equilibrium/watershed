@@ -606,7 +606,7 @@ class _AreaState() extends State<_Area> {
       () => _looks(
         key,
         (source, depth, expanded, selected),
-        () => _dropped(
+        (_) => _dropped(
           _SourceRow(
             key: ValueKey(key),
             name: name,
@@ -642,7 +642,7 @@ class _AreaState() extends State<_Area> {
           () => _looks(
             key,
             (source, depth, selected),
-            () => _dropped(
+            (_) => _dropped(
               _SourceRow(
                 key: ValueKey(key),
                 name: entry.name,
@@ -827,7 +827,7 @@ class _AreaState() extends State<_Area> {
                     sources.any((source) => source.parent == page.id);
                 final expanded = _expanded.contains(page.id);
                 final selected = page.id == open;
-                Widget row() => _dropped(
+                Widget row(BuildContext _) => _dropped(
                   _PageRow(
                     key: ValueKey(page.id),
                     page: page,

@@ -186,12 +186,6 @@ class _MenuState() extends State<Menu> {
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _looks.clear();
-  }
-
-  @override
   void didUpdateWidget(Menu old) {
     super.didUpdateWidget(old);
     _shown = _laidOut();
@@ -372,7 +366,7 @@ class _MenuState() extends State<Menu> {
     return .handled;
   }
 
-  Widget _pin(MenuPin pin) {
+  Widget _pin(BuildContext context, MenuPin pin) {
     final keys = Keymap.of(context).label(.pinThread);
     final action = '${pin.on ? 'Unpin' : 'Pin'} ${pin.name}';
     return Tooltip(
@@ -400,7 +394,7 @@ class _MenuState() extends State<Menu> {
     );
   }
 
-  Widget _row(int index, MenuRow row, _Shown at) {
+  Widget _row(BuildContext context, int index, MenuRow row, _Shown at) {
     final ws = context.ws;
     final submenu = row.submenu;
     final _Shown(:top, :child) = at;
@@ -451,7 +445,7 @@ class _MenuState() extends State<Menu> {
                 Expanded(
                   child:
                       row.child ??
-                      (row.wrap ? _wrapped(row) : null) ??
+                      (row.wrap ? _wrapped(context, row) : null) ??
                       _labelled(ws, row, tint ?? ws.text),
                 ),
                 if (submenu != null)
@@ -459,7 +453,7 @@ class _MenuState() extends State<Menu> {
                 else
                   ?row.trailing,
                 if (row.pin case final pin? when pin.on || highlighted)
-                  _pin(pin),
+                  _pin(context, pin),
                 if (row.checked)
                   Icon(
                     LucideIcons.check,
@@ -535,7 +529,7 @@ class _MenuState() extends State<Menu> {
     );
   }
 
-  Widget _wrapped(MenuRow row) {
+  Widget _wrapped(BuildContext context, MenuRow row) {
     final ws = context.ws;
     return Column(
       crossAxisAlignment: .start,
@@ -569,13 +563,13 @@ class _MenuState() extends State<Menu> {
       shown.child,
       index == _at,
       _opened.contains(shown.top),
-    ), () => _drawn(index, shown));
+    ), (context) => _drawn(context, index, shown));
   }
 
-  Widget _drawn(int index, _Shown shown) {
+  Widget _drawn(BuildContext context, int index, _Shown shown) {
     final ws = context.ws;
     return switch (shown.entry) {
-      final MenuRow row => _row(index, row, shown),
+      final MenuRow row => _row(context, index, row, shown),
       MenuHeading(:final text) => Padding(
         padding: const .fromLTRB(
           menuInset,
