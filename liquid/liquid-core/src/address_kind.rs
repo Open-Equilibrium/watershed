@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use url::Url;
 
 use crate::{Field, FieldKind, FoundKind, NumberFormat, NumberStyle, database};
 
@@ -9,7 +10,7 @@ pub enum AddressKind {
     Phone,
 }
 
-const LONGEST: usize = 2048;
+pub(crate) const LONGEST_ADDRESS: usize = 2048;
 
 impl AddressKind {
     fn name(self) -> &'static str {
@@ -30,7 +31,7 @@ impl AddressKind {
 
     pub(crate) fn guessed(text: &str) -> Option<Self> {
         let text = text.trim();
-        if text.len() > LONGEST || text.contains(char::is_whitespace) {
+        if text.len() > LONGEST_ADDRESS || text.contains(char::is_whitespace) {
             return None;
         }
         if is_url(text) {
@@ -40,21 +41,25 @@ impl AddressKind {
     }
 }
 
-fn starts(text: &str, with: &str) -> bool {
-    let start = text.get(..with.len());
-    start.is_some_and(|start| start.eq_ignore_ascii_case(with))
+pub(crate) fn on_the_web(text: &str) -> Option<&str> {
+    let (scheme, rest) = text.split_once("://")?;
+    let mut web = ["https", "http"].into_iter();
+    web.any(|it| scheme.eq_ignore_ascii_case(it))
+        .then_some(rest)
+}
+
+pub(crate) fn is_web_address(text: &str) -> bool {
+    let rest = on_the_web(text);
+    let hosted = rest.is_some_and(|rest| !rest.starts_with(['/', '\\']));
+    hosted && Url::parse(text).is_ok()
 }
 
 fn is_url(text: &str) -> bool {
-    let mut schemes = ["https://", "http://"].into_iter();
-    let scheme = schemes.find(|scheme| starts(text, scheme));
-    let rest = &text[scheme.map_or(0, str::len)..];
-    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let host = host.rsplit('@').next().unwrap_or_default();
-    match scheme {
-        Some(_) => !host.is_empty() && !host.starts_with(':'),
-        None => starts(host, "www.") && is_domain(host),
-    }
+    is_web_address(text)
+        || Url::parse(&format!("https://{text}")).is_ok_and(|url| {
+            let host = url.host_str().unwrap_or_default();
+            url.username().is_empty() && host.starts_with("www.") && is_domain(host)
+        })
 }
 
 fn is_email(text: &str) -> bool {

@@ -2,6 +2,7 @@ use std::ops::Range;
 
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
+use crate::address_kind::on_the_web;
 use crate::markdown_escape::{escape, escape_entities};
 use crate::section::{MAX_INDENT, VALUE};
 use crate::value_link::{VALUE_LINK, id_in};
@@ -712,7 +713,7 @@ fn end(reader: &mut Reader, body: &str, tag: TagEnd, range: std::ops::Range<usiz
                 });
                 if reader.chat && !url.is_empty() && reader.cell.is_none() {
                     let named = link.map(|to| if alt.is_empty() { to } else { alt.clone() });
-                    let web = url.starts_with("https://") || url.starts_with("http://");
+                    let web = on_the_web(&url).is_some();
                     if named.is_none() || !web {
                         if alone {
                             reader.drop_blank();
