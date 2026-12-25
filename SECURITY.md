@@ -28,7 +28,7 @@ Meta-Harness's T3 server runs project Git on its host as shipped. Liquid present
 
 ## Meta-Harness agent sessions
 
-Meta-Harness starts pinned T3 on 127.0.0.1 with telemetry and `t3 connect` activity publishing off. It issues a local, unlogged owner bearer token per connection. HTTP reads of T3 `/api` routes (file previews, PR diffs) send it only to that loopback origin, without proxies or redirects. One service owns T3's data folder. Before launch it stops the process in `server-runtime.json` only if still running the pinned `t3 serve`.
+Meta-Harness starts pinned T3 on 127.0.0.1 with telemetry and `t3 connect` activity publishing off. It issues a local, unlogged owner bearer token per connection. HTTP reads of T3 `/api` routes (file previews, PR diffs) send it only to that loopback origin, without proxies or redirects. One service owns T3's data folder. Before launch it stops the process in `server-runtime.json` only if still running the pinned `t3 serve`. **Accepted risk until T3 0.1.18:** the pinned 0.1.17 carries Node 26.14.0, whose `JSON.parse` can corrupt memory (CVE-2026-143945), and T3 reads notebooks from foreign checkouts and webhook bodies with it.
 
 T3 Permissions governs unattended actions. Full access, T3's default, gives agents and tools the user's OS permissions. A thread shown in two views keeps the narrower choice: a view raises a thread's Permissions only when the person chose more in that view.
 
