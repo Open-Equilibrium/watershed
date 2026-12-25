@@ -245,10 +245,15 @@ void main() {
           matches: .contains,
           value: textValue(.text, 'Ren'),
         ),
+        BridgeFilter(
+          field: kit.id('category'),
+          matches: .anyOf,
+          value: optionsValue([kit.id('food'), kit.id('home')]),
+        ),
       ],
     );
     await tap(tester, inside(column('Home'), find.text('New')));
-    expectOne(card('Ren'));
+    expectOne(inside(column('Home'), card('Ren')));
     await key(tester, .escape);
     await setTab(
       tester,

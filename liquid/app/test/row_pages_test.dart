@@ -496,6 +496,31 @@ void _elsewhere() {
       (added.block, link.field, link.value.links.single.id),
       (kit.tickets, kit.id('epic'), kit.id('e1')),
     );
+
+    kit.change(
+      mutation(
+        .setViewTables,
+        page: page,
+        view: kit.core.viewsOf(page).single.id,
+        tables: [kit.tickets, kit.epics],
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('New').last);
+    await tap(tester, find.byKey(Key('new in ${kit.tickets}')));
+    await tester.enterText(
+      find.byKey(const Key('new row title')),
+      'Export to PDF',
+    );
+    await key(tester, .enter);
+    final joined = kit.applied(.addViewRow).single;
+    expect(
+      [
+        for (final cell in joined.cells)
+          if (cell.field == kit.id('epic')) cell.value.links.single.id,
+      ],
+      [kit.id('e1')],
+    );
   });
 
   testWidgets('a Chart on a row’s Page runs from and to the dates of the row', (

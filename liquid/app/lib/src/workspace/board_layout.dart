@@ -331,9 +331,9 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
     unawaited(
       addRow({
         for (final MapEntry(:key, :value) in _valuesOf(cell).entries)
-          key: value.kind == .empty || value.kind == .checkbox && !value.checked
-              ? null
-              : value,
+          if (value.kind != .empty &&
+              (value.kind != .checkbox || value.checked))
+            key: value,
       }),
     );
   }
