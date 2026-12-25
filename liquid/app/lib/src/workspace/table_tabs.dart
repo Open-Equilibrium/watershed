@@ -23,58 +23,24 @@ IconData layoutIcon(BridgeLayout layout) =>
 String layoutName(BridgeLayout layout) =>
     layouts.firstWhere((shown) => shown.$1 == layout).$3;
 
-BridgeTab tabOfLayout(BridgeLayout layout) => BridgeTab(
+BridgeTab tabOfLayout(
+  BridgeLayout layout, {
+  List<BridgeCell> folded = const [],
+  List<BridgeCell> subFolded = const [],
+}) => BridgeTab(
   id: '',
   name: layoutName(layout),
   layout: layout,
   week: false,
   sorts: const [],
   filters: const [],
-  folded: const [],
+  folded: folded,
+  subFolded: subFolded,
   totals: const [],
 );
 
-BridgeTab copiedTab(
-  BridgeTab tab, {
-  String? name,
-  BridgeLayout? layout,
-  (String?,)? group,
-  (String?,)? date,
-  bool? week,
-  BridgeGroupUnit? groupUnit,
-  (List<String>?,)? cards,
-  List<BridgeSort>? sorts,
-  List<BridgeFilter>? filters,
-  List<BridgeCell>? folded,
-  (String?,)? subGroup,
-  List<BridgeCell>? subFolded,
-  List<BridgeGroupLimit>? limits,
-  List<BridgeEmptyGroups>? emptyGroups,
-  List<BridgeHiddenGroup>? hidden,
-}) => BridgeTab(
-  id: tab.id,
-  name: name ?? tab.name,
-  layout: layout ?? tab.layout,
-  group: group == null ? tab.group : group.$1,
-  date: date == null ? tab.date : date.$1,
-  week: week ?? tab.week,
-  groupUnit: groupUnit ?? tab.groupUnit,
-  cards: cards == null ? tab.cards : cards.$1,
-  sorts: sorts ?? tab.sorts,
-  filters: filters ?? tab.filters,
-  folded: folded ?? tab.folded,
-  totals: tab.totals,
-  subGroup: subGroup == null ? tab.subGroup : subGroup.$1,
-  subFolded: subFolded ?? tab.subFolded,
-  limits: limits ?? tab.limits,
-  emptyGroups: emptyGroups ?? tab.emptyGroups,
-  hidden: hidden ?? tab.hidden,
-);
-
-bool sameSetup(BridgeTab a, BridgeTab b) => sameContent(
-  copiedTab(a, name: '', cards: (null,)),
-  copiedTab(b, name: '', cards: (null,)),
-);
+bool sameSetup(BridgeTab a, BridgeTab b) =>
+    sameContent(rowParts(a), rowParts(b));
 
 class const TabStrip({
   super.key,

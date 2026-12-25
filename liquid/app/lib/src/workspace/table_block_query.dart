@@ -32,10 +32,7 @@ extension _TableBlockQuery on _TableBlockState {
       unawaited(_rows.reread());
       return;
     }
-    _edit(
-      .setTabSort,
-      (now) => copiedTab(now, sorts: change(_live(now.sorts, _sortField))),
-    );
+    _edit(_tabWrite(.setTabSort, sorts: change(_liveSorts)));
   }
 
   void _setSort(String field, bool? descending) => _setSorts(
@@ -51,11 +48,10 @@ extension _TableBlockQuery on _TableBlockState {
   );
 
   void _setFilter(int of, int at, BridgeFilter? filter) => _edit(
-    .setTabFilter,
-    (now) => copiedTab(
-      now,
+    _tabWrite(
+      .setTabFilter,
       filters: changed(
-        _live(now.filters, _filterField),
+        _liveFilters,
         of,
         at,
         filter == null ? null : (_) => filter,
@@ -63,49 +59,34 @@ extension _TableBlockQuery on _TableBlockState {
     ),
   );
 
-  void _setGroup(String? field) => _edit(
-    .setTabGroup,
-    (now) => copiedTab(
-      now,
-      group: (field,),
-      subGroup: now.subGroup == field ? (null,) : null,
-    ),
-  );
+  void _setGroup(String? field) => _edit(_tabWrite(.setTabGroup, field: field));
 
   void _setSubGroup(String? field) =>
-      _edit(.setTabSubGroup, (now) => copiedTab(now, subGroup: (field,)));
+      _edit(_tabWrite(.setTabSubGroup, field: field));
 
   void _setCard(
     List<BridgeField> fields,
     Set<String> excluded,
     String? field,
     bool on,
-  ) => _edit(.setTabCards, (now) {
-    final shown = cardFieldsOf(now, fields, excluded);
+  ) {
+    final shown = cardFieldsOf(_tab, fields, excluded);
     final cards = [
       for (final each in fields.besideTitle)
         if (each.id == field ? on : shown.contains(each)) each.id,
     ];
-    return copiedTab(now, cards: (field == null ? null : cards,));
-  });
+    _edit(_tabWrite(.setTabCards, cards: field == null ? null : cards));
+  }
 
-  void _setWeek(bool week) =>
-      _edit(.setTabWeek, (now) => copiedTab(now, week: week));
+  void _setWeek(bool week) => _edit(_tabWrite(.setTabWeek, on: week));
 
-  void _setGroupUnit(BridgeGroupUnit unit) => _edit(
-    .setTabGroupUnit,
-    (now) => unit == groupUnitOf(now) ? now : copiedTab(now, groupUnit: unit),
-  );
+  void _setGroupUnit(BridgeGroupUnit unit) =>
+      _edit(_tabWrite(.setTabGroupUnit, groupUnit: unit));
 
-  void _setEmptyGroups(String field, bool shown) => _edit(
-    .setTabEmptyGroups,
-    (now) => showingEmptyGroups(now, field, shown),
-    field: field,
-    on: shown,
-  );
+  void _setEmptyGroups(String field, bool shown) =>
+      _edit(_tabWrite(.setTabEmptyGroups, field: field, on: shown));
 
-  void _setDate(String? field) =>
-      _edit(.setTabDate, (now) => copiedTab(now, date: (field,)));
+  void _setDate(String? field) => _edit(_tabWrite(.setTabDate, field: field));
 
   bool _isField(String id) =>
       _database?.fields.any((field) => field.id == id) ?? false;
@@ -132,8 +113,7 @@ extension _TableBlockQuery on _TableBlockState {
     final chosen = calendar ? _dateOf(database) : _groupOf(database);
     final eligible = [
       for (final field in database.fields)
-        if (calendar ? field.kind == .date : field.kind.serves(.group))
-          field,
+        if (calendar ? field.kind == .date : field.kind.serves(.group)) field,
     ];
     return QueryAnchor(
       anchor: (toggle, _) => SetupControl(

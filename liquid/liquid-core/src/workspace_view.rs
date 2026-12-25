@@ -391,7 +391,7 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         view: &ViewId,
         tab: &TabId,
-        change: impl FnOnce(&mut TabSetup),
+        change: impl FnOnce(&mut TabSetup) -> Result<(), Error>,
     ) -> Result<Written, Error> {
         let order = self.page(page)?.1;
         let table = table_of(order, view)?;
@@ -402,7 +402,7 @@ impl<S: Store> Workspace<S> {
             .setup
             .clone();
         let mut after = before.clone();
-        change(&mut after);
+        change(&mut after)?;
         let database = self.view_database(page, view, &table)?;
         tab::check(&database, Some(&before), &after)?;
         self.settle_joined(page, view)?;
@@ -422,7 +422,10 @@ impl<S: Store> Workspace<S> {
         let database = self.view_database(page, view, &table)?;
         let mut filters = filters.to_vec();
         database_query::numbered(&database, &mut filters)?;
-        self.write_tab(page, view, tab, |setup| setup.filters = filters)
+        self.write_tab(page, view, tab, |setup| {
+            setup.filters = filters;
+            Ok(())
+        })
     }
 
     pub(crate) fn write_tabs(

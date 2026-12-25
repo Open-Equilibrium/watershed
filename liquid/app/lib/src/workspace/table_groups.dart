@@ -8,7 +8,6 @@ import '../theme/tokens.g.dart';
 import 'cell_values.dart';
 import 'lookup.dart';
 import 'table_cells.dart';
-import 'table_tabs.dart' show copiedTab;
 import 'table_view_parts.dart' show touchFirst;
 
 final _iso = DateFormat('yyyy-MM-dd');
@@ -102,38 +101,11 @@ bool? emptyGroupsUnder(String? search, BridgeTab tab, BridgeField field) {
   return search != null && chosen == true ? null : chosen;
 }
 
-BridgeTab showingEmptyGroups(BridgeTab tab, String field, bool shown) =>
-    copiedTab(
-      tab,
-      emptyGroups: [
-        for (final chosen in tab.emptyGroups)
-          if (chosen.field != field) chosen,
-        BridgeEmptyGroups(field: field, shown: shown),
-      ],
-    );
-
 bool hidesGroup(BridgeTab tab, BridgeField field, BridgeCell value) =>
     tab.hidden.any(
       (group) => group.field == field.id && sameGroup(group.value, value),
     ) ||
     tab.layout == .board && folds(tab.folded, value);
-
-BridgeTab hidingGroup(
-  BridgeTab tab,
-  String field,
-  BridgeCell value, {
-  required bool hidden,
-}) => copiedTab(
-  tab,
-  hidden: [
-    for (final group in tab.hidden)
-      if (group.field != field || !sameGroup(group.value, value)) group,
-    if (hidden) BridgeHiddenGroup(field: field, value: unnamed(value)),
-  ],
-  folded: !hidden && folds(tab.folded, value)
-      ? foldedToggled(tab.folded, value)
-      : null,
-);
 
 List<BridgeGroup> withTotals(
   List<BridgeGroup> groups,
@@ -159,18 +131,6 @@ int? limitOf(BridgeTab tab, String field, BridgeCell value) => tab.limits
     .where((limit) => limit.field == field && sameGroup(limit.value, value))
     .firstOrNull
     ?.rows;
-
-List<BridgeGroupLimit> limitedTo(
-  BridgeTab tab,
-  String field,
-  BridgeCell value,
-  int? rows,
-) => [
-  for (final limit in tab.limits)
-    if (limit.field != field || !sameGroup(limit.value, value)) limit,
-  if (rows != null)
-    BridgeGroupLimit(field: field, value: unnamed(value), rows: rows),
-];
 
 typedef _Segment = ({
   int group,

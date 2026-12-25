@@ -17,6 +17,24 @@ bool sameContent(Object? a, Object? b) {
 List<String> _keys(Iterable<(String, BridgeCell)> of) =>
     [for (final (key, value) in of) '$key ${groupKey(value)}']..sort();
 
+List<Object?> rowParts(BridgeTab of) => [
+  (of.id, of.layout, of.group, of.groupUnit, of.date, of.week),
+  of.sorts,
+  of.filters,
+  if (of.group != null || of.layout == .board)
+    _keys([for (final value in of.folded) ('', value)]),
+  of.subGroup,
+  if (of.subGroup != null)
+    _keys([for (final value in of.subFolded) ('', value)]),
+  _keys([
+    for (final limit in of.limits)
+      ('${limit.field} ${limit.rows}', limit.value),
+  ]),
+  [for (final chosen in of.emptyGroups) '${chosen.field} ${chosen.shown}']
+    ..sort(),
+  _keys([for (final group in of.hidden) (group.field, group.value)]),
+];
+
 List<Object?>? _parts(Object? of) => switch (of) {
   final List<Object?> items => items,
   BridgeAutomationSetup() => [
@@ -49,24 +67,7 @@ List<Object?>? _parts(Object? of) => switch (of) {
   ],
   BridgeKnownAgents() => [(of.host, of.hostName), of.agents],
   BridgeStepCell() => [of.field, of.value, of.from, of.fromRow, of.change],
-  BridgeTab() => [
-    (of.id, of.name, of.layout, of.group, of.groupUnit, of.date, of.week),
-    of.cards,
-    of.sorts,
-    of.filters,
-    if (of.group != null || of.layout == .board)
-      _keys([for (final value in of.folded) ('', value)]),
-    of.subGroup,
-    if (of.subGroup != null)
-      _keys([for (final value in of.subFolded) ('', value)]),
-    _keys([
-      for (final limit in of.limits)
-        ('${limit.field} ${limit.rows}', limit.value),
-    ]),
-    [for (final chosen in of.emptyGroups) '${chosen.field} ${chosen.shown}']
-      ..sort(),
-    _keys([for (final group in of.hidden) (group.field, group.value)]),
-  ],
+  BridgeTab() => [of.name, of.cards, rowParts(of)],
   BridgeChartSetup() => [
     (of.kind, of.table, of.page, of.block, of.source),
     (of.group, of.value, of.field, of.unit),
