@@ -428,10 +428,10 @@ impl Store for Flaky {
     fn matched(
         &mut self,
         words: &[String],
-        found: Found,
+        kinds: &[Found],
         limit: usize,
-    ) -> Result<Vec<crate::IndexMatch>, Error> {
-        self.inner.matched(words, found, limit)
+    ) -> Result<Vec<(Found, crate::IndexMatch)>, Error> {
+        self.inner.matched(words, kinds, limit)
     }
 
     fn every_match(

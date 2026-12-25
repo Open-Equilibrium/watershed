@@ -90,11 +90,24 @@ pub struct VersionWalk {
     before: Option<ActionId>,
     newer: Option<(i64, Actor)>,
     ended: bool,
+    #[cfg(test)]
+    pub(crate) asks_always: bool,
+    #[cfg(test)]
+    pub(crate) asked: usize,
 }
 
 impl VersionWalk {
     pub fn ended(&self) -> bool {
         self.ended
+    }
+
+    fn waits(&self, place: usize, written: bool, concerned: bool) -> bool {
+        #[cfg(test)]
+        if self.asks_always {
+            return true;
+        }
+        let steps = self.steps.len() + usize::from(self.own.is_none() || concerned);
+        !written && self.waiting[place] < steps
     }
 
     fn take(&mut self, told: Told) {
@@ -104,6 +117,10 @@ impl VersionWalk {
             concerned,
             row_there,
         } = told;
+        #[cfg(test)]
+        {
+            self.asked += row_there.iter().flatten().count();
+        }
         if self.own.is_none() || concerned {
             self.steps.push(Step {
                 started: action.started(),
@@ -329,6 +346,10 @@ impl<S: Store> Workspace<S> {
             before: None,
             newer: None,
             ended: false,
+            #[cfg(test)]
+            asks_always: false,
+            #[cfg(test)]
+            asked: 0,
         })
     }
 
@@ -356,7 +377,7 @@ impl<S: Store> Workspace<S> {
                 &action.operation,
                 Operation::Purge { target: Purge::Page(purged) } if *purged == walk.page
             );
-            let told = self.told(walk, action)?;
+            let told = self.told(&next, action)?;
             next.take(told);
             if last {
                 next.ended = true;
@@ -377,15 +398,18 @@ impl<S: Store> Workspace<S> {
             (None, None) => written,
         };
         let mut row_there = Vec::with_capacity(walk.places.len());
-        for (table, row) in &walk.places {
+        for (place, (table, row)) in walk.places.iter().enumerate() {
             let document = Document::Table(table.clone());
-            row_there.push(match heads_of(&action, &document) {
-                Some(heads) => Some(self.held(&document)?.and_then(|doc| {
-                    model::has_all(doc, &heads)
-                        .then(|| database::row_existed(doc, table, row, &heads))
-                })),
-                None => None,
-            });
+            let heads = heads_of(&action, &document);
+            row_there.push(
+                match heads.filter(|_| walk.waits(place, written, concerned)) {
+                    Some(heads) => Some(self.held(&document)?.and_then(|doc| {
+                        model::has_all(doc, &heads)
+                            .then(|| database::row_existed(doc, table, row, &heads))
+                    })),
+                    None => None,
+                },
+            );
         }
         Ok(Told {
             action,

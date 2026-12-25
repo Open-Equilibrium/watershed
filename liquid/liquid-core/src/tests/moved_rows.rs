@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use serde_json::{Value, json};
 
+use super::history_entries::versions_asking;
 use super::wander::stand_last;
 use super::{Chance, Flaky, agrees, apply, created, new_page, read, row_query};
 use crate::database::Index;
@@ -732,6 +733,8 @@ impl World {
             _ => {
                 let page = self.pages[self.chance.below(2)].clone();
                 let versions = self.w.versions(&page).unwrap();
+                let (always, _) = versions_asking(&mut self.w, &page, true);
+                assert_eq!(versions, always);
                 let to = versions[self.chance.below(versions.len())].after.clone();
                 let restored = self.w.restore(&owner(), &page, &to).map(Some);
                 self.try_undone(restored);
