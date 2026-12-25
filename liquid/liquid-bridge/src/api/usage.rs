@@ -1,7 +1,8 @@
 use std::fmt;
 
 use meta_harness_core::{
-    ModelAlias, ModelPrice, NewLimitSource, Secret, UsageAnswer, UsagePriceChange, current_period,
+    ModelAlias, ModelPrice, NewLimitSource, PROVIDERS, Secret, UsageAnswer, UsagePriceChange,
+    current_period,
 };
 
 use crate::api::details::BridgeUsageLimits;
@@ -15,6 +16,27 @@ pub struct BridgeUsagePeriod {
     pub time_zone: String,
     pub since_time: Option<String>,
     pub until_time: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeUsageProvider {
+    pub key: String,
+    pub driver: String,
+    pub name: String,
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn providers_with_usage() -> Vec<BridgeUsageProvider> {
+    PROVIDERS
+        .iter()
+        .filter_map(|provider| {
+            Some(BridgeUsageProvider {
+                key: provider.usage?.to_owned(),
+                driver: provider.driver.to_owned(),
+                name: provider.name.to_owned(),
+            })
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
