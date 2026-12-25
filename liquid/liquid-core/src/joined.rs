@@ -573,7 +573,7 @@ impl Columns<'_> {
         });
     }
 
-    fn place(&mut self, placements: &HashMap<String, FieldId>) {
+    fn place(&mut self, joined: &Joined) {
         let mut waiting = Vec::new();
         let mut misfits = Vec::new();
         let mut placed: Vec<(FieldId, Vec<(usize, usize)>)> = Vec::new();
@@ -583,7 +583,7 @@ impl Columns<'_> {
                 if Some(field) == title {
                     continue;
                 }
-                match placements.get(&key(&member.id, known.id.as_str())) {
+                match joined.fields.get(&key(&member.id, known.id.as_str())) {
                     Some(column) => match placed.iter_mut().find(|(id, _)| id == column) {
                         Some((_, members)) => members.push((table, field)),
                         None => placed.push((column.clone(), vec![(table, field)])),
@@ -630,9 +630,12 @@ impl Columns<'_> {
         for member in waiting {
             let name = plain(&self.field(member).name);
             let kind = self.kind(member);
+            let own = own_column(&self.tables[member.0].id, &self.field(member).id);
             let joining = (1..self.built.len()).find(|&at| {
                 let column = &self.built[at];
-                column.takes(member.0, kind) && self.named(column, &name)
+                !joined.names.contains_key(&own)
+                    && column.takes(member.0, kind)
+                    && self.named(column, &name)
             });
             match joining {
                 Some(at) => {
@@ -788,7 +791,7 @@ pub(crate) fn resolve(joined: &Joined, tables: &[Member], incomplete: bool) -> J
         tables,
         built: title_column(joined, tables).into_iter().collect(),
     };
-    columns.place(&joined.fields);
+    columns.place(joined);
     let order = |column: &Building| column.members.first().copied();
     let mut at: Vec<usize> = (0..columns.built.len()).collect();
     if let Some(rest) = at.get_mut(1..) {
