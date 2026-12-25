@@ -12,8 +12,8 @@ use crate::workspace::Written;
 use crate::workspace_table::table_changed;
 use crate::{
     BlockId, Cell, Changed, ColumnMember, Created, Document, Error, FieldId, FieldKind, Filter,
-    JoinedColumn, JoinedTables, MAX_VIEW_TABLES, Match, Mutation, OptionId, PageId, Permission,
-    Place, RowId, RowQuery, TabSetup, View, ViewId, ViewRow, Workspace, values,
+    JoinedColumn, JoinedTables, MAX_VIEW_TABLES, Match, Mutation, NumberFormat, OptionId, PageId,
+    Permission, Place, RowId, RowQuery, TabSetup, View, ViewId, ViewRow, Workspace, values,
 };
 
 type Drag<'a> = (&'a FieldId, Option<&'a Cell>, &'a Cell);
@@ -495,13 +495,17 @@ impl<S: Store> Workspace<S> {
         if kind == FieldKind::Id {
             return Err(Error::WrongKind);
         }
-        let several = match column {
-            Some(id) if kind == FieldKind::Select => {
+        let like = match column {
+            Some(id) => {
                 let shown = self.joined_tables(&Permission::Owner, page, view)?;
-                shown.column(id)?.field.several
+                Some(shown.column(id)?.field.clone())
             }
-            _ => false,
+            None => None,
         };
+        let several = kind == FieldKind::Select && like.as_ref().is_some_and(|like| like.several);
+        let address = like
+            .filter(|_| kind == FieldKind::Text)
+            .and_then(|like| like.format.address());
         let mut made: Vec<(BlockId, FieldId)> = Vec::new();
         let mut written = Written::views(page);
         for table in tables {
@@ -509,6 +513,9 @@ impl<S: Store> Workspace<S> {
             let field = database::add_field(doc, table, Place::Last, name, kind)?;
             if several {
                 database::hold_several(doc, table, &field, true)?;
+            }
+            if let Some(address) = address {
+                database::set_format(doc, table, &field, &NumberFormat::of_address(address))?;
             }
             written.absorb(table_changed(table, None));
             made.push((table.clone(), field));

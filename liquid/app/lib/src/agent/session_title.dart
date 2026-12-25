@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../listening.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../session/session_state.dart';
@@ -84,12 +85,8 @@ class _SessionTitleState()
       onDoubleTap: _thread.session == null ? null : _begin,
       child: ValueListenableBuilder(
         valueListenable: _thread.sessionTitle,
-        builder: (context, title, _) => Text(
-          title ?? 'New thread',
-          maxLines: 1,
-          overflow: .ellipsis,
-          style: widget.style,
-        ),
+        builder: (context, title, _) =>
+            OneLine(title ?? 'New thread', widget.style),
       ),
     );
   }

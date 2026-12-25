@@ -1,7 +1,7 @@
 part of 'table_import_dialog.dart';
 
 typedef _KindChoice = ({
-  BridgeFieldKind kind,
+  ShownKind kind,
   bool several,
   String? table,
   String label,
@@ -50,11 +50,11 @@ class _ImportColumnState() extends State<ImportColumn> {
   List<_KindChoice> get _kinds {
     final model = widget.model;
     final sheets = model.check?.sheets ?? const [];
-    _KindChoice plain(BridgeFieldKind kind, {bool several = false}) => (
+    _KindChoice plain(ShownKind kind, {bool several = false}) => (
       kind: kind,
       several: several,
       table: null,
-      label: several ? 'Select, several values' : fieldKindName(kind),
+      label: several ? 'Select, several values' : kind.label,
     );
     return [
       plain(.text),
@@ -63,6 +63,9 @@ class _ImportColumnState() extends State<ImportColumn> {
       plain(.checkbox),
       plain(.select),
       plain(.select, several: true),
+      plain(.url),
+      plain(.email),
+      plain(.phone),
       for (final (at, sheet) in sheets.indexed)
         if (at != model.at && !sheet.skip && sheet.columns.isNotEmpty)
           (
@@ -75,14 +78,14 @@ class _ImportColumnState() extends State<ImportColumn> {
   }
 
   bool _same(_KindChoice choice) =>
-      choice.kind == _column.kind &&
+      choice.kind == _column.shown &&
       choice.several == _column.several &&
       choice.table == _column.table;
 
   String get _kindLabel {
     final column = _column;
     final options = column.options.length;
-    return switch (column.kind) {
+    return switch (column.shown) {
       .number => switch (column.format) {
         BridgeNumberFormat(style: .currency, :final currency) =>
           'Number, ${NumberFormat.simpleCurrency(name: currency).currencySymbol}',
@@ -95,7 +98,7 @@ class _ImportColumnState() extends State<ImportColumn> {
         if (column.several) 'several values',
         counted(options, 'option'),
       ].join(', '),
-      final kind => fieldKindName(kind),
+      final kind => kind.label,
     };
   }
 
@@ -106,7 +109,7 @@ class _ImportColumnState() extends State<ImportColumn> {
     entries: (choose) => [
       for (final kind in _kinds)
         MenuRow(
-          icon: fieldKindIcon(kind.kind),
+          icon: kind.kind.icon,
           label: kind.label,
           checked: _column.to == .new_ && _same(kind),
           onTap: () => choose(
@@ -126,7 +129,7 @@ class _ImportColumnState() extends State<ImportColumn> {
     ],
     child: _column.to == .leaveOut
         ? const _PickFace(label: 'Leave out')
-        : _PickFace(label: _kindLabel, icon: fieldKindIcon(_column.kind)),
+        : _PickFace(label: _kindLabel, icon: _column.shown.icon),
   );
 
   Widget _fieldPick(BuildContext context) => MenuButton<BridgeColumnChoice>(
@@ -136,7 +139,7 @@ class _ImportColumnState() extends State<ImportColumn> {
     entries: (choose) => [
       for (final field in widget.model.fieldsOf(widget.model.at))
         MenuRow(
-          icon: fieldKindIcon(field.kind),
+          icon: field.shown.icon,
           label: titled(field.name),
           checked: _column.into == field.id,
           onTap: () => choose(_choice.going(.field, field: field.id)),
@@ -159,7 +162,7 @@ class _ImportColumnState() extends State<ImportColumn> {
       .new_ => const _PickFace(label: 'New field', icon: LucideIcons.plus),
       .field => _PickFace(
         label: titled(_column.field),
-        icon: fieldKindIcon(_column.kind),
+        icon: _column.shown.icon,
       ),
     },
   );

@@ -126,12 +126,7 @@ class const ThreadCard({
                       Row(
                         children: [
                           Expanded(
-                            child: Text(
-                              project,
-                              maxLines: 1,
-                              overflow: .ellipsis,
-                              style: smallStyle(ws.textFaint),
-                            ),
+                            child: OneLine(project, smallStyle(ws.textFaint)),
                           ),
                           Expanded(
                             child: Stack(
@@ -157,12 +152,7 @@ class const ThreadCard({
                                         listed,
                                         now,
                                       );
-                                      return Text(
-                                        text,
-                                        maxLines: 1,
-                                        overflow: .ellipsis,
-                                        style: smallStyle(color),
-                                      );
+                                      return OneLine(text, smallStyle(color));
                                     },
                                   ),
                                 ),
@@ -176,11 +166,9 @@ class const ThreadCard({
                         spacing: WsMetrics.space2,
                         children: [
                           Expanded(
-                            child: Text(
+                            child: OneLine(
                               thread.title,
-                              maxLines: 1,
-                              overflow: .ellipsis,
-                              style: tide
+                              tide
                                   ? const TextStyle(
                                       fontWeight: WsMetrics.fwSemibold,
                                     )
@@ -208,23 +196,14 @@ class const ThreadCard({
                             name: state.hostNameOf(listed.address),
                           ),
                           Flexible(
-                            child: Text(
+                            child: OneLine(
                               state.hostNameOf(listed.address),
-                              maxLines: 1,
-                              overflow: .ellipsis,
-                              style: _small(ws),
+                              _small(ws),
                             ),
                           ),
                           if (thread.branch case final branch?) ...[
                             Text('·', style: _small(ws)),
-                            Flexible(
-                              child: Text(
-                                branch,
-                                maxLines: 1,
-                                overflow: .ellipsis,
-                                style: _small(ws),
-                              ),
-                            ),
+                            Flexible(child: OneLine(branch, _small(ws))),
                           ],
                           ...workMarks(context, thread.signals),
                           HostPressureMark(state: state, listed: listed),
@@ -264,7 +243,7 @@ class const ThreadCard({
         mainAxisSize: .min,
         spacing: WsMetrics.space1,
         children: [
-          Icon(icon, size: WsMetrics.iconSm, color: color),
+          SmallIcon(icon, color),
           Text('$number', style: smallStyle(color)),
         ],
       ),
@@ -315,10 +294,9 @@ class const _PinMark({required final VoidCallback onPressed})
       builder: (context, hovered, focused) => FocusRing(
         shown: focused,
         shape: const CircleBorder(),
-        child: Icon(
+        child: SmallIcon(
           LucideIcons.pin,
-          size: WsMetrics.iconSm,
-          color: hovered || focused ? ws.text : ws.textFaint,
+          hovered || focused ? ws.text : ws.textFaint,
         ),
       ),
     );

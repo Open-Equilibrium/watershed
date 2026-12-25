@@ -164,7 +164,6 @@ pub(crate) enum HostCall {
     ModelFallback {
         #[serde(flatten)]
         wanted: ModelChoice,
-        #[serde(default)]
         root: Option<String>,
     },
     Favorites,
@@ -226,7 +225,6 @@ pub(crate) enum HostCall {
     RefreshProvider(String),
     Usage {
         period: UsagePeriod,
-        #[serde(default)]
         how: UsageRead,
     },
     UsageLimits {
@@ -237,14 +235,11 @@ pub(crate) enum HostCall {
     SetUsageAccess {
         instance: String,
         allowed: bool,
-        #[serde(default)]
         how: UsageAnswer,
     },
     UseResetCredit {
         instance: String,
-        #[serde(default)]
         credit_id: Option<String>,
-        #[serde(default)]
         source: Option<String>,
     },
     LimitSources,
@@ -269,9 +264,7 @@ pub(crate) enum HostCall {
     Catalog {
         cwd: String,
         instance: String,
-        #[serde(default)]
         set: SetChoice,
-        #[serde(default)]
         changes: ToolChanges,
     },
     Projects,
@@ -421,7 +414,6 @@ pub(crate) enum ThreadCall {
     },
     Fork {
         turn: u64,
-        #[serde(default)]
         thread: Option<String>,
     },
     SideChat(Option<String>),
@@ -430,7 +422,6 @@ pub(crate) enum ThreadCall {
     SetTools {
         set: SetChoice,
         changes: ToolChanges,
-        #[serde(default)]
         turned: BTreeMap<String, bool>,
     },
     SendQueuedNow(u64),
@@ -502,7 +493,6 @@ pub(crate) enum ThreadCall {
     BrowserOpen {
         url: Option<String>,
         viewport: Option<crate::BrowserViewport>,
-        #[serde(default)]
         look: crate::BrowserLook,
     },
     BrowserClose(String),
@@ -581,7 +571,6 @@ pub(crate) enum ThreadCall {
     HandoffStart {
         environment_id: String,
         project_id: Option<String>,
-        #[serde(default)]
         request: Option<String>,
     },
     HandoffCancel,
@@ -706,7 +695,6 @@ pub(crate) enum GitCall {
         verdict: ReviewVerdict,
         body: String,
         comments: Vec<crate::LineComment>,
-        #[serde(default)]
         expected_head_sha: Option<String>,
     },
     PullRequestThreads(u64),
@@ -884,7 +872,6 @@ pub(crate) enum Stream {
         id: String,
         environment: String,
         thread: String,
-        #[serde(default)]
         through: Option<String>,
     },
     Preview {
@@ -910,22 +897,10 @@ pub(crate) enum Stream {
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(untagged)]
 pub(crate) enum Request {
-    Call {
-        id: u64,
-        call: Box<Call>,
-    },
-    Stream {
-        id: u64,
-        stream: Stream,
-    },
-    Cancel {
-        cancel: u64,
-        #[serde(default)]
-        behind: bool,
-    },
-    Credit {
-        credit: u64,
-    },
+    Call { id: u64, call: Box<Call> },
+    Stream { id: u64, stream: Stream },
+    Cancel { cancel: u64, behind: bool },
+    Credit { credit: u64 },
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -943,7 +918,6 @@ pub struct Status {
     pub pid: u32,
     pub revision: u64,
     pub reconciled: bool,
-    #[serde(default)]
     pub liq: Option<String>,
 }
 

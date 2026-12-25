@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
 use super::{
@@ -8,7 +8,8 @@ use super::{
     printable, random, revoke,
 };
 use crate::api::T3Pairing;
-use crate::store::{Store, failed};
+use crate::database::Database;
+use crate::store::Store;
 use crate::util::{TIMEOUT, hex};
 use crate::{remote, t3};
 
@@ -59,17 +60,12 @@ fn linked_host(row: &rusqlite::Row) -> rusqlite::Result<Result<LinkedHost, Strin
 
 fn linked(db: &Connection) -> Result<Vec<LinkedHost>, String> {
     let sql = format!("SELECT {LINKED_HOST_COLUMNS} FROM host_link ORDER BY name");
-    let mut statement = db.prepare(&sql).map_err(failed)?;
-    let rows = statement.query_map([], linked_host).map_err(failed)?;
-    rows.map(|row| row.map_err(failed)?).collect()
+    db.all(&sql, [], linked_host)?
 }
 
 fn linked_by(db: &Connection, column: &str, value: &str) -> Result<Option<LinkedHost>, String> {
     let sql = format!("SELECT {LINKED_HOST_COLUMNS} FROM host_link WHERE {column} = ?1");
-    db.query_row(&sql, [value], linked_host)
-        .optional()
-        .map_err(failed)?
-        .transpose()
+    db.found(&sql, [value], linked_host)?.transpose()
 }
 
 pub(crate) fn linked_environment(
@@ -80,7 +76,7 @@ pub(crate) fn linked_environment(
 }
 
 fn insert_linked_host(db: &Connection, host: &LinkedHost) -> Result<(), String> {
-    db.execute(
+    db.run(
         &format!("INSERT INTO host_link ({LINKED_HOST_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6)"),
         params![
             host.name,
@@ -91,8 +87,6 @@ fn insert_linked_host(db: &Connection, host: &LinkedHost) -> Result<(), String> 
             host.client
         ],
     )
-    .map(|_| ())
-    .map_err(failed)
 }
 
 fn pairing_name(host: &str) -> String {
@@ -187,8 +181,7 @@ impl Links {
         }
         store
             .db()
-            .execute("DELETE FROM host_link WHERE name = ?1", [name])
-            .map_err(failed)?;
+            .run("DELETE FROM host_link WHERE name = ?1", [name])?;
         Ok(host.client)
     }
 

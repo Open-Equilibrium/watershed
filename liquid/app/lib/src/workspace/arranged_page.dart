@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../after_build.dart';
+import '../controls.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -397,10 +398,9 @@ class _ArrangedPageState() extends State<ArrangedPage> {
                 border: selected ? ws.accent : ws.border,
               ),
               alignment: .center,
-              child: Icon(
+              child: SmallIcon(
                 LucideIcons.gripVertical,
-                size: WsMetrics.iconSm,
-                color: selected ? ws.surface : ws.textMuted,
+                selected ? ws.surface : ws.textMuted,
               ),
             ),
           ),

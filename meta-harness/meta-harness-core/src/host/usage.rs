@@ -20,9 +20,7 @@ pub struct UsagePeriod {
     pub since_day: String,
     pub until_day: String,
     pub time_zone: String,
-    #[serde(default)]
     pub since_time: Option<String>,
-    #[serde(default)]
     pub until_time: Option<String>,
 }
 
@@ -41,11 +39,8 @@ pub struct UsageSummary {
     pub sources: Vec<UsageSource>,
     pub pricing_source: Option<String>,
     pub priced_at_ms: Option<u64>,
-    #[serde(default)]
     pub chatgpt_sharing: bool,
-    #[serde(default)]
     pub access_requests: Vec<UsageAccessRequest>,
-    #[serde(default)]
     pub access_problem: Option<String>,
 }
 
@@ -168,9 +163,7 @@ pub struct ResetCreditUse {
 pub struct ProviderLimits {
     pub provider: String,
     pub limits: UsageLimits,
-    #[serde(default)]
     pub account: LimitsAccount,
-    #[serde(default)]
     pub source: Option<LimitSource>,
 }
 
@@ -193,7 +186,6 @@ pub struct LimitsAccount {
     pub workspace_id: Option<String>,
     pub accent_color: Option<String>,
     pub credential_fingerprint: Option<String>,
-    #[serde(default)]
     pub endpoint: Option<String>,
     pub checked_at_ms: Option<u64>,
     pub quiet: bool,

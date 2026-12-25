@@ -13,7 +13,6 @@ import 'fill_bar.dart';
 import 'session_card_rows.dart';
 import 'session_card_statistics.dart';
 import 'usage_access.dart';
-import 'usage_limits.dart';
 
 class const UsageSection({
   super.key,
@@ -122,9 +121,9 @@ class const _LimitRow(final CardLimit limit) extends StatelessWidget {
     );
   }
 
-  static String _paceLabel(UsagePace pace) => switch (pace) {
+  static String _paceLabel(BridgePace pace) => switch (pace) {
     .ahead => 'Ahead of pace',
-    .on => 'On pace',
+    .on_ => 'On pace',
     .under => 'Under pace',
   };
 }

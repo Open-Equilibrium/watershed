@@ -2,7 +2,8 @@ use rusqlite::{Connection, params};
 use sha2::Digest as _;
 
 use super::{Blocks, Change, apply, diff_blocks, json};
-use crate::store::{failed, parse};
+use crate::database::failed;
+use crate::store::parse;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS stored_block (

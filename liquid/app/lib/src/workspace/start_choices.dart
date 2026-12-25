@@ -261,7 +261,7 @@ class const _Choice({
               mainAxisSize: .min,
               spacing: WsMetrics.space2,
               children: [
-                Icon(icon, size: WsMetrics.iconSm, color: color),
+                SmallIcon(icon, color),
                 Text(label, style: compactStyle(color)),
                 if (opens)
                   Icon(LucideIcons.chevronDown, size: 12, color: color),

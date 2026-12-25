@@ -28,12 +28,7 @@ class const LinkAddress({
             ).copyWith(decoration: open == null ? .none : .underline),
           ),
         ),
-        if (open != null)
-          Icon(
-            LucideIcons.arrowUpRight,
-            size: WsMetrics.iconSm,
-            color: ws.text,
-          ),
+        if (open != null) SmallIcon(LucideIcons.arrowUpRight, ws.text),
       ],
     );
     if (open == null) return Tooltip(message: url, child: content);

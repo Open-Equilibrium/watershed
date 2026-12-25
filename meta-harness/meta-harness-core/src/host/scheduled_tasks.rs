@@ -28,14 +28,11 @@ pub struct ScheduledTask {
     pub prompt: String,
     pub thread: Option<String>,
     pub failure: Option<String>,
-    #[serde(default)]
     pub setup: Option<TaskSetup>,
-    #[serde(default)]
     pub webhook: Option<WebhookSettings>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
-#[serde(default)]
 pub struct TaskEdit {
     pub title: Option<String>,
     pub prompt: Option<String>,

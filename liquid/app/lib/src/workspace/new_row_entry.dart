@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../after_build.dart';
+import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
 import '../theme/icons.dart';
@@ -24,14 +25,7 @@ class const TableChip(final String name, {super.key}) extends StatelessWidget {
       children: [
         Icon(LucideIcons.table, size: 12, color: ws.textMuted),
         const SizedBox(width: WsMetrics.space1),
-        Flexible(
-          child: Text(
-            name,
-            maxLines: 1,
-            overflow: .ellipsis,
-            style: smallStyle(ws.textMuted),
-          ),
-        ),
+        Flexible(child: OneLine(name, smallStyle(ws.textMuted))),
       ],
     );
   }
@@ -50,13 +44,11 @@ class const NewRowButton({
         Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
         const SizedBox(width: WsMetrics.space2),
         Flexible(
-          child: Text(
+          child: OneLine(
             offered.length == 1
                 ? 'New in ${data.nameOf(offered.single)}'
                 : 'New',
-            maxLines: 1,
-            overflow: .ellipsis,
-            style: compactStyle(ws.textFaint),
+            compactStyle(ws.textFaint),
           ),
         ),
       ],
@@ -384,14 +376,7 @@ class _NewRowEntryState() extends State<NewRowEntry> {
                 spacing: WsMetrics.space1,
                 children: [
                   Icon(LucideIcons.table, size: 12, color: ws.accent),
-                  Flexible(
-                    child: Text(
-                      name,
-                      maxLines: 1,
-                      overflow: .ellipsis,
-                      style: smallStyle(ws.accent),
-                    ),
-                  ),
+                  Flexible(child: OneLine(name, smallStyle(ws.accent))),
                   if (many)
                     Icon(LucideIcons.chevronDown, size: 12, color: ws.accent),
                 ],
@@ -481,13 +466,11 @@ class _NewRowEntryState() extends State<NewRowEntry> {
           Expanded(
             child:
                 _refusal() ??
-                Text(
+                OneLine(
                   _tables.length > 1
                       ? '⏎ adds it, Tab changes the Table'
                       : '⏎ adds it',
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: compactStyle(ws.textFaint),
+                  compactStyle(ws.textFaint),
                 ),
           ),
         ],

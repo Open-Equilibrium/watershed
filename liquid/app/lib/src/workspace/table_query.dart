@@ -237,7 +237,7 @@ class const SortMenu({
       for (final (at, sort) in sorts.indexed)
         if (fields.byId(sort.field) case final field?)
           MenuRow(
-            icon: fieldKindIcon(field.kind),
+            icon: field.shown.icon,
             label: field.name,
             detail: sortDirection(field, sort),
             onTap: () => onSet(sort.field, !sort.descending),
@@ -252,7 +252,7 @@ class const SortMenu({
         const MenuHeading('Add a sort'),
         for (final field in addable)
           MenuRow(
-            icon: fieldKindIcon(field.kind),
+            icon: field.shown.icon,
             label: field.name,
             onTap: () => onSet(field.id, false),
           ),
@@ -276,7 +276,7 @@ class const CardFieldsMenu({
       for (final field in fields)
         MenuRow(
           key: Key('card field ${field.id}'),
-          icon: fieldKindIcon(field.kind),
+          icon: field.shown.icon,
           label: field.name,
           checked: ids.contains(field.id),
           onTap: () => onSet(field.id, on: !ids.contains(field.id)),
@@ -878,7 +878,7 @@ class _FilterEditorState() extends State<FilterEditor> {
               _Choosing.field => _choices([
                 for (final field in widget.fields)
                   MenuRow(
-                    icon: fieldKindIcon(field.kind),
+                    icon: field.shown.icon,
                     label: field.name,
                     checked: field.id == _field.id,
                     onTap: () => _choose(() {

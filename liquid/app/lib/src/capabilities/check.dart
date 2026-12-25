@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../controls.dart' show focusRing;
+import '../controls.dart' show SmallIcon, focusRing;
 import '../rust/api/capabilities.dart';
 import '../rust/api/capabilities_area.dart';
 import '../theme/icons.dart';
@@ -241,11 +241,7 @@ class _ErrorButtonState() extends State<_ErrorButton> {
                 mainAxisSize: .min,
                 spacing: 6,
                 children: [
-                  Icon(
-                    LucideIcons.triangleAlert,
-                    size: WsMetrics.iconSm,
-                    color: ws.danger,
-                  ),
+                  SmallIcon(LucideIcons.triangleAlert, ws.danger),
                   Text(
                     widget.label,
                     style: TextStyle(

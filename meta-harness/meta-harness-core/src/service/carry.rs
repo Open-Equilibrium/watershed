@@ -181,7 +181,7 @@ fn carry_new(shared: &Arc<Shared>, departed: freed::Departed) -> Result<(), Stri
 fn new_among(shared: &Shared, departed: freed::Departed) -> Result<Vec<Departed>, String> {
     let uses_sets = sets::offered(shared)?.sets.is_some();
     let mut db = shared.store.db();
-    let tx = db.transaction().map_err(crate::store::failed)?;
+    let tx = db.transaction().map_err(crate::database::failed)?;
     let earlier = unfinished_moves::first_look(&tx)?;
     let mut new = Vec::new();
     let departed = departed.into_iter();
@@ -204,7 +204,7 @@ fn new_among(shared: &Shared, departed: freed::Departed) -> Result<Vec<Departed>
             None => unfinished_moves::note(&tx, &departed, State::Done)?,
         }
     }
-    tx.commit().map_err(crate::store::failed)?;
+    tx.commit().map_err(crate::database::failed)?;
     Ok(new)
 }
 

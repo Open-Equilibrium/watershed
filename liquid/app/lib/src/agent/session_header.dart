@@ -60,12 +60,7 @@ class const SessionHeader({
       margin: const .only(left: WsMetrics.space3),
       padding: const .symmetric(horizontal: WsMetrics.space2),
       decoration: roundedBox(null, border: ws.borderStrong),
-      child: Text(
-        text,
-        maxLines: 1,
-        overflow: .ellipsis,
-        style: smallStyle(ws.textMuted),
-      ),
+      child: OneLine(text, smallStyle(ws.textMuted)),
     );
     return Container(
       key: const Key('session-header'),
@@ -88,11 +83,7 @@ class const SessionHeader({
                     ),
                   ),
                 ),
-                Icon(
-                  LucideIcons.chevronRight,
-                  size: WsMetrics.iconSm,
-                  color: ws.textFaint,
-                ),
+                SmallIcon(LucideIcons.chevronRight, ws.textFaint),
                 Flexible(
                   child: SessionTitle(
                     state: state,
@@ -145,8 +136,7 @@ class const _ProjectName({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    Widget text(Color color) =>
-        Text(name, maxLines: 1, overflow: .ellipsis, style: smallStyle(color));
+    Widget text(Color color) => OneLine(name, smallStyle(color));
     final onNewThread = this.onNewThread;
     if (onNewThread == null) return text(ws.textMuted);
     return ChromeButton(

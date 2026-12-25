@@ -96,11 +96,9 @@ class _CommitDialogState() extends State<_CommitDialog> {
                   children: [
                     Text('Branch', style: muted),
                     Expanded(
-                      child: Text(
+                      child: OneLine(
                         status?.branch ?? '(detached HEAD)',
-                        maxLines: 1,
-                        overflow: .ellipsis,
-                        style: compactStyle(ws.text, WsMetrics.fwMedium),
+                        compactStyle(ws.text, WsMetrics.fwMedium),
                       ),
                     ),
                     if (status?.defaultBranch ?? false)
@@ -215,11 +213,9 @@ class _CommitDialogState() extends State<_CommitDialog> {
             }),
           ),
         Expanded(
-          child: Text(
+          child: OneLine(
             file.shown,
-            maxLines: 1,
-            overflow: .ellipsis,
-            style: monoStyle(context, color: excluded ? ws.textMuted : null),
+            monoStyle(context, color: excluded ? ws.textMuted : null),
           ),
         ),
         if (excluded) Text('Excluded', style: muted) else _counts([file]),

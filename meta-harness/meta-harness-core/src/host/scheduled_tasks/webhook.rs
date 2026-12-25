@@ -21,7 +21,6 @@ pub enum FilterTest {
 pub struct WebhookFilter {
     pub path: String,
     pub test: FilterTest,
-    #[serde(default)]
     pub values: Vec<String>,
 }
 
@@ -67,7 +66,6 @@ pub enum SignatureEdit {
     Remove,
     Check {
         signature: WebhookSignature,
-        #[serde(default)]
         secret: Option<Secret>,
     },
 }

@@ -919,14 +919,7 @@ class const _Ping({super.key}) extends StatelessWidget {
       opacity: 1 - value,
       child: Transform.scale(
         scale: 1 + value,
-        child: Container(
-          width: 16,
-          height: 16,
-          decoration: BoxDecoration(
-            shape: .circle,
-            color: context.ws.accent.withValues(alpha: 0.25),
-          ),
-        ),
+        child: ColourDot(context.ws.accent.withValues(alpha: 0.25), size: 16),
       ),
     ),
   );

@@ -309,14 +309,9 @@ class const _SubagentRow({
                           spacing: WsMetrics.space2,
                           children: [
                             Flexible(
-                              child: Text(
+                              child: OneLine(
                                 title,
-                                maxLines: 1,
-                                overflow: .ellipsis,
-                                style: compactStyle(
-                                  ws.text,
-                                  WsMetrics.fwMedium,
-                                ),
+                                compactStyle(ws.text, WsMetrics.fwMedium),
                               ),
                             ),
                             if (row.place case final place?)
@@ -325,11 +320,7 @@ class const _SubagentRow({
                                 style: smallStyle(ws.textMuted),
                               ),
                             if (row.children > 0) ...[
-                              Icon(
-                                LucideIcons.gitFork,
-                                size: WsMetrics.iconSm,
-                                color: ws.textFaint,
-                              ),
+                              SmallIcon(LucideIcons.gitFork, ws.textFaint),
                               Text(
                                 '${row.children}',
                                 style: smallStyle(ws.textMuted),
@@ -346,13 +337,9 @@ class const _SubagentRow({
                       spacing: WsMetrics.space2,
                       children: [
                         Expanded(
-                          child: Text(
+                          child: OneLine(
                             meta,
-                            maxLines: 1,
-                            overflow: .ellipsis,
-                            style: smallStyle(
-                              row.failed ? ws.danger : ws.textMuted,
-                            ),
+                            smallStyle(row.failed ? ws.danger : ws.textMuted),
                           ),
                         ),
                         if (updated != null)
@@ -417,19 +404,11 @@ class const _PhaseRow({
         child: Row(
           spacing: WsMetrics.space2,
           children: [
-            Icon(
+            SmallIcon(
               open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
-              size: WsMetrics.iconSm,
-              color: ws.textFaint,
+              ws.textFaint,
             ),
-            Expanded(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: smallStyle(ws.textMuted),
-              ),
-            ),
+            Expanded(child: OneLine(title, smallStyle(ws.textMuted))),
             Ticking(
               active: running && started.isNotEmpty,
               since: started.isEmpty ? null : started.reduce(math.min),

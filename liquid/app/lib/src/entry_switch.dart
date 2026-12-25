@@ -18,11 +18,7 @@ class const SwitchMark({super.key, required final bool on})
         color: on ? ws.accent : ws.borderStrong,
         shape: const StadiumBorder(),
       ),
-      child: Container(
-        width: 12,
-        height: 12,
-        decoration: BoxDecoration(color: ws.surface, shape: .circle),
-      ),
+      child: ColourDot(ws.surface, size: 12),
     );
   }
 }

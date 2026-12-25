@@ -50,16 +50,13 @@ pub struct GitHubAccountHost {
     pub environment_variable: Option<String>,
     pub overrides: Vec<AccountOverride>,
     pub candidates: Vec<AccountCandidate>,
-    #[serde(default)]
     pub projects: Vec<AccountProject>,
-    #[serde(default)]
     pub off: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct AccountRule {
     pub host: String,
-    #[serde(default)]
     pub scope: Option<(AccountRuleKind, String)>,
     pub account: Option<String>,
 }

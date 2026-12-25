@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use super::fake_t3::{Fake, fail, ok};
 use super::thread::{follow_answering, projection, run};
 use crate::api::{Call, HostCall, Pairing, T3Pairing, ThreadCall};
-use crate::event::{RequestId, Secret, SecretField};
+use crate::event::{RequestId, Secret};
 use crate::host::pasted_key::store_pasted_key;
 use crate::remote::answer_lost;
 
@@ -168,13 +168,6 @@ async fn a_signing_secret_shows_in_no_debug_output_or_error_and_a_lost_answer_is
         fake.close();
     });
     assert!(answer_lost(&lost), "{lost}");
-}
-
-#[test]
-fn a_secret_field_from_a_host_that_knows_no_optional_fields_is_required() {
-    let field = json!({"name": "user", "label": "User", "placeholder": null, "secret": false});
-    let field: SecretField = serde_json::from_value(field).unwrap();
-    assert!(!field.optional);
 }
 
 #[tokio::test(flavor = "multi_thread")]

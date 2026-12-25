@@ -183,14 +183,7 @@ class _ComposerQueueState() extends State<ComposerQueue> {
       spacing: WsMetrics.space1,
       children: [
         Icon(icon, size: 12, color: ws.textFaint),
-        Flexible(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: .ellipsis,
-            style: smallStyle(ws.textMuted),
-          ),
-        ),
+        Flexible(child: OneLine(label, smallStyle(ws.textMuted))),
       ],
     );
     if (opens == null) return line;
@@ -234,13 +227,7 @@ class _ComposerQueueState() extends State<ComposerQueue> {
                 ),
             ],
           ),
-        if (text.isNotEmpty)
-          Text(
-            text,
-            maxLines: 1,
-            overflow: .ellipsis,
-            style: compactStyle(context.ws.textMuted),
-          ),
+        if (text.isNotEmpty) OneLine(text, compactStyle(context.ws.textMuted)),
       ],
     );
   }

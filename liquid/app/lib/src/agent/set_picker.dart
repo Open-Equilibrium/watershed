@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/thread_tools.dart';
 import '../session/agents_state.dart';
@@ -86,12 +87,7 @@ class const _SetLabel({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final title = Text(
-      name,
-      maxLines: 1,
-      overflow: .ellipsis,
-      style: uiStyle(ws.text),
-    );
+    final title = OneLine(name, uiStyle(ws.text));
     final note = Text(
       detail,
       maxLines: 1,
@@ -372,21 +368,12 @@ class const AgentSetRow({
             child: Row(
               mainAxisAlignment: .spaceBetween,
               children: [
-                const Flexible(
-                  flex: 3,
-                  child: Text(
-                    'Capability set',
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                  ),
-                ),
+                const Flexible(flex: 3, child: OneLine('Capability set', null)),
                 Flexible(
                   flex: 2,
-                  child: Text(
+                  child: OneLine(
                     setName(sets, agent.setId),
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                    style: small(ws.textFaint),
+                    small(ws.textFaint),
                   ),
                 ),
               ],
