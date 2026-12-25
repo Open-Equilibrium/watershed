@@ -34,7 +34,7 @@ Finder pressedBy(Finder shown) =>
 
 Future<void> tabTo(WidgetTester tester, Finder target) async {
   final inside = find.descendant(of: target, matching: find.byType(Focus));
-  for (var press = 0; press < 40; press++) {
+  for (var press = 0; press < 80; press++) {
     final focus = FocusManager.instance.primaryFocus?.context;
     if (focus != null && inside.evaluate().contains(focus)) return;
     await tester.sendKeyEvent(.tab);
