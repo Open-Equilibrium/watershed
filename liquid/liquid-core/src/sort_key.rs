@@ -34,6 +34,22 @@ pub(crate) fn usable(key: Option<&str>) -> Option<&str> {
     })
 }
 
+pub(crate) fn as_placed(key: &str, id: &str, others: &[String]) -> String {
+    let tied = others
+        .iter()
+        .filter(|other| own(Some(other)) == own(Some(key)));
+    if usable(Some(key)).is_none() || tied.count() < 2 {
+        return key.into();
+    }
+    let first = [SMALLEST, &midpoint(b"", None)].concat();
+    let first = String::from_utf8(first).expect("ASCII digits");
+    let placed = [key, id, &first].join(&WITHIN.to_string());
+    match placed.len() > MAX_KEY {
+        true => key.into(),
+        false => placed,
+    }
+}
+
 fn own(key: Option<&str>) -> Option<&str> {
     key.map(|key| key.split_once(WITHIN).map_or(key, |(own, _)| own))
 }

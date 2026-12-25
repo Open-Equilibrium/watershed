@@ -218,6 +218,19 @@ extension _TableBlockRange on _TableBlockState {
     }
   }
 
+  Future<void> _startPagesAgain() async {
+    final range = _range.range;
+    if (range == null) return;
+    try {
+      final rows = await _rowsOf(_picked(range));
+      await _state.templates.startAgain(_block, [
+        for (final id in rows) id.row,
+      ]);
+    } on Object catch (error) {
+      _state.report('Liquid did not start the Pages again: $error');
+    }
+  }
+
   Future<({BridgeCellRange cells, List<BridgeDependent> dependents})>
   _removable(_Picked picked) async {
     await _state.settled;
@@ -412,6 +425,12 @@ extension _TableBlockRange on _TableBlockState {
         const MenuDivider(),
         row(LucideIcons.eraser, 'Clear', _clearCells, keys: '⌫'),
       ],
+      if (!_overTables && _database?.pageTemplate != null)
+        row(
+          LucideIcons.rotateCcw,
+          'Start ${counted(range.height, 'Page')} again from the template',
+          _startPagesAgain,
+        ),
       row(
         LucideIcons.trash,
         'Delete ${counted(range.height, 'row')}',

@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use serde_json::{Value, json};
 
+use super::history_entries::versions_asking;
 use super::wander::stand_last;
 use super::{Chance, Flaky, agrees, apply, created, new_page, read, row_query};
 use crate::database::Index;
@@ -732,6 +733,8 @@ impl World {
             _ => {
                 let page = self.pages[self.chance.below(2)].clone();
                 let versions = self.w.versions(&page).unwrap();
+                let (always, _) = versions_asking(&mut self.w, &page, true);
+                assert_eq!(versions, always);
                 let to = versions[self.chance.below(versions.len())].after.clone();
                 let restored = self.w.restore(&owner(), &page, &to).map(Some);
                 self.try_undone(restored);
@@ -804,11 +807,13 @@ impl World {
             let Ok(doc) = self.w.doc(&Document::Table(table.clone())) else {
                 continue;
             };
-            let fresh = Index::read(doc, &table).map(|index| (index.row_ids(), index.gone));
-            if let Ok((rows, left)) = fresh {
+            let fresh =
+                Index::read(doc, &table).map(|index| (index.row_ids(), index.gone, index.values));
+            if let Ok((rows, left, values)) = fresh {
                 let index = self.w.database_index(&table).unwrap().1;
                 assert_eq!(index.row_ids(), rows, "{step}");
                 assert_eq!(index.gone, left, "{step}");
+                assert_eq!(index.values, values, "{step}");
             }
             let doc = self.w.doc(&Document::Table(table.clone())).unwrap();
             let gone = row_move::all_moved(doc, &table);
