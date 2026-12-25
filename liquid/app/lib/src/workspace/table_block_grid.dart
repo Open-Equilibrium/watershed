@@ -351,6 +351,7 @@ extension _TableBlockGrid on _TableBlockState {
       days: days,
       uploading: uploading,
       format: field.format,
+      address: field.address,
       onLink: switch (field.link) {
         final table? => (row) => unawaited(_state.openRow(table, row)),
         null => null,
@@ -517,7 +518,7 @@ extension _TableBlockGrid on _TableBlockState {
                               Icon(
                                 fields[index].id == tableColumn
                                     ? LucideIcons.table
-                                    : fieldKindIcon(fields[index].kind),
+                                    : fields[index].shown.icon,
                                 size: 14,
                                 color: ws.textFaint,
                               ),

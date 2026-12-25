@@ -5,6 +5,7 @@ import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'address_view.dart';
 import 'file_cells.dart';
 import 'cell_values.dart';
 import 'link_cells.dart';
@@ -164,6 +165,7 @@ class const CellView({
   required final DateFormat days,
   final List<PendingUpload> uploading = const [],
   final BridgeNumberFormat? format,
+  final BridgeAddressKind? address,
   final ValueChanged<String>? onLink,
   final MovedLinks? moved,
   final bool wrap = false,
@@ -179,7 +181,10 @@ class const CellView({
         uploading: uploading,
       ),
       null || .empty => const SizedBox.shrink(),
-      .text => cellText(cell!.text ?? ''),
+      .text => switch (addressOf(address, cell!.text)) {
+        final opened? => AddressView(text: cell.text!, address: opened),
+        null => cellText(cell.text ?? ''),
+      },
       .links => LinkChips(links: cell!.links, onOpen: onLink, moved: moved),
       .number => cellText(
         fieldNumberText(format, numbers, cell!.number),

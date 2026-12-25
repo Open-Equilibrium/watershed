@@ -23,14 +23,6 @@ enum _Open() {
   options,
 }
 
-const convertible = [
-  BridgeFieldKind.text,
-  BridgeFieldKind.number,
-  BridgeFieldKind.select,
-  BridgeFieldKind.date,
-  BridgeFieldKind.checkbox,
-];
-
 final _numbered = RegExp(r'^Column \d+$');
 
 const _currencies = ['USD', 'EUR', 'GBP'];
@@ -45,7 +37,7 @@ class const FieldMenu({
   required final void Function(BridgeOption option, String name, int color)
   onOption,
   required final void Function(BridgeOption option) onRemoveOption,
-  required final ValueChanged<BridgeFieldKind> onKind,
+  required final ValueChanged<ShownKind> onKind,
   required final ValueChanged<BridgeNumberFormat> onFormat,
   required final Future<void> Function(String prefix) onPrefix,
   required final ValueChanged<bool> onSeveral,
@@ -289,6 +281,7 @@ class _FieldMenuState() extends State<FieldMenu> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final kind = widget.field.kind;
+    final shown = widget.field.shown;
     final ids = widget.ids;
     if (ids != null && _numbering) {
       return IdForm(
@@ -302,8 +295,8 @@ class _FieldMenuState() extends State<FieldMenu> {
       );
     }
     final choices = [
-      ...widget.field.found ? addableFields : convertible,
-      if (widget.field.found && ids != null) BridgeFieldKind.id,
+      ...widget.field.found ? ShownKind.addable : ShownKind.convertible,
+      if (widget.field.found && ids != null) ShownKind.id,
     ];
     final entries = <MenuEntry>[
       MenuWidget(
@@ -330,17 +323,17 @@ class _FieldMenuState() extends State<FieldMenu> {
         GestureDetector(
           key: const Key('field kind'),
           behavior: .opaque,
-          onTap: choices.contains(kind) ? () => _toggle(.kind) : null,
-          child: _kindRow(context, kind),
+          onTap: choices.contains(shown) ? () => _toggle(.kind) : null,
+          child: _kindRow(context, shown),
         ),
       ),
       if (_open == .kind)
         for (final choice in choices)
           MenuRow(
             key: Key('kind ${choice.name}'),
-            icon: fieldKindIcon(choice),
-            label: fieldKindName(choice),
-            checked: choice == kind,
+            icon: choice.icon,
+            label: choice.label,
+            checked: choice == shown,
             onTap: () {
               if (choice == .id) return setState(() => _numbering = true);
               setState(() => _open = null);
@@ -428,7 +421,7 @@ class _FieldMenuState() extends State<FieldMenu> {
     );
   }
 
-  static Widget _kindRow(BuildContext context, BridgeFieldKind kind) {
+  static Widget _kindRow(BuildContext context, ShownKind kind) {
     final ws = context.ws;
     return Container(
       height: WsMetrics.rowMenu,
@@ -436,12 +429,8 @@ class _FieldMenuState() extends State<FieldMenu> {
       child: Row(
         spacing: WsMetrics.space3,
         children: [
-          Icon(
-            fieldKindIcon(kind),
-            size: WsMetrics.iconMd,
-            color: ws.textMuted,
-          ),
-          Expanded(child: Text(fieldKindName(kind), style: uiStyle(ws.text))),
+          Icon(kind.icon, size: WsMetrics.iconMd, color: ws.textMuted),
+          Expanded(child: Text(kind.label, style: uiStyle(ws.text))),
           Text('kind', style: smallStyle(ws.textFaint)),
         ],
       ),
@@ -503,7 +492,7 @@ class FieldMenus({
   option,
   required final Future<void> Function(String field, BridgeOption option)
   removeOption,
-  required final void Function(String field, BridgeFieldKind kind) kind,
+  required final void Function(String field, ShownKind kind) kind,
   required final void Function(String field, BridgeNumberFormat format) format,
   required final Future<void> Function(String field, String prefix) prefix,
   required final void Function(BridgeField field, bool several) several,

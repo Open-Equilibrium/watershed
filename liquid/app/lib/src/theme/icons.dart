@@ -105,6 +105,8 @@ abstract final class LucideIcons() {
   static const cloud = IconData(0xe088, fontFamily: _family);
   static const monitor = IconData(0xe11d, fontFamily: _family);
   static const globe = IconData(0xe0e8, fontFamily: _family);
+  static const mail = IconData(0xe10f, fontFamily: _family);
+  static const phone = IconData(0xe133, fontFamily: _family);
   static const globeOff = IconData(0xe6b5, fontFamily: _family);
   static const history = IconData(0xe1f5, fontFamily: _family);
   static const radioTower = IconData(0xe404, fontFamily: _family);

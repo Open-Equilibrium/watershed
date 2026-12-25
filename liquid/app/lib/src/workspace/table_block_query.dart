@@ -155,7 +155,7 @@ extension _TableBlockQuery on _TableBlockState {
         for (final field in eligible)
           queryChoice(
             close,
-            fieldKindIcon(field.kind),
+            field.shown.icon,
             field.name,
             () => calendar ? _setDate(field.id) : _setGroup(field.id),
             checked: field.id == chosen?.id,
@@ -212,7 +212,7 @@ extension _TableBlockQuery on _TableBlockState {
           if (field.id != group.id && groupable.contains(field.kind))
             queryChoice(
               close,
-              fieldKindIcon(field.kind),
+              field.shown.icon,
               field.name,
               () => _setSubGroup(field.id),
               checked: field.id == chosen?.id,

@@ -388,6 +388,14 @@ extension _TableBlockRange on _TableBlockState {
     return .handled;
   }
 
+  (BridgeField, String?) _addressIn(CellRange range) {
+    final column = _fields[range.left];
+    final row = range.height * range.width == 1 ? _rows.at(range.top) : null;
+    if (row == null) return (column, null);
+    final field = _dataNow.fieldIn(row, column) ?? column;
+    return (field, addressOf(field.address, cellOf(row, field.id)?.text));
+  }
+
   List<MenuEntry> _rangeRows(
     ValueChanged<VoidCallback> choose, {
     bool short = false,
@@ -407,7 +415,14 @@ extension _TableBlockRange on _TableBlockState {
       danger: danger,
       onTap: () => choose(() => unawaited(run())),
     );
+    final (field, address) = _addressIn(range);
     return [
+      if (address != null)
+        row(
+          field.shown.icon,
+          opensAddress(field.address!),
+          () => Links.open(address),
+        ),
       if (!short) row(LucideIcons.copy, 'Copy', _copyCells, keys: '⌘C'),
       row(
         LucideIcons.clipboardCopy,

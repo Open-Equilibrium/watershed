@@ -106,6 +106,8 @@ bool get linkModifierHeld {
       keys.isAltPressed;
 }
 
+final _phone = RegExp(r'^tel:\+?\d+$');
+
 abstract final class Links() {
   static bool Function(Uri url)? inApp;
 
@@ -127,10 +129,11 @@ abstract final class Links() {
   }
 
   static Future<void> Function(String url) browse = (url) async {
-    if (pastedAddress(url) == null ||
-        url.startsWith(pageLink) ||
-        url.startsWith(sourceLink) ||
-        url.startsWith(threadLink)) {
+    if (!_phone.hasMatch(url) &&
+        (pastedAddress(url) == null ||
+            url.startsWith(pageLink) ||
+            url.startsWith(sourceLink) ||
+            url.startsWith(threadLink))) {
       return;
     }
     if (Platform.isMacOS) {

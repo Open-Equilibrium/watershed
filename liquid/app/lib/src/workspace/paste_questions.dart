@@ -65,7 +65,7 @@ IconData _iconOf(BridgePasteMisfit problem) => switch (problem) {
   .noDate => LucideIcons.calendar,
   .noCheck => LucideIcons.squareCheck,
   .tooManyOptions || .tooManyValues => LucideIcons.circleChevronDown,
-  .noFile => fieldKindIcon(.file),
+  .noFile => ShownKind.file.icon,
   .noTable || .missing || .several => LucideIcons.link,
 };
 

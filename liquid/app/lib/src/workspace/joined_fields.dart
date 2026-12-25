@@ -247,9 +247,9 @@ class const _FieldRow({
 
   String _clashText() {
     final parts = [
-      '${fieldKindName(_field.kind)} in $_tables',
+      '${_field.shown.label} in $_tables',
       for (final clash in clashes)
-        '${fieldKindName(clash.field.kind).toLowerCase()} in '
+        '${clash.field.shown.label.toLowerCase()} in '
             '${data.nameOf(clash.member.table)}',
     ];
     return parts.join(', ');
@@ -305,7 +305,7 @@ class const _FieldRow({
                       child: Row(
                         children: [
                           Icon(
-                            fieldKindIcon(_field.kind),
+                            _field.shown.icon,
                             size: 14,
                             color: ws.textFaint,
                           ),
@@ -390,17 +390,8 @@ class const _FieldRow({
     );
   }
 
-  static const _convertible = {
-    BridgeFieldKind.text,
-    BridgeFieldKind.number,
-    BridgeFieldKind.select,
-    BridgeFieldKind.date,
-    BridgeFieldKind.checkbox,
-  };
-
   bool _changes(_Clash clash) =>
-      _convertible.contains(clash.field.kind) &&
-      _convertible.contains(_field.kind);
+      clash.field.shown.converts && _field.shown.converts;
 }
 
 class const _Link({
@@ -479,7 +470,7 @@ class const _TableField({
                   ),
                 for (final field in _offered())
                   MenuRow(
-                    icon: fieldKindIcon(field.kind),
+                    icon: field.shown.icon,
                     label: titled(field.name),
                     checked: field.id == native?.id,
                     onTap: () => run(() {
@@ -525,11 +516,7 @@ class const _TableField({
                     spacing: WsMetrics.space2,
                     children: [
                       if (native != null)
-                        Icon(
-                          fieldKindIcon(native.kind),
-                          size: 14,
-                          color: ws.textFaint,
-                        ),
+                        Icon(native.shown.icon, size: 14, color: ws.textFaint),
                       Flexible(
                         child: cellText(
                           native == null ? 'Nothing' : titled(native.name),
@@ -552,7 +539,7 @@ class const _TableField({
           Expanded(
             child: cellText(
               '“${titled(clash.field.name)}” is '
-              '${_kindWords(clash.field.kind)} there.',
+              '${_kindWords(clash.field.shown)} there.',
               style: compactStyle(ws.textMuted),
             ),
           ),
@@ -561,12 +548,15 @@ class const _TableField({
   }
 }
 
-String _kindWords(BridgeFieldKind kind) => switch (kind) {
+String _kindWords(ShownKind kind) => switch (kind) {
   .text => 'text',
   .number => 'a number',
   .select => 'a select field',
   .date => 'a date',
   .checkbox => 'a checkbox',
+  .url => 'a URL',
+  .email => 'an email address',
+  .phone => 'a phone number',
   .file => 'a file field',
   .formula => 'a formula',
   .button => 'a button',
@@ -668,7 +658,7 @@ class _ConversionBoxState() extends State<_ConversionBox> {
         spacing: WsMetrics.space2,
         children: [
           Text(
-            'Make “${titled(_field.name)}” ${_kindWords(widget.to)} in $table?',
+            'Make “${titled(_field.name)}” ${_kindWords(.of(widget.to))} in $table?',
             style: compactStyle(ws.text, WsMetrics.fwSemibold),
           ),
           if (told == null)
@@ -685,7 +675,7 @@ class _ConversionBoxState() extends State<_ConversionBox> {
                 ),
               ),
               SecondaryButton(
-                label: 'Change to ${fieldKindName(widget.to)}',
+                label: 'Change to ${ShownKind.of(widget.to).label}',
                 color: ws.text,
                 disabledReason: 'Its values are being read',
                 onPressed: told == null
