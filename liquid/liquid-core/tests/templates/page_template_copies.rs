@@ -1,12 +1,31 @@
 use super::brought_templates::{as_template, page};
 use super::page_template::{Customers, sets, told_on};
 use super::*;
-use liquid_core::{Changed, ChartSetup, Found};
+use liquid_core::{Changed, ChartSetup, Clipboard, Found, Origin, Region};
 
 const OWN: &str = "Every row would get its own copy of the Tables and Apps of this template. Keep one Table and show it on the template, filtered by \u{201c}this row\u{201d}.";
 
 fn shows(w: &mut Workspace, table: &BlockId) -> Option<PageId> {
     w.database(table).unwrap().unwrap().page_template
+}
+
+fn pastes_cells(w: &mut Workspace, page: &PageId) -> Result<Applied, Error> {
+    let copied = Clipboard {
+        text: Some("Item\tCost\nDesk\t4\nLamp\t2".into()),
+        ..Clipboard::default()
+    };
+    let cells = liquid_core::cells_for_table(&copied).unwrap();
+    let place = (page, None);
+    let region = Region {
+        decimal: '.',
+        group: ',',
+        day_first: false,
+        currency: "USD".into(),
+        language: "en".into(),
+        months: Vec::new(),
+    };
+    let made = w.paste_table(owner(), Origin::Ui, place, "Bought", cells, &region);
+    made.map(|made| made.applied)
 }
 
 fn plan_of_tickets(b: &mut Board) -> PageId {
@@ -100,6 +119,7 @@ fn a_template_with_tables_of_its_own_is_no_page_template() {
         layout: Layout::Table,
     };
     refused(apply(&mut b.w, add));
+    refused(pastes_cells(&mut b.w, &shared));
     assert_eq!(b.w.history(None, 100).unwrap().len(), steps);
     assert_eq!(b.w.tables_showing(&shared).unwrap(), [b.epics.clone()]);
     let page = b.page.clone();
@@ -108,6 +128,25 @@ fn a_template_with_tables_of_its_own_is_no_page_template() {
         refused,
         Error::Refused("Only a template can be shown on the Pages of rows.".into())
     );
+}
+
+#[test]
+fn cells_pasted_into_a_page_nobody_has_written_on_are_a_first_write() {
+    let mut c = Customers::new();
+    let page = c.page();
+    pastes_cells(&mut c.w, &page).unwrap();
+    let kinds = |c: &mut Customers| {
+        let views = c.w.views(&page, 0, 10).unwrap().into_iter();
+        views.map(|view| view.kind).collect::<Vec<_>>()
+    };
+    let whole = [BlockKind::Database, BlockKind::Section, BlockKind::Section];
+    let mut begun = kinds(&mut c);
+    begun.sort_by_key(|kind| *kind != BlockKind::Database);
+    assert_eq!(begun, whole);
+    assert!(c.written());
+    c.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(kinds(&mut c), whole[1..]);
+    assert_eq!(c.texts(), ["# Contact", "Who calls them"]);
 }
 
 #[test]
