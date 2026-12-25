@@ -2,7 +2,7 @@ use liquid_channel::{Failure, ROWS_DEFAULT, ROWS_MAX};
 use serde_json::{Map, Value, json};
 
 use crate::cli::{Answer, Call, missing, pick, sorting};
-use crate::cli_table::{Asked, any_of, cell_of, fitting, sorted_by};
+use crate::cli_table::{Asked, any_of, cell_of, fitting, moving, sorted_by, tell_days};
 use crate::database_query::{Filter, Match, RowQuery, usable};
 use crate::joined::table_column;
 use crate::joined_query::{Plan, Source};
@@ -10,8 +10,8 @@ use crate::role::Scope;
 use crate::row_json::{cell_json, empty_json, value_json};
 use crate::store::Store;
 use crate::{
-    BlockKind, Cell, Document, Error, FieldId, JoinedColumn, JoinedRow, Layout, PageId, RowId, Tab,
-    TabSetup, View, ViewId, Workspace, tab,
+    BlockKind, Cell, Document, Error, FieldId, JoinedColumn, JoinedRow, Layout, MeantDays, PageId,
+    RowId, Tab, TabSetup, View, ViewId, Workspace, moving_date, tab,
 };
 
 const GROUPS_MAX: usize = 100;
@@ -41,6 +41,10 @@ pub(crate) fn wanted(plan: &Plan, pair: &str) -> Result<Filter, Failure> {
     let asked = Asked::of(pair, columns.map(|column| &column.field))?;
     let value = asked.value;
     let field = &column_named(plan, asked.name)?.field;
+    if let Some(moving) = moving(field, value) {
+        let filter = fitting(&plan.database, field, Match::Moving(moving), value)?;
+        return asked.turned(&plan.database, filter);
+    }
     let cell = cell_of(&any_of(field), value).map_err(|failure| {
         if field.options.is_empty() {
             return failure;
@@ -235,7 +239,7 @@ impl<S: Store> Workspace<S> {
             });
             let sub_group = setup.sub_group.as_ref().filter(|sub| **sub != field.id);
             let (hidden, _) = sub_group.map_or((0, 0), |sub_group| plan.withholding(sub_group));
-            boards.push(json!({
+            let mut board = json!({
                 "name": view.title,
                 "view": view.id.to_string(),
                 "tab": tab.setup.name,
@@ -244,9 +248,16 @@ impl<S: Store> Workspace<S> {
                 "groups": groups.collect::<Vec<_>>(),
                 "groupsLeft": left,
                 "incomplete": plan.shown.incomplete || closed > 0 || plan.leaves_out(&query),
-            }));
+            });
+            tell_days(&mut board, &self.told_days(&plan, &query.filters));
+            boards.push(board);
         }
         Ok(boards)
+    }
+
+    fn told_days(&self, plan: &Plan, filters: &[Filter]) -> Vec<MeantDays> {
+        let open = |filter: &&Filter| plan.withholding(&filter.field).0 == 0;
+        moving_date::meant(&plan.database, filters.iter().filter(open), self.today())
     }
 
     pub(crate) fn view_rows(&mut self, call: &Call) -> Answer {
@@ -277,9 +288,14 @@ impl<S: Store> Workspace<S> {
             totals: Vec::new(),
             empty_groups: None,
         };
-        let mut query = usable(&plan.database, shown);
+        let mut asked = shown.filters.clone();
+        let today = self.today();
+        let mut query = usable(&plan.database, shown, today);
         for pair in call.strings("where")? {
-            query.filters.push(wanted(&plan, pair)?);
+            let mut filter = wanted(&plan, pair)?;
+            asked.push(filter.clone());
+            moving_date::settle([&mut filter], today);
+            query.filters.push(filter);
         }
         let given = call.strings("sort")?;
         if !given.is_empty() {
@@ -307,6 +323,7 @@ impl<S: Store> Workspace<S> {
             "incomplete": read.incomplete,
         });
         window.mark(&mut listed, window.end() < read.count);
+        tell_days(&mut listed, &self.told_days(&plan, &asked));
         Ok(listed)
     }
 }

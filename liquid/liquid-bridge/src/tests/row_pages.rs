@@ -117,6 +117,7 @@ fn an_open_page_of_a_row_hears_a_cell_that_turns_a_number_in_its_text() {
         matches: BridgeMatch::ThisRow,
         value: None,
         until: None,
+        moving: None,
     };
     let setup = BridgeChartSetup {
         kind: BridgeChartKind::Bar,
@@ -248,6 +249,7 @@ fn a_row_names_its_page_and_shows_that_it_is_written() {
         matches: BridgeMatch::ThisRow,
         value: None,
         until: None,
+        moving: None,
     };
     let related = query!(
         Rows,

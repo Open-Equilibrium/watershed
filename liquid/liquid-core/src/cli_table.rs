@@ -12,8 +12,9 @@ use crate::role::Scope;
 use crate::row_json::{field_json, value_json};
 use crate::store::Store;
 use crate::{
-    BlockId, Cell, Created, Document, Error, FieldId, FieldKind, FieldTotal, LinkedRow, Mutation,
-    PageId, Place, Row, RowId, TabSetup, TableEntry, Total, ValueChange, Workspace, values,
+    BlockId, Cell, Created, Document, Error, FieldId, FieldKind, FieldTotal, LinkedRow, MeantDays,
+    MovingDate, Mutation, PageId, Place, Row, RowId, TabSetup, TableEntry, Total, ValueChange,
+    Workspace, moving_date, values,
 };
 
 const ONE_WAY: &str = "Give the values with --file or in the command, not both.";
@@ -237,6 +238,16 @@ impl<'a> Asked<'a> {
             Match::Empty => Match::NotEmpty,
             Match::Is(cell @ Cell::Links(_)) | Match::AnyOf(cell) => Match::NoneOf(cell),
             Match::Is(cell) => Match::IsNot(cell),
+            Match::Moving(moving) => {
+                return Err(Failure::new(
+                    "bad_value",
+                    format!(
+                        "{}!= takes a date such as 2026-12-31, not {}.",
+                        self.name,
+                        moving.words()
+                    ),
+                ));
+            }
             other => other,
         };
         let filter = Filter { matches, ..filter };
@@ -250,6 +261,26 @@ pub(crate) fn any_of(field: &Field) -> Field {
         several: true,
         ..field.clone()
     }
+}
+
+pub(crate) fn moving(field: &Field, text: &str) -> Option<MovingDate> {
+    let named = MovingDate::named(text);
+    named.filter(|_| field.kind == FieldKind::Date)
+}
+
+pub(crate) fn tell_days(listed: &mut Value, meant: &[MeantDays]) {
+    if meant.is_empty() {
+        return;
+    }
+    let told = meant.iter().map(|days| {
+        json!({
+            "field": days.field,
+            "is": days.moving.words(),
+            "from": days.from,
+            "until": days.until,
+        })
+    });
+    listed["dates"] = told.collect();
 }
 
 pub(crate) fn fitting(
@@ -694,7 +725,10 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Filter, Failure> {
         let asked = Asked::of(pair, database.fields.iter())?;
         let field = any_of(readable_field(database, hidden, asked.name)?);
-        let matches = Match::of(self.given_cell(call, &field, asked.value, &mut Titles::new())?);
+        let matches = match moving(&field, asked.value) {
+            Some(moving) => Match::Moving(moving),
+            None => Match::of(self.given_cell(call, &field, asked.value, &mut Titles::new())?),
+        };
         asked.turned(database, fitting(database, &field, matches, asked.value)?)
     }
 
@@ -771,6 +805,8 @@ impl<S: Store> Workspace<S> {
         if !withheld.is_empty() {
             listed["hidden"] = json!(withheld);
         }
+        let meant = moving_date::meant(&database, &query.filters, self.today());
+        tell_days(&mut listed, &meant);
         Ok(listed)
     }
 

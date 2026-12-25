@@ -144,6 +144,7 @@ fn an_automation_keeps_its_setup_and_reports_its_runs() {
             matches: BridgeMatch::Above,
             value: Some(number(500.0)),
             until: None,
+            moving: None,
         }],
         ..when(
             BridgeTriggerKind::FieldChanged,
@@ -253,6 +254,7 @@ fn a_step_keeps_its_condition_and_says_why_it_was_skipped() {
             matches: BridgeMatch::Above,
             value: Some(number(5.0)),
             until: None,
+            moving: None,
         }],
         ..step(BridgeStepKind::Notify)
     };
@@ -343,6 +345,7 @@ fn a_stopped_run_reaches_history_and_last_run_with_its_reason() {
             matches: BridgeMatch::Empty,
             value: None,
             until: None,
+            moving: None,
         }],
         ..when(
             BridgeTriggerKind::Clicked,
@@ -582,6 +585,7 @@ fn a_step_changes_the_rows_that_match_and_the_test_names_them() {
             matches: BridgeMatch::ThisRow,
             value: None,
             until: None,
+            moving: None,
         }],
         cells: vec![
             given(&note, BridgeCellChange::Set, Some(left.clone()), false),

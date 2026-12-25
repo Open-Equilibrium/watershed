@@ -16,13 +16,10 @@ import 'notifications/notification_settings.dart';
 import 'settings_file.dart';
 import 'settings_page.dart';
 import 'shortcuts/shortcut_store.dart';
+import 'app_locale.dart';
 import 'theme/theme.dart';
 import 'workspace/workspace_state.dart';
 import 'workspace/workspaces.dart';
-
-final _languages = kMaterialSupportedLanguages.intersection(
-  kCupertinoSupportedLanguages,
-);
 
 class const LiquidApp({
   super.key,
@@ -69,14 +66,10 @@ class _LiquidAppState() extends State<LiquidApp> {
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           supportedLocales: [
             const Locale('en'),
-            for (final language in _languages)
+            for (final language in appLanguages)
               if (language != 'en') Locale(language),
           ],
-          localeListResolutionCallback: (locales, _) =>
-              locales
-                  ?.where((locale) => _languages.contains(locale.languageCode))
-                  .firstOrNull ??
-              const Locale('en'),
+          localeListResolutionCallback: (locales, _) => appLocale(locales),
           builder: (context, child) => DisplayFormats(
             appearance: chosen,
             child: UiScale(scale: chosen.textSize.scale, child: child!),

@@ -3,7 +3,8 @@ use crate::api::calculation::BridgeValueKind;
 use crate::api::database::{
     BridgeCell, BridgeCellKind, BridgeEmptyGroups, BridgeFieldKind, BridgeFieldTotal, BridgeFilter,
     BridgeGroupLimit, BridgeGroupUnit, BridgeHiddenGroup, BridgeLayout, BridgeLinkedRow,
-    BridgeMatch, BridgeNumberFormat, BridgeNumberStyle, BridgeSort, BridgeTab, BridgeTotal,
+    BridgeMatch, BridgeMovingDate, BridgeNewValue, BridgeNumberFormat, BridgeNumberStyle,
+    BridgeSort, BridgeTab, BridgeTotal, values_that_stay,
 };
 use crate::api::media::BridgeMedia;
 use crate::api::workspace::{BridgeQuery, BridgeResourceKind, BridgeView};
@@ -301,6 +302,7 @@ fn rows_read_in_sorted_filtered_grouped_windows_with_their_totals() {
         matches,
         value,
         until: None,
+        moving: None,
     };
     let filtered = |field: &str, matches, value| BridgeQuery {
         filters: vec![filter(field, matches, value)],
@@ -475,7 +477,7 @@ fn a_view_s_tabs_keep_their_layout_groups_filters_and_totals() {
         field: name.clone(),
         descending: true,
     }];
-    let filters = vec![BridgeFilter {
+    let unpaid = BridgeFilter {
         field: paid.clone(),
         matches: BridgeMatch::IsNot,
         value: Some(BridgeCell {
@@ -483,7 +485,16 @@ fn a_view_s_tabs_keep_their_layout_groups_filters_and_totals() {
             ..cell(BridgeCellKind::Checkbox)
         }),
         until: None,
-    }];
+        moving: None,
+    };
+    let soon = BridgeFilter {
+        field: due.clone(),
+        matches: BridgeMatch::Moving,
+        value: None,
+        until: None,
+        moving: Some(BridgeMovingDate::NextSevenDays),
+    };
+    let filters = vec![unpaid, soon];
     let folded = vec![BridgeCell {
         checked: true,
         ..cell(BridgeCellKind::Checkbox)
@@ -667,4 +678,38 @@ fn a_table_is_listed_shown_on_a_second_page_and_deleted_with_all_its_views() {
     assert_eq!(tables().len(), 2);
     assert!(space.views().iter().all(|view| view.block != table));
     assert_eq!(space.find(query!(Views, page = &review)).count, 2);
+}
+
+#[test]
+fn a_new_row_keeps_the_table_of_a_link_that_a_filter_names() {
+    let [trip, due, row, trips] = ["a", "b", "c", "d"].map(|digit| digit.repeat(32));
+    let link = BridgeLinkedRow {
+        id: row,
+        name: "Lisbon".into(),
+        shown_id: None,
+        page: false,
+        table: Some(trips),
+        moved: None,
+    };
+    let filter = |field: &String, matches, value| BridgeFilter {
+        field: field.clone(),
+        matches,
+        value,
+        until: None,
+        moving: None,
+    };
+    let linked = BridgeCell {
+        links: vec![link],
+        ..cell(BridgeCellKind::Links)
+    };
+    let given = vec![
+        filter(&trip, BridgeMatch::Is, Some(linked.clone())),
+        filter(&due, BridgeMatch::Is, None),
+        filter(&due, BridgeMatch::NotEmpty, None),
+    ];
+    let kept = BridgeNewValue {
+        field: trip,
+        values: vec![linked],
+    };
+    assert_eq!(values_that_stay(given, 0), [kept]);
 }

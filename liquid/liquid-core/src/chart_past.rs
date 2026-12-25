@@ -4,7 +4,7 @@ use std::panic::resume_unwind;
 use std::thread;
 
 use crate::chart::{Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, every_row};
-use crate::chart_axis::{self, ChartAxis, Edges, Steps, date_of};
+use crate::chart_axis::{self, ChartAxis, Edges, Steps, Stride, date_of};
 use crate::chart_sum::Found;
 use crate::database::{self, CELLS, FIELDS, OPTIONS, ROWS, valid_date};
 use crate::database_query::{Match, asks_for_links, matches};
@@ -14,10 +14,10 @@ use crate::row_move::MovedOn;
 use crate::store::Store;
 use crate::values::{self, Shape};
 use crate::workspace::Loaded;
-use crate::zone::Zone;
+use crate::zone::Moment;
 use crate::{
     BlockId, Cell, Database, Document, Error, Field, FieldId, FieldKind, Filter, PageId, Used,
-    Workspace, clock,
+    Workspace,
 };
 
 pub const MAX_PAST_BYTES: usize = 128 * 1024 * 1024;
@@ -38,8 +38,8 @@ pub struct OverTime {
     pub(crate) database: Database,
     filters: Vec<Filter>,
     edges: Edges,
-    zone: Zone,
-    now: i64,
+    moment: Moment,
+    stride: Stride,
     tables: BTreeMap<BlockId, Follower>,
     moved: MovedOn,
 }
@@ -73,7 +73,8 @@ fn plan<S: Store>(
     let edges = chart_axis::edges(workspace, page, &chart.setup, &mut chart.uses)?;
     chart.uses.sort();
     chart.uses.dedup();
-    let now = clock::since_epoch().as_secs() as i64;
+    let moment = workspace.moment();
+    let stride = workspace.stride(chart.setup.unit);
     let mut wanted: BTreeMap<BlockId, Wanted> = BTreeMap::new();
     let mut moved = MovedOn::new();
     let linking = filters.iter();
@@ -99,7 +100,7 @@ fn plan<S: Store>(
         }
         if let Some(loaded) = workspace.docs.get_mut(&Document::Table(table.clone())) {
             let past = loaded.past.get_or_insert_default();
-            tables.insert(table, past.catch_up(&mut loaded.doc, &fields, now));
+            tables.insert(table, past.catch_up(&mut loaded.doc, &fields, moment.at));
         }
     }
     Ok(ChartRead::OverTime(Box::new(OverTime {
@@ -108,8 +109,8 @@ fn plan<S: Store>(
         database,
         filters,
         edges,
-        zone: workspace.zone.clone(),
-        now,
+        moment,
+        stride,
         tables,
         moved,
     })))
@@ -135,14 +136,16 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         block: &BlockId,
     ) -> Result<Option<ChartRead>, Error> {
-        let Some(mut chart) = crate::chart::read(self, page, block)? else {
-            return Ok(None);
-        };
-        chart.used_by = crate::chart::users(self, page, block)?;
-        Ok(Some(match chart.setup.over_time {
-            true => plan(self, page, chart)?,
-            false => ChartRead::Drawn(Box::new(chart)),
-        }))
+        self.on_one_day(|w| {
+            let Some(mut chart) = crate::chart::read(w, page, block)? else {
+                return Ok(None);
+            };
+            chart.used_by = crate::chart::users(w, page, block)?;
+            Ok(Some(match chart.setup.over_time {
+                true => plan(w, page, chart)?,
+                false => ChartRead::Drawn(Box::new(chart)),
+            }))
+        })
     }
 
     pub fn chart(&mut self, page: &PageId, block: &BlockId) -> Result<Option<Chart>, Error> {
@@ -169,10 +172,6 @@ impl<S: Store> Workspace<S> {
             }
             read = self.read_chart(page, block)?.ok_or(Error::NotFound)?;
         }
-    }
-
-    pub fn set_zone(&mut self, zone: Zone) {
-        self.zone = zone;
     }
 
     pub fn accepts(&mut self, drawn: &OverTime) -> bool {
@@ -252,20 +251,20 @@ impl OverTime {
     }
 
     pub(crate) fn window(&self, past: &Past) -> (Steps, usize, Vec<i64>) {
-        let unit = self.chart.setup.unit;
-        let today = self.zone.day(self.now);
+        let (stride, zone) = (self.stride, &self.moment.zone);
+        let today = self.moment.day();
         let last = self.edges.to.unwrap_or(today);
         let begins = past.begins();
-        let first = begins.map_or(today, |begins| self.zone.day(begins).min(today));
+        let first = begins.map_or(today, |begins| zone.day(begins).min(today));
         let first = self.edges.from.unwrap_or(first);
-        let steps = Steps::between(unit, first, last);
+        let steps = Steps::between(stride, first, last);
         let mut ends: Vec<i64> = steps
             .starts
             .iter()
             .take_while(|start| **start <= today)
-            .map(|start| match unit.next(*start).min(last + 1) {
+            .map(|start| match stride.next(*start).min(last + 1) {
                 next if next > today => STILL,
-                next => self.zone.midnight(next),
+                next => zone.midnight(next),
             })
             .collect();
         let known = ends.partition_point(|end| begins.is_none_or(|begins| *end <= begins));
@@ -278,6 +277,11 @@ impl OverTime {
         let (steps, known, ends) = self.window(past);
         let mut days = DefaultHasher::new();
         (steps.starts, known, ends).hash(&mut days);
+        for filter in &self.filters {
+            if let Match::Between(from, until) = &filter.matches {
+                (from, until).hash(&mut days);
+            }
+        }
         days.finish() as i64
     }
 

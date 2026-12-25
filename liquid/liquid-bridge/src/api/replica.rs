@@ -3,8 +3,8 @@ use std::sync::{Arc, Mutex};
 
 use liquid_app_runtime::SentTree;
 use liquid_core::{
-    AgentProfileId, AppCall, Applied, BlockId, Error, LocalModel, Mutation, Origin, PageId,
-    Permission, ProposalId,
+    AgentProfileId, AppCall, Applied, BlockId, Changed, Error, LocalModel, Mutation, Origin,
+    PageId, Permission, ProposalId,
 };
 use serde_json::{Value, json};
 
@@ -22,7 +22,6 @@ use crate::stream::attach_results;
 use crate::threads;
 
 use super::automation::BridgeRan;
-use super::chart::BridgeZoneOffset;
 use super::hosts::computer_name;
 use super::local_model::built_in_model;
 use super::workspace::{
@@ -61,10 +60,11 @@ pub struct BridgeUnopened {
 }
 
 impl LiquidWorkspace {
-    pub fn open(dir: String) -> Result<LiquidWorkspace, BridgeUnopened> {
+    pub fn open(dir: String, week_begins: i64) -> Result<LiquidWorkspace, BridgeUnopened> {
         let dir = Path::new(&dir);
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
         let mut workspace = Self::open_with(dir, &REPLICA_KEYS)?;
+        workspace.state()?.workspace.begin_weeks(week_begins);
         workspace.serve_or_note(liquid_channel::socket_path());
         workspace.point_liq();
         if let Some(model) = built_in_model() {
@@ -184,8 +184,10 @@ impl LiquidWorkspace {
         self.ask(|workspace| workspace.remember(&key, value.as_deref()))
     }
 
-    pub fn set_zone(&self, offsets: Vec<BridgeZoneOffset>) -> Result<(), String> {
-        self.hold_zone(&offsets)
+    pub fn day_began(&self) -> Result<(), String> {
+        let mut inner = self.state()?;
+        inner.notify(&[Changed::Today]);
+        self.compute_values(&mut inner, |workspace| workspace.day_began())
     }
 
     pub fn query(&self, query: BridgeQuery) -> Result<BridgeAnswer, String> {

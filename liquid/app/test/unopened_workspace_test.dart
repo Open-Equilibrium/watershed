@@ -75,6 +75,24 @@ void main() {
     addTearDown(() => workspaces.current!.workspace.dispose());
   }
 
+  for (final (locales, begins) in const [
+    ([Locale('de', 'AT'), Locale('en', 'US')], 0),
+    ([Locale('xx'), Locale('en', 'US')], 6),
+  ]) {
+    testWidgets('a Workspace opens with the week of the first language of '
+        '$locales Liquid speaks', (tester) async {
+      tester.platformDispatcher.localesTestValue = locales;
+      addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+      final state = await tester.runAsync(() async {
+        final state = (await openWorkspace(folder, show: false)).state!;
+        await state.dispose();
+        state.workspace.dispose();
+        return state;
+      });
+      expect((state!.weekBegins, core.weeksBegun.last), (begins, begins));
+    });
+  }
+
   testWidgets('a file a newer Liquid saved says to update, and stays as it is; '
       'the Chat goes on', (tester) async {
     core.saveByANewerLiquid(folder);

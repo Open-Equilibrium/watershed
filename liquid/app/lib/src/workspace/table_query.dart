@@ -84,6 +84,10 @@ String? filterLabel(
     for (final id in heldValues(value))
       field.options.byId(id)?.name ?? 'a removed option',
   ].join(', ');
+  String shown(String? stored) => switch (DateTime.tryParse(stored ?? '')) {
+    final day? => days.format(day),
+    null => stored ?? '',
+  };
   return switch (matchOf(field, filter.matches)) {
     .anyOf => '$name contains any of $named',
     .allOf => '$name contains all of $named',
@@ -92,7 +96,11 @@ String? filterLabel(
     .notEmpty => '$name is not empty',
     .contains => '$name contains ${value?.text ?? ''}',
     .thisRow => '$name is this row',
-    .between => '$name from ${value?.text ?? ''} to ${filter.until}',
+    .between =>
+      '$name is between ${shown(value?.text)} and ${shown(filter.until)}',
+    .moving => '$name: ${movingDateName(filter.moving!).toLowerCase()}',
+    .above when field.kind == .date => '$name is after ${shown(value?.text)}',
+    .below when field.kind == .date => '$name is before ${shown(value?.text)}',
     .isNot when value?.kind == .select =>
       '$name is not ${field.options.byId(value!.text)?.name ?? 'a removed option'}',
     .isNot || .above || .below => null,
@@ -101,10 +109,7 @@ String? filterLabel(
         '$name is ${field.prefix}-${value!.number.toInt()}',
       .number => '$name is ${numberText(numbers, value!.number)}',
       .checkbox => value!.checked ? '$name is ticked' : '$name is not ticked',
-      .date => switch (DateTime.tryParse(value!.text ?? '')) {
-        final day? => '$name is ${days.format(day)}',
-        null => '$name is ${value.text}',
-      },
+      .date => '$name is ${shown(value!.text)}',
       .select =>
         '$name is ${field.options.byId(value!.text)?.name ?? 'a removed option'}',
       _ => '$name is ${value?.text ?? ''}',
@@ -407,10 +412,13 @@ class _FilterEditorState() extends State<FilterEditor> {
   late BridgeField _field;
   late BridgeMatch _match;
   BridgeCell? _value;
+  BridgeMovingDate? _moving;
   var _typed = TextEditingController();
+  var _until = TextEditingController();
 
   var _replaced = false;
   final _typing = FocusNode(debugLabel: 'Filter value');
+  final _typingUntil = FocusNode(debugLabel: 'Filter until');
   var _choosing = _Choosing.value;
   var _refused = false;
   var _dropTyped = false;
@@ -427,6 +435,7 @@ class _FilterEditorState() extends State<FilterEditor> {
       .notEmpty,
     ],
     .select => const [.is_, .isNot, .empty, .notEmpty],
+    .date => const [.moving, .is_, .below, .above, .between, .empty, .notEmpty],
     .link when widget.offersThisRow(field) || _shownThisRow(field) => const [
       .thisRow,
       .is_,
@@ -439,7 +448,10 @@ class _FilterEditorState() extends State<FilterEditor> {
   bool _shownThisRow(BridgeField field) =>
       widget.filter?.field == field.id && widget.filter?.matches == .thisRow;
 
-  static String _matchLabel(BridgeMatch match) => switch (match) {
+  String _matchLabel(BridgeMatch match) => switch (match) {
+    .moving => 'is in',
+    .above when _field.kind == .date => 'is after',
+    .below when _field.kind == .date => 'is before',
     .contains => 'contains',
     .is_ => 'is',
     .empty => 'is empty',
@@ -456,8 +468,14 @@ class _FilterEditorState() extends State<FilterEditor> {
 
   bool get _several => matchesSeveral(_match);
 
+  bool get _dated => switch (_match) {
+    .above || .below || .between => _field.kind == .date,
+    _ => false,
+  };
+
   bool get _types =>
       _match == .contains ||
+      _dated ||
       (_match == .is_ &&
           switch (_field.kind) {
             .text || .number || .formula || .id || .date => true,
@@ -489,29 +507,35 @@ class _FilterEditorState() extends State<FilterEditor> {
     _field = field;
     _match = matchOf(field, filter.matches);
     _value = _several ? optionsValue(heldValues(filter.value)) : filter.value;
-    _show(_shownText(filter.value));
+    _moving = filter.moving;
+    _show(_shownText(filter.value), _shownDay(filter.until));
   }
 
   String _shownText(BridgeCell? value) => switch (value?.kind) {
     .number when _field.kind == .id =>
       '${_field.prefix}-${value!.number.toInt()}',
     .number => numberText(widget.numbers, value!.number),
-    .date => switch (DateTime.tryParse(value!.text ?? '')) {
-      final day? => shownDays(widget.locale).format(day),
-      null => value.text ?? '',
-    },
+    .date => _shownDay(value!.text),
     .text => value!.text ?? '',
     _ => '',
   };
 
-  void _show(String text) {
-    if (writeText(_typed, TextEditingValue(text: text))) _replaced = true;
+  String _shownDay(String? stored) => switch (DateTime.tryParse(stored ?? '')) {
+    final day? => shownDays(widget.locale).format(day),
+    null => stored ?? '',
+  };
+
+  void _show(String text, [String until = '']) {
+    for (final (field, shown) in [(_typed, text), (_until, until)]) {
+      if (writeText(field, TextEditingValue(text: shown))) _replaced = true;
+    }
   }
 
   void _pick(BridgeField field) {
     _field = field;
     _match = _matchesOf(field).first;
     _value = null;
+    _moving = null;
     _show('');
     _refused = false;
   }
@@ -536,7 +560,9 @@ class _FilterEditorState() extends State<FilterEditor> {
   void dispose() {
     if (_types && !_dropTyped) _writeTyped();
     _typed.dispose();
+    _until.dispose();
     _typing.dispose();
+    _typingUntil.dispose();
     super.dispose();
   }
 
@@ -562,16 +588,45 @@ class _FilterEditorState() extends State<FilterEditor> {
             ? saved.value
             : textValue(.text, typed);
       case .date:
-        final day = parseDay(typed, widget.locale);
-        return day == null ? null : textValue(.date, storedDays.format(day));
+        return switch (_storedDay(_typed)) {
+          final day? => textValue(.date, day),
+          null => null,
+        };
       default:
         return textValue(.text, typed);
     }
   }
 
+  String? _storedDay(TextEditingController typed) =>
+      switch (parseDay(typed.text.trim(), widget.locale)) {
+        final day? => storedDays.format(day),
+        null => null,
+      };
+
   BridgeFilter? _built() {
+    if (_match == .moving) {
+      return switch (_moving) {
+        final moving? => movingFilter(_field.id, moving),
+        null => null,
+      };
+    }
+    if (_match == .between) {
+      final (from, until) = (_storedDay(_typed), _storedDay(_until));
+      return from == null || until == null
+          ? null
+          : BridgeFilter(
+              field: _field.id,
+              matches: .between,
+              value: textValue(.date, from),
+              until: until,
+            );
+    }
     final needsValue =
-        _several || _match == .is_ || _match == .isNot || _match == .contains;
+        _several ||
+        _types ||
+        _match == .is_ ||
+        _match == .isNot ||
+        _match == .contains;
     final value = _types ? _parsed() : _value;
     if (needsValue && (value == null || value.kind == .empty)) {
       return null;
@@ -603,9 +658,13 @@ class _FilterEditorState() extends State<FilterEditor> {
 
   void _submit() {
     final typed = _typed.text.trim().isNotEmpty;
-    setState(() => _refused = typed && _built() == null);
+    final open = _match == .between && _until.text.trim().isEmpty;
+    setState(
+      () => _refused =
+          typed && (open ? _storedDay(_typed) == null : _built() == null),
+    );
     _writeTyped();
-    _typing.requestFocus();
+    (open && typed && !_refused ? _typingUntil : _typing).requestFocus();
   }
 
   Widget _dropdown(Key key, String label, _Choosing choosing) {
@@ -635,6 +694,36 @@ class _FilterEditorState() extends State<FilterEditor> {
     );
   }
 
+  Widget _typedField(
+    String key,
+    TextEditingController typed,
+    FocusNode focus,
+    String hint,
+  ) {
+    final ws = context.ws;
+    return Container(
+      height: 28,
+      alignment: .centerLeft,
+      padding: const .symmetric(horizontal: WsMetrics.space2),
+      decoration: roundedBox(ws.card, border: ws.borderStrong),
+      child: TextField(
+        key: Key(key),
+        controller: typed,
+        focusNode: focus,
+        textInputAction: .done,
+        onSubmitted: (_) => _submit(),
+        onChanged: (_) {
+          if (_refused) setState(() => _refused = false);
+        },
+        style: uiStyle(ws.text),
+        decoration: .collapsed(
+          hintText: hint,
+          hintStyle: TextStyle(color: ws.textFaint),
+        ),
+      ),
+    );
+  }
+
   Widget _values() {
     final ws = context.ws;
     if (_types) {
@@ -644,27 +733,11 @@ class _FilterEditorState() extends State<FilterEditor> {
           crossAxisAlignment: .start,
           mainAxisSize: .min,
           children: [
-            Container(
-              height: 28,
-              alignment: .centerLeft,
-              padding: const .symmetric(horizontal: WsMetrics.space2),
-              decoration: roundedBox(ws.card, border: ws.borderStrong),
-              child: TextField(
-                key: const Key('filter value'),
-                controller: _typed,
-                focusNode: _typing,
-                textInputAction: .done,
-                onSubmitted: (_) => _submit(),
-                onChanged: (_) {
-                  if (_refused) setState(() => _refused = false);
-                },
-                style: uiStyle(ws.text),
-                decoration: .collapsed(
-                  hintText: 'Value',
-                  hintStyle: TextStyle(color: ws.textFaint),
-                ),
-              ),
-            ),
+            _typedField('filter value', _typed, _typing, 'Value'),
+            if (_match == .between) ...[
+              const SizedBox(height: WsMetrics.space1),
+              _typedField('filter until', _until, _typingUntil, 'and'),
+            ],
             if (_refused)
               Padding(
                 padding: const .only(top: WsMetrics.space1),
@@ -687,6 +760,23 @@ class _FilterEditorState() extends State<FilterEditor> {
             child: OptionTag(option),
             onTap: () => _toggle(option.id),
           ),
+      ]);
+    }
+    if (_match == .moving) {
+      return _choices([
+        for (final moving in BridgeMovingDate.values)
+          MenuRow(
+            label: movingDateName(moving),
+            checked: moving == _moving,
+            onTap: () => _choose(() => _moving = moving),
+          ),
+        const MenuDivider(),
+        for (final (label, match) in const [
+          ('Before…', BridgeMatch.below),
+          ('After…', BridgeMatch.above),
+          ('Between…', BridgeMatch.between),
+        ])
+          MenuRow(label: label, onTap: () => _choose(() => _match = match)),
       ]);
     }
     if (_match != .is_ && _match != .isNot) return const SizedBox.shrink();
@@ -737,6 +827,7 @@ class _FilterEditorState() extends State<FilterEditor> {
     if (_replaced) {
       _replaced = false;
       _typed = adoptController(_typed);
+      _until = adoptController(_until);
     }
     return _Panel(
       takesKeys: !_types || _choosing != _Choosing.value,

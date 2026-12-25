@@ -47,7 +47,6 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
   List<ChartSourceChoice> _sources = const [];
   List<ChartUser> _users = const [];
   List<BridgeField> _rowDates = const [];
-  Timer? _midnight;
   int _reads = 0;
   late final BlockWatch _changes;
   int _picture = 0;
@@ -84,7 +83,6 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
   @override
   void dispose() {
     _changes.dispose();
-    _midnight?.cancel();
     _sourcesFollowed.dispose();
     _namesFollowed.dispose();
     super.dispose();
@@ -113,7 +111,6 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
       final columns = chart?.columns ?? const <BridgeColumn>[];
       final users = await _usersOf(chart?.usedBy ?? const []);
       if (!mounted || read != _reads) return;
-      _drawAtMidnight(chart);
       setState(() {
         _forgetTips();
         _drawnFrom = answer.drawnFrom;
@@ -152,17 +149,6 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
       _report(error);
       return null;
     }
-  }
-
-  void _drawAtMidnight(BridgeChart? chart) {
-    _midnight?.cancel();
-    if (chart == null || !chart.setup.overTime) return;
-    final now = DateTime.now();
-    final next = DateTime(now.year, now.month, now.day + 1);
-    _midnight = Timer(
-      next.difference(now) + const Duration(seconds: 1),
-      () => unawaited(_read()),
-    );
   }
 
   Future<void> _loadRowDates() async {

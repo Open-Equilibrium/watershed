@@ -326,6 +326,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required BridgeClipboard copied,
   });
 
+  Future<void> dayBegan();
+
   Future<String> deny({required String proposal});
 
   Future<String> denyAgentGrant({required String host, required String thread});
@@ -430,8 +432,13 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     String? after,
   });
 
-  static Future<LiquidWorkspace> open({required String dir}) =>
-      RustLib.instance.api.crateApiReplicaLiquidWorkspaceOpen(dir: dir);
+  static Future<LiquidWorkspace> open({
+    required String dir,
+    required PlatformInt64 weekBegins,
+  }) => RustLib.instance.api.crateApiReplicaLiquidWorkspaceOpen(
+    dir: dir,
+    weekBegins: weekBegins,
+  );
 
   Stream<BridgeAppView> openAppView({
     required PlatformInt64 view,
@@ -581,8 +588,6 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   });
 
   Future<void> setReadThrough({required String sourceId, String? host});
-
-  Future<void> setZone({required List<BridgeZoneOffset> offsets});
 
   Future<void> sourceChanged({required String sourceId});
 
