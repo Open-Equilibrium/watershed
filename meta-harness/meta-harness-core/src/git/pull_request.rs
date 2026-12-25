@@ -74,7 +74,6 @@ pub struct PullRequestAction {
     pub merge_method: Option<String>,
     pub update_method: Option<String>,
     pub expected_head_sha: Option<String>,
-    #[serde(default)]
     pub stack: Option<StackHeads>,
 }
 

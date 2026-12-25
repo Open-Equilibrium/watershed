@@ -29,7 +29,6 @@ pub struct RemoteBranch {
     pub name: String,
     pub remote: String,
     pub default: bool,
-    #[serde(default)]
     pub pull_request: Option<PullRequestSummary>,
 }
 
@@ -38,9 +37,7 @@ pub struct RemoteBranches {
     pub branches: Vec<RemoteBranch>,
     pub next: Option<u64>,
     pub total: u64,
-    #[serde(default)]
     pub problems: Vec<String>,
-    #[serde(default)]
     pub reason: Option<ReadProblem>,
 }
 

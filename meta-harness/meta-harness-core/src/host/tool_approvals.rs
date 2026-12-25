@@ -9,9 +9,7 @@ pub struct ToolApproval {
     pub instance: String,
     pub server: String,
     pub tool: String,
-    #[serde(default)]
     pub project: String,
-    #[serde(default)]
     pub provider: String,
 }
 

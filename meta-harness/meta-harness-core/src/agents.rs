@@ -58,9 +58,7 @@ pub struct NewAgent {
     pub permissions: Permissions,
     pub instructions: String,
     pub request: Option<String>,
-    #[serde(default)]
     pub thread: Option<String>,
-    #[serde(default)]
     pub set: crate::SetChoice,
 }
 
@@ -86,12 +84,10 @@ pub struct Agent {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct NewRoutine {
-    #[serde(default)]
     pub id: Option<String>,
     pub title: String,
     pub prompt: String,
     pub schedule: crate::thread::Schedule,
-    #[serde(default)]
     pub delivery: crate::Delivery,
 }
 
@@ -129,7 +125,6 @@ pub struct Mention {
     pub agent: String,
     pub name: String,
     pub title: String,
-    #[serde(default)]
     pub icon: String,
     pub thread: String,
     pub message: String,

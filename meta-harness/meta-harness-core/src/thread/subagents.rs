@@ -41,9 +41,7 @@ pub struct SubagentRow {
     pub phase: Option<String>,
     pub cached: bool,
     pub place: Option<String>,
-    #[serde(default)]
     pub place_environment: Option<String>,
-    #[serde(default)]
     pub place_thread: Option<String>,
     pub model: Option<String>,
     pub branch: Option<String>,

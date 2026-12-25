@@ -417,7 +417,7 @@ async fn branch_pull_requests_are_read_once_per_refresh_not_per_page_or_search()
                     call: api::GitCall::RemoteBranches { .. },
                     ..
                 } => json!({"branches": [{"name": "feature", "remote": "origin",
-                    "default": false}], "next": 1, "total": 2}),
+                    "default": false}], "next": 1, "total": 2, "problems": []}),
                 api::Call::Git {
                     call: api::GitCall::BranchPullRequests,
                     ..
@@ -429,7 +429,7 @@ async fn branch_pull_requests_are_read_once_per_refresh_not_per_page_or_search()
                         "updated": "2026-11-16T10:00:00.000Z", "checks_state": "failing", "draft": false,
                         "review_decision": null, "repository": "owner/repo",
                         "created": "2026-11-15T10:00:00.000Z", "labels": [],
-                        "review_requested": false}],
+                        "review_requested": false, "conflicting": false, "authored": false}],
                         "problems": [], "reason": null})
                 }
                 _ => json!(null),

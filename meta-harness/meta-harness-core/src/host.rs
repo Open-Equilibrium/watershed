@@ -795,27 +795,16 @@ pub struct ThreadSummary {
     pub running: bool,
     pub archived: bool,
     pub visited_ms: Option<u64>,
-    #[serde(default)]
     pub state: Option<ThreadState>,
-    #[serde(default)]
     pub placement: Placement,
-    #[serde(default)]
     pub regenerating_title: bool,
-    #[serde(default)]
     pub pull_request: Option<crate::ThreadPullRequest>,
-    #[serde(default)]
     pub links: Vec<crate::LinkedPullRequest>,
-    #[serde(default)]
     pub issues: Vec<crate::LinkedIssue>,
-    #[serde(default)]
     pub signals: Signals,
-    #[serde(default)]
     pub provider: Option<String>,
-    #[serde(default)]
     pub model: Option<String>,
-    #[serde(default)]
     pub earlier_providers: Vec<String>,
-    #[serde(default)]
     pub reaches_lost: bool,
 }
 
@@ -875,7 +864,6 @@ pub enum ThreadChange {
 pub struct ThreadMatch {
     pub thread_id: String,
     pub snippet: String,
-    #[serde(default)]
     pub from_person: bool,
 }
 
@@ -884,7 +872,6 @@ pub enum Workspace {
     Checkout,
     NewWorktree {
         base: String,
-        #[serde(default)]
         branch: Option<String>,
     },
     Worktree {
@@ -934,15 +921,10 @@ pub struct StartThread {
     pub workspace: Workspace,
     pub permissions: Permissions,
     pub message_id: Option<String>,
-    #[serde(default)]
     pub thread: Option<String>,
-    #[serde(default)]
     pub device_calls: bool,
-    #[serde(default)]
     pub title: Option<String>,
-    #[serde(default)]
     pub set: crate::SetChoice,
-    #[serde(default)]
     pub changes: crate::ToolChanges,
     #[serde(flatten)]
     pub outgoing: crate::Outgoing,

@@ -21,7 +21,6 @@ pub struct ThreadComment {
     pub body: String,
     pub at: String,
     pub can_edit: bool,
-    #[serde(default)]
     pub reactions: Vec<Reaction>,
 }
 
@@ -70,9 +69,7 @@ pub struct TimelineEvent {
     pub author: Option<String>,
     pub text: String,
     pub state: Option<String>,
-    #[serde(default)]
     pub id: Option<String>,
-    #[serde(default)]
     pub reactions: Vec<Reaction>,
 }
 

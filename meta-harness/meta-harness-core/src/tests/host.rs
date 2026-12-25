@@ -10,8 +10,29 @@ use crate::host::{providers_of, thread_summary, write_settings};
 use crate::service::sets::ThreadSets;
 use crate::{
     AcpAgent, ChecksState, HostNotices, ModelChoice, ModelOption, ModelOptionChoice, OptionValue,
-    ProviderLabel, PullRequestState, ThreadPullRequest,
+    Outgoing, Permissions, ProviderLabel, PullRequestState, SetChoice, StartThread,
+    ThreadPullRequest, ToolChanges, Workspace,
 };
+
+pub(super) fn start() -> StartThread {
+    StartThread {
+        text: "Go".to_owned(),
+        model: ModelChoice {
+            instance: "scripted".to_owned(),
+            model: "scripted".to_owned(),
+            options: Vec::new(),
+        },
+        workspace: Workspace::Checkout,
+        permissions: Permissions::Auto,
+        message_id: None,
+        thread: None,
+        device_calls: false,
+        title: None,
+        set: SetChoice::Default,
+        changes: ToolChanges::default(),
+        outgoing: Outgoing::default(),
+    }
+}
 
 #[test]
 fn an_unreadable_settings_file_is_kept_and_a_replaced_one_stays_owner_only() {
@@ -255,11 +276,9 @@ async fn a_worktree_is_removed_only_if_no_other_thread_joined_it_while_its_threa
             vec![ok(id, answer)]
         })
         .await;
-        let thread: crate::ThreadSummary = serde_json::from_value(json!({
-            "id": "thread-1", "title": "Build it", "updated_ms": null, "branch": "feature",
-            "worktree": "/repo-worktree", "running": false, "archived": false, "visited_ms": null,
-        }))
-        .unwrap();
+        let listed =
+            json!({"id": "thread-1", "title": "Build it", "worktreePath": "/repo-worktree"});
+        let thread = thread_summary(&listed, None);
         crate::host::delete_thread(&fake.client().await, "/repo", &thread, true)
             .await
             .unwrap();
@@ -368,22 +387,17 @@ async fn a_start_with_tools_launches_into_the_empty_thread_an_interrupted_one_le
     apply(&store, &sets(None, &[("everyday", &[], &["alpha"])]));
     crate::thread_sets::set(&store.db(), ID, Some(&to("everyday"))).unwrap();
     let threads = ThreadSets::default();
-    let start = async || {
+    let launch = async || {
         let (thread, left) = project.place(Some(ID)).await?;
-        let start = serde_json::from_value(json!({
-            "text": "Go", "workspace": "Checkout", "permissions": "Auto", "message_id": null,
-            "model": {"instance": "scripted", "model": "scripted", "options": []},
-        }))
-        .unwrap();
         let using = project.client.using("scripted").await?;
         threads
-            .begin(&store, &project, using, &thread, left, start)
+            .begin(&store, &project, using, &thread, left, start())
             .await?;
         project.open_started(&thread).await
     };
-    assert!(start().await.is_err());
-    start().await.unwrap();
-    let refused = start().await.err().unwrap();
+    assert!(launch().await.is_err());
+    launch().await.unwrap();
+    let refused = launch().await.err().unwrap();
     assert!(refused.contains("already exists"), "{refused}");
 
     let commands = fake.payloads(COMMAND);
@@ -431,13 +445,6 @@ async fn a_thread_that_started_but_cannot_be_followed_is_no_failed_launch() {
             root: "/repo".to_owned(),
         };
         (fake, project)
-    };
-    let start = || {
-        serde_json::from_value(json!({
-            "text": "Go", "workspace": "Checkout", "permissions": "Auto", "message_id": null,
-            "model": {"instance": "scripted", "model": "scripted", "options": []},
-        }))
-        .unwrap()
     };
     let (_dir, store) = opened();
     let threads = ThreadSets::default();
