@@ -4438,6 +4438,56 @@ fn a_long_chain_of_reverts_is_named_up_to_a_bound_and_each_action_read_once() {
 }
 
 #[test]
+fn the_history_of_an_import_reads_none_of_its_pages_and_knows_the_last_edit() {
+    let reads = [3, 60].map(|pages| {
+        let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+        let (area, _) = new_page(&mut workspace);
+        let files = (0..pages).map(|number| crate::MarkdownFile {
+            path: format!("Trip {number}.md"),
+            text: "Porto".into(),
+        });
+        let import = Mutation::ImportMarkdown {
+            area: area.clone(),
+            parent: None,
+            files: files.collect(),
+            images: Vec::new(),
+        };
+        let Created::Page(page) = created(&mut workspace, import) else {
+            panic!("a Page")
+        };
+        let title = "Lisbon".into();
+        let rename = Mutation::RenamePage {
+            page: page.clone(),
+            title,
+        };
+        apply(&mut workspace, rename).unwrap();
+        let query = |page: Option<&PageId>| crate::EntryQuery {
+            page: page.cloned(),
+            actor: None,
+            origin: None,
+            before: None,
+            block: None,
+            agents: false,
+            to_review: false,
+            limit: 10,
+        };
+        workspace.retain_loaded(|_| false);
+        workspace.store.chunk_reads = 0;
+        let entries = workspace.entries(&query(None)).unwrap().entries;
+        let (first, later) = entries.split_last().unwrap();
+        assert!(later.len() == 4 && later.iter().all(|entry| entry.revertable));
+        assert!(!first.revertable);
+        let reads = workspace.store.chunk_reads;
+
+        let newest = &workspace.entries(&query(Some(&page))).unwrap().entries[0];
+        let expected = (newest.at, newest.actor.clone());
+        assert_eq!(workspace.last_edit(&page).unwrap(), Some(expected));
+        reads
+    });
+    assert_eq!(reads[0], reads[1]);
+}
+
+#[test]
 fn a_table_linked_with_a_followed_one_stays_loaded_and_another_does_not() {
     let Varied { mut workspace, .. } = varied();
     let (_, page) = new_page(&mut workspace);

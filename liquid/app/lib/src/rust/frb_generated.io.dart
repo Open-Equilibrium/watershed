@@ -704,6 +704,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeKnownAgents dco_decode_box_autoadd_bridge_known_agents(dynamic raw);
 
   @protected
+  BridgeLastEdit dco_decode_box_autoadd_bridge_last_edit(dynamic raw);
+
+  @protected
   BridgeLastRun dco_decode_box_autoadd_bridge_last_run(dynamic raw);
 
   @protected
@@ -1884,6 +1887,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeLanding dco_decode_bridge_landing(dynamic raw);
+
+  @protected
+  BridgeLastEdit dco_decode_bridge_last_edit(dynamic raw);
 
   @protected
   BridgeLastRun dco_decode_bridge_last_run(dynamic raw);
@@ -4352,6 +4358,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeLastEdit? dco_decode_opt_box_autoadd_bridge_last_edit(dynamic raw);
+
+  @protected
   BridgeLastRun? dco_decode_opt_box_autoadd_bridge_last_run(dynamic raw);
 
   @protected
@@ -5515,6 +5524,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeKnownAgents sse_decode_box_autoadd_bridge_known_agents(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeLastEdit sse_decode_box_autoadd_bridge_last_edit(
     SseDeserializer deserializer,
   );
 
@@ -7093,6 +7107,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeLanding sse_decode_bridge_landing(SseDeserializer deserializer);
+
+  @protected
+  BridgeLastEdit sse_decode_bridge_last_edit(SseDeserializer deserializer);
 
   @protected
   BridgeLastRun sse_decode_bridge_last_run(SseDeserializer deserializer);
@@ -10457,6 +10474,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeLastEdit? sse_decode_opt_box_autoadd_bridge_last_edit(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeLastRun? sse_decode_opt_box_autoadd_bridge_last_run(
     SseDeserializer deserializer,
   );
@@ -11895,6 +11917,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_known_agents(
     BridgeKnownAgents self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_last_edit(
+    BridgeLastEdit self,
     SseSerializer serializer,
   );
 
@@ -13994,6 +14022,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_landing(BridgeLanding self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bridge_last_edit(
+    BridgeLastEdit self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_bridge_last_run(BridgeLastRun self, SseSerializer serializer);
@@ -18346,6 +18380,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_known_agents(
     BridgeKnownAgents? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_last_edit(
+    BridgeLastEdit? self,
     SseSerializer serializer,
   );
 
