@@ -109,15 +109,16 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
   }
 
   Future<void> addRow(Map<String, BridgeCell?> values) async {
+    final filled = widget.data.views.state.newRowValues([
+      for (final filter in widget.tab.filters)
+        if (filter.matches != .contains) filter,
+    ]);
     final cells = {
       for (final MapEntry(:key, :value) in values.entries) key: ?value,
-      for (final filter in widget.tab.filters)
-        if (!values.containsKey(filter.field) &&
-            widget.data.database.fields.byId(filter.field)?.kind != .id)
-          if (filter.matches == .is_)
-            filter.field: ?filter.value
-          else if (filter.matches != .contains)
-            filter.field: ?filledBy(filter).firstOrNull,
+      for (final MapEntry(key: field, value: offered) in filled.entries)
+        if (!values.containsKey(field) &&
+            widget.data.database.fields.byId(field)?.kind != .id)
+          field: offered.first,
     };
     final adding = _adding = Object();
     try {

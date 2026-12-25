@@ -323,6 +323,7 @@ class PageViews(final WorkspaceState state, final String page)
         }),
       );
     }
+    state.newDay.follow();
     _followed = follow(
       state.workspace,
       BridgeResource(kind: .views, page: page),
@@ -714,7 +715,10 @@ class PageViews(final WorkspaceState state, final String page)
     _keepFloors?.cancel();
     _keep();
     _disposed = true;
-    unawaited(_followed?.cancel());
+    if (_followed case final followed?) {
+      state.newDay.leave();
+      unawaited(followed.cancel());
+    }
     _views.dispose();
     caret.dispose();
     _seek.dispose();

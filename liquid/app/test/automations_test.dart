@@ -649,7 +649,8 @@ void main() {
         'test 1: is more than [is, is not, <is more than>, is less than, is '
             'empty, is not empty]',
         'condition field 2: Date* [Name, <Date>, Category, Amount, Paid]',
-        'test 2: is before [is, <is before>, is after, is empty, is not empty]',
+        'test 2: is before [is, is in, <is before>, is after, is between, is '
+            'empty, is not empty]',
         'condition field 3: Category* [Name, Date, <Category>, Amount, Paid]',
         'test 3: is [<is>, is not, is empty, is not empty]',
         'value 3: Food [<Food>, Home]',

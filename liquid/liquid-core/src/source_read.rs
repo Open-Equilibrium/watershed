@@ -123,7 +123,7 @@ impl<S: Store> Workspace<S> {
         if !within {
             self.files.looked_at = Some(HashSet::new());
         }
-        let done = read(self);
+        let done = self.on_one_day(read);
         if !within {
             self.files.looked_at = None;
         }

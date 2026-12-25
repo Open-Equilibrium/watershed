@@ -1,8 +1,8 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
+use crate::chart_axis::Stride;
 use crate::database::Row;
-use crate::database_query::GroupUnit;
 use crate::row_order::{Key, arranged};
 use crate::{Cell, Error, Field, FieldId, FieldKind, LinkedRow, RowId, RowQuery, values};
 
@@ -70,7 +70,7 @@ pub(crate) type Positions<'a> = &'a HashMap<RowId, usize>;
 
 pub(crate) struct Places<'a> {
     kind: FieldKind,
-    unit: GroupUnit,
+    stride: Stride,
     linked: Vec<Positions<'a>>,
     values: Vec<Cell>,
     known: HashMap<String, usize>,
@@ -80,7 +80,7 @@ pub(crate) struct Places<'a> {
 impl<'a> Places<'a> {
     pub(crate) fn new(
         field: &Field,
-        unit: GroupUnit,
+        stride: Stride,
         linked: Vec<Positions<'a>>,
         empty: Option<bool>,
     ) -> Result<Self, Error> {
@@ -101,7 +101,7 @@ impl<'a> Places<'a> {
         let options = field.options.iter().map(|option| option.id.to_string());
         Ok(Self {
             kind: field.kind,
-            unit,
+            stride,
             values,
             known: options.zip(1..).collect(),
             empty: empty.unwrap_or(field.kind != FieldKind::Link),
@@ -137,7 +137,7 @@ impl<'a> Places<'a> {
                 }
             }
             kind => {
-                if let Some(value) = member(kind, cell, self.unit) {
+                if let Some(value) = member(kind, cell, self.stride) {
                     held.push(self.place(&format!("{value:?}"), || value));
                 }
             }
@@ -185,13 +185,13 @@ impl<'a> Places<'a> {
     }
 }
 
-fn member(kind: FieldKind, cell: Option<&Cell>, unit: GroupUnit) -> Option<Cell> {
+fn member(kind: FieldKind, cell: Option<&Cell>, stride: Stride) -> Option<Cell> {
     match (kind, cell) {
         (FieldKind::Text, Some(Cell::Text(text))) if !text.is_empty() => {
             Some(Cell::Text(text.clone()))
         }
         (FieldKind::Number, Some(Cell::Number(number))) => Some(Cell::Number(*number + 0.0)),
-        (FieldKind::Date, Some(Cell::Date(date))) => Some(Cell::Date(unit.start(date))),
+        (FieldKind::Date, Some(Cell::Date(date))) => Some(Cell::Date(stride.start(date))),
         (FieldKind::Formula, cell) => cell.cloned(),
         _ => None,
     }

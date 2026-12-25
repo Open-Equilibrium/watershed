@@ -134,7 +134,7 @@ fn a_call_ends_typing_first_and_the_typed_section_reads_beside_it() {
             let asked = query!(Chart, page = &space.page, block = &space.block);
             assert!(space.find(asked).chart.is_none());
         }),
-        ("zone", &|| space.set_zone(Vec::new()).unwrap()),
+        ("day", &|| space.day_began().unwrap()),
         ("picture", &|| {
             let (page, block) = (space.page.clone(), space.block.clone());
             space.app_picture(page, block, "a.png".into()).unwrap_err();

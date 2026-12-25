@@ -73,16 +73,6 @@ BridgeFilter groupFilter(
   );
 }
 
-List<BridgeCell> filledBy(BridgeFilter filter) => switch (filter) {
-  BridgeFilter(matches: .is_ || .contains, value: final value?) =>
-    value.kind != .checkbox || value.checked ? [value] : const [],
-  BridgeFilter(matches: .allOf, value: final value?) => [value],
-  BridgeFilter(matches: .anyOf, value: final value?) => [
-    for (final option in value.options) textValue(.select, option),
-  ],
-  _ => const [],
-};
-
 bool standsIn(BridgeCell? held, BridgeCell group) => switch (held?.kind) {
   .options || .links => heldValues(group).any(heldValues(held).contains),
   _ => sameGroup(held ?? emptyValue, group),
