@@ -1038,6 +1038,10 @@ pub enum Mutation {
         page: PageId,
         with: crate::Copied,
     },
+    SetPageTemplate {
+        block: BlockId,
+        template: Option<PageId>,
+    },
     SetTemplateRemoved {
         template: PageId,
         removed: bool,

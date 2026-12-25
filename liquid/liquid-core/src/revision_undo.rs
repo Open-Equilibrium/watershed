@@ -5,7 +5,7 @@ use automerge::{AutoCommit, Change, ChangeHash, ObjId, ROOT};
 
 use crate::connection::{self, Connection};
 use crate::copies::{Copies, Open};
-use crate::database::Waiting;
+use crate::database::{Waiting, may_wait_again};
 use crate::inverse::{self, Gone, Taken};
 use crate::inverse_staying::Others;
 use crate::model::{self, APPS, AREAS, PAGES, TABLES, VIEWS};
@@ -278,17 +278,26 @@ impl<S: Store> Workspace<S> {
         read: impl FnOnce(&mut Self, &Taken) -> Result<T, Error>,
     ) -> Result<T, Error> {
         let (actions, mut past) = self.carried(ids)?;
-        let (stepped, parts) = self.stepped(&actions, &[])?;
-        past.tell_others(&actions, &actions);
-        let runs: Vec<&ActionId> = actions.iter().filter_map(run_of).collect();
-        let ends = self.still_goes(&runs)?;
-        let taken = self.take_back(&actions, &mut past, (&stepped, ends), &parts);
-        let read = taken.and_then(|(_, taken)| match taken.changed || ends {
-            true => read(self, &taken),
-            false => Err(taken.unwritten()),
-        });
+        let read = self.trying(&actions, &mut past, read);
         self.rollback();
         read
+    }
+
+    fn trying<T>(
+        &mut self,
+        actions: &[Action],
+        past: &mut Past,
+        read: impl FnOnce(&mut Self, &Taken) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let (stepped, parts) = self.stepped(actions, &[])?;
+        past.tell_others(actions, actions);
+        let runs: Vec<&ActionId> = actions.iter().filter_map(run_of).collect();
+        let ends = self.still_goes(&runs)?;
+        let (_, taken) = self.take_back(actions, past, (&stepped, ends), &parts)?;
+        match taken.changed || ends {
+            true => read(self, &taken),
+            false => Err(taken.unwritten()),
+        }
     }
 
     fn stepped(
@@ -310,6 +319,7 @@ impl<S: Store> Workspace<S> {
         let turned = self.areas_turned(actions)?;
         stepped.retain(|document| !turned.contains(document));
         stepped.extend(turned.iter().cloned());
+        self.hold_all_as_stored(&stepped)?;
         let mut parts = Parts::new();
         for document in stepped.iter().filter(|kept| !turned.contains(kept)) {
             let hashes = oldest_first(actions.iter().chain(replayed), document);
@@ -340,6 +350,17 @@ impl<S: Store> Workspace<S> {
     }
 
     fn revert_actions(
+        &mut self,
+        actor: &Actor,
+        actions: &[Action],
+        kind: RevertKind,
+        past: &mut Past,
+    ) -> Result<Applied, Error> {
+        let reverted = self.reverting(actor, actions, kind, past);
+        reverted.inspect_err(|_| self.rollback())
+    }
+
+    fn reverting(
         &mut self,
         actor: &Actor,
         actions: &[Action],
@@ -412,45 +433,41 @@ impl<S: Store> Workspace<S> {
             approver: None,
             quiet: false,
         };
-        let written = self
-            .take_back(actions, past, (&stepped, ends), &parts)
-            .and_then(|(touched, taken)| {
-                if !taken.changed && !ends && kind == RevertKind::Revert {
-                    return Err(taken.unwritten());
-                }
-                if let Some(repositories) = &repositories {
-                    self.refuse_repository_clash(repositories)?;
-                }
-                let mut written = self.reconnect(&stepped, (&shown, &results), held, &mut parts)?;
-                if let Some(grants) = &grants {
-                    self.refuse_unread_grants(grants)?;
-                }
-                written.touched.extend(touched);
-                for document in &written.touched {
-                    let holds = matches!(document, Document::Workspace | Document::Area(_));
-                    if holds && !stepped.contains(document) {
-                        let none = Part::Entries(HashSet::new());
-                        parts.insert(document.clone(), none);
-                    }
-                }
-                written.touched.extend(stepped.iter().cloned());
-                let marked = self.remark_row_pages(&written.touched, &rows, &mut parts)?;
-                written.touched.extend(marked);
-                let waiting = self.newly_waiting(&stepped, &earlier)?;
-                let left = Left {
-                    hidden: self.hidden(&others)?,
-                    purged,
-                    views: waiting.views,
-                    app_views: waiting.app_views,
-                    ..taken.left
-                };
-                let stopped = self.stop_reverted(&runs, &mut written.touched)?;
-                let action = action(taken.copied);
-                let mut applied = self.settle((action, left), written, before, &parts)?;
-                applied.changed.extend(stopped);
-                Ok(applied)
-            });
-        written.inspect_err(|_| self.rollback())
+        let (touched, taken) = self.take_back(actions, past, (&stepped, ends), &parts)?;
+        if !taken.changed && !ends && kind == RevertKind::Revert {
+            return Err(taken.unwritten());
+        }
+        if let Some(repositories) = &repositories {
+            self.refuse_repository_clash(repositories)?;
+        }
+        let mut written = self.reconnect(&stepped, (&shown, &results), held, &mut parts)?;
+        if let Some(grants) = &grants {
+            self.refuse_unread_grants(grants)?;
+        }
+        written.touched.extend(touched);
+        for document in &written.touched {
+            let holds = matches!(document, Document::Workspace | Document::Area(_));
+            if holds && !stepped.contains(document) {
+                let none = Part::Entries(HashSet::new());
+                parts.insert(document.clone(), none);
+            }
+        }
+        written.touched.extend(stepped.iter().cloned());
+        let marked = self.remark_row_pages(&written.touched, &rows, &mut parts)?;
+        written.touched.extend(marked);
+        let waiting = self.newly_waiting(&stepped, &earlier)?;
+        let left = Left {
+            hidden: self.hidden(&others)?,
+            purged,
+            views: waiting.views,
+            app_views: waiting.app_views,
+            ..taken.left
+        };
+        let stopped = self.stop_reverted(&runs, &mut written.touched)?;
+        let action = action(taken.copied);
+        let mut applied = self.settle((action, left), written, before, &parts)?;
+        applied.changed.extend(stopped);
+        Ok(applied)
     }
 
     fn all_kept(&mut self, actions: &[Action]) -> Result<(), Error> {
@@ -644,6 +661,7 @@ impl<S: Store> Workspace<S> {
         let unnamed = Database {
             name: String::new(),
             fields: Vec::new(),
+            page_template: None,
         };
         for table in &tables {
             let table = BlockId::stored(table);
@@ -904,7 +922,15 @@ impl<S: Store> Workspace<S> {
         } else {
             Written::default()
         };
-        let now = self.shown_by(stepped, parts)?;
+        let mut now = self.shown_by(stepped, parts)?;
+        for document in shown {
+            if let Document::Page(page) = document
+                && !now.contains(document)
+                && self.page_lives(page)?
+            {
+                now.insert(document.clone());
+            }
+        }
         let came = self.moved(now.difference(shown).cloned().collect())?;
         let mut left = self.moved(shown.difference(&now).cloned().collect())?;
         left.sort_by_key(|document| (matches!(document, Document::Table(_)), document.key()));
@@ -934,6 +960,17 @@ impl<S: Store> Workspace<S> {
         let mut lost = held;
         lost.extend(self.connections_of(&left)?);
         lost.extend(self.stale_views(&came)?);
+        let read = connected.iter().filter_map(|connection| match connection {
+            Connection::Reader { page, .. } => Some(page),
+            _ => None,
+        });
+        let on = stepped.iter().filter_map(|document| match document {
+            Document::Page(page) => Some(page),
+            _ => None,
+        });
+        for page in read.chain(on) {
+            self.follow_anew(page);
+        }
         let kept: HashSet<&Connection> = connected.iter().collect();
         lost.retain(|connection| !kept.contains(connection));
         for (touched, _) in [
@@ -985,6 +1022,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<TakenIn, Error> {
         loop {
             past.follow();
+            self.hold_all_as_stored(documents)?;
             match self.taken_back(actions, (&*past, ends), documents, parts)? {
                 Ok((touched, mut taken)) => {
                     if !ends && !self.written(&touched) {
@@ -1021,6 +1059,15 @@ impl<S: Store> Workspace<S> {
         let mut all = Taken::default();
         for document in documents {
             let mut gone = self.gone_from(document)?;
+            let only = match parts.get(document) {
+                Some(Part::Rows { rows, .. }) => Some(rows.as_slice()),
+                _ => None,
+            };
+            let index = |table| self.docs.get(document)?.databases.get(table);
+            let waits = match document {
+                Document::Table(table) => index(table).is_none_or(|index| index.waits(only)),
+                _ => false,
+            };
             let doc = self.doc(document)?;
             let changes = loaded_changes(doc, &oldest_first(actions.iter(), document))?;
             if let Document::Table(table) = document {
@@ -1030,12 +1077,8 @@ impl<S: Store> Workspace<S> {
             let others = Others::of(doc, others);
             let copies = past.copies.get(document).unwrap_or(&none);
             let waiting = match document {
-                Document::Table(table) => {
-                    let only = match parts.get(document) {
-                        Some(Part::Rows { rows, .. }) => Some(rows.as_slice()),
-                        _ => None,
-                    };
-                    Some((table, only, Waiting::of(doc, table, only)?))
+                Document::Table(table) if waits || may_wait_again(&changes) => {
+                    Some((table, Waiting::of(doc, table, only)?))
                 }
                 _ => None,
             };
@@ -1045,7 +1088,7 @@ impl<S: Store> Workspace<S> {
                 Ok(taken) => taken,
                 Err(open) => return Ok(Err((document.clone(), open))),
             };
-            if let Some((table, only, waiting)) = waiting {
+            if let Some((table, waiting)) = waiting {
                 waiting.drop_others(doc, table, only)?;
             }
             all.copied.extend(taken.copied);

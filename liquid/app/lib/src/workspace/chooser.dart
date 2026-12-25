@@ -20,6 +20,7 @@ Future<Choice<T>?> chooseOne<T extends Object>(
   required Widget Function(T?) icon,
   required Key Function(T?) rowKey,
   bool withNew = false,
+  String heading = 'Existing',
 }) => showDialog<Choice<T>>(
   context: context,
   barrierColor: context.ws.scrim,
@@ -30,6 +31,7 @@ Future<Choice<T>?> chooseOne<T extends Object>(
     none: none,
     items: items,
     withNew: withNew,
+    heading: heading,
     label: label,
     icon: icon,
     rowKey: rowKey,
@@ -43,6 +45,7 @@ class const _Chooser<T extends Object>({
   required final String none,
   required final List<T> items,
   required final bool withNew,
+  required final String heading,
   required final String Function(T?) label,
   required final Widget Function(T?) icon,
   required final Key Function(T?) rowKey,
@@ -99,7 +102,9 @@ class _ChooserState<T extends Object>() extends State<_Chooser<T>> {
                       count: rows.length,
                       initial: typed.isEmpty || found.isEmpty ? 0 : firstFound,
                       resetOn: _query,
-                      headings: {if (found.isNotEmpty) firstFound: 'Existing'},
+                      headings: {
+                        if (found.isNotEmpty) firstFound: widget.heading,
+                      },
                       header: Padding(
                         padding: const .only(bottom: WsMetrics.space2),
                         child: TextField(

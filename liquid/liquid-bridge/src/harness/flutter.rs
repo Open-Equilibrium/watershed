@@ -150,9 +150,11 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
         let received: (BlockId, Vec<(FieldId, Cell)>) =
             serde_json::from_value(received).map_err(|error| error.to_string())?;
         let mut inner = state_of(&workspace.inner)?;
-        let row = inner.workspace.receive_row(&received.0, &received.1);
-        inner.notify(&[Changed::Table(received.0), Changed::Asks]);
-        return Ok(json!({ "row": row.map_err(message)? }));
+        let done = inner.workspace.receive_row(&received.0, &received.1);
+        let (row, mut changed) = done.map_err(message)?;
+        changed.push(Changed::Asks);
+        inner.notify(&changed);
+        return Ok(json!({ "row": row }));
     }
     if let Some(host) = asked.remove("links") {
         let text = |key: &str| host.get(key).and_then(Value::as_str);

@@ -69,6 +69,10 @@ impl AiMark {
         }
     }
 
+    pub(crate) fn waits(&self) -> bool {
+        matches!(self.state, MarkState::Waits { .. })
+    }
+
     pub(crate) fn open(&self) -> bool {
         !matches!(self.state, MarkState::Filled(_))
     }

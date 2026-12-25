@@ -523,6 +523,9 @@ impl<S: Store> Workspace<S> {
                 tab,
                 change,
             } => self.write_set_tab(page, view, tab, change),
+            Mutation::SetPageTemplate { block, template } => {
+                self.write_page_template(block, template.as_ref())
+            }
             Mutation::AddField {
                 block,
                 place,

@@ -420,7 +420,9 @@ impl<S: Store> Workspace<S> {
         self.scanning(|w| {
             let mut left_out = Vec::new();
             let mut items = w.row_items(page, by.into(), &mut None)?;
-            items.extend(w.page_items(page, by, &mut left_out)?);
+            if w.hidden_template(by, page)?.is_none() {
+                items.extend(w.page_items(page, by, &mut left_out)?);
+            }
             let mut ids = w.value_ids(page)?.into_iter();
             let items = items.into_iter().map(|item| match item {
                 Item::Line(line) => Item::Line(linked(line, &mut ids)),
@@ -743,7 +745,9 @@ impl<S: Store> Workspace<S> {
             let left_out = &mut export.left_out;
             let mut items = self.visiting(Document::Page(id.clone()), |w| {
                 let mut items = w.row_items(id, reader, &mut fields)?;
-                items.extend(w.items_for(id, reader, left_out)?);
+                if w.hidden_template(reader.by, id)?.is_none() {
+                    items.extend(w.items_for(id, reader, left_out)?);
+                }
                 Ok::<_, Error>(items)
             })?;
             if matches!(reader.by, Permission::Owner) {

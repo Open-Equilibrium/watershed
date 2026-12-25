@@ -141,6 +141,7 @@ impl<S: Store> Workspace<S> {
         let mut placed = Vec::new();
         for part in pages {
             let page = self.row_page(table, &part.row)?;
+            self.hold_as_stored(&page)?;
             let views = self.place_views(&page, None, &part.doc)?;
             written.touched.push(Document::Page(page.clone()));
             written.changed.push(Changed::Views(page.clone()));
@@ -161,8 +162,10 @@ impl<S: Store> Workspace<S> {
         let (touched, changed) = connection::connect(self, connections)?;
         written.touched.extend(touched);
         written.changed.extend(changed);
-        for (page, _) in placed {
-            written.absorb(self.register_page_apps(page)?);
+        for (page, views) in placed {
+            if views.iter().any(|view| view.kind == BlockKind::App) {
+                written.absorb(self.register_page_apps(page)?);
+            }
         }
         Ok(())
     }
@@ -268,7 +271,10 @@ impl<S: Store> Workspace<S> {
                     written
                         .changed
                         .push(Changed::Block(page.clone(), block.clone()));
-                    connections.extend(connection::of_block(self.page_doc(page)?, page, block));
+                    if matches!(view.kind, BlockKind::Calculation | BlockKind::Chart) {
+                        let doc = self.page_doc(page)?;
+                        connections.extend(connection::of_block(doc, page, block));
+                    }
                 }
             }
         }

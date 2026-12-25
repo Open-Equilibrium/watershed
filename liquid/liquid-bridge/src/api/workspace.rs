@@ -97,6 +97,7 @@ pub enum BridgeMutationKind {
     DeleteTable,
     RenameDatabase,
     SetTableIcon,
+    SetPageTemplate,
     AddField,
     AddIdField,
     SetPrefix,

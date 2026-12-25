@@ -763,7 +763,7 @@ export default app({ connections: { ours: connection() }, actions: {} });
                 let table = BlockId::stored(&self.text("own"));
                 let field = FieldId::stored(&self.text("chosen"));
                 let done = Cell::Select(OptionId::stored(&self.text("option")));
-                let row = self.w.receive_row(&table, &[(field, done)]).unwrap();
+                let row = self.w.receive_row(&table, &[(field, done)]).unwrap().0;
                 vec![of("row", json!(row)), of("state", json!("LetThrough"))]
             }
             "ChangeTables" | "PasteTable" => {

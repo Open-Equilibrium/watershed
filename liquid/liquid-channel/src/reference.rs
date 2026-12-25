@@ -259,7 +259,7 @@ pub fn app_limits_table() -> String {
         APP_PAGE_ROWS => "rows a list() returns when it sets no limit",
         MAX_APP_PAGE_ROWS => "rows one list() call may ask for",
         CPU_TIME_LIMIT_MS => "CPU milliseconds of one call",
-        WALL_CLOCK_LIMIT_MS => "wall-clock milliseconds of one call",
+        WALL_CLOCK_LIMIT_MS => "wall-clock milliseconds of one call, without the time Liquid takes for its writes and actions",
         MEMORY_LIMIT_BYTES => "memory of one App worker",
         STACK_LIMIT_BYTES => "stack of one App worker",
         MAX_REQUEST_BYTES => "bytes of one request to Liquid's channel",

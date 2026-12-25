@@ -54,7 +54,8 @@ impl<S: Store> Workspace<S> {
         };
         let shown =
             self.row_of(page)?.is_some() || self.areas()?.iter().any(|known| known.id == area);
-        Ok(shown && self.may_read(call, &Scope::Page(page.clone()))?)
+        let place = self.place_scope(page)?;
+        Ok(shown && self.may_read(call, &place)?)
     }
 
     pub(crate) fn pages_listed(&mut self, call: &Call) -> Answer {
@@ -192,7 +193,10 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn page_read(&mut self, call: &Call) -> Answer {
         let page = self.any_page_id(call, call.required("page")?)?;
         let version = self.page_version(&page)?;
-        let charts = self.charts_listed(&page)?;
+        let charts = match self.hidden_template(call.permission, &page)? {
+            Some(_) => json!([]),
+            None => self.charts_listed(&page)?,
+        };
         let (markdown, left_out) = self.page_markdown(call.permission, &page)?;
         let left_out: Vec<Value> = left_out
             .iter()
@@ -205,6 +209,9 @@ impl<S: Store> Workspace<S> {
             "left_out": left_out,
             "charts": charts,
         });
+        if let Some(note) = self.told_of_template(call.permission, &page)? {
+            answer["note"] = json!(note);
+        }
         if self.has_uncomputed(&page)? {
             answer["problem"] = json!(NOT_COMPUTED);
         }
@@ -217,6 +224,7 @@ impl<S: Store> Workspace<S> {
             .ok_or_else(|| usage("--version takes the version that page read gave."))?;
         let passages: Vec<Passage> = serde_json::from_str(call.required("text")?)
             .map_err(|_| usage("page edit takes [{\"old\": text, \"new\": text}] on stdin."))?;
+        self.check_shown(call.permission, &page)?;
         let mut hidden = Vec::new();
         let views = self.views(&page, 0, usize::MAX)?;
         let tables = views.iter().any(|view| view.kind == BlockKind::Database);
