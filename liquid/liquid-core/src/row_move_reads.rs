@@ -25,18 +25,35 @@ impl<S: Store> Workspace<S> {
         }
     }
 
+    pub(crate) fn proposer_rights(&mut self, proposer: &Actor) -> Result<Permission, Error> {
+        let Actor::Agent { profile, .. } = proposer else {
+            return Ok(Permission::Owner);
+        };
+        match self.authority(proposer) {
+            Err(Error::NoGrant) => Ok(Permission::Role(self.agent_role(profile)?)),
+            known => known,
+        }
+    }
+
     pub(crate) fn check_still_named(
         &mut self,
         proposer: &Actor,
         mutation: &Mutation,
     ) -> Result<(), Error> {
-        let (Mutation::MoveRows { .. }, Actor::Agent { profile, .. }) = (mutation, proposer) else {
+        let named = matches!(
+            mutation,
+            Mutation::MoveRows { .. } | Mutation::StartPagesAgain { .. }
+        );
+        if !named || !matches!(proposer, Actor::Agent { .. }) {
             return Ok(());
-        };
-        let reader = match self.authority(proposer) {
-            Err(Error::NoGrant) => Permission::Role(self.agent_role(profile)?),
-            known => known?,
-        };
+        }
+        let reader = self.proposer_rights(proposer)?;
+        if let Mutation::StartPagesAgain {
+            block, template, ..
+        } = mutation
+        {
+            return self.check_still_read(&reader, block, template.as_ref());
+        }
         match self.named_by(&reader, mutation)? {
             Named::Withheld => Err(Error::Refused(
                 "This move would write a name into the row that its agent may not read. \

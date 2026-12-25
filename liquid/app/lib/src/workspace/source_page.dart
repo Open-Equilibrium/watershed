@@ -8,6 +8,7 @@ import 'explorer.dart' show untitled;
 import '../agent/bounded_picture.dart';
 import '../controls.dart';
 import '../menu.dart';
+import '../reveal_file.dart';
 import '../rust/api/chart.dart';
 import '../rust/api/source.dart';
 import '../theme/icons.dart';
@@ -24,11 +25,6 @@ import 'stored_name.dart';
 import 'roles.dart' show setProtection, sourceProtected;
 import 'workspace_state.dart';
 import '../format.dart';
-
-abstract final class SourceOpener() {
-  static Future<ProcessResult> Function(String program, List<String> arguments)
-  run = Process.run;
-}
 
 class const SourcePage({
   super.key,
@@ -167,28 +163,19 @@ class _SourcePageState() extends State<SourcePage> with NamedState<SourcePage> {
       ? _path
       : '$_path/$_inside';
 
-  Future<void> _reveal(String path) =>
-      _system(switch (Platform.operatingSystem) {
-        'macos' => ('open', ['-R', path]),
-        'windows' => ('explorer', ['/select,$path']),
-        _ => ('xdg-open', [File(path).parent.path]),
-      });
+  Future<void> _reveal(String path) => _told(revealFile(path));
 
-  Future<void> _launch(String path) =>
-      _system(switch (Platform.operatingSystem) {
-        'macos' => ('open', [path]),
-        'windows' => ('explorer', [path]),
-        _ => ('xdg-open', [path]),
-      });
+  Future<void> _launch(String path) => _told(
+    runOpener(switch (Platform.operatingSystem) {
+      'macos' => ('open', [path]),
+      'windows' => ('explorer', [path]),
+      _ => ('xdg-open', [path]),
+    }),
+  );
 
-  Future<void> _system((String, List<String>) command) async {
-    try {
-      final result = await SourceOpener.run(command.$1, command.$2);
-      if (result.exitCode != 0) {
-        _state.report('Liquid could not open it: ${result.stderr}');
-      }
-    } on ProcessException catch (error) {
-      _state.report('Liquid could not open it: ${error.message}');
+  Future<void> _told(Future<String?> opening) async {
+    if (await opening case final failure?) {
+      _state.report('Liquid could not open it: $failure');
     }
   }
 
@@ -322,7 +309,7 @@ class _SourcePageState() extends State<SourcePage> with NamedState<SourcePage> {
           ),
           if (_absolute case final path?)
             GhostButton(
-              label: Platform.isMacOS ? 'Show in Finder' : 'Show in folder',
+              label: revealLabel,
               onPressed: () => unawaited(_reveal(path)),
             ),
           MenuButton<VoidCallback>(

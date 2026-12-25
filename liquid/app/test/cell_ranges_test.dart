@@ -176,9 +176,12 @@ void main() {
     await key(tester, .escape);
     expect(status(tester), startsWith('●'));
     await shifted(tester, .space);
-    expect(status(tester), '4 cells · Sum 20 · Average 20');
+    expectOne(find.text('1 selected'));
+    await key(tester, .escape);
+    expectNone(find.text('1 selected'));
+    await click(tester, 1, 1);
     await chord(tester, .controlLeft, .space);
-    expect(status(tester), startsWith('16 cells'));
+    expect(status(tester), '4 cells · Sum 100 · Average 25');
     await click(tester, 0, 1);
     await tester.sendKeyDownEvent(.metaLeft);
     await shifted(tester, .arrowDown);

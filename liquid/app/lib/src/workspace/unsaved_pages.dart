@@ -1,3 +1,5 @@
+import 'dart:ui' show VoidCallback;
+
 import '../rust/api/workspace.dart';
 import 'workspace_state.dart';
 
@@ -10,7 +12,7 @@ class UnsavedPages(final WorkspaceState _state) {
 
   NewPagePlace? placeOf(String page) => _places[page];
 
-  void Function(OpenPage added, String told) opening(
+  void Function(OpenPage added, String told, {VoidCallback? undo}) opening(
     String area,
     bool Function()? here,
   ) {
@@ -19,13 +21,14 @@ class UnsavedPages(final WorkspaceState _state) {
     final shown =
         here ??
         () => _places[page]?.area == area && _state.open.value?.page == page;
-    return (added, told) {
+    return (added, told, {undo}) {
       void open() => _state.open.value = added;
       final awaited = _state.pendingPlacementsDropped.value == inputs;
       if (awaited && shown()) {
         open();
+        if (undo != null) _state.inform(told, undo: undo);
       } else {
-        _state.inform(told, open: open);
+        _state.inform(told, undo: undo, open: open);
       }
     };
   }

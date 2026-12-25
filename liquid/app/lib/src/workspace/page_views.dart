@@ -12,6 +12,7 @@ import 'follow.dart';
 import 'section/section_model.dart' show SectionModel;
 import 'media_block.dart';
 import 'paste.dart';
+import 'row_picks.dart' show PicksOnPage;
 import 'windowed_list.dart';
 import 'workspace_state.dart';
 
@@ -291,6 +292,8 @@ class PageViews(final WorkspaceState state, final String page)
   final focusBlock = ValueNotifier<String?>(null);
 
   final cellDrops = <String, CellDrop>{};
+
+  final picks = PicksOnPage();
 
   final uploads = ValueNotifier<List<PendingUpload>>(const []);
 

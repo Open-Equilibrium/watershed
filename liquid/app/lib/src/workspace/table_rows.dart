@@ -51,11 +51,14 @@ class TableRows({
   Map<String, BridgeComputed> _totals = const {};
   int? _allRows;
   bool _incomplete = false;
+  int _reads = 0;
 
   GroupLines? get lines => _lines;
   Map<String, BridgeComputed> get totals => _totals;
   int? get allRows => _allRows;
   bool get incomplete => _incomplete;
+
+  int get reads => _reads;
 
   int? get count => _window.count;
 
@@ -173,6 +176,7 @@ class TableRows({
     _lines = null;
     final answer = await state.read(_asked(current, start, limit));
     if (start == 0) {
+      _reads++;
       _incomplete = answer.incomplete;
       final totals = await readTotals(current.filters, current.search);
       _followed.sync([...answer.follows, ...totals]);
@@ -257,7 +261,10 @@ class TableRows({
       rows.addAll(answer.rows);
       follows.addAll(answer.follows);
     }
-    if (start == 0) _followed.sync(follows);
+    if (start == 0) {
+      _reads++;
+      _followed.sync(follows);
+    }
     return (lines.rowCount, null, rows);
   }
 

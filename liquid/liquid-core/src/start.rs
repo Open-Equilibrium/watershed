@@ -74,6 +74,15 @@ pub struct AssignedRow {
     pub title: String,
 }
 
+pub(crate) struct AskedRow {
+    pub(crate) id: String,
+    pub(crate) automation: AutomationId,
+    pub(crate) name: String,
+    pub(crate) to: Assign,
+    pub(crate) row: RowId,
+    pub(crate) outside: bool,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct ForRow {
     automation: AutomationId,
@@ -235,6 +244,25 @@ impl<S: Store> Workspace<S> {
         }
         self.store.migrate(&[kept.write()?])?;
         Ok(true)
+    }
+
+    pub(crate) fn asked_rows(&mut self) -> Result<Vec<AskedRow>, Error> {
+        let mut kept = self.kept_starts()?;
+        kept.retain(|kept| kept.state == StartState::Asked);
+        let asked = kept.into_iter().filter_map(|kept| {
+            let What::Row(row) = kept.what else {
+                return None;
+            };
+            Some(AskedRow {
+                id: kept.id,
+                automation: row.automation,
+                name: row.name,
+                to: kept.to,
+                row: row.row,
+                outside: row.outside,
+            })
+        });
+        Ok(asked.collect())
     }
 
     pub fn starts(&mut self) -> Result<Vec<Start>, Error> {

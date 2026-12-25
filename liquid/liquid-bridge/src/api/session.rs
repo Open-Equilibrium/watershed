@@ -351,6 +351,8 @@ pub struct BridgeThreadSummary {
     pub model: Option<String>,
     #[frb(default = "const []")]
     pub earlier_providers: Vec<String>,
+    #[frb(default = false)]
+    pub reaches_lost: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

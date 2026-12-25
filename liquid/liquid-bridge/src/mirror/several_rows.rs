@@ -1,0 +1,61 @@
+use liquid_core::{
+    AgentsAgreed, AgentsAnswer, AgentsAsked, AskedBy, Cell, HeldInField, HeldInRows, HeldPart,
+    RowId, RowsDone, RowsEdit, Worker,
+};
+
+use super::database::linked;
+use super::mirrors;
+use crate::api::database::BridgeRegroup;
+use crate::api::several_rows::{
+    BridgeAgentsAnswer, BridgeAgentsAsked, BridgeAskedBy, BridgeHeldInField, BridgeHeldInRows,
+    BridgeHeldPart, BridgeRowWorker, BridgeRowsDone, BridgeRowsEdit,
+};
+use crate::given::{each, each_given, given, place, units};
+
+mirrors! {
+    (by: AskedBy) -> BridgeAskedBy { automation, name, to, rows, titles }
+    (asked: AgentsAsked) -> BridgeAgentsAsked { rows, by }
+    (done: RowsDone) -> BridgeRowsDone { applied, ran, left_out, asked }
+    (part: HeldPart) -> BridgeHeldPart { id, rows, linked }
+    (held: HeldInField) -> BridgeHeldInField {
+        same: held.same.map(|same| match same {
+            Cell::Links(_) => {
+                let named: Vec<_> = held.parts.iter().filter_map(|part| part.linked.clone()).collect();
+                linked(same, &named)
+            }
+            same => same.mirror(),
+        }),
+        field, values, parts,
+    }
+    (held: HeldInRows) -> BridgeHeldInRows { rows, pages, withheld, workers, fields }
+    (on: (RowId, Worker)) -> BridgeRowWorker { row: on.0.mirror(), worker: on.1.mirror() }
+}
+
+impl BridgeRowsEdit {
+    pub(crate) fn to_core(&self) -> Result<RowsEdit, String> {
+        Ok(RowsEdit {
+            table: given(&self.table, "table")?,
+            rows: each(&self.rows, |change| {
+                let rows = each_given(&change.rows, "row")?;
+                Ok((rows, each(&change.changes, BridgeRegroup::to_core)?))
+            })?,
+            carried: self.carried,
+            place: self.placed.then(|| place(false, &self.after)).transpose()?,
+        })
+    }
+}
+
+impl BridgeAgentsAnswer {
+    pub(crate) fn to_core(&self) -> Result<AgentsAnswer, String> {
+        let agreed = self.agreed.as_ref().map(|rows| {
+            Ok::<_, String>(AgentsAgreed {
+                rows: each_given(rows, "row")?,
+                confirmed: units(self.confirmed, "confirmed")?,
+            })
+        });
+        Ok(AgentsAnswer {
+            ask_above: units(self.ask_above, "ask above")?,
+            agreed: agreed.transpose()?,
+        })
+    }
+}

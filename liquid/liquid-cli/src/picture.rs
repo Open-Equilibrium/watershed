@@ -58,7 +58,7 @@ pub(super) fn opened(
         .ok_or_else(|| usage(&format!("{path} is not a plain file")))?;
     let bytes = meta.len();
     if bytes > most as u64 {
-        let text = format!("{path} is over {most} bytes, the most an App takes ({name}).");
+        let text = format!("{path} is over {most} bytes, the most Liquid takes ({name}).");
         return Err(Failure::limit("limit", text, most, Some(command)));
     }
     Ok(Given { disk, file, bytes })

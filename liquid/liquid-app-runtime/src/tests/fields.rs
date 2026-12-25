@@ -625,3 +625,15 @@ fn a_prop_that_is_on_or_off_takes_any_value_as_react_does() {
     assert!(props("c")["disabled"].is_null());
     assert_eq!(props("d")["disabled"], true);
 }
+
+#[test]
+fn what_stands_in_a_fieldset_that_is_off_is_drawn_as_off() {
+    let seen = run(
+        r#"export default () => <main><fieldset disabled><legend><button id="a">a</button></legend>
+  <div><button id="b">b</button><input id="c" /><select id="d" /><a id="e" href="x">e</a></div></fieldset></main>;"#,
+        &[control(json!({"op": "style", "around": {}}))],
+    );
+    let off =
+        ["a", "b", "c", "d", "e"].map(|id| find(tree(&seen[0]), id)["props"]["disabled"] == true);
+    assert_eq!(off, [false, true, true, true, false]);
+}

@@ -144,7 +144,13 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
     });
   }
 
+  KeyEventResult? pickKey(String card, KeyEvent event) => null;
+
+  void focusCard(String card) => _cards[card]?.requestFocus();
+
   KeyEventResult _cardKey(BridgeRow row, String card, KeyEvent event) {
+    if (event is KeyUpEvent) return .ignored;
+    if (pickKey(card, event) case final done?) return done;
     if (event is! KeyDownEvent) return .ignored;
     if (Keymap.of(context).pressed(event, .openRowInNewTab)) {
       unawaited(widget.data.open(row));
@@ -165,6 +171,7 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
     String? card,
     String? note,
     bool echoed = false,
+    bool? picked,
     ValueChanged<bool>? onFocus,
   }) {
     final ws = context.ws;
@@ -182,11 +189,14 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
         builder: (context) => Semantics(
           container: true,
           button: true,
+          selected: picked,
           child: DecoratedBox(
             position: .foreground,
             decoration: BoxDecoration(
               borderRadius: .circular(WsMetrics.radius),
               border: Focus.of(context).hasPrimaryFocus
+                  ? .all(color: ws.accent, width: picked == null ? 2 : 3)
+                  : picked ?? false
                   ? .all(color: ws.accent, width: 2)
                   : echoed
                   ? .all(color: ws.borderStrong, width: 2)

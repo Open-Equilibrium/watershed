@@ -170,6 +170,7 @@ class const CardChoice<T>({
   required final String label,
   required final String value,
   required final List<(T, String)> options,
+  final String? Function(T option)? describe,
   required final ValueChanged<T> onSelect,
 }) extends StatelessWidget {
   @override
@@ -181,6 +182,8 @@ class const CardChoice<T>({
         for (final (option, name) in options)
           MenuRow(
             label: name,
+            description: describe?.call(option),
+            wrap: describe != null,
             checked: name == value,
             onTap: () => choose(option),
           ),
@@ -188,25 +191,32 @@ class const CardChoice<T>({
       trigger: (open) => CardRow(
         onTap: open,
         children: [
-          Text(label),
           Expanded(
             child: Row(
-              mainAxisAlignment: .end,
-              spacing: WsMetrics.space1,
+              mainAxisAlignment: .spaceBetween,
+              spacing: WsMetrics.space2,
               children: [
+                Flexible(child: Text(label, maxLines: 1, overflow: .ellipsis)),
                 Flexible(
-                  child: Text(
-                    value,
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                    textAlign: .end,
-                    style: smallStyle(ws.textFaint),
+                  child: Row(
+                    mainAxisSize: .min,
+                    spacing: WsMetrics.space1,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          value,
+                          maxLines: 1,
+                          overflow: .ellipsis,
+                          style: smallStyle(ws.textFaint),
+                        ),
+                      ),
+                      Icon(
+                        LucideIcons.chevronDown,
+                        size: WsMetrics.iconSm,
+                        color: ws.textFaint,
+                      ),
+                    ],
                   ),
-                ),
-                Icon(
-                  LucideIcons.chevronDown,
-                  size: WsMetrics.iconSm,
-                  color: ws.textFaint,
                 ),
               ],
             ),

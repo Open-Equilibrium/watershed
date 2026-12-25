@@ -22,7 +22,7 @@ import 'calculation_block.dart';
 import 'chart_block.dart';
 import 'comments.dart';
 import 'code_block.dart';
-import 'markdown_drop.dart';
+import 'import_files.dart';
 import 'markdown_export.dart';
 import 'math_block.dart';
 import 'explorer.dart';
@@ -877,10 +877,13 @@ class _WorkspacePageState() extends State<WorkspacePage> {
     builder: (context, _) => Stack(
       fit: .expand,
       children: [
-        MarkdownDrop(
+        ImportDrop(
           state: widget.state,
           area: widget.open.area,
           parent: _parent,
+          page: widget.state.unsaved.holds(widget.open.page)
+              ? null
+              : widget.open.page,
           here: () => mounted && _blank,
           enabled: _blank,
           onOver: (over) => setState(() => _dropping = over),
@@ -889,7 +892,7 @@ class _WorkspacePageState() extends State<WorkspacePage> {
         if (_dropping)
           const DropHint(
             icon: LucideIcons.fileText,
-            text: 'Drop Markdown files to turn them into Pages',
+            text: 'Drop Markdown or .csv files to import them',
           ),
       ],
     ),
@@ -949,13 +952,16 @@ class _WorkspacePageState() extends State<WorkspacePage> {
                     ),
                     if (widget.meta case final meta?)
                       meta
-                    else if (!widget.version && (widget.row?.written ?? true))
-                      PageEdited(
-                        views: _views,
-                        area: widget.open.area,
-                        table: widget.open.rowOf,
-                        agents: widget.agents,
-                      ),
+                    else if (!widget.version)
+                      if (widget.row?.written ?? true)
+                        PageEdited(
+                          views: _views,
+                          area: widget.open.area,
+                          table: widget.open.rowOf,
+                          agents: widget.agents,
+                        )
+                      else
+                        const PageNotEdited(),
                     ?widget.row?.fields(context, _intoText),
                   ],
                 ),
@@ -1310,6 +1316,19 @@ class const _Breadcrumb({
                             ),
                           const MenuDivider(),
                           if (ofRow) ...[
+                            if (state.rowPages[open.page]?.startsAgain ?? false)
+                              MenuRow(
+                                key: const Key('start page again'),
+                                icon: LucideIcons.rotateCcw,
+                                label: 'Start again from the template',
+                                onTap: () => choose(
+                                  () => unawaited(
+                                    state.templates.startAgain(open.rowOf!, [
+                                      open.row!,
+                                    ]),
+                                  ),
+                                ),
+                              ),
                             moveToRow(
                               () => choose(
                                 () => unawaited(

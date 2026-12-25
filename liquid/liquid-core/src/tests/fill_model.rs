@@ -993,6 +993,7 @@ impl Shop {
                 true => Mutation::SetRows {
                     block,
                     sets: vec![(vec![row], cells)],
+                    placed: None,
                 },
                 false => self.cells_set(row, cells),
             }
@@ -1433,7 +1434,7 @@ impl Shop {
     fn receive(&mut self) -> Result<(), Error> {
         let cells = [(self.name.clone(), Cell::Text(self.name("outside")))];
         let table = self.table.clone();
-        let row = self.w.receive_row(&table, &cells)?;
+        let (row, _) = self.w.receive_row(&table, &cells)?;
         if self.dice.roll(3) == 0 {
             let document = Document::Table(table.clone());
             let mut doc = stored(&mut self.w.store.inner, &document);

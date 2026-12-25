@@ -1,8 +1,12 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/agents.dart';
+import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/session.dart' show BridgeThreadSummary;
 import 'package:liquid/src/rust/api/templates.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -29,6 +33,95 @@ class _Chat(
       core.applied.map((change) => change.kind);
 }
 
+BridgeField _field(
+  String id,
+  String name,
+  BridgeFieldKind kind, {
+  List<BridgeOption> options = const [],
+  String? link,
+}) => BridgeField(
+  id: id,
+  name: name,
+  kind: kind,
+  options: options,
+  formula: '',
+  several: kind != .text,
+  link: link,
+);
+
+BridgeRow _person(
+  String id,
+  String name,
+  String phone, {
+  List<String> labels = const [],
+  List<String> owners = const [],
+}) => BridgeRow(
+  id: id,
+  cells: [
+    BridgeFieldCell(
+      field: 'who',
+      value: cell(.text, text: name),
+    ),
+    BridgeFieldCell(
+      field: 'phone',
+      value: cell(.text, text: phone),
+    ),
+    BridgeFieldCell(
+      field: 'labels',
+      value: BridgeCell(
+        kind: .options,
+        number: 0,
+        checked: false,
+        files: const [],
+        links: const [],
+        options: labels,
+      ),
+    ),
+    BridgeFieldCell(
+      field: 'owners',
+      value: BridgeCell(
+        kind: .links,
+        number: 0,
+        checked: false,
+        files: const [],
+        links: [for (final id in owners) BridgeLinkedRow(id: id, name: '')],
+      ),
+    ),
+  ],
+  computed: const [],
+);
+
+final _people = TablePart(
+  [
+    _person('jonas', 'Jonas', '06607'),
+    _person(
+      'mara',
+      'Mara',
+      '0660123',
+      labels: ['print', 'urgent'],
+      owners: ['jonas'],
+    ),
+    _person('nameless', '', '0431', owners: ['jonas', 'mara']),
+    for (var at = 1; at <= 5; at++) _person('more $at', 'Person $at', '00$at'),
+  ],
+  hidden: 'people',
+  name: 'People',
+  fields: [
+    _field('who', 'Name', .text),
+    _field('phone', 'Phone', .text),
+    _field(
+      'labels',
+      'Labels',
+      .select,
+      options: const [
+        BridgeOption(id: 'print', name: 'Print', color: 1),
+        BridgeOption(id: 'urgent', name: 'Urgent', color: 2),
+      ],
+    ),
+    _field('owners', 'Owners', .link, link: 'people'),
+  ],
+);
+
 extension on CoreWorkspace {
   void asksToWork(String thread, {String host = _here}) => expect(
     () => agent(
@@ -51,6 +144,20 @@ extension on CoreWorkspace {
     profile: 'agent-scribe',
     role: role,
   );
+
+  Object? scribe(String command, Map<String, Object?> args) => agent(
+    command,
+    args,
+    thread: _thread,
+    host: _here,
+    profile: 'agent-scribe',
+  );
+
+  void renames(String table, String row, String name) => scribe('row set', {
+    'table': table,
+    'rows': [row],
+    'set': ['Name=$name'],
+  });
 
   void proposesToDelete(String table, String thread, {String host = _here}) {
     allowScribe(thread, host: host);
@@ -104,6 +211,7 @@ Future<_Chat> _chat(
   WidgetTester tester, {
   void Function(CoreWorkspace core)? before,
   List<BridgeAgent> agents = const [],
+  List<Part> parts = const [],
   List<BridgeThreadSummary> threads = const [],
   bool persistent = true,
 }) async {
@@ -138,7 +246,10 @@ Future<_Chat> _chat(
           'AddRow': {'block': table, 'place': 'Last', 'cells': <Object>[]},
         });
       }
-      kit.core.addApp(page, 'Habits');
+      kit
+        ..page = page
+        ..core.addApp(page, 'Habits');
+      unawaited(kit.add(parts));
       before?.call(kit.core);
     },
   );
@@ -208,6 +319,146 @@ void main() {
       );
       expectNone(find.text('scribe wants to work in your Workspace'));
       expectOne(find.text('Allowed as Can edit in Lisbon · until 11:00'));
+    },
+  );
+
+  testWidgets('a thread is offered no Role above its agent’s own', (
+    tester,
+  ) async {
+    await _chat(
+      tester,
+      before: (core) => core
+        ..now(
+          (bridge) => bridge.apply(
+            mutation: mutation(
+              .setAgentRole,
+              agent: 'agent-scribe',
+              role: canSuggest,
+            ),
+          ),
+        )
+        ..asksToWork(_thread),
+    );
+    await tap(tester, find.byKey(const Key('grant role')));
+    expectOne(find.text('Can view'));
+    expect(find.text('Can suggest'), findsWidgets);
+    expectNone(find.text('Can edit'));
+    expectNone(find.text('Can manage'));
+  });
+
+  testWidgets('a proposed change shows what it would change', (tester) async {
+    final chat = await _chat(
+      tester,
+      parts: [TablePart(expenses)],
+      before: (core) => core.allowScribe(_thread, role: canSuggest),
+    );
+    final table = _tableOf(chat.core, 'Expenses');
+    chat.core.renames(table, chat.kit.id('r1'), 'Dinner');
+    await tester.pumpAndSettle();
+    expectOne(find.textContaining('Dinner'));
+    expectOne(find.textContaining('Was: Groceries'));
+    await tap(tester, find.text('Allow'));
+    expect([
+      for (final row in chat.core.rowsOf(table))
+        for (final BridgeFieldCell(:value) in row.cells) value.text,
+    ], contains('Dinner'));
+  });
+
+  testWidgets('a proposed text shows which numbers are calculated', (
+    tester,
+  ) async {
+    final chat = await _chat(
+      tester,
+      parts: const [TextPart('Spent x in May')],
+      before: (core) => core.allowScribe(_thread, role: canSuggest),
+    );
+    final _Chat(kit: CoreKit(:page), :core) = chat;
+    core.person({
+      'EditSection': {
+        'page': page,
+        'block': core
+            .viewsOf(page)
+            .firstWhere((view) => view.kind == .section)
+            .block,
+        'edits': [
+          {
+            'Splice': {'at': 7, 'delete': 1, 'insert': ''},
+          },
+          {
+            'Value': {'at': 7, 'formula': '40+2'},
+          },
+        ],
+      },
+    });
+    final read = core.scribe('page read', {'page': page})! as Map;
+    final line = LineSplitter.split(read['markdown'] as String)
+        .firstWhere((line) => line.startsWith('Spent'));
+    core.scribe('page edit', {
+      'page': page,
+      'version': read['version'],
+      'text': jsonEncode([
+        {'old': line, 'new': 'Spent 42 in May'},
+      ]),
+    });
+    await tester.pumpAndSettle();
+    expectOne(find.text('Spent 42 in May'));
+    expectOne(find.text('Was: Spent 42, calculated in May'));
+  });
+
+  testWidgets('a long proposed change shows its rest on demand', (
+    tester,
+  ) async {
+    final chat = await _chat(
+      tester,
+      parts: [_people],
+      before: (core) => core.allowScribe(_thread, role: canSuggest),
+    );
+    chat.core.scribe('apply', {
+      'DuplicateTable': {
+        'page': chat.kit.page,
+        'after': null,
+        'table': chat.kit.id('people'),
+        'name': 'Copy',
+        'tabs': <Object>[],
+      },
+    });
+    await tester.pumpAndSettle();
+    expectNone(find.textContaining('Person 5'));
+    await tap(tester, find.textContaining(RegExp(r'^Show \d+ more changes$')));
+    expectOne(find.textContaining('Person 5'));
+  });
+
+  testWidgets(
+    'a proposed change is read again only when what it changes has changed',
+    (tester) async {
+      final chat = await _chat(
+        tester,
+        parts: [TablePart(expenses), _people],
+        before: (core) => core.allowScribe(_thread, role: canSuggest),
+      );
+      final CoreWorkspace(:called) = chat.core;
+      int read() => called('proposed_changes').length;
+      final table = _tableOf(chat.core, 'Expenses');
+      chat.core.renames(table, chat.kit.id('r1'), 'Dinner');
+      await tester.pumpAndSettle();
+      expect(read(), 1);
+
+      chat.core.renames(chat.kit.id('people'), chat.kit.id('mara'), 'Marta');
+      await tester.pumpAndSettle();
+      expectOne(find.textContaining('Marta'));
+      expect(read(), 2);
+
+      chat.core.person({
+        'SetCell': {
+          'block': table,
+          'row': chat.kit.id('r1'),
+          'field': chat.kit.id('name'),
+          'value': {'Text': 'Brunch'},
+        },
+      });
+      await tester.pumpAndSettle();
+      expectOne(find.textContaining('Was: Brunch'));
+      expect(read(), 3);
     },
   );
 
@@ -314,6 +565,78 @@ void main() {
       expect(rows(), 0);
       expectNone(find.text('scribe proposes a change'));
       expectOne(find.text('Allowed · Deleted a row of “Lisbon”'));
+    },
+  );
+
+  testWidgets(
+    'a change that would lose values names them, and Allow asks again when they have changed since',
+    (tester) async {
+      final chat = await _chat(
+        tester,
+        parts: [_people],
+        before: (core) => core.allowScribe(_thread, role: canManage),
+      );
+      final CoreKit(:id) = chat.kit;
+      final people = id('people');
+      void proposes(String kind, String field, Map<String, Object?> change) =>
+          chat.core.scribe('apply', {
+            kind: {'block': people, 'field': id(field), ...change},
+          });
+
+      proposes('SetFieldSeveral', 'labels', {'several': false});
+      await tester.pumpAndSettle();
+      expectOne(find.text('“Labels” keeps one value. 1 row loses its others:'));
+      expectOne(find.text('Print, Urgent → Print'));
+      await tap(tester, find.text('Deny'));
+
+      proposes('SetFieldLink', 'owners', {'table': null});
+      await tester.pumpAndSettle();
+      expectOne(
+        find.text(
+          '“Owners” no longer links to its Table. 2 rows lose their links:',
+        ),
+      );
+      expectOne(find.text('Jonas → empty'));
+      expectOne(find.text('Untitled'));
+      await tap(tester, find.text('Deny'));
+
+      proposes('SetFieldKind', 'phone', {'kind': 'Number'});
+      await tester.pumpAndSettle();
+      expectOne(find.text('“Phone” becomes Number. 8 values change:'));
+      expectOne(find.text('0660123 → 660123'));
+      expectOne(find.text('and 3 more'));
+
+      Finder asked(String text) => find.descendant(
+        of: find.byType(DangerDialog),
+        matching: find.text(text),
+      );
+      const since = 'The values have changed since you looked.';
+      await tap(tester, find.text('Allow'));
+      expectOne(asked('0660123 → 660123'));
+      expectNone(asked(since));
+
+      chat.core.person({
+        'SetCell': {
+          'block': people,
+          'row': id('mara'),
+          'field': id('phone'),
+          'value': {'Text': '0660999'},
+        },
+      });
+      await tap(tester, find.widgetWithText(DangerButton, 'Allow'));
+      BridgeFieldKind kind() => chat.core
+          .database(people)
+          .fields
+          .firstWhere((field) => field.id == id('phone'))
+          .kind;
+      expect(kind(), BridgeFieldKind.text);
+      expectOne(asked(since));
+      expectOne(asked('0660999 → 660999'));
+
+      await tap(tester, find.widgetWithText(DangerButton, 'Allow'));
+      expect(kind(), BridgeFieldKind.number);
+      expectNone(find.byType(DangerDialog));
+      expectOne(find.textContaining('Allowed · '));
     },
   );
 

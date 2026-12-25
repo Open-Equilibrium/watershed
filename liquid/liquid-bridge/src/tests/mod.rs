@@ -38,6 +38,7 @@ mod row_pages;
 mod scheduled_tasks;
 mod screen;
 mod service;
+mod several_rows;
 mod several_values;
 mod skills;
 mod source;
@@ -45,6 +46,7 @@ mod space;
 mod stream;
 mod sub_groups;
 mod t3;
+mod table_files;
 mod templates;
 #[cfg(feature = "test-harness")]
 mod test_entry;

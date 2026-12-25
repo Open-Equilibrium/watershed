@@ -121,6 +121,8 @@ impl TableChange {
     }
 }
 
+type Others<'a> = HashMap<&'a FieldId, HashSet<RowId>>;
+
 impl<S: Store> Workspace<S> {
     pub(crate) fn write_set_formula(
         &mut self,
@@ -141,26 +143,40 @@ impl<S: Store> Workspace<S> {
         by_person: bool,
     ) -> Result<Written, Error> {
         let mut written = Written::default();
+        let mut kept = Vec::with_capacity(tables.len());
         for change in tables {
-            written.absorb(self.write_table_change(change, by_person)?);
+            kept.push(self.kept_by_others(change)?);
+            self.write_fields(change, &mut written)?;
+        }
+        for change in tables {
+            self.write_links(change, &mut written)?;
+            self.write_new_rows(change)?;
+        }
+        for change in tables {
+            for field in change.fields.iter().filter(|field| !field.added) {
+                self.field_retyped(&change.table, &field.field, &mut written)?;
+            }
+        }
+        for (change, others) in tables.iter().zip(&kept) {
+            self.write_changed_cells(change, others, by_person)?;
+            self.write_removed_rows(change, &mut written)?;
         }
         Ok(written)
     }
 
-    pub(crate) fn write_table_change(
-        &mut self,
-        change: &TableChange,
-        by_person: bool,
-    ) -> Result<Written, Error> {
-        let table = &change.table;
-        self.table_index(table)?;
-        let mut written = table_changed(table, None);
-        let mut others: HashMap<&FieldId, HashSet<RowId>> = HashMap::new();
+    fn kept_by_others<'a>(&mut self, change: &'a TableChange) -> Result<Others<'a>, Error> {
+        let mut others = Others::new();
+        let (_, index) = self.table_index(&change.table)?;
         if change.rows.iter().any(|row| row.kept) {
-            let (_, index) = self.table_index(table)?;
             let turned = change.fields.iter().map(|it| &it.field);
             others.extend(turned.map(|field| (field, index.chosen_by_others(field))));
         }
+        Ok(others)
+    }
+
+    fn write_fields(&mut self, change: &TableChange, written: &mut Written) -> Result<(), Error> {
+        let table = &change.table;
+        written.absorb(table_changed(table, None));
         for field in &change.fields {
             let mut linked = false;
             if !field.added {
@@ -172,12 +188,6 @@ impl<S: Store> Workspace<S> {
             if linked && field.link.is_none() {
                 self.relink_table(table)?;
                 written.absorb(table_changed(table, None).also(vec![Document::Workspace]));
-            }
-            if field.kind == FieldKind::Formula {
-                written.absorb(self.write_set_formula(table, &field.field, &field.formula)?);
-            }
-            if let Some(target) = &field.link {
-                written.absorb(self.write_set_field_link(table, &field.field, Some(target))?);
             }
         }
         let doc = self.table_doc(table)?;
@@ -191,15 +201,43 @@ impl<S: Store> Workspace<S> {
                 option.color,
             )?;
         }
-        for row in &change.rows {
-            if row.added {
-                let (doc, index) = self.table_index(table)?;
-                database::add_row_as(doc, index, table, crate::Place::Last, &row.row)?;
+        Ok(())
+    }
+
+    fn write_links(&mut self, change: &TableChange, written: &mut Written) -> Result<(), Error> {
+        let table = &change.table;
+        for field in &change.fields {
+            if field.kind == FieldKind::Formula {
+                written.absorb(self.write_set_formula(table, &field.field, &field.formula)?);
+            }
+            if let Some(target) = &field.link {
+                written.absorb(self.write_set_field_link(table, &field.field, Some(target))?);
             }
         }
+        Ok(())
+    }
+
+    fn write_new_rows(&mut self, change: &TableChange) -> Result<(), Error> {
+        for row in change.rows.iter().filter(|row| row.added) {
+            let (doc, index) = self.table_index(&change.table)?;
+            database::add_row_as(doc, index, &change.table, crate::Place::Last, &row.row)?;
+        }
+        Ok(())
+    }
+
+    fn write_changed_cells(
+        &mut self,
+        change: &TableChange,
+        others: &Others,
+        by_person: bool,
+    ) -> Result<(), Error> {
+        let table = &change.table;
         let turned = change.fields.iter().map(|field| &field.field);
         let writer = CellWriter::new(self.table_doc(table)?, table, turned.collect())?;
         for row in &change.rows {
+            if let Some(progress) = &self.importing {
+                progress.step()?;
+            }
             let (doc, index) = self.table_index(table)?;
             let cells = writer.row(doc, index, &row.row)?;
             let mut linked = Vec::new();
@@ -216,13 +254,22 @@ impl<S: Store> Workspace<S> {
                 self.write_set_cell(table, &row.row, field, value, by_person)?;
             }
         }
+        Ok(())
+    }
+
+    fn write_removed_rows(
+        &mut self,
+        change: &TableChange,
+        written: &mut Written,
+    ) -> Result<(), Error> {
+        let table = &change.table;
         for row in &change.removed {
             let page = self.row_page(table, row)?;
             let (doc, index) = self.table_index(table)?;
             database::remove_row(doc, index, table, row)?;
-            self.leave_row_page(&page, &mut written)?;
+            self.leave_row_page(&page, written)?;
             written.index.extend(self.uncommented(&page)?);
         }
-        Ok(written)
+        Ok(())
     }
 }

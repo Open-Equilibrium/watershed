@@ -306,7 +306,7 @@ impl<S: Store> Workspace<S> {
 
     fn fill_sources(&mut self, fill: &CellFill, region: &Region) -> Result<Vec<Source>, Error> {
         let range = &fill.from;
-        let shown = self.range_shown(range, true)?;
+        let shown = self.range_shown(range, Some(&crate::Permission::Owner))?;
         let rows = range.distinct();
         let sources = (0..range.width()).map(|at| {
             let field = |table: usize| -> Option<&Field> {
