@@ -928,6 +928,9 @@ impl<S: Store> Workspace<S> {
                 Mutation::SetTableIcon { block, .. } => {
                     format!("Changed the icon of {}", table(block))
                 }
+                Mutation::SetPageTemplate { block, .. } => {
+                    format!("Changed the Page template of {}", table(block))
+                }
                 Mutation::AddField { block, .. }
                 | Mutation::AddIdField { block, .. }
                 | Mutation::SetPrefix { block, .. }
@@ -1535,6 +1538,7 @@ impl<S: Store> Workspace<S> {
         for page in after.pages.keys() {
             if after.holds_anew(page, &before) {
                 index.extend(self.page_text(page)?);
+                changed.extend(self.reckoned(page)?);
             }
         }
         for page in before.without(&after) {
@@ -1667,7 +1671,7 @@ impl<S: Store> Workspace<S> {
                 }
             }
             Document::Table(table) => {
-                changed.push(Changed::Tables);
+                changed.extend([Changed::Tables, Changed::Templates]);
                 changed.push(Changed::Table(table.clone()));
                 if let Some(Part::Rows { rows, named }) = part {
                     index.extend(self.rows_reindexed(table, rows, *named)?);

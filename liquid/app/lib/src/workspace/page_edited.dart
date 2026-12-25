@@ -15,6 +15,17 @@ import '../format.dart';
 
 const _settle = Duration(seconds: 1);
 
+TextStyle _lineOf(BuildContext context) => TextStyle(
+  fontSize: WsMetrics.fsCompact,
+  height: WsMetrics.lhCompact / WsMetrics.fsCompact,
+  color: context.ws.textFaint,
+);
+
+class const PageNotEdited({super.key}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Text('', style: _lineOf(context));
+}
+
 class const PageEdited({
   super.key,
   required final PageViews views,
@@ -117,13 +128,8 @@ class _PageEditedState() extends State<PageEdited> {
   @override
   Widget build(BuildContext context) {
     final last = _last;
+    if (last == null) return const PageNotEdited();
     final ws = context.ws;
-    final style = TextStyle(
-      fontSize: WsMetrics.fsCompact,
-      height: WsMetrics.lhCompact / WsMetrics.fsCompact,
-      color: ws.textFaint,
-    );
-    if (last == null) return Text('', style: style);
     final state = widget.views.state;
     final actor = last.actor;
     final (name, color) = switch (actor.kind) {
@@ -147,7 +153,7 @@ class _PageEditedState() extends State<PageEdited> {
       ),
       maxLines: 1,
       overflow: .ellipsis,
-      style: style,
+      style: _lineOf(context),
     );
   }
 }
