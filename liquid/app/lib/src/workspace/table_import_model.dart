@@ -30,6 +30,9 @@ class TableImportModel({
   var _checking = true;
   var _again = false;
   var _at = 0;
+  Timer? _typing;
+  var _typed = false;
+  Future<void> _reading = Future.value();
   var _canceled = false;
   var _disposed = false;
 
@@ -47,6 +50,8 @@ class TableImportModel({
     [final path] => '“${path.split(Platform.pathSeparator).last}”',
     _ => '${paths.length} files',
   };
+
+  bool get typing => _typed && _failure == null;
 
   bool get ready => !_checking && _failure == null && _writes > 0;
 
@@ -85,6 +90,7 @@ class TableImportModel({
   @override
   void dispose() {
     _disposed = true;
+    _typing?.cancel();
     super.dispose();
   }
 
@@ -100,10 +106,14 @@ class TableImportModel({
   BridgeImportChoices get _choices =>
       BridgeImportChoices(sheets: _sheets, starts: _starts);
 
-  Future<void> _read() async {
+  Future<void> _read() => _reading = _checkNow();
+
+  Future<void> _checkNow() async {
     final files = _files;
     if (files == null) return;
     final asked = ++_asked;
+    _typing?.cancel();
+    _typing = null;
     _checking = true;
     _tell();
     try {
@@ -117,6 +127,7 @@ class TableImportModel({
       _check = check;
       _failure = null;
       _checking = false;
+      _typed = false;
       _tell();
     } on Object catch (error) {
       if (asked == _asked) _failed(error);
@@ -181,17 +192,57 @@ class TableImportModel({
       sheetChoices.columns.elementAtOrNull(column) ??
       const BridgeColumnChoice();
 
-  void setColumn(int column, BridgeColumnChoice choice) {
+  List<BridgeColumnChoice> _withColumn(int column, BridgeColumnChoice choice) {
     final count = sheet?.columns.length ?? 0;
+    BridgeColumnChoice kept(int at) {
+      final kept = columnChoice(at);
+      final taken = choice.to == .field && kept.to == .field;
+      return taken && kept.field == choice.field ? kept.going(.leaveOut) : kept;
+    }
+
+    return [
+      for (var at = 0; at < count; at++) at == column ? choice : kept(at),
+    ];
+  }
+
+  void setColumn(int column, BridgeColumnChoice choice) {
+    final into = sheet?.columns.elementAtOrNull(column)?.into;
+    final moved = into != null && choice.to != null && choice.field != into;
+    final columns = _withColumn(column, choice);
+    final kept = sheetChoices;
+    final lost = moved && kept.sameBy == into;
     _setSheet(
       _at,
-      sheetChoices.having(
-        columns: [
-          for (var at = 0; at < count; at++)
-            at == column ? choice : columnChoice(at),
-        ],
-      ),
+      lost && !columns.any((it) => it.field == into)
+          ? BridgeSheetChoices(
+              separator: kept.separator,
+              named: kept.named,
+              into: kept.into,
+              columns: columns,
+            )
+          : kept.having(columns: columns),
     );
+  }
+
+  void typeName(int column, String name) {
+    final typed = name.trim();
+    final choice = columnChoice(column).called(typed.isEmpty ? null : typed);
+    _sheets = [..._sheets]
+      ..[_at] = sheetChoices.having(columns: _withColumn(column, choice));
+    _asked++;
+    _checking = true;
+    _typed = true;
+    _typing?.cancel();
+    _typing = Timer(
+      const Duration(milliseconds: 300),
+      () => unawaited(_read()),
+    );
+    _tell();
+  }
+
+  Future<void> finishTyping() async {
+    if (!_typed) return;
+    await (_typing == null ? _reading : _read());
   }
 
   Future<bool> run() async {
@@ -288,7 +339,7 @@ extension ColumnChoices on BridgeColumnChoice {
   BridgeColumnChoice going(BridgeColumnTo? to, {String? field}) =>
       BridgeColumnChoice(to: to, field: field, name: name);
 
-  BridgeColumnChoice called(String name) => BridgeColumnChoice(
+  BridgeColumnChoice called(String? name) => BridgeColumnChoice(
     to: to,
     field: field,
     name: name,

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -261,6 +262,192 @@ void main() {
     await tap(tester, import);
     expect(rowsOf(table()).last, startsWith('Coffee'));
     expect(kit.views, hasLength(1));
+    await tester.pump(noticeFade);
+  });
+
+  testWidgets('a name typed just before Enter is the one that is imported', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('October')]);
+    picks({'People.csv': people});
+    await importHere(tester);
+    final name = find.byKey(const Key('import name 0'));
+    await tester.enterText(name, 'Customer');
+    await tester.sendKeyEvent(.enter);
+    await tester.pumpAndSettle();
+    expectNone(dialog);
+    final fields = kit.core.database(named('People').id).fields;
+    expect([for (final field in fields) field.name], ['Customer', 'City']);
+    await tester.pump(noticeFade);
+  });
+
+  testWidgets('the names follow the file until one is typed', (tester) async {
+    await kit.show(tester, const [TextPart('October')]);
+    picks({'People.csv': people});
+    await importHere(tester);
+    String shownAt(int at) => tester
+        .widget<TextField>(find.byKey(Key('import name $at')))
+        .controller!
+        .text;
+    List<String> both() => [shownAt(0), shownAt(1)];
+    expect(both(), ['Name', 'City']);
+    final header = find.text('First line holds the names');
+    await tap(tester, header);
+    expect(both(), ['Column 1', 'Column 2']);
+    await tester.enterText(find.byKey(const Key('import name 1')), 'Town');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    await tap(tester, header);
+    expect(both(), ['Name', 'Town']);
+    await tap(tester, import);
+    final fields = kit.core.database(named('People').id).fields;
+    expect([for (final field in fields) field.name], ['Name', 'Town']);
+    await tester.pump(noticeFade);
+  });
+
+  testWidgets('a field picked for one column leaves out the other', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await kit.show(tester, [
+      TablePart(expenseRows, name: 'Expenses', fields: expenseFields),
+    ]);
+    picks({'may.csv': 'Name,Amount,Net\nRent,980,800\n'});
+    await importRows(tester);
+    await tap(tester, find.byKey(const Key('import columns')));
+    Future<void> pick(int column, String field) async {
+      await tap(tester, find.byKey(Key('import field $column')));
+      final row = find.byWidgetPredicate(
+        (it) => it is Text && it.textSpan?.toPlainText() == field,
+      );
+      await tap(tester, row);
+    }
+
+    Finder told(int column, String text) => find.descendant(
+      of: find.byKey(Key('import field $column')),
+      matching: find.text(text),
+    );
+    await pick(2, 'Amount');
+    expectOne(told(1, 'Leave out'));
+    await pick(1, 'Amount');
+    expectOne(told(2, 'Leave out'));
+    await tap(tester, import);
+    expect(rowsOf(table())[2], contains('980.0'));
+    await tester.pump(noticeFade);
+  });
+
+  testWidgets('a column that reads two ways is shown without unfolding', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      TablePart(expenseRows, name: 'Expenses', fields: expenseFields),
+    ]);
+    picks({'may.csv': 'Name,Date\nRent,03/04/2026\n'});
+    await importRows(tester);
+    expectNone(find.byKey(const Key('import field 0')));
+    expectOne(find.byKey(const Key('import field 1')));
+    expectOne(find.textContaining(RegExp('^Read as .*[.]\$')));
+    await tester.sendKeyEvent(.escape);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('files that change the same row say which one counts', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await kit.show(tester, [
+      TablePart(expenseRows, name: 'Expenses', fields: expenseFields),
+    ]);
+    picks({
+      'may.csv': 'Name,Amount\nRent,980\nCoffee,4\n',
+      'june.csv': 'Name,Amount\nRent,990\nCoffee,4\n',
+    });
+    await importRows(tester);
+    expectOne(find.text('Import 2 rows'));
+    await tap(tester, find.byKey(const Key('import sheet 1')));
+    expectOne(
+      find.text(
+        '“Rent” has other values in an earlier file. The ones in this file '
+        'count.',
+      ),
+    );
+    await tap(tester, import);
+    expect(rowsOf(table()), hasLength(4));
+    expect(rowsOf(table())[2], contains('990.0'));
+    await tester.pump(noticeFade);
+  });
+
+  testWidgets('a file that is refused closes only its own check', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('October')]);
+    final context = tester.element(find.byType(StatusBar));
+    final area = kit.core.areas.single.id;
+    Future<void> start(String name, String text) => importTables(
+      context,
+      kit.workspace,
+      paths: [kit.core.file(name, utf8.encode(text))],
+      target: (area: area, parent: null, page: null),
+    );
+    final hold = kit.core.holds['check_import'] = Completer<void>();
+    final long = ['No.', for (var at = 0; at < 20001; at++) '$at'].join('\n');
+    unawaited(start('log.csv', long));
+    await tester.pump();
+    kit.core.holds.remove('check_import');
+    unawaited(start('People.csv', people));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    hold.complete();
+    await tester.pumpAndSettle();
+    expectOne(dialog);
+    expectOne(find.text('Import “People.csv”'));
+    await tap(tester, import);
+    expectNone(dialog);
+    expect(rowsOf(named('People').id), hasLength(2));
+    await tester.pump(noticeFade);
+  });
+
+  testWidgets('nothing drops under an open dialog', (tester) async {
+    await kit.show(tester, [
+      TablePart(expenseRows, name: 'Expenses', fields: expenseFields),
+    ]);
+    Iterable<bool> enabled() => tester
+        .widgetList<DropTarget>(find.byType(DropTarget, skipOffstage: false))
+        .map((it) => it.enable);
+    expect(enabled(), contains(true));
+    picks({'may.csv': 'Name,Amount\nRent,980\n'});
+    await importRows(tester);
+    expectOne(dialog);
+    expect(enabled(), everyElement(false));
+    await tester.sendKeyEvent(.escape);
+    await tester.pumpAndSettle();
+    expect(enabled(), contains(true));
+  });
+
+  testWidgets('a failed export leaves no file and names keep their slash', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      TablePart(expenseRows, name: 'Budget 2025/26', fields: expenseFields),
+    ]);
+    final move = moveToDownloads;
+    addTearDown(() => moveToDownloads = move);
+    final asked = <String>[];
+    moveToDownloads = (file, name) async {
+      asked.addAll([file, name]);
+      throw 'No Downloads folder was found.';
+    };
+    await tap(tester, find.byKey(const Key('view actions')));
+    await tap(tester, find.text('Export…'));
+    await tap(tester, find.text('The whole Table'));
+    await tester.tap(find.byKey(const Key('export table')));
+    final told = find.textContaining('Liquid did not export');
+    await answer(tester, 'The report', () => told.evaluate().isNotEmpty);
+    await tester.pumpAndSettle();
+    expect(asked.last, 'Budget 2025-26.csv');
+    expect(File(asked.first).parent.existsSync(), isFalse);
     await tester.pump(noticeFade);
   });
 

@@ -19,31 +19,32 @@ class const ImportColumn({
 
 class _ImportColumnState() extends State<ImportColumn> {
   late final _name = TextEditingController(text: widget.column.name);
-  Timer? _typing;
+  var _typed = false;
 
   BridgeColumnCheck get _column => widget.column;
   BridgeColumnChoice get _choice => widget.model.columnChoice(widget.at);
 
   @override
+  void didUpdateWidget(ImportColumn old) {
+    super.didUpdateWidget(old);
+    if (_choice.name == null && !(_typed && _name.text.trim().isEmpty)) {
+      _typed = false;
+      if (_name.text != _column.name) _name.text = _column.name;
+    }
+  }
+
+  @override
   void dispose() {
-    _typing?.cancel();
     _name.dispose();
     super.dispose();
   }
 
-  void _set(BridgeColumnChoice choice) {
-    final typed = _name.text.trim();
-    final named = _column.to == .new_ && typed != _column.name;
-    _typing?.cancel();
-    widget.model.setColumn(
-      widget.at,
-      named && typed.isNotEmpty ? choice.called(typed) : choice,
-    );
-  }
+  void _set(BridgeColumnChoice choice) =>
+      widget.model.setColumn(widget.at, choice);
 
-  void _typed(String _) {
-    _typing?.cancel();
-    _typing = Timer(const Duration(milliseconds: 300), () => _set(_choice));
+  void _type(String name) {
+    _typed = true;
+    widget.model.typeName(widget.at, name);
   }
 
   List<_KindChoice> get _kinds {
@@ -168,7 +169,7 @@ class _ImportColumnState() extends State<ImportColumn> {
     return TextField(
       key: Key('import name ${widget.at}'),
       controller: _name,
-      onChanged: _typed,
+      onChanged: _type,
       style: compactStyle(ws.text),
       decoration: InputDecoration(
         isDense: true,

@@ -91,9 +91,12 @@ class _TableExportDialogState() extends State<TableExportDialog> {
 
   BridgeTableExport get _export => (_whole ? widget.whole : widget.view)!;
 
-  String get _file => _whole || widget.viewName == null
-      ? '${widget.name}.csv'
-      : '${widget.name}, ${widget.viewName}.csv';
+  String get _file {
+    final name = _whole || widget.viewName == null
+        ? widget.name
+        : '${widget.name}, ${widget.viewName}';
+    return '${name.replaceAll(RegExp(r'[/\\]'), '-')}.csv';
+  }
 
   void _choose(bool? whole) => setState(() => _whole = whole ?? _whole);
 

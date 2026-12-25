@@ -137,7 +137,18 @@ class _TableImportDialogState() extends State<TableImportDialog> {
       return;
     }
     _closed = true;
-    Navigator.of(context).pop(false);
+    final route = ModalRoute.of(context);
+    if (route == null) return;
+    if (route.isCurrent) {
+      Navigator.of(context).pop(false);
+    } else {
+      Navigator.of(context).removeRoute(route, false);
+    }
+  }
+
+  Future<void> _import() async {
+    await _model.finishTyping();
+    if (mounted && !_closed && _model.ready) Navigator.of(context).pop(true);
   }
 
   Future<void> _chooseTable(int at) async {
@@ -157,7 +168,7 @@ class _TableImportDialogState() extends State<TableImportDialog> {
       icon: (table) => _tableIcon(context, table),
       rowKey: (table) => Key(table == null ? 'new table' : 'table ${table.id}'),
     );
-    if (choice != null) _model.setInto(at, choice.item);
+    if (choice != null && mounted) _model.setInto(at, choice.item);
   }
 
   Widget _tableIcon(BuildContext context, BridgeTable? table) => PageIcon(
@@ -203,25 +214,38 @@ class _TableImportDialogState() extends State<TableImportDialog> {
                   ? null
                   : (on) => _model.setSkip(at, skip: !(on ?? false)),
             ),
-            Flexible(
-              child: Text(
-                sheet.name,
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: compactStyle(ws.text, WsMetrics.fwSemibold),
+            Expanded(
+              flex: 3,
+              child: Row(
+                spacing: WsMetrics.space2,
+                children: [
+                  Flexible(
+                    child: Text(
+                      sheet.name,
+                      maxLines: 1,
+                      overflow: .ellipsis,
+                      style: compactStyle(ws.text, WsMetrics.fwSemibold),
+                    ),
+                  ),
+                  Flexible(
+                    child: Text(
+                      told,
+                      maxLines: 1,
+                      overflow: .ellipsis,
+                      style: compactStyle(ws.textMuted),
+                    ),
+                  ),
+                ],
               ),
             ),
-            Flexible(
-              child: Text(
-                told,
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: compactStyle(ws.textMuted),
-              ),
-            ),
-            const Spacer(),
             if (!empty && !sheet.skip)
-              Flexible(flex: 2, child: _intoPick(sheet, at)),
+              Expanded(
+                flex: 2,
+                child: Align(
+                  alignment: .centerRight,
+                  child: _intoPick(sheet, at),
+                ),
+              ),
           ],
         ),
       ),
@@ -241,9 +265,10 @@ class _TableImportDialogState() extends State<TableImportDialog> {
 
   List<BridgeColumnCheck> _naming(BridgeSheetCheck sheet) => [
     for (final column in sheet.columns)
+      if (column.to == .field && column.kind == .id) column,
+    for (final column in sheet.columns)
       if (column.to == .field &&
           const {
-            BridgeFieldKind.id,
             BridgeFieldKind.text,
             BridgeFieldKind.number,
             BridgeFieldKind.date,
@@ -331,7 +356,7 @@ class _TableImportDialogState() extends State<TableImportDialog> {
       ),
       if (!_columnsOpen)
         for (final (at, column) in sheet.columns.indexed)
-          if (column.misfit != null)
+          if (column.misfit != null || column.unsure)
             ImportColumn(
               key: ValueKey('${_model.at} $at'),
               model: _model,
@@ -363,6 +388,7 @@ class _TableImportDialogState() extends State<TableImportDialog> {
       if (all.length > 3) 'and ${format.grouped(all.length - 3)} more',
     ].join(' ');
     final several = sheet.several;
+    final clashes = sheet.clashes;
     return [
       if (sheet.twice case [final one])
         '“$one” stands more than once in the file. The lowest row counts.'
@@ -372,6 +398,9 @@ class _TableImportDialogState() extends State<TableImportDialog> {
       if (several.isNotEmpty)
         '${names(several)} ${several.length == 1 ? 'names' : 'name'} more than '
             'one row of “${titled(sheet.table)}”. Those rows stay as they are.',
+      if (clashes.isNotEmpty)
+        '${names(clashes)} ${clashes.length == 1 ? 'has' : 'have'} other '
+            'values in an earlier file. The ones in this file count.',
       if (sheet.unnamed > 0)
         '${counted(sheet.unnamed, 'row')} without $name '
             '${sheet.unnamed == 1 ? 'is' : 'are'} added as new.',
@@ -546,11 +575,9 @@ class _TableImportDialogState() extends State<TableImportDialog> {
           PrimaryButton(
             key: const Key('import tables'),
             label: updates ? 'Import ${counted(check!.rows, 'row')}' : 'Import',
-            onPressed: _model.ready
-                ? () => Navigator.of(context).pop(true)
-                : null,
-            disabledReason: _model.checking || _model.ready
-                ? null
+            onPressed: _model.ready || _model.typing ? _import : null,
+            disabledReason: _model.checking
+                ? 'Still being checked'
                 : 'Nothing would be added or changed',
           ),
         ],

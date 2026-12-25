@@ -599,6 +599,7 @@ class _MediaDropZoneState() extends State<MediaDropZone> {
     final ws = context.ws;
     final above = _above;
     return DropTarget(
+      enable: ModalRoute.isCurrentOf(context) ?? true,
       onDragEntered: (details) =>
           _at(details.localPosition, details.globalPosition),
       onDragUpdated: (details) =>
