@@ -10,8 +10,7 @@ extension _TableBlockEdits on _TableBlockState {
     if (_joinedNow case final data?) return _insertInto(data, after);
     final above = after == null ? null : _rowNamed(after)?.id ?? after;
     try {
-      final added = await _table.write(_table.change(.addRow, after: above));
-      await _takeFilterValue(added.row!);
+      await _table.addRow(_newRowCells, after: above);
     } on Object catch (_) {}
   }
 
@@ -83,14 +82,8 @@ extension _TableBlockEdits on _TableBlockState {
     );
   }
 
-  Future<void> _takeFilterValue(String row) async {
-    final fields = _database?.fields ?? const <BridgeField>[];
-    for (final MapEntry(key: field, :value)
-        in _state.newRowCells(_liveFilters, fields).entries) {
-      await _table.setCell(row, field, value);
-    }
-    await _table.linkHere(row, _liveFilters);
-  }
+  Map<String, BridgeCell> get _newRowCells =>
+      _table.newRowCells(_liveFilters, _database?.fields ?? const []);
 
   Future<String> _addOption(
     BridgeRow row,
@@ -109,9 +102,8 @@ extension _TableBlockEdits on _TableBlockState {
     if (_overTables) return _update(() => _entering = true);
     _rowsWriting++;
     try {
-      final added = await _table.write(_table.change(.addRow, last: true));
+      await _table.addRow(_newRowCells, last: true);
       _rowAdded = true;
-      await _takeFilterValue(added.row!);
     } on Object catch (_) {
     } finally {
       _rowsWriting--;

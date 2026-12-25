@@ -239,23 +239,6 @@ extension _TableBlockRange on _TableBlockState {
     return (cells: cells, dependents: dependents);
   }
 
-  List<BridgeFieldCell> _newRowCells() {
-    final here = _state.rowPages[_page]?.row;
-    return [
-      for (final filter in _liveFilters)
-        if (filter.matches == .thisRow && here != null)
-          BridgeFieldCell(
-            field: filter.field,
-            value: linksValue([BridgeLinkedRow(id: here, name: '')]),
-          ),
-      for (final MapEntry(key: field, :value)
-          in _state
-              .newRowCells(_liveFilters, _database?.fields ?? const [])
-              .entries)
-        BridgeFieldCell(field: field, value: value),
-    ];
-  }
-
   Future<void> _paste({bool plain = false}) async {
     final range = _range.range;
     if (range == null) return;
@@ -282,7 +265,7 @@ extension _TableBlockRange on _TableBlockState {
           height: height,
           width: width,
           grows: !_overTables,
-          fill: _newRowCells(),
+          fill: fieldCells(_newRowCells),
         );
         return (LiquidWorkspace workspace, BridgeAnswers? answers) =>
             workspace.pasteCells(

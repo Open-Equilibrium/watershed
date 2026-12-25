@@ -91,23 +91,35 @@ class const TableWriter(final PageViews views, final String block) {
     );
   }
 
-  Future<void> linkHere(String row, List<BridgeFilter> filters) async {
-    final here = views.state.rowPages[views.page]?.row;
-    if (here == null) return;
-    for (final filter in filters) {
-      if (filter.matches != .thisRow) continue;
-      await write(
-        change(.linkRow, row: row, field: filter.field, link: here, on: true),
-      );
-    }
-  }
+  Map<String, BridgeCell> linkedHere(List<BridgeFilter> filters) => {
+    if (views.state.rowPages[views.page]?.row case final here?)
+      for (final filter in filters)
+        if (filter.matches == .thisRow)
+          filter.field: linksValue([BridgeLinkedRow(id: here, name: '')]),
+  };
 
-  Future<String?> addRow(Map<String, BridgeCell> cells) async {
-    final added = await write(change(.addRow, last: true));
-    for (final MapEntry(key: field, value: cell) in cells.entries) {
-      await setCell(added.row!, field, cell);
-    }
-    return added.row;
+  Map<String, BridgeCell> newRowCells(
+    List<BridgeFilter> filters,
+    List<BridgeField> fields,
+  ) => {
+    ...linkedHere(filters),
+    for (final MapEntry(key: id, value: values)
+        in views.state.newRowValues(filters).entries)
+      if (fields.byId(id)?.kind.serves(.write) ?? false) id: values.first,
+  };
+
+  Future<String> addRow(
+    Map<String, BridgeCell> cells, {
+    String? after,
+    bool last = false,
+  }) async {
+    final adding = change(
+      .addRow,
+      after: after,
+      last: last,
+      cells: fieldCells(cells),
+    );
+    return (await write(adding)).row!;
   }
 }
 

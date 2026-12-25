@@ -27,6 +27,11 @@ BridgeCell optionsValue(List<String> options) =>
 BridgeCell linksValue(List<BridgeLinkedRow> links) =>
     _cell(.links, links: links);
 
+List<BridgeFieldCell> fieldCells(Map<String, BridgeCell> cells) => [
+  for (final MapEntry(key: field, :value) in cells.entries)
+    BridgeFieldCell(field: field, value: value),
+];
+
 List<String> heldValues(BridgeCell? cell) => switch (cell?.kind) {
   .select => [?cell!.text],
   .options => cell!.options,

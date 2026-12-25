@@ -1404,15 +1404,6 @@ class WorkspaceState(
       found.field: found.values,
   };
 
-  Map<String, BridgeCell> newRowCells(
-    List<BridgeFilter> filters,
-    List<BridgeField> fields,
-  ) => {
-    for (final MapEntry(key: id, value: values)
-        in newRowValues(filters).entries)
-      if (fields.byId(id)?.kind.serves(.write) ?? false) id: values.first,
-  };
-
   Future<BridgeAnswer> read(BridgeQuery asked) async {
     final answer = await workspace.query(query: asked);
     readSucceeded();

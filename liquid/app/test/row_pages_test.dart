@@ -490,9 +490,10 @@ void _elsewhere() {
     expectOne(find.text('CSV export breaks'));
 
     await tap(tester, find.text('New').last);
-    final link = kit.applied(.linkRow).single;
+    final added = kit.applied(.addRow).single;
+    final link = added.cells.single;
     expect(
-      (link.block, link.field, link.link),
+      (added.block, link.field, link.value.links.single.id),
       (kit.tickets, kit.id('epic'), kit.id('e1')),
     );
   });
