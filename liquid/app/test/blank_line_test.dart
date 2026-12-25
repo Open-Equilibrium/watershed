@@ -3,6 +3,7 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
 import 'core_kit.dart';
+import 'shared_state.dart';
 
 void main() {
   final kit = CoreKit();
@@ -12,6 +13,7 @@ void main() {
   List<BridgeBlockKind> kinds() => [for (final view in views()) view.kind];
 
   Future<void> paste(WidgetTester tester, Pasted pasted) async {
+    giveBackAfterTest();
     readClipboard = () async => pasted;
     await tester.sendKeyDownEvent(.metaLeft);
     await key(tester, .keyV);

@@ -5,6 +5,7 @@ import 'package:liquid/src/rust/api/details.dart';
 
 import 'card_harness.dart';
 import 'fake_backend.dart';
+import 'shared_state.dart';
 
 BridgeLineageRow rowOf(
   String id, {
@@ -81,7 +82,7 @@ void main() {
         running: 1,
         sideChatsRunning: 1,
       );
-    await tester.binding.setSurfaceSize(const Size(800, 1000));
+    await sizeWindow(tester, const Size(800, 1000));
     final state = await pumpCard(tester, session: session, height: 900);
     expect(find.text('Lineage · 1 running'), findsOneWidget);
     expect(find.text('Side chats · 1 running'), findsOneWidget);

@@ -14,6 +14,7 @@ import 'file_clipboard.dart';
 import 'focus_kit.dart';
 import 'line_kit.dart';
 import 'mac_input.dart';
+import 'shared_state.dart';
 
 BridgeParagraph paragraph(
   String text, {
@@ -250,6 +251,7 @@ void main() {
     final section = Section([paragraph('bold text')]);
     final editor = await section.pump(tester);
     final copied = <List<BridgeParagraph>>[];
+    giveBackAfterTest();
     SectionMarkdown.write = (paragraphs) {
       copied.add(paragraphs);
       return 'markdown';
@@ -266,6 +268,7 @@ void main() {
     final run = copied.single.single.runs.single;
     expect((run.text, run.marks.single.kind), ('bold', BridgeMarkKind.bold));
     final read = <(String, bool)>[];
+    giveBackAfterTest();
     SectionMarkdown.read = (text, ours) {
       read.add((text, ours));
       return const [];
@@ -330,6 +333,7 @@ void main() {
     ]);
     await section.pump(tester);
     final written = <String>[];
+    giveBackAfterTest();
     writeClipboard = (text) async => written.add(text);
     Offset linked() =>
         lineField(tester).rectOf(const TextRange(start: 0, end: 4))!.center;

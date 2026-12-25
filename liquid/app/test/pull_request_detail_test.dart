@@ -17,6 +17,7 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 import 'fake_backend.dart';
 import 'file_clipboard.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 const _pr = BridgeBranchPullRequest(
   number: 7,
@@ -76,6 +77,7 @@ BridgeReviewThread threadOf(
 
 void main() {
   setUp(() {
+    giveBackAfterTest();
     ChatMarkdown.read = (text) => plainMarkdown(text, true);
   });
 

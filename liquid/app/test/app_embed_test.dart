@@ -11,9 +11,13 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 import 'fake_backend.dart';
 import 'repository_kit.dart';
 import 'seam_kit.dart';
+import 'shared_state.dart';
 
 void main() {
-  setUp(() => ChatMarkdown.read = (text) => plainMarkdown(text, true));
+  setUp(() {
+    giveBackAfterTest();
+    ChatMarkdown.read = (text) => plainMarkdown(text, true);
+  });
 
   late CoreRepository core;
   late String page;
@@ -52,7 +56,7 @@ void main() {
     await session.openThread('thread-1', root: acmeRoot);
     final workspace = WorkspaceState(core.bridge);
     await workspace.start(show: false);
-    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    await sizeWindow(tester, const Size(1400, 900));
     await tester.pumpWidget(
       MaterialApp(
         theme: liquidTheme(.light),

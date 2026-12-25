@@ -10,6 +10,7 @@ import 'mac_input.dart';
 import 'section_editor_test.dart' show paragraph, sectionApp;
 import 'section_replay.dart';
 import 'section_script.dart';
+import 'shared_state.dart';
 
 class _Stage(List<BridgeParagraph> paragraphs) extends SectionStage {
   this : stored = StoredSection(paragraphs) {
@@ -56,8 +57,9 @@ class _Stage(List<BridgeParagraph> paragraphs) extends SectionStage {
 }
 
 void main() {
-  setUp(
-    () => SectionMarkdown.read = (text, _) => [
+  setUp(() {
+    giveBackAfterTest();
+    SectionMarkdown.read = (text, _) => [
       for (final line in text.split('\n'))
         BridgePasted(
           kind: .paragraph,
@@ -65,8 +67,8 @@ void main() {
           text: '',
           language: '',
         ),
-    ],
-  );
+    ];
+  });
 
   testWidgets('what a Section shows is what its edits store, whatever is '
       'typed, composed, pasted, marked, folded or changed by others', (

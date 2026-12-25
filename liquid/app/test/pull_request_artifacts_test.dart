@@ -10,6 +10,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 BridgePullRequestArtifact artifactOf(
   int number,
@@ -30,9 +31,8 @@ void main() {
 
   setUp(() {
     previews = [];
+    giveBackAfterTest();
     ChatMarkdown.read = (text) => plainMarkdown(text, true);
-    final view = PullRequestArtifacts.view;
-    addTearDown(() => PullRequestArtifacts.view = view);
     PullRequestArtifacts.view = (page, name) {
       previews.add((page, name));
       return const SizedBox(key: Key('preview'));

@@ -11,6 +11,7 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 const _problem =
     'Meta-Harness speaks API version 1; this client needs 2. Restart Meta-Harness, or update whichever side is older.';
@@ -149,6 +150,7 @@ BridgeIssueCandidates labelChoices(List<String> labels) =>
 
 void main() {
   setUp(() {
+    giveBackAfterTest();
     ChatMarkdown.read = (text) => plainMarkdown(text, true);
     issueViews
       ..value = const []
@@ -583,6 +585,7 @@ void main() {
       'new filters on Update, and is renamed under T3\'s name rules', (
     tester,
   ) async {
+    giveBackAfterTest();
     issueViews.value = [
       (name: 'Team', filters: const IssueFilters(state: 'all')),
     ];
@@ -1199,6 +1202,7 @@ void main() {
     expectOne(find.text('On it.'));
 
     await tap(tester, find.byTooltip('Back to the list'));
+    giveBackAfterTest();
     issueViews.value = const [
       (name: 'Closed ones', filters: IssueFilters(state: 'closed')),
     ];

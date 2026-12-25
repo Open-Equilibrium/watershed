@@ -10,11 +10,12 @@ import 'package:liquid/src/system_open.dart';
 
 import 'card_harness.dart';
 import 'fake_backend.dart';
+import 'shared_state.dart';
 
 void main() {
   testWidgets('Open in editor opens the thread folder in the first installed '
       'editor, and a chosen one is kept', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    await sizeWindow(tester, const Size(800, 1400));
     final session = FakeSession();
     final controller = SessionCardSettingsController();
     await pumpCard(
@@ -41,7 +42,7 @@ void main() {
 
   testWidgets('Open in editor opens a thread on another host over SSH in this '
       'computer\'s editor, or says it has no route', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    await sizeWindow(tester, const Size(800, 1400));
     final opened = <String>[];
     runOpener = (program, arguments) async {
       opened.add(arguments.single);
@@ -107,7 +108,7 @@ void main() {
 
   testWidgets('Machine load is off until chosen, then shows the host\'s CPU, '
       'memory and disk', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    await sizeWindow(tester, const Size(800, 1400));
     await pumpCard(tester, session: FakeSession(), height: 1200);
     expect(find.text('CPU'), findsNothing);
 
@@ -125,7 +126,7 @@ void main() {
 
   testWidgets('a block dragged onto another takes its place, and the order is '
       'kept', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    await sizeWindow(tester, const Size(800, 1400));
     final controller = SessionCardSettingsController();
     await pumpCard(
       tester,
@@ -157,7 +158,7 @@ void main() {
   testWidgets('a focused block handle moves its block with the arrow keys', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    await sizeWindow(tester, const Size(800, 1400));
     final controller = SessionCardSettingsController();
     await pumpCard(
       tester,

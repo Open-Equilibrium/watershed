@@ -7,6 +7,7 @@ import 'package:liquid/src/workspace/moved_rows_notice.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'shared_state.dart';
 
 const _notice =
     'Pull requests and Issues now open from GitHub repository Sources in the Library.';
@@ -14,16 +15,16 @@ const _notice =
 void main() {
   final kit = CoreKit(statusBar: true);
 
-  tearDown(() {
-    movedRowsNotice
-      ..saveTo = null
-      ..restore(null);
+  setUp(() {
+    giveBackAfterTest();
+    movedRowsNotice.restore(null);
   });
 
   testWidgets('a GitHub project offers Add repositories… once on this device, '
       'with the dialog opening on its GitHub projects checked', (tester) async {
     final saved = <Map<String, Object?>>[];
     movedRowsNotice.saveTo = (json) async => saved.add(json);
+    addTearDown(() => movedRowsNotice.saveTo = null);
     final first = FakeAgentHost()..gitProjectList = [acmeGitProject];
     await kit.show(tester, const [], session: SessionState(first));
     await tester.pumpAndSettle();

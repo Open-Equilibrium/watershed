@@ -10,13 +10,14 @@ import 'package:liquid/src/workspace/workspaces.dart';
 
 import 'core_workspace.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 void main() {
   late Map<String, CoreWorkspace> opened;
   late Workspaces workspaces;
 
   Future<Workspaces> show(WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    await sizeWindow(tester, const Size(1400, 900));
     opened = {};
     workspaces = await Workspaces.load('/workspaces', (path) async {
       final core = opened.putIfAbsent(path.split('/').last, CoreWorkspace.new);
@@ -25,7 +26,8 @@ void main() {
       state.open.value = await state.start();
       return (state: state, problem: null, unopened: null);
     });
-    await tester.pumpWidget(
+    await pumpLiquid(
+      tester,
       LiquidApp(
         launch: ValueNotifier(Launch(SessionState(null), problem: null)),
         workspaces: workspaces,

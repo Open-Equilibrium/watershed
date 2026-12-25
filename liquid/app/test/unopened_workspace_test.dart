@@ -14,6 +14,7 @@ import 'package:liquid/src/workspace/workspaces.dart';
 
 import 'core_library.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 const title = 'This Workspace did not open';
 const unchanged = 'The file was not changed.';
@@ -46,7 +47,7 @@ void main() {
   });
 
   Future<Workspaces> show(WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    await sizeWindow(tester, const Size(1400, 900));
     late final Workspaces workspaces;
     await IOOverrides.runZoned(
       () => tester.runAsync(() async {
@@ -57,7 +58,8 @@ void main() {
       }),
       stderr: () => told,
     );
-    await tester.pumpWidget(
+    await pumpLiquid(
+      tester,
       LiquidApp(
         launch: ValueNotifier(Launch(SessionState(null), problem: null)),
         workspaces: workspaces,

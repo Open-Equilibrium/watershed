@@ -8,6 +8,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'repository_kit.dart';
+import 'shared_state.dart';
 
 void main() {
   testWidgets(
@@ -23,7 +24,7 @@ void main() {
       addTearDown(workspace.dispose);
       final session = SessionState(FakeAgentHost());
       addTearDown(session.dispose);
-      await tester.binding.setSurfaceSize(const Size(1400, 900));
+      await sizeWindow(tester, const Size(1400, 900));
 
       final opened = Stopwatch()..start();
       await mountRepositoryList(

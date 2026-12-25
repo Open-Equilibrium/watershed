@@ -12,6 +12,7 @@ import 'package:liquid/src/system_open.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 const _landed = 'http://localhost:9999/callback?code=c1&state=s1';
 const _finish = 'Finish sign-in';
@@ -158,6 +159,7 @@ void main() {
       'its address', (tester) async {
     await show(tester);
     await begin(tester);
+    giveBackAfterTest();
     runOpener = (_, _) async => ProcessResult(0, 1, '', 'no browser');
     await tester.tap(find.text('Open sign-in page'));
     await tester.pumpAndSettle();

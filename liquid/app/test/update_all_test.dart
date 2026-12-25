@@ -16,6 +16,7 @@ import 'agent_hosts_test.dart' show FakeAgentHosts, FakeLinks, hiring;
 import 'fake_backend.dart';
 import 'fake_host.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 const _studio = 'ws://studio.local:3774';
 const _build = 'ws://build.local:3774';
@@ -86,7 +87,7 @@ void main() {
     WidgetTester tester, {
     SidebarSettingsController? sidebar,
   }) async {
-    await tester.binding.setSurfaceSize(const Size(1400, 1000));
+    await sizeWindow(tester, const Size(1400, 1000));
     state = SessionState(mac, sidebar: sidebar);
     await state.openThread('thread-1', root: acmeRoot);
     await state.addHost(_studio, studio);

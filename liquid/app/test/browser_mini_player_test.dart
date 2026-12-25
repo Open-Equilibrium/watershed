@@ -5,6 +5,7 @@ import 'package:liquid/src/browser/browser_engine.dart';
 
 import 'fake_browser.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 void main() {
   late BrowserPage page;
@@ -14,7 +15,7 @@ void main() {
   late List<String> errors;
 
   Future<void> show(WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(const Size(900, 700));
+    await sizeWindow(tester, const Size(900, 700));
     page = BrowserPage((report, _) => engine = FakeBrowserEngine(report));
     addTearDown(page.dispose);
     docks = 0;

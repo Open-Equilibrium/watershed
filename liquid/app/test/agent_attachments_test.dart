@@ -15,6 +15,7 @@ import 'package:liquid/src/workspace/media_block.dart';
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 void main() {
   late List<String> uploads;
@@ -232,6 +233,7 @@ void main() {
     final pickFiles = MediaPlatform.pickFiles;
 
     setUp(() {
+      giveBackAfterTest();
       MediaPlatform.pickFiles = () async => [file('notes.txt', 3)];
     });
 
@@ -322,6 +324,7 @@ void main() {
       final sending = Completer<void>();
       chat.session.gates['send'] = sending;
       await chat.submit();
+      giveBackAfterTest();
       MediaPlatform.pickFiles = () async => [file('later.txt', 3)];
       await ChatBench.attachFilesIn(tester);
       sending.complete();
@@ -369,6 +372,7 @@ void main() {
         'returns after the composer moved', (tester) async {
       final chat = await showChat(tester);
       final picked = Completer<List<MediaSource>>();
+      giveBackAfterTest();
       MediaPlatform.pickFiles = () => picked.future;
       await ChatBench.attachFilesIn(tester);
 
@@ -448,6 +452,7 @@ void main() {
         ..gates['subscribe'] = attaching;
       await chat.submit();
 
+      giveBackAfterTest();
       MediaPlatform.pickFiles = () async => [file('extra.txt', 3)];
       await ChatBench.attachFilesIn(tester);
       expectOne(find.text('extra.txt'));

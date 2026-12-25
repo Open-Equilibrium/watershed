@@ -14,6 +14,7 @@ import 'package:liquid/src/workspace/media_block.dart';
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 BridgeAttachment _file(String id, String name, String mimeType) =>
     BridgeAttachment(
@@ -135,6 +136,7 @@ void main() {
       text: name,
       source: source,
     );
+    giveBackAfterTest();
     ChatMarkdown.read = (_) => [
       media('out/demo.mp4', 'Demo'),
       media('out/tone.wav', ''),

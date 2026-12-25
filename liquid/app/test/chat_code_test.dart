@@ -9,6 +9,7 @@ import 'package:liquid/src/workspace/paste.dart';
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 final _run = find.byTooltip('Run in terminal');
 final _table = find.byTooltip('Copy table');
@@ -156,6 +157,7 @@ void main() {
   });
 
   testWidgets('a copy the clipboard refuses says so', (tester) async {
+    giveBackAfterTest();
     writeClipboard = (_) async =>
         throw PlatformException(code: 'unwritten', message: 'No clipboard.');
     for (final copy in [

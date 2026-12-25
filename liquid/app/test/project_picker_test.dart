@@ -11,6 +11,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 void main() {
   late Directory folders;
@@ -20,6 +21,7 @@ void main() {
   setUp(() {
     folders = .systemTemp.createTempSync('liquid-picker');
     pickedFolder = '/work/three';
+    giveBackAfterTest();
     SourcePlatform.pickFolder = () async => pickedFolder;
     host = FakeAgentHost()
       ..threadList = [

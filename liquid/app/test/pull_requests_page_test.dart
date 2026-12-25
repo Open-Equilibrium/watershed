@@ -13,6 +13,7 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 BridgePullRequestSummary summaryOf({
   required int number,
@@ -59,6 +60,7 @@ const siteGitProject = BridgeHostProject(
 
 void main() {
   setUp(() {
+    giveBackAfterTest();
     ChatMarkdown.read = (text) => plainMarkdown(text, true);
   });
 

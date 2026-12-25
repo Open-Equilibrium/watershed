@@ -10,6 +10,7 @@ import 'package:liquid/src/shortcuts/shortcut_store.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'fake_host.dart';
+import 'shared_state.dart';
 
 const metaD = Keys(.keyD, meta: true);
 const metaE = Keys(.keyE, meta: true);
@@ -24,7 +25,7 @@ void main() {
   late FakeAgentHost project;
 
   Future<void> show(WidgetTester tester, ShortcutSettings? stored) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
+    await sizeWindow(tester, const Size(1600, 1000));
     project = FakeAgentHost();
     host = FakeHost();
     store = MemoryStore(stored);

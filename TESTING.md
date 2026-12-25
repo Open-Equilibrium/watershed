@@ -37,6 +37,8 @@ Flutter builds including tests compile the bridge via native_toolchain_rust and 
 
 `flutter test` builds the bridge library with its [test entry](GLOSSARY.md) through [the hook](liquid/app/hook/build.dart), once per checkout and again when Rust sources change, so no test runs on an old library. Test replicas never wait for the disk.
 
+`node scripts/flutter-tests.mjs [files]` runs many test files, all of them without names, as programs of about 15 files instead of one each, three at once; a program keeps the memory of its tests until it ends, so more files each would exhaust the machine; [the gate](scripts/gate.mjs) uses it. Each failure names its own file. Files therefore share a process: a test calls `giveBackAfterTest()` of [shared_state.dart](liquid/app/test/shared_state.dart) before it changes global state, and one that leaves such a change behind fails. A file that loads a font with `FontLoader` or has an annotation such as `@TestOn` runs on its own: Flutter cannot unload a font. Run one file or `--plain-name` with `flutter test`.
+
 - `CoreKit` in [core_kit.dart](liquid/app/test/core_kit.dart) shows a Page made of parts. `kit.id('amount')` gives the real ID of a named field, row or option, `kit.change` writes as from elsewhere and `kit.core` reads the core.
 - [CoreWorkspace](liquid/app/test/core_workspace.dart) opens a fresh Workspace and forces only what the core cannot produce on demand: held (`gate`, `holds`), late (`deferReads`), refused (`refuse…`) and replaced (`answers`) answers. It never computes one. `agent` runs a `liq` command as the built-in agent and `pass` lets time pass for the core.
 - Answers arrive without real waiting, so `pump` and `pumpAndSettle` behave as usual. Never add `runAsync` or a delay for the core.

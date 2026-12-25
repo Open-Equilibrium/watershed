@@ -12,6 +12,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 import 'capabilities_host_fake.dart';
 import 'capabilities_kit.dart';
 import 'core_workspace.dart';
+import 'shared_state.dart';
 
 const githubJson = '{"command":"gh","env":{"GITHUB_TOKEN":null}}';
 
@@ -30,7 +31,7 @@ class ConnectedKit() {
     Brightness brightness = .light,
     void Function(ConnectedKit kit)? arrange,
   }) async {
-    await tester.binding.setSurfaceSize(size);
+    await sizeWindow(tester, size);
     core = CoreWorkspace();
     if (seed) {
       core

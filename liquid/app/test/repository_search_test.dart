@@ -11,6 +11,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'repository_kit.dart';
+import 'shared_state.dart';
 
 void main() {
   late FakeGit git;
@@ -31,7 +32,7 @@ void main() {
 
   Future<void> mount(WidgetTester tester) async {
     workspace.open.value = await workspace.start(show: false);
-    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    await sizeWindow(tester, const Size(1200, 800));
     await tester.pumpWidget(
       MaterialApp(
         theme: liquidTheme(.light),

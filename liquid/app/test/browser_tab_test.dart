@@ -21,6 +21,7 @@ import 'fake_backend.dart';
 import 'file_clipboard.dart';
 import 'fake_browser.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 void main() {
   late FakeBrowserEngine engine;
@@ -83,7 +84,7 @@ void main() {
     FakeSession? relay,
     Widget? beside,
   }) async {
-    await tester.binding.setSurfaceSize(const Size(900, 600));
+    await sizeWindow(tester, const Size(900, 600));
     errors = [];
     notes = [];
     attached = [];
@@ -1535,10 +1536,10 @@ void main() {
       '560 points wide', (tester) async {
     await openExample(tester, device: true);
     expectOne(find.text('Dimensions'));
-    await tester.binding.setSurfaceSize(const Size(559, 600));
+    await sizeWindow(tester, const Size(559, 600));
     await tester.pumpAndSettle();
     expectNone(find.text('Dimensions'));
-    await tester.binding.setSurfaceSize(const Size(560, 600));
+    await sizeWindow(tester, const Size(560, 600));
     await tester.pumpAndSettle();
     expectOne(find.text('Dimensions'));
   });

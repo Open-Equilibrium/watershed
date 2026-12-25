@@ -5,6 +5,7 @@ import 'package:liquid/src/links/thread_link.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'comments_kit.dart';
+import 'shared_state.dart';
 
 final _write = find.byKey(const Key('write comment'));
 
@@ -111,7 +112,7 @@ void main() {
     final header = find.byKey(const Key('page-header'));
     final arrange = find.descendant(of: header, matching: find.text('Arrange'));
     expect(arrange, findsOneWidget);
-    await tester.binding.setSurfaceSize(const Size(700, 900));
+    await sizeWindow(tester, const Size(700, 900));
     await tester.pumpAndSettle();
     expect(tester.getSize(header).width, lessThan(400));
     expect(arrange, findsNothing);
@@ -128,7 +129,7 @@ void main() {
     final asked = kit.comment(page, 'Which separator?');
     kit.byAgent(page, 'A semicolon.', answers: asked, profile: 'gone');
     await kit.openRow(tester, 't1');
-    await tester.binding.setSurfaceSize(const Size(860, 900));
+    await sizeWindow(tester, const Size(860, 900));
     await tester.pumpAndSettle();
     final name = tester.renderObject<RenderParagraph>(find.text('An agent'));
     expect(name.didExceedMaxLines, isFalse);

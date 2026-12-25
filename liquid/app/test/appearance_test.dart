@@ -27,6 +27,7 @@ import 'package:liquid/src/agent/sidebar.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 class _Disk() extends SettingsFile {
   this : super(File('unused'));
@@ -64,8 +65,9 @@ void main() {
     SessionCardSettingsController? cards,
     List<SavedSettings<Object?>> otherSettings = const [],
   }) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 900));
-    await tester.pumpWidget(
+    await sizeWindow(tester, const Size(1600, 900));
+    await pumpLiquid(
+      tester,
       LiquidApp(
         launch: ValueNotifier(Launch(state ?? SessionState(FakeAgentHost()))),
         appearance: appearance ?? AppearanceController(),
@@ -79,10 +81,6 @@ void main() {
 
   testWidgets('Appearance chooses the time format and whether limits show '
       'what is used, and every clock and limit follows', (tester) async {
-    addTearDown(() {
-      clockIs24Hour = true;
-      usageShownAsUsed = false;
-    });
     final appearance = AppearanceController();
     await pumpApp(tester, appearance: appearance);
     final afternoon = DateTime(2026, 12, 8, 14, 5);
@@ -125,6 +123,7 @@ void main() {
       (next(), once(), daily()),
       ('14:05', 'Once, Dec 8, 2026, 14:05', 'Daily at 07:30'),
     );
+    giveBackAfterTest();
     clockIs24Hour = false;
     expect(
       (next(), once(), daily()),
@@ -258,7 +257,7 @@ void main() {
 
   testWidgets('Appearance sets contrast, chat width and fonts, and keeps a '
       'font that is missing or not fixed-width out', (tester) async {
-    final (installed, monospace) = (FontProbe.installed, FontProbe.monospace);
+    giveBackAfterTest();
     FontProbe.installed = (family) => family != 'Nope';
     FontProbe.monospace = (family) => family == 'Monaco';
     final messenger = tester.binding.defaultBinaryMessenger;
@@ -266,11 +265,9 @@ void main() {
       InstalledFonts.channel.name,
       (_) async => null,
     );
-    addTearDown(() {
-      FontProbe.installed = installed;
-      FontProbe.monospace = monospace;
-      messenger.setMockMessageHandler(InstalledFonts.channel.name, null);
-    });
+    addTearDown(
+      () => messenger.setMockMessageHandler(InstalledFonts.channel.name, null),
+    );
     final appearance = AppearanceController();
     await pumpApp(tester, appearance: appearance);
     Look look() => appearance.value.look;
@@ -326,17 +323,16 @@ void main() {
 
   testWidgets('a font is chosen from the fonts installed on this Mac, and a '
       'proportional one is refused for code', (tester) async {
-    final monospace = FontProbe.monospace;
+    giveBackAfterTest();
     FontProbe.monospace = (family) => family == 'Monaco';
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(
       InstalledFonts.channel,
       (call) async => ['Monaco', '.Hidden', 'avenir', 'Zapfino', 'Avenir'],
     );
-    addTearDown(() {
-      FontProbe.monospace = monospace;
-      messenger.setMockMethodCallHandler(InstalledFonts.channel, null);
-    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(InstalledFonts.channel, null),
+    );
     final appearance = AppearanceController();
     await pumpApp(tester, appearance: appearance);
     Look look() => appearance.value.look;

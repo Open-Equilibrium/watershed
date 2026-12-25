@@ -9,6 +9,7 @@ import 'package:liquid/src/workspace/media_block.dart';
 
 import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'shared_state.dart';
 
 void main() {
   final kit = CoreKit(statusBar: true);
@@ -18,6 +19,7 @@ void main() {
   setUp(() {
     picked.clear();
     saveTo = null;
+    giveBackAfterTest();
     MediaPlatform.pickFiles = () async => [...picked];
     MediaPlatform.saveLocation = (_) async => saveTo;
     MediaPlatform.fileSize = (path) async => File(path).lengthSync();

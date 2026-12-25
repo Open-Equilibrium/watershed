@@ -17,6 +17,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'shared_state.dart';
 
 Future<void> settle(WidgetTester tester) async {
   await tester.pumpAndSettle();
@@ -29,6 +30,7 @@ void main() {
   testWidgets('Import… in an area opens the imported Page', (tester) async {
     await kit.show(tester, const [TextPart('October')]);
     final trip = kit.core.file('Trip.md', utf8.encode('From Trip'));
+    giveBackAfterTest();
     SourcePlatform.pick = ({bool multiple = false}) async {
       expect(multiple, isTrue, reason: 'files and folders, several at once');
       return [trip];
@@ -61,6 +63,7 @@ void main() {
     );
     final folder = Directory('/exports');
     final saved = <String>[];
+    giveBackAfterTest();
     ExportPlatform.saveLocation = (name) async {
       saved.add(name);
       return '${folder.path}/$name';
@@ -147,6 +150,7 @@ void main() {
       BridgeTextStyle.heading1,
     );
 
+    giveBackAfterTest();
     SectionMarkdown.read = (text, _) => [
       BridgePasted(
         kind: .code,
@@ -160,6 +164,7 @@ void main() {
         text: 'meta serve',
       ),
     ];
+    giveBackAfterTest();
     readClipboard = () async => const Pasted(text: '```sh\nmeta serve\n```');
     await place(tester, 0, (para: 2, offset: 4));
     await tester.sendKeyDownEvent(.meta);
@@ -174,6 +179,7 @@ void main() {
   });
 
   Future<void> paste(WidgetTester tester, String text) async {
+    giveBackAfterTest();
     readClipboard = () async => Pasted(text: text);
     await tester.sendKeyDownEvent(.meta);
     await tester.sendKeyEvent(.keyV);

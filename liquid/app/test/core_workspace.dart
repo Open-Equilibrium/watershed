@@ -200,7 +200,10 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
 
   void isHere(String host) => CoreLibrary.instance.ask(bridge, {'local': host});
 
-  void onHost(String host) => CoreLibrary.instance.ask(bridge, {'here': host});
+  void onHost(String host) {
+    addTearDown(() => CoreLibrary.instance.ask(bridge, {'here': null}));
+    CoreLibrary.instance.ask(bridge, {'here': host});
+  }
 
   void showWithoutTable(String page, String view) =>
       CoreLibrary.instance.ask(bridge, {

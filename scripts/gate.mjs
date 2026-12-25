@@ -1,15 +1,15 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { cpSync, existsSync, globSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { classify } from "./ci-product-scope.mjs";
+import { flutterTests, share, testFiles, weighed } from "./flutter-tests.mjs";
 
 const root = join(import.meta.dirname, "..");
 const app = "liquid/app/";
 const impeller = ["css_conformance_paint", "css_conformance_replaced", "css_glass"].map(name => `test/${name}_test.dart`);
 const hostUse = /\bPlatform\.\w|\bProcess\.(run|start)|\bsystemTemp\b|\b(File|Directory|Link)\((?!'[^$'])|@TestOn\b|\btestOn:/;
 const bridgeTest = "test/core_workspace_test.dart";
-const slow = { "test/host_separation_test.dart": 20 };
 const cargo = (...args) => execFileSync("cargo", args, { cwd: root, encoding: "utf8" });
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);
 
@@ -60,17 +60,6 @@ function shard() {
   return { index: Number(index), total: Number(total), name: `${index}-of-${total}` };
 }
 
-export function shardFiles(files, { index, total }) {
-  const mean = files.reduce((sum, { size }) => sum + size, 0) / files.length;
-  const shards = Array.from({ length: total }, () => ({ weight: 0, paths: [] }));
-  for (const { path, size } of files.toSorted((a, b) => b.size - a.size || (a.path < b.path ? -1 : 1))) {
-    const lightest = shards.reduce((a, b) => (b.weight < a.weight ? b : a));
-    lightest.weight += size + mean;
-    lightest.paths.push(path);
-  }
-  return shards[index - 1].paths;
-}
-
 export function requireShards(files, suffix) {
   const total = Number(files[0]?.match(/^1-of-([1-9]\d*)/)?.[1] ?? 0);
   const names = Array.from({ length: total }, (_, i) => `${i + 1}-of-${total}${suffix}`);
@@ -90,8 +79,6 @@ function markTarget() {
   writeFileSync(join(target, "CACHEDIR.TAG"), "Signature: 8a477f597d28d172789f06886806bc55\n");
 }
 
-const testFiles = () => globSync("test/**/*_test.dart", { cwd: join(root, app) }).map(p => p.split(sep).join("/")).sort();
-
 export function platformTests(sources) {
   if (!(bridgeTest in sources)) throw new Error(`${bridgeTest} must prove that the bridge library loads`);
   return Object.keys(sources).filter(path => path === bridgeTest || hostUse.test(sources[path])).sort();
@@ -106,21 +93,9 @@ function hostTests() {
 }
 
 function flutterTest(paths, runElsewhere, ...args) {
-  const report = join(root, app, "coverage/report.json");
-  mkdirSync(dirname(report), { recursive: true });
   run(...appWorker);
-  run("flutter", "test", "--concurrency=3", "--file-reporter", `json:${report}`, ...args, ...paths);
-  const suites = {}, tests = {}, ran = new Set(), skipped = [];
-  for (const line of readFileSync(report, "utf8").split("\n").filter(Boolean)) {
-    const { type, suite, test, testID, hidden, skipped: skip } = JSON.parse(line);
-    if (type === "suite") suites[suite.id] = relative(join(root, app), suite.path).split(sep).join("/");
-    if (type === "testStart") tests[test.id] = { path: suites[test.suiteID], name: test.name };
-    if (type === "testDone" && !hidden) {
-      const { path, name } = tests[testID];
-      ran.add(path);
-      if (skip) skipped.push({ path, name });
-    }
-  }
+  const { passed, ran, skipped } = flutterTests(paths, ...args);
+  if (!passed) throw new Error("Flutter tests failed");
   const missing = [...paths.filter(path => !ran.has(path)).map(path => ({ path, name: "no test ran" })), ...skipped]
     .filter(({ path }) => !runElsewhere.includes(path));
   if (missing.length) throw new Error(`tests that run on no host:\n${missing.map(({ path, name }) => `${path}: ${name}`).join("\n")}`);
@@ -131,7 +106,7 @@ const appWorker = ["cargo", "build", "--locked", "--workspace", "--all-features"
 function dartShard() {
   const part = shard();
   const files = testFiles();
-  const paths = shardFiles(files.map(path => ({ path, size: statSync(join(root, app, path)).size * (slow[path] ?? 1) })), part);
+  const paths = share(weighed(files), part.total)[part.index - 1];
   if (!paths.length) throw new Error(`shard ${part.name} has no tests`);
   console.log(`Shard ${part.name}: ${paths.length} of ${files.length} test files`);
   flutterTest(paths, hostTests(), "--coverage");
@@ -232,9 +207,10 @@ async function main([mode, arg, extra]) {
   }
   if (!ci && plan.flutter.length) {
     run(...appWorker);
-    await test("flutter", "test", "--concurrency=3", ...plan.flutter);
-    const drawn = plan.flutter.includes("test") ? impeller : drawnTests(plan.flutter);
-    if (drawn.length && process.platform === "darwin") await test("flutter", "test", "--enable-impeller", ...drawn);
+    const files = plan.flutter.includes("test") ? testFiles() : plan.flutter;
+    const drawn = process.platform === "darwin" ? drawnTests(files) : [];
+    const runs = [flutterTests(files), ...(drawn.length ? [flutterTests(drawn, "--enable-impeller")] : [])];
+    if (runs.some(({ passed }) => !passed)) process.exitCode = 1;
   }
 }
 

@@ -7,6 +7,7 @@ import 'package:liquid/src/workspace/markdown_export.dart';
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 final _long = [
   '# Fix the login!',
@@ -68,16 +69,9 @@ void main() {
 
   testWidgets('a plan downloads as a Markdown file', (tester) async {
     final saved = <String, String>{};
-    final (location, write) = (
-      ExportPlatform.saveLocation,
-      ExportPlatform.write,
-    );
+    giveBackAfterTest();
     ExportPlatform.saveLocation = (name) async => '/home/$name';
     ExportPlatform.write = (path, text) async => saved[path] = text;
-    addTearDown(() {
-      ExportPlatform.saveLocation = location;
-      ExportPlatform.write = write;
-    });
     await show(tester, _long);
     await act(tester, 'Download as markdown');
     expect(saved, {'/home/fix-the-login.md': '$_long\n'});

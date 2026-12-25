@@ -7,18 +7,21 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:liquid/src/workspace/workspaces.dart';
 
 import 'core_workspace.dart';
+import 'focus_kit.dart';
+import 'shared_state.dart';
 
 void main() {
   testWidgets('the open Workspace puts the Capabilities hammer on the rail', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    await sizeWindow(tester, const Size(1400, 900));
     final workspaces = await Workspaces.load('/workspaces', (path) async {
       final state = WorkspaceState(CoreWorkspace().bridge);
       state.open.value = await state.start();
       return (state: state, problem: null, unopened: null);
     });
-    await tester.pumpWidget(
+    await pumpLiquid(
+      tester,
       LiquidApp(
         launch: ValueNotifier(Launch(SessionState(null), problem: null)),
         workspaces: workspaces,

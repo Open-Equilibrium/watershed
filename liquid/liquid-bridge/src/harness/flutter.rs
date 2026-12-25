@@ -180,8 +180,11 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
         let link = link.as_str().ok_or("no link")?;
         return linking(&workspace, |known| known.unlink_host(link).map(|()| true));
     }
-    if let Some(Value::String(here)) = asked.remove("here") {
-        crate::threads::set_host(here);
+    if let Some(here) = asked.remove("here") {
+        match here {
+            Value::String(here) => crate::threads::set_host(here),
+            _ => crate::threads::forget_host(),
+        }
         return Ok(Value::Null);
     }
     if let Some(shown) = asked.remove("without_table") {

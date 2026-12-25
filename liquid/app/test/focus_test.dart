@@ -10,6 +10,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 import 'fake_backend.dart';
 import 'core_workspace.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 void main() {
   late FakeAgentHost project;
@@ -20,7 +21,7 @@ void main() {
     List<BridgeThreadSummary> threads = const [],
     WorkspaceState? workspace,
   }) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 900));
+    await sizeWindow(tester, const Size(1600, 900));
     sequence = 0;
     project = FakeAgentHost()..threadList = threads;
     final state = SessionState(project);

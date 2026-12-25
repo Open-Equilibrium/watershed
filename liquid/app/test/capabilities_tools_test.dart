@@ -10,6 +10,7 @@ import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'capabilities_connected_kit.dart';
 import 'capabilities_kit.dart';
 import 'focus_kit.dart' show expectNone, expectOne;
+import 'shared_state.dart';
 
 BridgeServerTool _tool(String name, String description, {bool reads = true}) =>
     BridgeServerTool(name: name, description: description, reads: reads);
@@ -281,7 +282,7 @@ void main() {
     final long = _tool('n' * 128, 'word ' * 40);
     await open(tester, seen: _seen([long]));
     await _tap(tester, find.text('all tools'));
-    await tester.binding.setSurfaceSize(const Size(640, 700));
+    await sizeWindow(tester, const Size(640, 700));
     await settle(tester);
     expect(tester.takeException(), isNull);
     expect(tester.getSize(find.text('n' * 128)).height, lessThan(30));

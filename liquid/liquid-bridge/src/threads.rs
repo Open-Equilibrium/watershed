@@ -25,6 +25,13 @@ pub(crate) fn set_host(host: String) {
     }
 }
 
+#[cfg(feature = "test-harness")]
+pub(crate) fn forget_host() {
+    if let Ok(mut known) = HOST.lock() {
+        *known = None;
+    }
+}
+
 pub(crate) fn host() -> Option<String> {
     HOST.lock().ok()?.clone()
 }

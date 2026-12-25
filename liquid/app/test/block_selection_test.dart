@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
 import 'core_kit.dart';
+import 'shared_state.dart';
 
 void main() {
   final kit = CoreKit(statusBar: true);
@@ -49,6 +50,7 @@ void main() {
     final views = kit.workspace.currentPage.value!;
     final ids = blocks();
     final written = <String>[];
+    giveBackAfterTest();
     writeClipboard = (text) async => written.add(text);
     await place(tester, 0, (para: 0, offset: 4));
     await shifted(tester, .arrowDown);

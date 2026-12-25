@@ -21,6 +21,7 @@ import 'fake_backend.dart';
 import 'fill_kit.dart';
 import 'focus_kit.dart';
 import 'row_agents_kit.dart';
+import 'shared_state.dart';
 
 final _fields = [
   expenseFields.first,
@@ -178,14 +179,10 @@ void main() {
     tester,
   ) async {
     var held = const Pasted();
-    final (read, write) = (readClipboard, writeCells);
+    giveBackAfterTest();
     readClipboard = () async => held;
     writeCells = (copied) async =>
         held = Pasted(text: copied.text, html: copied.html, cells: copied.own);
-    addTearDown(() {
-      readClipboard = read;
-      writeCells = write;
-    });
     final kit = await _show(tester, [
       _row('r1', food: true),
       _row('r2', option: 'food'),
@@ -392,8 +389,7 @@ void main() {
     final text = TextEditingController();
     addTearDown(text.dispose);
     late BuildContext context;
-    await tester.binding.setSurfaceSize(const Size(360, 700));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await sizeWindow(tester, const Size(360, 700));
     await tester.pumpWidget(
       MaterialApp(
         theme: liquidTheme(.light),

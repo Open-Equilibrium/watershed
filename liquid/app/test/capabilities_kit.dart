@@ -10,6 +10,7 @@ import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_workspace.dart';
+import 'shared_state.dart';
 
 Finder inSidebar(String text) => find.descendant(
   of: find.byType(CapabilitiesSidebar),
@@ -181,7 +182,7 @@ class CapsKit() {
     SessionState? session,
     CoreWorkspace? on,
   }) async {
-    await tester.binding.setSurfaceSize(size);
+    await sizeWindow(tester, size);
     core = on ?? CoreWorkspace();
     if (seed) core.seed();
     arrange?.call(core);

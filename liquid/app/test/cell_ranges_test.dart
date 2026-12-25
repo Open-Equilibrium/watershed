@@ -12,6 +12,7 @@ import 'package:liquid/src/workspace/paste.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 const _customer = BridgeField(
   id: 'customer',
@@ -77,14 +78,10 @@ void main() {
   late Pasted held;
   setUp(() {
     held = const Pasted();
-    final (read, write) = (readClipboard, writeCells);
+    giveBackAfterTest();
     readClipboard = () async => held;
     writeCells = (copied) async =>
         held = Pasted(text: copied.text, html: copied.html, cells: copied.own);
-    addTearDown(() {
-      readClipboard = read;
-      writeCells = write;
-    });
   });
 
   Future<void> show(
