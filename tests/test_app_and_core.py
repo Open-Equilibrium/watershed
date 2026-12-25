@@ -17,6 +17,11 @@ class AppAndCore(unittest.TestCase):
         self.assertEqual(
             app_and_core.unused_bridge_functions(sources), [f"{api}:3: the app never uses terminal_clear"]
         )
+        to_come = frozenset({"terminal_clear", "terminal_open"})
+        self.assertEqual(
+            app_and_core.unused_bridge_functions(sources, to_come),
+            ["terminal_open no longer waits for its app part"],
+        )
 
     def test_a_sentence_in_both_languages_is_found_once_per_file(self):
         sentence = "Liquid can't read the file it needs."
