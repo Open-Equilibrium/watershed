@@ -187,6 +187,20 @@ class WorkspaceTemplates(final WorkspaceState _state) {
   Future<void> change(String page, BridgeCopied copied) =>
       _apply(mutation(.setTemplateTables, page: page, copied: copied));
 
+  Future<void> showOnRows(String table, String? template) =>
+      _apply(mutation(.setPageTemplate, block: table, template: template));
+
+  Future<void> startAgain(String table, List<String> rows) async {
+    if (await _apply(mutation(.startPagesAgain, block: table, rows: rows))) {
+      _state.inform(
+        rows.length == 1
+            ? 'The Page started again from its template'
+            : 'The Pages started again from their template',
+        undo: () => unawaited(_state.undo()),
+      );
+    }
+  }
+
   Future<void> leaveAutomationsOff(String page) =>
       _apply(mutation(.leaveAutomationsOff, page: page));
 

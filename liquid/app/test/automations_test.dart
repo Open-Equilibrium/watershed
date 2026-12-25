@@ -85,8 +85,13 @@ Future<void> openAutomations(WidgetTester tester) =>
     tap(tester, find.byKey(const Key('sidebar automations')));
 
 Future<void> choose(WidgetTester tester, String token, String choice) async {
-  await tap(tester, find.byKey(Key('token $token')));
-  await tap(tester, find.text(choice).last);
+  final shown = find.byKey(Key('token $token'));
+  await tap(tester, shown);
+  final menu = find.ancestor(of: shown, matching: find.byType(Token));
+  await tap(
+    tester,
+    find.descendant(of: menu, matching: find.text(choice)).last,
+  );
 }
 
 BridgeAutomationSetup lastSetup(CoreKit kit) =>
@@ -674,8 +679,8 @@ void main() {
         "page title 2: Name* [the template's title, <Name>]",
         'only if 2: only if+ [Name, Date, Category, Amount, Paid]',
         'only if 3: only if+ [Name, Date, Category, Amount, Paid]',
-        'add action: action+ [set a field, add a row, assign to an agent, '
-            'create a Page, show a notification]',
+        'add action: action+ [set a field, add a row, change rows, '
+            'assign to an agent, create a Page, show a notification]',
         'runs as: Can edit [Can manage, <Can edit>, Can comment, Can view]',
       ],
     );

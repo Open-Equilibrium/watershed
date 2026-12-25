@@ -571,13 +571,40 @@ impl<S: Store> Workspace<S> {
                 boards.extend(self.boards_described(call, &page, &view)?);
             }
         }
-        Ok(json!({
+        let mut described = json!({
             "id": table.to_string(),
             "name": database.name,
             "fields": fields,
             "views": views,
             "boards": boards,
-        }))
+        });
+        if let Some(template) = database.page_template {
+            described["page_template"] = if self.readable_page(call, &template)? {
+                json!({
+                    "id": template.to_string(),
+                    "title": self.any_page(&template).map(|(_, title)| title),
+                })
+            } else if self.read_when_deleted(call, &template)? {
+                json!({"deleted": true})
+            } else {
+                json!({"unavailable": true})
+            };
+        }
+        Ok(described)
+    }
+
+    pub(crate) fn table_template_set(&mut self, call: &mut Call) -> Answer {
+        let (table, _) = self.table_named(call)?;
+        let template = match (call.text("template")?, call.is_set("none")?) {
+            (Some(given), false) => Some(self.template_id(call, given)?),
+            (None, true) => None,
+            _ => return Err(usage("Give either --template <template> or --none.")),
+        };
+        let set = Mutation::SetPageTemplate {
+            block: table,
+            template,
+        };
+        Ok(answer(&self.write_as(call, set)?))
     }
 
     pub(crate) fn rows_listed(&mut self, call: &Call) -> Answer {

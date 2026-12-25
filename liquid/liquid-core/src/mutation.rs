@@ -1016,6 +1016,16 @@ pub enum Mutation {
         page: PageId,
         with: crate::Copied,
     },
+    SetPageTemplate {
+        block: BlockId,
+        template: Option<PageId>,
+    },
+    StartPagesAgain {
+        block: BlockId,
+        rows: Vec<RowId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        template: Option<PageId>,
+    },
     SetTemplateRemoved {
         template: PageId,
         removed: bool,
@@ -1393,6 +1403,7 @@ impl Mutation {
                 Some((block, sets.iter().flat_map(|(rows, _)| rows).collect()))
             }
             Self::RemoveRows { block, rows }
+            | Self::StartPagesAgain { block, rows, .. }
             | Self::MoveRows {
                 from: block, rows, ..
             } => Some((block, rows.iter().collect())),

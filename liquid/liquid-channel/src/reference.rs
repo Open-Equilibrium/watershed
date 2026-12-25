@@ -64,6 +64,7 @@ commands! {
     "tables" => "", [], [], [];
     "sources" => "", [], [], [];
     "table read" => " <table>", ["table"], [], [];
+    "table template" => " <table> --template <template>|--none", ["table"], ["template"], ["none"];
     "table rows" => " <table> [--field field]... [--where field=value]... [--search text] [--sort field[:desc]]... [--total field:total]... [--limit n] [--cursor c]",
         ["table"], ["field", "where", "search", "sort", "total", "limit", "cursor"], [];
     "view rows" => " <view> [--tab name] [--where column=value] [--sort column[:desc]] [--limit n] [--cursor c]",
@@ -137,6 +138,7 @@ A Table's fields are named by their name or id in --set field=value and --where 
 A select or link field holds one value or several; table read tells which (\"several\"). Set several as a list: --set 'Labels=[\"Export\",\"Safari\"]'; an empty list clears it. row set --add Labels=Export and --remove Labels=Export change one value of one row and leave the others. A link takes a row's id, or its title when only one row has it.
 --where Labels=Export finds the rows that have the value, also among others; a list finds those with any of its values.
 table read <table> returns its fields (name, kind, the prefix of an id, the option names of a select, the table a link leads to, and the formula text where there is one), the Views that show it, and its boards: for every Board its group, its subGroup and its groups with the rows each holds and its limit where a person set one. A limit is no lock: a group may hold more rows, so read it before you move a row there.
+table template <table> --template <template> shows that template on the Page of every row that has no text of its own yet, and --none ends it; table read names it as \"page_template\". A Page that somebody wrote on keeps its text.
 A View can show the rows of several Tables. view rows <view> reads them as its tab does, also for a View of one Table: each row names its table and its cells by column. Change a row with row set in its own table. incomplete is true when the View has Tables you may not read: their rows, counts and names are left out.
 chart read <page> <chart> returns what a Chart shows, as points with a label and a value; page read lists the Charts of a Page. Labels are days (the first day of the step) when the Chart has a unit. over_time means each value is what the Table held at the end of that step, and a step without a point is not known; even is the line it is compared with. undated counts the rows without a date, and cut means that earlier steps are left out. denied means your Role may not read everything the Chart is made of.
 ";
@@ -239,7 +241,7 @@ pub fn app_limits_table() -> String {
         APP_PAGE_ROWS => "rows a list() returns when it sets no limit",
         MAX_APP_PAGE_ROWS => "rows one list() call may ask for",
         CPU_TIME_LIMIT_MS => "CPU milliseconds of one call",
-        WALL_CLOCK_LIMIT_MS => "wall-clock milliseconds of one call",
+        WALL_CLOCK_LIMIT_MS => "wall-clock milliseconds of one call, without the time Liquid takes for its writes and actions",
         MEMORY_LIMIT_BYTES => "memory of one App worker",
         STACK_LIMIT_BYTES => "stack of one App worker",
         MAX_REQUEST_BYTES => "bytes of one request to Liquid's channel",

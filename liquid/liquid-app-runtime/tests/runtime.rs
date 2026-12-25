@@ -183,6 +183,19 @@ fn a_worker_cannot_override_a_host_refusal_or_outrun_the_wall_clock_with_queued_
     assert_eq!(worker.pid(), None);
 }
 
+#[test]
+fn the_time_liquid_takes_for_a_write_is_not_the_time_of_the_app() {
+    let insert = r#"{"status":"ask","request":{"op":"insert"}}"#;
+    let Peer(worker, _) = &mut peer("written", &[LOADED, insert, VALUE]);
+    worker.load("app.ts", files(&[("app.ts", MATH)])).unwrap();
+    let slow = || {
+        std::thread::sleep(Duration::from_millis(WALL_CLOCK_LIMIT_MS + 100));
+        Ok(json!({"id": "r"}))
+    };
+    let outcome = worker.call_with("add", &[], &mut Answers(slow));
+    assert_eq!(outcome.unwrap(), json!(1));
+}
+
 fn greedy_answers() -> [(&'static str, &'static str, Value, usize, String); 4] {
     let over = |what: &str| format!("App {what} in one call");
     let id = json!({"id": "r"});

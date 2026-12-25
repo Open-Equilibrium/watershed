@@ -3,10 +3,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use automerge::iter::{DocItem, DocObjItem, MapRangeItem};
+use automerge::legacy::{Key, OpType};
 use automerge::transaction::Transactable;
 use automerge::{
-    AutoCommit, ChangeHash, ObjId, ObjType, ROOT, ReadDoc, ScalarValue, ScalarValueRef, Value,
-    ValueRef,
+    AutoCommit, Change, ChangeHash, ObjId, ObjType, ROOT, ReadDoc, ScalarValue, ScalarValueRef,
+    Value, ValueRef,
 };
 use serde::{Deserialize, Serialize};
 
@@ -49,6 +50,7 @@ pub const MAX_FILES: usize = 100;
 pub struct Database {
     pub name: String,
     pub fields: Vec<Field>,
+    pub page_template: Option<crate::PageId>,
 }
 
 impl Field {
@@ -287,6 +289,7 @@ pub(crate) struct Indexed {
     pub(crate) id: RowId,
     pub(crate) cells: HashMap<String, Cell>,
     pub(crate) marks: HashMap<String, AiMark>,
+    waits: bool,
     pub(crate) outside: Option<OutsideState>,
     pub(crate) not_sorted: Vec<(String, String)>,
     pub(crate) written: bool,
@@ -465,6 +468,16 @@ impl Index {
         Some(&self.row(row)?.marks)
     }
 
+    pub(crate) fn waits(&self, only: Option<&[RowId]>) -> bool {
+        match only {
+            Some(only) => {
+                let mut rows = only.iter().filter_map(|row| self.row(row));
+                rows.any(|row| row.waits)
+            }
+            None => self.rows.iter().any(|row| row.waits),
+        }
+    }
+
     pub(crate) fn cell(&self, row: &RowId, field: &FieldId) -> Cell {
         let cell = self.cells(row).and_then(|cells| cells.get(field.as_str()));
         cell.cloned().unwrap_or(Cell::Empty)
@@ -528,6 +541,7 @@ impl Index {
             id,
             cells: HashMap::new(),
             marks: HashMap::new(),
+            waits: false,
             outside: None,
             not_sorted: Vec::new(),
             written: false,
@@ -768,9 +782,15 @@ impl Indexed {
         mut cells: HashMap<String, Cell>,
         (shapes, number_key): (&HashMap<String, Shape>, &str),
     ) -> Self {
+        let marks = marks(doc, rows, row, shapes, &mut cells);
+        let waits = row.under(MARK).any(|(field, stored)| {
+            let hidden = || serde_json::from_str::<AiMark>(stored).is_ok_and(|mark| mark.waits());
+            marks.get(field).map_or_else(hidden, AiMark::waits)
+        });
         Self {
             sort: row.sort().unwrap_or_default().to_string(),
-            marks: marks(doc, rows, row, shapes, &mut cells),
+            marks,
+            waits,
             cells,
             id: RowId::stored(&row.id),
             outside: outside_state(row),
@@ -2293,9 +2313,9 @@ pub(crate) fn set_mark(
     let entry = row(doc, block, row_id)?;
     put_mark(doc, &entry, field_id, mark)?;
     if let Some(&at) = index.positions.get(row_id) {
-        index.rows[at]
-            .marks
-            .insert(field_id.to_string(), mark.clone());
+        let row = &mut index.rows[at];
+        row.waits |= mark.waits();
+        row.marks.insert(field_id.to_string(), mark.clone());
     }
     Ok(())
 }
@@ -2321,12 +2341,23 @@ fn waits_in(
         };
         for (field, stored) in listed.under(MARK) {
             let mark = serde_json::from_str::<AiMark>(stored);
-            if mark.is_ok_and(|mark| matches!(mark.state, MarkState::Waits { .. })) {
+            if mark.is_ok_and(|mark| mark.waits()) {
                 waits.push((row.clone(), format!("{MARK}{field}"), stored.to_owned()));
             }
         }
     }
     Ok(waits)
+}
+
+pub(crate) fn may_wait_again(changes: &[Change]) -> bool {
+    let mut undone = changes.iter().flat_map(|change| change.decode().operations);
+    undone.any(|operation| {
+        let Key::Map(key) = &operation.key else {
+            return false;
+        };
+        let returns = operation.action == OpType::Put(ScalarValue::Boolean(true));
+        key.starts_with(MARK) || key == model::DELETED && returns
+    })
 }
 
 fn is_empty(doc: &AutoCommit, row: &ObjId, mark: &str) -> bool {
@@ -2445,6 +2476,9 @@ pub(crate) fn copy(
 ) -> Result<(), Error> {
     let source = entry(from, from_block)?;
     let copied = model::insert(to, BLOCKS, to_block.as_str(), &[(KIND, DATABASE)])?;
+    if let Some(template) = crate::page_template::setting(from, from_block) {
+        crate::page_template::set(to, to_block, &template)?;
+    }
     let fields = to.put_object(&copied, FIELDS, ObjType::Map)?;
     let rows = to.put_object(&copied, ROWS, ObjType::Map)?;
     let mut linked = HashMap::new();
@@ -2603,6 +2637,7 @@ pub(crate) fn read(doc: &AutoCommit, block: &BlockId) -> Result<Option<Database>
     Ok(Some(Database {
         name: String::new(),
         fields: listed(doc, &map(doc, &entry, FIELDS)?),
+        page_template: crate::page_template::setting(doc, block),
     }))
 }
 
