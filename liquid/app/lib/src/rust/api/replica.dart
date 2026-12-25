@@ -310,6 +310,22 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required List<String> declined,
   });
 
+  Future<BridgeConversion> conversion({
+    required String table,
+    required String field,
+    required BridgeFieldKind kind,
+    required bool several,
+    required BridgeRegion region,
+  });
+
+  Future<BridgeApplied> convertField({
+    required String table,
+    required String field,
+    required BridgeFieldKind kind,
+    required bool several,
+    required BridgeRegion region,
+  });
+
   Future<BridgeClipboard> copyCells({
     required BridgeCellRange range,
     List<String>? names,

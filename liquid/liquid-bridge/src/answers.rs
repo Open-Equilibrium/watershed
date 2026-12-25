@@ -384,17 +384,6 @@ impl<'a> Asked<'a> {
                     incomplete: shown.incomplete,
                 });
             }
-            Kind::Conversion => {
-                let field: FieldId = given(&self.query.field, "field")?;
-                let kind = self.query.field_kind.ok_or("the field kind is missing")?;
-                let told = workspace.conversion(
-                    &self.block()?,
-                    &field,
-                    kind.mirror(),
-                    self.query.several,
-                )?;
-                answer.conversion = Some(told.mirror());
-            }
             Kind::Surplus => {
                 let field: FieldId = given(&self.query.field, "field")?;
                 let found = workspace.surplus(&self.block()?, &field, self.start, self.limit)?;

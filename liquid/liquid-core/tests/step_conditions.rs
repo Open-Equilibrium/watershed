@@ -901,6 +901,24 @@ fn a_test_keeps_the_reasons_it_knows_when_a_later_step_stops() {
 }
 
 #[test]
+fn a_condition_compares_the_number_a_formula_shows() {
+    let mut d = Desk::new();
+    let more = field(&mut d.w, &d.table, "More", Kind::Formula);
+    let formula = SetFieldFormula {
+        block: d.table.clone(),
+        field: more.clone(),
+        formula: format!("{{{}}} + 0.1", d.points),
+    };
+    apply(&mut d.w, formula).unwrap();
+    d.set(&d.points.clone(), Number(0.2));
+    let ran = d.runs(vec![
+        only_if(notify("Same"), &more, Is(Number(0.3))),
+        only_if(notify("More"), &more, Above(Number(0.3))),
+    ]);
+    assert_eq!(ran.notices, ["Same"]);
+}
+
+#[test]
 fn a_waiting_start_says_that_its_formula_shows_an_error() {
     let mut d = Desk::new();
     let ratio = field(&mut d.w, &d.table, "Ratio", Kind::Formula);

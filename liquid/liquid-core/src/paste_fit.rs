@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
+use crate::found_field::read_as;
 use crate::store::Store;
 use crate::table_range::{OwnColumn, file_fits, writable};
 use crate::typed_text::Order;
@@ -14,7 +15,7 @@ pub(crate) struct Column {
     pub(crate) field: Field,
     pub(crate) added: bool,
     pub(crate) changed: bool,
-    pub(crate) known: HashMap<String, OptionId>,
+    pub(crate) known: HashMap<String, Vec<(String, OptionId)>>,
     pub(crate) options: Vec<NewOption>,
     pub(crate) color: u8,
     pub(crate) as_text: Option<String>,
@@ -22,12 +23,15 @@ pub(crate) struct Column {
 
 impl Column {
     pub(crate) fn of(table: usize, field: Field, added: bool) -> Self {
-        let known = field.options.iter().rev();
+        let mut known: HashMap<String, Vec<(String, OptionId)>> = HashMap::new();
+        for option in &field.options {
+            let name = option.name.trim();
+            let alike = known.entry(name.to_lowercase()).or_default();
+            alike.push((name.to_owned(), option.id.clone()));
+        }
         Self {
             table,
-            known: known
-                .map(|option| (option.name.trim().to_lowercase(), option.id.clone()))
-                .collect(),
+            known,
             color: field.options.last().map_or(0, |last| (last.color + 1) % 10),
             field,
             added,
@@ -43,9 +47,14 @@ impl Column {
         self.field.options.len() + self.options.len() + fresh.len() <= MAX_OPTIONS
     }
 
+    fn named(&self, name: &str) -> Option<&OptionId> {
+        let alike = self.known.get(&name.to_lowercase())?;
+        let same = alike.iter().find(|(known, _)| known == name);
+        same.or(alike.first()).map(|(_, option)| option)
+    }
+
     fn option(&mut self, name: &str) -> Result<OptionId, Error> {
-        let key = name.to_lowercase();
-        if let Some(known) = self.known.get(&key) {
+        if let Some(known) = self.named(name) {
             return Ok(known.clone());
         }
         let option = OptionId::new()?;
@@ -56,8 +65,43 @@ impl Column {
             color: self.color,
         });
         self.color = (self.color + 1) % 10;
-        self.known.insert(key, option.clone());
+        let made = (name.to_owned(), option.clone());
+        self.known
+            .entry(name.to_lowercase())
+            .or_default()
+            .push(made);
         Ok(option)
+    }
+
+    pub(crate) fn select(&mut self, given: &Given) -> Result<Fit, Error> {
+        let Some(text) = given.filled() else {
+            return Ok(Fit::Cell(Cell::Empty));
+        };
+        let several = self.field.several;
+        let splits = several && given.own_number().is_none();
+        let names = match splits && self.named(text).is_none() {
+            true => values::split_names(text),
+            false => vec![text.to_owned()],
+        };
+        if names.len() > values::MAX_VALUES {
+            return Ok(Fit::Not(PasteMisfit::TooManyValues));
+        }
+        if !self.has_room(&names) {
+            return Ok(Fit::Not(PasteMisfit::TooManyOptions));
+        }
+        let mut held = Vec::with_capacity(names.len());
+        for name in names {
+            let option = self.option(&name)?;
+            if !held.contains(&option) {
+                held.push(option);
+            }
+        }
+        let held: Vec<&str> = held.iter().map(OptionId::as_str).collect();
+        Ok(Fit::Cell(values::holding(
+            FieldKind::Select,
+            several,
+            &held,
+        )))
     }
 }
 
@@ -92,10 +136,7 @@ pub(crate) enum Linked {
 pub(crate) struct Orders {
     pub(crate) number: Order,
     pub(crate) day: Order,
-}
-
-pub(crate) fn other_currency(read: &NumberStyle, held: &NumberStyle) -> bool {
-    matches!((read, held), (NumberStyle::Currency(one), NumberStyle::Currency(other)) if one != other)
+    pub(crate) currencies: bool,
 }
 
 pub(crate) fn most_fitting(orders: [Order; 2], fits: impl Fn(Order) -> usize) -> Order {
@@ -109,6 +150,28 @@ impl Orders {
         Self {
             number: other(self.number, region.number_orders()),
             day: other(self.day, region.day_orders()),
+            ..self
+        }
+    }
+
+    pub(crate) fn in_region(self, cells: &[&Given], region: &Region) -> Self {
+        let [own, _] = region.number_orders();
+        let read = |cell: &Given, order: Order| region.number(cell, order).map(|it| it.number);
+        let misread = cells.iter().any(|cell| {
+            let said = read(cell, own);
+            said.is_some() && said != read(cell, self.number)
+        });
+        Self {
+            number: if misread { own } else { self.number },
+            ..self
+        }
+    }
+
+    pub(crate) fn other_currency(&self, read: &NumberStyle, held: &NumberStyle) -> bool {
+        match (read, held) {
+            (NumberStyle::Currency(one), NumberStyle::Currency(other)) => one != other,
+            (NumberStyle::Currency(_), _) => self.currencies,
+            _ => false,
         }
     }
 
@@ -121,7 +184,18 @@ impl Orders {
         let foreign: Vec<&&Given> = foreign.collect();
         let count =
             |read: &dyn Fn(&Given) -> bool| foreign.iter().filter(|cell| read(cell)).count();
+        let currency = |cell: &&Given| {
+            let mut read = region.number_orders().into_iter();
+            let read = read.find_map(|order| Some(region.number(cell, order)?.style));
+            match read {
+                Some(NumberStyle::Currency(code)) => Some(code),
+                _ => cell.currency.clone(),
+            }
+        };
+        let mut currencies = cells.iter().filter_map(currency);
+        let first = currencies.next();
         Self {
+            currencies: currencies.any(|other| Some(other) != first),
             number: most_fitting(region.number_orders(), |order| {
                 count(&|cell| region.number(cell, order).is_some())
             }),
@@ -205,7 +279,7 @@ impl<S: Store> Workspace<S> {
         region: &Region,
     ) -> Result<Fit, Error> {
         let field = &column.field;
-        if let Some(kept) = self.own_fits(field, given)? {
+        if let Some(kept) = self.own_fits(field, given, orders)? {
             return Ok(Fit::Cell(kept));
         }
         let Some(text) = given.filled() else {
@@ -216,44 +290,23 @@ impl<S: Store> Workspace<S> {
             FieldKind::Number if given.own_number().is_some() => {
                 Fit::Not(PasteMisfit::OtherCurrency)
             }
-            FieldKind::Number => match region.number(given, orders.number) {
-                None => Fit::Not(PasteMisfit::NoNumber),
-                Some(read) if other_currency(&read.style, &field.format.style) => {
-                    Fit::Not(PasteMisfit::OtherCurrency)
-                }
-                Some(read) => Fit::Cell(Cell::Number(read.number)),
-            },
-            FieldKind::Date => match region.day(given, orders.day, true) {
-                Some(day) => Fit::Cell(Cell::Date(day)),
-                None => Fit::Not(PasteMisfit::NoDate),
-            },
-            FieldKind::Checkbox => match region.tick(text) {
-                Some(tick) => Fit::Cell(Cell::Checkbox(tick.ticked())),
-                None => Fit::Not(PasteMisfit::NoCheck),
-            },
-            FieldKind::Select => {
-                let several = field.several;
-                let splits = several && given.own_number().is_none();
-                let names = match splits && !column.known.contains_key(&text.to_lowercase()) {
-                    true => values::split_names(text),
-                    false => vec![text.to_owned()],
-                };
-                if names.len() > values::MAX_VALUES {
-                    return Ok(Fit::Not(PasteMisfit::TooManyValues));
-                }
-                if !column.has_room(&names) {
-                    return Ok(Fit::Not(PasteMisfit::TooManyOptions));
-                }
-                let mut held = Vec::with_capacity(names.len());
-                for name in names {
-                    let option = column.option(&name)?;
-                    if !held.contains(&option) {
-                        held.push(option);
-                    }
-                }
-                let held: Vec<&str> = held.iter().map(OptionId::as_str).collect();
-                Fit::Cell(values::holding(FieldKind::Select, several, &held))
+            FieldKind::Number | FieldKind::Date | FieldKind::Checkbox => {
+                let read = read_as(given, (field.kind, &field.format), orders, region);
+                read.map_or_else(
+                    || {
+                        Fit::Not(match field.kind {
+                            FieldKind::Date => PasteMisfit::NoDate,
+                            FieldKind::Checkbox => PasteMisfit::NoCheck,
+                            _ if region.number(given, orders.number).is_some() => {
+                                PasteMisfit::OtherCurrency
+                            }
+                            _ => PasteMisfit::NoNumber,
+                        })
+                    },
+                    Fit::Cell,
+                )
             }
+            FieldKind::Select => return column.select(given),
             FieldKind::Link => {
                 let Some(names) = field.link.as_ref().and_then(|table| links.get(table)) else {
                     return Ok(Fit::Not(PasteMisfit::NoTable));
@@ -282,7 +335,12 @@ impl<S: Store> Workspace<S> {
         })
     }
 
-    pub(crate) fn own_fits(&mut self, field: &Field, given: &Given) -> Result<Option<Cell>, Error> {
+    pub(crate) fn own_fits(
+        &mut self,
+        field: &Field,
+        given: &Given,
+        orders: &Orders,
+    ) -> Result<Option<Cell>, Error> {
         let Some(cell) = &given.own else {
             return Ok(None);
         };
@@ -291,7 +349,7 @@ impl<S: Store> Workspace<S> {
             (FieldKind::Text, Cell::Text(_)) | (FieldKind::Checkbox, Cell::Checkbox(_)) => true,
             (FieldKind::Number, Cell::Number(number)) => {
                 let own = given.currency.clone().map(NumberStyle::Currency);
-                let other = own.is_some_and(|own| other_currency(&own, &field.format.style));
+                let other = own.is_some_and(|own| orders.other_currency(&own, &field.format.style));
                 number.is_finite() && !other
             }
             (FieldKind::Date, Cell::Date(day)) => database::valid_date(day),

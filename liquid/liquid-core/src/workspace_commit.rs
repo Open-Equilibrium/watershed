@@ -80,7 +80,7 @@ pub(crate) fn trigger(
             _,
         ) => {
             let rows = |change: &crate::TableChange| {
-                let rows = change.rows.iter().flat_map(|row| {
+                let rows = change.rows.iter().filter(|row| !row.kept).flat_map(|row| {
                     let added = (
                         crate::Trigger::RowAdded(change.table.clone()),
                         row.row.clone(),

@@ -292,7 +292,6 @@ pub enum BridgeQueryKind {
     Conversation,
     Database,
     JoinedTables,
-    Conversion,
     Surplus,
     Rows,
     Groups,
@@ -354,9 +353,6 @@ pub struct BridgeQuery {
     pub view: Option<String>,
     #[frb(default = "const []")]
     pub tables: Vec<String>,
-    pub field_kind: Option<BridgeFieldKind>,
-    #[frb(default = false)]
-    pub several: bool,
     pub step: Option<String>,
     pub sub: Option<BridgeSubGrouping>,
     pub empty_groups: Option<bool>,

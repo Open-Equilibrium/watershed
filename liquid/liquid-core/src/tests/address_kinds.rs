@@ -298,7 +298,15 @@ fn an_address_that_becomes_a_number_says_what_does_not_fit() {
     contacts.address(AddressKind::Phone).unwrap();
     let (table, field) = (contacts.table(), contacts.field.clone());
     let workspace = &mut contacts.shown.workspace;
-    let told = workspace.conversion(&table, &field, FieldKind::Number, false);
+    let region = crate::Region {
+        decimal: '.',
+        group: ',',
+        day_first: false,
+        currency: "USD".into(),
+        language: "en".into(),
+        months: Vec::new(),
+    };
+    let told = workspace.conversion(&table, &field, (FieldKind::Number, false), &region);
     let kept = [HELD[0], HELD[1], HELD[3]].map(str::to_owned).to_vec();
     let wanted = Conversion {
         values: 4,

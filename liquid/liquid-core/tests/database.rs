@@ -6,8 +6,9 @@ use Cell::{Checkbox, Date, Empty, Number, Select, Text};
 use FieldKind as Kind;
 use common::*;
 use liquid_core::{
-    BlockId, Cell, Error, FieldId, FieldKind, Filter, MAX_FILTER_TEXT, Match, Mutation::*,
-    NumberFormat, NumberStyle, OptionId, Origin, Place, RowId, Sort,
+    BlockId, Cell, Error, FieldChange, FieldId, FieldKind, Filter, MAX_FILTER_TEXT, Match,
+    Mutation::*, NumberFormat, NumberStyle, OptionId, Origin, Place, Region, RowChange, RowId,
+    Sort, TableChange,
 };
 
 fn sheet() -> (Workspace, BlockId) {
@@ -135,8 +136,6 @@ fn a_number_field_takes_no_text_it_would_change() {
         set_cell(&mut w, &t, row, &found, Text(text.into()));
     }
     for f in [own, found] {
-        let told = w.conversion(&t, &f, Kind::Number, false).unwrap();
-        assert_eq!((told.values, told.fitting), (given.len(), 6));
         let convert = SetFieldKind {
             block: t.clone(),
             field: f.clone(),
@@ -148,19 +147,172 @@ fn a_number_field_takes_no_text_it_would_change() {
     }
 }
 
+fn german() -> Region {
+    Region {
+        decimal: ',',
+        group: '.',
+        day_first: true,
+        currency: "EUR".into(),
+        language: "de".into(),
+        months: Vec::new(),
+    }
+}
+
+#[test]
+fn a_person_changes_a_field_to_what_its_texts_say_in_their_region() {
+    let some =
+        |texts: &[&str]| -> Vec<Cell> { texts.iter().map(|it| Text((*it).into())).collect() };
+    let euro = NumberStyle::Currency("EUR".into());
+    let day = |day: &str| Date(day.into());
+    let plain = NumberStyle::Plain;
+    let cases = [
+        (
+            Kind::Text,
+            some(&["1.234,5", "1.234", "none", ""]),
+            Kind::Number,
+            (
+                plain.clone(),
+                vec![Number(1234.5), Number(1234.), Text("none".into()), Empty],
+            ),
+        ),
+        (
+            Kind::Text,
+            some(&["€3,50", "€4,00"]),
+            Kind::Number,
+            (euro.clone(), vec![Number(3.5), Number(4.)]),
+        ),
+        (
+            Kind::Text,
+            some(&["€3,50", "$4", "5"]),
+            Kind::Number,
+            (
+                plain.clone(),
+                vec![Text("€3,50".into()), Text("$4".into()), Number(5.)],
+            ),
+        ),
+        (
+            Kind::Text,
+            some(&["03.04.2026", "2026-04-05", "soon"]),
+            Kind::Date,
+            (
+                plain.clone(),
+                vec![day("2026-04-03"), day("2026-04-05"), Text("soon".into())],
+            ),
+        ),
+        (
+            Kind::Text,
+            some(&["ja", "nein", "x", "maybe"]),
+            Kind::Checkbox,
+            (
+                plain.clone(),
+                vec![
+                    Checkbox(true),
+                    Checkbox(false),
+                    Checkbox(true),
+                    Text("maybe".into()),
+                ],
+            ),
+        ),
+        (
+            Kind::Number,
+            vec![Number(1.234), Number(0.)],
+            Kind::Text,
+            (plain.clone(), some(&["1,234", "0"])),
+        ),
+        (
+            Kind::Number,
+            vec![Number(3.), Number(0.)],
+            Kind::Checkbox,
+            (plain.clone(), vec![Checkbox(true), Checkbox(false)]),
+        ),
+        (
+            Kind::Checkbox,
+            vec![Checkbox(true), Checkbox(false)],
+            Kind::Number,
+            (plain, vec![Number(1.), Empty]),
+        ),
+    ];
+    for (from, given, to, (style, wanted)) in cases {
+        let (mut w, t) = sheet();
+        let f = field(&mut w, &t, "Value", from);
+        for value in &given {
+            let added = row(&mut w, &t);
+            set_cell(&mut w, &t, &added, &f, value.clone());
+        }
+        let told = w.conversion(&t, &f, (to, false), &german()).unwrap();
+        w.convert_field(owner(), Origin::Ui, &t, &f, ((to, false), None), &german())
+            .unwrap();
+        let made = cells(&mut w, &t, &f, vec![]);
+        assert_eq!(made, wanted, "{given:?} to {to:?}");
+        let texts = made.iter().filter(|cell| matches!(cell, Text(_)));
+        let texts = if to == Kind::Text { 0 } else { texts.count() };
+        assert_eq!(told.values - told.fitting, texts, "{given:?} to {to:?}");
+        let turned = w.database(&t).unwrap().unwrap().fields[1].clone();
+        assert_eq!((turned.kind, turned.format.style), (to, style));
+        let entry = entries(&mut w).remove(0);
+        assert!(
+            entry.title.starts_with("Changed the fields of "),
+            "{}",
+            entry.title
+        );
+        w.undo(&owner()).unwrap();
+        let back = w.database(&t).unwrap().unwrap().fields[1].kind;
+        assert_eq!((back, cells(&mut w, &t, &f, vec![])), (from, given));
+    }
+}
+
+#[test]
+fn a_field_changes_its_kind_only_with_every_value_it_holds() {
+    let (mut w, t) = sheet();
+    let f = field(&mut w, &t, "Value", Kind::Text);
+    let rows = texts(&mut w, &t, &f, ["5", "6"].map(String::from));
+    let turn = |rows: &[RowId]| ChangeTables {
+        tables: vec![TableChange {
+            fields: vec![FieldChange {
+                field: f.clone(),
+                added: false,
+                name: "Value".into(),
+                kind: Kind::Number,
+                several: false,
+                format: NumberFormat::default(),
+                link: None,
+                formula: String::new(),
+                found: false,
+            }],
+            rows: rows
+                .iter()
+                .map(|row| RowChange::of(row.clone(), vec![(f.clone(), Number(5.))]))
+                .collect(),
+            ..TableChange::of(t.clone())
+        }],
+    };
+    assert_eq!(apply(&mut w, turn(&rows[..1])), Err(Error::WrongKind));
+    assert_eq!(
+        cells(&mut w, &t, &f, vec![]),
+        [Text("5".into()), Text("6".into())]
+    );
+    apply(&mut w, turn(&rows)).unwrap();
+    assert_eq!(cells(&mut w, &t, &f, vec![]), [Number(5.), Number(5.)]);
+}
+
 #[test]
 fn a_conversion_tells_which_values_do_not_fit_before_it_is_made() {
     let (mut w, t) = sheet();
     let f = field(&mut w, &t, "Points", Kind::Text);
     let points = ["1,200", "big", "3", "", "big", "2-3", "?", "many"].map(String::from);
     texts(&mut w, &t, &f, points.clone());
-    let told = w.conversion(&t, &f, Kind::Number, false).unwrap();
+    let told = w
+        .conversion(&t, &f, (Kind::Number, false), &german())
+        .unwrap();
     assert_eq!((told.values, told.fitting), (7, 2));
     assert_eq!(told.kept, ["big", "2-3", "?"]);
-    let told = w.conversion(&t, &f, Kind::Select, false).unwrap();
+    let told = w
+        .conversion(&t, &f, (Kind::Select, false), &german())
+        .unwrap();
     assert_eq!((told.values, told.fitting, told.kept.len()), (7, 7, 0));
     assert_eq!(
-        w.conversion(&t, &f, Kind::Link, false).unwrap_err(),
+        w.conversion(&t, &f, (Kind::Link, false), &german())
+            .unwrap_err(),
         Error::WrongKind
     );
     let kept = &w.database(&t).unwrap().unwrap().fields[1];
@@ -229,17 +381,22 @@ fn a_conversion_past_the_option_limit_is_refused_before_it_is_made() {
     apply(&mut w, convert(Kind::Text)).unwrap();
     let many: Vec<String> = (0..499).map(|nth| format!("value {}", nth % 498)).collect();
     texts(&mut w, &t, &f, many);
-    let told = w.conversion(&t, &f, Kind::Select, false).unwrap();
+    let told = w
+        .conversion(&t, &f, (Kind::Select, false), &german())
+        .unwrap();
     assert_eq!((told.values, told.fitting), (500, 500));
     texts(&mut w, &t, &f, ["value 7"].map(String::from));
-    let told = w.conversion(&t, &f, Kind::Select, false).unwrap();
+    let told = w
+        .conversion(&t, &f, (Kind::Select, false), &german())
+        .unwrap();
     assert_eq!((told.values, told.fitting), (501, 501));
     texts(&mut w, &t, &f, ["one more"].map(String::from));
     let field = |w: &mut Workspace| w.database(&t).unwrap().unwrap().fields[1].clone();
     let before = (field(&mut w), cells(&mut w, &t, &f, vec![]));
     assert_eq!(before.0.kind, Kind::Text);
     assert_eq!(
-        w.conversion(&t, &f, Kind::Select, false).unwrap_err(),
+        w.conversion(&t, &f, (Kind::Select, false), &german())
+            .unwrap_err(),
         Error::TooMany
     );
     assert_eq!((field(&mut w), cells(&mut w, &t, &f, vec![])), before);

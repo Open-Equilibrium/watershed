@@ -184,7 +184,7 @@ impl<S: Store> Workspace<S> {
                 linked = database::link_target(doc, table, &field.field)?.is_some();
             }
             let (doc, index) = self.table_index(table)?;
-            database::change_field(doc, index, table, field)?;
+            database::change_field(doc, index, table, (field, &change.rows))?;
             if linked && field.link.is_none() {
                 self.relink_table(table)?;
                 written.absorb(table_changed(table, None).also(vec![Document::Workspace]));
@@ -242,6 +242,9 @@ impl<S: Store> Workspace<S> {
             let cells = writer.row(doc, index, &row.row)?;
             let mut linked = Vec::new();
             for (field, value) in &row.cells {
+                if row.kept && index.cell(&row.row, field) == *value {
+                    continue;
+                }
                 let by_person = match others.get(field) {
                     Some(others) if row.kept => !others.contains(&row.row),
                     _ => by_person,
