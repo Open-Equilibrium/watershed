@@ -213,7 +213,7 @@ pub use assign::{
 pub use attachment::{Attachment, AttachmentId, MAX_ATTACHMENT, Media, PART, Upload};
 pub use automation::{
     Attention, Automation, AutomationSetup, CellInput, LastRun, MAX_AUTOMATION_TEXT,
-    MAX_AUTOMATIONS, MAX_CONDITIONS, MAX_STEPS, Ran, Step, Trigger,
+    MAX_AUTOMATIONS, MAX_CONDITIONS, MAX_STEPS, Ran, RoleLack, Step, Trigger,
 };
 pub use broken_reference::{Broken, Part, Problem};
 pub use calculation::{

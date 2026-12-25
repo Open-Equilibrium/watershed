@@ -306,7 +306,20 @@ pub struct BridgeTestPlan {
     pub failure: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeRoleLack {
+    pub capability: String,
+    pub area: bool,
+    pub name: String,
+}
+
 impl LiquidWorkspace {
+    pub fn role_lacks(&self, automation: String) -> Result<Option<BridgeRoleLack>, String> {
+        let automation = given(&automation, "automation")?;
+        self.ask(|workspace| workspace.role_lacks(&automation))
+            .map(Mirror::mirror)
+    }
+
     pub fn test_plan(&self, automation: String) -> Result<BridgeTestPlan, String> {
         let automation = given(&automation, "automation")?;
         self.ask(|workspace| workspace.test_plan(&automation))

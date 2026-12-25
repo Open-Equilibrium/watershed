@@ -198,16 +198,47 @@ void main() {
         'can under “Runs as”.',
       ),
     );
+
+    kit.change(
+      mutation(
+        .setRole,
+        role: elsewhere,
+        roleSetup: BridgeRoleSetup(
+          name: 'This Table',
+          grants: [
+            BridgeGrant(
+              kind: .table,
+              id: table,
+              allows: const BridgeAllows(
+                read: true,
+                comment: true,
+                propose: true,
+                apply: true,
+                approve: true,
+                manage: false,
+              ),
+            ),
+          ],
+          sensitive: const [],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectOne(find.text('allows every step'));
   });
 
-  testWidgets('an Automation that changes rows says that its Role does not '
-      'let it until another is chosen', (tester) async {
+  testWidgets('an Automation says what its Role does not let it do until '
+      'another is chosen', (tester) async {
     final kit = CoreKit();
     final table = await showBudget(tester, kit);
     kit.change(
       mutation(.addField, block: table, text: 'Agent', fieldKind: .agent),
     );
-    for (final (name, step) in [
+    final area = kit.core.areas.first;
+    final template = kit
+        .change(mutation(.createPage, area: area.id, text: 'Monthly'))
+        .page!;
+    final cases = [
       (
         'Sets',
         BridgeStep(
@@ -216,33 +247,55 @@ void main() {
           value: cell(.number, number: 1),
           cells: const [],
         ),
+        'change rows in “Expenses”',
+      ),
+      (
+        'Makes',
+        BridgeStep(
+          kind: .createPage,
+          template: template,
+          area: area.id,
+          cells: const [],
+        ),
+        'add Pages to “${area.name}”',
       ),
       (
         'Assigns',
         BridgeStep(kind: .assign, assign: assignOf(), cells: const []),
+        null,
       ),
-    ]) {
+    ];
+    for (final (name, step, _) in cases) {
       final made = addAutomation(kit, name, steps: [step]);
       kit.change(mutation(.setAutomationRole, automation: made, role: canView));
     }
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('sidebar automations')));
-    final told = find.text(
-      'This Automation cannot change rows in “Expenses” until you choose a '
-      'Role that can under “Runs as”.',
-    );
-    for (final name in ['Sets', 'Assigns']) {
+    for (final (name, _, lack) in cases) {
       await tap(tester, find.text(name));
-      expectOne(told);
-      final runsAs = find.byKey(const Key('token runs as'));
-      await tester.ensureVisible(runsAs);
-      await tester.pumpAndSettle();
-      await tap(tester, runsAs);
-      await tap(tester, find.text('Can edit').last);
+      final told = find.byKey(const Key('role too narrow'));
+      if (lack != null) {
+        expectOne(
+          find.text(
+            'This Automation cannot $lack until you choose a Role that can '
+            'under “Runs as”.',
+          ),
+        );
+        final runsAs = find.byKey(const Key('token runs as'));
+        await tester.ensureVisible(runsAs);
+        await tester.pumpAndSettle();
+        await tap(tester, runsAs);
+        await tap(tester, find.text('Can edit').last);
+      }
       expectNone(told);
       expectOne(find.text('allows every step'));
       await tap(tester, find.byTooltip('All Automations'));
     }
+    kit.change(mutation(.deletePage, page: template));
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Makes'));
+    expectOne(find.byKey(const Key('token runs as')));
+    expectNone(find.text('allows every step'));
   });
 
   testWidgets('Pages and Sources are Role targets, and a Source takes only '

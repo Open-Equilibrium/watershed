@@ -25,10 +25,10 @@ use crate::values::{ids, without};
 use crate::waiting_run::WaitingRun;
 use crate::workspace::Written;
 use crate::{
-    Action, ActionId, Actor, AreaId, AutomationId, AutomationStep, BlockId, Broken, Cell,
-    ChangeRows, Changed, ChosenPairing, Created, Document, Error, FieldId, FieldKind, Filter,
+    Action, ActionId, Actor, AreaId, AutomationId, AutomationStep, BlockId, Broken, Capability,
+    Cell, ChangeRows, Changed, ChosenPairing, Created, Document, Error, FieldId, FieldKind, Filter,
     Limit, Match, Mutation, Operation, OptionId, Origin, OutsideState, PageId, Permission, Place,
-    RowId, Skipped, StepKind, ValueChange, Workspace, database,
+    RowId, Skipped, StepKind, Target, ValueChange, Workspace, database,
 };
 
 pub(crate) const AUTOMATIONS: &str = "automations";
@@ -309,6 +309,13 @@ pub struct Ran {
     pub notices: Vec<String>,
     pub changed: Vec<Changed>,
     pub outcome: Result<Option<ActionId>, Error>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RoleLack {
+    pub capability: Capability,
+    pub target: Target,
+    pub name: String,
 }
 
 impl AutomationSetup {
@@ -961,20 +968,12 @@ impl<S: Store> Workspace<S> {
         Ok(written())
     }
 
-    fn require_area(
-        &mut self,
-        automation: &Automation,
-        area: &AreaId,
-        capability: crate::Capability,
-    ) -> Result<(), Error> {
-        if self.allows_area(&automation.role, area)?.allows(capability) {
-            Ok(())
-        } else {
-            Err(Error::Denied {
-                capability,
-                table: self.scope_name(&Scope::Area(area.clone()))?,
-            })
-        }
+    pub fn role_lacks(&mut self, automation: &AutomationId) -> Result<Option<RoleLack>, Error> {
+        let automation = self.automation(automation)?;
+        let Some(trigger) = &automation.setup.trigger else {
+            return Ok(None);
+        };
+        self.lacking(&automation, trigger.table())
     }
 
     pub(crate) fn permitted(
@@ -982,6 +981,40 @@ impl<S: Store> Workspace<S> {
         automation: &Automation,
         table: &BlockId,
     ) -> Result<(), Error> {
+        match self.lacking(automation, table)? {
+            None => Ok(()),
+            Some(lack) => Err(Error::Denied {
+                capability: lack.capability,
+                table: lack.name,
+            }),
+        }
+    }
+
+    fn lacking(
+        &mut self,
+        automation: &Automation,
+        table: &BlockId,
+    ) -> Result<Option<RoleLack>, Error> {
+        for (capability, scope) in self.needs(automation, table)? {
+            if !self
+                .scope_allows(&automation.role, &scope)?
+                .allows(capability)
+            {
+                return Ok(Some(RoleLack {
+                    capability,
+                    target: scope.target(),
+                    name: self.scope_name(&scope)?,
+                }));
+            }
+        }
+        Ok(None)
+    }
+
+    fn needs(
+        &mut self,
+        automation: &Automation,
+        table: &BlockId,
+    ) -> Result<Vec<(Capability, Scope)>, Error> {
         let mut needs = vec![(Read, Scope::Table(table.clone()))];
         for step in &automation.setup.steps {
             match &step.act {
@@ -1006,7 +1039,7 @@ impl<S: Store> Workspace<S> {
                         needs.push((Apply, Scope::Table(table.clone())));
                         self.table_template(table)?
                     } else {
-                        self.require_area(automation, area, Apply)?;
+                        needs.push((Apply, Scope::Area(area.clone())));
                         self.template_above(parent.as_ref())?
                     };
                     let copying = self.copies_of(template, within, *row)?;
@@ -1016,8 +1049,7 @@ impl<S: Store> Workspace<S> {
                     let uses = self.uses(&from, &with, &becomes)?;
                     for page in uses.pages {
                         let area = self.area_of(&page)?;
-                        self.require_area(automation, &area, Read)?;
-                        needs.push((Read, Scope::Page(page)));
+                        needs.extend([(Read, Scope::Area(area)), (Read, Scope::Page(page))]);
                     }
                     let own = uses.tables.into_iter().map(Scope::Table);
                     needs.extend(own.map(|table| (Read, table)));
@@ -1027,18 +1059,7 @@ impl<S: Store> Workspace<S> {
                 Step::Notify { .. } | Step::Assign(_) => {}
             }
         }
-        for (capability, scope) in needs {
-            if !self
-                .scope_allows(&automation.role, &scope)?
-                .allows(capability)
-            {
-                return Err(Error::Denied {
-                    capability,
-                    table: self.scope_name(&scope)?,
-                });
-            }
-        }
-        Ok(())
+        Ok(needs)
     }
 
     pub(crate) fn write_remove_automation(

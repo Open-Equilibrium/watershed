@@ -11,7 +11,7 @@ use liquid_core::{
     Match::*,
     MovingDate,
     Mutation::{self, *},
-    Operation, OptionId, Permission, Place, Regroup, RowId, SectionEdit, Sensitive,
+    Operation, OptionId, Permission, Place, Regroup, RoleLack, RowId, SectionEdit, Sensitive,
     Step::{self, Notify, Set},
     Target, Template,
     Trigger::{self, *},
@@ -602,6 +602,14 @@ fn template_steps_validate_parent_and_title_and_recover_with_the_template() {
             table: "Private".into()
         })
     );
+    assert_eq!(
+        b.w.role_lacks(&titled),
+        Ok(Some(RoleLack {
+            capability: Capability::Apply,
+            target: Target::Area(b.private.clone()),
+            name: "Private".into()
+        }))
+    );
     let pages = b.w.pages(&b.private).unwrap();
     assert_eq!(
         pages
@@ -688,7 +696,13 @@ fn template_steps_need_read_on_the_source_area_and_apply_on_each_table() {
         };
         let setup = rule(b.changed(&name), vec![], vec![step]);
         let automation = create(&mut b.w, setup).unwrap();
-        b.edit(SetAutomationRole { automation, role });
+        assert_eq!(b.w.role_lacks(&automation), Ok(None));
+        b.edit(SetAutomationRole {
+            automation: automation.clone(),
+            role,
+        });
+        let lack = b.w.role_lacks(&automation).unwrap().unwrap();
+        assert_eq!((lack.capability, lack.name.as_str()), (capability, denied));
         let before = b.w.pages(&b.private).unwrap();
         let r = b.row();
         assert_eq!(

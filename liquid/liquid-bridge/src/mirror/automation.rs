@@ -1,8 +1,8 @@
 use liquid_core::{
     Access, Assign, AssignedRow, Assignee, Attention, Automation, AutomationSetup, AutomationStep,
     CellChange, CellInput, ChangeRows, ChosenPairing, FieldId, Fill, LastRun, ModelPick,
-    NamedAgent, NewThread, Order, PlannedRow, PlannedStep, Ran, Start, StartFor, StartState, Step,
-    TestPlan, ThreadPermissions, Trigger, Unsure, Worker,
+    NamedAgent, NewThread, Order, PlannedRow, PlannedStep, Ran, RoleLack, Start, StartFor,
+    StartState, Step, Target, TestPlan, ThreadPermissions, Trigger, Unsure, Worker,
 };
 
 use super::database::filters;
@@ -10,8 +10,8 @@ use super::{Mirror, mirrors, same_fields, same_kinds};
 use crate::api::automation::{
     BridgeAssign, BridgeAssignedRow, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup,
     BridgeCellChange, BridgeChosenPairing, BridgeFill, BridgeLastRun, BridgeNamedAgent,
-    BridgeNewThread, BridgeOrder, BridgePlannedRow, BridgePlannedStep, BridgeRan, BridgeStart,
-    BridgeStartComment, BridgeStartRow, BridgeStartState, BridgeStep, BridgeStepCell,
+    BridgeNewThread, BridgeOrder, BridgePlannedRow, BridgePlannedStep, BridgeRan, BridgeRoleLack,
+    BridgeStart, BridgeStartComment, BridgeStartRow, BridgeStartState, BridgeStep, BridgeStepCell,
     BridgeStepKind, BridgeTestPlan, BridgeTrigger, BridgeTriggerKind, BridgeUnsure, BridgeWorker,
     BridgeWorkspaceAutomation,
 };
@@ -33,6 +33,11 @@ mirrors! {
     }
     (step: PlannedStep) -> BridgePlannedStep { what, skipped, waits, fields, rows, more }
     (row: PlannedRow) -> BridgePlannedRow { title, changes, hidden }
+    (lack: RoleLack) -> BridgeRoleLack {
+        capability: lack.capability.to_string(),
+        area: matches!(lack.target, Target::Area(_)),
+        name,
+    }
     (plan: TestPlan) -> BridgeTestPlan { title, steps, failure: plan.failure.map(message) }
     (ran: Ran) -> BridgeRan {
         automation,
