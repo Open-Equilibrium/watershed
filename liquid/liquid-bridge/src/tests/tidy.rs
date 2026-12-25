@@ -89,6 +89,7 @@ fn closing_a_workspace_does_not_wait_for_a_document_being_packed() {
     let (release, held) = channel::<()>();
     let pace = Pace {
         quiet: Duration::from_millis(1),
+        busy: Duration::from_secs(60),
         longest: Duration::from_millis(1),
     };
     let between = move || {
@@ -110,7 +111,7 @@ fn closing_a_workspace_does_not_wait_for_a_document_being_packed() {
 }
 
 #[test]
-fn a_big_table_with_many_edits_is_packed_and_then_leaves() {
+fn a_big_table_with_many_edits_leaves_and_is_then_packed() {
     let space = Space::new("tidy-leaves");
     let table = BlockId::parse(&space.table("Costs")).unwrap();
     let document = Document::Table(table.clone());
@@ -174,6 +175,7 @@ fn a_big_table_with_many_edits_is_packed_and_then_leaves() {
         .unwrap();
     let pace = Pace {
         quiet: Duration::from_millis(1),
+        busy: Duration::from_secs(60),
         longest: Duration::from_millis(1),
     };
     start_with(&space.inner, pace, || ()).unwrap();
@@ -185,7 +187,45 @@ fn a_big_table_with_many_edits_is_packed_and_then_leaves() {
         std::thread::sleep(Duration::from_millis(10));
     }
     assert!(begun.elapsed().as_millis() >= 990, "it stays for a while");
-    assert_eq!(with_store(&stored), 1, "packed before it left");
+    while with_store(&stored) > 1 {
+        assert!(begun.elapsed().as_secs() < 90, "it is never packed");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!space.is_table_loaded(&table), "packed without the Table");
+}
+
+#[test]
+fn tidying_waits_for_a_pause_but_not_forever() {
+    let millis = Duration::from_millis;
+    let pace = Pace {
+        quiet: millis(400),
+        busy: millis(800),
+        longest: millis(400),
+    };
+    let (waker, woken) = channel();
+    let begun = Instant::now();
+    waker.send(()).unwrap();
+    let busy = std::thread::spawn(move || {
+        while waker.send(()).is_ok() {
+            std::thread::sleep(millis(5));
+        }
+    });
+    let mut tries = Vec::new();
+    let tidy = || {
+        tries.push(begun.elapsed());
+        match tries.len() {
+            1 => Err(Stop::Woken),
+            2 => Ok(()),
+            _ => Err(Stop::Closed),
+        }
+    };
+    run(&woken, &pace, tidy, |_| ());
+    drop(woken);
+    busy.join().unwrap();
+    assert_eq!(tries.len(), 3);
+    for (at, tried) in tries.iter().enumerate() {
+        assert!(*tried >= millis(800) * (at as u32 + 1), "{tries:?}");
+    }
 }
 
 #[test]
@@ -193,6 +233,7 @@ fn tidying_that_fails_is_tried_again_ever_later_and_told_once() {
     let millis = Duration::from_millis;
     let pace = Pace {
         quiet: millis(10),
+        busy: millis(10),
         longest: millis(40),
     };
     let (waker, woken) = channel();

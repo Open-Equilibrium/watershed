@@ -133,8 +133,23 @@ pub(crate) fn holds_large_change(chunk: &[u8]) -> bool {
         && automerge::Change::try_from(chunk).is_ok_and(|change| is_large(&change))
 }
 
-fn is_oversized(document: &Document, loaded: &Loaded, cap: usize) -> bool {
-    matches!(document, Document::Page(_)) && loaded.bytes > cap
+fn outgrows(loaded: &mut Loaded, document: &Document, cap: usize, writes: &mut Vec<Write>) -> bool {
+    if !matches!(document, Document::Page(_)) || loaded.bytes <= cap {
+        return false;
+    }
+    if loaded.chunks > 1 {
+        pack(loaded, document, writes);
+    }
+    loaded.bytes > cap
+}
+
+fn pack(loaded: &mut Loaded, document: &Document, writes: &mut Vec<Write>) {
+    let snapshot = loaded.doc.save();
+    loaded.was_packed(snapshot.len());
+    writes.push(Write::Replace {
+        document: document.clone(),
+        snapshot,
+    });
 }
 
 fn append_unwritten(
@@ -155,38 +170,28 @@ fn append_unwritten(
     });
 }
 
-fn append(
-    loaded: &mut Loaded,
-    document: &Document,
-    made: ChangeHash,
-    cap: usize,
-    writes: &mut Vec<Write>,
-) -> bool {
+fn append(loaded: &mut Loaded, document: &Document, made: ChangeHash, writes: &mut Vec<Write>) {
     append_unwritten(loaded, document, made, writes);
     let Some(mut change) = loaded.doc.get_change_by_hash(&made) else {
-        return false;
+        return;
     };
     loaded.grew(&change);
-    let document = document.clone();
     let large = is_large(&change);
     let packs = match loaded.is_big() {
         true => loaded.packs_in_the_edit(),
         false => large || loaded.chunks >= COMPACT_AFTER,
     };
     if packs {
-        let snapshot = loaded.doc.save();
-        loaded.was_packed(snapshot.len());
-        let oversized = is_oversized(&document, loaded, cap);
-        writes.push(Write::Replace { document, snapshot });
-        return oversized;
+        return pack(loaded, document, writes);
     }
     let chunk = change.bytes().into_owned();
     loaded.bytes += chunk.len();
     loaded.chunks += 1;
     loaded.slow |= large;
-    let oversized = is_oversized(&document, loaded, cap);
-    writes.push(Write::Append { document, chunk });
-    oversized
+    writes.push(Write::Append {
+        document: document.clone(),
+        chunk,
+    });
 }
 
 impl<S: Store> Workspace<S> {
@@ -397,7 +402,8 @@ impl<S: Store> Workspace<S> {
             };
             let options = CommitOptions::default().with_time(time);
             if let Some(hash) = loaded.doc.commit_with(options) {
-                oversized |= append(loaded, document, hash, self.page_bytes, &mut writes);
+                append(loaded, document, hash, &mut writes);
+                oversized |= outgrows(loaded, document, self.page_bytes, &mut writes);
             }
         }
         let stored = match oversized {
@@ -474,7 +480,6 @@ impl<S: Store> Workspace<S> {
                 if let Some(change) = loaded.doc.get_change_by_hash(&hash) {
                     loaded.grew(&change);
                 }
-                oversized |= is_oversized(&document, loaded, cap);
             }
             merged.push(document.clone());
             writes.push(Write::Append { document, chunk });
@@ -504,7 +509,12 @@ impl<S: Store> Workspace<S> {
             #[cfg(debug_assertions)]
             crate::root_map::check(document, &mut loaded.doc, &hash, returns);
             action.changes.push((document.clone(), hash));
-            oversized |= append(loaded, document, hash, cap, &mut writes);
+            append(loaded, document, hash, &mut writes);
+        }
+        for document in merged.iter().chain(touched) {
+            if let Some(loaded) = self.docs.get_mut(document) {
+                oversized |= outgrows(loaded, document, cap, &mut writes);
+            }
         }
         let mut documents: Vec<Document> = action
             .changes

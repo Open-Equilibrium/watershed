@@ -74,6 +74,10 @@ impl AiMark {
         2 * ID_BYTES + self.chances.len() * (size_of::<Chance>() + ID_BYTES)
     }
 
+    pub(crate) fn waits(&self) -> bool {
+        matches!(self.state, MarkState::Waits { .. })
+    }
+
     pub(crate) fn open(&self) -> bool {
         !matches!(self.state, MarkState::Filled(_))
     }

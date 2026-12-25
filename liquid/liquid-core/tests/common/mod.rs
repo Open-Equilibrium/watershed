@@ -319,14 +319,17 @@ pub fn unread(w: Workspace, area: &AreaId) -> (Workspace, Vec<u8>) {
 pub fn unread_document(w: Workspace, document: &Document) -> (Workspace, Vec<u8>) {
     let mut store = w.into_store();
     let whole = store.chunks(document).unwrap();
-    assert!(store.replace(document, &whole, UNREAD.into()).unwrap());
+    assert_eq!(store.replace(document, &whole, UNREAD.into()), Ok(Some(0)));
     (Workspace::open(store).unwrap(), whole.concat())
 }
 
 pub fn read_again(w: Workspace, area: &AreaId, whole: Vec<u8>) -> Workspace {
     let document = Document::Area(area.clone());
     let mut store = w.into_store();
-    assert!(store.replace(&document, &[UNREAD.into()], whole).unwrap());
+    assert_eq!(
+        store.replace(&document, &[UNREAD.into()], whole),
+        Ok(Some(0))
+    );
     Workspace::open(store).unwrap()
 }
 

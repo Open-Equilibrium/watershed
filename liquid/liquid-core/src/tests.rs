@@ -205,7 +205,7 @@ impl Store for Flaky {
         document: &Document,
         chunks: &[Vec<u8>],
         snapshot: Vec<u8>,
-    ) -> Result<bool, Error> {
+    ) -> Result<Option<usize>, Error> {
         self.write()?;
         self.inner.replace(document, chunks, snapshot)
     }
@@ -364,6 +364,16 @@ impl Store for Flaky {
             return Err(Error::Storage("disk full".into()));
         }
         self.inner.kept_under(kind, prefix)
+    }
+
+    fn keeps_under(&mut self, kind: crate::KeptKind, prefix: &str) -> Result<bool, Error> {
+        if kind == crate::KeptKind::Run {
+            self.kept_asked.push(prefix.to_owned());
+        }
+        if self.device_failing {
+            return Err(Error::Storage("disk full".into()));
+        }
+        self.inner.keeps_under(kind, prefix)
     }
 
     fn source_path(&mut self, source: &crate::SourceId) -> Result<Option<String>, Error> {

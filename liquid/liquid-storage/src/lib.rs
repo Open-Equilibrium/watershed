@@ -282,20 +282,22 @@ fn write_chunks(db: &Connection, writes: &[Write]) -> Result<(), Error> {
     Ok(())
 }
 
-fn holds(db: &Connection, document: &Document, chunks: &[Vec<u8>]) -> Result<bool, Error> {
+fn held(db: &Connection, document: &Document, chunks: &[Vec<u8>]) -> Result<Option<i64>, Error> {
     let mut stored = db
-        .prepare_cached("SELECT bytes FROM chunks WHERE document = ?1 ORDER BY seq")
+        .prepare_cached("SELECT seq, bytes FROM chunks WHERE document = ?1 ORDER BY seq")
         .map_err(failed)?;
     let mut stored = stored.query([document.key()]).map_err(failed)?;
+    let mut first = None;
     for chunk in chunks {
         let Some(row) = stored.next().map_err(failed)? else {
-            return Ok(false);
+            return Ok(None);
         };
-        if row.get_ref(0).map_err(failed)?.as_blob().map_err(failed)? != chunk {
-            return Ok(false);
+        if row.get_ref(1).map_err(failed)?.as_blob().map_err(failed)? != chunk {
+            return Ok(None);
         }
+        first = first.or(Some(row.get(0).map_err(failed)?));
     }
-    Ok(stored.next().map_err(failed)?.is_none())
+    Ok(first)
 }
 
 fn kept(db: &Connection, kind: KeptKind, id: &str) -> Result<Option<String>, Error> {
@@ -600,16 +602,22 @@ impl Store for Sqlite {
         document: &Document,
         chunks: &[Vec<u8>],
         snapshot: Vec<u8>,
-    ) -> Result<bool, Error> {
-        let document = document.clone();
+    ) -> Result<Option<usize>, Error> {
         self.flushed_later(|db| {
             let tx = db.transaction().map_err(failed)?;
-            if !holds(&tx, &document, chunks)? {
-                return Ok(false);
-            }
-            write_chunks(&tx, &[Write::Replace { document, snapshot }])?;
+            let Some(from) = held(&tx, document, chunks)? else {
+                return Ok(None);
+            };
+            let key = document.key();
+            let sql = "DELETE FROM chunks WHERE document = ?1 AND seq IN
+                           (SELECT seq FROM chunks WHERE document = ?1 ORDER BY seq LIMIT ?2)";
+            execute(&tx, sql, params![key, chunks.len() as i64])?;
+            let sql = "INSERT INTO chunks (seq, document, bytes) VALUES (?1, ?2, ?3)";
+            execute(&tx, sql, params![from, key, snapshot])?;
+            let sql = "SELECT count(*) - 1 FROM chunks WHERE document = ?1";
+            let later: i64 = scalar(&tx, sql, [key]).map_err(failed)?;
             tx.commit().map_err(failed)?;
-            Ok(true)
+            usize::try_from(later).map(Some).map_err(failed)
         })
     }
 
@@ -825,6 +833,12 @@ impl Store for Sqlite {
         collect(&self.connection, sql, [kind.key(), prefix], |row| {
             Ok((row.get(0)?, row.get(1)?))
         })
+    }
+
+    fn keeps_under(&mut self, kind: KeptKind, prefix: &str) -> Result<bool, Error> {
+        let sql = "SELECT EXISTS (SELECT 1 FROM kept
+                   WHERE kind = ?1 AND id >= ?2 AND id < ?2 || char(0x10FFFF))";
+        scalar(&self.connection, sql, [kind.key(), prefix]).map_err(failed)
     }
 
     fn source_path(&mut self, source: &SourceId) -> Result<Option<String>, Error> {

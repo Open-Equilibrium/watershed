@@ -246,6 +246,9 @@ fn what_is_kept_is_refused_at_the_limit_and_never_dropped(store: &mut impl Store
     assert_eq!(store.kept(start, "b").unwrap().as_deref(), Some("sent"));
     assert_eq!(store.kept(assigned, "b").unwrap(), None);
     assert_eq!(store.kept_under(start, "a").unwrap(), waiting[1..]);
+    let under = [(start, "a"), (start, ""), (start, "c"), (assigned, "")];
+    let under = under.map(|(kind, prefix)| store.keeps_under(kind, prefix).unwrap());
+    assert_eq!(under, [true, true, false, false]);
 
     let fill: Vec<Write> = (2..MAX_KEPT_ROWS)
         .map(|n| keep(assigned, n, Some("done")))

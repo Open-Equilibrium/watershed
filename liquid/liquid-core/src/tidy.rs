@@ -87,7 +87,8 @@ impl Loaded {
 
 impl<S: Store> Workspace<S> {
     pub fn loose_documents(&mut self) -> Result<Vec<Document>, Error> {
-        let mut loose = self.store.loose()?;
+        let mut loose: Vec<Document> = self.unpacked.iter().cloned().collect();
+        loose.extend(self.store.loose()?);
         let documents = self.docs.keys();
         let big = documents.filter(|document| self.big_and_loose(document).is_some());
         loose.extend(big.cloned());
@@ -98,18 +99,17 @@ impl<S: Store> Workspace<S> {
         let typed = self.typing.as_ref().map(|open| &open.page);
         self.docs.get(document).filter(|loaded| {
             loaded.reads_slowly()
-                && (loaded.slow
-                    || loaded.bytes > loaded.packed / 4 * 5
-                    || self.leaves(document, loaded))
+                && (loaded.slow || loaded.bytes > loaded.packed / 4 * 5)
                 && !matches!(document, Document::Page(page) if Some(page) == typed)
         })
     }
 
     pub fn loose_document(&mut self, document: &Document) -> Result<LooseDocument, Error> {
         let chunks = self.store.chunks(document)?;
+        let left = self.unpacked.remove(document);
         let held = self.big_and_loose(document);
         let bytes: usize = chunks.iter().map(Vec::len).sum();
-        if chunks.is_empty() || held.is_none() && bytes > MAX_LOOSE_BYTES {
+        if chunks.is_empty() || !left && held.is_none() && bytes > MAX_LOOSE_BYTES {
             return Err(Error::NotFound);
         }
         Ok(LooseDocument {
@@ -128,13 +128,15 @@ impl<S: Store> Workspace<S> {
         } = packed;
         let begun = |loaded: &Loaded| loaded.chunks == 0;
         let bytes = snapshot.len();
-        if self.docs.get(&document).is_some_and(begun)
-            || !self.store.replace(&document, &chunks, snapshot)?
-        {
+        if self.docs.get(&document).is_some_and(begun) {
             return Ok(false);
         }
+        let Some(later) = self.store.replace(&document, &chunks, snapshot)? else {
+            return Ok(false);
+        };
         if let Some(loaded) = self.docs.get_mut(&document) {
-            loaded.was_packed(bytes);
+            let was: usize = chunks.iter().map(Vec::len).sum();
+            loaded.has_packed(bytes, later, loaded.bytes - was);
         }
         Ok(true)
     }
