@@ -284,6 +284,7 @@ void main() {
   testWidgets('everything that counts the rows of today moves on at midnight, '
       'and nothing is read again where nothing counts them', (tester) async {
     await kit.show(tester, [
+      const TextPart('Due '),
       TablePart([
         expenseRow('r1', 'Today', dayAt(0), 'food', 70, false),
         expenseRow('r2', 'Tomorrow', dayAt(1), 'food', 80, false),
@@ -294,9 +295,8 @@ void main() {
         BridgeLineSetup(label: 'Due', formula: '', style: .plain),
       ]),
       const ChartPart(BridgeChartSetup(kind: .bar, value: .count)),
-      const TextPart('Due '),
     ]);
-    final [table, chart, calculation, drawn, section] = [
+    final [section, table, chart, calculation, drawn] = [
       for (final view in kit.views) view.block,
     ];
     final sum = 'SUM({${kit.page}.$chart})';

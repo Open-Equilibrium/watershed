@@ -75,21 +75,19 @@ void main() {
     addTearDown(() => workspaces.current!.workspace.dispose());
   }
 
-  testWidgets('a Workspace opens with the week of the first language Liquid '
-      'speaks', (tester) async {
-    for (final (locales, begins) in const [
-      ([Locale('de', 'AT'), Locale('en', 'US')], 0),
-      ([Locale('xx'), Locale('en', 'US')], 6),
-    ]) {
+  for (final (locales, begins) in const [
+    ([Locale('de', 'AT'), Locale('en', 'US')], 0),
+    ([Locale('xx'), Locale('en', 'US')], 6),
+  ]) {
+    testWidgets('a Workspace opens with the week of the first language of '
+        '$locales Liquid speaks', (tester) async {
       tester.platformDispatcher.localesTestValue = locales;
       addTearDown(tester.platformDispatcher.clearLocalesTestValue);
-      final workspaces = await show(tester);
-      expect(workspaces.current!.weekBegins, begins);
-      expect(core.weeksBegun.last, begins);
-      await tester.pumpWidget(const SizedBox());
-      workspaces.current!.workspace.dispose();
-    }
-  });
+      final Workspaces(:current) = await show(tester);
+      addTearDown(current!.workspace.dispose);
+      expect((current.weekBegins, core.weeksBegun.last), (begins, begins));
+    });
+  }
 
   testWidgets('a file a newer Liquid saved says to update, and stays as it is; '
       'the Chat goes on', (tester) async {
