@@ -167,12 +167,14 @@ void main() {
 
     await tap(tester, find.text('Test'));
     expectOne(find.text('Step 1, change 1 row in “Tasks”'));
-    expectOne(
-      find.descendant(
-        of: find.byType(TestPlanSteps),
-        matching: find.text('Visa'),
-      ),
-    );
+    for (final told in ['Visa', 'For: Rome → Oslo', 'Status: Open → Done']) {
+      expectOne(
+        find.descendant(
+          of: find.byType(TestPlanSteps),
+          matching: find.text(told),
+        ),
+      );
+    }
     await tap(tester, find.text('Run'));
     expectOne(find.textContaining('changed 1 row'));
   });
