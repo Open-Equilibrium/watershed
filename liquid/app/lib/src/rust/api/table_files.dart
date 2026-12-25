@@ -433,6 +433,7 @@ class BridgeSheetCheck {
   final PlatformInt64 left;
   final List<String> twice;
   final List<String> several;
+  final List<String> clashes;
   final List<BridgeImportedChange> changes;
 
   const BridgeSheetCheck({
@@ -456,6 +457,7 @@ class BridgeSheetCheck {
     required this.left,
     required this.twice,
     required this.several,
+    required this.clashes,
     required this.changes,
   });
 
@@ -481,6 +483,7 @@ class BridgeSheetCheck {
       left.hashCode ^
       twice.hashCode ^
       several.hashCode ^
+      clashes.hashCode ^
       changes.hashCode;
 
   @override
@@ -508,6 +511,7 @@ class BridgeSheetCheck {
           left == other.left &&
           twice == other.twice &&
           several == other.several &&
+          clashes == other.clashes &&
           changes == other.changes;
 }
 

@@ -32628,8 +32628,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeSheetCheck dco_decode_bridge_sheet_check(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 21)
-      throw Exception('unexpected arr length: expect 21 but see ${arr.length}');
+    if (arr.length != 22)
+      throw Exception('unexpected arr length: expect 22 but see ${arr.length}');
     return BridgeSheetCheck(
       name: dco_decode_String(arr[0]),
       file: dco_decode_String(arr[1]),
@@ -32651,7 +32651,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       left: dco_decode_i_64(arr[17]),
       twice: dco_decode_list_String(arr[18]),
       several: dco_decode_list_String(arr[19]),
-      changes: dco_decode_list_bridge_imported_change(arr[20]),
+      clashes: dco_decode_list_String(arr[20]),
+      changes: dco_decode_list_bridge_imported_change(arr[21]),
     );
   }
 
@@ -48250,6 +48251,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_left = sse_decode_i_64(deserializer);
     var var_twice = sse_decode_list_String(deserializer);
     var var_several = sse_decode_list_String(deserializer);
+    var var_clashes = sse_decode_list_String(deserializer);
     var var_changes = sse_decode_list_bridge_imported_change(deserializer);
     return BridgeSheetCheck(
       name: var_name,
@@ -48272,6 +48274,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       left: var_left,
       twice: var_twice,
       several: var_several,
+      clashes: var_clashes,
       changes: var_changes,
     );
   }
@@ -65702,6 +65705,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_64(self.left, serializer);
     sse_encode_list_String(self.twice, serializer);
     sse_encode_list_String(self.several, serializer);
+    sse_encode_list_String(self.clashes, serializer);
     sse_encode_list_bridge_imported_change(self.changes, serializer);
   }
 

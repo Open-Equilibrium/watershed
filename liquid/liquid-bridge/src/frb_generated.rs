@@ -38199,6 +38199,7 @@ impl SseDecode for crate::api::table_files::BridgeSheetCheck {
         let mut var_left = <i64>::sse_decode(deserializer);
         let mut var_twice = <Vec<String>>::sse_decode(deserializer);
         let mut var_several = <Vec<String>>::sse_decode(deserializer);
+        let mut var_clashes = <Vec<String>>::sse_decode(deserializer);
         let mut var_changes =
             <Vec<crate::api::table_files::BridgeImportedChange>>::sse_decode(deserializer);
         return crate::api::table_files::BridgeSheetCheck {
@@ -38222,6 +38223,7 @@ impl SseDecode for crate::api::table_files::BridgeSheetCheck {
             left: var_left,
             twice: var_twice,
             several: var_several,
+            clashes: var_clashes,
             changes: var_changes,
         };
     }
@@ -62610,6 +62612,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::table_files::BridgeSheetCheck
             self.left.into_into_dart().into_dart(),
             self.twice.into_into_dart().into_dart(),
             self.several.into_into_dart().into_dart(),
+            self.clashes.into_into_dart().into_dart(),
             self.changes.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -73729,6 +73732,7 @@ impl SseEncode for crate::api::table_files::BridgeSheetCheck {
         <i64>::sse_encode(self.left, serializer);
         <Vec<String>>::sse_encode(self.twice, serializer);
         <Vec<String>>::sse_encode(self.several, serializer);
+        <Vec<String>>::sse_encode(self.clashes, serializer);
         <Vec<crate::api::table_files::BridgeImportedChange>>::sse_encode(self.changes, serializer);
     }
 }
