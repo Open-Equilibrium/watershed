@@ -33,6 +33,14 @@ pub enum BridgeStepKind {
     Notify,
     Assign,
     Fill,
+    ChangeRows,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeCellChange {
+    Set,
+    Add,
+    Remove,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +67,8 @@ pub struct BridgeStepCell {
     pub from: Option<String>,
     #[frb(default = false)]
     pub from_row: bool,
+    #[frb(default = "BridgeCellChange.set_")]
+    pub change: BridgeCellChange,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -180,6 +190,8 @@ pub struct BridgeStep {
     #[frb(default = "const []")]
     pub only_if: Vec<BridgeFilter>,
     pub fill: Option<BridgeFill>,
+    #[frb(default = "const []")]
+    pub filters: Vec<BridgeFilter>,
 }
 
 #[flutter_rust_bridge::frb]
@@ -228,6 +240,8 @@ pub struct BridgeLastRun {
     pub filled: i64,
     #[frb(default = 0)]
     pub unsure: i64,
+    #[frb(default = 0)]
+    pub changed: i64,
     pub stopped: Option<String>,
 }
 
@@ -262,11 +276,16 @@ pub struct BridgeRan {
     pub failure: Option<String>,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgePlannedStep {
     pub what: String,
     pub skipped: Option<String>,
     pub waits: Option<String>,
+    #[frb(default = "const []")]
+    pub rows: Vec<String>,
+    #[frb(default = 0)]
+    pub more: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
