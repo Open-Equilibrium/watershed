@@ -1,5 +1,5 @@
 'use strict';
-function appPage(options, tell) {
+function appPage(options, tell, kept) {
   const DRAWING = 'http://www.w3.org/2000/svg';
   const DASHED = new Set('clipPath clipRule colorInterpolationFilters dominantBaseline fillOpacity fillRule floodColor floodOpacity fontFamily fontSize fontWeight letterSpacing markerEnd markerMid markerStart paintOrder shapeRendering stopColor stopOpacity strokeDasharray strokeDashoffset strokeLinecap strokeLinejoin strokeMiterlimit strokeOpacity strokeWidth textAnchor vectorEffect'.split(' '));
   const NAMES = { className: 'class', htmlFor: 'for' };
@@ -25,6 +25,7 @@ function appPage(options, tell) {
   let last = null, clock = 0, area = '', high = 0, view = { top: 0, height: options.height };
   const drawnAt = new Map();
   let pending = new Set();
+  if (kept) { ({ clock, ran, drew, turn, beat, measured } = kept); kept.ended.forEach(id => ended.add(id)); }
   const tidy = value => Number.isFinite(value) ? Math.round(value * 100) / 100 : 0;
 
   const base = new CSSStyleSheet();
@@ -38,7 +39,7 @@ function appPage(options, tell) {
     const list = Object.entries(theme).map(([name, value]) => `--liquid-${name}: ${value};`).join(' ');
     base.replaceSync(`:root { color-scheme: ${dark ? 'dark' : 'light'}; ${list} }
 html { font-family: system-ui; line-height: 1.4; color: var(--liquid-text); background: transparent; overflow: hidden; }
-body { margin: 0; } liquid-edge { display: block; } #liquid-app { display: flow-root; } .liquid-edge { position: absolute; width: 0; height: 0; outline: none; }`);
+body { margin: 0; --liquid-vh: ${view.height / 100}px; } liquid-edge { display: block; } #liquid-app { display: flow-root; } .liquid-edge { position: absolute; width: 0; height: 0; outline: none; }`);
   }
   const controls = new CSSStyleSheet();
   controls.replaceSync(CONTROLS);
@@ -65,11 +66,14 @@ body { margin: 0; } liquid-edge { display: block; } #liquid-app { display: flow-
     });
   }
 
+  const high_ = text => text.split(/(@(?:media|container|supports)[^{]*\{)/).map((part, at) => at % 2 ? part
+    : part.replace(/(?<![\w#.-])([\d.]+)[sld]?vh\b/g, 'calc($1 * var(--liquid-vh))').replace(/(?<![\w#.-])([\d.]+)[sld]?(vmin|vmax)\b/g, (_, count, side) => `calc(${count} * ${side.slice(1)}(1vw, var(--liquid-vh)))`)).join('');
+
   function dress(given) {
     if (given) sheets = given;
     const made = sheets.map(text => {
       const sheet = new CSSStyleSheet();
-      sheet.replaceSync(linked(text));
+      sheet.replaceSync(high_(linked(text)));
       return sheet;
     });
     document.adoptedStyleSheets = [base, controls, ...made];
@@ -100,7 +104,7 @@ body { margin: 0; } liquid-edge { display: block; } #liquid-app { display: flow-
     }
     const [old, next] = [before.style ?? {}, props.style ?? {}];
     for (const name in old) if (!(name in next)) node.dom.style.removeProperty(name);
-    for (const name in next) if (old[name] !== next[name]) node.dom.style.setProperty(name, linked(next[name]));
+    for (const name in next) if (old[name] !== next[name]) node.dom.style.setProperty(name, high_(linked(`${next[name]}`)));
     if (node.tag === 'input' && (props.type ?? 'text') !== node.dom.type) node.dom.type = props.type ?? 'text';
     if (node.tag === 'select') node.dom.multiple = props.multiple === true;
     if (node.tag === 'form') node.dom.noValidate = true;
@@ -195,8 +199,7 @@ body { margin: 0; } liquid-edge { display: block; } #liquid-app { display: flow-
     number.canvases = canvases;
   }
 
-  function take(text) {
-    const given = JSON.parse(text);
+  function take({ tree: given }) {
     const framed = given.type === 'frame';
     const tree = framed ? given.tree : given;
     const css = framed ? given.css : tree.css;
@@ -231,9 +234,45 @@ body { margin: 0; } liquid-edge { display: block; } #liquid-app { display: flow-
     version = css.version;
     heard = Math.max(heard, css.heard ?? 0);
     number();
+    if (css.whole) seq = Math.max(seq, heard);
+    if (tree.since === undefined && kept) back();
     for (const at of number.canvases.keys()) pending.add(at);
     const auto = root.dom.querySelector('[autofocus]');
     if (auto) auto.focus();
+  }
+
+  const motions = () => document.getAnimations().filter(({ effect }) => shown.has(effect?.target) && !effect.pseudoElement);
+  function keep() {
+    const scrolled = [], drawings = [];
+    for (const node of byId) if (node && (node.dom.scrollTop || node.dom.scrollLeft)) scrolled.push([node.id, node.tag, node.dom.scrollLeft, node.dom.scrollTop]);
+    for (const { id, tag, dom, props } of refs.values()) if (tag === 'canvas' && !props.draw && dom.width * dom.height > 0) drawings.push([id, dom.width, dom.height, dom.toDataURL()]);
+    const moving = motions().map(one => [shown.get(one.effect.target).id, one.animationName ?? one.transitionProperty ?? '', one.currentTime]);
+    const state = { scrolled, drawings, moving, clock, ran, drew, turn, beat, measured, ended: [...ended] };
+    tell({ type: 'kept', state: JSON.stringify(state).length < 4e6 ? state : { ...state, drawings: [] } });
+  }
+  function back() {
+    const { scrolled, drawings, moving } = kept;
+    kept = null;
+    root.dom.getBoundingClientRect();
+    for (const [id, tag, left, top] of scrolled) if (byId[id]?.tag === tag) byId[id].dom.scrollTo({ left, top, behavior: 'instant' });
+    for (const [id, name, time] of moving) for (const one of motions()) if (shown.get(one.effect.target).id === id && (one.animationName ?? '') === name) one.currentTime = time;
+    for (const [id, width, height, url] of drawings) {
+      const dom = byId[id]?.dom;
+      if (byId[id]?.tag !== 'canvas') continue;
+      Object.assign(dom, { width, height });
+      const image = new Image();
+      image.onload = () => dom.getContext('2d').drawImage(image, 0, 0);
+      image.src = url;
+    }
+  }
+  function settle() {
+    const since = performance.now();
+    const look = () => {
+      const still = waiting.size > 0 || (visible && drawnAt.size < number.canvases.length) || [...host.querySelectorAll('img')].some(one => one.src && !one.complete);
+      if ((!root || still) && performance.now() - since < 1000) return setTimeout(look, 8);
+      requestAnimationFrame(() => requestAnimationFrame(() => tell({ type: 'ready' })));
+    };
+    document.fonts.ready.then(look);
   }
 
   function accept(css) {
@@ -469,6 +508,7 @@ body { margin: 0; } liquid-edge { display: block; } #liquid-app { display: flow-
     return number;
   }
 
+  const resting = [];
   let captured = null, over = null, moving = null;
   const hear = (name, listener, more) => document.addEventListener(name, listener, more);
   hear('pointerdown', event => {
@@ -607,8 +647,9 @@ body { margin: 0; } liquid-edge { display: block; } #liquid-app { display: flow-
 
   return {
     take,
-    around(next) { around = next; surround(); },
-    asset(name, base64, kind) {
+    keep, settle,
+    around({ next }) { around = next; surround(); },
+    asset({ name, text: base64, kind }) {
       const bytes = Uint8Array.fromBase64 ? Uint8Array.fromBase64(base64) : Uint8Array.from(atob(base64), letter => letter.charCodeAt(0));
       pictures.set(name, URL.createObjectURL(new Blob([bytes], { type: kind })));
       const due = waiting.get(name) ?? [];
@@ -617,20 +658,39 @@ body { margin: 0; } liquid-edge { display: block; } #liquid-app { display: flow-
       if (sheets?.some(text => text.includes(name))) dress();
       for (const node of byId) if (node?.props.src === name) node.dom.src = pictures.get(name);
     },
-    enter(back) {
+    enter({ back }) {
       const all = reachable();
       const to = all.at(back ? -1 : 0);
       to ? to.focus({ focusVisible: true }) : tell({ type: 'leave', back });
     },
     leave() { document.activeElement?.blur?.(); },
-    seen(next, top, height) {
+    press({ x, y }) {
+      const dom = document.elementFromPoint(x, y);
+      dom?.closest(TABS)?.focus({ focusVisible: false });
+      dom?.click?.();
+    },
+    seen({ seen: next, top, height }) {
+      if (height !== view.height) { view = { top, height }; look(around); }
       view = { top, height };
       if (next !== visible) {
         visible = next;
         for (const [id, timer] of timers) { clearTimeout(timer.held); start(id, timer); }
+        next ? resting.splice(0).forEach(one => one.play()) : document.getAnimations().forEach(one => { if (one.playState === 'running') { one.pause(); resting.push(one); } });
         run();
       }
     },
     drawn: () => drawn,
+  };
+}
+
+function appSurface(tell) {
+  let page = null;
+  return {
+    hear(text) {
+      const given = JSON.parse(text);
+      if (given.what === 'start') page = appPage(given.options, tell, given.kept);
+      else page?.[given.what]?.(given);
+    },
+    page: () => page,
   };
 }

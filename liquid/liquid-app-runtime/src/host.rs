@@ -293,7 +293,14 @@ impl AppWorker {
         if !self.running() {
             self.start()?;
         }
-        match self.exchange(&Request::Load { entry, app }, time.deadline())? {
+        match self.exchange(
+            &Request::Load {
+                entry,
+                app,
+                page: std::env::var_os("LIQUID_TRIAL_PAGE").is_some(),
+            },
+            time.deadline(),
+        )? {
             Response::Loaded { declaration, notes } => {
                 self.ready = true;
                 Ok(LoadReport { declaration, notes })

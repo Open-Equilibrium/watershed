@@ -19,22 +19,22 @@ private let policy =
 
 final class AppPage: WKWebView, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
   static let store = WKWebsiteDataStore.nonPersistent()
+  private static weak var first: AppPage?
   private let tell: ([String: Any]) -> Void
   private var areas: [CGRect] = []
   private var editing = false
   private var loaded = false
   private(set) var refused: [String] = []
   var flutter: () -> FlutterViewController?
-  var full = false
-  var high: CGFloat = 0
+  weak var parking: NSView?
+  private var wide = NSSize(width: 760, height: 400)
 
   init(
-    options: String, script: String, full: Bool, flutter: @escaping () -> FlutterViewController?,
+    script: String, flutter: @escaping () -> FlutterViewController?,
     tell: @escaping ([String: Any]) -> Void
   ) {
     self.tell = tell
     self.flutter = flutter
-    self.full = full
     let settings = WKWebViewConfiguration()
     settings.websiteDataStore = Self.store
     settings.defaultWebpagePreferences.allowsContentJavaScript = inPage
@@ -52,11 +52,16 @@ final class AppPage: WKWebView, WKScriptMessageHandler, WKNavigationDelegate, WK
       typealias Set = @convention(c) (AnyObject, Selector, Bool) -> Void
       unsafeBitCast(method, to: Set.self)(settings.preferences, peers, false)
     }
+    let near = Selector(("_setRelatedWebView:"))
+    if walls.contains("shared"), let first = Self.first, settings.responds(to: near) {
+      settings.perform(near, with: first)
+    }
     super.init(frame: .zero, configuration: settings)
+    if Self.first == nil { Self.first = self }
     let world = inPage ? WKContentWorld.page : sealedWorld
     settings.userContentController.add(self, contentWorld: world, name: messages)
     let start =
-      "\(script)\nconst page = appPage(\(options), value => webkit.messageHandlers.liquid.postMessage(value));globalThis.page = page;"
+      "\(script)\nconst surface = appSurface(value => webkit.messageHandlers.liquid.postMessage(value));globalThis.surface = surface;"
     settings.userContentController.addUserScript(
       WKUserScript(source: start, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: world))
     navigationDelegate = self
@@ -97,6 +102,53 @@ final class AppPage: WKWebView, WKScriptMessageHandler, WKNavigationDelegate, WK
     let name = Selector(("_setWindowOcclusionDetectionEnabled:"))
     typealias Set = @convention(c) (AnyObject, Selector, Bool) -> Void
     if let method = method(for: name) { unsafeBitCast(method, to: Set.self)(self, name, false) }
+  }
+
+  func sized(_ next: NSSize) {
+    wide = next
+    if superview == nil || superview === parking { park() }
+  }
+
+  func park() {
+    guard let parking else { return }
+    if superview == nil { parking.addSubview(self, positioned: .below, relativeTo: nil) }
+    setAccessibilityHidden(superview === parking)
+    if superview === parking { frame = NSRect(origin: .zero, size: wide) }
+  }
+
+  override func viewDidMoveToSuperview() {
+    super.viewDidMoveToSuperview()
+    if superview !== parking { setAccessibilityHidden(false) }
+    if superview == nil, parking != nil { DispatchQueue.main.async { [weak self] in self?.park() } }
+  }
+
+  func picture(_ done: @escaping ([String: Any]?) -> Void) {
+    let asked = WKSnapshotConfiguration()
+    asked.rect = bounds
+    asked.afterScreenUpdates = false
+    takeSnapshot(with: asked) { image, _ in
+      guard let image = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+        return done(nil)
+      }
+      let line = image.width * 4
+      var bytes = Data(count: line * image.height)
+      let drawn = bytes.withUnsafeMutableBytes { place -> Bool in
+        let kind = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        guard
+          let pen = CGContext(
+            data: place.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8,
+            bytesPerRow: line, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: kind)
+        else { return false }
+        pen.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return true
+      }
+      done(
+        drawn
+          ? [
+            "width": image.width, "height": image.height,
+            "bytes": FlutterStandardTypedData(bytes: bytes),
+          ] : nil)
+    }
   }
 
   func run(_ code: String, _ values: [String: Any] = [:], done: ((Any?) -> Void)? = nil) {
@@ -161,7 +213,7 @@ final class AppPage: WKWebView, WKScriptMessageHandler, WKNavigationDelegate, WK
 
   override func scrollWheel(with event: NSEvent) {
     let at = convert(event.locationInWindow, from: nil)
-    if full || areas.contains(where: { $0.contains(at) }) { return super.scrollWheel(with: event) }
+    if areas.contains(where: { $0.contains(at) }) { return super.scrollWheel(with: event) }
     flutter()?.scrollWheel(with: event)
   }
 
@@ -233,41 +285,37 @@ final class AppPages: NSObject, FlutterPlatformViewFactory {
   private func call(_ method: String, _ args: [String: Any], _ result: @escaping FlutterResult) {
     let id = args["id"] as? Int ?? 0
     if method == "open" {
-      open[id] = AppPage(
-        options: args["options"] as! String, script: args["script"] as! String,
-        full: args["full"] as? Bool ?? false, flutter: { [weak self] in self?.controller }
+      let page = AppPage(
+        script: args["script"] as! String, flutter: { [weak self] in self?.controller }
       ) { [weak self] said in
         self?.channel.invokeMethod("said", arguments: ["id": id, "said": said])
       }
+      page.parking = controller?.view.window?.contentView
+      page.park()
+      open[id] = page
       return result(nil)
     }
     guard let page = open[id] else { return result(FlutterMethodNotImplemented) }
     switch method {
     case "run":
       page.run(args["code"] as! String, args["values"] as? [String: Any] ?? [:]) { result($0) }
-    case "look":
-      page.appearance = NSAppearance(named: args["dark"] as? Bool == true ? .darkAqua : .aqua)
+    case "tell":
+      page.run("surface.hear(text)", ["text": args["text"] as! String])
       result(nil)
-    case "window":
-      if #available(macOS 13.0, *), let window = args["height"] as? Double,
-        let high = args["whole"] as? Double, high > window
-      {
-        page.setMinimumViewportInset(
-          NSEdgeInsets(top: high - window, left: 0, bottom: 0, right: 0),
-          maximumViewportInset: NSEdgeInsets(top: high - window, left: 0, bottom: 0, right: 0))
-      }
+    case "size":
+      page.sized(NSSize(width: args["width"] as! Double, height: args["height"] as! Double))
       result(nil)
-    case "enter":
-      page.window?.makeFirstResponder(page)
-      page.run("page.enter(back)", ["back": args["back"] as? Bool ?? false])
-      result(nil)
-    case "leave":
-      page.run("page.leave()")
-      if let view = controller?.view { page.window?.makeFirstResponder(view) }
+    case "picture": page.picture { result($0) }
+    case "focus":
+      let on = args["on"] as? Bool == true
+      let next: NSView = on ? page : controller?.view ?? page
+      page.window?.makeFirstResponder(next)
       result(nil)
     case "refused": result(page.refused)
     case "close":
       open[id] = nil
+      page.parking = nil
+      page.removeFromSuperview()
       endPage(page) { [weak self] in self.map { Array($0.open.values) } ?? [] }
       result(nil)
     default: result(FlutterMethodNotImplemented)
@@ -332,7 +380,11 @@ final class TrialLab {
       }
       return nil
     }
-    return window.flatMap { $0.contentView.flatMap(find) } ?? controller.view.subviews.first ?? controller.view
+    return window.flatMap { $0.contentView.flatMap(find) } ?? drawing
+  }
+
+  private var drawing: NSView {
+    controller.view.subviews.first { "\(type(of: $0))" == "FlutterView" } ?? controller.view
   }
 
   private func views(_ view: NSView, _ depth: Int, _ lines: inout [String]) {
@@ -374,7 +426,7 @@ final class TrialLab {
         pressed = nil
       case "move":
         controller.mouseMoved(with: event)
-        if target !== controller.view.subviews.first { target.mouseMoved(with: event) }
+        if target !== drawing { target.mouseMoved(with: event) }
       case "drag": target.mouseDragged(with: event)
       case "rightdown": target.rightMouseDown(with: event)
       default: target.rightMouseUp(with: event)

@@ -1,0 +1,169 @@
+import 'dart:async';
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import 'app_held.dart';
+import 'app_surface.dart';
+
+class const AppSurfaceView({
+  super.key,
+  required final AppHeld app,
+  required final Json around,
+  required final void Function(Json said) onSaid,
+  required final String name,
+  final double? height,
+}) extends StatefulWidget {
+  @override
+  State<AppSurfaceView> createState() => AppSurfaceViewState();
+}
+
+class AppSurfaceViewState() extends State<AppSurfaceView> {
+  late final _focus = FocusNode(debugLabel: 'app');
+  ScrollPosition? _scroll;
+  bool _inside = false;
+  Offset? _pressed;
+
+  AppHeld get _app => widget.app;
+
+  @override
+  void initState() {
+    super.initState();
+    _app
+      ..sight = _sight
+      ..heard = _heard
+      ..addListener(_changed);
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  (double, double)? _sight() {
+    if (!mounted) return null;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || !box.attached) return null;
+    final port = RenderAbstractViewport.maybeOf(box) as RenderBox?;
+    if (port == null) return (0, box.size.height);
+    return (-box.localToGlobal(.zero, ancestor: port).dy, port.size.height);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = Scrollable.maybeOf(context)?.position;
+    if (next != _scroll) {
+      _scroll?.removeListener(_app.surfaces.scrolled);
+      _scroll = next?..addListener(_app.surfaces.scrolled);
+    }
+    _app.window = MediaQuery.sizeOf(context).height;
+  }
+
+  @override
+  void didUpdateWidget(AppSurfaceView old) {
+    super.didUpdateWidget(old);
+    if ('${old.around}' != '${widget.around}') _app.renew(widget.around);
+  }
+
+  void _heard(Json said) {
+    switch (said['type']) {
+      case 'leave':
+        _inside = false;
+        unawaited(_app.surface?.focus(on: false));
+        said['back'] == true ? _focus.previousFocus() : _focus.nextFocus();
+      case 'taken':
+        _inside = true;
+        _focus.requestFocus();
+      case 'wheel':
+        final by = (said['by']! as num).toDouble();
+        if (_scroll case final at?) {
+          at.jumpTo(
+            (at.pixels + by).clamp(at.minScrollExtent, at.maxScrollExtent),
+          );
+        }
+      default:
+        widget.onSaid(said);
+    }
+  }
+
+  Future<void> _focused(bool on) async {
+    _app.focused = on;
+    if (!on) {
+      if (_inside) {
+        _app.tell('leave');
+        await _app.surface?.focus(on: false);
+      }
+      _inside = false;
+      return _app.surfaces.plan();
+    }
+    if (_inside) return;
+    _inside = true;
+    final back = HardwareKeyboard.instance.isShiftPressed;
+    _app.surfaces.plan();
+    await _app.ready();
+    if (!mounted || !_focus.hasFocus) return;
+    await _app.surface?.focus(on: true);
+    if (_pressed case final at?) {
+      _pressed = null;
+      return _app.tell('press', {'x': at.dx, 'y': at.dy});
+    }
+    _app.tell('enter', {'back': back});
+  }
+
+  void _press(PointerDownEvent event) {
+    _pressed = event.localPosition;
+    _focus.hasFocus ? unawaited(_focused(true)) : _focus.requestFocus();
+  }
+
+  @override
+  void dispose() {
+    _scroll?.removeListener(_app.surfaces.scrolled);
+    _app
+      ..removeListener(_changed)
+      ..sight = (() => null)
+      ..heard = null;
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    focusNode: _focus,
+    onFocusChange: (on) => unawaited(_focused(on)),
+    child: SizedBox(
+      height: widget.height ?? _app.height ?? 40,
+      child: LayoutBuilder(
+        builder: (context, size) {
+          if (_app.width != size.maxWidth || _app.around.isEmpty) {
+            _app
+              ..width = size.maxWidth
+              ..around = widget.around
+              ..surface?.size(size.biggest);
+            _app.surfaces.plan();
+          }
+          return Stack(
+            fit: .expand,
+            children: [
+              if (_app.showsLive) ExcludeFocus(child: _app.surface!.view()),
+              if (_app.showsPicture)
+                Listener(
+                  onPointerDown: _press,
+                  behavior: .opaque,
+                  child: Semantics(
+                    label: widget.name,
+                    image: true,
+                    child: RawImage(
+                      image: _app.picture,
+                      fit: .fill,
+                      filterQuality: .none,
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
+}

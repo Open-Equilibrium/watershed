@@ -445,6 +445,15 @@ impl View {
                 self.settled(true)
             }
             Some("event") => self.event(&Value::Null, message),
+            Some("whole") => {
+                self.dressed = false;
+                let mut tree = match self.settle()? {
+                    Some(tree) => self.accept(tree)?,
+                    None => self.bare(),
+                };
+                tree["css"]["whole"] = json!(true);
+                Ok(tree)
+            }
             Some("read") => self.received(message),
             Some("measure") => {
                 let measured = json!([message["render"], message["boxes"]]);

@@ -139,7 +139,7 @@ impl Session {
         let resets_app = matches!(request, Request::Load { .. } | Request::Call { .. });
         self.channel.borrow_mut().begin_call();
         let outcome = match request {
-            Request::Load { entry, app } => match self.load(entry, &app) {
+            Request::Load { entry, app, page } => match self.load(entry, &app, page) {
                 Ok((declaration, notes)) => return Response::Loaded { declaration, notes },
                 Err(error) => Err(error),
             },
@@ -171,9 +171,17 @@ impl Session {
         }
     }
 
-    fn load(&mut self, entry: String, app: &AppSource) -> Result<(Value, Vec<String>), AppError> {
+    fn load(
+        &mut self,
+        entry: String,
+        app: &AppSource,
+        page: bool,
+    ) -> Result<(Value, Vec<String>), AppError> {
         let modules = transform::link(app, |name, source| self.cache.build(name, source))?;
-        let look = Rc::new(Look::new(app, &modules, UI_ENTRY)?);
+        let look = Rc::new(match page {
+            true => Look::bare(app, &modules, UI_ENTRY)?,
+            false => Look::new(app, &modules, UI_ENTRY)?,
+        });
         let modules = Rc::new(modules);
         let declaration = Engine::new(modules.clone(), &entry, self.channel.clone())?.declaration;
         let notes = look.notes().to_vec();
@@ -195,12 +203,7 @@ impl Session {
         Engine::new(app.modules.clone(), entry, self.channel.clone())
     }
 
-    fn open(
-        &mut self,
-        view: u64,
-        failed: Option<String>,
-        page: bool,
-    ) -> Result<Value, AppError> {
+    fn open(&mut self, view: u64, failed: Option<String>, page: bool) -> Result<Value, AppError> {
         let look = self.app.as_ref().map(|app| app.look.clone());
         let opened = self
             .engine(Some(UI_ENTRY))
