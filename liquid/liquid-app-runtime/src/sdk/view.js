@@ -19,7 +19,7 @@ function place(parent, given, type) {
   const kids = parent.kids ??= new Map();
   let name = given;
   let node = kids.get(name);
-  if (node !== undefined && node.turn === view.turn) node = kids.get(name = `${given}/${parent.seen}`);
+  if (node !== undefined && node.turn === view.turn) node = kids.get(name = `/${parent.seen}${given}`);
   if (node === undefined || node.type !== type) {
     if (node !== undefined) view.gone.push(node);
     node = new Node(type, parent);
