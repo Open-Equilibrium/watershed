@@ -71,6 +71,7 @@ pub struct Workspace<S: Store> {
     pub(crate) failed_checks: HashMap<(BlockId, RowId), u32>,
     pub(crate) typing: Option<Typing>,
     pub(crate) held: Option<Held>,
+    pub(crate) not_cleaned: Option<Error>,
     pub(crate) ended: Vec<Changed>,
     pub(crate) reviewed: Reviewed,
     resting_bytes: usize,
@@ -91,6 +92,16 @@ pub struct Workspace<S: Store> {
 }
 
 pub(crate) type Nested = HashMap<PageId, Vec<PageId>>;
+
+fn not_cleaned(error: Error) -> Option<Error> {
+    match error {
+        Error::NotAllowed => None,
+        Error::Storage(why) => Some(Error::Storage(format!(
+            "access of agents that names no agent host is still stored, though never used; Liquid removes it at its next start: {why}"
+        ))),
+        other => Some(other),
+    }
+}
 
 pub(crate) struct Loaded {
     pub doc: AutoCommit,
@@ -325,6 +336,7 @@ impl<S: Store> Workspace<S> {
             typing: None,
             importing: None,
             held: None,
+            not_cleaned: None,
             ended: Vec::new(),
             reviewed: Reviewed::default(),
             resting_bytes: RESTING_BYTES,
@@ -363,8 +375,9 @@ impl<S: Store> Workspace<S> {
             .ok_or_else(|| Error::Document("the Workspace document names no owner".into()))?;
         this.owner = PersonId::new(owner);
         this.resume_typing(prepare);
-        this.drop_hostless_agent_grants().ok();
-        this.deny_hostless_proposals().ok();
+        let dropped = this.drop_hostless_agent_grants();
+        let denied = this.deny_hostless_proposals();
+        this.not_cleaned = dropped.and(denied).err().and_then(not_cleaned);
         Ok(this)
     }
 

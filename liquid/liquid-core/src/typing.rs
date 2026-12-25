@@ -385,8 +385,11 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn tell_held(&mut self) -> Option<Error> {
-        let held = self.held.as_mut()?;
-        (!std::mem::replace(&mut held.told, true)).then(|| held.why.clone())
+        if let Some(held) = self.held.as_mut().filter(|held| !held.told) {
+            held.told = true;
+            return Some(held.why.clone());
+        }
+        self.not_cleaned.take()
     }
 
     pub(crate) fn not_held(&self) -> Result<(), Error> {
