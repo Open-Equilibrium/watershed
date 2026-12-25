@@ -159,10 +159,10 @@ class _AreaHeadingState() extends State<AreaHeading> {
           submenu: adds.sources(context, choose),
         ),
         MenuRow(
-          key: const Key('import markdown'),
-          icon: LucideIcons.fileText,
-          label: 'Import Markdown…',
-          onTap: () => choose(adds.markdown),
+          key: const Key('import files'),
+          icon: LucideIcons.upload,
+          label: 'Import…',
+          onTap: () => choose(() => adds.import(context)),
         ),
         const MenuDivider(),
         MenuRow(

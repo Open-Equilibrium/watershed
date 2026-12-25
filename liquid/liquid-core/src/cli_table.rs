@@ -4,7 +4,6 @@ use std::fmt::Display;
 use liquid_channel::{Failure, MAX_CHANGE_BYTES, MAX_ROWS_PER_CHANGE, ROWS_DEFAULT, ROWS_MAX};
 use serde_json::{Map, Value, json};
 
-use crate::agent::Gate;
 use crate::cli::{Answer, Call, answer, missing, pick, sorting, usage};
 use crate::database::{self, Database, Field, valid_date};
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort, check_filter, check_sort};
@@ -165,7 +164,7 @@ fn readable_field<'a>(
     Ok(field)
 }
 
-fn split(pair: &str) -> Result<(&str, &str), Failure> {
+pub(crate) fn split(pair: &str) -> Result<(&str, &str), Failure> {
     pair.split_once('=')
         .ok_or_else(|| usage(format!("{pair} is not =-separated")))
 }
@@ -477,7 +476,10 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn table_id(&mut self, call: &Call) -> Result<BlockId, Failure> {
-        let given = call.required("table")?;
+        self.table_given(call, call.required("table")?)
+    }
+
+    pub(crate) fn table_given(&mut self, call: &Call, given: &str) -> Result<BlockId, Failure> {
         if let Some(table) = BlockId::parse(given)
             && self.table_template(&table)?.is_some()
             && self.may_read(call, &Scope::Table(table.clone()))?
@@ -571,13 +573,40 @@ impl<S: Store> Workspace<S> {
                 boards.extend(self.boards_described(call, &page, &view)?);
             }
         }
-        Ok(json!({
+        let mut described = json!({
             "id": table.to_string(),
             "name": database.name,
             "fields": fields,
             "views": views,
             "boards": boards,
-        }))
+        });
+        if let Some(template) = database.page_template {
+            described["page_template"] = if self.readable_page(call, &template)? {
+                json!({
+                    "id": template.to_string(),
+                    "title": self.any_page(&template).map(|(_, title)| title),
+                })
+            } else if self.read_when_deleted(call, &template)? {
+                json!({"deleted": true})
+            } else {
+                json!({"unavailable": true})
+            };
+        }
+        Ok(described)
+    }
+
+    pub(crate) fn table_template_set(&mut self, call: &mut Call) -> Answer {
+        let (table, _) = self.table_named(call)?;
+        let template = match (call.text("template")?, call.is_set("none")?) {
+            (Some(given), false) => Some(self.template_id(call, given)?),
+            (None, true) => None,
+            _ => return Err(usage("Give either --template <template> or --none.")),
+        };
+        let set = Mutation::SetPageTemplate {
+            block: table,
+            template,
+        };
+        Ok(answer(&self.write_as(call, set)?))
     }
 
     pub(crate) fn rows_listed(&mut self, call: &Call) -> Answer {
@@ -675,7 +704,6 @@ impl<S: Store> Workspace<S> {
             None => vec![set],
         };
         small_enough(rows.iter().map(|cells| (1, cells)))?;
-        let filled = rows.iter().any(|cells| !cells.is_empty());
         let add = match only(rows) {
             Ok(cells) => Mutation::AddRow {
                 block,
@@ -684,12 +712,6 @@ impl<S: Store> Workspace<S> {
             },
             Err(rows) => Mutation::AddRows { block, rows },
         };
-        if filled && self.gate(call.permission, &add)? == Gate::Propose {
-            return Err(Failure::new(
-                "refused",
-                "This thread's Role only proposes rows, so a row cannot be added with values here.",
-            ));
-        }
         let applied = self.write_as(call, add)?;
         let mut added = answer(&applied);
         match &applied.created {

@@ -208,3 +208,29 @@ main { columns: 2; column-gap: 20px; } p { margin: 0; height: 40.5px; break-insi
 <div><div className="k" /><div className="e o">XXX<br />XXX<br />XXX XXXX XX <b className="b" /><br />XXX XXXX XX <b className="b" /> <i className="i">XX</i></div></div>
 <div><div className="k" /><div className="c f">XXX XXX XXX XXX XXX XXX XXX XXX XXX <b className="b" /> <i className="i">XX</i></div></div>
 </div>
+
+=== columns-orphans-first
+.cols { columns: 3; column-gap: 0; column-fill: auto; height: 100px; font: 10px/20px Ahem; margin-bottom: 20px; }
+.three { orphans: 3; widows: 3; }
+.one { orphans: 1; widows: 2; }
+.even { column-fill: balance; height: auto; }
+p { margin: 0; }
+---
+<div className="page">
+  <div className="cols"><p>ab<br />ab<br />ab</p><p>ab<br />ab<br />ab</p></div>
+  <div className="cols"><p>ab<br />ab<br />ab</p><p>ab<br />ab<br />ab<br />ab</p></div>
+  <div className="cols"><p>ab<br />ab<br />ab<br />ab</p><p>ab<br />ab<br />ab</p></div>
+  <div className="cols"><p>ab<br />ab<br />ab<br />ab<br />ab<br />ab</p></div>
+  <div className="cols three"><p>ab<br />ab</p><p>ab<br />ab<br />ab<br />ab</p></div>
+  <div className="cols three"><p>ab<br />ab<br />ab</p><p>ab<br />ab<br />ab</p></div>
+  <div className="cols three"><p>ab<br />ab<br />ab<br />ab<br />ab<br />ab<br />ab</p></div>
+  <div className="cols one"><p>ab<br />ab<br />ab</p><p>ab<br />ab<br />ab</p></div>
+  <div className="cols one"><p>ab<br />ab<br />ab<br />ab</p><p>ab<br />ab<br />ab</p></div>
+  <div className="cols even"><p>ab<br />ab</p><p>ab<br />ab<br />ab</p></div>
+  <div className="cols even"><p>ab<br />ab<br />ab</p><p>ab<br />ab<br />ab</p></div>
+  <div className="cols even"><p>ab</p><p>ab<br />ab<br />ab</p></div>
+  <div className="cols even"><p>ab<br />ab<br />ab<br />ab</p><p>ab<br />ab<br />ab</p><p>ab<br />ab</p></div>
+  <div className="cols even"><p>ab<br />ab<br />ab<br />ab<br />ab<br />ab<br />ab</p></div>
+  <div className="cols even three"><p>ab<br />ab</p><p>ab<br />ab<br />ab<br />ab</p></div>
+  <div className="cols even three"><p>ab<br />ab<br />ab<br />ab<br />ab<br />ab<br />ab</p></div>
+</div>

@@ -2970,13 +2970,20 @@ impl Model {
         let result = step(&mut self.w);
         let document = Document::Area(area.clone());
         let whole = store.chunks(&document).unwrap();
-        assert!(store.replace(&document, &whole, DAMAGED.into()).unwrap());
+        assert_eq!(
+            store.replace(&document, &whole, DAMAGED.into()),
+            Ok(Some(0))
+        );
         let mut w = Workspace::open(store).unwrap();
         w.set_app_runtime(Self::runtime());
         let found = step(&mut w).map(left);
         let mut store = w.into_store();
         let untouched = store.replace(&document, &[DAMAGED.into()], whole.concat());
-        assert!(untouched.unwrap(), "wrote into an Area it could not read");
+        assert_eq!(
+            untouched,
+            Ok(Some(0)),
+            "wrote into an Area it could not read"
+        );
         self.beside = Some(Beside {
             area,
             pages: pages.iter().map(|page| (*page).clone()).collect(),
@@ -3173,7 +3180,7 @@ fn values(w: &mut Workspace, page: &PageId, block: &BlockId) -> BTreeMap<String,
         .flat_map(|run| run.marks);
     marks
         .filter_map(|mark| match mark {
-            TextMark::Value { formula, shown } => Some((formula, shown)),
+            TextMark::Value { formula, shown, .. } => Some((formula, shown)),
             _ => None,
         })
         .collect()

@@ -66,7 +66,6 @@ const ONLY: &[(&str, &str, &str)] = &[
         "normal",
         "use vertical-align and font-size",
     ),
-    ("font-variant-emoji", "normal", "leave it out"),
     ("font-language-override", "normal", "leave it out"),
     ("hyphenate-character", "auto", "leave it out"),
     ("caret-animation", "auto", "leave it out"),

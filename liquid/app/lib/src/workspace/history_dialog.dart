@@ -8,8 +8,10 @@ import '../after_build.dart';
 import '../controls.dart';
 import '../editing/line_field.dart' show inTextField;
 import '../menu.dart';
+import '../rust/api/files.dart' show BridgeTextSpan;
 import '../rust/api/history.dart';
 import '../rust/api/moving.dart';
+import '../rust/api/section.dart' show BridgeMark;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -21,6 +23,7 @@ import 'lookup.dart';
 import 'moved_rows.dart';
 import 'page_icon.dart';
 import 'roles.dart' show otherAgents;
+import 'section/section_paragraph.dart' show markedStyle;
 import 'test_plan.dart' show skippedSteps;
 import 'workspace_state.dart';
 import '../format.dart';
@@ -736,6 +739,32 @@ class const UndoIntent() extends Intent;
 
 class const RedoIntent() extends Intent;
 
+TextSpan _told(BuildContext context, String text, List<BridgeTextSpan> values) {
+  const value = BridgeMark(kind: .value);
+  final style = markedStyle(
+    const TextStyle(),
+    const {.value: value},
+    context.ws,
+    context.look,
+  );
+  final spans = <TextSpan>[];
+  var from = 0;
+  for (final BridgeTextSpan(:start, :end) in values) {
+    final shown = text.substring(start, end);
+    spans.addAll([
+      TextSpan(text: text.substring(from, start)),
+      TextSpan(text: shown, style: style, semanticsLabel: '$shown, calculated'),
+    ]);
+    from = end;
+  }
+  return TextSpan(
+    children: [
+      ...spans,
+      TextSpan(text: text.substring(from)),
+    ],
+  );
+}
+
 Widget changeRow(
   BuildContext context,
   BridgeObjectChange change, {
@@ -749,13 +778,23 @@ Widget changeRow(
       crossAxisAlignment: .start,
       children: [
         Text(change.kind, style: smallStyle(ws.textMuted)),
-        if (!back) Text(change.after ?? 'Deleted'),
-        Text(
-          before == null
-              ? (back ? 'Goes away: it did not exist before' : 'New')
-              : back
-              ? 'Comes back: $before'
-              : 'Was: $before',
+        if (!back)
+          Text.rich(
+            _told(context, change.after ?? 'Deleted', change.valuesAfter),
+          ),
+        Text.rich(
+          TextSpan(
+            children: before == null
+                ? [
+                    TextSpan(
+                      text: back ? 'Goes away: it did not exist before' : 'New',
+                    ),
+                  ]
+                : [
+                    TextSpan(text: back ? 'Comes back: ' : 'Was: '),
+                    _told(context, before, change.valuesBefore),
+                  ],
+          ),
           style: smallStyle(ws.textFaint),
         ),
       ],

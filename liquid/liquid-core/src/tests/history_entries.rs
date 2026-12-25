@@ -4,7 +4,7 @@ use super::wander::Wander;
 use super::*;
 use crate::revision::Known;
 use crate::revision::together;
-use crate::{EntryQuery, Operation, ReviewState, SAVE_POINT_GAP_MS};
+use crate::{EntryQuery, Operation, ReviewState, SAVE_POINT_GAP_MS, Write};
 
 fn renames(action: &Action, page: &PageId, known: &HashMap<ActionId, Action>) -> bool {
     match &action.operation {
@@ -397,4 +397,195 @@ fn a_page_with_a_busy_table_shows_versions_at_the_first_step() {
             assert_eq!(found, all, "{step} Actions a step");
         }
     }
+}
+
+struct OnTwoDevices {
+    w: Workspace<MemoryStore>,
+    page: PageId,
+}
+
+impl OnTwoDevices {
+    fn new(seed: &mut u64) -> Self {
+        let owner = PersonId::new("benni");
+        let mut w = Workspace::create(owner, Flaky::default()).unwrap();
+        let (area, home) = new_page(&mut w);
+        let table = new_table(&mut w, &area, "Costs");
+        let field = w.database(&table).unwrap().unwrap().fields[0].id.clone();
+        let rows = (0..4).map(|_| Vec::new()).collect();
+        let add = Mutation::AddRows {
+            block: table.clone(),
+            rows,
+        };
+        let Created::Rows(rows) = created(&mut w, add) else {
+            panic!("rows")
+        };
+        let page = w.row_page(&table, &rows[0]).unwrap();
+        if below(seed, 4) == 0 {
+            let show = Mutation::AddTableView {
+                page: page.clone(),
+                after: None,
+                table: table.clone(),
+                title: String::new(),
+                tabs: Vec::new(),
+            };
+            apply(&mut w, show).unwrap();
+        }
+        let start = w.into_store().inner;
+        let devices = [0, 1].map(|_| {
+            let mut w = Workspace::open(start.clone()).unwrap();
+            for step in 0..30 {
+                let row = rows[below(seed, 9).saturating_sub(5)].clone();
+                let block = table.clone();
+                let owner = Actor::Person(PersonId::new("benni"));
+                let change = match below(seed, 12) {
+                    0..6 => Mutation::SetCell {
+                        block,
+                        row,
+                        field: field.clone(),
+                        value: crate::Cell::Text(format!("{step}")),
+                    },
+                    6 => Mutation::AddRow {
+                        block,
+                        place: crate::Place::Last,
+                        cells: Vec::new(),
+                    },
+                    7 => Mutation::RemoveRow { block, row },
+                    8 => {
+                        w.undo(&owner).ok();
+                        continue;
+                    }
+                    9 => Mutation::RenamePage {
+                        page: home.clone(),
+                        title: format!("{step}"),
+                    },
+                    _ => Mutation::AddSection {
+                        id: None,
+                        page: page.clone(),
+                        after: None,
+                        text: format!("{step}"),
+                    },
+                };
+                w.apply(Request {
+                    actor: owner,
+                    origin: Origin::Ui,
+                    mutation: change,
+                })
+                .ok();
+            }
+            w.into_store()
+        });
+        Self {
+            w: Workspace::open(interleaved(start, devices, seed)).unwrap(),
+            page,
+        }
+    }
+}
+
+pub(super) fn versions_asking<S: Store>(
+    w: &mut Workspace<S>,
+    page: &PageId,
+    asks_always: bool,
+) -> (Vec<crate::Version>, usize) {
+    let mut walk = w.walk_versions(page).unwrap();
+    walk.asks_always = asks_always;
+    let mut found = Vec::new();
+    while !walk.ended() {
+        found.extend(w.next_versions(&mut walk, 7).unwrap());
+    }
+    (found, walk.asked)
+}
+
+fn below(seed: &mut u64, most: usize) -> usize {
+    *seed ^= *seed << 13;
+    *seed ^= *seed >> 7;
+    *seed ^= *seed << 17;
+    (*seed >> 16) as usize % most
+}
+
+fn interleaved(start: MemoryStore, devices: [MemoryStore; 2], seed: &mut u64) -> MemoryStore {
+    let mut merged = start.clone();
+    let known = merged.history(None, usize::MAX).unwrap().len();
+    let mut actions = devices.map(|mut device| {
+        let mut made = device.history(None, usize::MAX).unwrap();
+        made.truncate(made.len() - known);
+        let changes = made.iter().flat_map(|action| &action.changes);
+        let documents: HashSet<Document> = changes.map(|(document, _)| document.clone()).collect();
+        for document in documents {
+            let old = start.clone().chunks(&document).unwrap().len();
+            let new = device.chunks(&document).unwrap().split_off(old);
+            let append = |chunk| Write::Append {
+                document: document.clone(),
+                chunk,
+            };
+            let writes: Vec<Write> = new.into_iter().map(append).collect();
+            merged.migrate(&writes).unwrap();
+        }
+        made
+    });
+    let mut at = 0;
+    while let [Some(_), _] | [_, Some(_)] = actions.each_ref().map(|left| left.last()) {
+        let next = below(seed, 2);
+        let Some(mut action) = actions[next].pop() else {
+            continue;
+        };
+        at += 1;
+        action.at = at * [1_000, SAVE_POINT_GAP_MS][below(seed, 2)];
+        let commit = Commit {
+            action: &action,
+            writes: Vec::new(),
+            redact: Vec::new(),
+            index: Vec::new(),
+        };
+        merged.commit(&commit).unwrap();
+    }
+    merged
+}
+
+#[test]
+fn versions_on_two_devices_are_the_same_when_only_waiting_steps_ask_for_the_row() {
+    let mut asked = [0, 0];
+    let mut compared = 0;
+    for seed in 1..40 {
+        let mut both = OnTwoDevices::new(&mut (seed * 0x9E37_79B9));
+        if both.w.walk_versions(&both.page).is_err() {
+            continue;
+        }
+        let (some, few) = versions_asking(&mut both.w, &both.page, false);
+        let (all, many) = versions_asking(&mut both.w, &both.page, true);
+        assert_eq!(some, all, "seed {seed}");
+        asked = [asked[0] + few, asked[1] + many];
+        compared += 1;
+    }
+    assert!(compared > 10, "{compared}");
+    assert!(asked[0] < asked[1], "{asked:?}");
+}
+
+#[test]
+fn edits_of_other_rows_ask_nothing_about_the_row_of_a_page() {
+    let owner = PersonId::new("benni");
+    let mut w = Workspace::create(owner, MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut w);
+    let table = new_table(&mut w, &area, "Costs");
+    let field = w.database(&table).unwrap().unwrap().fields[0].id.clone();
+    let add = Mutation::AddRows {
+        block: table.clone(),
+        rows: vec![Vec::new(); 2],
+    };
+    let Created::Rows(rows) = created(&mut w, add) else {
+        panic!("rows")
+    };
+    let page = w.row_page(&table, &rows[0]).unwrap();
+    for step in 0..300 {
+        let edit = Mutation::SetCell {
+            block: table.clone(),
+            row: rows[usize::from(step % 100 != 0)].clone(),
+            field: field.clone(),
+            value: crate::Cell::Text(format!("{step}")),
+        };
+        apply(&mut w, edit).unwrap();
+    }
+    let (some, few) = versions_asking(&mut w, &page, false);
+    let (all, many) = versions_asking(&mut w, &page, true);
+    assert_eq!(some, all);
+    assert!(few <= 5 && many >= 300, "{few} of {many}");
 }

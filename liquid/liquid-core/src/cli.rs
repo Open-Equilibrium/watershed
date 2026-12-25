@@ -38,6 +38,8 @@ impl From<Error> for Failure {
             Error::Conflict | Error::Changed => {
                 Failure::new("conflict", "A later change got there first.")
             }
+            Error::Passage(error) => Failure::new(error.code(), error.to_string()),
+            Error::Loses => Failure::new("refused", "Allowing this would lose values."),
             Error::MovedSince(since) => Failure::new(
                 "conflict",
                 format!("The row in {} was changed or moved since.", since.table),
@@ -356,6 +358,7 @@ impl<S: Store> Workspace<S> {
             "status" => self.status(call),
             "pages" => self.pages_listed(call),
             "page read" => self.page_read(call),
+            "page edit" => self.page_edit(call),
             "page new" => self.page_new(call),
             "chart read" => self.chart_read(call),
             "comment list" => self.comments_listed(call),
@@ -369,6 +372,8 @@ impl<S: Store> Workspace<S> {
             "sources" => self.sources_listed(call),
             "table rows" => self.rows_listed(call),
             "table read" => self.table_read(call),
+            "table export" => self.table_exported(call),
+            "table template" => self.table_template_set(call),
             "view rows" => self.view_rows(call),
             "row add" => self.row_add(call),
             "row set" => self.row_set(call),
