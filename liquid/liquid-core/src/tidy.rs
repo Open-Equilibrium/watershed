@@ -73,10 +73,11 @@ impl Loaded {
     }
 
     pub(crate) fn reads_slowly(&self) -> bool {
-        self.is_big()
-            && (self.chunks > BIG_LOOSE_CHUNKS || self.slow)
-            && self.rests()
-            && self.added.is_empty()
+        self.is_big() && (self.chunks > BIG_LOOSE_CHUNKS || self.slow) && self.rests()
+    }
+
+    fn is_as_stored(&self) -> bool {
+        self.added.is_empty() && !self.follows.holds_unstored()
     }
 
     pub(crate) fn packs_in_the_edit(&self) -> bool {
@@ -87,23 +88,37 @@ impl Loaded {
 
 impl<S: Store> Workspace<S> {
     pub fn loose_documents(&mut self) -> Result<Vec<Document>, Error> {
-        let left = self.unpacked.iter();
-        let left = left.filter(|document| !self.docs.contains_key(document));
-        let documents = self.docs.keys();
+        let left = self
+            .unpacked
+            .iter()
+            .filter(|document| self.is_left(document));
+        let documents = self.docs.keys().filter(|document| !self.is_left(document));
         let big = documents.filter(|document| self.big_and_loose(document).is_some());
         let mut loose: Vec<Document> = left.chain(big).cloned().collect();
         loose.extend(self.store.loose()?);
         Ok(loose)
     }
 
-    fn big_and_loose(&self, document: &Document) -> Option<&Loaded> {
+    fn is_typed(&self, document: &Document) -> bool {
         let typed = self.typing.as_ref().map(|open| &open.page);
+        matches!(document, Document::Page(page) if Some(page) == typed)
+    }
+
+    fn is_left(&self, document: &Document) -> bool {
+        let loaded = self.docs.get(document);
+        self.unpacked.contains(document)
+            && loaded.is_none_or(Loaded::reads_slowly)
+            && !self.is_typed(document)
+    }
+
+    fn big_and_loose(&self, document: &Document) -> Option<&Loaded> {
         self.docs.get(document).filter(|loaded| {
             loaded.reads_slowly()
+                && loaded.is_as_stored()
                 && (loaded.slow
                     || loaded.bytes > loaded.packed / 4 * 5
                     || self.unpacked.contains(document))
-                && !matches!(document, Document::Page(page) if Some(page) == typed)
+                && !self.is_typed(document)
         })
     }
 
@@ -111,7 +126,8 @@ impl<S: Store> Workspace<S> {
         let chunks = self.store.chunks(document)?;
         let held = self.big_and_loose(document);
         let held = held.map(|loaded| loaded.doc.clone());
-        let left = self.unpacked.remove(document) && !self.docs.contains_key(document);
+        let left = self.is_left(document);
+        self.unpacked.remove(document);
         let bytes: usize = chunks.iter().map(Vec::len).sum();
         if chunks.is_empty() || !left && held.is_none() && bytes > MAX_LOOSE_BYTES {
             return Err(Error::NotFound);
