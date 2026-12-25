@@ -10,11 +10,14 @@ use rquickjs::{
     ArrayBuffer, Context, Ctx, Error as JsError, Function, IntoJs, Module, Object, Persistent,
     Runtime, Value,
     loader::{ImportAttributes, Loader, Resolver},
-    module::Declared,
+    module::{Declared, WriteOptions},
     prelude::{List, Rest},
 };
 use serde_json::Value as Json;
-use std::{borrow::Cow, cell::RefCell, rc::Rc};
+use std::{
+    cell::{OnceCell, RefCell},
+    rc::Rc,
+};
 
 const HOST_GLOBAL: &str = "__liquid_host";
 const CSS_GLOBAL: &str = "__liquid_css";
@@ -32,9 +35,38 @@ fn kanji() -> String {
 }
 
 #[derive(Clone)]
-struct AppModules(Rc<Modules>);
+pub struct Program {
+    pub modules: Rc<Modules>,
+    sdk: Rc<OnceCell<Option<Vec<u8>>>>,
+}
 
-impl Resolver for AppModules {
+impl Program {
+    pub fn new(modules: Modules) -> Self {
+        Self {
+            modules: Rc::new(modules),
+            sdk: Rc::default(),
+        }
+    }
+
+    fn compile(&self) {
+        self.sdk
+            .get_or_init(|| compiled(&sdk_for(&self.modules)).ok());
+    }
+
+    fn sdk<'js>(&self, ctx: &Ctx<'js>) -> rquickjs::Result<Module<'js, Declared>> {
+        match self.sdk.get() {
+            Some(Some(compiled)) => unsafe { Module::load(ctx.clone(), compiled) },
+            _ => Module::declare(ctx.clone(), SDK_MODULE, sdk_for(&self.modules).as_ref()),
+        }
+    }
+}
+
+fn compiled(sdk: &str) -> rquickjs::Result<Vec<u8>> {
+    let context = Context::full(&Runtime::new()?)?;
+    context.with(|ctx| Module::declare(ctx, SDK_MODULE, sdk)?.write(WriteOptions::default()))
+}
+
+impl Resolver for Program {
     fn resolve(
         &mut self,
         _: &Ctx<'_>,
@@ -42,24 +74,23 @@ impl Resolver for AppModules {
         name: &str,
         _: Option<ImportAttributes<'_>>,
     ) -> rquickjs::Result<String> {
-        resolve(|file| self.0.contains_key(file), base, name)
+        resolve(|file| self.modules.contains_key(file), base, name)
             .ok_or_else(|| JsError::new_resolving(base, name))
     }
 }
 
-impl Loader for AppModules {
+impl Loader for Program {
     fn load<'js>(
         &mut self,
         ctx: &Ctx<'js>,
         name: &str,
         _: Option<ImportAttributes<'js>>,
     ) -> rquickjs::Result<Module<'js, Declared>> {
-        let code = match self.0.get(name) {
-            Some(built) => Cow::Borrowed(built.code.as_str()),
-            None if name == SDK_MODULE => sdk_for(&self.0),
-            None => return Err(JsError::new_loading(name)),
-        };
-        Module::declare(ctx.clone(), name, code.as_ref())
+        match self.modules.get(name) {
+            Some(built) => Module::declare(ctx.clone(), name, built.code.as_str()),
+            None if name == SDK_MODULE => self.sdk(ctx),
+            None => Err(JsError::new_loading(name)),
+        }
     }
 }
 
@@ -73,23 +104,25 @@ pub struct Engine {
 
 impl Engine {
     pub fn new(
-        modules: Rc<Modules>,
+        program: &Program,
         entry: &str,
         channel: Rc<RefCell<Channel>>,
     ) -> Result<Self, AppError> {
-        let code = modules
+        let code = program
+            .modules
             .get(entry)
             .ok_or_else(|| build(format!("the App has no entry file {entry}")))?;
+        program.compile();
         let runtime = Runtime::new().map_err(unavailable)?;
         runtime.set_memory_limit(MEMORY_LIMIT_BYTES);
         runtime.set_max_stack_size(STACK_LIMIT_BYTES);
-        let faults = Faults::new(modules.clone(), entry.ends_with(".tsx"));
+        let faults = Faults::new(program.modules.clone(), entry.ends_with(".tsx"));
         let (expiring, tracking) = (faults.clone(), faults.clone());
         runtime.set_interrupt_handler(Some(Box::new(move || expiring.expired())));
         runtime.set_host_promise_rejection_tracker(Some(Box::new(
             move |ctx, promise, reason, handled| tracking.track(&ctx, &promise, &reason, handled),
         )));
-        runtime.set_loader(AppModules(modules.clone()), AppModules(modules.clone()));
+        runtime.set_loader(program.clone(), program.clone());
         let context = Context::full(&runtime).map_err(unavailable)?;
         let given: Rc<RefCell<Vec<u8>>> = Rc::default();
         let hand = given.clone();
@@ -276,6 +309,126 @@ fn unavailable(error: JsError) -> AppError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{AppSource, transform};
+
+    const FAILING: &str = r#"import { app, query, table, text } from "liquid:app";
+
+const items = table("Items", { title: text() });
+export default app({
+  tables: { items },
+  queries: {
+    own: query(() => {
+      const row = undefined;
+      return row.title;
+    }),
+    inner: query((db) => {
+      const missing = undefined;
+      return db.table(missing);
+    }),
+    stack: query((db) => {
+      try {
+        return db.table(undefined);
+      } catch (error) {
+        return error.stack;
+      }
+    }),
+    fine: query(() => [1, 2].map((one) => one + 1)),
+  },
+  actions: {},
+});
+"#;
+
+    fn program(text: &str) -> Program {
+        let mut source = AppSource::default();
+        source.texts.insert("app.ts".to_owned(), text.to_owned());
+        let build = |name: &str, text: &str| transform::build(name, text).map(Rc::new);
+        Program::new(transform::link(&source, build).unwrap())
+    }
+
+    fn from_source(text: &str) -> Program {
+        let program = program(text);
+        program.sdk.set(None).unwrap();
+        program
+    }
+
+    fn answers(program: &Program) -> Result<[Result<Json, AppError>; 4], AppError> {
+        let channel = Channel::new(std::io::empty(), std::io::sink());
+        let mut engine = Engine::new(program, "app.ts", Rc::new(RefCell::new(channel)))?;
+        Ok(["own", "inner", "stack", "fine"]
+            .map(|query| engine.call(&format!("queries.{query}"), &[])))
+    }
+
+    #[test]
+    fn an_error_reads_the_same_from_the_compiled_sdk_as_from_its_source() {
+        let expected = answers(&from_source(FAILING)).unwrap();
+        let [own, inner, stack, fine] = &expected;
+        let told = [own, inner].map(|failed| failed.as_ref().unwrap_err().message().to_owned());
+        assert!(told[0].starts_with("app.ts:9:"), "{told:?}");
+        assert!(told[1].starts_with("app.ts:13:"), "{told:?}");
+        let stack = stack.as_ref().unwrap().as_str().unwrap();
+        assert!(stack.contains("liquid:app:"), "{stack}");
+        assert_eq!(fine.as_ref().unwrap(), &serde_json::json!([2, 3]));
+        let program = program(FAILING);
+        for _ in 0..3 {
+            assert_eq!(answers(&program).unwrap(), expected);
+            assert!(matches!(program.sdk.get(), Some(Some(_))));
+        }
+    }
+
+    #[test]
+    fn calls_run_from_source_after_the_sdk_did_not_compile() {
+        assert!(compiled("export const = 1;").is_err());
+        let expected = answers(&program(FAILING)).unwrap();
+        let uncompiled = from_source(FAILING);
+        for _ in 0..3 {
+            assert_eq!(answers(&uncompiled).unwrap(), expected);
+            assert!(matches!(uncompiled.sdk.get(), Some(None)));
+        }
+    }
+
+    #[test]
+    fn an_app_that_fills_its_memory_never_cuts_the_compiled_sdk_short() {
+        const PART: usize = 500_000;
+        let filled = |bytes: usize| {
+            let close = "\"".repeat(1_000_000);
+            let mut app = String::new();
+            let mut modules = Modules::new();
+            let mut add = |name: String, code: String| {
+                let built = transform::Built {
+                    code,
+                    ..Default::default()
+                };
+                modules.insert(name, Rc::new(built));
+            };
+            for (at, from) in (0..bytes).step_by(PART).enumerate() {
+                let text = "y".repeat(PART.min(bytes - from));
+                add(
+                    format!("m{at}.js"),
+                    format!("export const text{at} = \"{at}{text}\";"),
+                );
+                app += &format!("import \"./m{at}.js\";\n");
+            }
+            app += &format!(
+                "{FAILING}\nexport const seek = (node) => [node.closest('{close}'), node.localeCompare(node)];"
+            );
+            add("app.ts".to_owned(), app);
+            Program::new(modules)
+        };
+        let whole = compiled(&sdk_for(&filled(0).modules)).unwrap();
+        let opens = |program: &Program| {
+            let opened = answers(program).is_ok();
+            let kept = program.sdk.get().and_then(Option::as_ref);
+            assert!(kept == Some(&whole), "{:?} bytes", kept.map(Vec::len));
+            opened
+        };
+        for eighths in 4..8 {
+            opens(&filled(crate::MEMORY_LIMIT_BYTES / 8 * eighths));
+        }
+        for (bytes, fits) in [(0, true), (crate::MEMORY_LIMIT_BYTES, false)] {
+            let program = filled(bytes);
+            assert_eq!([opens(&program), opens(&program)], [fits; 2], "{bytes}");
+        }
+    }
 
     #[test]
     fn a_call_on_a_new_engine_shares_the_cpu_budget_its_evaluation_started() {
@@ -284,9 +437,9 @@ mod tests {
             code,
             ..Default::default()
         });
-        let modules = Rc::new(Modules::from([("app.ts".to_owned(), built)]));
+        let program = Program::new(Modules::from([("app.ts".to_owned(), built)]));
         let channel = Channel::new(std::io::empty(), std::io::sink());
-        let mut engine = Engine::new(modules, "app.ts", Rc::new(RefCell::new(channel))).unwrap();
+        let mut engine = Engine::new(&program, "app.ts", Rc::new(RefCell::new(channel))).unwrap();
         engine.faults.expire();
         let error = engine.call("spin", &[]).unwrap_err();
         assert_eq!(error.kind(), crate::AppErrorKind::Limit);

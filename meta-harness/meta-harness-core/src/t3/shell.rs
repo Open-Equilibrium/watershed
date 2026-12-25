@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -7,10 +8,15 @@ use tokio::task::AbortHandle;
 use tokio::time::Instant;
 
 use super::client::{Client, FIRST_WAIT, PAUSE_MOST, Pause, Subscription};
+use crate::host::each;
 use crate::util::lock;
 
 pub(crate) const SHELL: &str = "orchestration.subscribeShell";
 const READS: [&str; 4] = ["get", "list", "read", "search"];
+const APART: [&str; 2] = ["terminal.resize", "terminal.write"];
+
+const SEQUENCE: &str = "/snapshot/snapshotSequence";
+pub(crate) const RESOLVED: &str = "resolvedRepositoryIdentityRoots";
 
 #[derive(Default)]
 pub(super) struct Shell {
@@ -69,7 +75,7 @@ impl Shell {
 
     pub(super) fn writes(&self, tag: &str) -> Option<Write> {
         let method = tag.rsplit('.').next().unwrap_or(tag);
-        let reads = READS.iter().any(|verb| method.starts_with(verb));
+        let reads = READS.iter().any(|verb| method.starts_with(verb)) || APART.contains(&tag);
         (!reads).then(|| self.write())
     }
 }
@@ -83,29 +89,28 @@ async fn apart<T: Send + 'static>(
 
 impl Client {
     pub(crate) async fn shell(&self) -> Result<Arc<Value>, String> {
-        Ok(self.shell_as_told().await?.1)
+        Ok(self.shell_seen(true).await?.1)
     }
 
-    pub(super) async fn shell_from_now(&self) -> Result<Arc<Value>, String> {
+    pub(crate) async fn shell_from_now(&self) -> Result<Arc<Value>, String> {
         drop(self.shell.write());
         self.shell().await
     }
 
-    async fn shell_as_told(&self) -> Result<(Seen, Arc<Value>), String> {
+    async fn shell_seen(&self, after_writes: bool) -> Result<(Seen, Arc<Value>), String> {
         let client = self.clone();
-        apart(async move { client.newest_shell().await }).await?
+        apart(async move { client.newest_shell(after_writes).await }).await?
     }
 
-    async fn newest_shell(&self) -> Result<(Seen, Arc<Value>), String> {
+    async fn newest_shell(&self, after_writes: bool) -> Result<(Seen, Arc<Value>), String> {
         let mut kept = self.shell.kept.lock().await;
         let writes = self.shell.writes.load(Ordering::SeqCst);
-        let current = kept
-            .as_ref()
-            .filter(|kept| kept.writes == writes && self.streams(&kept.stream));
-        if current.is_none() {
+        let alive = kept.as_ref().filter(|kept| self.streams(&kept.stream));
+        if alive.is_none_or(|kept| after_writes && kept.writes != writes) {
+            let known = alive.map(|kept| lock(&kept.latest).clone());
             let number = kept.as_ref().map_or(1, |old| old.number + 1);
-            let opened = self.keep_shell(number, writes).await?;
-            let same = |old: &Kept| *lock(&old.latest) == *lock(&opened.latest);
+            let opened = self.keep_shell(number, writes, known).await?;
+            let same = |old: &Kept| same_records(&lock(&old.latest), &lock(&opened.latest));
             if kept.as_ref().is_some_and(|old| !same(old)) {
                 tell(&self.shell.told);
             }
@@ -138,7 +143,7 @@ impl Client {
         let mut shown = None;
         let mut since = Instant::now();
         loop {
-            let known = match self.shell_as_told().await {
+            let known = match self.shell_seen(false).await {
                 Ok((seen, shell)) => {
                     if shown != Some(seen.version) {
                         shown = Some(seen.version);
@@ -166,11 +171,26 @@ impl Client {
         }
     }
 
-    async fn keep_shell(&self, number: u64, writes: u64) -> Result<Kept, String> {
-        let mut stream = self.once(SHELL, json!({}))?;
-        let first = tokio::time::timeout(FIRST_WAIT, whole(&mut stream)).await;
-        let first = first.ok().flatten().ok_or("T3 sent no threads")?;
-        let latest = Arc::new(Mutex::new(Arc::new(first)));
+    async fn keep_shell(
+        &self,
+        number: u64,
+        writes: u64,
+        known: Option<Arc<Value>>,
+    ) -> Result<Kept, String> {
+        let newer = match known {
+            Some(known) => self.newer_shell(known).await,
+            None => None,
+        };
+        let (mut stream, first) = match newer {
+            Some(newer) => newer,
+            None => {
+                let mut stream = self.once(SHELL, json!({}))?;
+                let first = tokio::time::timeout(FIRST_WAIT, whole(&mut stream)).await;
+                let first = first.ok().flatten().ok_or("T3 sent no threads")?;
+                (stream, Arc::new(first))
+            }
+        };
+        let latest = Arc::new(Mutex::new(first));
         let (id, shown) = (stream.id().to_owned(), latest.clone());
         let told = self.shell.told.clone();
         let task = tokio::spawn(async move {
@@ -187,6 +207,28 @@ impl Client {
             latest,
             task: task.abort_handle(),
         })
+    }
+
+    async fn newer_shell(&self, known: Arc<Value>) -> Option<(Subscription, Arc<Value>)> {
+        let after = known.pointer(SEQUENCE)?.as_u64()?;
+        let resume = json!({"afterSequence": after, "requestCompletionMarker": true});
+        let mut stream = self.once(SHELL, resume).ok()?;
+        let newer = tokio::time::timeout(FIRST_WAIT, caught_up(&mut stream, known)).await;
+        Some((stream, newer.ok()??))
+    }
+}
+
+async fn caught_up(stream: &mut Subscription, mut shell: Arc<Value>) -> Option<Arc<Value>> {
+    loop {
+        let item = stream.recv().await?;
+        if item["kind"] == "snapshot-required" {
+            return None;
+        }
+        let complete = item["kind"] == "synchronized" || is_whole(&item);
+        take_in(&mut shell, item);
+        if complete {
+            return Some(shell);
+        }
     }
 }
 
@@ -205,9 +247,13 @@ fn is_whole(item: &Value) -> bool {
         let list = list.as_array();
         list.is_some_and(|list| list.iter().all(|record| record["id"].is_string()))
     };
-    item["resolvedRepositoryIdentityRoots"].is_null()
-        && records(threads)
-        && (projects.is_null() || records(projects))
+    item[RESOLVED].is_null() && records(threads) && (projects.is_null() || records(projects))
+}
+
+fn same_records(one: &Value, other: &Value) -> bool {
+    ["threads", "projects"]
+        .iter()
+        .all(|list| one["snapshot"][list] == other["snapshot"][list])
 }
 
 fn take_in(kept: &mut Arc<Value>, mut item: Value) {
@@ -215,16 +261,23 @@ fn take_in(kept: &mut Arc<Value>, mut item: Value) {
         *kept = Arc::new(item);
         return;
     }
-    if item["snapshot"].is_object() && item["resolvedRepositoryIdentityRoots"].is_null() {
+    if item["snapshot"].is_object() && item[RESOLVED].is_null() {
         return;
     }
     let shell = &mut Arc::make_mut(kept)["snapshot"];
+    let reached = item["sequence"]
+        .as_u64()
+        .or(item["throughSequence"].as_u64());
+    if shell["snapshotSequence"].as_u64() < reached && !shell["snapshotSequence"].is_null() {
+        shell["snapshotSequence"] = reached.into();
+    }
     let active = item["location"] != "archive";
     let projects = item.pointer_mut("/snapshot/projects");
     if let Some(projects) = projects.and_then(Value::as_array_mut) {
         for project in projects {
             put(&mut shell["projects"], project.take());
         }
+        resolve(shell, &item[RESOLVED]);
     } else if item["project"].is_object() {
         put(&mut shell["projects"], item["project"].take());
     } else if item["thread"].is_object() {
@@ -235,8 +288,21 @@ fn take_in(kept: &mut Arc<Value>, mut item: Value) {
         }
     } else if item["projectId"].is_string() {
         drop_from(&mut shell["projects"], &item["projectId"]);
+        resolve(shell, &Value::Null);
     } else if active && item["threadId"].is_string() {
         drop_from(&mut shell["threads"], &item["threadId"]);
+    }
+}
+
+fn resolve(shell: &mut Value, more: &Value) {
+    let told: HashSet<&Value> = each(&shell[RESOLVED]).chain(each(more)).collect();
+    let resolved: Vec<Value> = each(&shell["projects"])
+        .map(|project| &project["workspaceRoot"])
+        .filter(|root| told.contains(root))
+        .cloned()
+        .collect();
+    if !each(&shell[RESOLVED]).eq(&resolved) {
+        shell[RESOLVED] = resolved.into();
     }
 }
 
@@ -322,7 +388,7 @@ mod tests {
             let end = told.wait_for(|news| news.ended == stream);
             within("the end of a stream", end).await.map(drop).unwrap();
         };
-        let (old, _) = client.shell_as_told().await.unwrap();
+        let (old, _) = client.shell_seen(true).await.unwrap();
         let first = fake.request_id(SHELL);
         client.shell.write().done();
         let replacing = async {
@@ -331,7 +397,7 @@ mod tests {
             ended(1).await;
             fake.answer(news(&fake.request_id(SHELL)));
         };
-        let (new, ()) = tokio::join!(client.shell_as_told(), replacing);
+        let (new, ()) = tokio::join!(client.shell_seen(true), replacing);
         let (new, _) = new.unwrap();
         assert!(!client.ended(&old).await && !client.ended(&new).await);
         fake.answer(ok(&fake.request_id(SHELL), json!({})));
@@ -349,7 +415,13 @@ mod tests {
         .await;
         let client = fake.client().await;
         client.shell().await.unwrap();
-        client.shell.write().done();
+        let mut told = client.shell.told.subscribe();
+        fake.answer(ok(&fake.request_id(SHELL), json!({})));
+        let ended = told.wait_for(|news| news.ended == 1);
+        within("the end of the stream", ended)
+            .await
+            .map(drop)
+            .unwrap();
         let mut follower = std::pin::pin!(client.follow_shell(|_| {}));
         tokio::select! {
             () = &mut follower => panic!("the follower goes on"),
