@@ -1,69 +1,25 @@
 import 'package:flutter/material.dart';
 
-import '../rust/api/events.dart';
+import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'diff_model.dart';
-
-Widget diffWithTree({
-  required Widget stack,
-  required bool showTree,
-  required List<BridgeFileChange> Function() files,
-  required Set<String> folded,
-  required String? selected,
-  required ValueChanged<BridgeFileChange> onTap,
-  required ValueChanged<String> onFold,
-}) => LayoutBuilder(
-  builder: (context, box) {
-    if (!showTree) return stack;
-    bool hidden(FileRow row) => folded.any(
-      (folder) =>
-          row.folder.startsWith('$folder/') ||
-          (row.change != null && row.folder == folder),
-    );
-    return Row(
-      children: [
-        Expanded(child: stack),
-        SizedBox(
-          width: box.maxWidth * 0.4,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(left: BorderSide(color: context.ws.border)),
-            ),
-            child: ListView(
-              padding: const .all(WsMetrics.space3),
-              children: [
-                for (final row in fileTree(files()))
-                  if (!hidden(row))
-                    FileTile(
-                      row: row,
-                      selected: row.change?.path == selected,
-                      folded: folded.contains(row.folder),
-                      onTap: onTap,
-                      onFold: onFold,
-                    ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  },
-);
 
 class const FileTile({
   super.key,
   required final FileRow row,
   required final bool selected,
   required final bool folded,
-  required final ValueChanged<BridgeFileChange> onTap,
+  required final FocusNode focus,
+  final bool marksFocus = false,
+  required final ValueChanged<String> onTap,
   required final ValueChanged<String> onFold,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final change = row.change;
+    final FileRow(:path, :change) = row;
     Widget letter(String mark, Color color) =>
         Text(mark, style: smallStyle(color, WsMetrics.fwSemibold));
     final lead = switch (change?.status) {
@@ -71,15 +27,16 @@ class const FileTile({
       .deleted => letter('D', ws.danger),
       .modified => letter('M', ws.warning),
       .renamed => letter('R', ws.accent),
+      null when path != null => null,
       null => Icon(
         folded ? LucideIcons.chevronRight : LucideIcons.chevronDown,
         size: 14,
         color: ws.textFaint,
       ),
     };
-    return InkWell(
+    final tile = InkWell(
       canRequestFocus: false,
-      onTap: change == null ? () => onFold(row.folder) : () => onTap(change),
+      onTap: path == null ? () => onFold(row.folder) : () => onTap(path),
       borderRadius: .circular(WsMetrics.radius),
       child: Container(
         height: WsMetrics.rowNav,
@@ -91,7 +48,7 @@ class const FileTile({
         child: Row(
           children: [
             SizedBox(width: 16, child: lead),
-            if (change == null) ...[
+            if (path == null) ...[
               const SizedBox(width: WsMetrics.space1),
               Icon(LucideIcons.folder, size: 14, color: ws.textFaint),
             ],
@@ -124,6 +81,23 @@ class const FileTile({
           ],
         ),
       ),
+    );
+    if (!selected) return tile;
+    return ListenableBuilder(
+      listenable: focus,
+      builder: (context, child) => Semantics(
+        container: true,
+        selected: true,
+        liveRegion: focus.hasPrimaryFocus,
+        child: FocusRing(
+          shown: marksFocus && focus.hasPrimaryFocus,
+          shape: RoundedRectangleBorder(
+            borderRadius: .circular(WsMetrics.radius),
+          ),
+          child: child!,
+        ),
+      ),
+      child: tile,
     );
   }
 }

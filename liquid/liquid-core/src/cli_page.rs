@@ -167,7 +167,7 @@ impl<S: Store> Workspace<S> {
             return Ok(page);
         }
         if linked.is_some() {
-            return pick(given, "Page", Vec::new());
+            return pick(given, "Page", Vec::<(PageId, String)>::new());
         }
         match self.page_of_row(call, given)? {
             Some(page) => Ok(page),
@@ -319,7 +319,7 @@ impl<S: Store> Workspace<S> {
     fn usable_templates(&mut self, call: &Call) -> Result<Vec<TemplateEntry>, Failure> {
         let mut usable = Vec::new();
         for entry in self.templates()?.into_iter().filter(|entry| !entry.removed) {
-            let copying = self.copies_of(&entry.id, None, false)?;
+            let copying = self.copying(entry.origin()?, None, false)?;
             match self.check_copied(call.permission, copying) {
                 Ok(_) => usable.push(entry),
                 Err(Error::Denied { .. }) => {}
@@ -338,7 +338,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn templates_listed(&mut self, call: &Call) -> Answer {
         let mut listed = Vec::new();
         for entry in self.usable_templates(call)? {
-            let makes = self.template_preview(&entry.id)?;
+            let makes = self.preview_of(entry.origin()?)?;
             let tables = makes.tables.into_iter().map(|table| table.name);
             let automations = makes.automations.into_iter().map(|(name, _)| name);
             listed.push(json!({

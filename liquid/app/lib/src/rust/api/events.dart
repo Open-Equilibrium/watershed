@@ -5,6 +5,7 @@
 
 import '../frb_generated.dart';
 import 'attachments.dart';
+import 'diff_lines.dart';
 import 'handoff.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -280,20 +281,20 @@ class BridgeFileChange {
 }
 
 class BridgeFilePatch {
-  final String text;
+  final BridgeDiffLines lines;
   final bool cut;
 
-  const BridgeFilePatch({required this.text, required this.cut});
+  const BridgeFilePatch({required this.lines, required this.cut});
 
   @override
-  int get hashCode => text.hashCode ^ cut.hashCode;
+  int get hashCode => lines.hashCode ^ cut.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is BridgeFilePatch &&
           runtimeType == other.runtimeType &&
-          text == other.text &&
+          lines == other.lines &&
           cut == other.cut;
 }
 

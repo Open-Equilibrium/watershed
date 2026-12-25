@@ -4,6 +4,7 @@ use meta_harness_core::{
     GitActionRequest, IssueRef, PullRequestAction, PullRequestAt, from_visible,
 };
 
+use crate::api::diff_lines::BridgeDiffLines;
 use crate::api::events::{BridgeDiffFiles, BridgeDiffSource, BridgeFileChange, BridgeFilePatch};
 use crate::api::session::{RUNTIME, run};
 use crate::convert;
@@ -629,11 +630,9 @@ pub struct BridgeLineComment {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgePullRequestFile {
-    pub key: String,
-    pub path: String,
-    pub added: i64,
-    pub removed: i64,
-    pub patch: String,
+    pub file: BridgeFileChange,
+    pub lines: BridgeDiffLines,
+    pub without_spaces: BridgeDiffLines,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

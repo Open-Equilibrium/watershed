@@ -9,7 +9,7 @@ use crate::chart::{self, ChartSetup};
 use crate::database::Named;
 use crate::model::{self, BLOCKS};
 use crate::store::Store;
-use crate::text_diff;
+use crate::text_diff::changed_lines;
 use crate::version_changes::{PageThen, PartChange, VersionBlock, label};
 use crate::version_table::{FIRST_ROWS, RowChanged, SHOWN_ROWS, counts};
 use crate::{
@@ -141,7 +141,7 @@ impl<S: Store> Workspace<S> {
                     block.files.push(DraftChange {
                         path: String::new(),
                         kind: ChangeKind::Changed,
-                        patch: text_diff::patch(&was, &now),
+                        lines: changed_lines(&was, &now),
                     });
                 }
             }

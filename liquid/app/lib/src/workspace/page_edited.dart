@@ -38,7 +38,7 @@ class const PageEdited({
 }
 
 class _PageEditedState() extends State<PageEdited> {
-  BridgeEntry? _last;
+  BridgeLastEdit? _last;
   Timer? _timer;
   bool _reading = false;
   bool _stale = false;
@@ -101,15 +101,8 @@ class _PageEditedState() extends State<PageEdited> {
     _reading = true;
     final state = widget.views.state;
     try {
-      final found = await state.workspace.history(
-        asked: BridgeEntryQuery(
-          page: widget.views.page,
-          agents: false,
-          toReview: false,
-          limit: 1,
-        ),
-      );
-      if (mounted) setState(() => _last = found.entries.firstOrNull);
+      final last = await state.workspace.lastEdit(page: widget.views.page);
+      if (mounted) setState(() => _last = last);
     } on Object catch (error) {
       _failed(error);
     } finally {

@@ -6,6 +6,8 @@
 import '../frb_generated.dart';
 import 'automation.dart';
 import 'database.dart';
+import 'diff_lines.dart';
+import 'events.dart';
 import 'history.dart';
 import 'media.dart';
 
@@ -117,7 +119,7 @@ class BridgePiece {
 class BridgeVersionBlock {
   final BridgeView view;
   final String name;
-  final List<BridgeAppChange> files;
+  final List<BridgeFileLines> files;
   final BridgeVersionTable? table;
 
   const BridgeVersionBlock({

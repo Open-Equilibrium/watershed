@@ -3,6 +3,8 @@ use std::hash::Hash;
 
 const CONTEXT: usize = 3;
 
+const CLOSE_CONTEXT: usize = 1;
+
 const TABLE_CELLS: usize = 1 << 22;
 
 const SPLITS: usize = 8;
@@ -14,10 +16,124 @@ pub(crate) enum Op {
     Add,
 }
 
-pub(crate) fn patch(old: &str, new: &str) -> String {
-    let before: Vec<&str> = old.split_inclusive('\n').collect();
-    let after: Vec<&str> = new.split_inclusive('\n').collect();
-    hunks(&ops(&before, &after))
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiffLine {
+    pub before: Option<u32>,
+    pub after: Option<u32>,
+    pub text: String,
+}
+
+impl DiffLine {
+    fn heading(text: &str) -> Self {
+        Self::at(None, None, text)
+    }
+
+    fn at(before: Option<u32>, after: Option<u32>, text: &str) -> Self {
+        Self {
+            before,
+            after,
+            text: text.to_owned(),
+        }
+    }
+
+    pub fn is_added(&self) -> bool {
+        self.before.is_none() && self.after.is_some()
+    }
+
+    pub fn is_removed(&self) -> bool {
+        self.before.is_some() && self.after.is_none()
+    }
+}
+
+pub(crate) fn changed_lines(before: &str, after: &str) -> Vec<DiffLine> {
+    lines(before, after, CONTEXT)
+}
+
+pub fn differing_lines(before: &str, after: &str) -> Vec<DiffLine> {
+    let ended = |text: &str| match text {
+        "" => String::new(),
+        text => format!("{}\n", text.strip_suffix('\n').unwrap_or(text)),
+    };
+    lines(&ended(before), &ended(after), CLOSE_CONTEXT)
+}
+
+fn lines(before: &str, after: &str, context: usize) -> Vec<DiffLine> {
+    let before: Vec<&str> = before.split_inclusive('\n').collect();
+    let after: Vec<&str> = after.split_inclusive('\n').collect();
+    hunks(&ops(&before, &after), context)
+}
+
+pub fn patch_lines(patch: &str) -> Vec<DiffLine> {
+    let mut lines = Vec::new();
+    let mut at = None;
+    for line in patch.split('\n') {
+        if line.starts_with("diff --git ") {
+            at = None;
+        } else if let Some(start) = hunk_start(line) {
+            at = Some(start);
+            lines.push(DiffLine::heading(line));
+        } else if let (Some((before, after)), Some(sign)) = (&mut at, line.chars().next()) {
+            let next = |number: &mut u32| {
+                *number = number.saturating_add(1);
+                Some(*number - 1)
+            };
+            let (before, after) = match sign {
+                '\\' => continue,
+                '+' => (None, next(after)),
+                '-' => (next(before), None),
+                _ => (next(before), next(after)),
+            };
+            lines.push(DiffLine::at(before, after, &line[sign.len_utf8()..]));
+        }
+    }
+    lines
+}
+
+fn hunk_start(line: &str) -> Option<(u32, u32)> {
+    let (before, after) = line
+        .strip_prefix("@@ -")?
+        .split_once(" @@")?
+        .0
+        .split_once(" +")?;
+    let start = |range: &str| {
+        let (start, count) = range.split_once(',').unwrap_or((range, "1"));
+        count.parse::<u32>().ok()?;
+        start.parse().ok()
+    };
+    Some((start(before)?, start(after)?))
+}
+
+pub fn ignoring_spaces(lines: &[DiffLine]) -> Vec<DiffLine> {
+    let mut shown = Vec::with_capacity(lines.len());
+    let changes = |line: &DiffLine| line.is_added() || line.is_removed();
+    for run in lines.chunk_by(|line, next| changes(line) && changes(next)) {
+        if !changes(&run[0]) {
+            shown.extend_from_slice(run);
+            continue;
+        }
+        let (removed, added): (Vec<_>, Vec<_>) = run.iter().partition(|line| line.is_removed());
+        let bare = |lines: &[&DiffLine]| -> Vec<String> {
+            let bare = |line: &&DiffLine| line.text.split_whitespace().collect();
+            lines.iter().map(bare).collect()
+        };
+        let (before, after) = (bare(&removed), bare(&added));
+        let (before, after): (Vec<_>, Vec<_>) = (
+            before.iter().map(String::as_str).collect(),
+            after.iter().map(String::as_str).collect(),
+        );
+        let (mut removed, mut added) = (removed.into_iter(), added.into_iter());
+        shown.extend(ops(&before, &after).into_iter().filter_map(|(op, _)| {
+            let before = (op != Op::Add).then(|| removed.next()).flatten();
+            let after = (op != Op::Remove).then(|| added.next()).flatten();
+            let text = &after.or(before)?.text;
+            Some(DiffLine::at(
+                before.and_then(|line| line.before),
+                after.and_then(|line| line.after),
+                text,
+            ))
+        }));
+    }
+    shown
 }
 
 pub(crate) fn ops<T: Eq + Hash + Copy>(before: &[T], after: &[T]) -> Vec<(Op, T)> {
@@ -142,67 +258,42 @@ fn changed<T: Eq + Hash + Copy>(before: &[T], after: &[T], splits: usize, out: &
     out.extend(after[j..].iter().map(added));
 }
 
-fn hunks(ops: &[(Op, &str)]) -> String {
-    let mut old_at = Vec::with_capacity(ops.len());
-    let mut new_at = Vec::with_capacity(ops.len());
-    let (mut old, mut new) = (1usize, 1usize);
-    for (op, _) in ops {
-        old_at.push(old);
-        new_at.push(new);
-        if *op != Op::Add {
-            old += 1;
-        }
-        if *op != Op::Remove {
-            new += 1;
-        }
-    }
+fn hunks(ops: &[(Op, &str)], context: usize) -> Vec<DiffLine> {
+    let (mut before, mut after) = (0, 0);
+    let numbered: Vec<DiffLine> = ops
+        .iter()
+        .map(|(op, line)| {
+            before += u32::from(*op != Op::Add);
+            after += u32::from(*op != Op::Remove);
+            DiffLine::at(
+                (*op != Op::Add).then_some(before),
+                (*op != Op::Remove).then_some(after),
+                line.strip_suffix('\n').unwrap_or(line),
+            )
+        })
+        .collect();
     let changed: Vec<usize> = (0..ops.len()).filter(|&at| ops[at].0 != Op::Same).collect();
-    let mut out = String::new();
-    let mut next = 0;
-    while next < changed.len() {
-        let first = changed[next];
-        let mut last = first;
-        next += 1;
-        while next < changed.len() && changed[next] <= last + 2 * CONTEXT {
-            last = changed[next];
-            next += 1;
-        }
-        let start = first.saturating_sub(CONTEXT);
-        let stop = (last + CONTEXT + 1).min(ops.len());
-        let span = &ops[start..stop];
-        let old_count = span.iter().filter(|(op, _)| *op != Op::Add).count();
-        let new_count = span.iter().filter(|(op, _)| *op != Op::Remove).count();
-        let old_start = if old_count == 0 {
-            old_at[start] - 1
-        } else {
-            old_at[start]
+    let mut shown = Vec::new();
+    for near in changed.chunk_by(|at, next| next - at <= 2 * context + 1) {
+        let start = near[0].saturating_sub(context);
+        let stop = (near[near.len() - 1] + context + 1).min(ops.len());
+        let span = &numbered[start..stop];
+        let range = |number: fn(&DiffLine) -> Option<u32>| {
+            let earlier = || numbered[..start].iter().rev().find_map(number);
+            let first = span.iter().find_map(number);
+            let first = first.or_else(earlier).unwrap_or(0);
+            format!("{first},{}", span.iter().filter_map(number).count())
         };
-        let new_start = if new_count == 0 {
-            new_at[start] - 1
-        } else {
-            new_at[start]
-        };
-        out.push_str(&format!(
-            "@@ -{old_start},{old_count} +{new_start},{new_count} @@\n"
-        ));
-        for (op, line) in span {
-            out.push(match op {
-                Op::Same => ' ',
-                Op::Remove => '-',
-                Op::Add => '+',
-            });
-            match line.strip_suffix('\n') {
-                Some(text) => out.push_str(&format!("{text}\n")),
-                None => out.push_str(&format!("{line}\n\\ No newline at end of file\n")),
-            }
-        }
+        let (before, after) = (range(|line| line.before), range(|line| line.after));
+        shown.push(DiffLine::heading(&format!("@@ -{before} +{after} @@")));
+        shown.extend_from_slice(span);
     }
-    out
+    shown
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Op, ops, patch};
+    use super::*;
 
     #[test]
     fn a_long_text_with_ever_new_places_to_split_is_compared_in_bounded_depth() {
@@ -224,27 +315,65 @@ mod tests {
         assert!(side(Op::Add) == before && side(Op::Remove) == after);
     }
 
+    fn written(lines: &[DiffLine]) -> String {
+        let sign = |line: &DiffLine| match (line.before, line.after) {
+            (None, None) => String::new(),
+            (None, Some(after)) => format!("+{after} "),
+            (Some(before), None) => format!("-{before} "),
+            (Some(before), Some(after)) => format!("{before}:{after} "),
+        };
+        let line = |line: &DiffLine| sign(line) + &line.text;
+        lines.iter().map(line).collect::<Vec<_>>().join("\n")
+    }
+
     #[test]
-    fn a_patch_is_a_minimal_unified_diff() {
+    fn changed_lines_are_minimal_and_numbered_with_three_lines_around_them() {
         let long: String = (1..=2049).map(|n| format!("line {n}\n")).collect();
         let edited = long.replace("line 1000\n", "changed\n");
         for (before, after, expected) in [
             (
                 long.as_str(),
                 edited.as_str(),
-                "@@ -997,7 +997,7 @@\n line 997\n line 998\n line 999\n-line 1000\n+changed\n line 1001\n line 1002\n line 1003\n",
+                "@@ -997,7 +997,7 @@\n997:997 line 997\n998:998 line 998\n999:999 line 999\n-1000 line 1000\n+1000 changed\n1001:1001 line 1001\n1002:1002 line 1002\n1003:1003 line 1003",
             ),
             (long.as_str(), long.as_str(), ""),
-            ("a\nb\n", "a\r\nb\n", "@@ -1,2 +1,2 @@\n-a\n+a\r\n b\n"),
-            (
-                "a\nb",
-                "a\nb\n",
-                "@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+b\n",
-            ),
-            ("", "x\n", "@@ -0,0 +1,1 @@\n+x\n"),
-            ("x\n", "", "@@ -1,1 +0,0 @@\n-x\n"),
+            ("a\nb\n", "a\r\nb\n", "@@ -1,2 +1,2 @@\n-1 a\n+1 a\r\n2:2 b"),
+            ("a\nb", "a\nb\n", "@@ -1,2 +1,2 @@\n1:1 a\n-2 b\n+2 b"),
+            ("", "x\n", "@@ -0,0 +1,1 @@\n+1 x"),
+            ("x\n", "", "@@ -1,1 +0,0 @@\n-1 x"),
         ] {
-            assert_eq!(patch(before, after), expected);
+            assert_eq!(written(&changed_lines(before, after)), expected);
         }
+    }
+
+    #[test]
+    fn differing_lines_keep_one_line_around_them_and_overlook_the_last_line_end() {
+        let numbers = |changed: &[usize]| -> String {
+            let line = |n| format!("{n}{}\n", if changed.contains(&n) { "!" } else { "" });
+            (1..=9).map(line).collect()
+        };
+        assert_eq!(
+            written(&differing_lines(&numbers(&[]), &numbers(&[1, 4, 8]))),
+            "@@ -1,5 +1,5 @@\n-1 1\n+1 1!\n2:2 2\n3:3 3\n-4 4\n+4 4!\n5:5 5\n@@ -7,3 +7,3 @@\n7:7 7\n-8 8\n+8 8!\n9:9 9"
+        );
+        assert!(differing_lines("a\nb", "a\nb\n").is_empty());
+    }
+
+    #[test]
+    fn a_patch_of_git_is_read_with_its_line_numbers() {
+        let patch = "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1,2 +1,2 @@ fn a\n-old\n\\ No newline at end of file\n+--- new\n  kept\n@@ -9 +9,0 @@\n-gone\ndiff --git a/b b/b\nindex 1..2\n@@ -0,0 +4 @@\n+é\n";
+        assert_eq!(
+            written(&patch_lines(patch)),
+            "@@ -1,2 +1,2 @@ fn a\n-1 old\n+1 --- new\n2:2  kept\n@@ -9 +9,0 @@\n-9 gone\n@@ -0,0 +4 @@\n+4 é"
+        );
+    }
+
+    #[test]
+    fn lines_that_differ_only_in_spaces_are_no_change_when_spaces_are_ignored() {
+        let lines = patch_lines("@@ -1,3 +1,3 @@\n-  a\n-b\n+\ta \n+c\n end\n");
+        assert_eq!(
+            written(&ignoring_spaces(&lines)),
+            "@@ -1,3 +1,3 @@\n1:1 \ta \n-2 b\n+2 c\n3:3 end"
+        );
     }
 }

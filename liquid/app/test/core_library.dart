@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
 import 'package:flutter_rust_bridge/src/generalized_frb_rust_binding/generalized_frb_rust_binding.dart';
 import 'package:flutter_rust_bridge/src/main_components/port_manager.dart';
+import 'package:liquid/src/rust/api/diff_lines.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/media.dart';
 import 'package:liquid/src/rust/api/reader.dart';
@@ -170,6 +171,26 @@ class CoreLibrary._() {
 
   Object? ask(LiquidWorkspace workspace, Map<String, Object?> asked) =>
       _askOn(_ports[workspace]!, asked);
+
+  ({BridgeDiffLines lines, BridgeDiffLines withoutSpaces}) linesOf(
+    String patch,
+  ) {
+    final [lines, withoutSpaces] = _askOn(_newPort(), {'lines': patch}) as List;
+    return (lines: _packed(lines), withoutSpaces: _packed(withoutSpaces));
+  }
+
+  BridgeDiffLines _packed(Object? answer) {
+    final [text, ends, before, after, widest, columns] = answer! as List;
+    Uint32List numbers(Object? list) => .fromList((list! as List).cast());
+    return .new(
+      text: text,
+      ends: numbers(ends),
+      before: numbers(before),
+      after: numbers(after),
+      widest: numbers(widest),
+      columns: columns,
+    );
+  }
 
   Object? _askOn(int port, Map<String, Object?> asked) {
     final request = utf8.encode(jsonEncode(asked));

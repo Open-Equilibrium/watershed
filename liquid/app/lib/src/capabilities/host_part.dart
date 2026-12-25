@@ -198,8 +198,8 @@ class _HostPartState() extends State<HostPart> {
             item: item,
             host: host.name,
             lines: compactDiff(
-              hostVersion((host.state as Differs).report),
               ours,
+              hostVersion((host.state as Differs).report),
             ),
             returnTo: back,
           );

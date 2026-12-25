@@ -1,8 +1,9 @@
 use super::database::{BridgeCell, BridgeField};
+use super::diff_lines::BridgeFileLines;
 use super::history::{BridgeActor, BridgeVersion, version_at};
 use super::replica::LiquidWorkspace;
 use super::section::BridgeMark;
-use super::workspace::{BridgeAppChange, BridgeTextStyle, BridgeView};
+use super::workspace::{BridgeTextStyle, BridgeView};
 use crate::given::given;
 use crate::mirror::Mirror;
 
@@ -80,7 +81,7 @@ pub struct BridgeVersionTable {
 pub struct BridgeVersionBlock {
     pub view: BridgeView,
     pub name: String,
-    pub files: Vec<BridgeAppChange>,
+    pub files: Vec<BridgeFileLines>,
     pub table: Option<BridgeVersionTable>,
 }
 

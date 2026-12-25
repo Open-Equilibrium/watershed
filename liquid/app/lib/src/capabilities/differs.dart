@@ -1,42 +1,18 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../diff/change_look.dart';
+import '../diff/diff_lines.dart';
 import '../diff/diff_model.dart';
-import '../diff/whitespace.dart';
+import '../rust/api/diff_lines.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'sync.dart';
 
-List<String> _lines(String text) {
-  final lines = text.split('\n');
-  if (lines.length > 1 && lines.last.isEmpty) lines.removeLast();
-  return text.isEmpty ? const [] : lines;
-}
-
-List<DiffLine> _textDiff(String ours, String theirs) {
-  final all = matchedLines(
-    [for (final line in _lines(ours)) DiffLine(.removed, line)],
-    [for (final line in _lines(theirs)) DiffLine(.added, line)],
-  );
-  bool changed(int index) =>
-      index >= 0 && index < all.length && all[index].kind != .context;
-  final shown = <DiffLine>[];
-  var gap = false;
-  for (final (index, line) in all.indexed) {
-    if (changed(index) || changed(index - 1) || changed(index + 1)) {
-      if (gap && shown.isNotEmpty) {
-        shown.add(const DiffLine(.hunk, '⋯'));
-      }
-      gap = false;
-      shown.add(line);
-    } else {
-      gap = true;
-    }
-  }
-  return shown;
-}
+Iterable<DiffLine> _textDiff(String ours, String theirs) =>
+    DiffLines(differingLines(before: ours, after: theirs))
+        .skip(1)
+        .map((line) => line.kind == .hunk ? const .new(.hunk, '⋯') : line);
 
 List<DiffLine> compactDiff(Object? ours, Object? theirs) {
   if (ours is Map<String, String>? && theirs is Map<String, String>?) {
@@ -50,7 +26,9 @@ List<DiffLine> compactDiff(Object? ours, Object? theirs) {
       ];
     }
   }
-  return _textDiff(ours is String ? ours : '', theirs is String ? theirs : '');
+  return [
+    ..._textDiff(ours is String ? ours : '', theirs is String ? theirs : ''),
+  ];
 }
 
 class const CompactDiff({
@@ -96,39 +74,10 @@ class const CompactDiff({
                 ],
               ),
             ),
-            for (final line in lines) _line(context, line),
+            for (final line in lines)
+              UnifiedLineRow(line: line, numbers: false, wrap: true),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _line(BuildContext context, DiffLine line) {
-    final ws = context.ws;
-    final ChangeLook(:fill, :sign) = changeLook(ws, line.kind);
-    final style = monoStyle(context).copyWith(fontSize: WsMetrics.fsSmall);
-    return Container(
-      color: fill,
-      padding: const .symmetric(horizontal: WsMetrics.space3),
-      child: Text.rich(
-        TextSpan(
-          children: [
-            TextSpan(
-              text: line.kind == .hunk ? '' : '${sign.padRight(1)} ',
-              style: TextStyle(
-                fontWeight: fill == null ? null : .w700,
-                color: fill == null ? ws.textMuted : ws.text,
-              ),
-            ),
-            TextSpan(
-              text: line.text,
-              style: line.kind == .hunk ? TextStyle(color: ws.textMuted) : null,
-            ),
-          ],
-        ),
-        style: style,
-        softWrap: false,
-        overflow: .fade,
       ),
     );
   }

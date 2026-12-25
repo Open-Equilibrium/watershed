@@ -317,6 +317,7 @@ class CssViewState()
   }
 
   void _reopened() {
+    scene.reopened = true;
     _shown = false;
     _awaiting = false;
     _framing = false;

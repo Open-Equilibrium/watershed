@@ -9,6 +9,7 @@ import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/theme/theme.dart';
 
 import 'capabilities_host_fake.dart';
+import 'core_library.dart';
 import 'focus_kit.dart';
 
 void main() {
@@ -17,6 +18,8 @@ void main() {
   late List<String> notices;
   late int opened;
   CapabilitiesSync? sync;
+
+  setUpAll(() => CoreLibrary.instance);
 
   setUp(() {
     links = FakeHostLinks();
@@ -244,6 +247,12 @@ void main() {
         'Build’s change is not kept. It gets the Workspace’s version again:',
       ),
     );
+    for (final change in [
+      r'removed:   "command": "gh"',
+      r'added:   "command": "gh2"',
+    ]) {
+      expect(find.bySemanticsLabel(RegExp(change)), findsOneWidget);
+    }
     await tap(tester, find.text('Cancel'));
     expect(links.hosts[build]!.blocks[github], '{\n  "command": "gh2"\n}');
 

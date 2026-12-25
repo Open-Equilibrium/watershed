@@ -7,9 +7,11 @@ import '../after_build.dart';
 import '../diff/change_look.dart';
 import '../diff/diff_lines.dart';
 import '../diff/diff_model.dart';
+import '../diff/stacked_diff.dart' show FileHeader;
 import '../controls.dart';
+import '../highlight.dart';
+import '../rust/api/diff_lines.dart';
 import '../rust/api/versions.dart';
-import '../rust/api/workspace.dart' show BridgeAppChange;
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -51,6 +53,7 @@ class _VersionPageState() extends State<VersionPage> {
   final _shownStep = GlobalKey(debugLabel: 'Shown change');
   final _center = GlobalKey(debugLabel: 'Version from here');
   final _allRows = <String, List<BridgeVersionRow>>{};
+  final _closedFiles = <(String, String)>{};
   var _from = 0;
 
   VersionItems get _items => widget.items;
@@ -110,6 +113,10 @@ class _VersionPageState() extends State<VersionPage> {
     final count = _items.items.length;
     _items.open(closed);
     if (index < _from) _from += _items.items.length - count;
+  });
+
+  void _toggleFile((String, String) file) => setState(() {
+    if (!_closedFiles.remove(file)) _closedFiles.add(file);
   });
 
   Future<void> _readRows(String table) async {
@@ -327,14 +334,20 @@ class _VersionPageState() extends State<VersionPage> {
         crossAxisAlignment: .stretch,
         children: [
           _name(context, part.block!),
-          for (final BridgeAppChange(:path, :patch) in files) ...[
-            if (path.isNotEmpty)
-              Padding(
-                padding: const .symmetric(vertical: WsMetrics.space1),
-                child: Text(path, style: compactStyle(context.ws.textMuted)),
+          for (final BridgeFileLines(:file, :lines) in files) ...[
+            if (file.path.isNotEmpty)
+              FileHeader(
+                change: file,
+                collapsed: _closedFiles.contains((view.id, file.path)),
+                onTap: () => _toggleFile((view.id, file.path)),
               ),
-            for (final line in parsePatch(patch))
-              UnifiedLineRow(line: line, wrap: true),
+            if (!_closedFiles.contains((view.id, file.path)))
+              for (final line in DiffLines(lines))
+                UnifiedLineRow(
+                  line: line,
+                  language: languageOf(file.shown),
+                  wrap: true,
+                ),
           ],
         ],
       );

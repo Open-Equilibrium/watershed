@@ -82,10 +82,10 @@ impl Tools {
         t3: &Client,
         record: impl FnOnce(&dyn Fn(&Catalog) -> Managed) -> Result<ApplyReport, String>,
     ) -> Result<(ApplyReport, Outcome), String> {
-        let config = t3.call("server.getConfig", json!({})).await;
-        let report = record(&|catalog| match &config {
-            Ok(config) => {
-                let placement = catalog.placed_in(&config["settings"], &self.relay);
+        let settings = t3.call("server.getSettings", json!({})).await;
+        let report = record(&|catalog| match &settings {
+            Ok(settings) => {
+                let placement = catalog.placed_in(settings, &self.relay);
                 catalog.held_until_taken(&placement.managed)
             }
             Err(_) => catalog.managed.clone(),
@@ -97,13 +97,12 @@ impl Tools {
         let _serial = self.serial.lock().await;
         let mut pushed = self.outcome();
         let asked = pushed.failure.is_some();
-        match t3.call("server.getConfig", json!({})).await {
-            Ok(config) => {
-                let settings = &config["settings"];
-                let placed = self.place_homes(store, homes, t3, settings).await;
+        match t3.call("server.getSettings", json!({})).await {
+            Ok(settings) => {
+                let placed = self.place_homes(store, homes, t3, &settings).await;
                 pushed.homes = placed.err();
                 if asked {
-                    match place(store, homes, t3, &self.relay, settings).await {
+                    match place(store, homes, t3, &self.relay, &settings).await {
                         Ok(refused) => {
                             pushed.failure = None;
                             pushed.refused = refused;

@@ -91,6 +91,8 @@ pub struct Workspace<S: Store> {
     pub(crate) noted: Vec<(PageId, String, bool)>,
 }
 
+pub(crate) type Nested = HashMap<PageId, Vec<PageId>>;
+
 pub(crate) struct Loaded {
     pub doc: AutoCommit,
     pub(crate) used: u64,
@@ -103,6 +105,7 @@ pub(crate) struct Loaded {
     pub(crate) order: Option<Order>,
     pub(crate) databases: HashMap<BlockId, database::Index>,
     pub(crate) fields: Option<(Vec<ChangeHash>, Arc<database::Database>)>,
+    pub(crate) nested: Option<(Vec<ChangeHash>, Arc<Nested>)>,
     pub(crate) added: Vec<&'static str>,
     pub(crate) past: Option<Followed>,
     pub(crate) follows: Follows,
@@ -123,6 +126,7 @@ impl Loaded {
             order: None,
             databases: HashMap::new(),
             fields: None,
+            nested: None,
             added: Vec::new(),
             past: None,
             follows: Follows::default(),
