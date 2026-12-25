@@ -252,7 +252,7 @@ impl<S: Store> Workspace<S> {
             title: self.title_for(&automation.role, &table, &row)?,
             steps,
             failure: match broken {
-                Some(broken) => Some(Error::Refused(broken.text(&fields))),
+                Some(broken) => Some(Error::Refused(self.broken_text(&broken)?)),
                 None => tried.err(),
             },
         })

@@ -752,6 +752,33 @@ fn a_filter_on_a_field_the_role_may_not_read_stops_the_run() {
     assert_eq!(refusal(p.press()), told);
     let status = p.status.clone();
     assert_eq!(p.cell(&visa, &status), Select(open));
+    let automation = p.automation.clone().unwrap();
+    let plan = p.w.test_plan(&automation).unwrap();
+    assert_eq!(plan.failure, Some(Error::Refused(told.into())));
+}
+
+#[test]
+fn a_test_names_a_row_by_the_option_its_first_field_holds() {
+    let mut p = Plans::new();
+    let (rome, open) = (p.rome.clone(), p.open.clone());
+    p.task("Visa", &rome, &open);
+    let (tasks, title, status) = (p.tasks.clone(), p.title.clone(), p.status.clone());
+    let kind = SetFieldKind {
+        block: tasks.clone(),
+        field: title.clone(),
+        kind: Kind::Select,
+        several: false,
+    };
+    apply(&mut p.w, kind).unwrap();
+    let paid = option(&mut p.w, &tasks, &title, "Paid");
+    let named = CellChange::Set(CellInput::Value(Select(paid)));
+    let done = CellChange::Set(CellInput::Value(Select(p.done.clone())));
+    p.save(vec![
+        p.step(Vec::new(), vec![(&title, named), (&status, done)]),
+    ])
+    .unwrap();
+    let told = vec!["Visa, Name: Visa → Paid, Status: Open → Done".to_owned()];
+    assert_eq!(plan(&mut p), [("change 1 row in “Tasks”".to_owned(), told)]);
 }
 
 #[test]

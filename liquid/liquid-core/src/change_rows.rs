@@ -531,7 +531,9 @@ impl<S: Store> Workspace<S> {
                 .iter()
                 .find(|cell| Some(&cell.field) == title.as_ref());
             let title = match named {
-                Some(cell) => on_one_line(&cell.before.plain_text(), MAX_NAME),
+                Some(cell) => {
+                    on_one_line(&cell.before.text(database.field(&cell.field)?), MAX_NAME)
+                }
                 None => self.title_for(&automation.role, to, row)?,
             };
             for cell in &mut changes {
