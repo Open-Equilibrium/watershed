@@ -190,7 +190,9 @@ fn added(w: &mut Workspace<Flaky>, table: &BlockId, cells: Vec<(FieldId, Cell)>)
     row
 }
 
-const WAYS: [(&str, fn(&mut Board)); 21] = [
+type Way = (&'static str, fn(&mut Board));
+
+const WAYS: [Way; 21] = [
     ("a cell", |b| {
         b.apply(Mutation::SetCell {
             block: b.table.clone(),
