@@ -53,6 +53,7 @@ void main() {
       '[fe80::1]',
       'nas.local',
       'NAS.LOCAL.',
+      'box.tail1234.ts.net',
       'example.com@192.168.1.1',
     ]) {
       expect(browserIsNearby(.parse('https://$host/')), isTrue, reason: host);
@@ -65,7 +66,8 @@ void main() {
       '[2001:db8::1]',
       '[::ffff:8.8.8.8]',
       '192.168.1.1.example.com',
-      'box.tail1234.ts.net',
+      'ts.net',
+      'evilts.net',
       '192.168.1.1@example.com',
     ]) {
       expect(browserIsNearby(.parse('https://$host/')), isFalse, reason: host);
