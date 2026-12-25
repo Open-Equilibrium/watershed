@@ -20,6 +20,7 @@ mod page_template;
 mod page_template_alone;
 mod page_template_copies;
 mod page_template_edges;
+mod page_template_edits;
 mod page_template_files;
 mod page_template_kinds;
 mod page_template_open;
