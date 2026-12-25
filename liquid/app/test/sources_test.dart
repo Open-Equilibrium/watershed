@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/reveal_file.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/workspace/pdf_pages.dart';
 import 'package:liquid/src/workspace/source_page.dart';
@@ -74,7 +75,7 @@ void main() {
 
   tearDown(() async {
     await changed.close();
-    SourceOpener.run = Process.run;
+    SystemOpener.run = Process.run;
   });
 
   testWidgets('a CSV Source added from the area’s + opens as a table, '
@@ -181,7 +182,7 @@ void main() {
   testWidgets('a missing file offers to choose another or to remove the '
       'Source, and any other file opens in its default app', (tester) async {
     final opened = <List<String>>[];
-    SourceOpener.run = (program, arguments) async {
+    SystemOpener.run = (program, arguments) async {
       opened.add(arguments);
       return ProcessResult(0, 0, '', '');
     };

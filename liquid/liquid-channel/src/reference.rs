@@ -68,6 +68,9 @@ commands! {
     "table template" => " <table> --template <template>|--none", ["table"], ["template"], ["none"];
     "table rows" => " <table> [--field field]... [--where field=value]... [--search text] [--sort field[:desc]]... [--total field:total]... [--limit n] [--cursor c]",
         ["table"], ["field", "where", "search", "sort", "total", "limit", "cursor"], [];
+    "table import" => " <file.csv>... [--into <table> [--same field] [--add-all] [--map column=field]...] [--under <page>] [--leave-out column]... [--day-first] [--decimal-comma] [--dry-run]",
+        [] + "paths", ["into", "same", "map", "under", "leave-out"], ["add-all", "day-first", "decimal-comma", "dry-run"];
+    "table export" => " <table> <file.csv>", ["table", "file"], [], [];
     "view rows" => " <view> [--tab name] [--where column=value] [--sort column[:desc]] [--limit n] [--cursor c]",
         ["view"], ["tab", "where", "sort", "limit", "cursor"], [];
     "row add" => " <table> [--set field=value]... [--file <file>]", ["table"], ["set", "file"], [];
@@ -141,6 +144,8 @@ A select or link field holds one value or several; table read tells which (\"sev
 table read <table> returns its fields (name, kind, the prefix of an id, the option names of a select, the table a link leads to, and the formula text where there is one), the Views that show it, and its boards: for every Board its group, its subGroup and its groups with the rows each holds and its limit where a person set one. A limit is no lock: a group may hold more rows, so read it before you move a row there.
 table template <table> --template <template> shows that template on the Page of every row that has no text of its own yet, and --none ends it; table read names it as \"page_template\". A Page that somebody wrote on keeps its text.
 A View can show the rows of several Tables. view rows <view> reads them as its tab does, also for a View of one Table: each row names its table and its cells by column. Change a row with row set in its own table. incomplete is true when the View has Tables you may not read: their rows, counts and names are left out.
+table import makes a Table of each .csv file, or with --into adds the rows of one file to a Table: a row with the same ID is updated, or without a column of IDs one with the same first field, if no value of both stands twice; \"same_by\" names that field (--same names another, --add-all updates none). Rows that are missing in the file stay, and an empty cell changes nothing. Try it with --dry-run first: it tells what would be added and changed, where each column goes, which values do not fit and what becomes of them. \"unsure\" lists samples of a column that can be read in two ways: say --day-first for 03.04.2026 as 3 April, --decimal-comma for 1.240,50. It takes up to 20000 rows and 200000 cells, is one change in the History, and starts no Automation; one that waits for the person takes at most 1048576 bytes.
+table export writes a whole Table to a .csv file, without the fields the Role may not read; \"pages_left\" and \"files_left\" count the row Pages and files that it cannot hold. A text that a spreadsheet would run as a formula gets an apostrophe in front, and table import takes it off again.
 chart read <page> <chart> returns what a Chart shows, as points with a label and a value; page read lists the Charts of a Page. Labels are days (the first day of the step) when the Chart has a unit. over_time means each value is what the Table held at the end of that step, and a step without a point is not known; even is the line it is compared with. undated counts the rows without a date, and cut means that earlier steps are left out. denied means your Role may not read everything the Chart is made of.
 ";
 

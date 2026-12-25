@@ -52,8 +52,20 @@ class ThreadTools(final ThreadSession _thread) extends ChangeNotifier {
 
   bool get adjustable => !_forAgent && shown?.kind != .custom;
 
-  bool get closed =>
-      _thread.starting.value || _thread.status.value != RunStatus.idle;
+  bool get _working =>
+      _thread.starting.value ||
+      _thread.status.value != RunStatus.idle ||
+      _thread.activity.value.background.isNotEmpty ||
+      _thread.turns.value.any(
+        (turn) => turn.status == .queued && turn.queued == null,
+      );
+
+  bool get held =>
+      !_working && _thread.turns.value.any((turn) => turn.queued != null);
+
+  bool get closed => _working || held || reachesLost;
+
+  bool get reachesLost => _reported?.reachesLost ?? false;
 
   BridgeThreadTools? get shown {
     final sets = this.sets;

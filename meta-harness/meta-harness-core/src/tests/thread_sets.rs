@@ -13,6 +13,7 @@ use super::thread::{SUBSCRIBE, event, follow_answering, projection};
 use super::{Dir, until};
 use crate::config::sets::{load as load_sets, save as save_sets};
 use crate::config::{Catalog, Homes, Managed};
+use crate::host::{HostThread, thread_summary};
 use crate::service::config::Tools;
 use crate::service::sets::ThreadSets;
 use crate::service::tools::inherited;
@@ -145,6 +146,7 @@ fn a_thread_gets_its_set_with_its_own_changes_and_an_unknown_set_gives_nothing()
         set: ThreadSet::Id("everyday".to_owned()),
         changes: changes(&[("draw", true)], &[("mail", false)]),
         pending: false,
+        reaches_lost: false,
     };
     assert_eq!(shown(Some(&bound), &tools), Some(own.clone()));
     let pending = ThreadTools {
@@ -303,6 +305,7 @@ pub(super) struct Following {
     pub(super) store: Arc<Store>,
     pub(super) tools: Arc<ThreadSets>,
     pub(super) client: Client,
+    announced: Arc<AtomicUsize>,
     task: tokio::task::JoinHandle<Result<(), String>>,
 }
 
@@ -318,16 +321,23 @@ impl Following {
         }
         let tools = Arc::new(ThreadSets::default());
         let client = fake.client().await;
+        let announced = Arc::new(AtomicUsize::new(0));
         let task = tokio::spawn({
             let (client, store) = (client.clone(), store.clone());
-            let tools = tools.clone();
-            async move { tools.follow(&client, &store, || {}).await }
+            let (tools, announced) = (tools.clone(), announced.clone());
+            async move {
+                let announce = || {
+                    announced.fetch_add(1, Ordering::SeqCst);
+                };
+                tools.follow(&client, &store, announce).await
+            }
         });
         Self {
             _dir: dir,
             store,
             tools,
             client,
+            announced,
             task,
         }
     }
@@ -394,6 +404,52 @@ async fn an_edited_set_reaches_an_idle_thread_now_and_a_busy_one_when_its_turn_e
     without.sort_by(|(one, _), (other, _)| one.cmp(other));
     let nothing = ["busy", "idle"].map(|thread| (thread.to_owned(), none()));
     assert_eq!(without, nothing);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_is_marked_while_t3_leaves_it_tools_it_lost_and_the_change_is_announced() {
+    let mail = || json!({"mcpServers": {"mail": true}});
+    let refusal = json!([{"_tag": "Fail", "error": {"message": BUSY}}]);
+    let run = || json!("run-1");
+    let threads = vec![
+        row("idle", mail(), Value::Null),
+        row("working", mail(), run()),
+        row("gaining", mail(), run()),
+        row("queue held", mail(), Value::Null),
+    ];
+    let fake = Fake::start(move |tag, command, id| match tag {
+        SHELL => vec![chunk(id, vec![listed(threads.clone())])],
+        _ if command["threadId"] == "queue held" => vec![fail(id, refusal.clone())],
+        _ => vec![ok(id, json!({}))],
+    })
+    .await;
+    let bound = ["idle", "working", "queue held"].map(|thread| (thread, "everyday"));
+    let bound = [&bound[..], &[("gaining", "more")]].concat();
+    let more: (&str, &[&str], &[&str]) = ("more", &[], &["mail", "wiki"]);
+    let having = |servers| sets(None, &[("everyday", &[], servers), more]);
+    let following = Following::start(&fake, &bound, Some(having(&["mail"]))).await;
+    let marked = async |expected: &[&str], announced: usize| {
+        until(format!("{expected:?} are marked"), || {
+            let all = ["idle", "working", "gaining", "queue held"];
+            let mut listed = all.map(|id| HostThread {
+                root: "/repo".to_owned(),
+                thread: thread_summary(&row(id, json!({}), Value::Null), None),
+            });
+            following.tools.mark(&mut listed);
+            let marked = listed.iter().filter(|listed| listed.thread.reaches_lost);
+            marked
+                .map(|listed| listed.thread.id.as_str())
+                .eq(expected.iter().copied())
+                && following.announced.load(Ordering::SeqCst) == announced
+        })
+        .await;
+    };
+    marked(&[], 1).await;
+    following.apply(having(&["wiki"]));
+    marked(&["working", "queue held"], 2).await;
+    let taken = json!({"mcpServers": {"wiki": true}});
+    fake.push(SHELL, vec![updated(row("working", taken, Value::Null))]);
+    marked(&["queue held"], 3).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -316,6 +316,7 @@ pub(crate) async fn on_set(thread: &remote::Thread, set: ThreadSet, servers: &[&
         set,
         changes: Default::default(),
         pending: false,
+        reaches_lost: false,
     };
     settle(&format!("{wanted:?}"), async || {
         let shown = thread.snapshot().await.unwrap().tools;

@@ -20,6 +20,7 @@ Observational evidence for `liquid-core`'s mutation pipeline, `liquid-storage`'s
 | A Chart over time | `target/release/examples/past_observe` after `cargo build --release -p liquid-core --features test-clock --example past_observe` | A Table of 50,000 rows and 200,000 changes over 380 days, charted as the sum of a number of all rows not yet done, one point per day, with the in-memory store: the first read, the size of its index, then 200 changed cells, each with the Chart drawn again, and the first tip of a day once the Workspace was opened anew; with `--versions` one cell set 10,000 times instead, read as written and once more after the Table was packed and opened again (ADR-0395) | Loading, bridge and UI |
 | Row IDs | `/usr/bin/time -l target/release/examples/pipeline_observe --ids` | A Table of 50,000 rows with the in-memory store: opened 21 times, 21 rows added, an ID field added, 21 more rows added, then opened 21 times again, each time with one row searched by its ID and filtered by it (ADR-0386) | Reading and writing the encrypted replica, bridge and UI |
 | Large paste | `target/release/examples/paste_observe <rows>` after `cargo build --release -p liquid-core --example paste_observe` | Rows of 10 columns written into an empty Table as one Action, as a paste does, with the in-memory store, then written over with other values, undone twice and redone (ADR-0398) | Reading the clipboard, writing the encrypted replica, bridge and UI |
+| .csv import | `target/release/examples/import_observe <rows>` after `cargo build --release -p liquid-core --example import_observe` | A file of 10 columns read, checked and imported as a new Table with the in-memory store; then a second file that changes 9 cells of every row, undone; the Table exported; then the first import undone | Reading the file from disk, writing the encrypted replica, bridge and UI |
 | Markdown import | `/usr/bin/time -l target/release/examples/pipeline_observe --markdown` | 200 Markdown files of 527 KiB together, each with two headings, 40 to-dos with bold, italic and a link to the next file, a thematic break, a table and a code block, imported into one folder as one Action with the in-memory store; then the folder's Page exported again with its subpages | Reading files, attachments, bridge and UI |
 | Durable typing | `/usr/bin/time -l target/release/examples/replica_observe` after `cargo build --release -p liquid-storage --example replica_observe` | 2,000 keystrokes appended to one Section in an encrypted replica, each its own Action and durable commit; then 1,000 Sections on that Page | Bridge and UI |
 | Reopening a long Page | `/usr/bin/time -l target/release/examples/replica_observe <path>` with the path that run printed | A new process opens the replica, finds the Page through its area and reads all its 1,001 Views in order | the same |
@@ -29,6 +30,14 @@ Observational evidence for `liquid-core`'s mutation pipeline, `liquid-storage`'s
 | Typing in a file | `flutter drive --driver=test_driver/integration_test.dart --target=integration_test/file_typing_test.dart -d macos --profile` in `liquid/app` | The editor of the Files tab, 600 × 600 points, with a Dart file of 500, 5,000 and 50,000 lines, each with and without word wrap; 60 characters typed near its top, one every 30 ms after the frame before, 6 at 50,000 lines; per keystroke the time to take the text and the time to build its frame | The keyboard and the system's text input, Meta-Harness, saving, raster and presenting |
 
 ## Observations
+
+Imports of .csv files on 2026-12-25 at `a73bb9814`, load average 13 to 26, two runs of 1,000 rows and three of the others, in seconds. An import and its undo hold the Workspace until they end. 20,000 rows are the most one import takes; it shows its progress and can be canceled.
+
+| Rows of 10 columns | Check | Import | Check an update | Update | Undo the update | Export | Undo the import |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | 0.01–0.02 | 0.2–0.3 | 0.01–0.02 | 0.2–0.3 | 0.6–0.8 | 0.01 | 0.1–0.2 |
+| 5,000 | 0.07–0.10 | 1.2–3.5 | 0.1–0.3 | 1.3–4.6 | 3.2–7.5 | 0.01–0.02 | 0.5–0.6 |
+| 20,000 | 0.3–0.4 | 5.3–6.6 | 0.4–1.0 | 7.0–12.3 | 16.5–26.3 | 0.1–0.2 | 4.0–4.9 |
 
 Large pastes on 2026-12-24 at `1f4308c4d`, load average 27 to 30, four runs of 10,000 rows and three of 1,000, in seconds. An undo also counts the cells changed since; in ten alternating runs with 3,000 rows that took 15% longer than `e3f68275b`, which does not count them, and undoing added rows 1.7 s instead of 0.8 s.
 

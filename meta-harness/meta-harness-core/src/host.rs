@@ -624,6 +624,7 @@ pub(crate) fn thread_summary(t: &Value, children: Option<Asks>) -> ThreadSummary
             .map(str::to_owned)
             .collect(),
         provider,
+        reaches_lost: false,
     }
 }
 
@@ -817,6 +818,8 @@ pub struct ThreadSummary {
     pub model: Option<String>,
     #[serde(default)]
     pub earlier_providers: Vec<String>,
+    #[serde(default)]
+    pub reaches_lost: bool,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
