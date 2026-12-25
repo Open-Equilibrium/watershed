@@ -49,6 +49,17 @@ Build the [target](docs/concept/V-Spec_MetaHarness.html#updates) of ADR-0406 wit
 
 From the first public release, keep the previous API version working for one release, with tests. Once some releases went well, offer automatic updates per host, off by default.
 
+## Order of work
+
+Core features before platforms and sync (maintainer, 2026-12-25):
+
+1. Finish the optimization round and what has been started.
+2. **Everyday writing:** `@` for Pages and dates in text, “Linked from”, favorites, spelling, callouts and a table of contents.
+3. **Inbox** with reminders and Tide's tab.
+4. **Stability:** the maintainer uses Liquid daily for one to two weeks; only what disturbs is fixed.
+5. **Linux**, the maintainer's main system. Until then judge every engine and dependency by Linux, Windows and Android first.
+6. **Sync**, then Windows and Android.
+
 ## Milestones
 
 ### M2 — Meta-Harness MVP
