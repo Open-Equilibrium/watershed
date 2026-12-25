@@ -148,7 +148,7 @@ void main() {
     expectOne(find.text('Name is the same'));
     expectOne(find.text('Import 2 rows'));
     await tap(tester, find.byKey(const Key('import changes')));
-    expectOne(find.textContaining('950 → 980'));
+    expectOne(find.textContaining('removed: 950 → added: 980'));
     await tap(tester, import);
     expectOne(find.text('Imported “may.csv”: 1 row added, 1 changed'));
     final after = rowsOf(table());

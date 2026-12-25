@@ -124,14 +124,12 @@ impl<S: Store> Workspace<S> {
         {
             return Ok((named, ChartRead::Drawn(Box::new(Chart::unseen(setup)))));
         }
-        for scope in self.chart_scopes(&page, &chart)? {
-            if !self.may_read(call, &scope)? {
-                let denied = Error::Denied {
-                    capability: Capability::Read,
-                    table: String::new(),
-                };
-                return Err(denied.into());
-            }
+        if self.hides_chart(call.permission, &page, setup)? {
+            let denied = Error::Denied {
+                capability: Capability::Read,
+                table: String::new(),
+            };
+            return Err(denied.into());
         }
         let read = self.read_chart(&page, &chart)?.ok_or(Error::NotFound)?;
         Ok((named, read))

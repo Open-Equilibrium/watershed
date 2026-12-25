@@ -6,6 +6,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/field_panel.dart' show fieldKindName;
 import '../workspace/lookup.dart' show titled;
+import '../workspace/value_change.dart';
 
 class const ValueLoss(final BridgeLoss loss, {super.key})
     extends StatelessWidget {
@@ -20,6 +21,8 @@ class const ValueLoss(final BridgeLoss loss, {super.key})
       null when field.links =>
         '“${titled(field.name)}” no longer links to its Table. '
             '$counted ${one ? 'row loses its links' : 'rows lose their links'}:',
+      null when field.formula =>
+        '“${titled(field.name)}” gets another formula:',
       null =>
         '“${titled(field.name)}” keeps one value. '
             '$counted ${one ? 'row loses its' : 'rows lose their'} others:',
@@ -40,17 +43,19 @@ class const ValueLoss(final BridgeLoss loss, {super.key})
               crossAxisAlignment: .start,
               spacing: WsMetrics.space4,
               children: [
-                Expanded(
-                  flex: 2,
-                  child: Text(
-                    titled(lost.title),
-                    style: compactStyle(ws.textMuted),
+                if (!field.formula)
+                  Expanded(
+                    flex: 2,
+                    child: Text(
+                      titled(lost.title),
+                      style: compactStyle(ws.textMuted),
+                    ),
                   ),
-                ),
                 Expanded(
                   flex: 3,
-                  child: Text(
-                    '${lost.from} → ${lost.to.isEmpty ? 'empty' : lost.to}',
+                  child: ValueChange(
+                    before: lost.from,
+                    after: lost.to.isEmpty ? 'empty' : lost.to,
                     style: compactStyle(ws.text),
                   ),
                 ),

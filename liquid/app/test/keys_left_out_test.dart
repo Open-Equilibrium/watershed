@@ -11,7 +11,6 @@ import 'package:liquid/src/agent/routine_dialog.dart';
 import 'package:liquid/src/agent/side_chat.dart';
 import 'package:liquid/src/agent/workflow_question.dart';
 import 'package:liquid/src/capabilities/dialog_form.dart';
-import 'package:liquid/src/diff/review_comment_views.dart';
 import 'package:liquid/src/pasted_keys/key_pastes.dart';
 import 'package:liquid/src/rust/api/workflows.dart';
 import 'package:liquid/src/session/agents_state.dart';
@@ -21,6 +20,7 @@ import 'package:liquid/src/workspace/task_field.dart';
 
 import 'capabilities_kit.dart';
 import 'chat_kit.dart';
+import 'comment_fields_kit.dart';
 import 'core_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -102,11 +102,9 @@ final _leavesKeysOut = <String, _Open>{
     await tap(tester, find.text('Rename thread'));
     return _key('rename field');
   },
-  'line comment': _shown(
-    _key('diff-comment-field'),
-    (_) =>
-        ReviewCommentBox(rangeLabel: '1', onCancel: () {}, onComment: (_) {}),
-  ),
+  for (final MapEntry(key: name, value: open) in commentFields.entries)
+    name: (tester) async => (await open(tester)).field,
+  ...issueFields,
   'browser annotation': _shown(
     _key('browser annotation comment'),
     (_) => BrowserAnnotationBox(
@@ -242,6 +240,9 @@ void main() {
             expect(find.text(keyLeftOut), findsOneWidget);
           }
         }
+        await typeInto(tester, field, '');
+        await typeInto(tester, field, fakeKey());
+        expect(text(), isEmpty);
         await typeInto(tester, field, '');
         await pasteInto(tester, field, fakeKey(), plain: true);
         expect(text(), fakeKey());

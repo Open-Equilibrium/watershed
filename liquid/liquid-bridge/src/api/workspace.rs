@@ -10,6 +10,7 @@ use super::database::{
     BridgeFilter, BridgeGroup, BridgeGroupUnit, BridgeLayout, BridgeNumberFormat, BridgeRegroup,
     BridgeRow, BridgeSort, BridgeSubGroup, BridgeSubGrouping, BridgeTab, BridgeTotal,
 };
+use super::diff_lines::BridgeFileLines;
 use super::drawing::{BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle};
 use super::history::BridgeActor;
 use super::joined::{BridgeConversion, BridgeJoinedTables};
@@ -407,6 +408,8 @@ pub struct BridgeFieldLoss {
     pub kind: Option<BridgeFieldKind>,
     #[frb(default = false)]
     pub links: bool,
+    #[frb(default = false)]
+    pub formula: bool,
     pub rows: i64,
     pub shown: Vec<BridgeLost>,
 }
@@ -516,24 +519,10 @@ pub struct BridgeAppFonts {
     pub fonts: Vec<Vec<u8>>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeAppChangeKind {
-    Added,
-    Changed,
-    Removed,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeAppFile {
     pub path: String,
     pub text: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeAppChange {
-    pub path: String,
-    pub kind: BridgeAppChangeKind,
-    pub patch: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -543,7 +532,7 @@ pub struct BridgeAppDraft {
     pub author: Option<BridgeActor>,
     pub host: Option<String>,
     pub thread: Option<String>,
-    pub changes: Vec<BridgeAppChange>,
+    pub changes: Vec<BridgeFileLines>,
     pub connections: Vec<BridgeDraftConnection>,
 }
 

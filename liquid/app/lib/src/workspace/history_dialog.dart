@@ -25,6 +25,8 @@ import 'page_icon.dart';
 import 'roles.dart' show otherAgents;
 import 'section/section_paragraph.dart' show markedStyle;
 import 'test_plan.dart' show skippedSteps;
+import 'revert_work.dart' show workedOnText;
+import 'value_change.dart';
 import 'workspace_state.dart';
 import '../format.dart';
 
@@ -35,6 +37,7 @@ String dayOf(DateTime at, DateTime now) =>
     switch (calendarDay(now) - calendarDay(at)) {
       0 => 'Today',
       1 => 'Yesterday',
+      _ when at.year == now.year => DateFormat.MMMd('en_US').format(at),
       _ => DateFormat.yMMMd('en_US').format(at),
     };
 
@@ -222,6 +225,7 @@ class _HistoryDialogState() extends State<HistoryDialog> {
         state: _state,
         entry: entry,
         changes: changes,
+        by: agentName(_state, entry.actor, widget.agents),
         onDone: () {
           if (mounted) unawaited(_read(fresh: true));
         },
@@ -538,7 +542,6 @@ class _HistoryDialogState() extends State<HistoryDialog> {
     final pageTitle = page == null || _state.areaOfPage(page) == null
         ? null
         : _state.titleOf(page);
-    final at = timeOf(entry);
     final facts = [
       (
         'By',
@@ -549,7 +552,7 @@ class _HistoryDialogState() extends State<HistoryDialog> {
           .cli => 'from the CLI',
         }}',
       ),
-      ('When', '${dayOf(at, .now())} ${formatClock(at)}'),
+      ('When', whenOf(entry.at.toInt())),
       ('Allowed by', entry.allowedBy),
       if (pageTitle != null) ('On', titled(pageTitle)),
       if (entry.quiet)
@@ -627,6 +630,8 @@ class _HistoryDialogState() extends State<HistoryDialog> {
         if (_changes.isNotEmpty) ...[
           const SizedBox(height: WsMetrics.space4),
           for (final change in _changes.take(50)) changeRow(context, change),
+          if (_changes.length > 50)
+            Text('and ${_changes.length - 50} more changes'),
         ],
         if (entry.purged || (!entry.revertable && !entry.undone))
           Padding(
@@ -765,38 +770,54 @@ TextSpan _told(BuildContext context, String text, List<BridgeTextSpan> values) {
   );
 }
 
+const _oneLine = 80;
+
 Widget changeRow(
   BuildContext context,
   BridgeObjectChange change, {
   bool back = false,
 }) {
   final ws = context.ws;
-  final before = change.before;
+  final BridgeObjectChange(:before, :after) = change;
+  final onOneLine = switch ((before, after)) {
+    (final before?, final after?)
+        when !back &&
+            change.valuesBefore.isEmpty &&
+            change.valuesAfter.isEmpty &&
+            !'$before$after'.contains('\n') &&
+            before.length + after.length < _oneLine =>
+      ValueChange(before: before, after: after),
+    _ => null,
+  };
   return Padding(
     padding: const .only(bottom: WsMetrics.space2),
     child: Column(
       crossAxisAlignment: .start,
       children: [
         Text(change.kind, style: smallStyle(ws.textMuted)),
-        if (!back)
+        if (onOneLine != null)
+          onOneLine
+        else ...[
+          if (!back)
+            Text.rich(_told(context, after ?? 'Deleted', change.valuesAfter)),
           Text.rich(
-            _told(context, change.after ?? 'Deleted', change.valuesAfter),
+            TextSpan(
+              children: before == null
+                  ? [
+                      TextSpan(
+                        text: back
+                            ? 'Goes away: it did not exist before'
+                            : 'New',
+                      ),
+                    ]
+                  : [
+                      TextSpan(text: back ? 'Comes back: ' : 'Was: '),
+                      _told(context, before, change.valuesBefore),
+                    ],
+            ),
+            style: smallStyle(ws.textFaint),
           ),
-        Text.rich(
-          TextSpan(
-            children: before == null
-                ? [
-                    TextSpan(
-                      text: back ? 'Goes away: it did not exist before' : 'New',
-                    ),
-                  ]
-                : [
-                    TextSpan(text: back ? 'Comes back: ' : 'Was: '),
-                    _told(context, before, change.valuesBefore),
-                  ],
-          ),
-          style: smallStyle(ws.textFaint),
-        ),
+        ],
       ],
     ),
   );
@@ -808,6 +829,7 @@ class const _RevertDialog({
   required final WorkspaceState state,
   required final BridgeEntry entry,
   required final List<BridgeObjectChange> changes,
+  required final String by,
   required final VoidCallback onDone,
 }) extends StatefulWidget {
   @override
@@ -816,10 +838,31 @@ class const _RevertDialog({
 
 class _RevertDialogState() extends State<_RevertDialog> {
   Future<BridgeReverted?>? _reverting;
+  late ({BridgeWorkTaken? taken})? _read = widget.entry.actor.kind == .agent
+      ? null
+      : (taken: null);
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_readWork());
+  }
+
+  Future<void> _readWork() async {
+    if (_read != null) return;
+    final read = await widget.state.workRevertedWith(widget.entry.actions);
+    if (!mounted) return;
+    if (read == null) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() => _read = read);
+    }
+  }
 
   void _revert() {
     final reverting = widget.state.revertChanges(
       widget.entry.actions,
+      told: _read?.taken?.mark,
       explain: false,
     );
     setState(() {
@@ -827,6 +870,14 @@ class _RevertDialogState() extends State<_RevertDialog> {
     });
     unawaited(
       reverting.then((reverted) {
+        if (reverted?.work case final taken?) {
+          if (!mounted) return;
+          setState(() {
+            _read = (taken: taken);
+            _reverting = null;
+          });
+          return;
+        }
         if (reverted != null && !reverted.refused) widget.onDone();
         if (!mounted) {
           if (reverted case final refused? when refused.refused) {
@@ -869,12 +920,23 @@ class _RevertDialogState() extends State<_RevertDialog> {
       final changes = widget.changes;
       return ActionDialog(
         title: title,
-        actions: [PrimaryButton(label: 'Revert', onPressed: _revert)],
+        actions: [
+          PrimaryButton(
+            label: 'Revert',
+            onPressed: _read == null ? null : _revert,
+            disabledReason: 'Still checking what people worked on.',
+          ),
+        ],
         children: [
           for (final change in changes.take(8))
             changeRow(context, change, back: true),
           if (changes.length > 8)
             Text('and ${changes.length - 8} more changes'),
+          for (final work in _read?.taken?.work ?? const <BridgeWork>[])
+            Text(
+              workedOnText(widget.state, work, widget.by),
+              style: DangerDialog.text(context),
+            ),
           Text(
             'This adds a new Action that undoes it. The original stays in '
             'History.',

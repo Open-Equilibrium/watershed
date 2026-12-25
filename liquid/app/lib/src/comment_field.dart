@@ -1,0 +1,168 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'controls.dart';
+import 'pasted_keys/key_pastes.dart';
+import 'theme/theme.dart';
+import 'theme/tokens.g.dart';
+
+class const CommentField({
+  super.key,
+  final Key? fieldKey,
+  final Key? sendKey,
+  final TextEditingController? text,
+  final String initial = '',
+  final (Map<Object, String> drafts, Object name)? draft,
+  required final String hint,
+  final String? label,
+  required final String send,
+  required final FutureOr<bool> Function(String text) onSend,
+  final bool sendsEmpty = false,
+  final bool lockedWhileSending = false,
+  final VoidCallback? onCancel,
+  final FocusNode? focusNode,
+  final bool autofocus = false,
+  final int minLines = 1,
+  final int maxLines = 4,
+  final int? maxLength,
+  final TextStyle? style,
+  final InputDecoration? decoration,
+  final List<Widget> extras = const [],
+  final Widget Function({required VoidCallback? onPressed, required bool busy})?
+  button,
+  final Widget Function(TextEditingController text, Widget field, Widget send)?
+  layout,
+}) extends StatefulWidget {
+  @override
+  State<CommentField> createState() => _CommentFieldState();
+}
+
+class _CommentFieldState() extends State<CommentField> {
+  late final _own = TextEditingController(text: _kept ?? widget.initial);
+  late final _text = widget.text ?? _own;
+  var _busy = false;
+
+  String? get _kept => switch (widget.draft) {
+    (final drafts, final name) => drafts[name],
+    null => null,
+  };
+
+  String get _said => _text.text.trim();
+
+  @override
+  void initState() {
+    super.initState();
+    _text.addListener(_typed);
+  }
+
+  @override
+  void dispose() {
+    _text.removeListener(_typed);
+    _own.dispose();
+    super.dispose();
+  }
+
+  void _typed() {
+    setState(() {});
+    if (_text.text.isEmpty || _text.text == widget.initial) return _drop();
+    if (widget.draft case (final drafts, final name)) {
+      drafts[name] = _text.text;
+    }
+  }
+
+  void _drop() {
+    if (widget.draft case (final drafts, final name)) drafts.remove(name);
+  }
+
+  Future<void> _send() async {
+    final said = _said;
+    if (_busy || (said.isEmpty && !widget.sendsEmpty)) return;
+    setState(() => _busy = true);
+    final sent = await widget.onSend(said);
+    if (sent && _kept?.trim() == said) _drop();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (sent && _said == said) _text.clear();
+  }
+
+  void _cancel() {
+    _drop();
+    widget.onCancel!();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final locked = _busy && widget.lockedWhileSending;
+    final onPressed = locked || (_said.isEmpty && !widget.sendsEmpty)
+        ? null
+        : _send;
+    final button = switch (widget.button) {
+      final build? => build(onPressed: onPressed, busy: _busy),
+      null => PrimaryButton(
+        key: widget.sendKey,
+        label: widget.send,
+        onPressed: onPressed,
+        disabledReason: 'Write something first',
+      ),
+    };
+    final field = WithoutKeys(
+      builder: (keys) => TextField(
+        key: widget.fieldKey,
+        controller: _text,
+        focusNode: widget.focusNode,
+        autofocus: widget.autofocus,
+        readOnly: locked,
+        inputFormatters: [
+          keys,
+          if (widget.maxLength case final length?)
+            LengthLimitingTextInputFormatter(length),
+        ],
+        contextMenuBuilder: keys.menu,
+        minLines: widget.minLines,
+        maxLines: widget.maxLines,
+        style: widget.style ?? compactStyle(ws.text),
+        decoration:
+            widget.decoration ??
+            .collapsed(
+              hintText: widget.hint,
+              hintStyle: TextStyle(color: ws.textMuted),
+            ),
+      ),
+    );
+    final named = widget.label == null
+        ? field
+        : Semantics(label: widget.label, textField: true, child: field);
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(.enter, meta: true): _send,
+        const SingleActivator(.enter, control: true): _send,
+        if (widget.onCancel != null) const SingleActivator(.escape): _cancel,
+      },
+      child: switch (widget.layout) {
+        final layout? => layout(_text, named, button),
+        null => Column(
+          crossAxisAlignment: .stretch,
+          spacing: WsMetrics.space2,
+          children: [
+            named,
+            Wrap(
+              alignment: .end,
+              crossAxisAlignment: .center,
+              spacing: WsMetrics.space2,
+              runSpacing: WsMetrics.space2,
+              children: [
+                ...widget.extras,
+                if (widget.onCancel != null)
+                  GhostButton(label: 'Cancel', onPressed: _cancel),
+                button,
+              ],
+            ),
+          ],
+        ),
+      },
+    );
+  }
+}

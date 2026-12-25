@@ -356,7 +356,7 @@ void main() {
     chat.core.renames(table, chat.kit.id('r1'), 'Dinner');
     await tester.pumpAndSettle();
     expectOne(find.textContaining('Dinner'));
-    expectOne(find.textContaining('Was: Groceries'));
+    expectOne(find.textContaining('removed: Groceries'));
     await tap(tester, find.text('Allow'));
     expect([
       for (final row in chat.core.rowsOf(table))
@@ -457,7 +457,7 @@ void main() {
         },
       });
       await tester.pumpAndSettle();
-      expectOne(find.textContaining('Was: Brunch'));
+      expectOne(find.textContaining('removed: Brunch'));
       expect(read(), 3);
     },
   );
@@ -586,7 +586,7 @@ void main() {
       proposes('SetFieldSeveral', 'labels', {'several': false});
       await tester.pumpAndSettle();
       expectOne(find.text('“Labels” keeps one value. 1 row loses its others:'));
-      expectOne(find.text('Print, Urgent → Print'));
+      expectOne(find.text('removed: Print, Urgent → added: Print'));
       await tap(tester, find.text('Deny'));
 
       proposes('SetFieldLink', 'owners', {'table': null});
@@ -596,14 +596,14 @@ void main() {
           '“Owners” no longer links to its Table. 2 rows lose their links:',
         ),
       );
-      expectOne(find.text('Jonas → empty'));
+      expectOne(find.text('removed: Jonas → added: empty'));
       expectOne(find.text('Untitled'));
       await tap(tester, find.text('Deny'));
 
       proposes('SetFieldKind', 'phone', {'kind': 'Number'});
       await tester.pumpAndSettle();
       expectOne(find.text('“Phone” becomes Number. 8 values change:'));
-      expectOne(find.text('0660123 → 660123'));
+      expectOne(find.text('removed: 0660123 → added: 660123'));
       expectOne(find.text('and 3 more'));
 
       Finder asked(String text) => find.descendant(
@@ -612,7 +612,7 @@ void main() {
       );
       const since = 'The values have changed since you looked.';
       await tap(tester, find.text('Allow'));
-      expectOne(asked('0660123 → 660123'));
+      expectOne(asked('removed: 0660123 → added: 660123'));
       expectNone(asked(since));
 
       chat.core.person({
@@ -631,7 +631,7 @@ void main() {
           .kind;
       expect(kind(), BridgeFieldKind.text);
       expectOne(asked(since));
-      expectOne(asked('0660999 → 660999'));
+      expectOne(asked('removed: 0660999 → added: 660999'));
 
       await tap(tester, find.widgetWithText(DangerButton, 'Allow'));
       expect(kind(), BridgeFieldKind.number);

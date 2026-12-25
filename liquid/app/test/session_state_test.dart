@@ -1172,8 +1172,8 @@ void main() {
       ..change(gitStatusOf(changes: [fileOf('b.dart')]));
     await pumpEventQueue();
     expect(changed(), ['a.dart', 'b.dart']);
-    git.patches['a.dart'] = '+uncommitted';
+    git.patches['a.dart'] = '@@ -0,0 +1 @@\n+uncommitted';
     final patch = await state.thread.patch(fileOf('a.dart'));
-    expect(patch.text, '+uncommitted');
+    expect(patch.lines.text, endsWith('uncommitted'));
   });
 }

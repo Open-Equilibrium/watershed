@@ -16,7 +16,6 @@ import '../capabilities/area_view.dart';
 import '../capabilities/command_finds.dart';
 import '../capabilities/dialogs.dart' show newSkillAsked;
 import '../capabilities/sidebar.dart';
-import '../diff/diff_model.dart';
 import '../diff/diff_settings.dart';
 import '../diff/diff_view.dart';
 import '../rust/api/moving.dart' show BridgeMovedSince;
@@ -141,7 +140,6 @@ class const AgentShell({
   final AgentHostsController? agentHosts,
   final CapabilitiesState? capabilities,
   final ValueNotifier<SettingsSection?>? settings,
-  final PatchParser parseDiff = parsePatchInBackground,
   final BrowserEngineFactory? browserEngine,
 }) extends StatefulWidget {
   @override
@@ -1997,7 +1995,6 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                               panels: panels,
                               diffSettings: _diffSettings,
                               cardSettings: _cardSettings,
-                              parseDiff: widget.parseDiff,
                               onClose: _closePanelTabs,
                               onCloseTerminal: _closeTerminal,
                               onAddToChat: _addToChat,

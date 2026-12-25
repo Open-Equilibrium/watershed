@@ -18,16 +18,18 @@ import 'review_comment_views.dart';
 import 'review_comments.dart';
 import 'diff_settings.dart';
 
-typedef FilePatch = ({List<DiffLine> lines, String? note, VoidCallback? open});
+typedef FilePatch = ({DiffLines lines, String? note, VoidCallback? open});
 
-void scrollToFile(
+typedef DiffPlace = ({String path, int line});
+
+void scrollToRow(
   State state,
   ScrollController scroll,
-  Map<String, GlobalKey> keys,
-  String path, {
+  GlobalKey row, {
+  int by = 1,
   bool wrapped = false,
 }) {
-  final context = keys[path]?.currentContext;
+  final context = row.currentContext;
   if (context != null) {
     unawaited(
       Scrollable.ensureVisible(
@@ -40,23 +42,21 @@ void scrollToFile(
   if (!scroll.hasClients) return;
   final position = scroll.position;
   final pixels = position.pixels;
-  final next = math.min(
-    pixels + position.viewportDimension,
+  final next = (pixels + by * position.viewportDimension).clamp(
+    0.0,
     position.maxScrollExtent,
   );
   var again = wrapped;
-  if (next > pixels) {
+  if (next != pixels) {
     scroll.jumpTo(next);
   } else if (!wrapped) {
-    scroll.jumpTo(0);
+    scroll.jumpTo(by > 0 ? 0 : position.maxScrollExtent);
     again = true;
   } else {
     return;
   }
   WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (state.mounted) {
-      scrollToFile(state, scroll, keys, path, wrapped: again);
-    }
+    if (state.mounted) scrollToRow(state, scroll, row, by: by, wrapped: again);
   });
 }
 
@@ -98,6 +98,7 @@ class const StackedDiff({
   required final ValueChanged<String> onToggle,
   required final Map<String, GlobalKey> keys,
   required final ScrollController controller,
+  final DiffPlace? place,
   final DiffComments? comments,
   final Widget? Function(BridgeFileChange change)? headerTrailing,
   final Iterable<Widget> Function(BridgeFileChange change, DiffLine line)?
@@ -105,19 +106,29 @@ class const StackedDiff({
   final Widget? footer,
 }) extends StatefulWidget {
   @override
-  State<StackedDiff> createState() => _StackedDiffState();
+  State<StackedDiff> createState() => StackedDiffState();
 }
 
 class _Patch(final int generation, final FilePatch result) {
   late final split = splitRows(result.lines);
-  late final indexes = {
-    for (final (index, line) in result.lines.indexed) line: index,
+  late final widest = {
+    for (final line in result.lines.widest)
+      switch (shownText(line)) {
+        (:final text, cut: true) => '$text…',
+        (:final text, cut: false) => text,
+      },
   };
-  late final widest = widestLines(result.lines);
+  late final changes = [
+    for (var index = 0; index < result.lines.length; index++)
+      if (result.lines.changedAt(index) &&
+          (index == 0 || !result.lines.changedAt(index - 1)))
+        index,
+  ];
 }
 
-class _StackedDiffState() extends State<StackedDiff> {
-  final _requested = <String, int>{};
+class StackedDiffState() extends State<StackedDiff> {
+  final _requested = <String, (int, Future<_Patch>)>{};
+  final _place = GlobalKey();
   final _loaded = <String, _Patch>{};
 
   static const _mostWaiting = 40;
@@ -127,19 +138,45 @@ class _StackedDiffState() extends State<StackedDiff> {
     return patch?.generation == widget.generation ? patch : null;
   }
 
-  void _requestLoad(BridgeFileChange change) {
+  Future<_Patch> _request(BridgeFileChange change) {
     final generation = widget.generation;
-    if (_requested[change.path] == generation) return;
-    _requested[change.path] = generation;
+    if (_requested[change.path] case (final at, final patch)
+        when at == generation) {
+      return patch;
+    }
+    final patch = widget
+        .load(change)
+        .then((result) => _Patch(generation, result));
+    _requested[change.path] = (generation, patch);
     unawaited(
-      widget.load(change).then((result) {
-        if (!mounted || _requested[change.path] != generation) return;
-        setState(() {
-          _loaded[change.path] = _Patch(generation, result);
-        });
+      patch.then((patch) {
+        if (!mounted || _requested[change.path]?.$1 != generation) return;
+        setState(() => _loaded[change.path] = patch);
       }),
     );
+    return patch;
   }
+
+  Future<DiffPlace?> nextChange(DiffPlace from, int by) async {
+    final files = widget.files;
+    var at = math.max(0, files.indexWhere((file) => file.path == from.path));
+    int? line = from.line;
+    for (; at >= 0 && at < files.length; at += by) {
+      final file = files[at];
+      if (!widget.collapsed.contains(file.path)) {
+        final changes = (await _request(file)).changes;
+        final next = (by > 0 ? changes : changes.reversed)
+            .where((change) => line == null || (change - line) * by > 0)
+            .firstOrNull;
+        if (next != null) return (path: file.path, line: next);
+      }
+      line = null;
+    }
+    return null;
+  }
+
+  void showPlace(int by) =>
+      scrollToRow(this, widget.controller, _place, by: by);
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -204,7 +241,7 @@ class _StackedDiffState() extends State<StackedDiff> {
   Widget _body(BuildContext context, BridgeFileChange change, int at) {
     final patch = _current(change);
     if (patch == null) {
-      _requestLoad(change);
+      unawaited(_request(change));
       final lines = (change.added + change.removed).clamp(1, _mostWaiting);
       return SizedBox(height: lines * UnifiedLineRow.heightIn(context));
     }
@@ -228,6 +265,7 @@ class _StackedDiffState() extends State<StackedDiff> {
       );
     }
     return _Row(
+      key: _placed(change, patch, at) ? _place : null,
       change: change,
       patch: patch,
       at: at,
@@ -235,6 +273,14 @@ class _StackedDiffState() extends State<StackedDiff> {
       comments: widget.comments,
       below: widget.below,
     );
+  }
+
+  bool _placed(BridgeFileChange change, _Patch patch, int at) {
+    final place = widget.place;
+    if (place == null || place.path != change.path) return false;
+    if (widget.settings.layout == .stacked) return at == place.line;
+    final (:left, :right) = patch.split[at];
+    return left == place.line || right == place.line;
   }
 
   double _codeWidth(BuildContext context) {
@@ -246,12 +292,13 @@ class _StackedDiffState() extends State<StackedDiff> {
     for (final change in widget.files) {
       final patch = _current(change);
       if (patch == null) continue;
-      final texts = patch.widest.texts.fold(
+      final texts = patch.widest.fold(
         0.0,
         (wide, text) => math.max(wide, measureText(text, style, scaler).width),
       );
       final code =
-          math.max(texts, patch.widest.columns * digit) + WsMetrics.space6;
+          math.max(texts, patch.result.lines.columns * digit) +
+          WsMetrics.space6;
       widest = math.max(
         widest,
         split ? 2 * (UnifiedLineRow.side + code) : UnifiedLineRow.gutter + code,
@@ -262,6 +309,7 @@ class _StackedDiffState() extends State<StackedDiff> {
 }
 
 class const _Row({
+  super.key,
   required final BridgeFileChange change,
   required final _Patch patch,
   required final int at,
@@ -279,26 +327,26 @@ class const _Row({
         wrap ? row : SizedBox(height: rowHeight, child: row);
     final shared = comments;
     if (settings.layout == .split) {
-      final row = patch.split[at];
+      final (:left, :right) = patch.split[at];
+      DiffLine? line(int? index) =>
+          index == null ? null : patch.result.lines[index];
       return Column(
         crossAxisAlignment: .stretch,
         children: [
           sized(
             SplitLineRow(
-              row: row,
+              left: line(left),
+              right: line(right),
               language: language,
               wrap: wrap,
-              selected: (line) => _selected(patch.indexes[line]!),
-              onComment: shared == null
-                  ? null
-                  : (line) => _select(patch.indexes[line]!),
+              selected: (line) => _selected(line.index),
+              onComment: shared == null ? null : (line) => _select(line.index),
             ),
           ),
-          for (final line in {row.left, row.right})
-            if (line != null) ...[
-              ..._commentsEndingAt(patch.indexes[line]!),
-              ...?below?.call(change, line),
-            ],
+          for (final index in {?left, ?right}) ...[
+            ..._commentsEndingAt(index),
+            ...?below?.call(change, patch.result.lines[index]),
+          ],
         ],
       );
     }

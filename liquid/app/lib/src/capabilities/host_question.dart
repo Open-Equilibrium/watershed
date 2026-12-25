@@ -4,8 +4,12 @@ import 'package:flutter/material.dart';
 
 import '../agent_hosts/agent_hosts.dart';
 import '../controls.dart';
+import '../diff/diff_lines.dart';
+import '../diff/diff_model.dart';
 import '../format.dart';
+import '../highlight.dart';
 import '../rust/api/capabilities.dart';
+import '../rust/api/diff_lines.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../text.dart';
 import '../theme/icons.dart';
@@ -15,7 +19,6 @@ import 'area_header.dart';
 import 'area_meta.dart';
 import 'area_page.dart';
 import 'area_state.dart';
-import 'compact_diff.dart';
 import 'sync.dart';
 import 'value_slots.dart';
 
@@ -454,11 +457,7 @@ class _ChangedItemState() extends State<_ChangedItem> {
                   for (final text in says) _text(text, ws.textMuted),
                   if (theirs != null)
                     for (final file in files)
-                      CompactDiff(
-                        name: file.name,
-                        lines: compactDiff(file.ours, file.theirs),
-                        host: name,
-                      ),
+                      _FileDiff(file: file, host: name),
                   if (block.kind == .mcpServer && theirs != null)
                     _text(
                       'Values stay on $name. Liquid sees only that one is '
@@ -469,6 +468,55 @@ class _ChangedItemState() extends State<_ChangedItem> {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class const _FileDiff({
+  required final ChangedFile file,
+  required final String host,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final legend = smallStyle(ws.textMuted);
+    final lines = DiffLines(
+      differingLines(before: file.ours, after: file.theirs),
+    );
+    return Semantics(
+      container: true,
+      label: 'Differences, Workspace then $host',
+      child: Container(
+        margin: const .only(top: WsMetrics.space2),
+        clipBehavior: .antiAlias,
+        decoration: roundedBox(ws.recess, border: ws.border),
+        child: Column(
+          crossAxisAlignment: .stretch,
+          children: [
+            Padding(
+              padding: const .symmetric(
+                horizontal: WsMetrics.space3,
+                vertical: WsMetrics.space1,
+              ),
+              child: Wrap(
+                spacing: WsMetrics.space4,
+                children: [
+                  Text(file.name, style: legend.copyWith(color: ws.text)),
+                  Text('− Workspace', style: legend),
+                  Text('+ $host', style: legend),
+                ],
+              ),
+            ),
+            for (final (index, line) in lines.indexed)
+              if (index > 0 || line.kind != .hunk)
+                UnifiedLineRow(
+                  line: line.kind == .hunk ? const DiffLine(.hunk, '⋯') : line,
+                  language: languageOf(file.name),
+                  wrap: true,
+                ),
+          ],
+        ),
       ),
     );
   }

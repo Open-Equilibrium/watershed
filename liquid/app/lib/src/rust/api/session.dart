@@ -11,6 +11,7 @@ import 'capabilities.dart';
 import 'capability_sets.dart';
 import 'command_output.dart';
 import 'details.dart';
+import 'diff_lines.dart';
 import 'events.dart';
 import 'file_database.dart';
 import 'files.dart';

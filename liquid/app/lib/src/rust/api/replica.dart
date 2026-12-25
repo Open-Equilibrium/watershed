@@ -14,7 +14,9 @@ import 'chart.dart';
 import 'comment.dart';
 import 'conversation.dart';
 import 'database.dart';
+import 'diff_lines.dart';
 import 'drawing.dart';
+import 'events.dart';
 import 'files.dart';
 import 'handoff.dart';
 import 'history.dart';
@@ -266,6 +268,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String sourceId,
     required BridgeSourceRepository repositoryTo,
   });
+
+  Future<List<BridgeThreadChanges>> changesToReview({required String page});
 
   Future<String?> channelNotice();
 
@@ -531,7 +535,9 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<bool> retryStart({required String start});
 
-  Future<BridgeReverted> revert({required List<String> actions});
+  Future<BridgeReverted> revert({required List<String> actions, String? told});
+
+  Future<BridgeRevertedAll> revertAll({required List<String> actions});
 
   Future<BridgeReviewMarks> reviewMarks({required String page});
 
@@ -697,6 +703,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<BridgeNamedRange> wholeTable({required String table});
 
   Future<BridgeModelTurn> workOnNext();
+
+  Future<BridgeWorkTaken?> workRevertedWith({required List<String> actions});
 }
 
 class BridgeUnopened implements FrbException {

@@ -8,12 +8,14 @@ use flutter_rust_bridge::for_generated::{DartAbi, SseSerializer, rust_auto_opaqu
 
 use liquid_channel::{Failure, Request};
 use liquid_core::{
-    Actor, AgentProfileId, AppRuntime, BlockId, Cell, Changed, Created, Error, FieldId, HeldLink,
-    LIQUID_AI, ModelFailure, ModelState, Origin, Progress, Unopened, Workspace,
+    Actor, AgentProfileId, AppRuntime, BlockId, Cell, Changed, Created, DiffLine, Error, FieldId,
+    HeldLink, LIQUID_AI, ModelFailure, ModelState, Origin, Progress, Unopened, Workspace,
+    ignoring_spaces, patch_lines,
 };
 use liquid_storage::Sqlite;
 use serde_json::{Map, Value, json};
 
+use crate::api::diff_lines::BridgeDiffLines;
 use crate::api::replica::{BridgeUnopened, LiquidWorkspace};
 use crate::fake_model::FakeModel;
 use crate::frb_generated::{MoiArc, SseEncode};
@@ -135,6 +137,13 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
         tell(&model, &told)?;
         return Ok(Value::Null);
     }
+    if let Some(Value::String(patch)) = asked.remove("lines") {
+        let lines = patch_lines(&patch);
+        return Ok(json!([
+            lines_told(&lines),
+            lines_told(&ignoring_spaces(&lines))
+        ]));
+    }
     let state = locked(&OPENED).get(&port).and_then(Weak::upgrade);
     let workspace = LiquidWorkspace::shared(state.ok_or("the Workspace is closed")?);
     if let Some(day) = asked.remove("week") {
@@ -212,6 +221,18 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
         known.agent_actor(host, thread, Some(&profile), changed)
     })
     .map_err(|failure| failure.error)
+}
+
+fn lines_told(lines: &[DiffLine]) -> Value {
+    let told = BridgeDiffLines::from(lines);
+    json!([
+        told.text,
+        told.ends,
+        told.before,
+        told.after,
+        told.widest,
+        told.columns
+    ])
 }
 
 fn linking(

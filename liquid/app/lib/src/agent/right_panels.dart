@@ -869,7 +869,6 @@ class const ThreadRightPanel({
   required final RightPanels panels,
   required final DiffSettingsController diffSettings,
   required final SessionCardSettingsController cardSettings,
-  required final PatchParser parseDiff,
   required final ValueChanged<List<String>> onClose,
   required final ValueChanged<String> onCloseTerminal,
   required final ValueChanged<String> onAddToChat,
@@ -1226,7 +1225,6 @@ class const ThreadRightPanel({
           settings: diffSettings,
           onOpenUrl: (url) => unawaited(openInBrowser(state, url)),
           onOpenFile: panels.openFile,
-          parse: parseDiff,
         );
       case SinglePanelTab():
         return SubagentsPanel(state: state);
