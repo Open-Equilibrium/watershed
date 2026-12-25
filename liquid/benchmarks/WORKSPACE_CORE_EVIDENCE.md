@@ -31,13 +31,13 @@ Observational evidence for `liquid-core`'s mutation pipeline, `liquid-storage`'s
 
 ## Observations
 
-Imports of .csv files on 2026-12-24 and 25, load average 24 to 26, one run each, in seconds. 20,000 rows are the most one import takes; it shows its progress and can be canceled.
+Imports of .csv files on 2026-12-25 at `a73bb9814`, load average 13 to 26, two runs of 1,000 rows and three of the others, in seconds. An import and its undo hold the Workspace until they end. 20,000 rows are the most one import takes; it shows its progress and can be canceled.
 
 | Rows of 10 columns | Check | Import | Check an update | Update | Undo the update | Export | Undo the import |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 1,000 | 0.02 | 0.3 | 0.02 | 0.4 | 1.3 | 0.002 | 0.1 |
-| 5,000 | 0.07 | 2.0 | 0.12 | 3.1 | 6.6 | 0.015 | 0.6 |
-| 20,000 | 0.30 | 22.4 | 0.94 | 18.5 | 45.6 | 0.12 | 6.1 |
+| 1,000 | 0.01–0.02 | 0.2–0.3 | 0.01–0.02 | 0.2–0.3 | 0.6–0.8 | 0.01 | 0.1–0.2 |
+| 5,000 | 0.07–0.10 | 1.2–3.5 | 0.1–0.3 | 1.3–4.6 | 3.2–7.5 | 0.01–0.02 | 0.5–0.6 |
+| 20,000 | 0.3–0.4 | 5.3–6.6 | 0.4–1.0 | 7.0–12.3 | 16.5–26.3 | 0.1–0.2 | 4.0–4.9 |
 
 Large pastes on 2026-12-24 at `1f4308c4d`, load average 27 to 30, four runs of 10,000 rows and three of 1,000, in seconds. An undo also counts the cells changed since; in ten alternating runs with 3,000 rows that took 15% longer than `e3f68275b`, which does not count them, and undoing added rows 1.7 s instead of 0.8 s.
 
