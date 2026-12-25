@@ -3,6 +3,7 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/address.dart';
 import 'api/agents.dart';
 import 'api/attachments.dart';
 import 'api/automation.dart';
@@ -119,7 +120,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -457787814;
+  int get rustContentHash => 863412991;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -3019,6 +3020,8 @@ abstract class RustLibApi extends BaseApi {
     required List<BridgeFilter> filters,
     required PlatformInt64 weekBegins,
   });
+
+  BridgeWebAddress crateApiAddressWebAddress({required String text});
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_AgentHost;
@@ -24305,6 +24308,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         argNames: ["filters", "weekBegins"],
       );
 
+  @override
+  BridgeWebAddress crateApiAddressWebAddress({required String text}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(text, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 542,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bridge_web_address,
+          decodeErrorData: sse_decode_bridge_unread,
+        ),
+        constMeta: kCrateApiAddressWebAddressConstMeta,
+        argValues: [text],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAddressWebAddressConstMeta =>
+      const TaskConstMeta(debugName: "web_address", argNames: ["text"]);
+
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_AgentHost => wire
       .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAgentHost;
@@ -34505,6 +34535,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeUnread dco_decode_bridge_unread(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return BridgeUnread.values[raw as int];
+  }
+
+  @protected
   BridgeUnsure dco_decode_bridge_unsure(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return BridgeUnsure.values[raw as int];
@@ -34830,6 +34866,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       title: dco_decode_String(arr[5]),
       confirmed: dco_decode_bool(arr[6]),
       failed: dco_decode_opt_String(arr[7]),
+    );
+  }
+
+  @protected
+  BridgeWebAddress dco_decode_bridge_web_address(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return BridgeWebAddress(
+      before: dco_decode_String(arr[0]),
+      host: dco_decode_String(arr[1]),
+      after: dco_decode_String(arr[2]),
     );
   }
 
@@ -50582,6 +50631,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeUnread sse_decode_bridge_unread(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return BridgeUnread.values[inner];
+  }
+
+  @protected
   BridgeUnsure sse_decode_bridge_unsure(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
@@ -50974,6 +51030,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       title: var_title,
       confirmed: var_confirmed,
       failed: var_failed,
+    );
+  }
+
+  @protected
+  BridgeWebAddress sse_decode_bridge_web_address(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_before = sse_decode_String(deserializer);
+    var var_host = sse_decode_String(deserializer);
+    var var_after = sse_decode_String(deserializer);
+    return BridgeWebAddress(
+      before: var_before,
+      host: var_host,
+      after: var_after,
     );
   }
 
@@ -67810,6 +67879,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bridge_unread(BridgeUnread self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
   void sse_encode_bridge_unsure(BridgeUnsure self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
@@ -68096,6 +68171,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.title, serializer);
     sse_encode_bool(self.confirmed, serializer);
     sse_encode_opt_String(self.failed, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_web_address(
+    BridgeWebAddress self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.before, serializer);
+    sse_encode_String(self.host, serializer);
+    sse_encode_String(self.after, serializer);
   }
 
   @protected

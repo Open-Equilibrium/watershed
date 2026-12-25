@@ -13,6 +13,7 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
 
 import 'chat_kit.dart';
+import 'core_library.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
@@ -54,6 +55,8 @@ Finder _drawnIn(Finder within) => find.descendant(
 );
 
 void main() {
+  setUpAll(() => CoreLibrary.instance);
+
   setUp(() {
     readPlainMarkdown();
     imageCache.clear();

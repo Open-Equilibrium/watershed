@@ -10,6 +10,7 @@ import 'package:liquid/src/workspace/paste.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
 
+import 'core_library.dart';
 import 'file_clipboard.dart';
 import 'focus_kit.dart';
 import 'line_kit.dart';
@@ -81,6 +82,8 @@ Future<void> type(WidgetTester tester, String text) =>
     (macOf(tester)..hear()).type(text);
 
 void main() {
+  setUpAll(() => CoreLibrary.instance);
+
   test('a Section read back is the same only with equal text and marks, '
       'however its runs are cut', () {
     const bold = BridgeMark(kind: .bold);
@@ -297,6 +300,12 @@ void main() {
     editor.paste('https://example.com');
     expect(section.texts, ['See Loop!www.example.org']);
     expect(linkAt(section, 0)?.url, 'https://example.com');
+    editor.select((para: 0, offset: 0), (para: 0, offset: 24));
+    editor.paste('https://bücher.de/a');
+    editor.paste(r'https://good.com\@evil.com/');
+    expect(section.texts, [r'xn--bcher-kva.dehttps://good.com\@evil.com/']);
+    expect(linkAt(section, 0)?.url, 'https://bücher.de/a');
+    expect(linkAt(section, 20), isNull);
   });
 
   testWidgets('⌘K links a selection; a click on a link opens it', (

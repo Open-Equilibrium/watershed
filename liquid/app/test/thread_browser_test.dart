@@ -25,6 +25,7 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
 
 import 'chat_kit.dart';
+import 'core_library.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
@@ -69,6 +70,8 @@ String _serverTabInFront(WidgetTester tester) =>
     tester.widget<ServerBrowserTab>(find.byType(ServerBrowserTab)).tab.tab;
 
 void main() {
+  setUpAll(() => CoreLibrary.instance);
+
   setUp(readPlainMarkdown);
 
   bool uploaded(ChatBench chat) =>

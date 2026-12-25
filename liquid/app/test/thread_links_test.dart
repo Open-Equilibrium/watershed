@@ -16,6 +16,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
 
 import 'chat_kit.dart';
+import 'core_library.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
@@ -29,6 +30,8 @@ BridgeTranscriptItem prompt(int turn, String text) => chatItem(
 );
 
 void main() {
+  setUpAll(() => CoreLibrary.instance);
+
   setUp(readPlainMarkdown);
   tearDown(() => askedLink.value = null);
 

@@ -8,6 +8,7 @@ import 'package:liquid/src/agent/file_find.dart';
 import 'package:liquid/src/agent/sealed_engine.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
 
+import 'core_library.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'preview_kit.dart';
@@ -43,6 +44,8 @@ List<List<String>> _people(int count) => [
 ];
 
 void main() {
+  setUpAll(() => CoreLibrary.instance);
+
   testWidgets('a database shows its tables page by page and closes with the '
       'panel', (tester) async {
     final database = FakeDatabase({

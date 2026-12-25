@@ -1849,6 +1849,7 @@ dependencies = [
  "rustix",
  "serde_json",
  "tokio",
+ "url",
 ]
 
 [[package]]
