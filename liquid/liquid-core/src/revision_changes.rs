@@ -387,9 +387,16 @@ fn targets(
     doc: &mut AutoCommit,
     hash: &ChangeHash,
 ) -> (Vec<ChangeHash>, Vec<Target>) {
-    let (deps, paths) = paths(doc, hash);
+    let Some(change) = doc.get_change_meta_by_hash(hash) else {
+        return (Vec::new(), Vec::new());
+    };
+    let deps = change.deps.to_vec();
+    let mut written = written(doc, hash).unwrap_or_default();
+    written.retain(|(path, _)| !path.last().is_some_and(|key| patch::is_mark_key(key)));
     let mut seen = HashSet::new();
-    let found = paths.iter().filter_map(|path| target(document, path));
+    let found = written
+        .iter()
+        .filter_map(|(path, _)| target(document, path));
     let found = found.filter(|target| seen.insert(target.clone()));
     (deps, found.collect())
 }
