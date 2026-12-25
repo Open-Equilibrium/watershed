@@ -119,7 +119,32 @@ class BoardController(final PageViews views, final BridgeView view)
 
   late final BlockWatch _followed;
 
-  List<BridgeElement> elements = const [];
+  List<BridgeElement> _written = const [];
+  List<BridgeElement> _shown = const [];
+
+  List<BridgeElement> get elements => _shown;
+
+  set elements(List<BridgeElement> next) {
+    final written = Map<BridgeElement, BridgeElement>.identity()
+      ..addEntries([
+        for (final (at, element) in _shown.indexed)
+          MapEntry(element, _written[at]),
+      ]);
+    _write([for (final element in next) written[element] ?? element]);
+  }
+
+  void _write(List<BridgeElement> written) {
+    _written = written;
+    _shown = settled(written);
+  }
+
+  void preview(Map<String, BridgeElement> moved) {
+    _shown = settled([
+      for (final element in _written) moved[element.id] ?? element,
+    ]);
+    notifyListeners();
+  }
+
   BridgeDrawingStyle style = .handDrawn;
   bool loaded = false;
   bool removed = false;
@@ -292,9 +317,7 @@ class BoardController(final PageViews views, final BridgeView view)
       }
       _followed.seen.shows(announced);
       removed = false;
-      elements = settled([
-        for (final element in board.elements) ?_onBoard(element),
-      ]);
+      _write([for (final element in board.elements) ?_onBoard(element)]);
       style = board.style;
       loaded = true;
       selected = {
@@ -351,8 +374,8 @@ class BoardController(final PageViews views, final BridgeView view)
     final removed = remove.toSet();
     final changes = {for (final changed in change) changed.id: changed};
     final pending = [for (final _ in add) '$pendingPrefix${_pending++}'];
-    elements = [
-      for (final element in elements)
+    _write([
+      for (final element in _written)
         if (!removed.contains(element.id))
           if (changes[element.id] case final changed?)
             _applied(element, changed)
@@ -360,8 +383,7 @@ class BoardController(final PageViews views, final BridgeView view)
             element,
       for (final (at, element) in add.indexed)
         copyElement(element, id: pending[at]),
-    ];
-    elements = settled(elements);
+    ]);
     selected = selected.difference(removed);
     notifyListeners();
     try {
@@ -391,13 +413,13 @@ class BoardController(final PageViews views, final BridgeView view)
       for (final (at, id) in stored.indexed)
         if (at < pending.length) pending[at]: id,
     };
-    elements = [
-      for (final element in elements)
+    _write([
+      for (final element in _written)
         if (ids[element.id] case final id?)
           copyElement(element, id: id)
         else
           element,
-    ];
+    ]);
     cache.renamed(ids);
     _trimCache();
     if (ids.isNotEmpty) notifyListeners();

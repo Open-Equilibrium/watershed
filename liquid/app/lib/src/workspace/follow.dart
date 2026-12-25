@@ -51,10 +51,11 @@ class SeenChanges() {
 
   void forget() => _shown = null;
 
-  void wrote({required bool stored}) => _shown = switch (_shown) {
-    final shown? when stored => shown + 1,
-    _ => null,
-  };
+  void wrote(BridgeApplied answer) {
+    if (_shown case final shown? when answer.action.isNotEmpty) {
+      _shown = shown + 1;
+    }
+  }
 }
 
 class FollowedSources(

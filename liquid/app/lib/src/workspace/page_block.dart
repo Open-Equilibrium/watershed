@@ -36,6 +36,9 @@ class BlockWatch(
             unawaited(read());
           }
         }, onError: failed);
+    _refused = views.refused
+        .where((id) => id == block)
+        .listen((_) => seen.forget());
     if (settled) {
       _settled = views.settled.where((id) => id == block).listen((_) {
         if (changed != null || !seen.current) unawaited(read());
@@ -44,11 +47,13 @@ class BlockWatch(
   }
 
   late final StreamSubscription<BridgeChange> _changes;
+  late final StreamSubscription<String> _refused;
   StreamSubscription<String>? _settled;
   final seen = SeenChanges();
 
   void dispose() {
     unawaited(_changes.cancel());
+    unawaited(_refused.cancel());
     unawaited(_settled?.cancel());
   }
 }

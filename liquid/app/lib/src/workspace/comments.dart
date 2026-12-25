@@ -133,13 +133,12 @@ class PageComments(
   Future<bool> write(BridgeMutation change) =>
       _write(() => state.apply(change));
 
-  Future<bool> _write(Future<Object?> Function() change) async {
+  Future<bool> _write(Future<BridgeApplied> Function() change) async {
     _writes++;
     var stored = false;
     try {
-      await change();
+      _seen.wrote(await change());
       stored = true;
-      _seen.wrote(stored: true);
     } on Object catch (error) {
       state.report('Liquid did not change the comments: $error');
     } finally {
