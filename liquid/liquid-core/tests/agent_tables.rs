@@ -3,9 +3,9 @@ use crate::common;
 use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
-    Actor, Allows, AreaId, AutomationSetup, BlockId, Capability, Cell, ChartSource, ChartValue,
-    Error, FieldKind, Filter, Grant, Layout, Match, Mutation, Origin, PageId, Permission, Proposal,
-    Purge, Request, SectionEdit, Sensitive, Step, Target, Template, Trigger,
+    Actor, AddressKind, Allows, AreaId, AutomationSetup, BlockId, Capability, Cell, ChartSource,
+    ChartValue, Error, FieldKind, Filter, Grant, Layout, Match, Mutation, Origin, PageId,
+    Permission, Proposal, Purge, Request, SectionEdit, Sensitive, Step, Target, Template, Trigger,
 };
 use serde_json::{Value, json};
 
@@ -574,6 +574,11 @@ fn no_change_tells_an_agent_that_a_table_it_cannot_read_was_deleted() {
             block: tasks.clone(),
             field: boss.clone(),
             table: None,
+        },
+        Mutation::SetFieldAddress {
+            block: tasks.clone(),
+            field: boss.clone(),
+            address: AddressKind::Url,
         },
         Mutation::RemoveField {
             block: tasks,

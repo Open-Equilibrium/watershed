@@ -1,3 +1,5 @@
+const pictureTypes = {'image/png', 'image/jpeg', 'image/gif', 'image/webp'};
+
 const _mediaTypes = {
   'png': 'image/png',
   'jpg': 'image/jpeg',

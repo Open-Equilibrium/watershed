@@ -167,17 +167,15 @@ pub(crate) fn looks_like_names(rows: &[Vec<Given>], region: &Region) -> bool {
         return false;
     };
     let mut seen = HashSet::new();
-    let kind = |cells: &[Given]| find_kind(cells, region, &[]).kind;
+    let plain = |cells: &[Given]| find_kind(cells, region, &[]) == FieldKind::Text.into();
     let named = first.iter().all(|cell| {
         let text = cell.text.trim();
-        !text.is_empty()
-            && seen.insert(text.to_lowercase())
-            && kind(std::slice::from_ref(cell)) == FieldKind::Text
+        !text.is_empty() && seen.insert(text.to_lowercase()) && plain(std::slice::from_ref(cell))
     });
     named
         && (0..first.len()).any(|at| {
             let column: Vec<Given> = below.iter().map(|row| row[at].clone()).collect();
-            kind(&column) != FieldKind::Text
+            !plain(&column)
         })
 }
 
@@ -356,7 +354,7 @@ impl<S: Store> Workspace<S> {
                 let column = &mut columns[places[0][at].ok_or(Error::OutOfRange)?];
                 let name = named.unwrap_or(FIRST_FIELD).to_owned();
                 let id = column.field.id.clone();
-                column.changed = name != FIRST_FIELD || found.kind != FieldKind::Text;
+                column.changed = name != FIRST_FIELD || found != FieldKind::Text.into();
                 column.field = Field {
                     id,
                     ..new_field(name.clone(), found)?

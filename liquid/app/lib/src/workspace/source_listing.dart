@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../controls.dart';
 import '../rust/api/source.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -66,13 +67,7 @@ class const SourceListing({
                             color: ws.textFaint,
                           ),
                           const SizedBox(width: WsMetrics.space2),
-                          Expanded(
-                            child: Text(
-                              entry.name,
-                              maxLines: 1,
-                              overflow: .ellipsis,
-                            ),
-                          ),
+                          Expanded(child: OneLine(entry.name, null)),
                           SizedBox(
                             width: 110,
                             child: Text(

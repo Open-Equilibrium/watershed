@@ -111,23 +111,14 @@ class const SetupControl({
                             (value == null ? 0 : WsMetrics.space1),
                       ),
                     ),
-                    child: Text(
+                    child: OneLine(
                       value == null ? label : '$label:',
-                      maxLines: 1,
-                      overflow: .ellipsis,
-                      style: compactStyle(ws.textMuted),
+                      compactStyle(ws.textMuted),
                     ),
                   ),
                   if (value != null) ...[
                     const SizedBox(width: WsMetrics.space1),
-                    Flexible(
-                      child: Text(
-                        value,
-                        maxLines: 1,
-                        overflow: .ellipsis,
-                        style: compactStyle(ws.text),
-                      ),
-                    ),
+                    Flexible(child: OneLine(value, compactStyle(ws.text))),
                   ],
                 ],
               ),

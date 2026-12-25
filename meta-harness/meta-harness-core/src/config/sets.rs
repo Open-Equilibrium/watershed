@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use super::desired::{Plan, Verdict};
@@ -9,7 +9,7 @@ use super::tools::T3_NAME;
 use super::{
     Block, Blocks, Follows, MAX_ENTRIES, MAX_NAME, MAX_TOTAL, ToolChoice, check_name, json,
 };
-use crate::store::failed;
+use crate::database::Database;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS capability_sets (
@@ -203,11 +203,9 @@ fn check_label(what: &str, text: &str) -> Result<(), String> {
 }
 
 pub(crate) fn load(db: &Connection) -> Result<Option<Sets>, String> {
-    db.query_row("SELECT sets FROM capability_sets", [], |row| {
+    db.found("SELECT sets FROM capability_sets", [], |row| {
         row.get::<_, String>(0)
-    })
-    .optional()
-    .map_err(failed)?
+    })?
     .map(|text| {
         serde_json::from_str(&text).map_err(|e| format!("The Meta-Harness store is damaged: {e}"))
     })
@@ -215,10 +213,8 @@ pub(crate) fn load(db: &Connection) -> Result<Option<Sets>, String> {
 }
 
 pub(crate) fn save(db: &Connection, sets: &Sets) -> Result<(), String> {
-    db.execute(
+    db.run(
         "INSERT OR REPLACE INTO capability_sets (only, sets) VALUES (0, ?1)",
         [json(sets)],
     )
-    .map(drop)
-    .map_err(failed)
 }

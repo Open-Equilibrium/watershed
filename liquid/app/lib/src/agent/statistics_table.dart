@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -76,7 +77,7 @@ class const StatisticsLegend(
             mainAxisSize: .min,
             spacing: 5,
             children: [
-              ColourDot(colour, size: 8, radius: 2),
+              ColourDot(colour, radius: 2),
               Text(label, style: smallStyle(ws.textFaint)),
               if (value.isNotEmpty)
                 Text(value, style: smallStyle(ws.text).tabular),
@@ -85,20 +86,6 @@ class const StatisticsLegend(
       ],
     );
   }
-}
-
-class const ColourDot(
-  final Color colour, {
-  super.key,
-  final double size = 8,
-  final double radius = 4,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(color: colour, borderRadius: .circular(radius)),
-  );
 }
 
 class const _BreakdownRow({

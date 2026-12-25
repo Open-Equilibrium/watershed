@@ -75,8 +75,6 @@ class const _StatusRow({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    Text line(String text, TextStyle style) =>
-        Text(text, maxLines: 1, overflow: .ellipsis, style: style);
     return Padding(
       padding: const .symmetric(horizontal: 10, vertical: WsMetrics.space2),
       child: Row(
@@ -87,15 +85,15 @@ class const _StatusRow({
             child: Column(
               crossAxisAlignment: .start,
               children: [
-                line(title, compactStyle(ws.text, WsMetrics.fwMedium)),
+                OneLine(title, compactStyle(ws.text, WsMetrics.fwMedium)),
                 if (description case final description?)
                   if (tooltip case final tooltip?)
                     Tooltip(
                       message: tooltip,
-                      child: line(description, smallStyle(ws.textMuted)),
+                      child: OneLine(description, smallStyle(ws.textMuted)),
                     )
                   else
-                    line(description, smallStyle(ws.textMuted)),
+                    OneLine(description, smallStyle(ws.textMuted)),
               ],
             ),
           ),
@@ -129,7 +127,7 @@ class const _SplitRow({
       onTap: onPressed,
       children: [
         Icon(_quickIcon(quick), size: 16, color: ws.textFaint),
-        Flexible(child: Text(quick.label, maxLines: 1, overflow: .ellipsis)),
+        Flexible(child: OneLine(quick.label, null)),
       ],
     );
     final entries = status == null

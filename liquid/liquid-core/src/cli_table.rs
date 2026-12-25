@@ -5,7 +5,7 @@ use liquid_channel::{Failure, MAX_CHANGE_BYTES, MAX_ROWS_PER_CHANGE, ROWS_DEFAUL
 use serde_json::{Map, Value, json};
 
 use crate::cli::{Answer, Call, answer, missing, pick, sorting, usage};
-use crate::database::{self, Database, Field, valid_date};
+use crate::database::{Database, Field, valid_date};
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort, check_filter, check_sort};
 use crate::mutation::Cells;
 use crate::role::Scope;
@@ -617,7 +617,7 @@ impl<S: Store> Workspace<S> {
                 let mut value = json!({
                     "id": field.id.to_string(),
                     "name": field.name,
-                    "kind": database::kind_name(field.kind),
+                    "kind": field.kind_name(),
                 });
                 if !field.options.is_empty() {
                     value["options"] = json!(

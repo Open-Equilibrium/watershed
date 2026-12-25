@@ -6,7 +6,6 @@ import 'package:liquid/src/agent/workflows_page.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/rust/api/workflows.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/settings/host_settings_pane.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -86,9 +85,9 @@ void main() {
     addTearDown(settings.dispose);
     final host = FakeAgentHost()
       ..workflowInbox = BridgeWorkflowInbox(runs: runs, questions: questions)
-      ..hostSettingsValue = applyHostSettingsPatch(
-        FakeAgentHost().hostSettingsValue,
-        BridgeHostSettingsPatch(settleAfterOff: false, workflows: on),
+      ..hostSettingsValue = patchedHostSettings(
+        settings: FakeAgentHost().hostSettingsValue,
+        patch: BridgeHostSettingsPatch(settleAfterOff: false, workflows: on),
       );
     final state = SessionState(host);
     addTearDown(state.dispose);
@@ -149,9 +148,9 @@ void main() {
       final host = await pumpPage(tester, on: false);
       Future<void> turn(bool on) async {
         settings.value = 'labs';
-        host.hostSettingsValue = applyHostSettingsPatch(
-          host.hostSettingsValue,
-          BridgeHostSettingsPatch(settleAfterOff: false, workflows: on),
+        host.hostSettingsValue = patchedHostSettings(
+          settings: host.hostSettingsValue,
+          patch: BridgeHostSettingsPatch(settleAfterOff: false, workflows: on),
         );
         settings.value = null;
         await tester.pumpAndSettle();

@@ -105,11 +105,9 @@ class const AreaHeader({
         if (index > 0) Text('›', style: TextStyle(color: ws.textMuted)),
         if (index == shown.length - 1)
           Flexible(
-            child: Text(
+            child: OneLine(
               crumb,
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: TextStyle(color: ws.text, fontWeight: WsMetrics.fwMedium),
+              TextStyle(color: ws.text, fontWeight: WsMetrics.fwMedium),
             ),
           )
         else

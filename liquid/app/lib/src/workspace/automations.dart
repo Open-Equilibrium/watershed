@@ -159,12 +159,8 @@ class _AutomationsDialogState() extends State<AutomationsDialog> {
         ),
       ),
     );
-    Widget text(String shown, {Color? color}) => Text(
-      shown,
-      maxLines: 1,
-      overflow: .ellipsis,
-      style: uiStyle(color ?? ws.text),
-    );
+    Widget text(String shown, {Color? color}) =>
+        OneLine(shown, uiStyle(color ?? ws.text));
     return ValueListenableBuilder(
       valueListenable: _state.automations,
       builder: (context, every, _) {
@@ -280,22 +276,11 @@ class const AutomationStatus({
     return Row(
       children: [
         if (icon == null)
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: color, shape: .circle),
-          )
+          ColourDot(color)
         else
           Icon(icon, size: 12, color: color),
         const SizedBox(width: WsMetrics.space2),
-        Flexible(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: .ellipsis,
-            style: uiStyle(color),
-          ),
-        ),
+        Flexible(child: OneLine(label, uiStyle(color))),
       ],
     );
   }

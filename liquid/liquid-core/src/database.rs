@@ -163,7 +163,7 @@ impl NumberFormat {
     fn shown(&self) -> Vec<String> {
         let mut shown = Vec::new();
         match &self.style {
-            NumberStyle::Plain => {}
+            NumberStyle::Plain | NumberStyle::Address(_) => {}
             NumberStyle::Percent => shown.push("Percent".into()),
             NumberStyle::Currency(code) => shown.push(code.clone()),
         }
@@ -185,6 +185,7 @@ pub enum NumberStyle {
     Plain,
     Percent,
     Currency(String),
+    Address(crate::AddressKind),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -970,7 +971,7 @@ pub(crate) fn kind(name: Option<&str>) -> Option<FieldKind> {
     })
 }
 
-fn kind_label(kind: FieldKind) -> String {
+pub(crate) fn kind_label(kind: FieldKind) -> String {
     if kind == FieldKind::Id {
         return "ID".into();
     }
@@ -1154,8 +1155,14 @@ pub(crate) fn change_field(
         }
         rename_field(doc, block, id, &change.name)?;
     }
-    if change.kind == FieldKind::Number {
-        set_format(doc, block, id, &change.format)?;
+    let address = change.format.address().is_some();
+    match change.kind {
+        FieldKind::Number => set_format(doc, block, id, &change.format)?,
+        FieldKind::Text if address => set_format(doc, block, id, &change.format)?,
+        _ => {
+            let (entry, _) = field(doc, block, id)?;
+            drop_address(doc, &entry)?;
+        }
     }
     if change.found {
         let (entry, _) = field(doc, block, id)?;
@@ -1286,7 +1293,12 @@ pub(crate) fn set_format(
     format: &NumberFormat,
 ) -> Result<(), Error> {
     let (entry, kind) = field(doc, block, field_id)?;
-    if !matches!(kind, FieldKind::Number | FieldKind::Formula) {
+    let address = format.address().is_some();
+    if !match kind {
+        FieldKind::Number | FieldKind::Formula => !address,
+        FieldKind::Text => address,
+        _ => false,
+    } {
         return Err(Error::WrongKind);
     }
     let currency = match &format.style {
@@ -1307,6 +1319,36 @@ pub(crate) fn set_format(
         FORMAT,
         serde_json::to_string(format).map_err(|_| Error::WrongKind)?,
     )?)
+}
+
+fn format_of(doc: &AutoCommit, entry: &ObjId) -> NumberFormat {
+    let json = model::string(doc, entry, FORMAT);
+    let format = json.and_then(|json| serde_json::from_str(&json).ok());
+    format.unwrap_or_default()
+}
+
+fn drop_address(doc: &mut AutoCommit, entry: &ObjId) -> Result<bool, Error> {
+    let address = format_of(doc, entry).address().is_some();
+    if address {
+        doc.delete(entry, FORMAT)?;
+    }
+    Ok(address)
+}
+
+pub(crate) fn set_address(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    field_id: &FieldId,
+    address: crate::AddressKind,
+) -> Result<(), Error> {
+    let (entry, from) = field(doc, block, field_id)?;
+    if from != FieldKind::Text {
+        set_kind(doc, index, block, field_id, (FieldKind::Text, false))?;
+    } else if format_of(doc, &entry).address() == Some(address) {
+        return Err(Error::NoChange);
+    }
+    set_format(doc, block, field_id, &NumberFormat::of_address(address))
 }
 
 const SHOWN_KEPT: usize = 3;
@@ -1333,8 +1375,9 @@ pub(crate) fn set_kind(
     if !convertible(from) || !convertible(to) || (several && to != FieldKind::Select) {
         return Err(Error::WrongKind);
     }
+    let plain = drop_address(doc, &field_entry)?;
     if from == to {
-        return Err(Error::NoChange);
+        return if plain { Ok(()) } else { Err(Error::NoChange) };
     }
     let block_entry = entry(doc, block)?;
     let rows = map(doc, &block_entry, ROWS)?;
@@ -2806,8 +2849,9 @@ fn read_field(doc: &AutoCommit, fields: &ObjId, field: model::Entry) -> Option<F
         brought: Vec::new(),
         format: field
             .get(FORMAT)
-            .and_then(|json| serde_json::from_str(json).ok())
-            .unwrap_or_default(),
+            .and_then(|json| serde_json::from_str::<NumberFormat>(json).ok())
+            .unwrap_or_default()
+            .fitting(kind),
         several: match kind {
             FieldKind::Link => field.get(SEVERAL) != Some("false"),
             FieldKind::Select => field.get(SEVERAL) == Some("true"),
@@ -2859,7 +2903,7 @@ pub(crate) fn shown_field(
         }
         _ => Vec::new(),
     };
-    let (shown, kind) = (&field.name, kind_label(field.kind));
+    let (shown, kind) = (&field.name, field.kind_label());
     Some(if details.is_empty() {
         format!("{shown} ({kind})")
     } else {

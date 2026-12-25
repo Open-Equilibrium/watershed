@@ -1,11 +1,11 @@
 mod links;
 mod pairing;
 
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::store::failed;
+use crate::database::Database;
 use crate::util::hex;
 
 pub use links::{HostList, LinkedHostInfo};
@@ -105,22 +105,18 @@ impl Access {
 }
 
 pub(crate) fn pin_t3_label(db: &Connection, client: &str, label: &str) -> Result<String, String> {
-    let recorded: Option<(String, String)> = db
-        .query_row(
-            "SELECT requested, label FROM host_label WHERE client = ?1",
-            [client],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()
-        .map_err(failed)?;
+    let recorded: Option<(String, String)> = db.found(
+        "SELECT requested, label FROM host_label WHERE client = ?1",
+        [client],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
     match recorded {
         None => {
             let unique = unique_label(label, &held_t3_labels(db, client)?);
-            db.execute(
+            db.run(
                 "INSERT INTO host_label (client, requested, label) VALUES (?1, ?2, ?3)",
                 [client, label, unique.as_str()],
-            )
-            .map_err(failed)?;
+            )?;
             Ok(unique)
         }
         Some((requested, unique))
@@ -141,21 +137,11 @@ pub(crate) fn link_session_label(environment: &str) -> String {
 }
 
 pub(crate) fn held_t3_labels(db: &Connection, client: &str) -> Result<Vec<String>, String> {
-    let mut statement = db
-        .prepare("SELECT client, label, migrated_from FROM host_label")
-        .map_err(failed)?;
-    let rows = statement
-        .query_map([], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, Option<String>>(2)?,
-            ))
-        })
-        .map_err(failed)?;
+    let sql = "SELECT client, label, migrated_from FROM host_label";
+    let rows: Vec<(String, String, Option<String>)> =
+        db.all(sql, [], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
     let (mut held, mut own) = (Vec::new(), Vec::new());
-    for row in rows {
-        let (holder, label, migrated_from) = row.map_err(failed)?;
+    for (holder, label, migrated_from) in rows {
         let labels = std::iter::once(label)
             .chain(migrated_from)
             .map(|label| link_session_label(&label));
@@ -193,19 +179,10 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
         ],
     )?;
     if added.contains(&"requested") {
-        db.execute("UPDATE host_label SET requested = label", [])
-            .map_err(failed)?;
+        db.run("UPDATE host_label SET requested = label", [])?;
     }
-    let rows: Vec<(String, String)> = {
-        let mut statement = db
-            .prepare("SELECT client, label FROM host_label ORDER BY rowid")
-            .map_err(failed)?;
-        statement
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-            .map_err(failed)?
-            .collect::<Result<_, _>>()
-            .map_err(failed)?
-    };
+    let sql = "SELECT client, label FROM host_label ORDER BY rowid";
+    let rows: Vec<(String, String)> = db.all(sql, [], |row| Ok((row.get(0)?, row.get(1)?)))?;
     let mut reserved: Vec<String> = rows
         .iter()
         .map(|(_, label)| link_session_label(label))
@@ -215,11 +192,10 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
         let session = link_session_label(&label);
         if claimed.contains(&session) {
             let unique = unique_label(&label, &reserved);
-            db.execute(
+            db.run(
                 "UPDATE host_label SET label = ?1, migrated_from = ?2 WHERE client = ?3",
                 [unique.as_str(), label.as_str(), client.as_str()],
-            )
-            .map_err(failed)?;
+            )?;
             reserved.push(link_session_label(&unique));
         } else {
             claimed.push(session);
@@ -246,24 +222,19 @@ fn is_js_space(c: char) -> bool {
 }
 
 pub(crate) fn requested_t3_label(db: &Connection, client: &str) -> Result<Option<String>, String> {
-    db.query_row(
+    db.found(
         "SELECT requested FROM host_label WHERE client = ?1",
         [client],
         |row| row.get(0),
     )
-    .optional()
-    .map_err(failed)
 }
 
 pub(crate) fn own_session_labels(db: &Connection, client: &str) -> Result<Vec<String>, String> {
-    let recorded: Option<(String, Option<String>)> = db
-        .query_row(
-            "SELECT label, migrated_from FROM host_label WHERE client = ?1",
-            [client],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()
-        .map_err(failed)?;
+    let recorded: Option<(String, Option<String>)> = db.found(
+        "SELECT label, migrated_from FROM host_label WHERE client = ?1",
+        [client],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
     Ok(recorded
         .into_iter()
         .flat_map(|(label, migrated_from)| std::iter::once(label).chain(migrated_from))
@@ -295,26 +266,21 @@ pub(crate) fn same(given: &[u8], expected: &[u8]) -> bool {
 }
 
 pub(crate) fn remote_port(db: &Connection) -> Result<Option<u16>, String> {
-    let value: Option<String> = db
-        .query_row(
-            "SELECT value FROM setting WHERE key = 'remote_port'",
-            [],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(failed)?;
+    let value: Option<String> = db.found(
+        "SELECT value FROM setting WHERE key = 'remote_port'",
+        [],
+        |row| row.get(0),
+    )?;
     Ok(value.and_then(|value| value.parse().ok()))
 }
 
 pub(crate) fn set_remote_port(db: &Connection, port: Option<u16>) -> Result<(), String> {
     match port {
-        Some(port) => db.execute(
+        Some(port) => db.run(
             "INSERT INTO setting (key, value) VALUES ('remote_port', ?1) \
              ON CONFLICT (key) DO UPDATE SET value = excluded.value",
             [port.to_string()],
         ),
-        None => db.execute("DELETE FROM setting WHERE key = 'remote_port'", []),
+        None => db.run("DELETE FROM setting WHERE key = 'remote_port'", []),
     }
-    .map(|_| ())
-    .map_err(failed)
 }

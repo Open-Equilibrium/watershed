@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../rust/api/details.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -26,9 +27,7 @@ class const ProjectScriptsSection({
               size: 16,
               color: context.ws.textFaint,
             ),
-            Flexible(
-              child: Text(script.name, maxLines: 1, overflow: .ellipsis),
-            ),
+            Flexible(child: OneLine(script.name, null)),
             IconButton(
               key: Key('run ${script.id}'),
               tooltip: 'Run ${script.name}',

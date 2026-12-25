@@ -224,13 +224,11 @@ class _ImageViewerState() extends State<ImageViewer> {
             Flexible(
               child: Semantics(
                 liveRegion: true,
-                child: Text(
+                child: OneLine(
                   count > 1
                       ? '${shown.name} (${_index % count + 1}/$count)'
                       : shown.name,
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: uiStyle(ws.text),
+                  uiStyle(ws.text),
                 ),
               ),
             ),

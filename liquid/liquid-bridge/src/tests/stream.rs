@@ -73,7 +73,7 @@ fn delta_at(sequence: u64, text: &str) -> BridgeEvent {
 fn empty_snapshot() -> Snapshot {
     serde_json::from_value(serde_json::json!({
         "sequence": 9, "turns": [], "transcript": [], "requests": [],
-        "handoff": null, "tools": null,
+        "handoff": null, "tools": null, "instructions": [], "activity": {"background": []},
     }))
     .expect("a snapshot")
 }

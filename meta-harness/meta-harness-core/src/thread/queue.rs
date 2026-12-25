@@ -25,7 +25,6 @@ pub enum QueuedSource {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
-#[serde(default)]
 pub struct QueuedMessage {
     pub source: QueuedSource,
     pub files: Vec<Attachment>,

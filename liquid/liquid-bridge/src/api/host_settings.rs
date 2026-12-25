@@ -1,4 +1,7 @@
 use flutter_rust_bridge::frb;
+use meta_harness_core::default_snooze_presets;
+
+use crate::mirror::Mirror;
 
 #[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,10 +113,12 @@ pub enum BridgeWritingMode {
     Custom,
 }
 
+#[frb]
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BridgeHostSettingsPatch {
     pub settle_on_merge: Option<bool>,
     pub settle_after_days: Option<u32>,
+    #[frb(default = false)]
     pub settle_after_off: bool,
     pub keep_pull_requests: Option<bool>,
     pub start_from_remote: Option<bool>,
@@ -145,4 +150,39 @@ pub struct BridgeHostSettingsPatch {
     pub continue_after_restarts: Option<bool>,
     pub keep_awake: Option<bool>,
     pub suggest_prompts: Option<bool>,
+}
+
+macro_rules! patched {
+    ($settings:ident, $patch:ident: $($field:ident),*) => {{
+        let BridgeHostSettingsPatch { settle_after_days, settle_after_off, $($field),* } = $patch;
+        BridgeHostSettings {
+            settle_after_days: settle_after_days
+                .or($settings.settle_after_days)
+                .filter(|_| !settle_after_off),
+            worktree_policy_overrides: $settings.worktree_policy_overrides,
+            $($field: $field.unwrap_or($settings.$field)),*
+        }
+    }};
+}
+
+#[frb(sync)]
+pub fn patched_host_settings(
+    settings: BridgeHostSettings,
+    patch: BridgeHostSettingsPatch,
+) -> BridgeHostSettings {
+    patched!(settings, patch:
+        settle_on_merge, keep_pull_requests, start_from_remote, writing_mode, custom_instructions,
+        follow_templates, snooze_presets, auto_resume_limited_threads, snooze_limited_threads,
+        add_project_base_directory, ghq_clone_layout, thread_title_instructions,
+        worktrees_directory, worktree_submodules, branch_naming_mode, branch_name_prefix,
+        branch_name_instructions, worktree_keep_when, worktree_after, worktree_settled_after,
+        worktree_on_delete, worktree_on_merge, worktree_unchanged, workflows,
+        auto_update_providers, merge_method, remove_agent_credits, git_fetch_seconds,
+        continue_after_restarts, keep_awake, suggest_prompts
+    )
+}
+
+#[frb(sync)]
+pub fn snooze_defaults() -> Vec<BridgeSnoozePreset> {
+    default_snooze_presets().mirror()
 }

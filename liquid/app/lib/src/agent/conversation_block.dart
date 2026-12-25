@@ -155,10 +155,9 @@ class _ConversationBlockState()
       ],
       withNew: !held.isNew,
       label: (listed) => listed == null ? 'New thread' : detailOf(listed),
-      icon: (listed) => Icon(
+      icon: (listed) => SmallIcon(
         listed == null ? LucideIcons.plus : LucideIcons.messagesSquare,
-        size: WsMetrics.iconSm,
-        color: context.ws.textMuted,
+        context.ws.textMuted,
       ),
       rowKey: (listed) =>
           ValueKey('conversation ${listed?.thread.id ?? 'new'}'),

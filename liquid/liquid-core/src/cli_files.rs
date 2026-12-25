@@ -4,7 +4,6 @@ use serde_json::{Map, Value, json};
 use crate::cli::{Answer, Call, answer, missing, usage};
 use crate::cli_table::{field_named, split};
 use crate::csv_file::MAX_IMPORTED_ROWS;
-use crate::database::kind_name;
 use crate::store::Store;
 use crate::{
     Actor, AreaId, BlockId, Changed, ColumnCheck, ColumnChoice, ColumnTo, Error, FieldId,
@@ -36,7 +35,7 @@ fn column_json(column: &ColumnCheck) -> Value {
         ColumnTo::New => told["to"] = json!("a new field"),
         ColumnTo::Field(_) => told["to"] = json!(column.field),
     }
-    told["kind"] = json!(kind_name(column.kind.kind));
+    told["kind"] = json!(column.kind.kind_name());
     if column.kind.several {
         told["several"] = json!(true);
     }

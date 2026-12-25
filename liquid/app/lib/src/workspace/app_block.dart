@@ -142,13 +142,7 @@ class _AppBlockState() extends State<AppBlock> {
               color: ws.textMuted,
             ),
             const SizedBox(width: WsMetrics.space2),
-            Flexible(
-              child: Text(
-                title.isEmpty ? 'App' : title,
-                maxLines: 1,
-                overflow: .ellipsis,
-              ),
-            ),
+            Flexible(child: OneLine(title.isEmpty ? 'App' : title, null)),
             if (inUse case final version?)
               Padding(
                 padding: const .only(left: WsMetrics.space2),

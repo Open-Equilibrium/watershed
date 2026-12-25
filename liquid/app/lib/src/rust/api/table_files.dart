@@ -31,6 +31,7 @@ class BridgeColumnCheck {
   final String? into;
   final String field;
   final BridgeFieldKind kind;
+  final BridgeAddressKind? address;
   final bool several;
   final BridgeNumberFormat? format;
   final String? table;
@@ -51,6 +52,7 @@ class BridgeColumnCheck {
     this.into,
     required this.field,
     required this.kind,
+    this.address,
     required this.several,
     this.format,
     this.table,
@@ -73,6 +75,7 @@ class BridgeColumnCheck {
       into.hashCode ^
       field.hashCode ^
       kind.hashCode ^
+      address.hashCode ^
       several.hashCode ^
       format.hashCode ^
       table.hashCode ^
@@ -97,6 +100,7 @@ class BridgeColumnCheck {
           into == other.into &&
           field == other.field &&
           kind == other.kind &&
+          address == other.address &&
           several == other.several &&
           format == other.format &&
           table == other.table &&
@@ -116,6 +120,7 @@ class BridgeColumnChoice {
   final String? field;
   final String? name;
   final BridgeFieldKind? kind;
+  final BridgeAddressKind? address;
   final bool several;
   final String? table;
   final bool turned;
@@ -126,6 +131,7 @@ class BridgeColumnChoice {
     this.field,
     this.name,
     this.kind,
+    this.address,
     this.several = false,
     this.table,
     this.turned = false,
@@ -138,6 +144,7 @@ class BridgeColumnChoice {
       field.hashCode ^
       name.hashCode ^
       kind.hashCode ^
+      address.hashCode ^
       several.hashCode ^
       table.hashCode ^
       turned.hashCode ^
@@ -152,6 +159,7 @@ class BridgeColumnChoice {
           field == other.field &&
           name == other.name &&
           kind == other.kind &&
+          address == other.address &&
           several == other.several &&
           table == other.table &&
           turned == other.turned &&

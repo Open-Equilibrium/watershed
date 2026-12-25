@@ -302,14 +302,7 @@ class _ArchivePreviewState() extends State<ArchivePreview> with SealedPreview {
                 disabledReason: 'This is the top folder',
                 onPressed: shown == null && _folder.isEmpty ? null : _back,
               ),
-              Expanded(
-                child: Text(
-                  heading,
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: smallStyle(context.ws.text),
-                ),
-              ),
+              Expanded(child: OneLine(heading, smallStyle(context.ws.text))),
               Text(
                 '${counted(entries.length, 'entry', 'entries')} · '
                 '${formatBytes(_size!)}',

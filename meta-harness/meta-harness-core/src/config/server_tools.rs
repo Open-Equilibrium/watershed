@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use super::tools::filled;
 use super::{Blocks, HostValues, McpServer, ValueKind, json};
-use crate::store::failed;
+use crate::database::Database;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS server_tools (
@@ -191,11 +191,10 @@ pub(crate) fn save(
         seen_ms: now,
         ..seen.tidied(values)
     };
-    db.execute(
+    db.run(
         "INSERT OR REPLACE INTO server_tools (server, given, seen) VALUES (?1, ?2, ?3)",
         params![server, asked, json(&seen)],
-    )
-    .map_err(failed)?;
+    )?;
     Ok(seen)
 }
 
@@ -204,15 +203,11 @@ pub(crate) fn all(
     blocks: &Blocks,
     values: &HostValues,
 ) -> Result<BTreeMap<String, ServerTools>, String> {
-    let mut query = db
-        .prepare("SELECT server, given, seen FROM server_tools")
-        .map_err(failed)?;
-    let rows = query
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
-        .map_err(failed)?;
+    let sql = "SELECT server, given, seen FROM server_tools";
+    let rows: Vec<(String, String, String)> =
+        db.all(sql, [], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
     let mut servers = BTreeMap::new();
-    for row in rows {
-        let (server, saved, seen): (String, String, String) = row.map_err(failed)?;
+    for (server, saved, seen) in rows {
         let definition = blocks.mcp_servers.get(&server);
         if definition.is_some_and(|definition| given(&server, definition, values) == saved) {
             servers.insert(

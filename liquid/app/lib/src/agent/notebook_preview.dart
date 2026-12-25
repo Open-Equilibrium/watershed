@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../format.dart';
 import '../highlight.dart';
+import '../media_type.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
@@ -20,7 +21,6 @@ const _maxText = 256000;
 const _maxImage = 4 * 1024 * 1024;
 const maxNotebookBytes = 8 * 1024 * 1024;
 const _page = 20;
-const _images = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 final _ansi = RegExp(r'\x1B\[[0-?]*[ -/]*[@-~]');
 final _osc = RegExp(r'\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)?');
 const _tooLarge = NotebookError('A notebook cell is too large to preview.');
@@ -83,7 +83,7 @@ NotebookOutput? _output(Map<Object?, Object?> output) {
     case 'execute_result' || 'display_data':
       final data = output['data'];
       if (data is! Map) return null;
-      for (final mime in _images) {
+      for (final mime in pictureTypes) {
         final encoded = switch (data[mime]) {
           final String text => text,
           final List<Object?> parts => parts.whereType<String>().join(),
