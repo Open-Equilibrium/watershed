@@ -302,6 +302,82 @@ fn a_view_whose_worker_stops_opens_again_and_still_says_why_and_what_was_done() 
 }
 
 #[test]
+fn a_view_that_reaches_its_limit_keeps_saying_what_was_done_when_its_rows_change() {
+    let endless = EAGER_UI.replace("i < 65", "i < 3").replace(
+        "addTask({ title: \"More\" });\n",
+        "addTask({ title: \"More\" });\n    for (;;) {}\n",
+    );
+    let (_folder, workspace, page, app) = app_with_ui("app-view-limit", &endless);
+    let seen = watch(&workspace, 6, &page, &app, None);
+    let tree = wait_for(&workspace, 6, &seen, |tree| shows_text(tree, "0 rows"));
+    workspace
+        .send_app_event(6, handler(&tree, "button", "onClick"), "null".into())
+        .unwrap();
+    let crashed = |item: &ViewOutcome| matches!(item, ViewOutcome::Crashed(_));
+    let mut progress = Progress::from(0);
+    let mut confirmed = || {
+        let shown = seen.lock().unwrap().len();
+        workspace.confirm_app_view(6, shown as i64);
+        assert!(!progress.stopped(|| shown), "{seen:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    while !seen.lock().unwrap().iter().any(crashed) {
+        confirmed();
+    }
+    workspace.settle_reruns();
+    confirmed();
+    workspace.close_app_view(6);
+    while Arc::strong_count(&seen) > 1 {
+        confirmed();
+    }
+    let seen = seen.lock().unwrap();
+    let mut told = seen.iter().filter(|item| crashed(item));
+    assert!(
+        told.all(|item| matches!(item, ViewOutcome::Crashed(told) if told.ends_with("; actions done before: 3"))),
+        "{seen:?}"
+    );
+}
+
+#[test]
+fn a_view_that_loses_its_worker_twice_still_says_why_until_the_person_has_seen_it() {
+    let (_folder, workspace, page, app) = app_with_ui("app-view-twice", EAGER_UI);
+    let seen = [7, 8].map(|view| watch(&workspace, view, &page, &app, None));
+    let shows = |at: usize, after: usize, rows: &str| {
+        wait_for(&workspace, 7 + at as i64, &seen[at], |tree| {
+            seen[at].lock().unwrap().len() > after && shows_text(tree, rows)
+        })
+    };
+    let tree = shows(0, 0, "0 rows");
+    shows(1, 0, "0 rows");
+    workspace.crash_app_view_worker(7, 3);
+    workspace
+        .send_app_event(7, handler(&tree, "button", "onClick"), "null".into())
+        .unwrap();
+    let told = |tree: &Value| {
+        let asks = tree["css"]["asks"].to_string();
+        asks.contains("the App worker stopped; actions done before: 3")
+    };
+    let step = |view: i64, ran: u64| {
+        let step = json!({"op": "read", "ran": ran}).to_string();
+        workspace.send_app_event(view, 0, step).unwrap();
+    };
+    let lose_it_again = || {
+        shows(1, 0, "3 rows");
+        let after = seen[0].lock().unwrap().len();
+        workspace.crash_app_view_worker(7, 0);
+        step(8, 0);
+        shows(0, after, "3 rows")
+    };
+    assert!(told(&shows(0, 0, "3 rows")));
+    assert!(told(&lose_it_again()));
+    step(7, 1);
+    assert!(!told(&lose_it_again()));
+    for view in [7, 8] {
+        workspace.close_app_view(view);
+    }
+}
+
+#[test]
 fn a_view_that_adds_many_rows_in_one_action_adds_them_all_and_one_undo_takes_them_back() {
     let at_once = EAGER_UI.replace("\"addTask\"", "\"addTasks\"").replace(
         "for (let i = 0; i < 65; i++) await addTask({ title: \"More\" });",

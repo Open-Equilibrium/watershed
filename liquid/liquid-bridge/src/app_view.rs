@@ -89,18 +89,22 @@ struct ViewState {
     received: HashMap<u64, u64>,
     refused: Option<String>,
     done: usize,
+    failed: Option<(AppError, ViewOutcome)>,
     stopped: Option<String>,
 }
 
 impl ViewState {
     fn failure(&mut self, error: AppError) -> ViewOutcome {
-        match (self.refused.take(), self.done) {
-            (Some(refusal), _) if error.kind() == AppErrorKind::Run => {
+        let failure = match (self.failed.take(), self.refused.take(), self.done) {
+            (Some((first, told)), _, 0) if first == error => told,
+            (_, Some(refusal), _) if error.kind() == AppErrorKind::Run => {
                 ViewOutcome::Refused(refusal)
             }
-            (_, 0) => ViewOutcome::Crashed(error.message().to_owned()),
-            (_, done) => ViewOutcome::Crashed(format!("{error}; actions done before: {done}")),
-        }
+            (_, _, 0) => ViewOutcome::Crashed(error.message().to_owned()),
+            (_, _, done) => ViewOutcome::Crashed(format!("{error}; actions done before: {done}")),
+        };
+        self.failed = Some((error, failure.clone()));
+        failure
     }
 }
 
@@ -144,6 +148,7 @@ impl Driver {
                         received: HashMap::new(),
                         refused: None,
                         done: 0,
+                        failed: None,
                         stopped: None,
                     },
                 );
@@ -154,6 +159,11 @@ impl Driver {
                 handler,
                 value,
             } => {
+                if let Some(state) = self.views.get_mut(&view)
+                    && value["ran"].as_u64() > Some(0)
+                {
+                    state.stopped = None;
+                }
                 self.act(view, |worker, host| {
                     worker.view_event(view as u64, handler, value, host)
                 });
@@ -236,7 +246,7 @@ impl Driver {
                 self.emit(view, outcome);
                 if self.worker.as_mut().is_some_and(AppWorker::lost_views) {
                     if let Some(state) = self.views.get_mut(&view) {
-                        state.stopped = failure;
+                        state.stopped = failure.or(state.stopped.take());
                     }
                     self.reopen_all();
                 }
@@ -277,12 +287,7 @@ impl Driver {
             match self.session(view, None, |worker, host| {
                 worker.reopen_view(view as u64, stopped, host)
             }) {
-                Turn::Answered(outcome) => {
-                    if let Some(state) = self.views.get_mut(&view) {
-                        state.stopped = None;
-                    }
-                    self.emit(view, outcome);
-                }
+                Turn::Answered(outcome) => self.emit(view, outcome),
                 Turn::Reloaded if attempts > 0 => return self.reopen(attempts - 1),
                 Turn::Reloaded => {}
             }
@@ -359,6 +364,9 @@ impl Driver {
         let Some(state) = self.views.get_mut(&view) else {
             return;
         };
+        if outcome.is_ok() {
+            state.failed = None;
+        }
         let outcome = match outcome {
             Ok(tree) if tree["type"] == "same" => return,
             Ok(frame) if frame["type"] == "frame" => joined(frame, state.latest.waiting()),
