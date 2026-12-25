@@ -111,11 +111,14 @@ void main() {
       await links.connect(null);
       const north = BridgeFollows(workspace: 'Workspace', name: 'North');
 
-      await links.follow(null, north);
+      await links.host(null).capabilitiesFollow(north);
 
-      expect(await links.follows(null), north);
+      expect(await links.host(null).capabilitiesFollows(), north);
       expect(local.calls, contains('follow Workspace'));
-      await expectLater(links.follows(studio), throwsA(isA<AgentHostsError>()));
+      await expectLater(
+        links.host(studio).capabilitiesFollows(),
+        throwsA(isA<AgentHostsError>()),
+      );
     });
 
     test('what was meant for one agent host never reaches another one at its '
@@ -133,24 +136,22 @@ void main() {
       now.calls.clear();
 
       for (final send in <Future<Object?> Function()>[
-        () => links.follow(studio, north, environment: 'env-old'),
+        () => links.host(studio, 'env-old').capabilitiesFollow(north),
+        () => links
+            .host(studio, 'env-old')
+            .capabilitiesApply(north, desired, [], []),
         () =>
-            links.apply(studio, north, desired, [], [], environment: 'env-old'),
-        () => links.compare(studio, 'area', desired, environment: 'env-old'),
-        () => links.current(studio, environment: 'env-old'),
-        () => links.follows(studio, environment: 'env-old'),
-        () => links.versions(studio, environment: 'env-old'),
-        () => links.setVersionCheck(studio, on: false, environment: 'env-old'),
-        () => links.fixVersion(studio, '{}', environment: 'env-old'),
-        () => links.setThreads(studio, environment: 'env-old'),
-        () => links.sets(studio, environment: 'env-old'),
-        () => links.check(
-          studio,
-          'mail.json',
-          '{}',
-          mcpServer: true,
-          environment: 'env-old',
-        ),
+            links.host(studio, 'env-old').capabilitiesCompare('area', desired),
+        () => links.host(studio, 'env-old').capabilitiesCurrent(),
+        () => links.host(studio, 'env-old').capabilitiesFollows(),
+        () => links.host(studio, 'env-old').capabilitiesVersions(),
+        () => links.host(studio, 'env-old').capabilitiesSetVersionCheck(false),
+        () => links.host(studio, 'env-old').capabilitiesFixVersion('{}'),
+        () => links.host(studio, 'env-old').capabilitiesSetThreads(),
+        () => links.host(studio, 'env-old').capabilitiesSets(),
+        () => links
+            .host(studio, 'env-old')
+            .capabilitiesCheck('mail.json', '{}', mcpServer: true),
       ]) {
         await expectLater(send(), throwsStateError);
       }
