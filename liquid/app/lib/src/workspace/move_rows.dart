@@ -28,6 +28,8 @@ const _nameWidth = 176.0;
 const _choiceWidth = 312.0;
 const _rowHeight = 40.0;
 
+ShownKind _kind(BridgeOfferedField field) => .of(field.kind, field.address);
+
 Future<void> moveRows(
   BuildContext context,
   WorkspaceState state,
@@ -396,7 +398,7 @@ class _MoveDialogState() extends State<_MoveDialog> {
         for (final field in offer.fields)
           if (field.filled > 0)
             _line(
-              _name(fieldKindIcon(field.kind), titled(field.name)),
+              _name(_kind(field).icon, titled(field.name)),
               value(field.shown, field.filled),
               _choice(context, field),
             ),
@@ -425,7 +427,7 @@ class _MoveDialogState() extends State<_MoveDialog> {
         .firstOrNull;
     final add = 'Add “$name” to $_target';
     final (icon, label) = switch (how.how) {
-      .into => (fieldKindIcon(field.kind), titled(landing?.name)),
+      .into => (_kind(field).icon, titled(landing?.name)),
       .add => (LucideIcons.plus, add),
       .page => (LucideIcons.fileText, _intoPage),
       .leaveOut => (LucideIcons.x, 'Leave out'),
@@ -455,7 +457,7 @@ class _MoveDialogState() extends State<_MoveDialog> {
               entries: [
                 for (final into in field.into)
                   row(
-                    fieldKindIcon(field.kind),
+                    _kind(field).icon,
                     titled(into.name),
                     into.field == field.how.into
                         ? field.how

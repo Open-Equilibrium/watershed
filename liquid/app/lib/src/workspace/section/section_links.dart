@@ -106,6 +106,8 @@ bool get linkModifierHeld {
       keys.isAltPressed;
 }
 
+final _number = RegExp(r'^\+?\d{3,15}$');
+
 abstract final class Links() {
   static bool Function(Uri url)? inApp;
 
@@ -133,15 +135,24 @@ abstract final class Links() {
         url.startsWith(threadLink)) {
       return;
     }
-    if (Platform.isMacOS) {
-      await const MethodChannel('liquid/open')
-          .invokeMethod('browse', {'url': url});
-    } else if (Platform.isLinux) {
-      await Process.run('xdg-open', [url]);
-    } else if (Platform.isWindows) {
-      await Process.run('rundll32', ['url.dll,FileProtocolHandler', url]);
-    }
+    await system('browse', url);
   };
+
+  static Future<void> dial(String number) async {
+    if (_number.hasMatch(number)) await system('dial', 'tel:$number');
+  }
+
+  static Future<void> Function(String method, String url) system =
+      (method, url) async {
+        if (Platform.isMacOS) {
+          await const MethodChannel('liquid/open')
+              .invokeMethod(method, {'url': url});
+        } else if (Platform.isLinux) {
+          await Process.run('xdg-open', [url]);
+        } else if (Platform.isWindows) {
+          await Process.run('rundll32', ['url.dll,FileProtocolHandler', url]);
+        }
+      };
 }
 
 typedef LinkChoice = ({String title, String url});

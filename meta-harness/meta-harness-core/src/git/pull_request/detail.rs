@@ -36,21 +36,15 @@ pub struct PullRequestDetail {
     pub action: Option<String>,
     pub merge_method: String,
     pub merge_methods: Vec<String>,
-    #[serde(default)]
     pub default_merge_method: Option<String>,
     pub auto_merge: Option<bool>,
     pub auto_merge_method: Option<String>,
     pub head_sha: Option<String>,
     pub abilities: PullRequestAbilities,
-    #[serde(default)]
     pub author: Option<String>,
-    #[serde(default)]
     pub viewer: Option<String>,
-    #[serde(default)]
     pub reviewers: Vec<String>,
-    #[serde(default)]
     pub labels: Vec<PullRequestLabel>,
-    #[serde(default)]
     pub review_decision: Option<String>,
 }
 
@@ -65,35 +59,20 @@ pub struct PullRequestAbilities {
     pub range_comment: bool,
     pub reply: bool,
     pub resolve: bool,
-    #[serde(default)]
     pub edit: bool,
-    #[serde(default)]
     pub maintainer_edits: Option<bool>,
-    #[serde(default)]
     pub label: Option<bool>,
-    #[serde(default)]
     pub request_reviewers: Option<bool>,
-    #[serde(default)]
     pub search_reviewers: bool,
-    #[serde(default)]
     pub react: bool,
-    #[serde(default)]
     pub comment: bool,
-    #[serde(default)]
     pub verdicts: Vec<String>,
-    #[serde(default)]
     pub approval_advisory: bool,
-    #[serde(default)]
     pub workflow_approvals: u32,
-    #[serde(default)]
     pub stacks: bool,
-    #[serde(default)]
     pub stack_actions: bool,
-    #[serde(default)]
     pub stack_auto_merge: bool,
-    #[serde(default)]
     pub stack_rebase: bool,
-    #[serde(default)]
     pub artifacts: bool,
 }
 

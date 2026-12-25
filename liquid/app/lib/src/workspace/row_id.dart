@@ -263,7 +263,7 @@ class _IdFormState() extends State<IdForm> {
     final name = _name.text.trim();
     try {
       await widget.id.onAdd(
-        name.isEmpty ? fieldKindName(.id) : name,
+        name.isEmpty ? ShownKind.id.label : name,
         prefix,
         _fromKeys ? _offer?.column : null,
       );
@@ -328,8 +328,8 @@ class _IdFormState() extends State<IdForm> {
                     alignment: .centerLeft,
                     child: SecondaryButton(
                       key: const Key('id kind'),
-                      icon: fieldKindIcon(.id),
-                      label: fieldKindName(.id),
+                      icon: ShownKind.id.icon,
+                      label: ShownKind.id.label,
                       onPressed: widget.onKind,
                     ),
                   ),

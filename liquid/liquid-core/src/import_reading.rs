@@ -193,8 +193,8 @@ fn looks_like_header(row: &[String], region: &Region) -> bool {
     let mut seen = HashSet::new();
     let filled = row.iter().filter(|cell| !cell.trim().is_empty());
     let named = |cell: &String| {
-        let kind = crate::find_kind(&[Given::text(cell.as_str())], region, &[]).kind;
-        kind == FieldKind::Text && seen.insert(cell.trim().to_lowercase())
+        let found = crate::find_kind(&[Given::text(cell.as_str())], region, &[]);
+        found == FieldKind::Text.into() && seen.insert(cell.trim().to_lowercase())
     };
     2 * filled.clone().count() > row.len() && { filled }.all(named)
 }

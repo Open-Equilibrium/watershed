@@ -265,7 +265,7 @@ fn purged_title(kind: &str) -> &'static str {
         | "RemoveSourceTab" => "Changed a Source",
         "AddField" | "AddFields" | "AddIdField" | "SetPrefix" | "RenameField" | "RemoveField"
         | "SetFieldFormula" | "AddOption" | "SetOption" | "RemoveOption" | "SetFieldSeveral"
-        | "SetFieldKind" | "SetFieldFormat" => "Changed fields",
+        | "SetFieldKind" | "SetFieldAddress" | "SetFieldFormat" => "Changed fields",
         "AddComment" | "EditComment" | "ResolveComment" | "DeleteComment" => "Changed a comment",
         "Proposed" | "Denied" => "Proposal",
         _ => "Changed a Block",
@@ -1016,6 +1016,7 @@ impl<S: Store> Workspace<S> {
                 | Mutation::SetOption { block, .. }
                 | Mutation::RemoveOption { block, .. }
                 | Mutation::SetFieldKind { block, .. }
+                | Mutation::SetFieldAddress { block, .. }
                 | Mutation::SetFieldSeveral { block, .. }
                 | Mutation::SetFieldFormat { block, .. } => {
                     format!("Changed the fields of {}", table(block))
@@ -1292,6 +1293,7 @@ impl<S: Store> Workspace<S> {
                 let every_row = matches!(
                     mutation,
                     Mutation::SetFieldKind { .. }
+                        | Mutation::SetFieldAddress { .. }
                         | Mutation::RemoveOption { .. }
                         | Mutation::ChangeTables { .. }
                         | Mutation::ImportTables { .. }

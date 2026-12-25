@@ -8,6 +8,7 @@ mod composer;
 mod config;
 mod context;
 mod context_record;
+mod database;
 mod device_threads;
 mod diff;
 mod event;

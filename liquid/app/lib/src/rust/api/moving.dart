@@ -204,6 +204,7 @@ class BridgeMovedSince {
 class BridgeOfferedField {
   final String name;
   final BridgeFieldKind kind;
+  final BridgeAddressKind? address;
   final String shown;
   final PlatformInt64 filled;
   final BridgeFieldMove how;
@@ -212,6 +213,7 @@ class BridgeOfferedField {
   const BridgeOfferedField({
     required this.name,
     required this.kind,
+    this.address,
     required this.shown,
     required this.filled,
     required this.how,
@@ -222,6 +224,7 @@ class BridgeOfferedField {
   int get hashCode =>
       name.hashCode ^
       kind.hashCode ^
+      address.hashCode ^
       shown.hashCode ^
       filled.hashCode ^
       how.hashCode ^
@@ -234,6 +237,7 @@ class BridgeOfferedField {
           runtimeType == other.runtimeType &&
           name == other.name &&
           kind == other.kind &&
+          address == other.address &&
           shown == other.shown &&
           filled == other.filled &&
           how == other.how &&

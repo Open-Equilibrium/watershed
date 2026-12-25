@@ -125,11 +125,8 @@ pub struct Turn {
     pub added: u32,
     pub removed: u32,
     pub checkpoint: bool,
-    #[serde(default)]
     pub revertible: Option<Revertible>,
-    #[serde(default)]
     pub repositories_changed: bool,
-    #[serde(default)]
     pub retryable: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queued: Option<QueuedMessage>,
@@ -144,7 +141,6 @@ pub struct ChatItem {
     pub text: String,
     pub status: Option<ItemStatus>,
     pub duration_ms: Option<u64>,
-    #[serde(default)]
     pub at_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Attached::is_empty")]
     pub attached: Attached,
@@ -160,9 +156,7 @@ pub struct Snapshot {
     pub requests: Vec<PendingRequest>,
     pub handoff: Option<Handoff>,
     pub tools: Option<crate::ThreadTools>,
-    #[serde(default)]
     pub instructions: Vec<crate::InstructionSource>,
-    #[serde(default)]
     pub activity: ThreadActivity,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub point: Option<StreamPoint>,
