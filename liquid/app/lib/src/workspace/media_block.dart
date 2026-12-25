@@ -59,13 +59,7 @@ abstract final class MediaPlatform() {
       (await getSaveLocation(suggestedName: name))?.path;
 }
 
-const _shownImages = {
-  'image/png',
-  'image/jpeg',
-  'image/gif',
-  'image/webp',
-  'image/bmp',
-};
+const _shownImages = {...pictureTypes, 'image/bmp'};
 
 String sizeLabel(int bytes) {
   const units = ['bytes', 'KB', 'MB', 'GB', 'TB'];
