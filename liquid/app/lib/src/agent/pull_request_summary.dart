@@ -12,7 +12,7 @@ import '../workspace/markdown_view.dart';
 import 'armed_action.dart';
 import 'pull_request_actions.dart';
 import 'pull_request_checks.dart';
-import 'pull_request_edit.dart';
+import 'detail_text.dart';
 import 'pull_request_people.dart';
 import 'pull_request_review.dart';
 import 'reactions.dart';
@@ -22,7 +22,7 @@ class const PullRequestSummary({
   required final SessionState state,
   required final GitBackend git,
   required final BridgePullRequestDetail detail,
-  required final PullRequestEdit edit,
+  required final DetailEdit edit,
   required final BridgePullRequestActivity? activity,
   required final Future<void> Function() onChanged,
   required final Future<void> Function() onReacted,
@@ -45,7 +45,7 @@ class const PullRequestSummary({
             activity: activity,
             onChanged: onChanged,
           ),
-          PullRequestText(
+          DetailText(
             state: state,
             edit: edit,
             text: detail.rawBody ?? detail.body,

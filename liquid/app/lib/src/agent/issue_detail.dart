@@ -13,6 +13,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import 'detail_text.dart';
 import 'failures.dart';
 import 'git_list.dart';
 import 'reactions.dart';
@@ -56,12 +57,10 @@ class const IssueDetailView({
 
 class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
   final _comment = TextEditingController();
-  final _title = TextEditingController();
-  final _body = TextEditingController();
+  final _title = DetailEdit();
+  final _body = DetailEdit();
   final _older = <BridgeIssueComment>[];
   String? _cursor;
-  var _editingTitle = false;
-  var _editingBody = false;
   var _busy = false;
   var _loadingOlder = false;
   Future<BridgeIssueCandidates?>? _choices;
@@ -155,17 +154,23 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
   Future<void> _queue = Future.value();
   var _writes = 0;
 
-  Future<void> _run(Future<void> Function() call, String failure) {
+  Future<void> _queued(Future<void> Function() call) {
     _writes++;
-    return _queue = _queue.then((_) async {
+    final written = _queue.then((_) async {
       if (mounted) setState(() => _busy = true);
-      await widget.state.reported(failure, () async {
+      try {
         await call();
-      });
-      if (--_writes == 0) widget.onChanged();
-      if (mounted) setState(() => _busy = false);
+      } finally {
+        if (--_writes == 0) widget.onChanged();
+        if (mounted) setState(() => _busy = false);
+      }
     });
+    _queue = written.onError((_, _) {});
+    return written;
   }
+
+  Future<void> _run(Future<void> Function() call, String failure) =>
+      widget.state.reported(failure, () => _queued(call));
 
   Future<void> _loadOlder() async {
     final cursor = _cursor;
@@ -204,20 +209,10 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
     }, 'The comment could not be posted');
   }
 
-  Future<void> _update(BridgeIssueEdit edit, {bool Function()? reopen}) =>
-      _run(() async {
-        try {
-          await _git.updateIssue(_reference, edit);
-        } on Object catch (error) {
-          final text = edit.title ?? edit.body;
-          if (text == null) rethrow;
-          if (!mounted || !reopen!()) {
-            throw Exception('$error Your text was: $text');
-          }
-          setState(() {});
-          rethrow;
-        }
-      }, 'The issue could not be updated');
+  static const _notUpdated = 'The issue could not be updated';
+
+  Future<void> _update(BridgeIssueEdit edit) =>
+      _queued(() => _git.updateIssue(_reference, edit));
 
   Future<BridgeIssueCandidates?> _readChoices() {
     final reference = _reference;
@@ -252,57 +247,20 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
     return ListView(
       padding: const .all(WsMetrics.space4),
       children: [
-        if (_editingTitle)
-          Row(
-            spacing: WsMetrics.space2,
-            children: [
-              Expanded(
-                child: TextField(
-                  key: const Key('issue title'),
-                  controller: _title,
-                  autofocus: true,
-                ),
-              ),
-              GhostButton(
-                label: 'Cancel',
-                onPressed: () => setState(() => _editingTitle = false),
-              ),
-              PrimaryButton(
-                label: 'Save',
-                onPressed: () {
-                  final title = _title.text.trim();
-                  setState(() => _editingTitle = false);
-                  if (title.isNotEmpty && title != _detail.rawTitle) {
-                    unawaited(
-                      _update(
-                        BridgeIssueEdit(title: title),
-                        reopen: () {
-                          if (_editingTitle) return false;
-                          _title.text = title;
-                          return _editingTitle = true;
-                        },
-                      ),
-                    );
-                  }
-                },
-              ),
-            ],
-          )
-        else
-          Row(
-            children: [
-              Expanded(child: Text(summary.title, style: heading)),
-              if (_detail.canEdit)
-                LiquidIconButton(
-                  icon: LucideIcons.pencil,
-                  tooltip: 'Edit title',
-                  onPressed: () => setState(() {
-                    _title.text = _detail.rawTitle;
-                    _editingTitle = true;
-                  }),
-                ),
-            ],
+        DetailText(
+          state: widget.state,
+          edit: _title,
+          text: _detail.rawTitle,
+          canEdit: _detail.canEdit,
+          fieldLabel: 'Issue title',
+          failure: _notUpdated,
+          write: (title) => _update(BridgeIssueEdit(title: title)),
+          onSaved: () async {},
+          shown: SizedBox(
+            width: .infinity,
+            child: Text(summary.title, style: heading),
           ),
+        ),
         const SizedBox(height: WsMetrics.space2),
         Wrap(
           spacing: WsMetrics.space2,
@@ -366,66 +324,35 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
           ],
         ),
         const SizedBox(height: WsMetrics.space4),
-        if (_editingBody) ...[
-          TextField(
-            key: const Key('issue body'),
-            controller: _body,
-            minLines: 3,
-            maxLines: 12,
-          ),
-          Row(
-            mainAxisAlignment: .end,
-            spacing: WsMetrics.space2,
+        DetailText(
+          state: widget.state,
+          edit: _body,
+          text: _detail.rawBody,
+          canEdit: _detail.canEdit,
+          multiline: true,
+          fieldLabel: 'Issue description',
+          failure: _notUpdated,
+          write: (body) => _update(BridgeIssueEdit(body: body)),
+          onSaved: () async {},
+          shown: Column(
+            crossAxisAlignment: .stretch,
             children: [
-              GhostButton(
-                label: 'Cancel',
-                onPressed: () => setState(() => _editingBody = false),
-              ),
-              PrimaryButton(
-                label: 'Save',
-                onPressed: () {
-                  final body = _body.text;
-                  setState(() => _editingBody = false);
-                  unawaited(
-                    _update(
-                      BridgeIssueEdit(body: body),
-                      reopen: () {
-                        if (_editingBody) return false;
-                        _body.text = body;
-                        return _editingBody = true;
-                      },
-                    ),
-                  );
-                },
-              ),
+              if (_detail.body.trim().isEmpty)
+                Text(
+                  'No description provided.',
+                  style: muted.copyWith(fontStyle: .italic),
+                )
+              else
+                MarkdownView(text: _detail.body, chat: true),
+              if (_detail.reactions case final reactions?)
+                ReactionBar(
+                  reactions: reactions,
+                  canReact: _detail.canReact,
+                  onReact: (content, reacted) => _react(null, content, reacted),
+                ),
             ],
           ),
-        ] else ...[
-          if (_detail.body.trim().isEmpty)
-            Text(
-              'No description provided.',
-              style: muted.copyWith(fontStyle: .italic),
-            )
-          else
-            MarkdownView(text: _detail.body, chat: true),
-          if (_detail.reactions case final reactions?)
-            ReactionBar(
-              reactions: reactions,
-              canReact: _detail.canReact,
-              onReact: (content, reacted) => _react(null, content, reacted),
-            ),
-          if (_detail.canEdit)
-            Align(
-              alignment: .centerLeft,
-              child: GhostButton(
-                label: 'Edit description',
-                onPressed: () => setState(() {
-                  _body.text = _detail.rawBody;
-                  _editingBody = true;
-                }),
-              ),
-            ),
-        ],
+        ),
         if (_detail.linked.isNotEmpty) ...[
           const SizedBox(height: WsMetrics.space4),
           Text('Linked pull requests', style: heading),
@@ -481,7 +408,7 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
                     spacing: WsMetrics.space2,
                     children: [
                       Text(
-                        '${comment.author ?? 'Someone'} · ${activityTime(comment.at)}',
+                        '${comment.author ?? 'Someone'} · ${activityTime(context, comment.at)}',
                         style: muted.copyWith(fontWeight: WsMetrics.fwMedium),
                       ),
                       if (comment.internal)
@@ -507,7 +434,7 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
               padding: const .only(top: WsMetrics.space2),
               child: Text(
                 '${event.actor ?? 'Someone'} ${issueEventSentence(event)} · '
-                '${activityTime(event.at)}',
+                '${activityTime(context, event.at)}',
                 style: muted,
               ),
             ),
@@ -617,7 +544,10 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
               .toList();
           if (next.length == held.length) next.add(picked);
           setState(() => onPick(next));
-          unawaited(_update(edit([for (final item in next) item.value])));
+          final values = [for (final item in next) item.value];
+          unawaited(
+            widget.state.reported(_notUpdated, () => _update(edit(values))),
+          );
         },
         entries: (choose) {
           List<MenuEntry> notice(String text) => [

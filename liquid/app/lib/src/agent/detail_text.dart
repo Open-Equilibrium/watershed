@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
@@ -10,7 +11,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'failures.dart';
 
-class PullRequestEdit() extends ChangeNotifier {
+class DetailEdit() extends ChangeNotifier {
   final text = TextEditingController();
   ({String from, String to})? _saved;
   bool _editing = false;
@@ -45,7 +46,7 @@ class PullRequestEdit() extends ChangeNotifier {
     if (!_closed) notifyListeners();
   }
 
-  Future<void> save(PullRequestText shown) async {
+  Future<void> save(DetailText shown) async {
     if (_saving) return;
     final typed = shown.multiline ? text.text : text.text.trim();
     if ((!shown.multiline && typed.isEmpty) || typed == _latest(shown.text)) {
@@ -54,7 +55,9 @@ class PullRequestEdit() extends ChangeNotifier {
     _show(editing: false, saving: true);
     final saved = await shown.state.reported(
       shown.failure,
-      () => shown.write(typed),
+      () => shown.write(typed).onError((Object error, _) {
+        throw _closed ? Exception('$error Your text was: $typed') : error;
+      }),
     );
     if (!saved) return _show(editing: true);
     _saved = (from: shown.text, to: typed);
@@ -66,10 +69,10 @@ class PullRequestEdit() extends ChangeNotifier {
   }
 }
 
-class const PullRequestText({
+class const DetailText({
   super.key,
   required final SessionState state,
-  required final PullRequestEdit edit,
+  required final DetailEdit edit,
   required final String text,
   required final bool canEdit,
   required final Widget shown,
@@ -95,15 +98,19 @@ class const PullRequestText({
       },
       child: Semantics(
         label: fieldLabel,
-        child: TextField(
-          key: Key(fieldLabel),
-          controller: edit.text,
-          autofocus: true,
-          minLines: multiline ? 3 : 1,
-          maxLines: multiline ? 12 : 1,
-          style: compactStyle(context.ws.text),
-          onSubmitted: multiline ? null : (_) => _save(),
-          decoration: const InputDecoration(isDense: true),
+        child: WithoutKeys(
+          builder: (keys) => TextField(
+            key: Key(fieldLabel),
+            controller: edit.text,
+            autofocus: true,
+            minLines: multiline ? 3 : 1,
+            maxLines: multiline ? 12 : 1,
+            style: compactStyle(context.ws.text),
+            onSubmitted: multiline ? null : (_) => _save(),
+            decoration: const InputDecoration(isDense: true),
+            inputFormatters: [keys],
+            contextMenuBuilder: keys.menu,
+          ),
         ),
       ),
     );
