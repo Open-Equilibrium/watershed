@@ -1,59 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../rust/api/events.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'diff_model.dart';
-
-Widget diffWithTree({
-  required Widget stack,
-  required bool showTree,
-  required List<BridgeFileChange> Function() files,
-  Iterable<String> unchanged = const [],
-  List<Widget> above = const [],
-  required Set<String> folded,
-  required String? selected,
-  required ValueChanged<String> onTap,
-  required ValueChanged<String> onFold,
-}) => LayoutBuilder(
-  builder: (context, box) {
-    if (!showTree) return stack;
-    bool hidden(FileRow row) => folded.any(
-      (folder) =>
-          row.folder.startsWith('$folder/') ||
-          (row.path != null && row.folder == folder),
-    );
-    return Row(
-      children: [
-        Expanded(child: stack),
-        SizedBox(
-          width: box.maxWidth * 0.4,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(left: BorderSide(color: context.ws.border)),
-            ),
-            child: ListView(
-              padding: const .all(WsMetrics.space3),
-              children: [
-                ...above,
-                for (final row in fileTree(files(), unchanged: unchanged))
-                  if (!hidden(row))
-                    FileTile(
-                      row: row,
-                      selected: row.path != null && row.path == selected,
-                      folded: folded.contains(row.folder),
-                      onTap: onTap,
-                      onFold: onFold,
-                    ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  },
-);
 
 class const FileTile({
   super.key,

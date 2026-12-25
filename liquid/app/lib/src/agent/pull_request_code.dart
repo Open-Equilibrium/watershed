@@ -4,13 +4,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../diff/diff_files.dart';
 import '../diff/diff_model.dart';
 import '../diff/diff_settings.dart';
-import '../diff/file_tile.dart';
 import '../diff/review_comment_views.dart';
 import '../diff/review_comments.dart';
 import '../diff/stacked_diff.dart';
-import '../diff/test_files.dart';
 import '../menu.dart';
 import '../rust/api/events.dart';
 import '../rust/api/git.dart';
@@ -91,19 +90,16 @@ class const PullRequestCode({
   State<PullRequestCode> createState() => _PullRequestCodeState();
 }
 
-class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
-  final _keys = <String, GlobalKey>{};
-  final _scroll = ScrollController();
-  final _collapsed = <String>{};
-  final _folded = <String>{};
+class _PullRequestCodeState()
+    extends State<PullRequestCode>
+    with Listening, DiffFiles {
   final _shownResolved = <String>{};
   final _viewed = <String, String>{};
-  late List<BridgeFileChange> _changes;
+  @override
+  late List<BridgeFileChange> changes;
   late Map<String, DiffLines> _lines;
   String? _lastTicked;
   var _generation = 0;
-  String? _selected;
-  ReviewDraft? _draft;
   final _draftText = TextEditingController();
   final _ticked = <String, DateTime?>{};
   final _commitsShown = ValueNotifier(_commitPage);
@@ -159,7 +155,7 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
     listen(_drafts, () => setState(() {}));
     listen(widget.settings, _settingsChanged);
     if (widget.settings.value.filesCollapsed) {
-      _collapsed.addAll(widget.files.map((file) => file.file.path));
+      collapsed.addAll(widget.files.map((file) => file.file.path));
     }
     _read();
     _seed();
@@ -175,13 +171,13 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
     _ticked.removeWhere((_, at) => at != null && at.isBefore(widget.readAt));
     _viewed.removeWhere((key, value) {
       if (_ticked.containsKey(key)) return false;
-      if (value == 'viewed') _collapsed.remove(key);
+      if (value == 'viewed') collapsed.remove(key);
       return true;
     });
     for (final file in read) {
       if (_ticked.containsKey(file.key)) continue;
       _viewed[file.key] = file.state;
-      if (file.state == 'viewed') _collapsed.add(file.key);
+      if (file.state == 'viewed') collapsed.add(file.key);
     }
   }
 
@@ -191,9 +187,9 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
     if (!identical(old.files, widget.files)) _read();
     if (!identical(old.viewed, widget.viewed)) _seed();
     if (widget.reveal case final path? when path != old.reveal) {
-      _selected = path;
+      selectedFile = path;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _reveal(path);
+        if (mounted) showFile(path);
       });
     }
   }
@@ -203,25 +199,24 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
   @override
   void dispose() {
     _commitsShown.dispose();
-    _scroll.dispose();
     _draftText.dispose();
     super.dispose();
   }
 
-  void _reveal(String path) =>
-      scrollToRow(this, _scroll, _keys.putIfAbsent(path, GlobalKey.new));
+  @override
+  DiffSettingsController get diffSettings => widget.settings;
 
   void _read() {
     _generation++;
     _readHidden = _hideWhitespace;
-    final draft = _draft;
+    final draft = commentDraft;
     final ends = draft == null
         ? null
         : (
             anchor: _positionOf(_lines[draft.path]![draft.anchor]),
             end: _positionOf(_lines[draft.path]![draft.end]),
           );
-    _changes = [for (final file in widget.files) file.file];
+    changes = [for (final file in widget.files) file.file];
     _lines = {
       for (final file in widget.files)
         file.file.path: DiffLines(
@@ -231,7 +226,7 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
     if (draft == null || ends == null) return;
     final anchor = _at(draft.path, ends.anchor);
     final end = _at(draft.path, ends.end);
-    _draft = anchor < 0 || end < 0
+    commentDraft = anchor < 0 || end < 0
         ? null
         : (section: draft.section, path: draft.path, anchor: anchor, end: end);
   }
@@ -245,7 +240,7 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
   Future<void> _tick(String key) async {
     final target = _viewed[key] != 'viewed';
     final last = _lastTicked;
-    final paths = _changes.map((change) => change.path).toList();
+    final paths = changes.map((change) => change.path).toList();
     var picked = [key];
     if (_shift && last != null && last != key && paths.contains(last)) {
       final from = paths.indexOf(last);
@@ -261,19 +256,17 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
     ];
     if (changed.isEmpty) return;
     final before = {for (final path in changed) path: _viewed[path]};
-    final folded = {
-      for (final path in changed) path: _collapsed.contains(path),
-    };
+    final folded = {for (final path in changed) path: collapsed.contains(path)};
     setState(() {
       _lastTicked = key;
       for (final path in changed) {
         _ticked[path] = null;
         if (target) {
           _viewed[path] = 'viewed';
-          _collapsed.add(path);
+          collapsed.add(path);
         } else {
           _viewed.remove(path);
-          _collapsed.remove(path);
+          collapsed.remove(path);
         }
       }
     });
@@ -297,21 +290,23 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
             _viewed[path] = state;
           }
           if (folded[path] == true) {
-            _collapsed.add(path);
+            collapsed.add(path);
           } else {
-            _collapsed.remove(path);
+            collapsed.remove(path);
           }
         }
       });
     }
   }
 
-  bool _sameHunk(String path, int from, int to) => !_lines[path]!
+  @override
+  bool sameHunk(String path, int from, int to) => !_lines[path]!
       .sublist(math.min(from, to), math.max(from, to) + 1)
       .any((line) => line.kind == .hunk);
 
-  void _endDraft() {
-    _draft = null;
+  @override
+  void endComment() {
+    super.endComment();
     _draftText.clear();
   }
 
@@ -324,26 +319,12 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
       for (final entry in _pending)
         if (_placed(entry) case final shown?) (entry: entry, shown: shown),
     ];
-    final section = pullRequestSection(widget.number);
-    return DiffComments(
+    return commentsOn(
       comments: [for (final (entry: _, :shown) in placed) shown],
-      draft: _draft,
-      section: section,
+      section: pullRequestSection(widget.number),
       submitLabel: 'Add to review',
       note: pendingReviewNote,
       text: _draftText,
-      onSelect: (path, index, {required extend}) => setState(() {
-        final draft = _draft;
-        final from =
-            extend &&
-                draft != null &&
-                draft.path == path &&
-                _sameHunk(path, draft.anchor, index)
-            ? draft.anchor
-            : index;
-        _draft = (section: section.id, path: path, anchor: from, end: index);
-      }),
-      onCancel: () => setState(_endDraft),
       onSubmit: (shown) {
         final sent = lineCommentOf(
           shown,
@@ -355,7 +336,6 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
           ..._pending,
           (path: _shownPath(shown.filePath), shown: shown, sent: sent),
         ]);
-        setState(_endDraft);
       },
       onDelete: (shown) => _discard(
         placed.firstWhere((placed) => identical(placed.shown, shown)).entry,
@@ -463,7 +443,7 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
   ];
 
   String _shownPath(String key) =>
-      _changes.firstWhere((change) => change.path == key).shown;
+      changes.firstWhere((change) => change.path == key).shown;
 
   Widget? _footer() {
     final threads = _offDiff;
@@ -522,21 +502,10 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
     );
   }
 
-  bool _testHidden(String path) =>
-      widget.settings.value.hideTestFiles && isTestFile(path);
-
-  List<BridgeFileChange> get _visible => [
-    for (final change in _changes)
-      if (!_testHidden(change.path)) change,
-  ];
-
   void _switchWhitespace() => setState(() {
     _whitespaceChoice = !_hideWhitespace;
     _read();
   });
-
-  void _change(DiffSettings settings) =>
-      unawaited(widget.settings.change(settings));
 
   Widget _scope() {
     final commits = widget.commits.reversed.toList();
@@ -592,20 +561,12 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
   Widget _toolbar() {
     final ws = context.ws;
     final settings = widget.settings.value;
-    final viewedCount = _changes
+    final viewedCount = changes
         .where((change) => _viewed[change.path] == 'viewed')
         .length;
     final environment = widget.detail?.viewedFiles == 'environment';
     final muted = smallStyle(ws.textMuted);
-    final count = Text(
-      '$viewedCount / ${_changes.length} viewed',
-      style: muted,
-    );
-    final tests = _changes.where((change) => isTestFile(change.path)).length;
-    final visible = _visible;
-    final allCollapsed =
-        visible.isNotEmpty &&
-        visible.every((change) => _collapsed.contains(change.path));
+    final count = Text('$viewedCount / ${changes.length} viewed', style: muted);
     return Padding(
       padding: const .only(bottom: WsMetrics.space2),
       child: Column(
@@ -658,42 +619,15 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
                 on: _wrap,
                 onTap: () => setState(() => _wrapChoice = !_wrap),
               ),
-              Segments(
-                options: const [
-                  (DiffLayout.stacked, 'Stacked'),
-                  (DiffLayout.split, 'Split'),
-                ],
-                selected: settings.layout,
-                onSelect: (layout) =>
-                    _change(settings.copyWith(layout: layout)),
-              ),
-              DiffToggle(
-                label: allCollapsed ? 'Expand all files' : 'Collapse all files',
-                on: false,
-                action: true,
-                onTap: () => setState(() {
-                  if (allCollapsed) {
-                    _collapsed.clear();
-                  } else {
-                    _collapsed.addAll(visible.map((change) => change.path));
-                  }
-                }),
-              ),
-              if (tests > 0)
-                DiffToggle(
-                  label: settings.hideTestFiles
-                      ? 'Show test files'
-                      : 'Hide test files',
-                  on: settings.hideTestFiles,
-                  onTap: () => _change(
-                    settings.copyWith(hideTestFiles: !settings.hideTestFiles),
-                  ),
-                ),
-              if (settings.hideTestFiles && tests > 0)
+              layoutChoice(),
+              collapseToggle(stackedFiles),
+              ?testsToggle(shown: 'Show test files'),
+              if (settings.hideTestFiles && testCount > 0)
                 InkWell(
-                  onTap: () => _change(settings.copyWith(hideTestFiles: false)),
+                  onTap: () =>
+                      changeDiff(settings.copyWith(hideTestFiles: false)),
                   child: Text(
-                    '· $tests test ${tests == 1 ? 'file' : 'files'} hidden',
+                    '· $testCount test ${testCount == 1 ? 'file' : 'files'} hidden',
                     style: muted,
                   ),
                 ),
@@ -707,7 +641,7 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.settings,
-    builder: (context, _) => _changes.isEmpty ? _empty() : _diff(),
+    builder: (context, _) => changes.isEmpty ? _empty() : _diff(),
   );
 
   Widget _empty() => Column(
@@ -728,17 +662,15 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
   Widget _diff() {
     final settings = widget.settings.value;
     final stack = StackedDiff(
-      files: _visible,
+      files: stackedFiles,
       generation: _generation,
       load: (change) async =>
           (lines: _linesOf(change.path), note: null, open: null),
       settings: DiffSettings(layout: settings.layout, wordWrap: _wrap),
-      collapsed: _collapsed,
-      onToggle: (path) => setState(() {
-        if (!_collapsed.remove(path)) _collapsed.add(path);
-      }),
-      keys: _keys,
-      controller: _scroll,
+      collapsed: collapsed,
+      onToggle: toggleFile,
+      keys: fileKeys,
+      controller: diffScroll,
       comments: _comments(),
       headerTrailing: _viewedBox,
       below: _below,
@@ -749,20 +681,7 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
       children: [
         _toolbar(),
         Expanded(
-          child: diffWithTree(
-            stack: stack,
-            showTree: _treeShown,
-            files: () => _changes,
-            selected: _selected,
-            folded: _folded,
-            onTap: (path) {
-              setState(() => _selected = path);
-              _reveal(path);
-            },
-            onFold: (folder) => setState(() {
-              if (!_folded.remove(folder)) _folded.add(folder);
-            }),
-          ),
+          child: withTree(show: _treeShown, files: () => changes, stack: stack),
         ),
       ],
     );

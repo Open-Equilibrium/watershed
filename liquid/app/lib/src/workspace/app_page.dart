@@ -4,10 +4,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../diff/diff_files.dart';
 import '../diff/diff_model.dart';
-import '../diff/file_tile.dart';
+import '../diff/diff_settings.dart';
 import '../diff/stacked_diff.dart';
 import '../rust/api/diff_lines.dart';
+import '../rust/api/events.dart';
 import '../rust/api/workspace.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/theme.dart';
@@ -229,14 +231,18 @@ class const _CodeView({
   State<_CodeView> createState() => _CodeViewState();
 }
 
-class _CodeViewState() extends State<_CodeView> {
+class _CodeViewState() extends State<_CodeView> with DiffFiles {
   late final Future<(String, Map<String, String>)> _listing = _read();
-  final _keys = <String, GlobalKey>{};
-  final _collapsed = <String>{};
-  final _folded = <String>{};
-  final _scroll = ScrollController();
+
+  @override
+  final diffSettings = DiffSettingsController();
   var _generation = 0;
-  String? _chosen;
+
+  @override
+  List<BridgeFileChange> get changes => [
+    for (final change in widget.draft?.changes ?? const <BridgeFileLines>[])
+      change.file,
+  ];
 
   @override
   void didUpdateWidget(_CodeView old) {
@@ -245,10 +251,10 @@ class _CodeViewState() extends State<_CodeView> {
   }
 
   @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
+  void showFile(String path) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) super.showFile(path);
+      });
 
   Future<(String, Map<String, String>)> _read() async {
     final listed = jsonDecode(
@@ -263,90 +269,71 @@ class _CodeViewState() extends State<_CodeView> {
     );
   }
 
-  void _choose(String path) {
-    setState(() => _chosen = path);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) scrollToRow(this, _scroll, _keys[path] ??= GlobalKey());
-    });
-  }
-
-  void _toggle(Set<String> closed, String path) => setState(() {
-    if (!closed.remove(path)) closed.add(path);
-  });
-
   @override
-  Widget build(BuildContext context) =>
-      FutureBuilder<(String, Map<String, String>)>(
-        future: _listing,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Padding(
-              padding: const .all(WsMetrics.space5),
-              child: WarningNotice('${snapshot.error}', danger: true),
-            );
-          }
-          if (!snapshot.hasData) return const LoadingRow();
-          final (entry, files) = snapshot.data!;
-          final changes = {
-            for (final BridgeFileLines(:file, :lines)
-                in widget.draft?.changes ?? const <BridgeFileLines>[])
-              file.path: (file: file, lines: DiffLines(lines)),
-          };
-          final changed = [for (final change in changes.values) change.file];
-          final first = files.containsKey(entry)
-              ? entry
-              : {...files.keys, ...changes.keys}.first;
-          final shown =
-              _chosen ??
-              (widget.review || changes.containsKey(first)
-                  ? changes.keys.firstOrNull ?? first
-                  : first);
-          final source = changes.containsKey(shown) ? null : files[shown];
-          return diffWithTree(
-            showTree: true,
-            files: () => changed,
-            unchanged: files.keys.where((path) => !changes.containsKey(path)),
-            above: [
-              for (final connection
-                  in widget.draft?.connections ??
-                      const <BridgeDraftConnection>[])
-                Padding(
-                  key: Key('review connection ${connection.alias}'),
-                  padding: const .symmetric(
-                    horizontal: WsMetrics.space3,
-                    vertical: WsMetrics.space2,
-                  ),
-                  child: Text(
-                    connectionLine(connection),
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                    style: smallStyle(context.ws.textMuted),
-                  ),
-                ),
-            ],
-            folded: _folded,
-            selected: shown,
-            onTap: _choose,
-            onFold: (folder) => _toggle(_folded, folder),
-            stack: source != null
-                ? _Source(name: shown, text: source)
-                : StackedDiff(
-                    files: changed,
-                    generation: _generation,
-                    load: (change) async => (
-                      lines: changes[change.path]!.lines,
-                      note: null,
-                      open: null,
-                    ),
-                    settings: const .new(),
-                    collapsed: _collapsed,
-                    onToggle: (path) => _toggle(_collapsed, path),
-                    keys: _keys,
-                    controller: _scroll,
-                  ),
-          );
-        },
+  Widget build(
+    BuildContext context,
+  ) => FutureBuilder<(String, Map<String, String>)>(
+    future: _listing,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return Padding(
+          padding: const .all(WsMetrics.space5),
+          child: WarningNotice('${snapshot.error}', danger: true),
+        );
+      }
+      if (!snapshot.hasData) return const LoadingRow();
+      final (entry, files) = snapshot.data!;
+      final lines = {
+        for (final change in widget.draft?.changes ?? const <BridgeFileLines>[])
+          change.file.path: DiffLines(change.lines),
+      };
+      final first = files.containsKey(entry)
+          ? entry
+          : {...files.keys, ...lines.keys}.first;
+      final shown =
+          selectedFile ??
+          (widget.review || lines.containsKey(first)
+              ? lines.keys.firstOrNull ?? first
+              : first);
+      final source = lines.containsKey(shown) ? null : files[shown];
+      return withTree(
+        show: true,
+        files: () => changes,
+        unchanged: files.keys.where((path) => !lines.containsKey(path)),
+        above: [
+          for (final connection
+              in widget.draft?.connections ?? const <BridgeDraftConnection>[])
+            Padding(
+              key: Key('review connection ${connection.alias}'),
+              padding: const .symmetric(
+                horizontal: WsMetrics.space3,
+                vertical: WsMetrics.space2,
+              ),
+              child: Text(
+                connectionLine(connection),
+                maxLines: 1,
+                overflow: .ellipsis,
+                style: smallStyle(context.ws.textMuted),
+              ),
+            ),
+        ],
+        selected: shown,
+        stack: source != null
+            ? _Source(name: shown, text: source)
+            : StackedDiff(
+                files: changes,
+                generation: _generation,
+                load: (change) async =>
+                    (lines: lines[change.path]!, note: null, open: null),
+                settings: diffSettings.value,
+                collapsed: collapsed,
+                onToggle: toggleFile,
+                keys: fileKeys,
+                controller: diffScroll,
+              ),
       );
+    },
+  );
 }
 
 class const _Source({required final String name, required final String text})
