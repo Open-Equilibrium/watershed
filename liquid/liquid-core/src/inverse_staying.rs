@@ -1,11 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use automerge::{ActorId, AutoCommit, ChangeHash, ObjId, ROOT};
+use automerge::{ActorId, AutoCommit, Change, ChangeHash, ObjId, ROOT};
 
 use crate::calculation::LINES;
-use crate::copies::{Copies, Heads, Held, Units, Was, alike, fields, was};
+use crate::copies::{Copies, Heads, Held, Made, Units, Was, alike, fields, was};
 use crate::drawing::ELEMENTS;
-use crate::inverse::{Settled, by_key, held};
+use crate::inverse::{Settled, Step, align, by_key, held, touched};
 use crate::inverse_sequence::{Aligned, Rewrite};
 use crate::model::{self, BLOCK, BLOCKS, TEXT, VIEWS};
 use crate::tab::TABS;
@@ -233,4 +233,71 @@ fn without(
         Some(open) => Ok(Err(open)),
         None => Ok(Ok(aligned.rewrite().0)),
     }
+}
+
+fn hidden_by(doc: &AutoCommit, change: &Change) -> Vec<Entry> {
+    let touched = touched(doc, std::slice::from_ref(change)).into_values();
+    let touched = touched.filter(|found| found.keys.contains(model::DELETED));
+    let entries = touched.filter_map(|found| match &found.path[..] {
+        [Step::Key(map), Step::Key(id)] => Some((map.clone(), id.clone())),
+        _ => None,
+    });
+    let hidden = |(map, id): &Entry| {
+        let at = |heads| shown(doc, (map, id), Some(heads));
+        at(change.deps()).is_some() && at(&[change.hash()]).is_none()
+    };
+    entries.filter(hidden).collect()
+}
+
+pub(crate) fn cut_again(
+    doc: &mut AutoCommit,
+    changes: &[Change],
+    again: &Change,
+    copies: &Copies,
+) -> Settled<Made> {
+    let (before, after) = (again.deps(), &[again.hash()][..]);
+    let hidden = changes.iter().flat_map(|change| hidden_by(doc, change));
+    let hidden: BTreeSet<Entry> = hidden.collect();
+    let (mut lines, mut texts) = (Vec::new(), Vec::new());
+    for (map, id) in &hidden {
+        let at = |heads| shown(doc, (map, id), heads);
+        let (Some(was), Some(made), Some(here)) = (at(Some(before)), at(Some(after)), at(None))
+        else {
+            continue;
+        };
+        for list in LISTS {
+            let (Some(was), Some(made), Some(here)) = (
+                by_key(doc, &was, list, Some(before)),
+                by_key(doc, &made, list, Some(after)),
+                by_key(doc, &here, list, None),
+            ) else {
+                continue;
+            };
+            let stay = listed(doc, &made, Some(after));
+            for (id, _) in listed(doc, &was, Some(before)) {
+                let cut = stay.iter().all(|(stays, _)| *stays != id);
+                let entry = by_key(doc, &here, &id, None).filter(|_| cut);
+                lines.extend(entry.filter(|entry| model::is_undone(doc, entry)));
+            }
+        }
+        let Some(text) = by_key(doc, &was, TEXT, Some(before)) else {
+            continue;
+        };
+        let path = [map, id, TEXT].map(|key| Step::Key(key.to_owned()));
+        let mut aligned = align(doc, &path, &text, (before, after), copies)?;
+        if let Some(open) = aligned.open.take() {
+            return Ok(Err(open));
+        }
+        if let Some(here) = aligned.here.clone() {
+            texts.push((here, aligned.rewrite().0));
+        }
+    }
+    let mut made = Made::default();
+    for line in &lines {
+        model::revive(doc, line)?;
+    }
+    for (text, rewrite) in texts {
+        rewrite.write(doc, &text, before, &mut made)?;
+    }
+    Ok(Ok(made))
 }
