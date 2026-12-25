@@ -135,7 +135,7 @@ class _ThreadProblemsState() extends State<ThreadProblems> with Listening {
       SecondaryButton(
         key: const Key('end work here'),
         focusable: true,
-        label: '${endingLabel(1, _thread.queued.value.length)}…',
+        label: '${endingLabel(1, _thread.queuedMessages)}…',
         onPressed: () => showEndWork(context, widget.state, [_thread.place]),
       ),
     ],

@@ -1873,8 +1873,11 @@ class FakeSession({@override var String id = 'thread-1'})
   @override
   Future<void> cancelQueued(int turn) async {
     calls.add('cancel $turn');
+    whenCancelled?.call();
     await hook('cancelQueued');
   }
+
+  void Function()? whenCancelled;
 
   @override
   bool outcomeUnknown(Object error) => '$error'.contains('before it answered');

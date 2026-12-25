@@ -159,6 +159,7 @@ class _SetPickerState() extends State<SetPicker> {
     widget.thread.starting,
     widget.thread.queued,
     widget.thread.turns,
+    widget.thread.activity,
     widget.thread.model,
     widget.thread.providers,
     widget.state.agents.composing,
@@ -220,7 +221,7 @@ class _SetPickerState() extends State<SetPicker> {
         MenuRow(
           key: const Key('end work'),
           icon: LucideIcons.square,
-          label: '${endingLabel(1, thread.queued.value.length)}…',
+          label: '${endingLabel(1, thread.queuedMessages)}…',
           danger: true,
           onTap: () =>
               choose(() => showEndWork(context, widget.state, [thread.place])),
@@ -325,7 +326,12 @@ class const AgentSetRow({
       fromChecked: true,
       width: _menuWidth,
       group: cardTapGroup,
-      listenable: .merge([thread.tools, thread.status]),
+      listenable: .merge([
+        thread.tools,
+        thread.status,
+        thread.turns,
+        thread.activity,
+      ]),
       onOpen: () => unawaited(thread.tools.read()),
       onSelected: (set) {
         if (set != agent.setId) {

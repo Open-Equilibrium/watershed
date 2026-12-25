@@ -70,6 +70,7 @@ class _AdjustToolsState() extends State<_AdjustTools> {
               widget.thread.status,
               widget.thread.starting,
               widget.thread.turns,
+              widget.thread.activity,
             ]),
             builder: (context, _) {
               final (sets, shown) = (_tools.sets, _tools.shown);

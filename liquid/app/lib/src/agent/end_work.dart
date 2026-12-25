@@ -6,6 +6,7 @@ import '../controls.dart';
 import '../format.dart';
 import '../owned_subtree.dart';
 import '../session/session_state.dart';
+import '../text.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
@@ -13,8 +14,8 @@ const lostTools =
     'Its current work and the messages already queued run with the earlier '
     'tools.';
 
-String endingLabel(int threads, int messages) => [
-  threads == 1 ? 'Stop' : 'Stop $threads threads',
+String endingLabel(int threads, int messages, {bool alone = true}) => [
+  threads == 1 && alone ? 'Stop' : 'Stop ${plural(threads, 'thread')}',
   if (messages > 0) 'delete ${plural(messages, 'message')}',
 ].join(' and ');
 
@@ -26,63 +27,68 @@ Future<void> showEndWork(
   final load = state.queuesOf(places);
   final confirmed = await showOwnedDialog<bool>(
     context: context,
-    builder: (_) => LoadedDialog<List<ThreadQueue>, bool>(
+    builder: (_) => LoadedDialog<ThreadQueues, bool>(
       title: endingLabel(places.length, 0),
       load: load,
-      onError: (error) =>
-          state.notify(.error, 'Could not read the queued messages: $error'),
       builder: (context, queues) => _EndWork(queues),
     ),
   );
   if (confirmed == true) await state.endWork(await load);
 }
 
-class const _EndWork(final List<ThreadQueue> queues) extends StatelessWidget {
+class const _EndWork(final ThreadQueues queues) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = DangerDialog.text(context);
-    final messages = queues.fold(
-      0,
-      (sum, queue) => sum + queue.messages.length,
-    );
-    final label = endingLabel(queues.length, messages);
-    final one = queues.length == 1;
-    return DangerDialog(
-      title: '$label?',
-      action: label,
+    final (:read, :unread) = queues;
+    final messages = read.fold(0, (sum, queue) => sum + queue.messages.length);
+    final label = endingLabel(read.length, messages, alone: unread.isEmpty);
+    final one = read.length == 1;
+    Widget row(ThreadAt at, String state) => Row(
+      spacing: WsMetrics.space3,
       children: [
-        for (final (:at, messages: queued, results: _) in queues)
-          Row(
-            spacing: WsMetrics.space3,
-            children: [
-              Expanded(
-                child: Text(
-                  at.title,
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: compactStyle(context.ws.text),
-                ),
-              ),
-              Text(
-                queued.isEmpty
-                    ? 'Nothing queued'
-                    : plural(queued.length, 'queued message'),
-                style: text,
-              ),
-            ],
+        Expanded(
+          child: Text(
+            at.title,
+            maxLines: 1,
+            overflow: .ellipsis,
+            style: compactStyle(context.ws.text),
           ),
-        Text(
-          [
-            'This ends ${one ? 'its' : 'their'} current work and closes an '
-                'open question. ${one ? 'It has' : 'They have'} only '
-                '${one ? 'its' : 'their'} new tools afterwards.',
-            if (messages > 0) 'Deleted messages cannot be restored.',
-            if (queues.any((queue) => queue.results.isNotEmpty))
-              'Results of background tasks that wait in the queue are lost '
-                  'too.',
-          ].join(' '),
-          style: text,
         ),
+        Text(state, style: text),
+      ],
+    );
+    return DangerDialog(
+      title: read.isEmpty ? 'Nothing can be stopped now' : '$label?',
+      action: read.isEmpty ? null : label,
+      children: [
+        for (final (:at, messages: queued, results: _) in read)
+          row(
+            at,
+            queued.isEmpty
+                ? 'Nothing queued'
+                : plural(queued.length, 'queued message'),
+          ),
+        for (final (:at, error: _) in unread) row(at, 'Could not be read'),
+        if (unread.isNotEmpty)
+          Text(
+            'What could not be read goes on with its earlier tools. '
+            '${messageOf(unread.first.error)}',
+            style: text,
+          ),
+        if (read.isNotEmpty)
+          Text(
+            [
+              'This ends ${one ? 'its' : 'their'} current work and closes an '
+                  'open question. ${one ? 'It has' : 'They have'} only '
+                  '${one ? 'its' : 'their'} new tools afterwards.',
+              if (messages > 0) 'Deleted messages cannot be restored.',
+              if (read.any((queue) => queue.results.isNotEmpty))
+                'Results of background tasks that wait in the queue are lost '
+                    'too.',
+            ].join(' '),
+            style: text,
+          ),
       ],
     );
   }
