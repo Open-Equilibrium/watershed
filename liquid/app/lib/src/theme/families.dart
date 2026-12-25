@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:ffi/ffi.dart';
 
 abstract interface class Families() {
-  static final Families system = Platform.isMacOS ? _AppleFamilies() : _Any();
+  static Families system = Platform.isMacOS ? _AppleFamilies() : _Any();
 
   bool holds(String family);
 }
