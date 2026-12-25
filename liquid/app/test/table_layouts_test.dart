@@ -262,13 +262,13 @@ void main() {
         BridgeFilter(
           field: kit.id('size'),
           matches: .contains,
-          value: textValue(.text, 'i'),
+          value: textValue(.text, 'small'),
         ),
       ],
     );
     await tap(tester, inside(column('Home'), find.text('New')));
     expect(kit.core.rowsOf(view().block), hasLength(rows.length + 2));
-    expectNone(find.textContaining('Liquid did not save'));
+    expectOne(find.byKey(const Key('row popover')));
   });
 
   testWidgets('a card dropped above another in its column moves its '
