@@ -3,7 +3,8 @@ use crate::api::calculation::BridgeValueKind;
 use crate::api::database::{
     BridgeCell, BridgeCellKind, BridgeEmptyGroups, BridgeFieldKind, BridgeFieldTotal, BridgeFilter,
     BridgeGroupLimit, BridgeGroupUnit, BridgeHiddenGroup, BridgeLayout, BridgeLinkedRow,
-    BridgeMatch, BridgeNumberFormat, BridgeNumberStyle, BridgeSort, BridgeTab, BridgeTotal,
+    BridgeMatch, BridgeMovingDate, BridgeNumberFormat, BridgeNumberStyle, BridgeSort, BridgeTab,
+    BridgeTotal,
 };
 use crate::api::media::BridgeMedia;
 use crate::api::workspace::{BridgeQuery, BridgeResourceKind, BridgeView};
@@ -301,6 +302,7 @@ fn rows_read_in_sorted_filtered_grouped_windows_with_their_totals() {
         matches,
         value,
         until: None,
+        moving: None,
     };
     let filtered = |field: &str, matches, value| BridgeQuery {
         filters: vec![filter(field, matches, value)],
@@ -475,7 +477,7 @@ fn a_view_s_tabs_keep_their_layout_groups_filters_and_totals() {
         field: name.clone(),
         descending: true,
     }];
-    let filters = vec![BridgeFilter {
+    let unpaid = BridgeFilter {
         field: paid.clone(),
         matches: BridgeMatch::IsNot,
         value: Some(BridgeCell {
@@ -483,7 +485,16 @@ fn a_view_s_tabs_keep_their_layout_groups_filters_and_totals() {
             ..cell(BridgeCellKind::Checkbox)
         }),
         until: None,
-    }];
+        moving: None,
+    };
+    let soon = BridgeFilter {
+        field: due.clone(),
+        matches: BridgeMatch::Moving,
+        value: None,
+        until: None,
+        moving: Some(BridgeMovingDate::NextSevenDays),
+    };
+    let filters = vec![unpaid, soon];
     let folded = vec![BridgeCell {
         checked: true,
         ..cell(BridgeCellKind::Checkbox)

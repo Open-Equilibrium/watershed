@@ -1,8 +1,8 @@
 use liquid_core::{
     AiMark, Cell, Chance, Choice, Database, EmptyGroups, Field, FieldId, FieldKind, FieldTotal,
     Filter, Group, GroupLimit, GroupUnit, HiddenGroup, JoinedRow, Layout, LinkedRow, MarkState,
-    Match, NumberFormat, NumberStyle, OutsideState, Row, RowId, SelectOption, Sort, SubCell,
-    SubGroup, SubGrouping, Tab, TabSetup, Total, Value,
+    Match, MovingDate, NumberFormat, NumberStyle, OutsideState, Row, RowId, SelectOption, Sort,
+    SubCell, SubGroup, SubGrouping, Tab, TabSetup, Total, Value,
 };
 
 use super::{Mirror, mirrors, same_kinds};
@@ -11,9 +11,9 @@ use crate::api::database::{
     BridgeAiMark, BridgeCell, BridgeCellKind, BridgeChance, BridgeComputed, BridgeDatabase,
     BridgeEmptyGroups, BridgeField, BridgeFieldCell, BridgeFieldKind, BridgeFieldTotal,
     BridgeFilter, BridgeGroup, BridgeGroupLimit, BridgeGroupUnit, BridgeHiddenGroup, BridgeLayout,
-    BridgeLinkedRow, BridgeMarkState, BridgeMatch, BridgeNumberFormat, BridgeNumberStyle,
-    BridgeOption, BridgeOutside, BridgeRow, BridgeSort, BridgeSubCell, BridgeSubGroup,
-    BridgeSubGrouping, BridgeTab, BridgeTotal,
+    BridgeLinkedRow, BridgeMarkState, BridgeMatch, BridgeMovingDate, BridgeNumberFormat,
+    BridgeNumberStyle, BridgeOption, BridgeOutside, BridgeRow, BridgeSort, BridgeSubCell,
+    BridgeSubGroup, BridgeSubGrouping, BridgeTab, BridgeTotal,
 };
 use crate::api::media::BridgeMedia;
 use crate::given::{each, each_given, given, needed, units};
@@ -24,6 +24,9 @@ same_kinds! {
     }
     BridgeGroupUnit = GroupUnit { Day, Week, Month }
     BridgeLayout = Layout { Table, Board, Calendar }
+    BridgeMovingDate = MovingDate {
+        Today, Tomorrow, ThisWeek, NextSevenDays, ThisMonth, PastSevenDays,
+    }
     BridgeOutside = OutsideState { Unchecked, Held, Unfit, Passed, LetThrough }
 }
 
@@ -331,6 +334,10 @@ impl Mirror<BridgeFieldTotal> for FieldTotal {
 impl Mirror<BridgeFilter> for Filter {
     fn mirror(self) -> BridgeFilter {
         let text = |text| Some(Cell::Text(text));
+        let moving = match self.matches {
+            Match::Moving(moving) => Some(moving.mirror()),
+            _ => None,
+        };
         let (matches, value, until) = match self.matches {
             Match::Empty => (BridgeMatch::Empty, None, None),
             Match::NotEmpty => (BridgeMatch::NotEmpty, None, None),
@@ -339,17 +346,21 @@ impl Mirror<BridgeFilter> for Filter {
             Match::Above(cell) => (BridgeMatch::Above, Some(cell), None),
             Match::Below(cell) => (BridgeMatch::Below, Some(cell), None),
             Match::Contains(part) => (BridgeMatch::Contains, text(part), None),
-            Match::Between(from, until) => (BridgeMatch::Between, text(from), Some(until)),
+            Match::Between(from, until) => {
+                (BridgeMatch::Between, Some(Cell::Date(from)), Some(until))
+            }
             Match::ThisRow => (BridgeMatch::ThisRow, None, None),
             Match::AnyOf(cell) => (BridgeMatch::AnyOf, Some(cell), None),
             Match::AllOf(cell) => (BridgeMatch::AllOf, Some(cell), None),
             Match::NoneOf(cell) => (BridgeMatch::NoneOf, Some(cell), None),
+            Match::Moving(_) => (BridgeMatch::Moving, None, None),
         };
         BridgeFilter {
             field: self.field.mirror(),
             matches,
             value: value.mirror(),
             until,
+            moving,
         }
     }
 }
@@ -469,6 +480,7 @@ pub(crate) fn filter(filter: &BridgeFilter) -> Result<Filter, String> {
             BridgeMatch::AnyOf => Match::AnyOf(cell()?),
             BridgeMatch::AllOf => Match::AllOf(cell()?),
             BridgeMatch::NoneOf => Match::NoneOf(cell()?),
+            BridgeMatch::Moving => Match::Moving((*needed(&filter.moving, what)?).mirror()),
         },
     })
 }

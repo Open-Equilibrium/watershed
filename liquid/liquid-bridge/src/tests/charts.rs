@@ -71,6 +71,7 @@ impl Board {
                 matches: BridgeMatch::Above,
                 value: Some(number(4.0)),
                 until: None,
+                moving: None,
             }],
             unit: Some(BridgeGroupUnit::Month),
             from: None,
@@ -375,6 +376,7 @@ fn a_tip_says_which_state_it_tells_and_which_tables_it_names() {
             matches: BridgeMatch::Is,
             value: Some(linked(&alpha)),
             until: None,
+            moving: None,
         }],
         ..board.days()
     };

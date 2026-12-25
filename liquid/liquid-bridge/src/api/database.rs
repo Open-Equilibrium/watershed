@@ -82,6 +82,17 @@ pub enum BridgeMatch {
     AnyOf,
     AllOf,
     NoneOf,
+    Moving,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeMovingDate {
+    Today,
+    Tomorrow,
+    ThisWeek,
+    NextSevenDays,
+    ThisMonth,
+    PastSevenDays,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -90,6 +101,7 @@ pub struct BridgeFilter {
     pub matches: BridgeMatch,
     pub value: Option<BridgeCell>,
     pub until: Option<String>,
+    pub moving: Option<BridgeMovingDate>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
