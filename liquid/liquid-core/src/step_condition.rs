@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::assign::on_one_line;
 use crate::automation::{Course, Given, Run, tokens};
 use crate::calculation::value_of;
+use crate::change_rows::MAX_CHANGED_ROWS;
 use crate::skipped_step::{SkipReason, StepKind, field_names};
 use crate::store::Store;
 use crate::told_name;
@@ -37,6 +38,7 @@ pub struct PlannedStep {
     pub what: String,
     pub skipped: Option<String>,
     pub waits: Option<String>,
+    pub rows: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,6 +83,7 @@ pub(crate) fn reads(act: &Step) -> Vec<FieldId> {
                 CellInput::Value(_) | CellInput::TriggerRow => None,
             })
             .collect(),
+        Step::ChangeRows(change) => change.reads().cloned().collect(),
         Step::CreatePage { title, .. } => title.iter().cloned().collect(),
         Step::Notify { message } => named(message),
         Step::Assign(assign) => {
@@ -205,6 +208,7 @@ impl<S: Store> Workspace<S> {
                 what: self.step_text(&fields, &StepKind::of(&step.act))?,
                 skipped: None,
                 waits: None,
+                rows: Vec::new(),
             });
         }
         let broken = self.broken(&automation)?;
@@ -221,6 +225,18 @@ impl<S: Store> Workspace<S> {
         self.rollback();
         for skip in run.skipped {
             steps[skip.step - 1].skipped = Some(skip.reason.text(&fields));
+        }
+        for change in run.changing {
+            let planned = &mut steps[change.step - 1];
+            let rows = match change.count {
+                1 => "1 row".into(),
+                MAX_CHANGED_ROWS => "1,000 rows".into(),
+                count => format!("{count} rows"),
+            };
+            planned.what = planned
+                .what
+                .replacen("change rows", &format!("change {rows}"), 1);
+            planned.rows = change.titles;
         }
         for (step, needs) in run.waiting {
             let needs = field_names(&fields, &needs);
