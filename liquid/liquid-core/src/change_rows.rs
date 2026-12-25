@@ -7,7 +7,7 @@ use crate::automation::{MAX_CONDITIONS, copyable, given, spend};
 use crate::broken_reference::{Broken, Part, Problem};
 use crate::role::Scope;
 use crate::store::Store;
-use crate::values::{changed, ids};
+use crate::values::{self, changed, ids};
 use crate::{
     Automation, AutomationSetup, BlockId, Cell, CellInput, Error, Field, FieldId, FieldKind,
     Filter, GroupUnit, Match, MovedCell, OptionId, Permission, RowId, RowQuery, Step, ValueChange,
@@ -54,7 +54,8 @@ impl CellChange {
         }
     }
 
-    fn of(&self, holds: (FieldKind, bool), now: Option<&Cell>, value: &Cell) -> Cell {
+    fn of(&self, holds: (FieldKind, bool), now: &Cell, value: &Cell) -> Cell {
+        let now = Some(now);
         match self {
             Self::Set(_) => value.clone(),
             Self::Add(_) => changed(holds, now, value, &Cell::Empty),
@@ -63,13 +64,60 @@ impl CellChange {
     }
 }
 
-fn same(now: Option<&Cell>, value: &Cell) -> bool {
-    let now = now.unwrap_or(&Cell::Empty);
+fn same(now: &Cell, value: &Cell) -> bool {
     let held = |cell| ids(cell).into_iter().collect::<HashSet<_>>();
     match (now, value) {
         (Cell::Empty, Cell::Checkbox(false)) | (Cell::Checkbox(false), Cell::Empty) => true,
         (Cell::Select(_) | Cell::Options(_) | Cell::Links(_), _) => held(now) == held(value),
         _ => now == value,
+    }
+}
+
+struct Wanted<'a> {
+    field: &'a FieldId,
+    holds: (FieldKind, bool),
+    parts: Vec<(&'a CellChange, Cell)>,
+    also_known: HashMap<String, String>,
+}
+
+impl Wanted<'_> {
+    fn whole(&self) -> bool {
+        matches!(self.parts.as_slice(), [(CellChange::Set(_), _)])
+    }
+
+    fn copies(&self) -> bool {
+        let mut parts = self.parts.iter();
+        parts.any(|(how, _)| matches!(how.input(), CellInput::Trigger(_)))
+    }
+
+    fn known<'a>(&'a self, id: &'a str) -> &'a str {
+        self.also_known.get(id).map_or(id, String::as_str)
+    }
+
+    fn after(&self, now: &Cell) -> Option<Cell> {
+        let (kind, several) = self.holds;
+        let held = values::distinct(ids(now).into_iter().map(|id| self.known(id)));
+        let before = match values::holds_values(kind) {
+            true => values::holding(kind, several, &held),
+            false => now.clone(),
+        };
+        let end = self
+            .parts
+            .iter()
+            .fold(before.clone(), |held, (how, value)| {
+                how.of(self.holds, &held, value)
+            });
+        if same(&before, &end) {
+            return None;
+        }
+        if self.whole() {
+            return Some(end);
+        }
+        let ends = ids(&end);
+        let mut left = ids(now);
+        left.retain(|id| ends.contains(&self.known(id)));
+        left.extend(ends.into_iter().filter(|id| !held.contains(id)));
+        Some(values::holding(kind, several, &left))
     }
 }
 
@@ -343,27 +391,69 @@ impl<S: Store> Workspace<S> {
         })
     }
 
-    fn write_changed(
+    fn known_as(&mut self, target: &BlockId, row: &RowId) -> Result<Vec<RowId>, Error> {
+        let (table, now) = self.living(target, row)?;
+        let page = match self.row_page(&table, &now) {
+            Err(Error::NotFound) => return Ok(Vec::new()),
+            page => page?,
+        };
+        let mut places = self.every_place(&page)?;
+        places.retain(|(table, _)| table == target);
+        Ok(places.into_iter().map(|(_, row)| row).collect())
+    }
+
+    fn wanted<'a>(
         &mut self,
-        to: &BlockId,
-        row: &RowId,
-        (field, how, given): (&FieldId, &CellChange, &Cell),
-        value: &Cell,
+        (table, row): (&BlockId, &RowId),
+        triggering: &HashMap<String, Cell>,
+        change: &'a ChangeRows,
+    ) -> Result<Vec<Wanted<'a>>, Error> {
+        let to = &change.table;
+        let mut wanted: Vec<Wanted> = Vec::with_capacity(change.cells.len());
+        for (field, how) in &change.cells {
+            let value = self.given_value((table, row), triggering, (to, field), how.input())?;
+            let mut also_known = HashMap::new();
+            if let Cell::Links(rows) = &value
+                && let Some(target) = database::link_target(self.table_doc(to)?, to, field)?
+            {
+                for row in rows {
+                    let known = self.known_as(&target, row)?.into_iter();
+                    also_known.extend(known.map(|known| (known.to_string(), row.to_string())));
+                }
+            }
+            match wanted.iter_mut().find(|wanted| wanted.field == field) {
+                Some(wanted) => {
+                    wanted.parts.push((how, value));
+                    wanted.also_known.extend(also_known);
+                }
+                None => wanted.push(Wanted {
+                    field,
+                    holds: database::holds(self.table_doc(to)?, to, field)?,
+                    parts: vec![(how, value)],
+                    also_known,
+                }),
+            }
+        }
+        Ok(wanted)
+    }
+
+    fn write_wanted(
+        &mut self,
+        (to, row): (&BlockId, &RowId),
+        wanted: &Wanted,
+        (before, after): (&Cell, &Cell),
     ) -> Result<(), Error> {
-        let change = |add: &Cell, remove: &Cell| ValueChange {
+        let field = wanted.field;
+        if wanted.whole() {
+            self.write_set_cell(to, row, field, after, false)?;
+            return Ok(());
+        }
+        let change = ValueChange {
             field: field.clone(),
-            add: add.clone(),
-            remove: remove.clone(),
+            add: changed(wanted.holds, Some(after), &Cell::Empty, before),
+            remove: changed(wanted.holds, Some(before), &Cell::Empty, after),
         };
-        match how {
-            CellChange::Set(_) => self.write_set_cell(to, row, field, value, false)?,
-            CellChange::Add(_) => {
-                self.write_change_values(to, row, &change(given, &Cell::Empty), false)?
-            }
-            CellChange::Remove(_) => {
-                self.write_change_values(to, row, &change(&Cell::Empty, given), false)?
-            }
-        };
+        self.write_change_values(to, row, &change, false)?;
         Ok(())
     }
 
@@ -377,42 +467,30 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Vec<ChangedCells>, Error> {
         let to = &change.table;
         let found = self.rows_to_change(role, (table, row), change)?;
-        let mut given = Vec::with_capacity(change.cells.len());
-        for (field, how) in &change.cells {
-            let value = self.given_value((table, row), triggering, (to, field), how.input())?;
-            let holds = database::holds(self.table_doc(to)?, to, field)?;
-            given.push((field, how, holds, value));
-        }
+        let wanted = self.wanted((table, row), triggering, change)?;
         let mut made = Vec::new();
         for changing in found {
             let mut cells = Vec::new();
             let mut copied = false;
-            for (field, how, holds, given) in &given {
+            for wanted in &wanted {
                 let (_, index) = self.table_index(to)?;
                 let now = index.cells(&changing).ok_or(Error::NotFound)?;
-                let now = now.get(field.as_str());
-                let value = how.of(*holds, now, given);
-                if same(now, &value) {
+                let now = now.get(wanted.field.as_str()).unwrap_or(&Cell::Empty);
+                let Some(after) = wanted.after(now) else {
                     continue;
-                }
-                if let Cell::Text(text) = &value {
+                };
+                if let Cell::Text(text) = &after {
                     spend(room, text)?;
                 }
-                let before = now.cloned().unwrap_or(Cell::Empty);
-                self.write_changed(to, &changing, (field, how, given), &value)?;
-                copied |= matches!(how.input(), CellInput::Trigger(_));
-                match cells
-                    .iter_mut()
-                    .find(|cell: &&mut MovedCell| cell.field == **field)
-                {
-                    Some(cell) => cell.after = value,
-                    None => cells.push(MovedCell {
-                        field: (*field).clone(),
-                        before,
-                        after: value,
-                        links: Vec::new(),
-                    }),
-                }
+                let before = now.clone();
+                self.write_wanted((to, &changing), wanted, (&before, &after))?;
+                copied |= wanted.copies();
+                cells.push(MovedCell {
+                    field: wanted.field.clone(),
+                    before,
+                    after,
+                    links: Vec::new(),
+                });
             }
             if copied {
                 self.keep_origin((table, row), (to, &changing))?;

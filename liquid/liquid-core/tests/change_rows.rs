@@ -209,6 +209,268 @@ impl Plans {
     }
 }
 
+impl Plans {
+    fn changed(&mut self) -> usize {
+        self.press().outcome.unwrap();
+        let kept = self.w.automations().unwrap().remove(0);
+        kept.last.unwrap().changed
+    }
+
+    fn moves(&mut self, from: &BlockId, row: &RowId, to: &BlockId) -> RowId {
+        let moving = MoveRows {
+            from: from.clone(),
+            rows: vec![row.clone()],
+            to: to.clone(),
+            fields: Vec::new(),
+            apart: true,
+        };
+        apply(&mut self.w, moving).unwrap();
+        let rows = self.w.rows(to, &all()).unwrap().rows;
+        rows.last().unwrap().id.clone()
+    }
+
+    fn sets(&mut self, table: &BlockId, row: &RowId, field: &FieldId, value: Cell) {
+        let set = SetCell {
+            block: table.clone(),
+            row: row.clone(),
+            field: field.clone(),
+            value,
+        };
+        let set = apply(&mut self.w, set);
+        assert!(matches!(set, Ok(_) | Err(Error::NoChange)), "{set:?}");
+    }
+
+    fn there_and_back(&mut self, row: &RowId, there: &BlockId) -> RowId {
+        let trips = self.trips.clone();
+        let away = self.moves(&trips, row, there);
+        let back = self.moves(there, &away, &trips);
+        assert_ne!(back, *row);
+        back
+    }
+
+    fn elsewhere(&mut self) -> BlockId {
+        let other = area(&mut self.w, "Archive");
+        table_in_area(&mut self.w, &other, "Old trips")
+    }
+}
+
+#[test]
+fn a_row_that_came_back_under_another_id_is_still_this_row() {
+    let mut p = Plans::new();
+    let (was, oslo, open) = (p.rome.clone(), p.oslo.clone(), p.open.clone());
+    let visa = p.task("Visa", &was, &open);
+    let there = p.elsewhere();
+    p.rome = p.there_and_back(&was, &there);
+    let (rome, trip) = (p.rome.clone(), p.trip.clone());
+    let trips = p.trips.clone();
+    let next = p.next.clone();
+    set_cell(&mut p.w, &trips, &rome, &next, links(&[&oslo]));
+    let this = || CellInput::TriggerRow;
+    let these = |p: &Plans| p.asks(vec![(&p.trip, ThisRow)]);
+    for held in [
+        CellChange::Add(this()),
+        CellChange::Set(this()),
+        CellChange::Add(CellInput::Value(links(&[&rome]))),
+    ] {
+        p.save(vec![p.step(these(&p), vec![(&trip, held)])])
+            .unwrap();
+        assert_eq!(p.changed(), 0);
+        assert_eq!(p.cell(&visa, &trip), links(&[&was]));
+    }
+    let two = links(&[&was, &rome]);
+    set_cell(&mut p.w, &p.tasks.clone(), &visa, &trip, two);
+    let onto = CellChange::Add(CellInput::Trigger(next));
+    let away = CellChange::Remove(this());
+    let swap = p.step(these(&p), vec![(&trip, onto), (&trip, away)]);
+    p.save(vec![swap]).unwrap();
+    let automation = p.automation.clone().unwrap();
+    let plan = p.w.test_plan(&automation).unwrap();
+    let told = plan
+        .steps
+        .into_iter()
+        .next()
+        .unwrap()
+        .rows
+        .remove(0)
+        .changes;
+    assert_eq!(told[0].after, links(&[&oslo]));
+    assert_eq!(p.changed(), 1);
+    assert_eq!(p.cell(&visa, &trip), links(&[&oslo]));
+}
+
+#[test]
+fn a_change_that_another_one_takes_back_is_no_change() {
+    let mut p = Plans::new();
+    let (rome, open) = (p.rome.clone(), p.open.clone());
+    let visa = p.task("Visa", &rome, &open);
+    let (trips, next, trip) = (p.trips.clone(), p.next.clone(), p.trip.clone());
+    set_cell(&mut p.w, &trips, &rome, &next, links(&[&rome]));
+    let away = CellChange::Remove(CellInput::TriggerRow);
+    let onto = CellChange::Add(CellInput::Trigger(next));
+    let swap = p.step(p.open_ones(), vec![(&trip, away), (&trip, onto)]);
+    p.save(vec![swap]).unwrap();
+    let automation = p.automation.clone().unwrap();
+    let plan = p.w.test_plan(&automation).unwrap();
+    assert_eq!(plan.steps[0].what, "change 0 rows in “Tasks”");
+    let before = entries(&mut p.w).len();
+    assert_eq!(p.changed(), 0);
+    assert_eq!(entries(&mut p.w).len(), before);
+    assert_eq!(p.cell(&visa, &trip), links(&[&rome]));
+}
+
+#[test]
+fn steps_over_links_end_as_plain_sets_of_rows_would() {
+    let seeds = std::env::var("CHANGE_ROWS_SEEDS").ok();
+    let seeds = seeds.map_or(12, |seeds| seeds.parse().unwrap());
+    for seed in 1..=seeds {
+        links_as_sets(seed);
+    }
+}
+
+fn links_as_sets(seed: u64) {
+    let mut random = Random::of(seed);
+    let mut p = Plans::new();
+    let (trips, tasks, trip) = (p.trips.clone(), p.tasks.clone(), p.trip.clone());
+    let (next, open) = (p.next.clone(), p.open.clone());
+    let there = p.elsewhere();
+    let names = ["Rome", "Oslo", "Paris"];
+    let paris = row(&mut p.w, &trips);
+    set_cell(
+        &mut p.w,
+        &trips,
+        &paris,
+        &p.name.clone(),
+        Text("Paris".into()),
+    );
+    let mut ids = vec![vec![p.rome.clone()], vec![p.oslo.clone()], vec![paris]];
+    let block = trips.clone();
+    let several = SetFieldSeveral {
+        block,
+        field: next.clone(),
+        several: true,
+        rest: None,
+    };
+    apply(&mut p.w, several).ok();
+    let mut rows: Vec<RowId> = Vec::new();
+    for at in 0..4 {
+        rows.push(p.task(&format!("Task {at}"), &ids[at % 3][0].clone(), &open));
+    }
+    let some = |random: &mut Random, ids: &[Vec<RowId>]| {
+        let trips = random.some(&[0, 1, 2], 3);
+        let held: Vec<_> = trips.iter().map(|at| random.one(&ids[*at])).collect();
+        links(&held)
+    };
+    for _ in 0..12 {
+        match random.below(4) {
+            0 => {
+                let at = random.below(3);
+                let now = ids[at].last().unwrap().clone();
+                ids[at].push(p.there_and_back(&now, &there));
+            }
+            1 => {
+                let held = some(&mut random, &ids);
+                let task = random.one(&rows).clone();
+                p.sets(&tasks, &task, &trip, held);
+            }
+            _ => {}
+        }
+        let clicked = random.below(3);
+        p.rome = ids[clicked].last().unwrap().clone();
+        let now: Vec<Vec<RowId>> = ids
+            .iter()
+            .map(|ids| ids[ids.len() - 1..].to_vec())
+            .collect();
+        let follows = some(&mut random, &now);
+        p.sets(&trips, &p.rome.clone(), &next, follows);
+        let known = |cell: &Cell| {
+            let Links(held) = cell else { return Vec::new() };
+            let at = |id: &RowId| ids.iter().position(|ids| ids.contains(id)).unwrap();
+            let mut held: Vec<_> = held.iter().map(at).collect();
+            held.sort_unstable();
+            held.dedup();
+            held
+        };
+        let mut cells = Vec::new();
+        for part in random.some(&[0, 1], 2) {
+            let input = match random.below(3) {
+                0 => CellInput::TriggerRow,
+                1 => CellInput::Trigger(next.clone()),
+                _ => CellInput::Value(some(&mut random, &now)),
+            };
+            let alone = cells.is_empty() && random.below(3) == 0;
+            cells.push(match part {
+                _ if alone => CellChange::Set(input),
+                0 => CellChange::Add(input),
+                _ => CellChange::Remove(input),
+            });
+            if alone {
+                break;
+            }
+        }
+        let only_linked = random.below(2) == 0;
+        let before: Vec<_> = rows
+            .iter()
+            .map(|task| known(&p.cell(task, &trip)))
+            .collect();
+        let then = |p: &mut Plans, at: usize| {
+            let trips = p.w.rows(&trips, &all()).unwrap().rows;
+            let row = trips.iter().find(|row| ids[at].contains(&row.id)).unwrap();
+            let follows = known(row.cell(&next).unwrap_or(&Empty));
+            let ends = before.iter().map(|before| {
+                let mut held = before.clone();
+                if only_linked && !held.contains(&at) {
+                    return held;
+                }
+                for how in &cells {
+                    let value = match how.input() {
+                        CellInput::TriggerRow => vec![at],
+                        CellInput::Trigger(_) => follows.clone(),
+                        CellInput::Value(value) => known(value),
+                    };
+                    match how {
+                        CellChange::Set(_) => held = value,
+                        CellChange::Add(_) => held.extend(value),
+                        CellChange::Remove(_) => held.retain(|at| !value.contains(at)),
+                    }
+                }
+                held.sort_unstable();
+                held.dedup();
+                held
+            });
+            let ends: Vec<_> = ends.collect();
+            let changed = before
+                .iter()
+                .zip(&ends)
+                .filter(|(before, end)| before != end);
+            (changed.count(), ends)
+        };
+        let filters = match only_linked {
+            true => p.asks(vec![(&trip, ThisRow)]),
+            false => Vec::new(),
+        };
+        let step = p.step(
+            filters,
+            cells.iter().map(|how| (&trip, how.clone())).collect(),
+        );
+        let saved = p.save(vec![step.clone()]);
+        assert!(matches!(saved, Ok(()) | Err(Error::NoChange)), "{saved:?}");
+        let automation = p.automation.clone().unwrap();
+        let plan = p.w.test_plan(&automation).unwrap();
+        let tested = names.iter().position(|name| *name == plan.title).unwrap();
+        let (changed, _) = then(&mut p, tested);
+        let noun = if changed == 1 { "row" } else { "rows" };
+        let told = format!("change {changed} {noun} in “Tasks”");
+        assert_eq!(plan.steps[0].what, told, "seed {seed}: {step:?}");
+        let (changed, ends) = then(&mut p, clicked);
+        assert_eq!(p.changed(), changed, "seed {seed}: {step:?}");
+        let held: Vec<_> = rows
+            .iter()
+            .map(|task| known(&p.cell(task, &trip)))
+            .collect();
+        assert_eq!(held, ends, "seed {seed}: {step:?}");
+    }
+}
+
 #[test]
 fn every_row_that_matches_changes_in_one_action_that_one_undo_takes_back() {
     let mut p = Plans::new();
