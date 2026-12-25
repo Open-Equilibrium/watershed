@@ -183,6 +183,19 @@ fn a_worker_cannot_override_a_host_refusal_or_outrun_the_wall_clock_with_queued_
     assert_eq!(worker.pid(), None);
 }
 
+#[test]
+fn the_time_liquid_takes_for_a_write_is_not_the_time_of_the_app() {
+    let insert = r#"{"status":"ask","request":{"op":"insert"}}"#;
+    let Peer(worker, _) = &mut peer("written", &[LOADED, insert, VALUE]);
+    worker.load("app.ts", files(&[("app.ts", MATH)])).unwrap();
+    let slow = || {
+        std::thread::sleep(Duration::from_millis(WALL_CLOCK_LIMIT_MS + 100));
+        Ok(json!({"id": "r"}))
+    };
+    let outcome = worker.call_with("add", &[], &mut Answers(slow));
+    assert_eq!(outcome.unwrap(), json!(1));
+}
+
 fn greedy_answers() -> [(&'static str, &'static str, Value, usize, String); 4] {
     let over = |what: &str| format!("App {what} in one call");
     let id = json!({"id": "r"});
@@ -605,5 +618,32 @@ fn a_source_nested_without_end_ends_in_an_error_and_harms_no_other() {
         let app = files(&[("app.ts", APP), ("math.ts", MATH)]);
         worker.load("app.ts", app).expect("a small App loads");
         assert_eq!(total(&mut worker, &[]).unwrap(), 9);
+    }
+}
+
+#[test]
+fn the_longest_chain_of_imports_ends_with_an_answer() {
+    for (ending, import, last) in [("ts", "import", 55_000), ("css", "@import", 50_000)] {
+        let link = |at: usize| {
+            let next = format!("{import}\"./{}.{ending}\";", at + 1);
+            (
+                format!("{at}.{ending}"),
+                if at == last { String::new() } else { next },
+            )
+        };
+        let mut app: BTreeMap<String, String> = (0..=last).map(link).collect();
+        app.extend(files(&[("app.ts", APP), ("math.ts", MATH)]));
+        app.insert("ui.tsx".into(), format!("import \"./0.{ending}\"; {UI}"));
+        let bytes: usize = app.values().map(String::len).sum();
+        assert!((900_000..=1024 * 1024).contains(&bytes), "{bytes}");
+        let mut worker = loaded();
+        let pid = worker.pid();
+        worker.load("app.ts", app).expect("the App loads");
+        let opened = worker.open_view(1, &mut Answers(|| Ok(json!(7))));
+        match ending {
+            "ts" => fails(opened, "stack limit", Limit),
+            _ => assert!(opened.is_ok(), "{opened:?}"),
+        }
+        assert_eq!(worker.pid(), pid);
     }
 }

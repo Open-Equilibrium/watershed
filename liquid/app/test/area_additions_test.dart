@@ -77,12 +77,7 @@ void main() {
     await show(tester);
     await add(tester);
     expect(inTitle(tester), isTrue);
-    for (final label in [
-      'From template…',
-      'Table',
-      'Add Source',
-      'Import Markdown…',
-    ]) {
+    for (final label in ['From template…', 'Table', 'Add Source', 'Import…']) {
       expectOne(inside(choices, find.text(label)));
     }
     final header = find.byKey(const Key('page-header'));
@@ -122,15 +117,15 @@ void main() {
     await key(tester, .tab);
     expect(onChoice('From template…'), isTrue);
     await key(tester, .arrowLeft);
-    expect(onChoice('Import Markdown…'), isTrue);
+    expect(onChoice('Import…'), isTrue);
     await key(tester, .escape);
     expect(inTitle(tester), isTrue);
     await key(tester, .tab);
-    expect(onChoice('Import Markdown…'), isTrue);
+    expect(onChoice('Import…'), isTrue);
     await key(tester, .tab);
     expect(FocusManager.instance.primaryFocus!.debugLabel, 'Section');
     await chord(tester, .shift, .tab);
-    expect(onChoice('Import Markdown…'), isTrue);
+    expect(onChoice('Import…'), isTrue);
     await key(tester, .tab);
     await key(tester, .tab);
     expect(
@@ -157,7 +152,7 @@ void main() {
       'in its title', (tester) async {
     await show(tester);
     await add(tester);
-    await tap(tester, find.text('Import Markdown…'));
+    await tap(tester, find.text('Import…'));
     expect(inTitle(tester), isTrue);
     await tap(tester, find.text('Add Source'));
     await tap(tester, find.byKey(const Key('add file source')));
@@ -207,7 +202,7 @@ void main() {
     SourcePlatform.pick = ({bool multiple = false}) async => [
       kit.core.file('Trip.md'),
     ];
-    await tap(tester, inside(page, find.text('Import Markdown…')));
+    await tap(tester, inside(page, find.text('Import…')));
     expectNone(page);
     expect(kit.workspace.open.value!.page, pages().last.id);
   });
@@ -252,7 +247,7 @@ void main() {
     List<Object?> imported() => [
       for (final call in kit.core.called('import_markdown')) call['paths'],
     ];
-    const hint = 'Drop Markdown files to turn them into Pages';
+    const hint = 'Drop Markdown or .csv files to import them';
     final notes = file('Notes.md');
     await over(tester, find.byType(WorkspacePage));
     expectNone(find.text(hint));
@@ -339,7 +334,7 @@ void main() {
     expectNone(inSidebar('Trip'));
     await key(tester, .enter);
     await chord(tester, .shift, .f10);
-    expectOne(find.byKey(const Key('import markdown')));
+    expectOne(find.byKey(const Key('import files')));
     await key(tester, .escape);
     await key(tester, .tab);
     await key(tester, .enter);

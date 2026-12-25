@@ -2,12 +2,13 @@
 
 mod common;
 
-use Template::{CanEdit, CanManage, CanView};
+use Template::{CanComment, CanEdit, CanManage, CanSuggest, CanView};
 use common::*;
 use liquid_channel::{COMMANDS, Failure};
 use liquid_core::{
-    AgentProfileId, Created, GrantState, Lister, Mutation, OTHER_AGENTS, Origin, Permission,
-    ProposalId, Purge, Template, actor_label,
+    AgentProfileId, Allows, BlockId, Capability, Cell, Created, FieldKind, Grant, GrantState,
+    Lister, Mutation, OTHER_AGENTS, Origin, Permission, ProposalId, Purge, RoleId, Sensitive,
+    Target, Template, actor_label,
 };
 use serde_json::{Value, json};
 
@@ -125,13 +126,159 @@ fn only_live_grants_write_within_both_roles_and_the_granted_area() {
 }
 
 #[test]
+fn an_agent_does_what_the_lesser_of_its_role_and_the_grants_role_allows() {
+    let (mut w, _, budget) = private_page("Budget");
+    let expenses = table(&mut w, &budget, "Expenses").0;
+    let ordered = [CanView, CanComment, CanSuggest, CanEdit, CanManage];
+    for (own, profile) in ordered.into_iter().enumerate() {
+        set_agent_role(&mut w, profile.id());
+        for (given, grant) in ordered.into_iter().enumerate() {
+            allow_grant(&mut w, "t", grant, None, None);
+            let before = w.rows(&expenses, &all()).unwrap().rows.len();
+            let added = call(&mut w, "row add", json!({"table": "Expenses"}));
+            let grew = w.rows(&expenses, &all()).unwrap().rows.len() - before;
+            let told = match added {
+                Err(failure) => failure.code,
+                Ok(added) if added["proposal"].is_string() => "proposal".into(),
+                Ok(_) => "applied".into(),
+            };
+            let expected = match own.min(given) {
+                0 | 1 => ("denied", 0),
+                2 => ("proposal", 0),
+                _ => ("applied", 1),
+            };
+            assert_eq!((told.as_str(), grew), expected, "{profile:?}, {grant:?}");
+        }
+    }
+}
+
+#[test]
+fn a_thread_is_offered_only_roles_that_do_not_exceed_its_agents_own() {
+    let (mut w, lisbon, budget) = private_page("Budget");
+    let expenses = table(&mut w, &budget, "Expenses").0;
+    let porto = area(&mut w, "Porto");
+    let grant = |target: Target, capability: Capability| Grant {
+        target,
+        allows: Allows {
+            read: true,
+            propose: capability == Capability::Propose,
+            apply: capability == Capability::Apply,
+            ..Allows::default()
+        },
+    };
+    let held = |w: &mut Workspace, grants| role(w, grants, Sensitive::ALL.into());
+    let edits = held(
+        &mut w,
+        vec![grant(Target::Area(lisbon.clone()), Capability::Apply)],
+    );
+    let suggests = held(
+        &mut w,
+        vec![grant(Target::Area(lisbon.clone()), Capability::Propose)],
+    );
+    let one = held(
+        &mut w,
+        vec![grant(Target::Table(expenses.clone()), Capability::Apply)],
+    );
+    let elsewhere = held(&mut w, vec![grant(Target::Area(porto), Capability::Read)]);
+    let free = role(
+        &mut w,
+        vec![grant(Target::Area(lisbon), Capability::Apply)],
+        vec![],
+    );
+    let [manage, edit, suggest, comment, view] =
+        [CanManage, CanEdit, CanSuggest, CanComment, CanView].map(|template| template.id());
+    let narrow = [&edits, &suggests, &one, &elsewhere, &free];
+    let mut offered = |own: &RoleId| {
+        set_agent_role(&mut w, own.clone());
+        w.roles_within(&AgentProfileId::new("scribe")).unwrap()
+    };
+    let every: Vec<_> = [&manage, &edit, &suggest, &comment, &view]
+        .into_iter()
+        .chain(narrow)
+        .collect();
+    assert_eq!(offered(&manage).iter().collect::<Vec<_>>(), every);
+    assert_eq!(
+        offered(&edit),
+        [
+            &edit, &suggest, &comment, &view, &edits, &suggests, &one, &elsewhere
+        ]
+        .map(Clone::clone)
+    );
+    assert_eq!(
+        offered(&suggest),
+        [&suggest, &comment, &view, &suggests, &elsewhere].map(Clone::clone)
+    );
+    assert_eq!(offered(&view), [&view, &elsewhere].map(Clone::clone));
+    assert_eq!(offered(&edits), [&edits, &suggests, &one].map(Clone::clone));
+    assert_eq!(offered(&suggests), std::slice::from_ref(&suggests));
+    assert_eq!(offered(&one), std::slice::from_ref(&one));
+    assert_eq!(offered(&elsewhere), std::slice::from_ref(&elsewhere));
+    apply(
+        &mut w,
+        Mutation::ProtectTable {
+            table: expenses,
+            roles: vec![one.clone()],
+        },
+    )
+    .unwrap();
+    set_agent_role(&mut w, edits.clone());
+    let offered = w.roles_within(&AgentProfileId::new("scribe")).unwrap();
+    assert_eq!(offered, [edits, suggests]);
+}
+
+#[test]
+fn an_agent_that_can_suggest_proposes_filled_rows_and_pages() {
+    let (mut w, area, budget) = private_page("Budget");
+    let expenses = table(&mut w, &budget, "Expenses").0;
+    field(&mut w, &expenses, "Cost", FieldKind::Number);
+    allow_grant(&mut w, "t", CanSuggest, None, None);
+    let row = json!({"table": "Expenses", "set": ["Cost=5"]});
+    let proposed = [
+        ("row add", row, "5"),
+        ("page new", json!({"title": "Trips"}), "Trips"),
+    ]
+    .map(|(command, args, after)| {
+        let told = call(&mut w, command, args).unwrap();
+        (told["proposal"].as_str().unwrap().to_owned(), after)
+    });
+    assert!(w.rows(&expenses, &all()).unwrap().rows.is_empty());
+    assert_eq!(w.pages(&area).unwrap().len(), 1);
+    for (id, after) in proposed {
+        let id = ProposalId::parse(&id).unwrap();
+        let changes = w.proposed_changes(&id).unwrap().changes;
+        let shown: Vec<_> = changes
+            .iter()
+            .map(|change| (change.before.as_deref(), change.after.as_deref()))
+            .collect();
+        assert_eq!(shown, [(None, Some(after))]);
+        w.approve(&owner(), &Permission::Owner, &id).unwrap();
+    }
+    let rows = w.rows(&expenses, &all()).unwrap().rows;
+    assert_eq!(rows.len(), 1);
+    assert!(
+        rows[0]
+            .cells
+            .iter()
+            .any(|(_, cell)| *cell == Cell::Number(5.0))
+    );
+    let mut titles: Vec<_> = w
+        .pages(&area)
+        .unwrap()
+        .into_iter()
+        .map(|page| page.title)
+        .collect();
+    titles.sort();
+    assert_eq!(titles, ["Budget", "Trips"]);
+}
+
+#[test]
 fn cli_dispatches_listed_commands_except_those_of_the_channel_and_excludes_history_changes() {
     let (mut w, _, _) = private_page("Budget");
     allow_grant(&mut w, "t", CanManage, None, None);
     let mut unknown =
         |name| call(&mut w, name, json!({})).is_err_and(|e| e.code == "unknown_command");
     for command in COMMANDS {
-        if !["page import", "app render"].contains(&command.name) {
+        if !["page import", "table import", "app render"].contains(&command.name) {
             assert!(!unknown(command.name), "{}", command.name);
         }
     }
@@ -326,6 +473,48 @@ fn a_listing_of_one_host_ends_only_its_own_grant_of_a_shared_thread_id() {
         ("laptop", GrantState::Revoked),
     ];
     assert_eq!(states, expected);
+}
+
+#[test]
+fn a_thread_is_offered_a_role_that_allows_less_of_the_same_app() {
+    let (mut w, _, _) = private_page("Budget");
+    let app = BlockId::new().unwrap();
+    let elsewhere = BlockId::new().unwrap();
+    let held_in = |w: &mut Workspace, app: &BlockId, apply, actions: Option<&[&str]>| {
+        let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+        let grant = Grant {
+            target: Target::App {
+                app: app.clone(),
+                actions: actions.map(names),
+            },
+            allows: Allows {
+                read: true,
+                apply,
+                ..Allows::default()
+            },
+        };
+        role(w, vec![grant], Sensitive::ALL.into())
+    };
+    let held = |w: &mut Workspace, apply, actions| held_in(w, &app, apply, actions);
+    let every = held(&mut w, true, None);
+    let two = held(&mut w, true, Some(&["add", "rename"]));
+    let one = held(&mut w, true, Some(&["add"]));
+    let other = held(&mut w, true, Some(&["clear"]));
+    let reads = held(&mut w, false, None);
+    let same_elsewhere = held_in(&mut w, &elsewhere, true, Some(&["add"]));
+    let reads_elsewhere = held_in(&mut w, &elsewhere, false, None);
+    for (own, within) in [
+        (&every, vec![&every, &two, &one, &other, &reads]),
+        (&two, vec![&two, &one, &reads]),
+        (&one, vec![&one, &reads]),
+        (&other, vec![&other, &reads]),
+        (&reads, vec![&reads]),
+        (&same_elsewhere, vec![&same_elsewhere, &reads_elsewhere]),
+    ] {
+        set_agent_role(&mut w, own.clone());
+        let offered = w.roles_within(&AgentProfileId::new("scribe")).unwrap();
+        assert_eq!(offered.iter().collect::<Vec<_>>(), within);
+    }
 }
 
 #[test]

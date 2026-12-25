@@ -16,6 +16,7 @@ pub const INHERITED: &[&str] = &[
     "font-synthesis-style",
     "font-variant-numeric",
     "font-variant-caps",
+    "font-variant-emoji",
     "font-feature-settings",
     "font-variation-settings",
     "line-height",
@@ -176,6 +177,7 @@ pub const KEYWORDS: &[(&str, &str)] = &[
         "font-variant-caps",
         "normal small-caps all-small-caps petite-caps all-petite-caps unicase titling-caps",
     ),
+    ("font-variant-emoji", "normal text emoji unicode"),
     ("text-align", "start end left right center justify"),
     ("text-transform", "none uppercase lowercase capitalize"),
     (
@@ -267,7 +269,10 @@ pub const KEYWORDS: &[(&str, &str)] = &[
     ("text-anchor", "start middle end"),
     ("grid-auto-flow", "row column dense"),
     ("user-select", "none auto text all"),
-    ("appearance", "none auto"),
+    (
+        "appearance",
+        "none auto button checkbox listbox menulist meter progress-bar radio searchfield textarea textfield",
+    ),
 ];
 
 pub const LENGTHS: &[(&str, u8, &str)] = &[

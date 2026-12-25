@@ -4,12 +4,15 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'files.dart';
 import 'moving.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'workspace.dart';
+
 // These functions are ignored because they are not marked as `pub`: `version_at`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeActor {
   final BridgeActorKind kind;
@@ -267,17 +270,26 @@ class BridgeObjectChange {
   final String name;
   final String? before;
   final String? after;
+  final List<BridgeTextSpan> valuesBefore;
+  final List<BridgeTextSpan> valuesAfter;
 
   const BridgeObjectChange({
     required this.kind,
     required this.name,
     this.before,
     this.after,
+    required this.valuesBefore,
+    required this.valuesAfter,
   });
 
   @override
   int get hashCode =>
-      kind.hashCode ^ name.hashCode ^ before.hashCode ^ after.hashCode;
+      kind.hashCode ^
+      name.hashCode ^
+      before.hashCode ^
+      after.hashCode ^
+      valuesBefore.hashCode ^
+      valuesAfter.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -287,7 +299,9 @@ class BridgeObjectChange {
           kind == other.kind &&
           name == other.name &&
           before == other.before &&
-          after == other.after;
+          after == other.after &&
+          valuesBefore == other.valuesBefore &&
+          valuesAfter == other.valuesAfter;
 }
 
 enum BridgeOrigin { app, api, automation, cli }
@@ -329,6 +343,24 @@ class BridgePending {
           title == other.title &&
           pages == other.pages &&
           tables == other.tables;
+}
+
+class BridgeProposedChanges {
+  final List<BridgeObjectChange> changes;
+  final List<BridgeResource> follows;
+
+  const BridgeProposedChanges({required this.changes, required this.follows});
+
+  @override
+  int get hashCode => changes.hashCode ^ follows.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeProposedChanges &&
+          runtimeType == other.runtimeType &&
+          changes == other.changes &&
+          follows == other.follows;
 }
 
 class BridgeReverted {

@@ -88,6 +88,11 @@ impl<S: Store> Workspace<S> {
             if let Some(broken) = self.broken_filter(automation, part, &step.only_if)? {
                 return Ok(Some(broken));
             }
+            if let Step::ChangeRows(change) = &step.act
+                && let Some(broken) = self.broken_change(automation, (table, at + 1), change)?
+            {
+                return Ok(Some(broken));
+            }
             if let Some(problem) = self.broken_act(automation, table, &step.act)? {
                 return Ok(Some(Broken {
                     table: table.clone(),
@@ -124,7 +129,7 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    fn hidden_among(
+    pub(crate) fn hidden_among(
         &mut self,
         automation: &Automation,
         table: &BlockId,

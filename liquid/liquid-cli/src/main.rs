@@ -14,6 +14,7 @@ mod local;
 mod picture;
 mod protocol;
 mod relayed;
+mod table;
 mod wait;
 use protocol::{Connection, too_large, usage};
 
@@ -57,7 +58,7 @@ fn run(words: &[String]) -> Result<Response, Failure> {
 }
 
 fn attempt(mut request: Request, paths: &[&str]) -> Result<Response, Failure> {
-    let (mut saved, mut given, mut drawn) = (None, Vec::new(), None);
+    let (mut saved, mut given, mut drawn, mut written) = (None, Vec::new(), None, None);
     match request.command.as_str() {
         "app render" => {
             drawn = Some(picture::target(&mut request.args)?);
@@ -66,6 +67,8 @@ fn attempt(mut request: Request, paths: &[&str]) -> Result<Response, Failure> {
         command if sends_asset(command, &request.args) => {
             given.push(asset::given(&mut request.args)?);
         }
+        "table import" => given = table::given(&mut request.args)?,
+        "table export" => written = Some(table::target(&mut request.args)?),
         "app read" => saved = asset::target(&mut request.args)?,
         _ => {}
     }
@@ -84,6 +87,9 @@ fn attempt(mut request: Request, paths: &[&str]) -> Result<Response, Failure> {
     }
     if let Some(file) = drawn {
         return picture::keep(connection.response()?, &file);
+    }
+    if let Some(file) = written {
+        return table::keep(connection.response()?, &file);
     }
     if sources.is_empty() {
         return connection.response();
@@ -192,7 +198,7 @@ fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failu
             _ => json!(last),
         };
     }
-    if command.name == "code set" {
+    if matches!(command.name, "code set" | "page edit") {
         args["text"] = text_input(None)?.into();
     }
     let request = Request {

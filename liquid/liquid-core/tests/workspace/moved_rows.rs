@@ -1,9 +1,10 @@
 use std::slice::from_ref;
 
 use liquid_core::{
-    Actor, Allows, AreaId, BlockId, Cell, Copied, CopiedPart, Created, Error, FieldId, FieldKind,
-    FieldMove, Found, Grant, Mutation, Origin, PageId, Permission, Place, ProposalId, Request,
-    RoleId, RowId, Since, StaysBehind, Target, Template, ValueChange,
+    Actor, Allows, AreaId, BlockId, Cell, Changed, ChartSetup, ChartSource, Copied, CopiedPart,
+    Created, Error, FieldId, FieldKind, FieldMove, Filter, Found, Grant, Match, Mutation, Origin,
+    PageId, Permission, Place, ProposalId, Request, RoleId, RowId, Since, StaysBehind, Target,
+    Template, ValueChange,
 };
 
 use crate::common::*;
@@ -201,6 +202,54 @@ fn what_has_no_field_in_the_target_is_written_into_the_page() {
     assert_eq!(rows[0].id, moved[0]);
     assert_eq!(rows[0].cell(&added), Some(&Cell::Date("2027-01-15".into())));
     assert_eq!(s.w.search("Do not tell", Found::Row, 10).unwrap().len(), 0);
+}
+
+#[test]
+fn an_open_page_hears_that_its_row_brought_what_has_no_field() {
+    let mut s = support();
+    let mood = field(&mut s.w, &s.tickets, "Mood", FieldKind::Text);
+    let row = named(&mut s.w, &s.tickets, "Export");
+    set_cell(&mut s.w, &s.tickets, &row, &mood, Cell::Text("grim".into()));
+    let page = s.w.row_page(&s.tickets, &row).unwrap();
+    let gone = moving(&s.tickets, &[row], &s.requests, Vec::new());
+    let moved = apply(&mut s.w, gone).unwrap();
+    assert_eq!(s.w.views(&page, 0, 9).unwrap().len(), 1);
+    assert!(moved.changed.contains(&Changed::Views(page)));
+}
+
+#[test]
+fn an_open_page_hears_that_a_chart_on_it_counts_for_another_table() {
+    let mut s = support();
+    let deals = table_in_area(&mut s.w, &s.area, "Deals");
+    let request = field(&mut s.w, &deals, "Request", FieldKind::Link);
+    let link = Mutation::SetFieldLink {
+        block: deals.clone(),
+        field: request.clone(),
+        table: Some(s.requests.clone()),
+    };
+    apply(&mut s.w, link).unwrap();
+    let row = named(&mut s.w, &s.tickets, "Export");
+    let page = s.w.row_page(&s.tickets, &row).unwrap();
+    let block = chart_block(&mut s.w, &page);
+    let set = Mutation::SetChart {
+        page: page.clone(),
+        block: block.clone(),
+        setup: ChartSetup {
+            source: Some(ChartSource::Table(deals)),
+            filters: vec![Filter {
+                field: request,
+                matches: Match::ThisRow,
+            }],
+            ..ChartSetup::default()
+        },
+    };
+    apply(&mut s.w, set).unwrap();
+    let gone = moving(&s.tickets, &[row], &s.requests, Vec::new());
+    let moved = apply(&mut s.w, gone).unwrap();
+    let back = s.w.revert(&owner(), &[moved.action]).unwrap();
+    for changed in [moved.changed, back.changed] {
+        assert!(changed.contains(&Changed::Block(page.clone(), block.clone())));
+    }
 }
 
 #[test]

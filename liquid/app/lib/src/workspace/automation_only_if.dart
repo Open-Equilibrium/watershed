@@ -1,12 +1,17 @@
 part of 'automation_editor.dart';
 
-BridgeStep _onlyIf(BridgeStep step, List<BridgeFilter> onlyIf) => BridgeStep(
+BridgeStep _copied(
+  BridgeStep step, {
+  List<BridgeFilter>? onlyIf,
+  List<BridgeFilter>? filters,
+  List<BridgeStepCell>? cells,
+}) => BridgeStep(
   kind: step.kind,
   field: step.field,
   value: step.value,
   remove: step.remove,
   table: step.table,
-  cells: step.cells,
+  cells: cells ?? step.cells,
   message: step.message,
   template: step.template,
   area: step.area,
@@ -14,7 +19,8 @@ BridgeStep _onlyIf(BridgeStep step, List<BridgeFilter> onlyIf) => BridgeStep(
   row: step.row,
   assign: step.assign,
   fill: step.fill,
-  onlyIf: onlyIf,
+  onlyIf: onlyIf ?? step.onlyIf,
+  filters: filters ?? step.filters,
 );
 
 extension _OnlyIfEditing on _AutomationEditorState {
@@ -27,8 +33,9 @@ extension _OnlyIfEditing on _AutomationEditorState {
 
   _Edit<BridgeFilter> _editOnlyIf(int index, int of, int at) {
     final edit = _editWholeStep(index);
-    return (change) =>
-        edit((now) => _onlyIf(now!, changed(now.onlyIf, of, at, change)));
+    return (change) => edit(
+      (now) => _copied(now!, onlyIf: changed(now.onlyIf, of, at, change)),
+    );
   }
 
   Widget _addOnlyIf(int index, int of, String label) => Token(
@@ -44,22 +51,15 @@ extension _OnlyIfEditing on _AutomationEditorState {
 
   Widget _onlyIfLines(int index, BridgeStep step) {
     final of = step.onlyIf.length;
-    return Padding(
-      padding: const .only(left: _Line.keywordWidth),
-      child: Column(
-        crossAxisAlignment: .stretch,
-        spacing: WsMetrics.space2,
-        children: [
-          for (final (at, condition) in step.onlyIf.indexed)
-            _condition(
-              condition,
-              _editOnlyIf(index, of, at),
-              keyword: at == 0 ? 'only if' : 'and',
-              at: '$index $at',
-            ),
-          _Line(keyword: 'and', children: [_addOnlyIf(index, of, 'condition')]),
-        ],
-      ),
-    );
+    return _Within([
+      for (final (at, condition) in step.onlyIf.indexed)
+        _condition(
+          condition,
+          _editOnlyIf(index, of, at),
+          keyword: at == 0 ? 'only if' : 'and',
+          at: '$index $at',
+        ),
+      _Line(keyword: 'and', children: [_addOnlyIf(index, of, 'condition')]),
+    ]);
   }
 }

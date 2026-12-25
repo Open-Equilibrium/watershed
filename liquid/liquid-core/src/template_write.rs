@@ -71,7 +71,7 @@ impl<S: Store> Workspace<S> {
                 (area.clone(), owner, written)
             }
             Spot::Within { page, after } => {
-                let views = self.place_views(page, after, &root()?.doc)?;
+                let views = self.place_views(page, after, &root()?.doc, &Names::default())?;
                 let mut written = Written::views(page);
                 written.created = views.first().map(|view| Created::Block {
                     block: view.block.clone(),
@@ -141,7 +141,8 @@ impl<S: Store> Workspace<S> {
         let mut placed = Vec::new();
         for part in pages {
             let page = self.row_page(table, &part.row)?;
-            let views = self.place_views(&page, None, &part.doc)?;
+            self.hold_as_stored(&page)?;
+            let views = self.place_views(&page, None, &part.doc, &Names::default())?;
             written.touched.push(Document::Page(page.clone()));
             written.changed.push(Changed::Views(page.clone()));
             placed.push((page, views));
@@ -161,8 +162,10 @@ impl<S: Store> Workspace<S> {
         let (touched, changed) = connection::connect(self, connections)?;
         written.touched.extend(touched);
         written.changed.extend(changed);
-        for (page, _) in placed {
-            written.absorb(self.register_page_apps(page)?);
+        for (page, views) in placed {
+            if views.iter().any(|view| view.kind == BlockKind::App) {
+                written.absorb(self.register_page_apps(page)?);
+            }
         }
         Ok(())
     }
@@ -206,32 +209,38 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
-    fn place_views(
+    pub(crate) fn place_views(
         &mut self,
         page: &PageId,
         after: Option<&ViewId>,
         part: &AutoCommit,
+        names: &Names,
     ) -> Result<Vec<View>, Error> {
         let views = Order::read(part).window(0, usize::MAX);
-        let same = Names::default();
         let (doc, order) = self.page(page)?;
         let mut after = after.cloned();
-        for view in &views {
+        let mut placed = Vec::with_capacity(views.len());
+        for view in views {
+            let id = names.of(view.block.as_str());
             if let Some(from) = model::live(part, BLOCKS, view.block.as_str())
-                && model::live(doc, BLOCKS, view.block.as_str()).is_none()
+                && model::live(doc, BLOCKS, &id).is_none()
             {
-                let to = model::insert(doc, BLOCKS, view.block.as_str(), &[])?;
-                patch::copy(part, &from, doc, &to, &same)?;
+                patch::create(part, (&from, None), doc, (BLOCKS, &id), &[], names)?;
             }
             let sort = order.key_after(after.as_ref())?;
             let from = model::live(part, VIEWS, view.id.as_str()).ok_or(Error::NotFound)?;
-            let to = model::insert(doc, VIEWS, view.id.as_str(), &[])?;
-            patch::copy(part, &from, doc, &to, &same)?;
-            doc.put(&to, SORT, sort.as_str())?;
+            let view = View {
+                block: BlockId::stored(&id),
+                id: ViewId::stored(&names.of(view.id.as_str())),
+                ..view
+            };
+            let (place, fields) = ((VIEWS, view.id.as_str()), [(SORT, sort.as_str())]);
+            patch::create(part, (&from, None), doc, place, &fields, names)?;
             order.insert(sort, view.clone());
             after = Some(view.id.clone());
+            placed.push(view);
         }
-        Ok(views)
+        Ok(placed)
     }
 
     fn hold_app(&mut self, area: &AreaId, mut part: AppPart) -> Result<Written, Error> {
@@ -268,7 +277,10 @@ impl<S: Store> Workspace<S> {
                     written
                         .changed
                         .push(Changed::Block(page.clone(), block.clone()));
-                    connections.extend(connection::of_block(self.page_doc(page)?, page, block));
+                    if matches!(view.kind, BlockKind::Calculation | BlockKind::Chart) {
+                        let doc = self.page_doc(page)?;
+                        connections.extend(connection::of_block(doc, page, block));
+                    }
                 }
             }
         }

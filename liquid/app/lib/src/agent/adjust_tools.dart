@@ -69,6 +69,8 @@ class _AdjustToolsState() extends State<_AdjustTools> {
               _tools,
               widget.thread.status,
               widget.thread.starting,
+              widget.thread.turns,
+              widget.thread.activity,
             ]),
             builder: (context, _) {
               final (sets, shown) = (_tools.sets, _tools.shown);
@@ -223,7 +225,9 @@ class _AdjustToolsState() extends State<_AdjustTools> {
                       widget.thread.model.value?.instance,
                       sets,
                     ),
-                    _tools.closed
+                    _tools.held
+                        ? setHeld
+                        : _tools.closed
                         ? setClosed
                         : 'Applies from the thread’s next message.',
                   ].join('\n'),

@@ -32,6 +32,7 @@ mod handoff;
 mod issues;
 mod leftover;
 mod links;
+mod lost_tools;
 mod moves;
 mod preview;
 mod providers;
@@ -46,6 +47,7 @@ mod terminal;
 mod threads;
 mod updates;
 mod window;
+mod workflows;
 
 use support::*;
 
