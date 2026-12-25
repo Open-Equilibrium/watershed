@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../rust/api/source.dart';
@@ -19,9 +21,45 @@ class const SourceTable({
   required final bool root,
   required final ValueChanged<String> onPage,
   required final ValueChanged<String> onOpenPage,
-}) extends StatelessWidget {
+}) extends StatefulWidget {
+  @override
+  State<SourceTable> createState() => _SourceTableState();
+}
+
+class _SourceTableState() extends State<SourceTable> {
+  static const _minColumn = 128.0;
+
+  final _across = ScrollController();
+
+  @override
+  void dispose() {
+    _across.dispose();
+    super.dispose();
+  }
+
+  Widget _held(Widget child, double width) => ListenableBuilder(
+    listenable: _across,
+    builder: (context, child) => Align(
+      alignment: .centerLeft,
+      child: Transform.translate(
+        offset: Offset(_across.hasClients ? _across.offset : 0, 0),
+        child: SizedBox(width: width, child: child),
+      ),
+    ),
+    child: child,
+  );
+
   @override
   Widget build(BuildContext context) {
+    final SourceTable(
+      :state,
+      :file,
+      :head,
+      :users,
+      :root,
+      :onPage,
+      :onOpenPage,
+    ) = widget;
     final ws = context.ws;
     final faint = compactStyle(ws.textFaint);
     final caption = smallStyle(ws.textFaint);
@@ -88,30 +126,47 @@ class const SourceTable({
           ),
       ],
     ];
-    return CustomScrollView(
-      slivers: [
-        SliverPadding(
-          padding: const .fromLTRB(
-            WsMetrics.space7,
-            28,
-            WsMetrics.space7,
-            WsMetrics.space8,
-          ),
-          sliver: SliverCrossAxisConstrained(
-            maxCrossAxisExtent: WsMetrics.widthReading,
-            child: SliverList.list(
-              children: [
-                ...head,
-                line([
-                  for (final column in file.columns) column.name,
-                ], header: true),
-                for (final row in file.rows) line(row),
-                ...tail,
-              ],
+    return LayoutBuilder(
+      builder: (context, box) {
+        const sides = 2 * WsMetrics.space7;
+        final reading = math.min(box.maxWidth - sides, WsMetrics.widthReading);
+        final table = math.max(reading, file.columns.length * _minColumn);
+        return Scrollbar(
+          controller: _across,
+          child: SingleChildScrollView(
+            controller: _across,
+            scrollDirection: .horizontal,
+            child: SizedBox(
+              width: math.max(box.maxWidth, table + sides),
+              child: CustomScrollView(
+                slivers: [
+                  SliverPadding(
+                    padding: const .fromLTRB(
+                      WsMetrics.space7,
+                      28,
+                      WsMetrics.space7,
+                      WsMetrics.space8,
+                    ),
+                    sliver: SliverCrossAxisConstrained(
+                      maxCrossAxisExtent: table,
+                      child: SliverList.list(
+                        children: [
+                          for (final part in head) _held(part, reading),
+                          line([
+                            for (final column in file.columns) column.name,
+                          ], header: true),
+                          for (final row in file.rows) line(row),
+                          for (final part in tail) _held(part, reading),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-      ],
+        );
+      },
     );
   }
 }
