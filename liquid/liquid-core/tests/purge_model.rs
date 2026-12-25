@@ -3180,7 +3180,7 @@ fn values(w: &mut Workspace, page: &PageId, block: &BlockId) -> BTreeMap<String,
         .flat_map(|run| run.marks);
     marks
         .filter_map(|mark| match mark {
-            TextMark::Value { formula, shown } => Some((formula, shown)),
+            TextMark::Value { formula, shown, .. } => Some((formula, shown)),
             _ => None,
         })
         .collect()

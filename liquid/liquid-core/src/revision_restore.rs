@@ -454,6 +454,20 @@ impl<S: Store> Workspace<S> {
         documents: &[Document],
         to: &Action,
     ) -> Result<Vec<(Document, Vec<ChangeHash>)>, Error> {
+        let mut told = self.stored_at(documents, to)?;
+        for (document, heads) in &mut told {
+            if matches!(document, Document::Page(_)) {
+                *heads = page_begun::once_begun(self.doc(document)?, std::mem::take(heads))?;
+            }
+        }
+        Ok(told)
+    }
+
+    pub(crate) fn stored_at(
+        &mut self,
+        documents: &[Document],
+        to: &Action,
+    ) -> Result<Vec<(Document, Vec<ChangeHash>)>, Error> {
         let mut held = Vec::new();
         for document in documents {
             if self.held(document)?.is_some() {
@@ -486,17 +500,9 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
-        let mut told = Vec::new();
-        for document in documents {
-            let Some(mut heads) = found.remove(document) else {
-                continue;
-            };
-            if matches!(document, Document::Page(_)) {
-                heads = page_begun::once_begun(self.doc(document)?, heads)?;
-            }
-            told.push((document.clone(), heads));
-        }
-        Ok(told)
+        let held = documents.iter();
+        let told = held.filter_map(|document| Some((document.clone(), found.remove(document)?)));
+        Ok(told.collect())
     }
 
     fn row_then(
