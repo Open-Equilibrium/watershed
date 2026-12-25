@@ -511,18 +511,15 @@ class BridgeVersion {
   final String after;
   final PlatformInt64 at;
   final BridgeActor actor;
-  final bool savePoint;
 
   const BridgeVersion({
     required this.after,
     required this.at,
     required this.actor,
-    required this.savePoint,
   });
 
   @override
-  int get hashCode =>
-      after.hashCode ^ at.hashCode ^ actor.hashCode ^ savePoint.hashCode;
+  int get hashCode => after.hashCode ^ at.hashCode ^ actor.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -531,30 +528,23 @@ class BridgeVersion {
           runtimeType == other.runtimeType &&
           after == other.after &&
           at == other.at &&
-          actor == other.actor &&
-          savePoint == other.savePoint;
+          actor == other.actor;
 }
 
 class BridgeVersionMarks {
-  final List<String> returning;
-  final List<String> changing;
+  final List<String> tables;
   final PlatformInt64 leaving;
 
-  const BridgeVersionMarks({
-    required this.returning,
-    required this.changing,
-    required this.leaving,
-  });
+  const BridgeVersionMarks({required this.tables, required this.leaving});
 
   @override
-  int get hashCode => returning.hashCode ^ changing.hashCode ^ leaving.hashCode;
+  int get hashCode => tables.hashCode ^ leaving.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is BridgeVersionMarks &&
           runtimeType == other.runtimeType &&
-          returning == other.returning &&
-          changing == other.changing &&
+          tables == other.tables &&
           leaving == other.leaving;
 }

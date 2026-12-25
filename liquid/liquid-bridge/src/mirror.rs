@@ -26,6 +26,7 @@ mod table_files;
 mod templates;
 mod thread_tools;
 mod timeline;
+mod versions;
 mod visible;
 mod workspace;
 

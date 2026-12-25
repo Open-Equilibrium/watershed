@@ -53,8 +53,7 @@ pub struct BridgeEntryQuery {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeVersionMarks {
-    pub returning: Vec<String>,
-    pub changing: Vec<String>,
+    pub tables: Vec<String>,
     pub leaving: i64,
 }
 
@@ -153,7 +152,6 @@ pub struct BridgeVersion {
     pub after: String,
     pub at: i64,
     pub actor: BridgeActor,
-    pub save_point: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -315,17 +313,8 @@ impl LiquidWorkspace {
             .map_err(message)?;
         Ok(self.ask(Workspace::clear_log).err())
     }
-
-    pub fn preview(&self, page: String, to: String) -> Result<LiquidWorkspace, String> {
-        let (page, to) = version_at(&page, &to)?;
-        let (documents, week_begins) = self.ask(|workspace| {
-            let documents = workspace.version_documents(&page, &to)?;
-            Ok((documents, workspace.week_begins()))
-        })?;
-        LiquidWorkspace::version(documents, week_begins)
-    }
 }
 
-fn version_at(page: &String, to: &String) -> Result<(PageId, ActionId), String> {
+pub(super) fn version_at(page: &String, to: &String) -> Result<(PageId, ActionId), String> {
     Ok((given(page, "page")?, given(to, "version")?))
 }

@@ -51,5 +51,6 @@ pub mod thread_tools;
 pub mod timeline;
 pub mod tool_approvals;
 pub mod usage;
+pub mod versions;
 pub mod workflows;
 pub mod workspace;

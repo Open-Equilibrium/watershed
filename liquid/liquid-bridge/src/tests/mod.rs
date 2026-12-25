@@ -54,5 +54,6 @@ mod typing;
 mod typing_model;
 mod typing_templates;
 mod values;
+mod versions;
 mod waiting;
 mod workspace;

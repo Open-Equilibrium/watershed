@@ -34,8 +34,8 @@ mirrors! {
     (pending: Pending) -> BridgePending { action, at, actor, title, pages, tables }
     (version: RowVersion) -> BridgeRowVersion { text, fields }
     (step: SkippedStep) -> BridgeSkippedStep { step, what, reason }
-    (version: Version) -> BridgeVersion { after, at, actor, save_point }
-    (marks: VersionMarks) -> BridgeVersionMarks { returning, changing, leaving }
+    (version: Version) -> BridgeVersion { after, at, actor }
+    (marks: VersionMarks) -> BridgeVersionMarks { tables, leaving }
     (found: ReviewMarks) -> BridgeReviewMarks {
         marks: found
             .blocks

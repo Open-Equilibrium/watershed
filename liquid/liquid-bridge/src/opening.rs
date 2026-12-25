@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use liquid_app_runtime::Confinement;
-use liquid_core::{AppRuntime, Document, Error, MemoryStore, PersonId, Unopened, Workspace};
+use liquid_core::{AppRuntime, Error, PersonId, Unopened, VersionDocuments, Workspace};
 use liquid_storage::Sqlite;
 
 use crate::api::replica::{BridgeUnopened, BridgeUnopenedWhy, LiquidWorkspace};
@@ -225,13 +225,9 @@ impl LiquidWorkspace {
         Ok(opened)
     }
 
-    pub(crate) fn version(
-        documents: Vec<(Document, Vec<u8>)>,
-        week_begins: i64,
-    ) -> Result<LiquidWorkspace, String> {
-        let store = Replica::Version(Box::new(MemoryStore::holding(documents)));
-        let mut workspace = Workspace::open_unsearched(store).map_err(message)?;
-        workspace.begin_weeks(week_begins);
+    pub(crate) fn version(documents: VersionDocuments) -> Result<LiquidWorkspace, String> {
+        let opened = documents.open(|store| Replica::Version(Box::new(store)));
+        let mut workspace = opened.map_err(message)?;
         workspace.set_app_runtime_source(installed_app_runtime);
         Ok(Self::around(Inner::new(workspace, None), true))
     }

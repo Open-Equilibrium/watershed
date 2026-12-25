@@ -35,6 +35,7 @@ import 'source.dart';
 import 'table_files.dart';
 import 'templates.dart';
 import 'thread_tools.dart';
+import 'versions.dart';
 import 'workspace.dart';
 
 // These functions are ignored because they are not marked as `pub`: `acted`, `app_at`
@@ -331,6 +332,12 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<String> denyAgentGrant({required String host, required String thread});
 
   Future<bool> dropStart({required String start});
+
+  Future<BridgeEarlierResult> earlierResult({
+    required String page,
+    required String to,
+    required String formula,
+  });
 
   Future<List<BridgeObjectChange>> entryChanges({
     required List<String> actions,
@@ -684,9 +691,20 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String block,
   });
 
+  Future<BridgeVersionChanges> versionChanges({
+    required String page,
+    required String to,
+  });
+
   Future<BridgeVersionMarks> versionMarks({
     required String page,
     required String to,
+  });
+
+  Future<List<BridgeVersionRow>> versionRows({
+    required String page,
+    required String to,
+    required String table,
   });
 
   BridgeReader versionsReader({required String page});
