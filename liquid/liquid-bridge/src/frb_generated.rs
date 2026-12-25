@@ -49,7 +49,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1854403147;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 937817103;
 
 // Section: executor
 
@@ -51278,14 +51278,14 @@ fn pde_ffi_dispatcher_primary_impl(
         }
         533 => wire__crate__api__cells__cells_for_table_impl(port, ptr, rust_vec_len, data_len),
         537 => wire__crate__api__hosts__forget_agent_host_impl(port, ptr, rust_vec_len, data_len),
-        540 => wire__crate__api__hosts__pair_agent_host_impl(port, ptr, rust_vec_len, data_len),
-        542 => {
+        541 => wire__crate__api__hosts__pair_agent_host_impl(port, ptr, rust_vec_len, data_len),
+        546 => {
             wire__crate__api__hosts__reach_local_agent_host_impl(port, ptr, rust_vec_len, data_len)
         }
-        543 => {
+        547 => {
             wire__crate__api__hosts__reach_remote_agent_host_impl(port, ptr, rust_vec_len, data_len)
         }
-        544 => {
+        548 => {
             wire__crate__api__table_files__read_table_files_impl(port, ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -51356,9 +51356,16 @@ fn pde_ffi_dispatcher_sync_impl(
         536 => wire__crate__api__diff_lines__differing_lines_impl(ptr, rust_vec_len, data_len),
         538 => wire__crate__api__markdown__markdown_of_impl(ptr, rust_vec_len, data_len),
         539 => wire__crate__api__comment__mentioned_names_impl(ptr, rust_vec_len, data_len),
-        541 => wire__crate__api__markdown__pasted_markdown_impl(ptr, rust_vec_len, data_len),
-        545 => wire__crate__api__command_output__stored_output_impl(ptr, rust_vec_len, data_len),
-        546 => wire__crate__api__database__values_that_stay_impl(ptr, rust_vec_len, data_len),
+        540 => wire__crate__api__usage__named_windows_impl(ptr, rust_vec_len, data_len),
+        542 => wire__crate__api__markdown__pasted_markdown_impl(ptr, rust_vec_len, data_len),
+        543 => {
+            wire__crate__api__host_settings__patched_host_settings_impl(ptr, rust_vec_len, data_len)
+        }
+        544 => wire__crate__api__usage__plan_capacity_impl(ptr, rust_vec_len, data_len),
+        545 => wire__crate__api__usage__providers_with_usage_impl(ptr, rust_vec_len, data_len),
+        549 => wire__crate__api__host_settings__snooze_defaults_impl(ptr, rust_vec_len, data_len),
+        550 => wire__crate__api__command_output__stored_output_impl(ptr, rust_vec_len, data_len),
+        551 => wire__crate__api__database__values_that_stay_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }

@@ -456,8 +456,7 @@ class _ChangedItemState() extends State<_ChangedItem> {
                 children: [
                   for (final text in says) _text(text, ws.textMuted),
                   if (theirs != null)
-                    for (final file in files)
-                      _FileDiff(file: file, host: name),
+                    for (final file in files) _FileDiff(file: file, host: name),
                   if (block.kind == .mcpServer && theirs != null)
                     _text(
                       'Values stay on $name. Liquid sees only that one is '

@@ -11,7 +11,6 @@ import '../browser/browser_pages.dart';
 import '../browser/browser_profiles.dart';
 import '../browser/server_tabs.dart';
 import '../controls.dart';
-import '../diff/diff_model.dart';
 import '../diff/diff_view.dart';
 import '../diff/diff_settings.dart';
 import '../rust/api/conversation.dart';
