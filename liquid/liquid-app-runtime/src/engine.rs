@@ -37,7 +37,7 @@ fn kanji() -> String {
 #[derive(Clone)]
 pub struct Program {
     pub modules: Rc<Modules>,
-    sdk: Rc<OnceCell<Vec<u8>>>,
+    sdk: Rc<OnceCell<Option<Vec<u8>>>>,
 }
 
 impl Program {
@@ -48,15 +48,22 @@ impl Program {
         }
     }
 
-    fn sdk<'js>(&self, ctx: &Ctx<'js>) -> rquickjs::Result<Module<'js, Declared>> {
-        if let Some(compiled) = self.sdk.get() {
-            return unsafe { Module::load(ctx.clone(), compiled) };
-        }
-        let module = Module::declare(ctx.clone(), SDK_MODULE, sdk_for(&self.modules).as_ref())?;
-        let compiled = module.write(WriteOptions::default())?;
-        self.sdk.get_or_init(|| compiled);
-        Ok(module)
+    fn compile(&self) {
+        self.sdk
+            .get_or_init(|| compiled(&sdk_for(&self.modules)).ok());
     }
+
+    fn sdk<'js>(&self, ctx: &Ctx<'js>) -> rquickjs::Result<Module<'js, Declared>> {
+        match self.sdk.get() {
+            Some(Some(compiled)) => unsafe { Module::load(ctx.clone(), compiled) },
+            _ => Module::declare(ctx.clone(), SDK_MODULE, sdk_for(&self.modules).as_ref()),
+        }
+    }
+}
+
+fn compiled(sdk: &str) -> rquickjs::Result<Vec<u8>> {
+    let context = Context::full(&Runtime::new()?)?;
+    context.with(|ctx| Module::declare(ctx, SDK_MODULE, sdk)?.write(WriteOptions::default()))
 }
 
 impl Resolver for Program {
@@ -105,6 +112,7 @@ impl Engine {
             .modules
             .get(entry)
             .ok_or_else(|| build(format!("the App has no entry file {entry}")))?;
+        program.compile();
         let runtime = Runtime::new().map_err(unavailable)?;
         runtime.set_memory_limit(MEMORY_LIMIT_BYTES);
         runtime.set_max_stack_size(STACK_LIMIT_BYTES);
@@ -301,6 +309,137 @@ fn unavailable(error: JsError) -> AppError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{AppSource, transform};
+
+    const FAILING: &str = r#"import { app, query, table, text } from "liquid:app";
+
+const items = table("Items", { title: text() });
+export default app({
+  tables: { items },
+  queries: {
+    own: query(() => {
+      const row = undefined;
+      return row.title;
+    }),
+    inner: query((db) => {
+      const missing = undefined;
+      return db.table(missing);
+    }),
+    stack: query((db) => {
+      try {
+        return db.table(undefined);
+      } catch (error) {
+        return error.stack;
+      }
+    }),
+    fine: query(() => [1, 2].map((one) => one + 1)),
+  },
+  actions: {},
+});
+"#;
+
+    fn program(text: &str) -> Program {
+        let mut source = AppSource::default();
+        source.texts.insert("app.ts".to_owned(), text.to_owned());
+        let build = |name: &str, text: &str| transform::build(name, text).map(Rc::new);
+        Program::new(transform::link(&source, build).unwrap())
+    }
+
+    fn from_source(text: &str) -> Program {
+        let program = program(text);
+        program.sdk.set(None).unwrap();
+        program
+    }
+
+    fn answers(program: &Program) -> Result<[Result<Json, AppError>; 4], AppError> {
+        let channel = Channel::new(std::io::empty(), std::io::sink());
+        let mut engine = Engine::new(program, "app.ts", Rc::new(RefCell::new(channel)))?;
+        Ok(["own", "inner", "stack", "fine"]
+            .map(|query| engine.call(&format!("queries.{query}"), &[])))
+    }
+
+    #[test]
+    fn an_error_reads_the_same_from_the_compiled_sdk_as_from_its_source() {
+        let expected = answers(&from_source(FAILING)).unwrap();
+        let [own, inner, stack, fine] = &expected;
+        let told = [own, inner].map(|failed| failed.as_ref().unwrap_err().message().to_owned());
+        assert!(told[0].starts_with("app.ts:9:"), "{told:?}");
+        assert!(told[1].starts_with("app.ts:13:"), "{told:?}");
+        let stack = stack.as_ref().unwrap().as_str().unwrap();
+        assert!(stack.contains("liquid:app:"), "{stack}");
+        assert_eq!(fine.as_ref().unwrap(), &serde_json::json!([2, 3]));
+        let program = program(FAILING);
+        for _ in 0..3 {
+            assert_eq!(answers(&program).unwrap(), expected);
+            assert!(matches!(program.sdk.get(), Some(Some(_))));
+        }
+    }
+
+    #[test]
+    fn calls_run_from_source_after_the_sdk_did_not_compile() {
+        assert!(compiled("export const = 1;").is_err());
+        let expected = answers(&program(FAILING)).unwrap();
+        let uncompiled = from_source(FAILING);
+        for _ in 0..3 {
+            assert_eq!(answers(&uncompiled).unwrap(), expected);
+            assert!(matches!(uncompiled.sdk.get(), Some(None)));
+        }
+    }
+
+    #[test]
+    fn an_app_near_its_memory_limit_opens_the_same_each_time_and_as_from_source() {
+        const PART: usize = 500_000;
+        let filled = |bytes: usize| {
+            let close = "\"".repeat(1_000_000);
+            let mut app = String::new();
+            let mut modules = Modules::new();
+            let mut add = |name: String, code: String| {
+                let built = transform::Built {
+                    code,
+                    ..Default::default()
+                };
+                modules.insert(name, Rc::new(built));
+            };
+            for (at, from) in (0..bytes).step_by(PART).enumerate() {
+                let text = "y".repeat(PART.min(bytes - from));
+                add(
+                    format!("m{at}.js"),
+                    format!("export const text{at} = \"{at}{text}\";"),
+                );
+                app += &format!("import \"./m{at}.js\";\n");
+            }
+            app += &format!(
+                "{FAILING}\nexport const seek = (node) => [node.closest('{close}'), node.localeCompare(node)];"
+            );
+            add("app.ts".to_owned(), app);
+            Program::new(modules)
+        };
+        let whole = compiled(&sdk_for(&filled(0).modules)).unwrap();
+        let opens = |program: &Program| answers(program).is_ok();
+        let plain = |bytes| {
+            let program = filled(bytes);
+            program.sdk.set(None).unwrap();
+            program
+        };
+        let (mut fits, mut full) = (0, crate::MEMORY_LIMIT_BYTES);
+        while full - fits > 20_000 {
+            let middle = (fits + full) / 2;
+            *(if opens(&plain(middle)) {
+                &mut fits
+            } else {
+                &mut full
+            }) = middle;
+        }
+        for bytes in (fits - 120_000..=fits + 160_000).step_by(40_000) {
+            let program = filled(bytes);
+            let first = opens(&program);
+            assert_eq!(opens(&program), first, "{bytes} of {fits}");
+            let kept = program.sdk.get().unwrap().as_ref().unwrap();
+            assert!(*kept == whole, "{bytes} of {fits}: {} bytes", kept.len());
+            assert!(first || !opens(&plain(bytes)), "{bytes} of {fits}");
+        }
+        assert!(opens(&filled(fits - 120_000)) && !opens(&filled(fits + 1_000_000)));
+    }
 
     #[test]
     fn a_call_on_a_new_engine_shares_the_cpu_budget_its_evaluation_started() {
