@@ -262,20 +262,31 @@ impl<S: Store> Workspace<S> {
         {
             written.changed.push(Changed::Capabilities);
         }
+        for (document, doc) in &written.new {
+            self.docs
+                .insert(document.clone(), Loaded::new(doc.clone(), 0));
+        }
+        if let Err(error) = self
+            .check_still_shown(&mutation, &written)
+            .and_then(|()| self.check_begun(&permission, &written.touched))
+            .and_then(|()| match approver {
+                Some(_) => {
+                    let own = self.proposer_rights(&actor)?;
+                    self.check_begun(&own, &written.touched)
+                }
+                None => Ok(()),
+            })
+            .and_then(|()| self.mark_row_pages(&mut written))
+        {
+            self.rollback();
+            return Err(error);
+        }
         match self.refresh_section_values(&mut written.touched, Some(&written.changed)) {
             Ok(changed) => written.changed.extend(changed),
             Err(error) => {
                 self.rollback();
                 return Err(error);
             }
-        }
-        for (document, doc) in &written.new {
-            self.docs
-                .insert(document.clone(), Loaded::new(doc.clone(), 0));
-        }
-        if let Err(error) = self.mark_row_pages(&mut written) {
-            self.rollback();
-            return Err(error);
         }
         written.touched.sort_by_key(Document::key);
         written.touched.dedup();
@@ -289,6 +300,7 @@ impl<S: Store> Workspace<S> {
         let mut fired = trigger(&mutation, written.created.as_ref());
         fired.extend(released);
         let unchanged = written.new.is_empty()
+            && self.noted.is_empty()
             && written.touched.iter().all(|document| {
                 self.docs
                     .get(document)
@@ -346,9 +358,11 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn rollback(&mut self) {
         self.pending.clear();
+        self.noted.clear();
         self.files_due.clear();
         self.docs.retain(|_, loaded| loaded.chunks > 0);
         for loaded in self.docs.values_mut() {
+            loaded.follows.check_again();
             if loaded.doc.rollback() > 0 {
                 loaded.order = None;
                 loaded.databases.clear();
@@ -420,6 +434,14 @@ impl<S: Store> Workspace<S> {
             self.typing.is_none() || self.held.is_some(),
             "typing is finished before a write"
         );
+        let noted = self.write_noted().inspect_err(|_| self.rollback())?;
+        let mut touched = touched.to_vec();
+        for document in noted {
+            if !touched.contains(&document) {
+                touched.push(document);
+            }
+        }
+        let touched = touched.as_slice();
         self.changes += 1;
         if action.at == 0 {
             action.at = clock::now_ms();

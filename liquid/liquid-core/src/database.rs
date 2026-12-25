@@ -3,16 +3,18 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use automerge::iter::{DocItem, DocObjItem, MapRangeItem};
+use automerge::legacy::Key;
 use automerge::transaction::Transactable;
 use automerge::{
-    AutoCommit, ChangeHash, ObjId, ObjType, ROOT, ReadDoc, ScalarValue, ScalarValueRef, Value,
-    ValueRef,
+    AutoCommit, Change, ChangeHash, ObjId, ObjType, ROOT, ReadDoc, ScalarValue, ScalarValueRef,
+    Value, ValueRef,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::ai_mark::{
     AiMark, MARK, MarkState, NOT_SORTED, beside_cell, choices, mark_key, not_sorted_key,
 };
+use crate::loss::Altered;
 use crate::model::{self, BLOCKS, KIND, NAME, SORT, Siblings, WRITTEN};
 use crate::numbering::{self, GIVEN, NUMBER, PREFIX};
 use crate::outside_row::{Outside, OutsideState, names_each_once};
@@ -49,6 +51,7 @@ pub const MAX_FILES: usize = 100;
 pub struct Database {
     pub name: String,
     pub fields: Vec<Field>,
+    pub page_template: Option<crate::PageId>,
 }
 
 impl Field {
@@ -260,6 +263,7 @@ pub(crate) struct Index {
     pub(crate) unlinked: HashMap<FieldId, Unlinked>,
     ids: Vec<(FieldId, String)>,
     unnumbered: bool,
+    pub(crate) marked: bool,
     pub(crate) gone: Vec<Gone>,
     pub(crate) moved: HashMap<RowId, RowAt>,
     pub(crate) away: HashMap<FieldId, Away>,
@@ -306,7 +310,7 @@ impl Index {
         let shapes = shapes(doc, &map(doc, &entry, FIELDS)?);
         let rows_map = map(doc, &entry, ROWS)?;
         let number_key = numbering::number_key(doc, &entry);
-        let (rows, gone) = Walk::rows(doc, &rows_map, &shapes, &number_key);
+        let (rows, gone, marked) = Walk::rows(doc, &rows_map, &shapes, &number_key);
         let mut index = Self {
             rows,
             gone,
@@ -317,6 +321,7 @@ impl Index {
             unlinked: HashMap::new(),
             ids: Vec::new(),
             unnumbered: false,
+            marked,
             moved: row_move::all_moved(doc, block).into_iter().collect(),
             away: HashMap::new(),
         };
@@ -352,6 +357,7 @@ impl Index {
             let known = self.positions.get(row).map(|&at| &self.rows[at]);
             let shared = known.is_some_and(Indexed::shares_id);
             let stored = model::stored_in(doc, &rows_map, row.as_str());
+            self.marked |= stored.as_ref().is_some_and(is_marked);
             let read = stored.as_ref().filter(|row| row.is_live()).map(|stored| {
                 let mut read = Indexed::read(doc, &rows_map, stored, &shapes, &number_key);
                 read.show_ids(&self.ids, shared);
@@ -628,7 +634,7 @@ impl<'a> Walk<'a> {
         rows: &ObjId,
         shapes: &'a HashMap<String, Shape>,
         number_key: &str,
-    ) -> (Vec<Indexed>, Vec<Gone>) {
+    ) -> (Vec<Indexed>, Vec<Gone>, bool) {
         let mut walk = Self {
             doc,
             shapes,
@@ -655,6 +661,7 @@ impl<'a> Walk<'a> {
         }
         let mut gone = Vec::new();
         let mut living = Vec::with_capacity(walk.rows.len());
+        let marked = walk.rows.iter().any(|(row, _)| is_marked(row));
         for (row, cells) in walk.rows {
             if row.is_live() {
                 living.push(Indexed::of(
@@ -669,7 +676,7 @@ impl<'a> Walk<'a> {
         }
         living.sort_by(order);
         gone.sort_by(order);
-        (living, gone)
+        (living, gone, marked)
     }
 
     fn part(&self, obj: &ObjId) -> Option<Part> {
@@ -1360,6 +1367,7 @@ pub(crate) fn surplus(
     database: &Database,
     field: &FieldId,
     live: Live,
+    least: usize,
     (start, limit): (usize, usize),
 ) -> Result<Surplus, Error> {
     if !Shape::of(database.field(field)?).holds_values() {
@@ -1368,7 +1376,7 @@ pub(crate) fn surplus(
     let fields: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
     let rows = index.rows.iter();
     let crowded: Vec<&Indexed> = rows
-        .filter(|row| kept(row, field, live).len() > 1)
+        .filter(|row| kept(row, field, live).len() >= least)
         .collect();
     let shown = crowded.iter().skip(start).take(limit);
     Ok(Surplus {
@@ -1433,6 +1441,99 @@ pub(crate) fn set_several(
     }
     *index = Index::read(doc, block)?;
     Ok(())
+}
+
+fn plain_number(text: &str) -> Option<String> {
+    let (whole, part) = text.split_once('.').unwrap_or((text, ""));
+    let digits = whole.strip_prefix('-').unwrap_or(whole);
+    if let Some((first, groups)) = digits.split_once(',')
+        && (!matches!(first.len(), 1..=3) || groups.split(',').any(|group| group.len() != 3))
+    {
+        return None;
+    }
+    let whole = whole.replace(',', "");
+    let part = part.trim_end_matches('0');
+    Some(if part.is_empty() {
+        whole
+    } else {
+        format!("{whole}.{part}")
+    })
+}
+
+fn altered_text(cell: &Cell, text: &str, to: FieldKind) -> Option<String> {
+    match (cell, converted(cell, text, to, &HashMap::new())) {
+        (Cell::Number(_) | Cell::Checkbox(_), Cell::Number(_)) => None,
+        (_, Cell::Number(number)) => {
+            let number = number.to_string();
+            (plain_number(text.trim()).as_ref() != Some(&number)).then_some(number)
+        }
+        (Cell::Number(number), Cell::Checkbox(_)) => {
+            (*number != 0.0 && *number != 1.0).then(|| "checked".into())
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn altered(
+    doc: &AutoCommit,
+    index: &Index,
+    block: &BlockId,
+    field_id: &FieldId,
+    (to, several): (FieldKind, bool),
+) -> Result<Vec<Altered>, Error> {
+    let (field_entry, from) = field(doc, block, field_id)?;
+    if !convertible(from) || !convertible(to) || from == to {
+        return Ok(Vec::new());
+    }
+    let (names, by_name) = option_names(doc, &field_entry);
+    let key = field_id.as_str();
+    let mut places = HashMap::new();
+    if several {
+        let cells = index.rows.iter().filter_map(|row| row.cells.get(key));
+        let Ok(fresh) = fresh_options(cells, &names, &by_name, several) else {
+            return Ok(Vec::new());
+        };
+        let options = map(doc, &field_entry, OPTIONS)?;
+        let known = model::sorted_in(doc, &options).into_iter();
+        let known = known.map(|option| option.get(NAME).unwrap_or_default().to_owned());
+        places.extend(known.chain(fresh).enumerate().map(|(at, name)| (name, at)));
+    }
+    let mut found = Vec::new();
+    for row in &index.rows {
+        let Some(cell) = row.cells.get(key) else {
+            continue;
+        };
+        let text = display(cell, &names);
+        let held = values::ids(cell);
+        let named: Vec<&str> = held
+            .iter()
+            .filter_map(|id| names.get(*id))
+            .map(String::as_str)
+            .collect();
+        let (from, to) = if named.contains(&"") {
+            (values::join_names(crate::loss::named(named)), text)
+        } else {
+            let altered = if several {
+                let mut chosen = values::split_names(&text);
+                chosen.sort_by_key(|name| places.get(name));
+                let read = values::join_names(chosen.iter().map(String::as_str));
+                (read != text).then_some(read)
+            } else {
+                altered_text(cell, &text, to)
+            };
+            match altered {
+                Some(altered) => (text, altered),
+                None => continue,
+            }
+        };
+        found.push(Altered {
+            row: row.id.clone(),
+            held: held.into_iter().map(str::to_owned).collect(),
+            from,
+            to,
+        });
+    }
+    Ok(found)
 }
 
 fn option_names(
@@ -2162,7 +2263,9 @@ fn write_cell(
     };
     if !holds_several(doc, &field_entry, kind) {
         let place = (&entry, &cells, row_id, field_id);
-        return write_one(doc, index, place, &stored, (by_person, true));
+        let (parts, several) = values::found(doc, &cells, key);
+        let keyed = parts || matches!(stored, Cell::Options(_) | Cell::Links(_));
+        return write_one(doc, index, place, &stored, (by_person, keyed, several));
     }
     let was = index.cell(row_id, field_id);
     let same = was == stored;
@@ -2181,7 +2284,7 @@ pub(crate) fn write_one(
     index: &mut Index,
     (entry, cells, row, field): (&ObjId, &ObjId, &RowId, &FieldId),
     stored: &Cell,
-    (by_person, keyed): (bool, bool),
+    (by_person, keyed, several): (bool, bool, bool),
 ) -> Result<(), Error> {
     let key = field.as_str();
     let was = index.cell(row, field);
@@ -2190,7 +2293,7 @@ pub(crate) fn write_one(
         return Ok(());
     }
     let confirms = same && by_person && !index.chosen_by_person(row, field);
-    let settles = (by_person || !same) && doc.get_all(cells, key)?.len() > 1;
+    let settles = (by_person || !same) && several;
     if confirms || settles {
         drop_key(doc, cells, key)?;
     }
@@ -2248,7 +2351,9 @@ fn note_writer(
     let Some(&at) = index.positions.get(row_id) else {
         return Ok(());
     };
-    drop_key(doc, entry, &mark_key(field_id))?;
+    if index.marked {
+        drop_key(doc, entry, &mark_key(field_id))?;
+    }
     let held = match was {
         Cell::Text(_) | Cell::Number(_) | Cell::Date(_) => Vec::new(),
         was => choices(was),
@@ -2269,6 +2374,10 @@ fn drop_key(doc: &mut AutoCommit, entry: &ObjId, key: &str) -> Result<(), Error>
         doc.delete(entry, key)?;
     }
     Ok(())
+}
+
+fn is_marked(row: &model::Entry) -> bool {
+    row.under(MARK).next().is_some()
 }
 
 fn put_mark(
@@ -2292,10 +2401,10 @@ pub(crate) fn set_mark(
 ) -> Result<(), Error> {
     let entry = row(doc, block, row_id)?;
     put_mark(doc, &entry, field_id, mark)?;
+    index.marked = true;
     if let Some(&at) = index.positions.get(row_id) {
-        index.rows[at]
-            .marks
-            .insert(field_id.to_string(), mark.clone());
+        let row = &mut index.rows[at];
+        row.marks.insert(field_id.to_string(), mark.clone());
     }
     Ok(())
 }
@@ -2321,12 +2430,17 @@ fn waits_in(
         };
         for (field, stored) in listed.under(MARK) {
             let mark = serde_json::from_str::<AiMark>(stored);
-            if mark.is_ok_and(|mark| matches!(mark.state, MarkState::Waits { .. })) {
+            if mark.is_ok_and(|mark| mark.waits()) {
                 waits.push((row.clone(), format!("{MARK}{field}"), stored.to_owned()));
             }
         }
     }
     Ok(waits)
+}
+
+pub(crate) fn writes_marks(changes: &[Change]) -> bool {
+    let mut written = changes.iter().flat_map(|change| change.decode().operations);
+    written.any(|operation| matches!(operation.key, Key::Map(key) if key.starts_with(MARK)))
 }
 
 fn is_empty(doc: &AutoCommit, row: &ObjId, mark: &str) -> bool {
@@ -2445,6 +2559,9 @@ pub(crate) fn copy(
 ) -> Result<(), Error> {
     let source = entry(from, from_block)?;
     let copied = model::insert(to, BLOCKS, to_block.as_str(), &[(KIND, DATABASE)])?;
+    if let Some(template) = crate::page_template::setting(from, from_block) {
+        crate::page_template::set(to, to_block, &template)?;
+    }
     let fields = to.put_object(&copied, FIELDS, ObjType::Map)?;
     let rows = to.put_object(&copied, ROWS, ObjType::Map)?;
     let mut linked = HashMap::new();
@@ -2603,6 +2720,7 @@ pub(crate) fn read(doc: &AutoCommit, block: &BlockId) -> Result<Option<Database>
     Ok(Some(Database {
         name: String::new(),
         fields: listed(doc, &map(doc, &entry, FIELDS)?),
+        page_template: crate::page_template::setting(doc, block),
     }))
 }
 

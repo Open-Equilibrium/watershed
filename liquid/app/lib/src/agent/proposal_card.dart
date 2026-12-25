@@ -12,6 +12,8 @@ import '../workspace/moved_rows.dart' show tellWork;
 import '../workspace/template_parts.dart';
 import 'agent_card_frame.dart';
 import 'agent_cards.dart';
+import 'proposed_changes.dart';
+import 'value_loss.dart';
 
 class const ProposalCard({
   super.key,
@@ -68,9 +70,13 @@ class _ProposalCardState() extends State<ProposalCard> {
         PrimaryButton(label: 'Allow', onPressed: _allow),
       ],
       children: [
-        if (preview == null)
-          Text(proposal.description)
-        else ...[
+        if (preview == null) ...[
+          Text(proposal.description),
+          if (proposal.loss case final loss?)
+            ValueLoss(loss)
+          else if (proposal.sensitive == null && proposal.template == null)
+            ProposedChanges(workspace: cards.workspace, proposal: proposal),
+        ] else ...[
           Text('Proposed by ${widget.name}'),
           if (joins != null)
             Text('It becomes part of the template “${titled(joins)}”.'),
@@ -81,30 +87,51 @@ class _ProposalCardState() extends State<ProposalCard> {
   }
 
   Future<void> _allow() async {
-    final kind = proposal.sensitive;
-    if (kind == .deletion || kind == .permission) {
-      final allow = await showOwnedDialog<bool>(
-        context: context,
-        builder: (context) => DangerDialog(
-          title: proposal.moves
-              ? 'Allow this move?'
-              : kind == .deletion
-              ? 'Allow this deletion?'
-              : 'Allow this permission change?',
-          action: 'Allow',
-          children: [
-            Text(proposal.description, style: DangerDialog.text(context)),
-          ],
-        ),
+    var asked = proposal;
+    var changed = false;
+    while (true) {
+      if (!await _sure(asked, changed: changed) || !mounted) return;
+      final settled = await cards.approve(
+        widget.thread,
+        asked,
+        busy: (agents, work) {
+          if (context.mounted) unawaited(tellWork(context, agents, work));
+        },
       );
-      if (allow != true || !mounted) return;
+      if (settled) return;
+      final now = await cards.proposalNow(asked.id);
+      if (now == null || !mounted) return;
+      asked = now;
+      changed = true;
     }
-    await cards.approve(
-      widget.thread,
-      proposal,
-      busy: (agents, work) {
-        if (context.mounted) unawaited(tellWork(context, agents, work));
-      },
+  }
+
+  Future<bool> _sure(BridgeProposal asked, {required bool changed}) async {
+    final kind = asked.sensitive;
+    final loss = asked.loss;
+    if (loss == null && kind != .deletion && kind != .permission) return true;
+    final allow = await showOwnedDialog<bool>(
+      context: context,
+      builder: (context) => DangerDialog(
+        title: loss != null
+            ? 'Allow this change of values?'
+            : asked.moves
+            ? 'Allow this move?'
+            : kind == .deletion
+            ? 'Allow this deletion?'
+            : 'Allow this permission change?',
+        action: 'Allow',
+        children: [
+          if (changed)
+            Text(
+              'The values have changed since you looked.',
+              style: DangerDialog.text(context),
+            ),
+          Text(asked.description, style: DangerDialog.text(context)),
+          if (loss != null) ValueLoss(loss),
+        ],
+      ),
     );
+    return allow ?? false;
   }
 }
