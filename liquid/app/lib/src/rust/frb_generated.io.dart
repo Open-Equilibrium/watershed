@@ -2115,6 +2115,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeNamedRow dco_decode_bridge_named_row(dynamic raw);
 
   @protected
+  BridgeNamedWindow dco_decode_bridge_named_window(dynamic raw);
+
+  @protected
   BridgeNewField dco_decode_bridge_new_field(dynamic raw);
 
   @protected
@@ -3554,6 +3557,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeNamedRow> dco_decode_list_bridge_named_row(dynamic raw);
+
+  @protected
+  List<BridgeNamedWindow> dco_decode_list_bridge_named_window(dynamic raw);
 
   @protected
   List<BridgeNewValue> dco_decode_list_bridge_new_value(dynamic raw);
@@ -7401,6 +7407,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeNamedRow sse_decode_bridge_named_row(SseDeserializer deserializer);
 
   @protected
+  BridgeNamedWindow sse_decode_bridge_named_window(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeNewField sse_decode_bridge_new_field(SseDeserializer deserializer);
 
   @protected
@@ -9396,6 +9407,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeNamedRow> sse_decode_list_bridge_named_row(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeNamedWindow> sse_decode_list_bridge_named_window(
     SseDeserializer deserializer,
   );
 
@@ -14466,6 +14482,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_named_window(
+    BridgeNamedWindow self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_new_field(
     BridgeNewField self,
     SseSerializer serializer,
@@ -17075,6 +17097,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_named_row(
     List<BridgeNamedRow> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_named_window(
+    List<BridgeNamedWindow> self,
     SseSerializer serializer,
   );
 

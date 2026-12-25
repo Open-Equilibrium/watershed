@@ -49,7 +49,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1298333088;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1297970865;
 
 // Section: executor
 
@@ -28437,6 +28437,36 @@ fn wire__crate__api__comment__mentioned_names_impl(
         },
     )
 }
+fn wire__crate__api__usage__named_windows_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "named_windows",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_driver = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::usage::named_windows(api_driver))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__hosts__pair_agent_host_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -28533,6 +28563,40 @@ fn wire__crate__api__host_settings__patched_host_settings_impl(
                 let output_ok = Ok::<_, ()>(crate::api::host_settings::patched_host_settings(
                     api_settings,
                     api_patch,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__usage__plan_capacity_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "plan_capacity",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_driver = <String>::sse_decode(&mut deserializer);
+            let api_window = <String>::sse_decode(&mut deserializer);
+            let api_plan = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::usage::plan_capacity(
+                    api_driver, api_window, api_plan,
                 ))?;
                 std::result::Result::Ok(output_ok)
             })())
@@ -35525,6 +35589,20 @@ impl SseDecode for crate::api::cells::BridgeNamedRow {
         return crate::api::cells::BridgeNamedRow {
             row: var_row,
             name: var_name,
+        };
+    }
+}
+
+impl SseDecode for crate::api::usage::BridgeNamedWindow {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_label = <String>::sse_decode(deserializer);
+        let mut var_description = <String>::sse_decode(deserializer);
+        return crate::api::usage::BridgeNamedWindow {
+            id: var_id,
+            label: var_label,
+            description: var_description,
         };
     }
 }
@@ -43447,6 +43525,20 @@ impl SseDecode for Vec<crate::api::cells::BridgeNamedRow> {
     }
 }
 
+impl SseDecode for Vec<crate::api::usage::BridgeNamedWindow> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::usage::BridgeNamedWindow>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::database::BridgeNewValue> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -50775,14 +50867,14 @@ fn pde_ffi_dispatcher_primary_impl(
         }
         529 => wire__crate__api__cells__cells_for_table_impl(port, ptr, rust_vec_len, data_len),
         532 => wire__crate__api__hosts__forget_agent_host_impl(port, ptr, rust_vec_len, data_len),
-        535 => wire__crate__api__hosts__pair_agent_host_impl(port, ptr, rust_vec_len, data_len),
-        539 => {
+        536 => wire__crate__api__hosts__pair_agent_host_impl(port, ptr, rust_vec_len, data_len),
+        541 => {
             wire__crate__api__hosts__reach_local_agent_host_impl(port, ptr, rust_vec_len, data_len)
         }
-        540 => {
+        542 => {
             wire__crate__api__hosts__reach_remote_agent_host_impl(port, ptr, rust_vec_len, data_len)
         }
-        541 => {
+        543 => {
             wire__crate__api__table_files__read_table_files_impl(port, ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -50852,14 +50944,16 @@ fn pde_ffi_dispatcher_sync_impl(
         531 => wire__crate__api__markdown__chat_markdown_tasks_impl(ptr, rust_vec_len, data_len),
         533 => wire__crate__api__markdown__markdown_of_impl(ptr, rust_vec_len, data_len),
         534 => wire__crate__api__comment__mentioned_names_impl(ptr, rust_vec_len, data_len),
-        536 => wire__crate__api__markdown__pasted_markdown_impl(ptr, rust_vec_len, data_len),
-        537 => {
+        535 => wire__crate__api__usage__named_windows_impl(ptr, rust_vec_len, data_len),
+        537 => wire__crate__api__markdown__pasted_markdown_impl(ptr, rust_vec_len, data_len),
+        538 => {
             wire__crate__api__host_settings__patched_host_settings_impl(ptr, rust_vec_len, data_len)
         }
-        538 => wire__crate__api__usage__providers_with_usage_impl(ptr, rust_vec_len, data_len),
-        542 => wire__crate__api__host_settings__snooze_defaults_impl(ptr, rust_vec_len, data_len),
-        543 => wire__crate__api__command_output__stored_output_impl(ptr, rust_vec_len, data_len),
-        544 => wire__crate__api__database__values_that_stay_impl(ptr, rust_vec_len, data_len),
+        539 => wire__crate__api__usage__plan_capacity_impl(ptr, rust_vec_len, data_len),
+        540 => wire__crate__api__usage__providers_with_usage_impl(ptr, rust_vec_len, data_len),
+        544 => wire__crate__api__host_settings__snooze_defaults_impl(ptr, rust_vec_len, data_len),
+        545 => wire__crate__api__command_output__stored_output_impl(ptr, rust_vec_len, data_len),
+        546 => wire__crate__api__database__values_that_stay_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -59248,6 +59342,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::cells::BridgeNamedRow>
     for crate::api::cells::BridgeNamedRow
 {
     fn into_into_dart(self) -> crate::api::cells::BridgeNamedRow {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::usage::BridgeNamedWindow {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.label.into_into_dart().into_dart(),
+            self.description.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::usage::BridgeNamedWindow
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::usage::BridgeNamedWindow>
+    for crate::api::usage::BridgeNamedWindow
+{
+    fn into_into_dart(self) -> crate::api::usage::BridgeNamedWindow {
         self
     }
 }
@@ -72397,6 +72513,15 @@ impl SseEncode for crate::api::cells::BridgeNamedRow {
     }
 }
 
+impl SseEncode for crate::api::usage::BridgeNamedWindow {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.label, serializer);
+        <String>::sse_encode(self.description, serializer);
+    }
+}
+
 impl SseEncode for crate::api::cells::BridgeNewField {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -78129,6 +78254,16 @@ impl SseEncode for Vec<crate::api::cells::BridgeNamedRow> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::cells::BridgeNamedRow>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::usage::BridgeNamedWindow> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::usage::BridgeNamedWindow>::sse_encode(item, serializer);
         }
     }
 }

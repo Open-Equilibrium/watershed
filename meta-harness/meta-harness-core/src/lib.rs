@@ -138,7 +138,7 @@ pub use host_settings::{
 pub use hosts::{Access, ClientInfo, ClientKind, DEFAULT_REMOTE_PORT, HostList, LinkedHostInfo};
 pub use instruction_sources::{InstructionOrigin, InstructionSource};
 pub use platform::{owner_only, write_atomic};
-pub use providers::PROVIDERS;
+pub use providers::{NAMED_WINDOWS, PROVIDERS, plan_capacity};
 pub use remote::{DeviceLine, DeviceReader, DeviceWriter, LineageChanges};
 pub use review::ReviewComment;
 pub use service::undo::{settle, undo};

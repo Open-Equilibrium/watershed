@@ -454,23 +454,10 @@ int _compareWindows(
   return left.$1.compareTo(right.$1);
 }
 
-const _codexCapacity = {
-  'ChatGPT Plus Subscription': 1,
-  'ChatGPT Pro 100 Subscription': 5,
-  'ChatGPT Pro 200 Subscription': 20,
+int? _capacity(LimitAccount account, String kind) => switch (account.plan) {
+  final plan? => planCapacity(driver: account.driver, window: kind, plan: plan),
+  null => null,
 };
-
-const _claudeCapacity = {'Pro': 1, 'Max': 5, 'Ultra': 20};
-
-int? _capacity(LimitAccount account, String kind) {
-  if (account.driver == 'codex' && (kind == 'session' || kind == 'weekly')) {
-    return _codexCapacity[account.plan];
-  }
-  if (account.driver == 'claudeAgent' && kind == 'session') {
-    return _claudeCapacity[account.plan];
-  }
-  return null;
-}
 
 String _poolKey(String driver, BridgeUsageWindow window) =>
     driver == 'codex' && window.id != 'individual'
@@ -660,21 +647,8 @@ LimitPool _pool(String driver, List<LimitAccount> members, int now) {
   return LimitPool(driver, sorted, _poolWindows(sorted, now));
 }
 
-const _cursorWindows = {
-  'totalPercentUsed': (
-    label: 'Overall',
-    description: 'All usage on your plan this billing cycle.',
-  ),
-  'autoPercentUsed': (
-    label: 'Cursor Models',
-    description: 'Grok, Composer, and Auto use this allowance.',
-  ),
-  'apiPercentUsed': (
-    label: 'Other Models',
-    description:
-        'Usage allowance for third-party models such as Claude, GPT, and '
-        'Gemini.',
-  ),
+final _cursorWindows = {
+  for (final window in namedWindows(driver: 'cursor')) window.id: window,
 };
 
 bool _duplicateCursorTotal(LimitPool pool) {
