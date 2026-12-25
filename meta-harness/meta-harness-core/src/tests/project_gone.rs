@@ -150,6 +150,7 @@ async fn a_thread_stays_while_t3_still_has_its_project_and_is_asked_for_until_t3
 
     host.silent.store(true, Ordering::SeqCst);
     host.delete_project();
+    host.tell();
     within("the second answer", host.thread.gone()).await;
     assert_eq!(host.fake.payloads(KNOWN).len(), 3);
 }
