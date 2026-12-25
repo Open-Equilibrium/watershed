@@ -35,11 +35,11 @@ pub struct Elements<'t> {
 }
 
 impl Elements<'_> {
-    pub fn trail(&self, index: usize, tell: &mut dyn FnMut(&str, Option<&str>, usize)) {
+    pub fn trail(&self, index: usize, tell: &mut dyn FnMut(&str, Option<u64>, usize)) {
         let mut at = Some(index);
         while let Some(index) = at {
             let node = &self.nodes[index];
-            let key = node.json["props"]["key"].as_str();
+            let key = node.json["props"]["key"].as_u64();
             let (mut place, mut passed) = (0, 1);
             let mut before = node.previous.filter(|_| key.is_none());
             while let Some(index) = before {
@@ -49,7 +49,7 @@ impl Elements<'_> {
             }
             self.work.spend(passed);
             tell(node.tag, key, place);
-            at = node.parent;
+            at = node.parent.filter(|_| key.is_none());
         }
     }
 }

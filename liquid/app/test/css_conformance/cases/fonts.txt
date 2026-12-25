@@ -266,3 +266,8 @@ p { margin: 0; }
 .page { font: 20px Signs, Ahem; } .page > div { width: max-content; background: #cde; margin-bottom: 5px; } .t { font-size: 13px; }
 ---
 <div className="page"><div>123</div><div className="t">123</div></div>
+
+=== how-emoji-are-shown
+.page { font: 20px/1 Ahem; } .page > div { width: max-content; background: #cde; margin-bottom: 5px; } .t { font-variant-emoji: text; } .e { font-variant-emoji: emoji; } .u { font-variant: small-caps unicode; } .n { font-variant-emoji: normal; }
+---
+<div className="page"><div className="t">ab 12<i>c</i></div><div className="e">ab</div><div className="u">ab<b className="n">c</b></div></div>

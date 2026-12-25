@@ -8,6 +8,7 @@ import '../controls.dart';
 import '../format.dart' show plural;
 import '../menu.dart';
 import '../rust/api/moving.dart';
+import '../rust/api/several_rows.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -20,6 +21,7 @@ import 'joined_dialogs.dart' show framedDialog;
 import 'lookup.dart';
 import 'moved_rows.dart';
 import 'page_icon.dart';
+import 'several_rows.dart';
 import 'table_cells.dart';
 import 'workspace_state.dart';
 
@@ -34,14 +36,27 @@ Future<void> moveRows(
   String from,
   List<String> rows, {
   String? to,
+  BridgeRowsShown? shown,
 }) async {
   final into = to ?? await pickTarget(context, state, from);
   if (into == null || !context.mounted) return;
-  await showDialog<void>(
+  final page = Navigator.of(context, rootNavigator: true).context;
+  final moved = await showDialog<BridgeRowsMove>(
     context: context,
     barrierColor: context.ws.scrim,
     builder: (_) =>
         _MoveDialog(state: state, from: from, rows: rows, first: into),
+  );
+  if (moved == null || !page.mounted) return;
+  await moveTogether(
+    page,
+    state,
+    moved,
+    shown ??
+        BridgeRowsShown(
+          query: query(.rows, block: from),
+          groups: const [],
+        ),
   );
 }
 
@@ -173,20 +188,18 @@ class _MoveDialogState() extends State<_MoveDialog> {
   void _close() => Navigator.of(context).pop();
 
   VoidCallback? _move(_Loaded? loaded, bool works) {
-    final to = _state.tables.value.byId(_to);
-    if (loaded == null || works || to == null) return null;
-    return () {
-      _close();
-      unawaited(
-        _state.moveRows(
-          widget.from,
-          widget.rows,
-          to,
-          moves: [for (final field in loaded.offer.fields) _howOf(field)],
-          apart: loaded.offer.entersArea != null && !_along,
-        ),
-      );
-    };
+    if (loaded == null || works || _state.tables.value.byId(_to) == null) {
+      return null;
+    }
+    return () => Navigator.of(context).pop(
+      BridgeRowsMove(
+        table: widget.from,
+        rows: widget.rows,
+        to: _to,
+        moves: [for (final field in loaded.offer.fields) _howOf(field)],
+        apart: loaded.offer.entersArea != null && !_along,
+      ),
+    );
   }
 
   BridgeFieldMove _howOf(BridgeOfferedField field) =>

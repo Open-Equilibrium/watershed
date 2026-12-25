@@ -356,7 +356,14 @@ pub(crate) fn stored_in(doc: &AutoCommit, map: &ObjId, id: &str) -> Option<Entry
     Some(read_entry(doc, id, &child(doc, map, id)?))
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static ENTRIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 fn read_entry(doc: &AutoCommit, id: &str, obj: &ObjId) -> Entry {
+    #[cfg(test)]
+    ENTRIES.set(ENTRIES.get() + 1);
     let mut entry = Entry::new(id);
     for field in doc.map_range(obj, ..) {
         entry.take(&field.key, &field.value);
@@ -663,6 +670,11 @@ fn page_of(entry: &Entry, parent: Option<&str>) -> PageEntry {
 pub(crate) fn page(doc: &AutoCommit, page: &str) -> Option<PageEntry> {
     let entry = entry(doc, PAGES, page)?;
     Some(page_of(&entry, parent_of(doc, &entry)))
+}
+
+pub(crate) fn any_page(doc: &AutoCommit, page: &PageId) -> Option<PageEntry> {
+    let entry = stored_in(doc, &child(doc, &ROOT, PAGES)?, page.as_str())?;
+    Some(page_of(&entry, None))
 }
 
 pub(crate) fn pages(doc: &AutoCommit) -> Vec<PageEntry> {

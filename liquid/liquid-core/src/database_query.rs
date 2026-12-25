@@ -1,13 +1,13 @@
 use std::borrow::Cow;
-use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::chart_axis::{date_of, day_of};
 use crate::database::{self, Database, Index, Indexed, Row, valid_date};
 use crate::grouping::{self, Group, Places, SubGrouping, SubGroups};
+use crate::moving_date::{self, MovingDate, Today};
+use crate::row_order::{Key, Keys, Order, arranged, positions};
 use crate::shown_id;
 use crate::{Cell, Error, Field, FieldId, FieldKind, RowId, Tab, TabSetup, values};
 
@@ -38,12 +38,6 @@ pub enum GroupUnit {
     Week,
     #[default]
     Month,
-}
-
-impl GroupUnit {
-    pub(crate) fn start(self, date: &str) -> String {
-        date_of(self.first_day(day_of(date)))
-    }
 }
 
 pub(crate) fn civil(date: &str) -> (i64, i64, i64) {
@@ -107,6 +101,7 @@ pub enum Match {
     AnyOf(Cell),
     AllOf(Cell),
     NoneOf(Cell),
+    Moving(MovingDate),
 }
 
 impl Match {
@@ -168,38 +163,15 @@ pub struct Rows {
     pub uses: Vec<crate::Used>,
 }
 
-pub(crate) fn rows(
-    index: &Index,
-    database: &Database,
-    query: &RowQuery,
-    gone: &Gone,
-) -> Result<Rows, Error> {
+pub(crate) fn rows(index: &Index, database: &Database, query: &RowQuery, order: &Order) -> Rows {
     let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
-    let plain = query.filters.is_empty()
-        && query.within.is_empty()
-        && query.sorts.is_empty()
-        && query.search.as_deref().is_none_or(str::is_empty);
-    if plain {
-        let window = index.rows.iter().skip(query.start).take(query.limit);
-        return Ok(Rows {
-            count: index.rows.len(),
-            rows: window.map(|row| shown(&live, row)).collect(),
-            totals: Vec::new(),
-            uses: Vec::new(),
-        });
-    }
-    let rows = matching(database, query, gone, index.rows.iter());
-    Ok(Rows {
-        count: rows.len(),
-        rows: rows
-            .into_iter()
-            .skip(query.start)
-            .take(query.limit)
-            .map(|row| shown(&live, row))
-            .collect(),
+    let window = order.window(query.start, query.limit);
+    Rows {
+        count: order.len(),
+        rows: window.map(|at| shown(&live, &index.rows[at])).collect(),
         totals: Vec::new(),
         uses: Vec::new(),
-    })
+    }
 }
 
 pub(crate) fn columns(
@@ -212,22 +184,8 @@ pub(crate) fn columns(
     let read: Vec<&FieldId> = read.iter().collect();
     matching(database, query, gone, index.rows.iter())
         .into_iter()
-        .map(|row| shown(&read, row))
+        .map(|(_, row)| shown(&read, row))
         .collect()
-}
-
-pub(crate) fn totals(
-    index: &Index,
-    database: &Database,
-    query: &RowQuery,
-    gone: &Gone,
-) -> Vec<(FieldId, crate::Value)> {
-    let query = RowQuery {
-        limit: usize::MAX,
-        ..query.clone()
-    };
-    let rows = matching(database, &query, gone, index.rows.iter());
-    crate::total::compute(&rows, &database.fields, &query.totals)
 }
 
 #[derive(Clone, Default, PartialEq)]
@@ -450,7 +408,11 @@ pub(crate) fn whole_id(database: &Database, filter: &mut Filter) {
     }
 }
 
-pub(crate) fn checked(database: &Database, query: &RowQuery) -> Result<RowQuery, Error> {
+pub(crate) fn checked(
+    database: &Database,
+    query: &RowQuery,
+    today: Today,
+) -> Result<RowQuery, Error> {
     let mut query = query.clone();
     for sort in &query.sorts {
         check_sort(database, sort)?;
@@ -463,20 +425,21 @@ pub(crate) fn checked(database: &Database, query: &RowQuery) -> Result<RowQuery,
             Err(error) => return Err(error),
         }
     }
-    spell(database, &mut query);
+    spell(database, &mut query, today);
     Ok(query)
 }
 
-fn spell(database: &Database, query: &mut RowQuery) {
+fn spell(database: &Database, query: &mut RowQuery, today: Today) {
     for within in &mut query.within {
         let _ = numbered(database, std::slice::from_mut(within));
     }
     for filter in query.filters.iter_mut().chain(&mut query.within) {
         whole_id(database, filter);
     }
+    moving_date::settle(query.filters.iter_mut().chain(&mut query.within), today);
 }
 
-pub(crate) fn usable(database: &Database, query: RowQuery) -> RowQuery {
+pub(crate) fn usable(database: &Database, query: RowQuery, today: Today) -> RowQuery {
     let mut kept = query;
     for filter in kept
         .filters
@@ -491,7 +454,7 @@ pub(crate) fn usable(database: &Database, query: RowQuery) -> RowQuery {
         numbered(database, std::slice::from_mut(filter)).is_ok()
             && check_filter(database, filter) != Err(Error::WrongKind)
     });
-    spell(database, &mut kept);
+    spell(database, &mut kept, today);
     kept
 }
 
@@ -507,7 +470,7 @@ pub(crate) fn matching<R: QueryRow>(
     query: &RowQuery,
     gone: &Gone,
     rows: impl Iterator<Item = R>,
-) -> Vec<R> {
+) -> Vec<(usize, R)> {
     let applies = |field: &FieldId| {
         database
             .fields
@@ -525,7 +488,10 @@ pub(crate) fn matching<R: QueryRow>(
         .filter(|sort| R::COMPUTED || (query.limit > 0 && applies(&sort.field)))
         .collect();
     let mut rows: Vec<_> = rows
-        .filter(|row| {
+        .enumerate()
+        .filter(|(_, row)| {
+            #[cfg(test)]
+            SOUGHT.set(SOUGHT.get() + 1);
             filters
                 .iter()
                 .all(|(filter, gone)| fulfils(row, &filter.field, &filter.matches, *gone))
@@ -542,7 +508,7 @@ pub(crate) fn matching<R: QueryRow>(
             .flat_map(|field| &field.options)
             .map(|option| (option.id.as_str(), option.name.to_lowercase()))
             .collect();
-        rows.retain(|row| {
+        rows.retain(|(_, row)| {
             database
                 .fields
                 .iter()
@@ -556,48 +522,19 @@ pub(crate) fn matching<R: QueryRow>(
                 })
         });
     }
-    if !sorts.is_empty() {
-        let positions = option_positions(database);
-        rows.sort_by(|a, b| {
-            sorts
-                .iter()
-                .map(|sort| {
-                    ordered(
-                        a.value(&sort.field).as_deref(),
-                        b.value(&sort.field).as_deref(),
-                        sort.descending,
-                        &positions,
-                    )
-                })
-                .find(|&order| order != Ordering::Equal)
-                .unwrap_or(Ordering::Equal)
-        });
-    }
-    rows
-}
-
-fn option_positions(database: &Database) -> HashMap<&str, usize> {
-    database
-        .fields
+    let places: Vec<_> = sorts
         .iter()
-        .flat_map(|field| &field.options)
-        .enumerate()
-        .map(|(position, option)| (option.id.as_str(), position))
-        .collect()
-}
-
-fn ordered(
-    a: Option<&Cell>,
-    b: Option<&Cell>,
-    descending: bool,
-    positions: &HashMap<&str, usize>,
-) -> Ordering {
-    match (given(a), given(b)) {
-        (None, None) => Ordering::Equal,
-        (None, Some(_)) => Ordering::Greater,
-        (Some(_), None) => Ordering::Less,
-        (Some(a), Some(b)) if descending => compare(b, a, positions),
-        (Some(a), Some(b)) => compare(a, b, positions),
+        .map(|sort| (&sort.field, positions(database, &sort.field)))
+        .collect();
+    let mut keys = Keys::new(sorts.iter().copied());
+    for (_, row) in &rows {
+        for (field, positions) in &places {
+            keys.push(Key::of(row.value(field).as_deref(), positions));
+        }
+    }
+    match keys.order() {
+        Some(order) => arranged(rows, &order),
+        None => rows,
     }
 }
 
@@ -690,6 +627,7 @@ pub(crate) fn check_filter(database: &Database, filter: &Filter) -> Result<(), E
         ) if field.prefix.is_empty() && !long(text) => Ok(()),
         (FieldKind::Id, Match::Contains(text)) if !long(text) => Ok(()),
         (FieldKind::Id, Match::Contains(_)) => Err(Error::TooLong),
+        (FieldKind::Date, Match::Moving(_)) => Ok(()),
         (FieldKind::Date, Match::Between(from, to)) if valid_date(from) && valid_date(to) => Ok(()),
         (FieldKind::Checkbox, Match::Is(Cell::Checkbox(_)) | Match::IsNot(Cell::Checkbox(_))) => {
             Ok(())
@@ -720,6 +658,7 @@ pub(crate) fn search_rows(index: &Index, live: &[&FieldId], only: Option<&[RowId
 
 #[cfg(test)]
 thread_local! {
+    pub(crate) static SOUGHT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     pub(crate) static COPIED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
@@ -815,7 +754,7 @@ pub(crate) fn matches(cell: Option<&Cell>, matches: &Match) -> bool {
         return self::matches(value.as_ref(), matches);
     }
     match (matches, given(cell)) {
-        (Match::ThisRow, _) => false,
+        (Match::ThisRow | Match::Moving(_), _) => false,
         (Match::Is(Cell::Links(wanted)), Some(Cell::Links(linked))) => {
             wanted.iter().all(|row| linked.contains(row))
         }
@@ -847,7 +786,9 @@ pub(crate) fn matches(cell: Option<&Cell>, matches: &Match) -> bool {
             text.to_lowercase().contains(&part.to_lowercase())
         }
         (Match::Contains(_), _) => false,
-        (Match::Between(from, to), Some(Cell::Date(date))) => from <= date && date <= to,
+        (Match::Between(from, to), Some(Cell::Date(date))) => {
+            from.min(to) <= date && date <= from.max(to)
+        }
         (Match::Between(..), _) => false,
     }
 }
@@ -855,34 +796,4 @@ pub(crate) fn matches(cell: Option<&Cell>, matches: &Match) -> bool {
 fn holds_any(cell: Option<&Cell>, wanted: &Cell) -> bool {
     let wanted = values::ids(wanted);
     cell.is_some_and(|cell| values::ids(cell).iter().any(|id| wanted.contains(id)))
-}
-
-fn kind_rank(cell: &Cell) -> u8 {
-    match cell {
-        Cell::Empty => 0,
-        Cell::Number(_) => 1,
-        Cell::Date(_) => 2,
-        Cell::Text(_) => 3,
-        Cell::Checkbox(_) => 4,
-        Cell::Select(_) | Cell::Options(_) => 5,
-        Cell::Files(_) => 6,
-        Cell::Links(_) => 7,
-        Cell::Agent(_) => 8,
-        Cell::Id(_) => 9,
-    }
-}
-
-pub(crate) fn compare(a: &Cell, b: &Cell, positions: &HashMap<&str, usize>) -> Ordering {
-    match (a, b) {
-        (Cell::Text(a), Cell::Text(b)) => a.to_lowercase().cmp(&b.to_lowercase()),
-        (Cell::Number(a), Cell::Number(b)) => a.total_cmp(b),
-        (Cell::Date(a), Cell::Date(b)) => a.cmp(b),
-        (Cell::Id(a), Cell::Id(b)) => (&a.prefix, a.number).cmp(&(&b.prefix, b.number)),
-        (Cell::Checkbox(a), Cell::Checkbox(b)) => a.cmp(b),
-        (Cell::Select(_) | Cell::Options(_), Cell::Select(_) | Cell::Options(_)) => {
-            let place = |cell| values::ids(cell).first().and_then(|id| positions.get(id));
-            place(a).cmp(&place(b))
-        }
-        _ => kind_rank(a).cmp(&kind_rank(b)),
-    }
 }

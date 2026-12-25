@@ -70,42 +70,42 @@ impl Mirror<BridgePastedCells> for Pasted {
 
 impl Mirror<BridgePasteQuestion> for PasteQuestion {
     fn mirror(self) -> BridgePasteQuestion {
-        let plain = |problem| (problem, None, false, Vec::new());
-        let (problem, table, may_add, rows) = match self.problem {
-            PasteMisfit::NoNumber => plain(BridgePasteMisfit::NoNumber),
-            PasteMisfit::OtherCurrency => plain(BridgePasteMisfit::OtherCurrency),
-            PasteMisfit::NoDate => plain(BridgePasteMisfit::NoDate),
-            PasteMisfit::NoCheck => plain(BridgePasteMisfit::NoCheck),
-            PasteMisfit::TooManyOptions => plain(BridgePasteMisfit::TooManyOptions),
-            PasteMisfit::TooManyValues => plain(BridgePasteMisfit::TooManyValues),
-            PasteMisfit::NoTable => plain(BridgePasteMisfit::NoTable),
-            PasteMisfit::NoFile => plain(BridgePasteMisfit::NoFile),
-            PasteMisfit::Missing { table, may_add } => {
-                (BridgePasteMisfit::Missing, Some(table), may_add, Vec::new())
-            }
-            PasteMisfit::Several { table, rows } => {
-                let rows = rows.into_iter().map(|(row, name)| BridgeNamedRow {
-                    row: row.mirror(),
-                    name,
-                });
-                (
-                    BridgePasteMisfit::Several,
-                    Some(table),
-                    false,
-                    rows.collect(),
-                )
-            }
+        let may_add = matches!(self.problem, PasteMisfit::Missing { may_add: true, .. });
+        let (problem, table) = misfit(&self.problem);
+        let rows = match self.problem {
+            PasteMisfit::Several { rows, .. } => rows,
+            _ => Vec::new(),
         };
+        let rows = rows.into_iter().map(|(row, name)| BridgeNamedRow {
+            row: row.mirror(),
+            name,
+        });
         BridgePasteQuestion {
             field: self.field,
             problem,
             table,
             may_add,
-            rows,
+            rows: rows.collect(),
             count: self.count.mirror(),
             examples: self.examples,
             as_text: self.as_text,
         }
+    }
+}
+
+pub(super) fn misfit(misfit: &PasteMisfit) -> (BridgePasteMisfit, Option<String>) {
+    let plain = |problem| (problem, None);
+    match misfit {
+        PasteMisfit::NoNumber => plain(BridgePasteMisfit::NoNumber),
+        PasteMisfit::OtherCurrency => plain(BridgePasteMisfit::OtherCurrency),
+        PasteMisfit::NoDate => plain(BridgePasteMisfit::NoDate),
+        PasteMisfit::NoCheck => plain(BridgePasteMisfit::NoCheck),
+        PasteMisfit::TooManyOptions => plain(BridgePasteMisfit::TooManyOptions),
+        PasteMisfit::TooManyValues => plain(BridgePasteMisfit::TooManyValues),
+        PasteMisfit::NoTable => plain(BridgePasteMisfit::NoTable),
+        PasteMisfit::NoFile => plain(BridgePasteMisfit::NoFile),
+        PasteMisfit::Missing { table, .. } => (BridgePasteMisfit::Missing, Some(table.clone())),
+        PasteMisfit::Several { table, .. } => (BridgePasteMisfit::Several, Some(table.clone())),
     }
 }
 

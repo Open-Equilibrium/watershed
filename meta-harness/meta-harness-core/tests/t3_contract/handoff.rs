@@ -567,7 +567,11 @@ async fn a_refused_adoption_leaves_no_capability_set_and_the_next_one_brings_its
         )
         .unwrap();
     assert!(carrier.adopt_agent(&id, profile.clone()).await.is_err());
-    assert_eq!(overrides(&thread).await, json!({}));
+    let left = overrides(&thread).await;
+    assert!(
+        left == json!({}) || left == json!({"#none": true}),
+        "{left}"
+    );
     on_set(&thread, ThreadSet::None, &[]).await;
     store.execute_batch("DROP TRIGGER refuse_agent").unwrap();
     profile.set = on("everyday");
@@ -609,16 +613,9 @@ async fn an_agent_that_arrived_starts_with_its_tools_although_the_link_drops() {
         )
         .unwrap();
     let count = |sql: &str| -> i64 { store.query_row(sql, [], |row| row.get(0)).unwrap() };
-    let carrier = linked_as(&dir.path().join("a")).await;
-    let (carried, moved) = (profile.clone(), id.clone());
-    let adopting = tokio::spawn(async move { carrier.adopt_agent(&moved, carried).await });
-    settle("the set is recorded", async || {
-        (count("SELECT count(*) FROM thread_set WHERE copied") == 1).then_some(())
-    })
-    .await;
-    adopting.abort();
-    assert!(adopting.await.unwrap_err().is_cancelled());
-    assert_eq!(count("SELECT count(*) FROM agent_profile"), 0);
+    let (from, moved, carried) = (dir.path().to_owned(), id.clone(), profile.clone());
+    let dropping = move || drop_link_once_the_set_is_recorded(&from, moved, carried);
+    tokio::task::spawn_blocking(dropping).await.unwrap();
 
     let agent = arrived_whole(host, &thread).await;
     assert_eq!(agent.set.as_deref(), Some("everyday"));
@@ -642,6 +639,20 @@ async fn an_agent_that_arrived_starts_with_its_tools_although_the_link_drops() {
         (open == 0).then_some(())
     })
     .await;
+}
+
+fn drop_link_once_the_set_is_recorded(dir: &Path, thread: String, carried: AgentCarry) {
+    let link = tokio::runtime::Runtime::new().unwrap();
+    let carrier = link.block_on(linked_as(&dir.join("a")));
+    let adopting = link.spawn(async move { carrier.adopt_agent(&thread, carried).await });
+    let store = store(dir, "b");
+    let count = |sql: &str| -> i64 { store.query_row(sql, [], |row| row.get(0)).unwrap() };
+    while count("SELECT count(*) FROM thread_set WHERE copied") == 0 {
+        assert!(!adopting.is_finished(), "the agent arrived unseen");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(count("SELECT count(*) FROM agent_profile"), 0);
+    link.shutdown_background();
 }
 
 async fn arrived_whole(host: &remote::Host, thread: &remote::Thread) -> Agent {

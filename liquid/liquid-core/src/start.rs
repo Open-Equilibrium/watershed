@@ -3,15 +3,17 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 
 use crate::agent::OTHER_AGENTS;
-use crate::assign::{MAX_NAME, agent_field, fingerprint, known, on_one_line};
+use crate::assign::{agent_field, fingerprint, known};
 use crate::automation::{Assigned, Course, Given, Told, encode};
+use crate::row_message::RowTold;
+use crate::shared_start::{LeftRow, OrderRow, OtherRow, common_run, joined};
 use crate::skipped_step::{SkipReason, StepKind};
 use crate::store::{KeptKind, Store, Write};
 use crate::told_name::quoted;
 use crate::{
     ActionId, Actor, AgentProfileId, Assign, Assignee, Automation, AutomationId, BlockId, Broken,
-    Cell, Changed, ChosenPairing, CommentId, Document, Error, FieldId, PageId, Permission, Ran,
-    RoleId, RowId, Worker, Workspace,
+    Cell, Changed, ChosenPairing, CommentId, Document, Error, FieldId, NamedStart, PageId,
+    Permission, Ran, RoleId, RowId, Worker, Workspace,
 };
 
 const THREAD: &str = "thread row ";
@@ -52,9 +54,11 @@ pub struct Start {
     pub held: bool,
     pub state: StartState,
     pub outside: bool,
+    pub together: Option<String>,
+    pub gathers: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Order {
     pub title: String,
     pub message: String,
@@ -62,6 +66,8 @@ pub struct Order {
     pub calls: bool,
     pub fresh: bool,
     pub stale: Option<String>,
+    pub rows: Vec<OrderRow>,
+    pub left: Vec<LeftRow>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,32 +78,69 @@ pub struct AssignedRow {
     pub at: i64,
     #[serde(skip)]
     pub title: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub others: Vec<OtherRow>,
+}
+
+pub(crate) struct AskedRow {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) to: Assign,
+    pub(crate) table: BlockId,
+    pub(crate) row: RowId,
+    pub(crate) named: NamedStart,
+    pub(crate) outside: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct ForRow {
-    automation: AutomationId,
-    role: RoleId,
-    name: String,
-    setup: String,
+    pub(crate) automation: AutomationId,
+    pub(crate) role: RoleId,
+    pub(crate) name: String,
+    pub(crate) setup: String,
     test: bool,
-    table: BlockId,
-    row: RowId,
-    cause: Option<ActionId>,
+    pub(crate) table: BlockId,
+    pub(crate) row: RowId,
+    pub(crate) cause: Option<ActionId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) press: Option<ActionId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) together: Option<String>,
     #[serde(default)]
-    run: Option<ActionId>,
+    pub(crate) run: Option<ActionId>,
     #[serde(default)]
-    from: usize,
+    pub(crate) from: usize,
     #[serde(default)]
     waited: Option<String>,
     #[serde(default)]
     question: u64,
     #[serde(default)]
-    open: Vec<FieldId>,
+    pub(crate) open: Vec<FieldId>,
     #[serde(default)]
     filled: Vec<FieldId>,
     #[serde(default)]
     outside: bool,
+}
+
+impl ForRow {
+    pub(crate) fn brought(&self) -> Option<&ActionId> {
+        self.press.as_ref().or(self.cause.as_ref())
+    }
+
+    pub(crate) fn course(&self) -> Course {
+        Course {
+            id: self.waited.clone(),
+            question: self.question,
+            open: self.open.clone(),
+            filled: self.filled.clone(),
+            run: self.run.clone(),
+            from: self.from,
+            cause: self.cause.clone(),
+            press: self.press.clone(),
+            test: self.test,
+            ..Course::default()
+        }
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -107,7 +150,7 @@ pub(crate) enum What {
     Comment { page: PageId, comment: CommentId },
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Kept {
     pub(crate) id: String,
     pub(crate) to: Assign,
@@ -126,7 +169,7 @@ impl Kept {
         Ok(self.keep(KeptKind::Start, Some(encode(self)?)))
     }
 
-    fn removal(&self) -> Write {
+    pub(crate) fn removal(&self) -> Write {
         self.keep(KeptKind::Start, None)
     }
 
@@ -138,7 +181,7 @@ impl Kept {
         Write::Keep { kind, id, value }
     }
 
-    fn row(&self) -> Option<&ForRow> {
+    pub(crate) fn row(&self) -> Option<&ForRow> {
         match &self.what {
             What::Row(row) => Some(row),
             What::Comment { .. } => None,
@@ -149,7 +192,7 @@ impl Kept {
         self.row().is_some_and(|row| row.outside)
     }
 
-    fn worker(&self) -> Result<Worker, Error> {
+    pub(crate) fn worker(&self) -> Result<Worker, Error> {
         Ok(Worker {
             host: self.to.host.clone(),
             host_name: self.to.host_name.clone(),
@@ -159,6 +202,8 @@ impl Kept {
                 Assignee::Thread(_) => None,
             },
             message: self.id.clone(),
+            shared: false,
+            rows: 0,
         })
     }
 
@@ -172,25 +217,11 @@ impl Kept {
         }
     }
 
-    fn settled(&self, worker: &Worker) -> Result<Vec<Write>, Error> {
-        let mut writes = vec![
+    pub(crate) fn settled(&self, worker: &Worker) -> Result<[Write; 2], Error> {
+        Ok([
             self.keep(KeptKind::Assigned, Some(encode(worker)?)),
             self.removal(),
-        ];
-        if let Some(row) = self.row() {
-            let assigned = AssignedRow {
-                table: row.table.clone(),
-                row: row.row.clone(),
-                automation: row.name.chars().take(MAX_NAME).collect(),
-                at: crate::clock::now_ms() / 1000,
-                title: String::new(),
-            };
-            writes.push(Write::Remember {
-                key: thread_key(&worker.host, &worker.thread),
-                value: Some(encode(&assigned)?),
-            });
-        }
-        Ok(writes)
+        ])
     }
 }
 
@@ -198,7 +229,7 @@ fn place(table: &BlockId, row: &RowId) -> String {
     format!("{table} {row}")
 }
 
-fn thread_key(host: &str, thread: &str) -> String {
+pub(crate) fn thread_key(host: &str, thread: &str) -> String {
     format!("{THREAD}{}", crate::agent_grant::key(host, thread))
 }
 
@@ -214,7 +245,7 @@ fn sent_elsewhere() -> Error {
 }
 
 impl<S: Store> Workspace<S> {
-    fn kept_starts(&mut self) -> Result<Vec<Kept>, Error> {
+    pub(crate) fn kept_starts(&mut self) -> Result<Vec<Kept>, Error> {
         let stored = self.store.kept_under(KeptKind::Start, "")?;
         Ok(stored
             .iter()
@@ -226,21 +257,53 @@ impl<S: Store> Workspace<S> {
         Ok(self.kept_starts()?.into_iter().find(|kept| kept.id == id))
     }
 
-    fn advance(&mut self, id: &str, change: impl FnOnce(&mut Kept) -> bool) -> Result<bool, Error> {
-        let Some(mut kept) = self.current(id)? else {
+    fn advance(&mut self, id: &str, change: impl Fn(&mut Kept) -> bool) -> Result<bool, Error> {
+        let known = self.kept_starts()?;
+        let Some(kept) = known.iter().find(|kept| kept.id == id) else {
             return Ok(false);
         };
-        if !change(&mut kept) {
-            return Ok(false);
+        let mut writes = Vec::new();
+        for mut kept in known.iter().filter(|other| kept.goes_with(other)).cloned() {
+            if !change(&mut kept) {
+                return Ok(false);
+            }
+            writes.push(kept.write()?);
         }
-        self.store.migrate(&[kept.write()?])?;
+        self.store.migrate(&writes)?;
         Ok(true)
+    }
+
+    pub(crate) fn asked_rows(&mut self) -> Result<Vec<AskedRow>, Error> {
+        let mut kept = self.kept_starts()?;
+        kept.retain(|kept| kept.state == StartState::Asked);
+        let asked = kept.into_iter().filter_map(|kept| {
+            let What::Row(row) = kept.what else {
+                return None;
+            };
+            Some(AskedRow {
+                id: kept.id,
+                name: row.name,
+                to: kept.to,
+                table: row.table,
+                row: row.row.clone(),
+                named: NamedStart {
+                    automation: row.automation,
+                    setup: row.setup,
+                    row: row.row,
+                },
+                outside: row.outside,
+            })
+        });
+        Ok(asked.collect())
     }
 
     pub fn starts(&mut self) -> Result<Vec<Start>, Error> {
         let mut found = Vec::new();
-        for kept in self.kept_starts()? {
+        let kept = self.kept_starts()?;
+        let gathering = self.gathering(&kept)?;
+        for (kept, gathers) in kept.into_iter().zip(gathering) {
             let outside = kept.outside();
+            let together = kept.row().and_then(|row| row.together.clone());
             let over = kept.link.filter(|_| kept.thread.is_some());
             let held = match &over {
                 Some(link) => self.holds(&kept.to.host, link)?,
@@ -271,6 +334,8 @@ impl<S: Store> Workspace<S> {
                 held,
                 state: kept.state,
                 outside,
+                together,
+                gathers,
             });
         }
         Ok(found)
@@ -289,24 +354,32 @@ impl<S: Store> Workspace<S> {
             ));
         }
         let setup = fingerprint(automation)?;
-        let earlier = self.kept_starts()?;
+        let known = self.kept_starts()?;
         let of_row = |kept: &ForRow| kept.table == *table && kept.row == *row;
-        let earlier = earlier
-            .into_iter()
-            .find(|kept| kept.row().is_some_and(of_row));
-        let (sent, id) = match earlier {
+        let earlier = known.iter().find(|kept| kept.row().is_some_and(of_row));
+        let came_from_outside = self.outside_state(table, row)?.is_some();
+        let outside = came_from_outside && !automation.setup.outside;
+        let (sent, id, before) = match earlier.cloned() {
             Some(kept) if !matches!(kept.state, StartState::Refused(_)) => {
                 let title = self.shown_title(&Permission::Owner, table, row)?;
                 let busy = format!("{} is already being assigned", quoted(&title));
                 return Err(Error::Refused(busy));
             }
             Some(kept) if kept.row().is_some_and(|row| row.setup == setup) => {
+                let before = kept.row().and_then(|row| row.together.clone());
+                let before = before.filter(|_| kept.thread.is_some());
                 let sent = (kept.thread, kept.link, kept.calls);
-                (sent, kept.id)
+                (sent, kept.id, before)
             }
-            _ => ((None, None, false), ActionId::new()?.to_string()),
+            _ => ((None, None, false), ActionId::new()?.to_string(), None),
         };
         let (thread, link, calls) = sent;
+        let brought = course.press.as_ref().or(course.cause.as_ref());
+        let together = match assign.shares() && !came_from_outside {
+            true if before.is_some() => before,
+            true => Some(joined(&known, (&automation.id, &setup), brought)?),
+            false => None,
+        };
         let kept = Kept {
             id,
             to: Assign {
@@ -326,13 +399,15 @@ impl<S: Store> Workspace<S> {
                 table: table.clone(),
                 row: row.clone(),
                 cause: course.cause.clone(),
+                press: course.press.clone(),
+                together,
                 run: course.run.clone(),
                 from: course.from,
                 waited: course.id.clone(),
                 question: course.question,
                 open: course.open.clone(),
                 filled: course.filled.clone(),
-                outside: self.outside_state(table, row)?.is_some() && !automation.setup.outside,
+                outside,
             })),
         };
         kept.write()
@@ -434,17 +509,20 @@ impl<S: Store> Workspace<S> {
         if elsewhere && bound {
             return Err(sent_elsewhere());
         }
+        let mut group = self.group_of(&kept)?;
         let mut changed = false;
         if open {
             changed = elsewhere || kept.calls != liq.is_some();
-            kept.calls = liq.is_some();
-            if elsewhere {
-                (kept.link, kept.thread) = (over.map(str::to_owned), None);
+            for kept in group.iter_mut().chain([&mut kept]) {
+                kept.calls = liq.is_some();
+                if elsewhere {
+                    (kept.link, kept.thread) = (over.map(str::to_owned), None);
+                }
             }
         }
         let liq = liq.filter(|_| kept.calls);
         let mut order = match &kept.what {
-            What::Row(row) => self.row_order(&kept.id, row, liq.as_deref())?,
+            What::Row(_) => self.rows_order(&group, liq.as_deref())?,
             What::Comment { page, comment } => {
                 self.mention_order(&kept.id, &kept.to, page, comment)?
             }
@@ -454,23 +532,15 @@ impl<S: Store> Workspace<S> {
             order.fresh = !self.granted_over(&kept.to.host, &previous.thread, link)?;
         }
         if changed && order.stale.is_none() {
-            self.store.migrate(&[kept.write()?])?;
+            let writes: Result<Vec<Write>, Error> = group.iter().map(Kept::write).collect();
+            self.store.migrate(&writes?)?;
         }
         Ok(Some(order))
     }
 
-    fn row_order(&mut self, id: &str, row: &ForRow, liq: Option<&str>) -> Result<Order, Error> {
-        let title = known(self.title_for(&row.role, &row.table, &row.row))?;
-        let mut order = Order {
-            title: title.unwrap_or_default(),
-            message: String::new(),
-            previous: self.worker_of(row)?,
-            calls: false,
-            fresh: false,
-            stale: None,
-        };
+    pub(crate) fn row_stale(&mut self, row: &ForRow) -> Result<Option<String>, Error> {
         let automation = known(self.automation(&row.automation))?;
-        let stale = match &automation {
+        Ok(match &automation {
             None => Some("the Automation was deleted".to_owned()),
             Some(automation) if fingerprint(automation)? != row.setup => {
                 Some("the Automation was changed".to_owned())
@@ -482,18 +552,7 @@ impl<S: Store> Workspace<S> {
                 Some(denied) => Some(denied),
                 None => self.unfit(automation, row)?,
             },
-        };
-        let (Some(automation), None) = (automation, &stale) else {
-            order.stale = stale;
-            return Ok(order);
-        };
-        match self.ordered(&automation, row, id, liq) {
-            Ok((title, message)) => (order.title, order.message) = (title, message),
-            Err(error) if interrupted(&error) => return Err(error),
-            Err(Error::Refused(reason)) => order.stale = Some(reason),
-            Err(_) => order.stale = Some("a step before it cannot run".into()),
-        }
-        Ok(order)
+        })
     }
 
     fn unfit(&mut self, automation: &Automation, kept: &ForRow) -> Result<Option<String>, Error> {
@@ -518,13 +577,12 @@ impl<S: Store> Workspace<S> {
         })
     }
 
-    fn ordered(
+    pub(crate) fn rehearsed(
         &mut self,
         automation: &Automation,
         kept: &ForRow,
         id: &str,
-        liq: Option<&str>,
-    ) -> Result<(String, String), Error> {
+    ) -> Result<(String, RowTold), Error> {
         let (table, row) = (&kept.table, &kept.row);
         let (at, step) = automation.setup.assign_step().ok_or(Error::NotFound)?;
         self.rehearse(automation, table, row, kept.from..at, |this| {
@@ -539,8 +597,7 @@ impl<S: Store> Workspace<S> {
                 return Err(Error::Refused(format!("{} {does} {reason}", quoted(&what))));
             }
             let title = this.title_for(&automation.role, table, row)?;
-            let message = this.assign_message(automation, table, row, id, liq)?;
-            Ok((title, message))
+            Ok((title, this.row_told(automation, table, row, id)?))
         })
     }
 
@@ -558,8 +615,23 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    fn worker_of(&mut self, kept: &ForRow) -> Result<Option<Worker>, Error> {
-        self.worker_at(&kept.table, &kept.row)
+    pub(crate) fn worker_in_cell(
+        &mut self,
+        table: &BlockId,
+        row: &RowId,
+    ) -> Result<Option<Worker>, Error> {
+        let database = known(self.database(table))?.flatten();
+        let index = known(self.database_index(table))?.map(|(_, index)| index);
+        let cells = index.and_then(|index| index.cells(row));
+        let (Some(database), Some(cells)) = (database, cells) else {
+            return Ok(None);
+        };
+        let fields = database.fields.iter();
+        let mut held = fields.map(|field| cells.get(field.id.as_str()));
+        Ok(held.find_map(|cell| match cell {
+            Some(Cell::Agent(worker)) => Some(worker.as_ref().clone()),
+            _ => None,
+        }))
     }
 
     pub(crate) fn worker_at(
@@ -567,21 +639,8 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         row: &RowId,
     ) -> Result<Option<Worker>, Error> {
-        if let Some(database) = known(self.database(table))?.flatten()
-            && let Some((_, index)) = known(self.database_index(table))?
-            && let Some(cells) = index.cells(row)
-        {
-            let mut held = database
-                .fields
-                .iter()
-                .map(|field| cells.get(field.id.as_str()));
-            let worker = held.find_map(|cell| match cell {
-                Some(Cell::Agent(worker)) => Some(worker.as_ref().clone()),
-                _ => None,
-            });
-            if worker.is_some() {
-                return Ok(worker);
-            }
+        if let Some(worker) = self.worker_in_cell(table, row)? {
+            return Ok(Some(worker));
         }
         for (table, row) in self.places_of(table, row)? {
             let stored = self.store.kept(KeptKind::Assigned, &place(&table, &row))?;
@@ -599,27 +658,46 @@ impl<S: Store> Workspace<S> {
         thread: &str,
         over: Option<&str>,
     ) -> Result<bool, Error> {
-        let Some(kept) = self.current(id)? else {
+        self.send_starts(&[id.to_owned()], thread, over)
+    }
+
+    pub fn send_starts(
+        &mut self,
+        ids: &[String],
+        thread: &str,
+        over: Option<&str>,
+    ) -> Result<bool, Error> {
+        let mut sent = self.kept_starts()?;
+        sent.retain(|kept| ids.contains(&kept.id));
+        let Some(first) = sent.first().filter(|_| sent.len() == ids.len()) else {
             return Ok(false);
         };
-        if self.other_pairing(&kept, over)? {
+        if self.other_pairing(&first.clone(), over)? {
             return Err(sent_elsewhere());
         }
-        self.advance(id, |kept| match kept.state {
-            StartState::Ready => {
-                if kept.link.as_deref() != over {
-                    kept.link = over.map(str::to_owned);
-                    kept.calls = false;
-                }
-                kept.thread = Some(thread.to_owned());
-                kept.state = StartState::Sending;
-                true
+        let on_it = |kept: &Kept| {
+            kept.state == StartState::Sending
+                && kept.thread.as_deref() == Some(thread)
+                && kept.link.as_deref() == over
+        };
+        if sent.iter().all(on_it) {
+            return Ok(true);
+        }
+        if sent.iter().any(|kept| !first.goes_with(kept)) || first.state != StartState::Ready {
+            return Ok(false);
+        }
+        let mut writes = Vec::new();
+        for mut kept in sent {
+            if kept.link.as_deref() != over {
+                kept.link = over.map(str::to_owned);
+                kept.calls = false;
             }
-            StartState::Sending => {
-                kept.thread.as_deref() == Some(thread) && kept.link.as_deref() == over
-            }
-            _ => false,
-        })
+            kept.thread = Some(thread.to_owned());
+            kept.state = StartState::Sending;
+            writes.push(kept.write()?);
+        }
+        self.store.migrate(&writes)?;
+        Ok(true)
     }
 
     pub fn unsend_start(&mut self, id: &str, thread: &str) -> Result<bool, Error> {
@@ -685,6 +763,7 @@ impl<S: Store> Workspace<S> {
         let Some(row) = kept.row() else {
             return Err(Error::WrongKind);
         };
+        let group = self.group_of(&kept)?;
         let worker = kept.worker()?;
         let mut current = known(self.automation(&row.automation))?;
         if let Some(automation) = &current
@@ -701,6 +780,7 @@ impl<S: Store> Workspace<S> {
             (Some(_), Some(broken)) => Err(self.broken_text(broken)?),
             (Some(automation), None) => Ok(automation),
         };
+        let settled = self.settled_group(&group)?;
         let mut ran = match ready {
             Ok(automation) => {
                 let link = match over.filter(|_| kept.calls && kept.link.as_deref() == over) {
@@ -715,21 +795,16 @@ impl<S: Store> Workspace<S> {
                     grant: grant.cloned(),
                     over: link,
                     pairing: over.map(str::to_owned),
-                    worker: worker.clone(),
+                    worker,
                 };
-                self.pending = kept.settled(&worker)?;
-                let course = Course {
-                    id: row.waited.clone(),
-                    question: row.question,
-                    open: row.open.clone(),
-                    filled: row.filled.clone(),
-                    run: row.run.clone(),
-                    from: row.from,
-                    cause: row.cause.clone(),
-                    test: row.test,
-                    ..Course::default()
-                };
-                self.run_steps(automation, &row.row, &course, Given::Worker(&assigned))
+                match row.together {
+                    Some(_) => self.run_together(automation, &group, &assigned, &settled),
+                    None => {
+                        self.pending = settled.clone();
+                        let given = Given::Worker(&assigned);
+                        self.run_steps(automation, &row.row, &row.course(), given)
+                    }
+                }
             }
             Err(reason) => Ran {
                 automation: row.automation.clone(),
@@ -745,7 +820,7 @@ impl<S: Store> Workspace<S> {
             }
             let stopped = current.as_ref().zip(broken.as_ref());
             ran.changed
-                .extend(self.record_worker(&kept, row, &worker, stopped)?);
+                .extend(self.record_workers(&group, settled, stopped)?);
         }
         ran.changed.push(Changed::Starts);
         Ok(Some(ran))
@@ -763,56 +838,60 @@ impl<S: Store> Workspace<S> {
         Ok(Some(page.clone()))
     }
 
-    fn record_worker(
+    fn record_workers(
         &mut self,
-        kept: &Kept,
-        row: &ForRow,
-        worker: &Worker,
+        group: &[Kept],
+        settled: Vec<Write>,
         stopped: Option<(&Automation, &Broken)>,
     ) -> Result<Vec<Changed>, Error> {
-        self.pending = kept.settled(worker)?;
-        let mut changed = vec![Changed::Table(row.table.clone())];
-        changed.extend(stopped.map(|_| Changed::Automations));
-        match self.write_worker(row, worker, stopped, &mut changed) {
+        self.pending.clone_from(&settled);
+        let mut changed = Vec::new();
+        match self.write_workers(group, stopped, &mut changed) {
             Ok(()) => Ok(changed),
             Err(error) => {
                 self.rollback();
                 if interrupted(&error) {
                     return Err(error);
                 }
-                self.store.migrate(&kept.settled(worker)?)?;
+                self.store.migrate(&settled)?;
                 Ok(Vec::new())
             }
         }
     }
 
-    fn write_worker(
+    fn write_workers(
         &mut self,
-        kept: &ForRow,
-        worker: &Worker,
+        group: &[Kept],
         stopped: Option<(&Automation, &Broken)>,
         changed: &mut Vec<Changed>,
     ) -> Result<(), Error> {
-        let database = self.database(&kept.table)?.ok_or(Error::NotFound)?;
-        let field = agent_field(&database).ok_or(Error::NotFound)?;
-        let (doc, index) = self.database_index(&kept.table)?;
-        crate::database::set_worker(doc, index, &kept.table, &kept.row, &field, worker)?;
-        let mut touched = vec![Document::Table(kept.table.clone())];
+        let rows: Vec<&ForRow> = group.iter().filter_map(Kept::row).collect();
+        let row = rows.first().ok_or(Error::NotFound)?;
+        let mut found = false;
+        for kept in group {
+            found |= self.write_worker(kept, group.len() > 1)?;
+        }
+        if !found {
+            return Err(Error::NotFound);
+        }
+        let mut touched = vec![Document::Table(row.table.clone())];
+        changed.push(Changed::Table(row.table.clone()));
         let told = match stopped {
             Some((automation, broken)) => {
                 touched.push(Document::Workspace);
+                changed.push(Changed::Automations);
                 self.note_stop(automation, broken)?
             }
             None => Told::default(),
         };
         let told = Told {
-            cause: kept.cause.clone(),
-            run: kept.run.clone(),
+            cause: row.cause.clone(),
+            run: common_run(group),
             ..told
         };
         self.record_run(
-            &kept.automation,
-            Permission::Role(kept.role.clone()),
+            &row.automation,
+            Permission::Role(row.role.clone()),
             touched,
             Vec::new(),
             told,
@@ -821,22 +900,22 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    pub fn row_of_thread(
-        &mut self,
-        host: &str,
-        thread: &str,
-    ) -> Result<Option<AssignedRow>, Error> {
-        let stored = self.remembered(&thread_key(host, thread))?;
-        let row = stored.and_then(|stored| serde_json::from_str::<AssignedRow>(&stored).ok());
-        let Some(mut row) = row else {
-            return Ok(None);
+    pub(crate) fn write_worker(&mut self, kept: &Kept, shared: bool) -> Result<bool, Error> {
+        let row = kept.row().ok_or(Error::WrongKind)?;
+        let database = known(self.database(&row.table))?.flatten();
+        let Some(field) = database.and_then(|database| agent_field(&database)) else {
+            return Ok(false);
         };
-        (row.table, row.row) = self.living(&row.table, &row.row)?;
-        let title = known(self.shown_title(&Permission::Owner, &row.table, &row.row))?;
-        Ok(title.map(|title| {
-            row.title = on_one_line(&title, MAX_NAME);
-            row
-        }))
+        let worker = Worker {
+            shared,
+            ..kept.worker()?
+        };
+        let (doc, index) = self.database_index(&row.table)?;
+        if index.cells(&row.row).is_none() {
+            return Ok(false);
+        }
+        crate::database::set_worker(doc, index, &row.table, &row.row, &field, &worker)?;
+        Ok(true)
     }
 
     pub(crate) fn starting(&mut self, host: &str, thread: &str) -> Result<bool, Error> {
@@ -952,19 +1031,30 @@ impl<S: Store> Workspace<S> {
             }
         }
         for (key, stored) in self.store.remembered_under(THREAD)? {
-            let Ok(mut assigned) = serde_json::from_str::<AssignedRow>(&stored) else {
+            let Ok(assigned) = serde_json::from_str::<AssignedRow>(&stored) else {
                 continue;
             };
-            let now = self.living(&assigned.table, &assigned.row)?;
-            let value = if now.0 == *table && !rows.contains(&now.1) {
-                None
-            } else if assigned.table == *table && now.0 != *table {
-                (assigned.table, assigned.row) = now;
-                Some(encode(&assigned)?)
-            } else {
-                continue;
-            };
-            forgotten.push(Write::Remember { key, value });
+            let mut left = assigned.places();
+            let mut changed = false;
+            for (home, row) in &mut left {
+                let now = self.living(home, row)?;
+                if *home == *table && now.0 != *table {
+                    (*home, *row) = now;
+                    changed = true;
+                }
+            }
+            let before = left.len();
+            let mut kept = Vec::with_capacity(before);
+            for place in left {
+                let now = self.living(&place.0, &place.1)?;
+                if now.0 != *table || rows.contains(&now.1) {
+                    kept.push(place);
+                }
+            }
+            if changed || kept.len() < before {
+                let value = assigned.on(kept).map(|left| encode(&left)).transpose()?;
+                forgotten.push(Write::Remember { key, value });
+            }
         }
         Ok(forgotten)
     }

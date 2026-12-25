@@ -51,7 +51,7 @@ impl<S: Store> Workspace<S> {
         query: &RowQuery,
     ) -> Result<JoinedRows, Error> {
         let plan = self.joined_plan(reader, page, view)?;
-        let query = database_query::usable(&plan.database, query.clone());
+        let query = database_query::usable(&plan.database, query.clone(), self.today());
         self.planned_rows(&plan, page, &query)
     }
 
@@ -63,7 +63,7 @@ impl<S: Store> Workspace<S> {
         query: &RowQuery,
     ) -> Result<Vec<(BlockId, RowId)>, Error> {
         let plan = self.joined_plan(reader, page, view)?;
-        let query = database_query::usable(&plan.database, query.clone());
+        let query = database_query::usable(&plan.database, query.clone(), self.today());
         let at = self.held_answer(&plan, page, &query, &[])?;
         let picks = self.joined[at].picks().skip(query.start).take(query.limit);
         let picks: Vec<Pick> = picks.collect();
@@ -97,6 +97,7 @@ impl<S: Store> Workspace<S> {
         uses.extend(read.into_iter().chain(summed));
         uses.sort();
         uses.dedup();
+        self.was_about_first(plan);
         Ok(JoinedRows {
             count,
             rows,
@@ -126,7 +127,7 @@ impl<S: Store> Workspace<S> {
         query: &RowQuery,
         field: &FieldId,
     ) -> Result<Groups<JoinedRow>, Error> {
-        let query = &database_query::usable(&plan.database, query.clone());
+        let query = &database_query::usable(&plan.database, query.clone(), self.today());
         let at = self.held_answer(plan, page, query, &[field])?;
         let held = &self.joined[at];
         let places = self.joined_places(plan, field, query.unit, query.empty_groups)?;
@@ -167,6 +168,7 @@ impl<S: Store> Workspace<S> {
             });
         let mut groups: Vec<_> = groups.collect();
         self.name_joined(plan, &[field], groups.iter_mut())?;
+        self.was_about_first(plan);
         Ok(Groups { groups, uses })
     }
 
@@ -179,7 +181,7 @@ impl<S: Store> Workspace<S> {
         (field, sub): (&FieldId, &SubGrouping),
     ) -> Result<SubGroups<JoinedRow>, Error> {
         let plan = self.joined_plan(reader, page, view)?;
-        let query = &database_query::usable(&plan.database, query.clone());
+        let query = &database_query::usable(&plan.database, query.clone(), self.today());
         let at = self.held_answer(&plan, page, query, &[field, &sub.field])?;
         let held = &self.joined[at];
         let places = (
@@ -194,7 +196,14 @@ impl<S: Store> Workspace<S> {
         uses.dedup();
         let mut found = found.filled(rows, uses);
         self.name_joined(&plan, &[field, &sub.field], found.named())?;
+        self.was_about_first(&plan);
         Ok(found)
+    }
+
+    fn was_about_first(&mut self, plan: &Plan) {
+        if let Some(first) = plan.members.first() {
+            self.was_about(&first.id);
+        }
     }
 
     fn joined_places(
@@ -205,7 +214,8 @@ impl<S: Store> Workspace<S> {
         empty: Option<bool>,
     ) -> Result<Places<'_>, Error> {
         let linking = self.positions(plan.linking(column));
-        Places::new(plan.database.field(column)?, unit, linking, empty)
+        let stride = self.stride(unit);
+        Places::new(plan.database.field(column)?, stride, linking, empty)
     }
 
     fn name_joined<'a>(

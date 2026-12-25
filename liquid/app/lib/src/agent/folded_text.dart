@@ -6,6 +6,8 @@ import '../found_text.dart';
 
 const foldedHeight = 176.0;
 
+class const Unfolded() extends Notification;
+
 class const FoldedText({
   super.key,
   required final Color color,
@@ -36,7 +38,13 @@ class _FoldedTextState() extends State<FoldedText> {
         onTall: (tall) {
           if (mounted) setState(() => _tall = tall);
         },
-        child: widget.child,
+        child: NotificationListener<Unfolded>(
+          onNotification: (_) {
+            setState(() => _open = true);
+            return true;
+          },
+          child: widget.child,
+        ),
       ),
       if (_tall)
         GhostButton(

@@ -12,6 +12,7 @@ import '../session/session_state.dart';
 import 'known_agents.dart';
 import 'lookup.dart';
 import 'same_content.dart';
+import 'shared_threads.dart';
 import 'workspace_state.dart';
 
 class ManyRows(
@@ -57,6 +58,8 @@ class const RowWork(
 }) {
   BridgeNamedAgent? get agent => worker?.agent ?? start?.to.agent;
 
+  int get rows => start == null ? worker?.rows ?? 1 : 1;
+
   String get hostName => worker?.hostName ?? start!.to.hostName;
 
   bool get busy => switch (stage) {
@@ -83,7 +86,11 @@ typedef _Followed = ({
   RowNews? news,
 });
 
-typedef _Run = ({(String, String) place, BridgeWorker worker, String title});
+typedef _Run = ({
+  List<(String, String)> places,
+  BridgeWorker worker,
+  String title,
+});
 
 (String, String) _placeOf(BridgeStart start) => switch (start) {
   BridgeStart(:final row?) => (row.table, row.row),
@@ -106,6 +113,7 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
   this {
     _workspace.starts.addListener(_startsChanged);
     _signals.addListener(_sessionChanged);
+    _workspace.localModel.addListener(_advance);
     _addresses = _session.hostAddresses.toSet();
     unawaited(_unlinkForgotten());
     _askHosts();
@@ -116,6 +124,8 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
   static const askAbove = 5;
   static const burst = Duration(milliseconds: 300);
   static const again = Duration(seconds: 15);
+
+  late final _shared = SharedThreads(_workspace, _session);
 
   late final known = KnownAgents(_workspace.workspace, _session);
 
@@ -266,7 +276,9 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
     _later?.cancel();
     _workspace.starts.removeListener(_startsChanged);
     _signals.removeListener(_sessionChanged);
+    _workspace.localModel.removeListener(_advance);
     known.dispose();
+    _shared.dispose();
     asking.dispose();
     super.dispose();
   }
@@ -280,6 +292,7 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
     } else {
       unawaited(_unlinkForgotten().whenComplete(_askAgain));
     }
+    _shared.look();
     _tell();
     notifyListeners();
     _advance();
@@ -312,22 +325,23 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
         !_settling.contains(start.id),
   );
 
+  static List<BridgeStart> _byThread(Iterable<BridgeStart> starts) {
+    final threads = <String, List<BridgeStart>>{};
+    for (final start in starts) {
+      (threads[start.together ?? start.id] ??= []).add(start);
+    }
+    return [for (final rows in threads.values) ...rows];
+  }
+
   void _confirm() {
     if (_disposed || asking.value != null) return;
-    final groups = <String, List<BridgeStart>>{};
-    for (final start in _unconfirmed) {
-      (groups[start.row!.automation] ??= []).add(start);
+    final starts = _byThread(_unconfirmed);
+    if (starts.length > askAbove ||
+        starts.any((start) => _unsaved.contains(start.id))) {
+      asking.value = ManyRows(starts, (count) => _assign(starts, count));
+    } else {
+      _settle(starts);
     }
-    final few = <BridgeStart>[];
-    for (final starts in groups.values) {
-      if (starts.length > askAbove ||
-          starts.any((start) => _unsaved.contains(start.id))) {
-        asking.value ??= ManyRows(starts, (count) => _assign(starts, count));
-      } else {
-        few.addAll(starts);
-      }
-    }
-    _settle(few);
   }
 
   void _assign(List<BridgeStart> starts, int count) {
@@ -372,11 +386,31 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
     }
   }
 
+  Iterable<BridgeStart> startsWith(BridgeStart start) =>
+      _starts.where((other) => goesWith(start, other));
+
+  bool _waitsForOthers(BridgeStart start) =>
+      start.together != null &&
+      (start.gathers && _workspace.localModel.works ||
+          _starts.any(
+            (other) =>
+                other.together == start.together &&
+                other.thread == start.thread &&
+                switch (start.state) {
+                  .ready => other.state == .asked,
+                  .canceled => other.state == .ready || other.state == .sending,
+                  _ => false,
+                },
+          ));
+
   void _advance() {
+    if (_disposed) return;
     for (final start in _starts) {
       if (start.state == .asked ||
           start.state == .refused ||
           _reached(start.to.host, start) == null ||
+          start.together != null && startsWith(start).first.id != start.id ||
+          _waitsForOthers(start) ||
           !_handling.add(start.id)) {
         continue;
       }
@@ -407,10 +441,13 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
     if (_disposed) return;
     try {
       final failed = await _unanswered(asked.to.host);
-      final start = (await _workspace.workspace.starts())
-          .where((known) => known.id == asked.id)
-          .firstOrNull;
+      final starts = await _workspace.workspace.starts();
+      final start = starts.where((known) => known.id == asked.id).firstOrNull;
       if (start == null) return;
+      final group = [
+        for (final known in starts)
+          if (goesWith(start, known)) known,
+      ];
       final at = _reached(start.to.host, start);
       if (at == null || _disposed) return;
       if (at.address case final address?) {
@@ -419,9 +456,9 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
       }
       switch (start.state) {
         case .ready || .sending:
-          await _begin(start, at.host);
+          await _begin(group, start, at.host);
         case .canceled:
-          await _withdraw(start, at.host, start.thread!);
+          await _withdraw(group, at.host, start.thread!);
         case .asked || .refused:
           return;
       }
@@ -436,7 +473,11 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
     }
   }
 
-  Future<void> _begin(BridgeStart start, HostBackend host) async {
+  Future<void> _begin(
+    List<BridgeStart> group,
+    BridgeStart start,
+    HostBackend host,
+  ) async {
     if (start.thread case final sent?) {
       final bool taken;
       try {
@@ -446,14 +487,14 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
       }
       if (taken) {
         if (start.state == .ready &&
-            !await _workspace.workspace.sendStart(
-              start: start.id,
+            !await _workspace.workspace.sendStarts(
+              starts: [for (final start in group) start.id],
               thread: sent,
               over: host.pairing,
             )) {
           return;
         }
-        return _accept(start, host, sent);
+        return _accept(group, host, sent);
       }
       if (start.state == .sending &&
           !await _workspace.workspace.unsendStart(
@@ -468,41 +509,48 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
       over: host.pairing,
     );
     if (order == null) return;
-    final title = titled(order.title);
-    if (order.stale case final reason?) {
+    if (order.stale case final reason? when start.row == null) {
       if (await _workspace.workspace.dropStart(start: start.id)) {
-        _session.notify(.warning, switch (start.row) {
-          final row? => '“${row.name}” did not assign “$title”: $reason.',
-          null => '${start.to.agent!.name} was not asked: $reason.',
-        });
+        _session.notify(
+          .warning,
+          '${start.to.agent!.name} was not asked: $reason.',
+        );
       }
       return;
+    }
+    if (order.left.isNotEmpty) {
+      await _leaveOut(start, order.left);
+      if (order.rows.isEmpty) return;
+      if (!order.rows.any((row) => row.start == start.id)) return;
+    }
+    if (start.together != null && await _leaveOutBusy(order, host)) {
+      return _handle(start);
     }
     final _Target target;
     try {
       target = await _targetOf(start, order, host);
     } on _Refusal catch (refusal) {
-      return _refuse(start, host, refusal.reason);
+      return _refuse(group, host, refusal.reason);
     } on Object catch (error) {
       if (!_connects(start.to.host, host)) return;
-      return _refuse(start, host, '$error');
+      return _refuse(group, host, '$error');
     }
     if (target.busy) {
       if (!await _workspace.workspace.dropStart(start: start.id)) return;
-      _session.notify(
-        .info,
-        '${start.to.agent?.name ?? 'An agent'} is already working on “$title”.',
-        open: () => unawaited(openWorker(order.previous!)),
-        openLabel: 'Open thread',
-      );
-      return;
+      return _tellBusy(start.to.agent, order.title, order.previous!);
     }
-    final sends = await _workspace.workspace.sendStart(
-      start: start.id,
+    final going = order.rows.isEmpty
+        ? [start]
+        : [
+            for (final row in order.rows)
+              ...group.where((start) => start.id == row.start),
+          ];
+    final sends = await _workspace.workspace.sendStarts(
+      starts: [for (final start in going) start.id],
       thread: target.thread,
       over: host.pairing,
     );
-    if (!sends) return;
+    if (!sends) return start.together == null ? null : _handle(start);
     try {
       await target.send(order.message);
     } on Object catch (error) {
@@ -512,11 +560,64 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
       } on Object {
         return _tryLater();
       }
-      if (!taken) return _refuse(start, host, '$error', thread: target.thread);
+      if (!taken) return _refuse(going, host, '$error', thread: target.thread);
     }
     if (target.before case final before?) _before[start.id] = before;
-    await _accept(start, host, target.thread);
+    await _accept(going, host, target.thread);
   }
+
+  Future<void> _leaveOut(BridgeStart start, List<BridgeLeftRow> left) async {
+    final gone = <BridgeLeftRow>[];
+    for (final row in left) {
+      if (await _workspace.workspace.dropStart(start: row.start)) gone.add(row);
+    }
+    if (gone.isEmpty) return;
+    final reasons = <String, List<String>>{};
+    for (final row in gone) {
+      (reasons[row.reason] ??= []).add('“${titled(row.title)}”');
+    }
+    for (final MapEntry(key: reason, value: titles) in reasons.entries) {
+      _session.notify(
+        .warning,
+        '“${start.row!.name}” did not assign ${_named(titles)}: $reason.',
+      );
+    }
+  }
+
+  static String _named(List<String> titles) => titles.length <= 3
+      ? titles.join(', ')
+      : '${titles.take(2).join(', ')} and ${titles.length - 2} more';
+
+  Future<bool> _leaveOutBusy(BridgeOrder order, HostBackend host) async {
+    final held = {
+      for (final row in order.rows)
+        if (row.previous case final worker? when worker.agent == null)
+          row: worker,
+    };
+    if (held.isEmpty) return false;
+    final listed = {
+      for (final entry in await host.threads()) entry.thread.id: entry.thread,
+    };
+    var left = false;
+    for (final MapEntry(key: row, value: worker) in held.entries) {
+      if (listed[worker.thread] case final thread? when _occupied(thread)) {
+        left |= await _workspace.workspace.dropStart(start: row.start);
+        _tellBusy(null, row.title, worker);
+      }
+    }
+    return left;
+  }
+
+  void _tellBusy(
+    BridgeNamedAgent? agent,
+    String title,
+    BridgeWorker worker,
+  ) => _session.notify(
+    .info,
+    '${agent?.name ?? 'An agent'} is already working on “${titled(title)}”.',
+    open: () => unawaited(openWorker(worker)),
+    openLabel: 'Open thread',
+  );
 
   Future<BridgeHostThread?> _listedOn(HostBackend host, String thread) async =>
       (await host.threads())
@@ -631,9 +732,12 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
     BridgeHostThread? known(String? id) => listed
         .where((entry) => entry.thread.id == id && entry.root == wanted.root)
         .firstOrNull;
-    final earlier = known(previous?.thread);
+    final alone = start.together == null;
+    final earlier = alone ? known(previous?.thread) : null;
     final busy = earlier != null && _occupied(earlier.thread);
-    if (earlier != null && !earlier.thread.archived && (busy || !order.fresh)) {
+    if (earlier != null &&
+        !earlier.thread.archived &&
+        (busy || !order.fresh && !previous!.shared)) {
       return (
         thread: earlier.thread.id,
         busy: busy,
@@ -698,80 +802,109 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
   }
 
   Future<void> _accept(
-    BridgeStart start,
+    List<BridgeStart> group,
     HostBackend host,
     String thread,
   ) async {
     BridgeRan? ran;
-    final bool accepted;
-    if (start.comment != null) {
-      accepted = await _workspace.workspace.acceptMention(start: start.id);
-    } else {
-      ran = await _workspace.edited(
-        _workspace.workspace.acceptStart(start: start.id, over: host.pairing),
-      );
-      accepted = ran != null;
+    var accepted = false;
+    for (final start in group) {
+      if (start.comment != null) {
+        accepted = await _workspace.workspace.acceptMention(start: start.id);
+      } else {
+        ran = await _workspace.edited(
+          _workspace.workspace.acceptStart(start: start.id, over: host.pairing),
+        );
+        accepted = ran != null;
+      }
+      if (accepted) break;
     }
     if (_disposed) return;
-    if (!accepted) return _withdraw(start, host, thread);
-    final place = _placeOf(start);
-    final worker = BridgeWorker(
+    if (!accepted) return _withdraw(group, host, thread);
+    BridgeWorker workerOf(BridgeStart start) => BridgeWorker(
       host: start.to.host,
       hostName: start.to.hostName,
       thread: thread,
       agent: start.to.agent,
       assignment: start.id,
+      shared: group.length > 1,
+      rows: group.length,
     );
-    _followed[place] = (
-      worker: worker,
-      title: start.title,
-      assignment: start.id,
-      news: .nothing,
-    );
+    for (final start in group) {
+      _followed[_placeOf(start)] = (
+        worker: workerOf(start),
+        title: start.title,
+        assignment: start.id,
+        news: .nothing,
+      );
+    }
     if (ran?.action case final action?) {
-      _runs[action] = (place: place, worker: worker, title: start.title);
+      _runs[action] = (
+        places: [for (final start in group) _placeOf(start)],
+        worker: workerOf(group.first),
+        title: _titleOf(group),
+      );
     }
     if (ran != null) _workspace.ran([ran]);
-    unawaited(_session.loadThreads());
+    unawaited(
+      _session.loadThreads().whenComplete(() => _shared.look(again: true)),
+    );
   }
 
+  static String _titleOf(List<BridgeStart> group) =>
+      andMore(titled(group.first.title), group.length);
+
   Future<void> _withdraw(
-    BridgeStart start,
+    List<BridgeStart> group,
     HostBackend host,
     String thread,
   ) async {
+    final start = group.first;
     final BridgeTurn? turn;
     try {
       turn = await _halt(host, thread, start.id);
     } on Object {
       return _tryLater();
     }
-    await _workspace.workspace.dropStart(start: start.id);
+    for (final start in group) {
+      await _workspace.workspace.dropStart(start: start.id);
+    }
     if (_disposed || turn == null) return;
     _session.notify(
       .info,
       '${start.to.agent?.name ?? 'An agent'} had already taken '
-      '“${titled(start.title)}” and ${_goesOn(turn) ? 'was stopped' : 'ended'}.'
-      '${start.row == null ? '' : ' The row was not changed.'}',
+      '“${_titleOf(group)}” and ${_goesOn(turn) ? 'was stopped' : 'ended'}.'
+      '${switch (group) {
+        [BridgeStart(row: null), ...] => '',
+        [_] => ' The row was not changed.',
+        _ => ' The rows were not changed.',
+      }}',
     );
   }
 
   Future<void> _refuse(
-    BridgeStart start,
+    List<BridgeStart> group,
     HostBackend host,
     String reason, {
     String? thread,
   }) async {
     final told = reason.replaceFirst(RegExp(r'\.+$'), '');
-    final refused = await _workspace.workspace.refuseStart(
-      start: start.id,
-      reason: told,
-    );
+    BridgeStart? refused;
+    for (final start in group) {
+      if (await _workspace.workspace.refuseStart(
+        start: start.id,
+        reason: told,
+      )) {
+        refused = start;
+        break;
+      }
+    }
     if (_disposed) return;
-    if (!refused) {
-      if (thread != null) await _withdraw(start, host, thread);
+    if (refused == null) {
+      if (thread != null) await _withdraw(group, host, thread);
       return;
     }
+    final start = refused;
     _session.notify(
       .error,
       switch (start.row) {
@@ -841,6 +974,7 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
   }
 
   void _tell() {
+    final told = <(String, String)>{};
     for (final MapEntry(key: place, value: known)
         in _followed.entries.toList()) {
       final work = of(place.$1, place.$2, known.worker);
@@ -857,9 +991,12 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
         assignment: known.assignment,
         news: news,
       );
-      if (known.news != null && news != .nothing) {
-        announce?.call('“${titled(known.title)}”: ${news.word}');
-      }
+      if (known.news == null || news == .nothing) continue;
+      final worker = known.worker;
+      final shared = worker != null && worker.shared && work.start == null;
+      if (shared && !told.add((worker.host, worker.thread))) continue;
+      final title = andMore(titled(known.title), shared ? worker.rows : 1);
+      announce?.call('“$title”: ${news.word}');
     }
   }
 
@@ -1045,14 +1182,15 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
     for (final action in actions) {
       final run = _runs.remove(action);
       if (run == null) continue;
-      final (:place, :worker, :title) = run;
-      _followed.remove(place);
+      final (:places, :worker, :title) = run;
+      places.forEach(_followed.remove);
       if (!(of('', '', worker)?.busy ?? false)) continue;
       _session.notify(
         .info,
-        'The row is back as it was. '
+        '${places.length == 1 ? 'The row is' : 'The rows are'} '
+        'back as ${places.length == 1 ? 'it was' : 'they were'}. '
         '${worker.agent?.name ?? 'The agent'} still works on '
-        '“${titled(title)}”.',
+        '“$title”.',
         open: () => unawaited(stop(worker)),
         openLabel: 'Stop',
       );

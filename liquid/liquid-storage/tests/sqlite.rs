@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used)]
 mod before;
 mod common;
+mod search;
 mod tidy;
 
 use common::{KEY, Replica, apply, create, edit, owner, page, section};
@@ -245,6 +246,9 @@ fn what_is_kept_is_refused_at_the_limit_and_never_dropped(store: &mut impl Store
     assert_eq!(store.kept(start, "b").unwrap().as_deref(), Some("sent"));
     assert_eq!(store.kept(assigned, "b").unwrap(), None);
     assert_eq!(store.kept_under(start, "a").unwrap(), waiting[1..]);
+    let under = [(start, "a"), (start, ""), (start, "c"), (assigned, "")];
+    let under = under.map(|(kind, prefix)| store.keeps_under(kind, prefix).unwrap());
+    assert_eq!(under, [true, true, false, false]);
 
     let fill: Vec<Write> = (2..MAX_KEPT_ROWS)
         .map(|n| keep(assigned, n, Some("done")))
@@ -391,13 +395,13 @@ fn an_index_without_the_tables_of_row_pages_is_built_again() {
         )
         .unwrap();
     let mut store = reopen().into_store();
-    let hits = store.matched(&["budg".into()], Found::Text, 9).unwrap();
+    let hits = store.matched(&["budg".into()], &[Found::Text], 9).unwrap();
     let expected = IndexMatch {
         id: text.to_string(),
         page: Some(note),
         table: Some(table),
     };
-    assert_eq!(hits, [expected]);
+    assert_eq!(hits, [(Found::Text, expected)]);
 }
 
 #[test]
@@ -813,4 +817,33 @@ fn what_an_agent_may_not_read_changes_neither_the_order_nor_the_text_of_its_hits
     let beside_gold = found_beside("gold ");
     assert_eq!(beside_gold, found_beside("silver "));
     assert_eq!(beside_gold, found_beside("lead "));
+}
+
+#[test]
+fn what_a_trial_wrote_is_kept_or_taken_back_as_a_whole() {
+    let mut store = store();
+    let steps = |store: &mut Sqlite, value: &str| {
+        store.remember("draft", Some(value), 10).unwrap();
+        let kept = Write::Keep {
+            kind: KeptKind::Start,
+            id: "row".into(),
+            value: Some(value.into()),
+        };
+        store.migrate(&[kept]).unwrap();
+    };
+    let held = |store: &mut Sqlite| {
+        let draft = store.remembered("draft").unwrap();
+        (draft, store.kept(KeptKind::Start, "row").unwrap())
+    };
+    let both = |value: &str| (Some(value.to_owned()), Some(value.to_owned()));
+    store.begin_trial().unwrap();
+    steps(&mut store, "first");
+    assert_eq!(held(&mut store), both("first"));
+    store.end_trial(false).unwrap();
+    assert_eq!(held(&mut store), (None, None));
+    store.begin_trial().unwrap();
+    steps(&mut store, "second");
+    store.end_trial(true).unwrap();
+    drop(store);
+    assert_eq!(held(&mut self::store()), both("second"));
 }

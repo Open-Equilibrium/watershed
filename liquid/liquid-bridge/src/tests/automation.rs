@@ -1,15 +1,17 @@
 use liquid_core::{Attention, Dependent};
 
+use super::several_rows::{asks, every};
 use super::space::{Space, all_of, cell, every_entry, mutation, number, query, written};
 use crate::api::automation::{
-    BridgeAssign, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup, BridgeNamedAgent,
-    BridgeNewThread, BridgeStartState, BridgeStep, BridgeStepCell, BridgeStepKind, BridgeTrigger,
-    BridgeTriggerKind, BridgeWorkspaceAutomation,
+    BridgeAssign, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup, BridgeCellChange,
+    BridgeNamedAgent, BridgeNewThread, BridgeStartState, BridgeStep, BridgeStepCell,
+    BridgeStepKind, BridgeThreadPlace, BridgeTrigger, BridgeTriggerKind, BridgeWorkspaceAutomation,
 };
 use crate::api::database::{
     BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeFilter, BridgeLinkedRow, BridgeMatch,
 };
 use crate::api::session::{BridgeModelChoice, BridgePermissions};
+use crate::api::several_rows::BridgeRowsPress;
 use crate::api::workspace::{BridgeDependent, BridgeDependentKind, BridgeResourceKind};
 use crate::mirror::Mirror;
 
@@ -29,6 +31,7 @@ pub(super) fn step(kind: BridgeStepKind) -> BridgeStep {
         assign: None,
         only_if: Vec::new(),
         fill: None,
+        filters: Vec::new(),
     }
 }
 
@@ -86,6 +89,7 @@ fn an_automation_saved_as_read_keeps_its_linked_rows() {
             value: Some(lisbon),
             from: None,
             from_row: false,
+            change: BridgeCellChange::Set,
         }],
         ..step(BridgeStepKind::AddRow)
     };
@@ -134,6 +138,7 @@ fn an_automation_keeps_its_setup_and_reports_its_runs() {
         value,
         from: from.cloned(),
         from_row: false,
+        change: BridgeCellChange::Set,
     };
     let setup = BridgeAutomationSetup {
         conditions: vec![BridgeFilter {
@@ -141,6 +146,7 @@ fn an_automation_keeps_its_setup_and_reports_its_runs() {
             matches: BridgeMatch::Above,
             value: Some(number(500.0)),
             until: None,
+            moving: None,
         }],
         ..when(
             BridgeTriggerKind::FieldChanged,
@@ -160,6 +166,7 @@ fn an_automation_keeps_its_setup_and_reports_its_runs() {
                             value: None,
                             from: None,
                             from_row: true,
+                            change: BridgeCellChange::Set,
                         },
                     ],
                     ..step(BridgeStepKind::AddRow)
@@ -249,6 +256,7 @@ fn a_step_keeps_its_condition_and_says_why_it_was_skipped() {
             matches: BridgeMatch::Above,
             value: Some(number(5.0)),
             until: None,
+            moving: None,
         }],
         ..step(BridgeStepKind::Notify)
     };
@@ -339,6 +347,7 @@ fn a_stopped_run_reaches_history_and_last_run_with_its_reason() {
             matches: BridgeMatch::Empty,
             value: None,
             until: None,
+            moving: None,
         }],
         ..when(
             BridgeTriggerKind::Clicked,
@@ -404,6 +413,12 @@ fn an_automation_problem_names_the_lost_table_template_or_option() {
     assert_eq!(option.kind, BridgeAttentionKind::OptionRemoved);
     assert_eq!(option.field.as_deref(), Some("Status"));
     assert_eq!(option.option.as_deref(), Some("Done"));
+    let changed = shown(Attention::FieldChanged {
+        table: name(),
+        field: "Status".into(),
+    });
+    assert_eq!(changed.kind, BridgeAttentionKind::FieldChanged);
+    assert_eq!(changed.field.as_deref(), Some("Status"));
 }
 
 pub(super) fn new_thread(space: &Space) -> BridgeAssign {
@@ -425,6 +440,7 @@ pub(super) fn new_thread(space: &Space) -> BridgeAssign {
             role: Some(liquid_core::Template::CanEdit.id().to_string()),
             area: Some(space.area.clone()),
             ask_access: false,
+            together: false,
         }),
         task: "Fix the ticket".into(),
     }
@@ -486,10 +502,19 @@ fn a_row_is_assigned_once_the_host_took_it() {
         (BridgeStartState::Ready, None)
     );
     let id = || start.id.clone();
-    assert_eq!(space.send_start(id(), "thread-6".into(), None), Ok(true));
-    assert_eq!(space.send_start(id(), "thread-7".into(), None), Ok(false));
+    assert_eq!(
+        space.send_starts(vec![id()], "thread-6".into(), None),
+        Ok(true)
+    );
+    assert_eq!(
+        space.send_starts(vec![id()], "thread-7".into(), None),
+        Ok(false)
+    );
     assert_eq!(space.unsend_start(id(), "thread-6".into()), Ok(true));
-    assert_eq!(space.send_start(id(), "thread-7".into(), None), Ok(true));
+    assert_eq!(
+        space.send_starts(vec![id()], "thread-7".into(), None),
+        Ok(true)
+    );
     let ran = space.accept_start(start.id.clone(), None).unwrap().unwrap();
     assert_eq!((ran.failure, ran.action.is_some()), (None, true));
     assert!(space.starts().unwrap().is_empty());
@@ -499,9 +524,69 @@ fn a_row_is_assigned_once_the_host_took_it() {
     assert_eq!(last.unwrap().assigned, 1);
     assert_eq!(space.accept_start(start.id.clone(), None), Ok(None));
     assert_eq!(
-        space.send_start(start.id, "thread-8".into(), None),
+        space.send_starts(vec![start.id], "thread-8".into(), None),
         Ok(false)
     );
+}
+
+#[test]
+fn the_rows_of_one_press_share_a_thread_that_hears_which_row_left() {
+    let space = Space::new("together");
+    let table = space.table("Tickets");
+    let button = space.field(&table, "Assign", BridgeFieldKind::Button);
+    let rows: Vec<String> = (0..3).map(|_| space.row(&table)).collect();
+    let mut to = new_thread(&space);
+    to.thread.as_mut().unwrap().together = true;
+    let assign = BridgeStep {
+        assign: Some(to),
+        ..step(BridgeStepKind::Assign)
+    };
+    let clicked = BridgeTriggerKind::Clicked;
+    let setup = when(clicked, &table, Some(&button), vec![assign]);
+    let create = mutation!(CreateAutomation, automation_setup = setup);
+    let automation = space.make(create).automation.unwrap();
+    let on = mutation!(SetAutomationOn, automation = &automation, on = true);
+    space.make(on);
+    let press = BridgeRowsPress {
+        table: table.clone(),
+        rows: rows.clone(),
+        field: button,
+    };
+    space
+        .press_rows(press, every(&table), asks(None, 0))
+        .unwrap();
+    let starts = space.starts().unwrap();
+    assert_eq!(starts.len(), 3);
+    let mut shared = starts.iter().map(|start| &start.together);
+    assert!(starts[0].together.is_some() && shared.all(|id| *id == starts[0].together));
+    assert!(starts.iter().all(|start| !start.gathers));
+    let ids: Vec<String> = starts.into_iter().map(|start| start.id).collect();
+    space.confirm_starts(ids.clone(), Vec::new()).unwrap();
+    let order = space.start_order(ids[0].clone(), None).unwrap().unwrap();
+    let ordered: Vec<String> = order.rows.into_iter().map(|row| row.start).collect();
+    assert_eq!((ordered.len(), order.left), (3, Vec::new()));
+    let sent = space.send_starts(ordered, "thread-1".into(), None);
+    assert_eq!(sent, Ok(true));
+    space.accept_start(ids[0].clone(), None).unwrap().unwrap();
+    let last = space.find(query!(Automations)).automations.remove(0).last;
+    let last = last.unwrap();
+    assert_eq!((last.assigned, last.threads), (3, 1));
+    let on = |thread: &str| BridgeThreadPlace {
+        host: "studio".into(),
+        thread: thread.into(),
+    };
+    let known = || space.shared_threads(vec![on("thread-0"), on("thread-1")]);
+    assert_eq!(known().unwrap().tables, std::slice::from_ref(&table));
+    space.make(mutation!(RemoveRow, block = &table, row = &rows[1]));
+    let taken = known().unwrap().taken_out.remove(0);
+    assert_eq!((&*taken.thread, &taken.rows[..]), ("thread-1", &rows[1..2]));
+    assert!(taken.message.contains(&rows[1]));
+    space
+        .forget_taken_out(taken.host, taken.thread, taken.rows)
+        .unwrap();
+    assert!(known().unwrap().taken_out.is_empty());
+    let left = space.row_of_thread("studio".into(), "thread-1".into());
+    assert_eq!(left.unwrap().unwrap().others.len(), 1);
 }
 
 #[test]
@@ -526,4 +611,97 @@ fn a_step_for_an_agent_and_a_new_thread_at_once_says_what_is_wrong() {
             .unwrap_err()
             .contains("both an agent and a new thread")
     );
+}
+
+#[test]
+fn a_step_changes_the_rows_that_match_and_the_test_names_them() {
+    let space = Space::new("change-rows");
+    let (trips, tasks) = (space.table("Trips"), space.table("Tasks"));
+    let close = space.field(&trips, "Close", BridgeFieldKind::Button);
+    let trip = space.field(&tasks, "Trip", BridgeFieldKind::Link);
+    space.make(mutation!(
+        SetFieldLink,
+        block = &tasks,
+        field = &trip,
+        link = &trips
+    ));
+    let note = space.field(&tasks, "Note", BridgeFieldKind::Text);
+    let lisbon = space.row(&trips);
+    let to_lisbon = BridgeCell {
+        links: vec![BridgeLinkedRow {
+            id: lisbon.clone(),
+            name: String::new(),
+            page: false,
+            shown_id: None,
+            table: None,
+            moved: None,
+        }],
+        ..cell(BridgeCellKind::Links)
+    };
+    let rows: Vec<_> = (0..23).map(|_| space.row(&tasks)).collect();
+    for row in &rows[..22] {
+        space.fill(&tasks, row, &trip, to_lisbon.clone());
+    }
+    let given = |field: &String, change, value, from_row| BridgeStepCell {
+        field: field.clone(),
+        value,
+        from: None,
+        from_row,
+        change,
+    };
+    let left = written(BridgeCellKind::Text, "Left over");
+    let change = BridgeStep {
+        table: Some(tasks.clone()),
+        filters: vec![BridgeFilter {
+            field: trip.clone(),
+            matches: BridgeMatch::ThisRow,
+            value: None,
+            until: None,
+            moving: None,
+        }],
+        cells: vec![
+            given(&note, BridgeCellChange::Set, Some(left.clone()), false),
+            given(&trip, BridgeCellChange::Remove, None, true),
+        ],
+        ..step(BridgeStepKind::ChangeRows)
+    };
+    let setup = when(
+        BridgeTriggerKind::Clicked,
+        &trips,
+        Some(&close),
+        vec![change],
+    );
+    let create = mutation!(CreateAutomation, automation_setup = setup.clone());
+    let automation = space.make(create).automation.unwrap();
+    let listed = || space.find(query!(Automations)).automations.remove(0);
+    assert_eq!(listed().setup, setup);
+
+    let mut planned = space.test_plan(automation).unwrap().steps.remove(0);
+    assert_eq!(planned.what, "change 22 rows in “Tasks”");
+    assert_eq!((planned.rows.len(), planned.more), (3, 19));
+    let named: Vec<_> = planned.fields.iter().map(|field| &field.id).collect();
+    assert_eq!(named, [&trip, &note]);
+    let row = planned.rows.remove(0);
+    assert_eq!(row.hidden, Vec::<String>::new());
+    let [text, linked] = &row.changes[..] else {
+        panic!("two changes, not {:?}", row.changes)
+    };
+    assert_eq!(
+        (&text.before.kind, &text.after),
+        (&BridgeCellKind::Empty, &left)
+    );
+    assert_eq!((&text.field, &linked.field), (&note, &trip));
+    assert_eq!(linked.before.links[0].id, lisbon);
+    assert_eq!(linked.after.links, []);
+
+    let ran = space.press(trips, lisbon, close).unwrap().remove(0);
+    assert_eq!(ran.failure, None);
+    let last = listed().last.unwrap();
+    assert_eq!((last.changed, last.set), (22, 0));
+    let shown = space.find(query!(Rows, block = &tasks)).rows;
+    let noted = |row: &&crate::api::database::BridgeRow| {
+        let held = |field: &str| row.cells.iter().find(|held| held.field == field);
+        held(&note).is_some_and(|held| held.value == left) && held(&trip).is_none()
+    };
+    assert_eq!(shown.iter().filter(noted).count(), 22);
 }

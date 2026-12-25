@@ -4,12 +4,14 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Answer, Asking, Assign, Assignee, AutomationId, AutomationSetup, BlockId,
+    AgentsAgreed, AgentsAnswer, AgentsAsked, Answer, Asking, Assign, Assignee, AutomationId,
+    AutomationSetup, BlockId,
     Cell::{self, *},
-    CellInput, Created, EntryQuery, Error, FieldId, FieldKind as Kind, FieldMove, Fill, Found,
-    MAX_FAILURES, ModelPick,
+    CellInput, Changed, Created, EntryQuery, Error, FieldId, FieldKind as Kind, FieldMove, Fill,
+    Found, MAX_FAILURES, ModelPick,
     Mutation::*,
-    NewThread, Origin, OutsideState, Permission, Request, RowId,
+    NewThread, Origin, OutsideState, Permission, Request, RowId, RowsDeed, RowsShown, SectionEdit,
+    StartFor, StartState,
     Step::{self, Notify},
     Task, Template, ThreadPermissions, Trigger, Unsure, Work,
 };
@@ -61,6 +63,7 @@ fn assign() -> Step {
             permissions: ThreadPermissions::Supervised,
             access: None,
             ask_access: false,
+            together: false,
         })),
         task: "Fix it.".into(),
         field: None,
@@ -144,7 +147,7 @@ impl Desk {
             (self.name.clone(), Text(SECRET.into())),
             (self.amount.clone(), Number(8151.25)),
         ];
-        self.w.receive_row(&self.table, &cells).unwrap()
+        self.w.receive_row(&self.table, &cells).unwrap().0
     }
 
     fn shown(&mut self, row: &RowId) -> Vec<(FieldId, Cell)> {
@@ -399,6 +402,53 @@ fn a_row_from_outside_starts_an_agent_only_when_a_person_says_so() {
 }
 
 #[test]
+fn a_row_from_outside_never_shares_a_thread() {
+    for allowed in [false, true] {
+        let mut d = Desk::new();
+        let mut together = assign();
+        let Step::Assign(step) = &mut together else {
+            panic!("an assignment")
+        };
+        let Assignee::Thread(thread) = &mut step.to else {
+            panic!("a thread")
+        };
+        thread.together = true;
+        let mut rows = vec![d.row.clone()];
+        for _ in 0..2 {
+            let received = d.receive();
+            d.put(&received, OutsideState::LetThrough).unwrap();
+            rows.push(received);
+        }
+        let button = field(&mut d.w, &d.table, "Triage", Kind::Button);
+        let mut setup = d.setup(vec![d.fill(), together], allowed);
+        setup.trigger = Some(Trigger::Clicked(d.table.clone(), button.clone()));
+        let made = created(&mut d.w, CreateAutomation { setup });
+        let Created::Automation(automation) = made else {
+            panic!("an Automation")
+        };
+        apply(
+            &mut d.w,
+            SetAutomationOn {
+                automation,
+                on: true,
+            },
+        )
+        .unwrap();
+        press_rows(&mut d.w, &d.table, &rows, &button);
+        for _ in &rows {
+            d.fill_in();
+        }
+        for start in d.w.starts().unwrap() {
+            let StartFor::Row { row, .. } = &start.what else {
+                panic!("a row")
+            };
+            assert_eq!(start.together.is_some(), *row == d.row);
+        }
+        assert_eq!(d.w.starts().unwrap().len(), 3);
+    }
+}
+
+#[test]
 fn the_permission_for_rows_from_outside_goes_with_either_of_its_steps() {
     for left in [assign(), Desk::new().fill()] {
         let mut d = Desk::new();
@@ -589,6 +639,38 @@ fn a_value_that_no_longer_fits_is_left_out_only_after_a_person_saw_it() {
 }
 
 #[test]
+fn a_value_counts_a_row_from_outside_as_soon_as_it_is_there() {
+    let mut d = Desk::new();
+    let each = field(&mut d.w, &d.table, "Each", Kind::Formula);
+    let one = SetFieldFormula {
+        block: d.table.clone(),
+        field: each.clone(),
+        formula: "1".into(),
+    };
+    apply(&mut d.w, one).unwrap();
+    let area = area(&mut d.w, "Reports");
+    let page = page(&mut d.w, &area, "Today");
+    let block = section(&mut d.w, &page, None, "").0;
+    let value = SectionEdit::Value {
+        at: 1,
+        formula: format!("SUM({{{}.{each}}})", d.table),
+    };
+    let add = EditSection {
+        page: page.clone(),
+        block: block.clone(),
+        edits: vec![value],
+    };
+    apply(&mut d.w, add).unwrap();
+    let shows = |d: &mut Desk| paragraphs(&mut d.w, &page, &block).unwrap().concat();
+    assert_eq!(shows(&mut d), "1");
+    let cells = [(d.name.clone(), Text(SECRET.into()))];
+    let (_, changed) = d.w.receive_row(&d.table, &cells).unwrap();
+    assert_eq!(shows(&mut d), "2");
+    assert!(changed.contains(&Changed::Table(d.table.clone())));
+    assert!(changed.contains(&Changed::Block(page.clone(), block.clone())));
+}
+
+#[test]
 fn a_row_from_outside_that_gives_a_field_twice_is_refused() {
     let mut d = Desk::new();
     let twice = [
@@ -672,4 +754,55 @@ fn a_held_back_row_moves_only_once_it_is_let_through() {
     assert_eq!(moved[0].outside, Some(OutsideState::LetThrough));
     assert!(d.w.revert(&owner(), &[let_through]).is_err());
     assert_eq!(d.w.rows(&log, &all()).unwrap().rows, moved);
+}
+
+#[test]
+fn a_row_from_outside_keeps_waiting_when_only_some_agents_start() {
+    let mut d = Desk::new();
+    let button = field(&mut d.w, &d.table, "Assign", Kind::Button);
+    let mut setup = d.setup(vec![assign()], false);
+    setup.trigger = Some(Trigger::Clicked(d.table.clone(), button.clone()));
+    let Created::Automation(automation) = created(&mut d.w, CreateAutomation { setup }) else {
+        panic!("an Automation")
+    };
+    let on = SetAutomationOn {
+        automation,
+        on: true,
+    };
+    apply(&mut d.w, on).unwrap();
+    let received = d.receive();
+    d.put(&received, OutsideState::LetThrough).unwrap();
+    let mut rows = vec![received.clone(), d.row.clone()];
+    rows.extend((0..5).map(|_| row(&mut d.w, &d.table)));
+    let press = RowsDeed::Press {
+        table: d.table.clone(),
+        rows: rows.clone(),
+        field: button,
+    };
+    let shown = RowsShown {
+        query: all(),
+        groups: Vec::new(),
+    };
+    let mut act = |confirmed: Option<(usize, AgentsAsked)>| {
+        let agreed = confirmed.map(|(confirmed, asked)| AgentsAgreed {
+            starts: asked.starts,
+            confirmed,
+        });
+        let agents = AgentsAnswer {
+            ask_above: 5,
+            agreed,
+        };
+        let press = press.clone();
+        let done =
+            d.w.change_together(&owner(), Origin::Ui, press, &shown, &agents);
+        done.unwrap().asked
+    };
+    let asked = act(None).unwrap();
+    assert_eq!(asked.starts.len(), 6, "a person starts the other one");
+    assert_eq!(act(Some((5, asked))), None);
+    let starts = d.w.starts().unwrap();
+    assert_eq!(starts.len(), 6);
+    let waits = starts.iter().find(|start| start.outside).unwrap();
+    assert_eq!(waits.state, StartState::Asked);
+    assert!(d.w.start_outside(&owner(), &waits.id).unwrap());
 }

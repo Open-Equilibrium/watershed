@@ -29,6 +29,8 @@ pub(crate) fn message(error: Error) -> String {
         Error::Conflict => {
             "a later change touched the same thing; restore a version instead".into()
         }
+        Error::Passage(error) => error.to_string(),
+        Error::Loses => "what would be lost has changed; look at it again".into(),
         Error::MovedSince(since) => format!(
             "undo is no longer possible: the row in {} was changed or moved since",
             quoted(&since.table)
@@ -36,6 +38,7 @@ pub(crate) fn message(error: Error) -> String {
         Error::Purged => "its content was deleted for good".into(),
         Error::Unopened(unopened) => unopened.to_string(),
         Error::Random => "the random source failed".into(),
+        Error::Canceled => "it was canceled".into(),
         Error::Refused(message)
         | Error::Document(message)
         | Error::Storage(message)

@@ -4,7 +4,6 @@ use std::fmt::Display;
 use liquid_channel::{Failure, MAX_CHANGE_BYTES, MAX_ROWS_PER_CHANGE, ROWS_DEFAULT, ROWS_MAX};
 use serde_json::{Map, Value, json};
 
-use crate::agent::Gate;
 use crate::cli::{Answer, Call, answer, missing, pick, sorting, usage};
 use crate::database::{self, Database, Field, valid_date};
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort, check_filter, check_sort};
@@ -13,8 +12,9 @@ use crate::role::Scope;
 use crate::row_json::{field_json, value_json};
 use crate::store::Store;
 use crate::{
-    BlockId, Cell, Created, Document, Error, FieldId, FieldKind, FieldTotal, LinkedRow, Mutation,
-    PageId, Place, Row, RowId, TableEntry, Total, ValueChange, Workspace, values,
+    BlockId, Cell, Created, Document, Error, FieldId, FieldKind, FieldTotal, LinkedRow, MeantDays,
+    MovingDate, Mutation, PageId, Place, Row, RowId, TableEntry, Total, ValueChange, Workspace,
+    moving_date, values,
 };
 
 const ONE_WAY: &str = "Give the values with --file or in the command, not both.";
@@ -165,7 +165,7 @@ fn readable_field<'a>(
     Ok(field)
 }
 
-fn split(pair: &str) -> Result<(&str, &str), Failure> {
+pub(crate) fn split(pair: &str) -> Result<(&str, &str), Failure> {
     pair.split_once('=')
         .ok_or_else(|| usage(format!("{pair} is not =-separated")))
 }
@@ -175,6 +175,26 @@ pub(crate) fn any_of(field: &Field) -> Field {
         several: true,
         ..field.clone()
     }
+}
+
+pub(crate) fn moving(field: &Field, text: &str) -> Option<MovingDate> {
+    let named = MovingDate::named(text);
+    named.filter(|_| field.kind == FieldKind::Date)
+}
+
+pub(crate) fn tell_days(listed: &mut Value, meant: &[MeantDays]) {
+    if meant.is_empty() {
+        return;
+    }
+    let told = meant.iter().map(|days| {
+        json!({
+            "field": days.field,
+            "is": days.moving.words(),
+            "from": days.from,
+            "until": days.until,
+        })
+    });
+    listed["dates"] = told.collect();
 }
 
 pub(crate) fn fitting(
@@ -477,7 +497,10 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn table_id(&mut self, call: &Call) -> Result<BlockId, Failure> {
-        let given = call.required("table")?;
+        self.table_given(call, call.required("table")?)
+    }
+
+    pub(crate) fn table_given(&mut self, call: &Call, given: &str) -> Result<BlockId, Failure> {
         if let Some(table) = BlockId::parse(given)
             && self.table_template(&table)?.is_some()
             && self.may_read(call, &Scope::Table(table.clone()))?
@@ -571,13 +594,40 @@ impl<S: Store> Workspace<S> {
                 boards.extend(self.boards_described(call, &page, &view)?);
             }
         }
-        Ok(json!({
+        let mut described = json!({
             "id": table.to_string(),
             "name": database.name,
             "fields": fields,
             "views": views,
             "boards": boards,
-        }))
+        });
+        if let Some(template) = database.page_template {
+            described["page_template"] = if self.readable_page(call, &template)? {
+                json!({
+                    "id": template.to_string(),
+                    "title": self.any_page(&template).map(|(_, title)| title),
+                })
+            } else if self.read_when_deleted(call, &template)? {
+                json!({"deleted": true})
+            } else {
+                json!({"unavailable": true})
+            };
+        }
+        Ok(described)
+    }
+
+    pub(crate) fn table_template_set(&mut self, call: &mut Call) -> Answer {
+        let (table, _) = self.table_named(call)?;
+        let template = match (call.text("template")?, call.is_set("none")?) {
+            (Some(given), false) => Some(self.template_id(call, given)?),
+            (None, true) => None,
+            _ => return Err(usage("Give either --template <template> or --none.")),
+        };
+        let set = Mutation::SetPageTemplate {
+            block: table,
+            template,
+        };
+        Ok(answer(&self.write_as(call, set)?))
     }
 
     pub(crate) fn rows_listed(&mut self, call: &Call) -> Answer {
@@ -589,8 +639,10 @@ impl<S: Store> Workspace<S> {
         for pair in call.strings("where")? {
             let (name, text) = split(pair)?;
             let field = any_of(readable_field(&database, &hidden, name)?);
-            let cell = self.given_cell(call, &field, text, &mut Titles::new())?;
-            let matches = Match::of(cell);
+            let matches = match moving(&field, text) {
+                Some(moving) => Match::Moving(moving),
+                None => Match::of(self.given_cell(call, &field, text, &mut Titles::new())?),
+            };
             filters.push(fitting(&database, &field, matches, text)?);
         }
         let mut sorts = Vec::new();
@@ -657,6 +709,8 @@ impl<S: Store> Workspace<S> {
         if !withheld.is_empty() {
             listed["hidden"] = json!(withheld);
         }
+        let meant = moving_date::meant(&database, &query.filters, self.today());
+        tell_days(&mut listed, &meant);
         Ok(listed)
     }
 
@@ -675,7 +729,6 @@ impl<S: Store> Workspace<S> {
             None => vec![set],
         };
         small_enough(rows.iter().map(|cells| (1, cells)))?;
-        let filled = rows.iter().any(|cells| !cells.is_empty());
         let add = match only(rows) {
             Ok(cells) => Mutation::AddRow {
                 block,
@@ -684,12 +737,6 @@ impl<S: Store> Workspace<S> {
             },
             Err(rows) => Mutation::AddRows { block, rows },
         };
-        if filled && self.gate(call.permission, &add)? == Gate::Propose {
-            return Err(Failure::new(
-                "refused",
-                "This thread's Role only proposes rows, so a row cannot be added with values here.",
-            ));
-        }
         let applied = self.write_as(call, add)?;
         let mut added = answer(&applied);
         match &applied.created {
@@ -754,7 +801,11 @@ impl<S: Store> Workspace<S> {
                 }
             }
             _ if !values.is_empty() => return Err(usage(ONE_ROW)),
-            _ => Mutation::SetRows { block, sets },
+            _ => Mutation::SetRows {
+                block,
+                sets,
+                placed: None,
+            },
         };
         Ok(answer(&self.write_as(call, set)?))
     }

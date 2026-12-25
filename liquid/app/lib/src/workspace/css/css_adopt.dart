@@ -6,8 +6,49 @@ import 'css_motion.dart';
 import 'css_svg_shape.dart';
 import 'css_value.dart';
 
-void adopt(Box old, Box next, double now) {
-  if (identical(old, next)) return;
+typedef Matches = List<(Box, Box)>;
+
+Matches matchesOf(Box old, Box next, {required bool reopened}) {
+  final made = <(Box, Box)>[];
+  final taken = Set<Box>.identity();
+  Object? number(Box box) => reopened ? null : box.props['key'];
+  late final elsewhere = {
+    for (final box in old.all)
+      if (number(box) case final number?) (box.tag, number): box,
+  };
+  void match(Box? old, Box next) {
+    if (old != null) made.add((old, next));
+    if (identical(old, next)) return;
+    void among(List<Box> old, List<Box> next) {
+      final counts = <Object, int>{};
+      (Object, int) name(Box box) {
+        final name = (box.tag, number(box));
+        return (name, counts.update(name, (n) => n + 1, ifAbsent: () => 0));
+      }
+
+      final beside = {for (final box in old) name(box): box};
+      counts.clear();
+      for (final box in next) {
+        final found = beside[name(box)] ?? elsewhere[(box.tag, number(box))];
+        match(found != null && taken.add(found) ? found : null, box);
+      }
+    }
+
+    among(old?.children ?? const [], next.children);
+    among(old?.inlines ?? const [], next.inlines);
+  }
+
+  match(old, next);
+  return made;
+}
+
+void adopt(Matches matches, double now) {
+  for (final (old, next) in matches) {
+    if (!identical(old, next)) _adopt(old, next, now);
+  }
+}
+
+void _adopt(Box old, Box next, double now) {
   next
     ..token = old.token
     ..scroll = old.scroll * (next.base.zoom / old.base.zoom)
@@ -30,49 +71,18 @@ void adopt(Box old, Box next, double now) {
   next.motion?.retarget(old.base, next.base, now);
   if (next.glide != null) next.motion ??= Motion();
   next.motion?.glide(next.glide, next.base, now);
-  _pair(old.children, next.children, now);
-  if (old.inlines.isNotEmpty) _pair(old.inlines, next.inlines, now);
 }
 
-void _pair(List<Box> old, List<Box> next, double now) {
-  for (final (before, after) in _matches(old, next)) {
-    adopt(before, after, now);
-  }
-}
-
-List<(Box, Box)> _matches(List<Box> old, List<Box> next) {
-  final known = <(Object, int), Box>{};
-  final counts = <Object, int>{};
-  (Object, int) name(Box box) {
-    final name = (box.tag, box.props['key']);
-    return (name, counts.update(name, (n) => n + 1, ifAbsent: () => 0));
-  }
-
-  for (final box in old) {
-    known[name(box)] = box;
-  }
-  counts.clear();
-  return [
-    for (final box in next)
-      if (known.remove(name(box)) case final match?) (match, box),
-  ];
-}
-
-bool pairs(Box old, Box next, Set<Box> reused) {
+bool keeps(Matches matches, Set<Box> reused) {
   var found = 0;
-  bool alike(Box a, Box b) {
-    if (identical(a, b)) {
+  for (final (old, next) in matches) {
+    if (identical(old, next)) {
       found++;
-      return true;
+    } else if (reused.contains(old) || reused.contains(next)) {
+      return false;
     }
-    if (reused.contains(a) || reused.contains(b)) return false;
-    return [
-      ..._matches(a.children, b.children),
-      if (a.inlines.isNotEmpty) ..._matches(a.inlines, b.inlines),
-    ].every((pair) => alike(pair.$1, pair.$2));
   }
-
-  return alike(old, next) && found == reused.length;
+  return found == reused.length;
 }
 
 bool keepLayout(Box old, Box next) {

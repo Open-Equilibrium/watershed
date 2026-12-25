@@ -86,6 +86,7 @@ BridgeAssign assignNewThread(
   String? area,
   String task, {
   bool askAccess = false,
+  bool together = false,
 }) {
   final project = choices.projects.firstOrNull;
   final local = host?.local ?? true;
@@ -101,6 +102,7 @@ BridgeAssign assignNewThread(
       role: access ? canEditRole : null,
       area: access ? area : null,
       askAccess: local && askAccess,
+      together: together,
     ),
     task: task,
   );

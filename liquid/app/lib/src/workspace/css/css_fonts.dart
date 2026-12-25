@@ -218,9 +218,13 @@ final class const CssFonts([
 
   static const _heavier = {
     'Helvetica Neue': {600: 700},
+    'Seravek': {600: 700},
     'Futura': {600: 700},
     'YuGothic': {600: 700},
+    'YuKyokasho': {600: 700},
+    'YuKyokasho Yoko': {600: 700},
     'YuMincho': {700: 800},
+    'YuMincho +36p Kana': {700: 800},
     'Avenir': {600: 900, 700: 900, 800: 900, 900: 800},
     'Avenir Next': {300: 200},
     'Avenir Next Condensed': {300: 200},
@@ -228,6 +232,8 @@ final class const CssFonts([
     'Gill Sans': {800: 900},
     'Optima': {800: 900},
     'Snell Roundhand': {800: 900},
+    'Iowan Old Style': {800: 900},
+    'Superclarendon': {800: 900},
     'Hiragino Sans': {
       300: 400,
       400: 500,
@@ -515,7 +521,11 @@ final class const CssFonts([
 
   String _named(String family) => _spelled[family.toLowerCase()] ?? family;
 
+  static EmojiWay? _wayOf(List<Object?> faces) =>
+      faces.firstOrNull is EmojiWay ? faces.first! as EmojiWay : null;
+
   bool varies(List<Object?> faces, String text) =>
+      text.runes.any(_wayOf(faces)?.takes ?? (_) => false) ||
       _lent.isNotEmpty ||
       text.runes.any(isSymbol) ||
       ranged(faces) ||
@@ -559,6 +569,8 @@ final class const CssFonts([
       pick(faces, 0x20).families.first == system;
 
   FontPick pick(List<Object?> faces, int code, {bool emoji = false}) {
+    final way = _wayOf(faces);
+    emoji = emoji || (way?.draws(code) ?? false);
     final families = <String>[if (emoji) emojiFont];
     CssFace? first;
     FaceWish? wish;
@@ -612,7 +624,8 @@ final class const CssFonts([
     if (!emoji) {
       final base = families.firstOrNull ?? last;
       final own = base == system;
-      final symbol = _lent[code] ?? symbolFont(code, base, system: own);
+      final symbol =
+          _lent[code] ?? symbolFont(code, base, system: own, way: way);
       if (symbol != null) families.insert(own ? 0 : families.length, symbol);
       if (own && symbol == interfaceFont) scale = interfaceScale;
     }

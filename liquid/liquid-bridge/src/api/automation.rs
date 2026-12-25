@@ -1,11 +1,12 @@
 use flutter_rust_bridge::frb;
 use liquid_core::Changed;
 
-use super::database::{BridgeCell, BridgeFilter};
+use super::chart::BridgeMovedCell;
+use super::database::{BridgeCell, BridgeField, BridgeFilter};
 use super::replica::LiquidWorkspace;
 use super::session::{BridgeModelChoice, BridgePermissions};
 use super::templates::BridgeMissing;
-use crate::given::given;
+use crate::given::{each_given, given};
 use crate::message::message;
 use crate::mirror::Mirror;
 use crate::threads;
@@ -33,6 +34,14 @@ pub enum BridgeStepKind {
     Notify,
     Assign,
     Fill,
+    ChangeRows,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeCellChange {
+    Set,
+    Add,
+    Remove,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +68,8 @@ pub struct BridgeStepCell {
     pub from: Option<String>,
     #[frb(default = false)]
     pub from_row: bool,
+    #[frb(default = "BridgeCellChange.set_")]
+    pub change: BridgeCellChange,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,6 +78,7 @@ pub struct BridgeNamedAgent {
     pub name: String,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeNewThread {
     pub root: String,
@@ -76,6 +88,8 @@ pub struct BridgeNewThread {
     pub role: Option<String>,
     pub area: Option<String>,
     pub ask_access: bool,
+    #[frb(default = false)]
+    pub together: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,6 +101,7 @@ pub struct BridgeAssign {
     pub task: String,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeWorker {
     pub host: String,
@@ -94,6 +109,10 @@ pub struct BridgeWorker {
     pub thread: String,
     pub agent: Option<BridgeNamedAgent>,
     pub assignment: String,
+    #[frb(default = false)]
+    pub shared: bool,
+    #[frb(default = 0)]
+    pub rows: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,6 +153,23 @@ pub struct BridgeStart {
     pub refused: Option<String>,
     #[frb(default = false)]
     pub outside: bool,
+    pub together: Option<String>,
+    #[frb(default = false)]
+    pub gathers: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeOrderRow {
+    pub start: String,
+    pub title: String,
+    pub previous: Option<BridgeWorker>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeLeftRow {
+    pub start: String,
+    pub title: String,
+    pub reason: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,6 +180,8 @@ pub struct BridgeOrder {
     pub calls: bool,
     pub fresh: bool,
     pub stale: Option<String>,
+    pub rows: Vec<BridgeOrderRow>,
+    pub left: Vec<BridgeLeftRow>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -153,6 +191,34 @@ pub struct BridgeAssignedRow {
     pub automation: String,
     pub at: i64,
     pub title: String,
+    pub others: Vec<BridgeOtherRow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeOtherRow {
+    pub table: String,
+    pub row: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeThreadPlace {
+    pub host: String,
+    pub thread: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeTakenOut {
+    pub host: String,
+    pub thread: String,
+    pub rows: Vec<String>,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeSharedThreads {
+    pub tables: Vec<String>,
+    pub taken_out: Vec<BridgeTakenOut>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -180,6 +246,8 @@ pub struct BridgeStep {
     #[frb(default = "const []")]
     pub only_if: Vec<BridgeFilter>,
     pub fill: Option<BridgeFill>,
+    #[frb(default = "const []")]
+    pub filters: Vec<BridgeFilter>,
 }
 
 #[flutter_rust_bridge::frb]
@@ -199,6 +267,7 @@ pub enum BridgeAttentionKind {
     FieldRemoved,
     OptionRemoved,
     TemplateDeleted,
+    FieldChanged,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -228,6 +297,10 @@ pub struct BridgeLastRun {
     pub filled: i64,
     #[frb(default = 0)]
     pub unsure: i64,
+    #[frb(default = 0)]
+    pub changed: i64,
+    #[frb(default = 0)]
+    pub threads: i64,
     pub stopped: Option<String>,
 }
 
@@ -262,14 +335,28 @@ pub struct BridgeRan {
     pub failure: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[frb]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BridgePlannedStep {
     pub what: String,
     pub skipped: Option<String>,
     pub waits: Option<String>,
+    #[frb(default = "const []")]
+    pub fields: Vec<BridgeField>,
+    #[frb(default = "const []")]
+    pub rows: Vec<BridgePlannedRow>,
+    #[frb(default = 0)]
+    pub more: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct BridgePlannedRow {
+    pub title: String,
+    pub changes: Vec<BridgeMovedCell>,
+    pub hidden: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct BridgeTestPlan {
     pub title: String,
     pub steps: Vec<BridgePlannedStep>,
@@ -315,13 +402,13 @@ impl LiquidWorkspace {
         order.map(Mirror::mirror).map_err(message)
     }
 
-    pub fn send_start(
+    pub fn send_starts(
         &self,
-        start: String,
+        starts: Vec<String>,
         thread: String,
         over: Option<String>,
     ) -> Result<bool, String> {
-        self.change_start(|workspace| workspace.send_start(&start, &thread, over.as_deref()))
+        self.change_start(|workspace| workspace.send_starts(&starts, &thread, over.as_deref()))
     }
 
     pub fn unsend_start(&self, start: String, thread: String) -> Result<bool, String> {
@@ -409,4 +496,31 @@ impl LiquidWorkspace {
         self.ask(|workspace| workspace.row_of_thread(&host, &thread))
             .map(Mirror::mirror)
     }
+
+    pub fn shared_threads(
+        &self,
+        threads: Vec<BridgeThreadPlace>,
+    ) -> Result<BridgeSharedThreads, String> {
+        let threads = threads.into_iter();
+        let threads: Vec<_> = threads.map(|place| (place.host, place.thread)).collect();
+        self.ask(|workspace| workspace.shared_threads(&threads))
+            .map(Mirror::mirror)
+    }
+
+    pub fn forget_taken_out(
+        &self,
+        host: String,
+        thread: String,
+        rows: Vec<String>,
+    ) -> Result<(), String> {
+        let rows = each_given(&rows, "row")?;
+        let mut inner = self.writable().map_err(message)?;
+        let forgotten = inner.workspace.forget_taken_out(&host, &thread, &rows);
+        forgotten.map_err(message)
+    }
+}
+
+#[frb(sync)]
+pub fn most_rows_together() -> i64 {
+    liquid_core::MAX_ROWS_TOGETHER as i64
 }

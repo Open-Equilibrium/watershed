@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_test/flutter_test.dart' hide same;
 import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/workspace/css/css_box.dart';
+import 'package:liquid/src/workspace/css/css_value.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 
 import 'css_kit.dart';
@@ -432,6 +434,154 @@ void main() {
     expect(reached, [2, 3, 5, 6]);
     semantics.dispose();
   });
+
+  for (final modal in [false, true]) {
+    testWidgets(
+      'the keyboard stops where Chromium does${modal ? ' in a dialog' : ''}',
+      (tester) async {
+        final kit = CssKit(tester);
+        Json made({bool more = false}) {
+          var id = 0;
+          Json part(
+            String type,
+            String name, {
+            int style = 0,
+            Json props = const {},
+            List<Object?> children = const [],
+          }) => {
+            'type': type,
+            's': style,
+            'props': {'key': name, 'title': name, ...props},
+            'children': children,
+          };
+          Json at(String type, String name, int turn) =>
+              part(type, name, props: {'tabIndex': turn});
+          const off = {'disabled': true};
+          final rows = [
+            if (more) part('button', 'new'),
+            part('button', 'a'),
+            at('button', 'b', 2),
+            at('input', 'c', 1),
+            at('button', 'd', -1),
+            at('input', 'dd', -1),
+            part('button', 'e', props: off),
+            part('input', 'f', props: off),
+            part('input', 'ft', props: {...off, 'type': 'checkbox'}),
+            part('input', 'fr', props: {...off, 'type': 'range'}),
+            part('select', 'fs', props: off),
+            part('button', 'g', style: 1),
+            part('input', 'gg', style: 1),
+            part('button', 'h', style: 2),
+            part('input', 'hh', style: 2),
+            part('input', 'ht', style: 2, props: {'type': 'checkbox'}),
+            part(
+              'div',
+              'under',
+              style: 2,
+              children: [part('button', 'i', style: 3)],
+            ),
+            part('button', 'j', style: 4),
+            part('div', 'none', style: 1, children: [part('button', 'k')]),
+            at('div', 'o', 0),
+            at('div', 'q', 1),
+            part('a', 'r', props: {'href': '#x'}),
+            part('a', 's'),
+            part('input', 't', props: {'type': 'checkbox'}),
+            part('select', 'u'),
+            part('textarea', 'v'),
+            part('button', 'w'),
+          ];
+          final layer = part(
+            'dialog',
+            'layer',
+            props: {'modal': 1},
+            children: rows,
+          );
+          Object? numbered(Object? node) {
+            final held = node! as Json;
+            return {
+              ...held,
+              'id': id++,
+              'children': (held['children']! as List).map(numbered).toList(),
+            };
+          }
+
+          final all = modal ? [layer] : rows;
+          return numbered(part('main', 'main', children: all))! as Json;
+        }
+
+        const shown = {'width': 20, 'height': 12};
+        const open = {...shown, 'display': 'inline-block'};
+        const styles = [
+          open,
+          {...shown, 'display': 'none'},
+          {...open, 'visibility': 'hidden'},
+          {...open, 'visibility': 'visible'},
+          {...open, 'opacity': 0},
+        ];
+        await kit.show(made(), styles);
+        final input = kit.state.input;
+        Box named(String name) => kit.state.scene.root!.all.firstWhere(
+          (box) => box.props['title'] == name,
+        );
+        String at() => [
+          for (final box in kit.state.scene.root!.all)
+            if (box.id != null && input.focusOf(box).hasPrimaryFocus)
+              '${box.props['title']}',
+        ].join();
+        Future<String> tab({bool back = false}) async {
+          if (back) await tester.sendKeyDownEvent(.shiftLeft);
+          await tester.sendKeyEvent(.tab);
+          if (back) await tester.sendKeyUpEvent(.shiftLeft);
+          await tester.pump();
+          return at();
+        }
+
+        Future<String> from(String name, {bool back = false}) async {
+          input.focusOf(named(name)).requestFocus();
+          await tester.pump();
+          expect(at(), name);
+          return tab(back: back);
+        }
+
+        Future<List<String>> way(int many, {bool back = false}) async => [
+          for (var turn = 0; turn < many; turn++) await tab(back: back),
+        ];
+
+        expect(await from('c'), 'q');
+        expect(await way(10), 'b a i j o r t u v w'.split(' '));
+        expect(await way(9, back: true), 'v u t r o j i a b'.split(' '));
+        for (final (name, next, before) in [
+          ('d', 'i', 'c'),
+          ('dd', 'i', 'c'),
+          ('a', 'i', 'b'),
+        ]) {
+          expect(await from(name), next, reason: name);
+          expect(await from(name, back: true), before, reason: name);
+        }
+        for (final off in ['e', 'f', 'ft', 'fr', 'fs', 'h', 'hh', 'ht']) {
+          final box = named(off);
+          expect(input.focusable(box), false, reason: off);
+          input.focusOf(box).requestFocus();
+          await tester.pump();
+          expect(at(), isNot(off));
+        }
+        input.focusOf(named('a')).requestFocus();
+        await tester.pump();
+        kit.answer(made(more: true), styles);
+        await tester.pump();
+        expect(at(), 'a');
+        expect(await way(3), ['i', 'j', 'o']);
+        expect(await from('new'), 'a');
+        expect(await from('new', back: true), 'b');
+        if (modal) {
+          expect(await from('w'), 'c');
+          expect(await from('c', back: true), 'w');
+        }
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
 
   testWidgets('the keyboard goes through the App in its own order', (
     tester,

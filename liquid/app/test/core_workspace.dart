@@ -19,6 +19,7 @@ import 'focus_kit.dart';
 const canManage = '00000000000000000000000000000001';
 const canEdit = '00000000000000000000000000000002';
 const canView = '00000000000000000000000000000003';
+const canSuggest = '00000000000000000000000000000005';
 
 const _appUi = """
 export default function View() {
@@ -117,6 +118,9 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
     final done = CoreLibrary.instance.ask(bridge, {'person': mutation}) as Map;
     return done['row'] as String?;
   }
+
+  void beginWeeks(int daysAfterMonday) =>
+      CoreLibrary.instance.ask(bridge, {'week': daysAfterMonday});
 
   void tellModel(Map<String, Object?> told) =>
       CoreLibrary.instance.ask(bridge, {'model': told});

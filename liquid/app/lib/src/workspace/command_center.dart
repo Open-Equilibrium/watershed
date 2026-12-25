@@ -9,6 +9,7 @@ import '../pasted_keys/key_pastes.dart';
 import '../rust/api/section.dart';
 import '../rust/api/source.dart';
 import '../rust/api/workspace.dart';
+import 'import_files.dart';
 import '../session/session_state.dart';
 import '../session/thread_search.dart';
 import '../shortcuts/keymap.dart';
@@ -406,10 +407,11 @@ class _CommandCenterState() extends State<CommandCenter> {
           ),
         _Item(
           group: 'Workspace',
-          icon: LucideIcons.download,
-          label: 'Import Markdown…',
+          icon: LucideIcons.upload,
+          label: 'Import…',
           detail: 'in ${_nameOf(area)}',
-          run: () => _state.pickMarkdown(area),
+          run: () =>
+              pickImport(Navigator.of(context).context, _state, area: area),
         ),
       ],
       _Item(

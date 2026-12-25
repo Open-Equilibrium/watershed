@@ -1,8 +1,10 @@
+use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
+use std::time::Duration;
 
 use automerge::transaction::Transactable;
-use automerge::{ActorId, AutoCommit, ChangeHash, Patch, ROOT, ReadDoc};
+use automerge::{ActorId, AutoCommit, Change, ChangeHash, Patch, ROOT, ReadDoc};
 
 use crate::app::{AppRuntime, AppRuntimeSource, Hosted};
 use crate::capability::CapabilityRef;
@@ -11,14 +13,19 @@ use crate::id::{random_bytes, taken};
 use crate::link_index;
 use crate::model::{self, AREAS, NAME, OWNER, PAGES, TABLES};
 use crate::order::Order;
+use crate::page_template::Follows;
 use crate::past::Followed;
 use crate::review::Reviewed;
 use crate::root_map;
 use crate::store::{Store, Write};
 use crate::typing::{Held, Typing};
+use crate::workspace_commit::holds_large_change;
+use crate::zone::Moment;
+#[cfg(any(test, feature = "test-clock"))]
+use crate::zone::Zone;
 use crate::{
     Action, ActionId, Actor, AreaId, BlockId, Changed, Created, Document, Error, INDEX_VERSION,
-    IndexWrite, Operation, Origin, PageId, Permission, PersonId, RowId, SourceId, comment,
+    IndexWrite, Operation, Origin, PageId, Permission, PersonId, RowId, SourceId, clock, comment,
     database,
 };
 
@@ -30,13 +37,13 @@ pub const MAX_DEVICE_VALUES: usize = 10_000;
 
 pub const RESTING_BYTES: usize = 128 * 1024 * 1024;
 
+pub const LAST_TABLE_STAYS: Duration = Duration::from_secs(60);
+
 const BYTES_PER_DOCUMENT: usize = 150_000;
 
-const BYTES_PER_CHANGE: usize = 300;
+const BYTES_PER_CHANGE: usize = 170;
 
-const BYTES_PER_OPERATION: usize = 12;
-
-const BYTES_PER_INDEXED_OPERATION: usize = 100;
+const BYTES_PER_OPERATION: usize = 26;
 
 pub struct Workspace<S: Store> {
     pub(crate) store: S,
@@ -67,25 +74,40 @@ pub struct Workspace<S: Store> {
     pub(crate) ended: Vec<Changed>,
     pub(crate) reviewed: Reviewed,
     resting_bytes: usize,
+    pub(crate) unpacked: HashSet<Document>,
+    last_table: Option<(Document, u64, i64)>,
+    last_table_stays: Duration,
     pub(crate) uses: u64,
     pub(crate) joined: Vec<crate::joined_query::Held>,
-    pub(crate) zone: crate::Zone,
+    pub(crate) week_begins: i64,
+    pub(crate) read_at: Option<OnceCell<Moment>>,
+    #[cfg(any(test, feature = "test-clock"))]
+    pub(crate) stands_in: Option<Zone>,
     pub(crate) past_limit: usize,
     pub(crate) changes: u64,
     pub(crate) commented: Option<comment::Commented>,
+    pub(crate) importing: Option<crate::ImportProgress>,
+    pub(crate) noted: Vec<(PageId, String, bool)>,
 }
+
+pub(crate) type Nested = HashMap<PageId, Vec<PageId>>;
 
 pub(crate) struct Loaded {
     pub doc: AutoCommit,
     pub(crate) used: u64,
     pub(crate) chunks: usize,
     pub(crate) bytes: usize,
+    pub(crate) packed: usize,
+    pub(crate) slow: bool,
     pub(crate) uncompressed: usize,
     pub(crate) order: Option<Order>,
     pub(crate) databases: HashMap<BlockId, database::Index>,
     pub(crate) fields: Option<(Vec<ChangeHash>, Arc<database::Database>)>,
+    pub(crate) nested: Option<(Vec<ChangeHash>, Arc<Nested>)>,
     pub(crate) added: Vec<&'static str>,
     pub(crate) past: Option<Followed>,
+    pub(crate) follows: Follows,
+    pub(crate) brought: Vec<Change>,
 }
 
 impl Loaded {
@@ -95,17 +117,33 @@ impl Loaded {
             used: 0,
             chunks,
             bytes: 0,
+            packed: 0,
+            slow: false,
             uncompressed: 0,
             order: None,
             databases: HashMap::new(),
             fields: None,
+            nested: None,
             added: Vec::new(),
             past: None,
+            follows: Follows::default(),
+            brought: Vec::new(),
         }
     }
 
     pub(crate) fn rests(&self) -> bool {
-        self.chunks > 0 && self.doc.pending_ops() == 0
+        self.chunks > 0 && self.brought.is_empty() && self.doc.pending_ops() == 0
+    }
+
+    pub(crate) fn was_packed(&mut self, bytes: usize) {
+        self.has_packed(bytes, 0, 0);
+    }
+
+    pub(crate) fn has_packed(&mut self, packed: usize, later: usize, later_bytes: usize) {
+        self.chunks = 1 + later;
+        self.bytes = packed + later_bytes;
+        self.packed = packed;
+        self.slow &= later > 0;
     }
 
     pub(crate) fn grew(&mut self, change: &automerge::Change) {
@@ -114,25 +152,27 @@ impl Loaded {
 
     fn memory(&self) -> usize {
         let held = self.doc.stats();
-        let (operation, copies) = if self.databases.is_empty() {
-            (BYTES_PER_OPERATION, 1)
-        } else {
-            (BYTES_PER_INDEXED_OPERATION, 2)
-        };
         BYTES_PER_DOCUMENT
-            + held.num_ops as usize * operation
+            + held.num_ops as usize * BYTES_PER_OPERATION
             + held.num_changes as usize * BYTES_PER_CHANGE
-            + self.uncompressed * copies
+            + self.uncompressed
+            + (self.databases.values().map(database::Index::memory)).sum::<usize>()
     }
 
     pub(crate) fn unwritten(&mut self, made: ChangeHash) -> Vec<u8> {
+        let mut changes = self.follows.take_unstored();
+        changes.append(&mut self.brought);
+        let mut chunk = Vec::new();
         if self.chunks > 0 {
-            return root_map::chunk(&std::mem::take(&mut self.added));
+            chunk = root_map::chunk(&std::mem::take(&mut self.added));
+        } else if changes.is_empty() {
+            changes = self.doc.get_changes(&[]);
+            changes.retain(|change| change.hash() != made);
         }
-        let mut changes = self.doc.get_changes(&[]);
-        changes.retain(|change| change.hash() != made);
-        let chunks = changes.iter().map(automerge::Change::raw_bytes);
-        chunks.collect::<Vec<_>>().concat()
+        for change in &changes {
+            chunk.extend(change.raw_bytes());
+        }
+        chunk
     }
 }
 
@@ -283,16 +323,26 @@ impl<S: Store> Workspace<S> {
             replica: None,
             failed_checks: HashMap::new(),
             typing: None,
+            importing: None,
             held: None,
             ended: Vec::new(),
             reviewed: Reviewed::default(),
             resting_bytes: RESTING_BYTES,
+            unpacked: HashSet::new(),
+            last_table: None,
+            last_table_stays: LAST_TABLE_STAYS,
             uses: 0,
             joined: Vec::new(),
-            zone: crate::Zone::default(),
+            week_begins: 0,
+            read_at: None,
+            #[cfg(test)]
+            stands_in: Some(Zone::UTC),
+            #[cfg(all(feature = "test-clock", not(test)))]
+            stands_in: None,
             past_limit: crate::MAX_PAST_BYTES,
             changes: 0,
             commented: None,
+            noted: Vec::new(),
         })
     }
 
@@ -385,12 +435,12 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn close_page(&mut self, page: &PageId) {
-        self.docs.remove(&Document::Page(page.clone()));
+        self.unload(&Document::Page(page.clone()));
     }
 
     pub fn retain_loaded(&mut self, keep: impl FnMut(&Document) -> bool) {
         for document in self.unkept(keep) {
-            self.docs.remove(&document);
+            self.unload(&document);
         }
         self.keep_joined();
     }
@@ -403,7 +453,8 @@ impl<S: Store> Workspace<S> {
         });
     }
 
-    pub fn rest_unkept(&mut self, keep: impl FnMut(&Document) -> bool) {
+    pub fn rest_unkept(&mut self, keep: impl FnMut(&Document) -> bool) -> bool {
+        let known = self.unpacked.len();
         let mut resting = Vec::new();
         for document in self.unkept(keep) {
             let rests = matches!(document, Document::Page(_) | Document::Table(_));
@@ -413,18 +464,57 @@ impl<S: Store> Workspace<S> {
                 .filter(|loaded| rests && loaded.rests())
             {
                 Some(loaded) => resting.push((loaded.used, document)),
-                None => drop(self.docs.remove(&document)),
+                None => drop(self.unload(&document)),
             }
         }
         resting.sort_unstable_by_key(|(used, _)| *used);
+        let table = |(_, document): &(u64, Document)| matches!(document, Document::Table(_));
+        let seen = self.last_table.take();
+        if let Some(at) = resting.iter().rposition(table) {
+            let now = clock::now_ms();
+            let (used, document) = resting[at].clone();
+            let since = seen
+                .filter(|(_, seen, since)| *seen == used && *since <= now)
+                .map_or(now, |(.., since)| since);
+            if !self.leaves_in(since, now).is_zero() {
+                resting.remove(at);
+            }
+            self.last_table = Some((document, used, since));
+        }
         let mut held = self.loaded_bytes();
         for (_, document) in resting {
             if held <= self.resting_bytes {
                 break;
             }
-            held -= self.docs.remove(&document).map_or(0, |gone| gone.memory());
+            held -= self.unload(&document);
         }
         self.keep_joined();
+        self.unpacked.len() > known
+    }
+
+    fn unload(&mut self, document: &Document) -> usize {
+        let Some(gone) = self.docs.remove(document) else {
+            return 0;
+        };
+        match gone.reads_slowly() {
+            true => self.unpacked.insert(document.clone()),
+            false => self.unpacked.remove(document),
+        };
+        gone.memory()
+    }
+
+    pub fn last_table_leaves_in(&self) -> Option<Duration> {
+        let (document, _, since) = self.last_table.as_ref()?;
+        if !self.docs.contains_key(document) || self.loaded_bytes() <= self.resting_bytes {
+            return None;
+        }
+        Some(self.leaves_in(*since, clock::now_ms()))
+    }
+
+    fn leaves_in(&self, since: i64, now: i64) -> Duration {
+        let quiet = u64::try_from(now - since).unwrap_or(u64::MAX);
+        self.last_table_stays
+            .saturating_sub(Duration::from_millis(quiet))
     }
 
     pub fn loaded_bytes(&self) -> usize {
@@ -433,6 +523,10 @@ impl<S: Store> Workspace<S> {
 
     pub fn set_resting_bytes(&mut self, bytes: usize) {
         self.resting_bytes = bytes;
+    }
+
+    pub fn set_last_table_stays(&mut self, stays: Duration) {
+        self.last_table_stays = stays;
     }
 
     fn unkept(&self, mut keep: impl FnMut(&Document) -> bool) -> Vec<Document> {
@@ -474,7 +568,7 @@ impl<S: Store> Workspace<S> {
         let loaded = self.docs.contains_key(&document);
         let found = read(self);
         if !loaded {
-            self.docs.remove(&document);
+            self.unload(&document);
         }
         found
     }
@@ -516,30 +610,50 @@ impl<S: Store> Workspace<S> {
         Ok(!self.store.chunks(document)?.is_empty())
     }
 
-    pub(crate) fn doc(&mut self, document: &Document) -> Result<&mut AutoCommit, Error> {
-        if !self.docs.contains_key(document) {
-            let chunks = self.store.chunks(document)?;
-            let mut loaded = match document {
-                _ if !chunks.is_empty() => {
-                    let mut doc = model::load(&chunks.concat(), &self.device)?;
-                    Loaded {
-                        bytes: chunks.iter().map(Vec::len).sum(),
-                        uncompressed: doc.save_nocompress().len(),
-                        ..Loaded::new(doc, chunks.len())
-                    }
+    pub(crate) fn begun_doc(&mut self, document: &Document) -> Result<Loaded, Error> {
+        let chunks = self.store.chunks(document)?;
+        let mut loaded = match document {
+            _ if !chunks.is_empty() => {
+                let mut doc = model::load(&chunks.concat(), &self.device)?;
+                Loaded {
+                    bytes: chunks.iter().map(Vec::len).sum(),
+                    packed: chunks[0].len(),
+                    slow: chunks[1..].iter().any(|chunk| holds_large_change(chunk)),
+                    uncompressed: doc.save_nocompress().len(),
+                    ..Loaded::new(doc, chunks.len())
                 }
-                Document::Page(page) => self.unwritten_row_page(page)?,
-                Document::Comments(page) => comment::begin(&self.device, page)?,
-                _ => return Err(Error::NotFound),
-            };
-            loaded.added = root_map::complete(&mut loaded.doc, root_map::names(document))?;
+            }
+            Document::Page(page) => self.unwritten_row_page(page)?,
+            Document::Comments(page) => comment::begin(&self.device, page)?,
+            _ => return Err(Error::NotFound),
+        };
+        loaded.added = root_map::complete(&mut loaded.doc, root_map::names(document))?;
+        Ok(loaded)
+    }
+
+    pub(crate) fn doc(&mut self, document: &Document) -> Result<&mut AutoCommit, Error> {
+        let new = !self.docs.contains_key(document);
+        if new {
+            let loaded = self.begun_doc(document)?;
             self.docs.insert(document.clone(), loaded);
+        }
+        if let Document::Page(page) = document {
+            self.follow(page)?;
+        }
+        if new {
             self.show_draft(document);
         }
         self.uses += 1;
         let loaded = self.docs.get_mut(document).expect("loaded above");
         loaded.used = self.uses;
         Ok(&mut loaded.doc)
+    }
+
+    pub(crate) fn was_about(&mut self, table: &BlockId) {
+        if let Some(loaded) = self.docs.get_mut(&Document::Table(table.clone())) {
+            self.uses += 1;
+            loaded.used = self.uses;
+        }
     }
 
     pub(crate) fn held(&mut self, document: &Document) -> Result<Option<&mut AutoCommit>, Error> {

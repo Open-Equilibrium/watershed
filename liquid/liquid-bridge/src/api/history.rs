@@ -2,8 +2,10 @@ use flutter_rust_bridge::frb;
 
 use liquid_core::{ActionId, Error, PageId, Purge, Workspace};
 
+use super::files::BridgeTextSpan;
 use super::moving::BridgeMovedSince;
 use super::replica::LiquidWorkspace;
+use super::workspace::BridgeResource;
 use crate::given::{each_given, given};
 use crate::message::message;
 use crate::mirror::Mirror;
@@ -50,6 +52,12 @@ pub struct BridgeEntryQuery {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeLastEdit {
+    pub at: i64,
+    pub actor: BridgeActor,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeVersionMarks {
     pub returning: Vec<String>,
     pub changing: Vec<String>,
@@ -62,6 +70,14 @@ pub struct BridgeObjectChange {
     pub name: String,
     pub before: Option<String>,
     pub after: Option<String>,
+    pub values_before: Vec<BridgeTextSpan>,
+    pub values_after: Vec<BridgeTextSpan>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeProposedChanges {
+    pub changes: Vec<BridgeObjectChange>,
+    pub follows: Vec<BridgeResource>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -189,6 +205,15 @@ impl LiquidWorkspace {
         })
     }
 
+    pub fn last_edit(&self, page: String) -> Result<Option<BridgeLastEdit>, String> {
+        let page = given(&page, "page")?;
+        let last = self.ask(|workspace| workspace.last_edit(&page))?;
+        Ok(last.map(|(at, actor)| BridgeLastEdit {
+            at,
+            actor: actor.mirror(),
+        }))
+    }
+
     pub fn revert(&self, actions: Vec<String>) -> Result<BridgeReverted, String> {
         let actions = each_given(&actions, "action")?;
         let mut answer = BridgeReverted {
@@ -242,6 +267,12 @@ impl LiquidWorkspace {
     pub fn entry_changes(&self, actions: Vec<String>) -> Result<Vec<BridgeObjectChange>, String> {
         let actions = each_given(&actions, "action")?;
         self.ask(|workspace| workspace.changes(&actions))
+            .map(Mirror::mirror)
+    }
+
+    pub fn proposed_changes(&self, proposal: String) -> Result<BridgeProposedChanges, String> {
+        let proposal = given(&proposal, "proposal")?;
+        self.ask(|workspace| workspace.proposed_changes(&proposal))
             .map(Mirror::mirror)
     }
 
@@ -302,7 +333,11 @@ impl LiquidWorkspace {
 
     pub fn preview(&self, page: String, to: String) -> Result<LiquidWorkspace, String> {
         let (page, to) = version_at(&page, &to)?;
-        LiquidWorkspace::version(self.ask(|workspace| workspace.version_documents(&page, &to))?)
+        let (documents, week_begins) = self.ask(|workspace| {
+            let documents = workspace.version_documents(&page, &to)?;
+            Ok((documents, workspace.week_begins()))
+        })?;
+        LiquidWorkspace::version(documents, week_begins)
     }
 }
 

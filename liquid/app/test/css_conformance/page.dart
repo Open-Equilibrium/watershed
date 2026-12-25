@@ -11,6 +11,8 @@ import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/app_view.dart';
 import 'package:liquid/src/workspace/css/css_box.dart';
 import 'package:liquid/src/workspace/css/css_input.dart';
+import 'package:liquid/src/workspace/css/css_metered.dart';
+import 'package:liquid/src/workspace/css/css_record.dart' as record;
 import 'package:liquid/src/workspace/css/css_render.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 
@@ -52,6 +54,7 @@ AppFiles filesOf(Case item) {
         ? item.view
         : 'import { useEffect, useRef, useState } from "liquid:app";\n'
               'import "./styles.css";\n'
+              '${item.sheets.isEmpty ? '' : 'import "./${item.sheets.keys.first}";\n'}'
               'export default function View() {\n'
               '  const modal = useRef(null);\n'
               '  useEffect(() => modal.current?.showModal(), []);\n'
@@ -62,6 +65,7 @@ AppFiles filesOf(Case item) {
               '  }, []);\n'
               '  return (${_view(item)});\n'
               '}',
+    ...item.sheets,
     'styles.css':
         '${text('$folder/base.css')}\n${item.css}\n'
         '* { caret-color: transparent !important; }',
@@ -232,6 +236,13 @@ final class CasePage(
     final id = _ids(selector).first;
     return _boxes.firstWhere((box) => box.id == id);
   }
+
+  int get recorded => [
+    for (final box in _state.scene.root?.all ?? const <Box>[])
+      for (final made in [?box.record, ...?box.columns?.records.values])
+        for (final entry in made.self.followedBy(made.flow))
+          if (entry case record.Drawn(:final picture)) Work.of(picture),
+  ].fold(0, (sum, weight) => sum + weight);
 
   Rect bounds(Box box) => boundsOf(_state.scene, box);
 

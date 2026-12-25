@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use super::fake_t3::{Fake, chunk, ok};
 use super::{until, within};
 use crate::host::{fresh_shell, shell_snapshot, thread_changes};
-use crate::t3::{Client, SHELL};
+use crate::t3::{Client, RESOLVED, SHELL};
 
 const KNOWN: &str = "orchestration.getThreadLinkMetadata";
 
@@ -332,4 +332,256 @@ async fn each_kind_of_news_changes_what_is_kept() {
     assert_eq!(fake.payloads(SHELL).len(), 1);
     fresh_shell(&client).await.unwrap();
     assert_eq!(fake.payloads(SHELL).len(), 2);
+}
+
+#[derive(Default)]
+struct There {
+    sequence: u64,
+    threads: Vec<Value>,
+    told: Vec<Value>,
+}
+
+impl There {
+    fn put(&mut self, id: &str, title: &str) {
+        self.threads.retain(|known| known["id"] != id);
+        self.threads.push(thread(id, title));
+        self.tell(updated(thread(id, title)));
+    }
+
+    fn tell(&mut self, mut news: Value) {
+        self.sequence += 1;
+        news["sequence"] = self.sequence.into();
+        self.told.push(news);
+    }
+
+    fn answer(&self, payload: &Value) -> Vec<Value> {
+        let Some(after) = payload["afterSequence"].as_u64() else {
+            let mut whole = snapshot(&self.threads);
+            whole["snapshot"]["snapshotSequence"] = self.sequence.into();
+            return vec![whole];
+        };
+        let mut news = vec![
+            json!({"kind": "snapshot", "resolvedRepositoryIdentityRoots": ["/repo"],
+            "snapshot": {"projects": [{"id": "p", "workspaceRoot": "/repo"}], "threads": [],
+                "snapshotSequence": self.sequence + 1000}}),
+        ];
+        let since = |item: &&Value| item["sequence"].as_u64() > Some(after);
+        news.extend(self.told.iter().filter(since).cloned());
+        news.push(json!({"kind": "synchronized", "throughSequence": self.sequence}));
+        news
+    }
+}
+
+async fn resuming(there: There) -> (Fake, Arc<Mutex<There>>) {
+    let there = Arc::new(Mutex::new(there));
+    let read = there.clone();
+    let fake = Fake::start(move |tag, payload, id| match tag {
+        SHELL => {
+            let news = read.lock().unwrap().answer(payload);
+            news.into_iter().map(|item| chunk(id, vec![item])).collect()
+        }
+        _ => vec![ok(id, json!({}))],
+    })
+    .await;
+    (fake, there)
+}
+
+fn after(sequence: u64) -> Value {
+    json!({"afterSequence": sequence, "requestCompletionMarker": true})
+}
+
+async fn titles_after(client: &Client, sequence: u64) -> Vec<String> {
+    within("the sequence", async {
+        while shell_snapshot(client).await.unwrap()["snapshot"]["snapshotSequence"] != sequence {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    write(client).await;
+    titles(client).await
+}
+
+async fn write(client: &Client) {
+    let command = json!({"type": "thread.metadata.update"});
+    client.dispatch(command).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_after_an_own_write_asks_only_for_what_is_new_and_shows_the_write() {
+    let threads = (0..300).map(|n| thread(&format!("t{n}"), "same")).collect();
+    let (fake, there) = resuming(There {
+        sequence: 7,
+        threads,
+        ..There::default()
+    })
+    .await;
+    let client = fake.client().await;
+    assert_eq!(titles(&client).await.len(), 300);
+    for title in ["first", "second"] {
+        there.lock().unwrap().put("t7", title);
+        write(&client).await;
+        for _ in 0..3 {
+            let shown = titles(&client).await;
+            assert_eq!(shown.len(), 300);
+            assert_eq!(shown[7], title);
+        }
+    }
+    assert_eq!(fake.payloads(SHELL), [json!({}), after(7), after(8)]);
+    fake.push(
+        SHELL,
+        vec![json!({"kind": "thread.removed", "location": "active", "threadId": "t7", "sequence": 40})],
+    );
+    within("the removal", async {
+        while titles(&client).await.len() == 300 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    let everybody = fresh_shell(&client).await.unwrap();
+    assert_eq!(
+        everybody["snapshot"]["threads"].as_array().unwrap().len(),
+        299
+    );
+    assert_eq!(fake.payloads(SHELL)[3..], [after(40)]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fresh_read_shows_what_others_changed_and_asks_only_for_what_is_new() {
+    let (fake, there) = resuming(There::default()).await;
+    let client = fake.client().await;
+    assert!(titles(&client).await.is_empty());
+    there.lock().unwrap().put("a", "moved here by another host");
+    assert!(titles(&client).await.is_empty());
+    let shell = fresh_shell(&client).await.unwrap();
+    assert_eq!(shell["snapshot"]["threads"][0]["id"], "a");
+    assert_eq!(fake.payloads(SHELL), [json!({}), after(0)]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn each_of_two_clients_that_write_at_once_sees_its_own_write() {
+    let (fake, there) = resuming(There::default()).await;
+    let client = fake.client().await;
+    assert!(titles(&client).await.is_empty());
+    let each = (0..8).map(|n| {
+        let (client, there) = (client.clone(), there.clone());
+        tokio::spawn(async move {
+            for round in 0..20 {
+                let title = format!("{n} {round}");
+                there.lock().unwrap().put(&format!("t{n}"), &title);
+                write(&client).await;
+                assert!(titles(&client).await.contains(&title), "{title}");
+            }
+        })
+    });
+    for writer in each.collect::<Vec<_>>() {
+        within("a writer", writer).await.unwrap();
+    }
+    let asked = fake.payloads(SHELL);
+    assert!(asked[1..].iter().all(|ask| ask["afterSequence"].is_u64()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_follower_reads_nothing_again_for_an_own_write() {
+    let (fake, there) = resuming(There::default()).await;
+    let client = fake.client().await;
+    let mut changes = thread_changes(&client).await.unwrap();
+    within("the first news", changes.changed()).await.unwrap();
+    for n in 0..5 {
+        write(&client).await;
+        let title = format!("live {n}");
+        there.lock().unwrap().put("a", &title);
+        let news = there.lock().unwrap().told.last().unwrap().clone();
+        fake.push(SHELL, vec![news]);
+        within("the news", changes.changed()).await.unwrap();
+    }
+    assert_eq!(fake.payloads(SHELL), [json!({})]);
+    assert_eq!(titles(&client).await, ["live 4"]);
+    assert_eq!(fake.payloads(SHELL).len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn typing_in_a_terminal_reads_no_threads_again() {
+    let (fake, _) = resuming(There::default()).await;
+    let client = fake.client().await;
+    titles(&client).await;
+    for call in ["terminal.write", "terminal.resize"] {
+        client.call(call, json!({})).await.unwrap();
+        titles(&client).await;
+    }
+    assert_eq!(fake.payloads(SHELL).len(), 1);
+    client.call("terminal.open", json!({})).await.unwrap();
+    titles(&client).await;
+    assert_eq!(fake.payloads(SHELL).len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_project_removed_meanwhile_is_gone_after_a_write() {
+    let (fake, there) = resuming(There::default()).await;
+    let client = fake.client().await;
+    titles(&client).await;
+    write(&client).await;
+    let shell = shell_snapshot(&client).await.unwrap();
+    assert_eq!(shell["snapshot"][RESOLVED], json!(["/repo"]));
+    let removed = json!({"kind": "project.removed", "projectId": "p"});
+    there.lock().unwrap().tell(removed);
+    write(&client).await;
+    let shell = shell_snapshot(&client).await.unwrap();
+    assert_eq!(shell["snapshot"]["projects"], json!([]));
+    assert_eq!(shell["snapshot"][RESOLVED], json!([]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_whole_list_is_read_when_t3_cannot_tell_what_is_new() {
+    let whole = |title: &str, sequence: u64| {
+        let mut whole = snapshot(&[thread("a", title)]);
+        whole["snapshot"]["snapshotSequence"] = sequence.into();
+        whole
+    };
+    let fake = Fake::start(
+        move |tag, payload, id| match (tag, &payload["afterSequence"]) {
+            (SHELL, Value::Null) => vec![chunk(id, vec![whole("asked for again", 5)])],
+            (SHELL, after) if after == 5 => {
+                vec![chunk(id, vec![json!({"kind": "snapshot-required"})])]
+            }
+            (SHELL, _) => vec![],
+            _ => vec![ok(id, json!({}))],
+        },
+    )
+    .await;
+    let client = fake.client().await;
+    titles(&client).await;
+    write(&client).await;
+    assert_eq!(titles(&client).await, ["asked for again"]);
+    assert_eq!(fake.payloads(SHELL), [json!({}), after(5), json!({})]);
+    fake.push(SHELL, vec![json!({"kind": "cursor", "sequence": 6})]);
+    let instead = async {
+        fake.received(SHELL, 4).await;
+        fake.push(SHELL, vec![whole("sent instead of the news", 9)]);
+    };
+    let (shown, ()) = tokio::join!(titles_after(&client, 6), instead);
+    assert_eq!(shown, ["sent instead of the news"]);
+    assert_eq!(fake.payloads(SHELL)[3], after(6));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_list_from_before_a_restart_of_t3_is_never_continued() {
+    let (fake, there) = resuming(There {
+        sequence: 90,
+        threads: vec![thread("a", "before")],
+        ..There::default()
+    })
+    .await;
+    let client = fake.client().await;
+    assert_eq!(titles(&client).await, ["before"]);
+    *there.lock().unwrap() = There {
+        sequence: 95,
+        threads: vec![thread("b", "after")],
+        ..There::default()
+    };
+    fake.drop_connection();
+    fake.accepted(2).await;
+    until("the connection".to_owned(), || client.connected()).await;
+    write(&client).await;
+    assert_eq!(titles(&client).await, ["after"]);
+    assert_eq!(fake.payloads(SHELL), [json!({}), json!({})]);
 }

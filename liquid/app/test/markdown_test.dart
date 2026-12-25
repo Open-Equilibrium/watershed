@@ -26,9 +26,7 @@ Future<void> settle(WidgetTester tester) async {
 void main() {
   final kit = CoreKit(statusBar: true);
 
-  testWidgets('Import Markdown… in an area opens the imported Page', (
-    tester,
-  ) async {
+  testWidgets('Import… in an area opens the imported Page', (tester) async {
     await kit.show(tester, const [TextPart('October')]);
     final trip = kit.core.file('Trip.md', utf8.encode('From Trip'));
     SourcePlatform.pick = ({bool multiple = false}) async {
@@ -37,7 +35,7 @@ void main() {
     };
     await areaMenu(tester);
     expectOne(find.text('Add Source'));
-    await tester.tap(find.byKey(const Key('import markdown')));
+    await tester.tap(find.byKey(const Key('import files')));
     await settle(tester);
     expect(kit.core.called('import_markdown').single['paths'], [trip]);
     expectOne(find.text('Imported “Trip.md”.'));

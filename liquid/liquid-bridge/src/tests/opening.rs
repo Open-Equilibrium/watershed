@@ -289,8 +289,8 @@ fn the_keychain_keeps_a_replica_key() {
 
     let folder = Folder::new("keychain");
     let dir = folder.0.display().to_string();
-    drop(LiquidWorkspace::open(dir.clone()).unwrap());
-    LiquidWorkspace::open(dir).unwrap();
+    drop(LiquidWorkspace::open(dir.clone(), 0).unwrap());
+    LiquidWorkspace::open(dir, 0).unwrap();
     let key_name = std::fs::read_to_string(folder.0.join(KEY_NAME_FILE)).unwrap();
     keychain.delete(&key_name).unwrap();
 }

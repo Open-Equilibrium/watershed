@@ -401,6 +401,7 @@ class const ActionDialog({
   final bool dismissible = true,
   final String? dismissReason,
   final FocusNode? dismissFocus,
+  final double width = 520,
 }) extends StatelessWidget {
   VoidCallback? get _main => switch (actions.firstOrNull) {
     _ when dismissFocus != null => null,
@@ -443,7 +444,7 @@ class const ActionDialog({
           backgroundColor: Colors.transparent,
           elevation: 0,
           child: FloatingPanel(
-            constraints: const BoxConstraints(maxWidth: 520),
+            constraints: BoxConstraints(maxWidth: width),
             padding: const .all(WsMetrics.space5),
             child: Material(
               type: .transparency,

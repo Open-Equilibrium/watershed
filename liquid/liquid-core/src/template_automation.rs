@@ -38,6 +38,20 @@ pub(crate) enum Copying {
     Page(PageId, Copied, Becomes),
 }
 
+fn asked(matches: &Match) -> impl Iterator<Item = &Cell> {
+    let cell = match matches {
+        Match::Is(cell)
+        | Match::IsNot(cell)
+        | Match::Above(cell)
+        | Match::Below(cell)
+        | Match::AnyOf(cell)
+        | Match::AllOf(cell)
+        | Match::NoneOf(cell) => Some(cell),
+        _ => None,
+    };
+    cell.into_iter()
+}
+
 impl Assign {
     pub(crate) fn open(task: &str) -> Self {
         Self {
@@ -50,6 +64,7 @@ impl Assign {
                 permissions: ThreadPermissions::Supervised,
                 access: None,
                 ask_access: true,
+                together: false,
             })),
             task: task.to_owned(),
             field: None,
@@ -69,7 +84,10 @@ impl Assign {
     }
 
     fn without_place(&self) -> Self {
-        let open = Self::open(&self.task);
+        let mut open = Self::open(&self.task);
+        if let Assignee::Thread(thread) = &mut open.to {
+            thread.together = self.shares();
+        }
         let to = match &self.to {
             Assignee::Agent(_) => Assignee::Agent(NamedAgent {
                 id: String::new(),
@@ -105,16 +123,8 @@ impl AutomationSetup {
         };
         let mut cells = Vec::new();
         for condition in self.filters() {
-            if let Match::Is(cell)
-            | Match::IsNot(cell)
-            | Match::Above(cell)
-            | Match::Below(cell)
-            | Match::AnyOf(cell)
-            | Match::AllOf(cell)
-            | Match::NoneOf(cell) = &condition.matches
-            {
-                cells.push((table, &condition.field, cell));
-            }
+            let asked = asked(&condition.matches);
+            cells.extend(asked.map(|cell| (table, &condition.field, cell)));
         }
         for step in &self.steps {
             match &step.act {
@@ -126,6 +136,18 @@ impl AutomationSetup {
                     for (field, input) in set {
                         if let CellInput::Value(cell) = input {
                             cells.push((table, field, cell));
+                        }
+                    }
+                }
+                Step::ChangeRows(change) => {
+                    for filter in &change.filters {
+                        cells.extend(
+                            asked(&filter.matches).map(|cell| (&change.table, &filter.field, cell)),
+                        );
+                    }
+                    for (field, given) in &change.cells {
+                        if let CellInput::Value(cell) = given.input() {
+                            cells.push((&change.table, field, cell));
                         }
                     }
                 }
@@ -448,7 +470,17 @@ impl<S: Store> Workspace<S> {
         within: Option<PageId>,
         row: bool,
     ) -> Result<Copying, Error> {
-        Ok(match self.template_origin(template)? {
+        let origin = self.template_origin(template)?;
+        self.copying(origin, within, row)
+    }
+
+    pub(crate) fn copying(
+        &mut self,
+        origin: Shipped,
+        within: Option<PageId>,
+        row: bool,
+    ) -> Result<Copying, Error> {
+        Ok(match origin {
             Shipped::File(file) => Copying::File(file),
             Shipped::Page(page) => {
                 let with = match row {

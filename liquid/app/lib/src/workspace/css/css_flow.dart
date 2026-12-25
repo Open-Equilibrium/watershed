@@ -125,7 +125,7 @@ final class TextFlow(
     (index) {
       final piece = box.drawn[index];
       if (piece.atomic) return host.atomic(piece.host).size.width;
-      if (!piece.edge) return 0;
+      if (!piece.edge || piece.kind == .float) return 0;
       final (:margin, :border, :padding) = host.sides(piece.host);
       final all = margin + border + padding;
       final starts = piece.kind == .open;

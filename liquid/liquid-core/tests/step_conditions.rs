@@ -223,6 +223,7 @@ impl Desk {
                 permissions: ThreadPermissions::Supervised,
                 access: None,
                 ask_access: false,
+                together: false,
             })),
             task: "Fix it.".into(),
             field: None,
