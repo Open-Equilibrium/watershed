@@ -5,7 +5,7 @@ Validate orchestration with technical teams first, then adopt the [integrated wo
 ## Dependency follow-ups
 
 - On the day T3 Code 0.1.18 is released, pin it after the contract tests, for Node 26.15.1 ([risk until then](SECURITY.md#meta-harness-agent-sessions)).
-- Before Linux, Windows or Android Liquid builds, use supported OpenSSL for SQLCipher. Before Android, add keyring-core with platform stores.
+- Before Android Liquid builds, add keyring-core with platform stores.
 - Before Windows or Linux Liquid shows agent threads, choose the system web engine for HTML renders there. They stay interactive pages under the same [isolation](SECURITY.md#liquid-html-renders) as on macOS, never pictures or a conversion to App CSS.
 - Before Windows ARM64 or Android Liquid builds, provide clang in CI for aws-lc-sys.
 - Before each product's first release, include third-party notices for SQLCipher, OpenSSL and linked Rust crates in every applicable bundle.
