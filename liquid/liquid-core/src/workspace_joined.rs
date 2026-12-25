@@ -51,7 +51,7 @@ impl<S: Store> Workspace<S> {
         query: &RowQuery,
     ) -> Result<JoinedRows, Error> {
         let plan = self.joined_plan(reader, page, view)?;
-        let query = database_query::usable(&plan.database, query.clone());
+        let query = database_query::usable(&plan.database, query.clone(), self.today());
         self.planned_rows(&plan, page, &query)
     }
 
@@ -63,7 +63,7 @@ impl<S: Store> Workspace<S> {
         query: &RowQuery,
     ) -> Result<Vec<(BlockId, RowId)>, Error> {
         let plan = self.joined_plan(reader, page, view)?;
-        let query = database_query::usable(&plan.database, query.clone());
+        let query = database_query::usable(&plan.database, query.clone(), self.today());
         let at = self.held_answer(&plan, page, &query, &[])?;
         let picks = self.joined[at].picks().skip(query.start).take(query.limit);
         let picks: Vec<Pick> = picks.collect();
@@ -127,7 +127,7 @@ impl<S: Store> Workspace<S> {
         query: &RowQuery,
         field: &FieldId,
     ) -> Result<Groups<JoinedRow>, Error> {
-        let query = &database_query::usable(&plan.database, query.clone());
+        let query = &database_query::usable(&plan.database, query.clone(), self.today());
         let at = self.held_answer(plan, page, query, &[field])?;
         let held = &self.joined[at];
         let places = self.joined_places(plan, field, query.unit, query.empty_groups)?;
@@ -181,7 +181,7 @@ impl<S: Store> Workspace<S> {
         (field, sub): (&FieldId, &SubGrouping),
     ) -> Result<SubGroups<JoinedRow>, Error> {
         let plan = self.joined_plan(reader, page, view)?;
-        let query = &database_query::usable(&plan.database, query.clone());
+        let query = &database_query::usable(&plan.database, query.clone(), self.today());
         let at = self.held_answer(&plan, page, query, &[field, &sub.field])?;
         let held = &self.joined[at];
         let places = (

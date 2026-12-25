@@ -278,6 +278,11 @@ impl OverTime {
         let (steps, known, ends) = self.window(past);
         let mut days = DefaultHasher::new();
         (steps.starts, known, ends).hash(&mut days);
+        for filter in &self.filters {
+            if let Match::Between(from, until) = &filter.matches {
+                (from, until).hash(&mut days);
+            }
+        }
         days.finish() as i64
     }
 

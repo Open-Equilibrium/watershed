@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::chart_axis::{date_of, day_of};
 use crate::database::{self, Database, Index, Indexed, Row, valid_date};
 use crate::grouping::{self, Group, Places, SubGrouping, SubGroups};
+use crate::moving_date::{self, MovingDate};
 use crate::row_order::{Key, Keys, Order, arranged, positions};
 use crate::shown_id;
 use crate::{Cell, Error, Field, FieldId, FieldKind, RowId, Tab, TabSetup, values};
@@ -107,6 +108,7 @@ pub enum Match {
     AnyOf(Cell),
     AllOf(Cell),
     NoneOf(Cell),
+    Moving(MovingDate),
 }
 
 impl Match {
@@ -413,7 +415,11 @@ pub(crate) fn whole_id(database: &Database, filter: &mut Filter) {
     }
 }
 
-pub(crate) fn checked(database: &Database, query: &RowQuery) -> Result<RowQuery, Error> {
+pub(crate) fn checked(
+    database: &Database,
+    query: &RowQuery,
+    today: i64,
+) -> Result<RowQuery, Error> {
     let mut query = query.clone();
     for sort in &query.sorts {
         check_sort(database, sort)?;
@@ -426,20 +432,21 @@ pub(crate) fn checked(database: &Database, query: &RowQuery) -> Result<RowQuery,
             Err(error) => return Err(error),
         }
     }
-    spell(database, &mut query);
+    spell(database, &mut query, today);
     Ok(query)
 }
 
-fn spell(database: &Database, query: &mut RowQuery) {
+fn spell(database: &Database, query: &mut RowQuery, today: i64) {
     for within in &mut query.within {
         let _ = numbered(database, std::slice::from_mut(within));
     }
     for filter in query.filters.iter_mut().chain(&mut query.within) {
         whole_id(database, filter);
     }
+    moving_date::settle(query.filters.iter_mut().chain(&mut query.within), today);
 }
 
-pub(crate) fn usable(database: &Database, query: RowQuery) -> RowQuery {
+pub(crate) fn usable(database: &Database, query: RowQuery, today: i64) -> RowQuery {
     let mut kept = query;
     for filter in kept
         .filters
@@ -454,7 +461,7 @@ pub(crate) fn usable(database: &Database, query: RowQuery) -> RowQuery {
         numbered(database, std::slice::from_mut(filter)).is_ok()
             && check_filter(database, filter) != Err(Error::WrongKind)
     });
-    spell(database, &mut kept);
+    spell(database, &mut kept, today);
     kept
 }
 
@@ -627,6 +634,7 @@ pub(crate) fn check_filter(database: &Database, filter: &Filter) -> Result<(), E
         ) if field.prefix.is_empty() && !long(text) => Ok(()),
         (FieldKind::Id, Match::Contains(text)) if !long(text) => Ok(()),
         (FieldKind::Id, Match::Contains(_)) => Err(Error::TooLong),
+        (FieldKind::Date, Match::Moving(_)) => Ok(()),
         (FieldKind::Date, Match::Between(from, to)) if valid_date(from) && valid_date(to) => Ok(()),
         (FieldKind::Checkbox, Match::Is(Cell::Checkbox(_)) | Match::IsNot(Cell::Checkbox(_))) => {
             Ok(())
@@ -753,7 +761,7 @@ pub(crate) fn matches(cell: Option<&Cell>, matches: &Match) -> bool {
         return self::matches(value.as_ref(), matches);
     }
     match (matches, given(cell)) {
-        (Match::ThisRow, _) => false,
+        (Match::ThisRow | Match::Moving(_), _) => false,
         (Match::Is(Cell::Links(wanted)), Some(Cell::Links(linked))) => {
             wanted.iter().all(|row| linked.contains(row))
         }
@@ -785,7 +793,9 @@ pub(crate) fn matches(cell: Option<&Cell>, matches: &Match) -> bool {
             text.to_lowercase().contains(&part.to_lowercase())
         }
         (Match::Contains(_), _) => false,
-        (Match::Between(from, to), Some(Cell::Date(date))) => from <= date && date <= to,
+        (Match::Between(from, to), Some(Cell::Date(date))) => {
+            from.min(to) <= date && date <= from.max(to)
+        }
         (Match::Between(..), _) => false,
     }
 }

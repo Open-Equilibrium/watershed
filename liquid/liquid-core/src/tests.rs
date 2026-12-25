@@ -96,6 +96,7 @@ mod history_entries;
 mod holders;
 mod mention;
 mod moved_rows;
+mod moving_dates;
 mod order_key;
 mod past;
 mod review_marks;

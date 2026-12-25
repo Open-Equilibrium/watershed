@@ -16,8 +16,8 @@ use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
     BlockId, BlockKind, Cell, Changed, Document, Error, Failure, FieldId, FieldKind, Filter,
-    Formula, GroupUnit, LineStyle, PageId, Permission, RowQuery, SourceId, SourceTable, Used,
-    Value, Workspace,
+    Formula, GroupUnit, LineStyle, MeantDays, PageId, Permission, RowQuery, SourceId, SourceTable,
+    Used, Value, Workspace, moving_date,
 };
 
 pub(crate) const SETUP: &str = "chart";
@@ -97,6 +97,7 @@ pub struct Chart {
     pub used_by: Vec<Used>,
     pub columns: Vec<crate::Column>,
     pub problem: Option<ChartProblem>,
+    pub dates: Vec<MeantDays>,
     pub(crate) broken: bool,
 }
 
@@ -112,6 +113,7 @@ impl Chart {
             uses: Vec::new(),
             used_by: Vec::new(),
             columns: Vec::new(),
+            dates: Vec::new(),
             broken: true,
         }
     }
@@ -294,6 +296,7 @@ pub(crate) fn read<S: Store>(
         Some(ChartProblem::left(workspace, source))
     };
     let mut axis = None;
+    let mut dates = Vec::new();
     let (source_name, mut points) = match &setup.source {
         None => (None, Vec::new()),
         Some(ChartSource::Table(table)) => match workspace.database(table)? {
@@ -304,6 +307,7 @@ pub(crate) fn read<S: Store>(
             }
             Some(database) => {
                 setup.filters = answerable(&database, &setup.filters);
+                dates = moving_date::meant(&database, &setup.filters, workspace.today());
                 let linking = setup.filters.iter();
                 for filter in linking.filter(|filter| asks_for_links(&database, filter)) {
                     let Some(link) = database.field(&filter.field)?.link.clone() else {
@@ -403,6 +407,7 @@ pub(crate) fn read<S: Store>(
         used_by: Vec::new(),
         columns,
         problem,
+        dates,
         broken: broken || problem.is_some(),
     }))
 }

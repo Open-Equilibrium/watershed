@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::chart;
 use crate::cli::{Answer, Call, pick};
+use crate::cli_table::tell_days;
 use crate::role::Scope;
 use crate::store::Store;
 use crate::{
@@ -43,6 +44,7 @@ impl ChartName {
         if chart.setup.over_time {
             answer["over_time"] = json!(true);
         }
+        tell_days(&mut answer, &chart.dates);
         let even = chart.even_line();
         if !even.is_empty() {
             answer["even"] = points(&even);

@@ -86,6 +86,7 @@ mod markdown_growing;
 mod mcp_value;
 mod mention;
 mod model;
+mod moving_date;
 mod mutation;
 mod numbering;
 mod order;
@@ -285,6 +286,7 @@ pub use mention::{KnownAgents, MAX_MENTIONS, Mentioned, mentioned_names};
 pub use model::{
     Area, BlockKind, Code, GRID_COLUMNS, MAX_TILE_ROWS, PageEntry, TableEntry, Tile, View,
 };
+pub use moving_date::{MeantDays, MovingDate};
 pub use mutation::{
     Actor, Applied, Cell, Changed, Created, Error, FieldKind, Left, Limit, Mutation, Origin, Place,
     Regroup, Request, TextStyle, Unopened, ValueChange,

@@ -253,7 +253,7 @@ impl Reader {
                 self.asked.truncate(3);
             }
             let asked = dice.one_of(&self.asked).unwrap();
-            let Ok(known) = checked(&database, asked) else {
+            let Ok(known) = checked(&database, asked, 0) else {
                 continue;
             };
             let whole = read_anew(&database, &all.rows, &known);
