@@ -16,7 +16,6 @@ import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/settings/host_settings_pane.dart';
 import 'package:liquid/src/workspace/workspace_state.dart' show SourcePlatform;
 
 import 'agent_hosts_test.dart' show FakeAgentHosts, FakeLinks, hiring;
@@ -682,9 +681,12 @@ void main() {
 
     testWidgets('Labs turns Workflows on, saved to T3 Code', (tester) async {
       await show(tester);
-      project.hostSettingsValue = applyHostSettingsPatch(
-        project.hostSettingsValue,
-        const BridgeHostSettingsPatch(settleAfterOff: false, workflows: false),
+      project.hostSettingsValue = patchedHostSettings(
+        settings: project.hostSettingsValue,
+        patch: const BridgeHostSettingsPatch(
+          settleAfterOff: false,
+          workflows: false,
+        ),
       );
       await openSettings(tester, 'Labs');
       await tapShown(tester, setting('workflows-enabled'));

@@ -26,11 +26,9 @@ class const RowIdView(final BridgeCell cell, {super.key})
   Widget build(BuildContext context) {
     final ws = context.ws;
     final pending = cell.number == 0;
-    final text = Text(
+    final text = OneLine(
       cell.text ?? '',
-      maxLines: 1,
-      overflow: .ellipsis,
-      style: TextStyle(
+      TextStyle(
         color: pending ? ws.textFaint : null,
         fontFeatures: const [.tabularFigures()],
       ),
@@ -126,11 +124,9 @@ class const _PrefixInput({
             ),
             if (prefix.isNotEmpty)
               Expanded(
-                child: Text(
+                child: OneLine(
                   '$prefix-1, $prefix-2, …',
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: smallStyle(ws.textMuted),
+                  smallStyle(ws.textMuted),
                 ),
               ),
           ],

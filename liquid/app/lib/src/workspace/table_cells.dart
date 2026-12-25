@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../controls.dart';
 import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -119,8 +120,7 @@ String intlLocale(Locale locale, bool Function(String) exists) {
       'en_US';
 }
 
-Widget cellText(String text, {TextStyle? style}) =>
-    Text(text, maxLines: 1, overflow: .ellipsis, style: style);
+Widget cellText(String text, {TextStyle? style}) => OneLine(text, style);
 
 class const CellButton({
   super.key,
@@ -229,11 +229,9 @@ class const OptionTag(final BridgeOption option, {super.key})
     return Container(
       padding: const .symmetric(horizontal: WsMetrics.space2),
       decoration: roundedBox(colors[option.color % colors.length]),
-      child: Text(
+      child: OneLine(
         option.name,
-        maxLines: 1,
-        overflow: .ellipsis,
-        style: TextStyle(
+        TextStyle(
           fontSize: WsMetrics.fsCompact,
           height: WsMetrics.lhCompact / WsMetrics.fsCompact,
           color: ws.tagText,

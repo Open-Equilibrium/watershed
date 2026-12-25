@@ -123,11 +123,9 @@ class const _FootRow({
                         if (mark case final mark?)
                           Icon(mark, size: 12, color: color),
                         Flexible(
-                          child: Text(
+                          child: OneLine(
                             row.text,
-                            maxLines: 1,
-                            overflow: .ellipsis,
-                            style: TextStyle(
+                            TextStyle(
                               color: color,
                               fontSize: WsMetrics.fsSmall,
                               fontWeight: failed ? WsMetrics.fwSemibold : null,

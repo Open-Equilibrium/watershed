@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../agent/pull_request_checks.dart';
+import '../controls.dart';
 import '../format.dart';
 import '../rust/api/git.dart';
 import '../rust/api/session.dart';
@@ -94,12 +95,12 @@ Widget repositoryCell(
   final ws = context.ws;
   final muted = compactStyle(ws.textMuted);
   Widget text(String value, [TextStyle? style]) =>
-      Text(value, maxLines: 1, overflow: .ellipsis, style: style ?? muted);
+      OneLine(value, style ?? muted);
   Widget glyph(IconData icon, Color color, String label) => Row(
     mainAxisSize: .min,
     spacing: WsMetrics.space1,
     children: [
-      Icon(icon, size: WsMetrics.iconSm, color: color),
+      SmallIcon(icon, color),
       Flexible(child: text(label, compactStyle(color))),
     ],
   );
@@ -199,7 +200,7 @@ Widget _checks(WsPalette ws, String? state) {
     mainAxisSize: .min,
     spacing: WsMetrics.space1,
     children: [
-      Icon(icon, size: WsMetrics.iconSm, color: color),
+      SmallIcon(icon, color),
       Text(label, style: compactStyle(color)),
     ],
   );

@@ -124,20 +124,16 @@ class _LiveAppState() extends State<_LiveApp> {
                       spacing: WsMetrics.space2,
                       children: [
                         Flexible(
-                          child: Text(
+                          child: OneLine(
                             app.name,
-                            maxLines: 1,
-                            overflow: .ellipsis,
-                            style: const TextStyle(fontWeight: .w600),
+                            const TextStyle(fontWeight: .w600),
                           ),
                         ),
                         if (_pageTitle case final title?)
                           Flexible(
-                            child: Text(
+                            child: OneLine(
                               '· $title',
-                              maxLines: 1,
-                              overflow: .ellipsis,
-                              style: TextStyle(color: ws.textMuted),
+                              TextStyle(color: ws.textMuted),
                             ),
                           ),
                       ],

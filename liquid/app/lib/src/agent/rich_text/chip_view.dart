@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../controls.dart';
 import '../../editing/line_list.dart';
 import '../../theme/icons.dart';
 import '../../theme/theme.dart';
@@ -36,14 +37,9 @@ class MentionChip extends StatelessWidget {
       children: [
         icon,
         Flexible(
-          child: Text(
+          child: OneLine(
             label,
-            maxLines: 1,
-            overflow: .ellipsis,
-            style: TextStyle(
-              color: context.ws.accent,
-              fontWeight: WsMetrics.fwMedium,
-            ),
+            TextStyle(color: context.ws.accent, fontWeight: WsMetrics.fwMedium),
           ),
         ),
       ],
@@ -65,6 +61,5 @@ class MentionChip extends StatelessWidget {
 
 class const _ChipIcon(final IconData icon) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) =>
-      Icon(icon, size: WsMetrics.iconSm, color: context.ws.accent);
+  Widget build(BuildContext context) => SmallIcon(icon, context.ws.accent);
 }

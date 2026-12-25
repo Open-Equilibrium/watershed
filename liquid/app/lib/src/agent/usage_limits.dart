@@ -19,12 +19,6 @@ typedef Redeem = ({
   String? source,
 });
 
-enum UsagePace() {
-  ahead,
-  on,
-  under,
-}
-
 class LimitAccount({
   required final String key,
   required final String driver,
@@ -268,11 +262,11 @@ double? _elapsed(BridgeUsageWindow window, int now) {
   return ((length - (at - now)) / length).clamp(0.0, 1.0);
 }
 
-UsagePace _pace(double used, double elapsed) {
+BridgePace _pace(double used, double elapsed) {
   final gap = used - elapsed * 100;
   if (gap > 5) return .ahead;
   if (gap < -5) return .under;
-  return .on;
+  return .on_;
 }
 
 int? timeLeftPercent(BridgeUsageWindow window, int now) =>
@@ -286,7 +280,7 @@ double _used(BridgeUsageWindow window) =>
 
 int remainingOf(BridgeUsageWindow window) => (100 - _used(window)).round();
 
-UsagePace? paceOfWindow(BridgeUsageWindow window, int now) =>
+BridgePace? paceOfWindow(BridgeUsageWindow window, int now) =>
     switch (_elapsed(window, now)) {
       final elapsed? => _pace(_used(window), elapsed),
       null => null,
@@ -308,7 +302,7 @@ class PoolWindow({
   required final List<(LimitAccount, PoolMember?)> columns,
   required final int usedPercent,
   required final int remainingPercent,
-  required final UsagePace? pace,
+  required final BridgePace? pace,
   required final List<PoolReset> resets,
 });
 
@@ -454,23 +448,10 @@ int _compareWindows(
   return left.$1.compareTo(right.$1);
 }
 
-const _codexCapacity = {
-  'ChatGPT Plus Subscription': 1,
-  'ChatGPT Pro 100 Subscription': 5,
-  'ChatGPT Pro 200 Subscription': 20,
+int? _capacity(LimitAccount account, String kind) => switch (account.plan) {
+  final plan? => planCapacity(driver: account.driver, window: kind, plan: plan),
+  null => null,
 };
-
-const _claudeCapacity = {'Pro': 1, 'Max': 5, 'Ultra': 20};
-
-int? _capacity(LimitAccount account, String kind) {
-  if (account.driver == 'codex' && (kind == 'session' || kind == 'weekly')) {
-    return _codexCapacity[account.plan];
-  }
-  if (account.driver == 'claudeAgent' && kind == 'session') {
-    return _claudeCapacity[account.plan];
-  }
-  return null;
-}
 
 String _poolKey(String driver, BridgeUsageWindow window) =>
     driver == 'codex' && window.id != 'individual'
@@ -660,21 +641,8 @@ LimitPool _pool(String driver, List<LimitAccount> members, int now) {
   return LimitPool(driver, sorted, _poolWindows(sorted, now));
 }
 
-const _cursorWindows = {
-  'totalPercentUsed': (
-    label: 'Overall',
-    description: 'All usage on your plan this billing cycle.',
-  ),
-  'autoPercentUsed': (
-    label: 'Cursor Models',
-    description: 'Grok, Composer, and Auto use this allowance.',
-  ),
-  'apiPercentUsed': (
-    label: 'Other Models',
-    description:
-        'Usage allowance for third-party models such as Claude, GPT, and '
-        'Gemini.',
-  ),
+final _cursorWindows = {
+  for (final window in namedWindows(driver: 'cursor')) window.id: window,
 };
 
 bool _duplicateCursorTotal(LimitPool pool) {
@@ -791,11 +759,11 @@ String countdown(int milliseconds) {
   return '${left > 0 ? math.max(1, minutes) : 0}m';
 }
 
-String? resetsIn(int? at, int now) {
+String? resetsIn(int? at, int now, [String prefix = 'resets in']) {
   if (at == null) return null;
   if (at <= now) return 'resets now';
   if (at - now < 60000) return 'Resets momentarily';
-  return 'resets in ${countdown(at - now)}';
+  return '$prefix ${countdown(at - now)}';
 }
 
 typedef ResetChoice = ({

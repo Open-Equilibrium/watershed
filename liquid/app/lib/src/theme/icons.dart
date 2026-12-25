@@ -38,12 +38,10 @@ abstract final class LucideIcons() {
   static const info = IconData(0xe0f9, fontFamily: _family);
   static const palette = IconData(0xe1dd, fontFamily: _family);
   static const folder = IconData(0xe0d7, fontFamily: _family);
-  static const hexagon = IconData(0xe0f3, fontFamily: _family);
   static const laptop = IconData(0xe1cd, fontFamily: _family);
   static const sparkles = IconData(0xe412, fontFamily: _family);
   static const chevronsDownUp = IconData(0xe228, fontFamily: _family);
   static const chevronsUpDown = IconData(0xe211, fontFamily: _family);
-  static const panelRightClose = IconData(0xe432, fontFamily: _family);
   static const panelRightOpen = IconData(0xe434, fontFamily: _family);
   static const listFilter = IconData(0xe460, fontFamily: _family);
   static const arrowDownUp = IconData(0xe046, fontFamily: _family);
@@ -189,7 +187,6 @@ abstract final class LucideIcons() {
   static const smartphone = IconData(0xe163, fontFamily: _family);
   static const arrowRightLeft = IconData(0xe417, fontFamily: _family);
   static const circleStop = IconData(0xe083, fontFamily: _family);
-  static const imageOff = IconData(0xe1c0, fontFamily: _family);
   static const messageCircle = IconData(0xe116, fontFamily: _family);
   static const tag = IconData(0xe17f, fontFamily: _family);
   static const user = IconData(0xe19f, fontFamily: _family);

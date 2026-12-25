@@ -13,7 +13,7 @@ class ServerVersions(CapabilitiesSync sync, {super.clock})
 
   @override
   Future<BridgeVersions> read(String? address, String? environment) =>
-      links.versions(address, environment: environment);
+      links.host(address, environment).capabilitiesVersions();
 
   BridgeServerVersion? of(BridgeCapabilityEntry server) {
     final fixed = server.fixedVersion;
@@ -40,11 +40,9 @@ class ServerVersions(CapabilitiesSync sync, {super.clock})
   Future<List<String>?> fix(String server) async {
     for (final address in online) {
       try {
-        return await links.fixVersion(
-          address,
-          server,
-          environment: links.environmentOf(address),
-        );
+        return await links
+            .host(address, links.environmentOf(address))
+            .capabilitiesFixVersion(server);
       } on Object {
         return null;
       }
@@ -55,8 +53,11 @@ class ServerVersions(CapabilitiesSync sync, {super.clock})
   Future<int?> threadsWith(String set) async {
     final counts = await Future.wait([
       for (final address in online)
-        links
-            .setThreads(address, environment: links.environmentOf(address))
+        Future.sync(
+              () => links
+                  .host(address, links.environmentOf(address))
+                  .capabilitiesSetThreads(),
+            )
             .timeout(_patience)
             .then<int?>(
               (threads) => threads[set] ?? 0,

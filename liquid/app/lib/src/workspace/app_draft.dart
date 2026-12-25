@@ -396,13 +396,7 @@ class _AppVersionsViewState() extends State<AppVersionsView> {
                         overflow: .ellipsis,
                       ),
                     ),
-                    Expanded(
-                      child: Text(
-                        version.summary,
-                        maxLines: 1,
-                        overflow: .ellipsis,
-                      ),
-                    ),
+                    Expanded(child: OneLine(version.summary, null)),
                     if (version.inUse)
                       Container(
                         padding: const .symmetric(horizontal: WsMetrics.space2),

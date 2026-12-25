@@ -78,11 +78,7 @@ Future<Choice<BridgeTable>?> pickTableChoice(
   withNew: true,
   label: (table) => table == null ? 'New Table' : titled(table.name),
   icon: (table) => table == null
-      ? Icon(
-          LucideIcons.plus,
-          size: WsMetrics.iconSm,
-          color: context.ws.textFaint,
-        )
+      ? SmallIcon(LucideIcons.plus, context.ws.textFaint)
       : PageIcon(
           table.icon,
           fallback: LucideIcons.table,
@@ -100,11 +96,9 @@ class const _AddView({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    Widget text(String text, {bool faint = false}) => Text(
+    Widget text(String text, {bool faint = false}) => OneLine(
       text,
-      maxLines: 1,
-      overflow: .ellipsis,
-      style: TextStyle(
+      TextStyle(
         fontSize: faint ? WsMetrics.fsSmall : WsMetrics.fsCompact,
         color: faint ? ws.textFaint : ws.text,
       ),

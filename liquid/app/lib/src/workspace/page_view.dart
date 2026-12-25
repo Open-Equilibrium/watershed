@@ -1206,13 +1206,11 @@ class const _Breadcrumb({
                   children: [
                     ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: share),
-                      child: Text(
+                      child: OneLine(
                         state.templates.holding(open.area, open.page) == null
                             ? area?.name ?? ''
                             : 'Templates',
-                        maxLines: 1,
-                        overflow: .ellipsis,
-                        style: TextStyle(color: ws.textMuted),
+                        TextStyle(color: ws.textMuted),
                       ),
                     ),
                     Padding(
@@ -1233,15 +1231,13 @@ class const _Breadcrumb({
                     PageIcon(state.iconOf(open.page), size: WsMetrics.iconSm),
                     const SizedBox(width: WsMetrics.space2),
                     Expanded(
-                      child: Text(
+                      child: OneLine(
                         unsaved
                             ? 'New Page'
                             : title == null || title.isEmpty
                             ? untitled
                             : title,
-                        maxLines: 1,
-                        overflow: .ellipsis,
-                        style: TextStyle(
+                        TextStyle(
                           color: ws.text,
                           fontWeight: WsMetrics.fwMedium,
                         ),
@@ -1394,11 +1390,7 @@ class const _Breadcrumb({
                             child: Row(
                               mainAxisSize: .min,
                               children: [
-                                Icon(
-                                  LucideIcons.layoutGrid,
-                                  size: WsMetrics.iconSm,
-                                  color: ws.textMuted,
-                                ),
+                                SmallIcon(LucideIcons.layoutGrid, ws.textMuted),
                                 if (!narrow) ...[
                                   const SizedBox(width: WsMetrics.space2),
                                   Text(
@@ -1453,11 +1445,9 @@ class const _TableCrumb({
               const SizedBox(width: WsMetrics.space2),
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: maxWidth),
-                child: Text(
+                child: OneLine(
                   titled(table.name),
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: TextStyle(color: ws.textMuted),
+                  TextStyle(color: ws.textMuted),
                 ),
               ),
             ],
