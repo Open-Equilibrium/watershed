@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use super::app::held_app;
 use super::opening::Memory;
 use super::space::{all_of, mutation, query};
+use super::tidy::end_tidying;
 use super::workspace::Folder;
 use crate::api::chart::{BridgeChartKind, BridgeChartSetup, BridgeChartValue};
 use crate::api::replica::LiquidWorkspace;
@@ -397,9 +398,9 @@ fn closing_the_channel_ends_its_accept_thread_even_when_the_socket_path_is_gone(
     let mut served = Served::new("teardown");
     std::fs::remove_file(&served.path).unwrap();
     let inner = Arc::clone(&served.workspace.inner);
+    end_tidying(&inner);
     let working = {
         let mut inner = crate::state::locked(&inner);
-        inner.tidy = None;
         inner.typing = None;
         std::mem::take(&mut inner.threads)
     };

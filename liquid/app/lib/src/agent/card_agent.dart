@@ -11,7 +11,7 @@ import '../session/agents_state.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/roles.dart' show agentRoleOf;
+import '../workspace/roles.dart' show agentRoleOf, roleSays;
 import '../workspace/workspace_state.dart';
 import 'agent_dialogs.dart';
 import 'agents_section.dart' show AgentIcon;
@@ -172,6 +172,7 @@ class _AgentSectionState() extends State<AgentSection> with Listening {
                 for (final role in workspace.roles.value)
                   (role.id, role.setup.name),
               ],
+              describe: (role) => roleSays(workspace, role),
               onSelect: (role) => unawaited(
                 workspace
                     .apply(mutation(.setAgentRole, agent: agent.id, role: role))

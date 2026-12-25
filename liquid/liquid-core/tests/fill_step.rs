@@ -8,9 +8,9 @@ use liquid_core::{
     ActionId, AiMark, Answer, Applied, Ask, AskState, Asking, Assign, Assignee, AutomationId,
     AutomationSetup, AutomationStep, BlockId,
     Cell::{self, *},
-    CellFill, CellInput, CellRange, Changed, Choice, Clipboard, Created, Document, Entry,
-    EntryQuery, Error, FieldId, FieldKind as Kind, FieldMove, Fill, Filter, Grant, KeptKind,
-    MAX_FAILURES, MarkState, Match, MemoryStore, ModelPick,
+    CellChange, CellFill, CellInput, CellRange, ChangeRows, Changed, Choice, Clipboard, Created,
+    Document, Entry, EntryQuery, Error, FieldId, FieldKind as Kind, FieldMove, Fill, Filter, Grant,
+    KeptKind, MAX_FAILURES, MarkState, Match, MemoryStore, ModelPick,
     Mutation::{self, *},
     NewThread, Operation, OptionId, Origin, PageId, Paste, PasteReport, PasteTarget, Pasted, Place,
     Purge, Ran, RangeRow, RangeTable, Region, Regroup, RoleSetup, Row, RowChange, RowId, RowQuery,
@@ -1401,6 +1401,49 @@ fn undoing_a_choice_brings_no_waiting_mark_back() {
 }
 
 #[test]
+fn what_is_undone_after_a_restart_brings_no_waiting_mark_back() {
+    for removes in [true, false] {
+        let mut d = Desk::filling(|_| Vec::new());
+        d.add("Slow list");
+        assert!(d.waits());
+        if removes {
+            let (block, row) = (d.table.clone(), d.row.clone());
+            apply(&mut d.w, RemoveRow { block, row }).unwrap();
+        } else {
+            d.choose(&d.high.clone());
+        }
+        while let Work::Ran(ran) = d.w.next_work(true).unwrap() {
+            ran.outcome.unwrap();
+        }
+        d.w = Workspace::open(d.w.into_store()).unwrap();
+        d.w.database(&d.table).unwrap();
+        d.w.undo(&owner()).unwrap().unwrap();
+        assert_eq!(d.cell(&d.priority.clone()), Empty);
+        assert_eq!(d.mark(), None);
+        assert!(d.w.asks().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn a_choice_over_an_answer_that_came_back_after_a_restart_stays_a_persons() {
+    let mut d = Desk::filling(|_| Vec::new());
+    d.add("Slow list");
+    d.answers(&[&[99, 1]]).outcome.unwrap();
+    d.choose(&d.low.clone());
+    d.w = Workspace::open(d.w.into_store()).unwrap();
+    assert_eq!(d.mark(), None);
+    d.w.undo(&owner()).unwrap().unwrap();
+    assert!(d.mark().is_some());
+    let high = d.high.clone();
+    d.choose(&high);
+    d.w = Workspace::open(d.w.into_store()).unwrap();
+    assert_eq!(
+        (d.cell(&d.priority.clone()), d.mark()),
+        (Select(high), None)
+    );
+}
+
+#[test]
 fn undoing_a_choice_made_while_another_computer_began_to_wait_leaves_no_waiting_mark() {
     let mut d = Desk::new();
     let high = d.high.clone();
@@ -1802,6 +1845,21 @@ fn a_choice_between_two_values_wins_over_clearing_the_field_at_once() {
         d.at_once(|d| drop(d.choose(&low)), |d| drop(d.choose(&high)));
         let priority = d.priority.clone();
         d.at_once(|d| drop(d.set(&priority, Empty)), |d| drop(d.choose(&low)));
+        assert_eq!(d.cell(&priority), Select(low));
+    }
+}
+
+#[test]
+fn a_pasted_choice_between_two_values_wins_over_clearing_the_field_at_once() {
+    for _ in 0..8 {
+        let mut d = Desk::new();
+        let (high, low) = (d.high.clone(), d.low.clone());
+        d.at_once(|d| drop(d.choose(&low)), |d| drop(d.choose(&high)));
+        let priority = d.priority.clone();
+        d.at_once(
+            |d| drop(d.set(&priority, Empty)),
+            |d| drop(d.paste(&priority, "Low")),
+        );
         assert_eq!(d.cell(&priority), Select(low));
     }
 }
@@ -2836,6 +2894,32 @@ fn the_test_plan_says_which_steps_depend_on_the_answer() {
         ]
     );
     assert_eq!(d.mark(), None);
+}
+
+#[test]
+fn a_step_over_the_rows_of_its_own_table_waits_for_what_its_conditions_read() {
+    let mut d = Desk::filling(|d| {
+        let marks = Step::ChangeRows(Box::new(ChangeRows {
+            table: d.table.clone(),
+            filters: vec![Filter {
+                field: d.priority.clone(),
+                matches: Match::Is(Select(d.high.clone())),
+            }],
+            cells: vec![(
+                d.urgent.clone(),
+                CellChange::Set(CellInput::Value(Checkbox(true))),
+            )],
+        }));
+        vec![marks.into()]
+    });
+    let automation = d.automation.clone().unwrap();
+    let plan = d.w.test_plan(&automation).unwrap();
+    let waits = "depends on what AI fills in for “Priority”";
+    assert_eq!(plan.steps[1].waits.as_deref(), Some(waits));
+    d.add("Slow list");
+    assert_eq!(d.cell(&d.urgent.clone()), Empty);
+    d.answers(&[&[99, 1]]).outcome.unwrap();
+    assert_eq!(d.cell(&d.urgent.clone()), Checkbox(true));
 }
 
 #[test]

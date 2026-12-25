@@ -240,6 +240,12 @@ impl<S: Store> Workspace<S> {
                 delete,
                 text,
             } => self.write_paste_markdown(page, view, (*at, *delete), text),
+            Mutation::EditPage {
+                page,
+                read,
+                passages,
+                hidden,
+            } => self.write_edit_page(page, read, passages, hidden),
             Mutation::SetCodeLanguage {
                 page,
                 block,
@@ -510,6 +516,11 @@ impl<S: Store> Workspace<S> {
             Mutation::SetPageTemplate { block, template } => {
                 self.write_page_template(block, template.as_ref())
             }
+            Mutation::StartPagesAgain {
+                block,
+                rows,
+                template,
+            } => self.write_start_pages_again(block, rows, template.as_ref()),
             Mutation::AddField {
                 block,
                 place,
@@ -606,7 +617,9 @@ impl<S: Store> Workspace<S> {
                     Err(Error::NoChange) if found => {}
                     set => set?,
                 }
-                Ok(table_changed(block, None))
+                let mut written = table_changed(block, None);
+                self.field_retyped(block, field, &mut written)?;
+                Ok(written)
             }
             Mutation::SetFieldSeveral {
                 block,
@@ -615,7 +628,10 @@ impl<S: Store> Workspace<S> {
                 rest,
             } => {
                 database::choose_kind(self.table_doc(block)?, block, field)?;
-                self.write_set_several(block, field, *several, rest.as_deref())
+                let mut written =
+                    self.write_set_several(block, field, *several, rest.as_deref())?;
+                self.field_retyped(block, field, &mut written)?;
+                Ok(written)
             }
             Mutation::SetFieldFormat {
                 block,

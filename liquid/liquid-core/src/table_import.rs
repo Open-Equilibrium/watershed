@@ -160,11 +160,11 @@ pub struct ColumnMisfit {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ImportedChange {
     pub row: String,
-    pub cells: Vec<CellChange>,
+    pub cells: Vec<ImportedCell>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct CellChange {
+pub struct ImportedCell {
     pub field: String,
     pub kind: FieldKind,
     pub old: String,

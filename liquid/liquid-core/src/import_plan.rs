@@ -11,8 +11,8 @@ use crate::paste_fit::{Column, Fit, Linked, Names, Orders};
 use crate::store::Store;
 use crate::table_export::plain;
 use crate::table_import::{
-    CellChange, ColumnCheck, ColumnChoice, ColumnMisfit, ColumnTo, ImportCheck, ImportChoices,
-    ImportMisfit, ImportPlace, ImportedChange, TableImport, WouldStart,
+    ColumnCheck, ColumnChoice, ColumnMisfit, ColumnTo, ImportCheck, ImportChoices, ImportMisfit,
+    ImportPlace, ImportedCell, ImportedChange, TableImport, WouldStart,
 };
 use crate::table_paste::{field_change, new_field, same};
 use crate::table_range::{own_given, unique_name};
@@ -319,7 +319,7 @@ impl<S: Store> Workspace<S> {
         let first = reading.first();
         let count = reading.fates.len();
         let mut cells: Vec<Vec<(FieldId, Cell)>> = vec![Vec::new(); count];
-        let mut told: Vec<Vec<CellChange>> = vec![Vec::new(); count];
+        let mut told: Vec<Vec<ImportedCell>> = vec![Vec::new(); count];
         let mut clashes = vec![false; count];
         let mut texts_of: Vec<Vec<(FieldId, Told)>> = Vec::new();
         texts_of.resize_with(count, Vec::new);
@@ -508,7 +508,7 @@ impl<S: Store> Workspace<S> {
                     }
                     clashes[row] |= earlier.is_some();
                     let old = || there.map(|it| own_given(field, it, region).text);
-                    told[row].push(CellChange {
+                    told[row].push(ImportedCell {
                         field: field.name.clone(),
                         kind: field.kind,
                         old: match earlier {
@@ -554,7 +554,7 @@ impl<S: Store> Workspace<S> {
                 }
                 for (row, text) in texts {
                     if matches!(reading.fates[row], Fate::Of(_)) {
-                        told[row].push(CellChange {
+                        told[row].push(ImportedCell {
                             field: name.clone(),
                             kind: FieldKind::Text,
                             old: String::new(),

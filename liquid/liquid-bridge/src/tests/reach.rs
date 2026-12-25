@@ -56,7 +56,13 @@ impl LiquidWorkspace {
     }
 
     pub(crate) fn rest_nothing(&self) {
-        locked(&self.inner).workspace.set_resting_bytes(0);
+        self.rest_last_table(Duration::ZERO);
+    }
+
+    pub(crate) fn rest_last_table(&self, stays: Duration) {
+        let mut inner = locked(&self.inner);
+        inner.workspace.set_resting_bytes(0);
+        inner.workspace.set_last_table_stays(stays);
     }
 
     pub(crate) fn is_loaded(&self, page: &PageId) -> bool {

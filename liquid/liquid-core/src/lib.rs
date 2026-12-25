@@ -32,6 +32,7 @@ mod capability_title;
 mod capability_tools;
 mod capability_transfer;
 mod cell_writer;
+mod change_rows;
 mod chart;
 mod chart_axis;
 mod chart_moves;
@@ -59,6 +60,7 @@ mod csv_file;
 mod database;
 mod database_query;
 mod drawing;
+mod dry_run;
 mod entry_map;
 mod fill;
 mod fill_queue;
@@ -82,7 +84,9 @@ mod joined_query;
 mod link_index;
 mod liquid_template;
 mod local_model;
+mod loss;
 mod markdown;
+mod markdown_escape;
 mod markdown_growing;
 mod mcp_value;
 mod mention;
@@ -92,8 +96,12 @@ mod numbering;
 mod order;
 mod outside_row;
 mod page_begun;
+mod page_edit;
+mod page_lines;
+mod page_sheet;
 mod page_template;
 mod page_told;
+mod passage_change;
 mod past;
 mod paste_fit;
 mod paste_questions;
@@ -155,6 +163,7 @@ mod told_name;
 mod total;
 mod typed_text;
 mod typing;
+mod value_link;
 mod values;
 mod waiting_run;
 mod workspace;
@@ -217,6 +226,7 @@ pub use capability_set::{CapabilitySet, ExportedSet};
 pub use capability_taken::{TakenOver, TakenSet, TakenSets, cut_name, unlike};
 pub use capability_tools::{MAX_TOOLS, ToolChoice};
 pub use capability_transfer::CapabilityExport;
+pub use change_rows::{CellChange, ChangeRows, MAX_CHANGED_ROWS, PlannedRow};
 pub use chart::{
     Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, MAX_CHART_POINTS,
 };
@@ -271,6 +281,7 @@ pub use joined_query::{JoinedRow, JoinedRows};
 pub use local_model::{
     Answer, Ask, Example, LocalModel, ModelFailure, ModelInfo, ModelState, Progress, Question,
 };
+pub use loss::{FieldLoss, Loss, Lost};
 pub use markdown::{
     Item as MarkdownItem, Line as MarkdownLine, chat_blocks, chat_task_markers,
     copy as markdown_of, images as markdown_images, parse as parse_markdown,
@@ -287,6 +298,7 @@ pub use mutation::{
 };
 pub use numbering::IdOffer;
 pub use outside_row::{HeldRow, Misfit, OutsideState};
+pub use page_edit::{MAX_PASSAGES, Passage, PassageError};
 pub use page_told::Heard;
 pub use pasted_table::MadeTable;
 pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
@@ -297,7 +309,7 @@ pub use review::{
     targets,
 };
 pub use revision::{Entry, EntryQuery, SAVE_POINT_GAP_MS, TYPING_PAUSE_MS, Version};
-pub use revision_changes::{ObjectChange, VersionMarks};
+pub use revision_changes::{ObjectChange, ProposedChanges, VersionMarks};
 pub use revision_restore::{RowVersion, VersionWalk};
 pub use role::{
     Allows, Capability, Grant, MAX_GRANTS, MAX_ROLE_NAME, MAX_ROLES, Role, RoleSetup, Sensitive,
@@ -332,8 +344,8 @@ pub use table_change::{FieldChange, NewOption, RowChange, RowCount, TableChange}
 pub use table_export::TableExport;
 pub use table_fill::{CellFill, CellsFilled, FilledCell, MAX_FILL_SHOWN};
 pub use table_import::{
-    CellChange, ColumnCheck, ColumnChoice, ColumnMisfit, ColumnTo, ImportCheck, ImportChoices,
-    ImportMisfit, ImportPlace, ImportProgress, Imported, ImportedChange, ImportedFile,
+    ColumnCheck, ColumnChoice, ColumnMisfit, ColumnTo, ImportCheck, ImportChoices, ImportMisfit,
+    ImportPlace, ImportProgress, Imported, ImportedCell, ImportedChange, ImportedFile,
     ImportedTable, SameRows, SheetCheck, SheetChoices, TableImport, WouldStart,
 };
 pub use table_paste::{
@@ -341,7 +353,7 @@ pub use table_paste::{
 };
 pub use table_range::{CellRange, RangeRow, RangeSummary, RangeTable};
 pub use template::{Copied, CopiedPart};
-pub use tidy::{LooseDocument, PackedDocument};
+pub use tidy::{BIG_LOOSE_CHUNKS, LooseDocument, PackedDocument};
 pub use told_name::quoted;
 pub use total::{FieldTotal, Total};
 pub use typed_text::{Given, Region};

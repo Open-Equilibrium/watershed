@@ -146,11 +146,11 @@ pub struct BridgeColumnMisfit {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeImportedChange {
     pub row: String,
-    pub cells: Vec<BridgeCellChange>,
+    pub cells: Vec<BridgeImportedCell>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeCellChange {
+pub struct BridgeImportedCell {
     pub field: String,
     pub kind: BridgeFieldKind,
     pub old: String,

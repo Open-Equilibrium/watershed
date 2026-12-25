@@ -397,7 +397,7 @@ fn a_page_whose_template_cannot_be_read_is_never_taken_for_an_empty_one() {
     }
     let mut store = w.into_store();
     let damaged = store.chunks(&template).unwrap();
-    assert!(store.replace(&template, &damaged, whole).unwrap());
+    assert_eq!(store.replace(&template, &damaged, whole), Ok(Some(0)));
     c.w = Workspace::open(store).unwrap();
     assert_eq!(c.texts(), ["# Contact", "Who calls them"]);
     assert!(!c.stored());

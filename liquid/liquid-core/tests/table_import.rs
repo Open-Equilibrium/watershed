@@ -4,10 +4,11 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    AreaId, AutomationSetup, BlockId, Cell, ColumnChoice, ColumnTo, Created, Error, FieldId,
-    FieldKind, FoundKind, ImportCheck, ImportChoices, ImportMisfit, ImportPlace, ImportProgress,
-    Imported, ImportedFile, Mutation, NumberStyle, Origin, PageId, PasteMisfit, Region, Row, RowId,
-    SameRows, SheetChoices, Step, TableImport, Trigger,
+    AreaId, AutomationSetup, BlockId, Cell, CellChange, CellInput, ChangeRows, ColumnChoice,
+    ColumnTo, Created, Error, FieldId, FieldKind, Filter, FoundKind, ImportCheck, ImportChoices,
+    ImportMisfit, ImportPlace, ImportProgress, Imported, ImportedFile, Match, Mutation,
+    NumberStyle, Origin, PageId, PasteMisfit, Region, Row, RowId, SameRows, SheetChoices, Step,
+    TableImport, Trigger,
 };
 
 const INVOICES: &str = "No.;Customer;Amount;Due;Paid\n\
@@ -813,6 +814,57 @@ fn automations_start_only_when_told_to() {
         );
         desk.import();
         assert_eq!(desk.rows(&log).len(), if starts { 2 } else { 0 });
+    }
+}
+
+#[test]
+fn an_automation_that_changes_rows_stays_on_through_an_import_and_its_undo() {
+    for starts in [false, true] {
+        let (mut desk, table) = invoices();
+        let state = field(&mut desk.w, &table, "State", FieldKind::Select);
+        let open = option(&mut desk.w, &table, &state, "Open");
+        let amount = desk.field(&table, "Amount");
+        let change = ChangeRows {
+            table: table.clone(),
+            filters: vec![Filter {
+                field: state,
+                matches: Match::Is(Cell::Select(open)),
+            }],
+            cells: vec![(amount, CellChange::Set(CellInput::Value(Cell::Number(0.0))))],
+        };
+        let setup = AutomationSetup {
+            name: "Clear open ones".into(),
+            trigger: Some(Trigger::RowAdded(table.clone())),
+            conditions: Vec::new(),
+            steps: vec![Step::ChangeRows(Box::new(change)).into()],
+            outside: false,
+        };
+        let create = Mutation::CreateAutomation {
+            setup: Box::new(setup),
+        };
+        apply(&mut desk.w, create).unwrap();
+        let kept = desk.w.automations().unwrap();
+        assert!(kept[0].on);
+        let before = desk.rows(&table);
+        let text = "No.,State,Amount,Note\nINV-201,Late,a lot,x\nINV-7,Open,5,y\n";
+        desk.aim(&table, text);
+        desk.choices.starts = starts;
+        assert_eq!(desk.check().automations.len(), 1);
+        desk.import();
+        assert_eq!(desk.texts(&table, "State")[0], "Late");
+        let paid = if starts { 0.0 } else { 5.0 };
+        assert_eq!(
+            desk.column_of(&table, "Amount")[3],
+            Some(Cell::Number(paid))
+        );
+        let after = desk.w.automations().unwrap().remove(0);
+        assert!(after.on && after.attention.is_none());
+        assert_eq!(after.setup, kept[0].setup);
+        if !starts {
+            desk.w.undo(&owner()).unwrap().unwrap();
+            assert_eq!(desk.rows(&table), before);
+            assert_eq!(desk.w.automations().unwrap(), kept);
+        }
     }
 }
 

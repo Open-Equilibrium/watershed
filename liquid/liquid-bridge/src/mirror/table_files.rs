@@ -1,15 +1,16 @@
 use liquid_core::{
-    CellChange, CellRange, ColumnCheck, ColumnChoice, ColumnMisfit, ColumnTo, FieldId, FoundKind,
-    ImportCheck, ImportChoices, ImportMisfit, ImportPlace, Imported, ImportedChange, ImportedTable,
-    NumberFormat, PasteMisfit, SameRows, SheetCheck, SheetChoices, TableExport, WouldStart,
+    CellRange, ColumnCheck, ColumnChoice, ColumnMisfit, ColumnTo, FieldId, FoundKind, ImportCheck,
+    ImportChoices, ImportMisfit, ImportPlace, Imported, ImportedCell, ImportedChange,
+    ImportedTable, NumberFormat, PasteMisfit, SameRows, SheetCheck, SheetChoices, TableExport,
+    WouldStart,
 };
 
 use super::cells::misfit;
 use super::{Mirror, mirrors, same_kinds};
 use crate::api::cells::{BridgeCellRange, BridgeRangeRow, BridgeRangeTable};
 use crate::api::table_files::{
-    BridgeCellChange, BridgeColumnCheck, BridgeColumnChoice, BridgeColumnMisfit, BridgeColumnTo,
-    BridgeImportCheck, BridgeImportChoices, BridgeImportMisfit, BridgeImportPlace,
+    BridgeColumnCheck, BridgeColumnChoice, BridgeColumnMisfit, BridgeColumnTo, BridgeImportCheck,
+    BridgeImportChoices, BridgeImportMisfit, BridgeImportPlace, BridgeImportedCell,
     BridgeImportedChange, BridgeImportedTable, BridgeImportedTables, BridgeSheetCheck,
     BridgeSheetChoices, BridgeTableExport, BridgeWouldStart,
 };
@@ -49,7 +50,7 @@ mirrors! {
         name, samples, field, linked, options, day_first, errors, times, misfit,
     }
     (change: ImportedChange) -> BridgeImportedChange { row, cells }
-    (change: CellChange) -> BridgeCellChange { new_value: change.new, field, kind, old }
+    (change: ImportedCell) -> BridgeImportedCell { new_value: change.new, field, kind, old }
     (table: ImportedTable) -> BridgeImportedTable { table, name, added, changed }
     (export: TableExport) -> BridgeTableExport {
         bytes: export.text.into_bytes(),

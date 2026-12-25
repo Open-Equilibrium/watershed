@@ -24,34 +24,6 @@ abstract class BridgeTableImport implements RustOpaqueInterface {
   BridgeImportProgress progress();
 }
 
-class BridgeCellChange {
-  final String field;
-  final BridgeFieldKind kind;
-  final String old;
-  final String newValue;
-
-  const BridgeCellChange({
-    required this.field,
-    required this.kind,
-    required this.old,
-    required this.newValue,
-  });
-
-  @override
-  int get hashCode =>
-      field.hashCode ^ kind.hashCode ^ old.hashCode ^ newValue.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeCellChange &&
-          runtimeType == other.runtimeType &&
-          field == other.field &&
-          kind == other.kind &&
-          old == other.old &&
-          newValue == other.newValue;
-}
-
 class BridgeColumnCheck {
   final String name;
   final List<String> samples;
@@ -324,9 +296,37 @@ class BridgeImportProgress {
           total == other.total;
 }
 
+class BridgeImportedCell {
+  final String field;
+  final BridgeFieldKind kind;
+  final String old;
+  final String newValue;
+
+  const BridgeImportedCell({
+    required this.field,
+    required this.kind,
+    required this.old,
+    required this.newValue,
+  });
+
+  @override
+  int get hashCode =>
+      field.hashCode ^ kind.hashCode ^ old.hashCode ^ newValue.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeImportedCell &&
+          runtimeType == other.runtimeType &&
+          field == other.field &&
+          kind == other.kind &&
+          old == other.old &&
+          newValue == other.newValue;
+}
+
 class BridgeImportedChange {
   final String row;
-  final List<BridgeCellChange> cells;
+  final List<BridgeImportedCell> cells;
 
   const BridgeImportedChange({required this.row, required this.cells});
 

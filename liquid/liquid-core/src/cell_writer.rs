@@ -22,6 +22,7 @@ pub(crate) struct RowCells<'a> {
     entry: ObjId,
     cells: ObjId,
     keyed: HashSet<String>,
+    several: HashSet<String>,
 }
 
 impl CellWriter {
@@ -63,13 +64,21 @@ impl CellWriter {
         index.cells(row).ok_or(Error::NotFound)?;
         let entry = model::live_in(doc, &self.rows, row.as_str()).ok_or(Error::NotFound)?;
         let cells = database::map(doc, &entry, CELLS)?;
-        let keys = doc.keys(&cells);
-        let keyed = keys.filter_map(|key| Some(key.split_once('/')?.0.to_owned()));
+        let (mut keyed, mut several) = (HashSet::new(), HashSet::new());
+        for held in doc.map_range(&cells, ..) {
+            if let Some((field, _)) = held.key.split_once('/') {
+                keyed.insert(field.to_owned());
+            }
+            if held.conflict {
+                several.insert(held.key.to_string());
+            }
+        }
         Ok(RowCells {
             row,
-            keyed: keyed.collect(),
             entry,
             cells,
+            keyed,
+            several,
         })
     }
 
@@ -110,7 +119,11 @@ impl CellWriter {
             _ => return Err(Error::WrongKind),
         };
         let place = (&row.entry, &row.cells, row.row, field);
-        let written = (by_person, row.keyed.contains(key));
+        let written = (
+            by_person,
+            row.keyed.contains(key),
+            row.several.contains(key),
+        );
         database::write_one(doc, index, place, &stored, written)?;
         Ok(true)
     }

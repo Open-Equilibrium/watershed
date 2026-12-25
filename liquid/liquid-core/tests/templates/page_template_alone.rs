@@ -346,6 +346,27 @@ impl Walk {
         self.change_own(row, before, effect, done.action);
     }
 
+    fn start_again(&mut self) {
+        let row = self.random.below(ROWS);
+        let (at, id) = self.place(row);
+        let now = self.follows(at);
+        let again = StartPagesAgain {
+            block: self.places[at].table.clone(),
+            rows: vec![id],
+            template: None,
+        };
+        let done = self.did(again);
+        let Some(before) = self.own[row].clone().filter(|_| !now.is_empty()) else {
+            assert!(matches!(done, Err(Error::Refused(_))), "{done:?}");
+            return;
+        };
+        let effect = Effect {
+            gone: before.clone(),
+            came: now,
+        };
+        self.change_own(row, before, effect, done.unwrap().action);
+    }
+
     fn try_quietly(&mut self, change: Mutation) {
         if let Ok(applied) = self.did(change) {
             self.done.push((applied.action, None));
@@ -719,7 +740,7 @@ impl Walk {
         }
         let mut store = w.into_store();
         let damaged = store.chunks(&template).unwrap();
-        assert!(store.replace(&template, &damaged, whole).unwrap());
+        assert_eq!(store.replace(&template, &damaged, whole), Ok(Some(0)));
         self.w = Workspace::open(store).unwrap();
     }
 
@@ -879,7 +900,7 @@ impl Walk {
     }
 
     fn step(&mut self) {
-        match self.random.below(26) {
+        match self.random.below(28) {
             0..5 => self.write(),
             5..8 => self.change_template(),
             8 => self.change_setting(),
@@ -895,6 +916,7 @@ impl Walk {
             21 | 22 => self.change_chart(),
             23 => self.unlink(),
             24 => self.remove_row(),
+            25 | 26 => self.start_again(),
             _ => self.change_value(),
         }
         self.hear();

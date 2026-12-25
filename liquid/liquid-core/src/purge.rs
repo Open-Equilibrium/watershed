@@ -806,10 +806,10 @@ impl<S: Store> Workspace<S> {
             recorded.dropped.push(kept.clone());
             if let Some(loaded) = self.docs.get_mut(&kept) {
                 *loaded = Loaded {
-                    bytes,
                     uncompressed,
                     ..Loaded::new(fresh, 1)
                 };
+                loaded.was_packed(bytes);
                 loaded.follows.stay_until(self.changes);
             }
         }

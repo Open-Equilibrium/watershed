@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::markdown::{self, Item, Line};
 use crate::role::Scope;
 use crate::store::Store;
+use crate::value_link::linked;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::{
     Actor, AreaId, BlockId, BlockKind, Cell, Changed, Created, Document, Error, FieldKind, Layout,
@@ -103,7 +104,7 @@ impl Names {
     }
 }
 
-fn linked_page(url: &str) -> Option<&str> {
+pub(crate) fn linked_page(url: &str) -> Option<&str> {
     url.strip_prefix(PAGE_LINK)?.split('/').next()
 }
 
@@ -284,7 +285,7 @@ struct Import<'a> {
 }
 
 impl<S: Store> Workspace<S> {
-    fn step(
+    pub(crate) fn step(
         &mut self,
         mutation: &Mutation,
         written: &mut Written,
@@ -348,6 +349,89 @@ impl<S: Store> Workspace<S> {
             self.fill_page(&page, &files[index].path, None, items, &mut import)?;
         }
         Ok(import.written)
+    }
+
+    pub(crate) fn fill_after(
+        &mut self,
+        page: &PageId,
+        after: Option<ViewId>,
+        items: Vec<Item>,
+        written: &mut Written,
+    ) -> Result<(), Error> {
+        let mut import = Import {
+            written: std::mem::take(written),
+            pages: HashMap::new(),
+            images: HashMap::new(),
+        };
+        self.fill_page(page, "", after, items, &mut import)?;
+        *written = import.written;
+        Ok(())
+    }
+
+    pub(crate) fn fill_before(
+        &mut self,
+        page: &PageId,
+        place: (&ViewId, usize),
+        items: Vec<Item>,
+        written: &mut Written,
+    ) -> Result<(), Error> {
+        let (view, at) = place;
+        let order = self.page(page)?.1;
+        let block = order.view(view).ok_or(Error::NotFound)?.block.clone();
+        if at == 0 {
+            let after = order.above(view).map(|above| above.id.clone());
+            written.changed.push(Changed::Block(page.clone(), block));
+            return self.fill_after(page, after, items, written);
+        }
+        let split = Mutation::EditSection {
+            page: page.clone(),
+            block,
+            edits: vec![crate::SectionEdit::Split {
+                at,
+                style: crate::TextStyle::Paragraph,
+            }],
+        };
+        self.step(&split, written)?;
+        let below = Mutation::BreakSection {
+            page: page.clone(),
+            view: view.clone(),
+            at,
+            id: None,
+        };
+        let (block, _) = self.created(&below, written)?;
+        written.changed.push(Changed::Block(page.clone(), block));
+        self.fill_after(page, Some(view.clone()), items, written)
+    }
+
+    pub(crate) fn title_as_read(&mut self, page: &PageId) -> Result<String, Error> {
+        let area = self.area_of(page)?;
+        match self.page_entry(&area, page)? {
+            Some(entry) => Ok(entry.title),
+            None => self.row_page_title(page)?.ok_or(Error::NotFound),
+        }
+    }
+
+    pub(crate) fn page_markdown(
+        &mut self,
+        by: &Permission,
+        page: &PageId,
+    ) -> Result<(String, Vec<LeftOut>), Error> {
+        let title = self.title_as_read(page)?;
+        self.scanning(|w| {
+            let mut left_out = Vec::new();
+            let mut items = w.row_items(page, by.into(), &mut None)?;
+            if w.hidden_template(by, page)?.is_none() {
+                items.extend(w.page_items(page, by, &mut left_out)?);
+            }
+            let mut ids = w.value_ids(page)?.into_iter();
+            let items = items.into_iter().map(|item| match item {
+                Item::Line(line) => Item::Line(linked(line, &mut ids)),
+                item => item,
+            });
+            let items: Vec<Item> = items.collect();
+            let text = markdown::write(Some(&title), &items, &|url| url.to_string());
+            Ok((text, left_out))
+        })
     }
 
     fn fill_page(
@@ -837,7 +921,8 @@ impl<S: Store> Workspace<S> {
         let mut items = Vec::new();
         match view.kind.clone() {
             BlockKind::Section => {
-                for paragraph in self.section(page, &view.block)?.unwrap_or_default() {
+                let hidden = self.hidden_values(reader.by, page, &view.block)?;
+                for paragraph in self.legible_section(page, &view.block, &hidden)? {
                     items.push(Item::Line(Line {
                         style: paragraph.style,
                         indent: paragraph.indent,
@@ -1033,7 +1118,7 @@ impl<S: Store> Workspace<S> {
 
 fn shown_text(field: &crate::Field, row: &crate::Row, hidden: &[crate::FieldId]) -> String {
     if hidden.contains(&field.id) {
-        return "hidden".to_owned();
+        return crate::section_value::HIDDEN.to_owned();
     }
     if let Some(value) = row.computed(&field.id) {
         return value_text(value);

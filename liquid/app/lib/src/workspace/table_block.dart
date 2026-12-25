@@ -471,7 +471,10 @@ class _TableBlockState()
     _announcing?.cancel();
     _grip.dispose();
     _dragEnded();
-    if (_summed) _state.showSelected(null);
+    if (_summed) {
+      final state = _state;
+      scheduleMicrotask(() => state.showSelected(null));
+    }
     _summed = false;
     _fill.dispose();
     _range

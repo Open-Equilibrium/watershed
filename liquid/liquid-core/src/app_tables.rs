@@ -169,7 +169,8 @@ impl<S: Store> Workspace<S> {
                         option.id.as_str() == id && declared.options.contains(&option.name)
                     }),
                 };
-                let crowded = database::surplus(index, &database, &field.id, &kept, (0, 0))?.count;
+                let crowded =
+                    database::surplus(index, &database, &field.id, &kept, 2, (0, 0))?.count;
                 if crowded > 0 {
                     drops.push(format!(
                         "all but one value of {} of {}",

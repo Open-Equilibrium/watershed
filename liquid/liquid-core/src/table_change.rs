@@ -152,6 +152,11 @@ impl<S: Store> Workspace<S> {
             self.write_links(change, &mut written)?;
             self.write_new_rows(change)?;
         }
+        for change in tables {
+            for field in change.fields.iter().filter(|field| !field.added) {
+                self.field_retyped(&change.table, &field.field, &mut written)?;
+            }
+        }
         for (change, others) in tables.iter().zip(&kept) {
             self.write_changed_cells(change, others, by_person)?;
             self.write_removed_rows(change, &mut written)?;

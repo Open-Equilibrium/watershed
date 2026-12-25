@@ -192,7 +192,7 @@ pub trait Store {
         document: &Document,
         chunks: &[Vec<u8>],
         snapshot: Vec<u8>,
-    ) -> Result<bool, Error>;
+    ) -> Result<Option<usize>, Error>;
     fn loose(&mut self) -> Result<Vec<Document>, Error>;
     fn tidy(&mut self) -> Result<bool, Error>;
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error>;
@@ -254,9 +254,9 @@ pub trait Store {
     fn matched(
         &mut self,
         words: &[String],
-        found: Found,
+        kinds: &[Found],
         limit: usize,
-    ) -> Result<Vec<IndexMatch>, Error>;
+    ) -> Result<Vec<(Found, IndexMatch)>, Error>;
     fn every_match(&mut self, words: &[String], found: Found) -> Result<Vec<IndexMatch>, Error>;
     fn matched_text(
         &mut self,
@@ -459,13 +459,14 @@ impl Store for MemoryStore {
         document: &Document,
         chunks: &[Vec<u8>],
         snapshot: Vec<u8>,
-    ) -> Result<bool, Error> {
+    ) -> Result<Option<usize>, Error> {
         let stored = self.chunks.get_mut(document);
-        let Some(stored) = stored.filter(|stored| *stored == chunks) else {
-            return Ok(false);
+        let Some(stored) = stored.filter(|stored| !chunks.is_empty() && stored.starts_with(chunks))
+        else {
+            return Ok(None);
         };
-        *stored = vec![snapshot];
-        Ok(true)
+        stored.splice(..chunks.len(), [snapshot]);
+        Ok(Some(stored.len() - 1))
     }
 
     fn loose(&mut self) -> Result<Vec<Document>, Error> {
@@ -690,9 +691,18 @@ impl Store for MemoryStore {
     fn matched(
         &mut self,
         words: &[String],
-        found: Found,
+        kinds: &[Found],
         limit: usize,
-    ) -> Result<Vec<IndexMatch>, Error> {
+    ) -> Result<Vec<(Found, IndexMatch)>, Error> {
+        let mut hits = Vec::new();
+        for found in kinds {
+            let here = self.every_match(words, *found)?.into_iter().take(limit);
+            hits.extend(here.map(|hit| (*found, hit)));
+        }
+        Ok(hits)
+    }
+
+    fn every_match(&mut self, words: &[String], found: Found) -> Result<Vec<IndexMatch>, Error> {
         let mut sections: Vec<(String, Vec<&IndexEntry>)> = Vec::new();
         let mut at = HashMap::new();
         for (kind, id, entry) in &self.search {
@@ -715,7 +725,6 @@ impl Store for MemoryStore {
                     })
                 })
             })
-            .take(limit)
             .filter_map(|(id, chunks)| {
                 let entry = chunks.first()?;
                 Some(IndexMatch {
@@ -725,10 +734,6 @@ impl Store for MemoryStore {
                 })
             })
             .collect())
-    }
-
-    fn every_match(&mut self, words: &[String], found: Found) -> Result<Vec<IndexMatch>, Error> {
-        self.matched(words, found, usize::MAX)
     }
 
     fn matched_text(
