@@ -192,6 +192,7 @@ class const _ThreadChooser({
 
 class _ThreadChooserState() extends State<_ThreadChooser> {
   var _query = '';
+  var _chosen = 0;
 
   static String _project(HostThread listed) =>
       listed.root
@@ -220,6 +221,34 @@ class _ThreadChooserState() extends State<_ThreadChooser> {
             _project(listed).toLowerCase().contains(query))
           listed,
     ];
+    final free = <HostThread>[];
+    final linked = <int, List<Widget>>{};
+    for (final listed in shown) {
+      if (widget.linked.contains(listed.thread.id)) {
+        (linked[free.length] ??= []).add(
+          Opacity(
+            opacity: 0.5,
+            child: Container(
+              height: WsMetrics.rowMenu,
+              padding: const .symmetric(horizontal: menuInset),
+              child: _ThreadRow(listed, 'Linked'),
+            ),
+          ),
+        );
+      } else {
+        free.add(listed);
+      }
+    }
+    final picker = Picker(
+      count: free.length,
+      chosen: _chosen,
+      onChoose: (index) => setState(() => _chosen = index),
+      onTake: (index) => Navigator.of(context).pop(free[index]),
+      before: {
+        for (final MapEntry(:key, :value) in linked.entries)
+          key: MenuWidget(Column(children: value)),
+      },
+    );
     final place = state.hostNameOf(widget.address);
     final empty = query.isNotEmpty
         ? 'No matching active threads on $place. Threads on other '
@@ -228,88 +257,69 @@ class _ThreadChooserState() extends State<_ThreadChooser> {
         ? 'No active threads on $place. Threads on other environments '
               'can\'t be linked here.'
         : 'No active threads found.';
-    return ActionDialog(
-      title: 'Link issue to a thread',
-      actions: [
-        GhostButton(
-          label: 'Cancel',
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ],
-      children: [
-        Semantics(
-          label: 'Choose a thread',
-          child: TextField(
-            key: const Key('issue thread search'),
-            autofocus: true,
-            onChanged: (text) => setState(() => _query = text),
-            decoration: const InputDecoration(
-              hintText: 'Search threads or projects...',
+    return Focus(
+      onKeyEvent: (_, event) => picker.key(event),
+      child: ActionDialog(
+        title: 'Link issue to a thread',
+        actions: [
+          GhostButton(
+            label: 'Cancel',
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
+        children: [
+          Semantics(
+            label: 'Choose a thread',
+            child: TextField(
+              key: const Key('issue thread search'),
+              autofocus: true,
+              onChanged: (text) => setState(() {
+                _query = text;
+                _chosen = 0;
+              }),
+              decoration: const InputDecoration(
+                hintText: 'Search threads or projects...',
+              ),
             ),
           ),
-        ),
-        if (shown.isEmpty)
-          Text(empty, style: TextStyle(color: ws.textMuted))
-        else
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 320),
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                for (final listed in shown)
-                  _ThreadRow(
-                    listed: listed,
-                    project: _project(listed),
-                    linked: widget.linked.contains(listed.thread.id),
-                  ),
-              ],
+          if (shown.isEmpty)
+            Text(empty, style: TextStyle(color: ws.textMuted))
+          else
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 320),
+              child: picker.menu(
+                (index, take) => .custom(
+                  onTap: take,
+                  child: _ThreadRow(free[index], _project(free[index])),
+                ),
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }
 
-class const _ThreadRow({
-  required final HostThread listed,
-  required final String project,
-  required final bool linked,
-}) extends StatelessWidget {
+class const _ThreadRow(final HostThread listed, final String place)
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final title = listed.thread.title.isEmpty
-        ? 'Untitled thread'
-        : listed.thread.title;
-    return InkWell(
-      onTap: linked ? null : () => Navigator.of(context).pop(listed),
-      hoverColor: ws.hover,
-      child: Opacity(
-        opacity: linked ? 0.5 : 1,
-        child: Padding(
-          padding: const .symmetric(
-            horizontal: WsMetrics.space2,
-            vertical: WsMetrics.space2,
-          ),
-          child: Row(
-            spacing: WsMetrics.space2,
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: TextStyle(color: ws.text),
-                ),
-              ),
-              Text(
-                linked ? 'Linked' : project,
-                style: smallStyle(ws.textMuted),
-              ),
-            ],
+    return Row(
+      spacing: WsMetrics.space2,
+      children: [
+        Expanded(
+          child: Text(
+            listed.thread.title.isEmpty
+                ? 'Untitled thread'
+                : listed.thread.title,
+            maxLines: 1,
+            overflow: .ellipsis,
+            style: TextStyle(color: ws.text),
           ),
         ),
-      ),
+        Text(place, style: smallStyle(ws.textMuted)),
+      ],
     );
   }
 }

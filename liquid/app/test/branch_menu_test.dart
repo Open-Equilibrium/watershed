@@ -71,6 +71,21 @@ void main() {
     expect(git.calls, ['switch main']);
   });
 
+  testWidgets('the arrows choose a ref, and a new search starts at its first', (
+    tester,
+  ) async {
+    await pump(tester);
+    await openPicker(tester);
+    await key(tester, .arrowDown);
+    await key(tester, .arrowDown);
+    await key(tester, .arrowDown);
+    await search(tester, 'fi');
+    await key(tester, .arrowDown);
+    await key(tester, .arrowDown);
+    await key(tester, .enter);
+    expect(git.calls, ['create fi']);
+  });
+
   testWidgets('a remote ref switches to the local branch of its name, and a '
       'ref checked out in a worktree opens that worktree', (tester) async {
     await pump(tester);

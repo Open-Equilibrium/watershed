@@ -9,7 +9,6 @@ import '../owned_subtree.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
-import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -241,8 +240,10 @@ class _BranchPickerState() extends State<_BranchPicker> {
   final _query = TextEditingController();
   BridgeRefs? _refs;
   String? _refsQuery;
+  String _asked = '';
 
   int _attempt = 0;
+  int _chosen = 0;
 
   @override
   void initState() {
@@ -262,6 +263,8 @@ class _BranchPickerState() extends State<_BranchPicker> {
   Future<void> _read() async {
     final attempt = ++_attempt;
     final query = _query.text.trim();
+    if (query != _asked) setState(() => _chosen = 0);
+    _asked = query;
     try {
       final refs = await widget.git.refs(query);
       if (mounted && attempt == _attempt) {
@@ -288,27 +291,44 @@ class _BranchPickerState() extends State<_BranchPicker> {
     return name;
   }
 
-  void _submit() {
-    if (widget.thread.status.value != RunStatus.idle) return;
-    final checkout = pullRequestReference(_query.text);
-    final first = _current?.refs.firstOrNull;
-    final create = _newName();
-    if (checkout != null) {
-      Navigator.of(context).pop(_Checkout(checkout));
-    } else if (first != null) {
-      Navigator.of(context).pop(first.current ? null : _Switch(first));
-    } else if (create != null) {
-      Navigator.of(context).pop(_Create(create));
-    }
-  }
+  List<_Pick> get _picks => [
+    if (pullRequestReference(_query.text) case final reference?)
+      _Checkout(reference),
+    for (final ref in _refs?.refs ?? const <BridgeRef>[]) _Switch(ref),
+    if (_newName() case final name?) _Create(name),
+  ];
+
+  bool get _running => widget.thread.status.value != RunStatus.idle;
+
+  void _take(_Pick pick) => Navigator.of(context).pop(switch (pick) {
+    _Switch(:final ref) when ref.current => null,
+    _ => pick,
+  });
+
+  Picker _picker(List<_Pick> picks, {MenuEntry? after}) => Picker(
+    count: picks.length,
+    chosen: _chosen,
+    onChoose: (index) => setState(() => _chosen = index),
+    onTake: (index) {
+      final known = _current != null || picks[index] is _Checkout;
+      if (known && !_running) _take(picks[index]);
+    },
+    before: {picks.length: ?after},
+    field: _query,
+  );
+
+  MenuEntry? _after(List<_Pick> picks) => switch (_refs) {
+    null => const MenuWidget(LoadingRow()),
+    _ when picks.isEmpty => const MenuWidget(_Foot('No results')),
+    BridgeRefs(:final refs, :final total, next: _?) => MenuWidget(
+      _Foot('Showing ${refs.length} of $total refs'),
+    ),
+    _ => null,
+  };
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final refs = _refs;
-    final checkout = pullRequestReference(_query.text);
-    final create = _newName();
-    final terms = terminologyFor(widget.status);
     return Stack(
       children: [
         Positioned(
@@ -318,18 +338,19 @@ class _BranchPickerState() extends State<_BranchPicker> {
           child: FloatingPanel(
             child: Material(
               type: .transparency,
-              child: CallbackShortcuts(
-                bindings: {const Keys(.enter).activator: _submit},
+              child: Focus(
+                onKeyEvent: (_, event) => _picker(_picks).key(event),
                 child: Padding(
                   padding: const .all(WsMetrics.space2),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxHeight: 420),
                     child: ValueListenableBuilder<RunStatus>(
                       valueListenable: widget.thread.status,
-                      builder: (context, status, _) {
-                        final running = status != .idle;
-                        return ListView(
-                          shrinkWrap: true,
+                      builder: (context, _, _) {
+                        final picks = _picks;
+                        return Column(
+                          mainAxisSize: .min,
+                          crossAxisAlignment: .stretch,
                           children: [
                             TextField(
                               key: const Key('branch-search'),
@@ -347,48 +368,13 @@ class _BranchPickerState() extends State<_BranchPicker> {
                               ),
                             ),
                             const SizedBox(height: WsMetrics.space1),
-                            if (running) const WarningNotice(stopFirstNotice),
-                            if (checkout case final reference?)
-                              _MenuRow(
-                                leading: Icon(
-                                  LucideIcons.gitPullRequest,
-                                  size: 14,
-                                  color: ws.textMuted,
-                                ),
-                                name: Text('Checkout ${terms.singular}'),
-                                detail: reference,
-                                onTap: running
-                                    ? null
-                                    : () =>
-                                          Navigator.of(context)
-                                              .pop(_Checkout(reference)),
-                              ),
-                            if (refs != null)
-                              for (final ref in refs.refs) _ref(ref, running),
-                            if (create case final name?)
-                              _MenuRow(
-                                leading: Icon(
-                                  LucideIcons.gitBranch,
-                                  size: 14,
-                                  color: ws.textMuted,
-                                ),
-                                name: Text('Create new ref “$name”'),
-                                onTap: running
-                                    ? null
-                                    : () =>
-                                          Navigator.of(context)
-                                              .pop(_Create(name)),
-                              ),
-                            if (refs == null)
-                              const LoadingRow()
-                            else if (refs.refs.isEmpty &&
-                                checkout == null &&
-                                create == null)
-                              const _Foot('No results')
-                            else if (refs.next != null)
-                              _Foot(
-                                'Showing ${refs.refs.length} of ${refs.total} refs',
-                              ),
+                            if (_running) const WarningNotice(stopFirstNotice),
+                            Flexible(
+                              child: _picker(
+                                picks,
+                                after: _after(picks),
+                              ).menu((index, _) => _row(picks[index])),
+                            ),
                           ],
                         );
                       },
@@ -403,75 +389,58 @@ class _BranchPickerState() extends State<_BranchPicker> {
     );
   }
 
-  Widget _ref(BridgeRef ref, bool running) {
+  MenuRow _row(_Pick pick) {
     final ws = context.ws;
-    return GestureDetector(
-      onSecondaryTapUp: (details) => unawaited(
-        _copyName(context, widget.state, ref.name, details.globalPosition),
+    final (leading, name, detail) = switch (pick) {
+      _Checkout(:final reference) => (
+        Icon(LucideIcons.gitPullRequest, size: 14, color: ws.textMuted),
+        'Checkout ${terminologyFor(widget.status).singular}',
+        reference,
       ),
-      child: _MenuRow(
-        leading: ref.current
+      _Create(:final name) => (
+        Icon(LucideIcons.gitBranch, size: 14, color: ws.textMuted),
+        'Create new ref “$name”',
+        null,
+      ),
+      _Switch(:final ref) => (
+        ref.current
             ? Icon(LucideIcons.check, size: 14, color: ws.accent)
-            : const SizedBox.shrink(),
-        name: Text(ref.shown),
-        detail: switch ((ref.current, ref.worktree, ref.remote, ref.default_)) {
+            : null,
+        ref.shown,
+        switch ((ref.current, ref.worktree, ref.remote, ref.default_)) {
           (true, _, _, _) => 'current',
           (_, _?, _, _) => 'worktree',
           (_, _, _?, _) => 'remote',
           (_, _, _, true) => 'default',
           _ => null,
         },
-        onTap: running
-            ? null
-            : () =>
-                  Navigator.of(context).pop(ref.current ? null : _Switch(ref)),
       ),
-    );
-  }
-}
-
-class const _MenuRow({
-  required final Widget leading,
-  required final Widget name,
-  final String? detail,
-  final VoidCallback? onTap,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return InkWell(
-      borderRadius: .circular(WsMetrics.radius),
-      onTap: onTap,
-      child: SizedBox(
-        height: 28,
-        child: Padding(
-          padding: const .symmetric(horizontal: WsMetrics.space3),
-          child: Row(
-            spacing: WsMetrics.space3,
-            children: [
-              SizedBox(width: 14, child: leading),
-              Expanded(
-                child: DefaultTextStyle.merge(
-                  style: monoStyle(
-                    context,
-                    color: onTap == null ? ws.textFaint : ws.text,
-                  ),
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  child: name,
-                ),
+    };
+    return .custom(
+      leading: SizedBox(width: 14, child: leading),
+      trailing: detail == null
+          ? null
+          : Flexible(
+              child: Text(
+                detail,
+                style: smallStyle(ws.textFaint),
+                maxLines: 1,
+                overflow: .ellipsis,
               ),
-              if (detail case final detail?)
-                Flexible(
-                  child: Text(
-                    detail,
-                    style: smallStyle(ws.textFaint),
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                  ),
-                ),
-            ],
+            ),
+      onTap: _running ? null : () => _take(pick),
+      child: GestureDetector(
+        onSecondaryTapUp: switch (pick) {
+          _Switch(:final ref) => (details) => unawaited(
+            _copyName(context, widget.state, ref.name, details.globalPosition),
           ),
+          _ => null,
+        },
+        child: Text(
+          name,
+          style: monoStyle(context, color: ws.text),
+          maxLines: 1,
+          overflow: .ellipsis,
         ),
       ),
     );
