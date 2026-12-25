@@ -6,7 +6,6 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::calculation::{self, Used, used_key, used_of};
-use crate::model;
 use crate::moving_date::Today;
 use crate::order::Order;
 use crate::section::{self, ValueRun};
@@ -17,7 +16,7 @@ use crate::workspace::{Workspace, Written};
 use crate::workspace_index::unindexed;
 use crate::{
     BlockId, BlockKind, Changed, Document, Error, Found, IndexWrite, PageId, Paragraph, SourceId,
-    TextMark,
+    TextMark, app_draft, model,
 };
 
 pub(crate) const REGISTRY: &str = "section-values";
@@ -243,6 +242,10 @@ fn shown_section(doc: &AutoCommit, block: &BlockId) -> bool {
         .window(0, usize::MAX)
         .iter()
         .any(|view| view.kind == BlockKind::Section && view.block == *block)
+}
+
+pub(crate) fn may_be_read_later(error: &Error) -> bool {
+    matches!(error, Error::Storage(_))
 }
 
 impl<S: Store> Workspace<S> {
@@ -558,21 +561,25 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn migrate_values(&mut self) -> Result<bool, Error> {
         let mut pages = Vec::new();
+        let mut areas = true;
         for area in self.all_areas()? {
-            for page in self.pages(&area.id)? {
-                pages.push(page.id);
+            match self.pages(&area.id) {
+                Ok(held) => pages.extend(held.into_iter().map(|page| page.id)),
+                Err(error) => areas &= !may_be_read_later(&error),
             }
         }
+        let rows = self.pages_beside_the_live(&mut pages)?;
         let tables = self.migrate_each(&pages, Self::migrate_tables);
         let sections = self.migrate_each(&pages, Self::migrate_sections);
-        let rows = self.pages_beside_the_live(&mut pages)?;
         let entries = self.migrate_each(&pages, Self::migrate_entries);
-        Ok(tables && sections && rows && entries)
+        Ok(areas && rows && tables && sections && entries)
     }
 
     fn pages_beside_the_live(&mut self, pages: &mut Vec<PageId>) -> Result<bool, Error> {
         for area in self.all_areas()? {
-            let doc = self.doc(&Document::Area(area.id))?;
+            let Ok(doc) = self.doc(&Document::Area(area.id)) else {
+                continue;
+            };
             for (page, _, deleted) in model::placements(doc, model::PAGES) {
                 let page = PageId::stored(&page);
                 let document = Document::Page(page.clone());
@@ -600,8 +607,7 @@ impl<S: Store> Workspace<S> {
             });
             match held {
                 Ok(held) => pages.extend(held),
-                Err(Error::NotFound) if deleted => {}
-                Err(_) => complete = false,
+                Err(error) => complete &= !may_be_read_later(&error),
             }
         }
         Ok(complete)
@@ -614,8 +620,8 @@ impl<S: Store> Workspace<S> {
     ) -> bool {
         let mut complete = true;
         for page in pages {
-            if self.page_doc(page).is_err() {
-                complete = false;
+            if let Err(error) = self.page_doc(page) {
+                complete &= !may_be_read_later(&error);
                 continue;
             }
             if pass(self, page).is_err() {
@@ -627,7 +633,28 @@ impl<S: Store> Workspace<S> {
         complete
     }
 
+    pub(crate) fn migrate_drafts(&mut self) -> Result<bool, Error> {
+        let mut complete = true;
+        for (app, ..) in model::placements(self.doc(&Document::Workspace)?, model::APPS) {
+            let document = Document::App(BlockId::stored(&app));
+            let moved = self.visiting(document.clone(), |w| {
+                match app_draft::move_old_draft(w.doc(&document)?)? {
+                    Some(_) => w.write_migrated(Written::default().also(vec![document.clone()])),
+                    None => Ok(()),
+                }
+            });
+            if let Err(error) = moved {
+                self.docs.remove(&document);
+                complete &= !may_be_read_later(&error);
+            }
+        }
+        Ok(complete)
+    }
+
     fn migrate_tables(&mut self, page: &PageId) -> Result<(), Error> {
+        if !self.page_lives(page)? {
+            return Ok(());
+        }
         let written = self.migrate_database_blocks(page)?;
         if written.new.is_empty() {
             return Ok(());

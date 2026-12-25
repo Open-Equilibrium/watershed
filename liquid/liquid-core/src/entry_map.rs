@@ -30,6 +30,7 @@ pub(crate) fn complete(doc: &mut AutoCommit) -> Result<bool, Error> {
             tab::keep(doc, &view, &id)?;
             changed = true;
         }
+        changed |= tab::list_sorts_and_filters(doc, &view)?;
     }
     Ok(changed)
 }

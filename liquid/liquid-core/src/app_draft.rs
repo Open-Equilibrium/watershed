@@ -248,7 +248,7 @@ fn draft_to_change(doc: &mut AutoCommit) -> Result<Option<ObjId>, Error> {
     }
 }
 
-fn move_old_draft(doc: &mut AutoCommit) -> Result<Option<ObjId>, Error> {
+pub(crate) fn move_old_draft(doc: &mut AutoCommit) -> Result<Option<ObjId>, Error> {
     let Some(held) = model::child(doc, &ROOT, DRAFT) else {
         return Ok(None);
     };

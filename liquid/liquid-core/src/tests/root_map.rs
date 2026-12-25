@@ -384,6 +384,7 @@ fn a_page_deleted_before_the_update_comes_back_with_its_maps() {
     };
     store.migrate(&[write]).unwrap();
     store.index(&[], Some(0)).unwrap();
+    super::not_yet_converted(&mut store);
     let mut workspace = Workspace::open(store).unwrap();
     assert_eq!(
         workspace.store.index_version().unwrap(),

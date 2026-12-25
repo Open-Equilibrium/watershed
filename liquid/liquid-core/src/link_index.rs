@@ -5,6 +5,7 @@ use automerge::{AutoCommit, ObjId, ROOT, ReadDoc};
 
 use crate::database;
 use crate::model;
+use crate::section_value::may_be_read_later;
 use crate::store::{Store, Write};
 use crate::workspace::Workspace;
 use crate::{BlockId, Document, Error};
@@ -70,6 +71,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn migrate_links(&mut self) -> Result<bool, Error> {
         let mut kept = BTreeSet::new();
         let mut unread = HashSet::new();
+        let mut complete = true;
         for table in self.every_table()? {
             let document = Document::Table(table.id.clone());
             let read = self.visiting(document.clone(), |w| {
@@ -77,7 +79,10 @@ impl<S: Store> Workspace<S> {
             });
             match read {
                 Ok(targets) => kept.extend(targets.iter().map(|target| key(target, &table.id))),
-                Err(_) => drop(unread.insert(table.id.to_string())),
+                Err(error) => {
+                    complete &= !may_be_read_later(&error);
+                    unread.insert(table.id.to_string());
+                }
             }
         }
         let doc = self.doc(&Document::Workspace)?;
@@ -96,6 +101,6 @@ impl<S: Store> Workspace<S> {
                 snapshot,
             }])?;
         }
-        Ok(unread.is_empty())
+        Ok(complete)
     }
 }
