@@ -119,7 +119,7 @@ class const _AddView({
           headings: const {1: 'Or copy the tabs of'},
           onChoose: (index) => Navigator.of(context)
               .pop(index == 0 ? [tabOfLayout(layout)] : views[index - 1].tabs),
-          itemBuilder: (context, index, chosen) => Container(
+          itemBuilder: (context, index) => Container(
             child: index == 0
                 ? text('Start with one ${layoutName(layout)} tab')
                 : Row(

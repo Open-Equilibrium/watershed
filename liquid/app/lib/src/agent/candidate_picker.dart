@@ -217,34 +217,31 @@ class _CandidatePickerState() extends State<CandidatePicker> {
           crossAxisAlignment: .stretch,
           children: [
             Flexible(
-              child: SingleChildScrollView(
-                child: ChoiceList(
-                  count: shown.length,
-                  resetOn: _query.text,
-                  header: Padding(
-                    padding: const .only(bottom: WsMetrics.space2),
-                    child: TextField(
-                      key: const Key('candidate search'),
-                      controller: _query,
-                      autofocus: true,
-                      onChanged: _typed,
-                      style: const TextStyle(fontSize: WsMetrics.fsCompact),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        hintText: words.search,
-                        border: OutlineInputBorder(
-                          borderRadius: .circular(WsMetrics.radius),
-                        ),
+              child: ChoiceList(
+                count: shown.length,
+                resetOn: _query.text,
+                header: Padding(
+                  padding: const .only(bottom: WsMetrics.space2),
+                  child: TextField(
+                    key: const Key('candidate search'),
+                    controller: _query,
+                    autofocus: true,
+                    onChanged: _typed,
+                    style: const TextStyle(fontSize: WsMetrics.fsCompact),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: words.search,
+                      border: OutlineInputBorder(
+                        borderRadius: .circular(WsMetrics.radius),
                       ),
                     ),
                   ),
-                  onChoose: (index) => setState(() {
-                    final candidate = shown[index];
-                    _picked[candidate.key] = !_on(candidate);
-                  }),
-                  itemBuilder: (context, index, _) =>
-                      _row(shown[index], ws, muted),
                 ),
+                onChoose: (index) => setState(() {
+                  final candidate = shown[index];
+                  _picked[candidate.key] = !_on(candidate);
+                }),
+                itemBuilder: (context, index) => _row(shown[index], ws, muted),
               ),
             ),
             if (_error != null)

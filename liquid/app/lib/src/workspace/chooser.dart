@@ -97,45 +97,43 @@ class _ChooserState<T extends Object>() extends State<_Chooser<T>> {
               crossAxisAlignment: .stretch,
               children: [
                 Flexible(
-                  child: SingleChildScrollView(
-                    child: ChoiceList(
-                      count: rows.length,
-                      initial: typed.isEmpty || found.isEmpty ? 0 : firstFound,
-                      resetOn: _query,
-                      headings: {
-                        if (found.isNotEmpty) firstFound: widget.heading,
-                      },
-                      header: Padding(
-                        padding: const .only(bottom: WsMetrics.space2),
-                        child: TextField(
-                          key: widget.searchKey,
-                          focusNode: _search,
-                          onChanged: (text) => setState(() => _query = text),
-                          style: const TextStyle(fontSize: WsMetrics.fsCompact),
-                          decoration: InputDecoration(
-                            isDense: true,
-                            hintText: widget.search,
-                            prefixIcon: Icon(
-                              LucideIcons.search,
-                              size: WsMetrics.iconSm,
-                              color: ws.textFaint,
-                            ),
-                            prefixIconConstraints: const BoxConstraints(
-                              minWidth: 28,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: .circular(WsMetrics.radius),
-                            ),
+                  child: ChoiceList(
+                    count: rows.length,
+                    initial: typed.isEmpty || found.isEmpty ? 0 : firstFound,
+                    resetOn: _query,
+                    headings: {
+                      if (found.isNotEmpty) firstFound: widget.heading,
+                    },
+                    header: Padding(
+                      padding: const .only(bottom: WsMetrics.space2),
+                      child: TextField(
+                        key: widget.searchKey,
+                        focusNode: _search,
+                        onChanged: (text) => setState(() => _query = text),
+                        style: const TextStyle(fontSize: WsMetrics.fsCompact),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          hintText: widget.search,
+                          prefixIcon: Icon(
+                            LucideIcons.search,
+                            size: WsMetrics.iconSm,
+                            color: ws.textFaint,
+                          ),
+                          prefixIconConstraints: const BoxConstraints(
+                            minWidth: 28,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: .circular(WsMetrics.radius),
                           ),
                         ),
                       ),
-                      onChoose: (index) =>
-                          Navigator.of(context).pop((item: rows[index])),
-                      itemBuilder: (context, index, _) => _Row(
-                        rowKey: widget.rowKey(rows[index]),
-                        label: widget.label(rows[index]),
-                        icon: widget.icon(rows[index]),
-                      ),
+                    ),
+                    onChoose: (index) =>
+                        Navigator.of(context).pop((item: rows[index])),
+                    itemBuilder: (context, index) => _Row(
+                      rowKey: widget.rowKey(rows[index]),
+                      label: widget.label(rows[index]),
+                      icon: widget.icon(rows[index]),
                     ),
                   ),
                 ),

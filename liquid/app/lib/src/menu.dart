@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderSliver;
 import 'package:flutter/services.dart';
 
 import 'addressed_text.dart';
 import 'controls.dart';
+import 'kept_looks.dart';
 import 'owned_subtree.dart';
 import 'shortcuts/keymap.dart';
 import 'theme/icons.dart';
@@ -139,14 +141,23 @@ final class const _Shown(
   final bool child = false,
 });
 
+final class const _Run(final GlobalKey key, final int first, final int end) {
+  bool holds(int index) => index >= first && index < end;
+}
+
 class _MenuState() extends State<Menu> {
   late final _focus = FocusNode(debugLabel: 'Menu', onKeyEvent: _key);
   final _rows = <int, GlobalKey>{};
+  final _runKeys = <int, GlobalKey>{};
+  final _runs = <_Run>[];
+  final _looks = KeptLooks<int>();
+  final _scroll = ScrollController();
   final _opened = <int>{};
+  late var _shown = _laidOut();
   int? _highlight;
   int? _pointed;
 
-  List<_Shown> get _shown => [
+  List<_Shown> _laidOut() => [
     for (final (top, entry) in widget.entries.indexed) ...[
       _Shown(entry, top),
       if (entry is MenuRow && entry.submenu != null && _opened.contains(top))
@@ -175,8 +186,15 @@ class _MenuState() extends State<Menu> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _looks.clear();
+  }
+
+  @override
   void didUpdateWidget(Menu old) {
     super.didUpdateWidget(old);
+    _shown = _laidOut();
     if (widget.highlight case final index? when index != old.highlight) {
       if (index != _pointed) {
         _reveal(index, down: index > (old.highlight ?? -1));
@@ -192,6 +210,7 @@ class _MenuState() extends State<Menu> {
   @override
   void dispose() {
     _focus.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -233,14 +252,32 @@ class _MenuState() extends State<Menu> {
 
   void _reveal(int index, {required bool down}) =>
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final run = _runs.where((run) => run.holds(index)).firstOrNull;
+        if (run != null) return _bringIn(run, index);
         final context = _rows[index]?.currentContext;
-        if (mounted && context != null) {
+        if (context != null) {
           Scrollable.ensureVisible(
             context,
             alignmentPolicy: down ? .keepVisibleAtEnd : .keepVisibleAtStart,
           );
         }
       });
+
+  void _bringIn(_Run run, int index) {
+    final sliver = run.key.currentContext?.findRenderObject();
+    if (sliver is! RenderSliver || !_scroll.hasClients) return;
+    final top =
+        sliver.constraints.precedingScrollExtent +
+        (index - run.first) * WsMetrics.rowMenu;
+    final room = _scroll.position;
+    final lowest = top + WsMetrics.rowMenu - room.viewportDimension;
+    if (top < room.pixels) {
+      _scroll.jumpTo(top);
+    } else if (lowest > room.pixels) {
+      _scroll.jumpTo(lowest);
+    }
+  }
 
   void _move(int? index) {
     if (index == null) return;
@@ -252,10 +289,13 @@ class _MenuState() extends State<Menu> {
   int? _flatOf(int top) =>
       _shown.indexWhere((shown) => !shown.child && shown.top == top);
 
+  void _turn(int top, {required bool open}) => setState(() {
+    open ? _opened.add(top) : _opened.remove(top);
+    _shown = _laidOut();
+  });
+
   void _toggle(int top) {
-    setState(() {
-      if (!_opened.remove(top)) _opened.add(top);
-    });
+    _turn(top, open: !_opened.contains(top));
     if (_flatOf(top) case final at?) _highlightAt(at);
   }
 
@@ -276,7 +316,7 @@ class _MenuState() extends State<Menu> {
     final shown = _shown[at];
     final entry = shown.entry;
     if (shown.child || entry is! MenuRow || entry.submenu == null) return;
-    if (!_opened.contains(shown.top)) setState(() => _opened.add(shown.top));
+    if (!_opened.contains(shown.top)) _turn(shown.top, open: true);
     final first = _shown.indexWhere((row) => row.child && row.top == shown.top);
     if (first >= 0) _move(first);
   }
@@ -286,10 +326,10 @@ class _MenuState() extends State<Menu> {
     if (at == null) return widget.onLeave?.call();
     final shown = _shown[at];
     if (shown.child) {
-      setState(() => _opened.remove(shown.top));
+      _turn(shown.top, open: false);
       _move(_flatOf(shown.top));
     } else if (_opened.contains(shown.top)) {
-      setState(() => _opened.remove(shown.top));
+      _turn(shown.top, open: false);
     } else {
       widget.onLeave?.call();
     }
@@ -360,15 +400,10 @@ class _MenuState() extends State<Menu> {
     );
   }
 
-  Widget _row(
-    BuildContext context,
-    int index,
-    MenuRow row, {
-    required bool child,
-  }) {
+  Widget _row(int index, MenuRow row, _Shown at) {
     final ws = context.ws;
     final submenu = row.submenu;
-    final top = _shown[index].top;
+    final _Shown(:top, :child) = at;
     final open = _opened.contains(top);
     final enabled = row.onTap != null || submenu != null;
     final highlighted = enabled && index == _at;
@@ -416,7 +451,7 @@ class _MenuState() extends State<Menu> {
                 Expanded(
                   child:
                       row.child ??
-                      (row.wrap ? _wrapped(context, row) : null) ??
+                      (row.wrap ? _wrapped(row) : null) ??
                       _labelled(ws, row, tint ?? ws.text),
                 ),
                 if (submenu != null)
@@ -500,7 +535,7 @@ class _MenuState() extends State<Menu> {
     );
   }
 
-  Widget _wrapped(BuildContext context, MenuRow row) {
+  Widget _wrapped(MenuRow row) {
     final ws = context.ws;
     return Column(
       crossAxisAlignment: .start,
@@ -523,63 +558,131 @@ class _MenuState() extends State<Menu> {
     );
   }
 
+  Widget _entry(int index) {
+    final shown = _shown[index];
+    return _looks(index, (
+      switch (shown.entry) {
+        MenuHeading(:final text) => text,
+        final entry => entry,
+      },
+      shown.top,
+      shown.child,
+      index == _at,
+      _opened.contains(shown.top),
+    ), () => _drawn(index, shown));
+  }
+
+  Widget _drawn(int index, _Shown shown) {
+    final ws = context.ws;
+    return switch (shown.entry) {
+      final MenuRow row => _row(index, row, shown),
+      MenuHeading(:final text) => Padding(
+        padding: const .fromLTRB(
+          menuInset,
+          WsMetrics.space3,
+          menuInset,
+          WsMetrics.space1,
+        ),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: WsMetrics.fsSmall,
+            height: (WsMetrics.lhSmallDense) / WsMetrics.fsSmall,
+            fontWeight: WsMetrics.fwSemibold,
+            color: ws.textMuted,
+          ),
+        ),
+      ),
+      MenuWidget(:final child) => child,
+      MenuDivider() => Padding(
+        padding: const .symmetric(
+          vertical: Menu._dividerGap,
+          horizontal: WsMetrics.space1,
+        ),
+        child: Divider(height: 1, thickness: 1, color: ws.glassRim),
+      ),
+    };
+  }
+
+  Widget _keyedEntry(int index) => KeyedSubtree(
+    key: _rows.putIfAbsent(index, GlobalKey.new),
+    child: _entry(index),
+  );
+
+  static bool _even(_Shown shown) => switch (shown.entry) {
+    MenuRow(:final wrap) => !wrap,
+    _ => false,
+  };
+
+  List<Widget> _slivers() {
+    _runs.clear();
+    final slivers = <Widget>[];
+    var index = 0;
+    var rows = 0;
+    while (index < _shown.length) {
+      final first = index;
+      while (index < _shown.length && _even(_shown[index])) {
+        index++;
+      }
+      if (index == first) {
+        final entry = _keyedEntry(index);
+        slivers.add(
+          SliverToBoxAdapter(
+            child: _shown[index].entry is MenuRow
+                ? IndexedSemantics(index: rows++, child: entry)
+                : entry,
+          ),
+        );
+        index++;
+        continue;
+      }
+      final run = _Run(
+        _runKeys.putIfAbsent(_runs.length, GlobalKey.new),
+        first,
+        index,
+      );
+      _runs.add(run);
+      slivers.add(
+        SliverFixedExtentList(
+          key: run.key,
+          itemExtent: WsMetrics.rowMenu,
+          delegate: SliverChildBuilderDelegate(
+            (context, at) => _entry(first + at),
+            childCount: index - first,
+            semanticIndexOffset: rows,
+          ),
+        ),
+      );
+      rows += index - first;
+    }
+    return slivers;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     final list = Padding(
       padding: const .all(WsMetrics.space2),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final column = Column(
+          if (constraints.hasBoundedHeight) {
+            return CustomScrollView(
+              controller: _scroll,
+              shrinkWrap: true,
+              semanticChildCount: _shown
+                  .where((shown) => shown.entry is MenuRow)
+                  .length,
+              slivers: _slivers(),
+            );
+          }
+          _runs.clear();
+          return Column(
             mainAxisSize: .min,
             crossAxisAlignment: .stretch,
             children: [
-              for (final (index, shown) in _shown.indexed)
-                KeyedSubtree(
-                  key: _rows.putIfAbsent(index, GlobalKey.new),
-                  child: switch (shown.entry) {
-                    MenuRow row => _row(
-                      context,
-                      index,
-                      row,
-                      child: shown.child,
-                    ),
-                    MenuHeading(:final text) => Padding(
-                      padding: const .fromLTRB(
-                        menuInset,
-                        WsMetrics.space3,
-                        menuInset,
-                        WsMetrics.space1,
-                      ),
-                      child: Text(
-                        text,
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsSmall,
-                          height: (WsMetrics.lhSmallDense) / WsMetrics.fsSmall,
-                          fontWeight: WsMetrics.fwSemibold,
-                          color: ws.textMuted,
-                        ),
-                      ),
-                    ),
-                    MenuWidget(:final child) => child,
-                    MenuDivider() => Padding(
-                      padding: const .symmetric(
-                        vertical: Menu._dividerGap,
-                        horizontal: WsMetrics.space1,
-                      ),
-                      child: Divider(
-                        height: 1,
-                        thickness: 1,
-                        color: ws.glassRim,
-                      ),
-                    ),
-                  },
-                ),
+              for (var index = 0; index < _shown.length; index++)
+                _keyedEntry(index),
             ],
           );
-          return constraints.hasBoundedHeight
-              ? SingleChildScrollView(child: column)
-              : column;
         },
       ),
     );
@@ -1009,8 +1112,7 @@ final class const Picker({
 class const ChoiceList({
   super.key,
   required final int count,
-  required final Widget Function(BuildContext context, int index, bool chosen)
-  itemBuilder,
+  required final IndexedWidgetBuilder itemBuilder,
   required final ValueChanged<int> onChoose,
   final Map<int, String> headings = const {},
   final Widget? header,
@@ -1066,13 +1168,19 @@ class _ChoiceListState() extends State<ChoiceList> {
   Widget build(BuildContext context) => Focus(
     focusNode: _focus,
     child: Column(
+      mainAxisSize: .min,
       crossAxisAlignment: .stretch,
       children: [
         ?widget.header,
-        _picker.menu(
-          (index, take) => .custom(
-            child: widget.itemBuilder(context, index, index == _chosen),
-            onTap: take,
+        Flexible(
+          child: KeyedSubtree(
+            key: ValueKey(widget.resetOn),
+            child: _picker.menu(
+              (index, take) => .custom(
+                child: widget.itemBuilder(context, index),
+                onTap: take,
+              ),
+            ),
           ),
         ),
       ],
@@ -1084,34 +1192,28 @@ Widget choiceMenu(List<(String, bool, VoidCallback)> choices) => FloatingPanel(
   width: WsMetrics.widthMenu,
   child: ConstrainedBox(
     constraints: const BoxConstraints(maxHeight: 320),
-    child: SingleChildScrollView(
-      child: ChoiceList(
-        count: choices.length,
-        onChoose: (index) => choices[index].$3(),
-        itemBuilder: (context, index, _) {
-          final (label, checked, _) = choices[index];
-          final ws = context.ws;
-          return Row(
-            spacing: WsMetrics.space2,
-            children: [
-              Expanded(
-                child: AddressedText(
-                  label,
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-                ),
+    child: ChoiceList(
+      count: choices.length,
+      onChoose: (index) => choices[index].$3(),
+      itemBuilder: (context, index) {
+        final (label, checked, _) = choices[index];
+        final ws = context.ws;
+        return Row(
+          spacing: WsMetrics.space2,
+          children: [
+            Expanded(
+              child: AddressedText(
+                label,
+                maxLines: 1,
+                overflow: .ellipsis,
+                style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
               ),
-              if (checked)
-                Icon(
-                  LucideIcons.check,
-                  size: WsMetrics.iconMd,
-                  color: ws.accent,
-                ),
-            ],
-          );
-        },
-      ),
+            ),
+            if (checked)
+              Icon(LucideIcons.check, size: WsMetrics.iconMd, color: ws.accent),
+          ],
+        );
+      },
     ),
   ),
 );
