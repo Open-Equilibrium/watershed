@@ -833,6 +833,12 @@ impl Store for Sqlite {
         })
     }
 
+    fn keeps_under(&mut self, kind: KeptKind, prefix: &str) -> Result<bool, Error> {
+        let sql = "SELECT EXISTS (SELECT 1 FROM kept
+                   WHERE kind = ?1 AND id >= ?2 AND id < ?2 || char(0x10FFFF))";
+        scalar(&self.connection, sql, [kind.key(), prefix]).map_err(failed)
+    }
+
     fn source_path(&mut self, source: &SourceId) -> Result<Option<String>, Error> {
         let sql = "SELECT path FROM source_paths WHERE source = ?1";
         lookup(&self.connection, sql, [source.as_str()])

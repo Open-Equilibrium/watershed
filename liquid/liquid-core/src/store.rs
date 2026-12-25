@@ -242,6 +242,7 @@ pub trait Store {
     fn remember(&mut self, key: &str, value: Option<&str>, most: usize) -> Result<(), Error>;
     fn kept(&mut self, kind: KeptKind, id: &str) -> Result<Option<String>, Error>;
     fn kept_under(&mut self, kind: KeptKind, prefix: &str) -> Result<Vec<(String, String)>, Error>;
+    fn keeps_under(&mut self, kind: KeptKind, prefix: &str) -> Result<bool, Error>;
     fn source_path(&mut self, source: &SourceId) -> Result<Option<String>, Error>;
     fn locate(&mut self, source: &SourceId, path: &str) -> Result<(), Error>;
     fn read_through(&mut self, source: &SourceId) -> Result<Option<String>, Error>;
@@ -629,6 +630,11 @@ impl Store for MemoryStore {
         Ok(pairs
             .map(|((_, id), (_, value))| (id.clone(), value.clone()))
             .collect())
+    }
+
+    fn keeps_under(&mut self, kind: KeptKind, prefix: &str) -> Result<bool, Error> {
+        let mut kept = self.kept.keys();
+        Ok(kept.any(|(known, id)| *known == kind && id.starts_with(prefix)))
     }
 
     fn source_path(&mut self, source: &SourceId) -> Result<Option<String>, Error> {
