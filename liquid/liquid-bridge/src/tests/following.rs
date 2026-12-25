@@ -1,3 +1,7 @@
+use std::time::{Duration, Instant};
+
+use liquid_core::BlockId;
+
 use super::space::{Space, all_of, mutation, query};
 use super::workspace::typed;
 use crate::api::workspace::{BridgeResource, BridgeResourceKind};
@@ -102,4 +106,25 @@ fn a_page_nothing_follows_leaves_memory_after_each_call() {
     let refused = space.apply(typed(&space.page, &space.block, 99, "x"));
     assert_eq!(refused.unwrap_err(), "text position out of range");
     assert!(!loaded(), "after a refused write");
+}
+
+#[test]
+fn the_table_read_last_leaves_memory_by_itself_once_nothing_reads_it() {
+    let space = Space::new("last-table");
+    let table = space.table("Costs");
+    let id = BlockId::parse(&table).unwrap();
+    space.rest_last_table(Duration::from_secs(600));
+    space.row(&table);
+    assert!(space.is_table_loaded(&id), "for the next read");
+    space.rest_nothing();
+    space.close(1);
+    assert!(!space.is_table_loaded(&id));
+    space.rest_last_table(Duration::from_millis(300));
+    let read = Instant::now();
+    space.row(&table);
+    while space.is_table_loaded(&id) {
+        assert!(read.elapsed().as_secs() < 30, "the Table never leaves");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(read.elapsed().as_millis() >= 290, "it stays for a while");
 }

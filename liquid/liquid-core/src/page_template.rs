@@ -140,6 +140,10 @@ impl Follows {
         unstored.map(|(_, change)| change).collect()
     }
 
+    pub(crate) fn holds_unstored(&self) -> bool {
+        !self.unstored.is_empty()
+    }
+
     pub(crate) fn stay_until(&mut self, now: u64) {
         self.checked = Some(now);
     }

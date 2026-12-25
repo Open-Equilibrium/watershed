@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::database::ID_BYTES;
 use crate::{AutomationId, Cell, FieldId, OptionId};
 
 pub(crate) const MARK: &str = "ai.";
@@ -67,6 +68,10 @@ impl AiMark {
             } if own != Some(replica) => Some(computer),
             _ => None,
         }
+    }
+
+    pub(crate) fn held_bytes(&self) -> usize {
+        2 * ID_BYTES + self.chances.len() * (size_of::<Chance>() + ID_BYTES)
     }
 
     pub(crate) fn waits(&self) -> bool {

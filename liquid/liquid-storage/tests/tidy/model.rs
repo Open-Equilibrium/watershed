@@ -188,8 +188,10 @@ impl Twins {
         let replaced = self
             .both(|store| store.replace(&document, &chunks, snapshot.clone()))
             .unwrap();
-        assert_eq!(replaced, !overtaken);
-        self.done.replaced += usize::from(replaced);
+        let later = self.plain.chunks(&document).unwrap().len() - 1;
+        assert_eq!(replaced, Some(later));
+        assert_eq!(later > 0, overtaken);
+        self.done.replaced += usize::from(!overtaken);
         self.done.overtaken += usize::from(overtaken);
     }
 
