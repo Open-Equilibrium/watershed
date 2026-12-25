@@ -448,7 +448,12 @@ pub(crate) fn edit(doc: &mut AutoCommit, text: &ObjId, edit: &SectionEdit) -> Re
         }
         SectionEdit::Clear { start, end } => {
             range(doc, text, *start, *end)?;
-            for name in MARKS {
+            let laid = marks::of(doc, text, None)?;
+            let laid = laid
+                .iter()
+                .filter(|mark| mark.start < *end && *start < mark.end);
+            let laid: HashSet<&str> = laid.map(|mark| mark.name()).collect();
+            for name in MARKS.into_iter().filter(|name| laid.contains(name)) {
                 unmark(doc, text, *start, *end, name)?;
             }
         }
