@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ROOT, ReadDoc, Value};
+use automerge::{AutoCommit, ROOT, ReadDoc};
 
 use crate::app::{ENTRY, put_connections, read_connections};
 use crate::app_files::read_files;
@@ -67,29 +67,6 @@ pub(crate) const VIEW: &[&str] = &[
     model::ROW_SORT,
     model::ROW_FILTER,
 ];
-
-fn take(
-    source: &AutoCommit,
-    from: &ObjId,
-    target: &mut AutoCommit,
-    to: &ObjId,
-    keys: &[&str],
-    names: &Names,
-) -> Result<(), Error> {
-    for key in keys {
-        match source.get(from, *key)? {
-            Some((Value::Object(kind), child)) => {
-                let made = target.put_object(to, *key, kind)?;
-                patch::copy(source, &child, target, &made, names)?;
-            }
-            Some((Value::Scalar(scalar), _)) => {
-                target.put(to, *key, patch::renamed(&scalar, names))?;
-            }
-            None => {}
-        }
-    }
-    Ok(())
-}
 
 const ORIGIN: &str = "origin/";
 const PAST_ORIGIN: &str = "origin0";
@@ -624,20 +601,31 @@ impl<S: Store> Workspace<S> {
                 title: entry.title,
                 icon: entry.icon,
                 template: entry.template && (brought || page != root),
-                doc: self.page_part(page, views, of_brought(brought, threads), names)?,
+                doc: self.page_part(page, views, of_brought(brought, threads), names, false)?,
             });
         }
         let pages: HashSet<&PageId> = group.pages.iter().collect();
         for ((table, kept), rows) in chosen.tables.iter().zip(&group.rows) {
+            let template = self.table_template(table)?;
+            let near = named.near(template.as_ref());
+            let top = |page: &PageId| group.brought.get(page);
+            let within = template.as_ref().and_then(top);
+            let mut shows = None;
+            if let Some(page) = self.table_shows(table)? {
+                let beside = within.is_some() && within == top(&page);
+                let copy = named.names.template(&plan.meant(&page, near || beside));
+                shows = Some(copy).filter(|copy| *copy != page);
+            }
             if stays(table.as_str()) {
+                staying
+                    .shows
+                    .extend(shows.map(|copy| (table.clone(), copy)));
                 staying.tables.push(table.clone());
                 staying
                     .pages
                     .extend(rows.iter().map(|row| row.page.clone()));
                 continue;
             }
-            let template = self.table_template(table)?;
-            let near = named.near(template.as_ref());
             let names = named.names(near);
             let with = match near {
                 true => &chosen.own,
@@ -649,6 +637,9 @@ impl<S: Store> Workspace<S> {
                 .is_some_and(|own| group.brought.contains_key(own));
             let threads = of_brought(brought, threads);
             let mut part = self.table_part(table, with, rows, threads, names)?;
+            if let Some(copy) = shows {
+                crate::page_template::set(&mut part.doc, &part.id, &copy)?;
+            }
             let workspace = self.doc(&Document::Workspace)?;
             let entry = model::entry(workspace, model::TABLES, table.as_str());
             let app = entry.as_ref().and_then(|e| e.get(crate::app::OWNING_APP));
@@ -731,12 +722,13 @@ impl<S: Store> Workspace<S> {
         Ok(shown)
     }
 
-    fn page_part(
+    pub(crate) fn page_part(
         &mut self,
         page: &PageId,
         views: &[View],
         threads: Threads,
         names: &Names,
+        fixed: bool,
     ) -> Result<AutoCommit, Error> {
         let mut target = root_map::document(root_map::PAGE, &self.device);
         let mut joined = Vec::new();
@@ -754,11 +746,10 @@ impl<S: Store> Workspace<S> {
                     if model::live(&target, BLOCKS, &id).is_none() {
                         let from = model::live(source, BLOCKS, view.block.as_str())
                             .ok_or(Error::NotFound)?;
-                        let to = model::insert(&mut target, BLOCKS, &id, &[])?;
-                        match taken(&view.kind, threads) {
-                            Some(keys) => take(source, &from, &mut target, &to, keys, names)?,
-                            None => patch::copy(source, &from, &mut target, &to, names)?,
-                        }
+                        let keys = taken(&view.kind, threads);
+                        let place = (BLOCKS, id.as_str());
+                        let to =
+                            patch::create(source, (&from, keys), &mut target, place, &[], names)?;
                         match view.kind {
                             BlockKind::Conversation => {
                                 crate::conversation::begin(&mut target, &to)?;
@@ -773,12 +764,18 @@ impl<S: Store> Workspace<S> {
                 }
             };
             let from = model::live(source, VIEWS, view.id.as_str()).ok_or(Error::NotFound)?;
-            let made = ViewId::new()?;
-            let sort = crate::sort_key::between(last.as_deref(), None)?;
+            let made = match fixed {
+                true => ViewId::stored(&names.of(view.id.as_str())),
+                false => ViewId::new()?,
+            };
+            let sort = match model::string(source, &from, SORT).filter(|_| fixed) {
+                Some(sort) => sort,
+                None => crate::sort_key::between(last.as_deref(), None)?,
+            };
             let fields = [(field, id.as_str()), (SORT, sort.as_str())];
-            let to = model::insert(&mut target, VIEWS, made.as_str(), &fields)?;
+            let (from, place) = ((&from, Some(VIEW)), (VIEWS, made.as_str()));
+            let to = patch::create(source, from, &mut target, place, &fields, names)?;
             last = Some(sort);
-            take(source, &from, &mut target, &to, VIEW, names)?;
             if let Some(joined) = joined {
                 joined::write(&mut target, &to, None, &joined.of_shown().renamed(names)?)?;
             }
@@ -810,7 +807,7 @@ impl<S: Store> Workspace<S> {
         )?;
         let mut pages = Vec::new();
         for RowShown { row, page, views } in rows {
-            let doc = self.page_part(page, views, threads, names)?;
+            let doc = self.page_part(page, views, threads, names, false)?;
             let row = row.clone();
             pages.push(RowPart { row, doc });
         }

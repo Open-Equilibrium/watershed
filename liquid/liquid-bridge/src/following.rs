@@ -80,7 +80,7 @@ impl LiquidWorkspace {
     }
 
     #[cfg(test)]
-    pub(crate) fn crash_app_view_worker(&self, view: i64) {
+    pub(crate) fn crash_app_view_worker(&self, view: i64, after_actions: usize) {
         let Ok(inner) = self.state() else {
             return;
         };
@@ -89,7 +89,7 @@ impl LiquidWorkspace {
             .get(&view)
             .and_then(|block| inner.views.get(block))
         {
-            let _ = driver.sender.send(ViewMsg::Crash);
+            let _ = driver.sender.send(ViewMsg::Crash { after_actions });
         }
     }
 
@@ -111,10 +111,18 @@ impl Inner {
         self.subscriptions.notify(BridgeResource::all_of(kind));
     }
 
+    fn with_shown(&mut self, changed: &[Changed]) -> Vec<Changed> {
+        let heard = self.subscriptions.heard();
+        let mut all = changed.to_vec();
+        all.extend(self.workspace.changed_on_shown(&heard, changed));
+        all
+    }
+
     pub(crate) fn notify(&mut self, changed: &[Changed]) {
         if let Some(waker) = self.tidy.as_ref().filter(|_| !changed.is_empty()) {
             let _ = waker.send(());
         }
+        let changed = &self.with_shown(changed);
         for change in changed {
             self.subscriptions.notify(BridgeResource::of(change));
             if let Changed::Comments(_, Some(table)) = change {
@@ -237,14 +245,22 @@ impl Inner {
         let charted: HashSet<&BlockId> = charted.collect();
         let views = &self.views;
         let app = |block: &BlockId| subscriptions.follows_app(block) || views.contains_key(block);
-        self.workspace.rest_unkept(|document| match document {
+        let packs = self.workspace.rest_unkept(|document| match document {
             Document::Page(page) | Document::Comments(page) => subscriptions.follows(page),
             Document::Table(table) => subscriptions.follows_table(table) || charted.contains(table),
             Document::App(block) => app(block),
             _ => true,
         });
+        if let Some(waker) = self.tidy.as_ref().filter(|_| packs) {
+            let _ = waker.send(());
+        }
         self.workspace.retain_apps(app);
         self.workspace
             .release_files(|source| subscriptions.follows_source(source));
+        if self.workspace.last_table_leaves_in().is_some()
+            && let Some(waker) = &self.typing
+        {
+            let _ = waker.send(());
+        }
     }
 }

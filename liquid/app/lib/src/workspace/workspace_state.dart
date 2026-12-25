@@ -5,6 +5,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../format.dart' show counted;
 import '../random_hex.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/calculation.dart';
@@ -691,14 +692,33 @@ class WorkspaceState(
       roles.value.where((kept) => kept.id == role).firstOrNull?.setup.name ??
       'a deleted Role';
 
+  static const _mostNotices = 3;
+
   void ran(List<BridgeRan> ran) {
+    final named = <String, List<BridgeRan>>{};
     for (final run in ran) {
-      if (run.failure case final failure?) {
-        _notify(.error, '“${run.name}” did not run: $failure');
-      } else {
-        for (final text in run.notices) {
-          _notify(.warning, text);
-        }
+      (named[run.name] ??= []).add(run);
+    }
+    for (final MapEntry(key: name, value: runs) in named.entries) {
+      final failed = [for (final run in runs) ?run.failure];
+      if (failed case [final first, ...]) {
+        final often = failed.length == 1
+            ? ''
+            : ' on ${counted(failed.length, 'row')}';
+        _notify(.error, '“$name” did not run$often: $first');
+      }
+      final notices = [
+        for (final run in runs)
+          if (run.failure == null) ...run.notices,
+      ];
+      for (final text in notices.take(_mostNotices)) {
+        _notify(.warning, text);
+      }
+      if (notices.length > _mostNotices) {
+        _notify(
+          .warning,
+          'And ${notices.length - _mostNotices} more from “$name”',
+        );
       }
     }
   }
@@ -707,7 +727,7 @@ class WorkspaceState(
       track(_press(table, row, field));
 
   Future<void> _press(String table, String row, String field) async {
-    if (_switchedOff(table, field) case final off?) {
+    if (switchedOff(table, field) case final off?) {
       return showAutomation?.call(off);
     }
     await settled;
@@ -718,7 +738,7 @@ class WorkspaceState(
     }
   }
 
-  String? _switchedOff(String table, String field) {
+  String? switchedOff(String table, String field) {
     final started = automations.value.where((automation) {
       final trigger = automation.setup.trigger;
       return trigger?.kind == .clicked &&

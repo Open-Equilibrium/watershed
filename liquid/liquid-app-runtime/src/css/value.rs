@@ -37,6 +37,7 @@ pub struct Context {
     pub width: f64,
     pub height: f64,
     pub container: (f64, f64),
+    pub stands: bool,
     pub dark: bool,
     pub colour: Rgba,
     pub zoom: f64,
@@ -55,6 +56,7 @@ impl Default for Context {
             width: 800.0,
             height: 600.0,
             container: (800.0, 600.0),
+            stands: false,
             dark: false,
             colour: [0.0, 0.0, 0.0, 1.0],
             zoom: 1.0,
@@ -265,6 +267,10 @@ fn one(token: &Token, context: &Context) -> Result<Quantity, String> {
 fn dimension(number: f64, unit: &str, context: &Context) -> Result<Quantity, String> {
     let (width, height) = (context.width / 100.0, context.height / 100.0);
     let (across, down) = (context.container.0 / 100.0, context.container.1 / 100.0);
+    let ((inline, block), (within, beside)) = match context.stands {
+        true => ((height, width), (down, across)),
+        false => ((width, height), (across, down)),
+    };
     let (own, root) = (&context.own, &context.root);
     let zoom = match unit {
         "em" | "ch" | "ex" | "cap" | "ic" | "lh" => 1.0,
@@ -290,10 +296,14 @@ fn dimension(number: f64, unit: &str, context: &Context) -> Result<Quantity, Str
         "cm" => 96.0 / 2.54,
         "mm" => 9.6 / 2.54,
         "q" => 2.4 / 2.54,
-        "vw" | "svw" | "dvw" | "lvw" | "vi" | "svi" | "dvi" | "lvi" => width,
-        "cqw" | "cqi" => across,
-        "vh" | "svh" | "dvh" | "lvh" | "vb" | "svb" | "dvb" | "lvb" => height,
-        "cqh" | "cqb" => down,
+        "vw" | "svw" | "dvw" | "lvw" => width,
+        "vi" | "svi" | "dvi" | "lvi" => inline,
+        "cqw" => across,
+        "cqi" => within,
+        "vh" | "svh" | "dvh" | "lvh" => height,
+        "vb" | "svb" | "dvb" | "lvb" => block,
+        "cqh" => down,
+        "cqb" => beside,
         "vmin" | "svmin" | "dvmin" | "lvmin" => width.min(height),
         "cqmin" => across.min(down),
         "vmax" | "svmax" | "dvmax" | "lvmax" => width.max(height),

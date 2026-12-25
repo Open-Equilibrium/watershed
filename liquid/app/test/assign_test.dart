@@ -605,6 +605,44 @@ void main() {
     expect(desk.host.startThreads, hasLength(5));
   });
 
+  testWidgets('a button on several rows asks above five agents before it '
+      'starts any, and Undo takes all back', (tester) async {
+    final desk = await _desk(tester, assign: assignOf());
+    for (var row = 1; row <= 6; row++) {
+      desk.tickets.rowOf('r$row');
+    }
+    await tester.pumpAndSettle();
+    final button = find.byKey(ValueKey('press ${desk.tickets.button}'));
+    Finder box(int row) =>
+        find.byKey(ValueKey('pick ${desk.tickets.rowOf('r$row')}'));
+    Future<void> tickAll() async {
+      final mouse = await tester.createGesture(kind: .mouse);
+      await mouse.addPointer(
+        location: tester.getCenter(find.byType(RowButton).first),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, box(1));
+      await tap(tester, find.byKey(const Key('pick all')));
+      await mouse.removePointer();
+    }
+
+    await tickAll();
+    await tap(tester, button);
+    expectOne(find.text('Assign 6 rows at once?'));
+    expectOne(find.textContaining('Nothing has started yet.'));
+    expect(desk.tickets.starts, isEmpty);
+    await key(tester, .escape);
+    expect(desk.tickets.starts, isEmpty);
+    expect(desk.host.startThreads, isEmpty);
+
+    await tap(tester, button);
+    await tap(tester, find.text('Assign the first 5'));
+    await tester.pump(RowAgents.burst);
+    await tester.pumpAndSettle();
+    expectNone(find.textContaining('rows at once?'));
+    expect(desk.host.startThreads, hasLength(5));
+  });
+
   testWidgets('a Page says that its assigning Automation arrived switched '
       'off, until it is on', (tester) async {
     final desk = await _desk(tester, assign: assignOf(), cameAlong: true);

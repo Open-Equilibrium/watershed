@@ -1,10 +1,11 @@
+use super::assets::{Drawings, keep};
 use super::cascade::Around;
 use super::faces::Faces;
 use super::font_face::Source;
 use super::media;
 use super::open::Defined;
 use super::selector::{Element, Generated, Key, Selector, Selectors};
-use super::sheet::{AGENT_PATH, Declaration, Gate, Ids, Rule, Sheet, is_wide, parse};
+use super::sheet::{AGENT_PATH, Declaration, Gate, Ids, Rule, Sheet, is_wide, name_layers, parse};
 use super::variables::is_personal;
 use crate::error::build;
 use crate::{AppError, AppSource, Asset};
@@ -35,6 +36,7 @@ pub struct Styles {
     rules: Vec<(bool, Rule)>,
     pub defined: Defined,
     pub urls: Vec<(String, String)>,
+    pub drawings: Drawings,
     pub notes: Vec<String>,
     pub faces: Faces,
     index: HashMap<Key, Vec<(usize, usize)>>,
@@ -46,11 +48,20 @@ pub struct Styles {
 
 impl Styles {
     pub fn new(files: &[(&str, &str)]) -> Result<Self, AppError> {
+        Self::in_order(files.iter().map(|(path, source)| (*path, *source, true)))
+    }
+
+    pub fn in_order<'f>(
+        files: impl Iterator<Item = (&'f str, &'f str, bool)>,
+    ) -> Result<Self, AppError> {
         let mut ids = Ids::default();
         let mut styles = Self::default();
         styles.add(true, parse(AGENT_PATH, AGENT, &mut ids)?);
-        for (path, source) in files {
-            styles.add(false, parse(path, source, &mut ids)?);
+        for (path, source, is_last) in files {
+            match is_last {
+                true => styles.add(false, parse(path, source, &mut ids)?),
+                false => name_layers(path, source, &mut ids)?,
+            }
         }
         styles.defined.layers = ids.layers;
         let gates = styles.rules.iter().flat_map(|(_, rule)| &rule.terms.gates);
@@ -140,6 +151,9 @@ impl Styles {
         self.defined.keyframes.extend(sheet.defined.keyframes);
         self.defined.fonts.extend(sheet.defined.fonts);
         self.urls.extend(sheet.urls);
+        for (name, held) in sheet.drawings {
+            keep(&mut self.drawings, name, held);
+        }
         self.notes.extend(sheet.notes);
         self.defined.registered.extend(sheet.defined.registered);
     }

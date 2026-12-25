@@ -76,6 +76,40 @@ void main() {
     expect(weight('gill sans', 900), 900);
     expect(weight('helvetica neue', 600), weight('Helvetica Neue', 600));
     expect(weight('Helvetica Neue', 600), 700);
+    expect(weight('Helvetica', 300), 300);
+    expect(weight('Seravek', 500), 500);
+    expect(weight('Seravek', 600), 700);
+    expect(weight('Superclarendon', 800), 900);
+  });
+
+  test('emoji are shown as the App asks', () {
+    String shown(String way, String letter) {
+      final faces = CssStyle({
+        'font-family': ['Georgia'],
+        'font-variant-emoji': way,
+      }).faces;
+      final families = const CssFonts()
+          .pick(faces, letter.runes.first)
+          .families;
+      return families.take(2).join('|');
+    }
+
+    expect(
+      [
+        for (final way in ['normal', 'text', 'emoji', 'unicode'])
+          shown(way, '♟'),
+      ],
+      [
+        'Georgia|Menlo',
+        'Georgia|Menlo',
+        'Apple Color Emoji|Georgia',
+        'Georgia|Menlo',
+      ],
+    );
+    expect(shown('text', '☔'), 'Georgia|Apple Symbols');
+    expect(shown('text', '⭐'), 'Georgia|STIX Two Math');
+    expect(shown('unicode', '⭐'), 'Apple Color Emoji|Georgia');
+    expect(shown('emoji', 'a'), startsWith('Georgia'));
   });
 
   test('a font that macOS only offers for download counts as missing', () {
