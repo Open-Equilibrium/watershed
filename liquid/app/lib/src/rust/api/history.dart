@@ -12,7 +12,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'workspace.dart';
 
 // These functions are ignored because they are not marked as `pub`: `version_at`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeActor {
   final BridgeActorKind kind;
@@ -61,6 +61,45 @@ class BridgeActorHost {
 }
 
 enum BridgeActorKind { person, automation, agent }
+
+class BridgeChangeLine {
+  final String title;
+  final List<String> actions;
+  final PlatformInt64 places;
+  final PlatformInt64 lost;
+  final List<BridgeActor> by;
+  final List<BridgeWork> work;
+
+  const BridgeChangeLine({
+    required this.title,
+    required this.actions,
+    required this.places,
+    required this.lost,
+    required this.by,
+    required this.work,
+  });
+
+  @override
+  int get hashCode =>
+      title.hashCode ^
+      actions.hashCode ^
+      places.hashCode ^
+      lost.hashCode ^
+      by.hashCode ^
+      work.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeChangeLine &&
+          runtimeType == other.runtimeType &&
+          title == other.title &&
+          actions == other.actions &&
+          places == other.places &&
+          lost == other.lost &&
+          by == other.by &&
+          work == other.work;
+}
 
 class BridgeEntry {
   final List<String> actions;
@@ -390,6 +429,7 @@ class BridgeReverted {
   final String? page;
   final BridgeLeft? left;
   final BridgeMovedSince? moved;
+  final BridgeWorkTaken? work;
 
   const BridgeReverted({
     this.action,
@@ -400,6 +440,7 @@ class BridgeReverted {
     this.page,
     this.left,
     this.moved,
+    this.work,
   });
 
   @override
@@ -411,7 +452,8 @@ class BridgeReverted {
       laterTitle.hashCode ^
       page.hashCode ^
       left.hashCode ^
-      moved.hashCode;
+      moved.hashCode ^
+      work.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -425,7 +467,28 @@ class BridgeReverted {
           laterTitle == other.laterTitle &&
           page == other.page &&
           left == other.left &&
-          moved == other.moved;
+          moved == other.moved &&
+          work == other.work;
+}
+
+class BridgeRevertedAll {
+  final String? action;
+  final List<String> stayed;
+  final BridgeLeft? left;
+
+  const BridgeRevertedAll({this.action, required this.stayed, this.left});
+
+  @override
+  int get hashCode => action.hashCode ^ stayed.hashCode ^ left.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeRevertedAll &&
+          runtimeType == other.runtimeType &&
+          action == other.action &&
+          stayed == other.stayed &&
+          left == other.left;
 }
 
 class BridgeReviewMark {
@@ -434,6 +497,9 @@ class BridgeReviewMark {
   final String block;
   final String? row;
   final String? field;
+  final String? option;
+  final bool added;
+  final String? renamedFrom;
 
   const BridgeReviewMark({
     required this.kind,
@@ -441,6 +507,9 @@ class BridgeReviewMark {
     required this.block,
     this.row,
     this.field,
+    this.option,
+    this.added = false,
+    this.renamedFrom,
   });
 
   @override
@@ -449,7 +518,10 @@ class BridgeReviewMark {
       action.hashCode ^
       block.hashCode ^
       row.hashCode ^
-      field.hashCode;
+      field.hashCode ^
+      option.hashCode ^
+      added.hashCode ^
+      renamedFrom.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -460,10 +532,13 @@ class BridgeReviewMark {
           action == other.action &&
           block == other.block &&
           row == other.row &&
-          field == other.field;
+          field == other.field &&
+          option == other.option &&
+          added == other.added &&
+          renamedFrom == other.renamedFrom;
 }
 
-enum BridgeReviewMarkKind { block, row, cell, removed }
+enum BridgeReviewMarkKind { block, row, cell, removed, field, option }
 
 class BridgeReviewMarks {
   final String? created;
@@ -525,6 +600,34 @@ class BridgeSkippedStep {
           reason == other.reason;
 }
 
+class BridgeThreadChanges {
+  final BridgeActor actor;
+  final PlatformInt64 at;
+  final List<BridgeChangeLine> lines;
+  final List<String> elsewhere;
+
+  const BridgeThreadChanges({
+    required this.actor,
+    required this.at,
+    required this.lines,
+    required this.elsewhere,
+  });
+
+  @override
+  int get hashCode =>
+      actor.hashCode ^ at.hashCode ^ lines.hashCode ^ elsewhere.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeThreadChanges &&
+          runtimeType == other.runtimeType &&
+          actor == other.actor &&
+          at == other.at &&
+          lines == other.lines &&
+          elsewhere == other.elsewhere;
+}
+
 class BridgeVersion {
   final String after;
   final PlatformInt64 at;
@@ -575,4 +678,75 @@ class BridgeVersionMarks {
           returning == other.returning &&
           changing == other.changing &&
           leaving == other.leaving;
+}
+
+class BridgeWork {
+  final BridgeWorkedOn what;
+  final String name;
+  final PlatformInt64 values;
+  final bool shaped;
+  final PlatformInt64 uses;
+  final List<BridgeActor> by;
+
+  const BridgeWork({
+    required this.what,
+    required this.name,
+    required this.values,
+    required this.shaped,
+    required this.uses,
+    required this.by,
+  });
+
+  @override
+  int get hashCode =>
+      what.hashCode ^
+      name.hashCode ^
+      values.hashCode ^
+      shaped.hashCode ^
+      uses.hashCode ^
+      by.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeWork &&
+          runtimeType == other.runtimeType &&
+          what == other.what &&
+          name == other.name &&
+          values == other.values &&
+          shaped == other.shaped &&
+          uses == other.uses &&
+          by == other.by;
+}
+
+class BridgeWorkTaken {
+  final List<BridgeWork> work;
+  final String mark;
+
+  const BridgeWorkTaken({required this.work, required this.mark});
+
+  @override
+  int get hashCode => work.hashCode ^ mark.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeWorkTaken &&
+          runtimeType == other.runtimeType &&
+          work == other.work &&
+          mark == other.mark;
+}
+
+enum BridgeWorkedOn {
+  field,
+  kind,
+  option,
+  row,
+  table,
+  block,
+  view,
+  tab,
+  app,
+  page,
+  area,
 }

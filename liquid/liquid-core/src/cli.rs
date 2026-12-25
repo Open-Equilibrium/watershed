@@ -203,11 +203,11 @@ pub(crate) fn missing(noun: &str) -> Failure {
 pub(crate) fn pick<T: Display>(
     given: &str,
     noun: &str,
-    found: Vec<(T, String)>,
+    found: Vec<(T, impl AsRef<str>)>,
 ) -> Result<T, Failure> {
     let by_id = found.iter().position(|(id, _)| id.to_string() == given);
     let named: Vec<usize> = (0..found.len())
-        .filter(|&at| found[at].1 == given)
+        .filter(|&at| found[at].1.as_ref() == given)
         .collect();
     let at = match (by_id, named.as_slice()) {
         (Some(at), _) => at,
@@ -370,10 +370,20 @@ impl<S: Store> Workspace<S> {
             "code set" => self.code_set(call),
             "tables" => self.tables_listed(call),
             "sources" => self.sources_listed(call),
+            "table new" => self.table_new(call),
+            "field add" => self.field_add(call),
+            "field set" => self.field_set(call),
+            "field rm" => self.field_rm(call),
+            "option add" => self.option_add(call),
+            "option set" => self.option_set(call),
+            "option rm" => self.option_rm(call),
             "table rows" => self.rows_listed(call),
             "table read" => self.table_read(call),
             "table export" => self.table_exported(call),
             "table template" => self.table_template_set(call),
+            "view new" => self.view_new(call),
+            "view tab" => self.view_tab(call),
+            "view set" => self.view_set(call),
             "view rows" => self.view_rows(call),
             "row add" => self.row_add(call),
             "row set" => self.row_set(call),

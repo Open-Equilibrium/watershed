@@ -240,7 +240,7 @@ fn undoing_a_take_over_and_its_rename_keeps_the_item_only_where_it_was() {
     assert_eq!(laptop.held(), list(["Checks"]));
     let entries = space.entries(every_entry());
     let both = entries.into_iter().take(2).flat_map(|entry| entry.actions);
-    assert!(!space.revert(both.collect()).unwrap().conflict);
+    assert!(!space.revert(both.collect(), None).unwrap().conflict);
     assert_eq!(laptop.sync(&space), list(["Checks"]));
     assert_eq!(mac.sync(&space), list([]));
     assert_eq!(laptop.held(), list(["Checks"]));
@@ -292,7 +292,7 @@ fn an_undone_take_over_keeps_no_other_item_that_got_its_name() {
     let renamed = laptop.text("mail");
     let entries = space.entries(every_entry());
     let all = entries.into_iter().take(3).flat_map(|entry| entry.actions);
-    assert!(!space.revert(all.collect()).unwrap().conflict);
+    assert!(!space.revert(all.collect(), None).unwrap().conflict);
     assert_eq!(laptop.sync(&space), list([]));
     assert_eq!(laptop.held(), list(["mail", "notes"]));
     assert_ne!(laptop.text("mail"), renamed);
@@ -398,7 +398,7 @@ fn undoing_a_deletion_and_then_the_take_over_leaves_the_item_on_its_host() {
     let entries = space.entries(every_entry());
     let last = entries.into_iter().take(3).flat_map(|entry| entry.actions);
     let read_before = space.capabilities_export().unwrap();
-    assert!(!space.revert(last.collect()).unwrap().conflict);
+    assert!(!space.revert(last.collect(), None).unwrap().conflict);
     let current = laptop.host.capabilities_current().unwrap();
     let plan = space
         .capabilities_for_host(

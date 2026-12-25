@@ -246,7 +246,7 @@ fn a_cell_that_links_removed_or_foreign_rows_still_changes() {
     link(&changed, &porto, true);
     assert_eq!(links(&changed), [&*porto]);
     assert_eq!(links(&left), [&*porto]);
-    assert!(!space.revert(vec![removed.action]).unwrap().conflict);
+    assert!(!space.revert(vec![removed.action], None).unwrap().conflict);
     for row in [&changed, &left] {
         assert_eq!(links(row), [&*lisbon, &*porto]);
     }
