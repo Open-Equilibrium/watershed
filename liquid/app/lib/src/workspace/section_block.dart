@@ -36,6 +36,7 @@ import 'section/section_model.dart';
 import 'section/section_outline.dart';
 import 'slash_commands.dart';
 import 'table_pickers.dart';
+import 'version_values.dart';
 import 'workspace_state.dart';
 
 const readBackPause = Duration(milliseconds: 400);
@@ -1008,14 +1009,29 @@ class SectionBlockState()
           return Positioned(
             left: edit.rect.left,
             top: edit.rect.bottom + 4,
-            child: _FormulaCard(
-              edit: edit,
-              references: _formulaRefs,
-              onCommit: _commitFormula,
-              onDone: _closeFormula,
-              onBack: _backFromFormula,
-              onSpace: edit.run == null ? _keepEquals : null,
-            ),
+            child: switch ((VersionValues.maybeOf(context), edit.run)) {
+              (final values?, final run?) => TapRegion(
+                onTapOutside: (_) => _closeFormula(),
+                child: ValueCard(
+                  key: ValueKey(run),
+                  values: values,
+                  formula: run.formula,
+                  shown:
+                      model.paras[run.para]
+                          .marksAt(run.start)[BridgeMarkKind.value]
+                          ?.shown ??
+                      '',
+                ),
+              ),
+              _ => _FormulaCard(
+                edit: edit,
+                references: _formulaRefs,
+                onCommit: _commitFormula,
+                onDone: _closeFormula,
+                onBack: _backFromFormula,
+                onSpace: edit.run == null ? _keepEquals : null,
+              ),
+            },
           );
         },
       ),

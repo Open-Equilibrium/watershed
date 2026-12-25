@@ -62,6 +62,23 @@ String actorName(
   .agent => '${agentName(state, actor, agents)} for you',
 };
 
+(String, Color) authorShown(
+  BuildContext context,
+  WorkspaceState state,
+  BridgeActor actor,
+  List<HostAgent> agents,
+) {
+  final ws = context.ws;
+  return switch (actor.kind) {
+    .person => ('You', ws.person),
+    .agent => (
+      agentName(state, actor, agents),
+      actor.id == state.builtInAgent ? ws.tide : ws.text,
+    ),
+    .automation => (actorName(state, actor, agents), ws.text),
+  };
+}
+
 String agentName(
   WorkspaceState state,
   BridgeActor actor,

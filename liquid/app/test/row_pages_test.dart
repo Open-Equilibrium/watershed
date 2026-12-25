@@ -355,7 +355,10 @@ void _onThePage() {
     final history = find.byKey(const Key('page history'));
     expectOne(inside(history, find.text('Status')));
 
-    await tap(tester, inside(history, find.text('You')));
+    await tap(
+      tester,
+      inside(find.byKey(const Key('page versions')), find.text('You')).first,
+    );
     await loaded();
     await tap(tester, inside(history, find.text('Restore version')));
     expect(status(), kit.id('open'));
@@ -363,7 +366,10 @@ void _onThePage() {
 
     close();
     await loaded();
-    await tap(tester, inside(history, find.text('Save point')));
+    await tap(
+      tester,
+      inside(find.byKey(const Key('page versions')), find.text('You')).last,
+    );
     await loaded();
     await tap(tester, inside(history, find.text('Restore version')));
     await tap(tester, find.text('Restore text'));

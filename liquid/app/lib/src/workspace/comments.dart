@@ -15,7 +15,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'comment_mentions.dart';
 import 'follow.dart';
-import 'history_dialog.dart' show actorName, agentName;
+import 'history_dialog.dart' show authorShown;
 import 'paste.dart' show writeClipboard;
 import 'workspace_state.dart';
 
@@ -400,18 +400,11 @@ class _CommentViewState() extends State<_CommentView> {
     final BridgeComment(:id, :author, :answers, :text) = widget.comment;
     final comments = widget.comments;
     final state = comments.state;
-    final (name, color, icon) = switch (author.kind) {
-      .person => ('You', ws.person, LucideIcons.user),
-      .agent => (
-        agentName(state, author, widget.agents),
-        author.id == state.builtInAgent ? ws.tide : ws.text,
-        LucideIcons.bot,
-      ),
-      .automation => (
-        actorName(state, author, widget.agents),
-        ws.text,
-        LucideIcons.zap,
-      ),
+    final (name, color) = authorShown(context, state, author, widget.agents);
+    final icon = switch (author.kind) {
+      .person => LucideIcons.user,
+      .agent => LucideIcons.bot,
+      .automation => LucideIcons.zap,
     };
     final at = DateTime.fromMillisecondsSinceEpoch(widget.comment.at.toInt());
     final notes = [

@@ -9,6 +9,7 @@ import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'block_kinds.dart';
 import 'page_views.dart';
 import 'workspace_state.dart' show mutation;
 
@@ -156,7 +157,7 @@ class _FlowSlotState() extends State<FlowSlot> {
       onTap: () => choose(
         () => _views.state.history.value = (
           block: _view.block,
-          name: _view.title.isEmpty ? _kindName(_view.kind) : _view.title,
+          name: _view.title.isEmpty ? blockKindName(_view.kind) : _view.title,
           page: null,
         ),
       ),
@@ -177,20 +178,6 @@ class _FlowSlotState() extends State<FlowSlot> {
     ],
     for (final entry in _own()) _choosing(entry, choose),
   ];
-
-  static String _kindName(BridgeBlockKind kind) => switch (kind) {
-    .section => 'Text',
-    .database => 'Table',
-    .code => 'Code',
-    .media => 'Media',
-    .whiteboard => 'Whiteboard',
-    .calculation => 'Calculation',
-    .chart => 'Chart',
-    .math => 'Math',
-    .app => 'App',
-    .conversation => 'Conversation',
-    _ => 'Block',
-  };
 
   static MenuEntry _choosing(
     MenuEntry entry,

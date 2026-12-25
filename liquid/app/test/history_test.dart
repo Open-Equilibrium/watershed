@@ -529,7 +529,9 @@ void main() {
     await tester.pumpAndSettle();
 
     final loading = kit.core.holds['preview'] = Completer<void>();
-    await tester.tap(find.text('Save point'));
+    await tester.tap(
+      inside(find.byKey(const Key('page versions')), find.text('You')).at(1),
+    );
     await tester.pump();
     await tester.tap(find.text('Restore version'));
     await tester.pump();
@@ -659,7 +661,9 @@ void main() {
       'includes it', (tester) async {
     final kit = await manyVersions(tester);
     await open(tester);
-    await tester.tap(find.text('Save point').first);
+    await tester.tap(
+      inside(find.byKey(const Key('page versions')), find.text('You')).at(1),
+    );
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     kit.later(const Duration(minutes: 10));

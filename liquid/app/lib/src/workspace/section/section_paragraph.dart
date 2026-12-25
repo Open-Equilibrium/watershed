@@ -269,42 +269,60 @@ class SectionLook(
 
   Widget Function(Widget text)? _frame(int line, BridgeTextStyle style) =>
       switch (style) {
-        .bullet => _marked(style, '•'),
-        .numbered => _marked(style, '${model.numbers[line]}.'),
-        .toggle => _marked(style, '▾', onTap: onFold),
-        .folded => _marked(style, '▸', onTap: onFold),
-        .todo || .done => _frames[style] ??= (text) => _Marked(
-          mark: _Tapped(onTap: onDone, child: _Box(style)),
-          child: text,
-        ),
-        .quote => _quote,
+        .bullet => _framed(style, 0),
+        .numbered => _framed(style, model.numbers[line]),
+        .toggle || .folded => _framed(style, 0, onTap: onFold),
+        .todo || .done => _framed(style, 0, onTap: onDone),
+        .quote => _framed(style, 0),
         _ => null,
       };
 
-  Widget Function(Widget text) _marked(
+  Widget Function(Widget text) _framed(
     BridgeTextStyle style,
-    String mark, {
+    int number, {
     ValueChanged<int>? onTap,
-  }) => _frames[(style, mark)] ??= (text) {
-    final shown = Text(
-      mark,
-      key: onTap == null ? null : const Key('toggle'),
-      style: TextStyle(fontSize: WsMetrics.fsProse, color: _context.ws.text),
-    );
-    return _Marked(
-      mark: onTap == null ? shown : _Tapped(onTap: onTap, child: shown),
-      child: text,
-    );
-  };
+  }) =>
+      _frames[(style, number)] ??= (text) =>
+          framedParagraph(style, text, number: number, onTap: onTap);
+}
 
-  static Widget _quote(Widget text) => Builder(
-    builder: (context) => Container(
-      padding: const .only(left: 14),
-      decoration: BoxDecoration(
-        border: Border(left: BorderSide(color: context.ws.text, width: 3)),
-      ),
-      child: text,
+Widget framedParagraph(
+  BridgeTextStyle style,
+  Widget text, {
+  int number = 0,
+  ValueChanged<int>? onTap,
+}) {
+  Widget marked(Widget mark) => _Marked(
+    mark: onTap == null ? mark : _Tapped(onTap: onTap, child: mark),
+    child: text,
+  );
+  return switch (style) {
+    .bullet => marked(const _Sign('•')),
+    .numbered => marked(_Sign('$number.')),
+    .toggle => marked(const _Sign('▾', key: Key('toggle'))),
+    .folded => marked(const _Sign('▸', key: Key('toggle'))),
+    .todo || .done => marked(_Box(style)),
+    .quote => _Quote(text),
+    _ => text,
+  };
+}
+
+class const _Sign(final String mark, {super.key}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Text(
+    mark,
+    style: TextStyle(fontSize: WsMetrics.fsProse, color: context.ws.text),
+  );
+}
+
+class const _Quote(final Widget text) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const .only(left: 14),
+    decoration: BoxDecoration(
+      border: Border(left: BorderSide(color: context.ws.text, width: 3)),
     ),
+    child: text,
   );
 }
 

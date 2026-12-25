@@ -39,6 +39,16 @@ const maxIndent = 6;
 bool listed(BridgeTextStyle style) =>
     style == .bullet || style == .numbered || style == .todo || style == .done;
 
+List<int> listNumbers(Iterable<(BridgeTextStyle, int)> paragraphs) {
+  final counts = List.filled(maxIndent + 1, 0);
+  return [
+    for (final (style, indent) in paragraphs)
+      (counts
+        ..fillRange(indent + 1, counts.length, 0)
+        ..[indent] = style == .numbered ? counts[indent] + 1 : 0)[indent],
+  ];
+}
+
 class Para {
   Para([this.style = .paragraph, this.indent = 0]);
 
@@ -506,18 +516,13 @@ class SectionModel(
 
   ({List<bool> hidden, List<int> numbers}) _outlined() {
     final hidden = <bool>[];
-    final numbers = <int>[];
-    final counts = List.filled(maxIndent + 1, 0);
     int? fold;
     for (final Para(:style, :indent) in paras) {
       if (fold != null && indent <= fold) fold = null;
       hidden.add(fold != null);
       if (fold == null && style == .folded) fold = indent;
-      counts
-        ..fillRange(indent + 1, counts.length, 0)
-        ..[indent] = style == .numbered ? counts[indent] + 1 : 0;
-      numbers.add(counts[indent]);
     }
+    final numbers = listNumbers(paras.map((para) => (para.style, para.indent)));
     return (hidden: hidden, numbers: numbers);
   }
 

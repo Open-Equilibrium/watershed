@@ -10,7 +10,6 @@ import '../after_build.dart';
 import '../controls.dart';
 import '../drop_hint.dart';
 import '../menu.dart';
-import '../rust/api/history.dart' show BridgeVersionMarks;
 import '../rust/api/workspace.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../session/session_state.dart' show SessionState;
@@ -18,13 +17,9 @@ import 'roles.dart' show pageProtected, setProtection;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'calculation_block.dart';
-import 'chart_block.dart';
 import 'comments.dart';
-import 'code_block.dart';
 import 'import_files.dart';
 import 'markdown_export.dart';
-import 'math_block.dart';
 import 'explorer.dart';
 import 'lookup.dart';
 import 'page_delete.dart';
@@ -34,14 +29,12 @@ import 'media_block.dart';
 import 'agent_review.dart';
 import 'arrange_bar.dart';
 import 'arrange_layout.dart' show arrangedWidth;
-import 'app_block.dart';
 import 'arranged_page.dart';
+import 'block_content.dart';
 import 'block_handle.dart';
-import 'conversation_reference.dart';
 import 'page_views.dart';
 import 'start_choices.dart';
 import 'stored_name.dart';
-import 'table_block.dart';
 import 'section_block.dart';
 import 'wheel_latch.dart';
 import 'whiteboard_block.dart';
@@ -67,14 +60,12 @@ class const WorkspacePage({
   required final OpenPage open,
   final bool version = false,
   final bool closed = false,
-  final BridgeVersionMarks? marks,
-  final Map<String, int> shownElsewhere = const {},
   final List<HostAgent> agents = const [],
   final SessionState? sessions,
   final Widget? header,
   final Widget? meta,
   final Future<void> Function(String title)? rename,
-  final Widget Function(PageViews views, BridgeView view)? conversation,
+  final ConversationBuilder? conversation,
   final RowOnPage? row,
 }) extends StatefulWidget {
   @override
@@ -572,20 +563,17 @@ class _WorkspacePageState() extends State<WorkspacePage> {
           crossAxisAlignment: .stretch,
           children: [
             if (divided) const SectionDivider(),
-            _marked(
+            _withUploads(
               view,
-              _withUploads(
-                view,
-                index,
-                SectionBlock(
-                  key: _views.keyFor(view.id),
-                  views: _views,
-                  view: view,
-                  index: index,
-                ),
-                flow: flow,
-                alignment: wide ? .centerLeft : .center,
+              index,
+              SectionBlock(
+                key: _views.keyFor(view.id),
+                views: _views,
+                view: view,
+                index: index,
               ),
+              flow: flow,
+              alignment: wide ? .centerLeft : .center,
             ),
           ],
         ),
@@ -593,91 +581,19 @@ class _WorkspacePageState() extends State<WorkspacePage> {
     }
     return KeyedSubtree(
       key: keyed ? ValueKey(view.id) : null,
-      child: _marked(
+      child: _withUploads(
         view,
-        _withUploads(
-          view,
-          index,
-          switch (view.kind) {
-            .database => TableBlock(
-              key: ValueKey(
-                view.tables.isEmpty ? view.block : view.tables.join(' '),
-              ),
-              views: _views,
-              view: view,
-            ),
-            .code => CodeBlock(
-              key: _views.keyFor(view.id),
-              views: _views,
-              view: view,
-              index: index,
-            ),
-            .media => MediaBlock(
-              views: _views,
-              view: view,
-              readsFiles: !widget.version,
-            ),
-            .whiteboard => WhiteboardBlock(views: _views, view: view),
-            .calculation => CalculationBlock(views: _views, view: view),
-            .chart => ChartBlock(views: _views, view: view),
-            .math => MathBlock(
-              key: _views.keyFor(view.id),
-              views: _views,
-              view: view,
-            ),
-            .app => AppBlock(views: _views, view: view, agents: widget.agents),
-            .conversation =>
-              (widget.version ? null : widget.conversation)?.call(
-                    _views,
-                    view,
-                  ) ??
-                  ConversationReference(views: _views, view: view),
-            _ => BlockPlaceholder(kind: view.kindName),
-          },
-          wide: wide,
-          flow: flow,
+        index,
+        BlockContent(
+          views: _views,
+          view: view,
+          index: index,
+          agents: widget.agents,
+          version: widget.version,
+          conversation: widget.conversation,
         ),
-      ),
-    );
-  }
-
-  Widget _marked(BridgeView view, Widget child) {
-    final marks = widget.marks;
-    if (!widget.version) return child;
-    if (marks == null) return child;
-    final ws = context.ws;
-    final returning = marks.returning.contains(view.block);
-    final changing = marks.changing.contains(view.block);
-    final others = widget.shownElsewhere[view.block] ?? 0;
-    if (!returning && !changing && others == 0) return child;
-    final color = returning ? ws.success : ws.warning;
-    final label = [
-      if (returning) 'Comes back with this version',
-      if (changing) 'Changes back to this version',
-      if (others > 0)
-        'Also shown on $others other ${others == 1 ? 'Page' : 'Pages'}; '
-            'restoring changes it there too',
-    ].join(' · ');
-    return Container(
-      key: ValueKey('mark ${view.block}'),
-      padding: const .only(left: WsMetrics.space2),
-      decoration: BoxDecoration(
-        border: Border(
-          left: BorderSide(
-            color: returning || changing ? color : ws.border,
-            width: 3,
-          ),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: .stretch,
-        children: [
-          Text(
-            label,
-            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
-          ),
-          child,
-        ],
+        wide: wide,
+        flow: flow,
       ),
     );
   }

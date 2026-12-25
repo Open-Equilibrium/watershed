@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -125,7 +126,10 @@ void main() {
     await tap(tester, find.byTooltip('Page history'));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
-    await tap(tester, find.text('Save point'));
+    await tap(
+      tester,
+      inside(find.byKey(const Key('page versions')), find.text('You')).last,
+    );
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     await tap(tester, find.text('Restore version'));

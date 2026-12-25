@@ -5,10 +5,9 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../rust/api/markdown.dart';
-import '../rust/api/workspace.dart';
-import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'block_kinds.dart';
 import 'lookup.dart';
 import 'workspace_state.dart';
 
@@ -23,24 +22,6 @@ abstract final class ExportPlatform() {
         await file.writeAsString(text);
       };
 }
-
-IconData _icon(BridgeBlockKind kind) => switch (kind) {
-  .media => LucideIcons.image,
-  .whiteboard => LucideIcons.presentation,
-  .chart => LucideIcons.barChart3,
-  .calculation => LucideIcons.calculator,
-  .conversation => LucideIcons.messagesSquare,
-  _ => LucideIcons.puzzle,
-};
-
-String _kind(BridgeBlockKind kind) => switch (kind) {
-  .media => 'Media',
-  .whiteboard => 'Whiteboard',
-  .chart => 'Chart',
-  .calculation => 'Calculation',
-  .conversation => 'Conversation',
-  _ => 'Block',
-};
 
 Future<void> exportMarkdown(
   BuildContext context,
@@ -165,13 +146,17 @@ class _ExportDialogState() extends State<ExportDialog> {
               for (final left in leftOut)
                 Row(
                   children: [
-                    Icon(_icon(left.kind), size: 14, color: ws.textMuted),
+                    Icon(
+                      blockKindIcon(left.kind),
+                      size: 14,
+                      color: ws.textMuted,
+                    ),
                     const SizedBox(width: WsMetrics.space2),
                     Expanded(
                       child: Text(
                         left.name.isEmpty
-                            ? _kind(left.kind)
-                            : '${_kind(left.kind)} “${left.name}”',
+                            ? blockKindName(left.kind)
+                            : '${blockKindName(left.kind)} “${left.name}”',
                         overflow: .ellipsis,
                       ),
                     ),

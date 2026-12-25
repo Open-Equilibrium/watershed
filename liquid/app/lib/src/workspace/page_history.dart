@@ -2,24 +2,33 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../addressed_text.dart';
 import '../after_build.dart';
 import '../controls.dart';
+import '../format.dart';
 import '../rust/api/history.dart';
 import '../rust/api/reader.dart';
+import '../rust/api/versions.dart';
 import '../rust/api/workspace.dart' show BridgeRowPage;
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'arrange_layout.dart' show narrowWidth;
 import 'automations.dart' show DialogHeader;
-import 'history_dialog.dart' show actorName, dayOf;
+import 'history_dialog.dart' show authorShown, whenOf;
 import 'lookup.dart';
 import 'page_view.dart';
 import 'row_page.dart';
 import 'table_view_parts.dart' show MoreMenu;
+import 'version_bar.dart';
+import 'version_items.dart';
+import 'version_list.dart';
+import 'version_page.dart';
+import 'version_values.dart';
 import 'workspace_state.dart';
-import '../format.dart';
+
+const _remembered = 'show changes';
+const _off = 'off';
 
 class const PageHistoryDialog({
   super.key,
@@ -35,10 +44,9 @@ class const PageHistoryDialog({
 class _PageHistoryDialogState() extends State<PageHistoryDialog> {
   _VersionRead? _read;
   BridgeVersion? _chosen;
-  WorkspaceState? _preview;
-  BridgeVersion? _loaded;
-  BridgeVersionMarks? _marks;
-  Map<String, int> _elsewhere = const {};
+  _Shown? _shown;
+  var _showChanges = true;
+  var _listOpen = false;
   int _reads = 0;
   int _listings = 0;
   Future<void>? _restoring;
@@ -46,6 +54,8 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
   WorkspaceState get _state => widget.state;
 
   List<BridgeVersion> get _versions => _read?.versions ?? const [];
+
+  final _noStep = ValueNotifier(0);
 
   final _root = FocusNode(debugLabel: 'Page history');
 
@@ -58,23 +68,78 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
   @override
   void initState() {
     super.initState();
+    unawaited(_recall());
     unawaited(_readVersions());
     afterBuild(_root.requestFocus);
   }
 
   @override
   void dispose() {
-    unawaited(_close(_preview));
+    unawaited(_close(_shown));
     _read?.dispose();
     _root.dispose();
+    _noStep.dispose();
     super.dispose();
   }
 
-  Future<void> _close(WorkspaceState? preview) async {
-    if (preview == null) return;
+  Future<void> _close(_Shown? shown) async {
+    if (shown == null) return;
     await WidgetsBinding.instance.endOfFrame;
-    await preview.dispose();
-    preview.workspace.dispose();
+    shown.step.dispose();
+    for (final preview in [shown.preview, ?shown.before]) {
+      await preview.dispose();
+      preview.workspace.dispose();
+    }
+  }
+
+  Future<void> _recall() async {
+    try {
+      final kept = await _state.workspace.remembered(key: _remembered);
+      if (mounted && kept == _off) setState(() => _showChanges = false);
+    } on Object catch (_) {}
+  }
+
+  void _setShowChanges(bool on) {
+    setState(() => _showChanges = on);
+    _state.workspace.remember(key: _remembered, value: on ? '' : _off).ignore();
+  }
+
+  Future<WorkspaceState> _previewOf(String version) async {
+    final workspace = await _state.workspace.preview(
+      page: widget.page,
+      to: version,
+    );
+    final preview = WorkspaceState(workspace, weekBegins: _state.weekBegins);
+    await preview.start(show: false);
+    if (_row case final row?) await preview.rowPages.read(row.table, row.row);
+    return preview;
+  }
+
+  Future<String> _restoringTells(BridgeVersion version) async {
+    final marks = await _state.workspace.versionMarks(
+      page: widget.page,
+      to: version.after,
+    );
+    final told = <String>[
+      if (marks.leaving > 0)
+        'removes ${counted(marks.leaving, 'Block')} added since',
+    ];
+    for (final table in marks.tables) {
+      final name = _state.tables.value.byId(table)?.name;
+      if (name == null) continue;
+      final shown = await _state.read(
+        query(.tableViews, block: table, limit: 50),
+      );
+      final others = shown.shown
+          .map((place) => place.page)
+          .where((page) => page != widget.page)
+          .toSet()
+          .length;
+      if (others > 0) {
+        told.add('changes “$name” on ${counted(others, 'other Page')} too');
+      }
+    }
+    return told.isEmpty ? '' : 'Restoring ${joinedWithAnd(told)}';
   }
 
   Future<void> _readVersions() async {
@@ -127,46 +192,35 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
 
   Future<void> _choose(BridgeVersion version) async {
     final read = ++_reads;
-    setState(() => _chosen = version);
+    setState(() {
+      _chosen = version;
+      _listOpen = false;
+    });
     try {
-      final workspace = await _state.workspace.preview(
+      final changes = await _state.workspace.versionChanges(
         page: widget.page,
         to: version.after,
       );
-      final preview = WorkspaceState(workspace, weekBegins: _state.weekBegins);
-      await preview.start(show: false);
-      if (_row case final row?) await preview.rowPages.read(row.table, row.row);
-      final current = version == _versions.firstOrNull;
-      final marks = current
-          ? null
-          : await _state.workspace.versionMarks(
-              page: widget.page,
-              to: version.after,
-            );
-      final elsewhere = <String, int>{};
-      for (final block in marks?.changing ?? const <String>[]) {
-        if (_state.tables.value.byId(block) == null) continue;
-        final shown = await _state.read(
-          query(.tableViews, block: block, limit: 50),
-        );
-        final others = shown.shown
-            .where((place) => place.page != widget.page)
-            .map((place) => place.page)
-            .toSet()
-            .length;
-        if (others > 0) elsewhere[block] = others;
-      }
-      if (!mounted || read != _reads) {
-        await _close(preview);
-        return;
-      }
-      final old = _preview;
-      setState(() {
-        _preview = preview;
-        _loaded = version;
-        _marks = marks;
-        _elsewhere = elsewhere;
-      });
+      final restoring = version == _versions.firstOrNull
+          ? ''
+          : await _restoringTells(version);
+      final preview = await _previewOf(version.after);
+      final removed = changes.parts.any(
+        (part) => part.change == .removed && part.block != null,
+      );
+      final shown = _Shown(
+        version,
+        VersionItems(changes),
+        restoring,
+        preview,
+        before: switch (changes.before) {
+          final before? when removed => await _previewOf(before.after),
+          _ => null,
+        },
+      );
+      if (!mounted || read != _reads) return await _close(shown);
+      final old = _shown;
+      setState(() => _shown = shown);
       await _close(old);
     } on Object catch (error) {
       _state.readFailed(error);
@@ -307,13 +361,30 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
                   onClose: widget.onClose,
                 ),
                 Expanded(
-                  child: Row(
-                    crossAxisAlignment: .stretch,
-                    children: [
-                      Expanded(child: _shown(context)),
-                      VerticalDivider(width: 1, color: ws.border),
-                      SizedBox(width: 300, child: _list(context)),
-                    ],
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final narrow = box.maxWidth < narrowWidth;
+                      final shown = Column(
+                        crossAxisAlignment: .stretch,
+                        children: [
+                          _bar(context, narrow: narrow),
+                          Expanded(
+                            child: narrow && _listOpen
+                                ? _list(context)
+                                : _content(context),
+                          ),
+                        ],
+                      );
+                      if (narrow) return shown;
+                      return Row(
+                        crossAxisAlignment: .stretch,
+                        children: [
+                          Expanded(child: shown),
+                          VerticalDivider(width: 1, color: ws.border),
+                          SizedBox(width: 300, child: _list(context)),
+                        ],
+                      );
+                    },
                   ),
                 ),
               ],
@@ -324,143 +395,145 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
     );
   }
 
-  Widget _shown(BuildContext context) {
-    final ws = context.ws;
-    final chosen = _chosen;
-    final preview = _preview;
-    final area = _area;
-    final row = _row;
+  Widget _bar(BuildContext context, {required bool narrow}) {
+    final (chosen, shown) = (_chosen, _shown);
     final current = chosen == _versions.firstOrNull;
-    final restoreReason = chosen == null
-        ? 'There is no version to restore'
-        : current
-        ? 'This is the current version'
-        : 'Wait until this version is shown';
-    return Column(
-      crossAxisAlignment: .stretch,
-      children: [
-        Container(
-          height: 44,
-          padding: const .symmetric(horizontal: WsMetrics.space5),
-          color: ws.subtle,
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  chosen == null
-                      ? 'No versions yet'
-                      : current
-                      ? 'The current version · read-only'
-                      : [
-                          'Version from ${_when(chosen)} · read-only',
-                          if ((_marks?.leaving ?? 0) > 0)
-                            'restoring removes ${_marks!.leaving} '
-                                '${_marks!.leaving == 1 ? 'Block' : 'Blocks'} '
-                                'added since',
-                        ].join(' · '),
-                  style: compactStyle(ws.textMuted),
-                ),
-              ),
-              PrimaryButton(
-                label: 'Restore version',
-                onPressed: chosen == null || current || chosen != _loaded
-                    ? null
-                    : () => unawaited(_restore(chosen)),
-                disabledReason: restoreReason,
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: preview == null || area == null
-              ? const SizedBox.shrink()
-              : ExcludeFocus(
-                  child: row == null
-                      ? WorkspacePage(
-                          key: ObjectKey(preview),
-                          state: preview,
-                          open: OpenPage(area, widget.page),
-                          version: true,
-                          agents: widget.agents,
-                          marks: _marks,
-                          shownElsewhere: _elsewhere,
-                        )
-                      : RowPage(
-                          key: ObjectKey(preview),
-                          state: preview,
-                          open: .rowPage(
-                            area,
-                            widget.page,
-                            table: row.table,
-                            row: row.row,
-                          ),
-                          version: true,
-                          agents: widget.agents,
-                          marks: _marks,
-                          shownElsewhere: _elsewhere,
-                        ),
-                ),
-        ),
-      ],
+    final changes = shown?.items.changes;
+    final reason = switch (changes) {
+      null => 'Wait until this version is shown',
+      BridgeVersionChanges(deleted: true) =>
+        'Earlier versions were deleted: there is none to compare with',
+      BridgeVersionChanges(before: null) =>
+        'The first version: there is none before it to compare with',
+      _ => null,
+    };
+    final on = _showChanges && reason == null;
+    final compared = [
+      if (changes != null && reason != null) reason,
+      if (changes?.before case final before? when on)
+        'Compared with ${_when(before)}',
+      if (changes != null && changes.named.isNotEmpty && !current)
+        'calculated values show today’s results',
+    ].join(' · ');
+    return VersionBar(
+      narrow: narrow,
+      name: chosen == null
+          ? Text('No versions yet', style: compactStyle(context.ws.textMuted))
+          : VersionName(
+              current ? 'Current version' : _when(chosen),
+              by: _by(context, chosen),
+            ),
+      onVersions: () => setState(() => _listOpen = !_listOpen),
+      on: on,
+      offReason: reason,
+      onShowChanges: _setShowChanges,
+      steps: on ? shown!.items.steps : 0,
+      step: shown?.step ?? _noStep,
+      compared: compared.isEmpty ? 'Read-only' : capitalized(compared),
+      restoring: shown?.restoring ?? '',
+      onRestore: chosen == null || current || chosen != shown?.version
+          ? null
+          : () => unawaited(_restore(chosen)),
+      restoreReason: chosen == null
+          ? 'There is no version to restore'
+          : current
+          ? 'This is the current version'
+          : 'Wait until this version is shown',
     );
   }
 
-  String _when(BridgeVersion version) {
-    final at = DateTime.fromMillisecondsSinceEpoch(version.at.toInt());
-    return '${dayOf(at, .now())} ${formatClock(at)}';
+  Widget _content(BuildContext context) {
+    final (shown, area, row) = (_shown, _area, _row);
+    if (shown == null || area == null) return const SizedBox.shrink();
+    final _Shown(:version, :items, :preview, :before, :step) = shown;
+    final changes = items.changes;
+    final titledBy = switch (changes.titledBy) {
+      final actor? => authorShown(context, _state, actor, widget.agents).$1,
+      null => null,
+    };
+    return VersionValues(
+      at: version.at.toInt(),
+      named: {
+        for (final BridgeNamedFormula(:formula, :named) in changes.named)
+          formula: named,
+      },
+      earlier: (formula) => _state.workspace.earlierResult(
+        page: widget.page,
+        to: version.after,
+        formula: formula,
+      ),
+      child: _showChanges && changes.before != null
+          ? VersionPage(
+              key: ObjectKey(items),
+              state: preview,
+              before: before,
+              page: widget.page,
+              items: items,
+              step: step,
+              titledBy: titledBy,
+              agents: widget.agents,
+              rows: (table) => _state.workspace.versionRows(
+                page: widget.page,
+                to: version.after,
+                table: table,
+              ),
+            )
+          : ExcludeFocus(
+              child: row == null
+                  ? WorkspacePage(
+                      key: ObjectKey(preview),
+                      state: preview,
+                      open: OpenPage(area, widget.page),
+                      version: true,
+                      agents: widget.agents,
+                    )
+                  : RowPage(
+                      key: ObjectKey(preview),
+                      state: preview,
+                      open: .rowPage(
+                        area,
+                        widget.page,
+                        table: row.table,
+                        row: row.row,
+                      ),
+                      version: true,
+                      agents: widget.agents,
+                    ),
+            ),
+    );
   }
+
+  (String, Color) _by(BuildContext context, BridgeVersion version) =>
+      authorShown(context, _state, version.actor, widget.agents);
+
+  String _when(BridgeVersion version) => whenOf(version.at.toInt());
 
   Widget _list(BuildContext context) {
-    final ws = context.ws;
-    final read = _read;
-    final versions = _versions;
-    return ListView.builder(
+    final (read, versions, chosen) = (_read, _versions, _chosen);
+    return VersionList(
       key: const Key('page versions'),
-      padding: const .all(WsMetrics.space3),
-      itemCount: 1 + versions.length + (read?.more ?? false ? 1 : 0),
-      itemBuilder: (context, index) {
-        if (index == 0) {
-          return Padding(
-            padding: const .fromLTRB(
-              WsMetrics.space2,
-              0,
-              WsMetrics.space2,
-              WsMetrics.space2,
-            ),
-            child: Text('Versions of $_title', style: smallStyle(ws.textFaint)),
-          );
-        }
-        if (index > versions.length) {
-          unawaited(_readOn(read!));
-          return const SizedBox.shrink();
-        }
-        final version = versions[index - 1];
-        return InkWell(
-          borderRadius: .circular(WsMetrics.radius),
-          onTap: () => unawaited(_choose(version)),
-          child: Container(
-            padding: const .symmetric(
-              horizontal: WsMetrics.space3,
-              vertical: WsMetrics.space2,
-            ),
-            decoration: roundedBox(version == _chosen ? ws.selected : null),
-            child: Column(
-              crossAxisAlignment: .start,
-              children: [
-                Text(_when(version)),
-                AddressedText(
-                  version.savePoint
-                      ? 'Save point'
-                      : actorName(_state, version.actor, widget.agents),
-                  style: smallStyle(ws.textFaint),
-                ),
-              ],
-            ),
-          ),
-        );
+      title: 'Versions of $_title',
+      length: versions.length,
+      entry: (index) {
+        final version = versions[index];
+        final (who, color) = _by(context, version);
+        return (time: _when(version), who: who, color: color, note: '');
       },
+      chosen: chosen == null ? null : versions.indexOf(chosen),
+      onChoose: (index) => unawaited(_choose(versions[index])),
+      onMore: read != null && read.more ? () => unawaited(_readOn(read)) : null,
     );
   }
+}
+
+class _Shown(
+  final BridgeVersion version,
+  final VersionItems items,
+  final String restoring,
+  final WorkspaceState preview, {
+  required final WorkspaceState? before,
+}) {
+  final step = ValueNotifier(0);
 }
 
 class _VersionRead(final BridgeReader _reader) {

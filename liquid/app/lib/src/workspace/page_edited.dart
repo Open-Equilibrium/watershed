@@ -9,7 +9,7 @@ import '../session/agents_state.dart' show HostAgent;
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'follow.dart';
-import 'history_dialog.dart' show actorName, agentName, dayOf;
+import 'history_dialog.dart' show authorShown, dayOf;
 import 'page_views.dart';
 import '../format.dart';
 
@@ -129,17 +129,10 @@ class _PageEditedState() extends State<PageEdited> {
   Widget build(BuildContext context) {
     final last = _last;
     if (last == null) return const PageNotEdited();
-    final ws = context.ws;
     final state = widget.views.state;
     final actor = last.actor;
-    final (name, color) = switch (actor.kind) {
-      .person => ('you', ws.person),
-      .agent => (
-        agentName(state, actor, widget.agents),
-        actor.id == state.builtInAgent ? ws.tide : ws.text,
-      ),
-      .automation => (actorName(state, actor, widget.agents), ws.text),
-    };
+    final (author, color) = authorShown(context, state, actor, widget.agents);
+    final name = actor.kind == .person ? 'you' : author;
     return Text.rich(
       key: const Key('page edited'),
       TextSpan(

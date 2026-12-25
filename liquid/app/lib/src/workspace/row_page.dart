@@ -5,7 +5,6 @@ import 'package:intl/intl.dart';
 
 import '../controls.dart';
 import '../rust/api/database.dart';
-import '../rust/api/history.dart' show BridgeVersionMarks;
 import '../rust/api/workspace.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
@@ -13,6 +12,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_review.dart';
 import 'automations.dart' show tableName;
+import 'block_content.dart';
 import 'block_insert.dart';
 import 'cell_values.dart';
 import 'follow.dart';
@@ -33,10 +33,8 @@ class const RowPage({
   required final WorkspaceState state,
   required final OpenPage open,
   final bool version = false,
-  final BridgeVersionMarks? marks,
-  final Map<String, int> shownElsewhere = const {},
   final List<HostAgent> agents = const [],
-  final Widget Function(PageViews views, BridgeView view)? conversation,
+  final ConversationBuilder? conversation,
 }) extends StatefulWidget {
   @override
   State<RowPage> createState() => _RowPageState();
@@ -276,8 +274,6 @@ class _RowPageState() extends State<RowPage> {
       state: _state,
       open: widget.open,
       version: widget.version,
-      marks: widget.marks,
-      shownElsewhere: widget.shownElsewhere,
       agents: widget.agents,
       conversation: widget.conversation,
       rename: switch (first?.kind) {
