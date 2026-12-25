@@ -322,7 +322,12 @@ pub(crate) async fn on_set(thread: &remote::Thread, set: ThreadSet, servers: &[&
         (shown.as_ref() == Some(&wanted)).then_some(())
     })
     .await;
-    let on: serde_json::Map<_, _> = servers
+    let given = if servers.is_empty() {
+        &["#none"]
+    } else {
+        servers
+    };
+    let on: serde_json::Map<_, _> = given
         .iter()
         .map(|name| ((*name).to_owned(), json!(true)))
         .collect();

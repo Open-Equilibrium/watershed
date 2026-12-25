@@ -102,7 +102,58 @@ pub(crate) fn from_t3(overrides: &Value) -> ToolChanges {
     }
 }
 
-pub(crate) const MARK: char = '#';
+const MARK: char = '#';
+const NOTHING: &str = "#none";
+
+impl ToolChanges {
+    pub(crate) fn limited(&self) -> bool {
+        let mut names = self.servers.keys();
+        names.any(|name| name != NOTHING && name.contains(MARK))
+    }
+
+    fn reach(&self) -> BTreeMap<&str, bool> {
+        let on = || self.servers.iter().filter(|(_, on)| **on);
+        let plain = on().filter(|(name, _)| !name.contains(MARK));
+        let mut reach: BTreeMap<_, _> = plain.map(|(name, _)| (name.as_str(), true)).collect();
+        for (name, _) in on() {
+            if let Some((server, direct)) = name.split_once(DIRECT) {
+                if reach.remove(direct).is_some() {
+                    reach.insert(server, true);
+                }
+            } else if let Some((server, _)) = name.split_once(MARK)
+                && let Some(whole) = reach.get_mut(server)
+            {
+                *whole = false;
+            }
+        }
+        reach
+    }
+
+    pub(crate) fn may_lose(&self, next: &Self, sets: bool) -> bool {
+        if self == next {
+            return false;
+        }
+        let switches = [(&self.skills, &next.skills), (&self.servers, &next.servers)];
+        let from_before_sets =
+            self.is_empty() || switches.iter().any(|(now, _)| now.values().any(|on| !on));
+        let turned_off = |(now, next): &(&BTreeMap<String, bool>, &BTreeMap<String, bool>)| {
+            let mut off = next.iter().filter(|(_, on)| !**on);
+            off.any(|(name, _)| now.get(name) != Some(&false))
+        };
+        if sets && from_before_sets || switches.iter().any(turned_off) {
+            return true;
+        }
+        let mut skills = self.skills.iter().filter(|(_, on)| **on);
+        let reach = next.reach();
+        let mut servers = self.reach().into_iter();
+        sets && skills.any(|(name, _)| !next.skills.contains_key(name))
+            || servers.any(|(server, whole)| match reach.get(server) {
+                Some(still_whole) => whole && !still_whole,
+                None => sets,
+            })
+    }
+}
+
 const UNKNOWN: &str = "#unknown";
 const DIRECT: &str = "#direct:";
 
@@ -291,7 +342,14 @@ impl Offered {
         for name in self.managed.servers.iter().filter(|_| confined) {
             servers.entry(name.clone()).or_insert(false);
         }
-        ToolChanges { skills, servers }
+        self.told(ToolChanges { skills, servers })
+    }
+
+    fn told(&self, mut tools: ToolChanges) -> ToolChanges {
+        if self.sets.is_some() && tools.is_empty() {
+            tools.servers.insert(NOTHING.to_owned(), true);
+        }
+        tools
     }
 
     fn direct(&self, server: &str) -> Option<&String> {
@@ -334,7 +392,7 @@ impl Offered {
             let relayed = name.contains(MARK) || self.limited.contains_key(name);
             !*on || relayed || !self.ceilings.holds(&self.servers.identity(name))
         });
-        tools
+        self.told(tools)
     }
 
     pub(crate) fn within(&self, limits: &Ceilings, mut tools: ToolChanges) -> ToolChanges {
@@ -343,7 +401,7 @@ impl Offered {
             let server = self.servers.identity(name);
             !*on || relayed || limits.allow(&server, &ToolChoice::All, false)
         });
-        tools
+        self.told(tools)
     }
 
     pub(crate) fn choice(&self, bound: &Binding, server: &str) -> Option<ToolChoice> {
@@ -358,7 +416,7 @@ impl Offered {
         actual: &ToolChanges,
     ) -> Option<ThreadTools> {
         self.sets.as_ref()?;
-        if bound.is_none() && !actual.is_empty() {
+        if bound.is_none() && *actual != self.told(ToolChanges::default()) && !actual.is_empty() {
             let mut changes = actual.clone();
             changes.servers = Self::own_names(actual);
             for (folder, name) in &self.named {

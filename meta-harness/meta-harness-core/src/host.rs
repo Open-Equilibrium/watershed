@@ -999,6 +999,15 @@ async fn worktree_users(client: &Client, path: &Path) -> Result<Option<Vec<Strin
     }))
 }
 
+pub(crate) struct Launch {
+    pub(crate) existing: bool,
+    pub(crate) created: bool,
+    title: String,
+    text: String,
+    context: Option<Value>,
+    start: StartThread,
+}
+
 #[derive(Clone)]
 pub struct Project {
     pub(crate) client: Client,
@@ -1010,8 +1019,12 @@ impl Project {
     pub async fn start(&self, start: StartThread) -> Result<Thread, String> {
         let (thread, left) = self.place(start.thread.as_deref()).await?;
         let using = self.client.using(&start.model.instance).await?;
-        self.launch(using, &thread, left, start, &ToolChanges::default())
-            .await?;
+        let tools = ToolChanges::default();
+        let launch = self.prepare(&using, &thread, left, start, &tools).await?;
+        if launch.existing {
+            crate::thread_sets::push(&self.client, &thread, &tools).await?;
+        }
+        self.launch(using, &thread, launch).await?;
         self.open_started(&thread).await
     }
 
@@ -1036,24 +1049,35 @@ impl Project {
         }
     }
 
-    async fn prepare(
+    pub(crate) async fn prepare(
         &self,
         using: &Using,
         thread: &str,
         left: Option<Thread>,
-        title: &str,
-        start: &StartThread,
+        start: StartThread,
         tools: &ToolChanges,
-    ) -> Result<bool, String> {
+    ) -> Result<Launch, String> {
+        let title = start
+            .title
+            .clone()
+            .unwrap_or_else(|| start.text.lines().next().unwrap_or_default().to_owned());
+        let (text, context) = crate::composer::message(&start.text, &start.outgoing)?;
+        let launch = Launch {
+            existing: left.is_some(),
+            created: left.is_none() && !tools.is_empty(),
+            title,
+            text,
+            context,
+            start,
+        };
+        let (title, start) = (&launch.title, &launch.start);
         if let Some(left) = left {
             left.set_title(title).await?;
             left.select(using, &start.model).await?;
             left.set_permissions(start.permissions).await?;
-            crate::thread_sets::push(&self.client, thread, tools).await?;
-            return Ok(true);
         }
-        if tools.is_empty() {
-            return Ok(false);
+        if !launch.created {
+            return Ok(launch);
         }
         self.client
             .dispatch(json!({
@@ -1071,7 +1095,7 @@ impl Project {
                 "toolOverrides": crate::thread_sets::to_t3(tools),
             }))
             .await?;
-        Ok(true)
+        Ok(launch)
     }
 
     pub(crate) async fn open_started(&self, thread: &str) -> Result<Thread, String> {
@@ -1084,15 +1108,16 @@ impl Project {
         &self,
         using: Using,
         thread: &str,
-        left: Option<Thread>,
-        start: StartThread,
-        tools: &ToolChanges,
+        launch: Launch,
     ) -> Result<(), String> {
-        let title = start
-            .title
-            .clone()
-            .unwrap_or_else(|| start.text.lines().next().unwrap_or_default().to_owned());
-        let (text, context) = crate::composer::message(&start.text, &start.outgoing)?;
+        let Launch {
+            existing,
+            created,
+            title,
+            text,
+            context,
+            start,
+        } = launch;
         let strategy = match &start.workspace {
             Workspace::Checkout => json!({"type": "root"}),
             Workspace::NewWorktree { base, branch } => {
@@ -1112,15 +1137,12 @@ impl Project {
                 "startFromOrigin": true,
             }),
         };
-        let created = self
-            .prepare(&using, thread, left, &title, &start, tools)
-            .await?;
         using
             .command(
                 "orchestration.launchThread",
                 json!({
                     "threadId": thread,
-                    "reuseExistingThread": created,
+                    "reuseExistingThread": existing || created,
                     "projectId": self.id,
                     "title": title,
                     "modelSelection": start.model.to_t3(),
