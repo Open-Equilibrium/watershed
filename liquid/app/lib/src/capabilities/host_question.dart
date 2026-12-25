@@ -210,14 +210,22 @@ class _HostQuestionPageState() extends State<HostQuestionPage> {
         ', while ${question.name} was away',
       _ => '',
     };
-    return '$who edited it on ${formatDate(at)}$away. '
+    return ': $who edited it on ${formatDate(at)}$away. '
         'Import replaces that edit. It stays in History.';
   }
 }
 
-Widget _text(String text, Color color) => Padding(
+Widget _text(String text, Color color, {TextSpan? lead}) => Padding(
   padding: const .only(top: WsMetrics.space2),
-  child: Text(text, style: compactStyle(color)),
+  child: Text.rich(
+    TextSpan(
+      children: [
+        ?lead,
+        TextSpan(text: text),
+      ],
+    ),
+    style: compactStyle(color),
+  ),
 );
 
 String _get(List<String> names, bool one) =>
@@ -252,6 +260,10 @@ class const _HostSection({
     final HostQuestion(:name, :found, :others, :revision) = question;
     final one = found.length == 1;
     final count = plural(found.length, 'change');
+    TextSpan lead(String text) => TextSpan(
+      text: text,
+      style: TextStyle(color: ws.text, fontWeight: WsMetrics.fwSemibold),
+    );
     final lost = [for (final report in found) ..._values(blockOf(report))];
     return Padding(
       padding: const .only(top: WsMetrics.space2),
@@ -299,16 +311,18 @@ class const _HostSection({
             _text(wentOffline(name), ws.textMuted)
           else ...[
             _text(
-              'Import makes ${one ? 'this' : 'these'} the Workspace’s '
+              ' makes ${one ? 'this' : 'these'} the Workspace’s '
               '${one ? 'version' : 'versions'}. '
               '${others.isEmpty ? '' : _get(others, one)}You can undo it.',
               ws.textMuted,
+              lead: lead('Import'),
             ),
             _text(
-              'Replace gives $name the Workspace’s '
+              ' gives $name the Workspace’s '
               '${one ? 'version' : 'versions'}. Its own '
               '${one ? 'stays' : 'stay'} in its log as revision $revision.',
               ws.textMuted,
+              lead: lead('Replace'),
             ),
             if (lost.isNotEmpty)
               _text(
@@ -367,7 +381,7 @@ class _ChangedItemState() extends State<_ChangedItem> {
         onlyThere
             ? 'The Workspace deleted it. Import brings it back, Replace '
                   'deletes it on $name.'
-            : ['The Workspace’s version is newer.', ?widget.edited].join(' ')
+            : 'The Workspace’s version is newer${widget.edited ?? '.'}'
       else if (onlyThere)
         'Import adds it to the Workspace'
             '${block.kind == .instruction ? '' : ', in no capability set'}. '
@@ -402,13 +416,15 @@ class _ChangedItemState() extends State<_ChangedItem> {
                       ws.textMuted,
                     ),
                     Expanded(
+                      flex: 2,
                       child: Text(
                         block.name,
                         style: compactStyle(ws.text)
                             .copyWith(fontWeight: WsMetrics.fwMedium),
                       ),
                     ),
-                    Flexible(
+                    Expanded(
+                      flex: 3,
                       child: Text(
                         [
                           switch (block.kind) {
