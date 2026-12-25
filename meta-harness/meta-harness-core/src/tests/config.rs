@@ -1,4 +1,5 @@
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 
 use super::Dir;
 use crate::config::{
@@ -6,6 +7,9 @@ use crate::config::{
     diff_blocks,
 };
 use crate::store::Store;
+
+#[path = "../../../../shared/capability-rules/tests/cases.rs"]
+pub(super) mod shared_cases;
 
 pub(super) struct Fixture {
     pub(super) store: Store,
@@ -495,4 +499,37 @@ fn a_change_with_an_unknown_field_is_refused_instead_of_read_as_a_removal() {
             text: None
         }
     );
+}
+
+#[test]
+fn a_host_accepts_and_refuses_the_skills_liquid_does_and_says_why() {
+    let checked = |skills| {
+        let blocks = Blocks {
+            skills,
+            ..Blocks::default()
+        };
+        crate::config::check_blocks(&blocks)
+    };
+    for (skills, refused) in shared_cases::cases() {
+        let shown: Vec<_> = skills.keys().take(3).cloned().collect();
+        let taken = checked(skills);
+        match refused {
+            None => assert_eq!(taken, Ok(()), "{shown:?}"),
+            Some(why) => {
+                let reason = taken.expect_err(&format!("{shown:?}"));
+                assert!(reason.contains(why), "{shown:?}: {reason} lacks {why}");
+            }
+        }
+    }
+    let (full, _) = shared_cases::cases()
+        .into_iter()
+        .find(|(skills, _)| skills.len() == 256)
+        .unwrap();
+    let own = ["liquid-apps", "liquid-tables", "liquid-workspace"];
+    let text = |name| format!("---\nname: {name}\n---\n");
+    let own = own.map(|name| {
+        let files = BTreeMap::from([("SKILL.md".to_owned(), text(name))]);
+        (name.to_owned(), files)
+    });
+    assert_eq!(checked(full.into_iter().chain(own).collect()), Ok(()));
 }

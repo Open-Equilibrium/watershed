@@ -1,18 +1,17 @@
 use std::collections::BTreeMap;
 
-use crate::capability::{CapabilityRef, FRONT_MATTER, Kind};
-use crate::capability_rules::{
-    SKILL_FILE, check_description, check_host_name, check_instruction, check_path, check_text,
-    refused,
+use capability_rules::{
+    Paths, Room, SKILL_FILE, SkillNames, ToolChoice, check_count, check_name, check_skill,
+    check_text, check_together, skill_file,
 };
+
+use crate::capability::{CapabilityRef, FRONT_MATTER, Held, Kind};
+use crate::capability_checks::{check_instruction, refuse_own, refused, shared};
 use crate::capability_sent::CapabilityName;
 use crate::capability_set::{ExportedSet, default_set, exported_sets};
-use crate::skill_file;
 use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::{BlockId, Created, Document, Error, PageId, TakenSets, mcp_value};
-
-const MAX_TOTAL: usize = 8 * 1024 * 1024;
 
 pub(crate) type Items = BTreeMap<String, Option<String>>;
 pub(crate) type Skills = BTreeMap<String, Option<BTreeMap<String, String>>>;
@@ -30,17 +29,7 @@ pub struct CapabilityExport {
     pub taken: BTreeMap<String, CapabilityName>,
 }
 
-struct Room(usize);
-
-impl Room {
-    fn take(&mut self, text: String) -> Result<String, Error> {
-        check_text(&text)?;
-        self.0 = self.0.checked_sub(text.len()).ok_or(Error::TooLarge)?;
-        Ok(text)
-    }
-}
-
-fn given<T>(items: &BTreeMap<String, Option<T>>) -> impl Iterator<Item = (&str, &T)> {
+fn given<T>(items: &BTreeMap<String, Option<T>>) -> impl Iterator<Item = (&str, &T)> + Clone {
     items
         .iter()
         .filter_map(|(name, item)| Some((name.as_str(), item.as_ref()?)))
@@ -52,81 +41,114 @@ fn skill_files(files: &BTreeMap<String, String>) -> impl Iterator<Item = (&str, 
 }
 
 fn check_take_over(instructions: &Items, skills: &Skills, mcp: &Items) -> Result<(), Error> {
+    let mut room = Room::default();
     for (name, text) in instructions {
         check_instruction(name)?;
-        text.as_deref().map_or(Ok(()), check_text)?;
+        shared(text.as_deref().map_or(Ok(()), |text| {
+            check_text(&format!("The instruction {name}"), text)?;
+            room.take(text)
+        }))?;
     }
-    for (name, files) in skills {
-        check_host_name(name)?;
-        let Some(files) = files else { continue };
-        let Some(skill) = files.get(SKILL_FILE) else {
-            return Err(refused("A skill needs a SKILL.md."));
-        };
-        check_text(skill)?;
-        check_description("skill", &skill_file::parse(skill).description)?;
-        let mut seen: Vec<&str> = Vec::new();
-        for (path, text) in skill_files(files) {
-            check_path(path, seen.iter().copied())?;
-            check_text(text)?;
-            seen.push(path);
-        }
+    for name in skills.keys() {
+        shared(check_name(name))?;
     }
+    shared(given(skills).try_for_each(|(name, files)| check_skill(name, files)))?;
+    shared(check_together(given(skills), &mut room))?;
     for (name, text) in mcp {
-        check_host_name(name)?;
+        shared(check_name(name))?;
         if let Some(text) = text {
-            check_text(text)?;
+            shared(check_text(&format!("The MCP server {name}"), text))?;
+            shared(room.take(text))?;
             mcp_value::without_values(text)?;
         }
     }
     Ok(())
 }
 
+fn hold(items: &mut BTreeMap<String, String>, held: &Held, text: String) -> Result<(), Error> {
+    let name = held.kind.shown_name(&held.name);
+    match items.insert(name.to_owned(), text) {
+        None => Ok(()),
+        Some(_) => Err(refused(&format!(
+            "Two {}s have the name {name}; rename or delete one.",
+            held.kind.word()
+        ))),
+    }
+}
+
+fn weigh(set: &ExportedSet, room: &mut Room) -> Result<(), String> {
+    let tools = set.tools.values().flat_map(ToolChoice::names);
+    let names = [&set.id, &set.name].into_iter().chain(&set.skills);
+    let names = names.chain(&set.servers).chain(set.tools.keys());
+    names.chain(tools).try_for_each(|name| room.take(name))
+}
+
 impl<S: Store> Workspace<S> {
-    fn exported(&mut self, item: &CapabilityRef) -> Result<String, Error> {
-        match item {
-            CapabilityRef::Page(page) => Ok(self.capability_text(page)?.text),
-            CapabilityRef::Code(code) => self.stored_code_text(code),
-        }
+    fn exported(&mut self, held: &Held, room: &mut Room) -> Result<String, Error> {
+        let text = match &held.id {
+            CapabilityRef::Page(page) => self.capability_text(page)?.text,
+            CapabilityRef::Code(code) => self.stored_code_text(code)?,
+        };
+        let text = match held.kind {
+            Kind::Skill => {
+                skill_file::render(&held.name, &held.description, &held.front_matter, &text)
+            }
+            _ => text,
+        };
+        let what = format!("The {} {}", held.kind.word(), held.name);
+        shared(check_text(&what, &text))?;
+        shared(room.take(&held.name))?;
+        shared(room.take(&text))?;
+        Ok(text)
     }
 
     pub fn export_capabilities(&mut self) -> Result<CapabilityExport, Error> {
-        self.export_within(MAX_TOTAL)
+        self.export_within(Room::default())
     }
 
-    pub(crate) fn export_within(&mut self, limit: usize) -> Result<CapabilityExport, Error> {
+    pub(crate) fn export_within(&mut self, mut room: Room) -> Result<CapabilityExport, Error> {
         let mut export = CapabilityExport::default();
-        let mut room = Room(limit);
         let Some(content) = self.capability_content()? else {
             return Ok(export);
         };
-        for held in content.of_kind(Kind::Instruction) {
-            let text = room.take(self.exported(&held.id)?)?;
-            export.instructions.insert(held.name.clone(), text);
-            let id = held.id.as_str().to_owned();
-            export.instruction_ids.insert(held.name.clone(), id);
+        let id = |held: &Held| held.id.as_str().to_owned();
+        let of_kind = |kind| {
+            let held = content.of_kind(kind);
+            shared(check_count(&format!("{}s", kind.word()), held.len()))?;
+            Ok::<_, Error>(held)
+        };
+        for held in of_kind(Kind::Instruction)? {
+            let text = self.exported(held, &mut room)?;
+            hold(&mut export.instructions, held, text)?;
+            export.instruction_ids.insert(held.name.clone(), id(held));
         }
-        for held in content.of_kind(Kind::Skill) {
-            let body = self.exported(&held.id)?;
-            let skill =
-                skill_file::render(&held.name, &held.description, &held.front_matter, &body);
-            let mut files = BTreeMap::from([(SKILL_FILE.to_string(), room.take(skill)?)]);
-            for file in content.files(held.id.page()?) {
-                files.insert(file.name.clone(), room.take(self.exported(&file.id)?)?);
+        let mut names = SkillNames::default();
+        for held in of_kind(Kind::Skill)? {
+            refuse_own(&held.name)?;
+            shared(names.add(&held.name, None))?;
+            let within = |refused| format!("In the skill {}: {refused}", held.name);
+            let mut files =
+                BTreeMap::from([(SKILL_FILE.to_owned(), self.exported(held, &mut room)?)]);
+            let mut paths = Paths::of([SKILL_FILE]);
+            let own = content.files(held.id.page()?);
+            shared(check_count("files in a skill", own.len() + 1).map_err(within))?;
+            for file in own {
+                shared(paths.add(&file.name).map_err(within))?;
+                files.insert(file.name.clone(), self.exported(file, &mut room)?);
             }
             export.skills.insert(held.name.clone(), files);
-            let id = held.id.as_str().to_owned();
-            export.skill_ids.insert(held.name.clone(), id);
+            export.skill_ids.insert(held.name.clone(), id(held));
         }
-        for held in content.of_kind(Kind::McpServer) {
+        for held in of_kind(Kind::McpServer)? {
+            let text = self.exported(held, &mut room)?;
+            hold(&mut export.mcp_servers, held, text)?;
             let name = held.kind.shown_name(&held.name).to_owned();
-            let id = held.id.as_str().to_owned();
-            export.server_ids.insert(name.clone(), id);
-            let text = room.take(self.exported(&held.id)?)?;
-            export.mcp_servers.insert(name, text);
+            export.server_ids.insert(name, id(held));
         }
         export.taken = self.take_overs(&content)?;
         let doc = self.doc(&Document::Area(content.area.clone()))?;
         export.sets = exported_sets(doc, &content);
+        shared(export.sets.iter().try_for_each(|set| weigh(set, &mut room)))?;
         export.default_set = default_set(doc).map(|set| set.to_string());
         Ok(export)
     }
@@ -142,6 +164,7 @@ impl<S: Store> Workspace<S> {
             return Err(Error::NoChange);
         }
         check_take_over(instructions, skills, mcp)?;
+        let fits = self.export_capabilities().is_ok();
         self.check_taken_sets(sets)?;
         let first = self.never_had_a_set()?;
         let (_, mut written) = self.catalog_doc()?;
@@ -212,6 +235,9 @@ impl<S: Store> Workspace<S> {
         }
         if !self.write_taken_sets(host, sets)? && first {
             self.write_everyday()?;
+        }
+        if fits {
+            self.export_capabilities()?;
         }
         written.touched.sort_by_key(Document::key);
         written.touched.dedup();

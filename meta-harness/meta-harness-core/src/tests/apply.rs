@@ -443,3 +443,25 @@ fn sets_a_host_cannot_hold_are_refused_with_their_reason() {
     assert_eq!(fixture.store.follows().unwrap(), None);
     take(&sets(None, many(64))).unwrap();
 }
+
+#[test]
+fn sets_that_pass_the_limit_of_all_texts_are_refused() {
+    let tools = |server| {
+        let names = (0..512).map(|tool| (format!("{tool:0>128}"), true));
+        (server, ToolChoice::Selected(names.collect()))
+    };
+    let servers = ["docs", "mail", "wiki"].map(str::to_owned);
+    let sets = |count: usize| Sets {
+        sets: (0..count)
+            .map(|at| CapabilitySet {
+                tools: servers.clone().map(tools).into(),
+                ..set(&format!("s{at}"), &format!("Set {at}"), &[], &[])
+            })
+            .collect(),
+        ..Sets::default()
+    };
+    let checked = |count| crate::config::sets::check(&sets(count), &Blocks::default());
+    assert_eq!(checked(42), Ok(()));
+    let refused = checked(43).unwrap_err();
+    assert!(refused.contains("8 MiB"), "{refused}");
+}

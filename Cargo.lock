@@ -449,6 +449,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
+name = "capability-rules"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "visible-text",
+]
+
+[[package]]
 name = "castaway"
 version = "0.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1807,6 +1816,7 @@ dependencies = [
  "automerge",
  "aws-lc-rs",
  "base64",
+ "capability-rules",
  "encoding_rs",
  "getrandom 0.4.4",
  "jiff",
@@ -1836,6 +1846,7 @@ name = "liquid_bridge"
 version = "0.0.0"
 dependencies = [
  "base64",
+ "capability-rules",
  "flutter_rust_bridge",
  "getrandom 0.4.4",
  "keyring",
@@ -1918,6 +1929,7 @@ version = "0.0.0"
 dependencies = [
  "aws-lc-rs",
  "base64",
+ "capability-rules",
  "flate2",
  "futures-util",
  "getrandom 0.4.4",

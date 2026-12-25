@@ -126,7 +126,6 @@ After M3b add agent annotations and image versions as Media Blocks without chang
   - *An edit of the old row meanwhile* is carried over by the stored matching if the target's cell has not changed since, and goes into the list otherwise. A row deleted on one device and moved on the other lives.
   - Test with the random model in `moved_rows`, on two replicas that merge.
 - With Area keys, a move into another Area stores the Page anew under that Area's key (ADR-0404).
-- After a merge, two Capabilities with the same name must not silently drop one from the export to hosts or let a set switch on the wrong one. Proposal: send neither, apply the rest and show it on both.
 - Add phone annotation, Phone preview, long-press handles, focused editing, and touch selection handles, magnifier and iOS cursor dragging in the [line field](GLOSSARY.md#pages-and-navigation).
 
 **Done when** full laptop, phone and explicitly opted-in headless replicas converge through the Sync Server, work independently offline and resume without silent loss. Server agents stay within Workspace and Role. Co-location preserves the [separate responsibilities](VISION.md#topology-and-ownership-invariants).

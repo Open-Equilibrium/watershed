@@ -20,10 +20,10 @@ mod automation;
 mod broken_reference;
 mod calculation;
 mod capability;
+mod capability_checks;
 mod capability_edit;
 mod capability_folder;
 mod capability_named;
-mod capability_rules;
 mod capability_sent;
 mod capability_set;
 mod capability_taken;
@@ -134,7 +134,6 @@ mod search;
 mod section;
 mod section_value;
 mod shown_id;
-mod skill_file;
 mod skipped_step;
 mod sort_key;
 mod source;
@@ -224,10 +223,10 @@ pub use capability::{
     SkillEntry, SkillFile,
 };
 pub use capability_folder::{CapabilityFolder, CliEntry, FolderItem, FolderKind};
+pub use capability_rules::{MAX_TOOLS, ToolChoice};
 pub use capability_sent::{CapabilityKind, CapabilityName, ForHost, SentCapabilities};
 pub use capability_set::{CapabilitySet, ExportedSet};
 pub use capability_taken::{TakenOver, TakenSet, TakenSets, cut_name, unlike};
-pub use capability_tools::{MAX_TOOLS, ToolChoice};
 pub use capability_transfer::CapabilityExport;
 pub use change_rows::{CellChange, ChangeRows, MAX_CHANGED_ROWS, PlannedRow};
 pub use chart::{

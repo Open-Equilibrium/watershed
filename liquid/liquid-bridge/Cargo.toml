@@ -12,6 +12,7 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+capability-rules.workspace = true
 flutter_rust_bridge.workspace = true
 getrandom.workspace = true
 keyring.workspace = true

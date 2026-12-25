@@ -1,13 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use capability_rules::MAX_SERVER_NAME;
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use super::desired::{Plan, Verdict};
 use super::server_tools::digest;
-use super::tools::T3_NAME;
 use super::{
-    Block, Blocks, Follows, MAX_ENTRIES, MAX_NAME, MAX_TOTAL, ToolChoice, check_name, json,
+    Block, Blocks, Follows, MAX_ENTRIES, MAX_NAME, ToolChoice, check_name, json, room_beside,
 };
 use crate::store::failed;
 
@@ -75,7 +75,7 @@ impl Sent {
 
 fn direct_name(server: &str, sets: &BTreeSet<&String>) -> String {
     let end = format!("-direct-{}", &digest(&json(&(server, sets)))[..6]);
-    crate::util::prefix(server, T3_NAME - end.len()).to_owned() + &end
+    crate::util::prefix(server, MAX_SERVER_NAME - end.len()).to_owned() + &end
 }
 
 impl Sets {
@@ -179,10 +179,12 @@ pub(crate) fn check(sets: &Sets, blocks: &Blocks) -> Result<(), String> {
     {
         return Err("The default capability set is not one of the sets.".to_owned());
     }
-    if !crate::util::json_fits(&(blocks, sets), MAX_TOTAL) {
-        return Err(format!(
-            "The blocks and capability sets hold at most {MAX_TOTAL} bytes together."
-        ));
+    let mut room = room_beside(blocks)?;
+    for set in &sets.sets {
+        let tools = set.tools.values().flat_map(ToolChoice::names);
+        let names = [&set.id, &set.name].into_iter().chain(&set.skills);
+        let names = names.chain(&set.servers).chain(set.tools.keys());
+        names.chain(tools).try_for_each(|name| room.take(name))?;
     }
     Ok(())
 }

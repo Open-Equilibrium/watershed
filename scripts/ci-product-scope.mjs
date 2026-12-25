@@ -12,7 +12,7 @@ const RULES = [
   [/^liquid\/liquid-(app-runtime|channel)\//, [...LIQUID, "meta_harness"]],
   [/^liquid\/liquid-[\w-]+\//, LIQUID],
   [/^meta-harness\/meta-harness-(cli|launcher)\//, ["rust", "meta_harness"]],
-  [/^(meta-harness\/meta-harness-core|shared\/visible-text)\//, [...LIQUID, "meta_harness"]],
+  [/^(meta-harness\/meta-harness-core|shared\/(capability-rules|visible-text))\//, [...LIQUID, "meta_harness"]],
   [/^meta-harness\/t3\.lock$/, [...LIQUID, "meta_harness", "installer"]],
   [/^(meta-harness\/install\.sh|scripts\/package[-_]meta[-_]harness\.(mjs|py)|tests\/test_meta_harness_install\.py)$/, ["installer"]],
   [/^(liquid\/viewers\.lock|tests\/(test_(macos_app_worker|office_viewer)\.py|office_worker\.mjs)|scripts\/(build-macos-app-worker\.sh|install-viewers\.mjs|check_release_bundle\.py))$/, ["macos_app"]],

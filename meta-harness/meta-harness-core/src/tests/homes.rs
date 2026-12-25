@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
+use super::config::shared_cases::called_by_name;
 use super::{Dir, put, read};
 use crate::config::{Blocks, Homes, McpServer, provider_instances, sign_out_codex};
 
@@ -201,9 +202,11 @@ fn only_codex_gets_a_file_that_keeps_a_skill_called_by_name_from_being_loaded() 
                "policy": {"allow_implicit_invocation": false}})
     );
 
-    let agent = "---\nname: ship\ndisable-model-invocation: false\n---\n";
-    write(&homes, &skill("ship", &[("SKILL.md", agent)]), &dir);
-    assert!(!file(&homes.codex).exists());
+    for (line, by_name) in called_by_name() {
+        let text = format!("---\nname: ship\n{line}\n---\n");
+        write(&homes, &skill("ship", &[("SKILL.md", &text)]), &dir);
+        assert_eq!(file(&homes.codex).exists(), by_name, "{line}");
+    }
     write(
         &homes,
         &skill("ship", &[("SKILL.md", by_name), ("agents", "a file")]),

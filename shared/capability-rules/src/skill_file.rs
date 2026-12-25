@@ -1,42 +1,47 @@
-use crate::capability::DESCRIPTION;
+use std::borrow::Cow;
 
 const NAME: &str = "name";
+const DESCRIPTION: &str = "description";
 const BY_NAME: &str = "disable-model-invocation";
 
-pub(crate) struct SkillMd {
-    pub(crate) description: String,
-    pub(crate) front_matter: String,
-    pub(crate) body: String,
+pub struct SkillMd {
+    pub name: Option<String>,
+    pub description: String,
+    pub front_matter: String,
+    pub body: String,
 }
 
-pub(crate) fn parse(text: &str) -> SkillMd {
+pub fn parse(text: &str) -> SkillMd {
     let text = &text.replace("\r\n", "\n");
     let Some((block, body)) = split(text) else {
         return SkillMd {
+            name: None,
             description: String::new(),
             front_matter: String::new(),
             body: text.to_string(),
         };
     };
     let found = entries(block);
-    let description = found
-        .iter()
-        .find(|(key, _)| *key == DESCRIPTION)
-        .map(|(_, raw)| scalar(raw))
-        .unwrap_or_default();
+    let held = |wanted| found.iter().find(|(key, _)| *key == wanted);
+    let name = held(NAME).map(|(_, raw)| match value(raw) {
+        block if block.starts_with(['|', '>']) => block.to_owned(),
+        _ => scalar(raw),
+    });
+    let description = held(DESCRIPTION).map(|(_, raw)| scalar(raw));
     let front_matter = found
         .iter()
         .filter(|(key, _)| *key != NAME)
         .map(|(_, raw)| *raw)
         .collect();
     SkillMd {
-        description,
+        name: name.filter(|name| !name.is_empty()),
+        description: description.unwrap_or_default(),
         front_matter,
         body: body.to_string(),
     }
 }
 
-pub(crate) fn render(name: &str, description: &str, front_matter: &str, body: &str) -> String {
+pub fn render(name: &str, description: &str, front_matter: &str, body: &str) -> String {
     let found = entries(front_matter);
     let kept = found
         .iter()
@@ -44,12 +49,12 @@ pub(crate) fn render(name: &str, description: &str, front_matter: &str, body: &s
         .map(|(_, raw)| *raw);
     let mut head = format!("---\nname: {name}\n");
     match kept {
-        Some(raw) => head.push_str(raw),
+        Some(raw) => head.push_str(&spaced(raw)),
         None => head.push_str(&format!("{DESCRIPTION}: {}\n", yaml(description))),
     }
     for (key, raw) in &found {
         if *key != DESCRIPTION {
-            head.push_str(raw);
+            head.push_str(&spaced(raw));
         }
     }
     head.push_str("---\n");
@@ -60,7 +65,7 @@ pub(crate) fn render(name: &str, description: &str, front_matter: &str, body: &s
     }
 }
 
-pub(crate) fn by_name(front_matter: &str) -> bool {
+pub fn by_name(front_matter: &str) -> bool {
     let entries = entries(front_matter);
     let mut held = entries.iter().filter(|(key, _)| *key == BY_NAME);
     let on = ["true", "yes", "on", "y", "1"];
@@ -68,7 +73,7 @@ pub(crate) fn by_name(front_matter: &str) -> bool {
         .is_some_and(|(_, raw)| on.contains(&scalar(raw).to_ascii_lowercase().as_str()))
 }
 
-pub(crate) fn with_by_name(front_matter: &str, on: bool) -> String {
+pub fn with_by_name(front_matter: &str, on: bool) -> String {
     if by_name(front_matter) == on {
         return front_matter.to_owned();
     }
@@ -83,10 +88,13 @@ pub(crate) fn with_by_name(front_matter: &str, on: bool) -> String {
 }
 
 fn split(text: &str) -> Option<(&str, &str)> {
-    let rest = text.strip_prefix("---\n")?;
+    let (first, rest) = text.split_once('\n')?;
+    if first.trim_end() != "---" {
+        return None;
+    }
     let mut end = 0;
     for line in rest.split_inclusive('\n') {
-        if line.trim_end_matches('\n') == "---" {
+        if line.trim_end() == "---" {
             let body = &rest[end + line.len()..];
             return Some((&rest[..end], body.strip_prefix('\n').unwrap_or(body)));
         }
@@ -122,14 +130,29 @@ fn key_of(line: &str) -> Option<&str> {
     }
     let (key, rest) = line.split_once(':')?;
     let key = key.trim_end().trim_matches(['"', '\'']);
-    (!key.is_empty() && rest.starts_with(char::is_whitespace)).then_some(key)
+    let known = [NAME, DESCRIPTION, BY_NAME].contains(&key);
+    (known || !key.is_empty() && rest.starts_with(char::is_whitespace)).then_some(key)
+}
+
+fn value(raw: &str) -> &str {
+    let head = raw.lines().next().unwrap_or_default();
+    head.split_once(':').map_or("", |(_, value)| value).trim()
+}
+
+fn spaced(raw: &str) -> Cow<'_, str> {
+    match raw.split_once(':') {
+        Some((key, value)) if key_of(raw).is_some() && !value.starts_with(char::is_whitespace) => {
+            format!("{key}: {value}").into()
+        }
+        _ => raw.into(),
+    }
 }
 
 fn scalar(raw: &str) -> String {
-    let mut lines = raw.lines();
-    let head = lines.next().unwrap_or_default();
-    let value = head.split_once(':').map_or("", |(_, value)| value).trim();
-    let more: Vec<&str> = lines
+    let value = value(raw);
+    let more: Vec<&str> = raw
+        .lines()
+        .skip(1)
         .filter(|line| line.starts_with(char::is_whitespace))
         .map(str::trim)
         .filter(|line| !line.is_empty())

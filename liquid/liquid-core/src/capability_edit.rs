@@ -1,25 +1,25 @@
 use automerge::transaction::Transactable;
 use automerge::{ObjType, ROOT};
+use capability_rules::{
+    MAX_ENTRIES, Paths, SKILL_FILE, SkillNames, check_count, check_name, check_server_name,
+    check_text, skill_file,
+};
 
 use crate::capability::{
-    CAPABILITIES, CAPABILITY, CODES, CapabilityRef, Content, DESCRIPTION, FRONT_MATTER,
+    CAPABILITIES, CAPABILITY, CODES, CapabilityRef, Content, DESCRIPTION, FRONT_MATTER, Held,
     INSTRUCTION, Kind, McpConnects, SKILL,
 };
-use crate::capability_rules::{
-    check_description, check_host_name, check_instruction, check_mcp_server, check_path,
-    check_skill, check_text, is_page_path, refused,
+use crate::capability_checks::{
+    check_description, check_instruction, check_skill, is_page_path, refuse_own, refused, shared,
 };
 use crate::capability_set::leave_sets;
 use crate::model::{self, AREAS, KIND, NAME, PAGES, PARENT, TEXT};
 use crate::root_map;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
-use crate::{
-    AreaId, BlockId, Changed, Created, Document, Error, PageId, Place, mcp_value, skill_file,
-};
+use crate::{AreaId, BlockId, Changed, Created, Document, Error, PageId, Place, mcp_value};
 
 const UNTITLED: &str = "Untitled";
-const MAX_ENTRIES: usize = 256;
 
 fn mcp_seed(connects: McpConnects) -> &'static str {
     match connects {
@@ -34,13 +34,31 @@ fn refuse_taken(
     name: &str,
     except: Option<&CapabilityRef>,
 ) -> Result<(), Error> {
-    let mut others = (content.items.iter()).filter(|held| Some(&held.id) != except);
+    let others = (content.items.iter()).filter(|held| Some(&held.id) != except);
     let stored = kind.stored_name(name);
-    if kind != Kind::File && others.any(|held| held.kind == kind && held.name == stored) {
+    if kind != Kind::File
+        && others
+            .clone()
+            .any(|held| held.kind == kind && held.name == stored)
+    {
         let word = kind.word();
         return Err(refused(&format!("Another {word} has that name.")));
     }
+    if kind == Kind::Skill {
+        refuse_own(name)?;
+        let mut names = SkillNames::default();
+        for held in others.filter(|held| held.kind == kind) {
+            let _ = names.add(&held.name, None);
+        }
+        shared(names.add(name, None))?;
+    }
     Ok(())
+}
+
+fn check_path(path: &str, files: &[&Held], except: Option<&CapabilityRef>) -> Result<(), Error> {
+    let others = files.iter().filter(|file| Some(&file.id) != except);
+    let others = others.map(|file| file.name.as_str());
+    shared(Paths::of(others.chain([SKILL_FILE])).add(path))
 }
 
 fn untitled(content: &Content) -> Result<String, Error> {
@@ -55,10 +73,8 @@ fn untitled(content: &Content) -> Result<String, Error> {
 
 fn check_new(content: &Content, kind: Kind, name: &str) -> Result<(), Error> {
     refuse_taken(content, kind, name, None)?;
-    if content.of_kind(kind).len() >= MAX_ENTRIES {
-        return Err(Error::TooMany);
-    }
-    Ok(())
+    let words = format!("{}s", kind.word());
+    shared(check_count(&words, content.of_kind(kind).len() + 1))
 }
 
 impl<S: Store> Workspace<S> {
@@ -153,10 +169,8 @@ impl<S: Store> Workspace<S> {
             return Err(Error::WrongKind);
         }
         let files = content.files(skill);
-        if files.len() + 1 >= MAX_ENTRIES {
-            return Err(Error::TooMany);
-        }
-        check_path(path, files.iter().map(|file| file.name.as_str()))?;
+        shared(check_count("files in a skill", files.len() + 2))?;
+        check_path(path, &files, None)?;
         if is_page_path(path) {
             self.capability_page(&content.area, Some(skill), path, &[], page)
         } else {
@@ -170,7 +184,7 @@ impl<S: Store> Workspace<S> {
         text: &str,
         id: Option<&BlockId>,
     ) -> Result<Written, Error> {
-        check_host_name(name)?;
+        shared(check_name(name))?;
         let content = self.content()?;
         check_new(&content, Kind::McpServer, name)?;
         let file = Kind::McpServer.stored_name(name);
@@ -183,7 +197,7 @@ impl<S: Store> Workspace<S> {
         connects: McpConnects,
         id: Option<&BlockId>,
     ) -> Result<Written, Error> {
-        check_mcp_server(name)?;
+        shared(check_server_name(name))?;
         self.write_new_mcp_server(name, mcp_seed(connects), id)
     }
 
@@ -195,7 +209,7 @@ impl<S: Store> Workspace<S> {
         text: &str,
         id: Option<&BlockId>,
     ) -> Result<Written, Error> {
-        check_text(text)?;
+        shared(check_text(&format!("The file {name}"), text))?;
         let id = self.fresh_id(id, Document::Code, BlockId::new)?;
         let doc = self.doc(&Document::Area(area.clone()))?;
         let map = model::top(doc, CODES)?;
@@ -224,15 +238,13 @@ impl<S: Store> Workspace<S> {
         match held.kind {
             Kind::Instruction => check_instruction(name)?,
             Kind::Skill => check_skill(name)?,
-            Kind::McpServer => check_mcp_server(name)?,
+            Kind::McpServer => shared(check_server_name(name))?,
             Kind::File => {
                 let skill = held.parent.as_ref().ok_or(Error::NotFound)?;
                 if is_page_path(name) != item.page().is_ok() {
                     return Err(Error::WrongKind);
                 }
-                let files = content.files(skill).into_iter();
-                let others = files.filter(|file| file.id != *item);
-                check_path(name, others.map(|file| file.name.as_str()))?;
+                check_path(name, &content.files(skill), Some(item))?;
             }
         }
         refuse_taken(&content, held.kind, name, Some(item))?;
@@ -274,7 +286,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn check_code_text(&mut self, code: &BlockId, text: &str) -> Result<(), Error> {
         let content = self.content()?;
         let held = content.find(&CapabilityRef::Code(code.clone()))?;
-        check_text(text)?;
+        shared(check_text(&format!("The file {}", held.name), text))?;
         if held.kind == Kind::McpServer {
             mcp_value::refuse_values(text)?;
         }

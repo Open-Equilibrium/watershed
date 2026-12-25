@@ -1,0 +1,17 @@
+[package]
+name = "capability-rules"
+description = "The rules for Capabilities that Liquid and Meta-Harness both apply: limits, names, paths, clashes, the choice of tools and the front matter of a skill."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+visible-text.workspace = true
+
+[lints]
+workspace = true

@@ -1,59 +1,39 @@
 use std::collections::BTreeMap;
 
+use capability_rules::{LIQUID_SKILLS, SKILL_FILE};
 use meta_harness_core::{ApplyReport, BlockState, Blocks, Change};
 
 use super::capabilities::{BridgeCapabilityText, BridgeSkill};
 use super::session::{AgentHost, run};
 
 const LIQ: &str = "{{LIQ}}";
-const SKILL: &str = "SKILL.md";
 const TEMPLATES: [&str; 3] = [
-    include_str!("../../../liquid-cli/skills/liquid-workspace/SKILL.md"),
-    include_str!("../../../liquid-cli/skills/liquid-tables/SKILL.md"),
     include_str!("../../../liquid-cli/skills/liquid-apps/SKILL.md"),
+    include_str!("../../../liquid-cli/skills/liquid-tables/SKILL.md"),
+    include_str!("../../../liquid-cli/skills/liquid-workspace/SKILL.md"),
 ];
 
 pub(crate) fn liq_path() -> Result<String, String> {
     liquid_channel::liq_link().map(|link| link.to_string_lossy().into_owned())
 }
 
-fn front_matter<'a>(text: &'a str, key: &str) -> Option<&'a str> {
-    let mut lines = text.lines();
-    if lines.next() != Some("---") {
-        return None;
-    }
-    lines
-        .take_while(|line| *line != "---")
-        .find_map(|line| line.strip_prefix(key)?.strip_prefix(": "))
-}
-
 pub(crate) fn skills(liq: &str) -> Vec<BridgeSkill> {
-    TEMPLATES
+    LIQUID_SKILLS
         .iter()
-        .zip(names())
-        .map(|(template, name)| BridgeSkill {
-            name: name.to_owned(),
+        .zip(TEMPLATES)
+        .map(|(name, template)| BridgeSkill {
+            name: (*name).to_owned(),
             files: vec![BridgeCapabilityText {
-                name: SKILL.to_owned(),
+                name: SKILL_FILE.to_owned(),
                 text: template.replace(LIQ, liq),
             }],
         })
         .collect()
 }
 
-pub(crate) fn names() -> impl Iterator<Item = &'static str> {
-    TEMPLATES
-        .iter()
-        .filter_map(|template| front_matter(template, "name"))
-}
-
-pub(crate) fn is_ours(name: &str) -> bool {
-    names().any(|own| own == name)
-}
-
 fn places(name: &str) -> impl Iterator<Item = &'static str> {
-    let ours = |template: &&&str| front_matter(template, "name") == Some(name);
-    let template = TEMPLATES.iter().find(ours).copied().unwrap_or_default();
+    let ours = LIQUID_SKILLS.iter().position(|own| *own == name);
+    let template = ours.map_or("", |at| TEMPLATES[at]);
     let spans = template.split("`\"{{LIQ}}\"").skip(1);
     spans.map(|rest| {
         let alone = usize::from(rest.starts_with('`'));
@@ -88,7 +68,7 @@ impl LiqPaths {
         } else {
             (there, here)
         };
-        let Some(text) = files.get_mut(SKILL) else {
+        let Some(text) = files.get_mut(SKILL_FILE) else {
             return;
         };
         for rest in places(name) {

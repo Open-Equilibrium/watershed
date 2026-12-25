@@ -1,7 +1,7 @@
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ReadDoc};
 
-use crate::capability_rules::{check_label, refused};
+use crate::capability_checks::{check_label, refused};
 use crate::id::taken;
 use crate::model::{self, KIND, NAME};
 use crate::{Error, Place};

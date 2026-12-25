@@ -1,5 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+pub use capability_rules::ToolChoice;
+pub(crate) use capability_rules::{
+    MAX_ENTRIES, MAX_NAME, MAX_TEXT, Room, check_count, check_name, check_skill, check_together,
+};
 use serde::{Deserialize, Serialize};
 
 macro_rules! for_kinds {
@@ -32,7 +36,7 @@ pub use desired::{ApplyReport, Block, BlockKind, BlockReport, BlockState, Follow
 pub(crate) use homes::{Homes, provider_instances, sign_out_codex};
 pub(crate) use instance_homes::Person;
 pub use instance_homes::UnusedHome;
-pub use server_tools::{ServerTool, ServerTools, ToolChoice};
+pub use server_tools::{ServerTool, ServerTools};
 pub use sets::{
     CapabilitySet, HostSets, Sent, SentBlock, SetChoice, Sets, TakenBlock, ToolChanges,
 };
@@ -203,23 +207,22 @@ fn diff_map<T: Clone + PartialEq>(
     }
 }
 
-const MAX_NAME: usize = 64;
 pub(crate) const MAX_SUMMARY: usize = 1000;
-const MAX_TEXT: usize = 256 * 1024;
-pub(crate) const MAX_ENTRIES: usize = 256;
 const MAX_FIELD: usize = 4096;
-const MAX_TOTAL: usize = 8 * 1024 * 1024;
 
 pub(crate) fn check_change(change: &Change) -> Result<(), String> {
     match change {
         Change::Instruction { name, text } => {
             check_instruction_name(name)?;
+            let what = format!("The instruction {name}");
             text.as_deref()
-                .map_or(Ok(()), |t| check_text("An instruction", t, MAX_TEXT))
+                .map_or(Ok(()), |text| capability_rules::check_text(&what, text))
         }
         Change::Skill { name, files } => {
             check_name(name)?;
-            files.as_ref().map_or(Ok(()), check_skill)
+            files
+                .as_ref()
+                .map_or(Ok(()), |files| check_skill(name, files))
         }
         Change::McpServer { name, server } => {
             check_name(name)?;
@@ -244,21 +247,6 @@ pub(crate) fn check_instruction_name(name: &str) -> Result<(), String> {
     }
 }
 
-pub(crate) fn check_name(name: &str) -> Result<(), String> {
-    let fine = !name.is_empty()
-        && name.len() <= MAX_NAME
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
-    if fine {
-        Ok(())
-    } else {
-        Err(format!(
-            "The name {name:?} must be 1 to {MAX_NAME} letters, digits, - or _."
-        ))
-    }
-}
-
 pub(crate) fn check_text(what: &str, text: &str, max: usize) -> Result<(), String> {
     if text.len() > max || text.contains('\0') {
         Err(format!(
@@ -267,49 +255,6 @@ pub(crate) fn check_text(what: &str, text: &str, max: usize) -> Result<(), Strin
     } else {
         Ok(())
     }
-}
-
-fn check_skill(files: &BTreeMap<String, String>) -> Result<(), String> {
-    if !files.contains_key("SKILL.md") {
-        return Err("A skill needs a SKILL.md.".to_owned());
-    }
-    tools::front_name(files).map_or(Ok(()), check_name)?;
-    if files.len() > MAX_ENTRIES {
-        return Err(format!("A skill holds at most {MAX_ENTRIES} files."));
-    }
-    let folded: std::collections::BTreeSet<String> =
-        files.keys().map(|p| p.to_ascii_lowercase()).collect();
-    if folded.len() < files.len()
-        || folded.iter().any(|p| {
-            folded
-                .range(format!("{p}/")..)
-                .next()
-                .is_some_and(|q| q.starts_with(&format!("{p}/")))
-        })
-    {
-        return Err(
-            "Two skill paths clash: one names the other's folder, or they differ only in case."
-                .to_owned(),
-        );
-    }
-    for (path, text) in files {
-        let fine = path.len() <= 255
-            && path.split('/').all(|part| {
-                !part.is_empty()
-                    && !part.starts_with('.')
-                    && !part.ends_with('.')
-                    && part
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
-            });
-        if !fine {
-            return Err(format!(
-                "The skill path {path:?} must be relative, without empty, hidden or .. parts or a dot at the end of a name."
-            ));
-        }
-        check_text("A skill file", text, MAX_TEXT)?;
-    }
-    Ok(())
 }
 
 pub(crate) fn check_server(server: &McpServer) -> Result<(), String> {
@@ -386,37 +331,27 @@ pub(crate) fn check_blocks(blocks: &Blocks) -> Result<(), String> {
 }
 
 pub(crate) fn check_size(blocks: &Blocks) -> Result<(), String> {
-    let entries = [
-        blocks.instructions.len(),
-        blocks.skills.len(),
-        blocks.mcp_servers.len(),
-    ];
-    if entries.iter().any(|n| *n > MAX_ENTRIES) || !crate::util::json_fits(blocks, MAX_TOTAL) {
-        return Err(format!(
-            "A revision holds at most {MAX_ENTRIES} blocks of each kind and {MAX_TOTAL} bytes."
-        ));
+    room_beside(blocks).map(drop)
+}
+
+pub(crate) fn room_beside(blocks: &Blocks) -> Result<Room, String> {
+    let mut room = Room::default();
+    check_count("instructions", blocks.instructions.len())?;
+    check_count("MCP servers", blocks.mcp_servers.len())?;
+    let skills = blocks.skills.iter();
+    check_together(
+        skills.map(|(name, files)| (name.as_str(), files)),
+        &mut room,
+    )?;
+    for (name, text) in &blocks.instructions {
+        room.take(name)?;
+        room.take(text)?;
     }
-    let folded: std::collections::BTreeSet<String> = blocks
-        .skills
-        .keys()
-        .map(|n| n.to_ascii_lowercase())
-        .collect();
-    if folded.len() < blocks.skills.len() {
-        return Err("Two skills differ only in case, so they would share one folder.".to_owned());
+    for (name, server) in &blocks.mcp_servers {
+        room.take(name)?;
+        room.take(&json(server))?;
     }
-    let mut owners = BTreeMap::new();
-    for (folder, files) in &blocks.skills {
-        for name in tools::skill_names(folder, files) {
-            let owner = owners.insert(name.to_ascii_lowercase(), folder);
-            if let Some(other) = owner.filter(|other| *other != folder) {
-                return Err(format!(
-                    "The skills {other} and {folder} share the name {name}, so a capability set \
-                     could not tell them apart."
-                ));
-            }
-        }
-    }
-    Ok(())
+    Ok(room)
 }
 
 pub(crate) fn json(value: &impl Serialize) -> String {

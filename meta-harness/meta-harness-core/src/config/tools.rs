@@ -1,5 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use capability_rules::skill_file::parse;
+use capability_rules::{LIQUID_SKILLS, SKILL_FILE, check_server_name, is_liquid_skill};
 use rusqlite::{Connection, params};
 use serde_json::{Map, Value, json};
 
@@ -11,12 +13,6 @@ pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS managed_tool (
     kind TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (kind, name));
 ";
-
-pub(crate) const LIQUID_SKILLS: [&str; 3] = ["liquid-apps", "liquid-tables", "liquid-workspace"];
-
-const T3_SERVERS: [&str; 2] = ["t3-code", "t3-code-direct"];
-
-pub(super) const T3_NAME: usize = 48;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(crate) struct Managed {
@@ -149,8 +145,8 @@ impl Catalog {
         let skills = self.blocks.skills.iter().filter(|_| self.sets);
         for name in skills.flat_map(|(folder, files)| skill_names(folder, files)) {
             if seen.insert(name.to_lowercase()) {
-                off.push(name.to_owned());
-                placement.managed.skills.insert(name.to_owned());
+                off.push(name.clone());
+                placement.managed.skills.insert(name);
             }
         }
         if off != held {
@@ -161,46 +157,26 @@ impl Catalog {
     }
 }
 
-pub(super) fn front_name(files: &BTreeMap<String, String>) -> Option<&str> {
-    let name = super::by_name::front_matter(files.get("SKILL.md")?, "name")?;
-    let name = name.split(" #").next().unwrap_or_default().trim();
-    let name = name.trim_matches(['"', '\'']).trim();
-    (!name.is_empty()).then_some(name)
-}
-
-pub(crate) fn skill_names<'a>(
-    folder: &'a str,
-    files: &'a BTreeMap<String, String>,
-) -> impl Iterator<Item = &'a str> {
-    std::iter::once(folder).chain(front_name(files))
+pub(crate) fn skill_names(
+    folder: &str,
+    files: &BTreeMap<String, String>,
+) -> impl Iterator<Item = String> {
+    let named = files.get(SKILL_FILE).and_then(|text| parse(text).name);
+    std::iter::once(folder.to_owned()).chain(named)
 }
 
 pub(crate) fn may_be_off(skills: &BTreeMap<String, BTreeMap<String, String>>) -> BTreeSet<String> {
     let names = skills.iter();
     let names = names.flat_map(|(folder, files)| skill_names(folder, files));
-    let names = names.filter(|name| !LIQUID_SKILLS.contains(&&*name.to_lowercase()));
-    names.map(str::to_owned).collect()
+    names.filter(|name| !is_liquid_skill(name)).collect()
 }
 
 fn refusal(name: &str, server: &McpServer) -> Option<String> {
-    let fine = name.len() <= T3_NAME
-        && name.starts_with(|c: char| c.is_ascii_lowercase())
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_');
-    if !fine {
-        Some(format!(
-            "T3 takes only MCP server names of up to {T3_NAME} lowercase letters, digits, - and _ \
-             that start with a letter; rename {name}."
-        ))
-    } else if T3_SERVERS.contains(&name) {
-        Some(format!(
-            "T3 keeps the name {name} for its own MCP server; rename this one."
-        ))
-    } else if matches!(server, McpServer::Command { command, .. } if command.trim().is_empty()) {
-        Some(format!("The MCP server {name} needs a command."))
-    } else {
-        None
+    match server {
+        McpServer::Command { command, .. } if command.trim().is_empty() => {
+            Some(format!("The MCP server {name} needs a command."))
+        }
+        _ => check_server_name(name).err(),
     }
 }
 

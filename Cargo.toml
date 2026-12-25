@@ -10,6 +10,7 @@ members = [
     "meta-harness/meta-harness-cli",
     "meta-harness/meta-harness-core",
     "meta-harness/meta-harness-launcher",
+    "shared/capability-rules",
     "shared/visible-text",
 ]
 exclude = ["liquid/third-party"]
@@ -28,6 +29,7 @@ aws-lc-rs = { version = "=1.20.0", default-features = false, features = ["alloc"
 automerge = { version = "=0.13.0", default-features = false }
 # Attachment bytes in Meta-Harness's JSON socket messages and App files, at the version tungstenite already locks.
 base64 = "=0.23.1"
+capability-rules = { path = "shared/capability-rules", version = "0.0.0" }
 # WOFF fonts in the App worker, with the decoder Automerge already locks.
 flate2 = { version = "=1.1.10", default-features = false, features = ["zlib-rs"] }
 flutter_rust_bridge = "=2.13.0"

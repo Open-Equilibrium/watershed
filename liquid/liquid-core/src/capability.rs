@@ -1,4 +1,5 @@
 use automerge::{AutoCommit, ROOT, ReadDoc};
+use capability_rules::skill_file;
 use serde::{Deserialize, Serialize};
 
 use crate::assign::known;
@@ -12,7 +13,6 @@ use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
     Actor, AreaId, BlockId, Document, Error, FolderId, Mutation, Operation, PageId, SetId,
-    skill_file,
 };
 
 const EDITS_READ: usize = 256;

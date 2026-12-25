@@ -1,5 +1,8 @@
 use std::collections::BTreeMap;
 
+use capability_rules::SKILL_FILE;
+use capability_rules::skill_file::{by_name, parse};
+
 const FOLDER: &str = "agents";
 const FILE: &str = "agents/openai.yaml";
 const POLICY: &str = "policy";
@@ -7,29 +10,13 @@ const IMPLICIT: &str = "allow_implicit_invocation";
 
 pub(super) fn codex_file(files: &BTreeMap<String, String>) -> Option<(&str, String)> {
     let named = |name: &str| files.keys().find(|path| path.eq_ignore_ascii_case(name));
-    if !by_name(files.get("SKILL.md")?) || named(FOLDER).is_some() {
+    if !by_name(&parse(files.get(SKILL_FILE)?).front_matter) || named(FOLDER).is_some() {
         return None;
     }
     let Some(path) = named(FILE) else {
         return Some((FILE, merged("")));
     };
     Some((path, merged(&files[path])))
-}
-
-pub(super) fn front_matter<'a>(skill_md: &'a str, key: &str) -> Option<&'a str> {
-    let lines = skill_md.strip_prefix("---")?.lines().skip(1);
-    lines
-        .take_while(|line| line.trim_end() != "---")
-        .filter_map(entry)
-        .find_map(|(found, value)| (found == key).then_some(value))
-}
-
-fn by_name(skill_md: &str) -> bool {
-    front_matter(skill_md, "disable-model-invocation").is_some_and(|value| {
-        let value = value.split(" #").next().unwrap_or_default().trim();
-        let value = value.trim_matches(['"', '\'']).to_ascii_lowercase();
-        ["true", "yes", "on", "y", "1"].contains(&value.as_str())
-    })
 }
 
 fn entry(line: &str) -> Option<(&str, &str)> {

@@ -3,8 +3,8 @@ use automerge::{AutoCommit, ObjId, ReadDoc};
 use serde::{Deserialize, Serialize};
 
 use crate::capability::{CODES, CapabilityEdit, CapabilityRef, DESCRIPTION, Kind};
+use crate::capability_checks::{check_description, check_line};
 use crate::capability_named::Named;
-use crate::capability_rules::{check_description, check_line};
 use crate::model::{self, KIND, NAME, PAGES};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};

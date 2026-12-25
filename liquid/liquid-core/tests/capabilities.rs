@@ -1,6 +1,8 @@
 #![allow(clippy::unwrap_used)]
 
 mod common;
+#[path = "../../../shared/capability-rules/tests/cases.rs"]
+mod shared_cases;
 
 use std::collections::BTreeMap;
 
@@ -236,8 +238,8 @@ fn names_and_paths_follow_the_agent_hosts_rules() {
     let attempts = (bad_skills.iter().map(|name| new_skill(name)))
         .chain([rename(&skill, "Budget"), rename(&twin, "Code review")])
         .chain(bad_pages.iter().map(|name| rename(&page, name)))
-        .chain(["git hub", "github"].map(|name| new_server(name, McpConnects::Command)))
-        .chain([rename(&server, "git hub")])
+        .chain(["GitHub", "t3-code", "github"].map(|name| new_server(name, McpConnects::Command)))
+        .chain([rename(&server, "GitHub")])
         .chain(bad_files.iter().map(|path| add_file(&skill, path)))
         .chain([
             rename(&reference, "scripts/check.py"),
@@ -665,7 +667,9 @@ fn a_take_over_removes_before_it_adds_and_refuses_large_texts_and_outside_paths(
         .collect();
     apply(&mut w, take_over("This Mac", &full, &[], &[])).unwrap();
     let one_more = take_over("This Mac", &[("added", Some("New.\n"))], &[], &[]);
-    assert_eq!(apply(&mut w, one_more), Err(Error::TooMany));
+    for refused in [one_more, Mutation::NewInstruction { id: None }] {
+        assert!(reason(apply(&mut w, refused)).contains("256 instructions"));
+    }
     let swap = [("added", Some("New.\n")), ("rule-255", None)];
     apply(&mut w, take_over("This Mac", &swap, &[], &[])).unwrap();
     let held = names(&mut w);
@@ -676,7 +680,7 @@ fn a_take_over_removes_before_it_adds_and_refuses_large_texts_and_outside_paths(
     let big = format!("---\nname: review\ndescription: R.\nnotes: {notes}\n---\n\nRun.\n");
     let skills: Skills = &[("review", &[("SKILL.md", &big)])];
     let refused = apply(&mut w, take_over("This Mac", &[], skills, &[]));
-    assert_eq!(refused, Err(Error::TooLarge));
+    assert!(reason(refused).contains("SKILL.md is too large"));
     let skill_md = "---\nname: tool\ndescription: T.\n---\n\nRun.\n";
     for (path, fine) in [
         ("../up.py", false),
@@ -776,4 +780,113 @@ fn an_agents_code_set_is_a_review_change_the_person_keeps_or_reverts() {
     }
     assert!(w.code_reviews().unwrap().is_empty());
     assert_eq!(w.code_text(&code).unwrap(), FIXED);
+}
+
+fn taking(skills: &shared_cases::Skills) -> Mutation {
+    let skills = skills.iter();
+    Mutation::TakeOver {
+        host: "Laptop".into(),
+        instructions: BTreeMap::new(),
+        skills: skills
+            .map(|(name, files)| (name.clone(), Some(files.clone())))
+            .collect(),
+        mcp_servers: BTreeMap::new(),
+        sets: Default::default(),
+    }
+}
+
+fn reason<T: std::fmt::Debug>(refused: Result<T, Error>) -> String {
+    match refused {
+        Err(Error::Refused(reason)) => reason,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_take_over_accepts_and_refuses_the_skills_a_host_does_and_says_why() {
+    for (skills, refused) in shared_cases::cases() {
+        let shown: Vec<_> = skills.keys().take(3).collect();
+        let (mut w, _) = capabilities();
+        let taken = apply(&mut w, taking(&skills));
+        let Some(why) = refused else {
+            assert!(taken.is_ok(), "{shown:?}: {taken:?}");
+            continue;
+        };
+        let reason = reason(taken);
+        assert!(reason.contains(why), "{shown:?}: {reason} lacks {why}");
+        assert!(tree(&mut w).skills.is_empty());
+    }
+    for (line, by_name) in shared_cases::called_by_name() {
+        let (mut w, _) = capabilities();
+        let text = format!("---\nname: ship\n{line}\n---\n");
+        let skills: Skills = &[("ship", &[("SKILL.md", &text)])];
+        apply(&mut w, take_over("Laptop", &[], skills, &[])).unwrap();
+        assert_eq!(tree(&mut w).skills[0].by_name, by_name, "{line}");
+        let sent = &w.export_capabilities().unwrap().skills["ship"]["SKILL.md"];
+        let written = sent.contains("\ndisable-model-invocation:true");
+        assert!(!written, "{sent}");
+    }
+}
+
+#[test]
+fn a_skill_no_host_could_tell_from_another_is_refused_and_both_are_named() {
+    let (mut w, _) = capabilities();
+    made(&mut w, new_skill("review")).unwrap();
+    let twin = shared_cases::Skills::from([(
+        "Review".to_owned(),
+        [("SKILL.md".to_owned(), "Look.\n".to_owned())].into(),
+    )]);
+    let refused = reason(apply(&mut w, taking(&twin)));
+    assert!(refused.contains("review") && refused.contains("Review"));
+    for own in ["liquid-tables", "Liquid-Tables"] {
+        let own = [(own.to_owned(), twin["Review"].clone())].into();
+        let refused = reason(apply(&mut w, taking(&own)));
+        assert!(refused.contains("Liquid's own skill"), "{refused}");
+    }
+    assert!(reason(apply(&mut w, new_skill("liquid-apps"))).contains("liquid-apps"));
+    assert_eq!(tree(&mut w).skills.len(), 1);
+    let (mut w, _) = capabilities();
+    apply(&mut w, taking(&twin)).unwrap();
+    let refused = reason(apply(&mut w, new_skill("review")));
+    assert!(refused.contains("Review and review"), "{refused}");
+}
+
+#[test]
+fn an_undo_that_leaves_two_of_one_name_stops_what_is_sent_until_one_is_gone() {
+    let (mut w, _) = capabilities();
+    let skill = made(&mut w, new_skill("deploy")).unwrap();
+    let brief = [("General", Some("Be brief.\n"))];
+    for (new, name) in [
+        (new_skill("review"), "review"),
+        (Mutation::NewInstruction { id: None }, "Untitled"),
+        (new_server("github", McpConnects::Url), "github"),
+        (add_file(&skill, "check.py"), "check.py"),
+    ] {
+        let item = made(&mut w, new.clone()).unwrap();
+        let deletion = apply(&mut w, Mutation::DeleteCapability { item }).unwrap();
+        let twin = made(&mut w, new).unwrap();
+        w.revert(&owner(), &[deletion.action]).unwrap();
+        let stopped = reason(w.export_capabilities());
+        assert!(stopped.contains(name), "{stopped}");
+        apply(&mut w, take_over("Laptop", &brief, &[], &[])).unwrap();
+        apply(&mut w, Mutation::DeleteCapability { item: twin }).unwrap();
+        assert!(w.export_capabilities().is_ok(), "{name}");
+        apply(&mut w, take_over("Laptop", &[("General", None)], &[], &[])).unwrap();
+    }
+}
+
+#[test]
+fn a_take_over_that_passes_the_limit_of_all_texts_leaves_the_workspace_as_it_was() {
+    let (mut w, _) = capabilities();
+    let full = "x".repeat(256 * 1024);
+    let half = |name: &str| {
+        let texts = (0..17).map(|at| (format!("{at}.txt"), full.clone()));
+        let own = ("SKILL.md".to_owned(), "Look.\n".to_owned());
+        shared_cases::Skills::from([(name.to_owned(), texts.chain([own]).collect())])
+    };
+    apply(&mut w, taking(&half("first"))).unwrap();
+    let refused = reason(apply(&mut w, taking(&half("second"))));
+    assert!(refused.contains("8 MiB"), "{refused}");
+    let held = w.export_capabilities().unwrap().skills;
+    assert!(held.into_keys().eq(["first"]));
 }

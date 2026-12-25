@@ -1,3 +1,4 @@
+use capability_rules::{LIQUID_SKILLS, ToolChoice};
 use meta_harness_core::{
     CapabilitySet, HostSets, InstructionOrigin, InstructionSource, ServerTool, ServerTools,
     ServerVersion, SetChoice, Sets, ThreadSet, ThreadTools, ToolChanges, Versions,
@@ -5,7 +6,6 @@ use meta_harness_core::{
 
 use super::{Mirror, fitting, mirrors, same_fields, same_kinds};
 use crate::api::capability_sets::{BridgeToolChoice, BridgeToolMode};
-use crate::api::skills::names;
 use crate::api::thread_tools::{
     BridgeFollowedSets, BridgeHostSet, BridgeHostSets, BridgeInstructionOrigin,
     BridgeInstructionSource, BridgeServerTool, BridgeServerTools, BridgeServerVersion,
@@ -39,7 +39,7 @@ mirrors! {
         default_set: sets.default, sets,
         skills: sets.skill_ids.mirror(),
         servers: sets.server_ids.mirror(),
-        liquid_skills: names().map(str::to_owned).collect(),
+        liquid_skills: LIQUID_SKILLS.map(str::to_owned).into(),
     }
     (sets: BridgeHostSets) -> Sets {
         default: sets.default_set, sets,
@@ -86,39 +86,31 @@ impl Mirror<(String, bool)> for BridgeToolSwitch {
     }
 }
 
-macro_rules! tool_choices {
-    ($($core:path),*) => {$(
-        impl<S: Mirror<String>> Mirror<BridgeToolChoice> for (S, $core) {
-            fn mirror(self) -> BridgeToolChoice {
-                use $core as Choice;
-                let (mode, tools) = match self.1 {
-                    Choice::All => (BridgeToolMode::All, Vec::new()),
-                    Choice::ReadOnly => (BridgeToolMode::ReadOnly, Vec::new()),
-                    Choice::Selected(tools) => (BridgeToolMode::Selected, tools.mirror()),
-                };
-                BridgeToolChoice {
-                    server: self.0.mirror(),
-                    mode,
-                    tools,
-                }
-            }
+impl<S: Mirror<String>> Mirror<BridgeToolChoice> for (S, ToolChoice) {
+    fn mirror(self) -> BridgeToolChoice {
+        let (mode, tools) = match self.1 {
+            ToolChoice::All => (BridgeToolMode::All, Vec::new()),
+            ToolChoice::ReadOnly => (BridgeToolMode::ReadOnly, Vec::new()),
+            ToolChoice::Selected(tools) => (BridgeToolMode::Selected, tools.mirror()),
+        };
+        BridgeToolChoice {
+            server: self.0.mirror(),
+            mode,
+            tools,
         }
-
-        impl Mirror<(String, $core)> for BridgeToolChoice {
-            fn mirror(self) -> (String, $core) {
-                use $core as Choice;
-                let choice = match self.mode {
-                    BridgeToolMode::All => Choice::All,
-                    BridgeToolMode::ReadOnly => Choice::ReadOnly,
-                    BridgeToolMode::Selected => Choice::Selected(self.tools.mirror()),
-                };
-                (self.server, choice)
-            }
-        }
-    )*};
+    }
 }
 
-tool_choices!(liquid_core::ToolChoice, meta_harness_core::ToolChoice);
+impl Mirror<(String, ToolChoice)> for BridgeToolChoice {
+    fn mirror(self) -> (String, ToolChoice) {
+        let choice = match self.mode {
+            BridgeToolMode::All => ToolChoice::All,
+            BridgeToolMode::ReadOnly => ToolChoice::ReadOnly,
+            BridgeToolMode::Selected => ToolChoice::Selected(self.tools.mirror()),
+        };
+        (self.server, choice)
+    }
+}
 
 impl Mirror<BridgeThreadTools> for ThreadTools {
     fn mirror(self) -> BridgeThreadTools {

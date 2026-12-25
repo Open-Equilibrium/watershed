@@ -289,7 +289,12 @@ async fn the_first_capability_set_of_a_host_counts_as_a_loss_in_a_thread_from_be
 
 #[test]
 fn only_access_that_goes_beyond_the_new_tools_holds_a_turn_back() {
-    let mark = |choice: &ToolChoice| format!("mail#{}", choice.mark().unwrap());
+    let mark = |choice: &ToolChoice| {
+        format!(
+            "mail#{}",
+            crate::config::server_tools::mark(choice).unwrap()
+        )
+    };
     let on = |names: &[&str]| -> ToolChanges {
         let names: Vec<_> = names.iter().map(|name| (*name, true)).collect();
         changes(&[], &names)

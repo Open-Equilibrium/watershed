@@ -3776,9 +3776,23 @@ fn an_export_stops_reading_at_the_first_text_past_its_limit() {
     let mut store = workspace.into_store();
     store.unreadable = Some(Document::Page(last));
     let mut workspace = Workspace::open(store).unwrap();
-    let mut export = |limit| workspace.export_within(limit).unwrap_err();
+    let mut export = |limit| {
+        workspace
+            .export_within(capability_rules::Room::of(limit))
+            .unwrap_err()
+    };
     assert_eq!(export(1_000), Error::Storage("unreadable".into()));
-    assert_eq!(export(50), Error::TooLarge);
+    assert!(matches!(export(50), Error::Refused(reason) if reason.contains("8 MiB")));
+
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    created(&mut workspace, Mutation::CreateCapabilities { id: None });
+    let set = Mutation::CreateSet {
+        name: "Hiring".into(),
+        id: crate::SetId::parse(&"a".repeat(32)).unwrap(),
+    };
+    apply(&mut workspace, set).unwrap();
+    let mut export = |limit| workspace.export_within(capability_rules::Room::of(limit));
+    assert!(export(37).is_err() && export(38).is_ok());
 }
 
 #[test]

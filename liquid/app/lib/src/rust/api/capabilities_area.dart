@@ -12,7 +12,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'thread_tools.dart';
 
-// These functions are ignored because they are not marked as `pub`: `capabilities_missing`, `created`, `host_skills`, `is_skill`, `item`, `liquid_skills`, `new_page`, `not_ours`, `taken_over`, `texts`
+// These functions are ignored because they are not marked as `pub`: `capabilities_missing`, `created`, `host_skills`, `item`, `liquid_skills`, `new_page`, `taken_over`, `texts`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeCapabilityEdit {

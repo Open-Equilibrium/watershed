@@ -136,7 +136,9 @@ pub(super) fn exported(export: &CapabilityExport, workspace: String) -> BridgeSe
         let ids = ids.iter();
         ids.map(move |(name, id)| ((kind, name.clone()), Some(id.clone())))
     });
-    let shipped = super::skills::names().map(|name| (CapabilityKind::Skill, name.to_owned()));
+    let shipped =
+        capability_rules::LIQUID_SKILLS.map(|name| (CapabilityKind::Skill, name.to_owned()));
+    let shipped = shipped.into_iter();
     BridgeSent {
         workspace,
         blocks: sent_blocks(ids.chain(shipped.map(|name| (name, None))).collect()),

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::config::tools::{may_be_off, skill_names};
-use crate::config::{Managed, json as text_of};
+use crate::config::{Managed, json as text_of, server_tools};
 use crate::store::failed;
 use crate::{Blocks, CapabilitySet, SetChoice, Sets, ToolChanges, ToolChoice};
 
@@ -207,7 +207,7 @@ impl Offered {
         let mut named = BTreeMap::new();
         for (folder, files) in &blocks.skills {
             let name = skill_names(folder, files).find(|name| name != folder);
-            named.extend(name.map(|name| (folder.clone(), name.to_owned())));
+            named.extend(name.map(|name| (folder.clone(), name)));
         }
         let mut limited = sets.as_ref().map(Sets::limited_servers).unwrap_or_default();
         limited.retain(|name, _| managed.servers.contains(name));
@@ -321,7 +321,7 @@ impl Offered {
         let mut servers = BTreeMap::new();
         for (name, _) in on(set.map(|set| &set.servers), &bound.changes.servers) {
             let limit = set.and_then(|set| set.limit(&name));
-            let mark = limit.and_then(ToolChoice::mark);
+            let mark = limit.and_then(server_tools::mark);
             let direct = self.direct(&name);
             let entry = match (mark, direct) {
                 _ if !self.managed.servers.contains(&name) || self.refuses(bound, &name) => {

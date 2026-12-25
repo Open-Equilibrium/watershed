@@ -12,6 +12,10 @@ flowchart TD
   MC --> ML[meta-harness-launcher]
   L[liquid_bridge] --> M
   M --> V[visible-text]
+  M --> CR[capability-rules]
+  L --> CR
+  LC --> CR
+  CR --> V
   L --> LS[liquid-storage]
   L --> LC[liquid-core]
   L --> LCH[liquid-channel]
@@ -31,7 +35,7 @@ Liquid crates and their responsibilities: [liquid/README.md](../liquid/README.md
 
 Meta-Harness crates: `meta-harness-core` holds the service and its API, the client that `meta` and Liquid use, remote access and host links, the central configuration, the pinned T3 Code server and its client protocol, and the host, thread and Git model. `meta-harness-cli` is `meta`: the service, configuration, remote access, host links and the login service. `meta-harness-launcher` is the [service launcher](concept/V-Spec_MetaHarness.html#updates): the installed `meta` program, the versions beside it and the trial of an update. Only a new installation replaces it, so it stays small and knows no other Meta-Harness crate.
 
-Shared crate: `visible-text` holds the one rule for characters a person cannot see. It depends on nothing.
+Shared crates: `visible-text` holds the one rule for characters a person cannot see and depends on nothing. `capability-rules` holds what Liquid and Meta-Harness both ask of Capabilities: limits, names, paths, clashes, the tool choice and the front matter of a skill. It never compares the two sides.
 
 ## Boundaries
 

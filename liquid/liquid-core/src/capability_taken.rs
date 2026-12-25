@@ -2,10 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ROOT};
+use capability_rules::MAX_NAME;
 use serde::{Deserialize, Serialize};
 
 use crate::capability::Kind;
-use crate::capability_rules::{MAX_NAME, check_label, refused};
+use crate::capability_checks::{check_label, refused};
 use crate::capability_set::{DEFAULT_SET, SETS, add_set, default_set, holds, members, switch};
 use crate::capability_tools::choose;
 use crate::capability_transfer::{Items, Skills};

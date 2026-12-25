@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use capability_rules::is_liquid_skill;
 use liquid_core::{
     Actor, Applied, CapabilityRef, Created, Error, McpConnects, Mutation, PageId, TakenOver,
     TakenSets, Workspace,
@@ -17,7 +18,7 @@ use super::capability_sets::{
 use super::handoff::BridgeConfigKind;
 use super::history::BridgeActor;
 use super::replica::LiquidWorkspace;
-use super::skills::{is_ours, liq_path, skills};
+use super::skills::{liq_path, skills};
 use crate::given::{given, known};
 use crate::host_sets::{host_sets, left_out, taken_sets};
 use crate::message::message;
@@ -84,17 +85,7 @@ pub struct BridgeCapabilityTree {
 }
 
 fn liquid_skills() -> Result<Vec<BridgeSkill>, String> {
-    let mut found = skills(&liq_path()?);
-    found.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(found)
-}
-
-fn not_ours(name: &str) -> Result<(), String> {
-    if is_ours(name) {
-        Err(format!("{name} is Liquid's own skill."))
-    } else {
-        Ok(())
-    }
+    Ok(skills(&liq_path()?))
 }
 
 pub(super) fn created(applied: Applied) -> Result<String, String> {
@@ -116,7 +107,9 @@ fn texts(items: Vec<BridgeCapabilityText>) -> BTreeMap<String, Option<String>> {
 }
 
 fn host_skills(skills: Vec<BridgeSkill>) -> BTreeMap<String, Option<BTreeMap<String, String>>> {
-    let theirs = skills.into_iter().filter(|skill| !is_ours(&skill.name));
+    let theirs = skills
+        .into_iter()
+        .filter(|skill| !is_liquid_skill(&skill.name));
     theirs
         .map(|skill| (skill.name, Some(skill.files.mirror())))
         .collect()
@@ -201,7 +194,6 @@ impl LiquidWorkspace {
         by_name: bool,
         id: Option<String>,
     ) -> Result<String, String> {
-        not_ours(&name)?;
         created(self.done(Mutation::NewSkill {
             name,
             description,
@@ -248,9 +240,6 @@ impl LiquidWorkspace {
 
     pub fn capabilities_rename(&self, item: String, name: String) -> Result<(), String> {
         let item = self.item(&item)?;
-        if self.is_skill(&item)? {
-            not_ours(&name)?;
-        }
         self.ensure(Mutation::RenameCapability { item, name })
     }
 
@@ -324,7 +313,6 @@ impl LiquidWorkspace {
                 instructions.insert(block.name, block.host_text);
             }
             BridgeConfigKind::Skill => {
-                not_ours(&block.name)?;
                 skills.insert(block.name, block.host_files.mirror());
             }
             BridgeConfigKind::McpServer => {
@@ -424,13 +412,5 @@ impl LiquidWorkspace {
 
     pub(super) fn item(&self, item: &str) -> Result<CapabilityRef, String> {
         self.ask(|workspace| workspace.capability_item(item))
-    }
-
-    fn is_skill(&self, item: &CapabilityRef) -> Result<bool, String> {
-        let CapabilityRef::Page(page) = item else {
-            return Ok(false);
-        };
-        let tree = self.ask(|workspace| workspace.capabilities())?;
-        Ok(tree.is_some_and(|tree| tree.skills.iter().any(|skill| skill.page == *page)))
     }
 }

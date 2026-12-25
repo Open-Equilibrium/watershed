@@ -10,7 +10,6 @@ use super::config::{Fixture, command_server, skill, url_server};
 use super::fake_t3::{Fake, fail, ok as answer};
 use super::{put, until};
 use crate::config::server_tools::given;
-use crate::config::tools::LIQUID_SKILLS;
 use crate::config::{BlockState, Blocks, Change, Follows, Homes, McpServer, Sets, ValueKind};
 use crate::relay::Relay;
 use crate::service::config::Tools;
@@ -573,5 +572,5 @@ fn the_skills_liquid_installs_are_the_ones_no_set_turns_off() {
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .collect();
-    assert_eq!(keys(&LIQUID_SKILLS), shipped);
+    assert_eq!(keys(&capability_rules::LIQUID_SKILLS), shipped);
 }

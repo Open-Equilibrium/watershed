@@ -609,27 +609,34 @@ fn an_import_says_what_it_left_out_of_the_sets() {
 }
 
 #[test]
-fn an_import_that_happened_is_reported_even_when_it_cannot_be_exported() {
+fn an_import_that_could_not_be_sent_leaves_nothing_and_says_which_skill_is_in_the_way() {
     let shared = Shared::new("set-unexported");
     let mut desired = shared.space.capabilities_export().unwrap();
     desired.sets.as_mut().unwrap().sets[0].skills = vec!["long".into(), "lost".into()];
     let start = "---\ndescription: Checks.\n---\n\n";
-    let text = start.to_owned() + &"a".repeat(256 * 1024 - start.len());
-    desired.skills.push(BridgeSkill {
+    let sized = |size: usize| BridgeSkill {
         name: "long".into(),
         files: vec![BridgeCapabilityText {
             name: "SKILL.md".into(),
-            text,
+            text: start.to_owned() + &"a".repeat(size - start.len()),
         }],
-    });
+    };
     let new = Space::new("set-unexported-new");
+    desired.skills = vec![sized(256 * 1024)];
+    let refused = new.capabilities_import("Laptop".into(), desired.clone());
+    let refused = refused.err().unwrap();
+    assert!(refused.contains("skill long is too large"), "{refused}");
+    let tree = new.capabilities().unwrap();
+    assert!(tree.sets.is_empty() && tree.skills.is_empty() && tree.mcp_servers.is_empty());
+
+    desired.skills = vec![sized(1024)];
     let left = new.capabilities_import("Laptop".into(), desired);
-    assert!(new.capabilities_export().is_err());
     let lost = BridgeSetLeft {
         name: "Hiring".into(),
         entry: Some("lost".into()),
     };
     assert_eq!(left.unwrap().left, [lost]);
+    assert!(new.capabilities_export().is_ok());
     assert_eq!(new.capabilities().unwrap().sets[0].skill_ids.len(), 1);
 }
 

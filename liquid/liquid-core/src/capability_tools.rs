@@ -2,41 +2,16 @@ use std::collections::BTreeMap;
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ReadDoc, ScalarValueRef, ValueRef};
-use serde::{Deserialize, Serialize};
+use capability_rules::{MAX_TOOLS, ToolChoice};
 
 use crate::Error;
-use crate::capability_rules::{check_line, refused};
+use crate::capability_checks::shared;
 use crate::capability_set::SERVERS;
 use crate::model;
 
 const WITHIN: char = '/';
 const READ_ONLY: &str = "read-only";
 const SELECTED: &str = "selected";
-const MAX_TOOL_NAME: usize = 128;
-
-pub const MAX_TOOLS: usize = 512;
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ToolChoice {
-    #[default]
-    All,
-    ReadOnly,
-    Selected(BTreeMap<String, bool>),
-}
-
-fn check(choice: &ToolChoice) -> Result<(), Error> {
-    let ToolChoice::Selected(tools) = choice else {
-        return Ok(());
-    };
-    if tools.len() > MAX_TOOLS {
-        return Err(refused(&format!(
-            "A capability set names at most {MAX_TOOLS} tools of one MCP server."
-        )));
-    }
-    let named = |tool: &String| check_line("A tool's name", tool, MAX_TOOL_NAME);
-    tools.keys().try_for_each(named)
-}
 
 fn held(doc: &AutoCommit, set: &ObjId, server: &str) -> (Option<String>, BTreeMap<String, bool>) {
     let (mut mode, mut switches) = (None, BTreeMap::new());
@@ -82,7 +57,7 @@ pub(crate) fn choose(
     server: &str,
     wanted: &ToolChoice,
 ) -> Result<(), Error> {
-    check(wanted)?;
+    shared(wanted.check())?;
     if choice(doc, set, server) == *wanted {
         return Ok(());
     }

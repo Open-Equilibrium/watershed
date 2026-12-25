@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use capability_rules::{MAX_TOOLS, ToolChoice, is_tool_name};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -13,81 +14,21 @@ CREATE TABLE IF NOT EXISTS server_tools (
     server TEXT PRIMARY KEY, given TEXT NOT NULL, seen TEXT NOT NULL);
 ";
 
-pub(crate) const MAX_TOOLS: usize = 512;
-const MAX_TOOL_NAME: usize = 128;
 const MAX_DESCRIPTION: usize = 200;
 
 const REPEATS: &str = "Not shown: this description repeats a stored value.";
 
-#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum ToolChoice {
-    #[default]
-    All,
-    ReadOnly,
-    Selected(BTreeMap<String, bool>),
-}
-
-impl ToolChoice {
-    pub fn is_limited(&self) -> bool {
-        *self != Self::All
-    }
-
-    pub(crate) fn gives(&self, tool: &str, reads: bool) -> bool {
-        match self {
-            Self::All => true,
-            Self::ReadOnly => reads,
-            Self::Selected(tools) => tools.get(tool) == Some(&true),
-        }
-    }
-
-    pub(crate) fn is_within(&self, other: &Self) -> bool {
-        match (self, other) {
-            (_, Self::All) | (Self::ReadOnly, Self::ReadOnly) => true,
-            (Self::Selected(now), Self::Selected(before)) => {
-                let mut on = now.iter().filter(|(_, on)| **on);
-                on.all(|(tool, _)| before.get(tool) == Some(&true))
-            }
-            _ => false,
-        }
-    }
-
-    pub(crate) fn mark(&self) -> Option<String> {
-        let given: BTreeSet<&String> = match self {
-            Self::All => return None,
-            Self::ReadOnly => return Some("read-only".to_owned()),
-            Self::Selected(tools) => tools
-                .iter()
-                .filter(|(_, on)| **on)
-                .map(|(t, _)| t)
-                .collect(),
-        };
-        Some(digest(&json(&given)))
-    }
-
-    pub(super) fn check(&self) -> Result<(), String> {
-        let Self::Selected(tools) = self else {
-            return Ok(());
-        };
-        if tools.len() > MAX_TOOLS {
-            return Err(format!(
-                "A capability set names at most {MAX_TOOLS} tools of one MCP server."
-            ));
-        }
-        match tools.keys().find(|tool| !is_tool_name(tool)) {
-            Some(tool) => Err(format!(
-                "The tool name {tool:?} must be 1 to {MAX_TOOL_NAME} bytes without control or \
-                 format characters or spaces at its ends."
-            )),
-            None => Ok(()),
-        }
-    }
-}
-
-pub(crate) fn is_tool_name(name: &str) -> bool {
-    (1..=MAX_TOOL_NAME).contains(&name.len())
-        && name.trim() == name
-        && !name.chars().any(visible_text::hides_in_name)
+pub(crate) fn mark(choice: &ToolChoice) -> Option<String> {
+    let given: BTreeSet<&String> = match choice {
+        ToolChoice::All => return None,
+        ToolChoice::ReadOnly => return Some("read-only".to_owned()),
+        ToolChoice::Selected(tools) => tools
+            .iter()
+            .filter(|(_, on)| **on)
+            .map(|(t, _)| t)
+            .collect(),
+    };
+    Some(digest(&json(&given)))
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
