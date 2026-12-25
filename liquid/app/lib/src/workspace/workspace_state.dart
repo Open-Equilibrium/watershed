@@ -39,7 +39,7 @@ import 'source_files.dart';
 import 'undo_notice.dart';
 import 'unsaved_pages.dart';
 import 'workspace_templates.dart';
-import 'zone.dart';
+import 'new_day.dart';
 
 const window = 500;
 
@@ -452,6 +452,7 @@ typedef WriteInTurn = Future<T> Function<T>(
 class WorkspaceState(
   final LiquidWorkspace workspace, {
   final SettingsFile? layout,
+  final int weekBegins = 0,
 }) {
   CopiedView? copiedView;
 
@@ -1389,10 +1390,21 @@ class WorkspaceState(
 
   void readSucceeded() => _show(null);
 
-  late final _zone = HeldZone(workspace);
+  late final newDay = NewDay(
+    () => unawaited(workspace.dayBegan().onError(_missedDay)),
+  );
+
+  void _missedDay(Object error, StackTrace _) => readFailed(error);
+
+  Map<String, List<BridgeCell>> newRowValues(List<BridgeFilter> filters) => {
+    for (final found in valuesThatStay(
+      filters: filters,
+      weekBegins: weekBegins,
+    ))
+      found.field: found.values,
+  };
 
   Future<BridgeAnswer> read(BridgeQuery asked) async {
-    if (_zone.hold() case final holding?) await holding;
     final answer = await workspace.query(query: asked);
     readSucceeded();
     return answer;
@@ -1506,7 +1518,6 @@ class WorkspaceState(
   }
 
   Future<OpenPage?> start({bool show = true}) async {
-    await _zone.hold();
     await _loadLayout();
     await _loadRecent();
     await keptTabs.load();

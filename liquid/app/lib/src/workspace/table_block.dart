@@ -79,7 +79,6 @@ import 'region.dart';
 import 'reread.dart';
 import 'same_content.dart';
 import 'workspace_state.dart';
-import 'zone.dart';
 
 part 'table_block_data.dart';
 part 'table_block_tabs.dart';
@@ -146,7 +145,6 @@ class _TableBlockState()
   String? _formulaTotal;
 
   int _revision = 0;
-  late final _newDay = NewDay(() => unawaited(_read()));
 
   Map<String, BridgeHeldRow> _heldRows = const {};
 
@@ -388,7 +386,6 @@ class _TableBlockState()
   void initState() {
     super.initState();
     _shownTab = _tab;
-    _watchDay();
     _cells.rangeKeys = _rangeKey;
     _rows.addListener(_changed);
     _lookUpRow();
@@ -453,7 +450,6 @@ class _TableBlockState()
     unawaited(_settled?.cancel());
     widget.views.caret.removeListener(_takeCaret);
     _state.pendingPlacementsDropped.removeListener(_forgetRow);
-    _newDay.dispose();
     _rows.dispose();
     _sideways.dispose();
     _down.dispose();
