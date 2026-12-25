@@ -17,7 +17,7 @@ pub(super) struct Tasks {
     cost: FieldId,
 }
 
-fn table(workspace: &mut Workspace<MemoryStore>, page: &PageId, name: &str) -> BlockId {
+pub(super) fn table(workspace: &mut Workspace<MemoryStore>, page: &PageId, name: &str) -> BlockId {
     let Created::Block { block, .. } = created(
         workspace,
         Mutation::AddDatabaseBlock {
@@ -33,7 +33,7 @@ fn table(workspace: &mut Workspace<MemoryStore>, page: &PageId, name: &str) -> B
     block
 }
 
-fn field(
+pub(super) fn field(
     workspace: &mut Workspace<MemoryStore>,
     table: &BlockId,
     name: &str,
@@ -53,7 +53,7 @@ fn field(
     field
 }
 
-fn row(
+pub(super) fn row(
     workspace: &mut Workspace<MemoryStore>,
     table: &BlockId,
     cells: Vec<(FieldId, Cell)>,
@@ -160,7 +160,7 @@ impl Tasks {
         }
     }
 
-    fn label_rows(&mut self) -> FieldId {
+    pub(super) fn label_rows(&mut self) -> FieldId {
         let labels = field(
             &mut self.workspace,
             &self.tasks,
