@@ -9,7 +9,7 @@ use flutter_rust_bridge::for_generated::{DartAbi, SseSerializer, rust_auto_opaqu
 use liquid_channel::{Failure, Request};
 use liquid_core::{
     Actor, AgentProfileId, AppRuntime, BlockId, Cell, Changed, Created, Error, FieldId, HeldLink,
-    LIQUID_AI, ModelFailure, ModelState, Progress, Unopened, Workspace,
+    LIQUID_AI, ModelFailure, ModelState, Origin, Progress, Unopened, Workspace,
 };
 use liquid_storage::Sqlite;
 use serde_json::{Map, Value, json};
@@ -274,9 +274,19 @@ fn agent(
     let mut changed = Vec::new();
     let actor = actor(&mut inner.workspace, &request.thread, &mut changed);
     inner.notify(&changed);
-    let (answer, changed) = inner
-        .workspace
-        .cli(actor?, &request.command, request.args)?;
+    let actor = actor?;
+    let (answer, changed) = if request.command == "apply" {
+        let mutation = serde_json::from_value(request.args)
+            .map_err(|error| Failure::new("wrong_args", error.to_string()))?;
+        let applied = inner.workspace.apply(liquid_core::Request {
+            actor,
+            origin: Origin::Cli,
+            mutation,
+        })?;
+        (Value::Null, applied.changed)
+    } else {
+        inner.workspace.cli(actor, &request.command, request.args)?
+    };
     inner.notify(&changed);
     inner.release_unfollowed();
     Ok(answer)

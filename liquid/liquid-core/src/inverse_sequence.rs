@@ -7,6 +7,7 @@ use automerge::{AutoCommit, ChangeHash, ObjId, ObjType, ReadDoc, ScalarValue, Va
 
 use crate::chart::READERS;
 use crate::copies::{Copies, Held, Made, Open, Units, Was, fields, was};
+use crate::value_link::mark_kept;
 use crate::{Error, model, section};
 
 fn by_name(marks: &[Mark]) -> BTreeMap<&str, Vec<&Mark>> {
@@ -403,8 +404,14 @@ impl Aligned {
             let mut later = beside.iter();
             for spot in spots.iter().filter(|spot| spot.stays) {
                 let shown = of(&now, &self.now, spot.now);
+                let kept;
                 let value = match (spot.was.before, spot.was.after, spot.now) {
-                    (Some(before), _, None) => of(&then, &self.before, Some(before)),
+                    (Some(before), _, None) => {
+                        let value = of(&then, &self.before, Some(before));
+                        let element = &self.before.items[before].id;
+                        kept = value.and_then(|value| mark_kept(name, value, element));
+                        kept.as_ref().or(value)
+                    }
                     (Some(before), Some(after), Some(_)) => {
                         let value = of(&then, &self.before, Some(before));
                         let made = of(&made, &self.after, Some(after));
@@ -524,14 +531,29 @@ pub(crate) struct Rewrite {
 
 impl Rewrite {
     fn whole(units: Units) -> Self {
-        let marks = units.marks.into_iter().map(|mark| Paint {
-            start: mark.start,
-            end: mark.end,
-            value: Some(mark.value().clone()),
-            name: mark.name().to_owned(),
-        });
+        let mut marks = Vec::new();
+        for mark in &units.marks {
+            let painted = |start, end, value| Paint {
+                start,
+                end,
+                value: Some(value),
+                name: mark.name().to_owned(),
+            };
+            let first = units.items.partition_point(|unit| unit.start < mark.start);
+            let inside = units.items[first..].iter();
+            let inside = inside.take_while(|unit| unit.start < mark.end);
+            let named = inside.filter_map(|unit| {
+                let value = mark_kept(mark.name(), mark.value(), &unit.id)?;
+                Some(painted(unit.start, unit.start + unit.width, value))
+            });
+            let known = marks.len();
+            marks.extend(named);
+            if marks.len() == known {
+                marks.push(painted(mark.start, mark.end, mark.value().clone()));
+            }
+        }
         Self {
-            marks: marks.collect(),
+            marks,
             returned: Vec::new(),
             opening: None,
             stands: Vec::new(),
