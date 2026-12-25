@@ -545,6 +545,28 @@ void main() {
     expect(tokens(), before.reversed);
   });
 
+  testWidgets('parts that claim one key never share a box', (tester) async {
+    final kit = CssKit(tester);
+    Json tree(List<int> counts) => el('main', 0, 0, [
+      for (final (at, count) in counts.indexed)
+        el(
+          'div',
+          at * 4 + 1,
+          0,
+          [
+            for (var n = 0; n < count; n++)
+              el('p', at * 4 + n + 2, 0, const [], const {'key': 9}),
+          ],
+          {'key': at + 1},
+        ),
+    ]);
+    await kit.show({...tree([1, 1]), 'sent': 1}, _styles);
+    kit.answer({...tree([0, 3]), 'sent': 2}, _styles);
+    await tester.pump();
+    final tokens = {for (final box in kit.state.scene.root!.all) box.token};
+    expect(tokens, hasLength(6));
+  });
+
   testWidgets('a kept part answers to its new number', (tester) async {
     final kit = CssKit(tester);
     Json row(int id, String key) => {

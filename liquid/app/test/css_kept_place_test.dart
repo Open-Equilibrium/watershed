@@ -7,6 +7,7 @@ import 'css_conformance/live.dart';
 
 const _css =
     '.go { display: block; } .s { height: 40px; overflow: auto; } .long { height: 400px; }'
+    ' .cols { columns: 2; } h4 { column-span: all; }'
     ' .m { opacity: 0; } .m2 { opacity: 1; transition: opacity 10s linear; }'
     ' @property --w { syntax: "<number>"; inherits: false; initial-value: 0; }'
     ' .v, .v2 { --w: 0; opacity: var(--w); transition: --w 10s linear; } .v2 { --w: 1; }';
@@ -36,6 +37,34 @@ const _shapes = <String, _Shape>{
   ),
   'keyed groups of rows': (
     view: '{[["g", "h"], ["h", "g"], ["n", "h", "g"]][step].map((g) => <Fragment key={g}>{["a", "t"].map((n) => <T key={n} n={g === "h" ? n : g + n} />)}</Fragment>)}',
+    held: {1: 't', 2: 't'},
+  ),
+  'inline words before a block': (
+    view: '{step % 2 === 1 && <b>said</b>}<p>label</p><T n="t" />',
+    held: {1: 't', 2: 't'},
+  ),
+  'keyed inline words before a block': (
+    view: '{[step % 2 === 1 && <b key="b">said</b>, <p key="p">label</p>, <T key="t" n="t" />]}',
+    held: {1: 't', 2: 't'},
+  ),
+  'plain text before a block': (
+    view: '{step % 2 === 1 && "said"}<p>label</p><T n="t" />',
+    held: {1: 't', 2: 't'},
+  ),
+  'a block that splits its line and leaves again': (
+    view: '<b>said</b>{step % 2 === 1 && <p>label</p>}<T n="t" />',
+    held: {1: 't', 2: 't'},
+  ),
+  'a keyed block that joins two lines when it leaves': (
+    view: '{[<b key="b">said</b>, step % 2 === 0 && <p key="p">label</p>, <T key="t" n="t" />]}',
+    held: {1: 't', 2: 't'},
+  ),
+  'a block in the inline element around it': (
+    view: '<span>said{step % 2 === 1 && <p>label</p>}<T n="t" /></span>',
+    held: {1: 't', 2: 't'},
+  ),
+  'a new group of columns before it': (
+    view: '<div className="cols">{step % 2 === 1 && <b>said</b>}<h4>label</h4><T n="t" /></div>',
     held: {1: 't', 2: 't'},
   ),
   'another component in its place': (

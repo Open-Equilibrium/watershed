@@ -90,12 +90,15 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     ];
     kept.reused.clear();
     var next = boxesOf(tree, styles, kept);
-    var anew =
-        old != null && !pairs(old, next, kept.reused, reopened: reopened);
+    Matches matched() =>
+        old == null ? [] : matchesOf(old, next, reopened: reopened);
+    var matches = matched();
+    var anew = old != null && !keeps(matches, kept.reused);
     if (anew) {
       kept.fresh = true;
       next = boxesOf(tree, styles, kept);
       kept.fresh = false;
+      matches = matched();
     }
     ink.drawings = {
       for (final MapEntry(key: name, value: picture)
@@ -103,7 +106,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
         name: _drawings[jsonEncode(picture)] ??= _drawingOf(picture! as Json),
     };
     if (old != null) {
-      adopt(old, next, now, reopened: reopened);
+      adopt(matches, now);
       _release(old, next);
     }
     reopened = false;
