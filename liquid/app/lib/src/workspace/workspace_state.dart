@@ -1408,8 +1408,9 @@ class WorkspaceState(
     List<BridgeFilter> filters,
     List<BridgeField> fields,
   ) => {
-    for (final MapEntry(key: id, value: values)
-        in newRowValues(filters).entries)
+    for (final MapEntry(key: id, value: values) in newRowValues(
+      filters,
+    ).entries)
       if (fields.byId(id)?.kind.serves(.write) ?? false) id: values.first,
   };
 

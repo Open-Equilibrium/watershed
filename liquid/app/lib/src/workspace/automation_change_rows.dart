@@ -185,7 +185,9 @@ extension _ChangeRowsEditing on _AutomationEditorState {
         ? const <BridgeField>[]
         : linking
         ? _linksAlike(field)
-        : _fields((known) => known.kind == field.kind && known.kind.serves(.copy));
+        : _fields(
+            (known) => known.kind == field.kind && known.kind.serves(.copy),
+          );
     final sources = <Choice>[
       if (field != null) ...[
         if (!linking)
