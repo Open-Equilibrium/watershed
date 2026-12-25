@@ -72,6 +72,19 @@ impl Desk {
 }
 
 #[test]
+fn an_import_finds_and_names_the_addresses_of_a_column() {
+    let mut desk = desk();
+    let files = [(
+        "People.csv",
+        "Name,Site,Mail\nMira,https://mira.at,mira@mira.at\nJon,www.jon.at,jon@jon.at\n",
+    )];
+    let told = desk.import(&files, json!({"dry-run": true})).unwrap();
+    let columns = told["files"][0]["columns"].as_array().unwrap().iter();
+    let kinds: Vec<&Value> = columns.map(|column| &column["kind"]).collect();
+    assert_eq!(kinds, ["text", "url", "email"]);
+}
+
+#[test]
 fn a_dry_run_tells_an_agent_what_an_import_changes_and_writes_nothing() {
     let mut desk = desk();
     let name = desk.name();
