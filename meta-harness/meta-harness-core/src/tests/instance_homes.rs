@@ -74,11 +74,11 @@ impl Host {
         let fake = Fake::start(move |tag, payload, id| {
             let mut held = held.lock().unwrap();
             let refused = |text| json!({"_tag": "Fail", "error": {"message": text}});
-            if tag == "server.getConfig" {
+            if tag == "server.getSettings" {
                 return vec![if mute.load(Ordering::SeqCst) {
                     fail(id, refused("Cannot read"))
                 } else {
-                    ok(id, json!({"settings": *held}))
+                    ok(id, held.clone())
                 }];
             }
             if tag == PROVIDERS {

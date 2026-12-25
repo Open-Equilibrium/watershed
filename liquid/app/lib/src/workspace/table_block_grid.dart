@@ -523,7 +523,14 @@ extension _TableBlockGrid on _TableBlockState {
                                 color: ws.textFaint,
                               ),
                               const SizedBox(width: WsMetrics.space2),
-                              Expanded(child: cellText(fields[index].name)),
+                              Expanded(
+                                child: reviewedField(
+                                  context,
+                                  _block,
+                                  fields[index].id,
+                                  cellText(fields[index].name),
+                                ),
+                              ),
                               if (_liveSorts
                                       .where(
                                         (sort) =>

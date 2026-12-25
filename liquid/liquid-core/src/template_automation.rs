@@ -466,7 +466,17 @@ impl<S: Store> Workspace<S> {
         within: Option<PageId>,
         row: bool,
     ) -> Result<Copying, Error> {
-        Ok(match self.template_origin(template)? {
+        let origin = self.template_origin(template)?;
+        self.copying(origin, within, row)
+    }
+
+    pub(crate) fn copying(
+        &mut self,
+        origin: Shipped,
+        within: Option<PageId>,
+        row: bool,
+    ) -> Result<Copying, Error> {
+        Ok(match origin {
             Shipped::File(file) => Copying::File(file),
             Shipped::Page(page) => {
                 let with = match row {

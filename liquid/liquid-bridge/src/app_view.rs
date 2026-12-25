@@ -9,7 +9,7 @@ use liquid_core::{AppBlock, AppCall, AppRuntime, BlockId, PageId};
 use serde_json::{Value, json};
 
 use crate::message::message;
-use crate::state::{Inner, STOPPED, State, state_of};
+use crate::state::{Inner, STOPPED, State, open_state, state_of};
 use crate::subscriptions::{AppQuery, Delivery, Latest, Results, ViewOutcome};
 
 const REOPEN_ATTEMPTS: u8 = 2;
@@ -328,6 +328,7 @@ impl Driver {
                                 sender: &self.sender,
                                 view,
                                 state: &mut state,
+                                queries: None,
                                 #[cfg(test)]
                                 crash: self.crash_after.zip(worker.pid()),
                             };
@@ -476,11 +477,35 @@ fn worker_for(
     Ok((worker, true))
 }
 
+struct HeldQueries<'a> {
+    shared: &'a Arc<Mutex<Inner>>,
+    app: BlockId,
+}
+
+impl<'a> HeldQueries<'a> {
+    fn of(app: &BlockId, inner: &mut Inner, shared: &'a Arc<Mutex<Inner>>) -> Self {
+        inner.subscriptions.hold(app);
+        Self {
+            shared,
+            app: app.clone(),
+        }
+    }
+}
+
+impl Drop for HeldQueries<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut inner) = open_state(self.shared) {
+            inner.subscriptions.release(&self.app);
+        }
+    }
+}
+
 struct ViewHost<'a, 'b> {
     shared: &'a Arc<Mutex<Inner>>,
     sender: &'a Sender<ViewMsg>,
     view: i64,
     state: &'b mut ViewState,
+    queries: Option<HeldQueries<'a>>,
     #[cfg(test)]
     crash: Option<(usize, u32)>,
 }
@@ -525,6 +550,8 @@ impl ViewHost<'_, '_> {
     fn action(&mut self, action: &str, args: Value) -> Result<Value, AppError> {
         let mut inner =
             state_of(self.shared).map_err(|error| AppError::new(AppErrorKind::Worker, error))?;
+        self.queries
+            .get_or_insert_with(|| HeldQueries::of(&self.state.block, &mut inner, self.shared));
         let run = run_view_action(&mut inner, self.state, action, args);
         match &run {
             Ok(_) => self.state.done += 1,

@@ -263,7 +263,7 @@ fn purged_title(kind: &str) -> &'static str {
         | "UpdateSourceTab"
         | "MoveSourceTab"
         | "RemoveSourceTab" => "Changed a Source",
-        "AddField" | "AddIdField" | "SetPrefix" | "RenameField" | "RemoveField"
+        "AddField" | "AddFields" | "AddIdField" | "SetPrefix" | "RenameField" | "RemoveField"
         | "SetFieldFormula" | "AddOption" | "SetOption" | "RemoveOption" | "SetFieldSeveral"
         | "SetFieldKind" | "SetFieldAddress" | "SetFieldFormat" => "Changed fields",
         "AddComment" | "EditComment" | "ResolveComment" | "DeleteComment" => "Changed a comment",
@@ -272,16 +272,35 @@ fn purged_title(kind: &str) -> &'static str {
     }
 }
 
+struct Listing<'a> {
+    documents: Option<Vec<Document>>,
+    own: Option<Own<'a>>,
+    pending: HashSet<ActionId>,
+    runs: HashSet<ActionId>,
+    listed: Vec<Action>,
+}
+
 impl<S: Store> Workspace<S> {
     pub fn entries(&mut self, query: &EntryQuery) -> Result<Entries, Error> {
         self.entries_for(&Permission::Owner, query)
     }
 
-    pub(crate) fn entries_for(
-        &mut self,
-        reader: &Permission,
-        query: &EntryQuery,
-    ) -> Result<Entries, Error> {
+    pub fn last_edit(&mut self, page: &PageId) -> Result<Option<(i64, Actor)>, Error> {
+        let query = EntryQuery {
+            page: Some(page.clone()),
+            actor: None,
+            origin: None,
+            before: None,
+            block: None,
+            agents: false,
+            to_review: false,
+            limit: 0,
+        };
+        let newest = self.listing(&query)?.listed.into_iter().next();
+        Ok(newest.map(|action| (action.at, action.actor)))
+    }
+
+    fn listing<'a>(&mut self, query: &'a EntryQuery) -> Result<Listing<'a>, Error> {
         let (documents, own) = match &query.page {
             Some(page) => {
                 let (mut documents, row) = self.page_history(page)?;
@@ -362,6 +381,27 @@ impl<S: Store> Workspace<S> {
                 break;
             }
         }
+        Ok(Listing {
+            documents,
+            own,
+            pending,
+            runs,
+            listed,
+        })
+    }
+
+    pub(crate) fn entries_for(
+        &mut self,
+        reader: &Permission,
+        query: &EntryQuery,
+    ) -> Result<Entries, Error> {
+        let Listing {
+            documents,
+            own,
+            pending,
+            runs,
+            listed,
+        } = self.listing(query)?;
         let known = listed.iter().map(|action| &action.id);
         let known: HashSet<ActionId> = known.cloned().chain(runs).collect();
         let ids: Vec<ActionId> = known.into_iter().collect();
@@ -460,7 +500,7 @@ impl<S: Store> Workspace<S> {
             let carried: Option<Vec<&Action>> = carried.collect();
             let can_revert = !all_undone
                 && (carried.and_then(|carried| taking_back(carried).ok()))
-                    .is_some_and(|all| all.iter().all(|kept| self.kept(kept).unwrap_or(false)));
+                    .is_some_and(|all| all.iter().all(|kept| self.offered(kept).unwrap_or(false)));
             let filled = nameless_filled(&run);
             entries.push(Entry {
                 actions: run.iter().rev().map(|part| part.id.clone()).collect(),
@@ -871,6 +911,7 @@ impl<S: Store> Workspace<S> {
                 | Mutation::AddTab { page: on, .. }
                 | Mutation::RenameTab { page: on, .. }
                 | Mutation::SetTabLayout { page: on, .. }
+                | Mutation::SetTab { page: on, .. }
                 | Mutation::SetTabGroup { page: on, .. }
                 | Mutation::SetTabGroupUnit { page: on, .. }
                 | Mutation::SetTabWeek { page: on, .. }
@@ -896,6 +937,7 @@ impl<S: Store> Workspace<S> {
                     format!("Changed a Block on {}", page(on))
                 }
                 Mutation::AddDatabaseBlock { name, .. }
+                | Mutation::AddTableBlock { name, .. }
                 | Mutation::PasteTable { name, .. }
                 | Mutation::CreateTable { name, .. } => {
                     format!("Created the Table {}", quoted(name))
@@ -955,6 +997,7 @@ impl<S: Store> Workspace<S> {
                     format!("Started {what} again from the Page template{named}")
                 }
                 Mutation::AddField { block, .. }
+                | Mutation::AddFields { block, .. }
                 | Mutation::AddIdField { block, .. }
                 | Mutation::SetPrefix { block, .. }
                 | Mutation::RenameField { block, .. }
@@ -1327,6 +1370,15 @@ impl<S: Store> Workspace<S> {
         }
         found.sort_by_key(|action| std::cmp::Reverse(action.at));
         Ok(found)
+    }
+
+    fn offered(&mut self, action: &Action) -> Result<bool, Error> {
+        let recorded: HashSet<&Document> = action.heads.iter().map(|(at, _)| at).collect();
+        let mut changed = action.changes.iter();
+        match changed.all(|(document, _)| recorded.contains(document)) {
+            true => Ok(!content_purged(action)),
+            false => self.kept(action),
+        }
     }
 
     pub(crate) fn kept(&mut self, action: &Action) -> Result<bool, Error> {

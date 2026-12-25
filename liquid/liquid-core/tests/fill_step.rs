@@ -1591,6 +1591,25 @@ fn undo_takes_back_the_choice_between_two_values_chosen_at_once() {
 }
 
 #[test]
+fn a_revert_of_two_actions_shows_the_value_another_device_chose_at_once() {
+    for _ in 0..8 {
+        let mut d = Desk::new();
+        let (high, low, points) = (d.high.clone(), d.low.clone(), d.points.clone());
+        let first = d.set(&points, Number(1.0)).action;
+        d.set(&points, Number(2.0));
+        let mut here = None;
+        d.at_once(
+            |d| drop(d.choose(&low)),
+            |d| here = Some(d.choose(&high).action),
+        );
+        assert_eq!(d.cell(&d.priority.clone()), Select(high));
+        d.w.revert(&owner(), &[first, here.unwrap()]).unwrap();
+        assert_eq!(d.cell(&d.priority.clone()), Select(low));
+        assert_eq!(d.cell(&points), Number(2.0));
+    }
+}
+
+#[test]
 fn an_answer_that_was_cleared_since_can_still_be_reverted() {
     let mut d = Desk::filling(|_| Vec::new());
     d.add("Slow list");
@@ -1742,7 +1761,7 @@ fn a_waiting_run_ends_when_it_is_reverted_with_a_step_that_no_longer_stands() {
     d.w.revert(&owner(), &[undone, first]).unwrap();
     assert_eq!(d.w.asks().unwrap().len(), 1);
     let nothing = d.w.revert(&owner(), std::slice::from_ref(&chosen));
-    assert_eq!(nothing.unwrap_err(), Error::NoChange);
+    assert_eq!(nothing.unwrap_err(), Error::Conflict);
     d.w.revert(&owner(), &[chosen, second]).unwrap();
     assert!(d.w.asks().unwrap().is_empty());
     assert_eq!(d.cell(&d.priority.clone()), Select(d.low.clone()));
@@ -1800,6 +1819,48 @@ fn a_waiting_run_ends_whatever_happened_since_to_the_row_it_added() {
         assert_eq!(d.mark(), None);
         assert!(d.w.asks().unwrap().is_empty());
     }
+}
+
+#[test]
+fn a_value_that_the_revert_of_a_waiting_run_left_is_told_before_its_field_goes() {
+    let mut d = Desk::new();
+    let agent = scribe(&mut d.w, Template::CanManage);
+    let log = table(&mut d.w, &d.page.clone(), "Log").0;
+    let title = d.w.database(&log).unwrap().unwrap().fields[0].id.clone();
+    let add = AddField {
+        block: log.clone(),
+        place: Place::Last,
+        name: "From".into(),
+        kind: Kind::Text,
+    };
+    let request = liquid_core::Request {
+        actor: agent,
+        origin: liquid_core::Origin::Cli,
+        mutation: add,
+    };
+    let added = d.w.apply(request).unwrap();
+    let Some(Created::Field(from)) = added.created else {
+        panic!("a field")
+    };
+    let name = || CellInput::Trigger(d.name.clone());
+    let cells = vec![(title.clone(), name()), (from.clone(), name())];
+    let table = log.clone();
+    let log_it = Step::AddRow { table, cells };
+    d.save(vec![log_it.into(), d.fill(&[&d.priority]).into()])
+        .unwrap();
+    d.on();
+    d.add("Slow list");
+    let run = d.newest();
+    let row = d.w.rows(&log, &all()).unwrap().rows[0].id.clone();
+    set_cell(&mut d.w, &log, &row, &title, Text("Seen".into()));
+    d.w.revert(&owner(), &[run]).unwrap();
+    let left = d.w.rows(&log, &all()).unwrap().rows.remove(0);
+    assert_eq!(left.cell(&from), Some(&Text("Slow list".into())));
+    let told = d.w.work_reverted_with(&[added.action]).unwrap().unwrap();
+    let by = liquid_core::Actor::Automation(d.automation.unwrap());
+    let work = &told.work[0];
+    assert_eq!((work.values, work.uses), (1, 1));
+    assert_eq!(work.by, [by, owner()]);
 }
 
 #[test]

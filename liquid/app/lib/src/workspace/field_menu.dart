@@ -10,6 +10,7 @@ import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'agent_review.dart';
 import 'confirm_danger.dart';
 import 'field_panel.dart';
 import 'formula_field.dart';
@@ -29,6 +30,7 @@ const _currencies = ['USD', 'EUR', 'GBP'];
 
 class const FieldMenu({
   super.key,
+  required final String table,
   required final BridgeField field,
   required final TextEditingController name,
   required final void Function({bool drop}) onClose,
@@ -88,9 +90,9 @@ class _FieldMenuState() extends State<FieldMenu> {
 
   MenuRow _optionRow(BuildContext context, BridgeOption option) {
     final ws = context.ws;
-    return MenuRow(
+    final field = widget.field.id;
+    return MenuRow.custom(
       key: Key('option ${option.id}'),
-      label: option.name,
       checked: _editing == option.id,
       leading: Container(
         width: WsMetrics.iconMd,
@@ -98,6 +100,13 @@ class _FieldMenuState() extends State<FieldMenu> {
         decoration: roundedBox(_tones(ws)[option.color % 10]),
       ),
       onTap: () => _edit(option),
+      child: reviewedOption(
+        context,
+        widget.table,
+        field,
+        option.id,
+        Text(option.name, overflow: .ellipsis),
+      ),
     );
   }
 
@@ -576,6 +585,7 @@ class FieldMenus({
     if (field == null) return const SizedBox.shrink();
     if (custom case final custom?) return custom(field);
     return FieldMenu(
+      table: table().$1,
       field: field,
       name: name,
       onClose: close,

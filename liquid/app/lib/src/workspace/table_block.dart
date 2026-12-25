@@ -159,6 +159,7 @@ class _TableBlockState()
 
   String? _naming;
   final _newName = TextEditingController();
+  late final List<VoidCallback> _finished;
   late final _newNameFocus = FocusNode(
     debugLabel: 'New field name',
     onKeyEvent: _newNameKey,
@@ -399,9 +400,11 @@ class _TableBlockState()
       ..addListener(_closeFieldMenu)
       ..addListener(_scrolled);
     _down.addListener(_scrolled);
-    _state.finishing.add(_cells.finish);
-    _state.finishing.add(_fieldMenus.renameTyped);
-    _state.finishing.add(_endNaming);
+    _finished = [
+      _state.finishing.add(_cells.finish),
+      _state.finishing.add(_fieldMenus.renameTyped),
+      _state.finishing.add(_endNaming),
+    ];
     _state.pendingPlacementsDropped.addListener(_forgetRow);
     _settled = widget.views.settled
         .where((settled) => settled == _block)
@@ -461,10 +464,8 @@ class _TableBlockState()
     _searchText.dispose();
     _searchFocus.dispose();
     _fieldMenus.renameTyped();
-    _state.finishing.remove(_fieldMenus.renameTyped);
     _newNameFocus.removeListener(_newNameFocused);
     _endNaming();
-    _state.finishing.remove(_endNaming);
     _newName.dispose();
     _newNameFocus.dispose();
     _fieldMenus.dispose();
@@ -483,7 +484,9 @@ class _TableBlockState()
       ..dispose();
     _cells.removeListener(_changed);
     _cells.finish();
-    _state.finishing.remove(_cells.finish);
+    for (final finished in _finished) {
+      finished();
+    }
     _cells.dispose();
     super.dispose();
   }

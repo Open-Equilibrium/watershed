@@ -35,6 +35,24 @@ void main() {
     expect((app.prop('a', 'open'), shown()), (false, false));
   });
 
+  testWidgets('what a closed details held does not glide when it opens', (
+    tester,
+  ) async {
+    final app = await apps.open(
+      tester,
+      '<div><details><summary className="b">x</summary>'
+      '<p className="c">xx</p></details><p className="go" onClick={() => say("yy")}>x{said}</p></div>',
+      css:
+          '@property --w { syntax: "<number>"; inherits: false; initial-value: 0; }'
+          ' .c { opacity: var(--w); } details[open] > .c { --w: 1; transition: --w 1s linear; }',
+    );
+    await app.tap(app.box('b'));
+    double seen() => app.box('c').style.n('opacity');
+    expect(seen(), 1);
+    await app.press('go');
+    expect(seen(), 1);
+  });
+
   testWidgets('a modal dialog keeps focus and pointer inside', (tester) async {
     final app = await apps.open(tester, _page, css: _css);
     final input = app.page.input;

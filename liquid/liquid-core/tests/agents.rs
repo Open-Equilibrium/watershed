@@ -1068,7 +1068,7 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
         "date": null, "field": any, "total": null, "folded": [], "layout": "Table", "tile": null,
         "tabs": [], "table": other, "source": page, "template": page, "title": "T", "name": "N",
         "icon": "bug", "text": "text", "at": 0, "delete": 0, "insert": "x", "edits": [],
-        "read": any, "passages": [],
+        "read": any, "passages": [], "fields": [],
         "comment": other, "resolved": true,
     });
     let more = json!({

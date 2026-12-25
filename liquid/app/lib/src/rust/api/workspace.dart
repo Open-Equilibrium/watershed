@@ -729,6 +729,7 @@ class BridgeFieldLoss {
   final String name;
   final BridgeFieldKind? kind;
   final bool links;
+  final bool formula;
   final PlatformInt64 rows;
   final List<BridgeLost> shown;
 
@@ -737,6 +738,7 @@ class BridgeFieldLoss {
     required this.name,
     this.kind,
     this.links = false,
+    this.formula = false,
     required this.rows,
     required this.shown,
   });
@@ -747,6 +749,7 @@ class BridgeFieldLoss {
       name.hashCode ^
       kind.hashCode ^
       links.hashCode ^
+      formula.hashCode ^
       rows.hashCode ^
       shown.hashCode;
 
@@ -759,6 +762,7 @@ class BridgeFieldLoss {
           name == other.name &&
           kind == other.kind &&
           links == other.links &&
+          formula == other.formula &&
           rows == other.rows &&
           shown == other.shown;
 }
