@@ -788,7 +788,7 @@ fn a_number_comes_back_whole_from_a_text_and_from_a_select() {
                         ..NumberFormat::default()
                     },
                 };
-                apply(&mut s.w, format).ok();
+                let _ = apply(&mut s.w, format);
                 s.turn(through, &region);
                 assert_ne!(s.held(), values);
                 s.turn((FieldKind::Number, false), &region);
