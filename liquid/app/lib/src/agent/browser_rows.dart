@@ -14,7 +14,6 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../settings/host_settings_pane.dart';
-import '../settings/number_field.dart';
 import '../settings/setting_menu.dart';
 
 const _responsive = (width: 1280, height: 800, preset: null, aspectRatio: null);

@@ -377,6 +377,7 @@ class const CommitTextField({
   final int maxLines = 1,
   final bool dense = true,
   final bool keepsEntry = false,
+  final bool number = false,
 }) extends StatefulWidget {
   @override
   State<CommitTextField> createState() => _CommitTextFieldState();
@@ -396,7 +397,9 @@ class _CommitTextFieldState() extends State<CommitTextField> {
   @override
   void didUpdateWidget(CommitTextField old) {
     super.didUpdateWidget(old);
-    if (!widget.keepsEntry && old.value != widget.value && !_focus.hasFocus) {
+    if (!widget.keepsEntry &&
+        old.value != widget.value &&
+        (!_focus.hasFocus || _text.text == old.value)) {
       _text.text = widget.value;
     }
   }
@@ -425,24 +428,49 @@ class _CommitTextFieldState() extends State<CommitTextField> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: .end,
     children: [
-      WithoutKeys(
-        builder: (keys) => TextField(
-          controller: _text,
-          focusNode: _focus,
-          minLines: widget.minLines,
-          maxLines: widget.maxLines,
-          onSubmitted: (_) => _commit(),
-          decoration: InputDecoration(
-            hintText: widget.hint,
-            isDense: widget.dense,
+      SizedBox(
+        width: widget.number ? 72 : null,
+        child: WithoutKeys(
+          builder: (keys) => TextField(
+            controller: _text,
+            focusNode: _focus,
+            minLines: widget.minLines,
+            maxLines: widget.maxLines,
+            keyboardType: widget.number ? .number : null,
+            textAlign: widget.number ? .end : .start,
+            onSubmitted: (_) => _commit(),
+            decoration: InputDecoration(
+              hintText: widget.hint,
+              isDense: widget.dense,
+            ),
+            inputFormatters: [keys],
+            contextMenuBuilder: keys.menu,
           ),
-          inputFormatters: [keys],
-          contextMenuBuilder: keys.menu,
         ),
       ),
       if (_problem case final problem?)
         Text(problem, style: smallStyle(context.ws.danger)),
     ],
+  );
+}
+
+class const NumberField({
+  super.key,
+  required final int value,
+  final int min = 0,
+  required final int max,
+  required final ValueChanged<int> onCommit,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => CommitTextField(
+    value: '$value',
+    number: true,
+    dense: false,
+    validate: (text) => switch (int.tryParse(text)) {
+      final typed? when typed >= min && typed <= max => null,
+      _ => 'Enter a number from $min to $max',
+    },
+    onCommit: (text) => onCommit(int.parse(text)),
   );
 }
 

@@ -98,6 +98,8 @@ class _ProjectPickerState() extends State<_ProjectPicker> {
                   child: SingleChildScrollView(
                     child: ChoiceList(
                       count: count,
+                      initial: typed.isEmpty ? 0 : 1,
+                      resetOn: typed,
                       headings: {if (found.isNotEmpty) 1: 'Projects'},
                       header: Padding(
                         padding: const .only(bottom: WsMetrics.space2),

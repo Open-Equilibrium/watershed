@@ -11,7 +11,6 @@ import '../theme/tokens.g.dart';
 import 'github_accounts_section.dart';
 import 'host_model_row.dart';
 import 'host_settings_pane.dart';
-import 'number_field.dart';
 
 const _defaultGitFetchSeconds = 30;
 const _mostGitFetchSeconds = 86400;

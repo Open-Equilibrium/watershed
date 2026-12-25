@@ -9,7 +9,6 @@ import '../rust/api/session.dart';
 import '../session/backend.dart';
 import 'host_model_row.dart';
 import 'host_settings_pane.dart';
-import 'number_field.dart';
 import 'snooze_options.dart';
 
 class const ThreadsPane({
