@@ -28,6 +28,7 @@ pub(super) struct Known {
 
 #[derive(Debug, Default)]
 struct Done {
+    again: usize,
     merged: usize,
     undone: usize,
     redone: usize,
@@ -99,6 +100,7 @@ impl Wander {
     pub(super) fn went_everywhere(&self) -> bool {
         let done = &self.done;
         [
+            done.again,
             done.merged,
             done.undone,
             done.redone,
@@ -151,6 +153,7 @@ impl Wander {
                 self.merge();
                 self.done.merged += 1;
             }
+            9 => done.again += known.change_again(here, dice),
             _ => known.change(here, dice),
         }
     }
@@ -225,6 +228,48 @@ impl Known {
             Ok(Some(Created::Block { block, .. })) if table => self.tables.push(block),
             _ => {}
         }
+    }
+
+    fn change_again(&self, workspace: &mut Workspace<Flaky>, dice: &mut Dice) -> usize {
+        let page = dice.one_of(&self.pages).unwrap();
+        let views = workspace.views(page, 0, 50).unwrap_or_default();
+        let Some(view) = dice.one_of(&views) else {
+            return 0;
+        };
+        let (start, end, bold) = (1, 2 + dice.below(2), dice.below(3) > 0);
+        let mark = crate::TextMark::Bold;
+        let marked = [
+            SectionEdit::Mark {
+                start,
+                end,
+                mark: mark.clone(),
+            },
+            SectionEdit::Unmark { start, end, mark },
+        ];
+        let mut done = 0;
+        for at in 0..8 + dice.below(20) {
+            let mutation = match bold {
+                true => Mutation::EditSection {
+                    page: page.clone(),
+                    block: view.block.clone(),
+                    edits: vec![marked[at % 2].clone()],
+                },
+                false => Mutation::RenamePage {
+                    page: page.clone(),
+                    title: format!("Again {}", at % 2),
+                },
+            };
+            let request = Request {
+                actor: person(),
+                origin: Origin::Ui,
+                mutation,
+            };
+            done += usize::from(workspace.apply(request).is_ok());
+            if dice.below(6) == 0 {
+                workspace.undo(&person()).ok();
+            }
+        }
+        done
     }
 }
 
