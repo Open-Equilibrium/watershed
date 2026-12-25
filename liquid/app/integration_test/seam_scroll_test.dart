@@ -70,7 +70,7 @@ void main() {
     marking.marks = const [];
     final folder = Directory.systemTemp.createTempSync('liquid-seams-');
     final workspace = WorkspaceState(
-      await LiquidWorkspace.open(dir: folder.path),
+      await LiquidWorkspace.open(dir: folder.path, weekBegins: 0),
     );
     final open = (await workspace.start())!;
     final places = <BridgeReviewMark>[];
