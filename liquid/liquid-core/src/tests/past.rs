@@ -580,6 +580,7 @@ fn one_action_over_many_rows_moves_a_day_by_all_of_them() {
     let set = Mutation::SetRows {
         block: b.table.clone(),
         sets: vec![(rows.clone(), done)],
+        placed: None,
     };
     apply(&mut b.w, set).unwrap();
     clock("2026-01-07", 9);
@@ -1508,6 +1509,7 @@ fn the_same_holds_for_what_a_person_does_with_undo_and_deleted_versions() {
                     let set = Mutation::SetRows {
                         block: b.table.clone(),
                         sets: vec![(rows.clone(), vec![(b.points.clone(), points)])],
+                        placed: None,
                     };
                     undoable += usize::from(apply(&mut b.w, set).is_ok());
                 }

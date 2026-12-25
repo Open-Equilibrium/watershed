@@ -1,8 +1,8 @@
-use liquid_core::{BlockId, Error, Found, IndexMatch, IndexWrite, PageId, block_of};
+use liquid_core::{BlockId, Error, Found, IndexMatch, IndexWrite, PageId, block_of, is_chunk_of};
 use rusqlite::{Connection, params};
 use std::collections::{BTreeMap, HashMap};
 
-use crate::{collect, execute, failed, lookup};
+use crate::{collect, execute, failed, lookup, scalar};
 
 struct Ranked {
     rank: f64,
@@ -23,36 +23,43 @@ pub(super) fn drop_older(db: &Connection) -> Result<(), Error> {
 pub(super) fn matched(
     db: &Connection,
     words: &[String],
-    found: Found,
+    kinds: &[Found],
     limit: usize,
-) -> Result<Vec<IndexMatch>, Error> {
+) -> Result<Vec<(Found, IndexMatch)>, Error> {
     let Some((first, rest)) = words.split_first() else {
         return Ok(Vec::new());
     };
-    let mut matched = sections_with(db, first, found)?;
+    let mut matched = sections_with(db, first, kinds)?;
     for word in rest {
         if matched.is_empty() {
             return Ok(Vec::new());
         }
-        let here = sections_with(db, word, found)?;
-        matched.retain(|block, ranked| {
-            let Some(more) = here.get(block) else {
+        let here = sections_with(db, word, kinds)?;
+        matched.retain(|section, ranked| {
+            let Some(more) = here.get(section) else {
                 return false;
             };
             ranked.rank += more.rank;
             true
         });
     }
-    let mut ranked: Vec<(String, Ranked)> = matched.into_iter().collect();
-    ranked.sort_by(|a, b| a.1.rank.total_cmp(&b.1.rank).then_with(|| a.0.cmp(&b.0)));
-    let hits = ranked.into_iter().take(limit);
-    Ok(hits
-        .map(|(id, Ranked { page, table, .. })| IndexMatch {
-            id,
-            page: page.as_deref().and_then(PageId::parse),
-            table: table.as_deref().and_then(BlockId::parse),
-        })
-        .collect())
+    let mut ranked: Vec<((usize, String), Ranked)> = matched.into_iter().collect();
+    ranked.sort_unstable_by(|((a, one), left), ((b, other), right)| {
+        let rank = || left.rank.total_cmp(&right.rank);
+        a.cmp(b).then_with(rank).then_with(|| one.cmp(other))
+    });
+    let mut hits = Vec::new();
+    for of_kind in ranked.chunk_by(|((a, _), _), ((b, _), _)| a == b) {
+        for ((kind, id), Ranked { page, table, .. }) in of_kind.iter().take(limit) {
+            let hit = IndexMatch {
+                id: id.clone(),
+                page: page.as_deref().and_then(PageId::parse),
+                table: table.as_deref().and_then(BlockId::parse),
+            };
+            hits.push((kinds[*kind], hit));
+        }
+    }
+    Ok(hits)
 }
 
 pub(super) fn every_match(
@@ -80,8 +87,21 @@ pub(super) fn every_match(
     Ok(matched.unwrap_or_default().into_values().collect())
 }
 
+pub(super) fn excerpts(db: &Connection) -> Result<Connection, Error> {
+    let same: String = scalar(
+        db,
+        "SELECT sql FROM sqlite_schema WHERE name = 'search'",
+        [],
+    )
+    .map_err(failed)?;
+    let excerpts = Connection::open_in_memory().map_err(failed)?;
+    excerpts.execute_batch(&same).map_err(failed)?;
+    Ok(excerpts)
+}
+
 pub(super) fn matched_text(
     db: &Connection,
+    excerpts: &mut Connection,
     words: &[String],
     found: Found,
     id: &str,
@@ -91,32 +111,54 @@ pub(super) fn matched_text(
         .map(|word| prefix(word))
         .collect::<Vec<_>>()
         .join(" OR ");
+    let excerpts = excerpts.transaction().map_err(failed)?;
+    for (row, text) in indexed(db, found, id)? {
+        let add = "INSERT INTO search (found, id, text) VALUES (?1, ?2, ?3)";
+        execute(&excerpts, add, params![found.key(), row, text])?;
+    }
     let sql = "SELECT CASE WHEN found IN ('text', 'row', 'comment')
                      THEN snippet(search, 3, '', '', '…', 12) ELSE text END FROM search
-                     WHERE search MATCH ?1 AND found = ?2 AND rowid IN (
-                       SELECT row FROM search_rows
-                       WHERE found = ?2 AND id >= ?3 AND id < ?4)
+                     WHERE search MATCH ?1
                      ORDER BY length(highlight(search, 3, char(1), '')) - length(text) DESC,
                        length(id), id LIMIT 1";
-    let upper = format!("{id}$");
-    lookup(db, sql, params![any, found.key(), id, upper])
+    lookup(&excerpts, sql, [any])
+}
+
+pub(super) fn indexed(
+    db: &Connection,
+    found: Found,
+    id: &str,
+) -> Result<Vec<(String, String)>, Error> {
+    let sql = "SELECT search_rows.id, search.text FROM search_rows
+               JOIN search ON search.rowid = search_rows.row
+               WHERE search_rows.found = ?1 AND search_rows.id >= ?2 AND search_rows.id < ?3";
+    let keys = [found.key(), id, &format!("{id}$")];
+    let mut rows: Vec<(String, String)> = collect(db, sql, keys, |r| Ok((r.get(0)?, r.get(1)?)))?;
+    rows.retain(|(row, _)| is_chunk_of(row, id));
+    Ok(rows)
 }
 
 fn sections_with(
     connection: &Connection,
     word: &str,
-    found: Found,
-) -> Result<HashMap<String, Ranked>, Error> {
-    let sql = "SELECT block, MIN(rank), page, held_by FROM (SELECT CASE WHEN instr(id, '#') > 0
+    kinds: &[Found],
+) -> Result<HashMap<(usize, String), Ranked>, Error> {
+    let sql = "SELECT found, block, MIN(rank), page, held_by FROM (SELECT found,
+               CASE WHEN instr(id, '#') > 0
                THEN substr(id, 1, instr(id, '#') - 1) ELSE id END AS block, rank, page, held_by
-               FROM search WHERE search MATCH ?1 AND found = ?2) GROUP BY block";
-    collect(connection, sql, params![prefix(word), found.key()], |r| {
+               FROM search WHERE search MATCH ?1 AND instr(?2, ' ' || found || ' '))
+               GROUP BY found, block";
+    let keys: Vec<&str> = kinds.iter().map(|kind| kind.key()).collect();
+    let asked = format!(" {} ", keys.join(" "));
+    collect(connection, sql, [prefix(word), asked], |r| {
+        let found = r.get_ref(0)?.as_str()?;
+        let kind = keys.iter().position(|key| *key == found);
         let ranked = Ranked {
-            rank: r.get(1)?,
-            page: r.get(2)?,
-            table: r.get(3)?,
+            rank: r.get(2)?,
+            page: r.get(3)?,
+            table: r.get(4)?,
         };
-        Ok((r.get(0)?, ranked))
+        Ok(((kind.unwrap_or(keys.len()), r.get(1)?), ranked))
     })
 }
 

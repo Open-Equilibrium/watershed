@@ -27,7 +27,7 @@ macro_rules! mutations {
 }
 
 impl BridgeRegroup {
-    fn to_core(&self) -> Result<Regroup, String> {
+    pub(crate) fn to_core(&self) -> Result<Regroup, String> {
         Ok(Regroup {
             field: given(&self.field, "sub-group")?,
             value: self.value.to_core()?,
@@ -205,6 +205,8 @@ impl BridgeMutation {
             DeleteTable { block }
             RenameDatabase { block, name = text }
             SetTableIcon { block, icon = text }
+            SetPageTemplate { block, template }
+            StartPagesAgain { block, rows: each_given(&self.rows, "row")?, template }
             AddField {
                 block, place: place(self.last, &self.after)?, name = text, kind: kind()?
             }

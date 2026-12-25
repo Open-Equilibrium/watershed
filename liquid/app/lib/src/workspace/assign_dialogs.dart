@@ -5,6 +5,7 @@ import '../controls.dart';
 import '../format.dart' show plural;
 import '../owned_subtree.dart';
 import '../rust/api/automation.dart';
+import '../rust/api/several_rows.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'lookup.dart';
@@ -90,48 +91,80 @@ Future<AssignTest?> askAssignTest(
 );
 
 Future<int?> askManyRows(BuildContext context, ManyRows many, String table) =>
-    showOwnedDialog<int>(
-      context: context,
-      builder: (context) {
-        final count = many.starts.length;
-        final first = many.starts.first;
-        void pick(int count) => Navigator.of(context).pop(count);
-        final rest = count - 3;
-        return ActionDialog(
-          title: 'Assign ${plural(count, 'row')} at once?',
-          actions: count > RowAgents.askAbove
-              ? [
-                  PrimaryButton(
-                    label: 'Assign the first ${RowAgents.askAbove}',
-                    onPressed: () => pick(RowAgents.askAbove),
-                  ),
-                  SecondaryButton(
-                    label: 'Assign all $count',
-                    onPressed: () => pick(count),
-                  ),
-                ]
-              : [
-                  PrimaryButton(
-                    label: 'Assign ${plural(count, 'row')}',
-                    onPressed: () => pick(count),
-                  ),
-                ],
-          children: [
-            Text(
-              'One change of yours reached ${plural(count, 'row')} of $table. '
-              '“${first.row!.name}” would assign each to '
-              '${assignedTo(first.to)}. Nothing has started yet. '
-              'Your change itself is saved.',
-              style: DangerDialog.text(context),
-            ),
-            Text(
-              [
-                for (final start in many.starts.take(3)) titled(start.title),
-                if (rest > 0) 'and $rest more',
-              ].join('\n'),
-              style: compactStyle(context.ws.text),
-            ),
-          ],
-        );
-      },
+    _askToAssign(
+      context,
+      titles: [for (final start in many.starts) start.title],
+      name: many.starts.first.row!.name,
+      to: many.starts.first.to,
+      reached:
+          'One change of yours reached ${plural(many.starts.length, 'row')} '
+          'of $table.',
+      standing: 'Nothing has started yet. Your change itself is saved.',
     );
+
+Future<int?> askBeforeAssigning(
+  BuildContext context,
+  BridgeAgentsAsked asked,
+  String table, {
+  required bool changes,
+}) => _askToAssign(
+  context,
+  titles: asked.titles,
+  count: asked.rows.length,
+  name: asked.name,
+  to: asked.to,
+  reached: 'This reaches ${plural(asked.rows.length, 'row')} of $table.',
+  standing: changes
+      ? 'Nothing is changed or started yet.'
+      : 'Nothing has started yet.',
+  without: changes,
+);
+
+Future<int?> _askToAssign(
+  BuildContext context, {
+  required List<String> titles,
+  int? count,
+  required String name,
+  required BridgeAssign to,
+  required String reached,
+  required String standing,
+  bool without = false,
+}) => showOwnedDialog<int>(
+  context: context,
+  builder: (context) {
+    final all = count ?? titles.length;
+    void pick(int count) => Navigator.of(context).pop(count);
+    final rest = all - 3;
+    return ActionDialog(
+      title: 'Assign ${plural(all, 'row')} at once?',
+      actions: [
+        if (all > RowAgents.askAbove) ...[
+          PrimaryButton(
+            label: 'Assign the first ${RowAgents.askAbove}',
+            onPressed: () => pick(RowAgents.askAbove),
+          ),
+          SecondaryButton(label: 'Assign all $all', onPressed: () => pick(all)),
+        ] else
+          PrimaryButton(
+            label: 'Assign ${plural(all, 'row')}',
+            onPressed: () => pick(all),
+          ),
+        if (without)
+          SecondaryButton(label: 'Assign none', onPressed: () => pick(0)),
+      ],
+      children: [
+        Text(
+          '$reached “$name” would assign each to ${assignedTo(to)}. $standing',
+          style: DangerDialog.text(context),
+        ),
+        Text(
+          [
+            for (final title in titles.take(3)) titled(title),
+            if (rest > 0) 'and $rest more',
+          ].join('\n'),
+          style: compactStyle(context.ws.text),
+        ),
+      ],
+    );
+  },
+);

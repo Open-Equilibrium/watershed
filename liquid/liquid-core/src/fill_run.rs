@@ -12,7 +12,7 @@ use crate::told_name::quoted;
 use crate::waiting_run::{Stage, WaitingRun, fill_at};
 use crate::{
     ActionId, Actor, Automation, AutomationId, AutomationStep, BlockId, Changed, Document, Error,
-    FieldId, Permission, Ran, RowId, Trigger, Workspace,
+    FieldId, Permission, Ran, RowId, Step, Trigger, Workspace,
 };
 
 pub const MAX_FILLED_AT_ONCE: usize = 1_000;
@@ -51,7 +51,16 @@ impl<S: Store> Workspace<S> {
             return Ok(Vec::new());
         }
         let mut used = reads(&step.act);
-        used.extend(step.only_if.iter().map(|condition| condition.field.clone()));
+        let own = match &step.act {
+            Step::ChangeRows(change) if change.table == *table => change.filters.as_slice(),
+            _ => &[],
+        };
+        used.extend(
+            step.only_if
+                .iter()
+                .chain(own)
+                .map(|asked| asked.field.clone()),
+        );
         let (_, index) = self.database_index(table)?;
         index.cells(row).ok_or(Error::NotFound)?;
         let mut needs = open.to_vec();

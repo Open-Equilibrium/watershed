@@ -29,7 +29,7 @@ impl Mirror<BridgeMark> for TextMark {
                 url: Some(url),
                 ..plain(BridgeMarkKind::Link)
             },
-            Self::Value { formula, shown } => BridgeMark {
+            Self::Value { formula, shown, .. } => BridgeMark {
                 formula: Some(formula),
                 shown: Some(shown),
                 ..plain(BridgeMarkKind::Value)
@@ -49,6 +49,7 @@ impl BridgeMark {
             BridgeMarkKind::Value => TextMark::Value {
                 formula: given(&self.formula, "formula")?,
                 shown: given(&self.shown, "shown")?,
+                id: None,
             },
         })
     }
