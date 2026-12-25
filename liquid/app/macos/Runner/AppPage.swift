@@ -8,6 +8,10 @@ let runsTrial = ProcessInfo.processInfo.environment["LIQUID_TRIAL"] != nil
 private let sealedWorld = WKContentWorld.world(name: "liquid")
 private let inPage = ProcessInfo.processInfo.environment["LIQUID_TRIAL_WORLD"] == "page"
 private let messages = "liquid"
+private let policy =
+  ProcessInfo.processInfo.environment["LIQUID_TRIAL_OPEN"] != nil
+  ? ""
+  : "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'none'; img-src blob: data:; font-src blob: data:; base-uri 'none'; form-action 'none'\">"
 
 final class AppPage: WKWebView, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
   static let store = WKWebsiteDataStore.nonPersistent()
@@ -31,7 +35,7 @@ final class AppPage: WKWebView, WKScriptMessageHandler, WKNavigationDelegate, WK
     settings.websiteDataStore = Self.store
     settings.defaultWebpagePreferences.allowsContentJavaScript = inPage
     settings.preferences.javaScriptCanOpenWindowsAutomatically = false
-    settings.preferences.isElementFullscreenEnabled = false
+    if #available(macOS 12.3, *) { settings.preferences.isElementFullscreenEnabled = false }
     settings.mediaTypesRequiringUserActionForPlayback = .all
     settings.allowsAirPlayForMediaPlayback = false
     super.init(frame: .zero, configuration: settings)
@@ -51,7 +55,7 @@ final class AppPage: WKWebView, WKScriptMessageHandler, WKNavigationDelegate, WK
     loadHTMLString(
       """
       <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>App</title>
-      <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; img-src blob: data:; font-src blob: data:; base-uri 'none'; form-action 'none'">
+      \(policy)
       </head><body></body></html>
       """, baseURL: nil)
   }

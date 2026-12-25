@@ -40,7 +40,9 @@ function appPage(options, tell) {
 html { font-family: system-ui; line-height: 1.4; color: var(--liquid-text); background: transparent; overflow: hidden; }
 body { margin: 0; } #liquid-app { display: flow-root; } .liquid-edge { position: absolute; width: 0; height: 0; outline: none; }`);
   }
-  document.adoptedStyleSheets = [base];
+  const controls = new CSSStyleSheet();
+  controls.replaceSync(CONTROLS);
+  document.adoptedStyleSheets = [base, controls];
 
   const send = (handler, value) => tell({ type: 'send', handler, value });
   const control = message => send(0, { ...message, ran, drew });
@@ -70,7 +72,7 @@ body { margin: 0; } #liquid-app { display: flow-root; } .liquid-edge { position:
       sheet.replaceSync(linked(text));
       return sheet;
     });
-    document.adoptedStyleSheets = [base, ...made];
+    document.adoptedStyleSheets = [base, controls, ...made];
   }
 
   function attribute(node, name, value) {
@@ -212,6 +214,7 @@ body { margin: 0; } #liquid-app { display: flow-root; } .liquid-edge { position:
       }
       pump();
     }
+    if (tree) dressControls(host);
     sized();
   }
   let drawn = 0;

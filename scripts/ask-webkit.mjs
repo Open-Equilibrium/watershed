@@ -1,0 +1,14 @@
+import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
+import { browserOf } from "./css-pages/chromium.mjs";
+import { webkitStage } from "./css-pages/webkit.mjs";
+const [program, folder, code] = process.argv.slice(2);
+const browser = await browserOf("reference");
+const stage = await webkitStage(program, "zoom", browser.browser);
+stage.folder = folder;
+await stage.page.setViewportSize({ width: 390, height: 800 });
+await stage.page.goto();
+const text = readFileSync(code, "utf8");
+console.log("WebKit", JSON.stringify(await stage.page.evaluate(text)));
+const page = await stage.context.newPage();
+console.log("Chrome", JSON.stringify(await page.evaluate(text)));
+stage.stop(); await browser.browser.close(); process.exit(0);

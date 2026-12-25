@@ -394,8 +394,13 @@ class SealedAppState() extends State<SealedApp> {
   static final open = <int, SealedAppState>{};
   static var _next = 1;
   static Future<String>? _script;
-  static Future<String> get script =>
-      _script ??= rootBundle.loadString('assets/previews/app_page.js');
+  static Future<String> get script => _script ??= () async {
+    final [page, controls, css] = await Future.wait([
+      for (final name in ['app_page.js', 'app_controls.js', 'app_page.css'])
+        rootBundle.loadString('assets/previews/$name'),
+    ]);
+    return '$page\n$controls\nconst CONTROLS = ${jsonEncode(css)};';
+  }();
 
   late final _focus = FocusNode(debugLabel: 'app', onKeyEvent: _key);
   final _waiting = <String>[];

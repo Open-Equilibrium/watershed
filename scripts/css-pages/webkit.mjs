@@ -1,7 +1,13 @@
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { served, stilled } from "./chromium.mjs";
+
+const PREVIEWS = join(import.meta.dirname, "../../liquid/app/assets/previews");
+const DRESSED = () => `<style>${readFileSync(join(PREVIEWS, "app_page.css"), "utf8")}</style><script>${readFileSync(join(PREVIEWS, "app_controls.js"), "utf8")}
+addEventListener("DOMContentLoaded", () => { const dress = () => dressControls(document.body); new MutationObserver(dress).observe(document.body, { childList: true, subtree: true }); dress(); });</script></head>`;
 
 const HOLD = `globalThis.pinned = [...document.querySelectorAll("*")].filter(element => /fixed|sticky/.test(getComputedStyle(element).position))
   .map(element => [element, element.getBoundingClientRect(), element.style.translate]), 0`;
@@ -17,7 +23,7 @@ export async function webkitStage(program, mode, browser) {
     try {
       const { status = 200, contentType = "text/plain", body } = await stilled(stage, served(stage.folder, new URL(request.url, "http://app.test/")));
       response.writeHead(status, { "content-type": contentType, "cache-control": "no-store" })
-        .end(contentType === "text/css" ? `${body}`.replace(/(\d*\.?\d+)[dsl]?vh\b/g, (_, by) => `${Number(by) * 8}px`) : body);
+        .end(contentType === "text/html" && mode === "zoom" && process.env.DRESSED ? body.replace("</head>", DRESSED) : contentType === "text/css" ? `${body}`.replace(/(\d*\.?\d+)[dsl]?vh\b/g, (_, by) => `${Number(by) * 8}px`) : body);
     } catch (error) {
       stage.faults.push(error.message);
       response.writeHead(500).end();
@@ -51,7 +57,7 @@ export async function webkitStage(program, mode, browser) {
     screenshot: async ({ path, clip }) => {
       await evaluate(HOLD);
       await ask({ do: "size", width: size.width, height: Math.max(size.height, clip.y + clip.height) });
-      await evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))");
+      await stage.page.waitForTimeout(80);
       await evaluate(KEEP);
       await ask({ do: "shot", path, box: [clip.x, clip.y, clip.width, clip.height] });
       await evaluate("pinned.forEach(([element, , before]) => { element.style.translate = before; })");
