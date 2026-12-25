@@ -212,6 +212,7 @@ pub enum BridgeAttentionKind {
     FieldRemoved,
     OptionRemoved,
     TemplateDeleted,
+    FieldChanged,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

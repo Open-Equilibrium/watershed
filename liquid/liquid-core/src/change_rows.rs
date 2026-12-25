@@ -8,10 +8,11 @@ use crate::broken_reference::{Broken, Part, Problem};
 use crate::role::Scope;
 use crate::store::Store;
 use crate::values::{self, changed, ids};
+use crate::workspace::Written;
 use crate::{
-    Automation, AutomationSetup, BlockId, Cell, CellInput, Error, Field, FieldId, FieldKind,
-    Filter, GroupUnit, Match, MovedCell, OptionId, Permission, RowId, RowQuery, Step, ValueChange,
-    Workspace, database, database_query, row_move,
+    Attention, Automation, AutomationSetup, BlockId, Cell, CellInput, Database, Error, Field,
+    FieldId, FieldKind, Filter, GroupUnit, Match, MovedCell, OptionId, Permission, RowId, RowQuery,
+    Step, ValueChange, Workspace, database, database_query, row_move,
 };
 
 pub const MAX_CHANGED_ROWS: usize = 1_000;
@@ -45,6 +46,13 @@ impl CellChange {
     pub fn input(&self) -> &CellInput {
         match self {
             Self::Set(input) | Self::Add(input) | Self::Remove(input) => input,
+        }
+    }
+
+    fn from(&self) -> Option<&FieldId> {
+        match self.input() {
+            CellInput::Trigger(from) => Some(from),
+            CellInput::Value(_) | CellInput::TriggerRow => None,
         }
     }
 
@@ -86,8 +94,7 @@ impl Wanted<'_> {
     }
 
     fn copies(&self) -> bool {
-        let mut parts = self.parts.iter();
-        parts.any(|(how, _)| matches!(how.input(), CellInput::Trigger(_)))
+        self.parts.iter().any(|(how, _)| how.from().is_some())
     }
 
     fn known<'a>(&'a self, id: &'a str) -> &'a str {
@@ -132,12 +139,7 @@ fn asks_for(matches: &Match, option: &OptionId) -> bool {
 
 impl ChangeRows {
     pub(crate) fn reads(&self) -> impl Iterator<Item = &FieldId> {
-        self.cells
-            .iter()
-            .filter_map(|(_, change)| match change.input() {
-                CellInput::Trigger(from) => Some(from),
-                CellInput::Value(_) | CellInput::TriggerRow => None,
-            })
+        self.cells.iter().filter_map(|(_, change)| change.from())
     }
 
     pub(crate) fn drop_used(
@@ -165,16 +167,39 @@ impl ChangeRows {
     }
 }
 
+#[derive(PartialEq)]
+enum ChangePart {
+    Asked(Filter),
+    Given(FieldId, CellChange),
+}
+
+impl ChangeRows {
+    fn parts(&self) -> impl Iterator<Item = ChangePart> {
+        let asked = self.filters.iter().cloned().map(ChangePart::Asked);
+        let given = self.cells.iter().cloned();
+        asked.chain(given.map(|(field, how)| ChangePart::Given(field, how)))
+    }
+
+    fn insert(&mut self, at: usize, part: ChangePart) {
+        match part {
+            ChangePart::Asked(filter) => self.filters.insert(at, filter),
+            ChangePart::Given(field, how) => {
+                self.cells.insert(at - self.filters.len(), (field, how))
+            }
+        }
+    }
+}
+
 pub(crate) struct Lost {
     step: usize,
     at: usize,
-    filter: Filter,
+    part: ChangePart,
 }
 
 pub(crate) fn put_back(setup: &mut AutomationSetup, lost: Vec<Lost>) {
-    for Lost { step, at, filter } in lost {
+    for Lost { step, at, part } in lost {
         if let Step::ChangeRows(change) = &mut setup.steps[step].act {
-            change.filters.insert(at, filter);
+            change.insert(at, part);
         }
     }
 }
@@ -185,35 +210,140 @@ impl<S: Store> Workspace<S> {
         setup: &mut AutomationSetup,
         stored: &AutomationSetup,
     ) -> Result<Vec<Lost>, Error> {
+        let (Some(now), Some(then)) = (&setup.trigger, &stored.trigger) else {
+            return Ok(Vec::new());
+        };
+        let tables = [now.table().clone(), then.table().clone()];
         let mut lost = Vec::new();
         for (step, changing) in setup.steps.iter_mut().enumerate() {
             let Step::ChangeRows(change) = &mut changing.act else {
                 continue;
             };
-            let Some(database) = self.database(&change.table)? else {
-                continue;
-            };
-            let known = |filter: &Filter| {
-                stored.steps.iter().any(|kept| match &kept.act {
-                    Step::ChangeRows(kept) => {
-                        kept.table == change.table && kept.filters.contains(filter)
-                    }
-                    _ => false,
-                })
-            };
-            let gone = |filter: &Filter| {
-                database_query::check_filter(&database, filter) == Err(Error::NotFound)
-                    && known(filter)
-            };
-            let (left, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut change.filters)
-                .into_iter()
-                .enumerate()
-                .partition(|(_, filter)| gone(filter));
-            change.filters = kept.into_iter().map(|(_, filter)| filter).collect();
-            let left = left.into_iter();
-            lost.extend(left.map(|(at, filter)| Lost { step, at, filter }));
+            let to = change.table.clone();
+            let kept = stored.steps.iter().filter_map(|kept| match &kept.act {
+                Step::ChangeRows(kept) if kept.table == to => Some(kept.parts()),
+                _ => None,
+            });
+            let kept: Vec<ChangePart> = kept.flatten().collect();
+            let parts: Vec<ChangePart> = change.parts().collect();
+            change.filters.clear();
+            change.cells.clear();
+            for (at, part) in parts.into_iter().enumerate() {
+                if kept.contains(&part) && self.fails(&tables, &to, &part)? {
+                    lost.push(Lost { step, at, part });
+                    continue;
+                }
+                match part {
+                    ChangePart::Asked(filter) => change.filters.push(filter),
+                    ChangePart::Given(field, how) => change.cells.push((field, how)),
+                }
+            }
         }
         Ok(lost)
+    }
+
+    pub(crate) fn first_lost(
+        &mut self,
+        setup: &AutomationSetup,
+        lost: &[Lost],
+    ) -> Result<Option<Attention>, Error> {
+        let Some(Lost { step, part, .. }) = lost.first() else {
+            return Ok(None);
+        };
+        let Step::ChangeRows(change) = &setup.steps[*step].act else {
+            return Ok(None);
+        };
+        let field = match part {
+            ChangePart::Asked(filter) => &filter.field,
+            ChangePart::Given(field, _) => field,
+        };
+        self.field_changed(&change.table, field).map(Some)
+    }
+
+    fn fails(
+        &mut self,
+        tables: &[BlockId],
+        to: &BlockId,
+        part: &ChangePart,
+    ) -> Result<bool, Error> {
+        let Some(database) = self.database(to)? else {
+            return Ok(false);
+        };
+        Ok(tables.iter().all(|table| {
+            let checked = self.check_part(table, (to, &database), part);
+            matches!(checked, Err(Error::NotFound | Error::WrongKind))
+        }))
+    }
+
+    pub(crate) fn field_retyped(
+        &mut self,
+        table: &BlockId,
+        field: &FieldId,
+        written: &mut Written,
+    ) -> Result<(), Error> {
+        let mut broken = Vec::new();
+        for automation in self.automations()? {
+            let Some(trigger) = &automation.setup.trigger else {
+                continue;
+            };
+            let own = trigger.table().clone();
+            let changing = automation
+                .setup
+                .steps
+                .iter()
+                .filter_map(|step| match &step.act {
+                    Step::ChangeRows(change) => Some(change),
+                    _ => None,
+                });
+            for change in changing {
+                let uses = |part: &ChangePart| {
+                    let (used, from) = match part {
+                        ChangePart::Asked(filter) => (&filter.field, None),
+                        ChangePart::Given(set, how) => (set, how.from()),
+                    };
+                    change.table == *table && used == field || own == *table && from == Some(field)
+                };
+                for part in change.parts().filter(uses) {
+                    if self.fails(std::slice::from_ref(&own), &change.table, &part)? {
+                        broken.push(automation.id.clone());
+                    }
+                }
+            }
+        }
+        if !broken.is_empty() {
+            let attention = self.field_changed(table, field)?;
+            self.turn_off_changed(&broken, &attention, written)?;
+        }
+        Ok(())
+    }
+
+    fn check_part(
+        &mut self,
+        table: &BlockId,
+        (to, database): (&BlockId, &Database),
+        part: &ChangePart,
+    ) -> Result<(), Error> {
+        match part {
+            ChangePart::Asked(filter) => {
+                database_query::check_filter(database, filter)?;
+                match filter.matches {
+                    Match::ThisRow => self.check_links(to, &filter.field, table),
+                    _ => Ok(()),
+                }
+            }
+            ChangePart::Given(field, how) => {
+                let (kind, several) = database::holds(self.table_doc(to)?, to, field)?;
+                let input = how.input();
+                if !matches!(how, CellChange::Set(_)) {
+                    let choosing = matches!(kind, FieldKind::Select | FieldKind::Link);
+                    let nothing = matches!(input, CellInput::Value(value) if ids(value).is_empty());
+                    if !choosing || !several || nothing {
+                        return Err(Error::WrongKind);
+                    }
+                }
+                self.check_input((table, input), (to, field))
+            }
+        }
     }
 
     pub(crate) fn check_change(
@@ -226,42 +356,25 @@ impl<S: Store> Workspace<S> {
         if change.filters.len() > MAX_CONDITIONS || change.cells.len() > crate::MAX_FIELDS {
             return Err(Error::TooMany);
         }
-        for filter in &change.filters {
-            database_query::check_filter(&database, filter)?;
-            if filter.matches == Match::ThisRow {
-                self.check_links(to, &filter.field, table)?;
-            }
+        for part in change.parts() {
+            self.check_part(table, (to, &database), &part)?;
         }
         let mut seen = HashSet::new();
-        for (field, given) in &change.cells {
-            let holds = database::holds(self.table_doc(to)?, to, field)?;
-            let whole = matches!(given, CellChange::Set(_));
-            let part = match given {
+        for (field, how) in &change.cells {
+            let part = match how {
                 CellChange::Set(_) => 0,
                 CellChange::Add(_) => 1,
                 CellChange::Remove(_) => 2,
             };
-            let alone = match whole {
-                true => !(0..3).any(|part| seen.contains(&(field, part))),
-                false => ![0, part].iter().any(|part| seen.contains(&(field, *part))),
+            let excluded = match part {
+                0 => 0..3,
+                _ => part..part + 1,
             };
-            if !alone {
+            let mut others = excluded.chain([0]);
+            if others.any(|part| seen.contains(&(field, part))) {
                 return Err(Error::Refused("the step changes a field twice".into()));
             }
             seen.insert((field, part));
-            let choosing = matches!(holds.0, FieldKind::Select | FieldKind::Link);
-            if !whole && !(choosing && holds.1) {
-                return Err(Error::WrongKind);
-            }
-            match given.input() {
-                CellInput::Value(value) => {
-                    if !whole && ids(value).is_empty() {
-                        return Err(Error::WrongKind);
-                    }
-                    self.check_value(to, field, value)?;
-                }
-                input => self.check_input((table, input), (to, field))?,
-            }
         }
         Ok(())
     }

@@ -611,7 +611,9 @@ impl<S: Store> Workspace<S> {
                     Err(Error::NoChange) if found => {}
                     set => set?,
                 }
-                Ok(table_changed(block, None))
+                let mut written = table_changed(block, None);
+                self.field_retyped(block, field, &mut written)?;
+                Ok(written)
             }
             Mutation::SetFieldSeveral {
                 block,
@@ -620,7 +622,10 @@ impl<S: Store> Workspace<S> {
                 rest,
             } => {
                 database::choose_kind(self.table_doc(block)?, block, field)?;
-                self.write_set_several(block, field, *several, rest.as_deref())
+                let mut written =
+                    self.write_set_several(block, field, *several, rest.as_deref())?;
+                self.field_retyped(block, field, &mut written)?;
+                Ok(written)
             }
             Mutation::SetFieldFormat {
                 block,

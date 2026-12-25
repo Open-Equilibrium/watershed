@@ -448,6 +448,11 @@ impl Mirror<BridgeAttention> for Attention {
                 field: Some(field),
                 ..empty(BridgeAttentionKind::FieldRemoved)
             },
+            Self::FieldChanged { table, field } => BridgeAttention {
+                table,
+                field: Some(field),
+                ..empty(BridgeAttentionKind::FieldChanged)
+            },
             Self::OptionRemoved {
                 table,
                 field,

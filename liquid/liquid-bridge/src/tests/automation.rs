@@ -408,6 +408,12 @@ fn an_automation_problem_names_the_lost_table_template_or_option() {
     assert_eq!(option.kind, BridgeAttentionKind::OptionRemoved);
     assert_eq!(option.field.as_deref(), Some("Status"));
     assert_eq!(option.option.as_deref(), Some("Done"));
+    let changed = shown(Attention::FieldChanged {
+        table: name(),
+        field: "Status".into(),
+    });
+    assert_eq!(changed.kind, BridgeAttentionKind::FieldChanged);
+    assert_eq!(changed.field.as_deref(), Some("Status"));
 }
 
 pub(super) fn new_thread(space: &Space) -> BridgeAssign {

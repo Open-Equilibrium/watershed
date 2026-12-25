@@ -4,7 +4,7 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Allows, AreaId, AutomationId, AutomationSetup, AutomationStep, BlockId,
+    Allows, Applied, AreaId, Attention, AutomationId, AutomationSetup, AutomationStep, BlockId,
     Cell::{self, *},
     CellChange, CellInput, ChangeRows, Created, Error, FieldId, FieldKind as Kind, Filter, Grant,
     MAX_CHANGED_ROWS,
@@ -664,6 +664,112 @@ fn filters_that_lost_their_fields_are_mended_one_after_the_other() {
     assert_eq!(p.save(vec![moved]), Err(Error::NotFound));
     p.save(vec![p.step(other, vec![(&title, clear)])]).unwrap();
     assert_eq!(p.w.automations().unwrap()[0].attention, None);
+    p.switch_on().unwrap();
+}
+
+impl Plans {
+    fn kept(&mut self) -> liquid_core::Automation {
+        self.w.automations().unwrap().remove(0)
+    }
+
+    fn retypes(&mut self, table: &BlockId, field: &FieldId) -> Applied {
+        let kind = SetFieldKind {
+            block: table.clone(),
+            field: field.clone(),
+            kind: Kind::Text,
+            several: false,
+        };
+        apply(&mut self.w, kind).unwrap()
+    }
+
+    fn off_since(&mut self, table: &str, field: &str) {
+        let kept = self.kept();
+        let changed = Attention::FieldChanged {
+            table: table.into(),
+            field: field.into(),
+        };
+        assert_eq!((kept.on, kept.attention), (false, Some(changed)));
+        assert_eq!(self.switch_on(), Err(Error::NotAllowed));
+    }
+}
+
+#[test]
+fn a_step_that_asks_about_a_retyped_field_and_sets_it_is_mended_part_by_part() {
+    for asked_first in [true, false] {
+        let mut p = Plans::new();
+        let (rome, open) = (p.rome.clone(), p.open.clone());
+        let visa = p.task("Visa", &rome, &open);
+        p.save(vec![p.finishes(p.open_ones())]).unwrap();
+        let (tasks, status) = (p.tasks.clone(), p.status.clone());
+        let retyped = p.retypes(&tasks, &status);
+        p.off_since("Tasks", "Status");
+        p.w.revert(&owner(), &[retyped.action]).unwrap();
+        assert!(p.kept().on && p.kept().attention.is_none());
+        p.retypes(&tasks, &status);
+
+        let mut now = p.kept();
+        now.setup.name = "Renamed".into();
+        let (automation, setup) = (now.id, Box::new(now.setup));
+        apply(&mut p.w, SetAutomation { automation, setup }).unwrap();
+        p.off_since("Tasks", "Status");
+
+        let other = Text("Done".into());
+        let asks = p.asks(vec![(&p.trip, ThisRow), (&status, IsNot(other.clone()))]);
+        let sets = CellChange::Set(CellInput::Value(other.clone()));
+        let was = CellChange::Set(CellInput::Value(Select(p.done.clone())));
+        let half = match asked_first {
+            true => p.step(asks.clone(), vec![(&status, was)]),
+            false => p.step(p.open_ones(), vec![(&status, sets.clone())]),
+        };
+        p.save(vec![half]).unwrap();
+        p.off_since("Tasks", "Status");
+        p.save(vec![p.step(asks, vec![(&status, sets)])]).unwrap();
+        assert_eq!(p.kept().attention, None);
+        p.switch_on().unwrap();
+        p.press().outcome.unwrap();
+        assert_eq!(p.cell(&visa, &status), other);
+    }
+}
+
+#[test]
+fn a_link_that_goes_to_another_table_lets_each_part_be_taken_out() {
+    let mut p = Plans::new();
+    let gone = || CellChange::Remove(CellInput::TriggerRow);
+    let (trip, title) = (p.trip.clone(), p.title.clone());
+    let clear = || (&title, CellChange::Set(CellInput::Value(Empty)));
+    let whole = |p: &Plans, filters| p.step(filters, vec![(&trip, gone()), clear()]);
+    p.save(vec![whole(&p, p.asks(vec![(&trip, ThisRow)]))])
+        .unwrap();
+    let to_tasks = SetFieldLink {
+        block: p.tasks.clone(),
+        field: trip.clone(),
+        table: Some(p.tasks.clone()),
+    };
+    apply(&mut p.w, to_tasks).unwrap();
+    p.off_since("Tasks", "Trip");
+    p.save(vec![whole(&p, Vec::new())]).unwrap();
+    p.off_since("Tasks", "Trip");
+    p.save(vec![p.step(Vec::new(), vec![clear()])]).unwrap();
+    p.switch_on().unwrap();
+
+    let new = p.step(Vec::new(), vec![(&trip, gone())]);
+    assert_eq!(p.save(vec![new]), Err(Error::WrongKind));
+}
+
+#[test]
+fn a_retyped_field_of_the_trigger_row_turns_off_what_copies_it() {
+    let mut p = Plans::new();
+    let (trips, title) = (p.trips.clone(), p.title.clone());
+    let stage = field(&mut p.w, &trips, "Stage", Kind::Number);
+    let count = field(&mut p.w, &p.tasks.clone(), "Count", Kind::Number);
+    let copied = CellChange::Set(CellInput::Trigger(stage.clone()));
+    let clear = CellChange::Set(CellInput::Value(Empty));
+    let both = p.step(Vec::new(), vec![(&count, copied), (&title, clear.clone())]);
+    p.save(vec![both]).unwrap();
+    p.retypes(&trips, &stage);
+    p.off_since("Trips", "Stage");
+    p.save(vec![p.step(Vec::new(), vec![(&title, clear)])])
+        .unwrap();
     p.switch_on().unwrap();
 }
 

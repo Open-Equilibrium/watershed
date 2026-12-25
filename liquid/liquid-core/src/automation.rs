@@ -125,6 +125,10 @@ pub enum Attention {
         field: String,
         option: String,
     },
+    FieldChanged {
+        table: String,
+        field: String,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -887,7 +891,7 @@ impl<S: Store> Workspace<S> {
         let stored = self.automation(automation)?;
         let mut setup = setup.clone();
         let lost = self.take_lost(&mut setup, &stored.setup)?;
-        let broken = !lost.is_empty();
+        let changed = self.first_lost(&setup, &lost)?;
         let mut setup = self.settled(&setup)?;
         change_rows::put_back(&mut setup, lost);
         check_size(&setup)?;
@@ -900,8 +904,10 @@ impl<S: Store> Workspace<S> {
         if off {
             doc.put(&entry, ON, false)?;
         }
-        if !broken && doc.get(&entry, ATTENTION)?.is_some() {
-            doc.delete(&entry, ATTENTION)?;
+        match changed {
+            Some(changed) if stored.attention.is_none() => turn_off(doc, &entry, &changed)?,
+            None if doc.get(&entry, ATTENTION)?.is_some() => doc.delete(&entry, ATTENTION)?,
+            _ => {}
         }
         Ok(written)
     }
@@ -1103,6 +1109,35 @@ impl<S: Store> Workspace<S> {
             let entry = entry(doc, &automation.id)?;
             doc.put(&entry, SETUP, encode(&automation.setup)?)?;
             turn_off(doc, &entry, &attention)?;
+        }
+        written.touched.push(Document::Workspace);
+        written.changed.push(Changed::Automations);
+        Ok(())
+    }
+
+    pub(crate) fn field_changed(
+        &mut self,
+        table: &BlockId,
+        field: &FieldId,
+    ) -> Result<Attention, Error> {
+        let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let known = database.fields.into_iter().find(|known| known.id == *field);
+        Ok(Attention::FieldChanged {
+            table: database.name,
+            field: known.map_or_else(String::new, |known| known.name),
+        })
+    }
+
+    pub(crate) fn turn_off_changed(
+        &mut self,
+        automations: &[AutomationId],
+        attention: &Attention,
+        written: &mut Written,
+    ) -> Result<(), Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        for automation in automations {
+            let entry = entry(doc, automation)?;
+            turn_off(doc, &entry, attention)?;
         }
         written.touched.push(Document::Workspace);
         written.changed.push(Changed::Automations);
