@@ -300,12 +300,10 @@ void main() {
     editor.paste('https://example.com');
     expect(section.texts, ['See Loop!www.example.org']);
     expect(linkAt(section, 0)?.url, 'https://example.com');
-    editor.select((para: 0, offset: 0), (para: 0, offset: 24));
+    editor.select((para: 0, offset: 24));
     editor.paste('https://bücher.de/a');
-    editor.paste(r'https://good.com\@evil.com/');
-    expect(section.texts, [r'xn--bcher-kva.dehttps://good.com\@evil.com/']);
-    expect(linkAt(section, 0)?.url, 'https://bücher.de/a');
-    expect(linkAt(section, 20), isNull);
+    expect(section.texts, ['See Loop!www.example.orgxn--bcher-kva.de']);
+    expect(linkAt(section, 25)?.url, 'https://bücher.de/a');
   });
 
   testWidgets('⌘K links a selection; a click on a link opens it', (

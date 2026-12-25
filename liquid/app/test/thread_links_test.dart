@@ -386,5 +386,6 @@ void main() {
     expect(browsed, isEmpty);
     expect(pastedAddress(linkTo('env-1', 'one')), isNotNull);
     expect(pastedAddress('liquid://thread/env-1/one?send=x'), isNull);
+    expect(pastedAddress(r'https://good.com\@evil.com/'), isNull);
   });
 }

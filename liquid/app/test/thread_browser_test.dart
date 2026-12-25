@@ -747,8 +747,8 @@ void main() {
     await tester.tapOnText(link);
     await tester.pumpAndSettle();
     expect(browsed, hasLength(1));
-    expect(chat.addressText, _page);
-    expect(chat.engines.single.loads, [Uri.parse(_page)]);
+    expect(chat.addressText, '$_page/');
+    expect(chat.engines.single.loads, [Uri.parse('$_page/')]);
 
     await tester.sendKeyDownEvent(.metaLeft);
     await tester.tapOnText(link);

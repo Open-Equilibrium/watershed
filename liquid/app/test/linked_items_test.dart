@@ -10,6 +10,7 @@ import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/system_open.dart';
 
 import 'chat_kit.dart';
+import 'core_library.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'issues_page_test.dart' show crash, detailOf;
@@ -50,6 +51,8 @@ BridgeLinkedPullRequest linkOf(
 );
 
 void main() {
+  setUpAll(() => CoreLibrary.instance);
+
   setUp(readPlainMarkdown);
   tearDown(() => runOpener = Process.run);
 
