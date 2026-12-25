@@ -104,12 +104,12 @@ impl Store for Replica {
         document: &Document,
         chunks: &[Vec<u8>],
         snapshot: Vec<u8>,
-    ) -> Result<bool, Error> {
+    ) -> Result<Option<usize>, Error> {
         match self {
             Self::Disk(store) => store.replace(document, chunks, snapshot),
             #[cfg(test)]
             Self::Failing(store, _) => store.replace(document, chunks, snapshot),
-            Self::Version(_) => Ok(false),
+            Self::Version(_) => Ok(None),
             Self::Closed => Err(closed()),
         }
     }
@@ -235,6 +235,10 @@ impl Store for Replica {
         each!(self, store => store.kept_under(kind, prefix))
     }
 
+    fn keeps_under(&mut self, kind: KeptKind, prefix: &str) -> Result<bool, Error> {
+        each!(self, store => store.keeps_under(kind, prefix))
+    }
+
     fn source_path(&mut self, source: &SourceId) -> Result<Option<String>, Error> {
         each!(self, store => store.source_path(source))
     }
@@ -270,10 +274,10 @@ impl Store for Replica {
     fn matched(
         &mut self,
         words: &[String],
-        found: Found,
+        kinds: &[Found],
         limit: usize,
-    ) -> Result<Vec<IndexMatch>, Error> {
-        each!(self, store => store.matched(words, found, limit))
+    ) -> Result<Vec<(Found, IndexMatch)>, Error> {
+        each!(self, store => store.matched(words, kinds, limit))
     }
 
     fn every_match(&mut self, words: &[String], found: Found) -> Result<Vec<IndexMatch>, Error> {

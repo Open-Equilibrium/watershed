@@ -15,6 +15,8 @@ final class CssPresses(final CssInput input) {
   Timer? _held;
   (Box, Offset, Size)? _pulled;
 
+  bool get pulls => _pulled != null;
+
   void stop() {
     _held?.cancel();
     _held = null;
@@ -29,6 +31,10 @@ final class CssPresses(final CssInput input) {
       _pulled = (hit, at, hit.size);
       return;
     }
+    input.menus.once(() => _point(input.now(hit), at));
+  }
+
+  void _point(Box hit, Offset at) {
     final host = hit.host;
     if (hit.props['field'] != null) return input.moments.point(host, hit);
     if (hit.tag == 'option') return _pick(hit);

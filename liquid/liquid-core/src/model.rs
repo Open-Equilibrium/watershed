@@ -665,6 +665,11 @@ pub(crate) fn page(doc: &AutoCommit, page: &str) -> Option<PageEntry> {
     Some(page_of(&entry, parent_of(doc, &entry)))
 }
 
+pub(crate) fn any_page(doc: &AutoCommit, page: &PageId) -> Option<PageEntry> {
+    let entry = stored_in(doc, &child(doc, &ROOT, PAGES)?, page.as_str())?;
+    Some(page_of(&entry, None))
+}
+
 pub(crate) fn pages(doc: &AutoCommit) -> Vec<PageEntry> {
     let entries = sorted(doc, PAGES);
     let known: HashSet<&str> = entries.iter().map(|entry| entry.id.as_str()).collect();

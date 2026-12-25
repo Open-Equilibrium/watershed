@@ -12,6 +12,7 @@ members = [
     "meta-harness/meta-harness-launcher",
     "shared/visible-text",
 ]
+exclude = ["liquid/third-party"]
 resolver = "3"
 
 [workspace.package]
@@ -77,6 +78,9 @@ tokio-tungstenite = { version = "=0.30.0", default-features = false, features = 
 futures-util = { version = "=0.3.34", default-features = false, features = ["sink", "std"] }
 # The peer uid of a channel client (getpeereid, SO_PEERCRED) and the start of a process on macOS (proc_pidinfo), at the version the lock already holds.
 libc = "=0.2.191"
+
+[patch.crates-io]
+hexane = { path = "liquid/third-party/hexane" }
 
 # Line tables keep file and line in backtraces at a fraction of the size; CARGO_INCREMENTAL=1 restores incremental rebuilds for long edit loops.
 [profile.dev]

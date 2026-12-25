@@ -68,6 +68,7 @@ import 'table_view_parts.dart';
 import 'total_menu.dart';
 import 'follow.dart';
 import 'page_block.dart';
+import 'page_template.dart';
 import 'page_views.dart';
 import 'several_values.dart';
 import 'values_menu.dart';
@@ -467,7 +468,10 @@ class _TableBlockState()
     _announcing?.cancel();
     _grip.dispose();
     _dragEnded();
-    if (_summed) _state.showSelected(null);
+    if (_summed) {
+      final state = _state;
+      scheduleMicrotask(() => state.showSelected(null));
+    }
     _summed = false;
     _fill.dispose();
     _range

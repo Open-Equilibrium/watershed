@@ -27,6 +27,28 @@ const _roman = [
   (1, 'i'),
 ];
 
+const _digits = {
+  'arabic-indic': 0x660,
+  'bengali': 0x9e6,
+  'cambodian': 0x17e0,
+  'devanagari': 0x966,
+  'gujarati': 0xae6,
+  'gurmukhi': 0xa66,
+  'kannada': 0xce6,
+  'khmer': 0x17e0,
+  'lao': 0xed0,
+  'malayalam': 0xd66,
+  'mongolian': 0x1810,
+  'myanmar': 0x1040,
+  'oriya': 0xb66,
+  'persian': 0x6f0,
+  'tamil': 0xbe6,
+  'telugu': 0xc66,
+  'thai': 0xe50,
+  'tibetan': 0xf20,
+  'urdu': 0x6f0,
+};
+
 String _kind(CssStyle style) => switch (style.map['list-style-type']) {
   final String kind => kind,
   null => 'disc',
@@ -67,6 +89,12 @@ String _counted(String kind, int number) {
   const latin = 'abcdefghijklmnopqrstuvwxyz';
   if (kind == 'decimal-leading-zero') {
     return '${number < 0 ? '-' : ''}${'${number.abs()}'.padLeft(2, '0')}';
+  }
+  if (_digits[kind] case final zero?) {
+    return '$number'.replaceAllMapped(
+      RegExp('[0-9]'),
+      (digit) => .fromCharCode(zero + int.parse(digit[0]!)),
+    );
   }
   if (number < 1) return '$number';
   return switch (kind) {

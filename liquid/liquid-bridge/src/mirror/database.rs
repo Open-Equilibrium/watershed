@@ -28,7 +28,7 @@ same_kinds! {
 }
 
 mirrors! {
-    (database: Database) -> BridgeDatabase { name, fields }
+    (database: Database) -> BridgeDatabase { name, fields, page_template }
     (field: Field) -> BridgeField {
         id, name, kind, options, formula, format, link, prefix, several, found,
     }

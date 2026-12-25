@@ -407,13 +407,15 @@ fn a_running_liquid_draws_drafts_in_a_second_process_that_never_outlives_it() {
 
     let slow = ["app", "render", draft, "b.png", "--wait", "4"];
     let first = home.liq(&slow).spawn().unwrap();
-    second(&liquid);
-    let refused = home.call(&["app", "render", draft, "a.png"]).unwrap_err();
-    assert_eq!(refused["code"], "busy");
+    let drew = second(&liquid);
     assert!(home.call(&["status"]).is_ok());
-    assert_eq!(home.picture("a.png"), opened);
+    let next = home.call(&["app", "render", draft, "next.png", "--width", "340"]);
+    next.unwrap();
+    assert!(!runs(drew), "two drawings ran at once");
+    home.picture("next.png");
     answered(&first.wait_with_output().unwrap()).unwrap();
     home.picture("b.png");
+    assert_eq!(home.picture("a.png"), opened);
     assert!(drawing(&liquid).is_empty());
 
     let slow = ["app", "render", draft, "a.png", "--wait", "10"];
