@@ -6,7 +6,6 @@ import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/chart_tip.dart';
 import 'package:liquid/src/workspace/time_chart.dart';
-import 'package:liquid/src/workspace/zone.dart';
 
 BridgeChart _chart(
   Map<String, double> points,
@@ -197,19 +196,5 @@ void main() {
     expect(months.end, '3');
     final weeks = scale(.week, ['2026-01-05', '2026-01-12']);
     expect((weeks.short(1), weeks.long(1)), ('Jan 12', 'Week of Jan 12, 2026'));
-  });
-
-  test('the offsets of a time zone change at the second the clocks do', () {
-    final spring = DateTime.utc(2026, 3, 29, 1).millisecondsSinceEpoch ~/ 1000;
-    final autumn = DateTime.utc(2026, 10, 25, 1).millisecondsSinceEpoch ~/ 1000;
-    final found = zoneOffsets(
-      .utc(2026, 6),
-      (at) => at >= spring && at < autumn ? 7200 : 3600,
-    );
-    expect(
-      [for (final offset in found.skip(1)) (offset.from, offset.seconds)],
-      [(spring, 7200), (autumn, 3600)],
-    );
-    expect(found.first.seconds, 3600);
   });
 }

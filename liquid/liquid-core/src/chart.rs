@@ -16,8 +16,8 @@ use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
     BlockId, BlockKind, Cell, Changed, Document, Error, Failure, FieldId, FieldKind, Filter,
-    Formula, GroupUnit, LineStyle, PageId, Permission, RowQuery, SourceId, SourceTable, Used,
-    Value, Workspace,
+    Formula, GroupUnit, LineStyle, MeantDays, PageId, Permission, RowQuery, SourceId, SourceTable,
+    Used, Value, Workspace, moving_date,
 };
 
 pub(crate) const SETUP: &str = "chart";
@@ -97,6 +97,7 @@ pub struct Chart {
     pub used_by: Vec<Used>,
     pub columns: Vec<crate::Column>,
     pub problem: Option<ChartProblem>,
+    pub dates: Vec<MeantDays>,
     pub(crate) broken: bool,
 }
 
@@ -112,6 +113,7 @@ impl Chart {
             uses: Vec::new(),
             used_by: Vec::new(),
             columns: Vec::new(),
+            dates: Vec::new(),
             broken: true,
         }
     }
@@ -294,6 +296,7 @@ pub(crate) fn read<S: Store>(
         Some(ChartProblem::left(workspace, source))
     };
     let mut axis = None;
+    let mut dates = Vec::new();
     let (source_name, mut points) = match &setup.source {
         None => (None, Vec::new()),
         Some(ChartSource::Table(table)) => match workspace.database(table)? {
@@ -304,6 +307,10 @@ pub(crate) fn read<S: Store>(
             }
             Some(database) => {
                 setup.filters = answerable(&database, &setup.filters);
+                dates = moving_date::meant(&database, &setup.filters, workspace.today());
+                if setup.over_time || !dates.is_empty() {
+                    uses.push(Used::Today);
+                }
                 let linking = setup.filters.iter();
                 for filter in linking.filter(|filter| asks_for_links(&database, filter)) {
                     let Some(link) = database.field(&filter.field)?.link.clone() else {
@@ -403,6 +410,7 @@ pub(crate) fn read<S: Store>(
         used_by: Vec::new(),
         columns,
         problem,
+        dates,
         broken: broken || problem.is_some(),
     }))
 }
@@ -413,7 +421,16 @@ fn reader_key(reader: &Used) -> String {
     format!("{READERS}{}", calculation::used_key(reader))
 }
 
-fn reader_of(key: &str) -> Option<Used> {
+fn noted_key(chart: &BlockId, reader: &Used) -> String {
+    format!("{READERS}{chart}:{}", calculation::used_key(reader))
+}
+
+fn noted_of(key: &str, chart: &BlockId) -> Option<Used> {
+    let (noted, reader) = key.strip_prefix(READERS)?.split_once(':')?;
+    calculation::used_of(reader).filter(|_| noted == chart.as_str())
+}
+
+pub(crate) fn reader_of(key: &str) -> Option<Used> {
     calculation::used_of(key.strip_prefix(READERS)?)
 }
 
@@ -488,13 +505,19 @@ pub(crate) fn link_reader<S: Store>(
     let Some(entry) = entry else {
         return Ok(None);
     };
-    if doc.get(&entry, key.as_str())?.is_some() == on {
+    let noted = noted_key(chart, reader);
+    let holds = doc.get(&entry, key.as_str())?.is_some();
+    let notes = doc.get(ROOT, noted.as_str())?.is_some();
+    if (holds || notes) == on {
         return Ok(Some(false));
     }
-    if on {
-        doc.put(&entry, key.as_str(), "")?;
-    } else {
+    if holds {
         doc.delete(&entry, key.as_str())?;
+    }
+    if notes || on && workspace.only_shown(page)? {
+        workspace.note_reader(page, noted, on);
+    } else if on {
+        workspace.page_doc(page)?.put(&entry, key.as_str(), "")?;
     }
     Ok(Some(true))
 }
@@ -508,9 +531,13 @@ pub(crate) fn users<S: Store>(
     let Some(entry) = model::of_kind(doc, block.as_str(), BlockKind::Chart) else {
         return Ok(Vec::new());
     };
+    let beside = doc.map_range(ROOT, ..);
+    let noted = beside.filter_map(|item| noted_of(&item.key, block));
+    let noted: Vec<Used> = noted.collect();
     let indexed: Vec<Used> = doc
         .map_range(&entry, ..)
         .filter_map(|item| reader_of(&item.key))
+        .chain(noted)
         .collect();
     let mut users = Vec::new();
     for reader in indexed {
@@ -529,7 +556,7 @@ pub(crate) fn users<S: Store>(
                     })
                 })
             }),
-            Used::Source(_) => false,
+            Used::Source(_) | Used::Today => false,
         };
         if hit {
             users.push(reader);
@@ -586,7 +613,8 @@ fn table_points<S: Store>(
         .and_then(|group| database.fields.iter().find(|field| field.id == *group));
     if let Some(field) = group.filter(|field| field.kind == FieldKind::Date) {
         let edges = chart_axis::edges(workspace, page, setup, uses)?;
-        let (points, axis) = chart_axis::by_date(&rows, &field.id, setup, edges);
+        let stride = workspace.stride(setup.unit);
+        let (points, axis) = chart_axis::by_date(&rows, &field.id, setup, edges, stride);
         return Ok((points, Some(axis)));
     }
     let mut buckets = Buckets::new(MAX_CHART_POINTS + MAX_OPTIONS, &setup.value);

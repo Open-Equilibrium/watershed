@@ -64,6 +64,7 @@ part 'earlier_items.dart';
 part 'linked_thread.dart';
 part 'multi_model.dart';
 part 'session_actions.dart';
+part 'session_ending.dart';
 part 'session_events.dart';
 part 'session_handoff.dart';
 part 'session_hosts.dart';
@@ -106,6 +107,8 @@ DraftKey draftOfThread(ThreadKey key) =>
 const openFailure = 'Could not open the thread';
 
 String newThreadId() => 'thread-${randomHex(12)}';
+
+typedef Working = ({String text, VoidCallback? cancel});
 
 @immutable
 class const Notice(

@@ -1,20 +1,22 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use automerge::{AutoCommit, ObjId, ROOT};
+use automerge::{AutoCommit, ObjId, ROOT, ReadDoc};
 
 use crate::copies::{Heads, Held, first_fields};
-use crate::inverse::{Step, held};
+use crate::inverse::Step;
 use crate::inverse_sequence::Aligned;
 
 const MANY: usize = 4;
 const LARGER: usize = 16;
 
+pub(crate) type Shown = (Option<Held>, bool);
+
 #[derive(Default)]
 struct Known {
     asked: usize,
     whole: bool,
-    fields: HashMap<String, Option<Held>>,
+    fields: HashMap<String, Shown>,
 }
 
 pub(crate) struct Moment<'a> {
@@ -33,11 +35,17 @@ impl<'a> Moment<'a> {
     }
 
     pub(crate) fn held(&self, map: &ObjId, key: &str) -> Option<Held> {
+        self.shown(map, key).0
+    }
+
+    pub(crate) fn shown(&self, map: &ObjId, key: &str) -> Shown {
         let mut known = self.known.borrow_mut();
         if !known.contains_key(map) {
             known.insert(map.clone(), Known::default());
         }
-        let known = known.get_mut(map)?;
+        let Some(known) = known.get_mut(map) else {
+            return Shown::default();
+        };
         if let Some(found) = known.fields.get(key) {
             return found.clone();
         }
@@ -46,15 +54,37 @@ impl<'a> Moment<'a> {
             let most = known.asked * LARGER;
             let first = first_fields(self.doc, map, self.heads, most);
             known.whole = first.len() < most;
-            let first = first.into_iter().map(|(key, held)| (key, Some(held)));
             known.fields.extend(first);
         }
         if known.whole {
-            return known.fields.get(key).cloned().flatten();
+            return known.fields.get(key).cloned().unwrap_or_default();
         }
-        let found = held(self.doc, map, key, self.heads);
+        let found = self.read(map, key);
         known.fields.insert(key.to_owned(), found.clone());
         found
+    }
+
+    pub(crate) fn keys(&self, map: &ObjId) -> Vec<String> {
+        let mut known = self.known.borrow_mut();
+        let known = known.entry(map.clone()).or_default();
+        if !known.whole {
+            let all = first_fields(self.doc, map, self.heads, usize::MAX);
+            known.fields.extend(all);
+            known.whole = true;
+        }
+        let held = known.fields.iter().filter(|(_, (held, _))| held.is_some());
+        held.map(|(key, _)| key.clone()).collect()
+    }
+
+    fn read(&self, map: &ObjId, key: &str) -> Shown {
+        let found = match self.heads {
+            Some(heads) => self.doc.get_all_at(map, key, heads),
+            None => self.doc.get_all(map, key),
+        };
+        let mut found = found.unwrap_or_default();
+        let several = found.len() > 1;
+        let held = found.pop().map(|(value, id)| Held::read(value, id));
+        (held, several)
     }
 
     pub(crate) fn map(&self, map: &ObjId, key: &str) -> Option<ObjId> {

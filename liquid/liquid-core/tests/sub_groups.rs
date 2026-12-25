@@ -1046,6 +1046,7 @@ fn rows_without_a_live_link_are_known_after_many_rows_changed_at_once() {
             ),
             (vec![rows[2].clone()], vec![(epic.clone(), Empty)]),
         ],
+        placed: None,
     };
     let set = apply(&mut b.w, set).unwrap().action;
     assert_eq!(unlinked(&mut b), rows[1..3]);

@@ -40,7 +40,7 @@ fn action(value: &str) -> WebhookFilter {
     }
 }
 
-async fn post(address: &str, action: &str) -> u16 {
+pub(super) async fn post(address: &str, action: &str) -> u16 {
     post_signed(address, action, None).await
 }
 

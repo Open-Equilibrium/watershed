@@ -49,12 +49,18 @@ pub(crate) fn date_of(day: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
-impl GroupUnit {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Stride {
+    pub(crate) unit: GroupUnit,
+    pub(crate) week_begins: i64,
+}
+
+impl Stride {
     pub(crate) fn first_day(self, day: i64) -> i64 {
-        match self {
-            Self::Day => day,
-            Self::Week => day - (day + 3).rem_euclid(7),
-            Self::Month => {
+        match self.unit {
+            GroupUnit::Day => day,
+            GroupUnit::Week => day - (day + 3 - self.week_begins).rem_euclid(7),
+            GroupUnit::Month => {
                 let (year, month, _) = civil_from_days(day);
                 days_from_civil(year, month, 1)
             }
@@ -62,11 +68,15 @@ impl GroupUnit {
     }
 
     pub(crate) fn next(self, start: i64) -> i64 {
-        match self {
-            Self::Day => start + 1,
-            Self::Week => start + 7,
-            Self::Month => self.first_day(start + 31),
+        match self.unit {
+            GroupUnit::Day => start + 1,
+            GroupUnit::Week => start + 7,
+            GroupUnit::Month => self.first_day(start + 31),
         }
+    }
+
+    pub(crate) fn start(self, date: &str) -> String {
+        date_of(self.first_day(day_of(date)))
     }
 }
 
@@ -76,17 +86,17 @@ pub(crate) struct Steps {
 }
 
 impl Steps {
-    pub(crate) fn between(unit: GroupUnit, first: i64, last: i64) -> Self {
+    pub(crate) fn between(stride: Stride, first: i64, last: i64) -> Self {
         let mut starts = std::collections::VecDeque::new();
-        let mut at = unit.first_day(last);
+        let mut at = stride.first_day(last);
         let mut cut = false;
-        while first <= last && at >= unit.first_day(first) {
+        while first <= last && at >= stride.first_day(first) {
             if starts.len() == MAX_CHART_STEPS {
                 cut = true;
                 break;
             }
             starts.push_front(at);
-            at = unit.first_day(at - 1);
+            at = stride.first_day(at - 1);
         }
         Self {
             starts: starts.into(),
@@ -94,8 +104,8 @@ impl Steps {
         }
     }
 
-    pub(crate) fn at(&self, unit: GroupUnit, day: i64) -> Option<usize> {
-        self.starts.binary_search(&unit.first_day(day)).ok()
+    pub(crate) fn at(&self, stride: Stride, day: i64) -> Option<usize> {
+        self.starts.binary_search(&stride.first_day(day)).ok()
     }
 
     pub(crate) fn axis(&self, unit: GroupUnit, undated: usize) -> ChartAxis {
@@ -175,6 +185,7 @@ pub(crate) fn by_date(
     field: &FieldId,
     setup: &ChartSetup,
     edges: Edges,
+    stride: Stride,
 ) -> (Vec<ChartPoint>, ChartAxis) {
     let day = |row: &Row| match row.cell(field) {
         Some(Cell::Date(date)) => Some(day_of(date)),
@@ -192,7 +203,7 @@ pub(crate) fn by_date(
     let first = edges.from.or(days.clone().min()).or(edges.to);
     let last = edges.to.or(days.max()).or(edges.from);
     let steps = match first.zip(last) {
-        Some((first, last)) => Steps::between(setup.unit, first, last),
+        Some((first, last)) => Steps::between(stride, first, last),
         None => Steps {
             starts: Vec::new(),
             cut: false,
@@ -204,7 +215,7 @@ pub(crate) fn by_date(
             ChartValue::Count => Some(1.0),
             ChartValue::Sum(field) | ChartValue::Average(field) => row.number(field),
         };
-        if let (Some(at), Some(number)) = (steps.at(setup.unit, day), number) {
+        if let (Some(at), Some(number)) = (steps.at(stride, day), number) {
             found[at].add(number);
         }
     }

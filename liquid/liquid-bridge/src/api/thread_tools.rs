@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use flutter_rust_bridge::frb;
 use meta_harness_core::McpServer;
 
 use crate::api::capability_sets::BridgeToolChoice;
@@ -68,12 +69,15 @@ pub enum BridgeThreadSetKind {
     Custom,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeThreadTools {
     pub kind: BridgeThreadSetKind,
     pub set_id: Option<String>,
     pub changes: BridgeToolChanges,
     pub pending: bool,
+    #[frb(default = false)]
+    pub reaches_lost: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

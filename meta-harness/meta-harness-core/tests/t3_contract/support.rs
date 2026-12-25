@@ -316,13 +316,19 @@ pub(crate) async fn on_set(thread: &remote::Thread, set: ThreadSet, servers: &[&
         set,
         changes: Default::default(),
         pending: false,
+        reaches_lost: false,
     };
     settle(&format!("{wanted:?}"), async || {
         let shown = thread.snapshot().await.unwrap().tools;
         (shown.as_ref() == Some(&wanted)).then_some(())
     })
     .await;
-    let on: serde_json::Map<_, _> = servers
+    let given = if servers.is_empty() {
+        &["#none"]
+    } else {
+        servers
+    };
+    let on: serde_json::Map<_, _> = given
         .iter()
         .map(|name| ((*name).to_owned(), json!(true)))
         .collect();

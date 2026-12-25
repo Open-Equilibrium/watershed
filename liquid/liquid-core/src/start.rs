@@ -10,8 +10,8 @@ use crate::store::{KeptKind, Store, Write};
 use crate::told_name::quoted;
 use crate::{
     ActionId, Actor, AgentProfileId, Assign, Assignee, Automation, AutomationId, BlockId, Broken,
-    Cell, Changed, ChosenPairing, CommentId, Document, Error, FieldId, PageId, Permission, Ran,
-    RoleId, RowId, Worker, Workspace,
+    Cell, Changed, ChosenPairing, CommentId, Document, Error, FieldId, NamedStart, PageId,
+    Permission, Ran, RoleId, RowId, Worker, Workspace,
 };
 
 const THREAD: &str = "thread row ";
@@ -72,6 +72,16 @@ pub struct AssignedRow {
     pub at: i64,
     #[serde(skip)]
     pub title: String,
+}
+
+pub(crate) struct AskedRow {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) to: Assign,
+    pub(crate) table: BlockId,
+    pub(crate) row: RowId,
+    pub(crate) named: NamedStart,
+    pub(crate) outside: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -235,6 +245,30 @@ impl<S: Store> Workspace<S> {
         }
         self.store.migrate(&[kept.write()?])?;
         Ok(true)
+    }
+
+    pub(crate) fn asked_rows(&mut self) -> Result<Vec<AskedRow>, Error> {
+        let mut kept = self.kept_starts()?;
+        kept.retain(|kept| kept.state == StartState::Asked);
+        let asked = kept.into_iter().filter_map(|kept| {
+            let What::Row(row) = kept.what else {
+                return None;
+            };
+            Some(AskedRow {
+                id: kept.id,
+                name: row.name,
+                to: kept.to,
+                table: row.table,
+                row: row.row.clone(),
+                named: NamedStart {
+                    automation: row.automation,
+                    setup: row.setup,
+                    row: row.row,
+                },
+                outside: row.outside,
+            })
+        });
+        Ok(asked.collect())
     }
 
     pub fn starts(&mut self) -> Result<Vec<Start>, Error> {

@@ -9,6 +9,7 @@ use liquid_core::{
     CellInput, Changed, Created, Error, FieldId, FieldKind as Kind, Filter, Found, Grant,
     MAX_AUTOMATION_TEXT, MAX_CONDITIONS,
     Match::*,
+    MovingDate,
     Mutation::{self, *},
     Operation, OptionId, Permission, Place, Regroup, RowId, SectionEdit, Sensitive,
     Step::{self, Notify, Set},
@@ -227,7 +228,9 @@ fn invalid_triggers_conditions_and_values_are_refused() {
         filter(&f, Above(Number(f64::NEG_INFINITY))),
         filter(&f, Below(Number(f64::NAN))),
         filter(&b.amount, Above(Text("x".into()))),
-        filter(&date, Between("2026-01-01".into(), "2026-12-31".into())),
+        filter(&date, Between("2026-01-01".into(), "soon".into())),
+        filter(&f, Between("2026-01-01".into(), "2026-12-31".into())),
+        filter(&f, Moving(MovingDate::Today)),
     ] {
         reject(
             AutomationSetup {

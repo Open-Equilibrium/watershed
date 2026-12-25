@@ -140,3 +140,22 @@ li { background: #eee; }
 .last { clear: inline-end; }
 ---
 <div className="page"><p><i className="start" /><i className="end" />one two three</p><p className="after">four</p><p className="last">five</p></div>
+
+=== float-hangs-out widths=400
+.page { padding: 10px 100px 10px 0; font: 10px/20px Ahem; }
+p { margin: 0 0 10px; }
+.note { float: right; clear: right; width: 60px; height: 30px; margin: 0 -80px 10px 0; }
+.near { margin-right: -60px; }
+.over { margin-right: -40px; }
+.full { text-align: justify; }
+.room { margin: 0 20px 10px; }
+.left { float: left; clear: none; margin: 0 0 10px -80px; }
+---
+<div className="page">
+  <p>aaaaa bbbbb ccccc ddddd <span className="note" /> eeeee fffff ggggg hhhhh iiiii jjjjj kkkkk lllll mmmmm nnnnn ooooo ppppp qqqqq rrrrr</p>
+  <p>aaaaa bbbbb ccccc <span className="note" /> eeeee fffff <span className="note" /> ggggg hhhhh iiiii jjjjj kkkkk lllll mmmmm nnnnn ooooo ppppp qqqqq rrrrr</p>
+  <p>aaaaa bbbbb ccccc <span className="note near" /> eeeee fffff ggggg hhhhh iiiii jjjjj kkkkk lllll mmmmm nnnnn</p>
+  <p>aaaaa bbbbb ccccc <span className="note over" /> eeeee fffff ggggg hhhhh iiiii jjjjj kkkkk lllll mmmmm nnnnn</p>
+  <p>aaaaa bbbbb ccccc <span className="note left" /> eeeee fffff ggggg hhhhh iiiii jjjjj kkkkk lllll mmmmm nnnnn</p>
+  <p className="full">aaaaa bbbbb ccccc ddddd eeeee fffff <span className="note" /> ggggg hhhhh iiiii jjjjj kkkkk lllll mmmmm nnnnn ooooo ppppp <span className="note room" /> qqqqq rrrrr sssss ttttt uuuuu vvvvv wwwww xxxxx yyyyy zzzzz</p>
+</div>

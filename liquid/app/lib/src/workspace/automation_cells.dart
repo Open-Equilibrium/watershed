@@ -18,6 +18,8 @@ const _severalTests = <_Test>[
   ('is not empty', .notEmpty, null),
 ];
 
+const _Test _isThisRow = ('is this row', .thisRow, null);
+
 bool _holdsSeveral(BridgeField field) => field.several && field.kind == .select;
 
 List<_Test> _tests(BridgeFieldKind kind) => switch (kind) {
@@ -38,8 +40,10 @@ List<_Test> _tests(BridgeFieldKind kind) => switch (kind) {
   ],
   .date => const [
     ('is', .is_, null),
+    ('is in', .moving, null),
     ('is before', .below, null),
     ('is after', .above, null),
+    ('is between', .between, null),
     ('is empty', .empty, null),
     ('is not empty', .notEmpty, null),
   ],
@@ -68,12 +72,25 @@ BridgeCell? _firstValue(BridgeField field) => switch (field.kind) {
   _ => textValue(.text, ''),
 };
 
+bool _fits(BridgeField field, BridgeCell? value) => switch (value?.kind) {
+  _ when field.kind == .formula => true,
+  null || .empty => true,
+  .text => field.kind == .text,
+  .number => field.kind == .number,
+  .date => field.kind == .date,
+  .checkbox => field.kind == .checkbox,
+  .select || .options => field.kind == .select,
+  .links => field.kind == .link,
+  .files => field.kind == .file,
+  .agent || .id => false,
+};
+
 BridgeFilter _firstCondition(BridgeField field) => field.kind == .checkbox
     ? BridgeFilter(field: field.id, matches: .is_, value: checkedValue(true))
     : BridgeFilter(field: field.id, matches: .notEmpty);
 
 bool _needsValue(BridgeMatch match) => switch (match) {
-  .empty || .notEmpty || .between => false,
+  .empty || .notEmpty || .moving || .thisRow => false,
   _ => true,
 };
 

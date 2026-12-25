@@ -243,7 +243,7 @@ enum Fixed(
     Keys(.arrowLeft, shift: true, meta: true),
     Keys(.arrowRight, shift: true, meta: true),
   ], repeats: false),
-  selectRows('Select whole rows', .table, '⇧Space', [
+  selectRows('Select rows', .table, '⇧Space', [
     Keys(.space, shift: true),
   ], repeats: false),
   selectColumn('Select the column', .table, '⌃Space', [

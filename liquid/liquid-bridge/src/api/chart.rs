@@ -31,12 +31,6 @@ pub struct BridgeChartAxis {
     pub even: Option<f64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeZoneOffset {
-    pub from: i64,
-    pub seconds: i64,
-}
-
 #[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeChartSetup {

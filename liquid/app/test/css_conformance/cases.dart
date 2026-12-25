@@ -17,7 +17,12 @@ final class Case(final String topic, String block) {
     final words = lines.first.split(' ');
     final parts = lines.skip(1).join('\n').split(_line);
     name = words.first;
-    css = parts[0];
+    final sheets = parts[0].split(_sheet);
+    css = sheets.first;
+    this.sheets = {
+      for (final sheet in sheets.skip(1))
+        sheet.split('\n').first: sheet.substring(sheet.indexOf('\n') + 1),
+    };
     view = parts[1].trim();
     script = parts.elementAtOrNull(3)?.trim() ?? '';
     options = {
@@ -28,11 +33,13 @@ final class Case(final String topic, String block) {
 
   late final String name;
   late final String css;
+  late final Map<String, String> sheets;
   late final String view;
   late final String script;
   late final Map<String, String> options;
 
   static final _line = RegExp(r'^---$', multiLine: true);
+  static final _sheet = RegExp(r'^--- (?=.+\.css$)', multiLine: true);
 
   List<({double width, double scale, bool dark})> get screens => [
     for (final scale in const [1.0, 2.0])

@@ -74,6 +74,8 @@ class AssigningTable(final CoreWorkspace core, final String table) {
   String _field(BridgeFieldKind kind) =>
       core.database(table).fields.firstWhere((field) => field.kind == kind).id;
 
+  String get button => _field(.button);
+
   void automate(
     BridgeAssign? assign, {
     bool notify = false,

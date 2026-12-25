@@ -2,10 +2,11 @@ use super::{Flaky, apply, created, new_page};
 use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
-    Allows, AskState, Assign, Assignee, AutomationId, AutomationSetup, BlockId, Created, Document,
-    EntryQuery, Error, FieldKind, Fill, Grant, ModelPick, Mutation, NewThread, Origin,
-    OutsideState, Permission, PersonId, Place, RoleId, RoleSetup, RowId, StartState, Step, Store,
-    Target, ThreadPermissions, Trigger, Unsure, Workspace, database, model,
+    AgentsAnswer, Allows, AskState, Assign, Assignee, AutomationId, AutomationSetup, BlockId,
+    Created, Document, EntryQuery, Error, FieldKind, Fill, Grant, ModelPick, Mutation, NewThread,
+    Origin, OutsideState, Permission, PersonId, Place, RoleId, RoleSetup, RowId, RowsDeed,
+    RowsShown, StartState, Step, Store, Target, ThreadPermissions, Trigger, Unsure, Workspace,
+    database, model,
 };
 
 struct Shop {
@@ -405,6 +406,75 @@ fn a_change_that_fails_before_it_is_written_leaves_nothing_staged() {
         shop.w.store.device_failing = false;
         assert_eq!(shop.rows(), 1);
     }
+}
+
+#[test]
+fn a_button_the_disk_stopped_halfway_changes_no_row() {
+    let mut shop = Shop::sending();
+    let table = shop.table.clone();
+    let add = Mutation::AddField {
+        block: table.clone(),
+        place: Place::Last,
+        name: "Follow up".into(),
+        kind: FieldKind::Button,
+    };
+    let Created::Field(button) = created(&mut shop.w, add) else {
+        panic!("a field")
+    };
+    let follow = Step::AddRow {
+        table: table.clone(),
+        cells: Vec::new(),
+    };
+    let setup = Box::new(AutomationSetup {
+        name: "Follow up".into(),
+        trigger: Some(Trigger::Clicked(table.clone(), button.clone())),
+        conditions: Vec::new(),
+        steps: vec![follow.into()],
+        outside: false,
+    });
+    created(&mut shop.w, Mutation::CreateAutomation { setup });
+    let mut rows = vec![shop.row.clone()];
+    for _ in 0..2 {
+        let add = Mutation::AddRow {
+            block: table.clone(),
+            place: Place::Last,
+            cells: Vec::new(),
+        };
+        let Created::Row(row) = created(&mut shop.w, add) else {
+            panic!("a row")
+        };
+        rows.push(row);
+    }
+    let press = RowsDeed::Press {
+        table,
+        rows,
+        field: button,
+    };
+    let shown = RowsShown {
+        query: super::row_query(),
+        groups: Vec::new(),
+    };
+    let owner = crate::Actor::Person(PersonId::new("benni"));
+    let mut whole = false;
+    for writes in 0..9 {
+        let mut done = None;
+        whole = shop.cut_short(writes, |shop| {
+            let (press, agents) = (press.clone(), AgentsAnswer::default());
+            let pressed = shop
+                .w
+                .change_together(&owner, Origin::Ui, press, &shown, &agents);
+            done = Some(pressed.is_ok());
+            pressed.is_ok()
+        });
+        if whole {
+            break;
+        }
+        assert_eq!((done, shop.rows()), (Some(false), 3));
+        shop.w.docs.clear();
+        assert_eq!(shop.rows(), 3);
+    }
+    assert!(whole);
+    assert_eq!(shop.rows(), 6);
 }
 
 #[test]

@@ -702,6 +702,7 @@ pub(crate) fn thread_summary(thread: ThreadSummary) -> BridgeThreadSummary {
             .iter()
             .map(|earlier| visible_name(earlier))
             .collect(),
+        reaches_lost: thread.reaches_lost,
     }
 }
 

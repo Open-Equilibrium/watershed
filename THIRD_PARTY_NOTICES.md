@@ -56,6 +56,14 @@ Watershed-authored files remain licensed under `AGPL-3.0-only` unless otherwise 
 - Copyright notice: `Copyright (c) 2017-2026 Fabrice Bellard`; `Copyright (c) 2017-2024 Charlie Gordon`; `Copyright (c) 2023-2026 Ben Noordhuis`; `Copyright (c) 2023-2026 Saúl Ibarra Corretgé`.
 - Upstream/source: `quickjs-ng/quickjs` v0.18.0, the version `rquickjs-sys` 0.15.0 vendors.
 
+## hexane
+
+- Purpose: the compressed columns under Automerge, which holds Liquid's documents; `hexane` 1.0.0-alpha.6 with two changes, copied to `liquid/third-party/hexane` (ADR-0409).
+- License: MIT; the published crate holds no license file, so the text is that of its repository.
+- License text: `liquid/third-party/hexane/LICENSE`, shipped as an app asset and shown in Settings → General → Licenses.
+- Copyright notice: `Copyright (c) 2019-2021 the Automerge contributors`.
+- Upstream/source: `automerge/automerge`, `rust/hexane` at `5d528e77734afda035495be74805fbf32004ee8f`.
+
 ## AWS-LC
 
 - Purpose: the C cryptography library under aws-lc-rs: rustls's provider for every TLS connection of Meta-Harness, and the encryption of Liquid's private texts; vendored as C in `aws-lc-sys` 0.48.0 (AWS-LC 5.16.0) and compiled into the Rust binaries.

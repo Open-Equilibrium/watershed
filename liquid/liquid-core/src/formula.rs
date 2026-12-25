@@ -1168,7 +1168,7 @@ fn wildcard(pattern: &str, text: &str) -> bool {
     pattern[at..].iter().all(|c| *c == '*')
 }
 
-fn round15(n: f64) -> f64 {
+pub(crate) fn round15(n: f64) -> f64 {
     format!("{n:.14e}").parse().unwrap_or(n)
 }
 

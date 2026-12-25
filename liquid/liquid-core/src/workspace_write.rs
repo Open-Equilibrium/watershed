@@ -9,7 +9,7 @@ use crate::workspace::{Workspace, Written};
 use crate::workspace_page::block_changed;
 use crate::workspace_table::table_changed;
 use crate::{
-    BlockKind, Cell, Changed, ChartSource, Content, Created, Document, Error, Mutation, Used,
+    BlockKind, Changed, ChartSource, Content, Created, Document, Error, Mutation, Used,
     calculation, chart, conversation, database, drawing, tab,
 };
 
@@ -240,6 +240,12 @@ impl<S: Store> Workspace<S> {
                 delete,
                 text,
             } => self.write_paste_markdown(page, view, (*at, *delete), text),
+            Mutation::EditPage {
+                page,
+                read,
+                passages,
+                hidden,
+            } => self.write_edit_page(page, read, passages, hidden),
             Mutation::SetCodeLanguage {
                 page,
                 block,
@@ -507,6 +513,14 @@ impl<S: Store> Workspace<S> {
             Mutation::SetTableIcon { block, icon } => {
                 self.write_table_field(block, ICON, checked_icon(icon)?)
             }
+            Mutation::SetPageTemplate { block, template } => {
+                self.write_page_template(block, template.as_ref())
+            }
+            Mutation::StartPagesAgain {
+                block,
+                rows,
+                template,
+            } => self.write_start_pages_again(block, rows, template.as_ref()),
             Mutation::AddField {
                 block,
                 place,
@@ -603,7 +617,9 @@ impl<S: Store> Workspace<S> {
                     Err(Error::NoChange) if found => {}
                     set => set?,
                 }
-                Ok(table_changed(block, None))
+                let mut written = table_changed(block, None);
+                self.field_retyped(block, field, &mut written)?;
+                Ok(written)
             }
             Mutation::SetFieldSeveral {
                 block,
@@ -612,7 +628,10 @@ impl<S: Store> Workspace<S> {
                 rest,
             } => {
                 database::choose_kind(self.table_doc(block)?, block, field)?;
-                self.write_set_several(block, field, *several, rest.as_deref())
+                let mut written =
+                    self.write_set_several(block, field, *several, rest.as_deref())?;
+                self.field_retyped(block, field, &mut written)?;
+                Ok(written)
             }
             Mutation::SetFieldFormat {
                 block,
@@ -643,15 +662,29 @@ impl<S: Store> Workspace<S> {
                 self.write_cells(block, row, (cells, by_person))?;
                 Ok(table_changed(block, None))
             }
-            Mutation::SetRows { block, sets } => {
+            Mutation::SetRows {
+                block,
+                sets,
+                placed,
+            } => {
                 for (rows, cells) in sets {
                     for row in rows {
                         self.write_cells(block, row, (cells, by_person))?;
                     }
                 }
+                if let Some((rows, place)) = placed {
+                    let (doc, index) = self.table_index(block)?;
+                    database::move_rows(doc, index, block, (rows, place.as_ref()))?;
+                }
                 Ok(table_changed(block, None))
             }
             Mutation::ChangeTables { tables } => self.write_change_tables(tables, by_person),
+            Mutation::ImportTables {
+                place,
+                made,
+                tables,
+                ..
+            } => self.write_import_tables(place.as_ref(), made, tables, by_person),
             Mutation::ChangeValues {
                 block,
                 row,
@@ -663,12 +696,7 @@ impl<S: Store> Workspace<S> {
                     written.absorb(self.write_set_cell(block, row, field, value, by_person)?);
                 }
                 for change in values {
-                    let again = self.held_of(block, row, change)?;
-                    written.absorb(self.write_change_values(block, row, change, by_person)?);
-                    if again != Cell::Empty {
-                        let doc = self.table_doc(block)?;
-                        database::add_again(doc, block, row, &change.field, &again)?;
-                    }
+                    self.write_change_values(block, row, change, by_person)?;
                 }
                 Ok(written)
             }

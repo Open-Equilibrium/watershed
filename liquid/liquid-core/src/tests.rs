@@ -8,6 +8,9 @@ use crate::{
 };
 use crate::{Allows, Grant, MAX_GRANTS, RoleId, RoleSetup, Sensitive, Target, Template};
 
+mod page_edit;
+mod proposed;
+
 fn apply<S: Store>(workspace: &mut Workspace<S>, mutation: Mutation) -> Result<Applied, Error> {
     workspace.apply(Request {
         actor: Actor::Person(PersonId::new("benni")),
@@ -93,11 +96,13 @@ mod history_entries;
 mod holders;
 mod mention;
 mod moved_rows;
+mod moving_dates;
 mod order_key;
 mod past;
 mod review_marks;
 mod root_map;
 mod search;
+mod sorted_reads;
 mod start;
 mod table_index;
 mod table_reads;
@@ -107,6 +112,7 @@ mod told_names;
 mod typing;
 mod typing_fill;
 mod typing_rows;
+mod value_links;
 mod wander;
 
 #[derive(Default)]
@@ -182,6 +188,18 @@ impl Store for Flaky {
         self.inner.commit(commit)
     }
 
+    fn begin_trial(&mut self) -> Result<(), Error> {
+        self.inner.begin_trial()
+    }
+
+    fn end_trial(&mut self, keeps: bool) -> Result<(), Error> {
+        if self.writes_left == Some(0) {
+            self.inner.end_trial(false)?;
+            return Err(Error::Storage("disk full".into()));
+        }
+        self.inner.end_trial(keeps)
+    }
+
     fn clear_log(&mut self) -> Result<(), Error> {
         self.write()?;
         self.inner.clear_log()
@@ -205,7 +223,7 @@ impl Store for Flaky {
         document: &Document,
         chunks: &[Vec<u8>],
         snapshot: Vec<u8>,
-    ) -> Result<bool, Error> {
+    ) -> Result<Option<usize>, Error> {
         self.write()?;
         self.inner.replace(document, chunks, snapshot)
     }
@@ -366,6 +384,16 @@ impl Store for Flaky {
         self.inner.kept_under(kind, prefix)
     }
 
+    fn keeps_under(&mut self, kind: crate::KeptKind, prefix: &str) -> Result<bool, Error> {
+        if kind == crate::KeptKind::Run {
+            self.kept_asked.push(prefix.to_owned());
+        }
+        if self.device_failing {
+            return Err(Error::Storage("disk full".into()));
+        }
+        self.inner.keeps_under(kind, prefix)
+    }
+
     fn source_path(&mut self, source: &crate::SourceId) -> Result<Option<String>, Error> {
         self.inner.source_path(source)
     }
@@ -414,10 +442,10 @@ impl Store for Flaky {
     fn matched(
         &mut self,
         words: &[String],
-        found: Found,
+        kinds: &[Found],
         limit: usize,
-    ) -> Result<Vec<crate::IndexMatch>, Error> {
-        self.inner.matched(words, found, limit)
+    ) -> Result<Vec<(Found, crate::IndexMatch)>, Error> {
+        self.inner.matched(words, kinds, limit)
     }
 
     fn every_match(
@@ -1190,10 +1218,12 @@ fn a_section_value_stored_as_marked_text_opens_as_one_character_per_value() {
         vec![crate::TextMark::Value {
             formula: "1284.5".into(),
             shown: "1284.5".into(),
+            id: None,
         }],
         vec![crate::TextMark::Value {
             formula: "3".into(),
             shown: "3".into(),
+            id: None,
         }],
     ];
     let mut opened = Workspace::open(legacy).unwrap();
@@ -2911,6 +2941,7 @@ fn a_role_whose_grants_cannot_be_decoded_grants_nothing() {
     let templates = [
         (Template::CanManage, "Can manage"),
         (Template::CanEdit, "Can edit"),
+        (Template::CanSuggest, "Can suggest"),
         (Template::CanView, "Can view"),
     ];
     for (template, name) in templates {
@@ -3257,6 +3288,125 @@ fn an_agent_never_changes_history_or_an_app_version_directly_or_through_a_propos
         );
     }
     assert!(workspace.proposals().unwrap().is_empty());
+}
+
+#[test]
+fn an_agent_whose_role_this_version_does_not_know_may_do_nothing() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut workspace);
+    let agent = AgentProfileId::new("scribe");
+    let allow = Mutation::AllowAgentGrant {
+        host: "desk".into(),
+        thread: "t1".into(),
+        profile: agent.clone(),
+        role: Template::CanEdit.id(),
+        area: None,
+        expires: None,
+    };
+    apply(&mut workspace, allow).unwrap();
+    let edits = Mutation::SetAgentRole {
+        agent: agent.clone(),
+        role: Template::CanEdit.id(),
+    };
+    apply(&mut workspace, edits).unwrap();
+    let doc = workspace.doc(&Document::Workspace).unwrap();
+    let agents = crate::model::child(doc, &automerge::ROOT, "agents").unwrap();
+    let entry = crate::model::live_in(doc, &agents, agent.as_str()).unwrap();
+    doc.put(&entry, "role", "0000000000000000000000000000ffff")
+        .unwrap();
+    let actor = Actor::Agent {
+        profile: agent,
+        for_person: PersonId::new("benni"),
+        host: "desk".into(),
+        host_name: String::new(),
+        thread: "t1".into(),
+    };
+    let page = Mutation::CreatePage {
+        table: None,
+        area,
+        parent: None,
+        title: "Trips".into(),
+        id: None,
+    };
+    assert_eq!(apply_as(&mut workspace, &actor, page), Err(Error::NotFound));
+    let read = workspace.cli(actor, "pages", serde_json::json!({}));
+    assert_eq!(read.unwrap_err().code, "not_found");
+}
+
+#[test]
+fn one_action_of_several_steps_names_every_loss_and_changes_nothing_unseen() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut workspace);
+    let table = Mutation::CreateTable {
+        id: None,
+        area,
+        name: "People".into(),
+    };
+    let Created::Table(table) = created(&mut workspace, table) else {
+        panic!("a Table")
+    };
+    let [phone, zip] = ["Phone", "Zip"].map(|name| {
+        let field = Mutation::AddField {
+            block: table.clone(),
+            place: Place::Last,
+            name: name.into(),
+            kind: FieldKind::Text,
+        };
+        let Created::Field(field) = created(&mut workspace, field) else {
+            panic!("a field")
+        };
+        field
+    });
+    let cells = [&phone, &zip].map(|field| (field.clone(), crate::Cell::Text("0660".into())));
+    created(
+        &mut workspace,
+        Mutation::AddRow {
+            block: table.clone(),
+            place: Place::Last,
+            cells: cells.into(),
+        },
+    );
+    let steps = [&phone, &zip].map(|field| {
+        crate::proposal::Staged::of(Mutation::SetFieldKind {
+            block: table.clone(),
+            field: field.clone(),
+            kind: FieldKind::Number,
+            several: false,
+        })
+    });
+    let benni = Actor::Person(PersonId::new("benni"));
+    let agent = Actor::Agent {
+        profile: AgentProfileId::new("scribe"),
+        for_person: PersonId::new("benni"),
+        host: "desk".into(),
+        host_name: String::new(),
+        thread: "t1".into(),
+    };
+    workspace
+        .propose_staged(
+            agent,
+            Origin::Cli,
+            Permission::Owner,
+            steps.into(),
+            Some((BlockId::stored(&"b".repeat(32)), "run".into())),
+        )
+        .unwrap();
+    let proposal = workspace.proposals().unwrap().remove(0);
+    let loss = workspace.proposed_loss(&proposal).unwrap().unwrap();
+    let names: Vec<_> = loss
+        .fields
+        .iter()
+        .map(|field| field.name.as_str())
+        .collect();
+    assert_eq!(names, ["Phone", "Zip"]);
+    let mut allow = |told| {
+        let told = workspace.approve_told(&benni, &Permission::Owner, &proposal.id, told);
+        let kinds = workspace.database(&table).unwrap().unwrap().fields;
+        let numbers = kinds.iter().filter(|field| field.kind == FieldKind::Number);
+        (told.map(drop), numbers.count())
+    };
+    assert_eq!(allow(None), (Err(Error::Loses), 0));
+    assert_eq!(allow(Some(&loss.mark)), (Ok(()), 2));
 }
 
 #[test]
