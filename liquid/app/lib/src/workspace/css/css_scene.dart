@@ -47,6 +47,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
   List<Box> drawings = [];
   bool _follows = false;
   bool relayout = true;
+  bool reopened = false;
   double view = 0;
   double tall = 0;
   double _from = 0;
@@ -89,11 +90,15 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     ];
     kept.reused.clear();
     var next = boxesOf(tree, styles, kept);
-    var anew = old != null && !pairs(old, next, kept.reused);
+    Matches matched() =>
+        old == null ? [] : matchesOf(old, next, reopened: reopened);
+    var matches = matched();
+    var anew = old != null && !keeps(matches, kept.reused);
     if (anew) {
       kept.fresh = true;
       next = boxesOf(tree, styles, kept);
       kept.fresh = false;
+      matches = matched();
     }
     ink.drawings = {
       for (final MapEntry(key: name, value: picture)
@@ -101,9 +106,10 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
         name: _drawings[jsonEncode(picture)] ??= _drawingOf(picture! as Json),
     };
     if (old != null) {
-      adopt(old, next, now);
+      adopt(matches, now);
       _release(old, next);
     }
+    reopened = false;
     root = next;
     movers = [];
     _followers.clear();

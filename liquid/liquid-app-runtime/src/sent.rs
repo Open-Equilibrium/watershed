@@ -174,13 +174,13 @@ fn whole(node: &Value, told: &Told) -> Value {
     Value::Object(made)
 }
 
-type Name<'n> = (&'n str, Option<&'n str>, usize);
+type Name<'n> = (&'n str, Option<u64>, usize);
 
 fn names(children: &[Value]) -> impl Iterator<Item = Option<Name<'_>>> {
     let mut counts = HashMap::new();
     children.iter().map(move |child| {
         let kind = child["type"].as_str()?;
-        let key = child["props"]["key"].as_str();
+        let key = child["props"]["key"].as_u64();
         let count = counts.entry((kind, key)).or_insert(0);
         *count += 1;
         Some((kind, key, *count))
@@ -422,7 +422,7 @@ mod tests {
                 .collect();
             let mut node = json!({"type": kind, "id": if self.below(9) == 0 { json!(null) } else { json!(self.below(9)) }, "s": self.below(styles), "props": {}, "children": children});
             match self.below(12) {
-                0..=2 => node["props"]["key"] = json!(format!("/.{}", self.below(4))),
+                0..=2 => node["props"]["key"] = json!(self.below(4)),
                 3 => node["mk"] = json!([self.below(styles), "1."]),
                 4 => node["f"] = json!(self.below(styles)),
                 5 => node["mv"] = json!([[0, 1], [self.below(styles)], []]),
@@ -503,7 +503,7 @@ mod tests {
     #[test]
     fn one_changed_field_sends_its_own_way_down_and_nothing_else() {
         let row = |at: usize, value: &str| {
-            json!({"type": "tr", "id": at, "s": 1, "props": {"key": format!("/.{}", at % 499)}, "children": [
+            json!({"type": "tr", "id": at, "s": 1, "props": {"key": at % 499}, "children": [
                 {"type": "input", "id": null, "s": 0, "props": {"value": value}, "children": []}, "words"]})
         };
         let table = |value: &str| {
@@ -534,7 +534,7 @@ mod tests {
         let table = |rows: std::ops::Range<usize>| {
             let count = rows.len();
             let rows = rows.enumerate().map(|(at, row)| {
-                json!({"type": "tr", "id": at * 3 + 1, "s": 0, "props": {"key": format!("/.{row}")}, "children": [
+                json!({"type": "tr", "id": at * 3 + 1, "s": 0, "props": {"key": row}, "children": [
                     {"type": "td", "id": at * 3 + 2, "s": 0, "props": {}, "children": ["words"]},
                     {"type": "td", "id": null, "s": 0, "props": {}, "children": []},
                     {"type": "td", "id": at * 3 + 3, "s": 0, "props": {}, "children": []}]})
