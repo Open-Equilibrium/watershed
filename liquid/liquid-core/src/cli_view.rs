@@ -1,8 +1,8 @@
 use liquid_channel::{Failure, ROWS_DEFAULT, ROWS_MAX};
 use serde_json::{Map, Value, json};
 
-use crate::cli::{Answer, Call, missing, pick, sorting, usage};
-use crate::cli_table::{any_of, cell_of, fitting, moving, sorted_by, tell_days};
+use crate::cli::{Answer, Call, missing, pick, sorting};
+use crate::cli_table::{Asked, any_of, cell_of, fitting, moving, sorted_by, tell_days};
 use crate::database_query::{Filter, Match, RowQuery, usable};
 use crate::joined::table_column;
 use crate::joined_query::{Plan, Source};
@@ -16,12 +16,13 @@ use crate::{
 
 const GROUPS_MAX: usize = 100;
 
-fn column_named<'a>(plan: &'a Plan, name: &str) -> Result<&'a JoinedColumn, Failure> {
+pub(crate) fn column_named<'a>(plan: &'a Plan, name: &str) -> Result<&'a JoinedColumn, Failure> {
     let columns = &plan.shown.columns;
-    let found = columns
-        .iter()
-        .find(|column| column.field.id.as_str() == name || column.field.name == name)
-        .ok_or_else(|| Failure::new("not_found", format!("No column named {name}.")))?;
+    let known = columns.iter().map(|column| &column.field);
+    let known = known.map(|field| (&field.id, field.name.as_str()));
+    let id = pick(name, "column", known.collect())?;
+    let found = columns.iter().find(|column| column.field.id == *id);
+    let found = found.ok_or_else(|| missing("column"))?;
     let (closed, all) = plan.withholding(&found.field.id);
     if closed > 0 && closed == all {
         return Err(Failure::new(
@@ -35,13 +36,14 @@ fn column_named<'a>(plan: &'a Plan, name: &str) -> Result<&'a JoinedColumn, Fail
     Ok(found)
 }
 
-fn wanted(plan: &Plan, pair: &str) -> Result<Filter, Failure> {
-    let (name, value) = pair
-        .split_once('=')
-        .ok_or_else(|| usage(format!("{pair} is not =-separated")))?;
-    let field = &column_named(plan, name)?.field;
+pub(crate) fn wanted(plan: &Plan, pair: &str) -> Result<Filter, Failure> {
+    let columns = plan.shown.columns.iter();
+    let asked = Asked::of(pair, columns.map(|column| &column.field))?;
+    let value = asked.value;
+    let field = &column_named(plan, asked.name)?.field;
     if let Some(moving) = moving(field, value) {
-        return fitting(&plan.database, field, Match::Moving(moving), value);
+        let filter = fitting(&plan.database, field, Match::Moving(moving), value)?;
+        return asked.turned(&plan.database, filter);
     }
     let cell = cell_of(&any_of(field), value).map_err(|failure| {
         if field.options.is_empty() {
@@ -61,7 +63,8 @@ fn wanted(plan: &Plan, pair: &str) -> Result<Filter, Failure> {
             ),
         )
     })?;
-    fitting(&plan.database, field, Match::of(cell), value)
+    let filter = fitting(&plan.database, field, Match::of(cell), value)?;
+    asked.turned(&plan.database, filter)
 }
 
 fn row_listed(
@@ -122,7 +125,7 @@ fn row_listed(
 }
 
 impl<S: Store> Workspace<S> {
-    fn view_named(&mut self, call: &Call) -> Result<(PageId, ViewId), Failure> {
+    pub(crate) fn view_named(&mut self, call: &Call) -> Result<(PageId, ViewId), Failure> {
         let given = call.required("view")?;
         let view = ViewId::parse(given).ok_or_else(|| missing("View"))?;
         for (_, page) in self.readable_pages(call, |_| true)? {

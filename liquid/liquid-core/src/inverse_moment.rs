@@ -1,27 +1,27 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use automerge::{AutoCommit, ObjId, ROOT, ReadDoc};
+use automerge::{AutoCommit, ChangeHash, ObjId, ROOT, ReadDoc};
 
-use crate::copies::{Heads, Held, first_fields};
+use crate::copies::{First, Heads, Held, first_fields};
 use crate::inverse::Step;
 use crate::inverse_sequence::Aligned;
+use crate::inverse_shown::{Chosen, Stood};
 
 const MANY: usize = 4;
 const LARGER: usize = 16;
-
-pub(crate) type Shown = (Option<Held>, bool);
 
 #[derive(Default)]
 struct Known {
     asked: usize,
     whole: bool,
-    fields: HashMap<String, Shown>,
+    fields: HashMap<String, Vec<Stood>>,
 }
 
 pub(crate) struct Moment<'a> {
     pub(crate) doc: &'a AutoCommit,
     pub(crate) heads: Heads<'a>,
+    chosen: Option<&'a Chosen<'a>>,
     known: RefCell<HashMap<ObjId, Known>>,
 }
 
@@ -30,31 +30,36 @@ impl<'a> Moment<'a> {
         Self {
             doc,
             heads,
+            chosen: None,
             known: RefCell::default(),
         }
     }
 
-    pub(crate) fn held(&self, map: &ObjId, key: &str) -> Option<Held> {
-        self.shown(map, key).0
+    pub(crate) fn before(
+        doc: &'a AutoCommit,
+        heads: &'a [ChangeHash],
+        chosen: &'a Chosen<'a>,
+    ) -> Self {
+        Self {
+            chosen: Some(chosen),
+            ..Self::of(doc, Some(heads))
+        }
     }
 
-    pub(crate) fn shown(&self, map: &ObjId, key: &str) -> Shown {
+    pub(crate) fn held(&self, map: &ObjId, key: &str) -> Option<Held> {
+        self.standing(map, key).pop().map(|(held, _)| held)
+    }
+
+    pub(crate) fn standing(&self, map: &ObjId, key: &str) -> Vec<Stood> {
         let mut known = self.known.borrow_mut();
-        if !known.contains_key(map) {
-            known.insert(map.clone(), Known::default());
-        }
-        let Some(known) = known.get_mut(map) else {
-            return Shown::default();
-        };
+        let known = known.entry(map.clone()).or_default();
         if let Some(found) = known.fields.get(key) {
             return found.clone();
         }
         known.asked += 1;
         if !known.whole && known.asked >= MANY && known.asked.is_power_of_two() {
             let most = known.asked * LARGER;
-            let first = first_fields(self.doc, map, self.heads, most);
-            known.whole = first.len() < most;
-            known.fields.extend(first);
+            self.learn(map, known, most);
         }
         if known.whole {
             return known.fields.get(key).cloned().unwrap_or_default();
@@ -68,23 +73,39 @@ impl<'a> Moment<'a> {
         let mut known = self.known.borrow_mut();
         let known = known.entry(map.clone()).or_default();
         if !known.whole {
-            let all = first_fields(self.doc, map, self.heads, usize::MAX);
-            known.fields.extend(all);
-            known.whole = true;
+            self.learn(map, known, usize::MAX);
         }
-        let held = known.fields.iter().filter(|(_, (held, _))| held.is_some());
+        let held = known.fields.iter().filter(|(_, stood)| !stood.is_empty());
         held.map(|(key, _)| key.clone()).collect()
     }
 
-    fn read(&self, map: &ObjId, key: &str) -> Shown {
+    fn learn(&self, map: &ObjId, known: &mut Known, most: usize) {
+        let first = first_fields(self.doc, map, self.heads, most);
+        known.whole = first.len() < most;
+        for First { key, stood, single } in first {
+            let stood = match single {
+                true => vec![stood],
+                false => self.read(map, &key),
+            };
+            known.fields.insert(key, stood);
+        }
+    }
+
+    fn read(&self, map: &ObjId, key: &str) -> Vec<Stood> {
         let found = match self.heads {
             Some(heads) => self.doc.get_all_at(map, key, heads),
             None => self.doc.get_all(map, key),
         };
-        let mut found = found.unwrap_or_default();
-        let several = found.len() > 1;
-        let held = found.pop().map(|(value, id)| Held::read(value, id));
-        (held, several)
+        let found = found.into_iter().flatten();
+        let mut found: Vec<Stood> = found
+            .map(|(value, id)| (Held::read(value, id.clone()), id))
+            .collect();
+        if let Some(chosen) = self.chosen
+            && found.iter().any(|(_, id)| !chosen.made(id))
+        {
+            found.retain(|(_, id)| !chosen.made(id));
+        }
+        found
     }
 
     pub(crate) fn map(&self, map: &ObjId, key: &str) -> Option<ObjId> {

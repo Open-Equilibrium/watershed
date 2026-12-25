@@ -407,6 +407,24 @@ fn a_tab_keeps_the_words_and_liq_names_the_days_they_meant() {
         plans.liq("table rows", unknown).unwrap_err().code,
         "bad_value"
     );
+    let apart = [
+        (
+            "table rows",
+            json!({"table": table, "where": ["Due!=today"]}),
+        ),
+        (
+            "view rows",
+            json!({"view": view.to_string(), "where": ["Due!=today"]}),
+        ),
+    ];
+    for (command, asked) in apart {
+        let refused = plans.liq(command, asked).unwrap_err();
+        assert_eq!(refused.code, "bad_value");
+        assert_eq!(
+            refused.error,
+            "Due!= takes a date such as 2026-12-31, not today."
+        );
+    }
     let plain = plans.liq("table rows", json!({"table": table})).unwrap();
     assert_eq!(plain.get("dates"), None);
 }
