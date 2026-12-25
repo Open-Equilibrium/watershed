@@ -1,18 +1,22 @@
-import 'dart:io';
-
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/hidden_characters.dart';
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/rust/api/markdown.dart';
+import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/workspace/address_view.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
+import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/row_fields.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
+import 'package:liquid/src/workspace/section/section_model.dart' show edit;
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
 import 'row_pages_kit.dart';
+
+const _call = BridgeMark(kind: .link, url: 'tel:+4930901820');
 
 BridgeField _text(String id, String name) => BridgeField(
   id: id,
@@ -33,14 +37,8 @@ BridgeRow _contact(String id, String name, String reach) => BridgeRow(
 
 void main() {
   final kit = CoreKit(statusBar: true);
-  final opened = <String>[];
-  final browse = Links.browse;
-
-  setUp(() {
-    opened.clear();
-    Links.browse = (url) async => opened.add(url);
-    addTearDown(() => Links.browse = browse);
-  });
+  late List<String> opened;
+  setUp(() => opened = askedOfSystem());
 
   Future<void> show(WidgetTester tester, List<String> reach) =>
       kit.show(tester, [
@@ -123,7 +121,7 @@ void main() {
 
     await choose(tester, 'URL');
     await tap(tester, link(0));
-    expect(opened, ['https://example.com/a']);
+    expect(opened, ['browse https://example.com/a']);
     opened.clear();
 
     expectNone(link(1));
@@ -158,7 +156,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tap(tester, find.text('Write an email'));
-    expect(opened, ['mailto:a@b.co']);
+    expect(opened, ['browse mailto:a@b.co']);
   });
 
   testWidgets('the first value typed into a new field makes it an address, and '
@@ -209,7 +207,7 @@ void main() {
       final fields = find.byType(RowFields);
       final shown = inside(fields, find.byKey(const Key('address')));
       await tap(tester, shown);
-      expect(opened, ['tel:+4930901820']);
+      expect(opened, ['dial tel:+4930901820']);
 
       final field = find.ancestor(
         of: shown,
@@ -248,6 +246,9 @@ void main() {
           (.url, '3.14', null),
           (.url, 'two words.com', null),
           (.url, 'https://example.com/\u202Egpj.exe', null),
+          (.url, 'https://ann@example.com', null),
+          (.url, 'https://ann:pass@example.com/a', null),
+          (.url, 'example.com/a@b', 'https://example.com/a@b'),
           (.email, 'ann@example.com', 'mailto:ann@example.com'),
           (.email, 'mailto:ann@example.com', 'mailto:ann@example.com'),
           (.email, 'ann@example.com?bcc=eve@example.com', null),
@@ -261,25 +262,98 @@ void main() {
           (.phone, '12', null),
           (.phone, '1234567890123456', null),
           (.phone, '030 901820 ext 4', null),
+          (.phone, '030/901820', 'tel:030901820'),
+          (.phone, '+43 664/123 45 67', 'tel:+436641234567'),
+          (.phone, '0664 - 123 45 67', 'tel:06641234567'),
+          (.phone, '+43 (0)1 234', 'tel:+431234'),
+          (.phone, '030 / 901820', null),
+          (.phone, '234567 / 234568', null),
+          (.phone, '110/112', null),
+          (.phone, '110 - 112', null),
+          (.phone, '234567/234568', null),
+          (.phone, '234567 234568', null),
+          (.phone, '030 901820/21', null),
+          (.phone, '0664/12345/12346', null),
+          (.phone, '030/0664', null),
+          (.phone, '110, 112', null),
+          (.phone, '110; 112', null),
         ]) {
       expect(addressOf(kind, text), address, reason: '$kind “$text”');
     }
     expect(addressOf(null, 'https://example.com'), isNull);
   });
 
-  testWidgets('a phone number reaches the system, a code or another scheme '
-      'does not', (tester) async {
-    final asked = <Object?>[];
-    const channel = MethodChannel('liquid/open');
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      asked.add((call.arguments as Map)['url']);
-      return null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    for (final url in ['tel:*21#', 'sms:110', 'file:///etc', 'tel:+4930']) {
-      await browse(url);
+  test('an address with a character nobody sees opens nothing, and a name '
+      'shows it', () {
+    for (final hidden in const [
+      0x034F, 0x115F, 0x1160, 0x17B4, 0x180B, 0x200B, 0x202E, 0x2060, //
+      0x2800, 0x3164, 0xFE0F, 0xFFA0, 0xFFF0, 0xE0020, 0xE0101,
+    ]) {
+      final sign = String.fromCharCode(hidden);
+      final code = hidden.toRadixString(16).toUpperCase().padLeft(4, '0');
+      expect(escapeHidden('a${sign}b'), 'a<U+$code>b');
+      for (final (kind, text) in [
+        (BridgeAddressKind.url, 'https://google.com/${sign}a'),
+        (BridgeAddressKind.url, 'goo${sign}gle.com'),
+        (BridgeAddressKind.email, 'ann$sign@example.com'),
+        (BridgeAddressKind.phone, '030 90${sign}1820'),
+      ]) {
+        expect(addressOf(kind, text), isNull, reason: 'U+$code in $kind');
+      }
     }
-    expect(asked, ['tel:+4930']);
-  }, skip: !Platform.isMacOS);
+  });
+
+  testWidgets('only a cell with a phone number starts a call, a link that says '
+      'something else never does', (tester) async {
+    await show(tester, ['+49 30 901820']);
+    await choose(tester, 'Phone');
+    await tap(tester, link(0));
+    expect(opened, ['dial tel:+4930901820']);
+    opened.clear();
+
+    final section = kit
+        .change(mutation(.addSection, page: kit.page, text: 'The report'))
+        .block;
+    kit.change(
+      mutation(
+        .editSection,
+        page: kit.page,
+        block: section,
+        edits: [
+          edit(.mark, at: 1, end: 11, marks: const [_call]),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    final report = fieldOf(tester, 0).rectOf(const TextRange(start: 5, end: 6));
+    await tester.tapAt(report!.center);
+    await tester.pumpAndSettle();
+    expect(opened, isEmpty);
+
+    ChatMarkdown.read = (text) => [
+      BridgePasted(
+        kind: .paragraph,
+        paragraph: BridgeParagraph(
+          id: '',
+          style: .paragraph,
+          indent: 0,
+          runs: [
+            BridgeRun(text: text, marks: const [_call]),
+          ],
+        ),
+        language: '',
+        text: '',
+      ),
+    ];
+    await pumpApp(
+      tester,
+      const Scaffold(body: MarkdownView(text: 'The report', chat: true)),
+    );
+    await tester.tapOnText(find.textRange.ofSubstring('report'));
+    expect(opened, isEmpty);
+    for (final number in ['*21#', '12', '1234567890123456', '110,112']) {
+      await Links.dial(number);
+    }
+    expect(opened, isEmpty);
+  });
 }

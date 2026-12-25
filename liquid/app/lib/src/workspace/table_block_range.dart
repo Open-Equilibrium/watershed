@@ -419,7 +419,7 @@ extension _TableBlockRange on _TableBlockState {
         row(
           field.shown.icon,
           opensAddress(field.address!),
-          () => Links.open(address),
+          () => openAddress(address),
         ),
       if (!short) row(LucideIcons.copy, 'Copy', _copyCells, keys: '⌘C'),
       row(

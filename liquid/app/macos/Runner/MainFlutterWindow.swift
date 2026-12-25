@@ -661,7 +661,14 @@ private func openFilesOrFolders(_ call: FlutterMethodCall, _ result: @escaping F
   if call.method == "browse" {
     let address = (call.arguments as? [String: Any])?["url"] as? String
     guard let address, let url = URL(string: address),
-      ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased() ?? "")
+      ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "")
+    else { return result(false) }
+    return result(NSWorkspace.shared.open(url))
+  }
+  if call.method == "dial" {
+    let address = (call.arguments as? [String: Any])?["url"] as? String
+    guard let address, let url = URL(string: address),
+      address.range(of: #"^tel:\+?[0-9]{3,15}\z"#, options: .regularExpression) != nil
     else { return result(false) }
     return result(NSWorkspace.shared.open(url))
   }
