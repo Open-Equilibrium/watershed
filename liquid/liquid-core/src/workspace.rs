@@ -482,9 +482,13 @@ impl<S: Store> Workspace<S> {
     fn leaves_in(&self, last: &LastTable, now: i64) -> Duration {
         let loaded = self.docs.get(&last.document);
         let waits = last.leaves && loaded.is_some_and(Loaded::reads_slowly);
-        let stays = self.last_table_stays * if waits { 2 } else { 1 };
+        let longer = if waits {
+            LAST_TABLE_STAYS
+        } else {
+            Duration::ZERO
+        };
         let quiet = u64::try_from(now - last.since).unwrap_or(u64::MAX);
-        stays.saturating_sub(Duration::from_millis(quiet))
+        (self.last_table_stays + longer).saturating_sub(Duration::from_millis(quiet))
     }
 
     pub(crate) fn leaves(&self, document: &Document, loaded: &Loaded) -> bool {

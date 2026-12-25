@@ -168,7 +168,7 @@ fn a_big_table_with_many_edits_is_packed_and_then_leaves() {
     tidy(&Arc::downgrade(&space.inner), || true).unwrap();
     assert_eq!(with_store(&stored), 502, "it has not grown by a quarter");
 
-    space.rest_last_table(Duration::from_secs(3));
+    space.rest_last_table(Duration::from_secs(1));
     space
         .with_core(|core| core.database(&table).unwrap())
         .unwrap();
@@ -181,10 +181,10 @@ fn a_big_table_with_many_edits_is_packed_and_then_leaves() {
     locked(&space.inner).release_unfollowed();
     let begun = Instant::now();
     while space.is_table_loaded(&table) {
-        assert!(begun.elapsed().as_secs() < 30, "the Table never leaves");
+        assert!(begun.elapsed().as_secs() < 90, "the Table never leaves");
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(begun.elapsed().as_millis() >= 2_990, "it stays for a while");
+    assert!(begun.elapsed().as_millis() >= 990, "it stays for a while");
     assert_eq!(with_store(&stored), 1, "packed before it left");
 }
 
