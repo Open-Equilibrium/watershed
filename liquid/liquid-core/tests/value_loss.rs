@@ -4,8 +4,9 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Actor, Applied, AreaId, BlockId, Cell, Created, Error, FieldId, FieldKind, Loss, Mutation,
-    OptionId, Origin, Permission, Proposal, Request, RowId, Sensitive, Template,
+    Actor, Applied, AreaId, BlockId, Cell, Created, Error, FieldChange, FieldId, FieldKind, Loss,
+    Mutation, NewOption, NumberFormat, OptionId, Origin, Permission, Proposal, Request, RowChange,
+    RowId, Sensitive, TableChange, Template,
 };
 
 struct Desk {
@@ -509,4 +510,140 @@ fn a_role_without_the_hold_on_deletions_and_a_person_change_values_at_once() {
     let change = desk.kind(&phone, FieldKind::Number);
     apply(&mut desk.w, change).unwrap();
     assert_eq!(desk.cells(&phone), [Cell::Number(660.)]);
+}
+
+fn turned(field: &FieldId, kind: FieldKind) -> FieldChange {
+    FieldChange {
+        field: field.clone(),
+        added: false,
+        name: "Labels".into(),
+        kind,
+        several: false,
+        format: NumberFormat::default(),
+        link: None,
+        formula: String::new(),
+        found: true,
+    }
+}
+
+impl Desk {
+    fn found(&mut self, kind: FieldKind, held: &[Cell]) -> (FieldId, Vec<RowId>) {
+        let field = FieldId::new().unwrap();
+        let rows = self.w.rows(&self.table, &all()).unwrap().rows;
+        let rows: Vec<RowId> = rows.into_iter().map(|row| row.id).collect();
+        let cells = rows.iter().zip(held);
+        let change = TableChange {
+            fields: vec![FieldChange {
+                added: true,
+                ..turned(&field, kind)
+            }],
+            rows: cells
+                .map(|(row, cell)| RowChange::of(row.clone(), vec![(field.clone(), cell.clone())]))
+                .collect(),
+            ..TableChange::of(self.table.clone())
+        };
+        let tables = vec![change];
+        apply(&mut self.w, Mutation::ChangeTables { tables }).unwrap();
+        (field, rows)
+    }
+
+    fn change(&self, fields: Vec<FieldChange>, rows: Vec<RowChange>) -> TableChange {
+        TableChange {
+            fields,
+            rows,
+            ..TableChange::of(self.table.clone())
+        }
+    }
+}
+
+#[test]
+fn a_change_of_whole_tables_waits_for_each_value_it_would_drop() {
+    let mut desk = Desk::new(&["Mara", "Jonas", "Lena"]);
+    let held = ["12", "0660", "x"].map(text);
+    let (code, rows) = desk.found(FieldKind::Text, &held);
+    let to_number = turned(&code, FieldKind::Number);
+    let twelve = RowChange::of(rows[0].clone(), vec![(code.clone(), Cell::Number(12.0))]);
+    let other = RowChange::of(rows[1].clone(), vec![(code.clone(), Cell::Number(660.0))]);
+
+    let one = desk.change(vec![to_number.clone()], vec![twelve.clone(), other.clone()]);
+    let two = [
+        desk.change(vec![to_number.clone()], vec![twelve]),
+        desk.change(Vec::new(), vec![other]),
+    ];
+    let back = [
+        desk.change(vec![to_number], Vec::new()),
+        desk.change(vec![turned(&code, FieldKind::Text)], Vec::new()),
+    ];
+    let expected = [("Jonas", "0660", "660"), ("Lena", "x", "")];
+    let gone = [("Mara", "12", ""), ("Jonas", "0660", ""), ("Lena", "x", "")];
+    for (tables, expected) in [
+        (vec![one], &expected[..]),
+        (two.into(), &expected),
+        (back.into(), &gone),
+    ] {
+        let waiting = desk.waits(Mutation::ChangeTables { tables });
+        assert_eq!(desk.cells(&code), held);
+        let loss = desk.loss(&waiting);
+        assert_eq!(told(&loss), expected);
+        assert_eq!(
+            (loss.fields[0].rows, loss.fields[0].links),
+            (expected.len(), false)
+        );
+        assert_eq!(desk.allow(&waiting, None), Err(Error::Loses));
+        desk.w
+            .deny(&owner(), &Permission::Owner, &waiting.id)
+            .unwrap();
+    }
+}
+
+#[test]
+fn a_change_of_whole_tables_that_keeps_every_value_applies_at_once() {
+    let mut desk = Desk::new(&["Mara", "Jonas"]);
+    let (state, rows) = desk.found(FieldKind::Text, &["Open", ""].map(text));
+    let open = OptionId::new().unwrap();
+    let written = vec![(state.clone(), Cell::Select(open.clone()))];
+    let mut change = desk.change(
+        vec![turned(&state, FieldKind::Select)],
+        vec![RowChange::of(rows[0].clone(), written)],
+    );
+    change.options.push(NewOption {
+        field: state.clone(),
+        option: open.clone(),
+        name: "Open".into(),
+        color: 1,
+    });
+    let tables = vec![change];
+    desk.applies(Mutation::ChangeTables { tables });
+    assert_eq!(desk.cells(&state), [Cell::Select(open), Cell::Empty]);
+}
+
+#[test]
+fn a_change_of_whole_tables_waits_while_it_points_links_elsewhere() {
+    let mut desk = Desk::new(&["Press kit", "Beta"]);
+    let (people, owners, _) = desk.owners(&["Mara"], &[&[0], &[]]);
+    let places = table_in_area(&mut desk.w, &desk.area, "Places");
+    let linked = |target: &BlockId| FieldChange {
+        link: Some(target.clone()),
+        several: true,
+        found: false,
+        name: "Paid by".into(),
+        ..turned(&owners, FieldKind::Link)
+    };
+    let tables = vec![desk.change(vec![linked(&people)], Vec::new())];
+    desk.applies(Mutation::ChangeTables { tables });
+    let tables = vec![desk.change(vec![linked(&places)], Vec::new())];
+    let waiting = desk.waits(Mutation::ChangeTables { tables });
+    let loss = desk.loss(&waiting);
+    assert_eq!(told(&loss), [("Press kit", "Mara", "")]);
+    assert!(loss.fields[0].links);
+}
+
+#[test]
+fn a_change_of_whole_tables_that_removes_a_row_waits() {
+    let mut desk = Desk::new(&["Mara"]);
+    let gone = desk.w.rows(&desk.table, &all()).unwrap().rows[0].id.clone();
+    let mut change = desk.change(Vec::new(), Vec::new());
+    change.removed.push(gone);
+    let tables = vec![change];
+    desk.waits(Mutation::ChangeTables { tables });
 }
