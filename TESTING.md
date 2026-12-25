@@ -27,7 +27,7 @@ export META_HARNESS_T3
 cargo nextest run --config 'target."cfg(all())".runner = ["node", "../../scripts/run-isolated-rust-test.mjs"]' --locked --workspace --all-targets --all-features
 ```
 
-The files in `liquid/liquid-core/tests` form one test program, which builds and links once. Name each new file in [all.rs](liquid/liquid-core/tests/all.rs), or a test there fails; run one file with `--test all <file>::`. `memory.rs` stays apart because it counts every allocation.
+The files in `liquid/liquid-core/tests` form one test program, which builds and links once. Name each new file in [all.rs](liquid/liquid-core/tests/all.rs), or a test there fails; run one file with `--test all <file>::`. `memory.rs` and `same_change` stay apart, named in `Cargo.toml`, because they count every allocation.
 
 Build Flutter desktops on their [target OS](PLATFORMS.md), after `node scripts/install-viewers.mjs` has put the pinned [Office viewer and pele](liquid/viewers.lock) into the app's assets; the macOS build fails without it. macOS needs full Xcode (free Apple ID) except for Rust core tests, Flutter tests and analysis. Windows needs Visual Studio's Desktop development with C++. Linux needs clang, CMake, Ninja, pkg-config and GTK 3 headers. Android needs its SDK on any of these systems. SQLCipher uses CommonCrypto on macOS and builds OpenSSL elsewhere with Perl and make (Windows nmake). After key storage changes run `cargo --config .cargo/test-isolation.toml test -p liquid_bridge -- --ignored keychain` on each desktop target. CI lacks a keychain.
 
