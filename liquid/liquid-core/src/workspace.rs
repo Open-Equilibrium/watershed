@@ -465,9 +465,10 @@ impl<S: Store> Workspace<S> {
         let Some(gone) = self.docs.remove(document) else {
             return 0;
         };
-        if gone.reads_slowly() {
-            self.unpacked.insert(document.clone());
-        }
+        match gone.reads_slowly() {
+            true => self.unpacked.insert(document.clone()),
+            false => self.unpacked.remove(document),
+        };
         gone.memory()
     }
 
@@ -597,7 +598,6 @@ impl<S: Store> Workspace<S> {
                 _ => return Err(Error::NotFound),
             };
             loaded.added = root_map::complete(&mut loaded.doc, root_map::names(document))?;
-            self.unpacked.remove(document);
             self.docs.insert(document.clone(), loaded);
             self.show_draft(document);
         }
