@@ -42,6 +42,7 @@ class _RowFieldsState() extends State<RowFields> {
   final _pickText = TextEditingController();
   final _texts = <String, TextEditingController>{};
   String? _typing;
+  String? _refusedText;
   bool _closed = false;
 
   @override
@@ -143,8 +144,15 @@ class _RowFieldsState() extends State<RowFields> {
       return;
     }
     if (field.kind == .number) {
-      final number = trimmed.isEmpty ? null : _data.numbers.tryParse(trimmed);
-      if (trimmed.isNotEmpty && number == null) return;
+      final number = parseNumber(trimmed, _data.numbers);
+      if (trimmed.isNotEmpty && number == null) {
+        if (_refusedText != text) {
+          _data.views.state.report('“$text” is no number.');
+        }
+        _refusedText = text;
+        return;
+      }
+      _refusedText = null;
       if (number == null) {
         if (held != null) _write(field, emptyValue);
       } else if (held?.number != number) {

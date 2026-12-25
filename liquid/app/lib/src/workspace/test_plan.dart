@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../controls.dart';
 import '../owned_subtree.dart';
@@ -8,7 +7,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'lookup.dart';
 import 'moved_cell.dart';
-import 'table_cells.dart';
+import 'region.dart';
 
 String skippedSteps(int count) =>
     'skipped $count ${count == 1 ? 'step' : 'steps'}';
@@ -20,11 +19,8 @@ class const TestPlanSteps(final BridgeTestPlan plan, {super.key})
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final locale = Localizations.localeOf(context);
-    final numbers = NumberFormat.decimalPattern(
-      intlLocale(locale, NumberFormat.localeExists),
-    );
-    final days = intlLocale(locale, DateFormat.localeExists);
+    final numbers = numbersIn(context);
+    final days = daysIn(context);
     return Column(
       crossAxisAlignment: .stretch,
       spacing: WsMetrics.space2,

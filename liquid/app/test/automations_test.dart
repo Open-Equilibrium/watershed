@@ -203,7 +203,7 @@ void main() {
       ('paid', BridgeMatch.is_, true),
     );
     expectOne(find.byKey(const Key('token test 0')));
-    expectOne(find.text('is checked'));
+    expectOne(find.text('is ticked'));
     await choose(tester, 'condition field 0', 'Amount');
     await choose(tester, 'test 0', 'is more than');
     await tester.enterText(find.byKey(const Key('value 0')), '500');
@@ -500,6 +500,38 @@ void main() {
     );
   });
 
+  testWidgets('a value is typed and shown as the region writes it', (
+    tester,
+  ) async {
+    final kit = CoreKit(statusBar: true);
+    await showBudget(tester, kit);
+    await openAutomations(tester);
+    await tap(tester, find.text('New Automation'));
+    await choose(tester, 'when', 'a field changes');
+    await choose(tester, 'table', 'Expenses');
+    await choose(tester, 'field', 'Amount');
+    Future<void> enter(String text) async {
+      await tester.enterText(find.byKey(const Key('value 0')), text);
+      await tester.testTextInput.receiveAction(.done);
+      await tester.pumpAndSettle();
+    }
+
+    await choose(tester, 'add condition', 'Amount');
+    await choose(tester, 'test 0', 'is more than');
+    await enter('1,234.5');
+    expect(lastSetup(kit).conditions.single.value?.number, 1234.5);
+    expectOne(find.text('1,234.5'));
+
+    await choose(tester, 'condition field 0', 'Date');
+    await choose(tester, 'test 0', 'is before');
+    await enter('12/1/2026');
+    expect(lastSetup(kit).conditions.single.value?.text, '2026-12-01');
+    expectOne(find.text('Dec 1, 2026'));
+    await enter('soon');
+    expectOne(find.text('Type a date as Nov 30, 2026.'));
+    expect(lastSetup(kit).conditions.single.value?.text, '2026-12-01');
+  });
+
   testWidgets('an option removed turns its Automation off and says which '
       'option went', (tester) async {
     final kit = CoreKit(statusBar: true);
@@ -655,7 +687,7 @@ void main() {
         'test 3: is [<is>, is not, is empty, is not empty]',
         'value 3: Food [<Food>, Home]',
         'condition field 4: Paid* [Name, Date, Category, Amount, <Paid>]',
-        'test 4: is not checked [is checked, <is not checked>]',
+        'test 4: is not ticked [is ticked, <is not ticked>]',
         'condition field 5: a removed field*! [Name, Date, Category, Amount, '
             'Paid]',
         'test 5: is not empty [is empty, <is not empty>]',
@@ -724,11 +756,11 @@ void main() {
       ('test 0', 'is less than'),
       ('test 1', 'is not'),
       ('value 3', 'Home'),
-      ('test 4', 'is checked'),
+      ('test 4', 'is ticked'),
       ('add condition', 'Category'),
       ('set value 0', 'empty'),
       ('set field 0', 'Paid'),
-      ('set value 0', 'checked'),
+      ('set value 0', 'ticked'),
       ('cell source 1 1', 'a value'),
       ('cell source 1 0', 'Name'),
       ('cell field 1 0', 'Amount'),
@@ -756,11 +788,11 @@ void main() {
       'test 0, is less than: amount empty none → amount below 0.0',
       'test 1, is not: amount above 500.0 → amount isNot 500.0',
       'value 3, Home: category is_ food → category is_ home',
-      'test 4, is checked: paid is_ false → paid is_ true',
+      'test 4, is ticked: paid is_ false → paid is_ true',
       'add condition, Category:  → category notEmpty none',
       'set value 0, empty: set_ category home → set_ category empty',
       'set field 0, Paid: set_ category empty → set_ paid empty',
-      'set value 0, checked: set_ paid empty → set_ paid true',
+      'set value 0, ticked: set_ paid empty → set_ paid true',
       'cell source 1 1, a value: addRow Expenses name=Copy amount=<amount '
           'date=<date → addRow Expenses name=Copy amount=0.0 date=<date',
       'cell source 1 0, Name: addRow Expenses name=Copy amount=0.0 '

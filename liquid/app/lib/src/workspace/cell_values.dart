@@ -112,6 +112,12 @@ DateFormat shownDays(String locale) => .yMMMd(locale);
 
 final storedDays = DateFormat('yyyy-MM-dd', 'en_US');
 
+double? parseNumber(String typed, NumberFormat numbers) =>
+    switch (numbers.tryParse(typed.trim())?.toDouble()) {
+      final number? when number.isFinite => number,
+      _ => null,
+    };
+
 DateTime? parseDay(String typed, String locale) {
   for (final format in [
     DateFormat.yMd(locale),

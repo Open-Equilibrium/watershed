@@ -31,28 +31,15 @@ extension _ValueEditing on _AutomationEditorState {
   }
 
   BridgeCell? _typed(BridgeField field, String typed) => switch (field.kind) {
-    .number => switch (double.tryParse(typed.trim().replaceAll(',', '.'))) {
+    .number => switch (parseNumber(typed, numbersIn(context))) {
       final number? => numberValue(number),
       null => null,
     },
-    .date => switch (DateTime.tryParse(typed.trim())) {
-      final day? when storedDays.format(day) == typed.trim() => textValue(
-        .date,
-        storedDays.format(day),
-      ),
-      _ => null,
+    .date => switch (parseDay(typed, daysIn(context))) {
+      final day? => textValue(.date, storedDays.format(day)),
+      null => null,
     },
     _ => textValue(.text, typed),
-  };
-
-  String _cellText(BridgeCell? cell) => switch (cell?.kind) {
-    .number when cell!.number == cell.number.truncateToDouble() =>
-      cell.number.isFinite
-          ? BigInt.from(cell.number).toString()
-          : cell.number.toString(),
-    .number => cell!.number.toString(),
-    .text || .date => cell!.text ?? '',
-    _ => '',
   };
 
   Token _values(
@@ -113,39 +100,39 @@ extension _ValueEditing on _AutomationEditorState {
           ],
         );
       case .checkbox:
+        final held = value?.checked ?? false;
         return Token(
           name: key,
-          label: value?.checked ?? false ? 'checked' : 'not checked',
+          label: tickedLabel(ticked: held),
           choices: [
-            (
-              'checked',
-              value?.checked ?? false,
-              () => onSet(checkedValue(true)),
-            ),
-            (
-              'not checked',
-              !(value?.checked ?? false),
-              () => onSet(checkedValue(false)),
-            ),
+            for (final ticked in const [true, false])
+              (
+                tickedLabel(ticked: ticked),
+                ticked == held,
+                () => onSet(checkedValue(ticked)),
+              ),
           ],
         );
       default:
+        final days = shownDays(daysIn(context));
+        final shown = comparedText(field, value, numbersIn(context), days);
+        final example = days.format(.utc(2026, 11, 30));
         return _typedValue(
           key,
-          _cellText(value),
+          shown,
           switch (field.kind) {
             .number => '0',
-            .date => '2026-11-30',
+            .date => example,
             _ => clear ? 'empty' : 'text',
           },
           (typed) {
-            if (typed == _cellText(value)) return;
+            if (typed == shown) return;
             if (clear && typed.trim().isEmpty) return onSet(emptyValue);
             final cell = _typed(field, typed);
             if (cell != null) return onSet(cell);
             _state.report(
               field.kind == .date
-                  ? 'Type a date as 2026-11-30.'
+                  ? 'Type a date as $example.'
                   : 'Type a number.',
             );
           },

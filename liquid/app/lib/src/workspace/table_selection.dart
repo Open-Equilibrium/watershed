@@ -598,7 +598,7 @@ class CellSelection({
     if (typed.trim().isEmpty) {
       cell = emptyValue;
     } else if (field.kind == .number) {
-      final number = _parse(typed.trim());
+      final number = parseNumber(typed, numbers);
       if (number == null) {
         error = '“$typed” is no number.';
         _changed();
@@ -626,15 +626,6 @@ class CellSelection({
         refuse(refusal);
       },
     );
-  }
-
-  double? _parse(String typed) {
-    try {
-      final number = numbers.parse(typed).toDouble();
-      return number.isFinite ? number : null;
-    } on FormatException {
-      return null;
-    }
   }
 
   void _endEdit({required bool stay}) {

@@ -129,13 +129,13 @@ pub(crate) fn condition_text(fields: &[Field], condition: &Filter) -> String {
         Cell::Links(rows) => format!("the {} chosen rows", rows.len()),
         _ => value(&value_of(Some(cell), field).to_string()),
     };
-    let checked = |yes: bool| if yes { "is checked" } else { "is not checked" }.to_owned();
+    let ticked = |yes: bool| if yes { "is ticked" } else { "is not ticked" }.to_owned();
     let dated = |value: &Cell| matches!(value, Cell::Date(_));
     let said = match &condition.matches {
         Match::Empty | Match::Is(Cell::Empty) => "is empty".into(),
         Match::NotEmpty | Match::IsNot(Cell::Empty) => "is not empty".into(),
-        Match::Is(Cell::Checkbox(yes)) => checked(*yes),
-        Match::IsNot(Cell::Checkbox(yes)) => checked(!yes),
+        Match::Is(Cell::Checkbox(yes)) => ticked(*yes),
+        Match::IsNot(Cell::Checkbox(yes)) => ticked(!yes),
         Match::Is(value) => format!("is {}", shown(value)),
         Match::IsNot(value) => format!("is not {}", shown(value)),
         Match::ThisRow => "is this row".into(),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/workspace/row_fields.dart';
 
 import 'focus_kit.dart';
 import 'core_kit.dart';
@@ -88,6 +89,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(written(), isEmpty);
     expectOne(find.textContaining('“12x” is no number'));
+  });
+
+  testWidgets('a number that is none says so once on the Page of its row', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await kit.workspace.openRow(kit.views.single.block, kit.id('r1'));
+    await tester.pumpAndSettle();
+    final amount = inside(
+      find.byType(RowFields),
+      find.byWidgetPredicate(
+        (field) => field is TextField && field.controller?.text == '84.2',
+      ),
+    );
+    await tester.showKeyboard(amount);
+    tester.testTextInput.enterText('12x');
+    await tester.testTextInput.receiveAction(.done);
+    await tester.pumpAndSettle();
+    expectOne(find.textContaining('“12x” is no number'));
+    expect(written(), isEmpty);
   });
 
   group('date picker', () {

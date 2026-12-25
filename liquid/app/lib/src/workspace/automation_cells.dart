@@ -10,55 +10,21 @@ const _settable = {
   BridgeFieldKind.checkbox,
 };
 
-const _severalTests = <_Test>[
-  ('contains any of', .anyOf, null),
-  ('contains all of', .allOf, null),
-  ('contains none of', .noneOf, null),
-  ('is empty', .empty, null),
-  ('is not empty', .notEmpty, null),
-];
-
-const _Test _isThisRow = ('is this row', .thisRow, null);
-
 bool _holdsSeveral(BridgeField field) => field.several && field.kind == .select;
 
-List<_Test> _tests(BridgeFieldKind kind) => switch (kind) {
-  .text => const [
-    ('is', .is_, null),
-    ('is not', .isNot, null),
-    ('contains', .contains, null),
-    ('is empty', .empty, null),
-    ('is not empty', .notEmpty, null),
-  ],
-  .number => const [
-    ('is', .is_, null),
-    ('is not', .isNot, null),
-    ('is more than', .above, null),
-    ('is less than', .below, null),
-    ('is empty', .empty, null),
-    ('is not empty', .notEmpty, null),
-  ],
-  .date => const [
-    ('is', .is_, null),
-    ('is in', .moving, null),
-    ('is before', .below, null),
-    ('is after', .above, null),
-    ('is between', .between, null),
-    ('is empty', .empty, null),
-    ('is not empty', .notEmpty, null),
-  ],
-  .select => const [
-    ('is', .is_, null),
-    ('is not', .isNot, null),
-    ('is empty', .empty, null),
-    ('is not empty', .notEmpty, null),
-  ],
-  .checkbox => const [
-    ('is checked', .is_, true),
-    ('is not checked', .is_, false),
-  ],
-  _ => const [('is empty', .empty, null), ('is not empty', .notEmpty, null)],
-};
+List<_Test> _testsOf(BridgeField? field, BridgeMatch shown) => [
+  if (!matchesSeveral(shown) && field?.kind == .checkbox)
+    for (final ticked in const [true, false])
+      ('is ${tickedLabel(ticked: ticked)}', .is_, ticked)
+  else
+    for (final match
+        in matchesSeveral(shown)
+            ? severalMatches
+            : field != null && _settable.contains(field.kind)
+            ? matchesOf(field)
+            : const <BridgeMatch>[.empty, .notEmpty])
+      (matchLabel(match, field?.kind), match, null),
+];
 
 BridgeCell? _firstValue(BridgeField field) => switch (field.kind) {
   .number => numberValue(0),

@@ -49,6 +49,7 @@ import 'moved_rows.dart' show movedLinks;
 import 'new_row_entry.dart';
 import 'link_cells.dart';
 import 'lookup.dart';
+import 'matches.dart';
 import 'media_block.dart';
 import 'page_icon.dart';
 import 'row_id.dart';

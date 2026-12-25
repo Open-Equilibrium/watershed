@@ -309,8 +309,8 @@ fn a_reason_says_the_condition_in_words() {
         (&d.points, Below(Number(3.5)), "“Points” is less than “3.5”"),
         (&due, Above(day()), "“Due” is after “2026-12-24”"),
         (&due, Below(day()), "“Due” is before “2026-12-24”"),
-        (&done, Is(Checkbox(true)), "“Done” is checked"),
-        (&done, IsNot(Checkbox(false)), "“Done” is checked"),
+        (&done, Is(Checkbox(true)), "“Done” is ticked"),
+        (&done, IsNot(Checkbox(false)), "“Done” is ticked"),
         (
             &d.name,
             IsNot(Text("Export breaks".into())),

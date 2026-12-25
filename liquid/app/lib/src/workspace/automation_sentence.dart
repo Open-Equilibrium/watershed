@@ -271,12 +271,11 @@ extension _SentenceEditing on _AutomationEditorState {
         ? condition.matches
         : matchOf(comparable, condition.matches);
     final several = matchesSeveral(matches);
-    final tests = several || (comparable != null && _holdsSeveral(comparable))
-        ? _severalTests
-        : [
-            if (here || matches == .thisRow) _isThisRow,
-            ..._tests(comparable?.kind ?? .file),
-          ];
+    final tests = <_Test>[
+      if (!several && (here || matches == .thisRow))
+        (matchLabel(.thisRow, .link), .thisRow, null),
+      ..._testsOf(comparable, matches),
+    ];
     final shown =
         tests
             .where(

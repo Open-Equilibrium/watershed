@@ -13,6 +13,7 @@ import 'cell_pickers.dart';
 import 'chart_setup.dart';
 import 'choice_anchor.dart';
 import 'lookup.dart';
+import 'matches.dart';
 import 'pending_setup.dart';
 import 'table_query.dart';
 

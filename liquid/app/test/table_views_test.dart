@@ -318,6 +318,37 @@ void main() {
     expect(names(tester), ['Rent']);
   });
 
+  testWidgets('a filter leaves out a text and compares numbers, and says so', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(rows)]);
+    Future<void> compare(String field, String match, String value) async {
+      await openNewFilter(tester);
+      await tap(tester, filterField);
+      await tap(tester, menuText(field).last);
+      await tap(tester, filterMatch);
+      await tap(tester, menuText(match));
+      await typeValue(tester, value);
+      await tester.tapAt(.zero);
+      await tester.pumpAndSettle();
+    }
+
+    for (final (field, match, value, left) in [
+      ('Name', 'is not', 'Rent', ['Groceries', 'Electricity']),
+      ('Amount', 'is more than', '96', ['Rent']),
+      ('Amount', 'is less than', '96', ['Groceries']),
+      ('Amount', 'is not', '96', ['Groceries', 'Rent']),
+    ]) {
+      await compare(field, match, value);
+      expect(names(tester), unorderedEquals(left), reason: match);
+      expectOne(find.text('$field $match $value'));
+      await tap(tester, filterButton);
+      await tap(tester, find.byKey(const Key('remove filter 0')));
+      await tester.tapAt(.zero);
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('a filter keeps its rows and says how many pass', (tester) async {
     await kit.show(tester, [TablePart(rows)]);
     await filterBy(tester, 'Category', 'Home');
@@ -407,6 +438,17 @@ void main() {
     );
     expect(view().tabs.map((tab) => tab.name), ['Table', 'Board']);
     expect(kit.core.remembered('tab/${view().id}'), view().tabs.last.id);
+  });
+
+  testWidgets('Tab reaches the tabs and ＋, and ⏎ opens them', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tabTo(tester, pressedBy(tab('Table')));
+    await key(tester, .enter);
+    expectOne(menuText('Rename'));
+    await key(tester, .escape);
+    await tabTo(tester, find.byKey(const Key('add tab')));
+    await key(tester, .enter);
+    expectOne(menuText('New tab'));
   });
 
   testWidgets('the active tab opens its menu: rename, layout, duplicate', (
