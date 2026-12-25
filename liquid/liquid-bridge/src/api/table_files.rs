@@ -106,6 +106,7 @@ pub struct BridgeSheetCheck {
     pub left: i64,
     pub twice: Vec<String>,
     pub several: Vec<String>,
+    pub clashes: Vec<String>,
     pub changes: Vec<BridgeImportedChange>,
 }
 

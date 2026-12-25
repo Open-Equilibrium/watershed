@@ -27,7 +27,7 @@ mirrors! {
         others: sheet.others.into_iter().map(String::from).collect(),
         added: sheet.new.mirror(),
         name, file, total, rows, skip, named, into, id, table, columns, same_by, changed, same,
-        unnamed, left, twice, several, changes,
+        unnamed, left, twice, several, clashes, changes,
     }
     (column: ColumnCheck) -> BridgeColumnCheck {
         to: match column.to {
