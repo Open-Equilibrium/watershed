@@ -1,0 +1,48 @@
+{
+ "name": "Run",
+ "on": {
+  "push": {
+   "branches": [
+    "run/**"
+   ]
+  }
+ },
+ "permissions": {
+  "contents": "read"
+ },
+ "jobs": {
+  "run": {
+   "name": "Shard ${{ matrix.shard }}",
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 90,
+   "strategy": {
+    "fail-fast": false,
+    "matrix": {
+     "shard": [
+      0
+     ]
+    }
+   },
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "persist-credentials": false
+     }
+    },
+    {
+     "name": "Command",
+     "shell": "bash",
+     "env": {
+      "SHARD": "${{ matrix.shard }}",
+      "SHARDS": "1",
+      "SEEDS": "0",
+      "COMMAND": "cargo clippy --locked --keep-going -p liquid-core -p liquid-storage -p liquid-bridge --all-targets -- -D warnings > c.log 2>&1; r=$?; grep -E -A14 '^(error|warning)' c.log | head -200; [ $r = 0 ] && { cargo test --locked --no-fail-fast -p liquid-core -p liquid-storage 2>&1 | grep -E '^test .*FAILED|test result: F|panicked|^error' | head -80; echo aW1wb3J0IHN1YnByb2Nlc3Msc3lzLHJlCkM9J2xpcXVpZC9saXF1aWQtY29yZS9zcmMvJwpCPXsKJ2RyYWZ0cyc6KCd3b3Jrc3BhY2VfaW5kZXgucnMnLCcgICAgICAgIGNvbXBsZXRlICY9IHNlbGYubWlncmF0ZV9kcmFmdHMoKT87XG4nLCcnKSwKJ2Jlc2lkZSc6KCdzZWN0aW9uX3ZhbHVlLnJzJywnICAgICAgICBsZXQgcm93cyA9IHNlbGYucGFnZXNfYmVzaWRlX3RoZV9saXZlKCZtdXQgcGFnZXMpPzsnLCcgICAgICAgIGxldCByb3dzID0gc2VsZi5wYWdlc19iZXNpZGVfdGhlX2xpdmUoJm11dCBWZWM6Om5ldygpKT87JyksCidsaXN0cyc6KCdlbnRyeV9tYXAucnMnLCcgICAgICAgIGNoYW5nZWQgfD0gdGFiOjpsaXN0X3NvcnRzX2FuZF9maWx0ZXJzKGRvYywgJnZpZXcpPztcbicsJycpLAonb25jZSc6KCd3b3Jrc3BhY2VfaW5kZXgucnMnLCdFVkVSWVRISU5HKT8uaXNfc29tZSgpJywnRVZFUllUSElORyk/LmlzX3NvbWVfYW5kKHxffCBmYWxzZSknKSwKJ21hcmsnOignd29ya3NwYWNlX2luZGV4LnJzJywnICAgICAgICAgICAgc2VsZi5zdG9yZS5taWdyYXRlKCZbY29udmVydGVkKCldKT87XG4nLCcnKSwKJ25ldyc6KCd3b3Jrc3BhY2UucnMnLCcgICAgICAgIHRoaXMucGVuZGluZy5wdXNoKGNyYXRlOjp3b3Jrc3BhY2VfaW5kZXg6OmNvbnZlcnRlZCgpKTtcbicsJycpLAonbGF0ZXInOignc2VjdGlvbl92YWx1ZS5ycycsJ21hdGNoZXMhKGVycm9yLCBFcnJvcjo6U3RvcmFnZShfKSknLCdtYXRjaGVzIShlcnJvciwgRXJyb3I6Ok5vdEZvdW5kKScpLAonZGFtYWdlZCc6KCdzZWN0aW9uX3ZhbHVlLnJzJywnbWF0Y2hlcyEoZXJyb3IsIEVycm9yOjpTdG9yYWdlKF8pKScsJyFtYXRjaGVzIShlcnJvciwgRXJyb3I6Ok5vdEZvdW5kKScpLAp9CmRlZiBydW4oKToKICAgIHA9c3VicHJvY2Vzcy5ydW4oImNhcmdvIHRlc3QgLS1sb2NrZWQgLXAgbGlxdWlkLWNvcmUgLS1saWIgLS0gY29udmVydGluZyIsc2hlbGw9VHJ1ZSxjYXB0dXJlX291dHB1dD1UcnVlLHRleHQ9VHJ1ZSkKICAgIG89cC5zdGRvdXQrcC5zdGRlcnIKICAgIHJldHVybiAoJ2dyZWVuJyBpZiBwLnJldHVybmNvZGU9PTAgZWxzZSAnUkVEJykscmUuZmluZGFsbChyJ150ZXN0IChcUyspIFwuXC5cLiBGQUlMRUQnLG8scmUuTSkscmUuZmluZGFsbChyJ15lcnJvci4qJyxvLHJlLk0pWzozXQpwcmludCgndW5icm9rZW4nLCpydW4oKSxmbHVzaD1UcnVlKQpmb3IgbiwoZixhLGIpIGluIEIuaXRlbXMoKToKICAgIHQ9b3BlbihDK2YpLnJlYWQoKQogICAgaWYgYSBub3QgaW4gdDogcHJpbnQobiwnTk9UIEZPVU5EJyk7IGNvbnRpbnVlCiAgICBvcGVuKEMrZiwndycpLndyaXRlKHQucmVwbGFjZShhLGIsMSkpOyBwcmludChuLCpydW4oKSxmbHVzaD1UcnVlKTsgb3BlbihDK2YsJ3cnKS53cml0ZSh0KQo= | base64 -d > b.py; python3 b.py; }; exit $r",
+      "CARGO_TERM_COLOR": "never"
+     },
+     "run": "if [ \"$SEEDS\" != 0 ]; then export FROM=$((SEEDS * SHARD / SHARDS)) TO=$((SEEDS * (SHARD + 1) / SHARDS)); echo \"seeds $FROM..$TO\"; fi\nset -o pipefail\nif grep -q liquid <<< \"$COMMAND\"; then cargo build --locked -q -p liquid-app-runtime --features worker,unconfined-for-tests; fi\nbash -o pipefail -c \"$COMMAND\" 2>&1 | tee \"$RUNNER_TEMP/out\""
+    }
+   ]
+  }
+ }
+}

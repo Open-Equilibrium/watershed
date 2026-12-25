@@ -11,8 +11,9 @@ use automerge::{AutoCommit, ROOT, ReadDoc};
 use common::*;
 use liquid_core::{
     BlockId, CapabilityKind, CapabilityRef, CapabilitySet, CapabilityTree, CliId, Created,
-    Document, Error, FolderId, FolderItem, FolderKind, McpConnects, MemoryStore, Mutation, Origin,
-    PageId, Request, SetId, Store, TakenSet, TakenSets, Template, ToolChoice, Write,
+    Document, Error, FolderId, FolderItem, FolderKind, KeptKind, McpConnects, MemoryStore,
+    Mutation, Origin, PageId, Request, SetId, Store, TakenSet, TakenSets, Template, ToolChoice,
+    Write,
 };
 
 fn done(w: &mut Workspace, mutation: Mutation) {
@@ -205,6 +206,15 @@ fn merged(mut one: MemoryStore, mut other: MemoryStore, area: &Document) -> Work
     Workspace::open(with_area(one, area, &mut doc)).unwrap()
 }
 
+fn not_yet_converted(store: &mut MemoryStore) {
+    let write = Write::Keep {
+        kind: KeptKind::Converted,
+        id: "all".into(),
+        value: None,
+    };
+    store.migrate(&[write]).unwrap();
+}
+
 fn from_before_sets(mut w: Workspace) -> (MemoryStore, Document) {
     let area = area_document(&mut w);
     let mut store = w.into_store();
@@ -212,6 +222,7 @@ fn from_before_sets(mut w: Workspace) -> (MemoryStore, Document) {
     let mut doc = AutoCommit::load(&before::from_before(&bytes, &["sets"])).unwrap();
     let mut store = with_area(store, &area, &mut doc);
     store.index(&[], Some(0)).unwrap();
+    not_yet_converted(&mut store);
     (store, area)
 }
 
@@ -737,6 +748,7 @@ fn a_set_added_after_an_unfinished_migration_does_not_end_it() {
     set(&mut w, "Hiring");
     let mut store = w.into_store();
     store.index(&[], Some(0)).unwrap();
+    not_yet_converted(&mut store);
 
     let mut w = Workspace::open(store).unwrap();
     let mut sets = tree(&mut w).sets;

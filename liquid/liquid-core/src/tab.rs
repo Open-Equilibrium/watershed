@@ -303,6 +303,25 @@ pub(crate) fn start(
     write(doc, &entry, None, setup)
 }
 
+pub(crate) fn list_sorts_and_filters(doc: &mut AutoCommit, view: &ObjId) -> Result<bool, Error> {
+    let mut changed = false;
+    let tabs: Vec<ObjId> = model::child(doc, view, TABS).map_or_else(Vec::new, |tabs| {
+        doc.map_range(&tabs, ..).map(|tab| tab.id()).collect()
+    });
+    for tab in tabs {
+        for key in [ROW_SORT, ROW_FILTER] {
+            let Some(one) = model::string(doc, &tab, key) else {
+                continue;
+            };
+            if serde_json::from_str(&one).is_ok_and(|one: serde_json::Value| one.is_object()) {
+                doc.put(&tab, key, format!("[{one}]"))?;
+                changed = true;
+            }
+        }
+    }
+    Ok(changed)
+}
+
 pub(crate) fn keep(doc: &mut AutoCommit, view: &ObjId, id: &str) -> Result<(), Error> {
     if model::child(doc, view, TABS).is_some_and(|tabs| !model::sorted_in(doc, &tabs).is_empty()) {
         return Ok(());

@@ -23,6 +23,15 @@ fn created<S: Store>(workspace: &mut Workspace<S>, mutation: Mutation) -> Create
     apply(workspace, mutation).unwrap().created.unwrap()
 }
 
+fn not_yet_converted(store: &mut impl Store) {
+    let write = crate::Write::Keep {
+        kind: crate::KeptKind::Converted,
+        id: "all".into(),
+        value: None,
+    };
+    store.migrate(&[write]).unwrap();
+}
+
 fn new_page_document() -> AutoCommit {
     crate::root_map::document(crate::root_map::PAGE, &automerge::ActorId::random())
 }
@@ -87,6 +96,7 @@ mod agent_link;
 mod before;
 mod commands;
 mod comments;
+mod converting;
 mod damaged;
 mod denied_files;
 mod file_reads;
@@ -1399,6 +1409,7 @@ fn with_links_from_before(mut store: MemoryStore, target: &BlockId) -> MemorySto
     };
     store.migrate(&[write]).unwrap();
     store.index(&[], Some(0)).unwrap();
+    not_yet_converted(&mut store);
     store
 }
 
@@ -1895,6 +1906,7 @@ fn legacy_store(mut store: MemoryStore, pages: Vec<(PageId, AutoCommit)>) -> Mem
         .collect();
     store.migrate(&writes).unwrap();
     store.index(&[], Some(0)).unwrap();
+    not_yet_converted(&mut store);
     store
 }
 
@@ -2801,6 +2813,7 @@ fn restoring_a_revision_from_before_the_migration_shows_the_table_view_not_a_pla
     .action;
     let mut store = workspace.into_store();
     store.index(&[], Some(0)).unwrap();
+    not_yet_converted(&mut store);
 
     let mut opened = Workspace::open(store).unwrap();
     assert_eq!(opened.tables().unwrap().len(), 1);

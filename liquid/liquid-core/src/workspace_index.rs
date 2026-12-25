@@ -2,13 +2,24 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::database_query;
 use crate::row_page::{holder, id_of};
-use crate::store::Store;
+use crate::section_value::may_be_read_later;
+use crate::store::{KeptKind, Store, Write};
 use crate::workspace::{Workspace, Written};
 use crate::{
     BlockId, BlockKind, Cell, Changed, Created, Document, Error, Field, FieldId, Found, Hit,
     INDEX_VERSION, IndexEntry, IndexWrite, Mutation, PageId, Permission, RowId, SourceId, ViewId,
     database, model, search_words,
 };
+
+const EVERYTHING: &str = "all";
+
+pub(crate) fn converted() -> Write {
+    Write::Keep {
+        kind: KeptKind::Converted,
+        id: EVERYTHING.into(),
+        value: Some(String::new()),
+    }
+}
 
 pub(crate) fn row_key(table: &BlockId, row: &RowId) -> String {
     format!("{table}/{row}")
@@ -144,10 +155,10 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn ensure_index(&mut self) -> Result<(), Error> {
+        let mut complete = self.convert_once()?;
         if self.store.index_version()? >= INDEX_VERSION {
             return Ok(());
         }
-        let mut complete = self.migrate_content()?;
         for area in self.all_areas()? {
             let sources: Vec<IndexWrite> = self
                 .sources(&area.id)?
@@ -207,11 +218,26 @@ impl<S: Store> Workspace<S> {
         indexed
     }
 
+    fn convert_once(&mut self) -> Result<bool, Error> {
+        if self.store.kept(KeptKind::Converted, EVERYTHING)?.is_some() {
+            return Ok(true);
+        }
+        let complete = self.migrate_content()?;
+        if complete {
+            self.store.migrate(&[converted()])?;
+        }
+        Ok(complete)
+    }
+
     pub(crate) fn migrate_content(&mut self) -> Result<bool, Error> {
         self.migrate_sources()?;
         let mut complete = self.migrate_values()?;
+        complete &= self.migrate_drafts()?;
         complete &= self.migrate_links()?;
-        complete &= self.migrate_sets().is_ok();
+        complete &= match self.migrate_sets() {
+            Ok(()) => true,
+            Err(error) => !may_be_read_later(&error),
+        };
         Ok(complete)
     }
 

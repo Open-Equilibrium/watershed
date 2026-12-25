@@ -143,7 +143,9 @@ impl<S: Store> Workspace<S> {
         let mut writes = Vec::new();
         for area in self.areas()? {
             let document = Document::Area(area.id);
-            let doc = self.doc(&document)?;
+            let Ok(doc) = self.doc(&document) else {
+                continue;
+            };
             let Some(map) = model::child(doc, &ROOT, SOURCES) else {
                 continue;
             };

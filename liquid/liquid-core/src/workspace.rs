@@ -282,6 +282,7 @@ impl<S: Store> Workspace<S> {
             approver: None,
             quiet: false,
         };
+        this.pending.push(crate::workspace_index::converted());
         this.record(
             action,
             &[Document::Workspace],
