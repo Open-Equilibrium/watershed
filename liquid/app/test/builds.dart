@@ -1,8 +1,17 @@
 import 'package:flutter/widgets.dart';
 
-Future<int> buildsOf(Future<void> Function() act) async {
+Future<int> buildsOf(Future<void> Function() act, {Type? within}) async {
   var builds = 0;
-  debugOnRebuildDirtyWidget = (_, _) => builds++;
+  debugOnRebuildDirtyWidget = (element, _) {
+    var counts = within == null;
+    if (!counts) {
+      element.visitAncestorElements((above) {
+        counts = above.widget.runtimeType == within;
+        return !counts;
+      });
+    }
+    if (counts) builds++;
+  };
   try {
     await act();
   } finally {
