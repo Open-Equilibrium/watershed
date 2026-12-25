@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../comment_field.dart';
 import '../controls.dart';
-import '../pasted_keys/key_pastes.dart';
 import '../rust/api/session.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -56,65 +56,40 @@ class const ReviewCommentBox({
   final VoidCallback? onQuote,
   final String submitLabel = 'Comment',
   final TextEditingController? text,
-}) extends StatefulWidget {
-  @override
-  State<ReviewCommentBox> createState() => _ReviewCommentBoxState();
-}
-
-class _ReviewCommentBoxState() extends State<ReviewCommentBox> {
-  final _own = TextEditingController();
-
-  TextEditingController get _text => widget.text ?? _own;
-
-  @override
-  void dispose() {
-    _own.dispose();
-    super.dispose();
-  }
-
-  void _send() {
-    final text = _text.text.trim();
-    if (text.isNotEmpty) widget.onComment(text);
-  }
-
-  void _quote() => _text.text.trim().isEmpty ? widget.onQuote!() : _send();
-
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final modifier = defaultTargetPlatform == .macOS ? '⌘' : 'Ctrl';
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(.enter, meta: true): _send,
-        const SingleActivator(.enter, control: true): _send,
-        const SingleActivator(.escape): widget.onCancel,
-      },
-      child: Container(
+    bool comment(String text) {
+      onComment(text);
+      return true;
+    }
+
+    return CommentField(
+      fieldKey: const Key('diff-comment-field'),
+      text: text,
+      hint: 'Add a comment…',
+      label: 'Comment on lines $rangeLabel',
+      send: submitLabel,
+      onSend: comment,
+      onCancel: onCancel,
+      autofocus: true,
+      minLines: 2,
+      maxLines: 6,
+      style: Theme.of(context).textTheme.bodyLarge,
+      decoration: const InputDecoration(
+        hintText: 'Add a comment…',
+        isDense: true,
+        border: .none,
+      ),
+      layout: (text, field, send) => Container(
         padding: const .all(WsMetrics.space3),
         decoration: roundedBox(ws.surface, border: ws.border),
         child: Column(
           crossAxisAlignment: .stretch,
           children: [
-            Semantics(
-              label: 'Comment on lines ${widget.rangeLabel}',
-              textField: true,
-              child: WithoutKeys(
-                builder: (keys) => TextField(
-                  key: const Key('diff-comment-field'),
-                  controller: _text,
-                  autofocus: true,
-                  minLines: 2,
-                  maxLines: 6,
-                  decoration: const InputDecoration(
-                    hintText: 'Add a comment…',
-                    isDense: true,
-                    border: .none,
-                  ),
-                  inputFormatters: [keys],
-                  contextMenuBuilder: keys.menu,
-                ),
-              ),
-            ),
+            field,
             Wrap(
               alignment: .end,
               crossAxisAlignment: .center,
@@ -125,21 +100,17 @@ class _ReviewCommentBoxState() extends State<ReviewCommentBox> {
                   '$modifier + Enter to send',
                   style: smallStyle(ws.textFaint),
                 ),
-                GhostButton(label: 'Cancel', onPressed: widget.onCancel),
-                if (widget.onQuote != null)
+                GhostButton(label: 'Cancel', onPressed: onCancel),
+                if (onQuote case final quote?)
                   GhostButton(
                     label: 'Quote',
                     icon: LucideIcons.quote,
-                    onPressed: _quote,
+                    onPressed: () => switch (text.text.trim()) {
+                      '' => quote(),
+                      final said => onComment(said),
+                    },
                   ),
-                ValueListenableBuilder(
-                  valueListenable: _text,
-                  builder: (context, typed, _) => PrimaryButton(
-                    label: widget.submitLabel,
-                    onPressed: typed.text.trim().isEmpty ? null : _send,
-                    disabledReason: 'Write something first',
-                  ),
-                ),
+                send,
               ],
             ),
           ],

@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../agent/agents_section.dart' show agentFace;
+import '../comment_field.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../links/thread_link.dart';
 import '../menu.dart';
-import '../pasted_keys/key_pastes.dart';
 import '../rust/api/comment.dart';
 import '../rust/api/workspace.dart';
 import '../session/agents_state.dart' show HostAgent;
@@ -641,74 +641,48 @@ class const CommentBox({
 }
 
 class _CommentBoxState() extends State<CommentBox> {
-  late final _drafts = widget.state.commentDrafts;
-  late final _text = TextEditingController(
-    text: _drafts[widget.draft] ?? widget.initial,
-  )..addListener(_typed);
-  late final FocusNode _own = FocusNode(debugLabel: widget.hint);
-  var _sending = false;
+  late final _own = FocusNode(debugLabel: widget.hint);
 
   FocusNode get _focus => widget.focusNode ?? _own;
-  String get _said => _text.text.trim();
-
-  @override
-  void initState() {
-    super.initState();
-    _focus.addListener(_changed);
-  }
 
   @override
   void dispose() {
-    _focus.removeListener(_changed);
-    _text.dispose();
     _own.dispose();
     super.dispose();
-  }
-
-  void _changed() {
-    if (mounted) setState(() {});
-  }
-
-  void _typed() {
-    if (_text.text.isEmpty || _text.text == widget.initial) {
-      _drafts.remove(widget.draft);
-    } else {
-      _drafts[widget.draft] = _text.text;
-    }
-    _changed();
-  }
-
-  Future<void> _send() async {
-    final said = _said;
-    if (said.isEmpty || _sending) return;
-    setState(() => _sending = true);
-    final sent = await widget.onSend(said);
-    if (sent) _drafts.remove(widget.draft);
-    if (!mounted) return;
-    setState(() => _sending = false);
-    if (sent) _text.clear();
-  }
-
-  void _cancel() {
-    _drafts.remove(widget.draft);
-    widget.onCancel?.call();
   }
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final agents = widget.asks ? widget.state.rowAgents : null;
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(.enter, meta: true): _send,
-        const SingleActivator(.enter, control: true): _send,
-        if (widget.onCancel != null) const SingleActivator(.escape): _cancel,
-      },
-      child: WithoutKeys(
-        builder: (keys) => Column(
-          crossAxisAlignment: .stretch,
-          children: [
-            Container(
+    return CommentField(
+      draft: (widget.state.commentDrafts, widget.draft),
+      initial: widget.initial,
+      hint: widget.hint,
+      send: widget.send,
+      onSend: widget.onSend,
+      lockedWhileSending: true,
+      onCancel: widget.onCancel,
+      focusNode: _focus,
+      autofocus: widget.autofocus,
+      maxLines: 12,
+      style: uiStyle(ws.text).copyWith(height: WsMetrics.lhUi / WsMetrics.fsUi),
+      decoration: .collapsed(
+        hintText: widget.hint,
+        hintStyle: TextStyle(color: ws.textFaint),
+      ),
+      button: ({required onPressed, required busy}) => SendButton(
+        label: widget.send,
+        busy: busy,
+        onPressed: onPressed,
+        disabledReason: busy ? 'Sending' : 'Write something first',
+      ),
+      layout: (text, field, send) => Column(
+        crossAxisAlignment: .stretch,
+        children: [
+          ListenableBuilder(
+            listenable: _focus,
+            builder: (context, child) => Container(
               constraints: const BoxConstraints(minHeight: 40),
               padding: const EdgeInsetsDirectional.only(
                 start: WsMetrics.space3,
@@ -721,53 +695,28 @@ class _CommentBoxState() extends State<CommentBox> {
                   color: _focus.hasFocus ? ws.focus : ws.borderStrong,
                 ),
               ),
-              child: Row(
-                crossAxisAlignment: .end,
-                children: [
-                  Expanded(
-                    child: Padding(
-                      padding: const .symmetric(vertical: 9),
-                      child: MentionField(
-                        agents: agents,
-                        text: _text,
-                        child: TextField(
-                          inputFormatters: [keys],
-                          contextMenuBuilder: keys.menu,
-                          controller: _text,
-                          focusNode: _focus,
-                          autofocus: widget.autofocus,
-                          minLines: 1,
-                          maxLines: 12,
-                          readOnly: _sending,
-                          style: uiStyle(
-                            ws.text,
-                          ).copyWith(height: WsMetrics.lhUi / WsMetrics.fsUi),
-                          decoration: .collapsed(
-                            hintText: widget.hint,
-                            hintStyle: TextStyle(color: ws.textFaint),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: WsMetrics.space2),
-                  Padding(
-                    padding: const .symmetric(vertical: 6),
-                    child: SendButton(
-                      label: widget.send,
-                      busy: _sending,
-                      onPressed: _said.isEmpty || _sending ? null : _send,
-                      disabledReason: _sending
-                          ? 'Sending'
-                          : 'Write something first',
-                    ),
-                  ),
-                ],
-              ),
+              child: child,
             ),
-            if (agents != null) UnknownAgent(known: agents.known, text: _text),
-          ],
-        ),
+            child: Row(
+              crossAxisAlignment: .end,
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const .symmetric(vertical: 9),
+                    child: MentionField(
+                      agents: agents,
+                      text: text,
+                      child: field,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: WsMetrics.space2),
+                Padding(padding: const .symmetric(vertical: 6), child: send),
+              ],
+            ),
+          ),
+          if (agents != null) UnknownAgent(known: agents.known, text: text),
+        ],
       ),
     );
   }

@@ -1,10 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../comment_field.dart';
 import '../controls.dart';
-import '../pasted_keys/key_pastes.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/review_drafts.dart';
@@ -12,14 +11,12 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/markdown_view.dart';
 import 'checkout_pull_request.dart';
 import 'failures.dart';
-import 'git_list.dart';
 import 'pull_request_actions.dart';
 import 'pull_request_prompts.dart';
 import 'pull_request_review.dart';
-import 'reactions.dart';
+import 'remote_comment.dart';
 
 const commentMaxLength = 65536;
 
@@ -40,9 +37,6 @@ class const PullRequestThreadView({
 
 class _PullRequestThreadViewState() extends State<PullRequestThreadView> {
   late final _draft = (widget.place, widget.thread.id);
-  late final _reply = TextEditingController(
-    text: widget.state.replyDrafts[_draft],
-  );
   final _more = <BridgeThreadComment>[];
   final _edited = <String, String>{};
   final _edit = TextEditingController();
@@ -70,7 +64,6 @@ class _PullRequestThreadViewState() extends State<PullRequestThreadView> {
 
   @override
   void dispose() {
-    _reply.dispose();
     _edit.dispose();
     super.dispose();
   }
@@ -128,30 +121,25 @@ class _PullRequestThreadViewState() extends State<PullRequestThreadView> {
     _edit.text = comment.body;
   });
 
-  Future<void> _save(String id) async {
-    final body = _edit.text.trim();
-    if (body.isEmpty) return;
-    await _run(() async {
-      await _git.updatePullRequestComment(widget.number, id, body);
-      if (!mounted) return;
-      setState(() {
-        _edited[id] = body;
-        _editing = null;
-      });
-      widget.onChanged();
-    }, 'The comment could not be saved');
-  }
+  Future<bool> _save(String id, String body) => _run(() async {
+    await _git.updatePullRequestComment(widget.number, id, body);
+    if (!mounted) return;
+    setState(() {
+      _edited[id] = body;
+      _editing = null;
+    });
+    widget.onChanged();
+  }, 'The comment could not be saved');
 
   GitBackend get _git => widget.git;
 
-  Future<void> _run(Future<void> Function() call, String failure) async {
-    if (_busy) return;
+  Future<bool> _run(Future<void> Function() call, String failure) async {
+    if (_busy) return false;
     final state = widget.state;
     setState(() => _busy = true);
-    await state.reported(failure, () async {
-      await call();
-    });
+    final done = await state.reported(failure, call);
     if (mounted) setState(() => _busy = false);
+    return done;
   }
 
   Future<void> _loadMore() async {
@@ -171,22 +159,10 @@ class _PullRequestThreadViewState() extends State<PullRequestThreadView> {
     }, 'Could not load more comments');
   }
 
-  Future<void> _send() async {
-    final body = _reply.text.trim();
-    if (body.isEmpty) return;
-    final drafts = widget.state.replyDrafts;
-    await _run(() async {
-      await _git.replyToPullRequestThread(
-        widget.number,
-        widget.thread.id,
-        body,
-      );
-      if (drafts[_draft]?.trim() == body) drafts.remove(_draft);
-      if (!mounted) return;
-      if (_reply.text.trim() == body) _reply.clear();
-      widget.onChanged();
-    }, 'Could not reply');
-  }
+  Future<bool> _send(String body) => _run(() async {
+    await _git.replyToPullRequestThread(widget.number, widget.thread.id, body);
+    if (mounted) widget.onChanged();
+  }, 'Could not reply');
 
   Future<bool> _react(
     BridgeThreadComment comment,
@@ -219,8 +195,14 @@ class _PullRequestThreadViewState() extends State<PullRequestThreadView> {
     final thread = widget.thread;
     final detail = widget.detail;
     final canReply = detail?.reply ?? false;
-    final canResolve = detail?.resolve ?? false;
     final canEdit = detail?.editComment ?? false;
+    final resolve = (detail?.resolve ?? false) && thread.canResolve
+        ? SecondaryButton(
+            key: Key('thread resolve ${thread.id}'),
+            label: thread.resolved ? 'Unresolve' : 'Resolve',
+            onPressed: () => unawaited(_resolve()),
+          )
+        : null;
     final comments = _comments;
     final remarks = threadText(comments).isNotEmpty;
     final count = thread.commentCount;
@@ -290,15 +272,24 @@ class _PullRequestThreadViewState() extends State<PullRequestThreadView> {
           if (_open) ...[
             for (final comment in comments)
               if (_editing == comment.id)
-                _CommentEditor(
-                  id: comment.id,
-                  controller: _edit,
-                  onSave: () => unawaited(_save(comment.id)),
+                CommentField(
+                  fieldKey: Key('edit ${comment.id}'),
+                  text: _edit,
+                  hint: 'Edit comment',
+                  send: 'Save',
+                  onSend: (body) => _save(comment.id, body),
                   onCancel: () => setState(() => _editing = null),
+                  autofocus: true,
+                  maxLines: 8,
+                  maxLength: commentMaxLength,
                 )
               else
-                _Comment(
-                  comment: comment,
+                RemoteComment(
+                  id: comment.id,
+                  author: comment.author,
+                  at: comment.at,
+                  body: comment.body,
+                  reactions: comment.reactions ?? const [],
                   onEdit: canEdit && comment.canEdit
                       ? () => _startEdit(comment)
                       : null,
@@ -315,154 +306,18 @@ class _PullRequestThreadViewState() extends State<PullRequestThreadView> {
                 ),
               ),
             if (canReply)
-              CallbackShortcuts(
-                bindings: {
-                  const SingleActivator(.enter, meta: true): () =>
-                      unawaited(_send()),
-                  const SingleActivator(.enter, control: true): () =>
-                      unawaited(_send()),
-                },
-                child: WithoutKeys(
-                  builder: (keys) => TextField(
-                    key: Key('thread reply ${thread.id}'),
-                    controller: _reply,
-                    inputFormatters: [keys],
-                    contextMenuBuilder: keys.menu,
-                    onChanged: (text) =>
-                        widget.state.replyDrafts[_draft] = text,
-                    minLines: 1,
-                    maxLines: 4,
-                    style: compactStyle(ws.text),
-                    decoration: .collapsed(
-                      hintText: 'Reply',
-                      hintStyle: TextStyle(color: ws.textMuted),
-                    ),
-                  ),
-                ),
-              ),
-            Wrap(
-              alignment: .end,
-              spacing: WsMetrics.space2,
-              children: [
-                if (canResolve && thread.canResolve)
-                  SecondaryButton(
-                    key: Key('thread resolve ${thread.id}'),
-                    label: thread.resolved ? 'Unresolve' : 'Resolve',
-                    onPressed: () => unawaited(_resolve()),
-                  ),
-                if (canReply)
-                  ValueListenableBuilder(
-                    valueListenable: _reply,
-                    builder: (context, typed, _) => PrimaryButton(
-                      key: Key('thread send ${thread.id}'),
-                      label: 'Reply',
-                      onPressed: typed.text.trim().isEmpty
-                          ? null
-                          : () => unawaited(_send()),
-                      disabledReason: 'Write something first',
-                    ),
-                  ),
-              ],
-            ),
+              CommentField(
+                fieldKey: Key('thread reply ${thread.id}'),
+                sendKey: Key('thread send ${thread.id}'),
+                draft: (widget.state.replyDrafts, _draft),
+                hint: 'Reply',
+                send: 'Reply',
+                onSend: _send,
+                extras: [?resolve],
+              )
+            else if (resolve != null)
+              Align(alignment: .centerRight, child: resolve),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-class const _Comment({
-  required final BridgeThreadComment comment,
-  required final VoidCallback? onEdit,
-  required final Future<bool> Function(String content, bool reacted)? onReact,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final when = activityTime(comment.at);
-    return Column(
-      crossAxisAlignment: .stretch,
-      children: [
-        Text(
-          '${comment.author ?? 'Someone'} · $when',
-          style: smallStyle(ws.textMuted, WsMetrics.fwMedium),
-        ),
-        Row(
-          crossAxisAlignment: .start,
-          children: [
-            Expanded(child: MarkdownView(text: comment.body, chat: true)),
-            if (onEdit case final edit?)
-              LiquidIconButton(
-                icon: LucideIcons.pencil,
-                tooltip: 'Edit comment',
-                onPressed: edit,
-              ),
-          ],
-        ),
-        ReactionBar(
-          key: ValueKey(comment.id),
-          reactions: comment.reactions ?? const [],
-          canReact: onReact != null,
-          onReact: onReact ?? (_, _) async => false,
-        ),
-      ],
-    );
-  }
-}
-
-class const _CommentEditor({
-  required final String id,
-  required final TextEditingController controller,
-  required final VoidCallback onSave,
-  required final VoidCallback onCancel,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(.enter, meta: true): onSave,
-        const SingleActivator(.enter, control: true): onSave,
-        const SingleActivator(.escape): onCancel,
-      },
-      child: Column(
-        crossAxisAlignment: .stretch,
-        spacing: WsMetrics.space2,
-        children: [
-          WithoutKeys(
-            builder: (keys) => TextField(
-              key: Key('edit $id'),
-              contextMenuBuilder: keys.menu,
-              controller: controller,
-              autofocus: true,
-              minLines: 1,
-              maxLines: 8,
-              inputFormatters: [
-                keys,
-                LengthLimitingTextInputFormatter(commentMaxLength),
-              ],
-              style: compactStyle(ws.text),
-              decoration: .collapsed(
-                hintText: 'Edit comment',
-                hintStyle: TextStyle(color: ws.textMuted),
-              ),
-            ),
-          ),
-          Wrap(
-            alignment: .end,
-            spacing: WsMetrics.space2,
-            children: [
-              GhostButton(label: 'Cancel', onPressed: onCancel),
-              ValueListenableBuilder(
-                valueListenable: controller,
-                builder: (context, typed, _) => PrimaryButton(
-                  label: 'Save',
-                  onPressed: typed.text.trim().isEmpty ? null : onSave,
-                  disabledReason: 'Write something first',
-                ),
-              ),
-            ],
-          ),
         ],
       ),
     );
