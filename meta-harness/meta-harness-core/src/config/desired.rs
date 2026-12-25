@@ -60,7 +60,32 @@ pub struct BlockReport {
 pub struct ApplyReport {
     pub revision: u64,
     pub blocks: Vec<BlockReport>,
+    pub newer: Vec<Block>,
     pub values: BTreeMap<String, ValueKeys>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct Choices {
+    pub overwrite: Vec<Block>,
+    pub seen: Vec<Change>,
+    pub leave: Vec<Block>,
+}
+
+impl Choices {
+    pub(crate) fn check_seen(&self, host: &Blocks) -> Result<(), String> {
+        let seen = self.seen.iter();
+        let changed: Vec<String> = seen
+            .filter(|seen| !seen.stands_in(host))
+            .map(|seen| seen.block().name)
+            .collect();
+        if changed.is_empty() {
+            return Ok(());
+        }
+        Err(format!(
+            "Changed on this agent host since it was shown: {}. Nothing was replaced.",
+            changed.join(", ")
+        ))
+    }
 }
 
 pub(crate) enum Verdict {
@@ -73,7 +98,7 @@ pub(crate) struct Plan {
     pub target: Blocks,
     pub baseline: Blocks,
     pub verdicts: Vec<(Block, Verdict)>,
-    pub own: BTreeSet<Block>,
+    pub newer: Vec<Block>,
 }
 
 impl Plan {
@@ -98,26 +123,22 @@ impl Plan {
         ApplyReport {
             revision,
             blocks,
+            newer: self.newer,
             values,
         }
     }
 }
 
-pub(crate) fn plan(
-    host: &Blocks,
-    baseline: &Blocks,
-    desired: &Blocks,
-    overwrite: &[Block],
-    leave: &[Block],
-) -> Plan {
+pub(crate) fn plan(host: &Blocks, baseline: &Blocks, desired: &Blocks, choices: &Choices) -> Plan {
     let mut plan = Plan {
         target: host.clone(),
         baseline: baseline.clone(),
         verdicts: Vec::new(),
-        own: BTreeSet::new(),
+        newer: Vec::new(),
     };
-    let overwrite: BTreeSet<&Block> = overwrite.iter().collect();
-    let leave: BTreeSet<&Block> = leave.iter().collect();
+    let seen: Vec<Block> = choices.seen.iter().map(Change::block).collect();
+    let overwrite: BTreeSet<&Block> = choices.overwrite.iter().chain(&seen).collect();
+    let leave: BTreeSet<&Block> = choices.leave.iter().collect();
     macro_rules! reconcile {
         ($field:ident, $kind:ident, $value:ident) => {
             plan_map(
@@ -125,7 +146,7 @@ pub(crate) fn plan(
                 [&host.$field, &baseline.$field, &desired.$field],
                 [&overwrite, &leave],
                 [&mut plan.target.$field, &mut plan.baseline.$field],
-                (&mut plan.verdicts, &mut plan.own),
+                (&mut plan.verdicts, &mut plan.newer),
                 |name, $value| Change::$kind { name, $value },
             )
         };
@@ -139,7 +160,7 @@ fn plan_map<T: Clone + PartialEq>(
     [host, baseline, desired]: [&BTreeMap<String, T>; 3],
     [overwrite, leave]: [&BTreeSet<&Block>; 2],
     [target, next]: [&mut BTreeMap<String, T>; 2],
-    (verdicts, own): (&mut Vec<(Block, Verdict)>, &mut BTreeSet<Block>),
+    (verdicts, newer): (&mut Vec<(Block, Verdict)>, &mut Vec<Block>),
     change: impl Fn(String, Option<T>) -> Change,
 ) {
     fn set<T: Clone>(map: &mut BTreeMap<String, T>, name: &str, value: Option<&T>) {
@@ -170,18 +191,18 @@ fn plan_map<T: Clone + PartialEq>(
             if leave.contains(&block) {
                 set(next, name, d.filter(|_| h.is_none()));
             }
+            if b.is_some() && d != b {
+                newer.push(block.clone());
+            }
             Verdict::Keep(change(name.clone(), h.cloned()))
         };
-        if h != b && !matches!(verdict, Verdict::Keep(_)) {
-            own.insert(block.clone());
-        }
         if h.is_some() || d.is_some() {
             verdicts.push((block, verdict));
         }
     }
 }
 
-pub(crate) fn check(follows: &Follows, overwrite: &[Block], leave: &[Block]) -> Result<(), String> {
+pub(crate) fn check(follows: &Follows, choices: &Choices) -> Result<(), String> {
     for (what, text) in [
         ("A Workspace id", &follows.workspace),
         ("A Workspace name", &follows.name),
@@ -191,7 +212,12 @@ pub(crate) fn check(follows: &Follows, overwrite: &[Block], leave: &[Block]) -> 
         }
         check_text(what, text, MAX_SUMMARY)?;
     }
-    if overwrite.len().max(leave.len()) > 3 * MAX_ENTRIES {
+    let Choices {
+        overwrite,
+        seen,
+        leave,
+    } = choices;
+    if overwrite.len().max(seen.len()).max(leave.len()) > 3 * MAX_ENTRIES {
         return Err(format!(
             "At most {} blocks can be overwritten or left alone at once.",
             3 * MAX_ENTRIES

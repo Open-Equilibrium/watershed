@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use liquid_core::LIQUID_AI;
-use meta_harness_core::{Block, BlockKind, BlockState, SetChoice, Sets, ToolChanges};
+use meta_harness_core::{Block, BlockKind, BlockState, Choices, SetChoice, Sets, ToolChanges};
 
 use crate::api::handoff::BridgeConfigKind;
 use crate::api::session::{AgentHost, run};
@@ -42,13 +42,6 @@ pub struct BridgeSent {
     pub workspace: String,
     pub blocks: Vec<BridgeSentBlock>,
     pub own: Vec<String>,
-    pub taken: Vec<BridgeTakenBlock>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeTakenBlock {
-    pub take_over: String,
-    pub block: BridgeBlock,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,7 +83,9 @@ pub struct BridgeValueKeys {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeApplyReport {
+    pub revision: u32,
     pub blocks: Vec<BridgeBlockReport>,
+    pub newer: Vec<BridgeBlock>,
     pub values: Vec<BridgeValueKeys>,
 }
 
@@ -121,10 +116,10 @@ impl AgentHost {
         &self,
         follows: BridgeFollows,
         desired: BridgeCapabilities,
-        overwrite: Vec<BridgeBlock>,
+        seen: Vec<BridgeBlockReport>,
         leave: Vec<BridgeBlock>,
     ) -> Result<BridgeApplyReport, String> {
-        self.capabilities_apply_in(&threads::folder()?, follows, desired, [overwrite, leave])
+        self.capabilities_apply_in(&threads::folder()?, follows, desired, (seen, leave))
     }
 
     pub(crate) fn capabilities_apply_in(
@@ -132,7 +127,7 @@ impl AgentHost {
         folder: &Path,
         follows: BridgeFollows,
         desired: BridgeCapabilities,
-        [overwrite, leave]: [Vec<BridgeBlock>; 2],
+        (seen, leave): (Vec<BridgeBlockReport>, Vec<BridgeBlock>),
     ) -> Result<BridgeApplyReport, String> {
         let liq = LiqPaths::of(self)?;
         let leave: Vec<Block> = leave.mirror();
@@ -143,9 +138,15 @@ impl AgentHost {
         }
         let (blocks, invalid) = desired.blocks();
         let mut blocks = liq.sent(blocks);
-        let mut overwrite: Vec<Block> = overwrite.mirror();
-        overwrite.retain(|block| {
-            block.kind != BlockKind::McpServer || !invalid.contains_key(&block.name)
+        let sendable = |found: &BridgeBlockReport| {
+            found.kind != BridgeConfigKind::McpServer || !invalid.contains_key(&found.name)
+        };
+        let seen = seen.into_iter().filter(sendable);
+        let seen = seen.map(|found| Ok(liq.sent_change(found.on_host()?)));
+        let seen = seen.collect::<Result<Vec<_>, String>>()?;
+        let ours = super::skills::names().map(|name| Block {
+            kind: BlockKind::Skill,
+            name: name.to_owned(),
         });
         if !invalid.is_empty() {
             let compared = run(self.host.compare(&follows.workspace, blocks.clone()))?;
@@ -161,9 +162,12 @@ impl AgentHost {
                 }
             }
         }
-        let report = run(self
-            .host
-            .apply(follows.mirror(), blocks, sets, overwrite, leave))?;
+        let choices = Choices {
+            overwrite: ours.collect(),
+            seen,
+            leave,
+        };
+        let report = run(self.host.apply(follows.mirror(), blocks, sets, choices))?;
         BridgeApplyReport::of(liq.read_report(report), invalid)
     }
 

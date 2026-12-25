@@ -128,7 +128,10 @@ fn a_host_version_is_imported_once_and_only_a_differing_one_is_taken_over() {
         host_text: host_text.map(Into::into),
         host_files: None,
     };
-    let take = |report| space.capabilities_take_over("Build server".into(), report);
+    let shown = space.capabilities_export().unwrap();
+    let take = |report: BridgeBlockReport| {
+        space.capabilities_take_over("Build server".into(), shown.clone(), vec![report])
+    };
     for state in [BridgeBlockState::Failed, BridgeBlockState::Pending] {
         assert!(take(report(state, None)).is_err());
     }
@@ -142,9 +145,13 @@ fn a_host_version_is_imported_once_and_only_a_differing_one_is_taken_over() {
     assert_eq!(newest(), imported);
     let before = changes.lock().unwrap().len();
     let host = server.replace("{}", "{\"GITHUB_TOKEN\": null}");
-    take(report(BridgeBlockState::Differs, Some(&host))).unwrap();
+    let differs = report(BridgeBlockState::Differs, Some(&host));
+    take(differs.clone()).unwrap();
     assert!(changes.lock().unwrap().len() > before);
-    assert_eq!(newest(), "Took over “github.json” from “Build server”");
+    let taken = "Took over “github.json” from “Build server”";
+    assert_eq!(newest(), taken);
+    assert!(take(differs).unwrap_err().contains("since it was shown"));
+    assert_eq!(newest(), taken);
     let tree = space.capabilities().unwrap();
     let github = space.capabilities_code_text(tree.mcp_servers[0].id.clone());
     assert!(github.unwrap().contains("GITHUB_TOKEN"));

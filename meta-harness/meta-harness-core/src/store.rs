@@ -7,9 +7,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 
 use crate::config::{
-    Action, ApplyReport, Block, BlockState, Blocks, Catalog, Current, Follows, HostSets, LogEntry,
-    MAX_ENTRIES, MAX_SUMMARY, Managed, Proposal, Proposed, ServerTools, Sets, ValueKind, Versions,
-    apply, check_blocks, check_change, check_size, check_text, desired, diff_blocks,
+    Action, ApplyReport, BlockState, Blocks, Catalog, Choices, Current, Follows, HostSets,
+    LogEntry, MAX_ENTRIES, MAX_SUMMARY, Managed, Proposal, Proposed, ServerTools, Sets, ValueKind,
+    Versions, apply, check_blocks, check_change, check_size, check_text, desired, diff_blocks,
     instance_homes, json, server_tools, sets, shared, tools, values, versions,
 };
 use crate::thread_sets::{self, Binding, Offered};
@@ -300,7 +300,7 @@ impl Store {
     }
 
     pub fn follow(&self, follows: &Follows) -> Result<(), String> {
-        desired::check(follows, &[], &[])?;
+        desired::check(follows, &Choices::default())?;
         desired::follow(&self.db(), follows)
     }
 
@@ -310,7 +310,7 @@ impl Store {
         desired::followed(&db, workspace)?;
         let base = current(&db)?;
         let baseline = desired::baseline(&db, workspace)?;
-        let plan = desired::plan(&base.blocks, &baseline, wanted, &[], &[]);
+        let plan = desired::plan(&base.blocks, &baseline, wanted, &Choices::default());
         Ok(plan.report(base.revision, base.values, || BlockState::Pending))
     }
 
@@ -319,19 +319,20 @@ impl Store {
         workspace: &Follows,
         wanted: &Blocks,
         sets: Option<&Sets>,
-        [overwrite, leave]: [&[Block]; 2],
+        choices: &Choices,
         write: impl Fn(&Blocks) -> Result<(), String>,
         placed: impl FnOnce(&Catalog) -> Managed,
     ) -> Result<ApplyReport, String> {
-        desired::check(workspace, overwrite, leave)?;
+        desired::check(workspace, choices)?;
         check_blocks(wanted)?;
         sets.map_or(Ok(()), |sets| sets::check(sets, wanted))?;
         let mut db = self.db();
         let tx = db.transaction().map_err(failed)?;
         desired::followed(&tx, &workspace.workspace)?;
         let base = current(&tx)?;
+        choices.check_seen(&base.blocks)?;
         let baseline = desired::baseline(&tx, &workspace.workspace)?;
-        let plan = desired::plan(&base.blocks, &baseline, wanted, overwrite, leave);
+        let plan = desired::plan(&base.blocks, &baseline, wanted, choices);
         check_size(&plan.target)?;
         desired::follow(&tx, workspace)?;
         if let Some(before) = sets::load(&tx)? {

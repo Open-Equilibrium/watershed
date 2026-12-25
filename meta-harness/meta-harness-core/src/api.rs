@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::config::{
-    Block, Blocks, Change, Follows, McpServer, ServerTools, SetChoice, Sets, ToolChanges, ValueKind,
+    Blocks, Change, Choices, Follows, McpServer, ServerTools, SetChoice, Sets, ToolChanges,
+    ValueKind,
 };
 use crate::diff::{DiffFile, DiffSource};
 use crate::files::ContentQuery;
@@ -20,7 +21,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 53;
+pub const API_VERSION: u32 = 54;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -798,8 +799,7 @@ pub(crate) enum ConfigCall {
         workspace: Follows,
         blocks: Blocks,
         sets: Option<Box<Sets>>,
-        overwrite: Vec<Block>,
-        leave: Vec<Block>,
+        choices: Choices,
     },
     Compare {
         workspace: String,

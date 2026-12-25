@@ -1,7 +1,7 @@
 use meta_harness_core::Change;
 
 use crate::api::capabilities::{
-    BridgeBlock, BridgeBlockState, BridgeCapabilities, BridgeCapabilityText, BridgeFollows,
+    BridgeBlockReport, BridgeBlockState, BridgeCapabilities, BridgeCapabilityText, BridgeFollows,
     BridgeSkill,
 };
 use crate::api::handoff::{BridgeConfigKind, BridgeDirection};
@@ -141,18 +141,28 @@ fn a_workspace_applies_its_capabilities_and_sees_what_changed_on_the_host() {
         .unwrap();
     assert_eq!(rules.state, BridgeBlockState::Differs);
     assert_eq!(rules.host_text.as_deref(), Some("Run all tests."));
+    let newer = |rules: &str| {
+        let wanted = desired(rules);
+        let report = host.capabilities_compare("ws-north".to_owned(), wanted);
+        report.unwrap().newer.len()
+    };
+    assert_eq!(
+        (newer("Run the tests."), newer("Run the tests first.")),
+        (0, 1)
+    );
 
-    let overwrite = vec![BridgeBlock {
-        kind: BridgeConfigKind::Instruction,
-        name: "rules".to_owned(),
-    }];
-    host.capabilities_apply(
-        north(),
-        desired("Run the tests first."),
-        overwrite,
-        Vec::new(),
-    )
-    .unwrap();
+    let replace = |seen: &BridgeBlockReport| {
+        let wanted = desired("Run the tests first.");
+        host.capabilities_apply(north(), wanted, vec![seen.clone()], Vec::new())
+    };
+    edit(&host, "rules", "Run no tests.");
+    assert!(replace(rules).unwrap_err().contains("since it was shown"));
+    assert_eq!(
+        run(host.host.config()).unwrap().blocks.instructions["rules"],
+        "Run no tests."
+    );
+    edit(&host, "rules", "Run all tests.");
+    replace(rules).unwrap();
     assert_eq!(
         run(host.host.config()).unwrap().blocks.instructions["rules"],
         "Run the tests first."

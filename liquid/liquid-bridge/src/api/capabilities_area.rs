@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use liquid_core::{
-    Actor, Applied, CapabilityRef, Created, Error, McpConnects, Mutation, PageId, TakenOver,
-    TakenSets, Workspace,
+    Actor, Applied, CapabilityRef, CapabilityVersions, Created, Error, McpConnects, Mutation,
+    PageId, TakenOver, TakenSets, Workspace,
 };
 use meta_harness_core::{McpServer, fixed_version};
 
@@ -312,41 +312,39 @@ impl LiquidWorkspace {
     pub fn capabilities_take_over(
         &self,
         host: String,
-        block: BridgeBlockReport,
-    ) -> Result<Option<String>, String> {
-        if block.state != BridgeBlockState::Differs {
-            return Err("Only a host version that differs can be taken over.".into());
-        }
-        let (mut instructions, mut skills, mut mcp_servers) =
-            (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
-        match block.kind {
-            BridgeConfigKind::Instruction => {
-                instructions.insert(block.name, block.host_text);
-            }
-            BridgeConfigKind::Skill => {
-                not_ours(&block.name)?;
-                skills.insert(block.name, block.host_files.mirror());
-            }
-            BridgeConfigKind::McpServer => {
-                mcp_servers.insert(block.name, block.host_text);
-            }
-        }
-        let take = Mutation::TakeOver {
-            host,
-            instructions,
-            skills,
-            mcp_servers,
-            sets: TakenSets::default(),
+        shown: BridgeCapabilities,
+        found: Vec<BridgeBlockReport>,
+    ) -> Result<(), String> {
+        let shown = CapabilityVersions {
+            instructions: texts(shown.instructions),
+            skills: host_skills(shown.skills),
+            mcp_servers: texts(shown.mcp_servers),
         };
-        let action = match self.mutate(take) {
-            Ok(applied) => applied.action,
-            Err(Error::NoChange) => return Ok(None),
-            Err(error) => return Err(message(error)),
+        let mut theirs = CapabilityVersions::default();
+        for block in found {
+            if block.state != BridgeBlockState::Differs {
+                return Err("Only a host version that differs can be imported.".into());
+            }
+            match block.kind {
+                BridgeConfigKind::Instruction => {
+                    theirs.instructions.insert(block.name, block.host_text);
+                }
+                BridgeConfigKind::Skill => {
+                    not_ours(&block.name)?;
+                    theirs.skills.insert(block.name, block.host_files.mirror());
+                }
+                BridgeConfigKind::McpServer => {
+                    theirs.mcp_servers.insert(block.name, block.host_text);
+                }
+            }
+        }
+        let take = |workspace: &mut Workspace<Replica>, owner: &Actor| {
+            workspace.take_changed(owner.clone(), host, &shown, theirs)
         };
-        let taken = self.ask(|workspace| Ok(workspace.export_capabilities()?.taken))?;
-        Ok(taken
-            .into_keys()
-            .find(|take_over| take_over.starts_with(action.as_str())))
+        match self.change(take) {
+            Ok(_) | Err(Error::NoChange) => Ok(()),
+            Err(error) => Err(message(error)),
+        }
     }
 
     pub fn capabilities_import(

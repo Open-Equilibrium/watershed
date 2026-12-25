@@ -6,14 +6,14 @@ use liquid_core::{
 };
 use meta_harness_core::{
     ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, Change, Current, Diagnostic,
-    Follows, McpServer, Sent, SentBlock, SyntaxCheck, TakenBlock, ValueKeys,
+    Follows, McpServer, Sent, SentBlock, SyntaxCheck, ValueKeys,
 };
 
 use super::{Mirror, mirrors, same_fields, same_kinds};
 use crate::api::capabilities::{
     BridgeApplyReport, BridgeBlock, BridgeBlockReport, BridgeBlockState, BridgeCapabilities,
     BridgeCapabilityText, BridgeCheck, BridgeDiagnostic, BridgeFollows, BridgeSent,
-    BridgeSentBlock, BridgeSkill, BridgeTakenBlock, BridgeValueKeys,
+    BridgeSentBlock, BridgeSkill, BridgeValueKeys,
 };
 use crate::api::capabilities_area::{
     BridgeCapabilityEdit, BridgeCapabilityEntry, BridgeCapabilityKind, BridgeCodeReview,
@@ -33,8 +33,7 @@ same_kinds! {
 same_fields! {
     BridgeFollows = Follows { workspace, name }
     BridgeBlock = Block { kind, name }
-    BridgeSent = Sent { workspace, blocks, own, taken }
-    BridgeTakenBlock = TakenBlock { take_over, block }
+    BridgeSent = Sent { workspace, blocks, own }
     BridgeSentBlock = SentBlock { block, id }
 }
 
@@ -181,13 +180,34 @@ impl BridgeApplyReport {
             blocks.push(BridgeBlockReport::of(Block { kind, name }, state)?);
         }
         Ok(Self {
+            revision: u32::try_from(report.revision).unwrap_or(u32::MAX),
             blocks,
+            newer: report.newer.mirror(),
             values: report.values.mirror(),
         })
     }
 }
 
 impl BridgeBlockReport {
+    pub(crate) fn on_host(self) -> Result<Change, String> {
+        let name = self.name;
+        Ok(match self.kind {
+            BridgeConfigKind::Instruction => Change::Instruction {
+                name,
+                text: self.host_text,
+            },
+            BridgeConfigKind::Skill => Change::Skill {
+                name,
+                files: self.host_files.mirror(),
+            },
+            BridgeConfigKind::McpServer => {
+                let server = self.host_text.map(|text| serde_json::from_str(&text));
+                let server = server.transpose().map_err(|error| error.to_string())?;
+                Change::McpServer { name, server }
+            }
+        })
+    }
+
     fn of(block: Block, state: BlockState) -> Result<Self, String> {
         let mut report = Self {
             kind: block.kind.mirror(),
