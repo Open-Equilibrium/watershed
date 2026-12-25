@@ -327,6 +327,7 @@ fn a_suspicious_row_from_outside_is_held_until_a_person_lets_it_through() {
         .with_core(|core| core.receive_row(&table, &cells))
         .unwrap()
         .unwrap()
+        .0
         .to_string();
     let screened = d.space.work_on_next().unwrap();
     assert_eq!(
