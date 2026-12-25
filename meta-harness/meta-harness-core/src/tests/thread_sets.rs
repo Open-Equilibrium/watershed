@@ -2227,7 +2227,7 @@ async fn a_snapshot_of_only_repository_identities_keeps_the_threads_known() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_set_brings_its_new_servers_along_before_t3_has_taken_them() {
     let own = json!({"enabled": false, "transport": {"type": "http", "url": "https://own"}});
-    let settings = json!({"settings": {"mcpServers": {"own": own}}});
+    let settings = json!({"mcpServers": {"own": own}});
     let reads = AtomicUsize::default();
     let docs = json!({"mcpServers": {"docs": true}});
     let fake = Fake::start(move |tag, _, id| match tag {
@@ -2235,8 +2235,8 @@ async fn a_set_brings_its_new_servers_along_before_t3_has_taken_them() {
             id,
             vec![listed(vec![row("idle", docs.clone(), Value::Null)])],
         )],
-        "server.getConfig" if reads.fetch_add(1, Ordering::SeqCst) > 0 => Vec::new(),
-        "server.getConfig" => vec![ok(id, settings.clone())],
+        "server.getSettings" if reads.fetch_add(1, Ordering::SeqCst) > 0 => Vec::new(),
+        "server.getSettings" => vec![ok(id, settings.clone())],
         _ => vec![ok(id, json!({}))],
     })
     .await;
@@ -2256,7 +2256,7 @@ async fn a_set_brings_its_new_servers_along_before_t3_has_taken_them() {
         store.apply_placed(&north, &blocks, Some(&next), [&[], &[]], written, placed)
     });
     let between = async {
-        fake.received("server.getConfig", 2).await;
+        fake.received("server.getSettings", 2).await;
         threads.settle(&client, &store).await.unwrap();
     };
     tokio::select! {
@@ -2270,17 +2270,17 @@ async fn a_set_brings_its_new_servers_along_before_t3_has_taken_them() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_thread_never_turns_on_what_a_person_added_to_t3_or_switched_off_there() {
     let own = json!({"enabled": false, "transport": {"type": "http", "url": "https://own"}});
-    let settings = json!({"settings": {
+    let settings = json!({
         "mcpServers": {"docs": own},
         "projectSettingsOverrides": {"p": {"mcpServers": {"mail": own, "wiki": {"enabled": true}}}},
         "disabledSkills": ["Review"],
-    }});
+    });
     let fake = Fake::start(move |tag, _, id| match tag {
         SHELL => vec![chunk(
             id,
             vec![listed(vec![row("idle", json!({}), Value::Null)])],
         )],
-        "server.getConfig" => vec![ok(id, settings.clone())],
+        "server.getSettings" => vec![ok(id, settings.clone())],
         _ => vec![ok(id, json!({}))],
     })
     .await;
