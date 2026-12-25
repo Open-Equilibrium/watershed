@@ -5,9 +5,20 @@ import unittest
 from test_m1_validation_contract import ROOT, tracked
 
 COPIES = ROOT / "liquid/third-party"
+ADDED = {"LICENSE", "src/arena.rs"}
+SPLICE = b"        slab.data.splice(index, local_del, values);\n"
 CHANGES = {
-    "Cargo.toml": b'\n[lints.rust]\nunused_imports = "allow"\n',
-    "src/raw.rs": b"    slab.data.shrink_to(index + values.len());\n",
+    "Cargo.toml": [(b'\n[lints.rust]\nunused_imports = "allow"\n', b"", 1)],
+    "src/lib.rs": [(b"mod arena;\n", b"", 1)],
+    "src/raw.rs": [
+        (b"use crate::arena::Arena;\n", b"", 1),
+        (b"    data: Arena,\n", b"    data: Vec<u8>,\n", 1),
+        (b"data: Vec::new().into() }", b"data: Vec::new() }", 1),
+        (b"data: data.to_vec().into(),\n", b"data: data.to_vec(),\n", 1),
+        (SPLICE, b"        splice_bytes(&mut slab.data, index, local_del, values);\n", 2),
+        (b"        right.into()\n", b"        right\n", 1),
+        (b"    slab.data.shrink_to(index + values.len());\n", b"", 1),
+    ],
 }
 PUBLISHED = "0645f26d2b9b6ee8bcea18924a049e81ce1c2fe84df41b774d6913a301bf3264"
 
@@ -30,10 +41,10 @@ class ThirdParty(unittest.TestCase):
         digest = hashlib.sha256()
         for path in sorted(tracked(ROOT, "liquid/third-party/hexane")):
             name, content = path.relative_to(folder).as_posix(), path.read_bytes()
-            if name in CHANGES:
-                self.assertEqual(content.count(CHANGES[name]), 1, name)
-                content = content.replace(CHANGES[name], b"")
-            if name != "LICENSE":
+            for ours, theirs, times in CHANGES.get(name, []):
+                self.assertEqual(content.count(ours), times, (name, ours))
+                content = content.replace(ours, theirs)
+            if name not in ADDED:
                 digest.update(name.encode() + b"\0" + content + b"\0")
         self.assertEqual(digest.hexdigest(), PUBLISHED)
 
