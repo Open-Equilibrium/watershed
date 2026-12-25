@@ -181,6 +181,11 @@ extension _ChangeRowsEditing on _AutomationEditorState {
     final sourced = cell.from != null || cell.fromRow;
     final linking = field?.kind == .link;
     final linked = cell.value?.links.length ?? 0;
+    final alike = field == null
+        ? const <BridgeField>[]
+        : linking
+        ? _linksAlike(field)
+        : _fields((known) => known.kind == field.kind && _copyable(known.kind));
     final sources = <Choice>[
       if (field != null) ...[
         if (!linking)
@@ -189,15 +194,7 @@ extension _ChangeRowsEditing on _AutomationEditorState {
           ('empty', !sourced, () => source(value: emptyValue)),
         if (_linksHere(field))
           ('this row', cell.fromRow, () => source(fromRow: true)),
-        ..._fieldChoices(
-          linking
-              ? _linksAlike(field)
-              : _fields(
-                  (known) => known.kind == field.kind && _copyable(known.kind),
-                ),
-          cell.from,
-          (known) => source(from: known.id),
-        ),
+        ..._fieldChoices(alike, cell.from, (known) => source(from: known.id)),
       ],
     ];
     return _Line(
@@ -215,6 +212,11 @@ extension _ChangeRowsEditing on _AutomationEditorState {
             (known) =>
                 set(_firstChange(known, _openChanges(known, others).first)),
           ),
+          fits:
+              field == null ||
+              _fits(field, cell.value) &&
+                  (cell.change == .set_ ||
+                      field.several && (linking || field.kind == .select)),
         ),
         if (open.length < 2 && cell.change == .set_)
           const Text('set to')
@@ -256,6 +258,7 @@ extension _ChangeRowsEditing on _AutomationEditorState {
             cell.from,
             _fieldOf(cell.from),
             sources,
+            fits: field == null || alike.any((known) => known.id == cell.from),
             unset: !linking
                 ? 'a value'
                 : linked == 0

@@ -70,6 +70,19 @@ BridgeCell? _firstValue(BridgeField field) => switch (field.kind) {
   _ => textValue(.text, ''),
 };
 
+bool _fits(BridgeField field, BridgeCell? value) => switch (value?.kind) {
+  _ when field.kind == .formula => true,
+  null || .empty => true,
+  .text => field.kind == .text,
+  .number => field.kind == .number,
+  .date => field.kind == .date,
+  .checkbox => field.kind == .checkbox,
+  .select || .options => field.kind == .select,
+  .links => field.kind == .link,
+  .files => field.kind == .file,
+  .agent || .id => false,
+};
+
 BridgeFilter _firstCondition(BridgeField field) => field.kind == .checkbox
     ? BridgeFilter(field: field.id, matches: .is_, value: checkedValue(true))
     : BridgeFilter(field: field.id, matches: .notEmpty);

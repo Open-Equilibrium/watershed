@@ -183,13 +183,14 @@ extension _SentenceEditing on _AutomationEditorState {
     BridgeField? field,
     List<Choice> choices, {
     String? unset,
+    bool fits = true,
   }) {
     final set = id != null || unset == null;
     return Token(
       name: name,
       label: field?.name ?? (set ? 'a removed field' : unset),
       reference: set,
-      danger: set && field == null,
+      danger: set && (field == null || !fits),
       choices: choices,
     );
   }
@@ -309,6 +310,7 @@ extension _SentenceEditing on _AutomationEditorState {
                     ),
             ),
           ),
+          fits: field == null || _fits(field, condition.value),
         ),
         Token(
           name: 'test $at',

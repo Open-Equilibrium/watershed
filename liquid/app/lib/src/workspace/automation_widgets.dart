@@ -54,6 +54,10 @@ class const _Attention({required final BridgeAttention attention})
         'Turned off: the option “$option” of “$field” in “$table” was removed, '
             'with the conditions and actions that used it. Choose another '
             'option where one is missing, then turn it on.',
+      BridgeAttention(kind: .fieldChanged, :final table, :final field) =>
+        'Turned off: its field “$field” of “$table” was changed, so conditions '
+            'or changes that use it no longer fit. Choose them again or remove '
+            'them, then turn it on.',
       BridgeAttention(:final table, :final field) =>
         'Turned off: its field “$field” of “$table” was removed, with the '
             'conditions and actions that used it. Choose another field where '

@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
@@ -112,6 +113,11 @@ List<String> _offered(WidgetTester tester, String name) => [
     label,
 ];
 
+List<String> _struck(WidgetTester tester) => [
+  for (final token in tester.widgetList<Token>(find.byType(Token)))
+    if (token.danger) token.name,
+];
+
 void main() {
   testWidgets('a step says which rows of a Table change and how, and the test '
       'names them', (tester) async {
@@ -199,6 +205,60 @@ void main() {
     await choose(tester, 'condition field 0 where 0', 'For');
     expect(saved(kit).steps.single.filters.single.matches, BridgeMatch.thisRow);
     expect(automation(kit).attention, isNull);
+  });
+
+  testWidgets('a field that was retyped is mended one part after the other', (
+    tester,
+  ) async {
+    final kit = await _trips(tester);
+    await _begin(tester);
+    await choose(tester, 'add where 0', 'Status');
+    await choose(tester, 'test 0 where 0', 'is');
+    await choose(tester, 'add cell 0', 'Status');
+    await choose(tester, 'cell value 0 0', 'Done');
+    kit.change(
+      mutation(
+        .setFieldKind,
+        block: kit.blockAt(1),
+        field: kit.id('status'),
+        fieldKind: .text,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(automation(kit).on_, isFalse);
+    expectOne(find.textContaining('its field “Status” of “Tasks” was changed'));
+    expect(_struck(tester), ['condition field 0 where 0', 'cell field 0 0']);
+
+    await rename(tester, 'Renamed');
+    expect(saved(kit).name, 'Renamed');
+    await choose(tester, 'condition field 0 where 0', 'For');
+    expect(saved(kit).steps.single.filters.single.matches, BridgeMatch.thisRow);
+    expect(automation(kit).attention?.kind, BridgeAttentionKind.fieldChanged);
+    expect(_struck(tester), ['cell field 0 0']);
+    await tap(tester, find.byKey(const Key('remove cell 0 0')));
+    expect(saved(kit).steps.single.cells, isEmpty);
+    expect(automation(kit).attention, isNull);
+  });
+
+  testWidgets('a change that adds is struck through once its field holds one', (
+    tester,
+  ) async {
+    final kit = await _trips(tester);
+    await _begin(tester);
+    await choose(tester, 'add cell 0', 'For');
+    await choose(tester, 'cell change 0 0', 'add');
+    expect(_struck(tester), isEmpty);
+    kit.change(
+      mutation(
+        .setFieldSeveral,
+        block: kit.blockAt(1),
+        field: kit.id('for'),
+        on: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(automation(kit).on_, isFalse);
+    expect(_struck(tester), ['cell field 0 0']);
   });
 
   testWidgets('another Table for the button leaves no step that could mean '
