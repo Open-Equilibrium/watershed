@@ -3,10 +3,11 @@ use super::*;
 use liquid_core::{Actor, AgentProfileId, Grant, Origin, Request, Target};
 
 impl Customers {
-    fn again(&self, rows: Vec<RowId>) -> Mutation {
+    pub(super) fn again(&self, rows: Vec<RowId>) -> Mutation {
         StartPagesAgain {
             block: self.table.clone(),
             rows,
+            template: None,
         }
     }
 

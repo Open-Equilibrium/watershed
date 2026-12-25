@@ -353,6 +353,7 @@ impl Walk {
         let again = StartPagesAgain {
             block: self.places[at].table.clone(),
             rows: vec![id],
+            template: None,
         };
         let done = self.did(again);
         let Some(before) = self.own[row].clone().filter(|_| !now.is_empty()) else {

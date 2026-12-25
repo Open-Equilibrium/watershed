@@ -206,7 +206,7 @@ impl BridgeMutation {
             RenameDatabase { block, name = text }
             SetTableIcon { block, icon = text }
             SetPageTemplate { block, template }
-            StartPagesAgain { block, rows: each_given(&self.rows, "row")? }
+            StartPagesAgain { block, rows: each_given(&self.rows, "row")?, template }
             AddField {
                 block, place: place(self.last, &self.after)?, name = text, kind: kind()?
             }

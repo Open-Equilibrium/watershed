@@ -931,7 +931,11 @@ impl<S: Store> Workspace<S> {
                 Mutation::SetPageTemplate { block, .. } => {
                     format!("Changed the Page template of {}", table(block))
                 }
-                Mutation::StartPagesAgain { block, rows } => {
+                Mutation::StartPagesAgain {
+                    block,
+                    rows,
+                    template,
+                } => {
                     let what = match rows.as_slice() {
                         [row] => format!(
                             "the Page of {}",
@@ -939,7 +943,11 @@ impl<S: Store> Workspace<S> {
                         ),
                         rows => format!("{} Pages of {}", rows.len(), table(block)),
                     };
-                    format!("Started {what} again from the Page template")
+                    let named = template
+                        .clone()
+                        .map(|template| ToldName::Page(template).later());
+                    let named = named.map_or_else(String::new, |named| format!(" {named}"));
+                    format!("Started {what} again from the Page template{named}")
                 }
                 Mutation::AddField { block, .. }
                 | Mutation::AddIdField { block, .. }

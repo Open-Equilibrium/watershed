@@ -26,6 +26,8 @@ use crate::{
 const MAX_PAGES_STARTED_AGAIN: usize = 100;
 const MAX_BLOCKS_STARTED_AGAIN: usize = 2_000;
 
+const OTHER_TEMPLATE: &str = "The Table shows another Page template than when this was proposed. Deny it and start the Pages again yourself.";
+const NO_LONGER_READ: &str = "This would write a Page template that its agent may not read. Deny it and start the Pages again yourself.";
 const NOT_WRITTEN: &str =
     "Nobody has written on these Pages yet, so they already show the template.";
 const SETTING: &str = "page-template";
@@ -654,15 +656,38 @@ impl<S: Store> Workspace<S> {
         Ok(touched)
     }
 
+    pub(crate) fn check_still_read(
+        &mut self,
+        proposer: &Permission,
+        table: &BlockId,
+        named: Option<&PageId>,
+    ) -> Result<(), Error> {
+        let shown = self.table_shows(table)?;
+        let Some(template) = shown.filter(|shown| named.is_none_or(|named| named == shown)) else {
+            return Ok(());
+        };
+        match self
+            .permission_allows(proposer, &Scope::Page(template))?
+            .read
+        {
+            true => Ok(()),
+            false => Err(refused(NO_LONGER_READ)),
+        }
+    }
+
     pub(crate) fn write_start_pages_again(
         &mut self,
         table: &BlockId,
         rows: &[RowId],
+        named: Option<&PageId>,
     ) -> Result<Written, Error> {
         let shown = self.table_shows(table)?;
         let Some(template) = shown else {
             return Err(refused("This Table has no Page template."));
         };
+        if named.is_some_and(|named| *named != template) {
+            return Err(refused(OTHER_TEMPLATE));
+        }
         if !self.is_shown_template(&template)? {
             return Err(refused(OWN_TABLES));
         }

@@ -510,7 +510,11 @@ impl<S: Store> Workspace<S> {
             Mutation::SetPageTemplate { block, template } => {
                 self.write_page_template(block, template.as_ref())
             }
-            Mutation::StartPagesAgain { block, rows } => self.write_start_pages_again(block, rows),
+            Mutation::StartPagesAgain {
+                block,
+                rows,
+                template,
+            } => self.write_start_pages_again(block, rows, template.as_ref()),
             Mutation::AddField {
                 block,
                 place,
