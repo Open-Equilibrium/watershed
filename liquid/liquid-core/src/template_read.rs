@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ROOT, ReadDoc, Value};
+use automerge::{AutoCommit, ROOT, ReadDoc};
 
 use crate::app::{ENTRY, put_connections, read_connections};
 use crate::app_files::read_files;
@@ -67,29 +67,6 @@ pub(crate) const VIEW: &[&str] = &[
     model::ROW_SORT,
     model::ROW_FILTER,
 ];
-
-fn take(
-    source: &AutoCommit,
-    from: &ObjId,
-    target: &mut AutoCommit,
-    to: &ObjId,
-    keys: &[&str],
-    names: &Names,
-) -> Result<(), Error> {
-    for key in keys {
-        match source.get(from, *key)? {
-            Some((Value::Object(kind), child)) => {
-                let made = target.put_object(to, *key, kind)?;
-                patch::copy(source, &child, target, &made, names)?;
-            }
-            Some((Value::Scalar(scalar), _)) => {
-                target.put(to, *key, patch::renamed(&scalar, names))?;
-            }
-            None => {}
-        }
-    }
-    Ok(())
-}
 
 const ORIGIN: &str = "origin/";
 const PAST_ORIGIN: &str = "origin0";
@@ -769,11 +746,10 @@ impl<S: Store> Workspace<S> {
                     if model::live(&target, BLOCKS, &id).is_none() {
                         let from = model::live(source, BLOCKS, view.block.as_str())
                             .ok_or(Error::NotFound)?;
-                        let to = model::insert(&mut target, BLOCKS, &id, &[])?;
-                        match taken(&view.kind, threads) {
-                            Some(keys) => take(source, &from, &mut target, &to, keys, names)?,
-                            None => patch::copy(source, &from, &mut target, &to, names)?,
-                        }
+                        let keys = taken(&view.kind, threads);
+                        let place = (BLOCKS, id.as_str());
+                        let to =
+                            patch::create(source, (&from, keys), &mut target, place, &[], names)?;
                         match view.kind {
                             BlockKind::Conversation => {
                                 crate::conversation::begin(&mut target, &to)?;
@@ -797,9 +773,9 @@ impl<S: Store> Workspace<S> {
                 None => crate::sort_key::between(last.as_deref(), None)?,
             };
             let fields = [(field, id.as_str()), (SORT, sort.as_str())];
-            let to = model::insert(&mut target, VIEWS, made.as_str(), &fields)?;
+            let (from, place) = ((&from, Some(VIEW)), (VIEWS, made.as_str()));
+            let to = patch::create(source, from, &mut target, place, &fields, names)?;
             last = Some(sort);
-            take(source, &from, &mut target, &to, VIEW, names)?;
             if let Some(joined) = joined {
                 joined::write(&mut target, &to, None, &joined.of_shown().renamed(names)?)?;
             }

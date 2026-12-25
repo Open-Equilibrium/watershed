@@ -13,6 +13,7 @@ String lastRun(BridgeLastRun? last) {
       'AI was not sure in ${plural(last.unsure.toInt(), 'row')}',
     if (last.assigned > 0) rows(last.assigned.toInt(), 'assigned'),
     if (last.set_ > 0) rows(last.set_.toInt(), 'set'),
+    if (last.changed > 0) rows(last.changed.toInt(), 'changed'),
     if (last.added > 0) rows(last.added.toInt(), 'added'),
     if (last.pages > 0)
       'created ${last.pages} ${last.pages == 1 ? 'Page' : 'Pages'}',
@@ -53,6 +54,10 @@ class const _Attention({required final BridgeAttention attention})
         'Turned off: the option “$option” of “$field” in “$table” was removed, '
             'with the conditions and actions that used it. Choose another '
             'option where one is missing, then turn it on.',
+      BridgeAttention(kind: .fieldChanged, :final table, :final field) =>
+        'Turned off: its field “$field” of “$table” was changed, so conditions '
+            'or changes that use it no longer fit. Choose them again or remove '
+            'them, then turn it on.',
       BridgeAttention(:final table, :final field) =>
         'Turned off: its field “$field” of “$table” was removed, with the '
             'conditions and actions that used it. Choose another field where '
@@ -84,6 +89,18 @@ class const _Facts({required final List<(String, Widget)> facts})
       ],
     );
   }
+}
+
+class const _Within(final List<Widget> lines) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const .only(left: _Line.keywordWidth, top: WsMetrics.space2),
+    child: Column(
+      crossAxisAlignment: .stretch,
+      spacing: WsMetrics.space2,
+      children: lines,
+    ),
+  );
 }
 
 class const _Line({

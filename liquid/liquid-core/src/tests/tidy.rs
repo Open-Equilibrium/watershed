@@ -431,6 +431,95 @@ fn a_page_with_a_draft_the_disk_refused_is_not_packed_from_memory() {
 }
 
 #[test]
+fn a_page_that_starts_again_is_packed_only_with_what_the_disk_holds() {
+    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (_, plan) = new_page(&mut w);
+    add_text(&mut w, &plan, None, "Agenda");
+    let table = commands::table_on(&mut w, &plan, "Customers");
+    let save = Mutation::DuplicatePage {
+        page: plan,
+        template: true,
+        with: Default::default(),
+        id: None,
+    };
+    let Created::Page(template) = created(&mut w, save) else {
+        panic!("a template")
+    };
+    let add = Mutation::AddRow {
+        block: table.clone(),
+        place: crate::Place::Last,
+        cells: Vec::new(),
+    };
+    let Created::Row(row) = created(&mut w, add) else {
+        panic!("a row")
+    };
+    let page = w.row_page(&table, &row).unwrap();
+    let (block, view) = add_text(&mut w, &page, None, "");
+    let title = Mutation::RenameView {
+        page: page.clone(),
+        view,
+        title: unlike(1, 1_400_000),
+    };
+    apply(&mut w, title).unwrap();
+    typing(&mut w, &page, &block, &"a".repeat(BIG_LOOSE_CHUNKS));
+    let set = Mutation::SetPageTemplate {
+        block: table.clone(),
+        template: Some(template),
+    };
+    apply(&mut w, set).unwrap();
+
+    let document = Document::Page(page.clone());
+    let blocks = |w: &mut Workspace<Flaky>| -> Vec<BlockId> {
+        let views = w.views(&page, 0, 99).unwrap();
+        views.into_iter().map(|view| view.block).collect()
+    };
+    let is_loose = |w: &mut Workspace<Flaky>| w.loose_documents().unwrap().contains(&document);
+    let start = || Mutation::StartPagesAgain {
+        block: table.clone(),
+        rows: vec![row.clone()],
+        template: None,
+    };
+    let mine = blocks(&mut w);
+    assert!(is_loose(&mut w));
+    w.store.failing = true;
+    apply(&mut w, start()).unwrap_err();
+    w.store.failing = false;
+    assert_eq!(blocks(&mut w), mine);
+
+    let change = {
+        let loaded = w.docs.get_mut(&document).unwrap();
+        loaded.doc.get_changes(&[]).pop().unwrap()
+    };
+    let brings = |w: &mut Workspace<Flaky>, brought: Vec<automerge::Change>| {
+        w.docs.get_mut(&document).unwrap().brought = brought;
+    };
+    brings(&mut w, vec![change]);
+    assert!(!is_loose(&mut w), "it holds what is not stored yet");
+    let taken = w.loose_document(&document).map(drop);
+    assert_eq!(taken.unwrap_err(), Error::NotFound);
+    brings(&mut w, Vec::new());
+
+    let before = w.loose_document(&document).unwrap();
+    let started = apply(&mut w, start()).unwrap().action;
+    let anew = blocks(&mut w);
+    assert_ne!(anew, mine);
+    assert!(w.replace_packed(before.packed().unwrap()).unwrap());
+    w.close_page(&page);
+    assert_eq!(blocks(&mut w), anew, "started again while it was packed");
+    w.docs.get_mut(&document).unwrap().chunks += BIG_LOOSE_CHUNKS;
+    w.unpacked.insert(document.clone());
+    let after = w.loose_document(&document).unwrap().packed().unwrap();
+    assert!(w.replace_packed(after).unwrap());
+    assert_eq!(w.store.chunks(&document).unwrap().len(), 1);
+
+    let mut reopened = Workspace::open(w.into_store()).unwrap();
+    assert_eq!(blocks(&mut reopened), anew);
+    let owner = Actor::Person(PersonId::new("benni"));
+    reopened.revert(&owner, &[started]).unwrap();
+    assert_eq!(blocks(&mut reopened), mine);
+}
+
+#[test]
 fn a_big_table_that_links_to_others_stays_loaded_to_be_packed() {
     let mut t = super::table_reads::tasks();
     let row = t.workspace.rows(&t.tasks, &row_query()).unwrap().rows[0]

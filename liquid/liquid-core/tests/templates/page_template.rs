@@ -146,7 +146,7 @@ impl Customers {
         }
     }
 
-    fn shown(&mut self) -> (Vec<(ViewId, BlockId)>, Vec<String>) {
+    pub(super) fn shown(&mut self) -> (Vec<(ViewId, BlockId)>, Vec<String>) {
         let page = self.page();
         let views = self.w.views(&page, 0, usize::MAX).unwrap().into_iter();
         let ids = views.map(|view| (view.id, view.block)).collect();

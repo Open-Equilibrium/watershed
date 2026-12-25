@@ -5,6 +5,7 @@ use automerge::{ActorId, AutoCommit, Change, ChangeHash, ObjId, ObjType, ROOT, R
 use sha2::{Digest, Sha256};
 
 use crate::copies::{Held, fields};
+use crate::model::DELETED;
 use crate::order::Order;
 use crate::row_page::has_content;
 use crate::section::copy_between;
@@ -98,12 +99,20 @@ fn begun(
     base: &mut AutoCommit,
     (part, from): Source,
     place: &[String],
+    hidden: bool,
 ) -> Result<Vec<Change>, Error> {
     let framed = fixed_change(base, |doc| frame(doc, (part, from), place))?;
     let Some((mut framed, first)) = framed else {
         return Ok(Vec::new());
     };
-    let filled = fixed_change(&mut framed, |doc| fill(doc, (part, from), place))?;
+    let filled = fixed_change(&mut framed, |doc| {
+        fill(doc, (part, from), place)?;
+        if hidden {
+            let entry = within(doc, place)?;
+            doc.put(entry, DELETED, true)?;
+        }
+        Ok(())
+    })?;
     let mut changes = vec![first];
     changes.extend(filled.map(|(_, change)| change));
     for (key, value) in fields(part, from, None) {
@@ -116,7 +125,7 @@ fn begun(
             };
             debug_assert_eq!(kind, ObjType::Map, "{key} holds entries");
             let place = [place, &[key.clone(), id]].concat();
-            changes.extend(begun(&mut framed, (part, &from), &place)?);
+            changes.extend(begun(&mut framed, (part, &from), &place, false)?);
         }
     }
     Ok(changes)
@@ -161,6 +170,7 @@ pub(crate) struct Part {
     pub(crate) entries: BTreeSet<Entry>,
     pub(crate) kept: Begun,
     pub(crate) tied: bool,
+    pub(crate) hidden: bool,
 }
 
 pub(crate) fn begin(
@@ -171,7 +181,10 @@ pub(crate) fn begin(
     if part.entries.is_empty() {
         return Ok(Vec::new());
     }
-    let first = fixed_change(base, below_every_person)?;
+    let first = match is_begun(doc) {
+        true => None,
+        false => fixed_change(base, below_every_person)?,
+    };
     let mut changes: Vec<_> = first
         .map(|(_, change)| (None, change))
         .into_iter()
@@ -182,7 +195,12 @@ pub(crate) fn begin(
             None => {
                 let (map, id) = entry;
                 let from = model::live(&part.doc, map, id).ok_or(Error::NotFound)?;
-                begun(base, (&part.doc, &from), &[(*map).to_owned(), id.clone()])?
+                begun(
+                    base,
+                    (&part.doc, &from),
+                    &[(*map).to_owned(), id.clone()],
+                    part.hidden,
+                )?
             }
         };
         let named = begun.into_iter();
