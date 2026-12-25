@@ -198,12 +198,7 @@ extension _TableBlockGrid on _TableBlockState {
           child: set == null
               ? Opacity(
                   opacity: _footerHovered || touchFirst ? 1 : 0,
-                  child: Text(
-                    'Calculate',
-                    style: faint,
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                  ),
+                  child: OneLine('Calculate', faint),
                 )
               : _totalText(field, set.total, value, numbers),
         ),
@@ -487,7 +482,7 @@ extension _TableBlockGrid on _TableBlockState {
             _looks(
               'header',
               (width, _headerHovered),
-              (_) => MouseRegion(
+              (context) => MouseRegion(
                 onEnter: (_) => _point(() => _headerHovered = true),
                 onExit: (_) => _point(() => _headerHovered = false),
                 child: DecoratedBox(
@@ -525,7 +520,14 @@ extension _TableBlockGrid on _TableBlockState {
                                   color: ws.textFaint,
                                 ),
                                 const SizedBox(width: WsMetrics.space2),
-                                Expanded(child: cellText(fields[index].name)),
+                                Expanded(
+                                  child: reviewedField(
+                                    context,
+                                    _block,
+                                    fields[index].id,
+                                    cellText(fields[index].name),
+                                  ),
+                                ),
                                 if (_liveSorts
                                         .where(
                                           (sort) =>

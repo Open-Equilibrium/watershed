@@ -10,7 +10,6 @@ import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings/client_pages.dart';
 import 'package:liquid/src/settings/host_pages.dart';
-import 'package:liquid/src/settings/host_settings_pane.dart';
 import 'package:liquid/src/settings/licenses_section.dart';
 import 'package:liquid/src/settings/source_control_pane.dart';
 import 'package:liquid/src/settings/worktrees_pane.dart';
@@ -371,9 +370,9 @@ void main() {
 
   testWidgets('suggested prompts can be turned off for a host', (tester) async {
     final host = FakeAgentHost()
-      ..hostSettingsValue = applyHostSettingsPatch(
-        fakeHostSettings(),
-        const BridgeHostSettingsPatch(
+      ..hostSettingsValue = patchedHostSettings(
+        settings: fakeHostSettings(),
+        patch: const BridgeHostSettingsPatch(
           settleAfterOff: false,
           suggestPrompts: true,
         ),

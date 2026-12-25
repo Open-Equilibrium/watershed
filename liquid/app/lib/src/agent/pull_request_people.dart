@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
@@ -241,7 +242,7 @@ class const _Reviewer({required final ReviewerOutcome entry})
           spacing: WsMetrics.space1,
           children: [
             Text(name, style: smallStyle(ws.text)),
-            Icon(icon, size: WsMetrics.iconSm, color: tone),
+            SmallIcon(icon, tone),
           ],
         ),
       ),
@@ -262,20 +263,8 @@ class const _Label({required final BridgePullRequestLabel label})
         mainAxisSize: .min,
         spacing: WsMetrics.space1,
         children: [
-          if (labelColor(label.color) case final color?)
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(color: color, shape: .circle),
-            ),
-          Flexible(
-            child: Text(
-              label.name,
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: smallStyle(ws.text),
-            ),
-          ),
+          if (labelColor(label.color) case final color?) ColourDot(color),
+          Flexible(child: OneLine(label.name, smallStyle(ws.text))),
         ],
       ),
     );

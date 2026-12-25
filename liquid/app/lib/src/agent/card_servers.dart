@@ -56,17 +56,13 @@ class const _ServerRow({
               mainAxisSize: .min,
               crossAxisAlignment: .start,
               children: [
-                Text(
+                OneLine(
                   '${server.host}:${server.port}',
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: const TextStyle(height: 1.2),
+                  const TextStyle(height: 1.2),
                 ),
-                Text(
+                OneLine(
                   process == null ? who : '$who · $process',
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: TextStyle(
+                  TextStyle(
                     fontSize: WsMetrics.fsCaption,
                     fontWeight: WsMetrics.fwRegular,
                     height: 1.2,

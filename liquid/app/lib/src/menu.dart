@@ -403,10 +403,9 @@ class _MenuState() extends State<Menu> {
           onTap: pin.toggle,
           child: SizedBox.square(
             dimension: 20,
-            child: Icon(
+            child: SmallIcon(
               pin.on ? LucideIcons.pinOff : LucideIcons.pin,
-              size: WsMetrics.iconSm,
-              color: context.ws.textMuted,
+              context.ws.textMuted,
             ),
           ),
         ),
@@ -500,10 +499,9 @@ class _MenuState() extends State<Menu> {
     required bool open,
     required VoidCallback toggle,
   }) {
-    final icon = Icon(
+    final icon = SmallIcon(
       open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
-      size: WsMetrics.iconSm,
-      color: ws.textFaint,
+      ws.textFaint,
     );
     final label = row.submenuLabel;
     return row.onTap == null || label == null
@@ -539,14 +537,7 @@ class _MenuState() extends State<Menu> {
             constraints: BoxConstraints(maxWidth: room.maxWidth * _labelShare),
             child: label,
           ),
-          Expanded(
-            child: Text(
-              detail,
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: smallStyle(ws.textFaint),
-            ),
-          ),
+          Expanded(child: OneLine(detail, smallStyle(ws.textFaint))),
         ],
       ),
     );

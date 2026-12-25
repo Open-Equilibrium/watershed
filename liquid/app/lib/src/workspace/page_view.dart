@@ -82,6 +82,7 @@ class const WorkspacePage({
 }
 
 class _WorkspacePageState() extends State<WorkspacePage> {
+  late final VoidCallback _finished;
   late final _title = StoredName(
     _stored,
     live: widget.row == null,
@@ -175,7 +176,7 @@ class _WorkspacePageState() extends State<WorkspacePage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) widget.state.currentPage.value = _views;
     });
-    widget.state.finishing.add(_title.typed);
+    _finished = widget.state.finishing.add(_title.typed);
     if (widget.open.fresh) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -195,7 +196,7 @@ class _WorkspacePageState() extends State<WorkspacePage> {
     if (widget.state.currentPage.value == _views) {
       widget.state.currentPage.value = null;
     }
-    widget.state.finishing.remove(_title.typed);
+    _finished();
     _tree.removeListener(_titleChanged);
     widget.state.rowPages.removeListener(_titleChanged);
     _title.dispose();
@@ -1205,13 +1206,11 @@ class const _Breadcrumb({
                   children: [
                     ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: share),
-                      child: Text(
+                      child: OneLine(
                         state.templates.holding(open.area, open.page) == null
                             ? area?.name ?? ''
                             : 'Templates',
-                        maxLines: 1,
-                        overflow: .ellipsis,
-                        style: TextStyle(color: ws.textMuted),
+                        TextStyle(color: ws.textMuted),
                       ),
                     ),
                     Padding(
@@ -1232,15 +1231,13 @@ class const _Breadcrumb({
                     PageIcon(state.iconOf(open.page), size: WsMetrics.iconSm),
                     const SizedBox(width: WsMetrics.space2),
                     Expanded(
-                      child: Text(
+                      child: OneLine(
                         unsaved
                             ? 'New Page'
                             : title == null || title.isEmpty
                             ? untitled
                             : title,
-                        maxLines: 1,
-                        overflow: .ellipsis,
-                        style: TextStyle(
+                        TextStyle(
                           color: ws.text,
                           fontWeight: WsMetrics.fwMedium,
                         ),
@@ -1393,11 +1390,7 @@ class const _Breadcrumb({
                             child: Row(
                               mainAxisSize: .min,
                               children: [
-                                Icon(
-                                  LucideIcons.layoutGrid,
-                                  size: WsMetrics.iconSm,
-                                  color: ws.textMuted,
-                                ),
+                                SmallIcon(LucideIcons.layoutGrid, ws.textMuted),
                                 if (!narrow) ...[
                                   const SizedBox(width: WsMetrics.space2),
                                   Text(
@@ -1452,11 +1445,9 @@ class const _TableCrumb({
               const SizedBox(width: WsMetrics.space2),
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: maxWidth),
-                child: Text(
+                child: OneLine(
                   titled(table.name),
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: TextStyle(color: ws.textMuted),
+                  TextStyle(color: ws.textMuted),
                 ),
               ),
             ],

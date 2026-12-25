@@ -87,10 +87,9 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
     final changes = _versionChanges;
     final environment = widget.hosts.links.environmentOf(address);
     try {
-      final versions = await widget.hosts.links.versions(
-        address,
-        environment: environment,
-      );
+      final versions = await widget.hosts.links
+          .host(address, environment)
+          .capabilitiesVersions();
       if (!mounted || changes != _versionChanges) return;
       setState(
         () => _versionChecks[address] = (
@@ -111,11 +110,9 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
     });
     show(on);
     try {
-      await widget.hosts.links.setVersionCheck(
-        address,
-        on: on,
-        environment: environment,
-      );
+      await widget.hosts.links
+          .host(address, environment)
+          .capabilitiesSetVersionCheck(on);
       _versionChanges++;
       if (mounted) widget.saveOutcome(null);
     } on Object catch (error) {

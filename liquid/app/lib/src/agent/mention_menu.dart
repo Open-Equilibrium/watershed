@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -90,11 +91,9 @@ class const MentionMenu({
           children: [
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: _labelWidth),
-              child: Text(
+              child: OneLine(
                 _labelOf(choice),
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: choice.kind == .agent ? null : monoStyle(context),
+                choice.kind == .agent ? null : monoStyle(context),
               ),
             ),
             Expanded(

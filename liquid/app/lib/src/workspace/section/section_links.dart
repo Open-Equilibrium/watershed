@@ -267,12 +267,7 @@ class const LinkCard({
             const SizedBox(width: WsMetrics.space2),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 280),
-              child: Text(
-                url,
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: compactStyle(ws.textMuted),
-              ),
+              child: OneLine(url, compactStyle(ws.textMuted)),
             ),
             const SizedBox(width: WsMetrics.space2),
             GhostButton(label: 'Edit', onPressed: onEdit),

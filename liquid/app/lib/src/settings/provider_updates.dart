@@ -97,7 +97,7 @@ class _ProviderUpdatesFoldState()
       autoUpdateProviders: on,
     );
     save(
-      applyHostSettingsPatch(settings!, patch),
+      patchedHostSettings(settings: settings!, patch: patch),
       (host) => host.updateHostSettings(patch),
     );
   }

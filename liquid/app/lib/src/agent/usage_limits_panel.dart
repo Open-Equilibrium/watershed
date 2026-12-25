@@ -220,12 +220,7 @@ class const _AccountName({required final String label, final String? plan})
     final style = smallStyle(context.ws.textMuted);
     final suffix = plan == null ? '' : ' · $plan';
     if (!label.contains('@')) {
-      return Text(
-        '$label$suffix',
-        maxLines: 1,
-        overflow: .ellipsis,
-        style: style,
-      );
+      return OneLine('$label$suffix', style);
     }
     return Row(
       mainAxisSize: .min,
@@ -440,14 +435,7 @@ class const UsageLimitsBanner({
           child: Row(
             spacing: WsMetrics.space2,
             children: [
-              Expanded(
-                child: Text(
-                  window.label,
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: muted,
-                ),
-              ),
+              Expanded(child: OneLine(window.label, muted)),
               Text(
                 '$shown% $shownUsageWord',
                 style: smallStyle(ws.text, WsMetrics.fwMedium),
@@ -487,20 +475,9 @@ class const UsageLimitsBanner({
               if (pace != null)
                 Tooltip(
                   message: paceTip(pace),
-                  child: Icon(
-                    paceIcon(pace),
-                    size: WsMetrics.iconSm,
-                    color: ws.textMuted,
-                  ),
+                  child: SmallIcon(paceIcon(pace), ws.textMuted),
                 ),
-              Flexible(
-                child: Text(
-                  resets ?? '',
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: muted,
-                ),
-              ),
+              Flexible(child: OneLine(resets ?? '', muted)),
             ],
           ),
         ),

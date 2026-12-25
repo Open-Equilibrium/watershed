@@ -362,11 +362,9 @@ class const _Layer(final BridgeStackLayer layer) extends StatelessWidget {
       children: [
         Icon(shown.icon, size: WsMetrics.iconMd, color: shown.tone),
         Expanded(
-          child: Text(
+          child: OneLine(
             title == null || title.isEmpty ? layer.head : title,
-            maxLines: 1,
-            overflow: .ellipsis,
-            style: uiStyle(ws.text),
+            uiStyle(ws.text),
           ),
         ),
         Text(

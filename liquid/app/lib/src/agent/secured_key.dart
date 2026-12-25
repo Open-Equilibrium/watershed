@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -12,11 +13,7 @@ class const SecuredKeyIcon({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Tooltip(
     message: secretFileNote(many: false),
-    child: Icon(
-      LucideIcons.lock,
-      size: WsMetrics.iconSm,
-      color: context.ws.success,
-    ),
+    child: SmallIcon(LucideIcons.lock, context.ws.success),
   );
 }
 
@@ -37,14 +34,7 @@ class const SecuredKeyChip(final String name, {super.key})
         spacing: WsMetrics.space2,
         children: [
           const SecuredKeyIcon(),
-          Flexible(
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: smallStyle(ws.textMuted),
-            ),
-          ),
+          Flexible(child: OneLine(name, smallStyle(ws.textMuted))),
         ],
       ),
     );

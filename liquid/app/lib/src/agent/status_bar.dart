@@ -305,11 +305,9 @@ class _NoticeListState() extends State<_NoticeList> {
                                         ),
                                         const SizedBox(width: WsMetrics.space3),
                                         Expanded(
-                                          child: Text(
+                                          child: OneLine(
                                             notice.text,
-                                            maxLines: 1,
-                                            overflow: .ellipsis,
-                                            style: const TextStyle(
+                                            const TextStyle(
                                               fontSize: WsMetrics.fsCompact,
                                             ),
                                           ),

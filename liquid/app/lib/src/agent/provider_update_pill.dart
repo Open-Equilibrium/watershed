@@ -365,7 +365,7 @@ class _ProviderUpdatePillState() extends State<ProviderUpdatePill> {
                                 color: color,
                               ),
                             )
-                          : Icon(icon, size: WsMetrics.iconSm, color: color),
+                          : SmallIcon(icon, color),
                       Expanded(
                         child: Text(notice.title, style: smallStyle(color)),
                       ),

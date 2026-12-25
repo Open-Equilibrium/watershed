@@ -312,11 +312,9 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
       onTap: () => _openList(key),
       child: Padding(
         padding: const .only(top: 2, left: WsMetrics.space1),
-        child: Text(
+        child: OneLine(
           '+${widget.data.numbers.format(more)} more',
-          maxLines: 1,
-          overflow: .ellipsis,
-          style: smallStyle(ws.textMuted),
+          smallStyle(ws.textMuted),
         ),
       ),
     );

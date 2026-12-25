@@ -191,11 +191,7 @@ class _TemplatePickerState() extends State<TemplatePicker> {
             decoration: InputDecoration(
               isDense: true,
               hintText: 'Find a template',
-              prefixIcon: Icon(
-                LucideIcons.search,
-                size: WsMetrics.iconSm,
-                color: ws.textFaint,
-              ),
+              prefixIcon: SmallIcon(LucideIcons.search, ws.textFaint),
               prefixIconConstraints: const BoxConstraints(minWidth: 28),
               border: OutlineInputBorder(
                 borderRadius: .circular(WsMetrics.radius),
@@ -351,14 +347,7 @@ class const _Entry({
             spacing: WsMetrics.space3,
             children: [
               PageIcon(entry.icon, color: ws.textMuted),
-              Expanded(
-                child: Text(
-                  titled(entry.title),
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: uiStyle(ws.text),
-                ),
-              ),
+              Expanded(child: OneLine(titled(entry.title), uiStyle(ws.text))),
             ],
           ),
         ),

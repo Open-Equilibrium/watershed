@@ -108,7 +108,7 @@ fn taking_a_move_back_too_late_offers_the_way_back() {
     let space = &desk.space;
     let applied = space.make(desk.moving());
     space.fill(&desk.requests, &applied.rows[0], &desk.weight, number(8.0));
-    let answer = space.revert(vec![applied.action]).unwrap();
+    let answer = space.revert(vec![applied.action], None).unwrap();
     assert_eq!(answer.action, None);
     let since = answer.moved.unwrap();
     assert_eq!(since.since, BridgeSince::Changed);
