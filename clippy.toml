@@ -3,4 +3,5 @@ allow-unwrap-in-tests = true
 disallowed-methods = [
     { path = "automerge::ReadDoc::marks", reason = "Slower with every mark ever laid: use marks::of" },
     { path = "automerge::ReadDoc::marks_at", reason = "Slower with every mark ever laid: use marks::of" },
+    { path = "automerge::AutoCommit::fork_at", reason = "Replays the whole history: use model::earlier" },
 ]

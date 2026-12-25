@@ -194,7 +194,38 @@ pub(crate) fn has_all(doc: &AutoCommit, heads: &[ChangeHash]) -> bool {
         .all(|hash| doc.get_change_by_hash(hash).is_some())
 }
 
-pub(crate) fn as_of(doc: &mut AutoCommit, heads: &[ChangeHash]) -> Result<AutoCommit, Error> {
+pub(crate) struct Earlier(AutoCommit);
+
+impl std::ops::Deref for Earlier {
+    type Target = AutoCommit;
+
+    fn deref(&self) -> &AutoCommit {
+        &self.0
+    }
+}
+
+pub(crate) fn earlier(doc: &AutoCommit, heads: &[ChangeHash]) -> Result<Earlier, Error> {
+    let mut then = doc.clone();
+    show_at(&mut then, heads)?;
+    Ok(Earlier(then))
+}
+
+pub(crate) fn show_at(doc: &mut AutoCommit, heads: &[ChangeHash]) -> Result<(), Error> {
+    if let Some(gone) = heads
+        .iter()
+        .find(|hash| doc.get_change_meta_by_hash(hash).is_none())
+    {
+        return Err(AutomergeError::InvalidHash(*gone).into());
+    }
+    doc.isolate(heads);
+    Ok(())
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "A document that is kept must not hold what came later"
+)]
+pub(crate) fn only_until(doc: &mut AutoCommit, heads: &[ChangeHash]) -> Result<AutoCommit, Error> {
     let now = crate::root_map::heads(doc);
     let newest = now.iter().all(|hash| heads.contains(hash)) && has_all(doc, heads);
     Ok(if newest {

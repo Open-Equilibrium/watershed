@@ -212,7 +212,7 @@ impl<S: Store> Workspace<S> {
             return Ok(newer);
         }
         let past = match heads.first() {
-            Some((_, heads)) if model::has_all(doc, heads) => Some(doc.fork_at(heads)?),
+            Some((_, heads)) if model::has_all(doc, heads) => Some(model::earlier(doc, heads)?),
             _ => None,
         };
         let before = past
@@ -221,7 +221,7 @@ impl<S: Store> Workspace<S> {
         newer.elsewhere |= before.is_none_or(|before| before != views);
         for view in views {
             let block = view.block.as_str();
-            let past = past.as_ref();
+            let past = past.as_deref();
             match view.kind {
                 BlockKind::Section => {
                     let was = typed_in(past.and_then(|past| model::section(past, block)));

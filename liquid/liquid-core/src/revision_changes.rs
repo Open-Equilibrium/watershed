@@ -1,3 +1,4 @@
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
@@ -524,9 +525,8 @@ impl<S: Store> Workspace<S> {
                 _ => None,
             })
             .collect();
-        let past = doc.fork_at(&deps)?;
-        let now = doc.fork_at([hash])?;
-        let found = in_shown_order(&now, found);
+        model::show_at(doc, &[hash])?;
+        let found = in_shown_order(doc, found);
         let mut failed = Ok(());
         let mut name = |named: Named| {
             self.change_name(&named).unwrap_or_else(|error| {
@@ -534,7 +534,7 @@ impl<S: Store> Workspace<S> {
                 String::new()
             })
         };
-        let mut summary = |doc, target: &Target| {
+        let mut summary = |doc: &AutoCommit, target: &Target| {
             let mut shown = summary(doc, target, &mut name)?;
             if let Target::Page(page) = target
                 && let Some(title) = titles.get(page)
@@ -543,17 +543,23 @@ impl<S: Store> Workspace<S> {
             }
             Some(shown)
         };
+        let mut new = Vec::new();
         for target in found {
-            let after = summary(&now, &target);
+            let after = summary(doc, &target);
             if let Some(&at) = compared.position.get(&target) {
                 compared.changes[at].1 = after;
             } else {
-                let before = summary(&past, &target);
-                compared.changes.push((before, after));
-                let at = compared.position.len();
-                compared.position.insert(target, at);
+                let at = compared.changes.len();
+                compared.changes.push((None, after));
+                compared.position.insert(target.clone(), at);
+                new.push((at, target));
             }
         }
+        model::show_at(doc, &deps)?;
+        for (at, target) in new {
+            compared.changes[at].0 = summary(doc, &target);
+        }
+        doc.integrate();
         failed
     }
 
@@ -562,13 +568,17 @@ impl<S: Store> Workspace<S> {
         actions.retain(|action| !content_purged(action));
         let titled = self.titled(&actions)?;
         let mut compared = Compared::default();
+        let mut copies: HashMap<&Document, AutoCommit> = HashMap::new();
         for action in actions.iter().rev() {
             for (document, hash) in &action.changes {
-                let Some(doc) = self.held(document)? else {
-                    continue;
+                let doc = match copies.entry(document) {
+                    Entry::Occupied(copy) => copy.into_mut(),
+                    Entry::Vacant(place) => match self.held(document)? {
+                        Some(doc) => place.insert(doc.clone()),
+                        None => continue,
+                    },
                 };
-                let mut doc = doc.clone();
-                self.compare(document, &mut doc, *hash, &titled, &mut compared)?;
+                self.compare(document, doc, *hash, &titled, &mut compared)?;
             }
         }
         Ok(shown(compared))
@@ -730,7 +740,7 @@ impl<S: Store> Workspace<S> {
     pub fn version_marks(&mut self, page: &PageId, to: &ActionId) -> Result<VersionMarks, Error> {
         let action = self.target(to)?;
         let past = self.page_then(page, &action)?;
-        let documents = self.page_documents_at(page, past.as_ref())?;
+        let documents = self.page_documents_at(page, past.as_deref())?;
         let heads: std::collections::HashMap<Document, Vec<ChangeHash>> =
             self.heads_at(&documents, &action)?.into_iter().collect();
         let mut marks = VersionMarks::default();
