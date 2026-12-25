@@ -1306,7 +1306,7 @@ class const _Breadcrumb({
     );
   }
 
-  List<Widget> _actions(
+  List<MenuEntry> _actions(
     BuildContext context,
     ValueChanged<VoidCallback> choose, {
     required bool template,
