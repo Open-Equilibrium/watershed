@@ -72,6 +72,7 @@ pub struct Gliding {
     pub watched: Vec<(Part, Rc<Computed>)>,
     pub given: HashMap<Part, Vec<(Rc<str>, Value)>>,
     pub step: usize,
+    pub shut: usize,
 }
 
 impl Gliding {
@@ -83,11 +84,9 @@ impl Gliding {
 
 impl Pass<'_, '_> {
     pub fn watch(&mut self, part: Part, computed: &Rc<Computed>) {
-        let moves = computed.values.get("transition-property");
-        let moves = moves
-            .and_then(Json::as_array)
-            .is_some_and(|names| !names.is_empty());
-        if moves && self.gliding.step == 0 && !self.open.registered.is_empty() {
+        let hidden = self.counting.hidden + self.gliding.shut;
+        let shown = hidden == 0 && computed.word("display") != "none";
+        if shown && self.gliding.step == 0 && !self.open.registered.is_empty() {
             self.gliding.watched.push((part, computed.clone()));
         }
     }
@@ -98,6 +97,12 @@ fn cycled(values: &Json, at: usize) -> &Json {
         Some(values) => &values[at % values.len()],
         None => &Json::Null,
     }
+}
+
+fn moves(computed: &Computed) -> bool {
+    let names = computed.values.get("transition-property");
+    let names = names.and_then(Json::as_array);
+    names.is_some_and(|names| !names.is_empty())
 }
 
 fn listed(computed: &Computed, name: &str) -> Option<usize> {
@@ -125,6 +130,7 @@ impl Moves {
             let key = name_of(pass, *part);
             let old = before.remove(&key);
             let mut glides = BTreeMap::new();
+            let old = old.filter(|_| moves(computed));
             for name in pass.open.registered.keys() {
                 let Some(old) = &old else { break };
                 let (Some(was), Some(to)) =
@@ -492,6 +498,27 @@ mod tests {
     }
 
     #[test]
+    fn the_state_a_change_ends_in_says_whether_it_glides() {
+        let still = CSS.replacen("div { transition: --w 1s linear; }", "", 1);
+        let css = format!("{still} div.on {{ transition: --w 1s linear; }}");
+        let (mut moves, tree) = on(&css, 1.0);
+        assert_eq!(widths(&tree)[16], 50.0);
+        assert!(widths(&shown(&css, &mut moves, "", 1.5)).is_empty());
+        assert_eq!(widths(&shown(&css, &mut moves, "on", 1.6))[16], 50.0);
+
+        let css = format!("{CSS} div.on {{ transition: none; }}");
+        let (mut moves, tree) = on(&css, 1.0);
+        assert!(widths(&tree).is_empty());
+        assert_eq!(widths(&shown(&css, &mut moves, "", 1.5))[16], 50.0);
+    }
+
+    #[test]
+    fn what_was_hidden_does_not_glide_when_it_shows() {
+        let css = format!("{CSS} div {{ display: none; }} div.on {{ display: block; }}");
+        assert!(widths(&on(&css, 1.0).1).is_empty());
+    }
+
+    #[test]
     fn only_a_registered_property_named_in_the_transition_glides() {
         for (from, to) in [
             ("@property --w", "@property --v"),
@@ -613,7 +640,7 @@ mod tests {
         let mut answer = |class: &str, from: usize, now| {
             let one = |at: usize| {
                 let words = json!({"type": "p", "props": {}, "children": ["x"]});
-                json!({"type": "div", "props": {"className": class, "key": at.to_string()}, "children": [words]})
+                json!({"type": "div", "props": {"className": class, "key": at}, "children": [words]})
             };
             let all: Vec<_> = (from..80).map(one).collect();
             let page = json!({"type": "main", "props": {}, "children": all});

@@ -102,7 +102,7 @@ jobs:
       - name: Install check tools
         uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
-          tool: cargo-audit@0.22.2,cargo-deny@0.20.2
+          tool: cargo-audit@0.22.2,cargo-deny@0.22.3
 
       - &lychee
         name: Install pinned lychee
@@ -144,7 +144,7 @@ jobs:
           test "pnpm@$(pnpm --version)" = "$(node -p 'require("./package.json").packageManager')"
 
       - name: Install Node dev tools
-        run: pnpm install --frozen-lockfile --config.minimum-release-age-exclude=clawpatch@0.8.2
+        run: pnpm install --frozen-lockfile
 
       - name: Check Node advisories
         if: needs.scope.outputs.product == 'true'

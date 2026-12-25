@@ -37,7 +37,7 @@ pub(crate) const OPTIONS: &str = "options";
 const COLOR: &str = "color";
 const FORMULA: &str = "formula";
 const FORMAT: &str = "format";
-const LINK: &str = "link";
+pub(crate) const LINK: &str = "link";
 pub(crate) const SEVERAL: &str = "several";
 const FROM_APP: &str = "from_app";
 const FOUND: &str = "found";
@@ -1185,11 +1185,13 @@ fn replace_kind(
     ((to, several), written): ((FieldKind, bool), &[crate::RowChange]),
 ) -> Result<(), Error> {
     let (field_entry, _) = field(doc, block, id)?;
-    let written = written
-        .iter()
-        .filter(|row| row.cells.iter().any(|(field, _)| field == id));
-    let written: HashSet<&RowId> = written.map(|row| &row.row).collect();
-    let dropped = |row: &Indexed| row.cells.contains_key(id.as_str()) && !written.contains(&row.id);
+    let written = written.iter().filter_map(|row| {
+        let (_, cell) = row.cells.iter().find(|(field, _)| field == id)?;
+        Some((&row.row, cell))
+    });
+    let written: HashMap<&RowId, &Cell> = written.collect();
+    let dropped =
+        |row: &Indexed| row.cells.contains_key(id.as_str()) && !written.contains_key(&row.id);
     if doc.get(&field_entry, FOUND)?.is_none() && index.rows.iter().any(dropped) {
         return Err(Error::WrongKind);
     }
@@ -1205,13 +1207,29 @@ fn replace_kind(
     index.stamp = stamp();
     for row in &mut index.rows {
         let entry = model::child(doc, &rows, row.id.as_str()).ok_or(Error::NotFound)?;
-        put_cell(doc, &map(doc, &entry, CELLS)?, id.as_str(), &Cell::Empty)?;
         drop_key(doc, &entry, &mark_key(id))?;
+        let held = row.cells.get(id.as_str());
+        let held = held.and_then(words);
+        let stays = written
+            .get(&row.id)
+            .filter(|now| held.is_some() && held == words(now));
+        if let Some(cell) = stays {
+            row.set(id, (*cell).clone());
+            continue;
+        }
+        put_cell(doc, &map(doc, &entry, CELLS)?, id.as_str(), &Cell::Empty)?;
         row.note(doc, &entry, id, (&[], &[]))?;
         row.set(id, Cell::Empty);
     }
     index.values = index.rows.iter().map(Indexed::values).sum();
     Ok(doc.put(&field_entry, KIND, kind_name(to))?)
+}
+
+fn words(cell: &Cell) -> Option<&str> {
+    match cell {
+        Cell::Text(text) | Cell::Date(text) => Some(text),
+        _ => None,
+    }
 }
 
 pub(crate) fn mark_from_app(

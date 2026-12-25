@@ -12,4 +12,4 @@ Use `"{{LIQ}}"` (quote the path: it contains spaces) for Tables. Run `"{{LIQ}}" 
 - Read a Chart with `"{{LIQ}}" chart read <page> <chart>`, for example the work left per day; never work it out from the rows of today.
 - In a Table with an ID field, `APP-142` names its row wherever a row or its Page is asked for, and `--where ID=APP-142` finds it. New rows get their number by themselves; nobody writes it.
 - Take a row into another Table with `"{{LIQ}}" row move`, never by adding it there and removing it here: it keeps its ID, Page, comments and links. The person decides on it; `--dry-run` shows where each field goes.
-- Fields, formulas and Views are changed in Liquid, not with liq. Ask the person to change them there.
+- Build with general parts: `"{{LIQ}}" table new` (fields as JSON on stdin), `field add|set|rm`, `option add|set|rm` and `view new|tab|set` for boards, calendars, filters and sorts. Make an App only when a View cannot show it. Rollups, totals, buttons and Automations are made in Liquid: ask the person.

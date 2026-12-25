@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/lookup.dart';
@@ -100,9 +101,13 @@ void main() {
       'texts say in the language of the device', (tester) async {
     tester.platformDispatcher.localesTestValue = const [Locale('de', 'AT')];
     addTearDown(tester.platformDispatcher.clearLocalesTestValue);
-    await kit.show(tester, [TablePart(expenses)]);
+    await kit.show(tester, [TablePart(expenses)], app: true);
+    expect(
+      Localizations.localeOf(tester.element(find.byType(AgentShell))),
+      const Locale('de', 'AT'),
+    );
     final table = kit.views.single.block;
-    for (final (row, text) in ['1.234,5', 'none'].indexed) {
+    for (final (row, text) in ['1.234,5', '1.234'].indexed) {
       kit.change(
         mutation(
           .setCell,
@@ -122,7 +127,7 @@ void main() {
     final cells = [
       for (final row in kit.core.rowsOf(table)) cellOf(row, kit.id('name'))!,
     ];
-    expect((cells[0].number, cells[1].text), (1234.5, 'none'));
+    expect((cells[0].number, cells[1].number), (1234.5, 1234.0));
   });
 
   testWidgets('a number column takes a format from its menu', (tester) async {

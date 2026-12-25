@@ -489,3 +489,40 @@ fn what_an_app_cannot_use_names_its_line_and_what_to_use_instead() {
         "{said}"
     );
 }
+
+#[test]
+fn elements_of_one_key_have_numbers_of_their_own() {
+    fn fields(node: &Value) -> Vec<(u64, String)> {
+        let inner = node["children"].as_array().into_iter().flatten();
+        let own = (node["type"] == "input").then(|| {
+            let number = node["props"]["key"].as_u64().expect("a number");
+            (number, node["props"]["value"].to_string())
+        });
+        own.into_iter().chain(inner.flat_map(fields)).collect()
+    }
+    for keys in [
+        r#""a/2", "a", "a""#,
+        r#""/2.a", "a", "a""#,
+        r#"".a/2", ".a", ".a""#,
+        r#"1, "1", "1/1", 1"#,
+        r#""/1.", "", "", "/2.""#,
+        r#""1", undefined, "1", 0"#,
+    ] {
+        let ui = format!(
+            "import {{ useState }} from \"liquid:app\";
+             export default () => {{ const [step, go] = useState(0);
+               return <main onKeyDown={{() => go(step + 1)}}><p>{{step}}</p>{{[{keys}].map((key, at) => <input key={{key}} defaultValue={{`v${{at}}`}} />)}}</main>; }};"
+        );
+        let seen = run(&ui, &[dispatch(1, json!({"key": "a"}))]);
+        let before = fields(&seen[0]["value"]);
+        let numbers: std::collections::BTreeSet<u64> = before.iter().map(|held| held.0).collect();
+        assert_eq!(
+            numbers.len(),
+            keys.split(", ").count(),
+            "{keys}: {before:?}"
+        );
+        for (at, (_, value)) in before.iter().enumerate() {
+            assert_eq!(value, &format!("\"v{at}\""), "{keys}");
+        }
+    }
+}
