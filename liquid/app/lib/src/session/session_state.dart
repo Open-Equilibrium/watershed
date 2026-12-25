@@ -64,6 +64,7 @@ part 'earlier_items.dart';
 part 'linked_thread.dart';
 part 'multi_model.dart';
 part 'session_actions.dart';
+part 'session_ending.dart';
 part 'session_events.dart';
 part 'session_handoff.dart';
 part 'session_hosts.dart';

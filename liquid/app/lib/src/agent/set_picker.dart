@@ -10,6 +10,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'adjust_tools.dart';
+import 'end_work.dart';
 import 'session_card_layout.dart';
 import 'session_card_rows.dart';
 import 'permissions_menu.dart' show StartChip;
@@ -156,6 +157,8 @@ class _SetPickerState() extends State<SetPicker> {
     widget.thread.tools,
     widget.thread.status,
     widget.thread.starting,
+    widget.thread.queued,
+    widget.thread.turns,
     widget.thread.model,
     widget.thread.providers,
     widget.state.agents.composing,
@@ -163,6 +166,8 @@ class _SetPickerState() extends State<SetPicker> {
   ]);
 
   ThreadTools get _tools => widget.thread.tools;
+
+  bool get _endable => _tools.reachesLost || _tools.held;
 
   void _explain() => _tip.currentState?.ensureTooltipVisible();
 
@@ -189,7 +194,11 @@ class _SetPickerState() extends State<SetPicker> {
         if (shown.pending)
           'A change to ${setName(sets, shown.setId)} waits until the current '
               'work finishes.',
-        _tools.closed ? setClosed : _applies,
+        _tools.held
+            ? setHeld
+            : _tools.closed
+            ? setClosed
+            : _applies,
       ].join('\n'),
     );
     if (_tools.adjustable) {
@@ -202,6 +211,20 @@ class _SetPickerState() extends State<SetPicker> {
               : () => choose(() => showAdjustTools(context, widget.thread)),
         ),
         const MenuDivider(),
+      ]);
+    }
+    if (_endable) {
+      final thread = widget.thread;
+      entries.addAll([
+        const MenuDivider(),
+        MenuRow(
+          key: const Key('end work'),
+          icon: LucideIcons.square,
+          label: '${endingLabel(1, thread.queued.value.length)}…',
+          danger: true,
+          onTap: () =>
+              choose(() => showEndWork(context, widget.state, [thread.place])),
+        ),
       ]);
     }
     return entries;
@@ -234,11 +257,15 @@ class _SetPickerState() extends State<SetPicker> {
           key: const Key('capability set'),
           container: true,
           button: true,
-          enabled: !closed,
+          enabled: !closed || _endable,
           label: label,
           child: Tooltip(
             key: _tip,
-            message: closed ? setClosed : label,
+            message: _tools.held
+                ? setHeld
+                : closed
+                ? setClosed
+                : label,
             excludeFromSemantics: !closed,
             child: InkWell(
               borderRadius: .circular(WsMetrics.radiusRound),
@@ -247,7 +274,7 @@ class _SetPickerState() extends State<SetPicker> {
                 if (closed && focused) _explain();
                 if (!focused) Tooltip.dismissAllToolTips();
               },
-              onTap: closed ? _explain : open,
+              onTap: closed && !_endable ? _explain : open,
               child: ExcludeSemantics(
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: widget.maxWidth),

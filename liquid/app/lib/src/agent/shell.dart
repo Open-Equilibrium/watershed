@@ -83,6 +83,7 @@ import 'command_entries.dart';
 import 'copy_reference.dart';
 import 'conversation_blocks.dart';
 import 'editor_links.dart';
+import 'end_work.dart';
 import 'file_picker.dart';
 import 'file_tree.dart';
 import 'focus_areas.dart';
@@ -1568,9 +1569,16 @@ class _AgentShellState() extends State<AgentShell> with Listening {
             onStartNew: () => unawaited(widget.workspaces!.create()),
           )
         else if (caps != null)
-          CapabilitiesContent(
-            caps: caps,
-            agents: widget.state?.agents.list.value ?? const [],
+          Column(
+            children: [
+              if (widget.state case final state?) LostToolsNotice(state),
+              Expanded(
+                child: CapabilitiesContent(
+                  caps: caps,
+                  agents: widget.state?.agents.list.value ?? const [],
+                ),
+              ),
+            ],
           ),
       ],
     );
