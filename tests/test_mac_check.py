@@ -1,5 +1,6 @@
 import contextlib
 import fcntl
+import io
 import json
 import os
 import plistlib
@@ -106,8 +107,8 @@ class MacCheckTest(unittest.TestCase):
         self.assertEqual((found["GATE_BASE"], found["CARGO_PROFILE_DEV_DEBUG"]), ("abc", "0"))
         self.assertIn(f"  COVERAGE_EXCLUSIONS: '{found['COVERAGE_EXCLUSIONS']}'\n", WORKFLOW)
 
-    def check(self, job, scope, wait=None, fails=None, commits=({"head": "h", "base": "abc", "tree": "t"},) * 2, xcode="Xcode 27.3", ran=None):
-        ran = [] if ran is None else ran
+    def check(self, job, scope, wait=None, fails=None, commits=({"head": "h", "base": "abc", "tree": "t"},) * 2, xcode="Xcode 27.3", ran=None, windows=("", ""), output=None):
+        ran, windows = [] if ran is None else ran, iter(windows)
 
         def start(command, folder):
             ran.append(command[-1] if command[0] == "bash" else command[1])
@@ -116,12 +117,14 @@ class MacCheckTest(unittest.TestCase):
             return 1000
 
         def said(_, *command):
+            if command[0] == "xcrun":
+                return next(windows)
             return xcode if command[0] == "xcodebuild" else json.dumps({"flutter": ["test"]})
 
         no_setup = {name: (shape, None) for name, (shape, _) in mac_check.SETUP.items()}
         with (mock.patch.multiple(mac_check, scopes=lambda *_: {**scope, "base": "abc"}, SETUP=no_setup, said=said,
                                   commit=mock.Mock(side_effect=commits), app_tests=lambda command, folder, start, wait: wait),
-              open(os.devnull, "w") as output, contextlib.redirect_stdout(output)):
+              contextlib.redirect_stdout(output or io.StringIO())):
             return ran, mac_check.check(ROOT, job, "abc", None, start, wait)
 
     def test_only_selected_steps_run_and_what_is_left_out_is_named(self) -> None:
@@ -151,6 +154,20 @@ class MacCheckTest(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             self.check("macos-liquid", EVERYTHING, fails="LiquidKey", ran=ran)
         self.assertEqual(["LiquidKey" in ran[-2], "native_test_failures.py" in ran[-1]], [True, True])
+
+    def test_questions_of_macos_a_run_leaves_on_the_screen_are_counted_even_after_a_failure(self) -> None:
+        windows = ("SecurityAgent 7", "SecurityAgent 7\nFontRegistryUIAgent 9\nSecurityAgent 11\nFontRegistryUIAgent 12")
+        said = "mac-check: 3 new windows of macOS wait for an answer: 2 FontRegistryUIAgent, 1 SecurityAgent"
+        output = io.StringIO()
+        _, result = self.check("macos-rust", EVERYTHING, windows=windows, output=output)
+        self.assertEqual((result["questions"], said in output.getvalue()), (["FontRegistryUIAgent"] * 2 + ["SecurityAgent"], True))
+        output = io.StringIO()
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.check("macos-liquid", EVERYTHING, fails="LiquidKey", windows=windows, output=output)
+        self.assertIn(said, output.getvalue())
+        output = io.StringIO()
+        _, result = self.check("macos-rust", EVERYTHING, windows=("SecurityAgent 7", ""), output=output)
+        self.assertEqual((result["questions"], "wait for an answer" in output.getvalue()), ([], False))
 
     def test_another_xcode_or_a_commit_that_changed_meanwhile_gives_no_result(self) -> None:
         with self.assertRaises(mac_check.Refused):

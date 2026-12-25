@@ -28,6 +28,19 @@ RUN_KEYS = {"name", "if", "run", "working-directory"}
 SCOPED = re.compile(r"needs\.scope\.outputs\.(\w+) == 'true'( \|\| github\.event_name == 'push')?")
 APP_DATA = ("WebKit/{}", "Caches/{}", "HTTPStorages/{}", "HTTPStorages/{}.binarycookies", "Cookies/{}.binarycookies",
             "Saved Application State/{}.savedState", "Preferences/{}.plist")
+QUESTIONS = """
+import CoreGraphics
+import Darwin
+
+guard let windows = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[CFString: Any]] else { exit(1) }
+for window in windows {
+  guard let owner = window[kCGWindowOwnerPID] as? pid_t, let number = window[kCGWindowNumber] else { continue }
+  var path = [CChar](repeating: 0, count: 4096)
+  guard proc_pidpath(owner, &path, 4096) > 0 else { continue }
+  let program = String(cString: path).split(separator: "/").last ?? ""
+  if ["FontRegistryUIAgent", "SecurityAgent"].contains(program) { print(program, number) }
+}
+"""
 
 
 class Refused(Exception):
@@ -378,13 +391,21 @@ def owned_app_tests(command, folder, start, wait):
         forget_test_app(products)
 
 
+def questions(root):
+    return set(said(root, "xcrun", "swift", "-e", QUESTIONS).splitlines())
+
+
 def check(root, job, base, tools, start, app_tests_wait=None):
-    before = dict(os.environ)
+    before, waiting, left = dict(os.environ), questions(root), []
     try:
-        return checked(root, job, base, tools, start, app_tests_wait)
+        return {**checked(root, job, base, tools, start, app_tests_wait), "questions": left}
     finally:
         os.environ.clear()
         os.environ.update(before)
+        left += sorted(window.split()[0] for window in questions(root) - waiting)
+        if left:
+            programs = ", ".join(f"{left.count(name)} {name}" for name in sorted(set(left)))
+            print(f"mac-check: {len(left)} new windows of macOS wait for an answer: {programs}", flush=True)
 
 
 def checked(root, job, base, tools, start, app_tests_wait):
