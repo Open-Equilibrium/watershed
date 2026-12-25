@@ -5,7 +5,8 @@ mod common;
 use common::desk::Desk;
 use common::*;
 use liquid_core::{
-    ActionId, BlockId, Created, Mutation, Passage, SectionEdit, TextMark, ViewId, WorkedOn,
+    ActionId, BlockId, Created, Mutation, Paragraph, Passage, Reverted, SectionEdit, TextMark,
+    ViewId, WorkedOn,
 };
 
 struct Added {
@@ -355,4 +356,35 @@ fn words_a_person_typed_in_an_added_section_stay_and_are_not_told() {
     let left = desk.w.section(&page, &added.block).unwrap().unwrap();
     let left: Vec<String> = left.iter().map(|paragraph| paragraph.text()).collect();
     assert_eq!(left, [" and trains"]);
+}
+
+#[test]
+fn a_line_that_cannot_return_beside_words_written_since_is_told_before_its_move_is_taken_back() {
+    let mut desk = Desk::new();
+    let page = desk.page.clone();
+    let (above, upper) = section(&mut desk.w, &page, None, "Above");
+    let (below, _) = section(&mut desk.w, &page, Some(&upper), "Below\nCall Anna");
+    let moved = rewrite(
+        &mut desk,
+        &[
+            ("Above", "Above\n\nCall Anna"),
+            ("Below\n\nCall Anna", "Below"),
+        ],
+    );
+    let typed = rewrite(&mut desk, &[("Below", "Below\n\nOats and milk")]);
+    assert_eq!(desk.work(&moved), None);
+    rewrite(
+        &mut desk,
+        &[("Below\n\nOats and milk", "Below\n\nBread and milk")],
+    );
+    let ids = [typed, moved];
+    let taken = desk.w.work_reverted_with(&ids).unwrap().unwrap();
+    assert_eq!(taken.work[0].on, WorkedOn::Block);
+    assert_eq!(taken.work[0].by, [owner()]);
+    let refused = desk.w.revert_told(&owner(), &ids, None).unwrap();
+    assert!(matches!(refused, Reverted::Asks(_)));
+    desk.w.revert_all(&owner(), &ids).unwrap();
+    let texts = [above, below].map(|block| desk.w.section(&page, &block).unwrap().unwrap());
+    let lines = texts.iter().flatten().map(Paragraph::text);
+    assert_eq!(lines.filter(|line| line == "Call Anna").count(), 1);
 }

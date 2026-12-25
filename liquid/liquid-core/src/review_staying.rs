@@ -1,18 +1,19 @@
 use std::collections::{HashMap, HashSet};
 
-use automerge::{AutoCommit, ObjId, ScalarValue};
+use automerge::{AutoCommit, ChangeHash, ObjId, ScalarValue};
 
 use crate::copies::{Copies, Units};
-use crate::model::{self, BLOCK, VIEWS};
+use crate::model::{self, BLOCK, BLOCKS, VIEWS};
 use crate::review_behind::{Marks, Theirs, marked};
 use crate::review_moves::text_in;
 use crate::review_stand::value_in;
 use crate::review_work::Place;
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{ActionId, Document, Error};
+use crate::{ActionId, CopiedRun, Document, Error};
 
 pub(crate) type OnPages = HashMap<Document, HashMap<String, Theirs>>;
+pub(crate) type WrittenOn = HashMap<Document, Vec<(String, ChangeHash)>>;
 
 fn block_in(doc: &AutoCommit, path: &[String]) -> Option<String> {
     match path {
@@ -48,18 +49,32 @@ fn keeps(left: &Units, copies: &Copies, theirs: &Theirs) -> bool {
     })
 }
 
+pub(crate) fn is_live(doc: &AutoCommit, path: &[String]) -> bool {
+    value_in(doc, path, None).is_some_and(|(_, entry)| !model::deleted(doc, &entry))
+}
+
+fn copied_on(document: &Document, copied: &[CopiedRun]) -> Copies {
+    let mut copies = Copies::none();
+    let copied = copied.iter().filter(|run| run.document == *document);
+    copied.for_each(|run| copies.follow(run));
+    copies
+}
+
+#[derive(Default)]
+pub(crate) struct Tried {
+    pub(crate) staying: HashSet<Place>,
+    pub(crate) back: HashMap<Document, HashSet<ObjId>>,
+}
+
 impl<S: Store> Workspace<S> {
     pub(crate) fn staying(
         &mut self,
         together: &[ActionId],
         grown: Vec<(ActionId, Place)>,
-        theirs: &OnPages,
-    ) -> Result<HashSet<Place>, Error> {
+        (theirs, written): (&OnPages, &WrittenOn),
+    ) -> Result<Tried, Error> {
         let (mut ids, places): (Vec<ActionId>, Vec<Place>) = grown.into_iter().unzip();
         ids.dedup();
-        if ids.is_empty() {
-            return Ok(HashSet::new());
-        }
         let mut texts = Vec::new();
         for (document, path) in &places {
             let doc = self.doc(document)?;
@@ -67,37 +82,47 @@ impl<S: Store> Workspace<S> {
             let theirs = theirs.get(document).and_then(|known| known.get(&block));
             texts.push((text_in(doc, &block, None), block, theirs));
         }
-        for tried in [together, &ids]
-            .into_iter()
-            .filter(|tried| !tried.is_empty())
-        {
-            let staying = self.try_revert(tried, |workspace, copied| {
-                let mut staying = HashSet::new();
+        let first = if written.is_empty() && ids.is_empty() {
+            &[]
+        } else {
+            together
+        };
+        for tried in [first, &ids].into_iter().filter(|tried| !tried.is_empty()) {
+            let tried = self.try_revert(tried, |workspace, taken| {
+                let mut tried = Tried::default();
                 for ((document, path), (was, block, theirs)) in places.iter().zip(&texts) {
                     let doc = workspace.doc(document)?;
-                    let entry = value_in(doc, path, None);
-                    if entry.is_none_or(|(_, entry)| model::deleted(doc, &entry)) {
+                    if !is_live(doc, path) {
                         continue;
                     }
                     let left = text_in(doc, block, None);
-                    let mut copies = Copies::none();
-                    let copied = copied.iter().filter(|run| run.document == *document);
-                    copied.for_each(|run| copies.follow(run));
+                    let copies = copied_on(document, &taken.copied);
                     let linked = linked_in(&left);
                     let mut links = linked_in(was).into_iter();
                     if links.all(|(mark, signs)| linked.get(&mark) >= Some(&signs))
                         && theirs.is_none_or(|theirs| keeps(&left, &copies, theirs))
                     {
-                        staying.insert((document.clone(), path.clone()));
+                        tried.staying.insert((document.clone(), path.clone()));
                     }
                 }
-                Ok(staying)
+                for (document, blocks) in written.iter().filter(|_| taken.left.texts > 0) {
+                    let doc = workspace.doc(document)?;
+                    let copies = copied_on(document, &taken.copied);
+                    let back = tried.back.entry(document.clone()).or_default();
+                    for (block, _) in blocks {
+                        if is_live(doc, &[BLOCKS, block].map(str::to_owned)) {
+                            let left = text_in(doc, block, None).items.into_iter();
+                            back.extend(left.flat_map(|unit| copies.line(unit.id)));
+                        }
+                    }
+                }
+                Ok(tried)
             });
-            match staying {
+            match tried {
                 Err(Error::Conflict | Error::NoChange | Error::Purged) => {}
-                staying => return staying,
+                tried => return tried,
             }
         }
-        Ok(HashSet::new())
+        Ok(Tried::default())
     }
 }

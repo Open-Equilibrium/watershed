@@ -274,7 +274,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn try_revert<T>(
         &mut self,
         ids: &[ActionId],
-        read: impl FnOnce(&mut Self, &[CopiedRun]) -> Result<T, Error>,
+        read: impl FnOnce(&mut Self, &Taken) -> Result<T, Error>,
     ) -> Result<T, Error> {
         let (actions, mut past) = self.carried(ids)?;
         let (stepped, parts) = self.stepped(&actions, &[])?;
@@ -283,7 +283,7 @@ impl<S: Store> Workspace<S> {
         let ends = self.still_goes(&runs)?;
         let taken = self.take_back(&actions, &mut past, (&stepped, ends), &parts);
         let read = taken.and_then(|(_, taken)| match taken.changed || ends {
-            true => read(self, &taken.copied),
+            true => read(self, &taken),
             false => Err(taken.unwritten()),
         });
         self.rollback();

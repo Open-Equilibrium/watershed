@@ -17,7 +17,7 @@ use crate::review_inside::{Brought, documents_of};
 use crate::review_lines::{add_actor, thread_of};
 use crate::review_moves::{blocks_written, texts_written};
 use crate::review_stand::{Path, Standing, cell_of, is_aside, of_cell, rewritten_fields, value_in};
-use crate::review_staying::OnPages;
+use crate::review_staying::{OnPages, WrittenOn, is_live};
 use crate::review_uses::{Sought, ids_in};
 use crate::revision::batch_after;
 use crate::revision_changes::written_paths;
@@ -108,6 +108,36 @@ impl Since {
         paths.any(|path| matches!(&path[..], [map, id] | [map, id, _] if map == PAGES && id == page.as_str() && path.get(2).is_none_or(|key| key == PARENT)))
     }
 
+    fn written_on_pages(&self) -> WrittenOn {
+        let chosen = |taken: &&Taken| self.chosen.iter().any(|(_, action)| action.id == taken.id);
+        let mut written = WrittenOn::new();
+        for taken in self.taken.iter().filter(chosen) {
+            let blocks = blocks_written(&taken.change.paths);
+            if matches!(taken.document, Document::Page(_)) && !blocks.is_empty() {
+                let known = written.entry(taken.document.clone()).or_default();
+                known.extend(
+                    blocks
+                        .into_iter()
+                        .map(|block| (block.to_owned(), taken.hash)),
+                );
+            }
+        }
+        written
+    }
+
+    fn told_in_text(
+        &self,
+        put: &ChangeHash,
+        people: Vec<(ActionId, Actor)>,
+        found: &mut HashMap<ActionId, Vec<Counted>>,
+    ) {
+        let taken = self.taken.iter().find(|taken| taken.hash == *put);
+        if let Some(taken) = taken {
+            let known = found.entry(taken.id.clone()).or_default();
+            known.push(Counted::of_text(people));
+        }
+    }
+
     fn text_sought(
         &self,
         document: &Document,
@@ -153,6 +183,7 @@ impl Since {
             cut,
             put,
             returned: own.iter().map(|taken| taken.hash).collect(),
+            ..TextSought::default()
         }
     }
 }
@@ -562,12 +593,7 @@ impl<S: Store> Workspace<S> {
             theirs.insert(document.clone(), behind.theirs);
             for ((block, put), people) in behind.people {
                 if let Some(put) = put {
-                    let mut taken = since.taken.iter();
-                    let taken = taken.find(|taken| taken.hash == put);
-                    if let Some(taken) = taken {
-                        let known = found.entry(taken.id.clone()).or_default();
-                        known.push(Counted::of_text(people));
-                    }
+                    since.told_in_text(&put, people, &mut found);
                     continue;
                 }
                 for (from, by) in people {
@@ -591,9 +617,10 @@ impl<S: Store> Workspace<S> {
             matches!(made.on, WorkedOn::Block | WorkedOn::View) && worked.shaped
         });
         let grown = grown.map(|(_, action, made, _)| ((*action).clone(), made.place.clone()));
-        let staying = self.staying(together, grown.collect(), &theirs)?;
+        let written = since.written_on_pages();
+        let tried = self.staying(together, grown.collect(), (&theirs, &written))?;
         for ((_, action, made, mut worked), sought) in all.into_iter().zip(sought) {
-            if staying.contains(&made.place) {
+            if tried.staying.contains(&made.place) {
                 continue;
             }
             let mut uses: HashSet<(Document, Path)> = HashSet::new();
@@ -627,6 +654,22 @@ impl<S: Store> Workspace<S> {
                 let from = worked.from;
                 let counted = Counted { work, from };
                 found.entry(action.clone()).or_default().push(counted);
+            }
+        }
+        for (document, back) in tried.back {
+            let doc = self.doc(&document)?;
+            let going = written.get(&document).into_iter().flatten();
+            let going =
+                going.filter(|(block, _)| is_live(doc, &[BLOCKS, block].map(str::to_owned)));
+            let sought = TextSought {
+                going: going.cloned().collect(),
+                back,
+                ..TextSought::default()
+            };
+            for ((_, put), people) in self.people_behind(&document, &sought)?.people {
+                if let Some(put) = put {
+                    since.told_in_text(&put, people, &mut found);
+                }
             }
         }
         for work in found.values_mut() {

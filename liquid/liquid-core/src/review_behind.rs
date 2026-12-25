@@ -33,6 +33,8 @@ pub(crate) struct Sought {
     pub(crate) cut: Vec<(String, ChangeHash)>,
     pub(crate) put: Vec<(String, ChangeHash)>,
     pub(crate) returned: HashSet<ChangeHash>,
+    pub(crate) going: Vec<(String, ChangeHash)>,
+    pub(crate) back: HashSet<ObjId>,
 }
 
 struct Trace {
@@ -329,31 +331,22 @@ impl Letters {
         }
     }
 
-    fn hand_on(&mut self) {
-        for moved in std::mem::take(&mut self.moved).into_iter().rev() {
-            let owner = |cut: &[ObjId]| cut.iter().filter_map(|id| self.owners.get(id)).max();
-            let owners: Vec<Option<usize>> = if moved.in_doubt {
-                let owner = moved
-                    .cuts
-                    .iter()
-                    .filter_map(|cut| owner(cut))
-                    .max()
-                    .copied();
-                vec![owner; moved.puts.iter().map(Vec::len).max().unwrap_or_default()]
+    fn hand_on<T: Copy + Ord>(&self, known: &mut HashMap<ObjId, T>) {
+        for moved in self.moved.iter().rev() {
+            let of = |cut: &[ObjId]| cut.iter().filter_map(|id| known.get(id)).max().copied();
+            let found: Vec<Option<T>> = if moved.in_doubt {
+                let every = moved.cuts.iter().filter_map(|cut| of(cut)).max();
+                vec![every; moved.puts.iter().map(Vec::len).max().unwrap_or_default()]
             } else {
                 let count = moved.cuts[0].len();
-                let at = |at: usize| {
-                    moved
-                        .cuts
-                        .iter()
-                        .filter_map(move |cut| owner(&cut[at..=at]))
-                };
-                (0..count).map(|letter| at(letter).max().copied()).collect()
+                let at = |at: usize| moved.cuts.iter().filter_map(move |cut| of(&cut[at..=at]));
+                (0..count).map(|letter| at(letter).max()).collect()
             };
-            for put in moved.puts {
-                for (id, owner) in put.into_iter().zip(&owners) {
-                    if let Some(owner) = owner {
-                        self.own(id, *owner);
+            for put in &moved.puts {
+                for (id, found) in put.iter().zip(&found) {
+                    if let Some(found) = found {
+                        let known = known.entry(id.clone()).or_insert(*found);
+                        *known = (*found).max(*known);
                     }
                 }
             }
@@ -379,7 +372,7 @@ impl<S: Store> Workspace<S> {
             standing.push((on, letters.stand(block, &now, None, |_| true)));
         }
         let mut put_into: HashMap<&String, Vec<usize>> = HashMap::new();
-        for (block, hash) in &sought.put {
+        for (block, hash) in sought.put.iter().chain(&sought.going) {
             let at = letters.past.hashes.iter().rposition(|known| known == hash);
             put_into.entry(block).or_default().extend(at);
         }
@@ -445,23 +438,25 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
-        letters.hand_on();
+        let mut owners = std::mem::take(&mut letters.owners);
+        letters.hand_on(&mut owners);
+        let mut back = sought.back.iter().map(|id| (id.clone(), ())).collect();
+        letters.hand_on(&mut back);
         let mut found = Behind::default();
         let now = standing.iter().take(sought.blocks.len());
         for ((block, _), ids) in now {
-            let owned = ids.iter().filter(|id| letters.owners.contains_key(id));
+            let owned = ids.iter().filter(|id| owners.contains_key(id));
             let theirs = found.theirs.entry(block.clone()).or_default();
             theirs.extend(owned.map(|id| (id.clone(), Marks::default())));
         }
         for (block, cut) in cut_out {
             let theirs = found.theirs.entry(block.clone()).or_default();
-            let owned = cut
-                .into_iter()
-                .filter(|(id, _)| letters.owners.contains_key(id));
+            let owned = cut.into_iter().filter(|(id, _)| owners.contains_key(id));
             theirs.extend(owned);
         }
         for (on, ids) in standing {
-            let owners = ids.iter().filter_map(|id| letters.owners.get(id));
+            let ids = ids.iter().filter(|id| !back.contains_key(*id));
+            let owners = ids.filter_map(|id| owners.get(id));
             for owner in owners.collect::<BTreeSet<_>>() {
                 let writer = writers.of(&mut self.store, &letters.past.hashes[*owner])?;
                 let known = found.people.entry(on.clone()).or_default();
