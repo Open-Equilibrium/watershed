@@ -5,7 +5,7 @@ use super::names::{all_names, known};
 const SHORTHANDS: &[(&str, &str)] = &[
     (
         "font",
-        "font-style font-weight font-stretch font-size font-size-kind line-height font-family font-variant-numeric font-variant-caps font-variant-ligatures font-variant-east-asian font-kerning font-optical-sizing font-feature-settings font-variation-settings",
+        "font-style font-weight font-stretch font-size font-size-kind line-height font-family font-variant-numeric font-variant-caps font-variant-ligatures font-variant-east-asian font-variant-emoji font-kerning font-optical-sizing font-feature-settings font-variation-settings",
     ),
     ("font-size", "font-size font-size-kind"),
     (
@@ -14,7 +14,7 @@ const SHORTHANDS: &[(&str, &str)] = &[
     ),
     (
         "font-variant",
-        "font-variant-numeric font-variant-caps font-variant-ligatures font-variant-east-asian",
+        "font-variant-numeric font-variant-caps font-variant-ligatures font-variant-east-asian font-variant-emoji",
     ),
     ("list-style", "list-style-type list-style-position"),
     ("white-space", "white-space-collapse text-wrap-mode"),

@@ -379,6 +379,7 @@ impl<S: Store> Workspace<S> {
             "option rm" => self.option_rm(call),
             "table rows" => self.rows_listed(call),
             "table read" => self.table_read(call),
+            "table template" => self.table_template_set(call),
             "view new" => self.view_new(call),
             "view tab" => self.view_tab(call),
             "view set" => self.view_set(call),

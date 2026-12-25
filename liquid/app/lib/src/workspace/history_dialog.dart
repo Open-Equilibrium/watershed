@@ -11,7 +11,7 @@ import '../menu.dart';
 import '../rust/api/files.dart' show BridgeTextSpan;
 import '../rust/api/history.dart';
 import '../rust/api/moving.dart';
-import '../rust/api/section.dart' show BridgeMark, BridgeMarkKind;
+import '../rust/api/section.dart' show BridgeMark;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -745,7 +745,7 @@ TextSpan _told(BuildContext context, String text, List<BridgeTextSpan> values) {
   const value = BridgeMark(kind: .value);
   final style = markedStyle(
     const TextStyle(),
-    const {BridgeMarkKind.value: value},
+    const {.value: value},
     context.ws,
     context.look,
   );

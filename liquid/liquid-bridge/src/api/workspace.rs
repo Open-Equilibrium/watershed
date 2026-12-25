@@ -98,6 +98,7 @@ pub enum BridgeMutationKind {
     RenameDatabase,
     SetTableIcon,
     SetPageTemplate,
+    StartPagesAgain,
     AddField,
     AddIdField,
     SetPrefix,
@@ -622,6 +623,7 @@ pub struct BridgeIdOffer {
     pub new_numbers: i64,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeRowPage {
     pub page: String,
@@ -631,6 +633,8 @@ pub struct BridgeRowPage {
     pub title: String,
     pub written: bool,
     pub moved_to: Option<String>,
+    #[frb(default = false)]
+    pub starts_again: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

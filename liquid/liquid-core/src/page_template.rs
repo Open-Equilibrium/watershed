@@ -1,16 +1,16 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, Change, ChangeHash, PatchAction, Prop, ROOT, ReadDoc};
 
 use crate::copies::Held;
 use crate::database;
-use crate::model::{self, BLOCKS, SORT, VIEWS, WRITTEN};
+use crate::model::{self, BLOCKS, DELETED, SORT, VIEWS, WRITTEN};
 use crate::order::Order;
 use crate::page_begun::{Begun, Entry, Part, begin, is_begun};
 use crate::role::Scope;
 use crate::root_map::seed;
-use crate::row_page::{has_content, holder};
+use crate::row_page::{CLOSED, has_content, holder};
 use crate::section::{set_value, value_runs};
 use crate::sort_key::as_placed;
 use crate::store::Store;
@@ -19,9 +19,16 @@ use crate::template_read::Threads;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_table::table_changed;
 use crate::{
-    BlockId, BlockKind, Changed, Document, Error, Mutation, PageId, Permission, Used, View,
+    BlockId, BlockKind, Changed, Document, Error, Mutation, PageId, Permission, RowId, Used, View,
 };
 
+const MAX_PAGES_STARTED_AGAIN: usize = 100;
+const MAX_BLOCKS_STARTED_AGAIN: usize = 2_000;
+
+const OTHER_TEMPLATE: &str = "The Table shows another Page template than when this was proposed. Deny it and start the Pages again yourself.";
+const NO_LONGER_READ: &str = "This would write a Page template that its agent may not read. Deny it and start the Pages again yourself.";
+const NOT_WRITTEN: &str =
+    "Nobody has written on these Pages yet, so they already show the template.";
 const SETTING: &str = "page-template";
 const MOST_BLOCKS: usize = 200;
 const OWN_TABLES: &str = "Every row would get its own copy of the Tables and Apps of this template. Keep one Table and show it on the template, filtered by \u{201c}this row\u{201d}.";
@@ -44,6 +51,13 @@ pub(crate) struct Follows {
 pub(crate) fn fixed_id(page: &PageId, part: &str) -> String {
     let digest = u128::from_be_bytes(seed(&format!("page-template/{page}/{part}")));
     format!("{digest:032x}")
+}
+
+fn id_in(page: &PageId, part: &str, again: Option<usize>) -> String {
+    match again {
+        Some(again) => fixed_id(page, &format!("{again}/{part}")),
+        None => fixed_id(page, part),
+    }
 }
 
 pub(crate) fn set(doc: &mut AutoCommit, table: &BlockId, template: &PageId) -> Result<(), Error> {
@@ -140,6 +154,10 @@ impl Follows {
         unstored.map(|(_, change)| change).collect()
     }
 
+    pub(crate) fn holds_unstored(&self) -> bool {
+        !self.unstored.is_empty()
+    }
+
     pub(crate) fn stay_until(&mut self, now: u64) {
         self.checked = Some(now);
     }
@@ -163,6 +181,26 @@ fn hidden(table: &str) -> String {
     format!(
         "This Page shows the Page template of \u{201c}{table}\u{201d}, which this Role may not read."
     )
+}
+
+pub(crate) fn fits(mut blocks: Vec<usize>) -> Result<(), Error> {
+    blocks.sort_unstable_by(|one, other| other.cmp(one));
+    let mut sum = 0;
+    let within = blocks.iter().take_while(|blocks| {
+        sum += **blocks;
+        sum <= MAX_BLOCKS_STARTED_AGAIN
+    });
+    let most = within.count().clamp(1, MAX_PAGES_STARTED_AGAIN);
+    if blocks.len() <= most {
+        return Ok(());
+    }
+    let why = match blocks.first() == blocks.last() {
+        _ if most == MAX_PAGES_STARTED_AGAIN => String::new(),
+        true => format!(": each has {} Blocks", blocks[0]),
+        false => ": together they have more than 2,000 Blocks".to_owned(),
+    };
+    let pages = format!("At most {most} of these Pages at once{why}.");
+    Err(Error::Refused(pages))
 }
 
 impl<S: Store> Workspace<S> {
@@ -284,7 +322,7 @@ impl<S: Store> Workspace<S> {
             ..Follows::default()
         };
         if let Some(template) = template {
-            let part = self.template_part(&template, page, &before)?;
+            let part = self.template_part(&template, page, &before, None)?;
             let mut base = self.unwritten_row_page(page)?.doc;
             let first = match loaded.chunks {
                 0 => loaded.doc.get_changes(&[]),
@@ -329,7 +367,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<(), Error> {
         let mut anew = self.begun_doc(&Document::Page(page.clone()))?.doc;
         let mut base = self.unwritten_row_page(page)?.doc;
-        let part = self.template_part(template, page, &Follows::default())?;
+        let part = self.template_part(template, page, &Follows::default(), None)?;
         let made = begin(&mut anew, &mut base, part)?;
         assert!(made == changes, "a Page shows what it would show anew");
         Ok(())
@@ -438,14 +476,18 @@ impl<S: Store> Workspace<S> {
         template: &PageId,
         page: &PageId,
         before: &Follows,
+        again: Option<usize>,
     ) -> Result<Part, Error> {
         let mut views = self.views(template, 0, usize::MAX)?;
         let mut names = Names::default();
         names.set(template.as_str(), page.as_str());
         for view in &views {
-            names.set(view.id.as_str(), &fixed_id(page, view.id.as_str()));
+            names.set(view.id.as_str(), &id_in(page, view.id.as_str(), again));
             if copies_block(view) {
-                names.set(view.block.as_str(), &fixed_id(page, view.block.as_str()));
+                names.set(
+                    view.block.as_str(),
+                    &id_in(page, view.block.as_str(), again),
+                );
             }
         }
         let named = |view: &View| entries_of(view, |id| names.of(id));
@@ -501,6 +543,7 @@ impl<S: Store> Workspace<S> {
             entries,
             kept,
             tied,
+            hidden: again.is_some(),
         })
     }
 
@@ -637,6 +680,111 @@ impl<S: Store> Workspace<S> {
             touched.push(Document::Page(page));
         }
         Ok(touched)
+    }
+
+    pub(crate) fn check_still_read(
+        &mut self,
+        proposer: &Permission,
+        table: &BlockId,
+        named: Option<&PageId>,
+    ) -> Result<(), Error> {
+        let shown = self.table_shows(table)?;
+        let Some(template) = shown.filter(|shown| named.is_none_or(|named| named == shown)) else {
+            return Ok(());
+        };
+        match self
+            .permission_allows(proposer, &Scope::Page(template))?
+            .read
+        {
+            true => Ok(()),
+            false => Err(refused(NO_LONGER_READ)),
+        }
+    }
+
+    pub(crate) fn write_start_pages_again(
+        &mut self,
+        table: &BlockId,
+        rows: &[RowId],
+        named: Option<&PageId>,
+    ) -> Result<Written, Error> {
+        let shown = self.table_shows(table)?;
+        let Some(template) = shown else {
+            return Err(refused("This Table has no Page template."));
+        };
+        if named.is_some_and(|named| *named != template) {
+            return Err(refused(OTHER_TEMPLATE));
+        }
+        if !self.is_shown_template(&template)? {
+            return Err(refused(OWN_TABLES));
+        }
+        let new = self.view_count(&template)?;
+        let (mut again, mut blocks) = (Vec::new(), Vec::new());
+        let mut seen = BTreeSet::new();
+        for row in rows.iter().filter(|row| seen.insert(*row)) {
+            if again.len() > MAX_PAGES_STARTED_AGAIN {
+                break;
+            }
+            let page = self.row_page(table, row)?;
+            if self.is_closed(&page)? {
+                return Err(refused(CLOSED));
+            }
+            if self.is_stored(&Document::Page(page.clone()))? && self.holds_own(&page)? {
+                blocks.push(self.view_count(&page)?.max(new));
+                again.push(page);
+            }
+        }
+        fits(blocks)?;
+        let mut written = Written::default();
+        let mut placed: Vec<(PageId, Vec<View>)> = Vec::new();
+        for page in again {
+            let hidden = self.bring_again(&page, &template)?;
+            let views = self.views(&page, 0, usize::MAX)?;
+            if let (Some(first), Some(last)) = (views.first(), views.last()) {
+                written.absorb(self.write_remove_views(&page, &first.id, &last.id)?);
+            }
+            written.absorb(Written::views(&page));
+            let loaded = self.docs.get_mut(&Document::Page(page.clone()));
+            let loaded = loaded.ok_or(Error::NotFound)?;
+            for (map, id) in hidden {
+                let entries = model::child(&loaded.doc, &ROOT, map).ok_or(Error::NotFound)?;
+                let entry = model::child(&loaded.doc, &entries, &id).ok_or(Error::NotFound)?;
+                loaded.doc.put(&entry, DELETED, false)?;
+            }
+            loaded.order = None;
+            let views = self.views(&page, 0, usize::MAX)?;
+            placed.push((page, views));
+        }
+        self.show_placed(&placed, &mut written)?;
+        match written.touched.is_empty() {
+            true => Err(refused(NOT_WRITTEN)),
+            false => Ok(written),
+        }
+    }
+
+    fn bring_again(&mut self, page: &PageId, template: &PageId) -> Result<BTreeSet<Entry>, Error> {
+        let views = self.views(template, 0, usize::MAX)?;
+        let doc = self.page_doc(page)?;
+        debug_assert_eq!(doc.pending_ops(), 0, "fixed changes come before the Action");
+        let known: HashSet<String> = model::children(doc, VIEWS)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        let taken = |again: usize| {
+            let mut ids = views
+                .iter()
+                .map(|view| id_in(page, view.id.as_str(), Some(again)));
+            ids.any(|id| known.contains(&id))
+        };
+        let again = (1..).find(|again| !taken(*again)).ok_or(Error::TooMany)?;
+        let part = self.template_part(template, page, &Follows::default(), Some(again))?;
+        let entries = part.entries.clone();
+        let mut base = self.unwritten_row_page(page)?.doc;
+        let loaded = self.docs.get_mut(&Document::Page(page.clone()));
+        let loaded = loaded.ok_or(Error::NotFound)?;
+        let changes = begin(&mut loaded.doc, &mut base, part)?;
+        let changes = changes.into_iter().map(|(_, change)| change);
+        loaded.brought.extend(changes);
+        Ok(entries)
     }
 
     pub(crate) fn write_page_template(

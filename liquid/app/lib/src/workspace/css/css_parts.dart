@@ -52,18 +52,18 @@ final class SceneParts(final Scene scene, final CssInput input) {
   }
 
   Widget _reachable(Box box, Widget child) {
-    final shut = !scene.open(box);
+    input.focusOf(box).skipTraversal = number(box.props['tabIndex']) < 0;
     return ExcludeFocus(
-      excluding: shut,
+      excluding: !input.focusable(box),
       child: ExcludeSemantics(
-        excluding: shut,
+        excluding: !scene.open(box) || !box.style.visible,
         child: _inTurn(box, _inOrder(box, child)),
       ),
     );
   }
 
   Widget _inTurn(Box box, Widget child) => FocusTraversalOrder(
-    order: NumericFocusOrder((box.id ?? 0).toDouble()),
+    order: NumericFocusOrder(input.turnOf(box).toDouble()),
     child: child,
   );
 

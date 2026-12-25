@@ -680,6 +680,7 @@ fn a_row_tells_where_its_page_is_and_what_else_reads_it() {
         written,
         moved_to: None,
         shows: None,
+        starts_again: false,
     };
     assert_eq!(t.w.row_place(&page).unwrap(), Some(place(false)));
     assert_eq!(t.w.row_place(&t.board).unwrap(), None);

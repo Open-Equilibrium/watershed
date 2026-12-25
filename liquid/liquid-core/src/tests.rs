@@ -236,7 +236,7 @@ impl Store for Flaky {
         document: &Document,
         chunks: &[Vec<u8>],
         snapshot: Vec<u8>,
-    ) -> Result<bool, Error> {
+    ) -> Result<Option<usize>, Error> {
         self.write()?;
         self.inner.replace(document, chunks, snapshot)
     }
@@ -461,10 +461,10 @@ impl Store for Flaky {
     fn matched(
         &mut self,
         words: &[String],
-        found: Found,
+        kinds: &[Found],
         limit: usize,
-    ) -> Result<Vec<crate::IndexMatch>, Error> {
-        self.inner.matched(words, found, limit)
+    ) -> Result<Vec<(Found, crate::IndexMatch)>, Error> {
+        self.inner.matched(words, kinds, limit)
     }
 
     fn every_match(

@@ -2,8 +2,8 @@ use super::brought_templates::{as_template, page};
 use super::page_template::{Customers, sets};
 use super::*;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, CommentId, EntryQuery, Grant, Origin, Permission, Request,
-    Target,
+    Actor, AgentProfileId, Allows, CommentId, EntryQuery, Grant, Origin, Permission, ProposalId,
+    Purge, Request, Target,
 };
 use serde_json::{Value, json};
 
@@ -234,6 +234,59 @@ fn approving_an_agents_write_copies_no_template_it_may_not_read() {
     assert!(!c.stored() && !c.written());
 }
 
+impl Customers {
+    fn asks_to_start_again(&mut self) -> (Actor, ProposalId) {
+        self.write("Called on Monday");
+        let reads = (Target::Page(self.template.clone()), READ);
+        let agent = self.agent(vec![(Target::Table(self.table.clone()), SUGGEST), reads]);
+        let again = self.again(vec![self.row.clone()]);
+        let asked = asks(&mut self.w, &agent, again).unwrap();
+        let Some(Created::Proposal(proposal)) = asked.created else {
+            panic!("a Proposal, not {asked:?}");
+        };
+        (agent, proposal)
+    }
+
+    fn refuses(&mut self, proposal: &ProposalId, told: &str) {
+        let refused = self.w.approve(&owner(), &Permission::Owner, proposal);
+        assert_eq!(refused.unwrap_err(), Error::Refused(told.into()));
+        assert_eq!(
+            self.texts(),
+            ["# Contact", "Who calls them", "Called on Monday"]
+        );
+    }
+}
+
+#[test]
+fn a_page_starts_again_only_from_the_template_it_was_proposed_for() {
+    let mut c = Customers::new();
+    let (agent, proposal) = c.asks_to_start_again();
+    let told = c.w.proposals().unwrap()[0].description.clone();
+    assert!(
+        told.ends_with("from the Page template \u{201c}Customer\u{201d}"),
+        "{told}"
+    );
+    assert_eq!(common::told_in_proposals(&mut c.w, &agent), told);
+    let table = c.table.clone();
+    let hidden = c.hides_its_template();
+    apply(&mut c.w, sets(&table, Some(&hidden))).unwrap();
+    c.refuses(
+&proposal, "The Table shows another Page template than when this was proposed. Deny it and start the Pages again yourself.");
+    apply(&mut c.w, sets(&table, Some(&c.template.clone()))).unwrap();
+    c.change_template("Who pays them");
+    c.w.approve(&owner(), &Permission::Owner, &proposal)
+        .unwrap();
+    assert_eq!(c.texts(), ["# Contact", "Who pays them"]);
+}
+
+#[test]
+fn a_page_does_not_start_again_for_an_agent_that_lost_read_on_the_template() {
+    let mut c = Customers::new();
+    let (_, proposal) = c.asks_to_start_again();
+    c.agent(vec![(Target::Table(c.table.clone()), SUGGEST)]);
+    c.refuses(&proposal, "This would write a Page template that its agent may not read. Deny it and start the Pages again yourself.");
+}
+
 #[test]
 fn an_agent_is_told_that_a_page_comes_from_its_template() {
     let mut c = Customers::new();
@@ -253,4 +306,39 @@ fn an_agent_is_told_that_a_page_comes_from_its_template() {
     c.write("Called on Monday");
     let read = c.liq(&agent, "page read", row).unwrap();
     assert_eq!(read.get("note"), None);
+}
+
+#[test]
+fn liq_says_that_a_template_was_deleted_only_to_those_who_could_read_it() {
+    let mut c = Customers::with_hidden_template();
+    let (table, template) = (c.table.clone(), c.template.clone());
+    let secret = c.w.areas().unwrap().pop().unwrap();
+    assert_eq!(secret.name, "Secret");
+    let read = |c: &mut Customers, by: &Actor| {
+        let read = c.liq(by, "table read", json!({"table": table.as_str()}));
+        read.unwrap()["page_template"].clone()
+    };
+    let here = (Target::Table(table.clone()), READ);
+    let there = (Target::Area(secret.id.clone()), READ);
+    let whole = vec![here.clone(), there];
+    let shown = read(&mut c, &owner());
+    let agent = c.agent(whole.clone());
+    assert_eq!(read(&mut c, &agent), shown);
+    let hidden = json!({"unavailable": true});
+    let agent = c.agent(vec![here.clone()]);
+    assert_eq!(read(&mut c, &agent), hidden);
+    let page = template.clone();
+    apply(&mut c.w, DeletePage { page }).unwrap();
+    for purged in [false, true] {
+        if purged {
+            let page = Purge::Page(template.clone());
+            c.w.purge(&owner(), &page).unwrap();
+        }
+        let agent = c.agent(vec![here.clone()]);
+        assert_eq!(read(&mut c, &agent), hidden, "purged {purged}");
+        let agent = c.agent(whole.clone());
+        let gone = json!({"deleted": true});
+        assert_eq!(read(&mut c, &agent), gone, "purged {purged}");
+        assert_eq!(read(&mut c, &owner()), gone, "purged {purged}");
+    }
 }

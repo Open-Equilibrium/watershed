@@ -72,10 +72,7 @@ const UNBUILT_WORDS: &[(&str, &str)] = &[
     ),
     ("transform-box", "border-box stroke-box"),
     ("resize", "auto block inline"),
-    (
-        "appearance",
-        "base-select button checkbox listbox menulist menulist-button meter progress-bar radio searchfield slider-vertical textfield textarea",
-    ),
+    ("appearance", "base-select menulist-button slider-vertical"),
 ];
 
 const EASES: &str = "linear ease ease-in ease-out ease-in-out step-start step-end";

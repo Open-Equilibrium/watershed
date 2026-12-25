@@ -85,6 +85,7 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::RemoveRow { block: table, .. }
         | Mutation::MoveRows { from: table, .. }
         | Mutation::RemoveRows { block: table, .. }
+        | Mutation::StartPagesAgain { block: table, .. }
         | Mutation::SetRows { block: table, .. }
         | Mutation::MoveRow { block: table, .. }
         | Mutation::SetCell { block: table, .. }
@@ -137,6 +138,7 @@ pub fn sensitive_kind(mutation: &Mutation) -> Option<Sensitive> {
         | Mutation::RemoveRow { .. }
         | Mutation::MoveRows { .. }
         | Mutation::RemoveRows { .. }
+        | Mutation::StartPagesAgain { .. }
         | Mutation::RemoveSource { .. }
         | Mutation::SetTemplateRemoved { .. }
         | Mutation::RemoveSourceTab { .. } => Sensitive::Deletion,
@@ -282,6 +284,10 @@ impl<S: Store> Workspace<S> {
                 template: Some(template),
                 ..
             } => return Ok(vec![Scope::Page(template.clone())]),
+            Mutation::StartPagesAgain { block, .. } => {
+                let shown = self.table_shows(block)?;
+                return Ok(shown.into_iter().map(Scope::Page).collect());
+            }
             Mutation::SetFieldFormula {
                 block,
                 field,
@@ -346,11 +352,24 @@ impl<S: Store> Workspace<S> {
                     let field = condition.field.clone();
                     found.extend(self.reads(vec![Root::Field(trigger.table().clone(), field)])?);
                 }
-                for field in setup.steps.iter().flat_map(|step| match &step.act {
-                    crate::Step::Fill(fill) => fill.read.clone(),
-                    _ => Vec::new(),
-                }) {
-                    found.extend(self.reads(vec![Root::Field(trigger.table().clone(), field)])?);
+                for step in &setup.steps {
+                    let read = match &step.act {
+                        crate::Step::Fill(fill) => fill.read.clone(),
+                        crate::Step::ChangeRows(change) => {
+                            let table = &change.table;
+                            found.extend(self.reads(vec![Root::Table(table.clone())])?);
+                            for filter in &change.filters {
+                                let root = Root::Field(table.clone(), filter.field.clone());
+                                found.extend(self.reads(vec![root])?);
+                            }
+                            change.reads().cloned().collect()
+                        }
+                        _ => Vec::new(),
+                    };
+                    for field in read {
+                        let root = Root::Field(trigger.table().clone(), field);
+                        found.extend(self.reads(vec![root])?);
+                    }
                 }
                 return Ok(found);
             }

@@ -10,13 +10,14 @@ use super::property::{
     mirrored, standing,
 };
 use super::selector::{Element, Generated};
+use super::settling::Fixed;
 use super::sheet::{Declaration, aligns_heading, is_wide, skipped, step_ease};
 use super::shown::shown;
-use super::styles::{Match, Origin, ordered, settled};
+use super::styles::{Match, Origin, ordered};
 use super::svg::{ELEMENTS, camel};
 use super::tokens::{Scanner, Token, cost, print, trimmed};
 use super::value::Context;
-use super::variables::{Expansion, Facts, Variables, is_personal, uses_variable};
+use super::variables::{Variables, is_personal, uses_variable};
 use crate::error::{limit, run};
 use crate::{AppError, MAX_CSS_NOTES, MAX_CSS_TINTS, MAX_WORKER_RESPONSE_BYTES};
 use serde_json::{Map, Value as Json, json};
@@ -227,7 +228,7 @@ fn placed(held: Option<&Json>, axis: &Json, all: &Json) -> Json {
     json!((0..count).map(pair).collect::<Vec<_>>())
 }
 
-fn is_word(value: &[Token], wanted: &str) -> bool {
+pub fn is_word(value: &[Token], wanted: &str) -> bool {
     matches!(value, [Token::Ident(word)] if word == wanted)
 }
 
@@ -307,6 +308,11 @@ fn decorated(declared: &[&Match]) -> bool {
     !chosen.is_empty()
 }
 
+fn upright(values: &Values) -> bool {
+    let mode = values.get("writing-mode");
+    mode.is_some_and(|mode| mode != "horizontal-tb")
+}
+
 struct Base<'a> {
     parent: &'a Computed,
     usual: &'a Values,
@@ -346,7 +352,6 @@ impl Stage {
 }
 
 const ENTRY: usize = 4;
-const VARIABLE: usize = 20;
 
 pub type MemoKey = (usize, Vec<u32>, String, String);
 
@@ -398,8 +403,8 @@ impl Pass<'_, '_> {
                 at.written()
             );
         }
-        if let Some(held) = self.containers.iter().rev().find(|held| held.sides.0) {
-            text += &format!("|{:?} {}", held.size, held.sides.1);
+        if !self.containers.is_empty() {
+            text += &format!("|{:?}", self.container());
         }
         if let Some(mark) = self.gliding.mark((index, generated)) {
             text += &mark;
@@ -547,93 +552,12 @@ impl Pass<'_, '_> {
         Ok(made)
     }
 
-    fn spend(&self, steps: usize, held: Option<&Declaration>) -> Result<(), AppError> {
+    pub fn spend(&self, steps: usize, held: Option<&Declaration>) -> Result<(), AppError> {
         self.elements.work.spend(steps);
         if let Some(held) = held {
             self.elements.work.blame(|| held.place.clone());
         }
         self.elements.work.check()
-    }
-
-    fn variables(
-        &mut self,
-        matched: &[Match],
-        parent: &Computed,
-        context: &Context,
-    ) -> Result<Rc<Variables>, AppError> {
-        let declared = matched
-            .iter()
-            .filter(|held| held.declaration.name.starts_with("--"));
-        let set = settled(declared);
-        let resets = self.open.registered.iter().any(|(name, known)| {
-            let missing = || !parent.variables.contains_key(*name);
-            !known.inherits || known.initial.is_some() && missing()
-        });
-        let glides = self.gliding.given.get(&(self.at, self.part)).cloned();
-        if set.is_empty() && !resets && glides.is_none() {
-            return Ok(parent.variables.clone());
-        }
-        let first = set.values().next().map(|held| &***held);
-        self.spend(
-            VARIABLE * (parent.variables.len() + set.len() + self.open.registered.len()),
-            first,
-        )?;
-        let mut raw = (*parent.variables).clone();
-        for (name, known) in &self.open.registered {
-            if let Some(initial) = &known.initial
-                && (!known.inherits || !raw.contains_key(*name))
-            {
-                raw.insert((*name).into(), initial.clone());
-            }
-        }
-        for (name, held) in &set {
-            self.spend(held.cost, Some(held))?;
-            raw.insert((*name).into(), Rc::new(held.value.clone()));
-        }
-        let glides = glides.unwrap_or_default();
-        raw.extend(glides.iter().cloned());
-        let mut own = raw.clone();
-        for (name, held) in set {
-            if glides.iter().any(|(glided, _)| **glided == *name) {
-                continue;
-            }
-            let registered = self.open.registered.get(name);
-            let wide =
-                is_wide(&held.value).filter(|word| *word != "initial" || registered.is_some());
-            if let Some(word) = wide {
-                let inherits = registered.is_none_or(|known| known.inherits);
-                let kept = word == "inherit" || (word != "initial" && inherits);
-                let initial = registered.and_then(|known| known.initial.clone());
-                let found = match kept {
-                    true => parent.variables.get(name).cloned(),
-                    false => initial,
-                };
-                match found {
-                    Some(found) => own.insert(name.into(), found),
-                    None => own.remove(name),
-                };
-                continue;
-            }
-            let (value, steps, missing) = self.expanded(&raw, Some(name), &held.value);
-            self.spend(steps, Some(held))?;
-            let mut value =
-                value.map_err(|message| run(format!("{}: {name}: {message}", held.place)))?;
-            if missing || (held.value.len() == 1 && is_word(&held.value, "initial")) {
-                own.remove(name);
-                continue;
-            }
-            if let Some(known) = registered {
-                let fits = known.computed(&value, context);
-                let above = parent.variables.get(name).filter(|_| known.inherits);
-                match (fits, above.or(known.initial.as_ref())) {
-                    (Some(found), _) => value = found,
-                    (None, Some(usual)) => value.clone_from(usual),
-                    (None, None) => continue,
-                }
-            }
-            own.insert(name.into(), Rc::new(value));
-        }
-        Ok(Rc::new(own))
     }
 
     fn container(&self) -> (f64, f64) {
@@ -646,39 +570,16 @@ impl Pass<'_, '_> {
         )
     }
 
-    fn expanded(
-        &self,
-        variables: &Variables,
-        within: Option<&str>,
-        value: &[Token],
-    ) -> (Result<Vec<Token>, String>, usize, bool) {
-        let at = At(self.elements, self.at);
-        let ahead = at.place(false, false);
-        let facts = Facts {
-            attribute: &|name| at.attribute(name),
-            place: ahead,
-            count: ahead + at.place(true, false) - 1,
-            screen: self.screen,
-            open: &self.open,
-        };
-        let mut expansion = Expansion::new(variables, within, facts);
-        let value = expansion.expand(value);
-        (value, expansion.steps(), expansion.missing)
-    }
-
-    fn compute(&mut self, matched: &[Match], parent: &Computed) -> Result<Computed, AppError> {
-        let declared = matched.iter();
-        let declared: Vec<_> = declared
-            .filter(|held| !held.declaration.name.starts_with("--"))
-            .collect();
+    fn around(&self, parent: &Computed) -> Context {
         let metrics = parent.face.metrics(parent.size, parent.line);
-        let mut context = Context {
+        Context {
             own: metrics,
             parent: metrics,
             root: self.root,
             width: self.screen.width,
             height: self.screen.height,
             container: self.container(),
+            stands: upright(&parent.values),
             dark: self.screen.dark,
             colour: parent.colour,
             zoom: 1.0,
@@ -693,8 +594,22 @@ impl Pass<'_, '_> {
                 .get("font-size-kind")
                 .is_some_and(|kind| kind == "set"),
             folder: String::new(),
+        }
+    }
+
+    fn compute(&mut self, matched: &[Match], parent: &Computed) -> Result<Computed, AppError> {
+        let declared = matched.iter();
+        let declared: Vec<_> = declared
+            .filter(|held| !held.declaration.name.starts_with("--"))
+            .collect();
+        let mut context = self.around(parent);
+        let early = Context {
+            zoom: parent.zoom,
+            ..context.clone()
         };
-        let variables = self.variables(matched, parent, &context)?;
+        let mut kept = Fixed::new();
+        let mut settled = self.variables(matched, parent, &early, &kept)?;
+        let mut lost = self.held_by_font(&declared, parent, &settled, &mut kept)?;
         let inherited = parent.values.iter();
         let mut values: Values = inherited
             .filter(|(name, _)| INHERITED.contains(name))
@@ -704,12 +619,12 @@ impl Pass<'_, '_> {
         let base = Base {
             parent,
             usual: &usual,
-            variables: &variables,
+            variables: &settled.all,
         };
         self.set_up(&declared, &mut values, &base, &mut context)?;
         let mut made = Computed {
             values: Values::new(),
-            variables: variables.clone(),
+            variables: settled.all.clone(),
             size: parent.size,
             line: parent.line,
             face: parent.face,
@@ -723,6 +638,16 @@ impl Pass<'_, '_> {
         let layered = |held: &&Match| is_wide(&held.declaration.value) == Some("revert-layer");
         let layered = declared.iter().any(layered);
         for stage in [Stage::Font, Stage::Line, Stage::Rest] {
+            let variables = settled.all.clone();
+            let base = Base {
+                parent,
+                usual: &usual,
+                variables: &variables,
+            };
+            if stage == Stage::Line {
+                lost = self.held_by_line(&declared, parent, &settled, &mut kept)?;
+            }
+            let given: Vec<_> = lost.iter().map(|name| values.get(name).cloned()).collect();
             let (mut group, mut before) = (None, Values::new());
             for held in &declared {
                 if layered && group != Some((held.important, held.origin, held.layer)) {
@@ -739,12 +664,26 @@ impl Pass<'_, '_> {
                     _ => self.apply(held, stage, &mut values, &base, &mut context)?,
                 }
             }
+            for (name, value) in lost.iter().zip(given) {
+                match value {
+                    Some(value) => values.insert(name, value),
+                    None => values.remove(name),
+                };
+            }
             match stage {
                 Stage::Scheme => {}
                 Stage::Font => {
                     fixed(&mut values, parent, context.zoom);
                     let faces = (&self.styles.faces, &self.open.fonts[..]);
                     made.dress(&values, &mut context, faces);
+                    if parent.id == usize::MAX {
+                        context.root = made
+                            .face
+                            .metrics(made.size / made.zoom, context.own.line / made.zoom);
+                    }
+                    if !settled.needs.is_empty() {
+                        settled = self.variables(matched, parent, &context, &kept)?;
+                    }
                 }
                 Stage::Line => {
                     made.line = line_height(values.get("line-height"), made.size, made.face);
@@ -754,12 +693,16 @@ impl Pass<'_, '_> {
                             .face
                             .metrics(made.size / made.zoom, made.line / made.zoom);
                     }
+                    if settled.needs.values().any(|need| need.line) {
+                        settled = self.variables(matched, parent, &context, &kept)?;
+                    }
                 }
                 Stage::Rest => {}
             }
         }
         values.retain(|name, value| !name.starts_with("border-image-") || *value != json!([]));
-        self.animate(&mut values, matched, &variables, &context)?;
+        made.variables = settled.all;
+        self.animate(&mut values, matched, &made.variables, &context)?;
         if let Some(thick) = values.get_mut("text-decoration-thickness")
             && *thick == "from-font"
         {
@@ -771,10 +714,8 @@ impl Pass<'_, '_> {
         if let Some(faces) = made.own_faces.take() {
             values.insert("font-faces", faces);
         }
-        let mode = |values: &Values| values.get("writing-mode").cloned();
-        let across = |mode: Option<Json>| mode.is_none_or(|mode| mode == "horizontal-tb");
         let inline = values.get("display").is_none_or(|kind| kind == "inline");
-        if inline && across(mode(&values)) != across(mode(&parent.values)) {
+        if inline && upright(&values) != upright(&parent.values) {
             values.insert("display", json!("inline-block"));
         }
         made.values = values;
@@ -803,6 +744,7 @@ impl Pass<'_, '_> {
         let tag = self.elements.nodes[self.at].tag;
         let inner = !self.copying.is_empty() || self.elements.within_drawing(self.at);
         let shape = ELEMENTS.contains(&tag) && (tag != "svg" || inner);
+        context.stands = upright(values);
         let own = values.get("zoom").and_then(Json::as_f64).unwrap_or(1.0);
         context.zoom = match shape {
             true => 1.0,
@@ -851,10 +793,7 @@ impl Pass<'_, '_> {
             && values
                 .get("direction")
                 .is_some_and(|direction| direction == "rtl");
-        let stands = is_flow(&held.name)
-            && values
-                .get("writing-mode")
-                .is_some_and(|mode| mode != "horizontal-tb");
+        let stands = is_flow(&held.name) && upright(values);
         let turned = |name: &'static str| {
             let along = flips.then(|| mirrored(name)).flatten().unwrap_or(name);
             stands.then(|| standing(along)).flatten().unwrap_or(along)
@@ -922,14 +861,17 @@ impl Pass<'_, '_> {
         self.spend(ENTRY + held.cost, Some(held))?;
         let mut props = Props::new();
         let outcome = if uses_variable(&held.value) {
-            let (value, steps, missing) = self.expanded(variables, None, &held.value);
-            self.spend(steps, Some(held))?;
-            if missing {
-                return Ok(None);
+            let found = self.expanded(variables, None, &held.value);
+            self.spend(found.steps, Some(held))?;
+            if let Some(unknown) = found.unknown {
+                self.note(format!("{}: {}: {unknown}", held.place, held.name));
             }
-            let value = value.map_err(|message| format!("{}: {message}", held.name));
+            let value = found
+                .value
+                .map_err(|message| format!("{}: {message}", held.name));
             match value {
-                Ok(value) => match declare(&held.name, &value, context, &mut props) {
+                Ok(None) => return Ok(None),
+                Ok(Some(value)) => match declare(&held.name, &value, context, &mut props) {
                     Err(message) if is_invalid(&held.name, &value) => {
                         self.note(format!("{}: {}", held.place, skipped(&message)));
                         return Ok(None);
@@ -945,7 +887,7 @@ impl Pass<'_, '_> {
         Ok(Some(props))
     }
 
-    fn note(&mut self, note: String) {
+    pub fn note(&mut self, note: String) {
         if self.notes.len() < MAX_CSS_NOTES && !self.notes.contains(&note) {
             self.notes.push(note);
         }

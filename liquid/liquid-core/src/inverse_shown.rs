@@ -66,7 +66,7 @@ pub(crate) fn hidden(
     (was, here, path): (&ObjId, &ObjId, &[Step]),
     key: &str,
 ) -> Option<Held> {
-    let start = chosen.start.as_deref()?;
+    let start = chosen.start.as_deref().filter(|_| key != model::DELETED)?;
     let (_, over) = stood(&Moment::of(then.doc, Some(start)), (here, path), key)?;
     if !chosen.made(&over) {
         return None;

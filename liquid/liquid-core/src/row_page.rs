@@ -19,7 +19,7 @@ use crate::{
 
 const ROW: &str = "row";
 const EXCERPT: usize = 200;
-const CLOSED: &str = "This is the earlier Page of a row that was moved to another Area. It can be read, not changed.";
+pub(crate) const CLOSED: &str = "This is the earlier Page of a row that was moved to another Area. It can be read, not changed.";
 pub(crate) const FIXED: &str = "This Page belongs to a row: it is named by the row's first field and moves, is protected and is deleted with it.";
 
 fn digest(table: &BlockId, row: &RowId) -> [u8; 16] {
@@ -144,6 +144,7 @@ pub struct RowPlace {
     pub written: bool,
     pub moved_to: Option<(BlockId, RowId)>,
     pub shows: Option<PageId>,
+    pub starts_again: bool,
 }
 
 #[derive(Clone)]
@@ -173,6 +174,7 @@ impl<S: Store> Workspace<S> {
                 row,
                 written: true,
                 shows: None,
+                starts_again: false,
             }));
         }
         let index = match self.table_index(&table) {
@@ -196,6 +198,7 @@ impl<S: Store> Workspace<S> {
             page: page.clone(),
             area: self.live_table_area(&table)?,
             title: self.row_title(&table, &row)?,
+            starts_again: written && self.table_shows(&table)?.is_some(),
             table,
             row,
             written,

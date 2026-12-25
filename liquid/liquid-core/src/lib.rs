@@ -32,6 +32,7 @@ mod capability_title;
 mod capability_tools;
 mod capability_transfer;
 mod cell_writer;
+mod change_rows;
 mod chart;
 mod chart_axis;
 mod chart_moves;
@@ -233,6 +234,7 @@ pub use capability_set::{CapabilitySet, ExportedSet};
 pub use capability_taken::{TakenOver, TakenSet, TakenSets, cut_name, unlike};
 pub use capability_tools::{MAX_TOOLS, ToolChoice};
 pub use capability_transfer::CapabilityExport;
+pub use change_rows::{CellChange, ChangeRows, MAX_CHANGED_ROWS, PlannedRow};
 pub use chart::{
     Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, MAX_CHART_POINTS,
 };
@@ -354,7 +356,7 @@ pub use table_paste::{
 };
 pub use table_range::{CellRange, RangeRow, RangeSummary, RangeTable};
 pub use template::{Copied, CopiedPart};
-pub use tidy::{LooseDocument, PackedDocument};
+pub use tidy::{BIG_LOOSE_CHUNKS, LooseDocument, PackedDocument};
 pub use told_name::quoted;
 pub use total::{FieldTotal, Total};
 pub use typed_text::{Given, Region};

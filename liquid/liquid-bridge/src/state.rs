@@ -43,6 +43,7 @@ pub(crate) struct Inner {
     pub(crate) charted: HashMap<BlockId, Charted>,
     pub(crate) tidy: Option<Waker>,
     pub(crate) typing: Option<Waker>,
+    pub(crate) closing: bool,
     lock: Option<SessionLock>,
 }
 
@@ -59,6 +60,7 @@ impl Inner {
             charted: HashMap::new(),
             tidy: None,
             typing: None,
+            closing: false,
             lock,
         }
     }
@@ -382,6 +384,7 @@ impl Drop for LiquidWorkspace {
         self.channel = None;
         let views = {
             let mut inner = locked(&self.inner);
+            inner.closing = true;
             inner.tidy = None;
             inner.typing = None;
             inner.take_views()

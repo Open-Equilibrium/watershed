@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../controls.dart';
 import '../owned_subtree.dart';
@@ -6,6 +7,8 @@ import '../rust/api/automation.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'lookup.dart';
+import 'moved_cell.dart';
+import 'table_cells.dart';
 
 String skippedSteps(int count) =>
     'skipped $count ${count == 1 ? 'step' : 'steps'}';
@@ -17,6 +20,11 @@ class const TestPlanSteps(final BridgeTestPlan plan, {super.key})
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final locale = Localizations.localeOf(context);
+    final numbers = NumberFormat.decimalPattern(
+      intlLocale(locale, NumberFormat.localeExists),
+    );
+    final days = intlLocale(locale, DateFormat.localeExists);
     return Column(
       crossAxisAlignment: .stretch,
       spacing: WsMetrics.space2,
@@ -44,14 +52,39 @@ class const TestPlanSteps(final BridgeTestPlan plan, {super.key})
                   ),
                 ),
                 Expanded(
-                  child: Text(
-                    [
-                      'Step ${index + 1}, ${step.what}',
-                      ?step.skipped ?? step.waits,
-                    ].join(': '),
-                    style: TextStyle(
-                      color: step.skipped == null ? ws.text : ws.textMuted,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: .start,
+                    children: [
+                      Text(
+                        [
+                          'Step ${index + 1}, ${step.what}',
+                          ?step.skipped ?? step.waits,
+                        ].join(': '),
+                        style: TextStyle(
+                          color: step.skipped == null ? ws.text : ws.textMuted,
+                        ),
+                      ),
+                      for (final row in step.rows) ...[
+                        const SizedBox(height: WsMetrics.space2),
+                        Text(titled(row.title)),
+                        for (final change in [
+                          for (final moved in row.changes)
+                            if (step.fields.byId(moved.field) case final field?)
+                              movedText(field, moved, numbers, days),
+                          for (final id in row.hidden)
+                            if (step.fields.byId(id) case final field?)
+                              '${field.name}: hidden from its Role',
+                        ])
+                          Text(change, style: smallStyle(ws.textMuted)),
+                      ],
+                      if (step.more > 0) ...[
+                        const SizedBox(height: WsMetrics.space2),
+                        Text(
+                          'and ${step.more} more',
+                          style: TextStyle(color: ws.textMuted),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ],

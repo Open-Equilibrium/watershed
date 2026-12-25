@@ -921,8 +921,12 @@ impl Inverse {
         }))
     }
 
-    fn write(self, doc: &mut AutoCommit, gone: &Gone) -> Result<Made, Error> {
+    fn write(mut self, doc: &mut AutoCommit, gone: &Gone) -> Result<Made, Error> {
         let mut copies = Made::default();
+        let hides =
+            |key: &str, value: &Option<Held>| key == model::DELETED && *value == Some(HIDDEN);
+        self.maps
+            .sort_by_key(|(_, key, value, _)| !hides(key, value));
         for (map, key, value, hidden) in self.maps {
             let then = if hidden { &self.start } else { &self.before };
             let shared = by_key(doc, &map, &key, None).filter(|_| always_there(&map, &key));

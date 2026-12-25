@@ -15,6 +15,7 @@ import 'css_value.dart';
 
 const _slack = 0.01;
 const _context = 32;
+const _ligature = 3;
 
 final class const Unit(
   final int piece, {
@@ -254,10 +255,16 @@ double _split(
       ? 0.0
       : shaper.shape(shaper.hyphen(piece.style), piece.style).width;
   double dashAt(int at) {
-    final head = piece.text.substring(offset(start), offset(at));
+    var near = at;
+    while (near > first &&
+        at - near < _context &&
+        !isBlank(chars[near - 1].$3)) {
+      near--;
+    }
+    final head = piece.text.substring(offset(near), offset(at));
     return dash +
         shaper.shape(head, piece.style).width -
-        shaped.between(offset(start), offset(at));
+        shaped.between(offset(near), offset(at));
   }
 
   final parts = hyphens == 'auto' ? _syllables(piece) : const <int>{};
@@ -711,10 +718,10 @@ final class LineBreaker(
       return range.stringBeforeLength + range.current.length;
     }
 
-    final first = math.min(ahead(1), unit.to) - unit.from;
+    final first = math.min(ahead(_ligature), unit.to) - unit.from;
     final own = text.substring(
       unit.from,
-      math.min(ahead(_context), math.max(unit.to, ahead(2))),
+      math.min(ahead(_context), math.max(unit.to, ahead(_ligature * 2))),
     );
     return shaper.shape(own, style).between(0, first) -
         shaper.shape(text, style).between(unit.from, unit.from + first);
@@ -768,7 +775,7 @@ final class LineBreaker(
     if (unit.width == 0 || isBlank(text.codeUnitAt(last))) return unit;
     final own = text.substring(unit.from, unit.to);
     final leads = opened && unit.from > 0 || opensWide(own.codeUnitAt(0));
-    final first = own.characters.first.length;
+    final first = own.characters.take(opened ? _ligature : 1).string.length;
     if (opened && first == own.length) {
       return unit._but(width: shaper.shape(own, style).between(0, first));
     }

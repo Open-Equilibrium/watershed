@@ -2,9 +2,9 @@ use liquid_core::{Attention, Dependent};
 
 use super::space::{Space, all_of, cell, every_entry, mutation, number, query, written};
 use crate::api::automation::{
-    BridgeAssign, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup, BridgeNamedAgent,
-    BridgeNewThread, BridgeStartState, BridgeStep, BridgeStepCell, BridgeStepKind, BridgeTrigger,
-    BridgeTriggerKind, BridgeWorkspaceAutomation,
+    BridgeAssign, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup, BridgeCellChange,
+    BridgeNamedAgent, BridgeNewThread, BridgeStartState, BridgeStep, BridgeStepCell,
+    BridgeStepKind, BridgeTrigger, BridgeTriggerKind, BridgeWorkspaceAutomation,
 };
 use crate::api::database::{
     BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeFilter, BridgeLinkedRow, BridgeMatch,
@@ -29,6 +29,7 @@ pub(super) fn step(kind: BridgeStepKind) -> BridgeStep {
         assign: None,
         only_if: Vec::new(),
         fill: None,
+        filters: Vec::new(),
     }
 }
 
@@ -86,6 +87,7 @@ fn an_automation_saved_as_read_keeps_its_linked_rows() {
             value: Some(lisbon),
             from: None,
             from_row: false,
+            change: BridgeCellChange::Set,
         }],
         ..step(BridgeStepKind::AddRow)
     };
@@ -134,6 +136,7 @@ fn an_automation_keeps_its_setup_and_reports_its_runs() {
         value,
         from: from.cloned(),
         from_row: false,
+        change: BridgeCellChange::Set,
     };
     let setup = BridgeAutomationSetup {
         conditions: vec![BridgeFilter {
@@ -160,6 +163,7 @@ fn an_automation_keeps_its_setup_and_reports_its_runs() {
                             value: None,
                             from: None,
                             from_row: true,
+                            change: BridgeCellChange::Set,
                         },
                     ],
                     ..step(BridgeStepKind::AddRow)
@@ -404,6 +408,12 @@ fn an_automation_problem_names_the_lost_table_template_or_option() {
     assert_eq!(option.kind, BridgeAttentionKind::OptionRemoved);
     assert_eq!(option.field.as_deref(), Some("Status"));
     assert_eq!(option.option.as_deref(), Some("Done"));
+    let changed = shown(Attention::FieldChanged {
+        table: name(),
+        field: "Status".into(),
+    });
+    assert_eq!(changed.kind, BridgeAttentionKind::FieldChanged);
+    assert_eq!(changed.field.as_deref(), Some("Status"));
 }
 
 pub(super) fn new_thread(space: &Space) -> BridgeAssign {
@@ -526,4 +536,96 @@ fn a_step_for_an_agent_and_a_new_thread_at_once_says_what_is_wrong() {
             .unwrap_err()
             .contains("both an agent and a new thread")
     );
+}
+
+#[test]
+fn a_step_changes_the_rows_that_match_and_the_test_names_them() {
+    let space = Space::new("change-rows");
+    let (trips, tasks) = (space.table("Trips"), space.table("Tasks"));
+    let close = space.field(&trips, "Close", BridgeFieldKind::Button);
+    let trip = space.field(&tasks, "Trip", BridgeFieldKind::Link);
+    space.make(mutation!(
+        SetFieldLink,
+        block = &tasks,
+        field = &trip,
+        link = &trips
+    ));
+    let note = space.field(&tasks, "Note", BridgeFieldKind::Text);
+    let lisbon = space.row(&trips);
+    let to_lisbon = BridgeCell {
+        links: vec![BridgeLinkedRow {
+            id: lisbon.clone(),
+            name: String::new(),
+            page: false,
+            shown_id: None,
+            table: None,
+            moved: None,
+        }],
+        ..cell(BridgeCellKind::Links)
+    };
+    let rows: Vec<_> = (0..23).map(|_| space.row(&tasks)).collect();
+    for row in &rows[..22] {
+        space.fill(&tasks, row, &trip, to_lisbon.clone());
+    }
+    let given = |field: &String, change, value, from_row| BridgeStepCell {
+        field: field.clone(),
+        value,
+        from: None,
+        from_row,
+        change,
+    };
+    let left = written(BridgeCellKind::Text, "Left over");
+    let change = BridgeStep {
+        table: Some(tasks.clone()),
+        filters: vec![BridgeFilter {
+            field: trip.clone(),
+            matches: BridgeMatch::ThisRow,
+            value: None,
+            until: None,
+        }],
+        cells: vec![
+            given(&note, BridgeCellChange::Set, Some(left.clone()), false),
+            given(&trip, BridgeCellChange::Remove, None, true),
+        ],
+        ..step(BridgeStepKind::ChangeRows)
+    };
+    let setup = when(
+        BridgeTriggerKind::Clicked,
+        &trips,
+        Some(&close),
+        vec![change],
+    );
+    let create = mutation!(CreateAutomation, automation_setup = setup.clone());
+    let automation = space.make(create).automation.unwrap();
+    let listed = || space.find(query!(Automations)).automations.remove(0);
+    assert_eq!(listed().setup, setup);
+
+    let mut planned = space.test_plan(automation).unwrap().steps.remove(0);
+    assert_eq!(planned.what, "change 22 rows in “Tasks”");
+    assert_eq!((planned.rows.len(), planned.more), (3, 19));
+    let named: Vec<_> = planned.fields.iter().map(|field| &field.id).collect();
+    assert_eq!(named, [&trip, &note]);
+    let row = planned.rows.remove(0);
+    assert_eq!(row.hidden, Vec::<String>::new());
+    let [text, linked] = &row.changes[..] else {
+        panic!("two changes, not {:?}", row.changes)
+    };
+    assert_eq!(
+        (&text.before.kind, &text.after),
+        (&BridgeCellKind::Empty, &left)
+    );
+    assert_eq!((&text.field, &linked.field), (&note, &trip));
+    assert_eq!(linked.before.links[0].id, lisbon);
+    assert_eq!(linked.after.links, []);
+
+    let ran = space.press(trips, lisbon, close).unwrap().remove(0);
+    assert_eq!(ran.failure, None);
+    let last = listed().last.unwrap();
+    assert_eq!((last.changed, last.set), (22, 0));
+    let shown = space.find(query!(Rows, block = &tasks)).rows;
+    let noted = |row: &&crate::api::database::BridgeRow| {
+        let held = |field: &str| row.cells.iter().find(|held| held.field == field);
+        held(&note).is_some_and(|held| held.value == left) && held(&trip).is_none()
+    };
+    assert_eq!(shown.iter().filter(noted).count(), 22);
 }

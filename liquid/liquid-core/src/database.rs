@@ -263,6 +263,7 @@ pub(crate) struct Index {
     pub(crate) unlinked: HashMap<FieldId, Unlinked>,
     ids: Vec<(FieldId, String)>,
     unnumbered: bool,
+    pub(crate) values: usize,
     pub(crate) marked: bool,
     pub(crate) gone: Vec<Gone>,
     pub(crate) moved: HashMap<RowId, RowAt>,
@@ -304,7 +305,18 @@ impl Ordered for Indexed {
     }
 }
 
+const SAMPLED_ROWS: usize = 64;
+
+pub(crate) const ID_BYTES: usize = 32;
+
 impl Index {
+    pub(crate) fn memory(&self) -> usize {
+        let step = self.rows.len().div_ceil(SAMPLED_ROWS).max(1);
+        let sampled = self.rows.iter().step_by(step).map(Indexed::memory);
+        let (count, bytes) = sampled.fold((0, 0), |(count, all), row| (count + 1, all + row));
+        self.rows.len() * bytes / count.max(1) + self.values
+    }
+
     pub(crate) fn read(doc: &AutoCommit, block: &BlockId) -> Result<Self, Error> {
         let entry = entry(doc, block)?;
         let shapes = shapes(doc, &map(doc, &entry, FIELDS)?);
@@ -312,6 +324,7 @@ impl Index {
         let number_key = numbering::number_key(doc, &entry);
         let (rows, gone, marked) = Walk::rows(doc, &rows_map, &shapes, &number_key);
         let mut index = Self {
+            values: rows.iter().map(Indexed::values).sum(),
             rows,
             gone,
             positions: HashMap::new(),
@@ -368,7 +381,10 @@ impl Index {
             }
             renumbered |= known.map(|row| row.number) != read.as_ref().map(|row| row.number);
             match (self.positions.get(row), read) {
-                (Some(&at), Some(read)) if self.rows[at].sort == read.sort => self.rows[at] = read,
+                (Some(&at), Some(read)) if self.rows[at].sort == read.sort => {
+                    self.values += read.values();
+                    self.values -= std::mem::replace(&mut self.rows[at], read).values();
+                }
                 (_, read) => {
                     if let Some(at) = self.positions.remove(row) {
                         from = from.min(at);
@@ -383,10 +399,14 @@ impl Index {
             self.gone.sort_by(order);
             self.gone.dedup();
         }
-        self.rows
+        for left in self
+            .rows
             .extract_if(from.., |row| !self.positions.contains_key(&row.id))
-            .for_each(drop);
+        {
+            self.values -= left.values();
+        }
         for row in placed.values() {
+            self.values += row.values();
             from = from.min(self.spot(row));
         }
         if !placed.is_empty() {
@@ -580,6 +600,7 @@ impl Index {
     fn remove(&mut self, row: &RowId) {
         if let Some(index) = self.positions.remove(row) {
             let gone = self.rows.remove(index);
+            self.values -= gone.values();
             self.reposition(index);
             self.members = self.stamp;
             let shared = gone.shares_id();
@@ -603,6 +624,8 @@ impl Index {
             if links(Some(cell)) || links(held) {
                 self.links = self.stamp;
             }
+            self.values += cell.held_bytes();
+            self.values -= held.map_or(0, Cell::held_bytes);
             self.rows[index].set(field, cell.clone());
         }
     }
@@ -789,6 +812,20 @@ impl Indexed {
             written: row.get(WRITTEN) == Some("true"),
             kept: Kept::read(row),
         }
+    }
+
+    fn memory(&self) -> usize {
+        let key = size_of::<String>() + ID_BYTES;
+        let place = key + size_of::<usize>();
+        let cells = self.cells.capacity() * (key + size_of::<Cell>());
+        let mark = |mark: &AiMark| key + size_of::<AiMark>() + mark.held_bytes();
+        let marks: usize = self.marks.values().map(mark).sum();
+        let notes = self.not_sorted.len() * 2 * key;
+        size_of::<Self>() + place + ID_BYTES + self.sort.len() + cells + marks + notes
+    }
+
+    fn values(&self) -> usize {
+        self.cells.values().map(Cell::held_bytes).sum()
     }
 
     pub(crate) fn chosen_by_person(&self, field: &FieldId) -> Option<&Cell> {
@@ -1166,6 +1203,7 @@ fn replace_kind(
         row.note(doc, &entry, id, (&[], &[]))?;
         row.set(id, Cell::Empty);
     }
+    index.values = index.rows.iter().map(Indexed::values).sum();
     Ok(doc.put(&field_entry, KIND, kind_name(to))?)
 }
 
@@ -1341,6 +1379,7 @@ pub(crate) fn set_kind(
         }
         row.set(field_id, converted);
     }
+    index.values = index.rows.iter().map(Indexed::values).sum();
     Ok(())
 }
 
