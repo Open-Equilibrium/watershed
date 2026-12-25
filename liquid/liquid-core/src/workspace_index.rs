@@ -207,9 +207,13 @@ impl<S: Store> Workspace<S> {
         indexed
     }
 
-    pub(crate) fn migrate_pages(&mut self, pages: &[PageId]) -> Result<(), Error> {
+    pub(crate) fn migrate_pages(
+        &mut self,
+        pages: &[PageId],
+        legacy: &[PageId],
+    ) -> Result<(), Error> {
         self.migrate_sources()?;
-        self.migrate_values_of(pages);
+        self.migrate_values_of(pages, legacy);
         self.migrate_links()?;
         self.migrate_sets()
     }

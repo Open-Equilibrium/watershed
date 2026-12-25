@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use liquid_core::{
     Actor, BlockId, Cell, Created, FieldId, FieldKind, Layout, MemoryStore, Mutation, Origin,
     PageId, PersonId, Place, Request, RowId, SAVE_POINT_GAP_MS, SectionEdit, ViewId, Workspace,
@@ -7,10 +5,35 @@ use liquid_core::{
 };
 
 const BLOCKS: usize = 1_000;
-const PARAGRAPHS: usize = 10;
+const PARAGRAPHS: [usize; 2] = [1, 10];
 const ROWS: usize = 10_000;
 const VERSIONS: usize = 40;
 const ROUNDS: usize = 40;
+
+#[repr(C)]
+struct Time {
+    seconds: i64,
+    nanos: i64,
+}
+
+unsafe extern "C" {
+    fn clock_gettime(clock: i32, time: *mut Time) -> i32;
+}
+
+#[cfg(target_os = "linux")]
+const PROCESS: i32 = 2;
+#[cfg(not(target_os = "linux"))]
+const PROCESS: i32 = 12;
+
+fn millis() -> f64 {
+    let mut time = Time {
+        seconds: 0,
+        nanos: 0,
+    };
+    let read = unsafe { clock_gettime(PROCESS, &mut time) };
+    assert_eq!(read, 0, "the processor clock reads");
+    time.seconds as f64 * 1e3 + time.nanos as f64 / 1e6
+}
 
 fn report(name: &str, mut taken: Vec<f64>) {
     taken.sort_by(f64::total_cmp);
@@ -20,10 +43,6 @@ fn report(name: &str, mut taken: Vec<f64>) {
         taken[taken.len() * 95 / 100],
         taken[taken.len() - 1]
     );
-}
-
-fn millis(since: Instant) -> f64 {
-    since.elapsed().as_secs_f64() * 1e3
 }
 
 struct Trip {
@@ -45,7 +64,7 @@ fn apply(w: &mut Workspace<MemoryStore>, mutation: Mutation) -> Option<Created> 
     .created
 }
 
-fn trip(edits: usize) -> Trip {
+fn trip(paragraphs: usize, edits: usize) -> Trip {
     let owner = PersonId::new("observer");
     let mut w = Workspace::create(owner, MemoryStore::default()).expect("a Workspace");
     let area = Mutation::CreateArea {
@@ -68,7 +87,7 @@ fn trip(edits: usize) -> Trip {
     let mut texts = Vec::new();
     let mut last: Option<ViewId> = None;
     for at in 0..BLOCKS {
-        let lines = (0..PARAGRAPHS)
+        let lines = (0..paragraphs)
             .map(|line| format!("Paragraph {line} of {at}: we meet by the lake at noon."));
         let add = Mutation::AddSection {
             id: None,
@@ -150,27 +169,31 @@ fn trip(edits: usize) -> Trip {
 }
 
 fn main() {
-    println!(
-        "a Page of {BLOCKS} Sections with {PARAGRAPHS} paragraphs each and a Table of {ROWS} rows"
-    );
-    for edits in [200, 5_000] {
-        let mut trip = trip(edits);
-        let versions = trip.w.versions(&trip.page).expect("the versions");
-        println!("{edits} edits, {} versions", versions.len());
-        let (mut opened, mut compared, mut both) = (Vec::new(), Vec::new(), Vec::new());
-        for round in 0..ROUNDS {
-            let to = &versions[round * 7 % (versions.len() - 1)].after;
-            let start = Instant::now();
-            let mut then = trip.w.preview(&trip.page, to).expect("a preview");
-            then.views(&trip.page, 0, usize::MAX).expect("its Blocks");
-            opened.push(millis(start));
-            let changes = Instant::now();
-            trip.w.version_changes(&trip.page, to).expect("its changes");
-            compared.push(millis(changes));
-            both.push(millis(start));
+    for paragraphs in PARAGRAPHS {
+        println!("a Page of {BLOCKS} Sections of {paragraphs} lines and a Table of {ROWS} rows");
+        for edits in [200, 5_000] {
+            observe(trip(paragraphs, edits), edits);
         }
-        report("  the version itself", opened);
-        report("  what changed in it", compared);
-        report("  both", both);
     }
+}
+
+fn observe(mut trip: Trip, edits: usize) {
+    let versions = trip.w.versions(&trip.page).expect("the versions");
+    println!("{edits} edits, {} versions", versions.len());
+    let (mut opened, mut compared, mut both) = (Vec::new(), Vec::new(), Vec::new());
+    for round in 0..ROUNDS {
+        let to = &versions[round * 7 % (versions.len() - 1)].after;
+        let start = millis();
+        let mut then = trip.w.preview(&trip.page, to).expect("a preview");
+        then.views(&trip.page, 0, usize::MAX).expect("its Blocks");
+        let changes = millis();
+        trip.w.version_changes(&trip.page, to).expect("its changes");
+        let end = millis();
+        opened.push(changes - start);
+        compared.push(end - changes);
+        both.push(end - start);
+    }
+    report("  the version itself", opened);
+    report("  what changed in it", compared);
+    report("  both", both);
 }

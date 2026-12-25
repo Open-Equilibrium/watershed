@@ -578,14 +578,10 @@ impl<S: Store> Workspace<S> {
         Ok(tables && sections && rows && entries)
     }
 
-    pub(crate) fn migrate_values_of(&mut self, pages: &[PageId]) {
-        for pass in [
-            Self::migrate_tables,
-            Self::migrate_sections,
-            Self::migrate_entries,
-        ] {
-            self.migrate_each(pages, pass);
-        }
+    pub(crate) fn migrate_values_of(&mut self, pages: &[PageId], legacy: &[PageId]) {
+        self.migrate_each(pages, Self::migrate_tables);
+        self.migrate_each(legacy, Self::migrate_sections);
+        self.migrate_each(pages, Self::migrate_entries);
     }
 
     fn pages_beside_the_live(&mut self, pages: &mut Vec<PageId>) -> Result<bool, Error> {

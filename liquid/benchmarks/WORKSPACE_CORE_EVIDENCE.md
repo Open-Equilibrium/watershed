@@ -18,6 +18,7 @@ Observational evidence for `liquid-core`'s mutation pipeline, `liquid-storage`'s
 | Labels | `/usr/bin/time -l target/release/examples/pipeline_observe --labels` | A Table of 10,000 rows whose select field holds several of its 12 options, one per row and then three: opened 21 times as above, then one label added and one removed in each of 100 rows, each as its own request with a read of the Board after it (ADR-0388) | the same |
 | A View over several Tables | `target/release/examples/joined_observe` after `cargo build --release -p liquid-core --example joined_observe` | 50,000 rows shown three ways: as one Table, as ten Tables of 5,000 and as one large Table with nine of 100; 200 rounds each of a changed cell and the reads that follow it, and of scrolling, with the in-memory store; processor time (ADR-0382) | Loading, bridge and UI |
 | A Chart over time | `target/release/examples/past_observe` after `cargo build --release -p liquid-core --features test-clock --example past_observe` | A Table of 50,000 rows and 200,000 changes over 380 days, charted as the sum of a number of all rows not yet done, one point per day, with the in-memory store: the first read, the size of its index, then 200 changed cells, each with the Chart drawn again, and the first tip of a day once the Workspace was opened anew; with `--versions` one cell set 10,000 times instead, read as written and once more after the Table was packed and opened again (ADR-0395) | Loading, bridge and UI |
+| Changes of a version | `target/release/examples/version_observe` after `cargo build --release -p liquid-core --features test-clock --example version_observe` | A Page of 1,000 Sections of 1 and of 10 lines with a Table of 10,000 rows, changed 200 and 5,000 times over 40 versions, with the in-memory store: 40 versions opened, each with what changed in it; processor time (ADR-0415) | Loading, bridge and UI |
 | Row IDs | `/usr/bin/time -l target/release/examples/pipeline_observe --ids` | A Table of 50,000 rows with the in-memory store: opened 21 times, 21 rows added, an ID field added, 21 more rows added, then opened 21 times again, each time with one row searched by its ID and filtered by it (ADR-0386) | Reading and writing the encrypted replica, bridge and UI |
 | Large paste | `target/release/examples/paste_observe <rows>` after `cargo build --release -p liquid-core --example paste_observe` | Rows of 10 columns written into an empty Table as one Action, as a paste does, with the in-memory store, then written over with other values, undone twice and redone (ADR-0398) | Reading the clipboard, writing the encrypted replica, bridge and UI |
 | .csv import | `target/release/examples/import_observe <rows>` after `cargo build --release -p liquid-core --example import_observe` | A file of 10 columns read, checked and imported as a new Table with the in-memory store; then a second file that changes 9 cells of every row, undone; the Table exported; then the first import undone | Reading the file from disk, writing the encrypted replica, bridge and UI |
@@ -30,6 +31,15 @@ Observational evidence for `liquid-core`'s mutation pipeline, `liquid-storage`'s
 | Typing in a file | `flutter drive --driver=test_driver/integration_test.dart --target=integration_test/file_typing_test.dart -d macos --profile` in `liquid/app` | The editor of the Files tab, 600 × 600 points, with a Dart file of 500, 5,000 and 50,000 lines, each with and without word wrap; 60 characters typed near its top, one every 30 ms after the frame before, 6 at 50,000 lines; per keystroke the time to take the text and the time to build its frame | The keyboard and the system's text input, Meta-Harness, saving, raster and presenting |
 
 ## Observations
+
+Changes of a version on 2026-12-25 at load average 32 to 35, one run of 40 versions each, median and p95 in milliseconds of processor time. A Section nobody edited since is read from the present state, once for both versions.
+
+| Lines per Section | Edits | Version | What changed in it | Both |
+|---:|---:|---:|---:|---:|
+| 1 | 200 | 108 / 127 | 170 / 193 | 279 / 307 |
+| 1 | 5,000 | 199 / 227 | 328 / 367 | 524 / 583 |
+| 10 | 200 | 118 / 139 | 290 / 318 | 411 / 449 |
+| 10 | 5,000 | 356 / 386 | 638 / 670 | 999 / 1,045 |
 
 Imports of .csv files on 2026-12-25 at `a73bb9814`, load average 13 to 26, two runs of 1,000 rows and three of the others, in seconds. An import and its undo hold the Workspace until they end. 20,000 rows are the most one import takes; it shows its progress and can be canceled.
 

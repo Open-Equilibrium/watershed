@@ -19,7 +19,7 @@ use crate::workspace_commit::Turn;
 use crate::{
     Action, ActionId, Actor, Applied, BlockId, BlockKind, Cell, ChartSource, Document, Error,
     Field, FieldId, FieldKind, FieldMove, Mutation, Operation, Origin, PageId, Permission, Purge,
-    RowId, chart, database, inverse, root_map, section,
+    RowId, View, chart, database, inverse, root_map, section,
 };
 
 fn all_gone(
@@ -38,6 +38,9 @@ pub(crate) fn lost_views(
     at: &[ChangeHash],
     gone: &HashSet<String>,
 ) -> Vec<String> {
+    if gone.is_empty() {
+        return Vec::new();
+    }
     let Ok(Some((Value::Object(_), views))) = doc.get_at(&ROOT, model::VIEWS, at) else {
         return Vec::new();
     };
@@ -202,12 +205,18 @@ impl VersionWalk {
     }
 }
 
-pub(crate) fn shown_tables(then: &AutoCommit) -> Vec<BlockId> {
-    let shown = Order::read(then);
+pub(crate) fn views_in(then: Option<&AutoCommit>) -> Vec<View> {
+    then.map_or_else(Vec::new, |then| Order::read(then).window(0, usize::MAX))
+}
+
+pub(crate) fn shown_tables(then: &AutoCommit, views: &[View]) -> Vec<BlockId> {
     let mut tables = Vec::new();
-    for view in shown.placed_views() {
+    for view in views {
         if view.joined.is_some() {
             tables.extend(view.tables().to_vec());
+        }
+        if view.kind != BlockKind::Chart {
+            continue;
         }
         let source = chart::stored(then, &view.block).and_then(|setup| setup.source);
         if let Some(ChartSource::Table(table)) = source {
@@ -255,11 +264,9 @@ impl<S: Store> Workspace<S> {
         Ok(gone)
     }
 
-    pub(crate) fn gone_at(&mut self, then: Option<&AutoCommit>) -> Result<HashSet<String>, Error> {
+    pub(crate) fn gone_at(&mut self, shown: &[View]) -> Result<HashSet<String>, Error> {
         let mut gone = self.gone_blocks()?;
-        let mut shown = then.map_or_else(Vec::new, |then| Order::read(then).window(0, usize::MAX));
-        shown.retain(|view| view.kind == BlockKind::App);
-        for view in shown {
+        for view in shown.iter().filter(|view| view.kind == BlockKind::App) {
             for table in self.app_tables(&view.block)? {
                 let workspace = self.doc(&Document::Workspace)?;
                 if !model::is_purged(workspace, model::TABLES, table.as_str()) {
@@ -302,11 +309,11 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn page_documents_at(
         &mut self,
         page: &PageId,
-        then: Option<&AutoCommit>,
+        shown: &[View],
     ) -> Result<Vec<Document>, Error> {
         let mut documents = self.page_documents(page)?;
-        for view in then.map_or_else(Vec::new, |then| Order::read(then).window(0, usize::MAX)) {
-            for table in self.view_tables(&view)? {
+        for view in shown {
+            for table in self.view_tables(view)? {
                 let table = Document::Table(table);
                 if !documents.contains(&table) {
                     documents.push(table);
@@ -717,11 +724,11 @@ impl<S: Store> Workspace<S> {
         let action = self.target(to)?;
         self.hold_as_stored(page)?;
         let shown = Document::Page(page.clone());
-        let then = self.page_then(page, &action)?;
+        let views = views_in(self.page_then(page, &action)?.as_ref());
         let documents = if self.row_of(page)?.is_some() {
             vec![shown.clone()]
         } else {
-            self.page_documents_at(page, then.as_ref())?
+            self.page_documents_at(page, &views)?
         };
         let heads = self.heads_at(&documents, &action)?;
         if !heads.iter().any(|(document, _)| *document == shown) {
@@ -736,7 +743,7 @@ impl<S: Store> Workspace<S> {
                 return Err(Error::Purged);
             }
         }
-        let gone = self.gone_at(then.as_ref())?;
+        let gone = self.gone_at(&views)?;
         let shown: Vec<Document> = targets
             .iter()
             .map(|(document, _)| document.clone())

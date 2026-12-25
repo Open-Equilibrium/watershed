@@ -729,7 +729,8 @@ impl<S: Store> Workspace<S> {
     pub fn version_marks(&mut self, page: &PageId, to: &ActionId) -> Result<VersionMarks, Error> {
         let action = self.target(to)?;
         let past = self.page_then(page, &action)?;
-        let documents = self.page_documents_at(page, past.as_ref())?;
+        let documents =
+            self.page_documents_at(page, &crate::revision_restore::views_in(past.as_ref()))?;
         let heads: std::collections::HashMap<Document, Vec<ChangeHash>> =
             self.heads_at(&documents, &action)?.into_iter().collect();
         let mut marks = VersionMarks::default();

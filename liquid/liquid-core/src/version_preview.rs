@@ -2,14 +2,14 @@ use std::collections::HashMap;
 
 use automerge::{AutoCommit, ChangeHash};
 
-use crate::model::{self, BLOCKS};
-use crate::order::Order;
-use crate::revision_restore::{hide, lost_views, shown_tables};
+use crate::model;
+use crate::revision_restore::{hide, lost_views, shown_tables, views_in};
 use crate::store::Store;
+use crate::version_since::Since;
 use crate::workspace::Workspace;
 use crate::{
-    ActionId, BlockId, BlockKind, Document, Error, MemoryStore, PageId, TextMark, database,
-    root_map, section, source,
+    ActionId, BlockKind, Document, Error, MemoryStore, PageId, TextMark, View, database, root_map,
+    section, source,
 };
 
 const HELD_AS_COPY: &[u8] = b"copy";
@@ -17,6 +17,7 @@ const HELD_AS_COPY: &[u8] = b"copy";
 pub struct VersionDocuments {
     copies: Vec<(Document, AutoCommit)>,
     saved: Vec<(Document, Vec<u8>)>,
+    legacy: Vec<PageId>,
     week_begins: i64,
 }
 
@@ -29,7 +30,7 @@ impl VersionDocuments {
         let copies = self.copies.iter();
         held.extend(copies.map(|(document, _)| (document.clone(), HELD_AS_COPY.to_vec())));
         let store = store(MemoryStore::holding(held));
-        let mut then = Workspace::open_copies(store, self.copies)?;
+        let mut then = Workspace::open_copies(store, self.copies, &self.legacy)?;
         then.week_begins = self.week_begins;
         Ok(then)
     }
@@ -90,7 +91,8 @@ impl<S: Store> Workspace<S> {
         }
         let action = self.target(to)?;
         let mut shown = self.page_then(page, &action)?;
-        documents.extend(self.page_documents_at(page, shown.as_ref())?);
+        let views = views_in(shown.as_ref());
+        documents.extend(self.page_documents_at(page, &views)?);
         if let Some((table, row)) = self.row_of(page)? {
             for (table, _) in self.places_of(&table, &row)? {
                 let table = Document::Table(table);
@@ -101,9 +103,9 @@ impl<S: Store> Workspace<S> {
         }
         let mut targets: HashMap<Document, Vec<ChangeHash>> =
             self.heads_at(&documents, &action)?.into_iter().collect();
-        let gone = self.gone_at(shown.as_ref())?;
+        let gone = self.gone_at(&views)?;
         let hidden = self.hidden_blocks()?;
-        for table in shown.iter().flat_map(shown_tables) {
+        for table in shown.iter().flat_map(|then| shown_tables(then, &views)) {
             let table = Document::Table(table);
             if !documents.contains(&table) {
                 documents.push(table);
@@ -112,6 +114,7 @@ impl<S: Store> Workspace<S> {
         let mut held = VersionDocuments {
             copies: Vec::new(),
             saved: Vec::new(),
+            legacy: Vec::new(),
             week_begins: self.week_begins,
         };
         loop {
@@ -121,16 +124,24 @@ impl<S: Store> Workspace<S> {
                     Err(Error::NotFound) => continue,
                     doc => doc?,
                 };
+                let since = match (&document, targets.get(&document)) {
+                    (Document::Page(_), Some(heads)) => Some(Since::of(doc, heads)),
+                    _ => None,
+                };
                 let mut then = match (&document, targets.get(&document)) {
                     (Document::Page(_), Some(_)) => shown.take().ok_or(Error::Purged)?,
                     (_, heads) => read_as(&document, doc, heads)?,
                 };
                 match &document {
-                    Document::Page(_) => {
+                    Document::Page(shown) => {
                         let at = then.get_heads();
                         let hidden = lost_views(&then, &at, &gone);
                         hide(&mut then, hidden)?;
-                        self.calculate_today(page, &mut then)?;
+                        if let Some(since) = &since
+                            && self.calculate_today(page, &mut then, &views, since)?
+                        {
+                            held.legacy.push(shown.clone());
+                        }
                     }
                     Document::Area(_) => {
                         for source in &purged {
@@ -165,15 +176,24 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    fn calculate_today(&mut self, page: &PageId, then: &mut AutoCommit) -> Result<(), Error> {
-        for view in Order::read(then).window(0, usize::MAX) {
+    fn calculate_today(
+        &mut self,
+        page: &PageId,
+        then: &mut AutoCommit,
+        views: &[View],
+        since: &Since,
+    ) -> Result<bool, Error> {
+        let mut is_legacy = views.iter().any(|view| view.kind.name() == "text");
+        for view in views {
             if view.kind != BlockKind::Section {
                 continue;
             }
-            let Some(text) = section_text(then, &view.block) else {
+            let Some(text) = since.section_object(then, view.block.as_str()) else {
                 continue;
             };
-            let runs = section::values_in(then, &text)?;
+            let reader = since.reader(then, &text);
+            is_legacy |= section::has_legacy_values(reader, &text)?;
+            let runs = section::value_runs(reader, &text)?;
             let marks = runs.iter().map(|run| TextMark::Value {
                 formula: run.formula.clone(),
                 shown: String::new(),
@@ -187,11 +207,6 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
-        Ok(())
+        Ok(is_legacy)
     }
-}
-
-fn section_text(doc: &AutoCommit, block: &BlockId) -> Option<automerge::ObjId> {
-    model::live(doc, BLOCKS, block.as_str())?;
-    model::section_object(doc, block.as_str())
 }

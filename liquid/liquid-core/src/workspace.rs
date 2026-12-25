@@ -357,6 +357,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn open_copies(
         store: S,
         copies: Vec<(Document, AutoCommit)>,
+        legacy: &[PageId],
     ) -> Result<Self, Error> {
         let mut this = Self::with(store, PersonId::new(""))?;
         let mut pages = Vec::new();
@@ -366,7 +367,7 @@ impl<S: Store> Workspace<S> {
             }
             this.hold_copy(document, doc)?;
         }
-        this.prepared(|w| w.migrate_pages(&pages))
+        this.prepared(|w| w.migrate_pages(&pages, legacy))
     }
 
     pub(crate) fn hold_copy(&mut self, document: Document, doc: AutoCommit) -> Result<(), Error> {

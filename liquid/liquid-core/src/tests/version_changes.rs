@@ -952,3 +952,44 @@ fn the_version_before_is_the_next_one_of_the_list() {
         assert!(told.contains_key(kind), "{told:?}");
     }
 }
+
+#[test]
+fn a_version_of_the_earlier_format_opens_as_sections() {
+    use automerge::marks::{ExpandMark, Mark};
+    use automerge::transaction::Transactable;
+
+    let owner = PersonId::new("benni");
+    let mut w = Workspace::create(owner, MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut w);
+    let mut store = w.into_store();
+    let shown = Document::Page(page.clone());
+    let mut doc = legacy_page(&mut store, &page);
+    add_heading_and_paragraph(&mut doc);
+    let block = crate::model::live(&doc, crate::model::BLOCKS, "old-paragraph").unwrap();
+    let text = crate::model::child(&doc, &block, crate::model::TEXT).unwrap();
+    let value = Mark::new("value".to_owned(), "40 + 2", 0, 5);
+    doc.mark(&text, value, ExpandMark::None).unwrap();
+    let mut action = store.history(None, 1).unwrap().remove(0);
+    action.id = ActionId::stored("earlier");
+    action.heads = vec![(shown.clone(), doc.get_heads())];
+    action.changes = vec![(shown.clone(), doc.get_heads()[0])];
+    let commit = crate::Commit {
+        action: &action,
+        writes: vec![crate::Write::Replace {
+            document: shown,
+            snapshot: doc.save(),
+        }],
+        index: Vec::new(),
+        redact: Vec::new(),
+    };
+    store.commit(&commit).unwrap();
+    store.index(&[], Some(0)).unwrap();
+    let mut w = Workspace::open(store).unwrap();
+    let mut then = w.preview(&page, &action.id).unwrap();
+    let views = then.views(&page, 0, 10).unwrap();
+    assert_eq!(views.len(), 1);
+    let paragraphs = then.section(&page, &views[0].block).unwrap().unwrap();
+    let texts: Vec<String> = paragraphs.iter().map(crate::Paragraph::text).collect();
+    assert_eq!(texts, ["Hello", "World"]);
+    assert_eq!(paragraphs[1].runs[0].marks[0].formula(), Some("40 + 2"));
+}

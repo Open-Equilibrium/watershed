@@ -491,13 +491,6 @@ pub(crate) fn value_runs(doc: &AutoCommit, text: &ObjId) -> Result<Vec<ValueRun>
     Ok(runs)
 }
 
-pub(crate) fn values_in(doc: &AutoCommit, text: &ObjId) -> Result<Vec<ValueRun>, Error> {
-    match doc.text(text)?.contains(VALUE) {
-        true => value_runs(doc, text),
-        false => Ok(Vec::new()),
-    }
-}
-
 pub(crate) fn set_value(
     doc: &mut AutoCommit,
     text: &ObjId,
@@ -517,6 +510,13 @@ fn is_legacy_value(name: &str, value: &ScalarValue) -> bool {
     name == VALUE_MARK
         && matches!(value, ScalarValue::Str(_))
         && TextMark::of(name, value).is_none()
+}
+
+pub(crate) fn has_legacy_values(doc: &AutoCommit, text: &ObjId) -> Result<bool, Error> {
+    let marks = doc.marks(text)?;
+    Ok(marks
+        .iter()
+        .any(|found| is_legacy_value(found.name(), found.value())))
 }
 
 pub(crate) fn migrate_values(doc: &mut AutoCommit, text: &ObjId) -> Result<bool, Error> {

@@ -1,16 +1,17 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use automerge::{AutoCommit, ChangeHash};
+use automerge::{AutoCommit, ChangeHash, ObjId};
 
 use crate::calculation;
 use crate::database::{self, Named};
 use crate::model;
 use crate::order::Order;
 use crate::revision::HISTORY_BATCH;
-use crate::revision_restore::lost_views;
+use crate::revision_restore::{lost_views, views_in};
 use crate::section;
 use crate::store::Store;
 use crate::version_order::{Placed, Unit, placed};
+use crate::version_since::Since;
 use crate::version_table::{self, ComparedTable, VersionCell, VersionRow};
 use crate::version_text::{self, Piece, PieceChange};
 use crate::{
@@ -93,6 +94,7 @@ pub(crate) struct PageThen {
     pub(crate) doc: AutoCommit,
     pub(crate) heads: HashMap<Document, Vec<ChangeHash>>,
     pub(crate) views: Vec<View>,
+    since: Since,
 }
 
 enum Held {
@@ -126,7 +128,7 @@ fn content(paragraph: &Paragraph) -> Option<String> {
     (!content.trim().is_empty()).then_some(content)
 }
 
-fn units(doc: &AutoCommit, views: &[View]) -> (Vec<Shown>, Vec<Unit>) {
+fn units(views: &[View], mut read: impl FnMut(&View) -> Vec<Paragraph>) -> (Vec<Shown>, Vec<Unit>) {
     let (mut shown, mut units) = (Vec::new(), Vec::new());
     for (at, view) in views.iter().enumerate() {
         if view.kind != BlockKind::Section {
@@ -141,8 +143,7 @@ fn units(doc: &AutoCommit, views: &[View]) -> (Vec<Shown>, Vec<Unit>) {
             });
             continue;
         }
-        let section = model::section(doc, view.block.as_str());
-        for paragraph in section.unwrap_or_default() {
+        for paragraph in read(view) {
             units.push(Unit {
                 id: Some(paragraph.id.to_string()).filter(|id| !id.is_empty()),
                 content: content(&paragraph).map(|content| format!("text {content}")),
@@ -165,14 +166,17 @@ pub(crate) fn blocks_added(then: &AutoCommit, now: &AutoCommit) -> usize {
     if new.is_empty() {
         return 0;
     }
-    let (_, old) = units(then, &old);
+    let read = |doc: &AutoCommit, view: &View| {
+        model::section(doc, view.block.as_str()).unwrap_or_default()
+    };
+    let (_, old) = units(&old, |view| read(then, view));
     let ids: HashSet<&String> = old.iter().filter_map(|unit| unit.id.as_ref()).collect();
     let contents: HashSet<&String> = old
         .iter()
         .filter_map(|unit| unit.content.as_ref())
         .collect();
     let is_added = |view: &View| {
-        let (_, units) = units(now, std::slice::from_ref(view));
+        let (_, units) = units(std::slice::from_ref(view), |view| read(now, view));
         let stood = |unit: &Unit| {
             unit.id.as_ref().is_some_and(|id| ids.contains(id))
                 || unit
@@ -191,10 +195,18 @@ impl PageThen {
         let sections = self.views.iter();
         let sections = sections.filter(|view| view.kind == BlockKind::Section);
         let texts = sections.filter_map(|view| {
-            let text = model::section_object(&self.doc, view.block.as_str())?;
-            section::values_in(&self.doc, &text).ok()
+            let text = self.text_of(view)?;
+            section::value_runs(self.reader(&text), &text).ok()
         });
         texts.flatten().map(|run| run.formula).collect()
+    }
+
+    fn text_of(&self, view: &View) -> Option<ObjId> {
+        self.since.section_object(&self.doc, view.block.as_str())
+    }
+
+    fn reader(&self, text: &ObjId) -> &AutoCommit {
+        self.since.reader(&self.doc, text)
     }
 
     fn own_heads(&self) -> Option<&Vec<ChangeHash>> {
@@ -329,12 +341,16 @@ impl<S: Store> Workspace<S> {
         let Some(doc) = self.page_then(page, &action)? else {
             return Ok(None);
         };
-        let documents = self.page_documents_at(page, Some(&doc))?;
+        let placed = views_in(Some(&doc));
+        let documents = self.page_documents_at(page, &placed)?;
         let heads: HashMap<_, _> = self.heads_at(&documents, &action)?.into_iter().collect();
-        let gone = self.gone_at(Some(&doc))?;
+        let shown = Document::Page(page.clone());
+        let own = heads.get(&shown).cloned().unwrap_or_default();
+        let since = Since::of(self.doc(&shown)?, &own);
+        let gone = self.gone_at(&placed)?;
         let lost = lost_views(&doc, &doc.clone().get_heads(), &gone);
         let mut views = Vec::new();
-        for view in Order::read(&doc).window(0, usize::MAX) {
+        for view in placed {
             let is_table = view.kind == BlockKind::Database && view.joined.is_none();
             if !lost.iter().any(|lost| lost == view.id.as_str())
                 && (!is_table || self.sees_table(&view.block)?)
@@ -348,6 +364,7 @@ impl<S: Store> Workspace<S> {
             doc,
             heads,
             views,
+            since,
         }))
     }
 
@@ -520,8 +537,23 @@ impl<S: Store> Workspace<S> {
         (old, new): (&PageThen, &PageThen),
         changes: &mut VersionChanges,
     ) -> Result<(), Error> {
-        let ((was, old_units), (now, new_units)) =
-            (units(&old.doc, &old.views), units(&new.doc, &new.views));
+        let mut standing: HashMap<ObjId, Vec<Paragraph>> = HashMap::new();
+        let mut read = |then: &PageThen, view: &View| {
+            let Some(text) = then.text_of(view) else {
+                return Vec::new();
+            };
+            let stands = then.since.stands(&text);
+            if let Some(known) = standing.get(&text).filter(|_| stands) {
+                return known.clone();
+            }
+            let read = section::paragraphs(then.reader(&text), &text).unwrap_or_default();
+            if stands {
+                standing.insert(text, read.clone());
+            }
+            read
+        };
+        let (was, old_units) = units(&old.views, |view| read(old, view));
+        let (now, new_units) = units(&new.views, |view| read(new, view));
         let mut told = HashSet::new();
         for Placed {
             old: from,
