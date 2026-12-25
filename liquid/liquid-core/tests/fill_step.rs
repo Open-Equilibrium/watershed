@@ -8,9 +8,9 @@ use liquid_core::{
     ActionId, AiMark, Answer, Applied, Ask, AskState, Asking, Assign, Assignee, AutomationId,
     AutomationSetup, AutomationStep, BlockId,
     Cell::{self, *},
-    CellFill, CellInput, CellRange, Changed, Choice, Clipboard, Created, Document, Entry,
-    EntryQuery, Error, FieldId, FieldKind as Kind, FieldMove, Fill, Filter, Grant, KeptKind,
-    MAX_FAILURES, MarkState, Match, MemoryStore, ModelPick,
+    CellChange, CellFill, CellInput, CellRange, ChangeRows, Changed, Choice, Clipboard, Created,
+    Document, Entry, EntryQuery, Error, FieldId, FieldKind as Kind, FieldMove, Fill, Filter, Grant,
+    KeptKind, MAX_FAILURES, MarkState, Match, MemoryStore, ModelPick,
     Mutation::{self, *},
     NewThread, Operation, OptionId, Origin, PageId, Paste, PasteReport, PasteTarget, Pasted, Place,
     Purge, Ran, RangeRow, RangeTable, Region, Regroup, RoleSetup, Row, RowChange, RowId, RowQuery,
@@ -1398,6 +1398,24 @@ fn undoing_a_choice_brings_no_waiting_mark_back() {
     assert_eq!(d.cell(&d.priority.clone()), Empty);
     assert_eq!(d.mark(), None);
     assert!(d.w.asks().unwrap().is_empty());
+}
+
+#[test]
+fn undoing_a_choice_made_while_another_computer_began_to_wait_leaves_no_waiting_mark() {
+    let mut d = Desk::new();
+    let high = d.high.clone();
+    let waits_there = |d: &mut Desk| {
+        d.save(vec![d.fill(&[&d.priority]).into()]).unwrap();
+        let automation = d.automation.clone().unwrap();
+        d.w.fill_empty_rows(&owner(), &automation).unwrap();
+        assert!(matches!(d.mark().unwrap().state, MarkState::Waits { .. }));
+    };
+    d.at_once(waits_there, |d| drop(d.choose(&high)));
+    assert_eq!(d.cell(&d.priority.clone()), Select(high));
+    assert_eq!(d.mark(), None);
+    d.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(d.cell(&d.priority.clone()), Empty);
+    assert_eq!(d.mark(), None);
 }
 
 #[test]
@@ -2818,6 +2836,32 @@ fn the_test_plan_says_which_steps_depend_on_the_answer() {
         ]
     );
     assert_eq!(d.mark(), None);
+}
+
+#[test]
+fn a_step_over_the_rows_of_its_own_table_waits_for_what_its_conditions_read() {
+    let mut d = Desk::filling(|d| {
+        let marks = Step::ChangeRows(Box::new(ChangeRows {
+            table: d.table.clone(),
+            filters: vec![Filter {
+                field: d.priority.clone(),
+                matches: Match::Is(Select(d.high.clone())),
+            }],
+            cells: vec![(
+                d.urgent.clone(),
+                CellChange::Set(CellInput::Value(Checkbox(true))),
+            )],
+        }));
+        vec![marks.into()]
+    });
+    let automation = d.automation.clone().unwrap();
+    let plan = d.w.test_plan(&automation).unwrap();
+    let waits = "depends on what AI fills in for “Priority”";
+    assert_eq!(plan.steps[1].waits.as_deref(), Some(waits));
+    d.add("Slow list");
+    assert_eq!(d.cell(&d.urgent.clone()), Empty);
+    d.answers(&[&[99, 1]]).outcome.unwrap();
+    assert_eq!(d.cell(&d.urgent.clone()), Checkbox(true));
 }
 
 #[test]

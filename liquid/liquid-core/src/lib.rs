@@ -32,6 +32,7 @@ mod capability_title;
 mod capability_tools;
 mod capability_transfer;
 mod cell_writer;
+mod change_rows;
 mod chart;
 mod chart_axis;
 mod chart_moves;
@@ -86,6 +87,9 @@ mod mutation;
 mod numbering;
 mod order;
 mod outside_row;
+mod page_begun;
+mod page_template;
+mod page_told;
 mod past;
 mod paste_fit;
 mod paste_questions;
@@ -207,6 +211,7 @@ pub use capability_set::{CapabilitySet, ExportedSet};
 pub use capability_taken::{TakenOver, TakenSet, TakenSets, cut_name, unlike};
 pub use capability_tools::{MAX_TOOLS, ToolChoice};
 pub use capability_transfer::CapabilityExport;
+pub use change_rows::{CellChange, ChangeRows, MAX_CHANGED_ROWS, PlannedRow};
 pub use chart::{
     Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, MAX_CHART_POINTS,
 };
@@ -276,6 +281,7 @@ pub use mutation::{
 };
 pub use numbering::IdOffer;
 pub use outside_row::{HeldRow, Misfit, OutsideState};
+pub use page_told::Heard;
 pub use pasted_table::MadeTable;
 pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
 pub use proposal::{FromTemplate, Proposal, Under};

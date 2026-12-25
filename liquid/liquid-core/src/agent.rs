@@ -66,6 +66,7 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         Mutation::DeleteTable { block: table }
         | Mutation::RenameDatabase { block: table, .. }
         | Mutation::SetTableIcon { block: table, .. }
+        | Mutation::SetPageTemplate { block: table, .. }
         | Mutation::AddField { block: table, .. }
         | Mutation::AddIdField { block: table, .. }
         | Mutation::SetPrefix { block: table, .. }
@@ -83,6 +84,7 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::RemoveRow { block: table, .. }
         | Mutation::MoveRows { from: table, .. }
         | Mutation::RemoveRows { block: table, .. }
+        | Mutation::StartPagesAgain { block: table, .. }
         | Mutation::SetRows { block: table, .. }
         | Mutation::MoveRow { block: table, .. }
         | Mutation::SetCell { block: table, .. }
@@ -135,6 +137,7 @@ pub fn sensitive_kind(mutation: &Mutation) -> Option<Sensitive> {
         | Mutation::RemoveRow { .. }
         | Mutation::MoveRows { .. }
         | Mutation::RemoveRows { .. }
+        | Mutation::StartPagesAgain { .. }
         | Mutation::RemoveSource { .. }
         | Mutation::SetTemplateRemoved { .. }
         | Mutation::RemoveSourceTab { .. } => Sensitive::Deletion,
@@ -240,6 +243,14 @@ impl<S: Store> Workspace<S> {
             Mutation::JoinField { table, .. } | Mutation::JoinValue { table, .. } => {
                 Root::Table(table.clone())
             }
+            Mutation::SetPageTemplate {
+                template: Some(template),
+                ..
+            } => return Ok(vec![Scope::Page(template.clone())]),
+            Mutation::StartPagesAgain { block, .. } => {
+                let shown = self.table_shows(block)?;
+                return Ok(shown.into_iter().map(Scope::Page).collect());
+            }
             Mutation::SetFieldFormula { block, formula, .. } => {
                 Root::Formula(Context::Row(block.clone()), formula.clone())
             }
@@ -270,11 +281,24 @@ impl<S: Store> Workspace<S> {
                     let field = condition.field.clone();
                     found.extend(self.reads(Root::Field(trigger.table().clone(), field))?);
                 }
-                for field in setup.steps.iter().flat_map(|step| match &step.act {
-                    crate::Step::Fill(fill) => fill.read.clone(),
-                    _ => Vec::new(),
-                }) {
-                    found.extend(self.reads(Root::Field(trigger.table().clone(), field))?);
+                for step in &setup.steps {
+                    let read = match &step.act {
+                        crate::Step::Fill(fill) => fill.read.clone(),
+                        crate::Step::ChangeRows(change) => {
+                            let table = &change.table;
+                            found.extend(self.reads(Root::Table(table.clone()))?);
+                            for filter in &change.filters {
+                                let root = Root::Field(table.clone(), filter.field.clone());
+                                found.extend(self.reads(root)?);
+                            }
+                            change.reads().cloned().collect()
+                        }
+                        _ => Vec::new(),
+                    };
+                    for field in read {
+                        let root = Root::Field(trigger.table().clone(), field);
+                        found.extend(self.reads(root)?);
+                    }
                 }
                 return Ok(found);
             }
@@ -596,6 +620,11 @@ impl<S: Store> Workspace<S> {
         permission: &Permission,
         scope: &Scope,
     ) -> Result<Allows, Error> {
+        if let Scope::Page(page) = scope
+            && self.hidden_template(permission, page)?.is_some()
+        {
+            return Ok(Allows::default());
+        }
         match permission {
             Permission::Owner => Ok(Allows::ALL),
             Permission::Role(role) => self.scope_allows(role, scope),
@@ -656,6 +685,9 @@ impl<S: Store> Workspace<S> {
         if let (true, Some(page)) = (mutation.comments(), mutation.page()) {
             return self.comment_gate(permission, mutation, page);
         }
+        if let Some(page) = mutation.page() {
+            self.check_shown(permission, page)?;
+        }
         let scopes = self.scopes_of(mutation)?;
         if scopes.is_empty() {
             let mut gate = self.app_gate(permission, mutation)?;
@@ -677,8 +709,9 @@ impl<S: Store> Workspace<S> {
                 gate = Gate::Propose;
             }
         }
-        if let Mutation::MoveRows { .. } = mutation {
+        if let Mutation::MoveRows { to, .. } = mutation {
             self.check_named(permission, mutation)?;
+            self.check_moved(permission, mutation, to)?;
             gate = Gate::Propose;
         }
         if let Some(copied) = copied_scope(mutation)
@@ -715,7 +748,7 @@ impl<S: Store> Workspace<S> {
         mutation: &Mutation,
         page: &PageId,
     ) -> Result<Gate, Error> {
-        let scope = Scope::Page(page.clone());
+        let scope = self.place_scope(page)?;
         let allows = self.permission_allows(permission, &scope)?;
         if !allows.read || !allows.comment {
             return Err(Error::Denied {

@@ -787,7 +787,9 @@ impl<S: Store> Workspace<S> {
         }
         database::set_link(self.table_doc(block)?, block, field, table)?;
         self.relink_table(block)?;
-        Ok(table_changed(block, None).also(vec![Document::Workspace]))
+        let mut written = table_changed(block, None);
+        self.field_retyped(block, field, &mut written)?;
+        Ok(written.also(vec![Document::Workspace]))
     }
 }
 
