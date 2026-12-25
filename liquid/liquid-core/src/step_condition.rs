@@ -39,6 +39,7 @@ pub struct PlannedStep {
     pub skipped: Option<String>,
     pub waits: Option<String>,
     pub rows: Vec<String>,
+    pub more: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -209,6 +210,7 @@ impl<S: Store> Workspace<S> {
                 skipped: None,
                 waits: None,
                 rows: Vec::new(),
+                more: 0,
             });
         }
         let broken = self.broken(&automation)?;
@@ -236,6 +238,7 @@ impl<S: Store> Workspace<S> {
             planned.what = planned
                 .what
                 .replacen("change rows", &format!("change {rows}"), 1);
+            planned.more = change.count - change.titles.len();
             planned.rows = change.titles;
         }
         for (step, needs) in run.waiting {

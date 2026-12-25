@@ -8,9 +8,9 @@ use crate::role::Scope;
 use crate::store::Store;
 use crate::values::{changed, ids};
 use crate::{
-    Automation, BlockId, Cell, CellInput, Error, FieldId, FieldKind, Filter, GroupUnit, Match,
-    OptionId, Permission, RowId, RowQuery, ValueChange, Workspace, database, database_query,
-    row_move,
+    Automation, AutomationSetup, BlockId, Cell, CellInput, Error, FieldId, FieldKind, Filter,
+    GroupUnit, Match, OptionId, Permission, RowId, RowQuery, Step, ValueChange, Workspace,
+    database, database_query, row_move,
 };
 
 pub const MAX_CHANGED_ROWS: usize = 1_000;
@@ -103,11 +103,61 @@ impl ChangeRows {
             kept && !(own && option.is_none() && from)
         });
         *used |= self.cells.len() != count;
-        !self.cells.is_empty()
+        count == 0 || !self.cells.is_empty()
+    }
+}
+
+pub(crate) struct Lost {
+    step: usize,
+    at: usize,
+    filter: Filter,
+}
+
+pub(crate) fn put_back(setup: &mut AutomationSetup, lost: Vec<Lost>) {
+    for Lost { step, at, filter } in lost {
+        if let Step::ChangeRows(change) = &mut setup.steps[step].act {
+            change.filters.insert(at, filter);
+        }
     }
 }
 
 impl<S: Store> Workspace<S> {
+    pub(crate) fn take_lost(
+        &mut self,
+        setup: &mut AutomationSetup,
+        stored: &AutomationSetup,
+    ) -> Result<Vec<Lost>, Error> {
+        let mut lost = Vec::new();
+        for (step, changing) in setup.steps.iter_mut().enumerate() {
+            let Step::ChangeRows(change) = &mut changing.act else {
+                continue;
+            };
+            let Some(database) = self.database(&change.table)? else {
+                continue;
+            };
+            let known = |filter: &Filter| {
+                stored.steps.iter().any(|kept| match &kept.act {
+                    Step::ChangeRows(kept) => {
+                        kept.table == change.table && kept.filters.contains(filter)
+                    }
+                    _ => false,
+                })
+            };
+            let gone = |filter: &Filter| {
+                database_query::check_filter(&database, filter) == Err(Error::NotFound)
+                    && known(filter)
+            };
+            let (left, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut change.filters)
+                .into_iter()
+                .enumerate()
+                .partition(|(_, filter)| gone(filter));
+            change.filters = kept.into_iter().map(|(_, filter)| filter).collect();
+            let left = left.into_iter();
+            lost.extend(left.map(|(at, filter)| Lost { step, at, filter }));
+        }
+        Ok(lost)
+    }
+
     pub(crate) fn check_change(
         &mut self,
         table: &BlockId,
@@ -123,11 +173,6 @@ impl<S: Store> Workspace<S> {
             if filter.matches == Match::ThisRow {
                 self.check_links(to, &filter.field, table)?;
             }
-        }
-        if change.cells.is_empty() {
-            return Err(Error::Refused(
-                "the step does not say what to change".into(),
-            ));
         }
         let mut seen = HashSet::new();
         for (field, given) in &change.cells {

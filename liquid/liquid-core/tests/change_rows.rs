@@ -363,6 +363,59 @@ fn a_filter_that_lost_its_field_or_option_never_means_every_row() {
 }
 
 #[test]
+fn filters_that_lost_their_fields_are_mended_one_after_the_other() {
+    let mut p = Plans::new();
+    let (tasks, status, title) = (p.tasks.clone(), p.status.clone(), p.title.clone());
+    let note = field(&mut p.w, &tasks, "Note", Kind::Text);
+    let filters = p.asks(vec![
+        (&p.trip, ThisRow),
+        (&note, Is(Text("Late".into()))),
+        (&status, Is(Select(p.open.clone()))),
+    ]);
+    let clear = CellChange::Set(CellInput::Value(Empty));
+    p.save(vec![p.step(filters.clone(), vec![(&title, clear.clone())])])
+        .unwrap();
+    for field in [note, status] {
+        let block = tasks.clone();
+        apply(&mut p.w, RemoveField { block, field }).unwrap();
+    }
+    let mut now = p.w.automations().unwrap().remove(0);
+    now.setup.name = "Renamed".into();
+    let (automation, setup) = (now.id, Box::new(now.setup));
+    apply(&mut p.w, SetAutomation { automation, setup }).unwrap();
+
+    let two = vec![filters[0].clone(), filters[2].clone()];
+    p.save(vec![p.step(two, vec![(&title, clear.clone())])])
+        .unwrap();
+    let kept = p.w.automations().unwrap().remove(0);
+    assert!(!kept.on && kept.attention.is_some());
+    assert_eq!(p.switch_on(), Err(Error::NotAllowed));
+
+    let other = p.asks(vec![(&title, Is(Text("Late".into())))]);
+    let moved = Step::ChangeRows(Box::new(ChangeRows {
+        table: p.trips.clone(),
+        filters: vec![filters[2].clone()],
+        cells: Vec::new(),
+    }));
+    assert_eq!(p.save(vec![moved]), Err(Error::NotFound));
+    p.save(vec![p.step(other, vec![(&title, clear)])]).unwrap();
+    assert_eq!(p.w.automations().unwrap()[0].attention, None);
+    p.switch_on().unwrap();
+}
+
+#[test]
+fn a_step_without_a_change_can_be_saved_and_changes_nothing() {
+    let mut p = Plans::new();
+    let (rome, open) = (p.rome.clone(), p.open.clone());
+    let visa = p.task("Visa", &rome, &open);
+    p.save(vec![p.step(Vec::new(), Vec::new())]).unwrap();
+    p.press().outcome.unwrap();
+    assert_eq!(p.cell(&visa, &p.status.clone()), Select(open));
+    let last = p.w.automations().unwrap().remove(0).last.unwrap();
+    assert_eq!(last.changed, 0);
+}
+
+#[test]
 fn the_step_goes_with_its_table_and_a_change_with_its_field() {
     let mut p = Plans::new();
     let (trip, status) = (p.trip.clone(), p.status.clone());
@@ -585,7 +638,6 @@ fn a_step_that_cannot_work_is_refused_when_it_is_saved() {
     let done = || CellInput::Value(Select(p.done.clone()));
     let row = || CellInput::TriggerRow;
     let wrong = [
-        p.step(Vec::new(), Vec::new()),
         p.step(Vec::new(), vec![(&status, CellChange::Add(done()))]),
         p.step(Vec::new(), vec![(&title, CellChange::Set(row()))]),
         p.step(

@@ -10,6 +10,7 @@ use liquid_channel::MAX_CHANGE_BYTES;
 
 use crate::Capability::{Apply, Read};
 use crate::agent_grant::{HostLink, Through};
+use crate::change_rows;
 use crate::clock;
 use crate::database::Database;
 use crate::database_query;
@@ -883,9 +884,15 @@ impl<S: Store> Workspace<S> {
         automation: &AutomationId,
         setup: &AutomationSetup,
     ) -> Result<Written, Error> {
-        let setup = self.settled(setup)?;
+        let stored = self.automation(automation)?;
+        let mut setup = setup.clone();
+        let lost = self.take_lost(&mut setup, &stored.setup)?;
+        let broken = !lost.is_empty();
+        let mut setup = self.settled(&setup)?;
+        change_rows::put_back(&mut setup, lost);
+        check_size(&setup)?;
         let mut written = written();
-        let off = !self.automation(automation)?.on && !setup.asks_first();
+        let off = !stored.on && !setup.asks_first();
         let setup = encode(&self.with_agent_field(&setup, &mut written)?)?;
         let doc = self.doc(&Document::Workspace)?;
         let entry = entry(doc, automation)?;
@@ -893,7 +900,7 @@ impl<S: Store> Workspace<S> {
         if off {
             doc.put(&entry, ON, false)?;
         }
-        if doc.get(&entry, ATTENTION)?.is_some() {
+        if !broken && doc.get(&entry, ATTENTION)?.is_some() {
             doc.delete(&entry, ATTENTION)?;
         }
         Ok(written)
