@@ -18,5 +18,5 @@ test-group = 't3-server'
 priority = 100
 
 [[profile.default.overrides]]
-filter = 'binary(agent_grants)'
+filter = 'package(liquid-core) & test(/^agent_grants::/)'
 priority = 90

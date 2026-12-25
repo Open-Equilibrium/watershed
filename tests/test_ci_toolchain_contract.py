@@ -326,22 +326,25 @@ class CiWorkflowContractTest(unittest.TestCase):
             nextest = f"nextest run --no-fail-fast --config {runner} --locked --all-targets"
             self.assertEqual(gate("coverage"), (0, [
                 "|llvm-cov show-env --sh", "1|llvm-cov clean --workspace",
-                "1|build -p liquid-app-runtime --features worker,unconfined-for-tests --locked",
                 f"1|{nextest} --workspace --all-features",
                 f"1|llvm-cov report --failure-mode all --fail-under-lines 85 --ignore-filename-regex {EXCLUSIONS} --show-missing-lines"]))
             liq = "|build --locked -p liquid-cli"
-            worker = "|build --locked -p liquid-app-runtime --features worker,unconfined-for-tests"
+            worker = "|build --locked --workspace --all-features --bin liquid-app-worker"
             self.assertEqual(gate("windows"), (0, [liq, f"|{nextest} -p meta-harness-core"]))
+            self.assertEqual(gate("rust"), (0, [worker, f"|{nextest} -p liquid_bridge -p meta-harness-core --all-features"]))
+            runtime = {"name": "liquid-app-runtime", "manifest_path": str(root / "liquid/liquid-app-runtime/Cargo.toml"), "dependencies": []}
+            self.assertEqual(gate("rust", STUB_METADATA=json.dumps({"packages": [*packages, runtime]})),
+                             (0, [f"|{nextest} -p liquid-app-runtime -p liquid_bridge -p meta-harness-core --all-features"]))
             for suite in ("coverage", "windows"):
                 self.assertNotEqual(gate(suite, STUB_FAIL="nextest")[0], 0)
-            shards, build = root / "target/shards", "build -p liquid-app-runtime --features worker,unconfined-for-tests --locked"
+            shards = root / "target/shards"
             kept = {}
             for index in "12":
                 shutil.rmtree(root / "target", ignore_errors=True)
                 (root / "target/debug/deps").mkdir(parents=True)
                 (root / "target/debug/deps/restored-1").touch(mode=0o755)
                 self.assertEqual(gate("rust-shard", SHARD=f"{index}/2"), (0, [
-                    "|llvm-cov show-env --sh", "1|llvm-cov clean --workspace", f"1|{build}",
+                    "|llvm-cov show-env --sh", "1|llvm-cov clean --workspace",
                     f"1|{nextest} --workspace --all-features --partition slice:{index}/2"]))
                 kept |= {path.name: path.read_bytes() for path in shards.iterdir()}
             self.assertEqual(set(kept), {"objects.tar.zst", "1-of-2.profraw", "2-of-2.profraw"})

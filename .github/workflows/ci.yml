@@ -21,8 +21,6 @@ permissions:
 env:
   # Generated, FFI and CLI-argument glue (TESTING.md coverage gate).
   COVERAGE_EXCLUSIONS: '((^|[\\/])(tests?|src[\\/]tests\.rs)([\\/]|$)|liquid[\\/]liquid-bridge[\\/]src[\\/]frb_generated\.rs$|meta-harness[\\/]meta-harness-cli[\\/]src[\\/]main\.rs$|liquid[\\/]third-party[\\/])'
-  # Without the dev profile's line tables Rust caches are a quarter smaller; backtraces keep function names.
-  CARGO_PROFILE_DEV_DEBUG: 0
   ZIG_VERSION: 0.16.0
   # The Ghostty commit that libghostty 0.0.13's ghostty.version pins.
   GHOSTTY_COMMIT: e3ac62001ef2a6c9c4b4bb4231535c1c3c3e4ae3

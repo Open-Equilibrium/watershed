@@ -1255,7 +1255,7 @@ fn liq_reads_a_view_by_its_columns_and_names_each_rows_table() {
 #[test]
 fn an_action_on_a_joined_view_names_no_table() {
     let mut desk = Desk::new();
-    let titles: Vec<String> = crate::entries(&mut desk.w)
+    let titles: Vec<String> = crate::workspace::entries(&mut desk.w)
         .into_iter()
         .map(|entry| entry.title)
         .collect();

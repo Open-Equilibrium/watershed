@@ -1,6 +1,4 @@
-#![allow(clippy::unwrap_used)]
-
-mod common;
+use crate::common;
 
 use Cell::{Checkbox, Date, Empty, Number, Select, Text};
 use FieldKind as Kind;
