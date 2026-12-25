@@ -244,7 +244,9 @@ fn page_of(action: &Action) -> Option<PageId> {
 
 fn purged_title(kind: &str) -> &'static str {
     match kind {
-        "EditText" | "AddSection" | "EditSection" | "BreakSection" | "JoinSection" => "Edited text",
+        "EditText" | "AddSection" | "EditSection" | "BreakSection" | "JoinSection" | "EditPage" => {
+            "Edited text"
+        }
         "SetCell" | "SetCells" | "SetRows" | "ChangeValues" | "AddRow" | "AddRows"
         | "RemoveRow" | "RemoveRows" | "MoveRow" | "AddViewRow" | "MoveViewRow"
         | "ChangeTables" => "Changed rows",
@@ -832,6 +834,7 @@ impl<S: Store> Workspace<S> {
                 | Mutation::TurnIntoText { page: on, .. }
                 | Mutation::TurnIntoMath { page: on, .. }
                 | Mutation::PasteMarkdown { page: on, .. }
+                | Mutation::EditPage { page: on, .. }
                 | Mutation::SetCodeLanguage { page: on, .. } => {
                     format!("Edited text on {}", page(on))
                 }

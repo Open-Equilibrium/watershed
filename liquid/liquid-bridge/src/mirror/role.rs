@@ -9,7 +9,7 @@ use crate::given::{each, given};
 
 same_kinds! {
     BridgeSensitive = Sensitive { Deletion, Permission, Grant, Automation }
-    BridgeTemplate = Template { CanManage, CanEdit, CanComment, CanView }
+    BridgeTemplate = Template { CanManage, CanEdit, CanComment, CanView, CanSuggest }
 }
 
 same_fields! {
