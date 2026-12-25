@@ -87,11 +87,11 @@ fn urls(tree: &Value) -> impl Iterator<Item = &str> {
 impl Look {
     pub fn new(app: &AppSource, modules: &Modules, entry: &str) -> Result<Self, AppError> {
         let sheets = stylesheets(modules, entry)?;
-        let sheets: Vec<(&str, &str)> = sheets
-            .iter()
-            .filter_map(|name| Some((name.as_str(), app.texts.get(name)?.as_str())))
-            .collect();
-        let mut styles = Styles::new(&sheets)?;
+        let sheets = sheets.iter().filter_map(|sheet| {
+            let text = app.texts.get(&sheet.name)?;
+            Some((sheet.name.as_str(), text.as_str(), sheet.is_last))
+        });
+        let mut styles = Styles::in_order(sheets)?;
         styles.learn(app)?;
         for (url, place) in &styles.urls {
             if !app.has(url) && !url.starts_with(css::WRITTEN) {
@@ -105,9 +105,14 @@ impl Look {
             .map(|(name, text)| (name, name, text.clone()))
             .collect();
         let written = std::mem::take(&mut styles.drawings);
-        for (name, (url, place)) in &written {
-            let text = css::drawing(url).map_err(|message| build(format!("{place}: {message}")))?;
-            drawings.push((name, place, text));
+        for (name, held) in &written {
+            match css::drawing(&held.url) {
+                Ok(text) => drawings.push((name, &held.place, text)),
+                Err(message) if held.is_drawn => {
+                    return Err(build(format!("{}: {message}", held.place)));
+                }
+                Err(_) => {}
+            }
         }
         for (key, name, text) in drawings {
             let (drawing, rules) =
@@ -406,7 +411,12 @@ mod tests {
         let coded = "url(data:image/svg+xml;charset=utf-8;base64,PHN2ZyB3aWR0aD0nOSc+PHJlY3QgZmlsbD0nI2YwMCcvPjwvc3ZnPg==)";
         let given =
             "image-set('data:image/svg+xml,<svg width=\"9\"><rect fill=\"red\"/></svg>' 1x)";
-        for value in [plain, coded, given] {
+        let bare =
+            "url(data:image/svg+xml;base64,PHN2ZyB3aWR0aD0nOSc+PHJlY3QgZmlsbD0nI2YwMCcvPjwvc3ZnPg)";
+        let named = format!("var(--none, {plain})");
+        let held =
+            "image-set(var(--none, 'data:image/svg+xml,<svg><rect fill=\"red\"/></svg>') 1x)";
+        for value in [plain, coded, given, bare, &named, held] {
             let look = written(value).unwrap_or_else(|told| panic!("{value}: {told}"));
             let view = json!({"type": "p", "props": {"className": "a"}, "children": []});
             let made = look.styled(&view, &Surroundings::default());
@@ -421,6 +431,7 @@ mod tests {
         for (value, part) in [
             ("url(data:image/svg+xml)", "a comma"),
             ("url(data:image/svg+xml;base64,@@)", "base64"),
+            ("url(data:image/svg+xml;base64,PHN2Zy8+PA=)", "base64"),
             ("url(data:image/svg+xml,%ff%fe)", "UTF-8"),
             (
                 "url(\"data:image/svg+xml,<svg><rect fill='#f00'/></svg>\")",

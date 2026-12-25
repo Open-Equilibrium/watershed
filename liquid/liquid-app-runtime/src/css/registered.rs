@@ -86,6 +86,22 @@ impl Registered {
         }
     }
 
+    pub fn settled(
+        &self,
+        value: Option<Vec<Token>>,
+        above: Option<&Rc<Vec<Token>>>,
+        context: &Context,
+    ) -> Option<Rc<Vec<Token>>> {
+        if self.any {
+            return value.map(Rc::new);
+        }
+        let fitting = value.and_then(|value| self.computed(&value, context));
+        let above = above.filter(|_| self.inherits);
+        fitting
+            .map(Rc::new)
+            .or_else(|| above.or(self.initial.as_ref()).cloned())
+    }
+
     pub fn computed(&self, value: &[Token], context: &Context) -> Option<Vec<Token>> {
         if self.any {
             return Some(value.to_vec());
@@ -174,8 +190,10 @@ fn fitted_one(kind: &str, token: &Token, context: &Context) -> Option<Token> {
         ("<angle>", Quantity::Angle(degrees)) => Token::Dimension(degrees, "deg".into()),
         ("<time>", Quantity::Time(seconds)) => Token::Dimension(seconds, "s".into()),
         ("<length>" | "<length-percentage>", Quantity::Number(0.0)) => px(0.0),
-        ("<length>", Quantity::Length(Expr::Linear(plain, 0.0))) => px(plain),
-        ("<length-percentage>", Quantity::Length(Expr::Linear(plain, 0.0))) => px(plain),
+        ("<length>", Quantity::Length(Expr::Linear(plain, 0.0))) => px(plain / context.zoom),
+        ("<length-percentage>", Quantity::Length(Expr::Linear(plain, 0.0))) => {
+            px(plain / context.zoom)
+        }
         ("<length-percentage>", Quantity::Length(_)) => token.clone(),
         _ => return None,
     })

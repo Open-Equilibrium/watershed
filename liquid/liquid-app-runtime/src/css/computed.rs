@@ -16,7 +16,9 @@ use super::styles::{Match, Origin, ordered, settled};
 use super::svg::{ELEMENTS, camel};
 use super::tokens::{Scanner, Token, cost, print, trimmed};
 use super::value::Context;
-use super::variables::{Expansion, Facts, Variables, is_personal, uses_variable};
+use super::variables::{
+    Expansion, Facts, Variables, is_personal, keep, registered_first, uses_variable,
+};
 use crate::error::{limit, run};
 use crate::{AppError, MAX_CSS_NOTES, MAX_CSS_TINTS, MAX_WORKER_RESPONSE_BYTES};
 use serde_json::{Map, Value as Json, json};
@@ -598,8 +600,13 @@ impl Pass<'_, '_> {
         let glides = glides.unwrap_or_default();
         raw.extend(glides.iter().cloned());
         let mut own = raw.clone();
+        let zoomed = Context {
+            zoom: parent.zoom,
+            ..context.clone()
+        };
         let mut unknowns = Vec::new();
-        for (name, held) in set {
+        for name in registered_first(&set, |name| self.open.registered.contains_key(name)) {
+            let held = set[name];
             if glides.iter().any(|(glided, _)| **glided == *name) {
                 continue;
             }
@@ -614,10 +621,10 @@ impl Pass<'_, '_> {
                     true => parent.variables.get(name).cloned(),
                     false => initial,
                 };
-                match found {
-                    Some(found) => own.insert(name.into(), found),
-                    None => own.remove(name),
-                };
+                keep(&mut own, name, found.clone());
+                if registered.is_some() {
+                    keep(&mut raw, name, found);
+                }
                 continue;
             }
             let (value, steps, unknown) = self.expanded(&raw, Some(name), &held.value);
@@ -628,20 +635,15 @@ impl Pass<'_, '_> {
                 unknowns.push(format!("{}: {name}: {unknown}", held.place));
             }
             let initial = held.value.len() == 1 && is_word(&held.value, "initial");
-            let Some(mut value) = value.filter(|_| !initial) else {
-                own.remove(name);
-                continue;
+            let value = value.filter(|_| !initial);
+            let found = match registered {
+                Some(known) => known.settled(value, parent.variables.get(name), &zoomed),
+                None => value.map(Rc::new),
             };
-            if let Some(known) = registered {
-                let fits = known.computed(&value, context);
-                let above = parent.variables.get(name).filter(|_| known.inherits);
-                match (fits, above.or(known.initial.as_ref())) {
-                    (Some(found), _) => value = found,
-                    (None, Some(usual)) => value.clone_from(usual),
-                    (None, None) => continue,
-                }
+            keep(&mut own, name, found.clone());
+            if registered.is_some() {
+                keep(&mut raw, name, found);
             }
-            own.insert(name.into(), Rc::new(value));
         }
         unknowns.into_iter().for_each(|note| self.note(note));
         Ok(Rc::new(own))
