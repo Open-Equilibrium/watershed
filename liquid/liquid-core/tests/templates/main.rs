@@ -17,6 +17,7 @@ mod liq;
 mod one_order;
 mod own_tables;
 mod page_template;
+mod page_template_again;
 mod page_template_alone;
 mod page_template_copies;
 mod page_template_edges;

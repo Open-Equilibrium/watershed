@@ -10,7 +10,7 @@ use crate::order::Order;
 use crate::page_begun::{Begun, Entry, Part, begin, is_begun};
 use crate::role::Scope;
 use crate::root_map::seed;
-use crate::row_page::{has_content, holder};
+use crate::row_page::{CLOSED, has_content, holder};
 use crate::section::{set_value, value_runs};
 use crate::sort_key::as_placed;
 use crate::store::Store;
@@ -19,9 +19,13 @@ use crate::template_read::Threads;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_table::table_changed;
 use crate::{
-    BlockId, BlockKind, Changed, Document, Error, Mutation, PageId, Permission, Used, View,
+    BlockId, BlockKind, Changed, Document, Error, Mutation, PageId, Permission, RowId, Used, View,
 };
 
+pub const MAX_PAGES_STARTED_AGAIN: usize = 100;
+
+const NOT_WRITTEN: &str =
+    "Nobody has written on these Pages yet, so they already show the template.";
 const SETTING: &str = "page-template";
 const MOST_BLOCKS: usize = 200;
 const OWN_TABLES: &str = "Every row would get its own copy of the Tables and Apps of this template. Keep one Table and show it on the template, filtered by \u{201c}this row\u{201d}.";
@@ -626,6 +630,44 @@ impl<S: Store> Workspace<S> {
             touched.push(Document::Page(page));
         }
         Ok(touched)
+    }
+
+    pub(crate) fn write_start_pages_again(
+        &mut self,
+        table: &BlockId,
+        rows: &[RowId],
+    ) -> Result<Written, Error> {
+        if rows.len() > MAX_PAGES_STARTED_AGAIN {
+            return Err(Error::Refused(format!(
+                "At most {MAX_PAGES_STARTED_AGAIN} Pages can start again at once."
+            )));
+        }
+        let shown = self.table_shows(table)?;
+        let Some(template) = shown else {
+            return Err(refused("This Table has no Page template."));
+        };
+        if !self.is_shown_template(&template)? {
+            return Err(refused(OWN_TABLES));
+        }
+        let mut written = Written::default();
+        for row in rows {
+            let page = self.row_page(table, row)?;
+            if self.is_closed(&page)? {
+                return Err(refused(CLOSED));
+            }
+            if !self.holds_own(&page)? {
+                continue;
+            }
+            let views = self.views(&page, 0, usize::MAX)?;
+            if let (Some(first), Some(last)) = (views.first(), views.last()) {
+                written.absorb(self.write_remove_views(&page, &first.id, &last.id)?);
+            }
+            written.absorb(self.write_insert_template(&page, None, &template)?);
+        }
+        match written.touched.is_empty() {
+            true => Err(refused(NOT_WRITTEN)),
+            false => Ok(written),
+        }
     }
 
     pub(crate) fn write_page_template(
