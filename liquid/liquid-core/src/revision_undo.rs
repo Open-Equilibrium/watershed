@@ -5,7 +5,7 @@ use automerge::{AutoCommit, Change, ChangeHash, ObjId, ROOT};
 
 use crate::connection::{self, Connection};
 use crate::copies::{Copies, Open};
-use crate::database::{Waiting, may_wait_again};
+use crate::database::{Waiting, writes_marks};
 use crate::inverse::{self, Gone, Taken};
 use crate::inverse_staying::Others;
 use crate::model::{self, APPS, AREAS, PAGES, TABLES, VIEWS};
@@ -938,8 +938,8 @@ impl<S: Store> Workspace<S> {
                 _ => None,
             };
             let index = |table| self.docs.get(document)?.databases.get(table);
-            let waits = match document {
-                Document::Table(table) => index(table).is_none_or(|index| index.waits(only)),
+            let marked = match document {
+                Document::Table(table) => index(table).is_none_or(|index| index.marked),
                 _ => false,
             };
             let doc = self.doc(document)?;
@@ -951,7 +951,7 @@ impl<S: Store> Workspace<S> {
             let others = Others::of(doc, others);
             let copies = past.copies.get(document).unwrap_or(&none);
             let waiting = match document {
-                Document::Table(table) if waits || may_wait_again(&changes) => {
+                Document::Table(table) if marked || writes_marks(&changes) => {
                     Some((table, Waiting::of(doc, table, only)?))
                 }
                 _ => None,
