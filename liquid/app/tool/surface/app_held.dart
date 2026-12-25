@@ -40,13 +40,15 @@ final class AppHeld(final AppLink link, final AppSurfaces surfaces)
   bool _whole = false;
   bool _tried = false;
   bool _opening = false;
+  bool _stale = false;
+  final _away = Stopwatch()..start();
   int _turn = 0;
   bool drawn = false;
   var _messages = 0;
   void Function(Json said)? heard;
 
   bool get live => surface != null;
-  bool get known => _tried;
+  bool get known => _tried && !(_stale && _away.elapsed > surfaces.refresh);
   bool get seen => distance == 0;
 
   double get distance {
@@ -79,7 +81,10 @@ final class AppHeld(final AppLink link, final AppSurfaces surfaces)
     _messages++;
     _first = _messages == 1 ? text : null;
     final on = surface;
-    if (on == null) return;
+    if (on == null) {
+      _stale = drawn;
+      return surfaces._later();
+    }
     if (_whole) {
       if (!text.contains('"whole":true')) return;
       _whole = false;
@@ -170,8 +175,8 @@ final class AppHeld(final AppLink link, final AppSurfaces surfaces)
     surfaces.times.add(watch.elapsedMicroseconds / 1000);
     notifyListeners();
     if (!seen) see(on: false);
-    if (!_tried || picture == null) await snap();
     _tried = true;
+    _stale = false;
     if (seen) await _uncover();
   }
 
@@ -224,6 +229,7 @@ final class AppHeld(final AppLink link, final AppSurfaces surfaces)
     if (surfaces.moving || focused || distance == 0) return;
     final old = surface;
     surface = null;
+    _away.reset();
     showsPicture = picture != null;
     notifyListeners();
     await WidgetsBinding.instance.endOfFrame;
@@ -283,12 +289,13 @@ final class AppHeld(final AppLink link, final AppSurfaces surfaces)
 final class AppSurfaces({
   required final AppEngine engine,
   required final String script,
-  final bool covers = true,
+  final bool covers = false,
   final bool ticks = false,
   final int limit = 3,
   final int spares = 1,
   final double near = 600,
   final double packed = 2400,
+  final Duration refresh = const Duration(seconds: 5),
 }) {
   final _apps = <AppHeld>{};
   final _spare = <(AppSurface, void Function(void Function(Json said)))>[];
@@ -297,6 +304,7 @@ final class AppSurfaces({
   bool moving = false;
   bool _planned = false;
   Timer? _rest;
+  Timer? _wait;
   Stopwatch? _since;
   Future<void>? _making;
 
@@ -337,11 +345,10 @@ final class AppSurfaces({
         if (app.live) app.see(on: app.seen);
       }
     }
-    if (!covers) return;
     if (!moving) {
       moving = true;
       for (final app in _apps) {
-        if (app.live && app.distance < near && !app.showsPicture) {
+        if (covers && app.live && app.distance < near && !app.showsPicture) {
           unawaited(app._cover());
         }
       }
@@ -351,7 +358,12 @@ final class AppSurfaces({
     _rest = Timer(const Duration(milliseconds: 120), () {
       moving = false;
       for (final app in _apps) {
-        if (app.live && app.seen) unawaited(app._uncover());
+        if (!app.live) continue;
+        if (app.seen && app.showsPicture) {
+          unawaited(app._uncover());
+        } else {
+          app.see(on: app.seen);
+        }
       }
       plan();
     });
@@ -359,6 +371,11 @@ final class AppSurfaces({
       if (app.distance < near) unawaited(app._unpack());
     }
   }
+
+  void _later() => _wait ??= Timer(refresh, () {
+    _wait = null;
+    plan();
+  });
 
   void plan() {
     if (_planned) return;

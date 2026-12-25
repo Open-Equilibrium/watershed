@@ -268,8 +268,8 @@ body { margin: 0; --liquid-vh: ${view.height / 100}px; } liquid-edge { display: 
   function settle() {
     const since = performance.now();
     const look = () => {
-      const still = waiting.size > 0 || (visible && drawnAt.size < number.canvases.length) || [...host.querySelectorAll('img')].some(one => one.src && !one.complete);
-      if ((!root || still) && performance.now() - since < 1000) return setTimeout(look, 8);
+      const still = !root || waiting.size > 0 || (visible && drawnAt.size < number.canvases.length) || [...host.querySelectorAll('img')].some(one => one.src && !one.complete);
+      if (still && performance.now() - since < 1000) return setTimeout(look, 8);
       requestAnimationFrame(() => requestAnimationFrame(() => tell({ type: 'ready' })));
     };
     document.fonts.ready.then(look);

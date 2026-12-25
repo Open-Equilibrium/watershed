@@ -25,6 +25,7 @@ export async function start({ env = {}, size = [1100, 900] } = {}) {
     for (;;) {
       const { value, done } = await Promise.race([lines.next(), late]);
       if (done) throw new Error(`ended\n${said.slice(-8).join("\n")}`);
+      if (!value.startsWith("{")) said.push(value);
       if (value.startsWith("{")) { clearTimeout(timer); return JSON.parse(value); }
     }
   };

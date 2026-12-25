@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -146,18 +147,14 @@ class AppSurfaceViewState() extends State<AppSurfaceView> {
             fit: .expand,
             children: [
               if (_app.showsLive) ExcludeFocus(child: _app.surface!.view()),
-              if (_app.showsPicture)
+              if (_app.picture case final still? when _app.showsPicture)
                 Listener(
                   onPointerDown: _press,
                   behavior: .opaque,
                   child: Semantics(
                     label: widget.name,
                     image: true,
-                    child: RawImage(
-                      image: _app.picture,
-                      fit: .fill,
-                      filterQuality: .none,
-                    ),
+                    child: CustomPaint(painter: _Still(still, context)),
                   ),
                 ),
             ],
@@ -166,4 +163,23 @@ class AppSurfaceViewState() extends State<AppSurfaceView> {
       ),
     ),
   );
+}
+
+class const _Still(final ui.Image image, final BuildContext place)
+    extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = MediaQuery.devicePixelRatioOf(place);
+    final at = (place.findRenderObject()! as RenderBox).localToGlobal(.zero);
+    double even(double value) => (value * scale).round() / scale - value;
+    canvas.drawImageRect(
+      image,
+      .fromLTWH(0, 0, image.width * 1.0, image.height * 1.0),
+      Offset(even(at.dx), even(at.dy)) & size,
+      Paint(),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Still old) => true;
 }

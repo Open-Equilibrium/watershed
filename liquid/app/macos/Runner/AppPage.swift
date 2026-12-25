@@ -109,17 +109,28 @@ final class AppPage: WKWebView, WKScriptMessageHandler, WKNavigationDelegate, WK
     if superview == nil || superview === parking { park() }
   }
 
-  func park() {
-    guard let parking else { return }
-    if superview == nil { parking.addSubview(self, positioned: .below, relativeTo: nil) }
-    setAccessibilityHidden(superview === parking)
-    if superview === parking { frame = NSRect(origin: .zero, size: wide) }
+  private func keepingKeys(_ move: () -> Void) {
+    let writes = hasKeys || window?.firstResponder === self
+    let holder = window
+    move()
+    if writes, let holder, window === holder { holder.makeFirstResponder(self) }
   }
 
-  override func viewDidMoveToSuperview() {
-    super.viewDidMoveToSuperview()
-    if superview !== parking { setAccessibilityHidden(false) }
-    if superview == nil, parking != nil { DispatchQueue.main.async { [weak self] in self?.park() } }
+  func park() {
+    guard let parking else { return }
+    if superview !== parking {
+      keepingKeys { parking.addSubview(self, positioned: .below, relativeTo: nil) }
+    }
+    autoresizingMask = []
+    frame = NSRect(origin: .zero, size: wide)
+    setAccessibilityHidden(true)
+  }
+
+  func show(in place: NSView) {
+    keepingKeys { place.addSubview(self) }
+    frame = place.bounds
+    autoresizingMask = [.width, .height]
+    setAccessibilityHidden(false)
   }
 
   func picture(_ done: @escaping ([String: Any]?) -> Void) {
@@ -251,6 +262,27 @@ final class AppPage: WKWebView, WKScriptMessageHandler, WKNavigationDelegate, WK
   }
 }
 
+final class AppPlace: NSView {
+  private let page: AppPage
+
+  init(_ page: AppPage) {
+    self.page = page
+    super.init(frame: .zero)
+  }
+
+  required init?(coder: NSCoder) { nil }
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    if window != nil { page.show(in: self) }
+  }
+
+  override func viewWillMove(toWindow next: NSWindow?) {
+    super.viewWillMove(toWindow: next)
+    if next == nil, page.superview === self { page.park() }
+  }
+}
+
 final class AppPages: NSObject, FlutterPlatformViewFactory {
   static var shared: AppPages?
   static var menu: [String] = []
@@ -275,7 +307,7 @@ final class AppPages: NSObject, FlutterPlatformViewFactory {
   }
 
   func create(withViewIdentifier _: Int64, arguments args: Any?) -> NSView {
-    (args as? Int).flatMap { open[$0] } ?? NSView()
+    (args as? Int).flatMap { open[$0] }.map(AppPlace.init) ?? NSView()
   }
 
   func createArgsCodec() -> (FlutterMessageCodec & NSObjectProtocol)? {

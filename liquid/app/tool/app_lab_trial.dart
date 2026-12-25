@@ -43,7 +43,7 @@ final class TrialApp(final String folder, final LabWorkspace link)
     return surfaces ??= AppSurfaces(
       engine: engine,
       script: '$page\n$controls\nconst CONTROLS = ${jsonEncode(css)};',
-      covers: _number('TRIAL_COVERS', 1) == 1,
+      covers: _number('TRIAL_COVERS', 0) == 1,
       ticks: _number('TRIAL_TICKS', 0) == 1,
       limit: _number('TRIAL_LIMIT', 3),
       spares: _number('TRIAL_SPARES', 1),

@@ -59,8 +59,8 @@ impl SentTree {
     fn tree(&mut self, sent: &Arc<Value>, tree: &Value) -> Value {
         let given = tree["css"]["styles"].as_array();
         let given = given.map(Vec::as_slice).unwrap_or_default();
-        let whole = tree["css"]["whole"] == true;
-        if whole || self.styles.len() > given.len() * 2 + SPARE_STYLES {
+        let asked = tree["css"]["whole"] == true;
+        if asked || self.styles.len() > given.len() * 2 + SPARE_STYLES {
             self.last = None;
         }
         let last = self.last.take();
