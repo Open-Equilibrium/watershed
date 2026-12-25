@@ -102,11 +102,9 @@ class _AppPageState() extends State<AppPage> {
                           child: Text('›', style: muted),
                         ),
                       Flexible(
-                        child: Text(
+                        child: OneLine(
                           label,
-                          maxLines: 1,
-                          overflow: .ellipsis,
-                          style: at == crumbs.length - 1
+                          at == crumbs.length - 1
                               ? TextStyle(
                                   color: ws.text,
                                   fontWeight: WsMetrics.fwMedium,
@@ -289,11 +287,9 @@ class _CodeViewState() extends State<_CodeView> {
                           horizontal: WsMetrics.space3,
                           vertical: WsMetrics.space2,
                         ),
-                        child: Text(
+                        child: OneLine(
                           connectionLine(connection),
-                          maxLines: 1,
-                          overflow: .ellipsis,
-                          style: appType(
+                          appType(
                             WsMetrics.fsSmall,
                             WsMetrics.lhSmall,
                             color: context.ws.textMuted,
@@ -342,15 +338,9 @@ class const _FileRow({
           children: [
             Icon(LucideIcons.file, size: WsMetrics.iconMd, color: ws.textMuted),
             Expanded(
-              child: Text(
+              child: OneLine(
                 name,
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: appType(
-                  WsMetrics.fsSide,
-                  WsMetrics.lhSide,
-                  color: color,
-                ),
+                appType(WsMetrics.fsSide, WsMetrics.lhSide, color: color),
               ),
             ),
             if (status case final status?)

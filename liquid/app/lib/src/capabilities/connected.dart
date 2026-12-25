@@ -117,13 +117,9 @@ class ConnectedCapabilities({
       if (hosts.links.environmentOf(address) case final environment?)
         CheckHost(
           sync.nameOf(address),
-          (file, text, mcpServer) => hosts.links.check(
-            address,
-            file,
-            text,
-            mcpServer: mcpServer,
-            environment: environment,
-          ),
+          (file, text, mcpServer) => hosts.links
+              .host(address, environment)
+              .capabilitiesCheck(file, text, mcpServer: mcpServer),
         ),
   ];
 

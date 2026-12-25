@@ -709,11 +709,7 @@ class const _ErrorPopup({
           mainAxisSize: .min,
           spacing: WsMetrics.space2,
           children: [
-            Icon(
-              LucideIcons.triangleAlert,
-              size: WsMetrics.iconSm,
-              color: ws.danger,
-            ),
+            SmallIcon(LucideIcons.triangleAlert, ws.danger),
             Text(
               error.message,
               style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),

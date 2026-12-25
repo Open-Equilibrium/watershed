@@ -10,10 +10,11 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_cell.dart';
 import 'agent_review.dart';
+import 'address_view.dart';
 import 'ai_value.dart';
 import 'cell_pickers.dart';
 import 'cell_values.dart';
-import 'field_panel.dart' show fieldKindIcon;
+import 'field_panel.dart' show ShownField;
 import 'link_menu.dart';
 import 'lookup.dart';
 import 'moved_rows.dart' show movedLinks;
@@ -334,19 +335,40 @@ class _RowFieldsState() extends State<RowFields> {
       child: _reviewed(
         field,
         held,
-        TextField(
-          focusNode: _nodeOf(field.id),
-          controller: text,
-          onSubmitted: (typed) {
-            _typed(field, typed);
-            widget.onSubmitted?.call();
+        ListenableBuilder(
+          listenable: .merge([_nodeOf(field.id), text]),
+          builder: (context, _) {
+            final address = _nodeOf(field.id).hasFocus
+                ? null
+                : addressOf(field.address, text.text);
+            return Stack(
+              children: [
+                TextField(
+                  focusNode: _nodeOf(field.id),
+                  controller: text,
+                  onSubmitted: (typed) {
+                    _typed(field, typed);
+                    widget.onSubmitted?.call();
+                  },
+                  textAlign: .left,
+                  style: compactStyle(
+                    address == null ? ws.text : const Color(0x00000000),
+                  ),
+                  decoration: .collapsed(
+                    hintText: 'Empty',
+                    hintStyle: TextStyle(color: ws.textFaint),
+                  ),
+                ),
+                if (address != null)
+                  Positioned.fill(
+                    child: DefaultTextStyle.merge(
+                      style: compactStyle(ws.text),
+                      child: AddressView(text: text.text, address: address),
+                    ),
+                  ),
+              ],
+            );
           },
-          textAlign: .left,
-          style: compactStyle(ws.text),
-          decoration: .collapsed(
-            hintText: 'Empty',
-            hintStyle: TextStyle(color: ws.textFaint),
-          ),
         ),
       ),
     );
@@ -478,11 +500,7 @@ class _RowFieldsState() extends State<RowFields> {
                   width: 120,
                   child: Row(
                     children: [
-                      Icon(
-                        fieldKindIcon(field.kind),
-                        size: 14,
-                        color: ws.textFaint,
-                      ),
+                      Icon(field.shown.icon, size: 14, color: ws.textFaint),
                       const SizedBox(width: WsMetrics.space2),
                       Flexible(
                         child: Text(

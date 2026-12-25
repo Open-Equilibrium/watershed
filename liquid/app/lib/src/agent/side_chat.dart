@@ -68,10 +68,9 @@ class const SideChatIcon(
   Widget build(BuildContext context) {
     final ws = context.ws;
     final status = sideChatStatus(listed);
-    final icon = Icon(
+    final icon = SmallIcon(
       subagent ? LucideIcons.bot : LucideIcons.messagesSquare,
-      size: WsMetrics.iconSm,
-      color: color,
+      color,
     );
     if (status == null) return icon;
     return Stack(
@@ -81,13 +80,9 @@ class const SideChatIcon(
         Positioned(
           top: -2,
           right: -2,
-          child: Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(
-              shape: .circle,
-              color: status == 'running' ? ws.textMuted : ws.accent,
-            ),
+          child: ColourDot(
+            status == 'running' ? ws.textMuted : ws.accent,
+            size: 6,
           ),
         ),
       ],
@@ -205,14 +200,7 @@ class _SideChatPaneState() extends State<SideChatPane> with Listening {
       child: Row(
         spacing: WsMetrics.space1,
         children: [
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: compactStyle(ws.text),
-            ),
-          ),
+          Expanded(child: OneLine(title, compactStyle(ws.text))),
           ListenableBuilder(
             listenable: .merge([session?.thread.turns]),
             builder: (context, _) {

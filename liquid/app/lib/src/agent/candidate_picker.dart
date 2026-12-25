@@ -263,12 +263,7 @@ class _CandidatePickerState() extends State<CandidatePicker> {
   Widget _row(Candidate candidate, WsPalette ws, TextStyle muted) => Row(
     spacing: WsMetrics.space2,
     children: [
-      if (candidate.swatch case final swatch?)
-        Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(color: swatch, shape: .circle),
-        ),
+      if (candidate.swatch case final swatch?) ColourDot(swatch, size: 10),
       Expanded(
         child: Text.rich(
           TextSpan(

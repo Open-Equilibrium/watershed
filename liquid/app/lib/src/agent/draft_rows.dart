@@ -133,23 +133,17 @@ class const _DraftRow({
                 Row(
                   spacing: WsMetrics.space2,
                   children: [
-                    Icon(
-                      LucideIcons.pencilLine,
-                      size: WsMetrics.iconSm,
-                      color: ws.textMuted,
-                    ),
+                    SmallIcon(LucideIcons.pencilLine, ws.textMuted),
                     Expanded(
-                      child: Text(
+                      child: OneLine(
                         root == null ? 'No project' : projectName(root),
-                        maxLines: 1,
-                        overflow: .ellipsis,
-                        style: smallStyle(ws.textFaint),
+                        smallStyle(ws.textFaint),
                       ),
                     ),
                     menu,
                   ],
                 ),
-                Text(preview, maxLines: 1, overflow: .ellipsis),
+                OneLine(preview, null),
               ],
             ),
           ),

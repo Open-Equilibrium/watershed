@@ -238,11 +238,9 @@ class _LinkedItemsTabState() extends State<LinkedItemsTab> {
       child: Row(
         children: [
           Expanded(
-            child: Text(
+            child: OneLine(
               linked == 0 ? '' : '$linked linked · $open open',
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: smallStyle(ws.textMuted),
+              smallStyle(ws.textMuted),
             ),
           ),
           add,
@@ -372,11 +370,9 @@ class const _Heading(final String text, {final Widget? trailing})
     child: Row(
       children: [
         Expanded(
-          child: Text(
+          child: OneLine(
             text,
-            maxLines: 1,
-            overflow: .ellipsis,
-            style: smallStyle(context.ws.textMuted, WsMetrics.fwMedium),
+            smallStyle(context.ws.textMuted, WsMetrics.fwMedium),
           ),
         ),
         ?trailing,

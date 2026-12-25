@@ -49,7 +49,6 @@ pub struct Lineage {
     pub merge_target_title: Option<String>,
     pub merge_ready: bool,
     pub can_merge: bool,
-    #[serde(default)]
     pub subagents: Vec<super::SubagentRow>,
 }
 

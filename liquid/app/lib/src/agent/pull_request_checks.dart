@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -28,12 +29,7 @@ class const PullRequestCheckRow({
           Expanded(
             child: Tooltip(
               message: check.description ?? check.name,
-              child: Text(
-                check.name,
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: compactStyle(ws.text),
-              ),
+              child: OneLine(check.name, compactStyle(ws.text)),
             ),
           ),
           Text(checkLabel(check), style: smallStyle(ws.textMuted)),

@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{Host, each, text};
+use crate::providers::driver_name;
 use crate::t3::millis;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -65,7 +66,7 @@ pub(super) fn update_of(provider: &Value) -> Option<ProviderUpdate> {
     let text_of = |value: &Value| value.as_str().map(str::to_owned);
     Some(ProviderUpdate {
         instance: text(&provider["instanceId"]),
-        name: driver_name(&driver),
+        name: driver_name(&driver).to_owned(),
         driver,
         version: text_of(&provider["installedVersion"]).or_else(|| text_of(&provider["version"])),
         latest: text_of(&advisory["latestVersion"]),
@@ -74,22 +75,4 @@ pub(super) fn update_of(provider: &Value) -> Option<ProviderUpdate> {
         finished_ms: millis(&update["finishedAt"]),
         message: text_of(&update["message"]),
     })
-}
-
-fn driver_name(driver: &str) -> String {
-    match driver {
-        "antigravity" => "Antigravity",
-        "codex" => "Codex",
-        "claudeAgent" => "Claude",
-        "cursor" => "Grok Build",
-        "grok" => "Grok Build (legacy ACP)",
-        "fx" => "fx",
-        "kiro" => "Kiro",
-        "muse" => "Muse Code",
-        "acpRegistry" => "ACP Registry",
-        "pi" => "Pi",
-        "opencode" => "OpenCode",
-        other => other,
-    }
-    .to_owned()
 }

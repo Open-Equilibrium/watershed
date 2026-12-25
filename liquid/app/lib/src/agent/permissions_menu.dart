@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/session.dart';
 import '../theme/icons.dart';
@@ -109,14 +110,7 @@ class const StartChip({
                 color: ws.textMuted,
               ),
           if (!iconOnly)
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: compactStyle(ws.textMuted),
-              ),
-            ),
+            Flexible(child: OneLine(label, compactStyle(ws.textMuted))),
           ?suffix,
           if (end != null)
             Icon(end, size: bare ? WsMetrics.iconSm : 13, color: ws.textFaint),

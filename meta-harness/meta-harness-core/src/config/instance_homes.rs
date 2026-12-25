@@ -11,6 +11,7 @@ use super::homes::{
     CODEX_LOGIN, Homes, failed, is_link, link, link_folder, provider_instances, real_folder,
     remove, remove_link, write,
 };
+use crate::database::{self, Database};
 use crate::store::{self, Store};
 use crate::util::lock;
 use crate::visible_name;
@@ -232,11 +233,10 @@ impl Homes {
         let home = homes
             .find(|home| home.instance == instance)
             .ok_or_else(|| format!("The provider {instance} has no home of its own."))?;
-        db.execute(
+        db.run(
             "UPDATE instance_home SET told = 1 WHERE instance = ?1",
             [instance],
-        )
-        .map_err(store::failed)?;
+        )?;
         home.told = true;
         Ok(())
     }
@@ -585,9 +585,9 @@ impl Homes {
         let blocks = store::current(&db)?.blocks;
         let mut added = lock(&self.added);
         if *added != wanted {
-            let tx = db.transaction().map_err(store::failed)?;
+            let tx = db.transaction().map_err(database::failed)?;
             save(&tx, wanted)?;
-            tx.commit().map_err(store::failed)?;
+            tx.commit().map_err(database::failed)?;
             *added = wanted.to_vec();
         }
         let own = self.write_own(&blocks, &person.codex);
@@ -738,32 +738,26 @@ fn text(path: &Path) -> String {
 }
 
 fn load(db: &Connection) -> Result<Vec<InstanceHome>, String> {
-    let mut statement = db
-        .prepare("SELECT instance, harness, home, login, told FROM instance_home ORDER BY rowid")
-        .map_err(store::failed)?;
-    let rows = statement
-        .query_map([], |row| {
-            let harness: String = row.get(1)?;
-            Ok(InstanceHome {
-                instance: row.get(0)?,
-                harness: match harness.as_str() {
-                    "claude" => Harness::Claude,
-                    _ => Harness::Codex,
-                },
-                home: row.get::<_, String>(2)?.into(),
-                login: row.get(3)?,
-                told: row.get(4)?,
-            })
+    let sql = "SELECT instance, harness, home, login, told FROM instance_home ORDER BY rowid";
+    db.all(sql, [], |row| {
+        let harness: String = row.get(1)?;
+        Ok(InstanceHome {
+            instance: row.get(0)?,
+            harness: match harness.as_str() {
+                "claude" => Harness::Claude,
+                _ => Harness::Codex,
+            },
+            home: row.get::<_, String>(2)?.into(),
+            login: row.get(3)?,
+            told: row.get(4)?,
         })
-        .map_err(store::failed)?;
-    rows.collect::<Result<_, _>>().map_err(store::failed)
+    })
 }
 
 fn save(db: &Connection, homes: &[InstanceHome]) -> Result<(), String> {
-    db.execute("DELETE FROM instance_home", [])
-        .map_err(store::failed)?;
+    db.run("DELETE FROM instance_home", [])?;
     for home in homes {
-        db.execute(
+        db.run(
             "INSERT INTO instance_home (instance, harness, home, login, told)
              VALUES (?1, ?2, ?3, ?4, ?5)",
             params![
@@ -773,8 +767,7 @@ fn save(db: &Connection, homes: &[InstanceHome]) -> Result<(), String> {
                 home.login,
                 home.told
             ],
-        )
-        .map_err(store::failed)?;
+        )?;
     }
     Ok(())
 }

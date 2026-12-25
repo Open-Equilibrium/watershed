@@ -47,6 +47,7 @@ String browserPlainHostOf(Uri url) {
 bool browserIsNearby(Uri url) {
   final host = browserPlainHostOf(url);
   if (host.endsWith('.local')) return host.length > '.local'.length;
+  if (host.endsWith('.ts.net')) return url.hasPort;
   final bytes = switch (_ipv4(host)) {
     final address? => [address >> 24, (address >> 16) & 0xff],
     null => _ipv6(host),

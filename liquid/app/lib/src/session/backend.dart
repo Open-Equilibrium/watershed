@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../agent_hosts/host_capabilities.dart';
 import '../rust/api/agents.dart';
 import '../rust/api/host_settings.dart';
 import '../rust/api/linked_thread.dart';
@@ -46,7 +47,7 @@ typedef RepositoryCheckout = ({
   String root,
 });
 
-class HostBackend(AgentHost host) {
+class HostBackend(AgentHost host) implements HostCapabilities {
   this
     : _live = Live((
         host: host,
@@ -127,6 +128,7 @@ class HostBackend(AgentHost host) {
     String remoteUrl,
     String path,
   ) => _host.cloneHostProject(remoteUrl: remoteUrl, path: path);
+  @override
   Future<BridgeGitHubStatus> githubStatus() => _host.githubStatus();
   Future<BridgeGitHubRepositoryLookup> lookupGithubRepository(
     String repository,
@@ -145,11 +147,14 @@ class HostBackend(AgentHost host) {
 
   Future<void> probe() => _host.probe();
 
+  @override
   Future<BridgeFollows?> capabilitiesFollows() => _host.capabilitiesFollows();
 
+  @override
   Future<void> capabilitiesFollow(BridgeFollows follows) =>
       _host.capabilitiesFollow(follows: follows);
 
+  @override
   Future<BridgeApplyReport> capabilitiesApply(
     BridgeFollows follows,
     BridgeCapabilities desired,
@@ -162,36 +167,46 @@ class HostBackend(AgentHost host) {
     leave: leave,
   );
 
+  @override
   Future<BridgeApplyReport> capabilitiesCompare(
     String workspace,
     BridgeCapabilities desired,
   ) => _host.capabilitiesCompare(workspace: workspace, desired: desired);
 
+  @override
   Future<BridgeCapabilities> capabilitiesCurrent() =>
       _host.capabilitiesCurrent();
 
+  @override
   Future<BridgeFollowedSets> capabilitiesSets() => _host.capabilitiesSets();
 
+  @override
   Future<BridgeVersions> capabilitiesVersions() => _host.capabilitiesVersions();
 
+  @override
   Future<List<BridgeServerTools>> capabilitiesServerTools() =>
       _host.capabilitiesServerTools();
 
+  @override
   Future<BridgeServerTools> capabilitiesLookUpTools(String server) =>
       _host.capabilitiesLookUpTools(server: server);
 
+  @override
   Future<void> capabilitiesSetVersionCheck(bool enabled) =>
       _host.capabilitiesSetVersionCheck(enabled: enabled);
 
+  @override
   Future<List<String>> capabilitiesFixVersion(String server) =>
       _host.capabilitiesFixVersion(server: server);
 
+  @override
   Future<Map<String, int>> capabilitiesSetThreads() async => {
     for (final MapEntry(:key, :value)
         in (await _host.capabilitiesSetThreads()).entries)
       key: value.toInt(),
   };
 
+  @override
   Future<BridgeCheck> capabilitiesCheck(
     String file,
     String text, {

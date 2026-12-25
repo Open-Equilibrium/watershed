@@ -175,10 +175,9 @@ class const _Grid({
                 ),
                 const SizedBox(width: WsMetrics.space2),
                 Flexible(
-                  child: Text(
+                  child: OneLine(
                     lookup(grant)?.label ?? _missing(grant.kind),
-                    maxLines: 1,
-                    overflow: .ellipsis,
+                    null,
                   ),
                 ),
                 if (lookup(grant)?.protected ?? false) ...[

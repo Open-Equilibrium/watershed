@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/workspace/section/section_links.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -127,10 +126,7 @@ void main() {
   testWidgets('a workbook names its sheets, copies cells and opens links', (
     tester,
   ) async {
-    final visited = <String>[];
-    final browse = Links.browse;
-    addTearDown(() => Links.browse = browse);
-    Links.browse = (url) async => visited.add(url);
+    final asked = askedOfSystem();
     final page = await opened(tester, 'costs.xlsx');
     page.tell({'type': 'prepared', 'truncated': true});
     await say(tester, page, {
@@ -158,8 +154,10 @@ void main() {
       () => say(tester, page, {'type': 'copy', 'text': 'a\tb'}),
     );
     expect(text, 'a\tb');
-    await say(tester, page, {'type': 'link', 'url': 'https://example.com/x'});
-    expect(visited, ['https://example.com/x']);
+    for (final url in ['tel:+4930901820', 'https://example.com/x']) {
+      await say(tester, page, {'type': 'link', 'url': url});
+    }
+    expect(asked, ['browse https://example.com/x']);
   });
 
   testWidgets('a Word document counts its pages while they are laid out and '

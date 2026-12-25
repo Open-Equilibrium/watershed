@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../controls.dart';
 import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -357,11 +358,9 @@ class const GroupLabel({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    Widget name(Color color) => Text(
+    Widget name(Color color) => OneLine(
       groupName(field, value, days: days, numbers: numbers, unit: unit),
-      maxLines: 1,
-      overflow: .ellipsis,
-      style: compactStyle(color, weight),
+      compactStyle(color, weight),
     );
     return switch (value.kind) {
       .empty => name(ws.textFaint),
@@ -481,14 +480,7 @@ class _GroupHeaderState() extends State<GroupHeader> {
           Text(numbers.format(count), style: compactStyle(ws.textFaint)),
           if (note != null) ...[
             const SizedBox(width: WsMetrics.space3),
-            Flexible(
-              child: Text(
-                note,
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: compactStyle(ws.textMuted),
-              ),
-            ),
+            Flexible(child: OneLine(note, compactStyle(ws.textMuted))),
           ],
           if (onHide != null) ...[
             const SizedBox(width: WsMetrics.space2),
@@ -546,14 +538,7 @@ class const HiddenGroup({
               ),
               const SizedBox(width: WsMetrics.space2),
               if (refused case final refused?)
-                Flexible(
-                  child: Text(
-                    refused,
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                    style: compactStyle(ws.textMuted),
-                  ),
-                )
+                Flexible(child: OneLine(refused, compactStyle(ws.textMuted)))
               else
                 Text(
                   numbers.format(group.count),

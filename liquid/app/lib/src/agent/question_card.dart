@@ -205,11 +205,9 @@ class _QuestionCardState() extends State<QuestionCard> with ReadDelay {
               Row(
                 children: [
                   Expanded(
-                    child: Text(
+                    child: OneLine(
                       question.header,
-                      style: Theme.of(context).textTheme.labelMedium,
-                      maxLines: 1,
-                      overflow: .ellipsis,
+                      Theme.of(context).textTheme.labelMedium,
                     ),
                   ),
                   if (count > 1)
@@ -356,16 +354,7 @@ class const _Option({
                   ? null
                   : multi
                   ? Icon(LucideIcons.check, size: 10, color: ws.onAccent)
-                  : Center(
-                      child: Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          shape: .circle,
-                          color: ws.onAccent,
-                        ),
-                      ),
-                    ),
+                  : Center(child: ColourDot(ws.onAccent, size: 6)),
             ),
             const SizedBox(width: WsMetrics.space3),
             Expanded(

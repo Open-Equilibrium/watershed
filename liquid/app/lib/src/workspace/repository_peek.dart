@@ -174,7 +174,7 @@ class _RepositoryPeekState() extends State<RepositoryPeek> {
       child: Row(
         spacing: WsMetrics.space2,
         children: [
-          Icon(icon, size: WsMetrics.iconSm, color: ws.textMuted),
+          SmallIcon(icon, ws.textMuted),
           Text(label, style: compactStyle(ws.textMuted)),
           _state(ws),
           const Spacer(),
@@ -215,11 +215,7 @@ class _RepositoryPeekState() extends State<RepositoryPeek> {
       return Row(
         spacing: WsMetrics.space1,
         children: [
-          Icon(
-            presentation.icon,
-            size: WsMetrics.iconSm,
-            color: presentation.tone,
-          ),
+          SmallIcon(presentation.icon, presentation.tone),
           Text(presentation.label, style: compactStyle(presentation.tone)),
         ],
       );

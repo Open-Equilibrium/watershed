@@ -83,25 +83,21 @@ List<BridgePullRequestSummary> sortPullRequests(
     int Function(BridgePullRequestSummary pull) tier,
   ) =>
       (a, b) => _first([tier(a).compareTo(tier(b)), _recency(a, b)]);
-  int dated(BridgePullRequestSummary a, BridgePullRequestSummary b, int sign) =>
-      _first([
-        _knownFirst(
-          _time(a.created),
-          _time(b.created),
-          (a, b) => sign * a.compareTo(b),
-        ),
-        _recency(a, b),
-      ]);
-  int sized(BridgePullRequestSummary a, BridgePullRequestSummary b, int sign) =>
-      _first([
-        _knownFirst(size(a), size(b), (a, b) => sign * a.compareTo(b)),
-        _recency(a, b),
-      ]);
+  int measured(
+    BridgePullRequestSummary a,
+    BridgePullRequestSummary b,
+    int? Function(BridgePullRequestSummary pull) of,
+    int sign,
+  ) => _first([
+    _knownFirst(of(a), of(b), (a, b) => sign * a.compareTo(b)),
+    _recency(a, b),
+  ]);
+  int? created(BridgePullRequestSummary pull) => _time(pull.created);
   final compare = switch (sort) {
     .ready =>
       (BridgePullRequestSummary a, BridgePullRequestSummary b) => _first([
         mergeReadiness(a).compareTo(mergeReadiness(b)),
-        sized(a, b, 1),
+        measured(a, b, size, 1),
       ]),
     .blocked => switch (group) {
       .authored => tiered(authorPriority),
@@ -109,10 +105,10 @@ List<BridgePullRequestSummary> sortPullRequests(
       .others => null,
     },
     .updated => null,
-    .newest => (a, b) => dated(a, b, -1),
-    .oldest => (a, b) => dated(a, b, 1),
-    .largest => (a, b) => sized(a, b, -1),
-    .smallest => (a, b) => sized(a, b, 1),
+    .newest => (a, b) => measured(a, b, created, -1),
+    .oldest => (a, b) => measured(a, b, created, 1),
+    .largest => (a, b) => measured(a, b, size, -1),
+    .smallest => (a, b) => measured(a, b, size, 1),
   };
   if (compare == null) return pulls;
   final sorted = [...pulls];

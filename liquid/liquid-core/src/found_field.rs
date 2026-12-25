@@ -1,3 +1,4 @@
+use crate::address_kind::AddressKind;
 use crate::database::{self, convertible};
 use crate::database_query::search_rows;
 use crate::paste_fit::Orders;
@@ -54,7 +55,11 @@ fn read_as(
     region: &Region,
 ) -> Option<Cell> {
     match kind {
-        FieldKind::Text => Some(Cell::Text(given.text.clone())),
+        FieldKind::Text => {
+            let address = format.address();
+            let fits = address.is_none() || AddressKind::guessed(&given.text) == address;
+            fits.then(|| Cell::Text(given.text.clone()))
+        }
         FieldKind::Number => {
             let read = region.number(given, orders.number);
             let fits = read.filter(|read| match &read.style {
@@ -189,12 +194,12 @@ impl<S: Store> Workspace<S> {
         origin: Origin,
         table: &BlockId,
         field: &FieldId,
-        kind: FieldKind,
+        (kind, address): (FieldKind, Option<AddressKind>),
         region: &Region,
     ) -> Result<Applied, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let field = database.field(field)?;
-        if !field.found {
+        if !field.found || address.is_some() && kind != FieldKind::Text {
             return Err(Error::WrongKind);
         }
         let same = kind == field.kind;
@@ -222,7 +227,11 @@ impl<S: Store> Workspace<S> {
             found: false,
             field: field.id.clone(),
             name: field.name.clone(),
-            format,
+            format: match (address, kind) {
+                (Some(address), _) => NumberFormat::of_address(address),
+                (None, FieldKind::Text) => NumberFormat::default(),
+                (None, _) => format.fitting(kind),
+            },
             link: field.link.clone().filter(|_| same),
             formula: match same {
                 true => field.formula.clone(),
@@ -278,7 +287,7 @@ impl<S: Store> Workspace<S> {
         let found = find_kind(&numbers.cloned().collect::<Vec<_>>(), region, &[]);
         let format = match to == FieldKind::Number && found.kind == to {
             true if field.kind != FieldKind::Formula => found.format,
-            _ => field.format.clone(),
+            _ => field.format.clone().fitting(to),
         };
         let cells = said.into_iter().zip(&texts).map(|((row, given), text)| {
             let own = given.own_number().filter(|_| to == FieldKind::Number);
