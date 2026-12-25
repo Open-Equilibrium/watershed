@@ -28,21 +28,32 @@ void main() {
     expect(restored.shownLabel('unknown\u202e'), 'unknown<U+202E>');
   });
   test('a saved issue view becomes View tab filters for its state, '
-      'involvement and assignee; its labels and projects stay behind', () {
-    final setup = sourceTabSetupOf(
-      const IssueFilters(
-        state: 'closed',
-        involvement: 'authored',
-        labels: ['bug'],
-        assignee: 'akim',
-        hidden: ['gitlab-api'],
-      ),
+      'involvement, assignee and first label, and says what it leaves out', () {
+    const filters = IssueFilters(
+      state: 'closed',
+      involvement: 'authored',
+      labels: ['bug', 'crash'],
+      assignee: 'akim',
+      sort: 'created',
+      query: 'login',
+      hidden: ['gitlab-api'],
     );
+    final setup = sourceTabSetupOf(filters);
     expect(
       {for (final filter in setup.filters) filter.field: filter.value},
-      {'state': 'closed', 'involvement': 'authored', 'assignee': 'akim'},
+      {
+        'state': 'closed',
+        'involvement': 'authored',
+        'assignee': 'akim',
+        'labels': 'bug',
+      },
     );
     expect(setup.hidden, isEmpty);
-    expect(setup.sort, isNull);
+    expect(leftOutOfTab(filters), [
+      'the label “crash”',
+      'the search “login”',
+      'the order by newest',
+    ]);
+    expect(leftOutOfTab(const IssueFilters(labels: ['bug'])), isEmpty);
   });
 }

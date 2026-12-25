@@ -366,6 +366,11 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
         tabSetup: sourceTabSetupOf(view.filters),
       );
       await _reloadTabs(id);
+      if (leftOutOfTab(view.filters) case final left when left.isNotEmpty) {
+        widget.state.inform(
+          'The View tab “${view.name}” leaves out ${joinedWithAnd(left)}.',
+        );
+      }
     } on Object catch (error) {
       widget.state.report('Liquid did not add this View tab: $error');
     }

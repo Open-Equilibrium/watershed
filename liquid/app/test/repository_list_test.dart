@@ -66,6 +66,7 @@ class _Harness(
 ) {
   late final CoreRepository core;
   late final WorkspaceState workspace;
+  final notices = <String>[];
 
   Future<void> mount({
     BridgeSourceList list = .pullRequests,
@@ -75,6 +76,7 @@ class _Harness(
     core = CoreRepository(tabs: tabs ?? _pullTabs(), readThrough: readThrough);
     workspace = WorkspaceState(core.bridge);
     addTearDown(workspace.dispose);
+    workspace.notify = (_, text, {undo, open, openLabel}) => notices.add(text);
     final session = SessionState(FakeAgentHost());
     addTearDown(session.dispose);
     await mountRepositoryList(
@@ -1113,6 +1115,7 @@ void main() {
           state: 'all',
           involvement: 'assigned',
           assignee: 'akim',
+          labels: ['bug', 'crash'],
         ),
       ),
     ];
@@ -1132,8 +1135,14 @@ void main() {
     expect(added.list, BridgeSourceList.issues);
     expect(
       {for (final filter in added.setup.filters) filter.field: filter.value},
-      {'state': 'all', 'involvement': 'assigned', 'assignee': 'akim'},
+      {
+        'state': 'all',
+        'involvement': 'assigned',
+        'assignee': 'akim',
+        'labels': 'bug',
+      },
     );
+    expect(h.notices, ['The View tab “Mine” leaves out the label “crash”.']);
     expectNone(find.byKey(const Key('view add')));
     expect(git.calls.where((call) => call.startsWith('issues')), hasLength(2));
   });

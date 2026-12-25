@@ -142,10 +142,19 @@ BridgeSourceTabSetup sourceTabSetupOf(IssueFilters filters) =>
           BridgeSourceFilter(field: 'involvement', value: filters.involvement),
         if (filters.assignee case final assignee?)
           BridgeSourceFilter(field: 'assignee', value: assignee),
+        if (filters.labels.firstOrNull case final label?)
+          BridgeSourceFilter(field: 'labels', value: label),
       ],
       hidden: const [],
       order: const [],
     );
+
+List<String> leftOutOfTab(IssueFilters filters) => [
+  for (final label in filters.labels.skip(1))
+    'the label “${filters.shownLabel(label)}”',
+  if (filters.query.isNotEmpty) 'the search “${filters.query}”',
+  if (filters.sort == 'created') 'the order by newest',
+];
 
 IssueFilters _filtersOf(Object? json) => .fromJson(switch (json) {
   final Map<Object?, Object?> map => {
