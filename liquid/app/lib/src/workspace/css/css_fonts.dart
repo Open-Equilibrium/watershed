@@ -270,6 +270,17 @@ final class const CssFonts([
   static bool leans(String family, double weight, {required bool wanted}) =>
       family == 'Marker Felt' ? weight < 600 : wanted;
 
+  static const _none = 'No such font';
+
+  static final _there = <(Families, String), bool>{};
+
+  static bool _has(String family) {
+    if (_there.length > maxShapes) _there.clear();
+    final families = Families.system;
+    return _there[(families, family)] ??=
+        family.startsWith(own) || families.holds(family);
+  }
+
   static final _present = <String, bool>{};
 
   static final _shaped = <(String, String), bool>{};
@@ -335,8 +346,8 @@ final class const CssFonts([
     final builder = ui.ParagraphBuilder(ui.ParagraphStyle())
       ..pushStyle(
         ui.TextStyle(
-          fontFamily: family,
-          fontFamilyFallback: [other],
+          fontFamily: _has(family) ? family : _none,
+          fontFamilyFallback: [if (_has(other)) other],
           fontSize: _sampled,
           letterSpacing: apart,
           fontFeatures: [if (feature != null) ui.FontFeature(feature)],
@@ -481,13 +492,13 @@ final class const CssFonts([
 
   static bool _exists(String family) {
     if (_present.length > maxShapes) _present.clear();
-    return _present[family] ??=
-        _generic.containsValue(family) ||
-        Families.system.holds(family) &&
-            (_wide(family, 'Courier') == _wide(family, last) ||
-                _scripts.any(
-                  (text) => _wide(family, last, sample: text) != _bare(text),
-                ));
+    return _has(family) &&
+        (_present[family] ??=
+            _generic.containsValue(family) ||
+            _wide(family, 'Courier') == _wide(family, last) ||
+            _scripts.any(
+              (text) => _wide(family, last, sample: text) != _bare(text),
+            ));
   }
 
   static const _scripts = [
@@ -503,7 +514,7 @@ final class const CssFonts([
   static final _plain = <String, double>{};
 
   static double _bare(String text) =>
-      _plain[text] ??= _wide('No such font', last, sample: text);
+      _plain[text] ??= _wide(_none, last, sample: text);
 
   static final _spelled = {
     for (final name in [
@@ -571,7 +582,7 @@ final class const CssFonts([
   FontPick pick(List<Object?> faces, int code, {bool emoji = false}) {
     final way = _wayOf(faces);
     emoji = emoji || (way?.draws(code) ?? false);
-    final families = <String>[if (emoji) emojiFont];
+    final families = <String>[if (emoji && _has(emojiFont)) emojiFont];
     CssFace? first;
     FaceWish? wish;
     var scale = 1.0;
@@ -626,10 +637,13 @@ final class const CssFonts([
       final own = base == system;
       final symbol =
           _lent[code] ?? symbolFont(code, base, system: own, way: way);
-      if (symbol != null) families.insert(own ? 0 : families.length, symbol);
-      if (own && symbol == interfaceFont) scale = interfaceScale;
+      if (symbol != null && _has(symbol)) {
+        families.insert(own ? 0 : families.length, symbol);
+        if (own && symbol == interfaceFont) scale = interfaceScale;
+      }
     }
-    if (!families.contains(last)) families.add(last);
+    if (!families.contains(last) && _has(last)) families.add(last);
+    if (families.isEmpty) families.add(system);
     return (families: families, face: first, wish: wish, scale: scale);
   }
 }
