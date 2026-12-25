@@ -27,20 +27,9 @@ const _pr = BridgeBranchPullRequest(
   base: 'main',
 );
 
-const aFile = BridgePullRequestFile(
-  key: 'src/a.rs',
-  path: 'src/a.rs',
-  added: 2,
-  removed: 1,
-  patch:
-      'diff --git a/src/a.rs b/src/a.rs\n'
-      '--- a/src/a.rs\n'
-      '+++ b/src/a.rs\n'
-      '@@ -1,2 +1,3 @@\n'
-      '-old\n'
-      '+new\n'
-      '+more\n'
-      ' keep\n',
+final aFile = pullFileOf(
+  'src/a.rs',
+  '@@ -1,2 +1,3 @@\n-old\n+new\n+more\n keep\n',
 );
 
 BridgeThreadComment commentOf(String id, String body, {bool canEdit = false}) =>
@@ -151,20 +140,9 @@ void main() {
   testWidgets('the Code tab hides whitespace changes and test files, folds '
       'every file and shows one commit at a time, with the conversations '
       'listed apart', (tester) async {
-    const spaced = BridgePullRequestFile(
-      key: 'src/b.rs',
-      path: 'src/b.rs',
-      added: 2,
-      removed: 2,
-      patch:
-          'diff --git a/src/b.rs b/src/b.rs\n'
-          '--- a/src/b.rs\n'
-          '+++ b/src/b.rs\n'
-          '@@ -1,2 +1,2 @@\n'
-          '-  indented\n'
-          '-before\n'
-          '+indented\n'
-          '+after\n',
+    final spaced = pullFileOf(
+      'src/b.rs',
+      '@@ -1,2 +1,2 @@\n-  indented\n-before\n+indented\n+after\n',
     );
     final git = await pump(
       tester,
@@ -200,18 +178,9 @@ void main() {
     expectNone(find.text('Conversations not on the current diff'));
     git.pullRequestCommitFiles = {
       'c1': [
-        const BridgePullRequestFile(
-          key: 'src/b.rs',
-          path: 'src/b.rs',
-          added: 2,
-          removed: 0,
-          patch:
-              'diff --git a/src/b.rs b/src/b.rs\n'
-              '--- a/src/b.rs\n'
-              '+++ b/src/b.rs\n'
-              '@@ -0,0 +1,2 @@\n'
-              '+line of src/b.rs\n'
-              '+second line\n',
+        pullFileOf(
+          'src/b.rs',
+          '@@ -0,0 +1,2 @@\n+line of src/b.rs\n+second line\n',
         ),
       ],
     };
@@ -1019,26 +988,18 @@ void main() {
     await writeComment(tester, 'Rename');
     final pending = find.text('Pending. Sent when you submit the review');
 
-    BridgePullRequestFile patched(String hunk) => BridgePullRequestFile(
-      key: 'src/a.rs',
-      path: 'src/a.rs',
-      added: 1,
-      removed: 0,
-      patch:
-          'diff --git a/src/a.rs b/src/a.rs\n'
-          '--- a/src/a.rs\n'
-          '+++ b/src/a.rs\n'
-          '$hunk',
-    );
     git.changedFiles = [
-      patched('@@ -0,0 +1,4 @@\n+first\n+second\n+third\n+fourth\n'),
+      pullFileOf(
+        'src/a.rs',
+        '@@ -0,0 +1,4 @@\n+first\n+second\n+third\n+fourth\n',
+      ),
     ];
     await chooseMore(tester, 'Refresh');
     final at = tester.getTopLeft(pending).dy;
     expect(at, greaterThan(tester.getTopLeft(find.text('second')).dy));
     expect(at, lessThan(tester.getTopLeft(find.text('third')).dy));
 
-    git.changedFiles = [patched('@@ -0,0 +9 @@\n+ninth\n')];
+    git.changedFiles = [pullFileOf('src/a.rs', '@@ -0,0 +9 @@\n+ninth\n')];
     await chooseMore(tester, 'Refresh');
     expectOne(find.text('Pending comments not on the current diff'));
     expectOne(find.text('src/a.rs:2'));
@@ -1195,21 +1156,10 @@ void main() {
   testWidgets('a range of lines stays within one hunk', (tester) async {
     final git = await pump(
       tester,
-      files: const [
-        BridgePullRequestFile(
-          key: 'src/a.rs',
-          path: 'src/a.rs',
-          added: 3,
-          removed: 0,
-          patch:
-              'diff --git a/src/a.rs b/src/a.rs\n'
-              '--- a/src/a.rs\n'
-              '+++ b/src/a.rs\n'
-              '@@ -0,0 +1,2 @@\n'
-              '+one\n'
-              '+two\n'
-              '@@ -9,0 +20 @@\n'
-              '+twenty\n',
+      files: [
+        pullFileOf(
+          'src/a.rs',
+          '@@ -0,0 +1,2 @@\n+one\n+two\n@@ -9,0 +20 @@\n+twenty\n',
         ),
       ],
     );

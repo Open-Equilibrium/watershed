@@ -8,7 +8,6 @@ import 'package:integration_test/integration_test.dart';
 import 'package:liquid/src/agent/chat_item.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/frb_generated.dart';
@@ -212,7 +211,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: liquidTheme(.light),
-          home: AgentShell(state: state, parseDiff: parsePatch),
+          home: AgentShell(state: state),
         ),
       );
       await tester.pumpAndSettle();

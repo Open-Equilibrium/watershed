@@ -1,27 +1,29 @@
 use liquid_app_runtime::SentTree;
 use liquid_core::{
     Actor, AgentGrant, AgentProfileId, AppAction, AppConnection, AppDraft, AppEntry, AppFontFamily,
-    AppSummary, AppVersion, Applied, Area, BlockKind, ChangeKind, Created, Dependent, DraftChange,
-    FieldLoss, GrantState, IdOffer, LinkedHost, Loss, Lost, PageEntry, Proposal, RoleId, RowPlace,
-    TableEntry, TextStyle, Tile, View,
+    AppSummary, AppVersion, Applied, Area, BlockKind, ChangeKind, Created, Dependent, DiffLine,
+    DraftChange, FieldLoss, GrantState, IdOffer, LinkedHost, Loss, Lost, PageEntry, Proposal,
+    RoleId, RowPlace, TableEntry, TextStyle, Tile, View,
 };
 
 use super::{Mirror, mirrors, same_fields, same_kinds};
+use crate::api::diff_lines::BridgeFileLines;
+use crate::api::events::{BridgeChangeStatus, BridgeFileChange};
 use crate::api::hosts::BridgeLinkedHost;
 use crate::api::role::BridgeAgentRole;
 use crate::api::workspace::{
-    BridgeAgentGrant, BridgeApp, BridgeAppAction, BridgeAppChange, BridgeAppChangeKind,
-    BridgeAppConnection, BridgeAppDraft, BridgeAppEntry, BridgeAppFile, BridgeAppFonts,
-    BridgeAppVersion, BridgeAppView, BridgeAppViewKind, BridgeApplied, BridgeArea, BridgeBlockKind,
-    BridgeDependent, BridgeDependentKind, BridgeDraftConnection, BridgeFieldLoss, BridgeGrantState,
-    BridgeIdOffer, BridgeLoss, BridgeLost, BridgePage, BridgeProposal, BridgeRowPage, BridgeTable,
+    BridgeAgentGrant, BridgeApp, BridgeAppAction, BridgeAppConnection, BridgeAppDraft,
+    BridgeAppEntry, BridgeAppFile, BridgeAppFonts, BridgeAppVersion, BridgeAppView,
+    BridgeAppViewKind, BridgeApplied, BridgeArea, BridgeBlockKind, BridgeDependent,
+    BridgeDependentKind, BridgeDraftConnection, BridgeFieldLoss, BridgeGrantState, BridgeIdOffer,
+    BridgeLoss, BridgeLost, BridgePage, BridgeProposal, BridgeRowPage, BridgeTable,
     BridgeTextStyle, BridgeTile, BridgeView,
 };
+use crate::convert::int;
 use crate::subscriptions::ViewOutcome;
 
 same_kinds! {
     BridgeGrantState = GrantState { Requested, Allowed, Denied, Revoked, Unlinked }
-    BridgeAppChangeKind = ChangeKind { Added, Changed, Removed }
 }
 
 same_fields! {
@@ -33,6 +35,10 @@ fn agent_host(actor: &Actor) -> Option<String> {
         Actor::Agent { host, .. } if !host.is_empty() => Some(host.clone()),
         _ => None,
     }
+}
+
+fn count(lines: &[DiffLine], changed: fn(&DiffLine) -> bool) -> i64 {
+    int(lines.iter().filter(|line| changed(line)).count())
 }
 
 mirrors! {
@@ -98,7 +104,21 @@ mirrors! {
     (action: AppAction) -> BridgeAppAction { name, description }
     (connection: AppConnection) -> BridgeAppConnection { alias, table }
     (version: AppVersion) -> BridgeAppVersion { number, action, at, author, summary, in_use }
-    (change: DraftChange) -> BridgeAppChange { path, kind, patch }
+    (change: DraftChange) -> BridgeFileLines {
+        file: BridgeFileChange {
+            shown: change.path.clone(),
+            path: change.path,
+            previous_path: None,
+            status: match change.kind {
+                ChangeKind::Added => BridgeChangeStatus::Added,
+                ChangeKind::Changed => BridgeChangeStatus::Modified,
+                ChangeKind::Removed => BridgeChangeStatus::Deleted,
+            },
+            added: count(&change.lines, DiffLine::is_added),
+            removed: count(&change.lines, DiffLine::is_removed),
+        },
+        lines: (&*change.lines).into(),
+    }
     (draft: AppDraft) -> BridgeAppDraft {
         host: draft.author.as_ref().and_then(agent_host),
         files: draft

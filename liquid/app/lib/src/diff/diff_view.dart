@@ -39,7 +39,6 @@ class const DiffView({
   required final DiffSettingsController settings,
   required final ValueChanged<String> onOpenUrl,
   required final ValueChanged<String> onOpenFile,
-  final PatchParser parse = parsePatchInBackground,
 }) extends StatefulWidget {
   @override
   State<DiffView> createState() => _DiffViewState();
@@ -151,7 +150,7 @@ class _DiffViewState() extends State<DiffView> with Listening {
   Future<FilePatch> _load(BridgeFileChange change) async {
     try {
       final patch = await _thread.patch(change);
-      final lines = await widget.parse(patch.text);
+      final lines = DiffLines(patch.lines);
       final path = patch.cut ? _thread.openablePath(change) : null;
       return (
         lines: lines,
@@ -164,7 +163,7 @@ class _DiffViewState() extends State<DiffView> with Listening {
       );
     } on Object catch (error) {
       return (
-        lines: const <DiffLine>[],
+        lines: DiffLines.empty,
         note: 'Could not show the changes: $error',
         open: null,
       );

@@ -12,7 +12,7 @@ use crate::model;
 use crate::patch;
 use crate::store::Store;
 use crate::template::Names;
-use crate::text_diff;
+use crate::text_diff::{DiffLine, changed_lines};
 use crate::workspace::{Workspace, Written};
 use crate::{ActionId, Actor, BlockId, Created, Document, Error, Mutation, PageId};
 
@@ -55,7 +55,7 @@ pub struct DraftConnection {
 pub struct DraftChange {
     pub path: String,
     pub kind: ChangeKind,
-    pub patch: String,
+    pub lines: Vec<DiffLine>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,7 +133,7 @@ fn changes(current: &AppFiles, draft: &AppFiles) -> Vec<DraftChange> {
             Some(DraftChange {
                 path: path.clone(),
                 kind,
-                patch: text_diff::patch(old, new),
+                lines: changed_lines(old, new),
             })
         })
         .collect()

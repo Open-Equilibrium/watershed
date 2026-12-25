@@ -1,6 +1,7 @@
 use flutter_rust_bridge::frb;
 
 use crate::api::attachments::BridgeAttachment;
+use crate::api::diff_lines::BridgeDiffLines;
 use crate::api::thread::{BridgeSnapshot, BridgeTurn};
 use crate::api::timeline::{BridgeChatEvent, BridgeMediaSize, BridgeThreadActivity, BridgeToolUse};
 
@@ -256,6 +257,6 @@ pub struct BridgeDiffFiles {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeFilePatch {
-    pub text: String,
+    pub lines: BridgeDiffLines,
     pub cut: bool,
 }

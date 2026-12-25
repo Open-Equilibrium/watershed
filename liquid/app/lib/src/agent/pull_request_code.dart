@@ -11,7 +11,6 @@ import '../diff/review_comment_views.dart';
 import '../diff/review_comments.dart';
 import '../diff/stacked_diff.dart';
 import '../diff/test_files.dart';
-import '../diff/whitespace.dart';
 import '../menu.dart';
 import '../rust/api/events.dart';
 import '../rust/api/git.dart';
@@ -32,22 +31,9 @@ const pendingReviewNote = 'Pending. Sent when you submit the review';
 
 var _treeShown = false;
 
-BridgeChangeStatus _statusOf(String patch) {
-  final added = patch.contains('\nnew file mode');
-  final deleted = patch.contains('\ndeleted file mode');
-  if (added && !deleted) return .added;
-  if (deleted && !added) return .deleted;
-  if (patch.contains('\nrename from ')) return .renamed;
-  return .modified;
-}
-
-bool _onLine(BridgeReviewThread thread, DiffLine line) {
-  final at = thread.line;
-  if (at == null || line.kind == .hunk) return false;
-  return thread.side == 'left'
-      ? line.kind != .added && line.oldNumber == at
-      : line.kind != .removed && line.newNumber == at;
-}
+bool _onLine(BridgeReviewThread thread, DiffLine line) =>
+    thread.line != null &&
+    thread.line == (thread.side == 'left' ? line.oldNumber : line.newNumber);
 
 BridgeReviewPosition? _positionOf(DiffLine line) => switch (line.kind) {
   .added => BridgeReviewPosition(side: .added, newLine: line.newNumber),
@@ -113,7 +99,7 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
   final _shownResolved = <String>{};
   final _viewed = <String, String>{};
   late List<BridgeFileChange> _changes;
-  late Map<String, List<DiffLine>> _lines;
+  late Map<String, DiffLines> _lines;
   String? _lastTicked;
   var _generation = 0;
   String? _selected;
@@ -132,11 +118,16 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
   List<PendingLineComment> get _pending =>
       _drafts.value[widget.place] ?? const [];
 
-  int _at(String key, BridgeReviewPosition? position) => position == null
-      ? -1
-      : (_lines[key] ?? const <DiffLine>[]).indexWhere(
-          (line) => _positionOf(line) == position,
-        );
+  DiffLines _linesOf(String key) => _lines[key] ?? .empty;
+
+  int _at(String key, BridgeReviewPosition? position) {
+    if (position == null) return -1;
+    final lines = _linesOf(key);
+    final at = position.newLine == null
+        ? lines.before.indexOf(position.oldLine ?? -1)
+        : lines.after.indexOf(position.newLine!);
+    return at >= 0 && _positionOf(lines[at]) == position ? at : -1;
+  }
 
   BridgeReviewComment? _placed(PendingLineComment entry) {
     final end = _at(entry.sent.key, entry.sent.position);
@@ -168,7 +159,7 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
     listen(_drafts, () => setState(() {}));
     listen(widget.settings, _settingsChanged);
     if (widget.settings.value.filesCollapsed) {
-      _collapsed.addAll(widget.files.map((file) => file.key));
+      _collapsed.addAll(widget.files.map((file) => file.file.path));
     }
     _read();
     _seed();
@@ -230,21 +221,12 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
             anchor: _positionOf(_lines[draft.path]![draft.anchor]),
             end: _positionOf(_lines[draft.path]![draft.end]),
           );
-    _changes = [
-      for (final file in widget.files)
-        BridgeFileChange(
-          path: file.key,
-          shown: file.path,
-          status: _statusOf(file.patch),
-          added: file.added,
-          removed: file.removed,
-        ),
-    ];
+    _changes = [for (final file in widget.files) file.file];
     _lines = {
       for (final file in widget.files)
-        file.key: _hideWhitespace
-            ? ignoringWhitespace(parsePatch(file.patch))
-            : parsePatch(file.patch),
+        file.file.path: DiffLines(
+          _hideWhitespace ? file.withoutSpaces : file.lines,
+        ),
     };
     if (draft == null || ends == null) return;
     final anchor = _at(draft.path, ends.anchor);
@@ -365,7 +347,7 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
       onSubmit: (shown) {
         final sent = lineCommentOf(
           shown,
-          _lines[shown.filePath] ?? const [],
+          _linesOf(shown.filePath),
           range: detail.rangeComment,
         );
         if (sent == null) return;
@@ -468,13 +450,16 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
     if (shown) yield* resolved.map(_thread);
   }
 
+  bool _onDiff(BridgeReviewThread thread) {
+    final lines = _linesOf(thread.key);
+    return (thread.side == 'left' ? lines.before : lines.after).contains(
+      thread.line,
+    );
+  }
+
   List<BridgeReviewThread> get _offDiff => [
     for (final thread in widget.threads)
-      if (widget.commit != null ||
-          !(_lines[thread.key] ?? const <DiffLine>[]).any(
-            (line) => _onLine(thread, line),
-          ))
-        thread,
+      if (widget.commit != null || !_onDiff(thread)) thread,
   ];
 
   String _shownPath(String key) =>
@@ -745,11 +730,8 @@ class _PullRequestCodeState() extends State<PullRequestCode> with Listening {
     final stack = StackedDiff(
       files: _visible,
       generation: _generation,
-      load: (change) async => (
-        lines: _lines[change.path] ?? const <DiffLine>[],
-        note: null,
-        open: null,
-      ),
+      load: (change) async =>
+          (lines: _linesOf(change.path), note: null, open: null),
       settings: DiffSettings(layout: settings.layout, wordWrap: _wrap),
       collapsed: _collapsed,
       onToggle: (path) => setState(() {

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -29,11 +28,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: liquidTheme(.light),
-        home: AgentShell(
-          state: state,
-          workspace: workspace,
-          parseDiff: parsePatch,
-        ),
+        home: AgentShell(state: state, workspace: workspace),
       ),
     );
     await tester.pumpAndSettle();

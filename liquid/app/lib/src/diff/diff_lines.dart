@@ -147,7 +147,8 @@ Widget _commentTarget(DiffLine line, Widget numbers, VoidCallback? onComment) {
 
 class const SplitLineRow({
   super.key,
-  required final SplitRow row,
+  required final DiffLine? left,
+  required final DiffLine? right,
   final String language = '',
   final bool wrap = false,
   final bool Function(DiffLine line)? selected,
@@ -156,7 +157,7 @@ class const SplitLineRow({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    if (row.hunk case final hunk?) {
+    if (left case final hunk? when hunk.kind == .hunk) {
       return Container(
         color: ws.subtle,
         padding: const .only(left: UnifiedLineRow.side),
@@ -197,9 +198,9 @@ class const SplitLineRow({
     final sides = Row(
       crossAxisAlignment: .stretch,
       children: [
-        side(row.left, before: true),
+        side(left, before: true),
         VerticalDivider(width: 1, color: ws.border),
-        side(row.right, before: false),
+        side(right, before: false),
       ],
     );
     return wrap ? IntrinsicHeight(child: sides) : sides;

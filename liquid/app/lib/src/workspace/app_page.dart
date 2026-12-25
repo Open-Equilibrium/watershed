@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../diff/diff_lines.dart';
 import '../diff/diff_model.dart';
+import '../rust/api/diff_lines.dart';
+import '../rust/api/events.dart' show BridgeChangeStatus;
 import '../rust/api/workspace.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
@@ -259,8 +261,8 @@ class _CodeViewState() extends State<_CodeView> {
           if (!snapshot.hasData) return const LoadingRow();
           final (entry, files) = snapshot.data!;
           final changes = {
-            for (final change in widget.draft?.changes ?? <BridgeAppChange>[])
-              change.path: change,
+            for (final change in widget.draft?.changes ?? <BridgeFileLines>[])
+              change.file.path: change,
           };
           final names = {...files.keys, ...changes.keys}.toList()..sort();
           final firstChange = changes.keys.firstOrNull;
@@ -304,7 +306,7 @@ class _CodeViewState() extends State<_CodeView> {
                       _FileRow(
                         name: name,
                         selected: name == shown,
-                        status: changes[name]?.kind,
+                        status: changes[name]?.file.status,
                         onTap: () => setState(() => _chosen = name),
                       ),
                   ],
@@ -313,7 +315,7 @@ class _CodeViewState() extends State<_CodeView> {
               Expanded(
                 child: change == null
                     ? _Source(name: shown, text: files[shown]!)
-                    : _Diff(name: shown, patch: change.patch),
+                    : _Diff(name: shown, lines: DiffLines(change.lines)),
               ),
             ],
           );
@@ -324,7 +326,7 @@ class _CodeViewState() extends State<_CodeView> {
 class const _FileRow({
   required final String name,
   required final bool selected,
-  required final BridgeAppChangeKind? status,
+  required final BridgeChangeStatus? status,
   required final VoidCallback onTap,
 }) extends StatelessWidget {
   @override
@@ -357,8 +359,8 @@ class const _FileRow({
               Text(
                 switch (status) {
                   .added => 'added',
-                  .changed => 'changed',
-                  .removed => 'removed',
+                  .modified || .renamed => 'changed',
+                  .deleted => 'removed',
                 },
                 style: appType(
                   WsMetrics.fsSmall,
@@ -433,7 +435,7 @@ class const _Source({required final String name, required final String text})
   }
 }
 
-class const _Diff({required final String name, required final String patch})
+class const _Diff({required final String name, required final DiffLines lines})
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -456,16 +458,9 @@ class const _Diff({required final String name, required final String patch})
           ),
         ),
         Expanded(
-          child: FutureBuilder<List<DiffLine>>(
-            future: parsePatchInBackground(patch),
-            builder: (context, snapshot) {
-              if (!snapshot.hasData) return const LoadingRow();
-              final lines = snapshot.data!;
-              return ListView.builder(
-                itemCount: lines.length,
-                itemBuilder: (context, at) => UnifiedLineRow(line: lines[at]),
-              );
-            },
+          child: ListView.builder(
+            itemCount: lines.length,
+            itemBuilder: (context, at) => UnifiedLineRow(line: lines[at]),
           ),
         ),
       ],

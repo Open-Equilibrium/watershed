@@ -8,7 +8,6 @@ import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/agent/file_selection.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_lines.dart';
-import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/diff/diff_view.dart';
 import 'package:liquid/src/diff/file_tile.dart';
 import 'package:liquid/src/diff/revert_dialog.dart';
@@ -34,7 +33,6 @@ void main() {
     Map<String, String> patches = const {},
     FakeSession? session,
     DiffSettingsController? diffSettings,
-    PatchParser parse = parsePatch,
     Size size = const Size(1600, 900),
   }) async {
     await tester.binding.setSurfaceSize(size);
@@ -46,10 +44,7 @@ void main() {
     final state = SessionState(project);
     await tester.pump();
     await state.openThread('thread-1', root: acmeRoot);
-    await pumpApp(
-      tester,
-      AgentShell(state: state, parseDiff: parse, diffSettings: diffSettings),
-    );
+    await pumpApp(tester, AgentShell(state: state, diffSettings: diffSettings));
     await tester.sendKeyDownEvent(.metaLeft);
     await tester.sendKeyEvent(.keyD);
     await tester.sendKeyUpEvent(.metaLeft);

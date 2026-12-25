@@ -18,7 +18,7 @@ import 'review_comment_views.dart';
 import 'review_comments.dart';
 import 'diff_settings.dart';
 
-typedef FilePatch = ({List<DiffLine> lines, String? note, VoidCallback? open});
+typedef FilePatch = ({DiffLines lines, String? note, VoidCallback? open});
 
 typedef DiffPlace = ({BridgeFileChange file, int line});
 
@@ -111,18 +111,19 @@ class const StackedDiff({
 
 class _Patch(final int generation, final FilePatch result) {
   late final split = splitRows(result.lines);
-  late final indexes = {
-    for (final (index, line) in result.lines.indexed) line: index,
+  late final widest = {
+    for (final line in result.lines.widest)
+      switch (shownText(line)) {
+        (:final text, cut: true) => '$text…',
+        (:final text, cut: false) => text,
+      },
   };
-  late final widest = widestLines(result.lines);
   late final changes = [
-    for (final (index, line) in result.lines.indexed)
-      if (_changed(line) && (index == 0 || !_changed(result.lines[index - 1])))
+    for (var index = 0; index < result.lines.length; index++)
+      if (result.lines.changedAt(index) &&
+          (index == 0 || !result.lines.changedAt(index - 1)))
         index,
   ];
-
-  static bool _changed(DiffLine line) =>
-      line.kind == .added || line.kind == .removed;
 }
 
 class StackedDiffState() extends State<StackedDiff> {
@@ -281,11 +282,8 @@ class StackedDiffState() extends State<StackedDiff> {
     final place = widget.place;
     if (place == null || place.file.path != change.path) return false;
     if (widget.settings.layout == .stacked) return at == place.line;
-    final SplitRow(:left, :right) = patch.split[at];
-    return [
-      left,
-      right,
-    ].any((line) => line != null && patch.indexes[line] == place.line);
+    final (:left, :right) = patch.split[at];
+    return left == place.line || right == place.line;
   }
 
   double _codeWidth(BuildContext context) {
@@ -297,12 +295,13 @@ class StackedDiffState() extends State<StackedDiff> {
     for (final change in widget.files) {
       final patch = _current(change);
       if (patch == null) continue;
-      final texts = patch.widest.texts.fold(
+      final texts = patch.widest.fold(
         0.0,
         (wide, text) => math.max(wide, measureText(text, style, scaler).width),
       );
       final code =
-          math.max(texts, patch.widest.columns * digit) + WsMetrics.space6;
+          math.max(texts, patch.result.lines.columns * digit) +
+          WsMetrics.space6;
       widest = math.max(
         widest,
         split ? 2 * (UnifiedLineRow.side + code) : UnifiedLineRow.gutter + code,
@@ -331,26 +330,26 @@ class const _Row({
         wrap ? row : SizedBox(height: rowHeight, child: row);
     final shared = comments;
     if (settings.layout == .split) {
-      final row = patch.split[at];
+      final (:left, :right) = patch.split[at];
+      DiffLine? line(int? index) =>
+          index == null ? null : patch.result.lines[index];
       return Column(
         crossAxisAlignment: .stretch,
         children: [
           sized(
             SplitLineRow(
-              row: row,
+              left: line(left),
+              right: line(right),
               language: language,
               wrap: wrap,
-              selected: (line) => _selected(patch.indexes[line]!),
-              onComment: shared == null
-                  ? null
-                  : (line) => _select(patch.indexes[line]!),
+              selected: (line) => _selected(line.index),
+              onComment: shared == null ? null : (line) => _select(line.index),
             ),
           ),
-          for (final line in {row.left, row.right})
-            if (line != null) ...[
-              ..._commentsEndingAt(patch.indexes[line]!),
-              ...?below?.call(change, line),
-            ],
+          for (final index in {?left, ?right}) ...[
+            ..._commentsEndingAt(index),
+            ...?below?.call(change, patch.result.lines[index]),
+          ],
         ],
       );
     }

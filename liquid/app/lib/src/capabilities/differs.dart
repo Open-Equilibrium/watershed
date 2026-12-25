@@ -2,40 +2,16 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../diff/diff_model.dart';
-import '../diff/whitespace.dart';
+import '../rust/api/diff_lines.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'sync.dart';
 
-List<String> _lines(String text) {
-  final lines = text.split('\n');
-  if (lines.length > 1 && lines.last.isEmpty) lines.removeLast();
-  return text.isEmpty ? const [] : lines;
-}
-
-List<DiffLine> _textDiff(String ours, String theirs) {
-  final all = matchedLines(
-    [for (final line in _lines(ours)) DiffLine(.removed, line)],
-    [for (final line in _lines(theirs)) DiffLine(.added, line)],
-  );
-  bool changed(int index) =>
-      index >= 0 && index < all.length && all[index].kind != .context;
-  final shown = <DiffLine>[];
-  var gap = false;
-  for (final (index, line) in all.indexed) {
-    if (changed(index) || changed(index - 1) || changed(index + 1)) {
-      if (gap && shown.isNotEmpty) {
-        shown.add(const DiffLine(.hunk, '⋯'));
-      }
-      gap = false;
-      shown.add(line);
-    } else {
-      gap = true;
-    }
-  }
-  return shown;
-}
+Iterable<DiffLine> _textDiff(String ours, String theirs) =>
+    DiffLines(differingLines(before: ours, after: theirs))
+        .skip(1)
+        .map((line) => line.kind == .hunk ? const .new(.hunk, '⋯') : line);
 
 List<DiffLine> compactDiff(Object? ours, Object? theirs) {
   if (ours is Map<String, String>? && theirs is Map<String, String>?) {
@@ -49,7 +25,9 @@ List<DiffLine> compactDiff(Object? ours, Object? theirs) {
       ];
     }
   }
-  return _textDiff(ours is String ? ours : '', theirs is String ? theirs : '');
+  return [
+    ..._textDiff(ours is String ? ours : '', theirs is String ? theirs : ''),
+  ];
 }
 
 class const CompactDiff({
