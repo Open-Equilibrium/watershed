@@ -346,13 +346,11 @@ class const DangerButton({
   super.key,
   required final String label,
   required final VoidCallback? onPressed,
-  final String? shortcut,
   final String? disabledReason,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _Button(
     label: label,
-    shortcut: shortcut,
     onPressed: onPressed,
     disabledReason: disabledReason,
     foreground: context.ws.onAccent,
@@ -666,7 +664,6 @@ class const GhostButton({
   required final String label,
   required final VoidCallback onPressed,
   final IconData? icon,
-  final String? shortcut,
   final FocusNode? focusNode,
   final bool on = false,
   final bool focusable = false,
@@ -677,7 +674,6 @@ class const GhostButton({
     return _Button(
       label: label,
       icon: icon,
-      shortcut: shortcut,
       onPressed: onPressed,
       focusNode: focusNode,
       focusable: focusable,
@@ -1055,7 +1051,6 @@ class const ChipRow<T>({
   required final String Function(T item) label,
   required final String removeTooltip,
   required final ValueChanged<T> onRemove,
-  final ValueChanged<T>? onTap,
   final double maxWidth = 240,
 }) extends StatelessWidget {
   @override
@@ -1083,16 +1078,13 @@ class const ChipRow<T>({
                 spacing: WsMetrics.space2,
                 children: [
                   Flexible(
-                    child: GestureDetector(
-                      onTap: onTap == null ? null : () => onTap!(item),
-                      child: Text(
-                        label(item),
-                        maxLines: 1,
-                        overflow: .ellipsis,
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsCompact,
-                          color: ws.text,
-                        ),
+                    child: Text(
+                      label(item),
+                      maxLines: 1,
+                      overflow: .ellipsis,
+                      style: TextStyle(
+                        fontSize: WsMetrics.fsCompact,
+                        color: ws.text,
                       ),
                     ),
                   ),
