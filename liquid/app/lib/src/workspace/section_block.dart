@@ -59,6 +59,7 @@ class SectionBlockState()
     with AutomaticKeepAliveClientMixin<SectionBlock>
     implements CaretRect, ParagraphTail {
   late final model = SectionModel(const [], send: _send);
+  late final VoidCallback _finished;
   var _onFirstLine = false;
   final _editor = GlobalKey<SectionEditorState>();
   final _focus = LiveFocusNode(debugLabel: 'Section');
@@ -102,7 +103,7 @@ class SectionBlockState()
     _adopt(widget.view);
     model.addListener(_offer);
     model.addListener(_edited);
-    _state.finishing.add(model.settle);
+    _finished = _state.finishing.add(model.settle);
     widget.views.caret.addListener(_takeCaret);
     widget.views.state.pendingPlacementsDropped.addListener(_forgetPending);
     widget.views.ready.addListener(_readied);
@@ -170,7 +171,7 @@ class SectionBlockState()
     _loads.dispose();
     model.removeListener(_offer);
     model.removeListener(_edited);
-    _state.finishing.remove(model.settle);
+    _finished();
     _focus.dispose();
     super.dispose();
   }

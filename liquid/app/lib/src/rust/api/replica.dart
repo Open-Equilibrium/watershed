@@ -392,6 +392,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<BridgeKnownHosts> knownHosts();
 
+  Future<BridgeLastEdit?> lastEdit({required String page});
+
   Future<String?> liqNotice();
 
   Future<void> loadModel();

@@ -82,6 +82,7 @@ class const WorkspacePage({
 }
 
 class _WorkspacePageState() extends State<WorkspacePage> {
+  late final VoidCallback _finished;
   late final _title = StoredName(
     _stored,
     live: widget.row == null,
@@ -175,7 +176,7 @@ class _WorkspacePageState() extends State<WorkspacePage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) widget.state.currentPage.value = _views;
     });
-    widget.state.finishing.add(_title.typed);
+    _finished = widget.state.finishing.add(_title.typed);
     if (widget.open.fresh) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -195,7 +196,7 @@ class _WorkspacePageState() extends State<WorkspacePage> {
     if (widget.state.currentPage.value == _views) {
       widget.state.currentPage.value = null;
     }
-    widget.state.finishing.remove(_title.typed);
+    _finished();
     _tree.removeListener(_titleChanged);
     widget.state.rowPages.removeListener(_titleChanged);
     _title.dispose();
