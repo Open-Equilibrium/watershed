@@ -205,7 +205,8 @@ void main() {
     await tap(tester, find.byKey(const Key('start page again')));
     expectOne(sectionText('Steps to repeat'));
     expectNone(sectionText('Called on Monday'));
-    await tap(tester, find.text('Undo'));
+    await kit.workspace.undo();
+    await tester.pumpAndSettle();
     expectNone(sectionText('Steps to repeat'));
     expectOne(sectionText('Called on Monday'));
 

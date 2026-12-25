@@ -43,7 +43,7 @@ Future<CoreKit> _trips(WidgetTester tester) async {
   final kit = CoreKit(statusBar: true);
   await kit.show(tester, [
     TablePart(
-      [_row('rome', 'trip', 'Rome'), _row('oslo', 'trip', 'Oslo')],
+      [_row('oslo', 'trip', 'Oslo'), _row('rome', 'trip', 'Rome')],
       name: 'Trips',
       fields: [
         _field('trip', 'Trip name', .text),
@@ -221,7 +221,7 @@ void main() {
     await choose(tester, 'cell value 0 0', 'Done');
     await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
-    await tap(tester, find.byType(CellButton).first);
+    await tap(tester, find.byType(CellButton).last);
     final rows = kit.core.ask(.rows, block: kit.blockAt(1)).rows;
     expect(
       [
