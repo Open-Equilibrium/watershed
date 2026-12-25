@@ -8,6 +8,9 @@ import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:intl/intl.dart';
+import 'package:liquid/src/workspace/cell_values.dart';
+import 'package:liquid/src/workspace/matches.dart';
 import 'package:liquid/src/workspace/table_tabs.dart';
 
 import 'focus_kit.dart';
@@ -372,6 +375,63 @@ void main() {
     expect(view().tabs.first.filters, isEmpty);
     await typeValue(tester, '96');
     expect(names(tester), ['Electricity']);
+  });
+
+  testWidgets('a formula is compared with a text only for being the same', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(rows)]);
+    final table = kit.views.single.block;
+    final added = await kit.workspace.apply(
+      mutation(.addField, block: table, text: 'Twice', fieldKind: .formula),
+    );
+    await kit.workspace.apply(
+      mutation(
+        .setFieldFormula,
+        block: table,
+        field: added.field,
+        text: '{${kit.id('amount')}} * 2',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await openNewFilter(tester);
+    await tap(tester, filterField);
+    await tap(tester, menuText('Twice').last);
+    await tap(tester, filterMatch);
+    await tap(tester, menuText('is more than'));
+    await typeValue(tester, 'abc');
+    expectOne(find.text('This is not a number.'));
+    expect(view().tabs.first.filters, isEmpty);
+  });
+
+  test('a filter on a tick says what it lets pass', () {
+    const done = BridgeField(
+      id: 'done',
+      name: 'Done',
+      kind: .checkbox,
+      options: [],
+      formula: '',
+    );
+    for (final (match, checked, said) in const [
+      (BridgeMatch.is_, true, 'Done is ticked'),
+      (BridgeMatch.is_, false, 'Done is not ticked'),
+      (BridgeMatch.isNot, true, 'Done is not ticked'),
+      (BridgeMatch.isNot, false, 'Done is ticked'),
+    ]) {
+      expect(
+        filterLabel(
+          BridgeFilter(
+            field: 'done',
+            matches: match,
+            value: checkedValue(checked),
+          ),
+          const [done],
+          NumberFormat(),
+          DateFormat(),
+        ),
+        said,
+      );
+    }
   });
 
   testWidgets('a new row takes the value the filter asks for', (tester) async {

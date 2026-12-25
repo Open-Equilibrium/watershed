@@ -95,6 +95,8 @@ void main() {
     tester,
   ) async {
     await kit.show(tester, [TablePart(expenses)]);
+    final told = <String>[];
+    kit.workspace.notify = (_, text, {undo, open, openLabel}) => told.add(text);
     await kit.workspace.openRow(kit.views.single.block, kit.id('r1'));
     await tester.pumpAndSettle();
     final amount = inside(
@@ -106,8 +108,9 @@ void main() {
     await tester.showKeyboard(amount);
     tester.testTextInput.enterText('12x');
     await tester.testTextInput.receiveAction(.done);
+    primaryFocus!.unfocus();
     await tester.pumpAndSettle();
-    expectOne(find.textContaining('“12x” is no number'));
+    expect(told, ['“12x” is no number.']);
     expect(written(), isEmpty);
   });
 

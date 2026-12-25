@@ -213,7 +213,11 @@ void main() {
       ('gamma', '/work/gamma'),
     ]) {
       await tap(tester, find.byKey(const Key('start project')));
-      await tester.enterText(find.byKey(const Key('project search')), typed);
+      final search = find.byKey(const Key('project search'));
+      await tester.enterText(search, typed.substring(0, 3));
+      await tester.pumpAndSettle();
+      await key(tester, .arrowDown);
+      await tester.enterText(search, typed);
       await tester.pumpAndSettle();
       await key(tester, .enter);
       expect(chat.state.thread.startRoot.value, root);
@@ -712,6 +716,31 @@ void main() {
       );
       await tapShown(tester, setting('snooze-remove-0'));
       expect(project.hostSettingsValue.snoozePresets, hasLength(count));
+    });
+
+    testWidgets('a field shows a value set elsewhere unless something else is '
+        'being typed', (tester) async {
+      final value = ValueNotifier('7');
+      addTearDown(value.dispose);
+      await pumpApp(
+        tester,
+        Material(
+          child: ValueListenableBuilder(
+            valueListenable: value,
+            builder: (context, value, _) =>
+                CommitTextField(value: value, onCommit: (_) {}),
+          ),
+        ),
+      );
+      final field = find.byType(TextField);
+      await tap(tester, field);
+      value.value = '8';
+      await tester.pumpAndSettle();
+      expectOne(find.text('8'));
+      await tester.enterText(field, '80');
+      value.value = '9';
+      await tester.pumpAndSettle();
+      expectOne(find.text('80'));
     });
 
     testWidgets('Labs turns Workflows on, saved to T3 Code', (tester) async {

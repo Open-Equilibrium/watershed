@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/branch_menu.dart';
@@ -84,6 +86,16 @@ void main() {
     await key(tester, .arrowDown);
     await key(tester, .enter);
     expect(git.calls, ['create fi']);
+
+    await openPicker(tester);
+    final late = git.gates['refs'] = Completer<void>();
+    await search(tester, 'fix');
+    await key(tester, .enter);
+    expect(git.calls, ['create fi'], reason: 'the refs shown are not of “fix”');
+    late.complete();
+    await tester.pumpAndSettle();
+    await key(tester, .enter);
+    expect(session.calls, ['branch fix worktree=/worktrees/fix']);
   });
 
   testWidgets('a remote ref switches to the local branch of its name, and a '
