@@ -5,15 +5,20 @@ use std::cell::Cell as Counter;
 
 use liquid_core::{
     Actor, Applied, BlockId, Cell, Created, Document, FieldId, GroupUnit, MemoryStore, Mutation,
-    Origin, PersonId, Request, RowId, RowQuery, Workspace,
+    Origin, PersonId, Request, RowChange, RowId, RowQuery, TableChange, Workspace,
 };
 
 struct Counting;
 
-thread_local!(static LIVE: Counter<isize> = const { Counter::new(0) });
+thread_local! {
+    static LIVE: Counter<isize> = const { Counter::new(0) };
+    static ASKED: Counter<usize> = const { Counter::new(0) };
+}
 
 fn count(bytes: isize) {
     LIVE.try_with(|live| live.set(live.get() + bytes)).ok();
+    let asked = usize::try_from(bytes).unwrap_or(0);
+    ASKED.try_with(|all| all.set(all.get() + asked)).ok();
 }
 
 unsafe impl GlobalAlloc for Counting {
@@ -102,6 +107,26 @@ impl Costs {
             value: Cell::Text(text),
         };
         apply(&mut self.w, set);
+    }
+
+    fn change(&mut self, rows: usize) {
+        let cells = |row: usize| {
+            let fields = self.fields.iter();
+            let cells = fields.map(|field| (field.clone(), Cell::Text(format!("Edit {row}"))));
+            cells.collect::<Vec<_>>()
+        };
+        let known = self.rows.iter().take(rows).enumerate();
+        let rows = known.map(|(at, row)| RowChange::of(row.clone(), cells(at)));
+        let table = TableChange {
+            table: self.table.clone(),
+            fields: Vec::new(),
+            options: Vec::new(),
+            rows: rows.collect(),
+            removed: Vec::new(),
+            count: None,
+        };
+        let tables = vec![table];
+        apply(&mut self.w, Mutation::ChangeTables { tables });
     }
 
     fn pack(&mut self) {
@@ -196,4 +221,18 @@ fn edits_not_yet_packed_take_little_memory_in_any_order() {
             assert!(live < packed * 2, "{way} {name}: {live} for {packed}");
         }
     }
+}
+
+#[test]
+fn changing_rows_one_after_the_other_costs_the_same_in_a_larger_table() {
+    let asked = |rows: usize| {
+        let mut costs = Costs::new(rows, |at| format!("Cell {at} of the costs of this year"));
+        costs.pack();
+        costs.held();
+        let before = ASKED.get();
+        costs.change(400);
+        ASKED.get() - before
+    };
+    let (small, large) = (asked(500), asked(4_000));
+    assert!(large < small * 2, "{large} bytes for {small}");
 }

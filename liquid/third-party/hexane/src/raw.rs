@@ -14,6 +14,7 @@
 //! callers splice at value boundaries, no value ever crosses a slab — which
 //! is what makes the zero-copy [`RawColumn::get`] API safe.
 
+use crate::arena::Arena;
 use crate::column::{
     bit_point_update, find_slab_bit, normalize_splices, rebuild_bit, splice_bytes,
     try_merge_range_skeleton, Splice,
@@ -30,7 +31,7 @@ const DEFAULT_MAX_SEGMENTS: usize = 4_096;
 
 #[derive(Debug, Clone)]
 struct RawSlab {
-    data: Vec<u8>,
+    data: Arena,
 }
 
 /// A byte arena with O(log S) random splices.
@@ -164,7 +165,7 @@ impl RawColumn {
 
         // Ensure we have at least one slab to land in.
         if self.slabs.is_empty() {
-            self.slabs.push(RawSlab { data: Vec::new() });
+            self.slabs.push(RawSlab { data: Vec::new().into() });
             self.bit = rebuild_bit(&self.slabs, |s| s.data.len());
         }
 
@@ -471,7 +472,7 @@ impl RawColumn {
             return Ok(Self::with_max_segments(max_segments));
         }
         let slab = RawSlab {
-            data: data.to_vec(),
+            data: data.to_vec().into(),
         };
         let slabs = vec![slab];
         let bit = rebuild_bit(&slabs, |s| s.data.len());
@@ -518,7 +519,7 @@ fn splice_slab(
     let new_len = slab_len - local_del + values.len();
     if new_len <= max_segments {
         // Fast path: in-place splice, no overflow.
-        splice_bytes(&mut slab.data, index, local_del, values);
+        slab.data.splice(index, local_del, values);
         return (Vec::new(), overflow_del);
     }
 
@@ -527,7 +528,7 @@ fn splice_slab(
         // Edge split wouldn't actually reduce size — happens when a single
         // inserted blob is itself larger than `max_segments`.  Leave the
         // slab oversize (invariant still holds: the blob lives as one unit).
-        splice_bytes(&mut slab.data, index, local_del, values);
+        slab.data.splice(index, local_del, values);
         return (Vec::new(), overflow_del);
     }
 
@@ -544,7 +545,7 @@ fn splice_slab(
         let mut right = Vec::with_capacity(values.len() + suffix.len());
         right.extend_from_slice(values);
         right.extend_from_slice(&suffix);
-        right
+        right.into()
     } else {
         // Split *after* the inserted bytes: left = prefix + values, right = suffix.
         slab.data.extend_from_slice(values);
