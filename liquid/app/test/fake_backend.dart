@@ -2345,7 +2345,7 @@ class FakeSession({@override var String id = 'thread-1'})
   Future<FileDatabase> openDatabase(String path) async {
     calls.add('open database $path');
     await hook('database');
-    return databases[path] ?? (throw 'Could not preview this file.');
+    return databases[path] ?? (throw 'preview-failed');
   }
 
   @override
@@ -4002,7 +4002,7 @@ class FakeDatabase(
     asked.add((table, page));
     await gates[(table, page)]?.future;
     final [columns, ...rows] = tables.values.elementAt(table);
-    if (columns.isEmpty) throw 'Could not preview this file.';
+    if (columns.isEmpty) throw 'database-table-missing';
     return BridgeDatabaseRows(
       columns: columns,
       rows: rows.skip(page * 50).take(50).toList(),

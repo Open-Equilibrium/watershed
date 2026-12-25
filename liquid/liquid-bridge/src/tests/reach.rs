@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
-use liquid_core::{ActionId, BlockId, Mutation, PageId, Workspace};
+use liquid_core::{ActionId, AppCall, BlockId, Mutation, Origin, PageId, Permission, Workspace};
+use serde_json::Value;
 
 use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::BridgeApplied;
@@ -46,6 +47,20 @@ impl LiquidWorkspace {
         };
         let applied: BridgeApplied = self.done(create).unwrap().mirror();
         applied.block.unwrap()
+    }
+
+    pub(crate) fn run_app_action(&self, page: &str, app: &str, action: &str, args: Value) {
+        let (page, app) = (PageId::parse(page).unwrap(), BlockId::parse(app).unwrap());
+        self.change_maybe(|workspace, owner| {
+            let call = AppCall {
+                actor: owner.clone(),
+                permission: Permission::Owner,
+                origin: Origin::Ui,
+            };
+            let run = workspace.run_action(&page, &app, &call, action, args)?;
+            Ok(run.applied)
+        })
+        .unwrap();
     }
 
     pub(crate) fn with_core<T>(

@@ -298,6 +298,7 @@ fn a_section_keeps_its_styles_and_marks_and_breaks_and_joins() {
         url: (kind == BridgeMarkKind::Link).then(|| "https://a.example".into()),
         formula: None,
         shown: None,
+        problem: None,
     };
     let marked = |kind, at, end, mark| BridgeSectionEdit {
         marks: vec![mark],

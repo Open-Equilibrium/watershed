@@ -346,6 +346,7 @@ pub use search::{
     search_words,
 };
 pub use section::{Paragraph, Run, SectionEdit, TextMark};
+pub use section_value::NOT_COMPUTED;
 pub use shown_id::{MAX_PREFIX, NumberedId};
 pub use skipped_step::{SkipReason, Skipped, SkippedStep, StepKind};
 pub use source::{SourceEntry, SourceKind, SourceUser};

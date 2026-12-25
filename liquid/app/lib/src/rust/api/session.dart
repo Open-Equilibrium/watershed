@@ -101,8 +101,6 @@ abstract class AgentHost implements RustOpaqueInterface {
     required BridgeDelivery delivery,
   });
 
-  Future<void> agentRoutineRemove({required String name, required String id});
-
   Future<void> agentSetInstructions({
     required String name,
     required String text,
@@ -706,8 +704,6 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<GitCheckout> git();
 
-  Future<void> handoffAdopt();
-
   Future<void> handoffCancel();
 
   Future<void> handoffDecline({required String request});
@@ -864,8 +860,6 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<void> stopSubagent({required String id});
 
   Future<BridgeSubscription> subscribe();
-
-  Future<void> terminalClear({required String terminal});
 
   Future<void> terminalClose({required String terminal});
 

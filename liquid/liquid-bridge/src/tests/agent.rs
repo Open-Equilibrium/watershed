@@ -1437,9 +1437,6 @@ fn a_session_reads_searches_attaches_and_drives_a_terminal_through_the_bridge() 
         .terminal_resize("main".to_owned(), 100, 30)
         .expect("the terminal resizes");
     thread
-        .terminal_clear("main".to_owned())
-        .expect("the terminal clears");
-    thread
         .terminal_close("main".to_owned())
         .expect("the terminal closes");
     stop(service);

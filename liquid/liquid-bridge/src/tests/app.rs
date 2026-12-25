@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use liquid_app_runtime::Confinement;
 use liquid_core::{AppRuntime, BlockId, Mutation};
+use serde_json::{Value, json};
 
 use super::access::{EDIT, every_kind, setup};
 use super::app_view::{TODO_UI, todo_fixture};
@@ -17,6 +18,7 @@ use crate::api::workspace::{
     BridgeMutation, BridgeResource, BridgeResourceKind,
 };
 use crate::app_query;
+use crate::given::given;
 use crate::subscriptions::AppQuery;
 
 const LIVE: &str = r#"import { app, query, action, table, text, connection } from "liquid:app";
@@ -164,15 +166,30 @@ impl Live {
     fn watch(&self, id: i64, query: &str) -> Seen {
         let seen = Seen::default();
         let sink = seen.clone();
-        let (page, app) = (self.space.page.clone(), self.app.clone());
         let deliver = move |item| {
             sink.lock().unwrap().push(item);
             true
         };
-        self.space
-            .watch_app_query(id, page, app, query.into(), deliver)
-            .unwrap();
+        let page = given(&self.space.page, "page").unwrap();
+        let app = given(&self.app, "block").unwrap();
+        let mut inner = self.space.state().unwrap();
+        let call = inner.owner_call();
+        let query = AppQuery::new(
+            page,
+            app,
+            query.into(),
+            Value::Null,
+            call,
+            Box::new(deliver),
+        );
+        inner.follow_query(id, query).unwrap();
+        inner.release_unfollowed();
+        drop(inner);
         seen
+    }
+
+    fn confirm(&self, id: i64, applied: i64) {
+        self.space.state().unwrap().confirm_query(id, applied);
     }
 
     fn sync(&self, seen: &[&Seen]) {
@@ -182,7 +199,7 @@ impl Live {
             self.space.settle_reruns();
             let before = delivered();
             for (at, count) in before.iter().enumerate() {
-                self.space.confirm_app_query(at as i64 + 1, *count as i64);
+                self.confirm(at as i64 + 1, *count as i64);
             }
             self.space.settle_reruns();
             if delivered() == before {
@@ -192,11 +209,9 @@ impl Live {
     }
 
     fn add_habit(&self, name: &str) {
-        let (page, app) = (self.space.page.clone(), self.app.clone());
-        let args = format!(r#"{{"name":"{name}"}}"#);
+        let args = json!({"name": name});
         self.space
-            .run_app_action(page, app, "addHabit".into(), args)
-            .unwrap();
+            .run_app_action(&self.space.page, &self.app, "addHabit", args);
     }
 }
 
@@ -479,7 +494,7 @@ fn a_live_result_waits_for_its_confirmation_and_an_error_ends_no_stream() {
     live.space.settle_reruns();
     let seen = || rows.lock().unwrap().clone();
     assert_eq!(seen(), [ok("0")], "a result waits for the one before");
-    live.space.confirm_app_query(1, 1);
+    live.confirm(1, 1);
     live.space.settle_reruns();
     assert_eq!(seen(), [ok("0"), ok("3")], "only the latest is sent");
     live.space.close(1);

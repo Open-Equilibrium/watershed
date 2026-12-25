@@ -305,6 +305,7 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
       _ => false,
     };
     final flow = signIn?.flow;
+    final elsewhere = flow == null ? signIn?.message : null;
     final step = active ? signIn?.step : null;
     final signedIn =
         _offer.signedIn || (phase == .succeeded && _offer.missing != .signIn);
@@ -317,8 +318,7 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
         text: switch (phase) {
           .starting => signIn?.message ?? 'Starting sign-in…',
           .verifying => 'Checking your account…',
-          .waiting when flow == null =>
-            signIn?.message ?? 'Sign-in is in progress in another client.',
+          .waiting when elsewhere != null => elsewhere,
           .waiting => switch (step?.kind) {
             .typed || .unsafeLink => 'This sign-in cannot finish in Liquid.',
             _ => 'Finish signing in in your browser.',

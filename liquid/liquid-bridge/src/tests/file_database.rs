@@ -16,23 +16,20 @@ fn a_table_is_read_page_by_page() {
     assert_eq!(last.rows.len(), 10);
     assert_eq!(last.rows[9], ["60", "Person 60"]);
     for page in [-1, i64::MAX] {
-        assert_eq!(
-            opened.page(0, page).unwrap_err(),
-            "This table is unavailable."
-        );
+        assert_eq!(opened.page(0, page).unwrap_err(), "database-table-missing");
     }
 }
 
 #[test]
-fn a_database_file_opens_in_the_worker_and_refusals_come_back_in_words() {
+fn a_database_file_opens_in_the_worker_and_refusals_come_back_as_codes() {
     let runtime = test_app_runtime();
     let opened = FileDatabase::open(&runtime, b"").unwrap();
     let contents = opened.contents();
     assert!(contents.tables.is_empty() && !contents.separate_log);
     for (table, page) in [(0, 0), (0, -1)] {
         let refused = opened.page(table, page).unwrap_err();
-        assert_eq!(refused, "This table is unavailable.");
+        assert_eq!(refused, "database-table-missing");
     }
     let refused = FileDatabase::open(&runtime, b"no database").err();
-    assert_eq!(refused.as_deref(), Some("Could not preview this file."));
+    assert_eq!(refused.as_deref(), Some("preview-failed"));
 }

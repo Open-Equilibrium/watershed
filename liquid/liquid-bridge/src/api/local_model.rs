@@ -239,12 +239,6 @@ impl LiquidWorkspace {
         Ok(())
     }
 
-    pub fn rows_to_fill(&self, automation: String) -> Result<i64, String> {
-        let automation = given(&automation, "automation")?;
-        self.ask(|workspace| workspace.rows_to_fill(&automation))
-            .map(Mirror::mirror)
-    }
-
     pub fn fill_empty_rows(&self, automation: String) -> Result<i64, String> {
         let automation = given(&automation, "automation")?;
         let mut inner = self.writable().map_err(message)?;

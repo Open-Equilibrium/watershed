@@ -311,9 +311,6 @@ fn every_call_for_the_local_model_ends_typing_first() {
                 assert_eq!(tried.unwrap().kind, BridgeModelTurnKind::Done);
             }),
             ("undo of a fill", &revert),
-            ("rows to fill", &|| {
-                assert_eq!(d.space.rows_to_fill(automation.clone()), Ok(1));
-            }),
             ("fill empty rows", &|| {
                 assert_eq!(d.space.fill_empty_rows(automation.clone()), Ok(1));
             }),

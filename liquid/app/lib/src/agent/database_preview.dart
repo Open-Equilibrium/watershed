@@ -11,6 +11,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'file_find.dart';
 import 'file_preview.dart';
+import 'preview_failure.dart';
 import 'rows_table.dart';
 
 const databasePageRows = 50;
@@ -92,7 +93,7 @@ class _DatabasePreviewState() extends State<DatabasePreview> {
     if (_database == null) {
       return _error == null
           ? const Center(child: LoadingRow())
-          : FailedPreview(_error!);
+          : FailedPreview(previewProblem(_error!));
     }
     final contents = _contents;
     if (contents.tables.isEmpty) {
@@ -182,7 +183,7 @@ class _DatabasePreviewState() extends State<DatabasePreview> {
       '${table.name} (${counted(table.rows, 'row')})';
 
   Widget _shown(TextStyle muted) {
-    if (_error case final error?) return FailedPreview(error);
+    if (_error case final error?) return FailedPreview(previewProblem(error));
     final rows = _rows;
     if (rows == null) return const Center(child: LoadingRow());
     if (rows.rows.isEmpty) {

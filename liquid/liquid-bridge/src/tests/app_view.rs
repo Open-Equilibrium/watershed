@@ -381,14 +381,7 @@ fn a_view_ends_with_the_rows_the_workspace_has_however_its_actions_end() {
             .unwrap();
         let rows = if name == "too-many" { 64 } else { 3 };
         shown(rows);
-        workspace
-            .run_app_action(
-                page,
-                app,
-                "addTask".into(),
-                json!({"title": "Later"}).to_string(),
-            )
-            .unwrap();
+        workspace.run_app_action(&page, &app, "addTask", json!({"title": "Later"}));
         shown(rows + 1);
         if name == "endless" {
             let crashed = |item: &ViewOutcome| matches!(item, ViewOutcome::Crashed(told) if told.ends_with("; actions done before: 3"));
@@ -526,14 +519,7 @@ fn a_view_and_its_app_calls_recover_with_current_data_after_the_app_worker_stops
     let seen = watch(&workspace, 9, &page, &app, None);
     wait_for(&workspace, 9, &seen, |tree| !shows_text(tree, "Loading"));
     workspace.crash_app_view_worker(9, 0);
-    workspace
-        .run_app_action(
-            page,
-            app,
-            "addTask".into(),
-            json!({"title": "Walk"}).to_string(),
-        )
-        .unwrap();
+    workspace.run_app_action(&page, &app, "addTask", json!({"title": "Walk"}));
     wait_for(&workspace, 9, &seen, |tree| shows_text(tree, "Walk"));
     workspace.close_app_view(9);
 }

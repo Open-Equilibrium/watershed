@@ -294,11 +294,6 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> closeModel();
 
-  Future<void> confirmAppQuery({
-    required PlatformInt64 subscription,
-    required PlatformInt64 applied,
-  });
-
   Future<void> confirmAppView({
     required PlatformInt64 view,
     required PlatformInt64 applied,
@@ -559,16 +554,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required BridgeCellRange range,
   });
 
-  Future<PlatformInt64> rowsToFill({required String automation});
-
   Future<List<BridgeRowsWaiting>> rowsWaiting({required String table});
-
-  Future<String> runAppAction({
-    required String page,
-    required String block,
-    required String action,
-    required String args,
-  });
 
   Future<void> saveAttachment({
     required String attachment,
@@ -622,13 +608,6 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Stream<BridgeChange> subscribe({
     required PlatformInt64 subscription,
     required BridgeResource resource,
-  });
-
-  Stream<String> subscribeAppQuery({
-    required PlatformInt64 subscription,
-    required String page,
-    required String block,
-    required String query,
   });
 
   Future<List<String>> tablesShowing({required String template});
