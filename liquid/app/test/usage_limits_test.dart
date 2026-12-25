@@ -105,7 +105,7 @@ void main() {
     expect((session.usedPercent, session.remainingPercent), (30, 70));
     expect(session.resets.map((reset) => reset.restores), [17, 13]);
     expect(session.resets.first.member.account.email, 'big@b.c');
-    expect(session.pace, UsagePace.under);
+    expect(session.pace, BridgePace.under);
   });
 
   test('a spent weekly window holds the session window until it resets', () {

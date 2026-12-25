@@ -210,33 +210,23 @@ class _UsageOverviewState() extends State<UsageOverview> {
   List<Widget> _shares() => [
     const SizedBox(height: WsMetrics.space5),
     if (_cost) ...[
-      _figures(
-        UsageShareBar(
-          label: 'Cost by type',
-          shares: costTypeShares(_merged.categoryCost),
-          format: formatUsd,
-        ),
-      ),
+      _figures(UsageShareBar.costTypes(_merged.categoryCost)),
       if (_merged.speed.fast + _merged.speed.ultrafast > 0) ...[
         const SizedBox(height: WsMetrics.space5),
-        _figures(
-          UsageShareBar(
-            label: 'Cost by speed',
-            shares: speedShares(_merged.speed),
-            format: formatUsd,
-            premium: _merged.speed.premium,
-          ),
-        ),
+        _figures(UsageShareBar.speeds(_merged.speed)),
       ],
     ] else
-      _figures(
-        UsageShareBar(
-          label: 'Tokens by type',
-          shares: tokenTypeShares(_merged),
-          format: (value) => formatTokens(value.round()),
-        ),
-      ),
+      _figures(UsageShareBar.tokenTypes(_merged)),
   ];
+
+  Widget _noActivity(TextStyle style) => Padding(
+    padding: const .all(WsMetrics.space4),
+    child: Text(
+      'No activity in this window.',
+      textAlign: .center,
+      style: style,
+    ),
+  );
 
   Widget _cells(List<Widget> cells, List<double?> widths) => Padding(
     padding: const .symmetric(vertical: WsMetrics.space1),
@@ -284,15 +274,7 @@ class _UsageOverviewState() extends State<UsageOverview> {
           Text('Share', style: head),
           Text('Tokens', style: head),
         ], widths),
-        if (models.isEmpty)
-          Padding(
-            padding: const .all(WsMetrics.space4),
-            child: Text(
-              'No activity in this window.',
-              textAlign: .center,
-              style: head,
-            ),
-          ),
+        if (models.isEmpty) _noActivity(head),
         for (final (index, model) in models.indexed)
           Semantics(
             button: true,
@@ -391,15 +373,7 @@ class _UsageOverviewState() extends State<UsageOverview> {
                   Text('Total', style: head),
                   Text('Tokens', style: head),
                 ], widths),
-                if (periods.isEmpty)
-                  Padding(
-                    padding: const .all(WsMetrics.space4),
-                    child: Text(
-                      'No activity in this window.',
-                      textAlign: .center,
-                      style: head,
-                    ),
-                  ),
+                if (periods.isEmpty) _noActivity(head),
                 for (final period in periods)
                   _figures(
                     _cells([

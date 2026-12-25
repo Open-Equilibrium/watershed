@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../format.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -7,9 +8,9 @@ import 'segment_bar.dart';
 import 'usage_format.dart';
 import 'usage_merge.dart';
 
-typedef Share = ({String label, double value, double ink});
+typedef _Share = ({String label, double value, double ink});
 
-List<Share> costTypeShares(CostByType cost) => [
+List<_Share> _costTypes(CostByType cost) => [
   (label: 'Input', value: cost.input, ink: 0.6),
   (label: 'Cache read', value: cost.cacheRead, ink: 0.3),
   (label: 'Cache write', value: cost.cacheWrite, ink: 0.72),
@@ -17,7 +18,7 @@ List<Share> costTypeShares(CostByType cost) => [
   (label: 'Other', value: cost.unsplit >= 0.005 ? cost.unsplit : 0, ink: 0.44),
 ];
 
-List<Share> tokenTypeShares(UsageTally tally) => [
+List<_Share> _tokenTypes(UsageTally tally) => [
   (label: 'Input', value: tally.uncached.toDouble(), ink: 0.6),
   (label: 'Cache read', value: tally.cached.toDouble(), ink: 0.3),
   (label: 'Cache write', value: tally.cacheCreation.toDouble(), ink: 0.72),
@@ -29,19 +30,40 @@ List<Share> tokenTypeShares(UsageTally tally) => [
   ),
 ];
 
-List<Share> speedShares(CostBySpeed speed) => [
+List<_Share> _speeds(CostBySpeed speed) => [
   (label: 'Standard', value: speed.standard, ink: 0.34),
   (label: 'Fast', value: speed.fast, ink: 0.66),
   (label: 'Ultrafast', value: speed.ultrafast, ink: 1),
 ];
 
-class const UsageShareBar({
-  super.key,
+class const UsageShareBar._({
   required final String label,
-  required final List<Share> shares,
+  required final List<_Share> shares,
   required final String Function(double value) format,
   final double? premium,
 }) extends StatelessWidget {
+  UsageShareBar.costTypes(CostByType cost)
+    : this._(
+        label: 'Cost by type',
+        shares: _costTypes(cost),
+        format: formatUsd,
+      );
+
+  UsageShareBar.speeds(CostBySpeed speed)
+    : this._(
+        label: 'Cost by speed',
+        shares: _speeds(speed),
+        format: formatUsd,
+        premium: speed.premium,
+      );
+
+  UsageShareBar.tokenTypes(UsageTally tally)
+    : this._(
+        label: 'Tokens by type',
+        shares: _tokenTypes(tally),
+        format: (value) => formatTokens(value.round()),
+      );
+
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -50,7 +72,7 @@ class const UsageShareBar({
         if (share.value > 0) share,
     ];
     final total = shown.fold(0.0, (sum, share) => sum + share.value);
-    Color color(Share share) => Color.lerp(ws.card, ws.text, share.ink)!;
+    Color color(_Share share) => Color.lerp(ws.card, ws.text, share.ink)!;
     final muted = smallStyle(ws.textMuted);
     return Column(
       crossAxisAlignment: .stretch,

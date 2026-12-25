@@ -192,6 +192,12 @@ class _PriceDialogState() extends State<_PriceDialog> {
     _forget();
   });
 
+  static bool _isSaved(PriceDraft row, PriceCell cell, String value) =>
+      !row.isNew &&
+      cell.placeholder != 'Mixed' &&
+      cell.placeholder != 'Unavailable' &&
+      value == cell.value;
+
   void _editCell(
     List<PriceTarget> targets,
     PriceDraft row,
@@ -200,24 +206,14 @@ class _PriceDialogState() extends State<_PriceDialog> {
   ) {
     final cell = priceCell(targets, row.model, field);
     final values = {...row.values, field: value};
-    if (!row.isNew &&
-        cell.placeholder != 'Mixed' &&
-        cell.placeholder != 'Unavailable' &&
-        value == cell.value) {
-      values.remove(field);
-    }
+    if (_isSaved(row, cell, value)) values.remove(field);
     _put(row.copy(values: values));
   }
 
   void _editAlias(List<PriceTarget> targets, PriceDraft row, String value) {
     final cell = aliasCell(targets, row.model);
-    final restored =
-        !row.isNew &&
-        cell.placeholder != 'Mixed' &&
-        cell.placeholder != 'Unavailable' &&
-        value == cell.value;
     _put(
-      restored
+      _isSaved(row, cell, value)
           ? row.copy(
               alias: () => null,
               values: value.isEmpty ? row.values : const {},

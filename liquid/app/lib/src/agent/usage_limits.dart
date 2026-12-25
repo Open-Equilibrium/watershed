@@ -19,12 +19,6 @@ typedef Redeem = ({
   String? source,
 });
 
-enum UsagePace() {
-  ahead,
-  on,
-  under,
-}
-
 class LimitAccount({
   required final String key,
   required final String driver,
@@ -268,11 +262,11 @@ double? _elapsed(BridgeUsageWindow window, int now) {
   return ((length - (at - now)) / length).clamp(0.0, 1.0);
 }
 
-UsagePace _pace(double used, double elapsed) {
+BridgePace _pace(double used, double elapsed) {
   final gap = used - elapsed * 100;
   if (gap > 5) return .ahead;
   if (gap < -5) return .under;
-  return .on;
+  return .on_;
 }
 
 int? timeLeftPercent(BridgeUsageWindow window, int now) =>
@@ -286,7 +280,7 @@ double _used(BridgeUsageWindow window) =>
 
 int remainingOf(BridgeUsageWindow window) => (100 - _used(window)).round();
 
-UsagePace? paceOfWindow(BridgeUsageWindow window, int now) =>
+BridgePace? paceOfWindow(BridgeUsageWindow window, int now) =>
     switch (_elapsed(window, now)) {
       final elapsed? => _pace(_used(window), elapsed),
       null => null,
@@ -308,7 +302,7 @@ class PoolWindow({
   required final List<(LimitAccount, PoolMember?)> columns,
   required final int usedPercent,
   required final int remainingPercent,
-  required final UsagePace? pace,
+  required final BridgePace? pace,
   required final List<PoolReset> resets,
 });
 
@@ -765,11 +759,11 @@ String countdown(int milliseconds) {
   return '${left > 0 ? math.max(1, minutes) : 0}m';
 }
 
-String? resetsIn(int? at, int now) {
+String? resetsIn(int? at, int now, [String prefix = 'resets in']) {
   if (at == null) return null;
   if (at <= now) return 'resets now';
   if (at - now < 60000) return 'Resets momentarily';
-  return 'resets in ${countdown(at - now)}';
+  return '$prefix ${countdown(at - now)}';
 }
 
 typedef ResetChoice = ({
