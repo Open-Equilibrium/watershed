@@ -337,7 +337,7 @@ pub use table_paste::{
 };
 pub use table_range::{CellRange, RangeRow, RangeSummary, RangeTable};
 pub use template::{Copied, CopiedPart};
-pub use tidy::{LooseDocument, PackedDocument};
+pub use tidy::{BIG_LOOSE_CHUNKS, LooseDocument, PackedDocument};
 pub use told_name::quoted;
 pub use total::{FieldTotal, Total};
 pub use typed_text::{Given, Region};

@@ -97,6 +97,7 @@ impl<S: Store> Workspace<S> {
         uses.extend(read.into_iter().chain(summed));
         uses.sort();
         uses.dedup();
+        self.was_about_first(plan);
         Ok(JoinedRows {
             count,
             rows,
@@ -167,6 +168,7 @@ impl<S: Store> Workspace<S> {
             });
         let mut groups: Vec<_> = groups.collect();
         self.name_joined(plan, &[field], groups.iter_mut())?;
+        self.was_about_first(plan);
         Ok(Groups { groups, uses })
     }
 
@@ -194,7 +196,14 @@ impl<S: Store> Workspace<S> {
         uses.dedup();
         let mut found = found.filled(rows, uses);
         self.name_joined(&plan, &[field, &sub.field], found.named())?;
+        self.was_about_first(&plan);
         Ok(found)
+    }
+
+    fn was_about_first(&mut self, plan: &Plan) {
+        if let Some(first) = plan.members.first() {
+            self.was_about(&first.id);
+        }
     }
 
     fn joined_places(

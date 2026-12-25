@@ -719,7 +719,7 @@ impl Walk {
         }
         let mut store = w.into_store();
         let damaged = store.chunks(&template).unwrap();
-        assert!(store.replace(&template, &damaged, whole).unwrap());
+        assert_eq!(store.replace(&template, &damaged, whole), Ok(Some(0)));
         self.w = Workspace::open(store).unwrap();
     }
 

@@ -209,7 +209,7 @@ impl Store for Flaky {
         document: &Document,
         chunks: &[Vec<u8>],
         snapshot: Vec<u8>,
-    ) -> Result<bool, Error> {
+    ) -> Result<Option<usize>, Error> {
         self.write()?;
         self.inner.replace(document, chunks, snapshot)
     }

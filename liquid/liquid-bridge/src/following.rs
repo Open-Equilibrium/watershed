@@ -245,14 +245,22 @@ impl Inner {
         let charted: HashSet<&BlockId> = charted.collect();
         let views = &self.views;
         let app = |block: &BlockId| subscriptions.follows_app(block) || views.contains_key(block);
-        self.workspace.rest_unkept(|document| match document {
+        let packs = self.workspace.rest_unkept(|document| match document {
             Document::Page(page) | Document::Comments(page) => subscriptions.follows(page),
             Document::Table(table) => subscriptions.follows_table(table) || charted.contains(table),
             Document::App(block) => app(block),
             _ => true,
         });
+        if let Some(waker) = self.tidy.as_ref().filter(|_| packs) {
+            let _ = waker.send(());
+        }
         self.workspace.retain_apps(app);
         self.workspace
             .release_files(|source| subscriptions.follows_source(source));
+        if self.workspace.last_table_leaves_in().is_some()
+            && let Some(waker) = &self.typing
+        {
+            let _ = waker.send(());
+        }
     }
 }
