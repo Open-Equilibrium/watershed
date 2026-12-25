@@ -79,6 +79,13 @@ pub(crate) fn table_entry(table: &BlockId, name: Option<&str>) -> IndexWrite {
     }
 }
 
+fn changed_tables(written: &Written) -> impl Iterator<Item = BlockId> {
+    written.changed.iter().filter_map(|changed| match changed {
+        Changed::Table(table) => Some(table.clone()),
+        _ => None,
+    })
+}
+
 impl<S: Store> Workspace<S> {
     pub fn search(&mut self, query: &str, found: Found, limit: usize) -> Result<Vec<Hit>, Error> {
         if query.chars().count() > database_query::MAX_FILTER_TEXT {
@@ -629,11 +636,9 @@ impl<S: Store> Workspace<S> {
                         writes.push(page_entry(&entry.id, &entry.title));
                     }
                 }
-                whole.extend(written.changed.iter().filter_map(|changed| match changed {
-                    Changed::Table(table) => Some(table.clone()),
-                    _ => None,
-                }));
+                whole.extend(changed_tables(written));
             }
+            (Mutation::EditPage { .. }, _) => whole.extend(changed_tables(written)),
             (Mutation::AddSource { name, .. }, Some(Created::Source(source)))
             | (Mutation::RenameSource { source, name }, _) => {
                 writes.push(crate::source::source_entry(source, Some(name)));

@@ -11,6 +11,7 @@ use crate::order::Order;
 use crate::section::{self, ValueRun};
 use crate::source_read::FileState;
 use crate::store::{KeptKind, Store, Write};
+use crate::value_link;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_index::unindexed;
 use crate::{
@@ -19,7 +20,8 @@ use crate::{
 };
 
 pub(crate) const REGISTRY: &str = "section-values";
-const EMPTY: &str = "–";
+pub(crate) const EMPTY: &str = "–";
+pub(crate) const HIDDEN: &str = "hidden";
 pub(crate) const NOT_COMPUTED: &str = "Not computed yet: Liquid cannot read a Source it uses.";
 pub(crate) const MAX_VALUES: usize = 200;
 
@@ -254,6 +256,36 @@ impl<S: Store> Workspace<S> {
         }
     }
 
+    pub(crate) fn value_formulas(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+    ) -> Result<BTreeSet<String>, Error> {
+        let runs = runs_of(self.page_doc(page)?, block)?.into_iter();
+        Ok(runs.map(|run| run.formula).collect())
+    }
+
+    pub(crate) fn legible_section(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        hidden: &[String],
+    ) -> Result<Vec<Paragraph>, Error> {
+        let mut paragraphs = self.section(page, block)?.unwrap_or_default();
+        section::show_values(&mut paragraphs, |formula| {
+            let hidden = hidden.iter().any(|known| known == formula);
+            hidden.then(|| HIDDEN.to_owned())
+        });
+        Ok(paragraphs)
+    }
+
+    pub(crate) fn value_ids(&mut self, page: &PageId) -> Result<Vec<String>, Error> {
+        let views = self.views(page, 0, usize::MAX)?.into_iter();
+        let sections = views.filter(|view| view.kind == BlockKind::Section);
+        let sections: Vec<BlockId> = sections.map(|view| view.block).collect();
+        value_link::ids_of(self.page_doc(page)?, &sections)
+    }
+
     fn known(&mut self) -> Result<Vec<Known>, Error> {
         let workspace = self.doc(&Document::Workspace)?;
         let Some(map) = model::child(workspace, &ROOT, REGISTRY) else {
@@ -463,7 +495,7 @@ impl<S: Store> Workspace<S> {
             let mut reads = BTreeSet::new();
             let runs = section.iter_mut().flat_map(|paragraph| &mut paragraph.runs);
             for mark in runs.flat_map(|run| &mut run.marks) {
-                if let TextMark::Value { formula, shown } = mark {
+                if let TextMark::Value { formula, shown, .. } = mark {
                     let now = w.evaluated(formula, Some(page));
                     *shown = if now.unread { String::new() } else { now.shown };
                     reads.extend(now.reads);
