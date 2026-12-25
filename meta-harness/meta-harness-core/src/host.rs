@@ -27,7 +27,7 @@ pub(crate) mod workflows;
 use crate::ToolChanges;
 use crate::git::text;
 use crate::host_settings::{HostSettings, HostSettingsPatch};
-use crate::t3::{Client, SHELL, Server, Using};
+use crate::t3::{Client, Server, Using};
 use crate::thread::Thread;
 use crate::thread_placement::{self, Placement};
 use crate::thread_signals::{self, Signals};
@@ -112,7 +112,7 @@ impl Host {
         };
         let mut existing = known(&*shell_snapshot(&self.client).await?);
         if existing.is_none() {
-            existing = known(&fresh_shell(&self.client).await?);
+            existing = known(&*fresh_shell(&self.client).await?);
         }
         let id = match existing {
             Some(id) => id,
@@ -719,7 +719,7 @@ pub(crate) async fn existing_threads(
 }
 
 async fn listed_threads(client: &Client) -> Result<Vec<HostThread>, String> {
-    Ok(threads_of(&fresh_shell(client).await?))
+    Ok(threads_of(&*fresh_shell(client).await?))
 }
 
 pub(crate) async fn threads_with_terminals(client: &Client) -> Result<Vec<HostThread>, String> {
@@ -780,11 +780,8 @@ pub(crate) async fn shell_snapshot(client: &Client) -> Result<Arc<Value>, String
     client.shell().await
 }
 
-pub(crate) async fn fresh_shell(client: &Client) -> Result<Value, String> {
-    client
-        .first(SHELL)
-        .await?
-        .ok_or_else(|| "T3 sent no threads".to_owned())
+pub(crate) async fn fresh_shell(client: &Client) -> Result<Arc<Value>, String> {
+    client.shell_from_now().await
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
