@@ -52,6 +52,12 @@ pub struct BridgeEntryQuery {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeLastEdit {
+    pub at: i64,
+    pub actor: BridgeActor,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeVersionMarks {
     pub returning: Vec<String>,
     pub changing: Vec<String>,
@@ -261,6 +267,15 @@ impl LiquidWorkspace {
                 .collect(),
             more: listed.more,
         })
+    }
+
+    pub fn last_edit(&self, page: String) -> Result<Option<BridgeLastEdit>, String> {
+        let page = given(&page, "page")?;
+        let last = self.ask(|workspace| workspace.last_edit(&page))?;
+        Ok(last.map(|(at, actor)| BridgeLastEdit {
+            at,
+            actor: actor.mirror(),
+        }))
     }
 
     pub fn revert(

@@ -5,14 +5,14 @@ use crate::{
     cache::BuildCache,
     database::DATABASE_FLAG,
     database_worker,
-    engine::Engine,
+    engine::{Engine, Program},
     error::{limit, worker},
     font,
     font_check::FONT_FLAG,
     look::Look,
     memory,
     protocol::{Request, Response, frame},
-    transform::{self, Modules},
+    transform,
     view::View,
 };
 use rustix::{
@@ -122,7 +122,7 @@ fn last_words() -> Vec<u8> {
 }
 
 struct App {
-    modules: Rc<Modules>,
+    program: Program,
     entry: String,
     look: Rc<Look>,
 }
@@ -174,12 +174,12 @@ impl Session {
     fn load(&mut self, entry: String, app: &AppSource) -> Result<(Value, Vec<String>), AppError> {
         let modules = transform::link(app, |name, source| self.cache.build(name, source))?;
         let look = Rc::new(Look::new(app, &modules, UI_ENTRY)?);
-        let modules = Rc::new(modules);
-        let declaration = Engine::new(modules.clone(), &entry, self.channel.clone())?.declaration;
+        let program = Program::new(modules);
+        let declaration = Engine::new(&program, &entry, self.channel.clone())?.declaration;
         let notes = look.notes().to_vec();
         self.views.clear();
         self.app = Some(App {
-            modules,
+            program,
             entry,
             look,
         });
@@ -192,7 +192,7 @@ impl Session {
             .as_ref()
             .ok_or_else(|| worker("no App is loaded"))?;
         let entry = entry.unwrap_or(&app.entry);
-        Engine::new(app.modules.clone(), entry, self.channel.clone())
+        Engine::new(&app.program, entry, self.channel.clone())
     }
 
     fn open(&mut self, view: u64, failed: Option<String>) -> Result<Value, AppError> {

@@ -356,7 +356,14 @@ pub(crate) fn stored_in(doc: &AutoCommit, map: &ObjId, id: &str) -> Option<Entry
     Some(read_entry(doc, id, &child(doc, map, id)?))
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static ENTRIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 fn read_entry(doc: &AutoCommit, id: &str, obj: &ObjId) -> Entry {
+    #[cfg(test)]
+    ENTRIES.set(ENTRIES.get() + 1);
     let mut entry = Entry::new(id);
     for field in doc.map_range(obj, ..) {
         entry.take(&field.key, &field.value);

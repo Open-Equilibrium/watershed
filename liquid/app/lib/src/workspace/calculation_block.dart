@@ -10,6 +10,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'block_title_field.dart';
+import 'finishing.dart';
 import 'follow.dart';
 import 'formula_field.dart';
 import 'formula_references.dart';
@@ -240,7 +241,7 @@ BridgeLineSetup _setupOf(BridgeLine line) => BridgeLineSetup(
 class const _Line({
   super.key,
   required final BridgeLine line,
-  required final Set<VoidCallback> finishing,
+  required final Finishing finishing,
   required final PendingSetup<BridgeLineSetup> pending,
   required final bool editing,
   required final bool focusLabel,
@@ -260,6 +261,7 @@ class const _Line({
 class _LineState() extends State<_Line> {
   late final _label = TextEditingController(text: widget.line.label);
   final _labelFocus = FocusNode(debugLabel: 'Line label');
+  late final VoidCallback _finished;
   bool _hovered = false;
 
   BridgeLine get _line => widget.line;
@@ -282,7 +284,7 @@ class _LineState() extends State<_Line> {
   void initState() {
     super.initState();
     _labelFocus.addListener(_leftLabel);
-    widget.finishing.add(_saveLabel);
+    _finished = widget.finishing.add(_saveLabel);
     _takeLabel();
   }
 
@@ -298,7 +300,7 @@ class _LineState() extends State<_Line> {
 
   @override
   void dispose() {
-    widget.finishing.remove(_saveLabel);
+    _finished();
     _saveLabel();
     _label.dispose();
     _labelFocus.dispose();

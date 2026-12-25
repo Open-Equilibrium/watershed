@@ -39,12 +39,12 @@ void main() {
     await kit.show(tester, [
       const TextPart('Groceries'),
       TablePart(expenses),
-    ], before: () => kit.core.holds['history'] = Completer<void>());
+    ], before: () => kit.core.holds['last_edit'] = Completer<void>());
     final first = find.byKey(ValueKey(kit.views.first.id));
     expectNone(find.textContaining('Edited', findRichText: true));
     expect(fromHeader(tester, first), 148);
 
-    kit.core.holds.remove('history')!.complete();
+    kit.core.holds.remove('last_edit')!.complete();
     await settle(tester);
     expectOne(edited('you'));
     expect(tester.getSize(find.byKey(const Key('page-header'))).height, 44);
@@ -90,24 +90,28 @@ void main() {
     }
   });
 
-  testWidgets('opening a Page reads its history at once, without waiting '
-      'for writes to settle', (tester) async {
+  testWidgets('opening a Page reads its last edit at once, without waiting '
+      'for writes to settle, and no History', (tester) async {
     await kit.show(tester, const [TextPart('Groceries')]);
-    expect(kit.core.called('history'), hasLength(1));
+    expect(kit.core.called('last_edit'), hasLength(1));
+    expect(kit.core.called('history'), isEmpty);
   });
 
-  testWidgets('a burst of writes to the Page reads its history once, after the '
-      'burst settles', (tester) async {
-    await kit.show(tester, const [TextPart('Groceries')]);
-    final before = kit.core.called('history').length;
-    for (var write = 0; write < 5; write++) {
-      kit.change(mutation(.addSection, page: kit.page, text: 'Item $write'));
-    }
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(kit.core.called('history').length, before);
-    await tester.pump(const Duration(seconds: 1));
-    expect(kit.core.called('history').length, before + 1);
-  });
+  testWidgets(
+    'a burst of writes to the Page reads its last edit once, after the '
+    'burst settles',
+    (tester) async {
+      await kit.show(tester, const [TextPart('Groceries')]);
+      final before = kit.core.called('last_edit').length;
+      for (var write = 0; write < 5; write++) {
+        kit.change(mutation(.addSection, page: kit.page, text: 'Item $write'));
+      }
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(kit.core.called('last_edit').length, before);
+      await tester.pump(const Duration(seconds: 1));
+      expect(kit.core.called('last_edit').length, before + 1);
+    },
+  );
 
   testWidgets('Add icon sits above the title with a neutral glyph, shows on '
       'hover, and the title does not move', (tester) async {

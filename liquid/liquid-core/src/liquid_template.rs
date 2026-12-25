@@ -39,6 +39,15 @@ pub struct TemplateEntry {
     pub removed: bool,
 }
 
+impl TemplateEntry {
+    pub(crate) fn origin(&self) -> Result<Shipped, Error> {
+        match (&self.area, file_of(&self.id)) {
+            (None, Some((_, text))) => TemplateFile::parse(text).map(Shipped::File),
+            _ => Ok(Shipped::Page(self.id.clone())),
+        }
+    }
+}
+
 pub(crate) enum Shipped {
     Page(PageId),
     File(TemplateFile),
@@ -129,13 +138,6 @@ impl<S: Store> Workspace<S> {
             return Err(Error::NotFound);
         }
         TemplateFile::parse(text).map(Shipped::File)
-    }
-
-    pub(crate) fn template_about(&mut self, template: &PageId) -> Result<String, Error> {
-        Ok(match self.template_origin(template)? {
-            Shipped::File(file) => file.about,
-            Shipped::Page(_) => String::new(),
-        })
     }
 
     pub(crate) fn template_definition(
