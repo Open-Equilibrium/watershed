@@ -4,7 +4,7 @@ use flutter_rust_bridge::frb;
 use liquid_core::{ImportProgress, Imported, Origin, Permission, TableImport};
 
 use super::cells::{BridgeCellRange, BridgePasteMisfit, BridgeRegion};
-use super::database::{BridgeFieldKind, BridgeNumberFormat};
+use super::database::{BridgeAddressKind, BridgeFieldKind, BridgeNumberFormat};
 use super::replica::LiquidWorkspace;
 use super::workspace::BridgeApplied;
 use crate::given::given;
@@ -60,6 +60,7 @@ pub struct BridgeColumnChoice {
     pub field: Option<String>,
     pub name: Option<String>,
     pub kind: Option<BridgeFieldKind>,
+    pub address: Option<BridgeAddressKind>,
     #[frb(default = false)]
     pub several: bool,
     pub table: Option<String>,
@@ -118,6 +119,7 @@ pub struct BridgeColumnCheck {
     pub into: Option<String>,
     pub field: String,
     pub kind: BridgeFieldKind,
+    pub address: Option<BridgeAddressKind>,
     pub several: bool,
     pub format: Option<BridgeNumberFormat>,
     pub table: Option<String>,

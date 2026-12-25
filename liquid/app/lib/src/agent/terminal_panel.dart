@@ -142,17 +142,14 @@ class const _TerminalList({
             child: Row(
               spacing: WsMetrics.space2,
               children: [
-                Icon(
+                SmallIcon(
                   beside ? LucideIcons.columns2 : LucideIcons.rows2,
-                  size: WsMetrics.iconSm,
-                  color: ws.textMuted,
+                  ws.textMuted,
                 ),
                 Expanded(
-                  child: Text(
+                  child: OneLine(
                     beside ? 'Side by side' : 'Stacked',
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                    style: smallStyle(ws.textMuted),
+                    smallStyle(ws.textMuted),
                   ),
                 ),
                 Text(
@@ -179,11 +176,9 @@ class const _TerminalList({
                         shape: const RoundedRectangleBorder(),
                         child: Padding(
                           padding: const .all(WsMetrics.space2),
-                          child: Text(
+                          child: OneLine(
                             terminalLabel(id),
-                            maxLines: 1,
-                            overflow: .ellipsis,
-                            style: smallStyle(
+                            smallStyle(
                               over || id == tab.active ? ws.text : ws.textMuted,
                             ),
                           ),

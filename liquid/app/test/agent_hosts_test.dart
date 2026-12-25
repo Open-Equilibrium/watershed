@@ -12,9 +12,9 @@ import 'package:liquid/src/entry_switch.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
-import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/hosts.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
+import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 import 'package:liquid/src/theme/icons.dart';
@@ -90,84 +90,16 @@ class FakeLinks(
   final List<(String?, BridgeFollows)> followed;
 
   @override
-  Future<BridgeFollows?> follows(String? address, {String? environment}) async {
-    final reported = hostFollows[address];
-    await reading?.call();
-    return reported;
-  }
+  HostBackend host(String? address, [String? environment]) =>
+      _LinkedHost(this, address, environment);
 
   @override
   String? environmentOf(String? address) => environments[address];
 
   final environments = <String?, String>{};
 
-  void _reached(String? address, String? environment) {
-    if (environment != null && environment != environmentOf(address)) {
-      throw StateError('another host');
-    }
-  }
-
-  @override
-  Future<void> follow(
-    String? address,
-    BridgeFollows follows, {
-    String? environment,
-  }) async {
-    _reached(address, environment);
-    followed.add((address, follows));
-    hostFollows[address] = follows;
-  }
-
   final versionChecks = <String?, bool>{};
   Object? versionCheckError;
-
-  @override
-  Future<List<BridgeServerTools>> serverTools(
-    String? address, {
-    String? environment,
-  }) async => const [];
-
-  @override
-  Future<BridgeServerTools> lookUpTools(
-    String? address,
-    String server, {
-    String? environment,
-  }) => throw UnimplementedError();
-
-  @override
-  Future<BridgeVersions> versions(
-    String? address, {
-    String? environment,
-  }) async => BridgeVersions(
-    check: versionChecks[address] ?? (throw StateError('no answer')),
-    servers: const [],
-  );
-
-  @override
-  Future<void> setVersionCheck(
-    String? address, {
-    required bool on,
-    String? environment,
-  }) async {
-    _reached(address, environment);
-    if (versionCheckError case final error?) throw error;
-    versionChecks[address] = on;
-  }
-
-  @override
-  Future<List<String>> fixVersion(
-    String? address,
-    String server, {
-    String? environment,
-  }) => throw UnimplementedError();
-
-  @override
-  Future<BridgeFollowedSets> sets(String? address, {String? environment}) =>
-      throw UnimplementedError();
-
-  @override
-  Future<Map<String, int>> setThreads(String? address, {String? environment}) =>
-      throw UnimplementedError();
 
   final reachable = <String?>{};
 
@@ -183,44 +115,6 @@ class FakeLinks(
   }
 
   @override
-  Future<BridgeApplyReport> apply(
-    String? address,
-    BridgeFollows follows,
-    BridgeCapabilities desired,
-    List<BridgeBlock> overwrite,
-    List<BridgeBlock> leave, {
-    String? environment,
-  }) async => const BridgeApplyReport(blocks: [], values: []);
-
-  @override
-  Future<BridgeApplyReport> compare(
-    String? address,
-    String workspace,
-    BridgeCapabilities desired, {
-    String? environment,
-  }) async => const BridgeApplyReport(blocks: [], values: []);
-
-  @override
-  Future<BridgeGitHubStatus> githubStatus(String? address) async =>
-      const BridgeGitHubStatus(state: .signedIn, login: 'akim');
-
-  @override
-  Future<BridgeCapabilities> current(
-    String? address, {
-    String? environment,
-  }) async =>
-      const BridgeCapabilities(instructions: [], skills: [], mcpServers: []);
-
-  @override
-  Future<BridgeCheck> check(
-    String? address,
-    String file,
-    String text, {
-    required bool mcpServer,
-    String? environment,
-  }) => throw UnimplementedError();
-
-  @override
   Future<void> connect(String? address) async {}
 
   @override
@@ -231,6 +125,45 @@ class FakeLinks(
     started.add(address);
     if (starting case final starting?) return starting(address);
     return startFailure;
+  }
+}
+
+class _LinkedHost(
+  final FakeLinks links,
+  final String? address,
+  final String? asked,
+) extends FakeAgentHost {
+  void _reached() {
+    if (asked != null && asked != links.environmentOf(address)) {
+      throw StateError('another host');
+    }
+  }
+
+  @override
+  Future<BridgeFollows?> capabilitiesFollows() async {
+    final reported = links.hostFollows[address];
+    await links.reading?.call();
+    return reported;
+  }
+
+  @override
+  Future<void> capabilitiesFollow(BridgeFollows follows) async {
+    _reached();
+    links.followed.add((address, follows));
+    links.hostFollows[address] = follows;
+  }
+
+  @override
+  Future<BridgeVersions> capabilitiesVersions() async => BridgeVersions(
+    check: links.versionChecks[address] ?? (throw StateError('no answer')),
+    servers: const [],
+  );
+
+  @override
+  Future<void> capabilitiesSetVersionCheck(bool on) async {
+    _reached();
+    if (links.versionCheckError case final error?) throw error;
+    links.versionChecks[address] = on;
   }
 }
 

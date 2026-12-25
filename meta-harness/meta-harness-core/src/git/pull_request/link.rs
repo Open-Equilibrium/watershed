@@ -25,7 +25,6 @@ pub struct LinkedPullRequest {
     pub source: String,
     pub read: bool,
     pub pull_request: PullRequestSummary,
-    #[serde(default)]
     pub watching: bool,
 }
 

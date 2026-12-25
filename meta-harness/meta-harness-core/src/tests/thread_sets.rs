@@ -127,6 +127,27 @@ fn offered(sets: Option<Sets>) -> Offered {
 }
 
 #[test]
+fn a_host_that_does_not_tell_yet_who_reaches_lost_tools_is_still_read() {
+    fn without<T: serde::Serialize + serde::de::DeserializeOwned>(told: &T) -> T {
+        let mut told = serde_json::to_value(told).unwrap();
+        told.as_object_mut()
+            .unwrap()
+            .remove("reaches_lost")
+            .unwrap();
+        serde_json::from_value(told).unwrap()
+    }
+    let summary = thread_summary(&row("t", json!({}), Value::Null), None);
+    assert_eq!(without(&summary), summary);
+    let tools = ThreadTools {
+        set: ThreadSet::None,
+        changes: ToolChanges::default(),
+        pending: false,
+        reaches_lost: false,
+    };
+    assert_eq!(without(&tools), tools);
+}
+
+#[test]
 fn a_thread_gets_its_set_with_its_own_changes_and_an_unknown_set_gives_nothing() {
     let everyday = sets(
         Some("everyday"),

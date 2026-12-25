@@ -93,7 +93,7 @@ fn a_provider_update_is_offered_only_when_its_latest_version_works() {
         shown,
         [
             ("Codex", Some("1.0.0"), true, UpdateState::Idle),
-            ("Claude", Some("2.0.0"), false, UpdateState::Succeeded),
+            ("Claude Code", Some("2.0.0"), false, UpdateState::Succeeded),
         ]
     );
     assert!(updates[1].finished_ms.is_some());

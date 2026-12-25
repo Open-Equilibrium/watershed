@@ -892,12 +892,7 @@ class const _ProfileBadge(final String name) extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: 112),
         padding: const .symmetric(horizontal: WsMetrics.space2),
         decoration: roundedBox(null, border: ws.borderStrong),
-        child: Text(
-          name,
-          maxLines: 1,
-          overflow: .ellipsis,
-          style: smallStyle(ws.textMuted),
-        ),
+        child: OneLine(name, smallStyle(ws.textMuted)),
       ),
     );
   }

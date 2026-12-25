@@ -19,14 +19,7 @@ class CardLimit {
     : label = window.label,
       remaining = window.remainingPercent,
       resetsAt = window.resetsAtMs,
-      pace =
-          paceOfWindow(window, now) ??
-          switch (window.pace) {
-            .ahead => .ahead,
-            .on_ => .on,
-            .under => .under,
-            null => null,
-          },
+      pace = paceOfWindow(window, now) ?? window.pace,
       accounts = 1,
       restores = null,
       from = const [];
@@ -34,7 +27,7 @@ class CardLimit {
   final String label;
   final int remaining;
   final int? resetsAt;
-  final UsagePace? pace;
+  final BridgePace? pace;
   final int accounts;
   final int? restores;
   final String? account;

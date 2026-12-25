@@ -14,7 +14,7 @@ class ServerToolLists(CapabilitiesSync sync, {super.clock})
 
   @override
   Future<List<BridgeServerTools>> read(String? address, String? environment) =>
-      links.serverTools(address, environment: environment);
+      links.host(address, environment).capabilitiesServerTools();
 
   BridgeServerTools? of(String server) {
     BridgeServerTools? newest;
@@ -43,11 +43,9 @@ class ServerToolLists(CapabilitiesSync sync, {super.clock})
     changed();
     final address = hosts.first;
     try {
-      final found = await links.lookUpTools(
-        address,
-        server,
-        environment: links.environmentOf(address),
-      );
+      final found = await links
+          .host(address, links.environmentOf(address))
+          .capabilitiesLookUpTools(server);
       replace(
         address,
         (held) => [

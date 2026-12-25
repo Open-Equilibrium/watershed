@@ -452,16 +452,8 @@ class ModelMenuState() extends State<ModelMenu> {
           padding: const .all(2),
           decoration: starring ? roundedBox(null, border: ws.accent) : null,
           child: starred
-              ? Icon(
-                  Icons.star_rounded,
-                  size: WsMetrics.iconSm,
-                  color: ws.warning,
-                )
-              : Icon(
-                  LucideIcons.star,
-                  size: WsMetrics.iconSm,
-                  color: ws.textFaint,
-                ),
+              ? SmallIcon(Icons.star_rounded, ws.warning)
+              : SmallIcon(LucideIcons.star, ws.textFaint),
         ),
       ),
     );
@@ -501,18 +493,9 @@ class ModelMenuState() extends State<ModelMenu> {
         child: Row(
           spacing: WsMetrics.space2,
           children: [
-            Flexible(
-              child: Text(row.model.name, maxLines: 1, overflow: .ellipsis),
-            ),
+            Flexible(child: OneLine(row.model.name, null)),
             if (row.model.subProvider case final sub?)
-              Flexible(
-                child: Text(
-                  sub,
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: smallStyle(ws.textFaint),
-                ),
-              ),
+              Flexible(child: OneLine(sub, smallStyle(ws.textFaint))),
             if (row.model.isNew) const _Badge('New'),
             if (!row.provider.available) const _Badge('Unavailable'),
           ],

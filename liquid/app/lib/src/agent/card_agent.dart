@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../listening.dart';
 import '../menu.dart';
 import '../theme/icons.dart';
@@ -78,13 +79,7 @@ class _AgentSectionState() extends State<AgentSection> with Listening {
     final instructionsRow = CardRow(
       onTap: () => showEditInstructions(context, agents, widget.hosted),
       children: [
-        Expanded(
-          child: Text(
-            grouped ? 'This agent' : 'Instructions',
-            maxLines: 1,
-            overflow: .ellipsis,
-          ),
-        ),
+        Expanded(child: OneLine(grouped ? 'This agent' : 'Instructions', null)),
         Text('Edit', style: link),
       ],
     );
@@ -128,11 +123,9 @@ class _AgentSectionState() extends State<AgentSection> with Listening {
                     ),
                   ),
                   Flexible(
-                    child: Text(
+                    child: OneLine(
                       agent.named ? agent.title : 'Not named yet',
-                      maxLines: 1,
-                      overflow: .ellipsis,
-                      style: faint,
+                      faint,
                     ),
                   ),
                 ],
@@ -202,20 +195,13 @@ class _AgentSectionState() extends State<AgentSection> with Listening {
               ? () => unawaited(Process.run('open', [agent.memory]))
               : null,
           children: [
-            const Expanded(
-              child: Text('Memory', maxLines: 1, overflow: .ellipsis),
-            ),
+            const Expanded(child: OneLine('Memory', null)),
             if (local) Text('Show in Finder', style: link),
           ],
         ),
         Padding(
           padding: const .fromLTRB(10, 0, 10, WsMetrics.space2),
-          child: Text(
-            agent.memory,
-            maxLines: 1,
-            overflow: .ellipsis,
-            style: monoStyle(context, color: ws.textFaint),
-          ),
+          child: OneLine(agent.memory, monoStyle(context, color: ws.textFaint)),
         ),
         if (earlier.isNotEmpty)
           _Earlier(
@@ -262,15 +248,9 @@ class const _Earlier({
       trigger: (open) => CardRow(
         onTap: open,
         children: [
-          const Expanded(
-            child: Text('Earlier threads', maxLines: 1, overflow: .ellipsis),
-          ),
+          const Expanded(child: OneLine('Earlier threads', null)),
           Text('${earlier.length}', style: smallStyle(ws.accent)),
-          Icon(
-            LucideIcons.chevronRight,
-            size: WsMetrics.iconSm,
-            color: ws.accent,
-          ),
+          SmallIcon(LucideIcons.chevronRight, ws.accent),
         ],
       ),
     );

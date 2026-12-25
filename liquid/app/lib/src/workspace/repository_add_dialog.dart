@@ -162,11 +162,7 @@ class _RepositoryAddDialogState() extends State<RepositoryAddDialog> {
                 decoration: InputDecoration(
                   isDense: true,
                   hintText: 'Search your projects’ repositories',
-                  prefixIcon: Icon(
-                    LucideIcons.search,
-                    size: WsMetrics.iconSm,
-                    color: ws.textFaint,
-                  ),
+                  prefixIcon: SmallIcon(LucideIcons.search, ws.textFaint),
                   prefixIconConstraints: const BoxConstraints(minWidth: 28),
                   border: OutlineInputBorder(
                     borderRadius: .circular(WsMetrics.radius),
@@ -219,11 +215,7 @@ class _RepositoryAddDialogState() extends State<RepositoryAddDialog> {
               ),
               const SizedBox(width: WsMetrics.space2),
               Text(host?.name ?? '', style: uiStyle(ws.text)),
-              Icon(
-                LucideIcons.chevronDown,
-                size: WsMetrics.iconSm,
-                color: ws.textFaint,
-              ),
+              SmallIcon(LucideIcons.chevronDown, ws.textFaint),
             ],
           ),
         ),
@@ -512,18 +504,8 @@ class const _RepositoryOption({
                     child: Column(
                       crossAxisAlignment: .start,
                       children: [
-                        Text(
-                          label,
-                          maxLines: 1,
-                          overflow: .ellipsis,
-                          style: uiStyle(faint ? ws.textFaint : ws.text),
-                        ),
-                        Text(
-                          note,
-                          maxLines: 1,
-                          overflow: .ellipsis,
-                          style: smallStyle(ws.textFaint),
-                        ),
+                        OneLine(label, uiStyle(faint ? ws.textFaint : ws.text)),
+                        OneLine(note, smallStyle(ws.textFaint)),
                         if (error case final error?)
                           Text(error, style: smallStyle(ws.danger)),
                       ],

@@ -360,11 +360,7 @@ class const NotSetPopup({
             Row(
               spacing: WsMetrics.space2,
               children: [
-                Icon(
-                  LucideIcons.server,
-                  size: WsMetrics.iconSm,
-                  color: set ? ws.textMuted : ws.warning,
-                ),
+                SmallIcon(LucideIcons.server, set ? ws.textMuted : ws.warning),
                 Expanded(
                   child: Text(
                     title,

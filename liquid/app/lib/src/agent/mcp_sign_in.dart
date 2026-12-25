@@ -56,7 +56,7 @@ class const McpSignInNotice({
       child: Row(
         spacing: WsMetrics.space3,
         children: [
-          Icon(LucideIcons.plug, size: WsMetrics.iconSm, color: ws.textMuted),
+          SmallIcon(LucideIcons.plug, ws.textMuted),
           Expanded(
             child: Column(
               crossAxisAlignment: .start,
@@ -91,7 +91,7 @@ class const McpSignInNotice({
       child: Row(
         spacing: WsMetrics.space3,
         children: [
-          Icon(LucideIcons.check, size: WsMetrics.iconSm, color: ws.success),
+          SmallIcon(LucideIcons.check, ws.success),
           Expanded(
             child: Text(
               'Signed in to ${asked.server}',

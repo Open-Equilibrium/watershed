@@ -333,7 +333,6 @@ List<(MenuItem, String?)> buildMenuItems(
   final openPr = status.pullRequest?.state == 'open';
   final behind = status.behind > 0;
   final ahead = status.ahead > 0;
-  final reachable = status.upstream || status.remote;
   String? reason(String? why) => busy ? 'Git action in progress.' : why;
   final commit = reason(
     status.changes.isEmpty
@@ -344,7 +343,6 @@ List<(MenuItem, String?)> buildMenuItems(
   final push = reason(switch (()) {
     _ when !branch => 'Detached HEAD: check out a branch before pushing.',
     _ when behind => 'Branch is behind upstream. Pull/rebase before pushing.',
-    _ when !reachable => 'Add an “origin” remote before pushing.',
     _ when !ahead => 'No local commits to push.',
     _ => null,
   });
@@ -352,8 +350,6 @@ List<(MenuItem, String?)> buildMenuItems(
   final create = reason(switch (()) {
     _ when !branch =>
       'Detached HEAD: check out a branch before creating a ${terms.singular}.',
-    _ when !reachable =>
-      'Add an “origin” remote before creating a ${terms.singular}.',
     _ when (status.aheadOfDefault ?? status.ahead) <= 0 =>
       'No local commits to include in a ${terms.singular}.',
     _ when behind =>

@@ -8,12 +8,9 @@ import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'agent/chat_settings.dart';
 import 'agent_hosts/agent_hosts.dart';
 import 'app_locale.dart';
-import 'rust/api/capabilities.dart';
-import 'rust/api/github.dart';
 import 'rust/api/replica.dart';
 import 'settings_file.dart';
 import 'rust/api/session.dart';
-import 'rust/api/thread_tools.dart';
 import 'session/backend.dart';
 import 'session/other_git_hosts.dart';
 import 'session/private_text.dart';
@@ -212,25 +209,13 @@ class RustAgentHostLinks(
     return null;
   }
 
-  HostBackend _connected(String? address, [String? environment]) =>
+  @override
+  HostBackend host(String? address, [String? environment]) =>
       _state.answers(address)
       ? _state.liveHost(address, environment)
       : throw AgentHostsError(
           'Liquid is not connected to ${address ?? thisMacName}.',
         );
-
-  @override
-  Future<BridgeFollows?> follows(
-    String? address, {
-    String? environment,
-  }) async => _connected(address, environment).capabilitiesFollows();
-
-  @override
-  Future<void> follow(
-    String? address,
-    BridgeFollows follows, {
-    String? environment,
-  }) async => _connected(address, environment).capabilitiesFollow(follows);
 
   @override
   Listenable get connections => _state.hostProblems;
@@ -240,95 +225,6 @@ class RustAgentHostLinks(
 
   @override
   String? environmentOf(String? address) => _state.environmentOf(address);
-
-  @override
-  Future<BridgeApplyReport> apply(
-    String? address,
-    BridgeFollows follows,
-    BridgeCapabilities desired,
-    List<BridgeBlock> overwrite,
-    List<BridgeBlock> leave, {
-    String? environment,
-  }) async => _connected(
-    address,
-    environment,
-  ).capabilitiesApply(follows, desired, overwrite, leave);
-
-  @override
-  Future<BridgeApplyReport> compare(
-    String? address,
-    String workspace,
-    BridgeCapabilities desired, {
-    String? environment,
-  }) async =>
-      _connected(address, environment).capabilitiesCompare(workspace, desired);
-
-  @override
-  Future<BridgeCapabilities> current(
-    String? address, {
-    String? environment,
-  }) async => _connected(address, environment).capabilitiesCurrent();
-
-  @override
-  Future<BridgeGitHubStatus> githubStatus(String? address) async =>
-      _connected(address).githubStatus();
-
-  @override
-  Future<BridgeVersions> versions(
-    String? address, {
-    String? environment,
-  }) async => _connected(address, environment).capabilitiesVersions();
-
-  @override
-  Future<void> setVersionCheck(
-    String? address, {
-    required bool on,
-    String? environment,
-  }) async => _connected(address, environment).capabilitiesSetVersionCheck(on);
-
-  @override
-  Future<List<String>> fixVersion(
-    String? address,
-    String server, {
-    String? environment,
-  }) async => _connected(address, environment).capabilitiesFixVersion(server);
-
-  @override
-  Future<List<BridgeServerTools>> serverTools(
-    String? address, {
-    String? environment,
-  }) async => _connected(address, environment).capabilitiesServerTools();
-
-  @override
-  Future<BridgeServerTools> lookUpTools(
-    String? address,
-    String server, {
-    String? environment,
-  }) async => _connected(address, environment).capabilitiesLookUpTools(server);
-
-  @override
-  Future<BridgeFollowedSets> sets(
-    String? address, {
-    String? environment,
-  }) async => _connected(address, environment).capabilitiesSets();
-
-  @override
-  Future<Map<String, int>> setThreads(
-    String? address, {
-    String? environment,
-  }) async => _connected(address, environment).capabilitiesSetThreads();
-
-  @override
-  Future<BridgeCheck> check(
-    String? address,
-    String file,
-    String text, {
-    required bool mcpServer,
-    String? environment,
-  }) async => _connected(
-    address,
-    environment,
-  ).capabilitiesCheck(file, text, mcpServer: mcpServer);
 
   @override
   void disconnect(String address) {

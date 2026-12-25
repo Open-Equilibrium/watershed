@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
 use super::{Blocks, Change, MAX_ENTRIES, MAX_SUMMARY, Sent, ValueKeys, check_text, json, shared};
-use crate::store::failed;
+use crate::database::Database;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS follows (
@@ -201,23 +201,19 @@ pub(crate) fn check(follows: &Follows, overwrite: &[Block], leave: &[Block]) -> 
 }
 
 pub(crate) fn follows(db: &Connection) -> Result<Option<Follows>, String> {
-    db.query_row("SELECT workspace, name FROM follows", [], |row| {
+    db.found("SELECT workspace, name FROM follows", [], |row| {
         Ok(Follows {
             workspace: row.get(0)?,
             name: row.get(1)?,
         })
     })
-    .optional()
-    .map_err(failed)
 }
 
 pub(crate) fn follow(db: &Connection, follows: &Follows) -> Result<(), String> {
-    db.execute(
+    db.run(
         "INSERT OR REPLACE INTO follows (only, workspace, name) VALUES (0, ?1, ?2)",
         params![follows.workspace, follows.name],
     )
-    .map(drop)
-    .map_err(failed)
 }
 
 pub(crate) fn followed(db: &Connection, workspace: &str) -> Result<(), String> {
@@ -231,13 +227,11 @@ pub(crate) fn followed(db: &Connection, workspace: &str) -> Result<(), String> {
 }
 
 pub(crate) fn baseline(db: &Connection, workspace: &str) -> Result<Blocks, String> {
-    db.query_row(
+    db.found(
         "SELECT blocks FROM baseline WHERE workspace = ?1",
         [workspace],
         |row| row.get::<_, String>(0),
-    )
-    .optional()
-    .map_err(failed)?
+    )?
     .map_or(Ok(Blocks::default()), |text| shared::load(db, &text))
 }
 
@@ -246,23 +240,19 @@ pub(crate) fn set_baseline(
     workspace: &str,
     blocks: &Blocks,
 ) -> Result<(), String> {
-    db.execute(
+    db.run(
         "INSERT INTO baseline (workspace, blocks) VALUES (?1, ?2)
          ON CONFLICT (workspace) DO UPDATE SET blocks = excluded.blocks",
         params![workspace, shared::save(db, blocks)?],
     )
-    .map(drop)
-    .map_err(failed)
 }
 
 pub(crate) fn sent(db: &Connection, workspace: &str) -> Result<Option<Sent>, String> {
-    db.query_row(
+    db.found(
         "SELECT sent FROM baseline WHERE workspace = ?1",
         [workspace],
         |row| row.get::<_, Option<String>>(0),
-    )
-    .optional()
-    .map_err(failed)?
+    )?
     .flatten()
     .map(|text| {
         serde_json::from_str(&text).map_err(|e| format!("The Meta-Harness store is damaged: {e}"))
@@ -275,10 +265,8 @@ pub(crate) fn set_sent(
     workspace: &str,
     sent: Option<&Sent>,
 ) -> Result<(), String> {
-    db.execute(
+    db.run(
         "UPDATE baseline SET sent = ?2 WHERE workspace = ?1",
         params![workspace, sent.map(json)],
     )
-    .map(drop)
-    .map_err(failed)
 }

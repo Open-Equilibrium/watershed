@@ -39,7 +39,6 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/live.dart';
 import 'package:liquid/src/session/chat_items.dart' show idleActivity;
-import 'package:liquid/src/settings/host_settings_pane.dart';
 import 'package:liquid/src/settings/snooze_options.dart';
 
 import 'usage_kit.dart';
@@ -815,7 +814,10 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     calls.add('host settings');
     await hook('updateHostSettings');
     if (hostSettingsError case final error?) throw error;
-    hostSettingsValue = applyHostSettingsPatch(hostSettingsValue, patch);
+    hostSettingsValue = patchedHostSettings(
+      settings: hostSettingsValue,
+      patch: patch,
+    );
   }
 
   BridgeProjectSettings projectSettingsOf(String root) =>

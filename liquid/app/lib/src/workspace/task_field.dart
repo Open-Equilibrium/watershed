@@ -5,7 +5,7 @@ import '../pasted_keys/key_pastes.dart';
 import '../rust/api/database.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'field_panel.dart' show fieldKindIcon;
+import 'field_panel.dart' show ShownField;
 
 class const TaskField({
   super.key,
@@ -119,7 +119,7 @@ class _TaskFieldState() extends State<TaskField> {
       height: WsMetrics.rowMenu * _offered.length + 2 * WsMetrics.space1,
       menu: (_) => _picker.menu(
         (index, take) => MenuRow(
-          icon: fieldKindIcon(_offered[index].kind),
+          icon: _offered[index].shown.icon,
           label: _offered[index].name,
           onTap: take,
         ),

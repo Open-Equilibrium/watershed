@@ -50,14 +50,9 @@ class const ArrangeBar({
           Icon(LucideIcons.layoutGrid, size: 16, color: ws.accent),
           const SizedBox(width: WsMetrics.space3),
           Flexible(
-            child: Text(
+            child: OneLine(
               'Arranging ${titled(title)}',
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: TextStyle(
-                color: ws.accent,
-                fontWeight: WsMetrics.fwSemibold,
-              ),
+              TextStyle(color: ws.accent, fontWeight: WsMetrics.fwSemibold),
             ),
           ),
           const SizedBox(width: WsMetrics.space3),

@@ -216,6 +216,9 @@ impl BridgeMutation {
             SetPrefix { block, field, prefix }
             RenameField { block, field, name = text }
             SetFieldKind { block, field, kind: kind()?, several: self.on }
+            SetFieldAddress {
+                block, field, address: needed(&self.address, "address")?.mirror()
+            }
             SetFieldSeveral { block, field, several: self.on, rest: self.text.clone() }
             SetFieldFormat {
                 block, field, format: needed(&self.format, "the number format")?.clone().mirror()
