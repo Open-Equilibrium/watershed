@@ -47,7 +47,10 @@ impl Drop for OwnTime {
 #[cfg(test)]
 mod tests {
     use super::OwnTime;
-    use std::{thread::sleep, time::Duration};
+    use std::{
+        thread::sleep,
+        time::{Duration, Instant},
+    };
 
     const LIMIT: Duration = Duration::from_secs(10);
     const STEP: Duration = Duration::from_millis(40);
@@ -72,11 +75,16 @@ mod tests {
     #[test]
     fn the_own_time_of_an_app_inside_granted_work_still_counts() {
         let mut outer = OwnTime::start(LIMIT);
+        let began = Instant::now();
         let left = moved(&mut outer, || {
             let mut inner = OwnTime::start(LIMIT);
             sleep(5 * STEP);
             inner.grant(|| sleep(STEP));
         });
-        assert!(left >= STEP && left < 4 * STEP, "{left:?}");
+        let whole = began.elapsed();
+        assert!(
+            left >= STEP && left <= whole - 5 * STEP,
+            "{left:?} of {whole:?}"
+        );
     }
 }
