@@ -196,15 +196,15 @@ fn a_proposal_that_names_no_agent_host_is_never_approved() {
 #[test]
 fn a_cleanup_on_open_that_failed_is_told_once() {
     let mut w = opened_on_a_full_disk();
-    let told = w.tell_held().map(|why| format!("{why:?}"));
+    let told = w.tell_not_cleaned().map(|why| format!("{why:?}"));
     assert!(told.is_some_and(|why| why.contains("disk full")));
-    assert_eq!(w.tell_held(), None);
+    assert_eq!(w.tell_not_cleaned(), None);
     let inner = std::mem::take(&mut w.store.inner);
     let mut w = Workspace::open(Flaky {
         inner,
         ..Flaky::default()
     })
     .unwrap();
-    assert_eq!(w.tell_held(), None);
+    assert_eq!(w.tell_not_cleaned(), None);
     assert!(w.proposals().unwrap().is_empty());
 }

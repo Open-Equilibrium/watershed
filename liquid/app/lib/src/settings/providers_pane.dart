@@ -43,6 +43,7 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
   List<BridgeProviderStatus>? _statuses;
   final _access = <String, bool>{};
   final _refused = <String, String>{};
+  final _unchecked = <String, Object>{};
   final _reset = <String, List<String>>{};
   final _textGeneration = GlobalKey<_TextGenerationRowState>();
   final _revealed = GlobalKey();
@@ -116,15 +117,12 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
     } on Object catch (error) {
       failed = error;
     }
-    if (mounted) await _changed();
-    if (!mounted || failed == null) return;
-    final name = _statuses
-        ?.where((status) => status.instance == instance)
-        .firstOrNull
-        ?.name;
-    setState(
-      () => _refused[instance] = 'Could not check ${name ?? instance}: $failed',
-    );
+    if (!mounted) return;
+    setState(() {
+      _unchecked.remove(instance);
+      if (failed != null) _unchecked[instance] = failed;
+    });
+    await _changed();
   }
 
   Future<List<String>> _using(HostBackend host, String instance) async {
@@ -154,6 +152,7 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
   }) async {
     setState(() {
       _refused.remove(status.instance);
+      _unchecked.remove(status.instance);
       _reset.remove(status.instance);
     });
     try {
@@ -268,9 +267,14 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
           address: widget.address,
           status: status,
           place: widget.place,
-          problem: _refused[status.instance],
+          problem:
+              _refused[status.instance] ??
+              switch (_unchecked[status.instance]) {
+                final error? => 'Could not refresh ${status.name}: $error',
+                null => null,
+              },
           reset: _reset[status.instance] ?? const [],
-          onChanged: _changed,
+          onSetUp: () => _probe(status.instance),
           onEnabled: (enabled) => unawaited(
             enabled
                 ? _change(
@@ -388,7 +392,7 @@ class const _ProviderStatusRow({
   required final String place,
   required final String? problem,
   required final List<String> reset,
-  required final Future<void> Function() onChanged,
+  required final Future<void> Function() onSetUp,
   required final ValueChanged<bool> onEnabled,
   required final VoidCallback onRemove,
   required final void Function(String model, {required bool added}) onModel,
@@ -481,7 +485,7 @@ class const _ProviderStatusRow({
             status: status,
             offer: offer,
             place: place,
-            onChanged: onChanged,
+            onFinished: onSetUp,
           ),
         if (status.customModels case final models?)
           CustomModels(

@@ -7,7 +7,6 @@ import '../listening.dart';
 import '../rust/api/provider_setup.dart';
 import '../rust/api/session.dart';
 import '../rust/api/timeline.dart';
-import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -27,10 +26,7 @@ class const ThreadProblems({super.key, required final SessionState state})
 class _ThreadProblemsState() extends State<ThreadProblems> with Listening {
   late final ThreadSession _thread = widget.state.thread;
   late final _dismissed = widget.state.dismissedProblems;
-  List<BridgeProviderStatus> _statuses = const [];
-  HostBackend? _statusesOf;
   late var _run = _thread.status.value;
-  var _reads = 0;
   var _refreshing = false;
 
   @override
@@ -64,19 +60,24 @@ class _ThreadProblemsState() extends State<ThreadProblems> with Listening {
   }
 
   Future<void> _read() async {
-    final read = ++_reads;
-    final host = _thread.viewHost;
-    var statuses = const <BridgeProviderStatus>[];
     try {
-      statuses = await host?.providerStatuses() ?? statuses;
-    } on Object catch (_) {
-      if (identical(host, _statusesOf)) return;
+      await widget.state.providerStatuses.ask(
+        _thread.viewAddress,
+        (host) => host.providerStatuses(),
+        (_) {},
+      );
+    } on Object catch (_) {}
+    if (mounted) _rebuild();
+  }
+
+  List<BridgeProviderStatus> get _statuses {
+    final address = _thread.viewAddress;
+    final environment = _thread.environment;
+    if (environment != null &&
+        !widget.state.lastAnsweredAt(address, environment)) {
+      return const [];
     }
-    if (!mounted || read != _reads) return;
-    setState(() {
-      _statuses = statuses;
-      _statusesOf = host;
-    });
+    return widget.state.providerStatuses.last(address) ?? const [];
   }
 
   Future<void> _refresh(BridgeProviderStatus status) async {

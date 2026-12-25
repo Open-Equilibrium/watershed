@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/host_notices.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
+import 'package:liquid/src/session/session_state.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -36,6 +37,12 @@ BridgeThreadActivity _failed(String source, {String? detail}) =>
         source: source,
       ),
     );
+
+class _SilentHost() extends FakeAgentHost {
+  @override
+  Future<List<BridgeProviderStatus>> providerStatuses() async =>
+      throw 'timed out';
+}
 
 void main() {
   setUp(readPlainMarkdown);
@@ -100,6 +107,16 @@ void main() {
     await chat.setTurns([turnOf(1)]);
     expect(chat.host.failures, isEmpty);
     expectOne(signedOut);
+
+    chat.state.failHost(null, 'offline');
+    await tester.pumpAndSettle();
+    expectOne(signedOut);
+    await chat.state.addHost(null, _SilentHost());
+    await tester.pumpAndSettle();
+    expectOne(signedOut);
+    await chat.state.addHost(null, FakeAgentHost()..providerStatusList = []);
+    await tester.pumpAndSettle();
+    expectNone(signedOut);
   });
 
   testWidgets('a dismissed provider problem stays away in other threads until '

@@ -140,7 +140,7 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
   final _followed = <(String, String), _Followed>{};
   final _turns = <(String, String), _AgentTurns>{};
   final _reading = <(String, String)>{};
-  final _unread = <(String, String)>{};
+  final _unread = <(String, String), Object>{};
   final _asked = <String, _Asked>{};
   Set<String?> _addresses = const {};
   Timer? _collect;
@@ -396,8 +396,8 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
 
   void _tryLater() {
     if (_disposed) return;
-    _later?.cancel();
-    _later = Timer(again, () {
+    _later ??= Timer(again, () {
+      _later = null;
       _readAgain();
       _askHosts();
       _confirm();
@@ -981,6 +981,7 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
     );
     final known = _turns[key];
     if (known?.seen != seen &&
+        _unread[key] != seen &&
         _session.answers(listed.address) &&
         _reading.add(key)) {
       unawaited(_readTurns(key, listed, seen));
@@ -1002,10 +1003,12 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
         (session) => session.turns(),
       );
     } on Object catch (_) {
-      _unread.add(key);
+      _unread[key] = seen;
+      _reading.remove(key);
       return _tryLater();
     }
     _turns[key] = (seen: seen, turns: turns);
+    _unread.remove(key);
     _reading.remove(key);
     if (_disposed) return;
     _tell();
@@ -1014,7 +1017,6 @@ class RowAgents(final WorkspaceState _workspace, final SessionState _session)
 
   void _readAgain() {
     if (_unread.isEmpty) return;
-    _reading.removeAll(_unread);
     _unread.clear();
     notifyListeners();
   }

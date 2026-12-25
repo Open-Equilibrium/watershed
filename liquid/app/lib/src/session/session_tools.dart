@@ -29,8 +29,7 @@ class ThreadTools(final ThreadSession _thread) extends ChangeNotifier {
 
   SessionState get _state => _thread._state;
 
-  String? get _address =>
-      _thread.draft ? _thread.startHostAddress : _thread.address;
+  String? get _address => _thread.viewAddress;
 
   bool get _tide => _thread.builtIn || _thread.sessionBuiltIn.value;
 

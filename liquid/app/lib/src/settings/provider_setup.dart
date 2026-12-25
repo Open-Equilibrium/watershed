@@ -20,7 +20,7 @@ class const ProviderSetupLines({
   required final BridgeProviderStatus status,
   required final BridgeSetupOffer offer,
   required final String place,
-  required final Future<void> Function() onChanged,
+  required final Future<void> Function() onFinished,
 }) extends StatefulWidget {
   @override
   State<ProviderSetupLines> createState() => _ProviderSetupLinesState();
@@ -103,14 +103,7 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
 
   Future<void> _finished() async {
     _finishing = true;
-    try {
-      await widget.host.refreshProvider(_instance);
-    } on Object catch (error) {
-      if (mounted) {
-        setState(() => _problem = 'Could not refresh $_name: $error');
-      }
-    }
-    if (mounted) await widget.onChanged();
+    await widget.onFinished();
     if (mounted) setState(() => _finishing = false);
   }
 

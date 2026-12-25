@@ -200,7 +200,9 @@ impl LiquidWorkspace {
         let mut inner = self.state()?;
         let mut answer = asked.answer(&mut inner.workspace, self.registry.as_deref());
         if let (BridgeQueryKind::Workspace, Ok(answer)) = (query.kind, &mut answer) {
-            answer.unsaved = inner.workspace.tell_held().map(message);
+            let held = inner.workspace.tell_held();
+            let unsaved = held.or_else(|| inner.workspace.tell_not_cleaned());
+            answer.unsaved = unsaved.map(message);
         }
         inner.release_unfollowed();
         answer
