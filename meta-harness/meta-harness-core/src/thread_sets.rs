@@ -46,6 +46,8 @@ pub struct ThreadTools {
     pub set: ThreadSet,
     pub changes: ToolChanges,
     pub pending: bool,
+    #[serde(default)]
+    pub reaches_lost: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -428,6 +430,7 @@ impl Offered {
                 set: ThreadSet::Custom,
                 changes,
                 pending: false,
+                reaches_lost: false,
             });
         }
         let nothing = Binding::default();
@@ -452,6 +455,7 @@ impl Offered {
                 servers,
             },
             pending: self.tools(bound) != *actual,
+            reaches_lost: false,
         })
     }
 }
