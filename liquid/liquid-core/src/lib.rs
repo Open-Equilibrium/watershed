@@ -281,7 +281,6 @@ pub use mutation::{
 };
 pub use numbering::IdOffer;
 pub use outside_row::{HeldRow, Misfit, OutsideState};
-pub use page_template::MAX_PAGES_STARTED_AGAIN;
 pub use page_told::Heard;
 pub use pasted_table::MadeTable;
 pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};

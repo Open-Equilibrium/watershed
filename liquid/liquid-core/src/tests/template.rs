@@ -256,6 +256,12 @@ fn a_refusal_names_how_many_of_the_chosen_pages_start_again_at_once() {
         assert_eq!(refusal(blocks), None);
     }
     let refused = [
+        (vec![20; 101], "At most 100 of these Pages at once."),
+        (vec![1; 5_000], "At most 100 of these Pages at once."),
+        (
+            vec![200; 500],
+            "At most 10 of these Pages at once: each has 200 Blocks.",
+        ),
         (
             vec![21; 100],
             "At most 95 of these Pages at once: each has 21 Blocks.",

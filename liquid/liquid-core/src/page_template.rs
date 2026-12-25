@@ -23,7 +23,7 @@ use crate::{
     ViewId,
 };
 
-pub const MAX_PAGES_STARTED_AGAIN: usize = 100;
+const MAX_PAGES_STARTED_AGAIN: usize = 100;
 const MAX_BLOCKS_STARTED_AGAIN: usize = 2_000;
 
 const NOT_WRITTEN: &str =
@@ -167,15 +167,16 @@ pub(crate) fn fits(mut blocks: Vec<usize>) -> Result<(), Error> {
         sum += **blocks;
         sum <= MAX_BLOCKS_STARTED_AGAIN
     });
-    let most = within.count().max(1);
+    let most = within.count().clamp(1, MAX_PAGES_STARTED_AGAIN);
     if blocks.len() <= most {
         return Ok(());
     }
     let why = match blocks.first() == blocks.last() {
-        true => format!("each has {} Blocks", blocks[0]),
-        false => "together they have more than 2,000 Blocks".to_owned(),
+        _ if most == MAX_PAGES_STARTED_AGAIN => String::new(),
+        true => format!(": each has {} Blocks", blocks[0]),
+        false => ": together they have more than 2,000 Blocks".to_owned(),
     };
-    let pages = format!("At most {most} of these Pages at once: {why}.");
+    let pages = format!("At most {most} of these Pages at once{why}.");
     Err(Error::Refused(pages))
 }
 
@@ -658,11 +659,6 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         rows: &[RowId],
     ) -> Result<Written, Error> {
-        if rows.len() > MAX_PAGES_STARTED_AGAIN {
-            return Err(Error::Refused(format!(
-                "At most {MAX_PAGES_STARTED_AGAIN} Pages can start again at once."
-            )));
-        }
         let shown = self.table_shows(table)?;
         let Some(template) = shown else {
             return Err(refused("This Table has no Page template."));
@@ -670,28 +666,28 @@ impl<S: Store> Workspace<S> {
         if !self.is_shown_template(&template)? {
             return Err(refused(OWN_TABLES));
         }
-        let mut again = Vec::new();
-        for row in rows.iter().collect::<BTreeSet<_>>() {
+        let new = self.view_count(&template)?;
+        let (mut again, mut blocks) = (Vec::new(), Vec::new());
+        let mut seen = BTreeSet::new();
+        for row in rows.iter().filter(|row| seen.insert(*row)) {
+            if again.len() > MAX_PAGES_STARTED_AGAIN {
+                break;
+            }
             let page = self.row_page(table, row)?;
             if self.is_closed(&page)? {
                 return Err(refused(CLOSED));
             }
-            if self.holds_own(&page)? {
-                let views = self.views(&page, 0, usize::MAX)?;
-                again.push((page, views));
+            if self.is_stored(&Document::Page(page.clone()))? && self.holds_own(&page)? {
+                blocks.push(self.view_count(&page)?.max(new));
+                again.push(page);
             }
         }
-        let new = self.views(&template, 0, usize::MAX)?.len();
-        fits(
-            again
-                .iter()
-                .map(|(_, views)| views.len().max(new))
-                .collect(),
-        )?;
+        fits(blocks)?;
         let mut written = Written::default();
         let mut placed: Vec<(PageId, Vec<View>)> = Vec::new();
         let mut parts = None;
-        for (page, views) in again {
+        for page in again {
+            let views = self.views(&page, 0, usize::MAX)?;
             if let (Some(first), Some(last)) = (views.first(), views.last()) {
                 written.absorb(self.write_remove_views(&page, &first.id, &last.id)?);
             }

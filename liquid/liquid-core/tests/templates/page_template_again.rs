@@ -99,15 +99,10 @@ fn a_page_that_lost_all_its_blocks_starts_again() {
 }
 
 #[test]
-fn no_page_starts_again_without_a_template_or_with_too_many_others() {
+fn no_page_starts_again_without_a_template() {
     let mut c = Customers::new();
     c.write("Called on Monday");
     let before = c.texts();
-    let many = c.again(vec![
-        c.row.clone();
-        liquid_core::MAX_PAGES_STARTED_AGAIN + 1
-    ]);
-    assert!(matches!(apply(&mut c.w, many), Err(Error::Refused(_))));
     let none = sets(&c.table, None);
     apply(&mut c.w, none).unwrap();
     let again = c.again(vec![c.row.clone()]);
@@ -136,6 +131,24 @@ fn an_agent_starts_no_page_again_from_a_template_it_may_not_read() {
         mutation,
     });
     assert!(matches!(refused, Err(Error::Denied { .. })), "{refused:?}");
+}
+
+#[test]
+fn only_written_pages_count_among_the_many_chosen_ones() {
+    let mut c = Customers::new();
+    let table = c.table.clone();
+    let rows: Vec<_> = (0..101).map(|_| common::row(&mut c.w, &table)).collect();
+    for row in &rows[..100] {
+        c.write_on(row, "Mine");
+    }
+    let again = c.again(rows.clone());
+    let done = apply(&mut c.w, again.clone()).unwrap();
+    assert_eq!(c.texts_of(&rows[99]), ["# Contact", "Who calls them"]);
+    c.w.revert(&owner(), &[done.action]).unwrap();
+    c.write_on(&rows[100], "Mine");
+    let refused = apply(&mut c.w, again).unwrap_err();
+    let told = "At most 100 of these Pages at once.";
+    assert_eq!(refused, Error::Refused(told.into()));
 }
 
 #[test]
