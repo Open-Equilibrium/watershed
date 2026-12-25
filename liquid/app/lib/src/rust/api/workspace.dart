@@ -1432,8 +1432,6 @@ class BridgeQuery {
   final List<BridgeFieldTotal> totals;
   final String? view;
   final List<String> tables;
-  final BridgeFieldKind? fieldKind;
-  final bool several;
   final String? step;
   final BridgeSubGrouping? sub;
   final bool? emptyGroups;
@@ -1455,8 +1453,6 @@ class BridgeQuery {
     required this.totals,
     this.view,
     this.tables = const [],
-    this.fieldKind,
-    this.several = false,
     this.step,
     this.sub,
     this.emptyGroups,
@@ -1480,8 +1476,6 @@ class BridgeQuery {
       totals.hashCode ^
       view.hashCode ^
       tables.hashCode ^
-      fieldKind.hashCode ^
-      several.hashCode ^
       step.hashCode ^
       sub.hashCode ^
       emptyGroups.hashCode;
@@ -1507,8 +1501,6 @@ class BridgeQuery {
           totals == other.totals &&
           view == other.view &&
           tables == other.tables &&
-          fieldKind == other.fieldKind &&
-          several == other.several &&
           step == other.step &&
           sub == other.sub &&
           emptyGroups == other.emptyGroups;
@@ -1529,7 +1521,6 @@ enum BridgeQueryKind {
   conversation,
   database,
   joinedTables,
-  conversion,
   surplus,
   rows,
   groups,

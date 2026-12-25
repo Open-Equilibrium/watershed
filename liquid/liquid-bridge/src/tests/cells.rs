@@ -1,22 +1,11 @@
-use super::space::{Space, mutation, query, written};
+use super::space::{Space, mutation, query, region, written};
 use super::typing::each_ends_typing;
 use crate::api::cells::{
     BridgeAnswers, BridgeCellFill, BridgeCellRange, BridgeClipboard, BridgePasteAnswer,
     BridgePasteAnswerKind, BridgePasteMisfit, BridgePasteTarget, BridgeRangeRow, BridgeRangeTable,
-    BridgeRegion, BridgeTypedCell, cells_for_table,
+    BridgeTypedCell, cells_for_table,
 };
 use crate::api::database::{BridgeCellKind, BridgeFieldKind};
-
-fn region() -> BridgeRegion {
-    BridgeRegion {
-        decimal: ",".into(),
-        group: ".".into(),
-        day_first: true,
-        currency: "EUR".into(),
-        language: "de".into(),
-        months: Vec::new(),
-    }
-}
 
 fn copied(text: &str) -> BridgeClipboard {
     BridgeClipboard {
@@ -209,7 +198,7 @@ fn a_call_about_cells_ends_typing_first() {
         values: Vec::new(),
     };
     let copy = || space.copy_cells(whole(), None, region()).unwrap();
-    let calls: [(&str, &dyn Fn()); 15] = [
+    let calls: [(&str, &dyn Fn()); 17] = [
         ("paste", &|| assert!(paste("8\n9").report.is_some())),
         ("asked paste", &|| assert!(paste("open").asked.is_some())),
         ("row ids", &|| {
@@ -249,6 +238,16 @@ fn a_call_about_cells_ends_typing_first() {
             let kind = BridgeFieldKind::Text;
             let chosen = space.choose_found_kind(table.clone(), found.clone(), kind, region());
             chosen.unwrap();
+        }),
+        ("preview of a kind", &|| {
+            let (kind, field) = (BridgeFieldKind::Number, found.clone());
+            let told = space.conversion(table.clone(), field, kind, false, region());
+            assert_eq!(told.unwrap().fitting, 1);
+        }),
+        ("changed kind", &|| {
+            let (kind, field) = (BridgeFieldKind::Number, found.clone());
+            let changed = space.convert_field(table.clone(), field, kind, false, region());
+            changed.unwrap();
         }),
         ("cells as a Table", &|| {
             let (page, name) = (space.page.clone(), "Table".to_owned());

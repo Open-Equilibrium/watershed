@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 
 import '../rust/api/cells.dart';
 import '../rust/api/database.dart';
+import '../rust/api/joined.dart';
 import '../rust/api/workspace.dart';
 import 'cell_values.dart';
 import 'lookup.dart';
@@ -254,6 +255,33 @@ class TableData(
     'cell/$block/${row.id}/$field',
     cellOf(row, field),
     row,
+  );
+
+  Future<BridgeApplied> convert(
+    String field,
+    BridgeFieldKind kind, {
+    bool several = false,
+  }) => views.state.direct(
+    (workspace) => workspace.convertField(
+      table: block,
+      field: field,
+      kind: kind,
+      several: several,
+      region: regionOf(numbers, days),
+    ),
+    (applied) => applied,
+  );
+
+  Future<BridgeConversion> conversion(
+    String field,
+    BridgeFieldKind kind, {
+    bool several = false,
+  }) => views.state.workspace.conversion(
+    table: block,
+    field: field,
+    kind: kind,
+    several: several,
+    region: regionOf(numbers, days),
   );
 
   Future<BridgeTyped> typeFound(String row, String field, String text) =>

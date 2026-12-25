@@ -1,4 +1,4 @@
-use super::space::{Space, mutation, query, written};
+use super::space::{Space, mutation, query, region, written};
 use crate::api::database::{BridgeCellKind, BridgeFieldCell, BridgeFieldKind, BridgeRow};
 use crate::api::joined::BridgeColumnMember;
 use crate::api::workspace::{BridgeDependentKind, BridgeResource, BridgeResourceKind};
@@ -145,13 +145,9 @@ fn a_view_over_two_tables_reads_moves_and_adds_rows_of_both() {
     ));
     assert_eq!(value(&requests.backlog), before);
 
-    let conversion = query!(
-        Conversion,
-        block = &tickets.table,
-        field = &tickets.title,
-        field_kind = BridgeFieldKind::Number
-    );
-    let told = space.find(conversion).conversion.unwrap();
+    let (table, title) = (tickets.table.clone(), tickets.title.clone());
+    let to = BridgeFieldKind::Number;
+    let told = space.conversion(table, title, to, false, region()).unwrap();
     assert_eq!((told.values, told.fitting), (1, 0));
     assert_eq!(told.kept, ["Login fails"]);
 

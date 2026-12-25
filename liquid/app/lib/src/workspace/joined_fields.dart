@@ -602,18 +602,23 @@ class _ConversionBoxState() extends State<_ConversionBox> {
   Future<void> _tell() async {
     final state = widget.data.views.state;
     try {
-      final answer = await widget.data.read(
-        query(
-          .conversion,
-          block: _table,
-          field: _field.id,
-          fieldKind: widget.to,
-          several: widget.several,
-        ),
-      );
-      if (mounted) setState(() => _told = answer.conversion);
+      final told = await widget.data
+          .table(_table)
+          .conversion(_field.id, widget.to, several: widget.several);
+      state.readSucceeded();
+      if (mounted) setState(() => _told = told);
     } on Object catch (error) {
       state.readFailed(error);
+    }
+  }
+
+  Future<void> _convert() async {
+    try {
+      await widget.data
+          .table(_table)
+          .convert(_field.id, widget.to, several: widget.several);
+    } on Object catch (error) {
+      widget.data.views.state.report('Liquid did not change the kind: $error');
     }
   }
 
@@ -688,18 +693,7 @@ class _ConversionBoxState() extends State<_ConversionBox> {
                 label: 'Change to ${fieldKindName(widget.to)}',
                 color: ws.text,
                 disabledReason: 'Its values are being read',
-                onPressed: told == null
-                    ? null
-                    : () => widget.onChange(
-                        data
-                            .table(_table)
-                            .change(
-                              .setFieldKind,
-                              field: _field.id,
-                              fieldKind: widget.to,
-                              on: widget.several,
-                            ),
-                      ),
+                onPressed: told == null ? null : () => unawaited(_convert()),
               ),
             ],
           ),
