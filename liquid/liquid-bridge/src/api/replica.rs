@@ -15,7 +15,7 @@ use crate::frb_generated::StreamSink;
 use crate::given::given;
 use crate::keys::REPLICA_KEYS;
 use crate::message::message;
-use crate::mirror::Mirror;
+use crate::mirror::{Mirror, applied};
 use crate::pieces::Pieces;
 use crate::state::Inner;
 use crate::stream::attach_results;
@@ -94,7 +94,11 @@ impl LiquidWorkspace {
         if mutation.kind == BridgeMutationKind::LinkRow {
             return self.link_row(&mutation).map(Mirror::mirror);
         }
-        self.done(mutation.to_core()?).map(Mirror::mirror)
+        let edits = mutation.kind == BridgeMutationKind::EditSection;
+        match self.mutate(mutation.to_core()?) {
+            Err(Error::NoChange) if edits => Ok(applied(String::new())),
+            done => done.map(Mirror::mirror).map_err(message),
+        }
     }
 
     pub fn press(

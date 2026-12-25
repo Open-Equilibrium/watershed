@@ -267,9 +267,9 @@ fn a_change_the_document_does_not_have_is_refused_also_beside_the_newest() {
     add_text(&mut workspace, &page, None, "Five days");
     let doc = workspace.doc(&Document::Page(page)).unwrap();
     let mut heads = crate::root_map::heads(doc);
-    assert!(crate::model::as_of(doc, &heads).is_ok());
+    assert!(crate::model::earlier(doc, &heads).is_ok());
     heads.push(automerge::ChangeHash([7; 32]));
-    assert!(crate::model::as_of(doc, &heads).is_err());
+    assert!(crate::model::earlier(doc, &heads).is_err());
 }
 
 #[test]

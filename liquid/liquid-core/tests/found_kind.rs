@@ -1,5 +1,3 @@
-#![allow(clippy::unwrap_used)]
-
 use std::collections::HashSet;
 
 use liquid_core::{
@@ -200,6 +198,46 @@ fn a_column_of_web_or_mail_addresses_is_found_and_a_phone_number_never() {
     let again = ["ben@berger.example"; 6].map(Given::text);
     let found = find_kind(&again, &english(), &[]);
     assert_eq!(found.format.address(), email);
+}
+
+#[test]
+fn a_web_address_is_one_that_a_browser_can_read() {
+    let url = Some(AddressKind::Url);
+    for (text, address) in [
+        ("http://[::1]:8080/a", url),
+        ("https://[2001:db8::7]", url),
+        ("https://[::1", None),
+        ("https://[ben]/", None),
+        ("https://haas.example:8443/a", url),
+        ("https://haas.example:", url),
+        ("https://haas.example:99999", None),
+        ("https://haas.example:web", None),
+        ("www.haas.example:8443", url),
+        ("https://ben:secret@haas.example", url),
+        ("https://ben@", None),
+        ("https://ben@:80", None),
+        ("www.ben@www.haas.example", Some(AddressKind::Email)),
+        ("https://haas%20gmbh.example", None),
+        ("https://haas<b>.example", None),
+        ("https://haas.example/a%20b", url),
+        ("https:///haas.example", None),
+        ("https:haas.example", None),
+        ("https:\\\\haas.example", None),
+        ("https:///", None),
+        ("https://?q=1", None),
+        ("https://#top", None),
+        ("https://m\u{fc}ller.example/\u{e9}", url),
+        ("www.m\u{fc}ller.example", url),
+        ("https://\u{4f8b}\u{3048}.example", url),
+        ("https://xn--mller-kva.example", url),
+        ("https://xn--\u{fc}.example", None),
+        ("https://10.0.0.1", url),
+        ("https://256.0.0.1", None),
+        ("ftp://haas.example", None),
+    ] {
+        let found = find_kind(&[Given::text(text)], &english(), &[]);
+        assert_eq!(found.format.address(), address, "{text}");
+    }
 }
 
 #[test]

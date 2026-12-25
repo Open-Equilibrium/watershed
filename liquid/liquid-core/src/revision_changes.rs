@@ -1,3 +1,4 @@
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
@@ -77,18 +78,7 @@ fn keys(path: &[(automerge::ObjId, Prop)], last: Option<&str>) -> Vec<String> {
         .collect()
 }
 
-pub(crate) fn paths(
-    doc: &mut AutoCommit,
-    hash: &ChangeHash,
-) -> (Vec<ChangeHash>, Vec<Vec<String>>) {
-    let Some(change) = doc.get_change_by_hash(hash) else {
-        return (Vec::new(), Vec::new());
-    };
-    let found = paths_of(&patch::of_change(doc, &change));
-    (change.deps().to_vec(), found)
-}
-
-fn paths_of(patches: &[automerge::Patch]) -> Vec<Vec<String>> {
+pub(crate) fn paths_of(patches: &[automerge::Patch]) -> Vec<Vec<String>> {
     let mut found: Vec<Vec<String>> = Vec::new();
     let mut seen = HashSet::new();
     for patch in patches {
@@ -425,9 +415,16 @@ fn targets(
     doc: &mut AutoCommit,
     hash: &ChangeHash,
 ) -> (Vec<ChangeHash>, Vec<Target>) {
-    let (deps, paths) = paths(doc, hash);
+    let Some(change) = doc.get_change_meta_by_hash(hash) else {
+        return (Vec::new(), Vec::new());
+    };
+    let deps = change.deps.to_vec();
+    let mut written = written(doc, hash).unwrap_or_default();
+    written.retain(|(path, _)| !path.last().is_some_and(|key| patch::is_mark_key(key)));
     let mut seen = HashSet::new();
-    let found = paths.iter().filter_map(|path| target(document, path));
+    let found = written
+        .iter()
+        .filter_map(|(path, _)| target(document, path));
     let found = found.filter(|target| seen.insert(target.clone()));
     (deps, found.collect())
 }
@@ -474,6 +471,13 @@ fn named_by((table, field, row): &NameKey) -> Named<'_> {
 struct Compared {
     changes: Vec<(Option<Shown>, Option<Shown>)>,
     position: HashMap<Target, usize>,
+}
+
+struct Step<'a> {
+    document: &'a Document,
+    hash: ChangeHash,
+    deps: Vec<ChangeHash>,
+    found: Vec<Target>,
 }
 
 fn shown(compared: Compared) -> Vec<ObjectChange> {
@@ -537,18 +541,14 @@ impl<S: Store> Workspace<S> {
 
     fn compare(
         &mut self,
-        document: &Document,
         doc: &mut AutoCommit,
-        hash: ChangeHash,
+        step: &Step,
+        ends: impl Fn(&Target) -> bool,
         titled: &HashSet<String>,
         compared: &mut Compared,
     ) -> Result<(), Error> {
-        let (deps, mut found) = targets(document, doc, &hash);
-        found.retain(|target| match target {
-            Target::Table(table) => !model::is_purged(doc, TABLES, table),
-            Target::Page(page) => !model::is_purged(doc, PAGES, page),
-            _ => true,
-        });
+        let mut found = step.found.clone();
+        found.retain(|target| ends(target) || !compared.position.contains_key(target));
         if found.is_empty() {
             return Ok(());
         }
@@ -563,9 +563,8 @@ impl<S: Store> Workspace<S> {
                 _ => None,
             })
             .collect();
-        let past = doc.fork_at(&deps)?;
-        let now = doc.fork_at([hash])?;
-        let found = in_shown_order(&now, found);
+        model::show_at(doc, &[step.hash])?;
+        let found = in_shown_order(doc, found);
         let mut failed = Ok(());
         let mut name = |named: Named| {
             self.change_name(&named).unwrap_or_else(|error| {
@@ -573,7 +572,7 @@ impl<S: Store> Workspace<S> {
                 String::new()
             })
         };
-        let mut summary = |doc, target: &Target| {
+        let mut summary = |doc: &AutoCommit, target: &Target| {
             let mut shown = summary(doc, target, &mut name)?;
             if let Target::Page(page) = target
                 && let Some(title) = titles.get(page)
@@ -582,17 +581,27 @@ impl<S: Store> Workspace<S> {
             }
             Some(shown)
         };
+        let mut new = Vec::new();
         for target in found {
-            let after = summary(&now, &target);
-            if let Some(&at) = compared.position.get(&target) {
-                compared.changes[at].1 = after;
-            } else {
-                let before = summary(&past, &target);
-                compared.changes.push((before, after));
-                let at = compared.position.len();
-                compared.position.insert(target, at);
+            let next = compared.changes.len();
+            let at = *compared.position.entry(target.clone()).or_insert(next);
+            if at == next {
+                compared.changes.push((None, None));
+            }
+            if ends(&target) {
+                compared.changes[at].1 = summary(doc, &target);
+            }
+            if at == next {
+                new.push((at, target));
             }
         }
+        if !new.is_empty() {
+            model::show_at(doc, &step.deps)?;
+        }
+        for (at, target) in new {
+            compared.changes[at].0 = summary(doc, &target);
+        }
+        doc.integrate();
         failed
     }
 
@@ -600,15 +609,39 @@ impl<S: Store> Workspace<S> {
         let mut actions = self.actions(ids)?;
         actions.retain(|action| !content_purged(action));
         let titled = self.titled(&actions)?;
+        let mut copies: HashMap<&Document, AutoCommit> = HashMap::new();
+        let mut steps = Vec::new();
+        let mut last = HashMap::new();
+        for (document, hash) in actions.iter().rev().flat_map(|action| &action.changes) {
+            let doc = match copies.entry(document) {
+                Entry::Occupied(copy) => copy.into_mut(),
+                Entry::Vacant(place) => match self.held(document)? {
+                    Some(doc) => place.insert(doc.clone()),
+                    None => continue,
+                },
+            };
+            let (deps, mut found) = targets(document, doc, hash);
+            found.retain(|target| match target {
+                Target::Table(table) => !model::is_purged(doc, TABLES, table),
+                Target::Page(page) => !model::is_purged(doc, PAGES, page),
+                _ => true,
+            });
+            last.extend(found.iter().map(|target| (target.clone(), steps.len())));
+            let hash = *hash;
+            steps.push(Step {
+                document,
+                hash,
+                deps,
+                found,
+            });
+        }
         let mut compared = Compared::default();
-        for action in actions.iter().rev() {
-            for (document, hash) in &action.changes {
-                let Some(doc) = self.held(document)? else {
-                    continue;
-                };
-                let mut doc = doc.clone();
-                self.compare(document, &mut doc, *hash, &titled, &mut compared)?;
-            }
+        for (at, step) in steps.iter().enumerate() {
+            let Some(doc) = copies.get_mut(step.document) else {
+                continue;
+            };
+            let ends = |target: &Target| last.get(target) == Some(&at);
+            self.compare(doc, step, ends, &titled, &mut compared)?;
         }
         Ok(shown(compared))
     }
@@ -769,7 +802,7 @@ impl<S: Store> Workspace<S> {
     pub fn version_marks(&mut self, page: &PageId, to: &ActionId) -> Result<VersionMarks, Error> {
         let action = self.target(to)?;
         let past = self.page_then(page, &action)?;
-        let documents = self.page_documents_at(page, past.as_ref())?;
+        let documents = self.page_documents_at(page, past.as_deref())?;
         let heads: std::collections::HashMap<Document, Vec<ChangeHash>> =
             self.heads_at(&documents, &action)?.into_iter().collect();
         let mut marks = VersionMarks::default();

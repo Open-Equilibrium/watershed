@@ -1,12 +1,8 @@
-#![allow(clippy::unwrap_used)]
-
 mod apps;
 mod automations;
 mod brought_rights;
 mod brought_templates;
 mod choices;
-#[path = "../common/mod.rs"]
-mod common;
 mod copies;
 mod from_liquid;
 mod in_place;
@@ -31,6 +27,7 @@ mod page_template_walk;
 mod rows;
 mod wandering;
 
+use crate::common;
 use common::*;
 use liquid_core::{
     Applied, AreaId, BlockId, BlockKind, Cell, ChartSource, ChartValue, Copied, CopiedPart,

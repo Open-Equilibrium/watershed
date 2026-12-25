@@ -1,5 +1,3 @@
-#![allow(clippy::unwrap_used)]
-
 use encoding_rs::WINDOWS_1252;
 use liquid_core::{CsvFile, read_csv};
 

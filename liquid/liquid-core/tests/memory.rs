@@ -1,37 +1,13 @@
 #![allow(clippy::unwrap_used)]
 
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::cell::Cell as Counter;
+#[path = "common/allocated.rs"]
+mod allocated;
 
+use allocated::{Counting, LIVE, asked};
 use liquid_core::{
     Actor, Applied, BlockId, Cell, Created, Document, FieldId, GroupUnit, MemoryStore, Mutation,
     Origin, PersonId, Request, RowChange, RowId, RowQuery, TableChange, Workspace,
 };
-
-struct Counting;
-
-thread_local! {
-    static LIVE: Counter<isize> = const { Counter::new(0) };
-    static ASKED: Counter<usize> = const { Counter::new(0) };
-}
-
-fn count(bytes: isize) {
-    let _ = LIVE.try_with(|live| live.set(live.get() + bytes));
-    let asked = usize::try_from(bytes).unwrap_or(0);
-    let _ = ASKED.try_with(|all| all.set(all.get() + asked));
-}
-
-unsafe impl GlobalAlloc for Counting {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        count(layout.size() as isize);
-        unsafe { System.alloc(layout) }
-    }
-
-    unsafe fn dealloc(&self, at: *mut u8, layout: Layout) {
-        count(-(layout.size() as isize));
-        unsafe { System.dealloc(at, layout) }
-    }
-}
 
 #[global_allocator]
 static ALLOCATOR: Counting = Counting;
@@ -225,14 +201,12 @@ fn edits_not_yet_packed_take_little_memory_in_any_order() {
 
 #[test]
 fn changing_rows_one_after_the_other_costs_the_same_in_a_larger_table() {
-    let asked = |rows: usize| {
+    let change = |rows: usize| {
         let mut costs = Costs::new(rows, |at| format!("Cell {at} of the costs of this year"));
         costs.pack();
         costs.held();
-        let before = ASKED.get();
-        costs.change(400);
-        ASKED.get() - before
+        asked(|| costs.change(400)).1
     };
-    let (small, large) = (asked(500), asked(4_000));
+    let (small, large) = (change(500), change(4_000));
     assert!(large < small * 2, "{large} bytes for {small}");
 }

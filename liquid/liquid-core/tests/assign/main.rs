@@ -1,9 +1,6 @@
-#![allow(clippy::unwrap_used)]
-
-#[path = "../common/mod.rs"]
-mod common;
 mod remote;
 
+use crate::common;
 use automerge::AutoCommit;
 use common::*;
 use liquid_core::{

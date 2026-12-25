@@ -97,13 +97,13 @@ class MacCheckTest(unittest.TestCase):
             self.assertEqual(mac_check.job_environment(workflow, "macos-liquid", "abc")["A"], read)
         for text in ('"a\\n"', "1.10", "0x10", "010", "True", "~", "[a]", "a # b", "|", "${{ github.sha }}"):
             with self.subTest(value=text), self.assertRaises(mac_check.Refused):
-                mac_check.job_environment(changed("  CARGO_PROFILE_DEV_DEBUG: 0\n", f"  CARGO_PROFILE_DEV_DEBUG: {text}\n"), "macos-liquid", "abc")
+                mac_check.job_environment(changed("  ZIG_VERSION: 0.16.0\n", f"  ZIG_VERSION: {text}\n"), "macos-liquid", "abc")
         self.refused("    env:\n      GATE_BASE: ${{ needs.scope.outputs.base }}\n    steps:\n      - *checkout\n      - *node\n      - *restore-native",
                      "    env: *shared\n    steps:\n      - *checkout\n      - *node\n      - *restore-native")
 
     def test_the_job_gets_the_environment_of_the_workflow(self) -> None:
         found = mac_check.job_environment(WORKFLOW, "macos-liquid", "abc")
-        self.assertEqual((found["GATE_BASE"], found["CARGO_PROFILE_DEV_DEBUG"]), ("abc", "0"))
+        self.assertEqual((found["GATE_BASE"], found["ZIG_VERSION"]), ("abc", "0.16.0"))
         self.assertIn(f"  COVERAGE_EXCLUSIONS: '{found['COVERAGE_EXCLUSIONS']}'\n", WORKFLOW)
 
     def check(self, job, scope, wait=None, fails=None, commits=({"head": "h", "base": "abc", "tree": "t"},) * 2, xcode="Xcode 27.3", ran=None):

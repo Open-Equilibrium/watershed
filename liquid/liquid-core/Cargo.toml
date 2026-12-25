@@ -7,6 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
+autotests = false
 
 [lints]
 workspace = true
@@ -28,11 +29,20 @@ sha2.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 unicode-segmentation.workspace = true
+url.workspace = true
 visible-text.workspace = true
 
 [[example]]
 name = "past_observe"
 required-features = ["test-clock"]
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
+
+[[test]]
+name = "memory"
+path = "tests/memory.rs"
 
 [dev-dependencies]
 liquid-app-runtime = { workspace = true, features = ["unconfined-for-tests"] }

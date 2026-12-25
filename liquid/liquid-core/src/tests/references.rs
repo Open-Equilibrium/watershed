@@ -846,7 +846,7 @@ fn everywhere(
 ) {
     let kind = doc.object_type(object).unwrap();
     if kind == ObjType::Text {
-        for mark in doc.marks_at(object, heads).unwrap() {
+        for mark in crate::marks::of(doc, object, Some(heads)).unwrap() {
             found.extend(told(mark.value()).into_iter().map(|id| (id, path.clone())));
         }
         return;

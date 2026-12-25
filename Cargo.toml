@@ -44,6 +44,7 @@ liquid-storage = { path = "liquid/liquid-storage", version = "0.0.0" }
 meta-harness-core = { path = "meta-harness/meta-harness-core", version = "0.0.0" }
 meta-harness-launcher = { path = "meta-harness/meta-harness-launcher", version = "0.0.0" }
 unicode-segmentation = "=1.13.3"
+url = { version = "=2.5.9", default-features = false, features = ["std"] }
 visible-text = { path = "shared/visible-text", version = "0.0.0" }
 oxc_allocator = "=0.163.0"
 oxc_ast = "=0.163.0"
@@ -82,9 +83,9 @@ libc = "=0.2.192"
 [patch.crates-io]
 hexane = { path = "liquid/third-party/hexane" }
 
-# Line tables keep file and line in backtraces at a fraction of the size; CARGO_INCREMENTAL=1 restores incremental rebuilds for long edit loops.
+# No debug info: it cost 40 % of the folder; panics still name file and line, CARGO_PROFILE_DEV_DEBUG=1 brings the lines of a backtrace back. CARGO_INCREMENTAL=1 restores incremental rebuilds for long edit loops.
 [profile.dev]
-debug = "line-tables-only"
+debug = 0
 incremental = false
 
 [profile.dev.package.automerge]

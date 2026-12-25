@@ -49,6 +49,18 @@ Build the [target](docs/concept/V-Spec_MetaHarness.html#updates) of ADR-0406 wit
 
 From the first public release, keep the previous API version working for one release, with tests. Once some releases went well, offer automatic updates per host, off by default.
 
+## Order of work
+
+Core features before platforms and sync (maintainer, 2026-12-25):
+
+1. Finish the optimization round and what has been started.
+2. **Everyday writing:** `@` for Pages, dates and agents in text (naming an agent opens a comment to it; closing that sends nothing), “Linked from”, favorites, spelling, callouts and an outline. Then **one tree in the Library:** Tables stand under their Page or in their Area beside Pages and Sources, and the sidebar's Tables section goes. Deleting a Page deletes the Tables under it, named in the question; removing a View never deletes a Table (changes ADR-0309).
+3. **Inbox** with reminders and Tide's tab, after the maintainer's discussion of both.
+4. **The rest of daily use:** PDF export, web embeds, dates with a time of day, Created and Last edited, what is left of T3's interface, and the decision how Apps are drawn. Everything missing except dictation, sync and the phone comes before other platforms.
+5. **Stability:** the maintainer uses Liquid daily for one to two weeks; only what disturbs is fixed.
+6. **Linux**, the maintainer's main system. Until then judge every engine and dependency by Linux, Windows and Android first.
+7. **Sync** with the Person field, then Windows and Android.
+
 ## Milestones
 
 ### M2 — Meta-Harness MVP

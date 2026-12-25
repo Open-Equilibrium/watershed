@@ -4,6 +4,7 @@ use liquid_app_runtime::{AppError, AppWorker, Host, MAX_CSS_EFFECTS};
 use serde_json::{Value, json};
 
 use crate::Error;
+use crate::address_kind::{LONGEST_ADDRESS, is_web_address};
 use crate::app_copy::{AppCopy, CopySource, ON_COPY, error_text};
 use crate::app_font::FontReport;
 
@@ -430,13 +431,10 @@ fn refs(node: &Value) -> Vec<u64> {
         .collect()
 }
 
-const LONGEST_ADDRESS: usize = 2048;
-
 fn dead_links(node: &Value) -> Vec<&str> {
     let opens = |address: &str| {
-        let scheme = address.trim_start().to_ascii_lowercase();
-        let web = scheme.starts_with("https://") || scheme.starts_with("http://");
-        address.starts_with('#') || web && address.len() <= LONGEST_ADDRESS
+        let short = address.len() <= LONGEST_ADDRESS;
+        address.starts_with('#') || short && is_web_address(address.trim_start())
     };
     let own = node["props"]["href"].as_str();
     own.into_iter()

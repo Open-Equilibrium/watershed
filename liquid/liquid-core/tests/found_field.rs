@@ -1,6 +1,4 @@
-#![allow(clippy::unwrap_used)]
-
-mod common;
+use crate::common;
 
 use common::*;
 use liquid_core::{
@@ -148,6 +146,24 @@ fn a_typed_address_gives_its_kind_until_a_value_is_none() {
     assert_eq!([0, 1, 2].map(|row| s.shown(row)), held);
     s.w.undo(&owner()).unwrap();
     assert_eq!(s.read().format.address(), Some(AddressKind::Url));
+}
+
+#[test]
+fn an_address_no_browser_can_read_stays_as_typed() {
+    for typed in [
+        "https://haas.example:99999",
+        "https://[::1",
+        "https://haas%20.example",
+    ] {
+        let mut s = sheet();
+        s.typed(0, "https://adler.example").unwrap();
+        let turned = s.typed(1, typed).unwrap().turned.unwrap();
+        assert_eq!((turned.0, turned.1.address()), (FieldKind::Text, None));
+        assert_eq!(
+            [0, 1].map(|row| s.shown(row)),
+            ["https://adler.example", typed]
+        );
+    }
 }
 
 #[test]

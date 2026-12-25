@@ -7,12 +7,14 @@ import '../agent/session_menus.dart';
 import '../agent/side_row.dart';
 import '../controls.dart';
 import '../format.dart' show plural;
+import '../kept_looks.dart';
 import '../rust/api/history.dart';
 import '../rust/api/templates.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../while_shown.dart';
 import '../rust/api/source.dart';
 import '../session/session_state.dart';
 import 'agent_review.dart' show ReviewCount;
@@ -155,9 +157,9 @@ class _TablesState() extends State<_Tables> {
   @override
   Widget build(BuildContext context) {
     final state = widget.state;
-    return ListenableBuilder(
+    return WhileShown(
       listenable: .merge([state.tables, state.folded, state.open]),
-      builder: (context, _) {
+      builder: (context) {
         final folded = state.folded.value.contains(_section);
         final open = state.open.value?.table ?? state.open.value?.rowOf;
         final tables = state.templates.offered(state.tables.value);
@@ -206,9 +208,9 @@ class const _Templates({required final WorkspaceState state})
   static const _section = 'templates';
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => WhileShown(
     listenable: .merge([state.templates.changed, state.folded, state.open]),
-    builder: (context, _) {
+    builder: (context) {
       final templates = state.templates.listed;
       if (templates.isEmpty) {
         return const SliverToBoxAdapter(child: SizedBox.shrink());
@@ -444,10 +446,10 @@ class const _ToReview({
   required final bool Function(BridgePending item) counts,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: reviews,
-    builder: (context, pending, _) {
-      final count = pending.where(counts).length;
+  Widget build(BuildContext context) => WhileShown(
+    listenable: reviews,
+    builder: (context) {
+      final count = reviews.value.where(counts).length;
       if (count == 0) return const SizedBox.shrink();
       return ReviewCount(
         key: ValueKey('review count $of'),
@@ -474,6 +476,7 @@ class _AreaState() extends State<_Area> {
   final _folders = <String, List<BridgeFileEntry>>{};
   final _watches = <String, StreamSubscription<void>>{};
   final _settles = <String, Timer>{};
+  final _looks = KeptLooks<String>();
 
   String _key(String source, String inside) => 'source:$source:$inside';
 
@@ -531,7 +534,7 @@ class _AreaState() extends State<_Area> {
   }
 
   void _sourceRows(
-    List<Widget> rows,
+    List<Widget Function()> rows,
     BridgeSource source,
     String inside,
     int depth,
@@ -540,25 +543,27 @@ class _AreaState() extends State<_Area> {
     final key = _key(source.id, inside);
     if (source.gone) {
       rows.add(
-        RowMenu(
-          key: ValueKey(key),
-          actions: [
-            RowAction(
-              'Remove Source',
-              () => unawaited(widget.state.removeSource(source.id)),
-              danger: true,
+        () => _dropped(
+          RowMenu(
+            key: ValueKey(key),
+            actions: [
+              RowAction(
+                'Remove Source',
+                () => unawaited(widget.state.removeSource(source.id)),
+                danger: true,
+              ),
+            ],
+            builder: (context, menu, shown) => _SourceRow(
+              name: sourceDeletedForGood,
+              icon: LucideIcons.file,
+              depth: depth,
+              folder: false,
+              expanded: false,
+              selected: false,
+              onOpen: null,
+              onToggle: () {},
+              menu: menu,
             ),
-          ],
-          builder: (context, menu, shown) => _SourceRow(
-            name: sourceDeletedForGood,
-            icon: LucideIcons.file,
-            depth: depth,
-            folder: false,
-            expanded: false,
-            selected: false,
-            onOpen: null,
-            onToggle: () {},
-            menu: menu,
           ),
         ),
       );
@@ -567,75 +572,93 @@ class _AreaState() extends State<_Area> {
     if (inside.isEmpty && source.kind == .repository) {
       final unfolded = _expanded.contains('repository:${source.id}');
       rows.add(
-        _RepositorySourceRow(
-          key: ValueKey('repository:${source.id}'),
-          state: widget.state,
-          sessions: widget.sessions,
-          area: widget.area.id,
-          source: source,
-          depth: depth,
-          expanded: unfolded,
-          onToggle: () => _toggleRepository(source.id),
+        () => _dropped(
+          _RepositorySourceRow(
+            key: ValueKey('repository:${source.id}'),
+            state: widget.state,
+            sessions: widget.sessions,
+            area: widget.area.id,
+            source: source,
+            depth: depth,
+            expanded: unfolded,
+            onToggle: () => _toggleRepository(source.id),
+          ),
         ),
       );
       if (unfolded) {
-        rows.addAll(
-          repositoryListRows(
-            area: widget.area.id,
-            source: source,
-            depth: depth + 1,
-            opened: opened,
-            open: (page) => widget.state.open.value = page,
-          ),
-        );
+        for (final row in repositoryListRows(
+          area: widget.area.id,
+          source: source,
+          depth: depth + 1,
+          opened: opened,
+          open: (page) => widget.state.open.value = page,
+        )) {
+          rows.add(() => _dropped(row));
+        }
       }
       return;
     }
     final folder = inside.isEmpty ? source.kind == .folder : true;
     final name = inside.isEmpty ? source.name : inside.split('/').last;
+    final expanded = _expanded.contains(key);
+    final selected = opened?.source == source.id && opened?.inside == inside;
     rows.add(
-      _SourceRow(
-        key: ValueKey(key),
-        name: name,
-        icon: sourceIcon(name, folder: folder),
-        depth: depth,
-        folder: folder,
-        expanded: _expanded.contains(key),
-        selected: opened?.source == source.id && opened?.inside == inside,
-        onOpen: () => widget.state.open.value = .source(
-          widget.area.id,
-          source.id,
-          inside: inside,
+      () => _looks(
+        key,
+        (source, depth, expanded, selected),
+        (_) => _dropped(
+          _SourceRow(
+            key: ValueKey(key),
+            name: name,
+            icon: sourceIcon(name, folder: folder),
+            depth: depth,
+            folder: folder,
+            expanded: expanded,
+            selected: selected,
+            onOpen: () => widget.state.open.value = .source(
+              widget.area.id,
+              source.id,
+              inside: inside,
+            ),
+            onToggle: () => unawaited(_unfold(source.id, inside)),
+            drag: inside.isEmpty ? _RowDrag(source.id, source.name) : null,
+            onDropped: inside.isEmpty
+                ? (dragged) =>
+                      _move(dragged, parent: source.parent, after: source.id)
+                : null,
+          ),
         ),
-        onToggle: () => unawaited(_unfold(source.id, inside)),
-        drag: inside.isEmpty ? _RowDrag(source.id, source.name) : null,
-        onDropped: inside.isEmpty
-            ? (dragged) =>
-                  _move(dragged, parent: source.parent, after: source.id)
-            : null,
       ),
     );
-    if (!folder || !_expanded.contains(key)) return;
+    if (!folder || !expanded) return;
     for (final entry in _folders[key] ?? const <BridgeFileEntry>[]) {
       final path = inside.isEmpty ? entry.name : '$inside/${entry.name}';
       if (entry.folder) {
         _sourceRows(rows, source, path, depth + 1, opened);
       } else {
+        final key = _key(source.id, path);
+        final selected = opened?.source == source.id && opened?.inside == path;
         rows.add(
-          _SourceRow(
-            key: ValueKey(_key(source.id, path)),
-            name: entry.name,
-            icon: sourceIcon(entry.name, folder: false),
-            depth: depth + 1,
-            folder: false,
-            expanded: false,
-            selected: opened?.source == source.id && opened?.inside == path,
-            onOpen: () => widget.state.open.value = .source(
-              widget.area.id,
-              source.id,
-              inside: path,
+          () => _looks(
+            key,
+            (source, depth, selected),
+            (_) => _dropped(
+              _SourceRow(
+                key: ValueKey(key),
+                name: entry.name,
+                icon: sourceIcon(entry.name, folder: false),
+                depth: depth + 1,
+                folder: false,
+                expanded: false,
+                selected: selected,
+                onOpen: () => widget.state.open.value = .source(
+                  widget.area.id,
+                  source.id,
+                  inside: path,
+                ),
+                onToggle: () {},
+              ),
             ),
-            onToggle: () {},
           ),
         );
       }
@@ -655,6 +678,14 @@ class _AreaState() extends State<_Area> {
   void initState() {
     super.initState();
     widget.state.open.addListener(_revealOpen);
+  }
+
+  @override
+  void didUpdateWidget(_Area old) {
+    super.didUpdateWidget(old);
+    if (widget.state != old.state || widget.area.id != old.area.id) {
+      _looks.clear();
+    }
   }
 
   @override
@@ -698,6 +729,17 @@ class _AreaState() extends State<_Area> {
     unawaited(widget.state.pickSource(widget.area.id, parent: parent));
   }
 
+  bool _within(String page, String target) {
+    final parents = {
+      for (final known in widget.state.pages(widget.area.id).value)
+        known.id: known.parent,
+    };
+    for (String? at = target; at != null; at = parents[at]) {
+      if (at == page) return true;
+    }
+    return false;
+  }
+
   void _newPage({String? parent}) {
     if (widget.state.folded.value.contains(widget.area.id)) {
       widget.state.toggleFold(widget.area.id);
@@ -709,11 +751,10 @@ class _AreaState() extends State<_Area> {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: widget.state.folded,
-    builder: (context, folded, _) =>
-        _build(context, folded.contains(widget.area.id)),
+    builder: (_, folded, _) => _build(folded: folded.contains(widget.area.id)),
   );
 
-  Widget _build(BuildContext context, bool folded) {
+  Widget _build({required bool folded}) {
     return SliverMainAxisGroup(
       slivers: [
         SliverToBoxAdapter(
@@ -733,20 +774,20 @@ class _AreaState() extends State<_Area> {
           ),
         ),
         if (!folded)
-          ListenableBuilder(
+          WhileShown(
             listenable: .merge([
               widget.state.pages(widget.area.id),
               widget.state.placedSources(widget.area.id),
               widget.state.open,
               widget.state.repositoryLists.stuckSources,
             ]),
-            builder: (context, _) {
+            builder: (_) {
               final tree = widget.state.visiblePages(widget.area.id);
               final opened = widget.state.open.value;
               final open = opened?.page;
               final parents = {for (final page in tree) page.id: page.parent};
               final depths = <String, int>{};
-              final rows = <Widget>[];
+              final rows = <Widget Function()>[];
               final sources = widget.state.placedSources(widget.area.id).value;
               bool shownUnder(String? parent) {
                 for (var at = parent; at != null; at = parents[at]) {
@@ -783,14 +824,16 @@ class _AreaState() extends State<_Area> {
                     (index + 1 < tree.length &&
                         tree[index + 1].parent == page.id) ||
                     sources.any((source) => source.parent == page.id);
-                rows.add(
+                final expanded = _expanded.contains(page.id);
+                final selected = page.id == open;
+                Widget row(BuildContext _) => _dropped(
                   _PageRow(
                     key: ValueKey(page.id),
                     page: page,
                     depth: depth,
                     nests: nests,
-                    expanded: _expanded.contains(page.id),
-                    selected: page.id == open,
+                    expanded: expanded,
+                    selected: selected,
                     reviews: widget.state.reviews,
                     onOpen: () => widget.state.open.value = OpenPage(
                       widget.area.id,
@@ -809,7 +852,7 @@ class _AreaState() extends State<_Area> {
                     onRename: () =>
                         unawaited(renamePage(context, widget.state, page)),
                     accepts: (dragged) =>
-                        !dragged.page || !_within(dragged.id, page.id, parents),
+                        !dragged.page || !_within(dragged.id, page.id),
                     onAfter: (dragged) =>
                         _move(dragged, parent: page.parent, after: page.id),
                     onDelete: () => unawaited(
@@ -823,6 +866,15 @@ class _AreaState() extends State<_Area> {
                     onDropped: (dragged) => _move(dragged, parent: page.id),
                   ),
                 );
+                rows.add(
+                  () => _looks(page.id, (
+                    page,
+                    depth,
+                    nests,
+                    expanded,
+                    selected,
+                  ), row),
+                );
               }
               while (pending.isNotEmpty) {
                 final closed = pending.removeLast();
@@ -831,7 +883,7 @@ class _AreaState() extends State<_Area> {
               sourcesOf(null, 0);
               return SliverList.builder(
                 itemCount: rows.length,
-                itemBuilder: (context, index) => _dropped(rows[index]),
+                itemBuilder: (_, index) => rows[index](),
               );
             },
           ),
@@ -1002,13 +1054,6 @@ class const _RowDrag(
   final String name, {
   final bool page = false,
 });
-
-bool _within(String page, String target, Map<String, String?> parents) {
-  for (String? at = target; at != null; at = parents[at]) {
-    if (at == page) return true;
-  }
-  return false;
-}
 
 class const _DropTarget({
   required final bool inside,
