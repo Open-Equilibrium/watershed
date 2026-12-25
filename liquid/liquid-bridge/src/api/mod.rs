@@ -6,6 +6,7 @@ pub mod calculation;
 pub mod capabilities;
 pub mod capabilities_area;
 pub mod capability_sets;
+pub mod cells;
 pub mod chart;
 pub mod command_output;
 pub mod comment;

@@ -13,6 +13,9 @@ pub(crate) fn message(error: Error) -> String {
         Error::TooMany => "it holds the most it may".into(),
         Error::TooLong => "no more fit at this spot; move one of its neighbors first".into(),
         Error::Nested => "a Page cannot move inside itself".into(),
+        Error::Limit(limit) if limit.name == "bytes" => {
+            format!("that is more than {} MB at once", limit.value >> 20)
+        }
         Error::Limit(limit) => format!("{} is reached: it allows {}", limit.name, limit.value),
         Error::TooLarge => format!(
             "a file can be at most 5 GiB; a Page holds at most {} MiB, so move some of its Blocks elsewhere",

@@ -18,6 +18,8 @@ import 'workspace.dart';
 class BridgeChart {
   final BridgeChartSetup setup;
   final String? source;
+  final String? problem;
+  final String? deleted;
   final List<BridgeChartPoint> points;
   final BridgeChartAxis? axis;
   final List<BridgeColumn> columns;
@@ -27,6 +29,8 @@ class BridgeChart {
   const BridgeChart({
     required this.setup,
     this.source,
+    this.problem,
+    this.deleted,
     required this.points,
     this.axis,
     required this.columns,
@@ -38,6 +42,8 @@ class BridgeChart {
   int get hashCode =>
       setup.hashCode ^
       source.hashCode ^
+      problem.hashCode ^
+      deleted.hashCode ^
       points.hashCode ^
       axis.hashCode ^
       columns.hashCode ^
@@ -51,6 +57,8 @@ class BridgeChart {
           runtimeType == other.runtimeType &&
           setup == other.setup &&
           source == other.source &&
+          problem == other.problem &&
+          deleted == other.deleted &&
           points == other.points &&
           axis == other.axis &&
           columns == other.columns &&

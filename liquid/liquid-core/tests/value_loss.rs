@@ -241,21 +241,25 @@ fn a_type_change_that_alters_values_waits_and_names_them() {
     let waiting = desk.waits(desk.kind(&phone, FieldKind::Number));
     assert_eq!(desk.cells(&phone), given);
     let loss = desk.loss(&waiting);
-    assert_eq!((loss.fields[0].rows, &*loss.fields[0].name), (4, "Phone"));
+    assert_eq!((loss.fields[0].rows, &*loss.fields[0].name), (2, "Phone"));
     assert_eq!(loss.fields[0].kind, Some(FieldKind::Number));
     assert_eq!(
         told(&loss),
-        [
-            ("Mara", "0660123", "660123"),
-            ("Ida", "1,5", "15"),
-            ("Paul", "+43660", "43660"),
-            ("Eva", "12345678901234567890", "12345678901234567000"),
-        ]
+        [("Mara", "0660123", "660123"), ("Paul", "+43660", "43660"),]
     );
+    desk.allow(&waiting, Some(&loss.mark)).unwrap();
+    let kept = [
+        Cell::Number(660_123.),
+        Cell::Number(12.),
+        given[2].clone(),
+        Cell::Number(43660.),
+        given[4].clone(),
+    ];
+    assert_eq!(desk.cells(&phone), kept);
     let points = [0., 1., 5.].map(Cell::Number);
     let points = desk.filled("Points", FieldKind::Number, &points);
     desk.ask(desk.kind(&points, FieldKind::Checkbox)).unwrap();
-    let waiting = desk.w.proposals().unwrap().remove(1);
+    let waiting = desk.w.proposals().unwrap().remove(0);
     let loss = desk.loss(&waiting);
     assert_eq!(told(&loss), [("Ida", "5", "checked")]);
 }

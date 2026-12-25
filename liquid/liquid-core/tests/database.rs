@@ -7,7 +7,7 @@ use FieldKind as Kind;
 use common::*;
 use liquid_core::{
     BlockId, Cell, Error, FieldId, FieldKind, Filter, MAX_FILTER_TEXT, Match, Mutation::*,
-    NumberFormat, NumberStyle, OptionId, Place, RowId, Sort,
+    NumberFormat, NumberStyle, OptionId, Origin, Place, RowId, Sort,
 };
 
 fn sheet() -> (Workspace, BlockId) {
@@ -95,6 +95,56 @@ fn conversions_keep_unparsed_text_sort_it_after_numbers_and_group_it_as_blank() 
     );
     for kind in [Kind::File, Kind::Formula, Kind::Button] {
         assert_eq!(apply(&mut w, convert(kind)), Err(Error::WrongKind));
+    }
+}
+
+#[test]
+fn a_number_field_takes_no_text_it_would_change() {
+    let given = [
+        "1,234",
+        "-12,345,678.9",
+        "1.50",
+        "1e3",
+        "4000000000000000000000",
+        "123456789.012345",
+        "1,50",
+        "1,2345",
+        "1234,567",
+        "0,123",
+        ",123",
+        "1.234,5",
+        "1,234,5",
+        "1234567890123456",
+        "0.1234567890123456",
+        "1e999",
+        "1e-999",
+        "1e",
+    ];
+    let numbers = [1234., -12345678.9, 1.5, 1000., 4e21, 123456789.012345];
+    let numbers = numbers.map(Number);
+    let kept = given[numbers.len()..].iter();
+    let expected: Vec<_> = numbers
+        .into_iter()
+        .chain(kept.map(|text| Text((*text).into())))
+        .collect();
+    let (mut w, t) = sheet();
+    let own = field(&mut w, &t, "Amount", Kind::Text);
+    let found = w.add_found_field(owner(), Origin::Ui, &t).unwrap().field;
+    let rows = texts(&mut w, &t, &own, given.map(String::from));
+    for (row, text) in rows.iter().zip(given) {
+        set_cell(&mut w, &t, row, &found, Text(text.into()));
+    }
+    for f in [own, found] {
+        let told = w.conversion(&t, &f, Kind::Number, false).unwrap();
+        assert_eq!((told.values, told.fitting), (given.len(), 6));
+        let convert = SetFieldKind {
+            block: t.clone(),
+            field: f.clone(),
+            kind: Kind::Number,
+            several: false,
+        };
+        apply(&mut w, convert).unwrap();
+        assert_eq!(cells(&mut w, &t, &f, vec![]), expected);
     }
 }
 
@@ -256,25 +306,34 @@ fn select_options_preserve_identity_across_rename_and_convert_back_by_name() {
 }
 
 #[test]
-fn only_the_first_value_can_infer_a_number_field_and_invalid_formats_leave_it_intact() {
+fn an_empty_text_field_keeps_its_kind_for_its_first_value() {
     let (mut w, t) = sheet();
-    let f = field(&mut w, &t, "Amount", Kind::Text);
+    let f = field(&mut w, &t, "Code", Kind::Text);
     let id = row(&mut w, &t);
-    let first = |kind, value| SetFirstCell {
+    let first = SetFirstCell {
         block: t.clone(),
         field: f.clone(),
         row: id.clone(),
-        kind,
-        value,
+        kind: Kind::Number,
+        value: Number(1010.),
     };
-    apply(&mut w, first(Kind::Number, Number(12.))).unwrap();
-    assert_eq!(
-        apply(&mut w, first(Kind::Date, Date("2026-11-01".into()))),
-        Err(Error::WrongKind)
-    );
-    assert_eq!(cells(&mut w, &t, &f, vec![]), [Number(12.)]);
+    assert_eq!(apply(&mut w, first), Err(Error::WrongKind));
+    let set = SetCell {
+        block: t.clone(),
+        row: id,
+        field: f.clone(),
+        value: Text("01010".into()),
+    };
+    apply(&mut w, set).unwrap();
+    assert_eq!(cells(&mut w, &t, &f, vec![]), [Text("01010".into())]);
+    assert_eq!(w.database(&t).unwrap().unwrap().fields[1].kind, Kind::Text);
+}
+
+#[test]
+fn an_invalid_number_format_leaves_the_field_intact() {
+    let (mut w, t) = sheet();
+    let f = field(&mut w, &t, "Amount", Kind::Number);
     let fields = w.database(&t).unwrap().unwrap().fields;
-    assert_eq!(fields[1].kind, Kind::Number);
     let currency = |code: &str, decimals| NumberFormat {
         style: NumberStyle::Currency(code.into()),
         decimals: Some(decimals),

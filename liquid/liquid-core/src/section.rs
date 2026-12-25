@@ -8,7 +8,7 @@ use serde_json::json;
 
 use crate::model::{self, BLOCK, BLOCKS, KIND, STYLE, TEXT, VIEWS};
 use crate::template::Names;
-use crate::{BlockId, Error, ParagraphId, TextStyle, value_link};
+use crate::{BlockId, Error, ParagraphId, TextStyle, section_value, value_link};
 
 const ID: &str = "id";
 const INDENT: &str = "indent";
@@ -186,7 +186,7 @@ pub(crate) fn shown_text(text: &str, marks: &[TextMark]) -> String {
         TextMark::Value { shown, .. } => Some(shown),
         _ => None,
     }) {
-        Some(shown) => text.replace(VALUE, shown),
+        Some(shown) => text.replace(VALUE, section_value::or_dash(shown)),
         None => text.to_string(),
     }
 }

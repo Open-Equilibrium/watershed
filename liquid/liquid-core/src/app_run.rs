@@ -357,6 +357,7 @@ impl<S: Store> Workspace<S> {
             changed.push(crate::Changed::Reviews);
         }
         self.record(record, &touched, Vec::new(), index, &mut changed)?;
+        self.settle_files(&mut changed);
         let ran = self.run_fired(&call.actor, &fired, &id, &mut changed);
         Ok(Some(Applied {
             action: id,

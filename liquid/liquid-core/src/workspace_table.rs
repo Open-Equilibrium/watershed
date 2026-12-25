@@ -179,6 +179,21 @@ impl<S: Store> Workspace<S> {
         self.show_new_table(written, page, after, &table, name, &[setup], id)
     }
 
+    pub(crate) fn write_filled_table(
+        &mut self,
+        (page, after): (&PageId, Option<&ViewId>),
+        name: &str,
+        table: &BlockId,
+        id: Option<&ViewId>,
+    ) -> Result<Written, Error> {
+        let area = self.area_of(page)?;
+        let template = self.template_of(page)?;
+        let part = self.empty_table(name, Some(table))?;
+        let (table, written) = self.write_new_table(&area, part, template.as_ref())?;
+        let tab = TabSetup::of(Layout::Table);
+        self.show_new_table(written, page, after, &table, name, &[tab], id)
+    }
+
     pub(crate) fn write_first_table(
         &mut self,
         mut written: Written,
@@ -462,19 +477,6 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(written)
-    }
-
-    pub(crate) fn write_set_first_cell(
-        &mut self,
-        block: &BlockId,
-        row: &RowId,
-        field: &FieldId,
-        kind: (FieldKind, bool),
-        value: &Cell,
-    ) -> Result<Written, Error> {
-        let (doc, index) = self.table_index(block)?;
-        database::set_first_cell(doc, index, block, row, field, kind, value)?;
-        Ok(table_changed(block, None))
     }
 
     pub fn link_row(

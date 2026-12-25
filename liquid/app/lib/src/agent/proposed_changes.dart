@@ -29,7 +29,7 @@ class _ProposedChangesState() extends State<ProposedChanges> {
   bool _reading = false;
   bool _stale = false;
   late final FollowedSources _followed = FollowedSources(
-    widget.workspace.workspace,
+    widget.workspace,
     changed: () => unawaited(_read()),
     failed: widget.workspace.readFailed,
   );

@@ -1,0 +1,149 @@
+use std::collections::{HashMap, HashSet};
+
+use crate::typed_text::{Order, Tick, TypedNumber};
+use crate::{BlockId, FieldKind, Given, NumberFormat, NumberStyle, Region, values};
+
+const MAX_TEXTS: usize = 20;
+const TIMES: usize = 3;
+const SHORT: usize = 40;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FoundKind {
+    pub kind: FieldKind,
+    pub several: bool,
+    pub format: NumberFormat,
+    pub table: Option<BlockId>,
+    pub unsure: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct RowNames {
+    pub table: BlockId,
+    pub names: HashSet<String>,
+}
+
+impl From<FieldKind> for FoundKind {
+    fn from(kind: FieldKind) -> Self {
+        Self {
+            kind,
+            several: false,
+            format: NumberFormat::default(),
+            table: None,
+            unsure: false,
+        }
+    }
+}
+
+pub fn find_kind(cells: &[Given], region: &Region, tables: &[RowNames]) -> FoundKind {
+    let filled: Vec<&Given> = cells
+        .iter()
+        .filter(|cell| cell.filled().is_some())
+        .collect();
+    if filled.is_empty() {
+        return FieldKind::Text.into();
+    }
+    checkbox(&filled, region)
+        .or_else(|| date(&filled, region))
+        .or_else(|| number(&filled, region))
+        .or_else(|| link(&filled, tables))
+        .or_else(|| select(&filled))
+        .unwrap_or_else(|| FieldKind::Text.into())
+}
+
+fn checkbox(filled: &[&Given], region: &Region) -> Option<FoundKind> {
+    let ticks = filled.iter().map(|cell| region.tick(cell.filled()?));
+    let ticks: Vec<Tick> = ticks.collect::<Option<_>>()?;
+    let marks = ticks.iter().filter(|tick| **tick == Tick::Mark).count();
+    (marks == 0 || marks == ticks.len()).then(|| FieldKind::Checkbox.into())
+}
+
+fn all<T>(filled: &[&Given], read: impl Fn(&Given) -> Option<T>) -> Option<Vec<T>> {
+    filled.iter().map(|cell| read(cell)).collect()
+}
+
+fn date(filled: &[&Given], region: &Region) -> Option<FoundKind> {
+    let read = |order: Order| all(filled, |cell| region.day(cell, order, false));
+    let [own, other] = region.day_orders().map(read);
+    let unsure = matches!((&own, &other), (Some(own), Some(other)) if own != other);
+    own.or(other).map(|_| FoundKind {
+        unsure,
+        ..FieldKind::Date.into()
+    })
+}
+
+fn number(filled: &[&Given], region: &Region) -> Option<FoundKind> {
+    let read = |order: Order| all(filled, |cell| region.number(cell, order)).and_then(one_style);
+    let [own, other] = region.number_orders().map(read);
+    let unsure = matches!((&own, &other), (Some(own), Some(other))
+        if own.iter().zip(other).any(|(own, other)| own.number != other.number));
+    let numbers = own.or(other)?;
+    Some(FoundKind {
+        format: format_of(&numbers),
+        unsure,
+        ..FieldKind::Number.into()
+    })
+}
+
+fn one_style(numbers: Vec<TypedNumber>) -> Option<Vec<TypedNumber>> {
+    let one = numbers.iter().all(|read| read.style == numbers[0].style);
+    one.then_some(numbers)
+}
+
+fn format_of(numbers: &[TypedNumber]) -> NumberFormat {
+    let style = numbers[0].style.clone();
+    let decimals = numbers[0].decimals;
+    let even = numbers.iter().all(|read| read.decimals == decimals);
+    let fixed = even && (decimals > 0 || matches!(style, NumberStyle::Currency(_)));
+    NumberFormat {
+        decimals: fixed.then_some(decimals.min(crate::database::MAX_DECIMALS)),
+        thousands: !numbers.iter().any(|read| read.grouped == Some(false)),
+        style,
+    }
+}
+
+fn link(filled: &[&Given], tables: &[RowNames]) -> Option<FoundKind> {
+    let named = tables.iter().find(|table| {
+        let mut texts = filled.iter().filter_map(|cell| cell.filled());
+        texts.all(|text| table.names.contains(text))
+    })?;
+    Some(FoundKind {
+        table: Some(named.table.clone()),
+        ..FieldKind::Link.into()
+    })
+}
+
+fn select(filled: &[&Given]) -> Option<FoundKind> {
+    let texts: Vec<&str> = filled.iter().filter_map(|cell| cell.filled()).collect();
+    let whole = come_back(texts.iter().map(|text| (*text).to_owned()));
+    let parts: Vec<Vec<String>> = texts.iter().map(|text| values::split_names(text)).collect();
+    let split = parts.iter().any(|parts| parts.len() > 1);
+    let parted = split
+        .then(|| come_back(parts.into_iter().flatten()))
+        .flatten();
+    let several = match (whole, parted) {
+        (Some(whole), Some(parts)) => parts < whole,
+        (None, Some(_)) => true,
+        (Some(_), None) => false,
+        (None, None) => return None,
+    };
+    Some(FoundKind {
+        several,
+        ..FieldKind::Select.into()
+    })
+}
+
+fn come_back(texts: impl Iterator<Item = String>) -> Option<usize> {
+    let mut times: HashMap<String, usize> = HashMap::new();
+    let mut count = 0;
+    for text in texts {
+        if text.chars().count() > SHORT || text.contains(['\n', '\r']) {
+            return None;
+        }
+        count += 1;
+        *times.entry(text.to_lowercase()).or_default() += 1;
+        if times.len() > MAX_TEXTS {
+            return None;
+        }
+    }
+    (count >= TIMES * times.len()).then_some(times.len())
+}
