@@ -4,26 +4,60 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
-class SettingsFile(final File file) {
-  static const _limit = 64 * 1024;
+class SettingsFile(
+  final File file, [
+  final void Function(String problem)? told,
+]) {
+  static const most = 8 * 1024 * 1024;
+  static const _tooLarge = 'it is larger than 8 MB';
+
+  File? _aside;
+
+  bool get unread => _aside != null;
 
   Future<Map<String, Object?>?> load() async {
     try {
-      if (await file.length() > _limit) return null;
-      final json = jsonDecode(await file.readAsString());
-      return json is Map<String, Object?> ? json : null;
-    } on FileSystemException {
+      if (await file.length() > most) throw const FormatException(_tooLarge);
+      return switch (jsonDecode(await file.readAsString())) {
+        final Map<String, Object?> json => json,
+        _ => throw const FormatException('it holds something else'),
+      };
+    } on PathNotFoundException {
       return null;
-    } on FormatException {
-      return null;
+    } on FileSystemException catch (error) {
+      await cannotRead(error.message);
+    } on FormatException catch (error) {
+      await cannotRead(error.message);
     }
+    return null;
   }
 
+  Future<void> cannotRead(String why) async {
+    var aside = File('${file.path}.unread');
+    for (var at = 2; await aside.exists(); at++) {
+      aside = File('${file.path}.unread-$at');
+    }
+    _aside = aside;
+    told?.call(
+      'Could not read ${_name(file)}: $why. Liquid starts without what it '
+      'held and keeps it as ${_name(aside)} when it saves these settings '
+      'again.',
+    );
+  }
+
+  static String _name(File file) => file.uri.pathSegments.last;
+
   Future<void> save(Map<String, Object?> json) async {
+    final bytes = utf8.encode(jsonEncode(json));
+    if (bytes.length > most) throw FileSystemException(_tooLarge, file.path);
     await file.parent.create(recursive: true);
     final pending = File('${file.path}.$pid.${_saves++}.pending');
     try {
-      await pending.writeAsString(jsonEncode(json), flush: true);
+      await pending.writeAsBytes(bytes, flush: true);
+      if (_aside case final aside?) {
+        await file.rename(aside.path);
+        _aside = null;
+      }
       await pending.rename(file.path);
     } on Object {
       try {
@@ -35,6 +69,10 @@ class SettingsFile(final File file) {
 
   static var _saves = 0;
 }
+
+String notSaved(String what, Object error) =>
+    'Could not save $what: '
+    '${error is FileSystemException ? error.message : error}';
 
 typedef SaveFailure = ({Object settings, String text});
 
@@ -62,8 +100,7 @@ class SavedSettings<T>(
         await write(settings);
         saveOutcome?.call(null);
       } on Object catch (error) {
-        final detail = error is FileSystemException ? error.message : '$error';
-        final failure = 'Could not save $_name: $detail';
+        final failure = notSaved(_name, error);
         saveOutcome?.call(failure);
         problem(failure);
       }
