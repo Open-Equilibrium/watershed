@@ -9,7 +9,6 @@ import 'css_box.dart';
 import 'css_control.dart';
 import 'css_input.dart';
 import 'css_kinds.dart';
-import 'css_layers.dart';
 import 'css_paste.dart';
 import 'css_shape.dart';
 import 'css_suggestions.dart';
@@ -57,13 +56,15 @@ class const CssField({
           enabled: open != null,
           label: box.word('aria-label'),
           value: labelOfChoice(box),
+          onTap: open,
           child: Focus(
             focusNode: input.focusOf(box),
             canRequestFocus: open != null,
             onFocusChange: (on) => input.focused(box, on: on),
             child: GestureDetector(
               behavior: .opaque,
-              onTap: open,
+              excludeFromSemantics: true,
+              onTap: open == null ? null : () => input.menus.once(open),
               child: const SizedBox.expand(),
             ),
           ),
@@ -130,6 +131,9 @@ class _TextState() extends State<_Text> implements CssTextControl {
 
   void _focused() {
     _input.focused(widget.box, on: _focus.hasFocus);
+    if (!_long && !_focus.hasFocus) {
+      slide(widget.box.style.rtl ? .infinity : 0, null);
+    }
     _selection = null;
     _moved();
   }
@@ -167,7 +171,7 @@ class _TextState() extends State<_Text> implements CssTextControl {
   bool takes(String key) => switch (key) {
     'ArrowUp' || 'ArrowDown' => widget.box.kind == 'number' || _offered,
     'Enter' || 'Escape' => offering,
-    'Tab' => widget.box.layer != null,
+    'Tab' => true,
     _ => false,
   };
 
@@ -213,6 +217,11 @@ class _TextState() extends State<_Text> implements CssTextControl {
       held.jumpTo(to.clamp(0, held.position.maxScrollExtent));
     }
   }
+
+  @override
+  void shut() => _focus.context
+      ?.findAncestorStateOfType<EditableTextState>()
+      ?.hideToolbar(false);
 
   void _slid() => _input.events.later(_input.now(widget.box), 'onScroll');
 
@@ -309,7 +318,7 @@ class _TextState() extends State<_Text> implements CssTextControl {
       onTapOutside: (event) {
         if (!_input.owns(event)) _focus.unfocus();
       },
-      contextMenuBuilder: _paste.menu,
+      contextMenuBuilder: _menu,
       onEditingComplete: long ? null : _text.clearComposing,
       onSubmitted: long ? null : (_) => _input.submitted(box),
     );
@@ -350,6 +359,20 @@ class _TextState() extends State<_Text> implements CssTextControl {
           )
         : edged;
   }
+
+  Widget _menu(BuildContext context, EditableTextState editor) =>
+      ValueListenableBuilder(
+        valueListenable: _input.menus.turn,
+        builder: (context, turn, _) {
+          if (turn == .usual) return _paste.menu(context, editor);
+          if (turn == .refused) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (editor.mounted) editor.hideToolbar(false);
+            });
+          }
+          return const SizedBox.shrink();
+        },
+      );
 
   Widget _unwrapped(Widget field, TextStyle style, {required bool long}) {
     final box = widget.box;
@@ -569,7 +592,9 @@ class const _Range({required final Box box, required final CssInput input})
             semanticFormatterCallback: text,
             onChanged: box.disabled
                 ? null
-                : (value) => input.changed(box, {'value': text(value)}),
+                : (value) => input.menus.once(
+                    () => input.changed(box, {'value': text(value)}),
+                  ),
           ),
         ),
       ),
