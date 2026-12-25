@@ -222,16 +222,15 @@ void main() {
     expectOne(inside(column('big'), card('Rent')));
     expectNone(find.text('New'));
     final before = kit.applied(.moveRow).length;
-    final held = await tester.startGesture(
-      tester.getCenter(card('Groceries')),
-    );
+    final held = await tester.startGesture(tester.getCenter(card('Groceries')));
     await held.moveTo(tester.getCenter(column('big')));
     await tester.pump(const Duration(milliseconds: 100));
     expectOne(inside(column('big'), find.text('Size is computed')));
     await held.up();
     await tester.pumpAndSettle();
     expectOne(inside(column('small'), card('Groceries')));
-    expect((cellsSet(), kit.applied(.moveRow).length), (isEmpty, before));
+    expect(cellsSet(), isEmpty);
+    expect(kit.applied(.moveRow), hasLength(before));
   });
 
   testWidgets('a new card takes the text its View filters by, and none for a '
@@ -264,6 +263,7 @@ void main() {
     );
     await tap(tester, inside(column('Home'), find.text('New')));
     expect(kit.core.rowsOf(view().block), hasLength(rows.length + 2));
+    expectNone(find.textContaining('Liquid did not save'));
   });
 
   testWidgets('a card dropped above another in its column moves its '
