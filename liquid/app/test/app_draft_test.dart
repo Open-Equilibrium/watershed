@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/diff/file_tile.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 
 import 'core_kit.dart';
@@ -145,6 +147,34 @@ void main() {
     await tap(tester, find.text('notes.ts'));
     expect(find.text('Tide edits Apps in drafts'), findsNothing);
   });
+
+  testWidgets(
+    'Tab reaches the files of an App, ↑ and ↓ choose one and a screen '
+    'reader hears it',
+    (tester) async {
+      await _openDraft(tester);
+      await tap(tester, find.text('Review changes'));
+      for (
+        var tabs = 0;
+        tabs < 40 && FocusManager.instance.primaryFocus?.debugLabel != 'files';
+        tabs++
+      ) {
+        await key(tester, .tab);
+      }
+      for (final (step, name, source)
+          in <(LogicalKeyboardKey, String, Matcher)>[
+            (.arrowUp, 'app.ts', findsOneWidget),
+            (.arrowDown, 'notes.ts', findsNothing),
+          ]) {
+        await key(tester, step);
+        expect(find.text('Tide edits Apps in drafts'), source);
+        expect(
+          tester.getSemantics(inside(find.byType(FileTile), find.text(name))),
+          isSemantics(isSelected: true, isLiveRegion: true),
+        );
+      }
+    },
+  );
 
   testWidgets('versions are dated as those of a Page', (tester) async {
     await _openDraft(tester);

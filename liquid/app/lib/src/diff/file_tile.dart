@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -10,6 +11,8 @@ class const FileTile({
   required final FileRow row,
   required final bool selected,
   required final bool folded,
+  required final FocusNode focus,
+  final bool marksFocus = false,
   required final ValueChanged<String> onTap,
   required final ValueChanged<String> onFold,
 }) extends StatelessWidget {
@@ -31,7 +34,7 @@ class const FileTile({
         color: ws.textFaint,
       ),
     };
-    return InkWell(
+    final tile = InkWell(
       canRequestFocus: false,
       onTap: path == null ? () => onFold(row.folder) : () => onTap(path),
       borderRadius: .circular(WsMetrics.radius),
@@ -78,6 +81,23 @@ class const FileTile({
           ],
         ),
       ),
+    );
+    if (!selected) return tile;
+    return ListenableBuilder(
+      listenable: focus,
+      builder: (context, child) => Semantics(
+        container: true,
+        selected: true,
+        liveRegion: focus.hasPrimaryFocus,
+        child: FocusRing(
+          shown: marksFocus && focus.hasPrimaryFocus,
+          shape: RoundedRectangleBorder(
+            borderRadius: .circular(WsMetrics.radius),
+          ),
+          child: child!,
+        ),
+      ),
+      child: tile,
     );
   }
 }

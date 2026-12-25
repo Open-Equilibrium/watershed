@@ -273,6 +273,7 @@ class _PullRequestThreadViewState() extends State<PullRequestThreadView> {
             for (final comment in comments)
               if (_editing == comment.id)
                 CommentField(
+                  key: ValueKey((#edit, comment.id)),
                   fieldKey: Key('edit ${comment.id}'),
                   text: _edit,
                   hint: 'Edit comment',
@@ -307,6 +308,7 @@ class _PullRequestThreadViewState() extends State<PullRequestThreadView> {
               ),
             if (canReply)
               CommentField(
+                key: const ValueKey(#reply),
                 fieldKey: Key('thread reply ${thread.id}'),
                 sendKey: Key('thread send ${thread.id}'),
                 draft: (widget.state.replyDrafts, _draft),

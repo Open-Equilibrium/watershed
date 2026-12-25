@@ -232,7 +232,9 @@ class const _CodeView({
 }
 
 class _CodeViewState() extends State<_CodeView> with DiffFiles {
-  late final Future<(String, Map<String, String>)> _listing = _read();
+  late final Future<void> _listing = _read();
+  Map<String, String> _files = const {};
+  String? _entry;
 
   @override
   final diffSettings = DiffSettingsController();
@@ -243,6 +245,27 @@ class _CodeViewState() extends State<_CodeView> with DiffFiles {
     for (final change in widget.draft?.changes ?? const <BridgeFileLines>[])
       change.file,
   ];
+
+  Set<String> get _changed => {for (final change in changes) change.path};
+
+  @override
+  Iterable<String> get unchangedFiles =>
+      _files.keys.where((path) => !_changed.contains(path));
+
+  @override
+  Iterable<String> get walkedFiles =>
+      treeOf(changes).map((row) => row.path).nonNulls;
+
+  @override
+  String? get shownFile {
+    if (selectedFile case final chosen?) return chosen;
+    final first = _files.containsKey(_entry)
+        ? _entry
+        : _files.keys.followedBy(_changed).firstOrNull;
+    return widget.review || _changed.contains(first)
+        ? _changed.firstOrNull ?? first
+        : first;
+  }
 
   @override
   void didUpdateWidget(_CodeView old) {
@@ -256,23 +279,19 @@ class _CodeViewState() extends State<_CodeView> with DiffFiles {
         if (mounted) super.showFile(path);
       });
 
-  Future<(String, Map<String, String>)> _read() async {
+  Future<void> _read() async {
     final listed = jsonDecode(
       await widget.state.workspace.appFiles(
         page: widget.page,
         block: widget.block,
       ),
     ) as Map<String, Object?>;
-    return (
-      listed['entry']! as String,
-      (listed['files']! as Map).cast<String, String>(),
-    );
+    _entry = listed['entry']! as String;
+    _files = (listed['files']! as Map).cast<String, String>();
   }
 
   @override
-  Widget build(
-    BuildContext context,
-  ) => FutureBuilder<(String, Map<String, String>)>(
+  Widget build(BuildContext context) => FutureBuilder<void>(
     future: _listing,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
@@ -281,56 +300,49 @@ class _CodeViewState() extends State<_CodeView> with DiffFiles {
           child: WarningNotice('${snapshot.error}', danger: true),
         );
       }
-      if (!snapshot.hasData) return const LoadingRow();
-      final (entry, files) = snapshot.data!;
+      if (snapshot.connectionState != .done) return const LoadingRow();
       final lines = {
         for (final change in widget.draft?.changes ?? const <BridgeFileLines>[])
           change.file.path: DiffLines(change.lines),
       };
-      final first = files.containsKey(entry)
-          ? entry
-          : {...files.keys, ...lines.keys}.first;
-      final shown =
-          selectedFile ??
-          (widget.review || lines.containsKey(first)
-              ? lines.keys.firstOrNull ?? first
-              : first);
-      final source = lines.containsKey(shown) ? null : files[shown];
-      return withTree(
-        show: true,
-        files: () => changes,
-        unchanged: files.keys.where((path) => !lines.containsKey(path)),
-        above: [
-          for (final connection
-              in widget.draft?.connections ?? const <BridgeDraftConnection>[])
-            Padding(
-              key: Key('review connection ${connection.alias}'),
-              padding: const .symmetric(
-                horizontal: WsMetrics.space3,
-                vertical: WsMetrics.space2,
+      final shown = shownFile;
+      final source = _changed.contains(shown) ? null : _files[shown];
+      return withFileKeys(
+        child: withTree(
+          show: true,
+          files: () => changes,
+          marksFocus: true,
+          above: [
+            for (final connection
+                in widget.draft?.connections ?? const <BridgeDraftConnection>[])
+              Padding(
+                key: Key('review connection ${connection.alias}'),
+                padding: const .symmetric(
+                  horizontal: WsMetrics.space3,
+                  vertical: WsMetrics.space2,
+                ),
+                child: Text(
+                  connectionLine(connection),
+                  maxLines: 1,
+                  overflow: .ellipsis,
+                  style: smallStyle(context.ws.textMuted),
+                ),
               ),
-              child: Text(
-                connectionLine(connection),
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: smallStyle(context.ws.textMuted),
-              ),
-            ),
-        ],
-        selected: shown,
-        stack: source != null
-            ? _Source(name: shown, text: source)
-            : StackedDiff(
-                files: changes,
-                generation: _generation,
-                load: (change) async =>
-                    (lines: lines[change.path]!, note: null, open: null),
-                settings: diffSettings.value,
-                collapsed: collapsed,
-                onToggle: toggleFile,
-                keys: fileKeys,
-                controller: diffScroll,
-              ),
+          ],
+          stack: source != null
+              ? _Source(name: shown!, text: source)
+              : StackedDiff(
+                  files: changes,
+                  generation: _generation,
+                  load: (change) async =>
+                      (lines: lines[change.path]!, note: null, open: null),
+                  settings: diffSettings.value,
+                  collapsed: collapsed,
+                  onToggle: toggleFile,
+                  keys: fileKeys,
+                  controller: diffScroll,
+                ),
+        ),
       );
     },
   );

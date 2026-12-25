@@ -137,7 +137,7 @@ void main() {
   );
 
   testWidgets('⌥↓ and ⌥↑ go to the next change, also in the next file, and ↓ '
-      'to the next file', (tester) async {
+      'to the next file; changed lines are walked anew', (tester) async {
     String changes(String name) => [
       for (final at in [10, 200, 400])
         '@@ -$at,51 +$at,51 @@\n-old\n+$name $at\n${' same\n' * 50}',
@@ -173,6 +173,14 @@ void main() {
         matching: find.text('b.txt'),
       ),
     );
+
+    for (final text in ['b 10', 'b 200']) {
+      await chord(tester, .altLeft, .arrowDown);
+      expectOnTop(containing(text));
+    }
+    await key(tester, .keyW);
+    await chord(tester, .altLeft, .arrowDown);
+    expectOnTop(containing('b 10'));
   });
 
   testWidgets('a cut file says so below its lines and still opens', (

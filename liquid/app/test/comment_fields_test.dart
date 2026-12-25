@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/comment_field.dart';
@@ -70,5 +72,37 @@ void main() {
     await key(tester, .escape);
     expect(left, 1);
     expect(drafts, isEmpty);
+  });
+
+  testWidgets('a comment is sent once, and a locked field waits for it', (
+    tester,
+  ) async {
+    final asked = <String>[];
+    final sending = Completer<bool>();
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: CommentField(
+          hint: 'Comment',
+          send: 'Send',
+          lockedWhileSending: true,
+          onSend: (text) {
+            asked.add(text);
+            return sending.future;
+          },
+        ),
+      ),
+    );
+    final field = find.byType(TextField);
+    await typeInto(tester, field, 'Looks good');
+    for (var twice = 0; twice < 2; twice++) {
+      await chord(tester, .metaLeft, .enter);
+    }
+    expect(asked, ['Looks good']);
+    expect(tester.widget<TextField>(field).readOnly, isTrue);
+    sending.complete(true);
+    await tester.pumpAndSettle();
+    expect(textIn(tester, field).controller.text, isEmpty);
+    expect(tester.widget<TextField>(field).readOnly, isFalse);
   });
 }

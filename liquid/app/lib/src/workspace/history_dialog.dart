@@ -32,19 +32,17 @@ import '../format.dart';
 const historyWidth = 1060.0;
 const _limit = 60;
 
-String dayOf(DateTime at, DateTime now, {bool thisYear = true}) =>
+String dayOf(DateTime at, DateTime now) =>
     switch (calendarDay(now) - calendarDay(at)) {
       0 => 'Today',
       1 => 'Yesterday',
-      _ when !thisYear && at.year == now.year => DateFormat.MMMd(
-        'en_US',
-      ).format(at),
+      _ when at.year == now.year => DateFormat.MMMd('en_US').format(at),
       _ => DateFormat.yMMMd('en_US').format(at),
     };
 
 String whenOf(int at) {
   final time = DateTime.fromMillisecondsSinceEpoch(at);
-  return '${dayOf(time, .now(), thisYear: false)} ${formatClock(time)}';
+  return '${dayOf(time, .now())} ${formatClock(time)}';
 }
 
 DateTime timeOf(BridgeEntry entry) =>
@@ -542,7 +540,6 @@ class _HistoryDialogState() extends State<HistoryDialog> {
     final pageTitle = page == null || _state.areaOfPage(page) == null
         ? null
         : _state.titleOf(page);
-    final at = timeOf(entry);
     final facts = [
       (
         'By',
@@ -553,7 +550,7 @@ class _HistoryDialogState() extends State<HistoryDialog> {
           .cli => 'from the CLI',
         }}',
       ),
-      ('When', '${dayOf(at, .now())} ${formatClock(at)}'),
+      ('When', whenOf(entry.at.toInt())),
       ('Allowed by', entry.allowedBy),
       if (pageTitle != null) ('On', titled(pageTitle)),
       if (entry.quiet)

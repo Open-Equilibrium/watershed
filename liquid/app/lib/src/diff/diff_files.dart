@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'diff_model.dart';
@@ -19,6 +20,7 @@ mixin DiffFiles<T extends StatefulWidget> on State<T> {
   final folded = <String>{};
   final fileKeys = <String, GlobalKey>{};
   final diffScroll = ScrollController();
+  final filesFocus = FocusNode(debugLabel: 'files');
   String? selectedFile;
   ReviewDraft? commentDraft;
 
@@ -26,11 +28,18 @@ mixin DiffFiles<T extends StatefulWidget> on State<T> {
 
   List<BridgeFileChange> get changes;
 
+  Iterable<String> get unchangedFiles => const [];
+
+  String? get shownFile => selectedFile;
+
+  Iterable<String> get walkedFiles => stackedFiles.map((change) => change.path);
+
   bool sameHunk(String path, int from, int to) => true;
 
   @override
   void dispose() {
     diffScroll.dispose();
+    filesFocus.dispose();
     super.dispose();
   }
 
@@ -53,6 +62,45 @@ mixin DiffFiles<T extends StatefulWidget> on State<T> {
     if (stackedFiles.any((change) => change.path == path)) {
       scrollToRow(this, diffScroll, fileKeys.putIfAbsent(path, GlobalKey.new));
     }
+  }
+
+  Widget withFileKeys({
+    Map<ShortcutActivator, VoidCallback> more = const {},
+    required Widget child,
+  }) => CallbackShortcuts(
+    bindings: {
+      ...Fixed.previousOrNextFile.bind([() => _move(-1), () => _move(1)]),
+      ...Fixed.foldFolder.bind([_fold, _unfold]),
+      ...more,
+    },
+    child: Focus(focusNode: filesFocus, child: child),
+  );
+
+  void _move(int step) {
+    final files = [...walkedFiles];
+    if (files.isEmpty) return;
+    final index = files.indexWhere((path) => path == shownFile);
+    final next = (index < 0 ? (step > 0 ? -1 : files.length) : index) + step;
+    if (next >= 0 && next < files.length) reveal(files[next]);
+  }
+
+  String get _shownFolder {
+    final path = shownFile;
+    if (path == null || !path.contains('/')) return '';
+    return path.substring(0, path.lastIndexOf('/'));
+  }
+
+  void _fold() {
+    if (_shownFolder.isNotEmpty) setState(() => folded.add(_shownFolder));
+  }
+
+  void _unfold() {
+    final folder = _shownFolder;
+    setState(
+      () => folded.removeWhere(
+        (folded) => folder == folded || folder.startsWith('$folded/'),
+      ),
+    );
   }
 
   void toggleFile(String path) => _toggle(collapsed, path);
@@ -136,21 +184,24 @@ mixin DiffFiles<T extends StatefulWidget> on State<T> {
         changeDiff(diffSettings.value.copyWith(layout: layout)),
   );
 
+  Iterable<FileRow> treeOf(List<BridgeFileChange> files) =>
+      fileTree(files, unchanged: unchangedFiles).where(
+        (row) => !folded.any(
+          (folder) =>
+              row.folder.startsWith('$folder/') ||
+              (row.path != null && row.folder == folder),
+        ),
+      );
+
   Widget withTree({
     required bool show,
     required List<BridgeFileChange> Function() files,
     required Widget stack,
-    Iterable<String> unchanged = const [],
     List<Widget> above = const [],
-    String? selected,
+    bool marksFocus = false,
   }) => LayoutBuilder(
     builder: (context, box) {
       if (!show) return stack;
-      bool hidden(FileRow row) => folded.any(
-        (folder) =>
-            row.folder.startsWith('$folder/') ||
-            (row.path != null && row.folder == folder),
-      );
       return Row(
         children: [
           Expanded(child: stack),
@@ -164,17 +215,16 @@ mixin DiffFiles<T extends StatefulWidget> on State<T> {
                 padding: const .all(WsMetrics.space3),
                 children: [
                   ...above,
-                  for (final row in fileTree(files(), unchanged: unchanged))
-                    if (!hidden(row))
-                      FileTile(
-                        row: row,
-                        selected:
-                            row.path != null &&
-                            row.path == (selected ?? selectedFile),
-                        folded: folded.contains(row.folder),
-                        onTap: reveal,
-                        onFold: toggleFolder,
-                      ),
+                  for (final row in treeOf(files()))
+                    FileTile(
+                      row: row,
+                      selected: row.path != null && row.path == shownFile,
+                      folded: folded.contains(row.folder),
+                      focus: filesFocus,
+                      marksFocus: marksFocus,
+                      onTap: reveal,
+                      onFold: toggleFolder,
+                    ),
                 ],
               ),
             ),

@@ -58,7 +58,6 @@ class _DiffViewState() extends State<DiffView> with Listening, DiffFiles {
   static const _incomplete =
       'This diff exceeds the size limit. Some changes may be missing here.';
   bool _loaded = false;
-  final _focus = FocusNode(debugLabel: 'diff');
 
   var _opened = false;
   final _turnMenu = GlobalKey<MenuButtonState<DiffScope>>();
@@ -91,18 +90,17 @@ class _DiffViewState() extends State<DiffView> with Listening, DiffFiles {
     listen(_thread.diff.shownScope, _rebuild);
     afterBuild(() {
       unawaited(_thread.readChanges());
-      _focus.requestFocus();
+      filesFocus.requestFocus();
       _show();
     });
   }
 
-  @override
-  void dispose() {
-    _focus.dispose();
-    super.dispose();
-  }
+  void _rebuild() => setState(_anew);
 
-  void _rebuild() => setState(() => _generation++);
+  void _anew() {
+    _generation++;
+    _line = -1;
+  }
 
   void _show() {
     final read = _thread.diff.changed.value;
@@ -110,7 +108,7 @@ class _DiffViewState() extends State<DiffView> with Listening, DiffFiles {
     setState(() {
       changes = read;
       _loaded = true;
-      _generation++;
+      _anew();
       if (!_opened && widget.settings.value.filesCollapsed) {
         collapsed.addAll(changes.map((change) => change.path));
       }
@@ -159,25 +157,18 @@ class _DiffViewState() extends State<DiffView> with Listening, DiffFiles {
     super.reveal(path);
   }
 
-  void _move(int step) {
-    final files = stackedFiles;
-    if (files.isEmpty) return;
-    final index = files.indexWhere((file) => file.path == selectedFile);
-    final next = (index < 0 ? (step > 0 ? -1 : files.length) : index) + step;
-    if (next >= 0 && next < files.length) reveal(files[next].path);
-  }
-
   DiffPlace? get _place => switch (selectedFile) {
     final path? => (path: path, line: _line),
     null => null,
   };
 
   Future<void> _moveChange(int by) async {
-    final from = _place;
+    final (from, generation) = (_place, _generation);
     final next = from == null
         ? null
         : await _stack.currentState?.nextChange(from, by);
-    if (!mounted || next == null || _place != from) return;
+    if (!mounted || next == null) return;
+    if (_place != from || _generation != generation) return;
     setState(() {
       selectedFile = next.path;
       _line = next.line;
@@ -187,32 +178,11 @@ class _DiffViewState() extends State<DiffView> with Listening, DiffFiles {
     );
   }
 
-  String get _selectedFolder {
-    final path = selectedFile;
-    if (path == null || !path.contains('/')) return '';
-    return path.substring(0, path.lastIndexOf('/'));
-  }
-
-  void _fold() {
-    if (_selectedFolder.isNotEmpty) {
-      setState(() => folded.add(_selectedFolder));
-    }
-  }
-
-  void _unfold() {
-    final folder = _selectedFolder;
-    setState(
-      () => folded.removeWhere(
-        (folded) => folder == folded || folder.startsWith('$folded/'),
-      ),
-    );
-  }
-
   @override
   void changeDiff(DiffSettings settings) {
     setState(() {
       if (settings.hideWhitespace != diffSettings.value.hideWhitespace) {
-        _generation++;
+        _anew();
       }
     });
     super.changeDiff(settings);
@@ -233,10 +203,8 @@ class _DiffViewState() extends State<DiffView> with Listening, DiffFiles {
   );
 
   @override
-  Widget build(BuildContext context) => CallbackShortcuts(
-    bindings: {
-      ...Fixed.previousOrNextFile.bind([() => _move(-1), () => _move(1)]),
-      ...Fixed.foldFolder.bind([_fold, _unfold]),
+  Widget build(BuildContext context) => withFileKeys(
+    more: {
       ...Fixed.previousOrNextHunk.bind([
         () => unawaited(_moveChange(-1)),
         () => unawaited(_moveChange(1)),
@@ -245,32 +213,29 @@ class _DiffViewState() extends State<DiffView> with Listening, DiffFiles {
       ...Fixed.hideWhitespace.bind([_switchWhitespace]),
       ...Fixed.turnMenu.bind([() => _turnMenu.currentState?.show()]),
     },
-    child: Focus(
-      focusNode: _focus,
-      child: ValueListenableBuilder(
-        valueListenable: _thread.git,
-        builder: (context, git, _) => ListenableBuilder(
-          listenable: .merge([
-            git.status,
-            _thread.diff.changesProblem,
-            _thread.diff.baseRef,
-            _thread.diff.repository,
-            _thread.diff.sections,
-            _thread.diff.section,
-            _thread.diff.incomplete,
-            _thread.diff.commitsAt,
-            _thread.repositories,
-          ]),
-          builder: (context, _) {
-            final repository =
-                (git.status.value?.repository ?? false) ||
-                _thread.diffRepository != null;
-            final problem = _thread.diff.changesProblem.value;
-            return problem == null
-                ? _content(context, repository)
-                : _empty(context, repository, problem.title, problem.text);
-          },
-        ),
+    child: ValueListenableBuilder(
+      valueListenable: _thread.git,
+      builder: (context, git, _) => ListenableBuilder(
+        listenable: .merge([
+          git.status,
+          _thread.diff.changesProblem,
+          _thread.diff.baseRef,
+          _thread.diff.repository,
+          _thread.diff.sections,
+          _thread.diff.section,
+          _thread.diff.incomplete,
+          _thread.diff.commitsAt,
+          _thread.repositories,
+        ]),
+        builder: (context, _) {
+          final repository =
+              (git.status.value?.repository ?? false) ||
+              _thread.diffRepository != null;
+          final problem = _thread.diff.changesProblem.value;
+          return problem == null
+              ? _content(context, repository)
+              : _empty(context, repository, problem.title, problem.text);
+        },
       ),
     ),
   );

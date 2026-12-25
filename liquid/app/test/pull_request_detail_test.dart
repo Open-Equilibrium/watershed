@@ -49,6 +49,7 @@ BridgeReviewThread threadOf(
   String? more,
   bool resolved = false,
   bool canEdit = false,
+  List<BridgeThreadComment> others = const [],
 }) => BridgeReviewThread(
   id: id,
   key: path,
@@ -57,7 +58,10 @@ BridgeReviewThread threadOf(
   side: 'right',
   resolved: resolved,
   outdated: false,
-  comments: [commentOf('$id-1', body, canEdit: canEdit)],
+  comments: [
+    commentOf('$id-1', body, canEdit: canEdit),
+    ...others,
+  ],
   commentCount: more == null ? 1 : 2,
   more: more,
   canResolve: true,
@@ -1108,6 +1112,32 @@ void main() {
     expectOne(find.text('Done in the next push'));
     await tap(tester, find.byKey(const Key('thread send t1')));
     expectNone(find.text('Done in the next push'));
+  });
+
+  testWidgets('a reply never takes over the text of an edited comment that is '
+      'gone', (tester) async {
+    final git = await pump(
+      tester,
+      detail: pullRequestDetailOf(editComment: true),
+      files: [aFile],
+      threads: [
+        threadOf(
+          't1',
+          path: 'src/a.rs',
+          line: 2,
+          others: [commentOf('t1-2', 'Or drop it', canEdit: true)],
+        ),
+      ],
+    );
+    await tap(tester, find.byTooltip('Edit comment'));
+    expect(textIn(tester, find.byKey(const Key('edit t1-2'))), isNotNull);
+    git.threads = [threadOf('t1', path: 'src/a.rs', line: 2)];
+    await chooseMore(tester, 'Refresh');
+    expectNone(find.text('Or drop it'));
+    expect(
+      textIn(tester, find.byKey(const Key('thread reply t1'))).controller.text,
+      isEmpty,
+    );
   });
 
   testWidgets('a Viewed tick stays when the marks cannot be read again or were '
