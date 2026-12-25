@@ -287,9 +287,9 @@ void main() {
     await kit.show(tester, [
       const TextPart('Due '),
       TablePart([
-        expenseRow('r1', 'Today', dayAt(0), 'food', 70, false),
-        expenseRow('r2', 'Tomorrow', dayAt(1), 'food', 80, false),
-        expenseRow('r3', 'Too', dayAt(1), 'food', 90, false),
+        expenseRow('r1', 'Tomorrow', dayAt(1), 'food', 70, false),
+        expenseRow('r2', 'Day after', dayAt(2), 'food', 80, false),
+        expenseRow('r3', 'Too', dayAt(2), 'food', 90, false),
       ]),
       const ChartPart(BridgeChartSetup(kind: .bar, value: .count)),
       const CalculationPart([
@@ -313,7 +313,7 @@ void main() {
         filters: [filter],
       ),
     );
-    count(onDate(.is_, day: 0));
+    count(onDate(.is_, day: 1));
     final counted = kit
         .change(
           mutation(
