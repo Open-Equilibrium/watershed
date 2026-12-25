@@ -421,9 +421,11 @@ impl<'a> Asked<'a> {
             }
             Kind::Search => {
                 let text = self.query.search.as_deref().unwrap_or_default();
+                let kinds = SEARCHED.map(|(kind, _)| kind);
+                let mut hits = workspace.search_each(text, &kinds, self.limit)?;
                 for (kind, found) in SEARCHED {
-                    let hits = workspace.search(text, kind, self.limit)?;
-                    answer.hits.extend(placed(workspace, found, hits)?);
+                    let of_kind = hits.extract_if(.., |hit| hit.found == kind).collect();
+                    answer.hits.extend(placed(workspace, found, of_kind)?);
                 }
             }
             Kind::IdAtEnd => {
