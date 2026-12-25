@@ -6,6 +6,7 @@ import '../highlight.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'change_look.dart';
 import 'diff_model.dart';
 import 'review_comments.dart';
 
@@ -15,17 +16,13 @@ import 'review_comments.dart';
   int? value,
 ) {
   final ws = context.ws;
-  final (background, gutter, sign) = switch (line.kind) {
-    .added => (ws.diffAdd, ws.diffAddStrong, '+'),
-    .removed => (ws.diffDel, ws.diffDelStrong, '−'),
-    .hunk => (ws.subtle, ws.subtle, ''),
-    .context => (null, null, ''),
-  };
+  final ChangeLook(:fill, :strong, :sign) = changeLook(ws, line.kind);
+  final plain = line.kind == .hunk ? ws.subtle : null;
   return (
-    background: background,
+    background: fill ?? plain,
     number: Container(
       width: 44,
-      color: gutter,
+      color: strong ?? plain,
       padding: const .only(right: WsMetrics.space4),
       alignment: .centerRight,
       child: Text(

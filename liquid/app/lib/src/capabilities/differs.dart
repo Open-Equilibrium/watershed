@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../diff/change_look.dart';
 import '../diff/diff_model.dart';
 import '../diff/whitespace.dart';
 import '../theme/icons.dart';
@@ -104,11 +105,7 @@ class const CompactDiff({
 
   Widget _line(BuildContext context, DiffLine line) {
     final ws = context.ws;
-    final (sign, fill) = switch (line.kind) {
-      .removed => ('−', ws.diffDel),
-      .added => ('+', ws.diffAdd),
-      _ => (' ', null),
-    };
+    final ChangeLook(:fill, :sign) = changeLook(ws, line.kind);
     final style = monoStyle(context).copyWith(fontSize: WsMetrics.fsSmall);
     return Container(
       color: fill,
@@ -117,7 +114,7 @@ class const CompactDiff({
         TextSpan(
           children: [
             TextSpan(
-              text: line.kind == .hunk ? '' : '$sign ',
+              text: line.kind == .hunk ? '' : '${sign.padRight(1)} ',
               style: TextStyle(
                 fontWeight: fill == null ? null : .w700,
                 color: fill == null ? ws.textMuted : ws.text,

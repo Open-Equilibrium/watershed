@@ -13,6 +13,7 @@ import '../theme/icons.dart';
 import '../theme/light_seam.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'change_steps.dart';
 import 'history_dialog.dart' show agentName, whenOf;
 import 'reread.dart';
 import 'workspace_state.dart';
@@ -694,24 +695,7 @@ class const ReviewBar({
         count: count,
         rim: .tide,
         color: ws.tide,
-        steps: [
-          if (onPage) ...[
-            LiquidIconButton(
-              key: const Key('review previous'),
-              icon: LucideIcons.arrowUp,
-              tooltip: 'Previous change',
-              onPressed: count > 1 ? () => review.step(-1) : null,
-              disabledReason: 'This is the only change',
-            ),
-            LiquidIconButton(
-              key: const Key('review next'),
-              icon: LucideIcons.arrowDown,
-              tooltip: 'Next change',
-              onPressed: count > 1 ? () => review.step(1) : null,
-              disabledReason: 'This is the only change',
-            ),
-          ],
-        ],
+        onStep: onPage ? review.step : null,
         keepFocus: keepFocus,
         revert: () => unawaited(
           revert?.call(shown.action) ??
@@ -742,17 +726,13 @@ class const ReviewFrame({
   required final VoidCallback keep,
   final GlassRim rim = .neutral,
   final Color? color,
-  final List<Widget> steps = const [],
+  final ValueChanged<int>? onStep,
   final FocusNode? keepFocus,
   final Widget? more,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    Widget rule() => SizedBox(
-      height: WsMetrics.space5,
-      child: VerticalDivider(width: WsMetrics.space3, color: ws.border),
-    );
     return FloatingPanel(
       key: const Key('review bar'),
       rim: rim,
@@ -779,29 +759,14 @@ class const ReviewFrame({
                 fontWeight: WsMetrics.fwSemibold,
               ),
             ),
-            Tooltip(
-              message: what,
-              child: Padding(
-                padding: const .symmetric(horizontal: WsMetrics.space2),
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: '$at',
-                        style: TextStyle(
-                          color: color ?? ws.text,
-                          fontWeight: WsMetrics.fwBold,
-                        ),
-                      ),
-                      TextSpan(text: ' of $count'),
-                    ],
-                  ),
-                  style: const TextStyle(fontFeatures: [.tabularFigures()]),
-                ),
-              ),
+            ChangeSteps(
+              at: at,
+              count: count,
+              what: what,
+              color: color,
+              onStep: onStep,
             ),
-            if (steps.isNotEmpty) ...[rule(), ...steps],
-            rule(),
+            ChangeSteps.rule(context),
             GhostButton(
               key: const Key('review revert'),
               icon: LucideIcons.undo2,

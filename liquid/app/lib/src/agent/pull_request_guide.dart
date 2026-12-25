@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../diff/change_look.dart';
 import '../diff/diff_model.dart';
 import '../rust/api/git.dart';
 import '../theme/icons.dart';
@@ -318,11 +319,7 @@ class const _Excerpt({
           else ...[
             for (final line in shown)
               Container(
-                color: switch (line.kind) {
-                  .added => ws.diffAdd,
-                  .removed => ws.diffDel,
-                  _ => null,
-                },
+                color: changeLook(ws, line.kind).fill,
                 child: Text(line.text, style: mono),
               ),
             if (lines.length > shown.length)
