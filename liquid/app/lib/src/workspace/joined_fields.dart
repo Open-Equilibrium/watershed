@@ -378,7 +378,7 @@ class const _FieldRow({
                         ),
                         data: data,
                         clash: clash,
-                        to: _field.kind,
+                        to: _field.shown,
                         several: _field.several,
                         onChange: _write,
                       ),
@@ -569,7 +569,7 @@ class const _ConversionBox({
   super.key,
   required final JoinedData data,
   required final _Clash clash,
-  required final BridgeFieldKind to,
+  required final ShownKind to,
   required final bool several,
   required final ValueChanged<BridgeMutation> onChange,
 }) extends StatefulWidget {
@@ -597,7 +597,7 @@ class _ConversionBoxState() extends State<_ConversionBox> {
           .conversion,
           block: _table,
           field: _field.id,
-          fieldKind: widget.to,
+          fieldKind: widget.to.kind,
           several: widget.several,
         ),
       );
@@ -658,7 +658,7 @@ class _ConversionBoxState() extends State<_ConversionBox> {
         spacing: WsMetrics.space2,
         children: [
           Text(
-            'Make “${titled(_field.name)}” ${_kindWords(.of(widget.to))} in $table?',
+            'Make “${titled(_field.name)}” ${_kindWords(widget.to)} in $table?',
             style: compactStyle(ws.text, WsMetrics.fwSemibold),
           ),
           if (told == null)
@@ -675,7 +675,7 @@ class _ConversionBoxState() extends State<_ConversionBox> {
                 ),
               ),
               SecondaryButton(
-                label: 'Change to ${ShownKind.of(widget.to).label}',
+                label: 'Change to ${widget.to.label}',
                 color: ws.text,
                 disabledReason: 'Its values are being read',
                 onPressed: told == null
@@ -683,11 +683,10 @@ class _ConversionBoxState() extends State<_ConversionBox> {
                     : () => widget.onChange(
                         data
                             .table(_table)
-                            .change(
-                              .setFieldKind,
-                              field: _field.id,
-                              fieldKind: widget.to,
-                              on: widget.several,
+                            .changeKind(
+                              _field.id,
+                              widget.to,
+                              several: widget.several,
                             ),
                       ),
               ),

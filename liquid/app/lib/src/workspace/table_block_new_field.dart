@@ -164,14 +164,7 @@ extension _TableBlockNewField on _TableBlockState {
   Future<void> _chooseKind(String id, ShownKind shown) async {
     final field = _database?.fields.byId(id);
     if (field == null || !field.found) {
-      return _writeField(switch (shown.address) {
-        final address? => _table.change(
-          .setFieldAddress,
-          field: id,
-          address: address,
-        ),
-        null => _table.change(.setFieldKind, field: id, fieldKind: shown.kind),
-      });
+      return _writeField(_table.changeKind(id, shown));
     }
     try {
       final empties = field.kind == .file || !shown.converts;

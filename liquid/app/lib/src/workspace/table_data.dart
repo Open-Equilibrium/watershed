@@ -4,6 +4,7 @@ import '../rust/api/cells.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import 'cell_values.dart';
+import 'field_panel.dart' show ShownKind;
 import 'lookup.dart';
 import 'page_views.dart';
 import 'pending_setup.dart';
@@ -16,6 +17,20 @@ typedef RowGroup = ({BridgeCell group, BridgeCell? sub});
 
 class const TableWriter(final PageViews views, final String block) {
   String? get onPage => views.page.isEmpty ? null : views.page;
+
+  BridgeMutation changeKind(
+    String field,
+    ShownKind to, {
+    bool several = false,
+  }) => switch (to.address) {
+    final address? => change(.setFieldAddress, field: field, address: address),
+    null => change(
+      .setFieldKind,
+      field: field,
+      fieldKind: to.kind,
+      on: several,
+    ),
+  };
 
   BridgeMutation change(
     BridgeMutationKind kind, {
