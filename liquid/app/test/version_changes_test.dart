@@ -142,6 +142,34 @@ void main() {
     );
   });
 
+  testWidgets("an App's changed files stand one below the other and fold as "
+      'in the Diff', (tester) async {
+    final kit = CoreKit();
+    await kit.show(tester, const [
+      AppPart(
+        'Habits',
+        code:
+            'import { app } from "liquid:app";\n'
+            'export default app({ tables: {} });\n',
+      ),
+    ]);
+    kit.later();
+    void write(String mutation, Map<String, Object?> change) =>
+        kit.core.person({
+          mutation: {'page': kit.page, 'block': kit.blockAt(0), ...change},
+        });
+    write('SetAppDraftFile', {'path': 'notes.ts', 'text': 'let swims = 1;'});
+    write('SetAppDraftSummary', {'summary': 'Adds swims'});
+    write('SetAppDraftCheck', {'summary': 'built'});
+    write('ApplyAppDraft', {'number': 2});
+    await _open(tester);
+    final line = _shown(find.byType(UnifiedLineRow));
+    expect(line, findsWidgets);
+    expectOne(_shown(find.text('+1 −0')));
+    await tap(tester, _shown(find.text('notes.ts')));
+    expectNone(line);
+  });
+
   testWidgets('a calculated value tells the result of that day when asked, '
       'also without the changes', (tester) async {
     final kit = CoreKit();
