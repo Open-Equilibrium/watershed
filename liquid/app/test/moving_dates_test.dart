@@ -11,7 +11,7 @@ import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/section/section_model.dart' show edit;
 import 'package:liquid/src/workspace/section_block.dart';
 import 'package:liquid/src/workspace/table_groups.dart' show isoDay;
-import 'package:liquid/src/workspace/workspace_state.dart' show query;
+import 'package:liquid/src/workspace/workspace_state.dart' show OpenPage, query;
 
 import 'automations_test.dart' show addAutomation, openAutomations, saved;
 import 'core_kit.dart';
@@ -382,6 +382,54 @@ void main() {
     expectCounted(2);
   });
 
+  testWidgets('a value in a Section moves on at midnight on a Page that shows '
+      'nothing else of that day', (tester) async {
+    await kit.show(tester, [
+      TablePart([
+        expenseRow('r1', 'Today', dayAt(0), 'food', 70, false),
+        expenseRow('r2', 'Tomorrow', dayAt(1), 'food', 80, false),
+        expenseRow('r3', 'Too', dayAt(1), 'food', 90, false),
+      ]),
+      const ChartPart(BridgeChartSetup(kind: .bar, value: .count)),
+    ]);
+    final [table, chart] = [for (final view in kit.views) view.block];
+    kit.change(
+      mutation(
+        .setChart,
+        page: kit.page,
+        block: chart,
+        chart: BridgeChartSetup(
+          kind: .bar,
+          table: table,
+          value: .count,
+          filters: [onDate(.moving, moving: .today)],
+        ),
+      ),
+    );
+    final area = kit.workspace.open.value!.area;
+    final page = kit
+        .change(mutation(.createPage, area: area, text: 'Summary'))
+        .page!;
+    final section = kit
+        .change(mutation(.addSection, page: page, text: 'Due '))
+        .block;
+    kit.change(
+      mutation(
+        .editSection,
+        page: page,
+        block: section,
+        edits: [edit(.value, at: 5, text: 'SUM({${kit.page}.$chart})')],
+      ),
+    );
+    kit.workspace.open.value = OpenPage(area, page);
+    await tester.pumpAndSettle();
+    Finder value(int rows) =>
+        inside(find.byType(SectionBlock), find.text('$rows'));
+    expectOne(value(1));
+    await nextDay(tester);
+    expectOne(value(2));
+  });
+
   testWidgets('the week of a filter, of groups and of the Calendar begins on '
       'the day the region says', (tester) async {
     final today = DateTime.now().weekday;
@@ -416,18 +464,31 @@ void main() {
         {for (final group in groups) group.value.text: group.count},
         {dayAt(-back - 7): 1, dayAt(-back): 2, dayAt(-back + 7): 1},
       );
+      final date = kit.id('date');
+      final week = BridgeFilter(
+        field: date,
+        matches: .moving,
+        moving: .thisWeek,
+      );
+      final second = textValue(.date, dayAt(1 - back));
       await setTab(
         tester,
         .setTabFilter,
         of: kit,
         filters: [
-          BridgeFilter(
-            field: kit.id('date'),
-            matches: .moving,
-            moving: .thisWeek,
-          ),
+          week,
+          BridgeFilter(field: date, matches: .below, value: second),
         ],
       );
+      await tap(tester, find.text('New'));
+      expect(
+        [
+          for (final cell in kit.core.rowsOf(table).last.cells)
+            if (cell.field == date) cell.value.text,
+        ],
+        [dayAt(-back)],
+      );
+      await setTab(tester, .setTabFilter, of: kit, filters: [week]);
       await setTab(tester, .setTabLayout, of: kit, layout: .calendar);
       await setTab(tester, .setTabWeek, of: kit, on: true);
       await tap(tester, find.byKey(const Key('this month')));

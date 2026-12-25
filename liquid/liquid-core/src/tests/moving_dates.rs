@@ -5,6 +5,7 @@ use crate::chart_axis::day_of;
 use crate::clock::fixed;
 use crate::moving_date::Today;
 use crate::new_row::{values_on, values_that_stay};
+use crate::section_value::RECALCULATED;
 use crate::{
     AutomationSetup, AutomationStep, Cell, Changed, ChartSetup, ChartSource, FieldId, Filter,
     GroupUnit, LineSetup, Match, MovingDate, OptionId, Permission, RowId, RowQuery, SectionEdit,
@@ -555,7 +556,10 @@ fn a_new_day_reaches_the_sections_that_show_a_value_of_that_day() {
     now("2027-01-01", 0);
     assert_eq!(workspace.day_began().unwrap(), told);
     assert_eq!(text(workspace), "31");
+    let computed = RECALCULATED.get();
+    assert_eq!(workspace.values_shown(&page, &shows).unwrap(), []);
     assert_eq!(workspace.day_began().unwrap(), []);
+    assert_eq!(RECALCULATED.get(), computed);
     now("2026-12-31", 12);
     assert_eq!(workspace.values_shown(&page, &shows).unwrap(), told);
     assert_eq!(text(workspace), "12");
