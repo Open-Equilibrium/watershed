@@ -89,7 +89,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         table: &BlockId,
         cells: &[(FieldId, Cell)],
-    ) -> Result<RowId, Error> {
+    ) -> Result<(RowId, Vec<Changed>), Error> {
         if !names_each_once(cells) {
             return Err(Error::Refused("it gives a field more than once".into()));
         }
@@ -107,7 +107,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         table: &BlockId,
         cells: &[(FieldId, Cell)],
-    ) -> Result<RowId, Error> {
+    ) -> Result<(RowId, Vec<Changed>), Error> {
         let outside = Outside {
             state: OutsideState::Unchecked,
             at: now_ms(),
@@ -133,9 +133,13 @@ impl<S: Store> Workspace<S> {
             approver: None,
             quiet: false,
         };
-        let touched = [Document::Table(table.clone())];
-        self.record(action, &touched, Vec::new(), Vec::new(), &mut Vec::new())?;
-        Ok(row)
+        let mut touched = vec![Document::Table(table.clone())];
+        let mut changed = vec![Changed::Table(table.clone())];
+        let mut index = Vec::new();
+        self.refresh_shown_values(&mut touched, &mut changed, &mut index)?;
+        self.record(action, &touched, Vec::new(), index, &mut changed)?;
+        self.settle_files(&mut changed);
+        Ok((row, changed))
     }
 
     pub(crate) fn keep_origin(

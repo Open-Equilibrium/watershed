@@ -1239,6 +1239,7 @@ enum BridgeMutationKind {
   deleteTable,
   renameDatabase,
   setTableIcon,
+  setPageTemplate,
   addField,
   addIdField,
   setPrefix,

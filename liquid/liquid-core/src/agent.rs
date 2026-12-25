@@ -66,6 +66,7 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         Mutation::DeleteTable { block: table }
         | Mutation::RenameDatabase { block: table, .. }
         | Mutation::SetTableIcon { block: table, .. }
+        | Mutation::SetPageTemplate { block: table, .. }
         | Mutation::AddField { block: table, .. }
         | Mutation::AddIdField { block: table, .. }
         | Mutation::SetPrefix { block: table, .. }
@@ -262,6 +263,10 @@ impl<S: Store> Workspace<S> {
             Mutation::JoinField { table, .. } | Mutation::JoinValue { table, .. } => {
                 Root::Table(table.clone())
             }
+            Mutation::SetPageTemplate {
+                template: Some(template),
+                ..
+            } => return Ok(vec![Scope::Page(template.clone())]),
             Mutation::SetFieldFormula { block, formula, .. } => {
                 Root::Formula(Context::Row(block.clone()), formula.clone())
             }
@@ -618,6 +623,11 @@ impl<S: Store> Workspace<S> {
         permission: &Permission,
         scope: &Scope,
     ) -> Result<Allows, Error> {
+        if let Scope::Page(page) = scope
+            && self.hidden_template(permission, page)?.is_some()
+        {
+            return Ok(Allows::default());
+        }
         match permission {
             Permission::Owner => Ok(Allows::ALL),
             Permission::Role(role) => self.scope_allows(role, scope),
@@ -692,6 +702,9 @@ impl<S: Store> Workspace<S> {
         if let (true, Some(page)) = (mutation.comments(), mutation.page()) {
             return self.comment_gate(permission, mutation, page);
         }
+        if let Some(page) = mutation.page() {
+            self.check_shown(permission, page)?;
+        }
         let scopes = self.scopes_of(mutation)?;
         if scopes.is_empty() {
             let mut gate = self.app_gate(permission, mutation)?;
@@ -713,8 +726,9 @@ impl<S: Store> Workspace<S> {
                 gate = Gate::Propose;
             }
         }
-        if let Mutation::MoveRows { .. } = mutation {
+        if let Mutation::MoveRows { to, .. } = mutation {
             self.check_named(permission, mutation)?;
+            self.check_moved(permission, mutation, to)?;
             gate = Gate::Propose;
         }
         if let Some(copied) = copied_scope(mutation)
@@ -748,7 +762,7 @@ impl<S: Store> Workspace<S> {
         mutation: &Mutation,
         page: &PageId,
     ) -> Result<Gate, Error> {
-        let scope = Scope::Page(page.clone());
+        let scope = self.place_scope(page)?;
         let allows = self.permission_allows(permission, &scope)?;
         if !allows.read || !allows.comment {
             return Err(Error::Denied {

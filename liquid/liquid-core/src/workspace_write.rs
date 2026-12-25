@@ -513,6 +513,9 @@ impl<S: Store> Workspace<S> {
             Mutation::SetTableIcon { block, icon } => {
                 self.write_table_field(block, ICON, checked_icon(icon)?)
             }
+            Mutation::SetPageTemplate { block, template } => {
+                self.write_page_template(block, template.as_ref())
+            }
             Mutation::AddField {
                 block,
                 place,

@@ -865,6 +865,7 @@ pub(crate) fn write_spans(
     names: Option<&Names>,
 ) -> Result<(), Error> {
     let mut index = 0;
+    let mut inherits = doc.length(to) > 0;
     for span in spans {
         match span {
             Span::Block(map) => {
@@ -899,7 +900,10 @@ pub(crate) fn write_spans(
                         None => mark,
                     })
                     .collect();
-                exact(doc, to, (at, stop), &marks)?;
+                if inherits || !marks.is_empty() {
+                    exact(doc, to, (at, stop), &marks)?;
+                }
+                inherits |= !marks.is_empty();
             }
         }
     }

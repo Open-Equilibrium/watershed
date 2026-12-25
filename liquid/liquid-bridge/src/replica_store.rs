@@ -235,6 +235,10 @@ impl Store for Replica {
         each!(self, store => store.kept_under(kind, prefix))
     }
 
+    fn keeps_under(&mut self, kind: KeptKind, prefix: &str) -> Result<bool, Error> {
+        each!(self, store => store.keeps_under(kind, prefix))
+    }
+
     fn source_path(&mut self, source: &SourceId) -> Result<Option<String>, Error> {
         each!(self, store => store.source_path(source))
     }
