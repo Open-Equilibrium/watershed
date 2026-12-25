@@ -378,8 +378,12 @@ impl Pass<'_, '_> {
             };
             self.opening = opening.clone();
             opening.owner = None;
-            let mut made = self.element(next.copied().unwrap_or(index), &computed)?;
-            if details && !summed && child["type"] == "summary" {
+            let summary = details && !summed && child["type"] == "summary";
+            self.gliding.shut += usize::from(shut && !summary);
+            let made = self.element(next.copied().unwrap_or(index), &computed);
+            self.gliding.shut -= usize::from(shut && !summary);
+            let mut made = made?;
+            if summary {
                 summed = true;
                 children.insert(front, made);
                 continue;

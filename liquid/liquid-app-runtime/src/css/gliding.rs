@@ -72,6 +72,7 @@ pub struct Gliding {
     pub watched: Vec<(Part, Rc<Computed>)>,
     pub given: HashMap<Part, Vec<(Rc<str>, Value)>>,
     pub step: usize,
+    pub shut: usize,
 }
 
 impl Gliding {
@@ -83,7 +84,8 @@ impl Gliding {
 
 impl Pass<'_, '_> {
     pub fn watch(&mut self, part: Part, computed: &Rc<Computed>) {
-        let shown = self.counting.hidden == 0 && computed.word("display") != "none";
+        let hidden = self.counting.hidden + self.gliding.shut;
+        let shown = hidden == 0 && computed.word("display") != "none";
         if shown && self.gliding.step == 0 && !self.open.registered.is_empty() {
             self.gliding.watched.push((part, computed.clone()));
         }
