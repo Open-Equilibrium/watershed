@@ -58,6 +58,68 @@ class const HostResult(final List<HostState> states, final int following) {
   List<HostState> get waiting => _of<Waiting>();
 }
 
+@immutable
+class const HostQuestion({
+  required final String? address,
+  required final String name,
+  required final Object host,
+  required final List<BridgeBlockReport> found,
+  required final Map<CapabilityBlock, Object> ours,
+  required final Set<CapabilityBlock> newer,
+  required final int revision,
+  required final List<BridgeValueKeys> values,
+  required final List<String> others,
+  final bool offline = false,
+  final ({DateTime from, DateTime to})? away,
+});
+
+typedef HostFailure = ({
+  String? address,
+  String name,
+  DateTime at,
+  String message,
+});
+
+String changedOutside(List<HostQuestion> asked) {
+  final names = listed([for (final question in asked) question.name]);
+  if (asked.length > 1) {
+    return '$names were changed outside Liquid. They keep their versions '
+        'until you decide.';
+  }
+  final counts = countsOf({
+    for (final report in asked.single.found) blockOf(report): '',
+  });
+  return '$names was changed outside Liquid: ${listed(countParts(counts))}. '
+      'It keeps its versions until you decide.';
+}
+
+typedef ChangedFile = ({String name, String ours, String theirs});
+
+List<ChangedFile> changedFiles(
+  CapabilityBlock block,
+  Object? ours,
+  Object? theirs,
+) {
+  Map<String, String> files(Object? version) => switch (version) {
+    final Map<String, String> files => files,
+    final String text => {shownName(block): text},
+    _ => const {},
+  };
+  final (before, after) = (files(ours), files(theirs));
+  return [
+    for (final name in {...before.keys, ...after.keys})
+      if (before[name] != after[name])
+        (name: name, ours: before[name] ?? '', theirs: after[name] ?? ''),
+  ];
+}
+
+String wentOffline(String host) =>
+    '$host went offline. Liquid asks again when it is back.';
+
+String changedAgain(String host) =>
+    '$host changed again since you opened this page. Nothing was replaced. '
+    'Look at the new version and decide again.';
+
 enum FootKind() {
   none,
   offline,
@@ -94,7 +156,7 @@ class const FirstOpenHost({
     }
     return [
       if (threads) 'Used for threads',
-      if (counts case final counts?) ...countParts(counts),
+      if (counts case final counts?) ...countParts(counts, all: true),
       if (differs case final differs? when differs > 0)
         'differs from $differsFrom in $differs',
     ].join(' · ');
@@ -141,9 +203,7 @@ String takenText(
   final refused = left.where((left) => left.entry == null).length;
   final taken = (sets?.sets.length ?? 0) - refused;
   final parts = [
-    if (counts.instructions > 0) plural(counts.instructions, 'instruction'),
-    if (counts.skills > 0) plural(counts.skills, 'skill'),
-    if (counts.mcpServers > 0) plural(counts.mcpServers, 'MCP server'),
+    ...countParts(counts),
     if (taken > 0) plural(taken, 'capability set'),
   ];
   return parts.isEmpty ? 'nothing' : listed(parts);
@@ -208,6 +268,33 @@ BridgeCapabilities capabilitiesOf(
   );
 }
 
+BridgeBlockReport differing(CapabilityBlock block, Object? version) =>
+    BridgeBlockReport(
+      kind: block.kind,
+      name: block.name,
+      state: .differs,
+      hostText: version is String ? version : null,
+      hostFiles: version is Map<String, String>
+          ? [
+              for (final MapEntry(:key, :value) in version.entries)
+                BridgeCapabilityText(name: key, text: value),
+            ]
+          : null,
+    );
+
+String setsText(BridgeHostSets? sets) => [
+  sets?.defaultSet,
+  for (final set in sets?.sets ?? const <BridgeHostSet>[]) ...[
+    (set.id, set.name),
+    set.skills,
+    set.servers,
+    for (final choice in set.tools) ...[
+      (choice.server, choice.mode),
+      for (final tool in choice.tools) (tool.name, tool.enabled),
+    ],
+  ],
+].toString();
+
 Object? hostVersion(BridgeBlockReport report) => report.kind == .skill
     ? switch (report.hostFiles) {
         final files? => {for (final file in files) file.name: file.text},
@@ -228,23 +315,6 @@ String shownName(CapabilityBlock block) => switch (block.kind) {
 String serverName(String fileName) => fileName.endsWith('.json')
     ? fileName.substring(0, fileName.length - '.json'.length)
     : fileName;
-
-const _hostOnly = 'host-only:';
-
-String hostOnlyId(CapabilityBlock block) =>
-    '$_hostOnly${block.kind.name}:${block.name}';
-
-CapabilityBlock? hostOnlyBlock(String id) {
-  if (!id.startsWith(_hostOnly)) return null;
-  final rest = id.substring(_hostOnly.length);
-  final split = rest.indexOf(':');
-  if (split < 0) return null;
-  final kind = BridgeConfigKind.values
-      .where((kind) => kind.name == rest.substring(0, split))
-      .firstOrNull;
-  if (kind == null) return null;
-  return (kind: kind, name: rest.substring(split + 1));
-}
 
 Map<CapabilityBlock, Object> configOf(
   BridgeApplyReport report,
@@ -284,10 +354,13 @@ ConfigCounts countsOf(Map<CapabilityBlock, Object> config) {
   );
 }
 
-List<String> countParts(ConfigCounts counts) => [
-  plural(counts.instructions, 'instruction'),
-  plural(counts.skills, 'skill'),
-  plural(counts.mcpServers, 'MCP server'),
+List<String> countParts(ConfigCounts counts, {bool all = false}) => [
+  for (final (count, name) in [
+    (counts.instructions, 'instruction'),
+    (counts.skills, 'skill'),
+    (counts.mcpServers, 'MCP server'),
+  ])
+    if (all || count > 0) plural(count, name),
 ];
 
 String listed(List<String> names) => switch (names) {

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use liquid_core::{
     Actor, Applied, CapabilityRef, CapabilityVersions, Created, Error, McpConnects, Mutation,
-    PageId, TakenOver, TakenSets, Workspace,
+    PageId, TakenOver, Workspace,
 };
 use meta_harness_core::{McpServer, fixed_version};
 

@@ -1,16 +1,10 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
-import '../agent_hosts/agent_hosts.dart';
 import '../controls.dart';
 import '../format.dart';
-import '../menu.dart';
-import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'differs.dart';
 import 'sync.dart';
 
 enum HostPartKind() {
@@ -28,7 +22,7 @@ HostPartLabel? hostLabel(HostResult result) {
     return (kind: .failed, text: 'Failed on ${who(result.failed)}');
   }
   if (result.differs.isNotEmpty) {
-    return (kind: .differs, text: 'Differs on ${who(result.differs)}');
+    return (kind: .differs, text: 'Changed on ${who(result.differs)}');
   }
   final waiting = result.waiting;
   if (waiting.isEmpty) return null;
@@ -80,6 +74,7 @@ class const HostPart({
   super.key,
   required final CapabilitiesSync sync,
   required final String itemId,
+  final VoidCallback? review,
   final VoidCallback? openAgentHosts,
 }) extends StatefulWidget {
   @override
@@ -87,10 +82,7 @@ class const HostPart({
 }
 
 class _HostPartState() extends State<HostPart> {
-  final _popup = OverlayPortalController();
-  final _first = FocusNode(debugLabel: 'Host part popup');
   final _tip = GlobalKey<TooltipState>();
-  FocusNode? _returnTo;
   HostPartLabel? _shown;
   String? _announcement;
   var _started = false;
@@ -114,7 +106,6 @@ class _HostPartState() extends State<HostPart> {
   @override
   void dispose() {
     widget.sync.removeListener(_changed);
-    _first.dispose();
     super.dispose();
   }
 
@@ -140,71 +131,8 @@ class _HostPartState() extends State<HostPart> {
       };
       _started = true;
       _shown = next;
-      if (next == null || next.kind == .waiting) _close();
     }
     setState(() {});
-  }
-
-  void _open() {
-    _returnTo = FocusManager.instance.primaryFocus;
-    setState(_popup.show);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _first.context != null) _first.requestFocus();
-    });
-  }
-
-  void _close() {
-    if (!_popup.isShowing) return;
-    _popup.hide();
-    final back = _returnTo;
-    if (back != null && back.context != null) back.requestFocus();
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _act(Future<void> Function() action, String failure) async {
-    try {
-      await action();
-    } on Object catch (error) {
-      widget.sync.notice?.call('$failure ${messageOf(error)}');
-    }
-  }
-
-  void _takeOver(HostState host, CapabilityBlock block) {
-    _close();
-    final item = widget.sync.nameOfBlock(block);
-    unawaited(
-      _act(
-        () => widget.sync.takeOver(host.address, block),
-        'Could not take over $item from ${host.name}.',
-      ),
-    );
-  }
-
-  Future<void> _overwrite(HostState host, CapabilityBlock block) async {
-    final back = _returnTo;
-    _close();
-    final item = widget.sync.nameOfBlock(block);
-    final ours = widget.sync.desired[block];
-    final overwrite = widget.sync.overwriter(host.address, block);
-    final confirmed = ours == null
-        ? await confirmRemove(
-            context,
-            item: item,
-            host: host.name,
-            returnTo: back,
-          )
-        : await confirmOverwrite(
-            context,
-            item: item,
-            host: host.name,
-            lines: compactDiff(
-              hostVersion((host.state as Differs).report),
-              ours,
-            ),
-            returnTo: back,
-          );
-    if (!confirmed) return;
-    await _act(overwrite, 'Could not overwrite $item on ${host.name}.');
   }
 
   @override
@@ -229,7 +157,7 @@ class _HostPartState() extends State<HostPart> {
       .differs => LucideIcons.arrowLeftRight,
       .waiting => LucideIcons.clock,
     };
-    Widget face(bool hovered, bool focused) => FocusRing(
+    Widget face(BuildContext _, bool hovered, bool focused) => FocusRing(
       shown: focused,
       shape: const StadiumBorder(),
       child: Container(
@@ -237,7 +165,7 @@ class _HostPartState() extends State<HostPart> {
         padding: const .symmetric(horizontal: WsMetrics.space2),
         decoration: ShapeDecoration(
           shape: const StadiumBorder(),
-          color: hovered || _popup.isShowing ? ws.hoverCard : null,
+          color: hovered ? ws.hoverCard : null,
         ),
         child: Row(
           mainAxisSize: .min,
@@ -265,38 +193,12 @@ class _HostPartState() extends State<HostPart> {
         face: face,
       );
     } else {
-      part = AnchoredMenu(
-        controller: _popup,
-        width: 520,
-        onTapOutside: (_) => _close(),
-        menu: (context) => CallbackShortcuts(
-          bindings: {const Keys(.escape).activator: _close},
-          child: FocusScope(
-            child: Semantics(
-              scopesRoute: true,
-              namesRoute: true,
-              explicitChildNodes: true,
-              label:
-                  '${widget.sync.displayName(widget.itemId)} ${label.text[0].toLowerCase()}${label.text.substring(1)}',
-              child: FloatingPanel(
-                width: 520,
-                padding: const .fromLTRB(
-                  WsMetrics.space4,
-                  WsMetrics.space3,
-                  WsMetrics.space3,
-                  WsMetrics.space3,
-                ),
-                child: _popupBody(result, block),
-              ),
-            ),
-          ),
-        ),
-        child: ChromeButton(
-          label: label.text,
-          expanded: _popup.isShowing,
-          onPressed: () => _popup.isShowing ? _close() : _open(),
-          builder: (context, hovered, focused) => face(hovered, focused),
-        ),
+      part = ChromeButton(
+        label: label.text,
+        onPressed:
+            (label.kind == .failed ? widget.openAgentHosts : widget.review) ??
+            () {},
+        builder: face,
       );
     }
     return Row(
@@ -319,54 +221,18 @@ class _HostPartState() extends State<HostPart> {
       ],
     );
   }
-
-  Widget _popupBody(HostResult result, CapabilityBlock block) {
-    final sync = widget.sync;
-    final item = sync.nameOfBlock(block);
-    if (result.failed.isNotEmpty) {
-      final failing = {for (final host in result.states) host.address};
-      return FailedPopup(
-        item: item,
-        failed: result.failed,
-        having: [
-          for (final address in sync.followers)
-            if (!failing.contains(address)) sync.nameOf(address),
-        ],
-        first: _first,
-        onRetry: (host) {
-          _close();
-          unawaited(sync.retry(host.address));
-        },
-        onAgentHosts: switch (widget.openAgentHosts) {
-          final open? => () {
-            _close();
-            open();
-          },
-          null => null,
-        },
-      );
-    }
-    final differing = {for (final host in result.differs) host.address};
-    return DiffersPopup(
-      item: item,
-      ours: sync.desired[block],
-      differs: result.differs,
-      others: [
-        for (final address in sync.followers)
-          if (!differing.contains(address)) sync.nameOf(address),
-      ],
-      first: _first,
-      onTakeOver: (host) => _takeOver(host, block),
-      onOverwrite: (host) => unawaited(_overwrite(host, block)),
-    );
-  }
 }
 
 class const _Waiting({
   required final GlobalKey<TooltipState> tipKey,
   required final String tip,
   required final String spoken,
-  required final Widget Function(bool hovered, bool focused) face,
+  required final Widget Function(
+    BuildContext context,
+    bool hovered,
+    bool focused,
+  )
+  face,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Tooltip(
@@ -387,7 +253,12 @@ class const _Waiting({
 
 class const _FocusShows({
   required final VoidCallback onFocus,
-  required final Widget Function(bool hovered, bool focused) builder,
+  required final Widget Function(
+    BuildContext context,
+    bool hovered,
+    bool focused,
+  )
+  builder,
 }) extends StatefulWidget {
   @override
   State<_FocusShows> createState() => _FocusShowsState();
@@ -404,6 +275,6 @@ class _FocusShowsState() extends State<_FocusShows> {
     onFocusChange: (focused) {
       if (focused) widget.onFocus();
     },
-    child: widget.builder(_hovered, _focused),
+    child: widget.builder(context, _hovered, _focused),
   );
 }

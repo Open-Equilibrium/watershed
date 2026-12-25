@@ -15,6 +15,7 @@ import 'first_open.dart';
 import 'foot.dart';
 import 'github_notice.dart';
 import 'host_part.dart';
+import 'host_question.dart';
 import 'server_editor.dart';
 import 'server_tools.dart';
 import 'sync.dart';
@@ -40,6 +41,7 @@ class ConnectedCapabilities({
       failed: _failed,
       checks: checks,
       notice: (text) => state.statusNotice(text),
+      review: () => state.review(),
     );
     versions = ServerVersions(sync);
     tools = ServerToolLists(sync);
@@ -55,6 +57,7 @@ class ConnectedCapabilities({
             key: ValueKey('host part $id'),
             sync: sync,
             itemId: id,
+            review: state.review,
             openAgentHosts: openAgentHosts,
           ),
         ),
@@ -69,7 +72,6 @@ class ConnectedCapabilities({
                 ],
               )
             : null,
-        rowMark: sync.rowMark,
         changeCount: _changeCount,
         threadsWith: versions.threadsWith,
         sidebarFoot: () =>
@@ -87,12 +89,22 @@ class ConnectedCapabilities({
         hosts: () => [
           for (final address in sync.followers) sync.nameOf(address),
         ],
-        hostOnly: () => sync.hostOnly,
+        hostLine: () => HostLine(
+          sync: sync,
+          review: state.review,
+          openAgentHosts: openAgentHosts,
+        ),
+        question: (agents) => HostQuestionPage(
+          caps: state,
+          sync: sync,
+          openAgentHosts: openAgentHosts,
+          agents: agents,
+        ),
         tools: tools,
         changes: .merge([sync, versions, tools, unkept]),
       ),
     );
-    sync.addListener(_valuesChanged);
+    sync.addListener(_synced);
     state.tree.addListener(sync.edited);
     state.selected
       ..addListener(versions.look)
@@ -123,11 +135,14 @@ class ConnectedCapabilities({
         ),
   ];
 
-  void _valuesChanged() => values.value = [
-    for (final address in sync.followers)
-      if (sync.valuesOn(address) case final known?)
-        HostValueKeys(sync.nameOf(address), known),
-  ];
+  void _synced() {
+    values.value = [
+      for (final address in sync.followers)
+        if (sync.valuesOn(address) case final known?)
+          HostValueKeys(sync.nameOf(address), known),
+    ];
+    if (sync.questions.isEmpty) state.reviewed();
+  }
 
   BridgeCapabilityEntry? _server(String id) =>
       state.tree.value?.mcpServers.where((entry) => entry.id == id).firstOrNull;
@@ -174,7 +189,7 @@ class ConnectedCapabilities({
     versions.dispose();
     tools.dispose();
     sync
-      ..removeListener(_valuesChanged)
+      ..removeListener(_synced)
       ..dispose();
     state.dispose();
     checks.dispose();

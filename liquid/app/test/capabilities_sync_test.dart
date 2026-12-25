@@ -210,7 +210,7 @@ void main() {
       await settle(tester);
       expect(s.foot.single.name, 'Laptop');
       expect(s.foot.single.kind, FootKind.failed);
-      expect(s.foot.single.text, 'Can’t write · 2 failed');
+      expect(s.foot.single.text, 'Can’t write');
     },
   );
 
@@ -232,8 +232,8 @@ void main() {
     expect((waiting.state as Waiting).offline, isTrue);
     expect((waiting.state as Waiting).since, DateTime(2026, 12, 19, 9, 10));
     expect(s.resultOf(github).states, isEmpty);
-    expect(hosts.capabilitiesResults.value[laptop]?.text, '1 change waits');
-    expect(s.foot.single.text, 'Offline · 1 change waits');
+    expect(hosts.capabilitiesResults.value[laptop]?.text, 'Changes wait');
+    expect(s.foot.single.text, 'Offline · changes wait');
 
     links.reach(laptop);
     await settle(tester);
@@ -277,13 +277,13 @@ void main() {
         ],
       ),
     );
-    expect(result(), '1 change waits');
+    expect(result(), 'Changes wait');
     await change(_sets());
     expect(result(), 'Capabilities applied 09:10');
 
     await change(_sets(servers: ['github', 'linear']));
-    expect(result(), '1 change waits');
-    expect(s.foot.single.text, 'Offline · 1 change waits');
+    expect(result(), 'Changes wait');
+    expect(s.foot.single.text, 'Offline · changes wait');
 
     const release = BridgeHostSet(
       id: 's2',
@@ -293,13 +293,7 @@ void main() {
       tools: [],
     );
     await change(_sets(servers: [], more: [release], defaultSet: 's2'));
-    expect(result(), '3 changes wait');
-
-    const renamed = [BridgeSetEntry(name: 'gh', id: 'm1')];
-    await change(_sets(servers: ['gh'], catalog: renamed));
-    expect(result(), 'Capabilities applied 09:10');
-    await change(_sets(servers: [], catalog: []));
-    expect(result(), 'Capabilities applied 09:10');
+    expect(result(), 'Changes wait');
 
     await change(_sets(servers: []));
     links.reach(laptop);
@@ -343,7 +337,7 @@ void main() {
     expect(failed.name, 'Laptop');
     expect((failed.state as Failed).message, 'permission denied (os error 13)');
     expect(links.hosts[null]!.blocks[codeReview], 'Review');
-    expect(s.foot.single.text, 'Can’t write · 3 failed');
+    expect(s.foot.single.text, 'Can’t write');
     final result = hosts.capabilitiesResults.value[laptop]!;
     expect(result.text, 'Capabilities failed 09:10');
     expect(result.failed, isTrue);
@@ -363,8 +357,8 @@ void main() {
   });
 
   testWidgets('after a restart a script whose check has not answered or '
-      'fails keeps each host’s version and a host’s own change still '
-      'differs, while the rest goes out', (tester) async {
+      'fails keeps each host’s version, while the rest goes out, and a '
+      'host’s own change is asked about once it passes', (tester) async {
     final written = {codeReview: 'Review', github: '{"command":"gh"}'};
     links
       ..following[build] = studio
@@ -403,8 +397,7 @@ void main() {
     await settle(tester);
     expect(checks.errorsOf(FakeArea.idOf(github)), isNotEmpty);
     expect(links.hosts[laptop]!.blocks[github], '{"command":"gh"}');
-    expect(links.hosts[build]!.blocks[github], '{"command":"mine"}');
-    expect(s.resultOf(github).differs.single.name, 'Build');
+    expect(s.resultOf(github).states, isEmpty);
 
     model.config[github] = '{"command":"gh2"}';
     s.edited();
@@ -413,6 +406,8 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await settle(tester);
     expect(links.hosts[laptop]!.blocks[github], '{"command":"gh2"}');
+    expect(links.hosts[build]!.blocks[github], '{"command":"mine"}');
+    expect(s.resultOf(github).differs.single.name, 'Build');
     s.dispose();
     sync = null;
     checks.dispose();
@@ -472,137 +467,194 @@ void main() {
     expect(links.hosts[laptop]!.blocks[codeReview], 'Review three times');
   });
 
-  testWidgets('a host’s own change differs until it is taken over, which '
-      'sends it to the other hosts', (tester) async {
+  testWidgets('what changed on a host waits for one answer; the import goes to '
+      'the other hosts', (tester) async {
     links.following[build] = studio;
     final s = start(saved: [saved('Laptop', laptop), saved('Build', build)]);
     await s.start();
     await settle(tester);
-    links.hosts[build]!.blocks[github] = '{"command":"gh","args":["stdio"]}';
+    links.hosts[build]!.blocks
+      ..[github] = '{"command":"gh","args":["stdio"]}'
+      ..[deploy] = '{"url":"x"}';
     links.reach(laptop, online: false);
     model.taken = (text) => '$text\n';
 
     model.config[codeReview] = 'Review twice';
-    s.edited();
-    await tester.pump(const Duration(seconds: 1));
-    await settle(tester);
+    await edited(tester);
 
-    final differs = s.resultOf(github).differs.single;
-    expect(differs.name, 'Build');
-    expect(s.rowMark(FakeArea.idOf(github)), 'Differs');
+    expect(s.resultOf(github).differs.single.name, 'Build');
     expect(links.hosts[build]!.blocks[codeReview], 'Review twice');
+    expect(s.foundOn(build), {github, deploy});
+    expect(s.questions.single.others, [thisMacName, 'Laptop']);
+    expect(
+      hosts.capabilitiesResults.value[build]?.text,
+      'Capabilities changed there',
+    );
 
-    await s.takeOver(build, github);
+    await s.importFrom(build);
     await settle(tester);
 
-    expect(model.log, ['take over github from Build']);
+    expect(model.log, ['import github, deploy from Build']);
     const taken = '{"command":"gh","args":["stdio"]}\n';
-    expect(model.config[github], taken);
-    expect(links.hosts[null]!.blocks[github], taken);
-    expect(links.hosts[build]!.blocks[github], taken);
-    expect(s.resultOf(github).differs, isEmpty);
+    for (final address in [null, build]) {
+      expect(links.hosts[address]!.blocks[github], taken);
+      expect(links.hosts[address]!.blocks[deploy], '{"url":"x"}\n');
+    }
+    expect(s.questions, isEmpty);
     expect(
       notices.single,
-      'Took over “github.json” from “Build”. Laptop gets it when it is back.',
+      'Imported 2 changes from “Build”. Laptop gets them when it is back.',
     );
   });
 
-  group('undoing the take-over of a differing item', () {
+  group('a change on a host', () {
     const theirs = '{"command":"theirs"}';
     const ours = '{"command":"gh"}';
 
-    Future<CapabilitiesSync> differing(WidgetTester tester) async {
+    Future<CapabilitiesSync> changed(
+      WidgetTester tester, {
+      String? to = theirs,
+    }) async {
       final s = start(saved: [saved('Laptop', laptop)]);
       await s.start();
       await settle(tester);
-      links.hosts[laptop]!.blocks[github] = theirs;
+      if (to == null) {
+        links.hosts[laptop]!.blocks.remove(github);
+      } else {
+        links.hosts[laptop]!.blocks[github] = to;
+      }
       await s.retry(laptop);
-      expect(s.resultOf(github).differs.single.name, 'Laptop');
+      expect(s.foundOn(laptop), {github});
       return s;
     }
 
-    Future<void> differsUntilChosen(WidgetTester tester) async {
-      Future<void> differs() async {
-        expect(links.hosts[null]!.blocks[github], ours);
-        expect(links.hosts[laptop]!.blocks[github], theirs);
-        final report = sync!.resultOf(github).differs.single;
-        expect(report.name, 'Laptop');
-        expect((report.state as Differs).report.hostText, theirs);
-      }
-
-      await differs();
-      model.config[codeReview] = 'Newer';
-      await edited(tester);
-      await differs();
-      sync!.dispose();
-      await start(saved: [saved('Laptop', laptop)]).start();
-      await settle(tester);
-      await differs();
-
-      await sync!.overwriter(laptop, github)();
-      await settle(tester);
-      expect(links.hosts[laptop]!.blocks[github], ours);
-      expect(sync!.resultOf(github).differs, isEmpty);
-      model.config[github] = '{"command":"newer"}';
-      await edited(tester);
-      expect(links.hosts[laptop]!.blocks[github], '{"command":"newer"}');
-    }
-
-    testWidgets('gives the Workspace its version back and leaves the host '
-        'its own until a person chooses', (tester) async {
-      final s = await differing(tester);
-      await s.takeOver(laptop, github);
-      await settle(tester);
-      expect(links.hosts[null]!.blocks[github], theirs);
-      expect(s.resultOf(github).differs, isEmpty);
-
-      model.undoTakeOver();
-      await edited(tester);
-      await differsUntilChosen(tester);
-    });
-
-    testWidgets('does so too when it was undone before any host got it', (
+    testWidgets('once imported, goes away again on every host with its undo', (
       tester,
     ) async {
-      final s = await differing(tester);
-      final stall = model.stallExport = Completer();
-      final taking = s.takeOver(laptop, github);
+      final s = await changed(tester);
+      await s.importFrom(laptop);
       await settle(tester);
+      expect(links.hosts[null]!.blocks[github], theirs);
+
       model.undoTakeOver();
       await edited(tester);
-      stall.complete();
-      await taking;
-      await settle(tester);
-      await differsUntilChosen(tester);
+      expect(links.hosts[null]!.blocks[github], ours);
+      expect(links.hosts[laptop]!.blocks[github], ours);
+      expect(s.questions, isEmpty);
     });
 
-    testWidgets('leaves an item away where it was deleted', (tester) async {
-      final s = start(saved: [saved('Laptop', laptop)]);
-      await s.start();
-      await settle(tester);
-      links.hosts[laptop]!.blocks.remove(github);
-      await s.retry(laptop);
-      await s.takeOver(laptop, github);
+    testWidgets('that deleted an item deletes it everywhere once imported, '
+        'and its undo brings it back', (tester) async {
+      final s = await changed(tester, to: null);
+      expect(s.questions.single.found.single.hostText, isNull);
+      await s.importFrom(laptop);
       await settle(tester);
       expect(links.hosts[null]!.blocks.containsKey(github), isFalse);
 
       model.undoTakeOver();
-      final unread = {model.idAt(github)};
-      model.reviews = () async => [
-        for (final id in unread)
-          BridgeCodeReview(code: id, action: 'a1', line: 1),
-      ];
-      await edited(tester);
-      expect(links.hosts[laptop]!.blocks.containsKey(github), isFalse);
-      unread.clear();
       await edited(tester);
       expect(links.hosts[null]!.blocks[github], ours);
-      expect(links.hosts[laptop]!.blocks.containsKey(github), isFalse);
-      expect(s.resultOf(github).differs.single.name, 'Laptop');
-
-      await s.overwriter(laptop, github)();
-      await settle(tester);
       expect(links.hosts[laptop]!.blocks[github], ours);
+    });
+
+    testWidgets('is replaced only as the person saw it, and asked about anew '
+        'when it changed again', (tester) async {
+      final s = await changed(tester);
+      const newer = '{"command":"newer"}';
+      links.hosts[laptop]!.blocks[github] = newer;
+      await expectLater(
+        s.replaceOn(laptop),
+        throwsA(
+          isA<AgentHostsError>().having(
+            (error) => messageOf(error),
+            'message',
+            changedAgain('Laptop'),
+          ),
+        ),
+      );
+      expect(links.hosts[laptop]!.blocks[github], newer);
+      expect(s.questions.single.found.single.hostText, newer);
+      expect(hosts.capabilitiesResults.value[laptop]?.failed, isFalse);
+
+      await s.replaceOn(laptop);
+      expect(links.hosts[laptop]!.blocks[github], ours);
+      expect(s.questions, isEmpty);
+      model.config[github] = '{"command":"gh2"}';
+      await edited(tester);
+      expect(links.hosts[laptop]!.blocks[github], '{"command":"gh2"}');
+    });
+
+    testWidgets('is not imported over a Workspace version the person did not '
+        'see', (tester) async {
+      final s = await changed(tester);
+      final question = s.questions.single;
+      model.config[github] = '{"command":"gh2"}';
+      await expectLater(s.import(question), throwsA(anything));
+      await settle(tester);
+      expect(model.config[github], '{"command":"gh2"}');
+      expect(links.hosts[laptop]!.blocks[github], theirs);
+
+      await edited(tester);
+      expect(s.questions.single.ours[github], '{"command":"gh2"}');
+      expect(s.questions.single.newer, {github});
+      await s.importFrom(laptop);
+      expect(model.config[github], theirs);
+    });
+
+    testWidgets('cannot be replaced while its host is away, and nothing is '
+        'queued', (tester) async {
+      final s = await changed(tester);
+      links.reach(laptop, online: false);
+      await settle(tester);
+      expect(s.questions.single.offline, isTrue);
+      await expectLater(s.replaceOn(laptop), throwsA(isA<AgentHostsError>()));
+      now = now.add(const Duration(days: 2));
+      links.reach(laptop);
+      await settle(tester);
+      expect(links.hosts[laptop]!.blocks[github], theirs);
+      expect(s.questions.single.offline, isFalse);
+      expect(s.questions.single.away, (
+        from: DateTime(2026, 12, 19, 9, 10),
+        to: DateTime(2026, 12, 21, 9, 10),
+      ));
+    });
+
+    testWidgets('to an item Liquid holds back is neither asked about nor '
+        'shown', (tester) async {
+      final s = await changed(tester);
+      model.reviews = () async => [
+        BridgeCodeReview(code: FakeArea.idOf(github), action: 'a1', line: 1),
+      ];
+      await edited(tester);
+      expect(s.questions, isEmpty);
+      expect(s.resultOf(github).states, isEmpty);
+      model.config[github] = '{"command":"gh2"}';
+      links.reach(laptop, online: false);
+      await edited(tester);
+      expect(s.resultOf(github).states, isEmpty);
+      expect(links.hosts[laptop]!.blocks[github], theirs);
+    });
+
+    testWidgets('on two hosts is asked about per host, and an import renews '
+        'the other question', (tester) async {
+      links.following[build] = studio;
+      final s = start(saved: [saved('Laptop', laptop), saved('Build', build)]);
+      await s.start();
+      await settle(tester);
+      links.hosts[laptop]!.blocks[github] = theirs;
+      links.hosts[build]!.blocks[github] = '{"command":"other"}';
+      await s.retry();
+      expect(
+        [for (final asked in s.questions) asked.name],
+        ['Laptop', 'Build'],
+      );
+
+      await s.importFrom(laptop);
+      await settle(tester);
+      final left = s.questions.single;
+      expect(left.name, 'Build');
+      expect(left.ours[github], theirs);
+      expect(links.hosts[build]!.blocks[github], '{"command":"other"}');
     });
   });
 
@@ -637,10 +689,10 @@ void main() {
       await s.retry(laptop);
       expect(s.resultOf(github).differs.single.name, 'Laptop');
 
-      final confirmed = s.overwriter(laptop, github);
+      final question = s.questions.single;
       links.replace(laptop, FakeHost({github: theirs}));
       await settle(tester);
-      await expectLater(confirmed(), throwsStateError);
+      await expectLater(s.replace(question), throwsStateError);
       await s.retry(laptop);
 
       expect(links.hosts[laptop]!.blocks[github], theirs);
@@ -658,7 +710,7 @@ void main() {
       await s.retry(laptop);
 
       final stall = model.stallExport = Completer();
-      final taking = s.takeOver(laptop, github);
+      final taking = s.importFrom(laptop);
       await settle(tester);
       links.replace(laptop, FakeHost({github: theirs}));
       stall.complete();
@@ -1000,13 +1052,12 @@ void main() {
         'Took over 1 MCP server and 1 capability set from “Laptop”. Left out of '
         'the sets, as Laptop does not have it: gone (Ops).',
       );
-      expect(asked(laptop), isNull);
       for (final address in [null, laptop]) {
         expect(_idsOn(links.hosts[address]!), ['s1', 't1']);
         expect(links.hosts[address]!.blocks[server('linear')], linear);
       }
       expect(links.hosts[laptop]!.blocks[codeReview], 'Review');
-      expect([for (final item in s.hostOnly) item.block], [deploy]);
+      expect(s.foundOn(laptop), {deploy});
 
       model
         ..sets = _sets(servers: [])
@@ -1048,52 +1099,6 @@ void main() {
       expect(links.hosts[laptop]!.blocks[deploy], own);
       expect(s.stateOf(laptop, deploy), isA<Differs>());
     });
-
-    testWidgets('is asked again when its text changed before the choice '
-        'reached it', (tester) async {
-      model = FakeArea({codeReview: 'Review'});
-      links.hosts[laptop] = FakeHost({codeReview: 'Mine'});
-      final s = start(saved: [saved('Laptop', laptop)]);
-      await s.start();
-      await settle(tester);
-      links.reach(laptop, online: false);
-      await s.overwriter(laptop, codeReview)();
-      links.hosts[laptop]!.blocks[codeReview] = 'Newer';
-      links.reach(laptop);
-      await settle(tester);
-
-      expect(links.hosts[laptop]!.blocks[codeReview], 'Newer');
-      expect(s.stateOf(laptop, codeReview), isA<Differs>());
-
-      await s.overwriter(laptop, codeReview)();
-      await settle(tester);
-      expect(links.hosts[laptop]!.blocks[codeReview], 'Review');
-    });
-
-    testWidgets(
-      'that follows another Workspace meanwhile is asked again before '
-      'its text is overwritten',
-      (tester) async {
-        model = FakeArea({codeReview: 'Review'});
-        links.hosts[laptop] = FakeHost({codeReview: 'Mine'});
-        final s = start(saved: [saved('Laptop', laptop)]);
-        await s.start();
-        await settle(tester);
-        links.reach(laptop, online: false);
-        await s.overwriter(laptop, codeReview)();
-        links
-          ..following[laptop] = other
-          ..reach(laptop);
-        await settle(tester);
-        links.hosts[laptop]!.blocks[codeReview] = 'Newer';
-        links.following[laptop] = studio;
-        await hosts.refreshFollows(laptop);
-        await settle(tester);
-
-        expect(links.hosts[laptop]!.blocks[codeReview], 'Newer');
-        expect(s.stateOf(laptop, codeReview), isA<Differs>());
-      },
-    );
 
     testWidgets('keeps asking when its sets could not be added, and says why', (
       tester,
@@ -1149,7 +1154,7 @@ void main() {
       expect(model.log, ['start empty']);
       expect(links.applied, [null]);
       expect(links.hosts[null]!.blocks[codeReview], 'Mine');
-      expect([for (final item in s.hostOnly) item.block], [codeReview]);
+      expect(s.foundOn(null), {codeReview});
       expect(
         hosts.capabilitiesResults.value[laptop]!.message,
         startsWith('1 capability set of Laptop'),
@@ -1687,7 +1692,6 @@ void main() {
             ),
           ],
           own: [],
-          taken: [],
         );
       await start().start();
       await settle(tester);
@@ -1747,7 +1751,7 @@ void main() {
               BridgeCodeReview(code: model.idAt(github), action: 'a1', line: 1),
           ];
         }
-        await sync!.takeOver(null, github);
+        await sync!.importFrom(null);
         await settle(tester);
         host.setsError = null;
         model.config.remove(github);
@@ -1764,7 +1768,7 @@ void main() {
         ..writeError = 'full';
       await start().start();
       await settle(tester);
-      await sync!.takeOver(null, github);
+      await sync!.importFrom(null);
       await settle(tester);
       model
         ..create(github, 'z')
@@ -1807,7 +1811,7 @@ void main() {
       links.hosts[null] = FakeHost({github: 'x', deploy: 'y'});
       await start().start();
       await settle(tester);
-      await sync!.takeOver(null, github);
+      await sync!.importFrom(null);
       await settle(tester);
       final id = model.ids.remove(github)!;
       for (final (from, to) in [(github, deploy), (deploy, github)]) {
@@ -1829,7 +1833,7 @@ void main() {
       await start().start();
       await settle(tester);
       keeps(null, {...mine, deploy: 'y'});
-      expect(sync!.hostOnly, hasLength(2));
+      expect(sync!.foundOn(null), hasLength(2));
       await edited(tester);
       keeps(null, {...mine, deploy: 'y'});
     });
@@ -1873,17 +1877,13 @@ void main() {
       keeps(null, {...all, deploy: '{"url":"x"}'});
       final differs = s.resultOf(codeReview).differs.single.state as Differs;
       expect(differs.report.hostText, 'Review');
-      expect(s.hostOnly, hasLength(3));
+      expect(s.foundOn(null), hasLength(3));
       expect(s.resultOf(skill('review')).differs, hasLength(1));
 
-      await s.overwriter(null, codeReview)();
+      await s.replaceOn(null);
       await settle(tester);
-      expect(links.hosts[null]!.blocks.containsKey(codeReview), isFalse);
-      expect(s.resultOf(codeReview).differs, isEmpty);
-      await s.takeOver(null, github);
-      await settle(tester);
-      expect(model.config[github], mine[github]);
-      expect(links.hosts[null]!.blocks[github], mine[github]);
+      keeps(null, {deploy: '{"url":"x"}'});
+      expect(s.questions, isEmpty);
     });
 
     testWidgets('Apply on a host that asks sends nothing once Capabilities '

@@ -5,32 +5,29 @@ import 'package:flutter/widgets.dart';
 import '../rust/api/capabilities_area.dart';
 import '../rust/api/replica.dart';
 import '../rust/api/workspace.dart';
+import '../session/agents_state.dart' show HostAgent;
 import '../workspace/follow.dart';
 import '../workspace/workspace_state.dart';
 import 'catalog.dart';
 import 'server_tools.dart';
-import 'sync_report.dart';
 
 export 'catalog.dart';
 
 Widget? _noPart(String _) => null;
 
-String? _noMark(String _) => null;
-
 Widget? _nothing() => null;
 
 List<String> _noHosts() => const [];
-
-List<AreaItem> _noItems() => const [];
 
 int _noChanges(String _) => 0;
 
 Future<int?> _noThreads(String _) async => null;
 
+const changedOnHosts = 'changed-on-hosts';
+
 class const CapabilitySeams({
   final Widget? Function(String itemId) hostPart = _noPart,
   final Widget? Function(String itemId) githubNotice = _noPart,
-  final String? Function(String itemId) rowMark = _noMark,
   final int Function(String itemId) changeCount = _noChanges,
   final Future<int?> Function(String setId) threadsWith = _noThreads,
   final Widget? Function() sidebarFoot = _nothing,
@@ -38,7 +35,8 @@ class const CapabilitySeams({
   final Widget Function(String codeId, String fileName)? codeEditor,
   final Widget? Function(String codeId) checkSlot = _noPart,
   final List<String> Function() hosts = _noHosts,
-  final List<AreaItem> Function() hostOnly = _noItems,
+  final Widget? Function() hostLine = _nothing,
+  final Widget Function(List<HostAgent> agents)? question,
   final ServerToolLists? tools,
   final Listenable? changes,
 });
@@ -63,6 +61,8 @@ class CapabilitiesState(
   final asJson = ValueNotifier<String?>(null);
   final titleRefusal = ValueNotifier<({String item, String text})?>(null);
   String? fresh;
+  VoidCallback? show;
+  String? _before;
 
   late final StreamSubscription<BridgeChange> _changes;
   bool _loading = false;
@@ -124,19 +124,25 @@ class CapabilitiesState(
         read.sets.firstOrNull?.id;
   }
 
-  CapabilityItem? find(String id) =>
-      tree.value?.find(id) ??
-      seams
-          .hostOnly()
-          .where((item) => item.id == id)
-          .map(hostOnlyItem)
-          .firstOrNull;
+  CapabilityItem? find(String id) => tree.value?.find(id);
 
   bool _shows(String? id) =>
       id != null &&
-      (find(id) != null ||
+      (id == changedOnHosts && seams.question != null ||
+          find(id) != null ||
           tree.value?.setOf(id) != null ||
           tree.value?.cliOf(id) != null);
+
+  void review() {
+    if (selected.value != changedOnHosts) _before = selected.value;
+    selected.value = changedOnHosts;
+    show?.call();
+  }
+
+  void reviewed() {
+    if (selected.value != changedOnHosts) return;
+    selected.value = _shows(_before) ? _before : _first;
+  }
 
   void select(String id) {
     if (id != selected.value) {

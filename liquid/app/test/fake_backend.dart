@@ -1215,15 +1215,15 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   Future<BridgeApplyReport> capabilitiesApply(
     BridgeFollows follows,
     BridgeCapabilities desired,
-    List<BridgeBlock> overwrite,
+    List<BridgeBlockReport> seen,
     List<BridgeBlock> leave,
-  ) async => const BridgeApplyReport(blocks: [], values: []);
+  ) async => _applied;
 
   @override
   Future<BridgeApplyReport> capabilitiesCompare(
     String workspace,
     BridgeCapabilities desired,
-  ) async => const BridgeApplyReport(blocks: [], values: []);
+  ) async => _applied;
 
   @override
   Future<BridgeCapabilities> capabilitiesCurrent() async =>
@@ -4015,3 +4015,10 @@ class FakeDatabase(
   @override
   bool get isDisposed => disposed;
 }
+
+const _applied = BridgeApplyReport(
+  revision: 1,
+  blocks: [],
+  newer: [],
+  values: [],
+);

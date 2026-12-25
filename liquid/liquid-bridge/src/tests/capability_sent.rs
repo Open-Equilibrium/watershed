@@ -307,21 +307,17 @@ fn an_undone_take_over_keeps_no_other_item_that_got_its_name() {
 }
 
 #[test]
-fn an_item_like_one_a_host_has_again_by_itself_leaves_it_there_when_undone() {
+fn an_item_like_one_a_host_has_by_itself_leaves_it_there_when_undone() {
     let space = Space::new("sent-alike");
     let laptop = Host::holding("sent-alike", add, "mail");
     add(&space, "notes");
-    let mail = add_other(&space, "mail");
-    laptop.sync(&space);
-    take_mail(&space, &laptop);
-    space.undo().unwrap();
-    space.capabilities_delete(mail).unwrap();
+    assert_eq!(laptop.sync(&space), list(["mail"]));
     add(&space, "mail");
-    laptop.sync(&space);
+    assert_eq!(laptop.sync(&space), list([]));
     while names(&space.capabilities_export().unwrap()).contains("mail") {
         assert!(space.undo().unwrap().is_some());
     }
-    laptop.sync(&space);
+    assert_eq!(laptop.sync(&space), list(["mail"]));
     assert_eq!(laptop.held(), list(["mail", "notes"]));
     stop(laptop.service);
 }

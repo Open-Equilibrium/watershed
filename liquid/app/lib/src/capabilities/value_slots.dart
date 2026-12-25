@@ -135,3 +135,7 @@ List<ValueSlot> valueSlots(String text) {
   }
   return slots;
 }
+
+Set<String> serverKeys(String text) => {
+  for (final slot in valueSlots(text)) slot.key,
+};

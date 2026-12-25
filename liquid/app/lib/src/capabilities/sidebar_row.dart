@@ -22,7 +22,6 @@ class const CapabilitySideRow({
   required final VoidCallback onOpen,
   required final KeyEventResult Function(KeyEvent event) onKey,
   final VoidCallback? onToggle,
-  final String? mark,
   final EntryMenu? menu,
 }) extends StatefulWidget {
   @override
@@ -70,13 +69,11 @@ class _CapabilitySideRowState() extends State<CapabilitySideRow> {
 
   Widget _note(WsPalette ws) => ExcludeSemantics(
     child: Text(
-      widget.mark ?? _row.note!,
+      _row.note!,
       maxLines: 1,
       overflow: .ellipsis,
       textAlign: .end,
-      style: widget.mark == null
-          ? smallStyle(widget.selected ? ws.text : ws.textFaint)
-          : smallStyle(ws.warning, WsMetrics.fwSemibold),
+      style: smallStyle(widget.selected ? ws.text : ws.textFaint),
     ),
   );
 
@@ -100,11 +97,7 @@ class _CapabilitySideRowState() extends State<CapabilitySideRow> {
     child: OneLine(
       _row.name,
       TextStyle(
-        color: _row.pale
-            ? ws.textFaint
-            : widget.selected
-            ? ws.text
-            : ws.textMuted,
+        color: widget.selected ? ws.text : ws.textMuted,
         fontSize: WsMetrics.fsSide,
         height: WsMetrics.lhSide / WsMetrics.fsSide,
         fontWeight: widget.selected ? WsMetrics.fwSemibold : null,
@@ -115,7 +108,7 @@ class _CapabilitySideRowState() extends State<CapabilitySideRow> {
   Widget _content(WsPalette ws) {
     final menu = widget.menu;
     final shown = menu != null && (_hovered || _focused);
-    final noted = widget.mark != null || _row.note != null;
+    final noted = _row.note != null;
     final changes = _row.changes;
     return Container(
       height: WsMetrics.rowSide,
