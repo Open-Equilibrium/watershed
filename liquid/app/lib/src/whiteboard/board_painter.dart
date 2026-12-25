@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -6,6 +7,7 @@ import '../rust/api/drawing.dart';
 import '../theme/tokens.g.dart';
 import 'board.dart';
 import 'board_controller.dart';
+import 'board_picture.dart';
 import 'ink_geometry.dart';
 
 class const Draft({
@@ -29,6 +31,7 @@ class BoardPainter({
   required final String? editing,
   final bool dots = false,
   final double pixelRatio = 1,
+  final BoardPicture? kept,
 }) extends CustomPainter {
   this : super(repaint: board);
 
@@ -47,12 +50,58 @@ class BoardPainter({
       size.width / zoom,
       size.height / zoom,
     );
-    board.pictures.beginFrame();
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     if (dots) _dots(canvas, size);
-    canvas.scale(zoom);
-    canvas.translate(-board.origin.dx, -board.origin.dy);
+    if (_kept(size, view) case final image?) {
+      canvas
+        ..save()
+        ..scale(1 / pixelRatio)
+        ..drawImage(image, .zero, Paint())
+        ..restore();
+      _place(canvas);
+    } else {
+      _place(canvas);
+      _stored(canvas, view);
+    }
+    _draft(canvas);
+    canvas.restore();
+    _selection(canvas);
+  }
+
+  void _place(Canvas canvas) => canvas
+    ..scale(board.zoom)
+    ..translate(-board.origin.dx, -board.origin.dy);
+
+  ui.Image? _kept(Size size, Rect view) {
+    final kept = this.kept;
+    if (kept == null || board.paged) return null;
+    final look = (
+      board.elements,
+      board.origin,
+      board.zoom,
+      board.handDrawn,
+      board.pictures.drawn,
+      size,
+      pixelRatio,
+      ws,
+      hidden,
+      editing,
+    );
+    if (identical(draft, Draft.none)) {
+      kept
+        ..drop()
+        ..see(look);
+      return null;
+    }
+    return kept.of(look, size, pixelRatio, (canvas) {
+      _place(canvas);
+      _stored(canvas, view);
+    });
+  }
+
+  void _stored(Canvas canvas, Rect view) {
+    board.pictures.beginFrame();
     board.pages?.paint(canvas, view, board.zoom * pixelRatio);
     for (final beneath in [true, false]) {
       for (final element in board.elements) {
@@ -62,9 +111,6 @@ class BoardPainter({
         paintElement(canvas, element);
       }
     }
-    _draft(canvas);
-    canvas.restore();
-    _selection(canvas);
   }
 
   void _dots(Canvas canvas, Size size) {

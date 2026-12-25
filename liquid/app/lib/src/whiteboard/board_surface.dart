@@ -15,6 +15,7 @@ import 'board_binding.dart';
 import 'board_claim.dart';
 import 'board_controller.dart';
 import 'board_painter.dart';
+import 'board_picture.dart';
 import 'ink_geometry.dart';
 import 'shape_snap.dart';
 
@@ -50,6 +51,7 @@ class BoardSurfaceState() extends State<BoardSurface> {
   BoardController get board => widget.board;
   BoardTools get tools => boardTools;
 
+  final _picture = BoardPicture();
   var _draft = Draft.none;
   var _drag = _Drag.none;
   int? _pointer;
@@ -124,6 +126,7 @@ class BoardSurfaceState() extends State<BoardSurface> {
     if (pending != null) _commitText(pending);
     _typed.dispose();
     _typing.dispose();
+    _picture.drop();
     super.dispose();
   }
 
@@ -263,7 +266,7 @@ class BoardSurfaceState() extends State<BoardSurface> {
       _held = false;
       board.release();
     }
-    setState(() => _draft = Draft.none);
+    if (mounted) setState(() => _draft = Draft.none);
   }
 
   double _pressure(PointerEvent event) =>
@@ -595,17 +598,20 @@ class BoardSurfaceState() extends State<BoardSurface> {
                         : tools.tool == .selectText
                         ? SystemMouseCursors.text
                         : SystemMouseCursors.precise,
-                    child: CustomPaint(
-                      key: const Key('whiteboard canvas'),
-                      size: .infinite,
-                      painter: BoardPainter(
-                        board: board,
-                        ws: ws,
-                        draft: _draft,
-                        hidden: const {},
-                        editing: text?.id,
-                        dots: widget.focused && !board.paged,
-                        pixelRatio: MediaQuery.devicePixelRatioOf(context),
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        key: const Key('whiteboard canvas'),
+                        size: .infinite,
+                        painter: BoardPainter(
+                          board: board,
+                          ws: ws,
+                          draft: _draft,
+                          hidden: const {},
+                          editing: text?.id,
+                          dots: widget.focused && !board.paged,
+                          pixelRatio: MediaQuery.devicePixelRatioOf(context),
+                          kept: _picture,
+                        ),
                       ),
                     ),
                   ),
