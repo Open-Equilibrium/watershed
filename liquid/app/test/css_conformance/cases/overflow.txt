@@ -169,3 +169,15 @@
 table { border-collapse: collapse; width: 100%; font: 10px Ahem; color: transparent; } td { border-bottom: 1px solid #396; height: 11.4px; padding: 0; }
 ---
 <div className="page"><div className="w"><div /></div><div className="w r"><div /></div><div className="w x"><table><tbody><tr><td>X</td></tr><tr><td>X</td></tr></tbody></table></div><div className="w x"><div /></div></div>
+
+=== lines-a-clamp-hides-scroll scroll=.s,999
+.page { font: 10px Ahem; line-height: 14px; color: #369; } .page > * { width: 90px; margin-bottom: 6px; background: #eee; } .c { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } .s { overflow: hidden; } .p { padding: 5px; } .o { height: 40px; } .t { height: 60px; } .b { display: inline-block; width: 24px; height: 30px; background: #c33; } big { font-size: 20px; line-height: 26px; }
+---
+<div className="page">
+<div className="c s">XXX XXX XXX XXX XXX XXX XXX <i>XX</i></div>
+<div className="c s p">XXX XXX XXX XXX XXX XXX XXX <i>XX</i></div>
+<div className="c s">XXX XXX XXX XXX <big>XX XX XX</big> XXX <b className="b" /></div>
+<div className="c s">XXX <i>XX</i></div>
+<div className="s o"><div className="c">XXX XXX XXX XXX XXX XXX XXX <i>XX</i></div></div>
+<div className="s o"><div className="c t">XXX XXX XXX XXX XXX XXX XXX <i>XX</i></div></div>
+</div>

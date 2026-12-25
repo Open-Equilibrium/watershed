@@ -6,7 +6,7 @@ use crate::cli::{Answer, Call, answer, missing, pick, usage};
 use crate::cli_table::field_named;
 use crate::database::{self, Database, Field, SelectOption};
 use crate::store::Store;
-use crate::{BlockId, Created, FieldKind, Formula, Mutation, NewField, Workspace};
+use crate::{BlockId, Created, FieldKind, FieldSetup, Formula, Mutation, Workspace};
 
 const COLORS: usize = 8;
 
@@ -121,7 +121,7 @@ impl<S: Store> Workspace<S> {
         given: Vec<Given>,
         taken: impl Iterator<Item = &'a str>,
         database: Option<&Database>,
-    ) -> Result<Vec<NewField>, Failure> {
+    ) -> Result<Vec<FieldSetup>, Failure> {
         let mut names: Vec<String> = taken.map(str::to_owned).collect();
         let mut fields = Vec::new();
         for field in given {
@@ -146,7 +146,7 @@ impl<S: Store> Workspace<S> {
             if kind == FieldKind::Id && field.prefix.is_none() {
                 return Err(needs("a prefix such as APP"));
             }
-            fields.push(NewField {
+            fields.push(FieldSetup {
                 name,
                 kind,
                 several: field.several,

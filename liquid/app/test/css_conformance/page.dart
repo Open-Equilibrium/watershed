@@ -187,7 +187,13 @@ final class CasePage(
     }
     final value = answer['value'] as Answer?;
     if (value == null || value['type'] == 'same') return;
-    _workspace.views.add(BridgeAppView(kind: .tree, text: jsonEncode(value)));
+    final told = value['type'] != 'frame'
+        ? relative(value)
+        : {
+            ...value,
+            if (value['tree'] case final Answer tree) 'tree': relative(tree),
+          };
+    _workspace.views.add(BridgeAppView(kind: .tree, text: jsonEncode(told)));
   }
 
   Future<void> rest() async {

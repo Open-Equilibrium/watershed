@@ -603,6 +603,7 @@ pub(crate) fn with_heading(instructions: &str, name: &str) -> String {
 }
 
 pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
+    let _ = db.execute_batch("ALTER TABLE agent_profile DROP COLUMN move_failed");
     crate::store::add_columns(
         db,
         "agent_profile",
@@ -610,7 +611,6 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
             ("title", "TEXT"),
             ("icon", "TEXT NOT NULL DEFAULT ''"),
             ("carried", "TEXT"),
-            ("move_failed", "TEXT"),
             ("set_id", "TEXT"),
             ("sent", "TEXT"),
             ("noticed", "TEXT"),
@@ -766,7 +766,6 @@ pub(crate) fn check_icon(icon: &str) -> Result<(), String> {
 #[derive(Clone, Copy)]
 pub(crate) enum Mark {
     Carried,
-    MoveFailed,
     Sent,
     Noticed,
 }
@@ -775,7 +774,6 @@ impl Mark {
     fn column(self) -> &'static str {
         match self {
             Self::Carried => "carried",
-            Self::MoveFailed => "move_failed",
             Self::Sent => "sent",
             Self::Noticed => "noticed",
         }

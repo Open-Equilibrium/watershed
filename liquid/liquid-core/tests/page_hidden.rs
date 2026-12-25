@@ -4,8 +4,8 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Actor, Allows, BlockId, Cell, FieldId, FieldKind, Grant, Mutation, PageId, RowId, SectionEdit,
-    Sensitive, Target, Template, TextMark, ViewId,
+    Actor, Allows, BlockId, Cell, FieldId, FieldKind, Grant, Mutation, PageId, Purge, RoleId,
+    RowId, SectionEdit, Sensitive, Target, Template, TextMark, ViewId,
 };
 use serde_json::{Value, json};
 
@@ -28,6 +28,7 @@ enum Hidden {
 struct Desk {
     w: Workspace,
     agent: Actor,
+    role: RoleId,
     page: PageId,
     table: BlockId,
     row: RowId,
@@ -87,10 +88,11 @@ impl Desk {
             },
         };
         let narrow = role(&mut w, vec![grant], Sensitive::ALL.into());
-        allow_role(&mut w, narrow);
+        allow_role(&mut w, narrow.clone());
         Self {
             w,
             agent,
+            role: narrow,
             page: page_here,
             table,
             row: row_here,
@@ -247,6 +249,20 @@ fn page_read_names_nothing_the_role_cannot_read_and_tells_hidden_from_deleted_in
         let after = desk.read();
         assert_eq!(before["markdown"], after["markdown"], "seed {seed}");
         assert_eq!(before["left_out"], after["left_out"], "seed {seed}");
+        let pay = desk.pay.0.clone();
+        apply(&mut desk.w, Mutation::DeleteTable { block: pay.clone() }).unwrap();
+        let gone = desk.read();
+        assert_eq!(before["markdown"], gone["markdown"], "seed {seed}");
+        allow_role(&mut desk.w, Template::CanEdit.id());
+        if hidden > 0 {
+            let seen = desk.read()["markdown"].to_string();
+            let refs = seen.matches("[#REF!](liquid://value/").count();
+            assert_eq!(refs, hidden, "seed {seed}: {seen}");
+        }
+        desk.w.purge(&owner(), &Purge::Table(pay)).unwrap();
+        allow_role(&mut desk.w, desk.role.clone());
+        let seen = desk.read()["markdown"].to_string();
+        assert!(!seen.contains("REF"), "seed {seed}: {seen}");
     }
     assert!(links > 100 && values > 30, "{links} {values}");
 }

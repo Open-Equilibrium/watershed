@@ -113,6 +113,11 @@ class HostBackend(AgentHost host) {
     (project) async => (await project.open(id: id)).handoffCancel(),
   );
 
+  Future<List<handoff.BridgeUnfinishedMove>> unfinishedMoves() =>
+      _host.unfinishedMoves();
+
+  Future<void> finishMove(String thread) => _host.finishMove(thread: thread);
+
   Future<List<handoff.BridgeHostProject>> hostProjects() =>
       _host.hostProjects();
   Future<List<handoff.BridgeHostProject>> gitProjects() => _host.gitProjects();

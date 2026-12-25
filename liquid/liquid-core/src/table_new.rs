@@ -11,7 +11,7 @@ const COLORS: usize = 8;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct NewField {
+pub struct FieldSetup {
     pub name: String,
     pub kind: FieldKind,
     #[serde(default)]
@@ -26,7 +26,7 @@ pub struct NewField {
     pub prefix: Option<String>,
 }
 
-impl NewField {
+impl FieldSetup {
     fn check(&self) -> Result<(), Error> {
         let holds = |kinds: &[FieldKind], given: bool| !given || kinds.contains(&self.kind);
         let fits = holds(&[FieldKind::Select, FieldKind::Link], self.several)
@@ -49,7 +49,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         page: &PageId,
         name: &str,
-        fields: &[NewField],
+        fields: &[FieldSetup],
     ) -> Result<Written, Error> {
         if fields.iter().any(|field| field.formula.is_some()) {
             return Err(Error::WrongKind);
@@ -87,7 +87,7 @@ impl<S: Store> Workspace<S> {
     fn name_title(
         &mut self,
         block: &BlockId,
-        field: &NewField,
+        field: &FieldSetup,
         written: &mut Written,
     ) -> Result<(), Error> {
         if field.kind != FieldKind::Text {
@@ -111,7 +111,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn write_add_fields(
         &mut self,
         block: &BlockId,
-        fields: &[NewField],
+        fields: &[FieldSetup],
     ) -> Result<Written, Error> {
         if fields.is_empty() {
             return Err(Error::NoChange);
@@ -132,7 +132,7 @@ impl<S: Store> Workspace<S> {
     fn new_field(
         &mut self,
         block: &BlockId,
-        field: &NewField,
+        field: &FieldSetup,
         place: Place<FieldId>,
         written: &mut Written,
     ) -> Result<FieldId, Error> {

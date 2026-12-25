@@ -3,7 +3,9 @@ use std::collections::HashSet;
 use liquid_channel::Failure;
 use serde_json::{Value, json};
 
+use crate::chart;
 use crate::cli::{Answer, Call, pick};
+use crate::role::Scope;
 use crate::store::Store;
 use crate::{
     Actor, BlockId, BlockKind, Capability, Chart, ChartAxis, ChartKind, ChartPoint, ChartRead,
@@ -14,6 +16,7 @@ pub struct ChartName {
     page: PageId,
     chart: BlockId,
     title: String,
+    may_change: bool,
 }
 
 impl ChartName {
@@ -31,6 +34,9 @@ impl ChartName {
         });
         answer["source"] = json!(chart.source_name);
         answer["points"] = points(&chart.points);
+        if let Some(problem) = chart.problem {
+            answer["problem"] = json!(problem.says(self.may_change));
+        }
         if let Some(axis) = &chart.axis {
             describe(axis, &mut answer);
         }
@@ -77,6 +83,7 @@ impl<S: Store> Workspace<S> {
             page: page.clone(),
             chart: view.block,
             title: view.title,
+            may_change: false,
         });
         Ok(named.collect())
     }
@@ -103,15 +110,21 @@ impl<S: Store> Workspace<S> {
         let ids = charts.iter().map(|named| named.chart.clone());
         let chart = pick(given, "Chart", ids.zip(titles).collect())?;
         let named = charts.into_iter().find(|named| named.chart == chart);
-        let named = named.ok_or(Error::NotFound)?;
-        for scope in self.chart_scopes(&page, &chart)? {
-            if !self.may_read(call, &scope)? {
-                let denied = Error::Denied {
-                    capability: Capability::Read,
-                    table: String::new(),
-                };
-                return Err(denied.into());
-            }
+        let mut named = named.ok_or(Error::NotFound)?;
+        let allows = self.permission_allows(call.permission, &Scope::Page(page.clone()))?;
+        named.may_change = allows.apply || allows.propose;
+        let setup = chart::stored(self.page_doc(&page)?, &chart).ok_or(Error::NotFound)?;
+        if let Some(source) = &setup.source
+            && !self.reads_scope(call.permission, &source.scope())?
+        {
+            return Ok((named, ChartRead::Drawn(Box::new(Chart::unseen(setup)))));
+        }
+        if self.hides_chart(call.permission, &page, setup)? {
+            let denied = Error::Denied {
+                capability: Capability::Read,
+                table: String::new(),
+            };
+            return Err(denied.into());
         }
         let read = self.read_chart(&page, &chart)?.ok_or(Error::NotFound)?;
         Ok((named, read))

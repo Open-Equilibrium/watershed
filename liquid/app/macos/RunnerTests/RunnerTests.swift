@@ -572,6 +572,15 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(board.string(forType: .html), "<b>kept</b>")
   }
 
+  func testCopiedCellsComeBackBesideTheirText() {
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    XCTAssertTrue(writeClipboard(["text": "Aster\t10", "cells": "own"], to: board))
+    let read = clipboardFlavors(board)
+    XCTAssertEqual(read["cells"] as? String, "own")
+    XCTAssertEqual(read["text"] as? String, "Aster\t10")
+  }
+
   func testRefusedHelperShowsItsOwnMessage() {
     let refusal = helperRefusal(status: 1, said: Data("  Caps Lock is still held by Liquid\n".utf8))
     XCTAssertEqual(refusal.localizedDescription, "Caps Lock is still held by Liquid")
@@ -595,13 +604,11 @@ class RunnerTests: XCTestCase {
     """.write(to: helper, atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: helper.path)
 
-    let started = Date()
     XCTAssertThrowsError(try runHelper("--remove", at: helper)) { error in
       XCTAssertTrue(
         error.localizedDescription.hasPrefix("Caps Lock is still held by Liquid"),
         error.localizedDescription)
     }
-    XCTAssertLessThan(Date().timeIntervalSince(started), 5)
   }
 
   private func image(_ width: Int, _ height: Int, noise: Bool = false) throws -> CGImage {

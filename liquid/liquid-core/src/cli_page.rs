@@ -7,6 +7,7 @@ use crate::cli::{Answer, Call, answer, pick, usage};
 use crate::model::{PAGES, live};
 use crate::page_edit;
 use crate::role::Scope;
+use crate::section_value::NOT_COMPUTED;
 use crate::store::Store;
 use crate::workspace_markdown::linked_page;
 use crate::{
@@ -197,13 +198,17 @@ impl<S: Store> Workspace<S> {
             .iter()
             .map(|left| json!({"kind": left.kind.name(), "name": left.name}))
             .collect();
-        Ok(json!({
+        let mut answer = json!({
             "page": page.to_string(),
             "version": version.map(|version| version.to_string()),
             "markdown": markdown,
             "left_out": left_out,
             "charts": charts,
-        }))
+        });
+        if self.has_uncomputed(&page)? {
+            answer["problem"] = json!(NOT_COMPUTED);
+        }
+        Ok(answer)
     }
 
     pub(crate) fn page_edit(&mut self, call: &mut Call) -> Answer {

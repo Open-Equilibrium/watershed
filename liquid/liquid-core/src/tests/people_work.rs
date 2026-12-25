@@ -4,7 +4,7 @@ use super::wander::{Dice, joined_by};
 use super::*;
 use crate::formula::Formula;
 use crate::{
-    Cell, Filter, Match, NewField, OptionId, RowId, RowQuery, SectionEdit, Sort, TabId, TabSetup,
+    Cell, FieldSetup, Filter, Match, OptionId, RowId, RowQuery, SectionEdit, Sort, TabId, TabSetup,
     TextMark, View, WorkDone, WorkedOn,
 };
 
@@ -764,6 +764,44 @@ impl Crew {
                     value,
                 });
             }
+            7 if !by_person => {
+                let id = |from: usize| format!("{:032x}", self.next * 100 + from);
+                let added = crate::FieldChange {
+                    field: FieldId::stored(&id(1)),
+                    added: true,
+                    name: name.clone(),
+                    kind: FieldKind::Text,
+                    several: false,
+                    format: crate::NumberFormat::default(),
+                    link: None,
+                    formula: String::new(),
+                    found: dice.below(2) == 0,
+                };
+                let held = field.as_ref().map(|field| field.kind);
+                let own = match held {
+                    Some(FieldKind::Text) => field.map(|field| field.id),
+                    _ => None,
+                };
+                let more = dice.below(3) == 0;
+                let into = own.or(more.then(|| added.field.clone()));
+                let into = into.unwrap_or_else(|| read.fields[0].id.clone());
+                let cells = |at: usize| vec![(into.clone(), Cell::Text(format!("{name}x{at}")))];
+                let mut written: Vec<_> = rows
+                    .iter()
+                    .take(1 + dice.below(3))
+                    .enumerate()
+                    .map(|(at, row)| crate::RowChange::of(row.id.clone(), cells(at)))
+                    .collect();
+                let new = RowId::stored(&id(2));
+                written.push(crate::RowChange::new(new, cells(9)));
+                let change = crate::TableChange {
+                    fields: Vec::from_iter(more.then_some(added)),
+                    rows: written,
+                    ..crate::TableChange::of(block)
+                };
+                let tables = vec![change];
+                return Some(Mutation::ChangeTables { tables });
+            }
             7 | 8 => {
                 let title = (read.fields[0].id.clone(), Cell::Text(name));
                 return Some(Mutation::AddRow {
@@ -900,7 +938,7 @@ impl Crew {
                 _ => Mutation::AddTableBlock {
                     page: self.page.clone(),
                     name,
-                    fields: vec![NewField {
+                    fields: vec![FieldSetup {
                         name: "Kind".into(),
                         kind: FieldKind::Select,
                         several: false,

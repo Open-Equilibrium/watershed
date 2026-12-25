@@ -294,9 +294,7 @@ impl<S: Store> Workspace<S> {
                 SectionEdit::Value { formula, .. } => {
                     calculation::check_formula(formula)?;
                     self.formula_stays_in_template(formula, template.as_ref())?;
-                    Some(section_value::shown(
-                        calculation::evaluate(self, formula).to_string(),
-                    ))
+                    Some(self.first_shown(formula))
                 }
                 _ => None,
             });

@@ -117,7 +117,6 @@ pub enum BridgeMutationKind {
     SetCell,
     ChangeValues,
     LinkRow,
-    SetFirstCell,
     CreateAutomation,
     SetAutomation,
     SetAutomationOn,
@@ -711,6 +710,7 @@ pub enum BridgeResourceKind {
     Asks,
     LocalModel,
     Comments,
+    Source,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

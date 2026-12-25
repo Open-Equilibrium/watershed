@@ -5,6 +5,7 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ROOT, ReadDoc};
 use serde::{Deserialize, Serialize};
 
+use crate::assign::known;
 use crate::model::{self, AREA, NAME, PAGES, TABLES};
 use crate::source::SOURCES;
 use crate::store::Store;
@@ -408,6 +409,18 @@ fn within(role: &Role, area: &AreaId, protected: bool, target: &Target) -> Allow
     allows.with(direct(role, target).unwrap_or_default())
 }
 
+fn givers(permission: &Permission) -> (Vec<&RoleId>, Option<&AreaId>) {
+    match permission {
+        Permission::Owner => (Vec::new(), None),
+        Permission::Role(role) => (vec![role], None),
+        Permission::Agent {
+            role,
+            grant_role,
+            area,
+        } => (vec![role, grant_role], area.as_ref()),
+    }
+}
+
 impl<S: Store> Workspace<S> {
     pub fn roles(&mut self) -> Result<Vec<Role>, Error> {
         Ok(read(self.doc(&Document::Workspace)?))
@@ -463,20 +476,63 @@ impl<S: Store> Workspace<S> {
         Ok(within(&role, &area, protected, &scope.target()))
     }
 
+    pub(crate) fn could_read(
+        &mut self,
+        permission: &Permission,
+        gone: &str,
+    ) -> Result<bool, Error> {
+        let (given, only) = givers(permission);
+        let stood = self.stood(gone)?;
+        if let Some(only) = only
+            && stood.as_ref().is_none_or(|(area, _)| area != only)
+        {
+            return Ok(false);
+        }
+        for role in given {
+            let Some(role) = known(self.role(role))? else {
+                return Ok(false);
+            };
+            let allows = match &stood {
+                Some((area, target)) => within(&role, area, false, target),
+                None => direct(&role, &Target::Workspace).unwrap_or_default(),
+            };
+            if !manages(&role) && !allows.read {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    fn stood(&mut self, id: &str) -> Result<Option<(AreaId, Target)>, Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        let tables = model::child(doc, &ROOT, TABLES);
+        if let Some(entry) = tables.and_then(|tables| model::child(doc, &tables, id)) {
+            let area = AreaId::stored(&model::string(doc, &entry, AREA).unwrap_or_default());
+            return Ok(Some((area, Target::Table(BlockId::stored(id)))));
+        }
+        if let Some(area) = self.area_holding(SOURCES, id)? {
+            return Ok(Some((area, Target::Source(SourceId::stored(id)))));
+        }
+        let page = PageId::stored(id);
+        if let Some(area) = self.area_holding(PAGES, id)? {
+            return Ok(Some((area, Target::Page(page))));
+        }
+        let lies = known(self.page(&page))?.is_some();
+        if !lies {
+            return Ok(None);
+        }
+        match known(self.table_of_row_page(&page))?.flatten() {
+            Some(table) => self.stood(table.as_str()),
+            None => Ok(None),
+        }
+    }
+
     pub(crate) fn reads_pages(
         &mut self,
         permission: &Permission,
         area: &AreaId,
     ) -> Result<impl Fn(&PageEntry) -> bool + use<S>, Error> {
-        let (given, only) = match permission {
-            Permission::Owner => (Vec::new(), None),
-            Permission::Role(role) => (vec![role], None),
-            Permission::Agent {
-                role,
-                grant_role,
-                area,
-            } => (vec![role, grant_role], area.as_ref()),
-        };
+        let (given, only) = givers(permission);
         let roles = given
             .into_iter()
             .map(|role| self.role(role))

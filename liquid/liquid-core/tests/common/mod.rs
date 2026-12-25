@@ -532,3 +532,41 @@ pub fn id_field(table: &BlockId, prefix: &str) -> Mutation {
         numbers: None,
     }
 }
+
+pub struct Random(u64);
+
+impl Random {
+    pub fn of(seed: u64) -> Self {
+        Self(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15))
+    }
+
+    pub fn below(&mut self, end: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % end as u64) as usize
+    }
+
+    pub fn one<'a, T>(&mut self, among: &'a [T]) -> &'a T {
+        &among[self.below(among.len())]
+    }
+
+    pub fn some(&mut self, among: &[usize], most: usize) -> Vec<usize> {
+        let mut left = among.to_vec();
+        let count = (1 + self.below(most)).min(left.len());
+        (0..count)
+            .map(|_| left.swap_remove(self.below(left.len())))
+            .collect()
+    }
+}
+
+pub fn file(w: &mut Workspace, name: &str) -> liquid_core::Media {
+    let mut upload = w.begin_upload(&owner(), 3).unwrap();
+    w.upload(&mut upload, b"123").unwrap();
+    liquid_core::Media {
+        name: name.into(),
+        media_type: "text/plain".into(),
+        attachment: w.finish_upload(upload).unwrap().id,
+        size: 3,
+    }
+}

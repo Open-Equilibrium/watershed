@@ -14,7 +14,7 @@ use crate::workspace::Written;
 use crate::{
     Actor, AgentProfileId, AreaId, BlockId, Capability, Changed, ChartEdge, ChartSetup,
     ChartSource, Document, Error, FieldId, FieldKind, Mutation, PageId, Permission, RoleId,
-    Sensitive, SourceId, Template, Workspace, agent_grant, calculation, chart,
+    Sensitive, SourceId, TableChange, Template, Workspace, agent_grant, calculation, chart,
 };
 
 pub(crate) const AGENTS: &str = "agents";
@@ -94,6 +94,7 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::SetOutsideRow { block: table, .. }
         | Mutation::ProtectTable { table, .. }
         | Mutation::UnprotectTable { table } => Scope::Table(table.clone()),
+        Mutation::ChangeTables { tables } => Scope::Table(tables.first()?.table.clone()),
         Mutation::CreateApp { .. }
         | Mutation::SetAppDraftFile { .. }
         | Mutation::SetAppDraftAsset { .. }
@@ -123,6 +124,9 @@ pub(crate) fn copied_scope(mutation: &Mutation) -> Option<Scope> {
 
 pub fn sensitive_kind(mutation: &Mutation) -> Option<Sensitive> {
     Some(match mutation {
+        Mutation::ChangeTables { tables } if tables.iter().any(|it| !it.removed.is_empty()) => {
+            Sensitive::Deletion
+        }
         Mutation::DeletePage { .. }
         | Mutation::RemoveView { .. }
         | Mutation::RemoveViews { .. }
@@ -182,6 +186,7 @@ struct Walk {
     pending: Vec<Root>,
     seen: HashSet<String>,
     found: Vec<Scope>,
+    gone: Vec<String>,
 }
 
 impl<S: Store> Workspace<S> {
@@ -201,14 +206,9 @@ impl<S: Store> Workspace<S> {
             .iter()
             .filter(|field| matches!(field.kind, FieldKind::Formula | FieldKind::Link))
         {
-            for scope in self.reads(vec![Root::Field(table.clone(), field.id.clone())])? {
-                if matches!(&scope, Scope::Table(known) if readable.contains(known)) {
-                    continue;
-                }
-                if !self.reads_scope(permission, &scope)? {
-                    hidden.push(field.id.clone());
-                    break;
-                }
+            let root = Root::Field(table.clone(), field.id.clone());
+            if self.hides(permission, root, readable)? {
+                hidden.push(field.id.clone());
             }
         }
         Ok(hidden)
@@ -226,18 +226,40 @@ impl<S: Store> Workspace<S> {
         let mut hidden = Vec::new();
         for formula in self.value_formulas(page, block)? {
             let context = Context::Line(page.clone(), block.clone());
-            for scope in self.reads(vec![Root::Formula(context, formula.clone())])? {
-                if !self.permission_allows(permission, &scope)?.read {
-                    hidden.push(formula);
-                    break;
-                }
+            if self.hides(permission, Root::Formula(context, formula.clone()), &[])? {
+                hidden.push(formula);
             }
         }
         Ok(hidden)
     }
 
+    fn hides(
+        &mut self,
+        permission: &Permission,
+        root: Root,
+        readable: &[BlockId],
+    ) -> Result<bool, Error> {
+        let walk = self.walk(vec![root])?;
+        for scope in walk.found {
+            let given = matches!(&scope, Scope::Table(known) if readable.contains(known));
+            if !given && !self.reads_scope(permission, &scope)? {
+                return Ok(true);
+            }
+        }
+        for gone in walk.gone {
+            if !self.could_read(permission, &gone)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     pub(crate) fn derived_reads(&mut self, mutation: &Mutation) -> Result<Vec<Scope>, Error> {
         let root = match mutation {
+            Mutation::ChangeTables { tables } => return self.change_reads(tables),
+            Mutation::PasteTable { change, .. } => {
+                return self.change_reads(std::slice::from_ref(change));
+            }
             Mutation::SetViewTables { page, view, tables } => {
                 let known = self
                     .view(page, view)?
@@ -332,7 +354,26 @@ impl<S: Store> Workspace<S> {
         self.reads(vec![root])
     }
 
+    fn change_reads(&mut self, tables: &[TableChange]) -> Result<Vec<Scope>, Error> {
+        let mut roots = Vec::new();
+        for change in tables {
+            for field in &change.fields {
+                if !field.added {
+                    roots.push(Root::Field(change.table.clone(), field.field.clone()));
+                }
+                roots.extend(field.link.clone().map(Root::Table));
+                let context = Context::Row(change.table.clone());
+                roots.push(Root::Formula(context, field.formula.clone()));
+            }
+        }
+        self.reads(roots)
+    }
+
     fn reads(&mut self, pending: Vec<Root>) -> Result<Vec<Scope>, Error> {
+        Ok(self.walk(pending)?.found)
+    }
+
+    fn walk(&mut self, pending: Vec<Root>) -> Result<Walk, Error> {
         let mut walk = Walk {
             pending,
             ..Walk::default()
@@ -346,19 +387,21 @@ impl<S: Store> Workspace<S> {
                 Root::Calculation(page, block) => self.calculation_reads(page, block, &mut walk)?,
             }
         }
-        Ok(walk.found)
+        Ok(walk)
     }
 
     fn table_scope(&mut self, table: BlockId, walk: &mut Walk) -> Result<(), Error> {
-        if self.table_name(&table)?.is_some() {
-            walk.found.push(Scope::Table(table));
+        match self.table_name(&table)? {
+            Some(_) => walk.found.push(Scope::Table(table)),
+            None => walk.gone.push(table.to_string()),
         }
         Ok(())
     }
 
     fn source_scope(&mut self, source: SourceId, walk: &mut Walk) -> Result<(), Error> {
-        if known(self.area_of_source(&source))?.is_some() {
-            walk.found.push(Scope::Source(source));
+        match known(self.area_of_source(&source))? {
+            Some(_) => walk.found.push(Scope::Source(source)),
+            None => walk.gone.push(source.to_string()),
         }
         Ok(())
     }
@@ -373,6 +416,7 @@ impl<S: Store> Workspace<S> {
             return Ok(());
         }
         let Some(database) = self.database(&table)? else {
+            walk.gone.push(table.to_string());
             return Ok(());
         };
         walk.found.push(Scope::Table(table.clone()));
@@ -488,14 +532,13 @@ impl<S: Store> Workspace<S> {
         self.page_lives(page)
     }
 
-    pub(crate) fn chart_scopes(
+    pub(crate) fn hides_chart(
         &mut self,
+        permission: &Permission,
         page: &PageId,
-        chart: &BlockId,
-    ) -> Result<Vec<Scope>, Error> {
-        let (doc, _) = self.page(page)?;
-        let setup = chart::stored(doc, chart).ok_or(Error::NotFound)?;
-        self.reads(vec![Root::Chart(page.clone(), setup)])
+        setup: ChartSetup,
+    ) -> Result<bool, Error> {
+        self.hides(permission, Root::Chart(page.clone(), setup), &[])
     }
 
     fn chart_reads(
@@ -543,6 +586,7 @@ impl<S: Store> Workspace<S> {
             return Ok(());
         }
         let Some((doc, _)) = known(self.page(&page))? else {
+            walk.gone.push(page.to_string());
             return Ok(());
         };
         let formulas = calculation::formulas(doc, &block);
@@ -705,7 +749,8 @@ impl<S: Store> Workspace<S> {
         if let (true, Some(page)) = (mutation.comments(), mutation.page()) {
             return self.comment_gate(permission, mutation, page);
         }
-        let Some(scope) = self.scope_of(mutation)? else {
+        let scopes = self.scopes_of(mutation)?;
+        if scopes.is_empty() {
             let mut gate = self.app_gate(permission, mutation)?;
             if let Some(page) = mutation.page()
                 && self.row_of(page)?.is_some()
@@ -715,18 +760,17 @@ impl<S: Store> Workspace<S> {
             }
             self.check_derived_reads(permission, mutation)?;
             return Ok(gate);
-        };
+        }
         if matches!(mutation, Mutation::SetOutsideRow { .. }) {
             return Err(Error::NotAllowed);
         }
-        let mut gate = self.scope_gate(permission, &scope)?;
-        for table in mutation.writes_through_view() {
-            if self.scope_gate(permission, &Scope::Table(table.clone()))? == Gate::Propose {
+        let mut gate = Gate::Apply;
+        for scope in &scopes {
+            if self.scope_gate(permission, scope)? == Gate::Propose {
                 gate = Gate::Propose;
             }
         }
-        if let Mutation::MoveRows { to, .. } = mutation {
-            self.scope_gate(permission, &Scope::Table(to.clone()))?;
+        if let Mutation::MoveRows { .. } = mutation {
             self.check_named(permission, mutation)?;
             gate = Gate::Propose;
         }
@@ -804,6 +848,17 @@ impl<S: Store> Workspace<S> {
         Ok(scope_of(mutation))
     }
 
+    pub(crate) fn scopes_of(&mut self, mutation: &Mutation) -> Result<Vec<Scope>, Error> {
+        let mut scopes: Vec<Scope> = self.scope_of(mutation)?.into_iter().collect();
+        for table in mutation.also_writes() {
+            let scope = Scope::Table(table.clone());
+            if !scopes.is_empty() && !scopes.contains(&scope) {
+                scopes.push(scope);
+            }
+        }
+        Ok(scopes)
+    }
+
     fn check_derived_reads(
         &mut self,
         permission: &Permission,
@@ -817,7 +872,11 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    fn reads_scope(&mut self, permission: &Permission, scope: &Scope) -> Result<bool, Error> {
+    pub(crate) fn reads_scope(
+        &mut self,
+        permission: &Permission,
+        scope: &Scope,
+    ) -> Result<bool, Error> {
         let allows = known(self.permission_allows(permission, scope))?;
         Ok(allows.is_some_and(|allows| allows.read))
     }

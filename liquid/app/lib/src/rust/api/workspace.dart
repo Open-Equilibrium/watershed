@@ -1263,7 +1263,6 @@ enum BridgeMutationKind {
   setCell,
   changeValues,
   linkRow,
-  setFirstCell,
   createAutomation,
   setAutomation,
   setAutomationOn,
@@ -1601,6 +1600,7 @@ enum BridgeResourceKind {
   asks,
   localModel,
   comments,
+  source,
 }
 
 class BridgeRowPage {

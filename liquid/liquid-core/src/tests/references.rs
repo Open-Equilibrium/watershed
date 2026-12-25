@@ -24,6 +24,7 @@ const REFERS: &[&str] = &[
     "ApplyAppDraft",
     "BindAppConnection",
     "BreakSection",
+    "ChangeTables",
     "ChangeValues",
     "CopyBlock",
     "CreateAutomation",
@@ -47,6 +48,7 @@ const REFERS: &[&str] = &[
     "NameColumn",
     "OrderValues",
     "PasteMarkdown",
+    "PasteTable",
     "ProtectPage",
     "ProtectTable",
     "RestoreAppVersion",
@@ -763,6 +765,26 @@ export default app({ connections: { ours: connection() }, actions: {} });
                 let done = Cell::Select(OptionId::stored(&self.text("option")));
                 let row = self.w.receive_row(&table, &[(field, done)]).unwrap();
                 vec![of("row", json!(row)), of("state", json!("LetThrough"))]
+            }
+            "ChangeTables" | "PasteTable" => {
+                let field = FieldId::new().unwrap();
+                let made = name == "PasteTable";
+                let table = match made {
+                    true => json!(BlockId::new().unwrap()),
+                    false => self.given["own"].clone(),
+                };
+                let row = match made {
+                    true => json!(crate::RowId::new().unwrap()),
+                    false => self.given["row"].clone(),
+                };
+                let change = json!({
+                    "table": table,
+                    "fields": [{"field": field, "added": true, "name": "Client", "kind": "Link",
+                        "several": true, "link": self.given["clients"]}],
+                    "rows": [{"row": row, "added": made,
+                        "cells": [[field, {"Links": [self.given["mara"]]}]]}],
+                });
+                vec![of("tables", json!([change.clone()])), of("change", change)]
             }
             "SetRows" => {
                 let links = json!([[self.given["client"], {"Links": [self.given["mara"]]}]]);

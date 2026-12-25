@@ -155,7 +155,7 @@ extension on CoreWorkspace {
 
   void renames(String table, String row, String name) => scribe('row set', {
     'table': table,
-    'row': row,
+    'rows': [row],
     'set': ['Name=$name'],
   });
 

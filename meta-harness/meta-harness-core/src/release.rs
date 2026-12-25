@@ -1,7 +1,9 @@
+pub(crate) mod archive;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::io::Read;
-use std::path::Path;
+use std::io::{Read, Seek};
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use aws_lc_rs::signature::{ED25519, UnparsedPublicKey};
@@ -15,6 +17,9 @@ use crate::util::hex;
 
 const PRODUCT: &str = "meta-harness";
 const NOTICE_FILE: &str = "recovery-notice.json";
+const LARGEST_ARCHIVE: u64 = 1024 * 1024 * 1024;
+const LARGEST_UNPACKED: u64 = 2 * LARGEST_ARCHIVE;
+const MOST_ENTRIES: usize = 20_000;
 
 pub type PublicKey = [u8; 32];
 
@@ -40,6 +45,7 @@ pub struct ReleaseStatement {
 pub struct ReleaseFile {
     pub name: String,
     pub size: u64,
+    pub unpacked: u64,
     sha256: String,
 }
 
@@ -155,9 +161,41 @@ impl ReleaseStatement {
                 "Meta-Harness {version} is not newer than the installed {installed}."
             ));
         }
-        self.files
+        self.file(platform)
+    }
+
+    pub fn unpack(
+        &self,
+        platform: &str,
+        archive: &mut (impl Read + Seek),
+        folder: &Path,
+    ) -> Result<PathBuf, String> {
+        let (version, file) = (self.version, self.file(platform)?);
+        let unreadable = |e| format!("Could not read {}: {e}", file.name);
+        archive.rewind().map_err(unreadable)?;
+        file.check(&mut *archive)?;
+        archive.rewind().map_err(unreadable)?;
+        let contents = archive::Contents {
+            root: format!("{PRODUCT}-{version}-{platform}"),
+            info: format!("{version}\n{platform}\n"),
+            size: file.unpacked,
+            most_entries: MOST_ENTRIES,
+        };
+        archive::unpack(archive, folder, &contents)
+    }
+
+    fn file(&self, platform: &str) -> Result<&ReleaseFile, String> {
+        let version = self.version;
+        let file = self
+            .files
             .get(platform)
-            .ok_or_else(|| format!("Meta-Harness {version} has no file for {platform}."))
+            .ok_or_else(|| format!("Meta-Harness {version} has no file for {platform}."))?;
+        if file.size > LARGEST_ARCHIVE || file.unpacked > LARGEST_UNPACKED {
+            return Err(format!(
+                "Meta-Harness {version} is larger than this version can unpack. Install it by hand."
+            ));
+        }
+        Ok(file)
     }
 }
 
@@ -254,9 +292,10 @@ fn plain_name(name: &str) -> bool {
 }
 
 fn windows_device(name: &str) -> bool {
-    let name = name.split('.').next().unwrap_or(name).to_ascii_lowercase();
+    let name = name.split('.').next().unwrap_or(name);
+    let name = name.trim_end().to_ascii_lowercase();
     let numbered = |rest: &str| rest.len() == 1 && rest.as_bytes()[0].is_ascii_digit();
-    ["con", "prn", "aux", "nul"].contains(&name.as_str())
+    ["con", "prn", "aux", "nul", "conin$", "conout$"].contains(&name.as_str())
         || ["com", "lpt"]
             .iter()
             .any(|port| name.strip_prefix(port).is_some_and(numbered))
