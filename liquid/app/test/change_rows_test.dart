@@ -4,6 +4,7 @@ import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/workspace/automation_tokens.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/table_cells.dart';
+import 'package:liquid/src/workspace/test_plan.dart';
 
 import 'automations_test.dart';
 import 'core_kit.dart';
@@ -166,7 +167,12 @@ void main() {
 
     await tap(tester, find.text('Test'));
     expectOne(find.text('Step 1, change 1 row in “Tasks”'));
-    expectOne(find.text('Visa'));
+    expectOne(
+      find.descendant(
+        of: find.byType(TestPlanSteps),
+        matching: find.text('Visa'),
+      ),
+    );
     await tap(tester, find.text('Run'));
     expectOne(find.textContaining('changed 1 row'));
   });

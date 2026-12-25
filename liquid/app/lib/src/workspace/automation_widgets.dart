@@ -90,7 +90,7 @@ class const _Facts({required final List<(String, Widget)> facts})
 class const _Within(final List<Widget> lines) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const .only(left: _Line.keywordWidth),
+    padding: const .only(left: _Line.keywordWidth, top: WsMetrics.space2),
     child: Column(
       crossAxisAlignment: .stretch,
       spacing: WsMetrics.space2,
