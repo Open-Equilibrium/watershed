@@ -1,9 +1,14 @@
+use std::collections::HashMap;
+use std::hash::Hash;
+
 const CONTEXT: usize = 3;
 
 const TABLE_CELLS: usize = 1 << 22;
 
+const SPLITS: usize = 8;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Op {
+pub(crate) enum Op {
     Same,
     Remove,
     Add,
@@ -15,7 +20,13 @@ pub(crate) fn patch(old: &str, new: &str) -> String {
     hunks(&ops(&before, &after))
 }
 
-fn ops<'a>(before: &[&'a str], after: &[&'a str]) -> Vec<(Op, &'a str)> {
+pub(crate) fn ops<T: Eq + Hash + Copy>(before: &[T], after: &[T]) -> Vec<(Op, T)> {
+    let mut out = Vec::with_capacity(before.len().max(after.len()));
+    compare(before, after, SPLITS, &mut out);
+    out
+}
+
+fn compare<T: Eq + Hash + Copy>(before: &[T], after: &[T], splits: usize, out: &mut Vec<(Op, T)>) {
     let prefix = before.iter().zip(after).take_while(|(a, b)| a == b).count();
     let suffix = before[prefix..]
         .iter()
@@ -23,30 +34,85 @@ fn ops<'a>(before: &[&'a str], after: &[&'a str]) -> Vec<(Op, &'a str)> {
         .zip(after[prefix..].iter().rev())
         .take_while(|(a, b)| a == b)
         .count();
-    let mut out: Vec<(Op, &str)> = before[..prefix]
-        .iter()
-        .map(|line| (Op::Same, *line))
-        .collect();
-    out.extend(changed(
+    let same = |line: &T| (Op::Same, *line);
+    out.extend(before[..prefix].iter().map(same));
+    changed(
         &before[prefix..before.len() - suffix],
         &after[prefix..after.len() - suffix],
-    ));
-    out.extend(
-        before[before.len() - suffix..]
-            .iter()
-            .map(|line| (Op::Same, *line)),
+        splits,
+        out,
     );
-    out
+    out.extend(before[before.len() - suffix..].iter().map(same));
 }
 
-fn changed<'a>(before: &[&'a str], after: &[&'a str]) -> Vec<(Op, &'a str)> {
+fn once<T: Eq + Hash>(list: &[T], size: usize) -> HashMap<&[T], usize> {
+    let mut found: HashMap<&[T], Option<usize>> = HashMap::new();
+    for (at, window) in list.windows(size).enumerate() {
+        let known = found.entry(window);
+        known.and_modify(|at| *at = None).or_insert(Some(at));
+    }
+    let found = found.into_iter();
+    found
+        .filter_map(|(window, at)| Some((window, at?)))
+        .collect()
+}
+
+fn anchors<T: Eq + Hash>(before: &[T], after: &[T], size: usize) -> Vec<(usize, usize)> {
+    let (old, new) = (once(before, size), once(after, size));
+    let mut both: Vec<(usize, usize)> = old
+        .into_iter()
+        .filter_map(|(window, at)| Some((at, *new.get(window)?)))
+        .collect();
+    both.sort_unstable();
+    let mut ends: Vec<usize> = Vec::new();
+    let mut above: Vec<Option<usize>> = Vec::with_capacity(both.len());
+    for (index, (_, place)) in both.iter().enumerate() {
+        let length = ends.partition_point(|&end| both[end].1 < *place);
+        above.push(length.checked_sub(1).map(|last| ends[last]));
+        match ends.get_mut(length) {
+            Some(end) => *end = index,
+            None => ends.push(index),
+        }
+    }
+    let mut found = Vec::with_capacity(ends.len());
+    let mut next = ends.last().copied();
+    while let Some(at) = next {
+        found.push(both[at]);
+        next = above[at];
+    }
+    found.reverse();
+    found
+}
+
+fn between<T: Eq + Hash + Copy>(
+    before: &[T],
+    after: &[T],
+    anchors: &[(usize, usize)],
+    splits: usize,
+    out: &mut Vec<(Op, T)>,
+) {
+    let (mut old, mut new) = (0, 0);
+    for &(left, right) in anchors {
+        compare(&before[old..left], &after[new..right], splits, out);
+        out.push((Op::Same, before[left]));
+        (old, new) = (left + 1, right + 1);
+    }
+    compare(&before[old..], &after[new..], splits, out);
+}
+
+fn changed<T: Eq + Hash + Copy>(before: &[T], after: &[T], splits: usize, out: &mut Vec<(Op, T)>) {
+    let removed = |line: &T| (Op::Remove, *line);
+    let added = |line: &T| (Op::Add, *line);
     let (n, m) = (before.len(), after.len());
     if n.saturating_mul(m) > TABLE_CELLS {
-        return before
-            .iter()
-            .map(|line| (Op::Remove, *line))
-            .chain(after.iter().map(|line| (Op::Add, *line)))
-            .collect();
+        let sizes = [8, 3, 1].iter().filter(|_| splits > 0);
+        let mut anchors = sizes.map(|&size| anchors(before, after, size));
+        if let Some(anchors) = anchors.find(|anchors| !anchors.is_empty()) {
+            return between(before, after, &anchors, splits - 1, out);
+        }
+        out.extend(before.iter().map(removed));
+        out.extend(after.iter().map(added));
+        return;
     }
     let mut table = vec![vec![0u32; m + 1]; n + 1];
     for i in (0..n).rev() {
@@ -59,7 +125,6 @@ fn changed<'a>(before: &[&'a str], after: &[&'a str]) -> Vec<(Op, &'a str)> {
         }
     }
     let (mut i, mut j) = (0, 0);
-    let mut out = Vec::with_capacity(n + m);
     while i < n && j < m {
         if before[i] == after[j] {
             out.push((Op::Same, before[i]));
@@ -73,9 +138,8 @@ fn changed<'a>(before: &[&'a str], after: &[&'a str]) -> Vec<(Op, &'a str)> {
             j += 1;
         }
     }
-    out.extend(before[i..].iter().map(|line| (Op::Remove, *line)));
-    out.extend(after[j..].iter().map(|line| (Op::Add, *line)));
-    out
+    out.extend(before[i..].iter().map(removed));
+    out.extend(after[j..].iter().map(added));
 }
 
 fn hunks(ops: &[(Op, &str)]) -> String {
@@ -138,7 +202,27 @@ fn hunks(ops: &[(Op, &str)]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::patch;
+    use super::{Op, ops, patch};
+
+    #[test]
+    fn a_long_text_with_ever_new_places_to_split_is_compared_in_bounded_depth() {
+        let text = |sign: usize| -> Vec<usize> {
+            let pairs = (1..12_000).flat_map(|at| [at + 1, sign, at, sign]);
+            pairs.collect()
+        };
+        let (before, after) = (text(0), text(usize::MAX));
+        let compared = std::thread::Builder::new().stack_size(1 << 18);
+        let compared = compared.spawn({
+            let (before, after) = (before.clone(), after.clone());
+            move || ops(&before, &after)
+        });
+        let compared = compared.unwrap().join().unwrap();
+        let side = |other: Op| -> Vec<usize> {
+            let kept = compared.iter().filter(|(op, _)| *op != other);
+            kept.map(|(_, word)| *word).collect()
+        };
+        assert!(side(Op::Add) == before && side(Op::Remove) == after);
+    }
 
     #[test]
     fn a_patch_is_a_minimal_unified_diff() {

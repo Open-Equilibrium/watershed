@@ -94,7 +94,13 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         block: &BlockId,
     ) -> Result<Option<Vec<crate::Paragraph>>, Error> {
-        Ok(model::section(self.page_doc(page)?, block.as_str()))
+        let mut section = model::section(self.page_doc(page)?, block.as_str());
+        if let Some(section) = &mut section
+            && self.shows_values(page, block)
+        {
+            self.show_values(page, block, section);
+        }
+        Ok(section)
     }
 
     pub fn code(&mut self, page: &PageId, block: &BlockId) -> Result<Option<Code>, Error> {
@@ -165,6 +171,7 @@ impl<S: Store> Workspace<S> {
         Ok(Some(database::Database {
             name,
             fields: read.fields.clone(),
+            page_template: read.page_template.clone(),
         }))
     }
 
@@ -416,6 +423,7 @@ impl<S: Store> Workspace<S> {
             (groups, uses)
         };
         self.name_groups(&Permission::Owner, &grouped, groups.iter_mut())?;
+        self.was_about(table);
         Ok(Groups {
             groups,
             uses: also(uses, linked(&grouped)),
@@ -455,6 +463,7 @@ impl<S: Store> Workspace<S> {
             found.filled(rows, uses)
         };
         self.name_groups(&Permission::Owner, &grouped, found.named())?;
+        self.was_about(table);
         found.uses = also(found.uses, linked(&grouped));
         Ok(found)
     }
@@ -540,7 +549,9 @@ impl<S: Store> Workspace<S> {
                 row.links.push((field.id.clone(), shown));
             }
         }
-        self.tell_own_waits(rows)
+        self.tell_own_waits(rows)?;
+        self.was_about(table);
+        Ok(())
     }
 
     pub(crate) fn row_names(

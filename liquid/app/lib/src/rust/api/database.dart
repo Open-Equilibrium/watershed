@@ -183,11 +183,16 @@ class BridgeComputed {
 class BridgeDatabase {
   final String name;
   final List<BridgeField> fields;
+  final String? pageTemplate;
 
-  const BridgeDatabase({required this.name, required this.fields});
+  const BridgeDatabase({
+    required this.name,
+    required this.fields,
+    this.pageTemplate,
+  });
 
   @override
-  int get hashCode => name.hashCode ^ fields.hashCode;
+  int get hashCode => name.hashCode ^ fields.hashCode ^ pageTemplate.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -195,7 +200,8 @@ class BridgeDatabase {
       other is BridgeDatabase &&
           runtimeType == other.runtimeType &&
           name == other.name &&
-          fields == other.fields;
+          fields == other.fields &&
+          pageTemplate == other.pageTemplate;
 }
 
 class BridgeEmptyGroups {
