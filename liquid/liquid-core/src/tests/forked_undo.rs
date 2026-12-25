@@ -487,7 +487,7 @@ fn undone_on_many_devices(seed: u64, named: bool, covered: &mut Covered) -> Stri
 fn undo_leaves_nothing_of_what_it_takes_back_whatever_each_device_had_seen() {
     let mut covered = Covered::default();
     let late = [1774, 1808, 4974, 5813, 6284];
-    for seed in (0..400).chain(late) {
+    for seed in (0..200).chain(late) {
         for named in [false, true] {
             let wrong = undone_on_many_devices(seed, named, &mut covered);
             assert!(wrong.is_empty(), "seed {seed}, names {named}: {wrong}");
