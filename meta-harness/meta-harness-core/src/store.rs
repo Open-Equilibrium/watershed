@@ -167,6 +167,10 @@ impl Store {
         Ok((offered(&db)?, thread_sets::earlier(&db, thread)?))
     }
 
+    pub(crate) fn gives_nothing(&self, thread: &str) -> Result<bool, String> {
+        Ok(!self.takes_sets()? && thread_sets::earlier(&self.db(), thread)?.is_none())
+    }
+
     pub(crate) fn rebind(
         &self,
         thread: &str,

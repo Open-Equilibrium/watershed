@@ -3,14 +3,17 @@ use std::collections::{HashMap, HashSet};
 use liquid_channel::{CODE_LINK, Failure, PAGES_DEFAULT, PAGES_MAX};
 use serde_json::{Value, json};
 
-use crate::cli::{Answer, Call, answer, pick};
-use crate::model::{PAGES, live};
+use crate::cli::{Answer, Call, answer, pick, usage};
+use crate::model::{self, PAGES, live};
+use crate::page_edit;
 use crate::role::Scope;
 use crate::section_value::NOT_COMPUTED;
 use crate::store::Store;
+use crate::workspace_markdown::linked_page;
 use crate::{
-    AreaId, BlockId, CapabilityRef, Created, Document, Error, Mutation, PageEntry, PageId,
-    Repository, RowId, SourceKind, TemplateEntry, Workspace, github_view, source_link,
+    ActionId, AreaId, BlockId, BlockKind, CapabilityRef, Created, Document, Error, Mutation,
+    PageEntry, PageId, Passage, Repository, RowId, SourceKind, TemplateEntry, Workspace,
+    github_view, source_link,
 };
 
 const PRIVATE_AREA: &str = "Private";
@@ -53,6 +56,24 @@ impl<S: Store> Workspace<S> {
             self.row_of(page)?.is_some() || self.areas()?.iter().any(|known| known.id == area);
         let place = self.place_scope(page)?;
         Ok(shown && self.may_read(call, &place)?)
+    }
+
+    pub(crate) fn read_when_deleted(
+        &mut self,
+        call: &Call,
+        page: &PageId,
+    ) -> Result<bool, Failure> {
+        if self.page_lives(page)? {
+            return Ok(false);
+        }
+        let Some((area, _)) = self.any_page(page) else {
+            return Ok(false);
+        };
+        let doc = self.doc(&Document::Area(area.clone()))?;
+        let Some(entry) = model::any_page(doc, page) else {
+            return Ok(false);
+        };
+        Ok(self.reads_pages(call.permission, &area)?(&entry))
     }
 
     pub(crate) fn pages_listed(&mut self, call: &Call) -> Answer {
@@ -139,10 +160,14 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn any_page_id(&mut self, call: &Call, given: &str) -> Result<PageId, Failure> {
-        if let Some(page) = PageId::parse(given)
+        let linked = linked_page(given);
+        if let Some(page) = PageId::parse(linked.unwrap_or(given))
             && self.readable_page(call, &page)?
         {
             return Ok(page);
+        }
+        if linked.is_some() {
+            return pick(given, "Page", Vec::new());
         }
         match self.page_of_row(call, given)? {
             Some(page) => Ok(page),
@@ -185,19 +210,19 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn page_read(&mut self, call: &Call) -> Answer {
         let page = self.any_page_id(call, call.required("page")?)?;
+        let version = self.page_version(&page)?;
         let charts = match self.hidden_template(call.permission, &page)? {
             Some(_) => json!([]),
             None => self.charts_listed(&page)?,
         };
-        let export = self.export_markdown_as(call.permission, &page, false)?;
-        let left_out: Vec<Value> = export
-            .left_out
+        let (markdown, left_out) = self.page_markdown(call.permission, &page)?;
+        let left_out: Vec<Value> = left_out
             .iter()
             .map(|left| json!({"kind": left.kind.name(), "name": left.name}))
             .collect();
-        let markdown = export.files.first().map_or("", |file| file.text.as_str());
         let mut answer = json!({
             "page": page.to_string(),
+            "version": version.map(|version| version.to_string()),
             "markdown": markdown,
             "left_out": left_out,
             "charts": charts,
@@ -209,6 +234,55 @@ impl<S: Store> Workspace<S> {
             answer["problem"] = json!(NOT_COMPUTED);
         }
         Ok(answer)
+    }
+
+    pub(crate) fn page_edit(&mut self, call: &mut Call) -> Answer {
+        let page = self.any_page_id(call, call.required("page")?)?;
+        let read = ActionId::parse(call.required("version")?)
+            .ok_or_else(|| usage("--version takes the version that page read gave."))?;
+        let passages: Vec<Passage> = serde_json::from_str(call.required("text")?)
+            .map_err(|_| usage("page edit takes [{\"old\": text, \"new\": text}] on stdin."))?;
+        self.check_shown(call.permission, &page)?;
+        let mut hidden = Vec::new();
+        let views = self.views(&page, 0, usize::MAX)?;
+        let tables = views.iter().any(|view| view.kind == BlockKind::Database);
+        if tables || self.row_of(&page)?.is_some() {
+            let (read, _) = self.page_markdown(call.permission, &page)?;
+            page_edit::each_stands_once(read, &passages)?;
+        }
+        for view in views {
+            if view.kind == BlockKind::Section {
+                hidden.extend(self.hidden_values(call.permission, &page, &view.block)?);
+            }
+        }
+        let newer = self.newer_than(&page, &read);
+        let covered = newer.is_ok_and(|newer| newer.is_empty());
+        let removed = self.values_removed(&page, &passages, &hidden).unwrap_or(0);
+        let allows = self.permission_allows(call.permission, &Scope::Page(page.clone()))?;
+        if allows.propose && !allows.apply {
+            self.passages_fit(&page, &read, &passages, &hidden)?;
+        }
+        let edit = Mutation::EditPage {
+            page,
+            read,
+            passages,
+            hidden,
+        };
+        let applied = self.write_as(call, edit)?;
+        let mut done = answer(&applied);
+        if removed > 0 {
+            let values = if removed == 1 { "value" } else { "values" };
+            done["removed"] = json!(format!("{removed} calculated {values}"));
+        }
+        if done.get("proposal").is_some() {
+            return Ok(done);
+        }
+        if covered {
+            done["version"] = json!(applied.action.to_string());
+        } else {
+            done["read_again"] = json!(true);
+        }
+        Ok(done)
     }
 
     pub(crate) fn page_new(&mut self, call: &mut Call) -> Answer {
@@ -255,7 +329,7 @@ impl<S: Store> Workspace<S> {
         Ok(usable)
     }
 
-    fn template_id(&mut self, call: &Call, given: &str) -> Result<PageId, Failure> {
+    pub(crate) fn template_id(&mut self, call: &Call, given: &str) -> Result<PageId, Failure> {
         let usable = self.usable_templates(call)?.into_iter();
         let found = usable.map(|entry| (entry.id, entry.title)).collect();
         pick(given, "template", found)

@@ -6,8 +6,8 @@ use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
     BlockId, BlockKind, Cell, Changed, Created, Document, Error, Field, FieldId, Found, Hit,
-    INDEX_VERSION, IndexEntry, IndexMatch, IndexWrite, Mutation, PageId, Permission, RowId,
-    SourceId, ViewId, database, model, search_words,
+    INDEX_VERSION, IndexEntry, IndexWrite, Mutation, PageId, Permission, RowId, SourceId, ViewId,
+    database, model, search_words,
 };
 
 pub(crate) fn row_key(table: &BlockId, row: &RowId) -> String {
@@ -79,8 +79,24 @@ pub(crate) fn table_entry(table: &BlockId, name: Option<&str>) -> IndexWrite {
     }
 }
 
+fn changed_tables(written: &Written) -> impl Iterator<Item = BlockId> {
+    written.changed.iter().filter_map(|changed| match changed {
+        Changed::Table(table) => Some(table.clone()),
+        _ => None,
+    })
+}
+
 impl<S: Store> Workspace<S> {
     pub fn search(&mut self, query: &str, found: Found, limit: usize) -> Result<Vec<Hit>, Error> {
+        self.search_each(query, &[found], limit)
+    }
+
+    pub fn search_each(
+        &mut self,
+        query: &str,
+        kinds: &[Found],
+        limit: usize,
+    ) -> Result<Vec<Hit>, Error> {
         if query.chars().count() > database_query::MAX_FILTER_TEXT {
             return Err(Error::TooLong);
         }
@@ -88,37 +104,43 @@ impl<S: Store> Workspace<S> {
         if words.is_empty() {
             return Ok(Vec::new());
         }
-        let mut hits = match found {
-            Found::Row => self.id_hits(query)?,
-            _ => Vec::new(),
-        };
-        let mut named: HashSet<String> = hits.iter().map(|hit| hit.id.clone()).collect();
-        for IndexMatch { id, page, .. } in self.store.matched(&words, found, limit)? {
-            if hits.len() < limit
-                && named.insert(id.clone())
-                && let Some(text) = self.store.matched_text(&words, found, &id)?
-            {
-                hits.push(Hit {
-                    found,
-                    id,
-                    page,
-                    text,
-                    shown_id: None,
-                });
+        let mut matched = self
+            .store
+            .matched(&words, kinds, limit)?
+            .into_iter()
+            .peekable();
+        let mut all = Vec::new();
+        for found in kinds {
+            let mut hits = match found {
+                Found::Row => self.id_hits(query)?,
+                _ => Vec::new(),
+            };
+            let mut named: HashSet<String> = hits.iter().map(|hit| hit.id.clone()).collect();
+            while let Some((_, hit)) = matched.next_if(|(kind, _)| kind == found) {
+                if hits.len() < limit
+                    && named.insert(hit.id.clone())
+                    && let Some(text) = self.store.matched_text(&words, *found, &hit.id)?
+                {
+                    hits.push(Hit {
+                        found: *found,
+                        id: hit.id,
+                        page: hit.page,
+                        text,
+                        shown_id: None,
+                    });
+                }
             }
-        }
-        hits.truncate(limit);
-        if found == Found::Comment {
+            hits.truncate(limit);
             for hit in &mut hits {
-                hit.id = crate::comment::id_of_entry(&hit.id).to_string();
+                match found {
+                    Found::Comment => hit.id = crate::comment::id_of_entry(&hit.id).to_string(),
+                    Found::Source => hit.text = self.source_content(&SourceId::stored(&hit.id))?.0,
+                    _ => {}
+                }
             }
+            all.append(&mut hits);
         }
-        if found == Found::Source {
-            for hit in &mut hits {
-                hit.text = self.source_content(&SourceId::stored(&hit.id))?.0;
-            }
-        }
-        Ok(hits)
+        Ok(all)
     }
 
     pub(crate) fn ensure_index(&mut self) -> Result<(), Error> {
@@ -629,11 +651,9 @@ impl<S: Store> Workspace<S> {
                         writes.push(page_entry(&entry.id, &entry.title));
                     }
                 }
-                whole.extend(written.changed.iter().filter_map(|changed| match changed {
-                    Changed::Table(table) => Some(table.clone()),
-                    _ => None,
-                }));
+                whole.extend(changed_tables(written));
             }
+            (Mutation::EditPage { .. }, _) => whole.extend(changed_tables(written)),
             (Mutation::AddSource { name, .. }, Some(Created::Source(source)))
             | (Mutation::RenameSource { source, name }, _) => {
                 writes.push(crate::source::source_entry(source, Some(name)));
@@ -725,7 +745,13 @@ impl<S: Store> Workspace<S> {
                         .map(|(field, _)| (block.clone(), row.clone(), field.clone())),
                 );
             }
-            (Mutation::ChangeTables { tables: changes }, _) => {
+            (
+                Mutation::ChangeTables { tables: changes }
+                | Mutation::ImportTables {
+                    tables: changes, ..
+                },
+                _,
+            ) => {
                 for change in changes {
                     let table = &change.table;
                     if change.fields.iter().any(|field| !field.added) {

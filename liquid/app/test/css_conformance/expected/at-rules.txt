@@ -244,3 +244,143 @@ div.page 0 20 240 80
   span.a 0 25 60 20 | 0 25 60 20
  p 0 70 240 30
   span.c 0 75 60 20 | 0 75 60 20
+=== layers-of-imported-stylesheets 6091bfd8
+# 400
+div.page 0 0 400 100
+ div.a 0 0 80 20
+ div.b 0 20 50 20
+ div.c 0 40 30 20
+ div.d 0 60 60 20
+ div.f 0 80 70 20
+:
+4x 000*16
+4x 000*10
+4x 000*6
+4x 000*12
+4x 000*14
+# 400 2x
+div.page 0 0 400 100
+ div.a 0 0 80 20
+ div.b 0 20 50 20
+ div.c 0 40 30 20
+ div.d 0 60 60 20
+ div.f 0 80 70 20
+:
+4x 000*16
+4x 000*10
+4x 000*6
+4x 000*12
+4x 000*14
+=== an-undefined-name-in-a-registered-one dfd6686a
+# 400
+div.page 0 0 400 200
+ div.a 0 0 400 20
+ div.b 0 20 400 20
+ div.c 0 40 400 20
+ div.d 0 60 400 20
+ div.e 0 80 400 20
+ div.f 0 100 400 20
+ div.g 0 120 400 20
+ div.h 0 140 400 20
+  p 0 140 40 20
+ div.i 0 160 400 20
+ div.j 0 180 400 20
+:
+8x 008000*80
+4x f00*80
+8x 00f*80
+8x 008000*80
+4x f0f*8
+4x 008000*80
+4x 00f*80
+# 400 2x
+div.page 0 0 400 200
+ div.a 0 0 400 20
+ div.b 0 20 400 20
+ div.c 0 40 400 20
+ div.d 0 60 400 20
+ div.e 0 80 400 20
+ div.f 0 100 400 20
+ div.g 0 120 400 20
+ div.h 0 140 400 20
+  p 0 140 40 20
+ div.i 0 160 400 20
+ div.j 0 180 400 20
+:
+8x 008000*80
+4x f00*80
+8x 00f*80
+8x 008000*80
+4x f0f*8
+4x 008000*80
+4x 00f*80
+=== registered-lengths-follow-their-own-element 65e082b9
+# 400
+div.page 0 0 400 10
+ div.a 0 0 40 10
+ div.b 0 10 40 10
+ div.c 0 20 3 20
+ div.d 0 40 3 20
+ div.e 0 60 50 3
+ div.f 0 63 7 20
+ div.g 0 83 40 10
+ div.h 0 93 40 40
+ div.i 0 133 30 10
+ div.j 0 143 3 30
+ div.k 0 173 20 10
+ div.l 0 183 3 20
+ div.m 0 203 15 10
+ div.n 0 213 400 30
+ div.o 0 243 50 10
+ div.p 0 253 60 10
+ div.q 0 263 80 10
+ div.r 0 273 40 40
+ div.s 0 313 3 20
+ div.t 0 333 40 20
+ div.u 0 353 8 10
+ div.v 0 363 20 10
+ div.w 0 373 20 10
+ div.x 0 383 5 3
+ div.y 0 386 20 10
+ div.z 0 396 24 10
+ div.above 0 406 400 10
+  p 0 406 20 5
+# 400 2x
+div.page 0 0 400 10
+ div.a 0 0 40 10
+ div.b 0 10 40 10
+ div.c 0 20 3 20
+ div.d 0 40 3 20
+ div.e 0 60 50 3
+ div.f 0 63 7 20
+ div.g 0 83 40 10
+ div.h 0 93 40 40
+ div.i 0 133 30 10
+ div.j 0 143 3 30
+ div.k 0 173 20 10
+ div.l 0 183 3 20
+ div.m 0 203 15 10
+ div.n 0 213 400 30
+ div.o 0 243 50 10
+ div.p 0 253 60 10
+ div.q 0 263 80 10
+ div.r 0 273 40 40
+ div.s 0 313 3 20
+ div.t 0 333 40 20
+ div.u 0 353 8 10
+ div.v 0 363 20 10
+ div.w 0 373 20 10
+ div.x 0 383 5 3
+ div.y 0 386 20 10
+ div.z 0 396 24 10
+ div.above 0 406 400 10
+  p 0 406 20 5
+=== registered-lengths-of-the-root 61e3aa66
+# 400
+div.page 0 0 400 20
+ div.a 0 0 40 10
+ div.b 0 10 40 10
+# 400 2x
+div.page 0 0 400 20
+ div.a 0 0 40 10
+ div.b 0 10 40 10

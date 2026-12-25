@@ -1,6 +1,9 @@
+use std::time::Duration;
+
 use serde_json::{Value, json};
 
 use super::*;
+use crate::clock::fixed;
 
 fn read_again(workspace: &mut Workspace<Flaky>, read: impl Fn(&mut Workspace<Flaky>)) -> usize {
     workspace.store.chunk_reads = 0;
@@ -302,8 +305,49 @@ fn a_command_finds_the_table_of_the_command_before_it_still_loaded() {
     };
     assert_eq!(add(&mut workspace), 0);
     assert_eq!(add(&mut workspace), 0);
+    let now = 1_800_000_000;
+    fixed::set(now);
     workspace.set_resting_bytes(0);
+    assert_eq!(add(&mut workspace), 0);
+    workspace.rest_unkept(|_| false);
+    fixed::set(now + 60);
     assert_eq!(add(&mut workspace), 1);
+}
+
+#[test]
+fn the_table_used_last_stays_above_the_limit_until_nothing_reads_it_for_a_minute() {
+    let now = 1_800_000_000;
+    fixed::set(now);
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let [costs, bills] = ["Costs", "Bills"].map(|name| table_on(&mut workspace, &page, name));
+    workspace.set_resting_bytes(0);
+    let nothing = |_: &Document| false;
+    let mut rest = |used: &[&BlockId], at: i64, kept: &dyn Fn(&Document) -> bool| {
+        fixed::set(now + at);
+        for table in used {
+            workspace.database(table).unwrap();
+        }
+        workspace.views(&page, 0, 1).unwrap();
+        workspace.rest_unkept(kept);
+        assert!(!workspace.is_loaded(&page), "a Page is read again soon");
+        let loaded = [&costs, &bills].map(|table| workspace.is_table_loaded(table));
+        let left = workspace.last_table_leaves_in();
+        (loaded, left.map(|left| left.as_secs()))
+    };
+    assert_eq!(
+        rest(&[&bills, &costs], 0, &nothing),
+        ([true, false], Some(60))
+    );
+    assert_eq!(rest(&[], 59, &nothing), ([true, false], Some(1)));
+    assert_eq!(rest(&[&costs], 59, &nothing), ([true, false], Some(60)));
+    assert_eq!(rest(&[&bills], 100, &nothing), ([false, true], Some(60)));
+    assert_eq!(rest(&[], 160, &nothing), ([false, false], None));
+    assert_eq!(rest(&[&costs], 200, &nothing), ([true, false], Some(60)));
+    assert_eq!(rest(&[], 190, &nothing), ([true, false], Some(60)));
+    let shown = Document::Table(costs.clone());
+    let follows = |document: &Document| *document == shown;
+    assert_eq!(rest(&[], 400, &follows), ([true, false], None));
 }
 
 #[test]
@@ -391,6 +435,7 @@ fn a_resting_document_counts_the_size_of_its_values() {
         assert!(shown(&mut workspace) >= before + values);
     }
     workspace.set_resting_bytes(1_000_000);
+    workspace.set_last_table_stays(Duration::ZERO);
     workspace.rest_unkept(|_| false);
     assert!(workspace.loaded_bytes() <= 1_000_000);
 }
@@ -470,4 +515,25 @@ fn a_resting_document_answers_with_the_rights_and_the_content_of_now() {
     };
     workspace.replace_store(closed);
     assert!(workspace.views(&kept, 0, 1).is_err());
+}
+
+#[test]
+fn a_table_nothing_read_for_a_minute_makes_room_like_any_other_document() {
+    let now = 1_800_000_000;
+    fixed::set(now);
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let table = table_on(&mut workspace, &page, "Costs");
+    let newer = page_in(&mut workspace, &area, "Porto");
+    let nothing = |_: &Document| false;
+    workspace.retain_loaded(nothing);
+    workspace.database(&table).unwrap();
+    workspace.rest_unkept(nothing);
+    let with_table = workspace.loaded_bytes();
+    fixed::set(now + 60);
+    workspace.views(&newer, 0, 1).unwrap();
+    workspace.set_resting_bytes(with_table);
+    workspace.rest_unkept(nothing);
+    assert!(workspace.is_loaded(&newer) && !workspace.is_table_loaded(&table));
+    assert_eq!(workspace.last_table_leaves_in(), None);
 }
