@@ -332,10 +332,13 @@ Liquid builds libghostty from source (`source: compile`), never prebuilt. Both l
 
 Foreign code that Watershed changes is copied to `liquid/third-party/`, today only the crate `hexane` (ADR-0409): the published source without its tests and benches, checked against the published checksum. `[patch.crates-io]` puts it in place of the published crate. [A test](tests/test_third_party.py) fails when a file of the copy changes or when Automerge asks for another version, so that the change cannot silently drop out. Format, lint, comment and coverage rules skip the copy; `cargo deny` checks its license, and because `cargo audit` passes over local crates, CI audits the published version named in `liquid/third-party/Cargo.lock` as well.
 
+Three packages that others ask for are replaced by stand-in packages of ours in `liquid/app/stand-ins/` (ADR-0422), through `dependency_overrides`: `material_ui` and `cupertino_ui` hand on Flutter's own library, so their fixes come with the Flutter pin; `flutter_svg` draws only the strokes of `flutter_math_fork`. An override hides every newer version. Therefore [a test](tests/test_stand_ins.py) fails when flterm or `flutter_math_fork`, their only users, moves, and the monthly audit reads the releases and advisories of the three published packages.
+
 Every dependency addition or pin change, including Dependabot, checks the new version before merge and states the result in the PR. The review covers the real upstream behind registry links, release-line support, maintainers, releases, platform bug responses and RustSec, GHSA, OSV and upstream advisories, including for vendored C libraries.
 
 [Dependabot](.github/dependabot.yml) groups weekly Cargo, pub, npm and GitHub Actions updates at least three days old. The monthly audit extends beyond automation.
 
 - **Builds.** Both `rust-toolchain.toml` files, Flutter in `liquid/app/pubspec.yaml`, `.node-version`, pnpm, [CI tools and downloads](.github/workflows/ci.yml) including flutter_rust_bridge codegen, [T3](meta-harness/t3.lock) and its declared Node version, [the Office viewer and pele](liquid/viewers.lock).
 - **Native dependencies.** Vendored C including SQLCipher and OpenSSL, [third-party material](THIRD_PARTY_NOTICES.md) and `sandbox-exec`. For libghostty, flterm and Zig, include pins, checksums, releases, advisories and maintainers.
+- **Stand-in packages.** Releases and advisories of the published `material_ui`, `cupertino_ui` and `flutter_svg`, and whether a fix concerns our code as well.
 - **Upstreams.** Verify identity, maintainer concentration, releases, platform bug responses and upstream-only advisories for untrusted input parsers, cryptography and native code.
