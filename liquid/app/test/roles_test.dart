@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -59,7 +62,7 @@ void main() {
 
   testWidgets('quick edits of a Role all count, and a refused one is taken '
       'back and named', (tester) async {
-    final kit = CoreKit();
+    final kit = CoreKit(statusBar: true);
     await showBudget(tester, kit);
     await tap(tester, find.byTooltip('Settings'));
     await tap(tester, find.text('Roles'));
@@ -76,13 +79,21 @@ void main() {
     final stored = kit.core.ask(.roles).roles.last.setup.grants.single.allows;
     expect((stored.apply, stored.comment), (true, true));
 
-    kit.core.refuseKinds = {.setRole};
+    final answer = kit.core.gate = Completer();
+    kit.core
+      ..gatedKinds = {.setRole}
+      ..refuseKinds = {.setRole};
     await tester.tap(box('Apply'));
     await tester.pump();
     expect(ticked('Apply'), isFalse);
+    answer.complete();
     await tester.pumpAndSettle();
     expect((ticked('Apply'), ticked('Comment')), (true, true));
-    expectOne(find.textContaining('Liquid did not save this change'));
+    final shell = tester.widget<AgentShell>(find.byType(AgentShell));
+    expect(
+      shell.state!.notices.value.single.text,
+      'Liquid did not save this change: refused',
+    );
   });
 
   testWidgets('Protect… opens at once and lists the Roles when they answer', (
