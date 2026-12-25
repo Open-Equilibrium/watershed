@@ -2,7 +2,9 @@ use std::collections::BTreeSet;
 
 use super::page_template::{Customers, all_agree, sets};
 use super::*;
-use liquid_core::{ActionId, Actor, AgentProfileId, Grant, Origin, Request, Target};
+use liquid_core::{
+    ActionId, Actor, AgentProfileId, Grant, Origin, Permission, Request, Reverted, Target, Template,
+};
 
 impl Customers {
     pub(super) fn again(&self, rows: Vec<RowId>) -> Mutation {
@@ -134,6 +136,67 @@ fn an_agent_starts_no_page_again_from_a_template_it_may_not_read() {
         mutation,
     });
     assert!(matches!(refused, Err(Error::Denied { .. })), "{refused:?}");
+}
+
+impl Customers {
+    fn an_agent_starts_again(&mut self) -> ActionId {
+        allow_role(&mut self.w, Template::CanManage.id());
+        let profile = AgentProfileId::new("scribe");
+        let actor = self
+            .w
+            .agent_actor("desk", "t", Some(&profile), &mut vec![])
+            .unwrap();
+        let mutation = self.again(vec![self.row.clone()]);
+        let asked = self.w.apply(Request {
+            actor,
+            origin: Origin::Cli,
+            mutation,
+        });
+        let Some(Created::Proposal(proposal)) = asked.unwrap().created else {
+            panic!("a Proposal")
+        };
+        let approved = self.w.approve(&owner(), &Permission::Owner, &proposal);
+        approved.unwrap().action
+    }
+}
+
+#[test]
+fn a_page_an_agent_started_again_goes_back_without_a_question_while_nobody_wrote_on_it() {
+    let mut c = Customers::new();
+    c.write("Called on Monday");
+    let before = c.texts();
+    let done = [c.an_agent_starts_again()];
+    assert_eq!(c.texts(), ["# Contact", "Who calls them"]);
+    let back = c.w.revert_told(&owner(), &done, None).unwrap();
+    assert!(matches!(back, Reverted::Applied(_)), "{back:?}");
+    assert_eq!(c.texts(), before);
+}
+
+#[test]
+fn what_a_person_wrote_on_a_page_an_agent_started_again_is_told_and_stays() {
+    for only_new in [false, true] {
+        let mut c = Customers::new();
+        c.write("Called on Monday");
+        let done = [c.an_agent_starts_again()];
+        c.write("Paid on Tuesday");
+        if !only_new {
+            let page = c.page();
+            let block = c.w.views(&page, 0, 10).unwrap()[1].block.clone();
+            apply(&mut c.w, splice(&page, &block, 1, 3, "Ada")).unwrap();
+        }
+        let asked = c.w.revert_told(&owner(), &done, None).unwrap();
+        let asks = matches!(asked, Reverted::Asks(_));
+        assert_eq!(asks, !only_new, "{asked:?}");
+        if asks {
+            c.w.revert_all(&owner(), &done).unwrap();
+            assert!(c.texts().iter().any(|text| text.contains("Ada")));
+            c.w.revert(&owner(), &done).unwrap();
+        }
+        let texts = c.texts();
+        for kept in ["Called on Monday", "Paid on Tuesday"] {
+            assert!(texts.iter().any(|text| text == kept), "{texts:?}");
+        }
+    }
 }
 
 #[test]

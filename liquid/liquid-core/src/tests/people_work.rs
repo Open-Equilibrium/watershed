@@ -63,6 +63,7 @@ struct Crew {
     referred: HashSet<String>,
     kinds: HashMap<ActionId, usize>,
     apps: usize,
+    started_again: bool,
 }
 
 struct Shown {
@@ -175,6 +176,24 @@ impl Crew {
             };
             apply(&mut here, link).unwrap();
         }
+        let area = here.area_of(&page).unwrap();
+        let draft = commands::page_in(&mut here, &area, "Plan");
+        add_text(&mut here, &draft, None, "Agenda");
+        let save = Mutation::DuplicatePage {
+            page: draft.clone(),
+            template: true,
+            with: crate::Copied::default(),
+            id: None,
+        };
+        let Created::Page(template) = created(&mut here, save) else {
+            panic!("a template")
+        };
+        apply(&mut here, Mutation::DeletePage { page: draft }).unwrap();
+        let set = Mutation::SetPageTemplate {
+            block: tables[0].clone(),
+            template: Some(template),
+        };
+        apply(&mut here, set).unwrap();
         let agent = commands::agent(&mut here, Template::CanManage.id());
         Self {
             here,
@@ -194,6 +213,7 @@ impl Crew {
             referred: HashSet::new(),
             kinds: HashMap::new(),
             apps: 0,
+            started_again: false,
         }
     }
 
@@ -258,9 +278,12 @@ impl Crew {
                 }
                 let marks = paragraph.runs.iter();
                 let marks = marks.flat_map(|run| run.marks.iter().map(|mark| (&run.text, mark)));
+                let of_row = within.iter().any(|(on, _)| *on == WorkedOn::Row);
                 for (_, mark) in marks.filter(|(words, _)| words.contains(PEOPLES)) {
+                    let from_template = |to: &&str| of_row && *to == page.as_str();
                     if let TextMark::Link(link) = mark
                         && let Some(page) = link.strip_prefix(crate::PAGE_LINK)
+                        && !from_template(&page)
                         && let Some(uses) = self.named_page(&PageId::stored(page))
                     {
                         let known = facts.entry(at(&[&view.block, &"link", &page])).or_default();
@@ -600,7 +623,18 @@ impl Crew {
             origin: Origin::Ui,
             mutation,
         };
-        let applied = self.here.apply(request);
+        let starts_again = matches!(request.mutation, Mutation::StartPagesAgain { .. });
+        let applied = match self.here.apply(request) {
+            Ok(Applied {
+                created: Some(Created::Proposal(proposal)),
+                ..
+            }) if starts_again => {
+                let owner = Permission::Owner;
+                self.here.approve(&person(), &owner, &proposal)
+            }
+            applied => applied,
+        };
+        self.started_again |= starts_again && !by_person && applied.is_ok();
         if let (Ok(applied), true) = (&applied, sets_kind) {
             self.kinds.insert(applied.action.clone(), self.next);
         }
@@ -728,7 +762,7 @@ impl Crew {
         let row = dice.one_of(&rows).map(|row| row.id.clone());
         let read_block = block.clone();
         let mut page = dice.one_of(&pages)?.clone();
-        let choice = dice.below(31);
+        let choice = dice.below(33);
         match choice {
             0..=6 => {
                 let (field, row) = (field?, row?);
@@ -860,6 +894,16 @@ impl Crew {
                     rest: None,
                 });
             }
+            31 => {
+                let written = rows.iter().filter(|row| row.page);
+                let written: Vec<_> = written.map(|row| row.id.clone()).collect();
+                return Some(Mutation::StartPagesAgain {
+                    block,
+                    rows: vec![dice.one_of(&written)?.clone()],
+                    template: None,
+                });
+            }
+            32 => page = self.here.row_page(&block, &row?).unwrap(),
             14 if dice.below(2) == 0 => page = self.here.row_page(&block, &row?).unwrap(),
             14 if by_person => return Some(Mutation::RenamePage { page, title: name }),
             15 if by_person => return Some(Mutation::RenameDatabase { block, name }),
@@ -1369,6 +1413,9 @@ fn reverts_take_no_work_untold(seed: u64) -> HashMap<&'static str, usize> {
             choice => crew.change(choice % 2 == 0),
         }
     }
+    if crew.started_again {
+        count("started again");
+    }
     done
 }
 
@@ -1385,5 +1432,7 @@ fn nothing_a_person_wrote_goes_with_a_revert_that_did_not_name_it() {
     ] {
         assert!(done.get(what).is_some_and(|times| *times > 9), "{done:?}");
     }
-    assert!(done.contains_key("in an App"), "{done:?}");
+    for what in ["in an App", "started again"] {
+        assert!(done.contains_key(what), "{done:?}");
+    }
 }
