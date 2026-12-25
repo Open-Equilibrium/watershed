@@ -9,6 +9,7 @@ import 'calculation.dart';
 import 'capabilities.dart';
 import 'capabilities_area.dart';
 import 'capability_sets.dart';
+import 'cells.dart';
 import 'chart.dart';
 import 'comment.dart';
 import 'conversation.dart';
@@ -46,6 +47,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<String> addBytes({required List<int> bytes});
 
   Stream<BridgeUpload> addFile({required String path});
+
+  Future<BridgeNewField> addFoundField({required String table});
 
   Future<List<String>> addRepositories({
     required String area,
@@ -263,7 +266,16 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<String?> channelNotice();
 
+  Future<BridgeApplied> chooseFoundKind({
+    required String table,
+    required String field,
+    required BridgeFieldKind kind,
+    required BridgeRegion region,
+  });
+
   Future<void> choosePairing({required String automation});
+
+  Future<BridgeApplied?> clearCells({required BridgeCellRange range});
 
   Future<void> close({required PlatformInt64 subscription});
 
@@ -291,6 +303,18 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required List<String> declined,
   });
 
+  Future<BridgeClipboard> copyCells({
+    required BridgeCellRange range,
+    List<String>? names,
+    required BridgeRegion region,
+  });
+
+  Future<BridgeApplied?> cutCells({
+    required BridgeCellRange range,
+    required BridgeRegion region,
+    required BridgeClipboard copied,
+  });
+
   Future<String> deny({required String proposal});
 
   Future<String> denyAgentGrant({required String host, required String thread});
@@ -306,7 +330,20 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required bool subpages,
   });
 
+  Future<BridgePastedCells> fillCells({
+    required BridgeCellFill fill,
+    required BridgeRegion region,
+    BridgeAnswers? answers,
+  });
+
   Future<PlatformInt64> fillEmptyRows({required String automation});
+
+  Future<List<List<BridgeFilledCell?>>> fillShown({
+    required BridgeCellFill fill,
+    required BridgeRegion region,
+    required PlatformInt64 start,
+    required PlatformInt64 limit,
+  });
 
   Future<void> followRepositoryRename({
     required String sourceId,
@@ -383,6 +420,21 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   BridgeReader pagesReader({required String area});
 
+  Future<BridgePastedCells> pasteCells({
+    required BridgeClipboard clipboard,
+    required BridgePasteTarget target,
+    required BridgeRegion region,
+    BridgeAnswers? answers,
+  });
+
+  Future<BridgeMadeTable> pasteTable({
+    required String page,
+    String? after,
+    required String name,
+    required BridgeTableCells cells,
+    required BridgeRegion region,
+  });
+
   Future<void> pauseModel();
 
   BridgeReader pendingReader();
@@ -406,6 +458,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<BridgeAnswer> query({required BridgeQuery query});
 
+  Future<BridgeRangeSummary> rangeSummary({required BridgeCellRange range});
+
   Future<Uint8List> readAttachment({required String attachment});
 
   Future<Uint8List> readAttachmentRange({
@@ -425,6 +479,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<String?> remembered({required String key});
 
   Future<void> removeModel();
+
+  Future<BridgeApplied> removeRows({required BridgeCellRange range});
 
   Future<void> removeSource({required String sourceId});
 
@@ -450,6 +506,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String thread,
   });
 
+  Future<List<BridgeRowId>> rowIds({required BridgeQuery query});
+
   Future<BridgeAssignedRow?> rowOfThread({
     required String host,
     required String thread,
@@ -458,6 +516,10 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<BridgeRowVersion> rowVersion({
     required String page,
     required String to,
+  });
+
+  Future<List<BridgeDependent>> rowsDependents({
+    required BridgeCellRange range,
   });
 
   Future<PlatformInt64> rowsToFill({required String automation});
@@ -568,6 +630,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String table,
     required String row,
     required BridgeFill fill,
+  });
+
+  Future<BridgeTyped> typeFound({
+    required BridgeTypedCell typed,
+    required BridgeRegion region,
   });
 
   Future<BridgeLeft?> undo();

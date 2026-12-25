@@ -246,7 +246,8 @@ fn purged_title(kind: &str) -> &'static str {
     match kind {
         "EditText" | "AddSection" | "EditSection" | "BreakSection" | "JoinSection" => "Edited text",
         "SetCell" | "SetCells" | "SetRows" | "ChangeValues" | "AddRow" | "AddRows"
-        | "RemoveRow" | "RemoveRows" | "MoveRow" | "AddViewRow" | "MoveViewRow" => "Changed rows",
+        | "RemoveRow" | "RemoveRows" | "MoveRow" | "AddViewRow" | "MoveViewRow"
+        | "ChangeTables" => "Changed rows",
         "AddSource"
         | "RenameSource"
         | "RemoveSource"
@@ -889,7 +890,9 @@ impl<S: Store> Workspace<S> {
                 | Mutation::OrderValues { page: on, .. } => {
                     format!("Changed a Block on {}", page(on))
                 }
-                Mutation::AddDatabaseBlock { name, .. } | Mutation::CreateTable { name, .. } => {
+                Mutation::AddDatabaseBlock { name, .. }
+                | Mutation::PasteTable { name, .. }
+                | Mutation::CreateTable { name, .. } => {
                     format!("Created the Table {}", quoted(name))
                 }
                 Mutation::DuplicateTable { table: from, .. } => {
@@ -984,6 +987,25 @@ impl<S: Store> Workspace<S> {
                 Mutation::SetCell { block, .. } | Mutation::SetFirstCell { block, .. } => {
                     format!("Changed a cell of {}", table(block))
                 }
+                Mutation::ChangeTables { tables } => tables.last().map_or_else(String::new, |it| {
+                    let count = it.counted();
+                    let told = [
+                        ("Changed", count.changed),
+                        ("Added", count.added),
+                        ("Deleted", count.removed),
+                    ];
+                    let mut told = told.into_iter().filter(|(_, rows)| *rows > 0);
+                    let (did, rows) = told.next().unwrap_or(("Changed", 0));
+                    let also: String = told
+                        .map(|(did, rows)| format!(", {} {rows}", did.to_lowercase()))
+                        .collect();
+                    let rows = match rows {
+                        0 => "the fields".to_owned(),
+                        1 => "1 row".to_owned(),
+                        rows => format!("{rows} rows"),
+                    };
+                    format!("{did} {rows}{also} of {}", table(&it.table))
+                }),
                 Mutation::SetCells { block, .. } | Mutation::ChangeValues { block, .. } => {
                     format!("Changed cells of {}", table(block))
                 }
@@ -1192,7 +1214,9 @@ impl<S: Store> Workspace<S> {
                 }
                 let every_row = matches!(
                     mutation,
-                    Mutation::SetFieldKind { .. } | Mutation::RemoveOption { .. }
+                    Mutation::SetFieldKind { .. }
+                        | Mutation::RemoveOption { .. }
+                        | Mutation::ChangeTables { .. }
                 );
                 Ok(every_row
                     && self.any_place(own, |w, table, row| w.touches_row(action, table, row))?)

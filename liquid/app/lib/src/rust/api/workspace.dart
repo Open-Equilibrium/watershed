@@ -1179,7 +1179,6 @@ enum BridgeMutationKind {
   setCell,
   changeValues,
   linkRow,
-  setFirstCell,
   createAutomation,
   setAutomation,
   setAutomationOn,

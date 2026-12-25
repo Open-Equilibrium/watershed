@@ -73,16 +73,31 @@ class _RowFieldsState() extends State<RowFields> {
 
   void _write(BridgeField field, BridgeCell cell) {
     final (data, row) = (_data, widget.row);
+    _save(
+      field,
+      cell,
+      (next) => data.views.write(
+        data.change(
+          .setCell,
+          row: row.id,
+          field: field.id,
+          cell: next ?? emptyValue,
+        ),
+        const [],
+        shouldReport: unreported,
+      ),
+    );
+  }
+
+  void _save(
+    BridgeField field,
+    BridgeCell cell,
+    Future<void> Function(BridgeCell? next) write,
+  ) {
+    final (data, row) = (_data, widget.row);
     data
         .cell(row, field.id)
-        .edit(
-          (_) => cell.kind == .empty ? null : cell,
-          (next) async => data.views.write(
-            await data.typedCell(row.id, field, next ?? emptyValue),
-            const [],
-            shouldReport: unreported,
-          ),
-        )
+        .edit((_) => cell.kind == .empty ? null : cell, write)
         .then((_) => _changed(), onError: (Object _) => _refused(field.id));
     _changed();
   }
@@ -109,9 +124,24 @@ class _RowFieldsState() extends State<RowFields> {
     _changed();
   }
 
+  void _typeFound(BridgeField field, String text) {
+    final (data, row) = (_data, widget.row.id);
+    _save(
+      field,
+      text.isEmpty ? emptyValue : textValue(.text, text),
+      (_) => data.typeFound(row, field.id, text),
+    );
+  }
+
   void _typed(BridgeField field, String text) {
     final trimmed = text.trim();
     final held = _held(field);
+    if (field.found) {
+      if (trimmed != typedText(field, held, _data.numbers)) {
+        _typeFound(field, trimmed);
+      }
+      return;
+    }
     if (field.kind == .number) {
       final number = trimmed.isEmpty ? null : _data.numbers.tryParse(trimmed);
       if (trimmed.isNotEmpty && number == null) return;
@@ -293,11 +323,7 @@ class _RowFieldsState() extends State<RowFields> {
     final ws = context.ws;
     final text = _texts.putIfAbsent(
       field.id,
-      () => TextEditingController(
-        text: field.kind == .number
-            ? (held == null ? '' : numberText(_data.numbers, held.number))
-            : held?.text ?? '',
-      ),
+      () => TextEditingController(text: typedText(field, held, _data.numbers)),
     );
     return Focus(
       onFocusChange: (focused) {
@@ -350,9 +376,11 @@ class _RowFieldsState() extends State<RowFields> {
           onEnter: () {
             final typed = _pickText.text.trim();
             final day = parseDay(typed, _data.days);
-            day != null || (typed.isEmpty && held != null)
-                ? _pickDay(field, day)
-                : _closePick();
+            if (day != null || (typed.isEmpty && held != null)) {
+              return _pickDay(field, day);
+            }
+            if (field.found && typed.isNotEmpty) _typeFound(field, typed);
+            _closePick();
           },
           onClear: () => _pickDay(field, null),
           onClose: _closePick,

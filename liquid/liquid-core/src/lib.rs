@@ -31,6 +31,7 @@ mod capability_text;
 mod capability_title;
 mod capability_tools;
 mod capability_transfer;
+mod cell_writer;
 mod chart;
 mod chart_axis;
 mod chart_moves;
@@ -45,6 +46,7 @@ mod cli_page;
 mod cli_search;
 mod cli_table;
 mod cli_view;
+mod clipboard_cells;
 mod clock;
 #[cfg(feature = "test-clock")]
 pub use clock::passed;
@@ -61,6 +63,8 @@ mod fill_queue;
 mod fill_run;
 mod fill_trial;
 mod formula;
+mod found_field;
+mod found_kind;
 mod grouping;
 mod history;
 mod id;
@@ -86,6 +90,9 @@ mod page_begun;
 mod page_template;
 mod page_told;
 mod past;
+mod paste_fit;
+mod paste_questions;
+mod pasted_table;
 mod patch;
 mod private_text;
 mod proposal;
@@ -123,6 +130,10 @@ mod start;
 mod step_condition;
 mod store;
 mod tab;
+mod table_change;
+mod table_fill;
+mod table_paste;
+mod table_range;
 mod template;
 mod template_automation;
 mod template_brought;
@@ -135,6 +146,7 @@ mod text_diff;
 mod tidy;
 mod told_name;
 mod total;
+mod typed_text;
 mod typing;
 mod values;
 mod waiting_run;
@@ -207,6 +219,10 @@ pub use chart_past::{ChartRead, DrawnAt, MAX_PAST_BYTES, OverTime};
 pub use chart_problem::ChartProblem;
 pub use cli_chart::ChartName;
 pub use cli_search::PageSearch;
+pub use clipboard_cells::{
+    Clipboard, MAX_PASTED_BYTES, MAX_PASTED_CELLS, MAX_PASTED_ROWS, TableCells, cells_for_table,
+    read_cells,
+};
 pub use comment::{Comment, MAX_COMMENT, MAX_COMMENTS};
 pub use conversation::{
     Conversation, ConversationThread, MAX_CONVERSATION_HEIGHT, MAX_CONVERSATION_TEXT,
@@ -230,6 +246,8 @@ pub use formula::{
     Failure, Formula, MAX_FORMULA, MAX_NESTING, MAX_TEXT, Operand, Reference, Resolve, Syntax,
     Value,
 };
+pub use found_field::{NewField, Typed, TypedCell};
+pub use found_kind::{FoundKind, RowNames, find_kind};
 pub use grouping::{Group, Groups, SubCell, SubGroup, SubGrouping, SubGroups};
 pub use history::{Action, CopiedRun, Document, Operation, Permission, Purge, RevertKind};
 pub use id::{
@@ -262,6 +280,7 @@ pub use mutation::{
 pub use numbering::IdOffer;
 pub use outside_row::{HeldRow, Misfit, OutsideState};
 pub use page_told::Heard;
+pub use pasted_table::MadeTable;
 pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
 pub use proposal::{FromTemplate, Proposal, Under};
 pub use repository_link::{GithubView, github_view};
@@ -299,11 +318,19 @@ pub use store::{
     Commit, KeptKind, LOOSE_CHUNKS, MAX_ARMED, MAX_KEPT_ROWS, MAX_LOOSE_BYTES, MemoryStore, Store,
     Write, check_kept,
 };
+
 pub use tab::{EmptyGroups, GroupLimit, HiddenGroup, Layout, MAX_TABS, Tab, TabSetup};
+pub use table_change::{FieldChange, NewOption, RowChange, RowCount, TableChange};
+pub use table_fill::{CellFill, CellsFilled, FilledCell, MAX_FILL_SHOWN};
+pub use table_paste::{
+    Answers, Paste, PasteAnswer, PasteMisfit, PasteQuestion, PasteReport, PasteTarget, Pasted,
+};
+pub use table_range::{CellRange, RangeRow, RangeSummary, RangeTable};
 pub use template::{Copied, CopiedPart};
 pub use tidy::{LooseDocument, PackedDocument};
 pub use told_name::quoted;
 pub use total::{FieldTotal, Total};
+pub use typed_text::{Given, Region};
 pub use waiting_run::{AskState, OpenRow, RowsWaiting, Waiting};
 pub use workspace::{MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, Workspace};
 pub use workspace_markdown::{

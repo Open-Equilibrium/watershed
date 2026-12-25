@@ -2,27 +2,34 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
 import '../entry_switch.dart';
+import '../format.dart';
 import 'agent_cell.dart';
 import 'ai_value.dart';
 import 'agent_review.dart';
 import '../menu.dart';
 import '../text.dart';
+import '../rust/api/cells.dart';
 import '../rust/api/database.dart';
 import '../rust/api/local_model.dart';
 import '../rust/api/joined.dart';
 import '../shortcuts/keymap.dart';
+import '../shortcuts/paste_keys.dart';
+import '../rust/api/replica.dart' show LiquidWorkspace;
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'cell_fill.dart';
 import 'cell_values.dart';
 import 'choice_anchor.dart';
+import 'confirm_danger.dart';
 import 'block_handle.dart';
 import 'block_title_field.dart';
 import 'board_layout.dart';
@@ -50,6 +57,7 @@ import 'row_page_mark.dart';
 import 'table_cells.dart';
 import 'table_data.dart';
 import 'table_query.dart';
+import 'table_range.dart';
 import 'table_groups.dart';
 import 'table_model_line.dart';
 import 'table_selection.dart';
@@ -65,7 +73,10 @@ import 'page_views.dart';
 import 'several_values.dart';
 import 'values_menu.dart';
 import 'paste.dart';
+import 'paste_questions.dart';
 import 'pending_setup.dart';
+import 'region.dart';
+import 'reread.dart';
 import 'same_content.dart';
 import 'workspace_state.dart';
 
@@ -76,6 +87,9 @@ part 'table_block_layouts.dart';
 part 'table_block_grid.dart';
 part 'table_block_edits.dart';
 part 'table_block_joined.dart';
+part 'table_block_fill.dart';
+part 'table_block_new_field.dart';
+part 'table_block_range.dart';
 part 'table_block_title.dart';
 
 const _headerHeight = 32.0;
@@ -139,10 +153,13 @@ class _TableBlockState()
   final _sideways = ScrollController();
   final _down = ScrollController();
 
-  final _panel = OverlayPortalController();
-  final _plus = LayerLink();
-  final _plusKey = GlobalKey();
-  Rect? _panelAt;
+  String? _naming;
+  final _newName = TextEditingController();
+  late final _newNameFocus = FocusNode(
+    debugLabel: 'New field name',
+    onKeyEvent: _newNameKey,
+  )..addListener(_newNameFocused);
+  _FoundNote? _foundNote;
 
   var _rowAdded = false;
   int _rowsWriting = 0;
@@ -158,6 +175,7 @@ class _TableBlockState()
     rowCount: () => _rows.count ?? 0,
     fields: () => _fields,
     write: _setCell,
+    typeFound: _typeFound,
     reveal: _reveal,
     leave: _leave,
     report: (problem) => scheduleMicrotask(() => _state.report(problem)),
@@ -191,6 +209,42 @@ class _TableBlockState()
     absent: _isAbsent,
   )..addListener(_changed);
 
+  late final _range = RangeSelection(cells: _cells, load: _rows.load)
+    ..addListener(_rangeChanged);
+
+  late final _fill = CellFill(
+    read: (rows) => _fillFrom(_fillSource!, rows),
+    shown: (fill, start, limit) => _state.workspace.fillShown(
+      fill: fill,
+      region: _region,
+      start: start,
+      limit: limit,
+    ),
+    text: _filledText,
+    write: (rows) {
+      final (:picked, :ids) = _fillSource!;
+      unawaited(_fillRows(picked, rows, ids: ids));
+    },
+  )..addListener(_fillChanged);
+
+  late final _grip = CellDrag(eager: true)
+    ..follow(() => _held && !_filling ? _cornerDrag : _fillDrag);
+
+  final _fillTipShown = OverlayPortalController();
+  _FillSource? _fillSource;
+  _FillOffer? _fillOffer;
+
+  late final _summary = Reread(_summarize);
+  bool _summed = false;
+  Timer? _announcing;
+
+  ValueChanged<Offset>? _dragged;
+  Offset? _dragAt;
+  List<EdgeDraggingAutoScroller>? _scrollers;
+
+  bool _held = false;
+  bool _filling = false;
+
   final _rowsKey = GlobalKey(debugLabel: 'Table rows');
 
   (int, int)? _dropAt;
@@ -218,10 +272,7 @@ class _TableBlockState()
 
   List<double> _starts = const [0];
   double _first = 0;
-
-  int _panelOpened = 0;
-
-  int _fieldsWriting = 0;
+  double _shownWidth = 0;
 
   var _toLastRow = false;
   var _toLastField = false;
@@ -248,6 +299,7 @@ class _TableBlockState()
   StreamSubscription<String>? _settled;
 
   int _reads = 0;
+  Future<void> _lastRead = Future.value();
 
   String? _tabId;
   late BridgeTab _shownTab;
@@ -264,6 +316,7 @@ class _TableBlockState()
     _cells
       ..relocate(_indexOf)
       ..read(_indexOf);
+    _range.relocate(_indexOf);
     _findPendingRow();
     _rowHandles.read();
     _update(() {});
@@ -271,7 +324,6 @@ class _TableBlockState()
 
   void _moved() {
     if (_scrollingItself) return;
-    if (_panel.isShowing) _panel.hide();
     _fieldMenus.close();
     _rowHandles.closeMenu();
     _cells.closePick();
@@ -334,16 +386,18 @@ class _TableBlockState()
   void initState() {
     super.initState();
     _shownTab = _tab;
+    _cells.rangeKeys = _rangeKey;
     _rows.addListener(_changed);
     _lookUpRow();
     widget.views.cellDrops[widget.view.id] = this;
     widget.views.blockRows[widget.view.id] = _viewRows;
     _sideways
-      ..addListener(_closePanel)
+      ..addListener(_closeFieldMenu)
       ..addListener(_scrolled);
     _down.addListener(_scrolled);
     _state.finishing.add(_cells.finish);
     _state.finishing.add(_fieldMenus.renameTyped);
+    _state.finishing.add(_endNaming);
     _state.pendingPlacementsDropped.addListener(_forgetRow);
     _settled = widget.views.settled
         .where((settled) => settled == _block)
@@ -404,8 +458,22 @@ class _TableBlockState()
     _searchFocus.dispose();
     _fieldMenus.renameTyped();
     _state.finishing.remove(_fieldMenus.renameTyped);
+    _newNameFocus.removeListener(_newNameFocused);
+    _endNaming();
+    _state.finishing.remove(_endNaming);
+    _newName.dispose();
+    _newNameFocus.dispose();
     _fieldMenus.dispose();
     _rowHandles.dispose();
+    _announcing?.cancel();
+    _grip.dispose();
+    _dragEnded();
+    if (_summed) _state.showSelected(null);
+    _summed = false;
+    _fill.dispose();
+    _range
+      ..removeListener(_rangeChanged)
+      ..dispose();
     _cells.removeListener(_changed);
     _cells.finish();
     _state.finishing.remove(_cells.finish);
@@ -423,11 +491,14 @@ class _TableBlockState()
     move: _moveRow,
     remove: _removeRow,
     open: _openRow,
+    select: _selectRow,
   )..addListener(_menusChanged);
 
   final _linkedFields = <String, List<Suggestion>>{};
 
   late final _fieldMenus = FieldMenus(
+    select: _selectColumn,
+    ids: _newId,
     custom: _overTables ? _columnMenu : null,
     linked: (field) => _linkedFields[field] ?? const [],
     fieldOf: (id) => _database?.fields.byId(id),
@@ -443,9 +514,7 @@ class _TableBlockState()
             : _table.change(.renameField, field: field, text: name),
       ),
     ),
-    kind: (field, kind) => unawaited(
-      _writeField(_table.change(.setFieldKind, field: field, fieldKind: kind)),
-    ),
+    kind: (field, kind) => unawaited(_chooseKind(field, kind)),
     several: (field, several) => unawaited(_setSeveral(field, several)),
     format: (field, format) => unawaited(
       _writeField(_table.change(.setFieldFormat, field: field, format: format)),
@@ -514,12 +583,9 @@ class _TableBlockState()
       child: OverlayPortal(
         controller: _rowHandles.menu,
         overlayChildBuilder: _rowHandles.menuView,
-        child: FieldPanelPortal(
-          panel: _panel,
-          plus: _plus,
-          anchor: _panelAt,
-          onAdd: _addField,
-          ids: _newId,
+        child: OverlayPortal(
+          controller: _fillTipShown,
+          overlayChildBuilder: _fillTip,
           child: Padding(
             padding: const .symmetric(vertical: WsMetrics.space3),
             child: Column(
@@ -617,10 +683,7 @@ class _TableBlockState()
                                 child: SizedBox(
                                   width: _addWidth,
                                   child: AddField(
-                                    key: _plusKey,
-                                    plus: _plus,
-                                    panel: _panel,
-                                    onTap: _togglePanel,
+                                    onTap: () => unawaited(_addField()),
                                   ),
                                 ),
                               )
@@ -660,6 +723,8 @@ class _TableBlockState()
                       ),
                     ),
                   ),
+                _belowCells(),
+                _foundChip(),
                 _pastedChip(),
                 if (_cells.error case final error?)
                   Padding(

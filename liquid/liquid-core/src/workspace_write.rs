@@ -390,6 +390,16 @@ impl<S: Store> Workspace<S> {
                 layout,
                 id,
             } => self.write_add_database_block(page, after.as_ref(), name, *layout, id.as_ref()),
+            Mutation::PasteTable {
+                page,
+                after,
+                name,
+                change,
+                id,
+            } => {
+                let place = (page, after.as_ref());
+                self.write_paste_table(place, name, (change, by_person), id.as_ref())
+            }
             Mutation::DuplicateTable {
                 page,
                 after,
@@ -529,13 +539,7 @@ impl<S: Store> Workspace<S> {
                 block,
                 field,
                 formula,
-            } => {
-                let template = self.table_template(block)?;
-                self.formula_stays_in_template(formula, template.as_ref())?;
-                database::set_formula(self.table_doc(block)?, block, field, formula)?;
-                let reader = Used::Table(block.clone());
-                chart::read_by(self, &reader, formula, table_changed(block, None))
-            }
+            } => self.write_set_formula(block, field, formula),
             Mutation::RenameField { block, field, name } => {
                 database::rename_field(self.table_doc(block)?, block, field, name)?;
                 Ok(table_changed(block, None))
@@ -597,7 +601,11 @@ impl<S: Store> Workspace<S> {
                 several,
             } => {
                 let (doc, index) = self.table_index(block)?;
-                database::set_kind(doc, index, block, field, (*kind, *several))?;
+                let found = database::choose_kind(doc, block, field)?;
+                match database::set_kind(doc, index, block, field, (*kind, *several)) {
+                    Err(Error::NoChange) if found => {}
+                    set => set?,
+                }
                 Ok(table_changed(block, None))
             }
             Mutation::SetFieldSeveral {
@@ -605,13 +613,18 @@ impl<S: Store> Workspace<S> {
                 field,
                 several,
                 rest,
-            } => self.write_set_several(block, field, *several, rest.as_deref()),
+            } => {
+                database::choose_kind(self.table_doc(block)?, block, field)?;
+                self.write_set_several(block, field, *several, rest.as_deref())
+            }
             Mutation::SetFieldFormat {
                 block,
                 field,
                 format,
             } => {
-                database::set_format(self.table_doc(block)?, block, field, format)?;
+                let doc = self.table_doc(block)?;
+                database::choose_kind(doc, block, field)?;
+                database::set_format(doc, block, field, format)?;
                 Ok(table_changed(block, None))
             }
             Mutation::AddRow {
@@ -641,6 +654,7 @@ impl<S: Store> Workspace<S> {
                 }
                 Ok(table_changed(block, None))
             }
+            Mutation::ChangeTables { tables } => self.write_change_tables(tables, by_person),
             Mutation::ChangeValues {
                 block,
                 row,
@@ -694,13 +708,7 @@ impl<S: Store> Workspace<S> {
                 field,
                 value,
             } => self.write_set_cell(block, row, field, value, by_person),
-            Mutation::SetFirstCell {
-                block,
-                row,
-                field,
-                kind,
-                value,
-            } => self.write_set_first_cell(block, row, field, (*kind, by_person), value),
+            Mutation::SetFirstCell { .. } => Err(Error::WrongKind),
             Mutation::RemoveView { page, view } => self.write_remove_views(page, view, view),
             Mutation::RemoveViews { page, first, last } => {
                 self.write_remove_views(page, first, last)

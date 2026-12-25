@@ -1,20 +1,8 @@
 part of 'table_block.dart';
 
 extension _TableBlockEdits on _TableBlockState {
-  void _panelOutOfView() {
-    if (!_panel.isShowing || _fieldsWriting > 0) return;
-    afterBuild(() {
-      if (!_sideways.hasClients) return;
-      final position = _sideways.position;
-      if (position.pixels <= position.maxScrollExtent - _addWidth) {
-        _closePanel();
-      }
-    });
-  }
-
-  void _closePanel() {
+  void _closeFieldMenu() {
     if (_scrollingItself) return;
-    if (_panel.isShowing) _panel.hide();
     _fieldMenus.close();
   }
 
@@ -133,65 +121,7 @@ extension _TableBlockEdits on _TableBlockState {
     }
   }
 
-  void _togglePanel() {
-    if (_overTables) return _openFields();
-    if (_panel.isShowing) return _panel.hide();
-    _fieldMenus.close();
-    _panelOpened++;
-    final box = _plusKey.currentContext?.findRenderObject();
-    _update(
-      () => _panelAt = box is RenderBox
-          ? box.localToGlobal(.zero) & box.size
-          : null,
-    );
-    _panel.show();
-  }
-
   void _menusChanged() {
     if (mounted) _update(() {});
-  }
-
-  NewId? _newId() {
-    final fields = _database?.fields;
-    if (fields == null || fields.any((field) => field.kind == .id)) {
-      return null;
-    }
-    return NewId(
-      fields: fields,
-      offer: (prefix) async =>
-          (await _state.read(query(.idOffer, block: _block, search: prefix)))
-              .idOffer!,
-      onAdd: _addId,
-    );
-  }
-
-  Future<void> _addId(String name, String prefix, String? numbers) async {
-    await _table.ask(
-      _table.change(.addIdField, text: name, prefix: prefix, field: numbers),
-    );
-    if (!mounted) return;
-    _panel.hide();
-    if (_sideways.hasClients) _silently(() => _sideways.jumpTo(0));
-  }
-
-  Future<void> _addField(String name, BridgeFieldKind kind) async {
-    final opened = _panelOpened;
-    final BridgeApplied added;
-    _fieldsWriting++;
-    try {
-      added = await _addFieldWrite(name, kind);
-    } finally {
-      _fieldsWriting--;
-      if (mounted && _panel.isShowing) _update(() {});
-    }
-    if (!mounted) return;
-    if (opened == _panelOpened) _panel.hide();
-    if (_database?.fields.any((field) => field.id == added.field) ?? false) {
-      _update(() => _toLastField = true);
-    } else {
-      _fieldAdded = added.field;
-      _readsAtFieldAdd = _reads;
-      unawaited(_read());
-    }
   }
 }

@@ -10,6 +10,7 @@ mod capabilities;
 mod capabilities_area;
 mod capability_sent;
 mod capability_sets;
+mod cells;
 mod channel;
 mod charts;
 mod comments;
