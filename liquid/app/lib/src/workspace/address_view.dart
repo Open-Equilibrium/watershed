@@ -36,12 +36,10 @@ String? addressOf(BridgeAddressKind? kind, String? text) {
 }
 
 String? _page(String value) {
+  final address = readAddress(typedAddress(value) ?? '');
+  if (address == null || address.before.contains('@')) return null;
   final typed = _scheme.hasMatch(value);
-  final uri = Uri.tryParse(typedAddress(value) ?? '');
-  if (uri == null || !_scheme.hasMatch('$uri') || uri.host.isEmpty) return null;
-  if (uri.userInfo.isNotEmpty) return null;
-  if (!typed && !_named.hasMatch(uri.host)) return null;
-  return '$uri';
+  return typed || _named.hasMatch(address.host) ? address.text : null;
 }
 
 String? _mailTo(String value) {

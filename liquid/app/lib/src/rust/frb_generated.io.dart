@@ -3,6 +3,7 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/address.dart';
 import 'api/agents.dart';
 import 'api/attachments.dart';
 import 'api/automation.dart';
@@ -3017,6 +3018,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeUnopenedWhy dco_decode_bridge_unopened_why(dynamic raw);
 
   @protected
+  BridgeUnread dco_decode_bridge_unread(dynamic raw);
+
+  @protected
   BridgeUnsure dco_decode_bridge_unsure(dynamic raw);
 
   @protected
@@ -3090,6 +3094,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeWaiting dco_decode_bridge_waiting(dynamic raw);
+
+  @protected
+  BridgeWebAddress dco_decode_bridge_web_address(dynamic raw);
 
   @protected
   BridgeWebhookDelivery dco_decode_bridge_webhook_delivery(dynamic raw);
@@ -8662,6 +8669,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeUnread sse_decode_bridge_unread(SseDeserializer deserializer);
+
+  @protected
   BridgeUnsure sse_decode_bridge_unsure(SseDeserializer deserializer);
 
   @protected
@@ -8763,6 +8773,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeWaiting sse_decode_bridge_waiting(SseDeserializer deserializer);
+
+  @protected
+  BridgeWebAddress sse_decode_bridge_web_address(SseDeserializer deserializer);
 
   @protected
   BridgeWebhookDelivery sse_decode_bridge_webhook_delivery(
@@ -16218,6 +16231,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_unread(BridgeUnread self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bridge_unsure(BridgeUnsure self, SseSerializer serializer);
 
   @protected
@@ -16348,6 +16364,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_waiting(BridgeWaiting self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bridge_web_address(
+    BridgeWebAddress self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_bridge_webhook_delivery(

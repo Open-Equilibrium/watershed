@@ -13,6 +13,7 @@ import 'package:liquid/src/workspace/section/section_links.dart';
 import 'package:liquid/src/workspace/section/section_model.dart' show edit;
 
 import 'core_kit.dart';
+import 'core_library.dart';
 import 'focus_kit.dart';
 import 'row_pages_kit.dart';
 
@@ -36,6 +37,8 @@ BridgeRow _contact(String id, String name, String reach) => BridgeRow(
 );
 
 void main() {
+  setUpAll(() => CoreLibrary.instance);
+
   final kit = CoreKit(statusBar: true);
   late List<String> opened;
   setUp(() => opened = askedOfSystem());
@@ -231,19 +234,22 @@ void main() {
   test('only complete addresses open, and exactly the one written', () {
     for (final (kind, text, address)
         in const <(BridgeAddressKind, String, String?)>[
-          (.url, 'example.com', 'https://example.com'),
+          (.url, 'example.com', 'https://example.com/'),
           (
             .url,
             ' https://example.com/a?b=c#d ',
             'https://example.com/a?b=c#d',
           ),
-          (.url, 'http://localhost:3000', 'http://localhost:3000'),
+          (.url, 'http://localhost:3000', 'http://localhost:3000/'),
           (.url, 'javascript:alert(1)', null),
           (.url, 'file:///etc/passwd', null),
           (.url, 'mailto:ann@example.com', null),
           (.url, 'liquid://page/p1', null),
           (.url, 'ann@example.com', null),
           (.url, '3.14', null),
+          (.url, '0x7f.1', null),
+          (.url, 'bücher.de', 'https://xn--bcher-kva.de/'),
+          (.url, r'https://good.com\@evil.com/', null),
           (.url, 'two words.com', null),
           (.url, 'https://example.com/\u202Egpj.exe', null),
           (.url, 'https://ann@example.com', null),

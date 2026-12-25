@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../after_build.dart';
 import '../../controls.dart';
 import '../../links/thread_link.dart';
+import '../../rust/api/address.dart';
 import '../../rust/api/source.dart';
 import '../../theme/icons.dart';
 import '../../theme/theme.dart';
@@ -66,17 +67,26 @@ typedef OpenSourceTab = void Function(
 String sourceLinkOf(String source, BridgeSourceList list, String tab) =>
     '$sourceLink$source/${_listKeys[list]}/$tab';
 
+extension WholeAddress on BridgeWebAddress {
+  String get text => '$before$host$after';
+}
+
+BridgeWebAddress? readAddress(String text) {
+  try {
+    return webAddress(text: text);
+  } on BridgeUnread {
+    return null;
+  }
+}
+
 final _whitespace = RegExp(r'\s');
+final _mail = RegExp(r'^mailto:[^\s?#]*@\S*$', caseSensitive: false);
 
 String? pastedAddress(String text) {
   final trimmed = text.trim();
   if (trimmed.isEmpty || trimmed.contains(_whitespace)) return null;
-  final uri = Uri.tryParse(trimmed);
-  if (uri == null) return null;
-  final web = (uri.scheme == 'http' || uri.scheme == 'https') && uri.host != '';
-  final mail = uri.scheme == 'mailto' && uri.path.contains('@');
-  return web ||
-          mail ||
+  return readAddress(trimmed) != null ||
+          _mail.hasMatch(trimmed) ||
           trimmed.startsWith(pageLink) ||
           trimmed.startsWith(sourceLink) ||
           parseThreadLink(trimmed) != null
@@ -92,10 +102,9 @@ String? typedAddress(String text) {
 }
 
 String linkHost(String url) {
+  if (readAddress(url) case final address?) return address.host;
   final uri = Uri.tryParse(url);
-  if (uri == null) return url;
-  if (uri.scheme == 'mailto') return uri.path;
-  return uri.host.isEmpty ? url : uri.host;
+  return uri != null && uri.scheme == 'mailto' ? uri.path : url;
 }
 
 bool get linkModifierHeld {
@@ -112,12 +121,10 @@ abstract final class Links() {
   static bool Function(Uri url)? inApp;
 
   static bool openedInApp(String url) {
-    final uri = Uri.tryParse(url);
-    return uri != null &&
-        (uri.isScheme('http') || uri.isScheme('https')) &&
-        uri.host.isNotEmpty &&
+    final address = readAddress(url);
+    return address != null &&
         !linkModifierHeld &&
-        (inApp?.call(uri) ?? false);
+        (inApp?.call(.parse(address.text)) ?? false);
   }
 
   static Future<void> open(String url) async {
@@ -129,13 +136,9 @@ abstract final class Links() {
   }
 
   static Future<void> Function(String url) browse = (url) async {
-    if (pastedAddress(url) == null ||
-        url.startsWith(pageLink) ||
-        url.startsWith(sourceLink) ||
-        url.startsWith(threadLink)) {
-      return;
-    }
-    await system('browse', url);
+    final address =
+        readAddress(url)?.text ?? (_mail.hasMatch(url) ? url : null);
+    if (address != null) await system('browse', address);
   };
 
   static Future<void> dial(String number) async {

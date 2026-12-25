@@ -6,6 +6,7 @@ import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
 
+import 'core_library.dart';
 import 'mac_input.dart';
 import 'section_editor_test.dart' show paragraph, sectionApp;
 import 'section_replay.dart';
@@ -56,6 +57,8 @@ class _Stage(List<BridgeParagraph> paragraphs) extends SectionStage {
 }
 
 void main() {
+  setUpAll(() => CoreLibrary.instance);
+
   setUp(
     () => SectionMarkdown.read = (text, _) => [
       for (final line in text.split('\n'))

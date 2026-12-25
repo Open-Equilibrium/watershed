@@ -4,11 +4,14 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'core_library.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'preview_kit.dart';
 
 void main() {
+  setUpAll(() => CoreLibrary.instance);
+
   Future<FakePage> opened(WidgetTester tester, String path) async {
     final pages = fakePages();
     final session = FakeSession()..assets[path] = assetFile('<file>');

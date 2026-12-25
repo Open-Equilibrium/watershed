@@ -1,9 +1,13 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/app_address.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
 
+import 'core_library.dart';
 import 'css_kit.dart';
 
 const _block = {'display': 'block', 'font-size': 10, 'height': 20};
@@ -12,10 +16,13 @@ const _web = 'https://example.com/a?b=1#c';
 const _question = 'Open this address in your browser?';
 
 void main() {
+  setUpAll(() => CoreLibrary.instance);
+
   late List<String> opened;
+  late Future<void> Function(String) browse;
   setUp(() {
     opened = [];
-    final browse = Links.browse;
+    browse = Links.browse;
     Links.browse = (url) async => opened.add(url);
     addTearDown(() => Links.browse = browse);
   });
@@ -197,42 +204,38 @@ void main() {
     expect(opened, isEmpty);
   });
 
-  test('an address is read once, shown whole and spelled in ASCII', () {
-    String? made(String text) => switch (webAddress(text)) {
-      WebAddress(:final parts) => parts.join('|'),
-      _ => null,
-    };
-    for (final (given, wanted) in [
-      ('https://example.com', 'https://|example.com|'),
-      (' HTTP://EXAMPLE.com:80/a b ', 'http://|example.com|/a%20b'),
-      (
-        'https://bücher.de/ü?q=ü#ü',
-        'https://|xn--bcher-kva.de|/%C3%BC?q=%C3%BC#%C3%BC',
-      ),
-      ('https://B%C3%BCcher.de', 'https://|xn--bcher-kva.de|'),
-      ('https://例え.テスト:8443/', 'https://|xn--r8jz45g.xn--zckzah|:8443/'),
-      ('https://bank.com:pw@evil.com/', 'https://bank.com:pw@|evil.com|/'),
-      ('https://[::1]:80/', 'https://|[::1]|:80/'),
-      ('https://a.com/\u202egnp.exe\n', 'https://|a.com|/%E2%80%AEgnp.exe'),
-      ('https://a.com/?x=[1]&y=%zz|', 'https://|a.com|/?x=%5B1%5D&y=%25zz%7C'),
-      ("https://a.com/';open -a X;'", "https://|a.com|/';open%20-a%20X;'"),
-    ]) {
-      expect(made(given), wanted, reason: given);
-      final address = webAddress(given)! as WebAddress;
-      expect(address.parts.join(), address.text);
-      expect((webAddress(address.text)! as WebAddress).text, address.text);
-    }
-    for (final given in [
+  testWidgets('the browser gets the address that was read, or nothing', (
+    tester,
+  ) async {
+    const channel = MethodChannel('liquid/open');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      opened.add((call.arguments as Map)['url'] as String);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    for (final url in [
+      'http://2130706433/a b',
       r'https://good.com\@evil.com/',
-      'https:example.com',
-      'https:///example.com',
-      'https://a\u200b.com/',
-      'https://a。com/',
-      'https://a b.com/',
-      'https://a.com:99999/',
-      'https://${'ü' * 80}.de/',
+      'mailto:a@b.c?subject=Hi',
+      'mailto:nobody',
+      'file:///etc/passwd',
+      'liquid://page/one',
     ]) {
-      expect(webAddress(given), isA<BadAddress>(), reason: given);
+      await browse(url);
     }
+    expect(opened, ['http://127.0.0.1/a%20b', 'mailto:a@b.c?subject=Hi']);
+  }, skip: !Platform.isMacOS);
+
+  test('the Browser tab gets the address that was read', () async {
+    final asked = <Uri>[];
+    Links.inApp = (url) {
+      asked.add(url);
+      return true;
+    };
+    addTearDown(() => Links.inApp = null);
+    await Links.open('http://2130706433/a');
+    await Links.open(r'https://good.com\@evil.com/');
+    expect(asked, [Uri.parse('http://127.0.0.1/a')]);
   });
 }
