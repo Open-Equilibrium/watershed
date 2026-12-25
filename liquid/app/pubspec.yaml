@@ -34,6 +34,13 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^6.0.0
   analyzer: 14.8.0
+dependency_overrides:
+  cupertino_ui:
+    path: stand-ins/cupertino_ui
+  flutter_svg:
+    path: stand-ins/flutter_svg
+  material_ui:
+    path: stand-ins/material_ui
 
 # libghostty builds from the pinned Ghostty source with Zig, never the prebuilt library (ADR-0351).
 hooks:

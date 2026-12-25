@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_math_fork/tex.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -305,6 +306,45 @@ void main() {
         lessThanOrEqualTo(parts(source)),
         reason: source,
       );
+    }
+  });
+
+  testWidgets('roots, braces and arrows are drawn in the color of the text', (
+    tester,
+  ) async {
+    for (final source in [
+      r'\sqrt{\phantom{x}}',
+      r'\sqrt{\rule{0pt}{20em}}',
+      r'\overbrace{\phantom{xxxx}}',
+      r'\overrightarrow{\phantom{xx}}',
+      r'\vec{\phantom{x}}',
+    ]) {
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: .ltr,
+          child: Center(
+            child: RepaintBoundary(
+              key: const Key('formula'),
+              child: Math.tex(
+                source,
+                textStyle: const TextStyle(
+                  fontSize: 80,
+                  color: Color(0xffcc2010),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(const Key('formula')),
+      );
+      final drawn = await tester.runAsync(() async {
+        final image = await boundary.toImage();
+        final bytes = (await image.toByteData(format: .rawRgba))!;
+        return bytes.buffer.asUint32List().where((at) => at == 0xff1020cc);
+      });
+      expect(drawn!.length, greaterThan(8), reason: source);
     }
   });
 
