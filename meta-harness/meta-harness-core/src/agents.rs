@@ -3,12 +3,13 @@ use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::config::json;
-use crate::store::{failed, now_ms, sql};
+use crate::database::{Database, failed};
+use crate::store::{now_ms, sql};
 use crate::{ModelChoice, Permissions};
 
 pub(crate) const SCHEMA: &str = "
@@ -650,7 +651,7 @@ pub(crate) fn insert(
     thread: &str,
     seen: &str,
 ) -> Result<(), String> {
-    db.execute(
+    db.run(
         "INSERT INTO agent_profile (id, name, named, root, model, permissions, request, thread,
          previous, generation, seen_instructions, seen_routines, created_ms)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, 0, ?9, '[]', ?10)",
@@ -666,14 +667,11 @@ pub(crate) fn insert(
             seen,
             sql(now_ms())
         ],
-    )
-    .map_err(failed)?;
-    db.execute(
+    )?;
+    db.run(
         "INSERT INTO agent_thread (agent, thread, generation) VALUES (?1, ?2, 0)",
         params![id, thread],
     )
-    .map_err(failed)
-    .map(|_| ())
 }
 
 const COLUMNS: &str =
@@ -681,15 +679,8 @@ const COLUMNS: &str =
      set_id";
 
 pub(crate) fn list(db: &Connection, home: &Path) -> Result<Vec<Agent>, String> {
-    let mut query = db
-        .prepare(&format!(
-            "SELECT {COLUMNS} FROM agent_profile ORDER BY name"
-        ))
-        .map_err(failed)?;
-    let rows = query
-        .query_map([], |row| row_of(row, home))
-        .map_err(failed)?;
-    rows.map(|row| row.map_err(failed)?).collect()
+    let sql = format!("SELECT {COLUMNS} FROM agent_profile ORDER BY name");
+    db.all(&sql, [], |row| row_of(row, home))?
 }
 
 pub(crate) fn get(db: &Connection, home: &Path, key: &str) -> Result<Option<Agent>, String> {
@@ -697,13 +688,11 @@ pub(crate) fn get(db: &Connection, home: &Path, key: &str) -> Result<Option<Agen
 }
 
 fn single(db: &Connection, home: &Path, filter: &str, key: &str) -> Result<Option<Agent>, String> {
-    db.query_row(
+    db.found(
         &format!("SELECT {COLUMNS} FROM agent_profile WHERE {filter}"),
         [key],
         |row| row_of(row, home),
-    )
-    .optional()
-    .map_err(failed)?
+    )?
     .transpose()
 }
 
@@ -713,7 +702,7 @@ fn update(
     sql: &str,
     params: impl rusqlite::Params,
 ) -> Result<(), String> {
-    let changed = db.execute(sql, params).map_err(failed)?;
+    let changed = db.changed(sql, params)?;
     found(changed, id)
 }
 
@@ -725,13 +714,11 @@ pub(crate) fn advance(db: &Connection, id: &str, next: &str, previous: &str) -> 
          WHERE id = ?1",
         params![id, next, previous],
     )?;
-    db.execute(
+    db.run(
         "INSERT INTO agent_thread (agent, thread, generation)
          SELECT id, thread, generation FROM agent_profile WHERE id = ?1",
         [id],
     )
-    .map_err(failed)
-    .map(|_| ())
 }
 
 pub(crate) fn settle(db: &Connection, id: &str) -> Result<(), String> {
@@ -783,7 +770,7 @@ impl Mark {
 pub(crate) fn mark_of(db: &Connection, id: &str, mark: Mark) -> Result<Option<String>, String> {
     let column = mark.column();
     let sql = format!("SELECT {column} FROM agent_profile WHERE id = ?1");
-    db.query_row(&sql, [id], |row| row.get(0)).map_err(failed)
+    db.one(&sql, [id], |row| row.get(0))
 }
 
 pub(crate) fn set_mark(
@@ -884,11 +871,8 @@ pub(crate) fn set_model(
 }
 
 pub(crate) fn threads(db: &Connection, id: &str) -> Result<Vec<String>, String> {
-    let mut query = db
-        .prepare("SELECT thread FROM agent_thread WHERE agent = ?1 ORDER BY generation DESC")
-        .map_err(failed)?;
-    let rows = query.query_map([id], |row| row.get(0)).map_err(failed)?;
-    rows.collect::<Result<_, _>>().map_err(failed)
+    let sql = "SELECT thread FROM agent_thread WHERE agent = ?1 ORDER BY generation DESC";
+    db.all(sql, [id], |row| row.get(0))
 }
 
 pub(crate) fn remove(db: &Connection, id: &str) -> Result<(), String> {
@@ -900,20 +884,17 @@ pub(crate) fn remove(db: &Connection, id: &str) -> Result<(), String> {
         "agent_mention",
         "agent_arrival",
     ] {
-        db.execute(&format!("DELETE FROM {table} WHERE agent = ?1"), [id])
-            .map_err(failed)?;
+        db.run(&format!("DELETE FROM {table} WHERE agent = ?1"), [id])?;
     }
     Ok(())
 }
 
 pub(crate) fn seen(db: &Connection, id: &str) -> Result<Snapshot, String> {
-    let (instructions, routines): (String, String) = db
-        .query_row(
-            "SELECT seen_instructions, seen_routines FROM agent_profile WHERE id = ?1",
-            [id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .map_err(failed)?;
+    let (instructions, routines): (String, String) = db.one(
+        "SELECT seen_instructions, seen_routines FROM agent_profile WHERE id = ?1",
+        [id],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
     let routines: Option<Vec<Value>> =
         serde_json::from_str(&routines).map_err(|e| e.to_string())?;
     Ok(Snapshot {
@@ -1065,7 +1046,7 @@ pub(crate) fn record(
     held: bool,
     (kind, before, after): (AgentChangeKind, Option<String>, Option<String>),
 ) -> Result<(), String> {
-    db.execute(
+    db.run(
         "INSERT INTO agent_change (agent, thread, turn, kind, before, after, created_ms, held)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         params![
@@ -1079,30 +1060,21 @@ pub(crate) fn record(
             held
         ],
     )
-    .map_err(failed)
-    .map(|_| ())
 }
 
 pub(crate) fn changes(db: &Connection, id: &str) -> Result<Vec<AgentChange>, String> {
-    let mut query = db
-        .prepare(
-            "SELECT id, thread, turn, kind, before, after, created_ms, undone, held
-             FROM agent_change WHERE agent = ?1 ORDER BY id",
-        )
-        .map_err(failed)?;
-    let rows = query.query_map([id], change_of).map_err(failed)?;
-    rows.map(|row| row.map_err(failed)?).collect()
+    let sql = "SELECT id, thread, turn, kind, before, after, created_ms, undone, held
+               FROM agent_change WHERE agent = ?1 ORDER BY id";
+    db.all(sql, [id], change_of)?
 }
 
 pub(crate) fn change(db: &Connection, id: &str, change: i64) -> Result<AgentChange, String> {
-    db.query_row(
+    db.found(
         "SELECT id, thread, turn, kind, before, after, created_ms, undone, held
          FROM agent_change WHERE agent = ?1 AND id = ?2",
         params![id, change],
         change_of,
-    )
-    .optional()
-    .map_err(failed)?
+    )?
     .ok_or_else(|| format!("The agent has no change {change}."))?
 }
 
@@ -1126,26 +1098,21 @@ pub(crate) fn add_mention(
     message: &str,
     text: &str,
 ) -> Result<(), String> {
-    db.execute(
+    db.run(
         "INSERT INTO agent_mention (agent, source, thread, message, text, created_ms)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![agent.id, source, agent.thread, message, text, sql(now_ms())],
     )
-    .map_err(failed)
-    .map(|_| ())
 }
 
 pub(crate) fn mentions(db: &Connection, source: &str) -> Result<Vec<Mention>, String> {
-    let mut query = db
-        .prepare(
-            "SELECT m.agent, p.name, COALESCE(NULLIF(p.title, ''), p.name), m.thread, m.message, m.created_ms, p.root, m.text,
-                    CASE WHEN p.named THEN p.icon ELSE '' END
-             FROM agent_mention m JOIN agent_profile p ON p.id = m.agent
-             WHERE m.source = ?1 ORDER BY m.id",
-        )
-        .map_err(failed)?;
-    let rows = query
-        .query_map([source], |row| {
+    db.all(
+        "SELECT m.agent, p.name, COALESCE(NULLIF(p.title, ''), p.name), m.thread, m.message, m.created_ms, p.root, m.text,
+                CASE WHEN p.named THEN p.icon ELSE '' END
+         FROM agent_mention m JOIN agent_profile p ON p.id = m.agent
+         WHERE m.source = ?1 ORDER BY m.id",
+        [source],
+        |row| {
             let created: i64 = row.get(5)?;
             Ok(Mention {
                 agent: row.get(0)?,
@@ -1160,9 +1127,8 @@ pub(crate) fn mentions(db: &Connection, source: &str) -> Result<Vec<Mention>, St
                 answered: false,
                 answer: String::new(),
             })
-        })
-        .map_err(failed)?;
-    rows.collect::<Result<_, _>>().map_err(failed)
+        },
+    )
 }
 
 pub(crate) fn opening(agent: &Agent, instructions: &str, handoff: Option<&str>) -> String {

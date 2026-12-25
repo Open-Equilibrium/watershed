@@ -7,7 +7,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{Blocks, Checker, McpServer, version_order};
-use crate::store::{Store, count, failed, now_ms, sql};
+use crate::database::Database;
+use crate::store::{Store, count, now_ms, sql};
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS package_version (
@@ -220,21 +221,20 @@ fn sets_own_options(server: &McpServer, manager: Manager) -> bool {
 }
 
 pub(crate) fn switch(db: &Connection, on: bool) -> Result<(), String> {
-    db.execute_batch(if on {
+    let sql = if on {
         "DELETE FROM version_check_off"
     } else {
         "INSERT OR IGNORE INTO version_check_off (only) VALUES (0)"
-    })
-    .map_err(failed)
+    };
+    db.run(sql, [])
 }
 
 fn is_on(db: &Connection) -> Result<bool, String> {
-    db.query_row(
+    db.one(
         "SELECT NOT EXISTS (SELECT 1 FROM version_check_off)",
         [],
         |row| row.get(0),
     )
-    .map_err(failed)
 }
 
 pub(crate) fn report(db: &Connection, blocks: &Blocks) -> Result<Versions, String> {
@@ -270,8 +270,7 @@ pub(crate) fn report(db: &Connection, blocks: &Blocks) -> Result<Versions, Strin
 }
 
 fn find(db: &Connection, package: &Package) -> Result<Option<Found>, String> {
-    use rusqlite::OptionalExtension;
-    db.query_row(
+    db.found(
         "SELECT latest, released_ms, checked_ms, error FROM package_version \
          WHERE manager = ?1 AND name = ?2",
         params![package.manager.program(), package.name],
@@ -284,8 +283,6 @@ fn find(db: &Connection, package: &Package) -> Result<Option<Found>, String> {
             })
         },
     )
-    .optional()
-    .map_err(failed)
 }
 
 fn due(db: &Connection, blocks: &Blocks, now: u64) -> Result<Option<Package>, String> {
@@ -322,19 +319,17 @@ fn record(
 ) -> Result<(), String> {
     let (manager, name) = (package.manager.program(), &package.name);
     match answer {
-        Ok((latest, released)) => db.execute(
+        Ok((latest, released)) => db.run(
             "INSERT OR REPLACE INTO package_version \
              (manager, name, latest, released_ms, checked_ms) VALUES (?1, ?2, ?3, ?4, ?5)",
             params![manager, name, latest, released.map(sql), sql(now)],
         ),
-        Err(error) => db.execute(
+        Err(error) => db.run(
             "INSERT INTO package_version (manager, name, checked_ms, error) \
              VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO UPDATE SET checked_ms = ?3, error = ?4",
             params![manager, name, sql(now), error],
         ),
     }
-    .map(drop)
-    .map_err(failed)
 }
 
 fn forget(db: &Connection, blocks: &Blocks) -> Result<(), String> {
@@ -349,12 +344,11 @@ fn forget(db: &Connection, blocks: &Blocks) -> Result<(), String> {
             .filter(|package| package.manager == manager)
             .map(|package| package.name.as_str())
             .collect();
-        db.execute(
+        db.run(
             "DELETE FROM package_version \
              WHERE manager = ?1 AND name NOT IN (SELECT value FROM json_each(?2))",
             params![manager.program(), super::json(&names)],
-        )
-        .map_err(failed)?;
+        )?;
     }
     Ok(())
 }
