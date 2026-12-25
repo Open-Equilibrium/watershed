@@ -1128,7 +1128,7 @@ pub(crate) fn change_field(
     doc: &mut AutoCommit,
     index: &mut Index,
     block: &BlockId,
-    change: &crate::FieldChange,
+    (change, rows): (&crate::FieldChange, &[crate::RowChange]),
 ) -> Result<(), Error> {
     let id = &change.field;
     let given = match change.kind {
@@ -1150,7 +1150,7 @@ pub(crate) fn change_field(
         let to = (change.kind, change.several);
         let held = holds(doc, block, id)?;
         if held != to {
-            replace_kind(doc, index, block, id, to)?;
+            replace_kind(doc, index, block, id, (to, rows))?;
         }
         rename_field(doc, block, id, &change.name)?;
     }
@@ -1182,11 +1182,15 @@ fn replace_kind(
     index: &mut Index,
     block: &BlockId,
     id: &FieldId,
-    (to, several): (FieldKind, bool),
+    ((to, several), written): ((FieldKind, bool), &[crate::RowChange]),
 ) -> Result<(), Error> {
     let (field_entry, _) = field(doc, block, id)?;
-    let holds = |row: &Indexed| row.cells.contains_key(id.as_str());
-    if doc.get(&field_entry, FOUND)?.is_none() && index.rows.iter().any(holds) {
+    let written = written
+        .iter()
+        .filter(|row| row.cells.iter().any(|(field, _)| field == id));
+    let written: HashSet<&RowId> = written.map(|row| &row.row).collect();
+    let dropped = |row: &Indexed| row.cells.contains_key(id.as_str()) && !written.contains(&row.id);
+    if doc.get(&field_entry, FOUND)?.is_none() && index.rows.iter().any(dropped) {
         return Err(Error::WrongKind);
     }
     for own in [LINK, FORMULA] {
@@ -1308,8 +1312,6 @@ pub(crate) fn set_format(
         serde_json::to_string(format).map_err(|_| Error::WrongKind)?,
     )?)
 }
-
-const SHOWN_KEPT: usize = 3;
 
 pub(crate) fn convertible(kind: FieldKind) -> bool {
     matches!(
@@ -1594,13 +1596,12 @@ fn option_names(
     (names, by_name)
 }
 
-pub(crate) fn named_options(
+pub(crate) fn options_of(
     doc: &AutoCommit,
     block: &BlockId,
     field_id: &FieldId,
-) -> Result<HashMap<String, String>, Error> {
-    let (entry, _) = field(doc, block, field_id)?;
-    Ok(option_names(doc, &entry).1)
+) -> Result<Vec<SelectOption>, Error> {
+    Ok(options_in(doc, &field(doc, block, field_id)?.0))
 }
 
 fn fresh_options<'a>(
@@ -1631,47 +1632,6 @@ fn fresh_options<'a>(
         }
     }
     Ok(fresh)
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Conversion {
-    pub values: usize,
-    pub fitting: usize,
-    pub kept: Vec<String>,
-}
-
-pub(crate) fn conversion(
-    doc: &AutoCommit,
-    block: &BlockId,
-    known: &Field,
-    rows: &[Row],
-    (to, several): (FieldKind, bool),
-) -> Result<Conversion, Error> {
-    if !convertible(known.kind) || !convertible(to) {
-        return Err(Error::WrongKind);
-    }
-    let (names, by_name) = option_names(doc, &field(doc, block, &known.id)?.0);
-    let cells = || rows.iter().filter_map(|row| row.cell(&known.id));
-    if to == FieldKind::Select {
-        fresh_options(cells(), &names, &by_name, several)?;
-    }
-    let mut told = Conversion::default();
-    for cell in cells() {
-        let text = display(cell, &names);
-        if text.trim().is_empty() {
-            continue;
-        }
-        told.values += 1;
-        let changes = !matches!(to, FieldKind::Text | FieldKind::Select);
-        if changes && matches!(converted(cell, &text, to, &HashMap::new()), Cell::Text(_)) {
-            if told.kept.len() < SHOWN_KEPT && !told.kept.contains(&text) {
-                told.kept.push(text);
-            }
-        } else {
-            told.fitting += 1;
-        }
-    }
-    Ok(told)
 }
 
 pub(crate) fn display(cell: &Cell, names: &HashMap<String, String>) -> String {
@@ -2773,26 +2733,26 @@ fn listed(doc: &AutoCommit, fields: &ObjId) -> Vec<Field> {
         .collect()
 }
 
+fn options_in(doc: &AutoCommit, field: &ObjId) -> Vec<SelectOption> {
+    let options = model::child(doc, field, OPTIONS);
+    let options = options.map(|options| model::sorted_in(doc, &options));
+    let options = options.unwrap_or_default().into_iter();
+    let read = options.map(|option| SelectOption {
+        id: OptionId::stored(&option.id),
+        name: option.get(NAME).unwrap_or_default().to_string(),
+        color: option
+            .get(COLOR)
+            .and_then(|color| color.parse().ok())
+            .unwrap_or_default(),
+    });
+    read.collect()
+}
+
 fn read_field(doc: &AutoCommit, fields: &ObjId, field: model::Entry) -> Option<Field> {
     let kind = kind(field.get(KIND))?;
-    let options = if kind == FieldKind::Select {
-        model::child(doc, &model::child(doc, fields, &field.id)?, OPTIONS)
-            .map(|options| {
-                model::sorted_in(doc, &options)
-                    .into_iter()
-                    .map(|option| SelectOption {
-                        id: OptionId::stored(&option.id),
-                        name: option.get(NAME).unwrap_or_default().to_string(),
-                        color: option
-                            .get(COLOR)
-                            .and_then(|color| color.parse().ok())
-                            .unwrap_or_default(),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
-    } else {
-        Vec::new()
+    let options = match kind {
+        FieldKind::Select => options_in(doc, &model::child(doc, fields, &field.id)?),
+        _ => Vec::new(),
     };
     Some(Field {
         id: FieldId::stored(&field.id),

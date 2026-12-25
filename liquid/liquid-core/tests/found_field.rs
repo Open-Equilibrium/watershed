@@ -140,6 +140,76 @@ fn a_number_of_another_currency_does_not_fit() {
 }
 
 #[test]
+fn a_number_with_a_currency_fits_a_plain_number_as_it_does_pasted() {
+    let mut s = sheet();
+    s.typed(0, "7").unwrap();
+    assert_eq!(s.kind(1, "€5"), None);
+    assert_eq!(s.cells()[1], Some(Cell::Number(5.0)));
+    assert_eq!(s.read().format.style, NumberStyle::Plain);
+}
+
+#[test]
+fn options_made_from_text_ignore_case_and_never_join_two_there_are() {
+    let mut s = sheet();
+    for (row, text) in ["Open", "open", "OPEN"].into_iter().enumerate() {
+        s.typed(row, text).unwrap();
+    }
+    let (table, field) = (s.table.clone(), s.field.clone());
+    let choose = |s: &mut Sheet| {
+        let select = FieldKind::Select;
+        s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, select, &region())
+            .unwrap();
+        let options = s.read().options.into_iter();
+        let shown: Vec<String> = (0..3).map(|row| s.shown(row)).collect();
+        (options.map(|it| it.name).collect::<Vec<_>>(), shown)
+    };
+    let (options, shown) = choose(&mut s);
+    assert_eq!(
+        (options, shown),
+        (vec!["Open".into()], vec!["Open".to_owned(); 3])
+    );
+
+    s.w.undo(&owner()).unwrap();
+    let texts = ["Open", "open", "OPEN"].into_iter().zip(s.rows.clone());
+    let texts = texts.map(|(text, row)| {
+        let text = Cell::Text(text.into());
+        RowChange::of(row, vec![(field.clone(), text)])
+    });
+    let options = ["OPEN", "open"].map(|name| NewOption {
+        field: field.clone(),
+        option: OptionId::new().unwrap(),
+        name: name.into(),
+        color: 0,
+    });
+    for (kind, options, rows) in [
+        (FieldKind::Select, options.to_vec(), Vec::new()),
+        (FieldKind::Text, Vec::new(), texts.collect()),
+    ] {
+        let turned = FieldChange {
+            field: field.clone(),
+            added: false,
+            name: "Status".into(),
+            kind,
+            several: false,
+            format: NumberFormat::default(),
+            link: None,
+            formula: String::new(),
+            found: true,
+        };
+        let tables = vec![TableChange {
+            fields: vec![turned],
+            options,
+            rows,
+            ..TableChange::of(table.clone())
+        }];
+        apply(&mut s.w, Mutation::ChangeTables { tables }).unwrap();
+    }
+    let (options, shown) = choose(&mut s);
+    assert_eq!(options, ["OPEN", "open"]);
+    assert_eq!(shown, ["OPEN", "open", "OPEN"]);
+}
+
+#[test]
 fn an_equals_sign_first_makes_a_formula_for_every_row() {
     let mut s = sheet();
     s.typed(0, "7").unwrap();

@@ -444,24 +444,6 @@ impl<S: Store> Workspace<S> {
         ))
     }
 
-    pub fn conversion(
-        &mut self,
-        table: &BlockId,
-        field: &FieldId,
-        kind: crate::FieldKind,
-        several: bool,
-    ) -> Result<database::Conversion, Error> {
-        let known = self.database(table)?.ok_or(Error::NotFound)?;
-        let (rows, _) = self.valued_rows(&Permission::Owner, table)?;
-        database::conversion(
-            self.table_doc(table)?,
-            table,
-            known.field(field)?,
-            &rows,
-            (kind, several),
-        )
-    }
-
     fn valued_rows(
         &mut self,
         reader: &Permission,

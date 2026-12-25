@@ -184,7 +184,7 @@ impl<S: Store> Workspace<S> {
                 linked = database::link_target(doc, table, &field.field)?.is_some();
             }
             let (doc, index) = self.table_index(table)?;
-            database::change_field(doc, index, table, field)?;
+            database::change_field(doc, index, table, (field, &change.rows))?;
             if linked && field.link.is_none() {
                 self.relink_table(table)?;
                 written.absorb(table_changed(table, None).also(vec![Document::Workspace]));
