@@ -132,6 +132,7 @@ impl Mirror<BridgeThreadTools> for ThreadTools {
             set_id,
             changes: self.changes.mirror(),
             pending: self.pending,
+            reaches_lost: self.reaches_lost,
         }
     }
 }

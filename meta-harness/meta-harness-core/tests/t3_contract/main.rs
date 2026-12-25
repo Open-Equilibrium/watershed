@@ -32,6 +32,7 @@ mod handoff;
 mod issues;
 mod leftover;
 mod links;
+mod lost_tools;
 mod moves;
 mod preview;
 mod providers;

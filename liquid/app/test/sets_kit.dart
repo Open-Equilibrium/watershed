@@ -63,6 +63,7 @@ BridgeThreadTools toolsOf({
   bool custom = false,
   BridgeToolChanges changes = noToolChanges,
   bool pending = false,
+  bool reachesLost = false,
 }) => BridgeThreadTools(
   kind: custom
       ? .custom
@@ -72,6 +73,7 @@ BridgeThreadTools toolsOf({
   setId: set,
   changes: changes,
   pending: pending,
+  reachesLost: reachesLost,
 );
 
 BridgeAgent scoutOf({String? set = 'set-hiring'}) => agentOf(
