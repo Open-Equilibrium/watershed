@@ -201,6 +201,25 @@ void main() {
     expect(first.startRoot.value, '/work/late');
   });
 
+  testWidgets('⏎ in the project search takes the first project found, and with '
+      'none found adds one', (tester) async {
+    final chat = await show(tester);
+    final pickFolder = SourcePlatform.pickFolder;
+    addTearDown(() => SourcePlatform.pickFolder = pickFolder);
+    SourcePlatform.pickFolder = () async => '/work/gamma';
+    chat.state.projects.roots.value = ['/work/alpha', '/work/beta'];
+    for (final (typed, root) in [
+      ('beta', '/work/beta'),
+      ('gamma', '/work/gamma'),
+    ]) {
+      await tap(tester, find.byKey(const Key('start project')));
+      await tester.enterText(find.byKey(const Key('project search')), typed);
+      await tester.pumpAndSettle();
+      await key(tester, .enter);
+      expect(chat.state.thread.startRoot.value, root);
+    }
+  });
+
   testWidgets('a project outside Git offers no workspace, ref or issue and '
       'starts in its folder', (tester) async {
     final chat = await show(tester, repository: false, assigned: [csvExport]);
@@ -609,16 +628,27 @@ void main() {
       await show(
         tester,
         threads: [
-          threadOf('thread-2', title: 'Fix the login', archived: true),
+          threadOf(
+            'thread-2',
+            title: 'Fix the login',
+            archived: true,
+            pullRequest: const BridgeThreadPullRequest(
+              number: 41,
+              state: .open,
+              checks: .none,
+            ),
+          ),
           threadOf('thread-3', title: 'Run tests', archived: true),
         ],
       );
       await openSettings(tester, 'Archive');
       final search = find.byKey(const Key('archive search'));
-      await tester.enterText(search, 'login FIX');
-      await tester.pumpAndSettle();
-      expectOne(inSettings(find.text('Fix the login')));
-      expectNone(inSettings(find.text('Run tests')));
+      for (final typed in ['lógin FIX', '#41']) {
+        await tester.enterText(search, typed);
+        await tester.pumpAndSettle();
+        expectOne(inSettings(find.text('Fix the login')));
+        expectNone(inSettings(find.text('Run tests')));
+      }
       await tester.enterText(search, 'billing');
       await tester.pumpAndSettle();
       expectOne(find.text('No matching archived threads'));
@@ -667,6 +697,10 @@ void main() {
       expectOne(inSettings(find.text('Enter a number from 1 to 90')));
       expect(project.calls, isNot(contains('host settings')));
       expect(project.hostSettingsValue.settleAfterDays, 7);
+      await tester.enterText(setting('auto-settle-days'), '30');
+      primaryFocus!.unfocus();
+      await tester.pumpAndSettle();
+      expect(project.hostSettingsValue.settleAfterDays, 30);
 
       final count = project.hostSettingsValue.snoozePresets.length;
       await tapShown(tester, setting('snooze-add'));

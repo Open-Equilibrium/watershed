@@ -218,6 +218,11 @@ void _search() {
     await enter(tester);
     expectNone(bar());
     expect(host.calls, contains('open one'));
+
+    await open(tester);
+    await type(tester, 'lógin fix');
+    expectOne(inBar('Fix login'));
+    expectNone(inBar('Add tests'));
   });
 
   testWidgets('↓ moves to the next result, and ⏎ takes the highlighted one', (

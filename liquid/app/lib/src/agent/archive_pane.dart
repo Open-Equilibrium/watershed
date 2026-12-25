@@ -6,6 +6,7 @@ import '../controls.dart';
 import '../format.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
+import '../session/thread_search.dart';
 import '../shortcuts/keymap.dart' show escapeKey;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -34,19 +35,6 @@ class _ArchivedThreadsPaneState() extends State<ArchivedThreadsPane> {
   void _clear() {
     _search.clear();
     _focus.requestFocus();
-  }
-
-  bool _matches(HostThread listed) {
-    final subject = [
-      listed.thread.title,
-      ?listed.thread.branch,
-      _state.hostNameOf(listed.address),
-      if (!_state.isNoProject(listed)) listed.root,
-    ].join('\n').toLowerCase();
-    return _search.text
-        .toLowerCase()
-        .split(RegExp(r'\s+'))
-        .every(subject.contains);
   }
 
   Widget _message(String title, String text) {
@@ -136,7 +124,12 @@ class _ArchivedThreadsPaneState() extends State<ArchivedThreadsPane> {
           'Threads you archive stay here and can be restored at any time.',
         );
       }
-      final found = archived.where(_matches).toList();
+      final found = threadsNamed(
+        _state,
+        archived,
+        searchWords(_search.text),
+        limit: archived.length,
+      );
       return Column(
         crossAxisAlignment: .stretch,
         children: [

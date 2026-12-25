@@ -320,11 +320,11 @@ class _CommandCenterState() extends State<CommandCenter> {
     _ => null,
   };
 
-  List<_Item> _actions(String filter) {
+  List<_Item> _actions(List<String> words) {
     final views = _storedPage;
     return [
       for (final action in widget.actions())
-        if (!action.searched || filter.isNotEmpty)
+        if (!action.searched || words.isNotEmpty)
           _Item(
             group: 'Do',
             icon: action.icon,
@@ -441,7 +441,7 @@ class _CommandCenterState() extends State<CommandCenter> {
         keys: Keymap.of(context).label(.settings),
         run: () async => widget.onSettings(),
       ),
-    ].where((item) => item.label.toLowerCase().contains(filter)).toList();
+    ].where((item) => holdsWords(item.label, words)).toList();
   }
 
   List<_Item> _asks(String typed) {
@@ -557,9 +557,9 @@ class _CommandCenterState() extends State<CommandCenter> {
     }
   }
 
-  List<_Item> _threads(String needle) => [
+  List<_Item> _threads(List<String> words) => [
     for (final thread in widget.threads())
-      if (thread.title.toLowerCase().contains(needle))
+      if (holdsWords(thread.title, words))
         _Item(
           group: 'Threads',
           icon: LucideIcons.messagesSquare,
@@ -569,10 +569,10 @@ class _CommandCenterState() extends State<CommandCenter> {
         ),
   ];
 
-  List<_Item> _inMessages(String needle) {
+  List<_Item> _inMessages(List<String> words) {
     final threads = {
       for (final thread in widget.threads())
-        if (!thread.title.toLowerCase().contains(needle)) thread.listed: thread,
+        if (!holdsWords(thread.title, words)) thread.listed: thread,
     };
     return [
       for (final found
@@ -590,12 +590,9 @@ class _CommandCenterState() extends State<CommandCenter> {
     ];
   }
 
-  List<_Item> _mentions(String needle) => [
+  List<_Item> _mentions(List<String> words) => [
     for (final agent in widget.agents)
-      if ([
-        agent.name,
-        ?agent.slug,
-      ].any((name) => name.toLowerCase().contains(needle)))
+      if ([agent.name, ?agent.slug].any((name) => holdsWords(name, words)))
         _Item(
           group: 'Agents',
           icon: agent.icon,
@@ -603,14 +600,12 @@ class _CommandCenterState() extends State<CommandCenter> {
           detail: agent.slug == agent.name ? null : agent.slug,
           run: () => agent.ask(''),
         ),
-    ..._threads(needle),
+    ..._threads(words),
   ];
 
-  List<_Item> _opens(String? needle) => [
+  List<_Item> _opens(List<String>? words) => [
     for (final open in widget.opens())
-      if (needle == null
-          ? open.always
-          : open.label.toLowerCase().contains(needle))
+      if (words == null ? open.always : holdsWords(open.label, words))
         _Item(
           group: 'Open',
           icon: open.icon,
@@ -623,11 +618,11 @@ class _CommandCenterState() extends State<CommandCenter> {
   List<_Item> _items() {
     final typed = _text.text;
     if (typed.startsWith('@')) {
-      return _mentions(typed.substring(1).trim().toLowerCase());
+      return _mentions(searchWords(typed.substring(1)));
     }
     if (typed.startsWith('>')) {
       final question = typed.substring(1).trim();
-      return [..._actions(question.toLowerCase()), ..._asks(question)];
+      return [..._actions(searchWords(question)), ..._asks(question)];
     }
     if (typed.startsWith('/')) {
       final views = _state.currentPage.value;
@@ -659,7 +654,7 @@ class _CommandCenterState() extends State<CommandCenter> {
     }
     if (typed.trim().isNotEmpty) {
       final tables = {for (final table in _state.tables.value) table.id: table};
-      final needle = typed.trim().toLowerCase();
+      final words = searchWords(typed);
       final opened = {for (final open in widget.opens()) ?open.id};
       final finds = widget.finds(typed);
       return [
@@ -673,7 +668,7 @@ class _CommandCenterState() extends State<CommandCenter> {
             run: find.run,
           ),
         if (finds.isNotEmpty) ..._asks(typed.trim()).take(1),
-        ..._opens(needle),
+        ..._opens(words),
         for (final found
             in _found.$1 == typed ? _found.$2 : const <RepositoryFind>[])
           _Item(
@@ -789,8 +784,8 @@ class _CommandCenterState() extends State<CommandCenter> {
                 run: () => _openHit(hit),
               ),
             },
-        ..._threads(needle),
-        ..._inMessages(needle),
+        ..._threads(words),
+        ..._inMessages(words),
       ];
     }
     return [
@@ -811,7 +806,7 @@ class _CommandCenterState() extends State<CommandCenter> {
           run: () => _openPage(page),
         ),
       ..._opens(null),
-      ..._actions(''),
+      ..._actions(const []),
     ];
   }
 
