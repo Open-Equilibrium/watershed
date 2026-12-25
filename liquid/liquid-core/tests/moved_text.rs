@@ -240,6 +240,55 @@ fn a_persons_link_over_moved_words_of_an_agent_is_told_and_bold_is_not() {
     }
 }
 
+#[test]
+fn a_link_a_person_set_on_words_an_agent_put_into_their_section_is_told() {
+    let link = |start, end| SectionEdit::Mark {
+        start,
+        end,
+        mark: TextMark::Link("https://example.org".into()),
+    };
+    let is_asked = |desk: &mut Desk, action: &ActionId| {
+        let taken = desk.work(action).unwrap();
+        assert_eq!(taken.work.len(), 1);
+        assert_eq!(taken.work[0].on, WorkedOn::Block);
+        assert_eq!(taken.work[0].by, [owner()]);
+        let ids = std::slice::from_ref(action);
+        assert_eq!(desk.w.revert_all(&owner(), ids).unwrap().stayed, ids);
+    };
+    let mut desk = Desk::new();
+    let page = desk.page.clone();
+    let (upper, view) = section(&mut desk.w, &page, None, "First");
+    let lower = add(&mut desk, Some(&view), "See the notes");
+    let joined = join(&mut desk, &lower.view);
+    assert_eq!(desk.work(&joined), None);
+    let set = edit(&desk, &upper, link(15, 20));
+    desk.person(set);
+    is_asked(&mut desk, &joined);
+
+    let (own, _) = section(&mut desk.w, &page, None, "Go to ");
+    let typed = SectionEdit::Splice {
+        at: 7,
+        delete: 0,
+        insert: "Berlin".into(),
+    };
+    let typed = edit(&desk, &own, typed);
+    let (typed, _) = desk.act(typed);
+    assert_eq!(desk.work(&typed), None);
+    let set = edit(&desk, &own, link(7, 13));
+    desk.act(set);
+    assert_eq!(desk.work(&typed), None);
+    let set = SectionEdit::Unmark {
+        start: 7,
+        end: 13,
+        mark: TextMark::Link(String::new()),
+    };
+    let set = edit(&desk, &own, set);
+    desk.person(set);
+    let set = edit(&desk, &own, link(7, 13));
+    desk.person(set);
+    is_asked(&mut desk, &typed);
+}
+
 fn rewrite(desk: &mut Desk, passages: &[(&str, &str)]) -> ActionId {
     let passages = passages.iter().map(|(old, new)| Passage {
         old: (*old).into(),
@@ -387,4 +436,34 @@ fn a_line_that_cannot_return_beside_words_written_since_is_told_before_its_move_
     let texts = [above, below].map(|block| desk.w.section(&page, &block).unwrap().unwrap());
     let lines = texts.iter().flatten().map(Paragraph::text);
     assert_eq!(lines.filter(|line| line == "Call Anna").count(), 1);
+}
+
+#[test]
+fn a_join_taken_back_alone_returns_the_words_beside_words_an_agent_wrote_since() {
+    let mut desk = Desk::new();
+    let page = desk.page.clone();
+    let (upper, view) = section(&mut desk.w, &page, None, "First");
+    let (lower, view) = section(&mut desk.w, &page, Some(&view), "Call Anna");
+    let joined = join(&mut desk, &view);
+    let added = add(&mut desk, None, "Else");
+    let both = [added.action.clone(), joined.clone()];
+    desk.w.revert(&owner(), &both).unwrap();
+    let soon = SectionEdit::Splice {
+        at: 1,
+        delete: 0,
+        insert: "Soon ".into(),
+    };
+    let soon = edit(&desk, &lower, soon);
+    desk.act(soon);
+    let undone = desk.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(undone.left.blocks, 1);
+    let mut text = |block| paragraphs(&mut desk.w, &page, block).unwrap();
+    assert_eq!(text(&upper), ["First", "Call Anna"]);
+    assert_eq!(text(&lower), ["Soon "]);
+    assert_eq!(desk.work(&joined), None);
+    desk.w.revert(&owner(), &[joined]).unwrap();
+    let mut text = |block| paragraphs(&mut desk.w, &page, block).unwrap();
+    assert_eq!(text(&upper), ["First"]);
+    assert_eq!(text(&lower), ["Soon Call Anna"]);
+    assert_eq!(text(&added.block), ["Else"]);
 }

@@ -61,6 +61,7 @@ const REFERS: &[&str] = &[
     "SetFieldLink",
     "SetLine",
     "SetOutsideRow",
+    "SetPageTemplate",
     "SetRole",
     "SetRows",
     "SetTab",
@@ -641,6 +642,17 @@ export default app({ connections: { ours: connection() }, actions: {} });
             "CreatePageFrom" | "InsertTemplate" => {
                 let template = self.template();
                 vec![of("template", template), of("parent", Value::Null)]
+            }
+            "SetPageTemplate" => {
+                let copy = [
+                    ("page", self.given["notes"].clone()),
+                    ("template", json!(true)),
+                ];
+                let Some(Created::Page(made)) = self.do_as_person("DuplicatePage", &copy) else {
+                    panic!("a template")
+                };
+                self.ids.extend(ids_in(made.as_str()));
+                vec![of("template", json!(made))]
             }
             "CreateRole" => self.role("clients"),
             "ProtectPage" | "ProtectTable" => {

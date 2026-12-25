@@ -833,7 +833,8 @@ fn what_lives_again_is_no_longer_marked_as_undone_or_waiting() {
     let others = crate::inverse_staying::Others::default();
     let copies = crate::copies::Copies::none();
     let taken = (&others, &copies);
-    let taken = crate::inverse::take_back(&mut here, (&page, &gone), &[deletion], taken, false);
+    let taken =
+        crate::inverse::take_back(&mut here, (&page, &gone), (&[deletion], &[]), taken, false);
     assert!(taken.unwrap().is_ok());
     let shown = entry(&here);
     assert!(!crate::model::deleted(&here, &shown));

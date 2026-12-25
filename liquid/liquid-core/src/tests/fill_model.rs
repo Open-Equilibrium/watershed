@@ -684,8 +684,11 @@ impl Shop {
     fn becomes(&mut self, action: &ActionId, known: Known) {
         let diff = diff(&self.known, &known);
         let as_words = self.words.is_some();
+        let holds = |known: &Known, row: &RowId| known.keys().any(|spot| spot.0 == *row);
         for (spot, ..) in &diff {
-            self.beneath.remove(spot);
+            if holds(&self.known, &spot.0) && holds(&known, &spot.0) {
+                self.beneath.remove(spot);
+            }
         }
         self.written.push((action.clone(), as_words, diff));
         self.known = known;

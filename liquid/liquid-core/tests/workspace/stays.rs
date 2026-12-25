@@ -415,3 +415,55 @@ fn text_that_an_undo_brought_back_still_belongs_to_who_wrote_it() {
     let reverted = beside.workspace.revert(&owner(), &[made]).unwrap();
     assert_eq!((reverted.left.blocks, beside.views().len()), (0, 0));
 }
+
+#[test]
+fn a_deletion_taken_back_alone_returns_the_lines_beside_a_line_an_agent_added_since() {
+    let mut beside = Beside::new();
+    let page = beside.page.clone();
+    let add = Mutation::AddCalculationBlock {
+        page: page.clone(),
+        after: None,
+        id: None,
+    };
+    let (block, view) = block_of(created(&mut beside.workspace, add));
+    let line = |label: &str| LineSetup {
+        label: label.into(),
+        formula: "1 + 1".into(),
+        style: LineStyle::default(),
+    };
+    let labels = |w: &mut Workspace| -> Vec<String> {
+        let lines = w.calculation(&page, &block).unwrap().unwrap().lines;
+        lines.into_iter().map(|line| line.label).collect()
+    };
+    let first = beside.workspace.calculation(&page, &block);
+    let first = first.unwrap().unwrap().lines[0].id.clone();
+    let rent = Mutation::SetLine {
+        page: page.clone(),
+        block: block.clone(),
+        line: first,
+        setup: line("Rent"),
+    };
+    apply(&mut beside.workspace, rent).unwrap();
+    let remove = Mutation::RemoveView {
+        page: page.clone(),
+        view,
+    };
+    let removed = apply(&mut beside.workspace, remove).unwrap().action;
+    let step = beside.section(None, "Else");
+    let added = apply(&mut beside.workspace, step).unwrap().action;
+    let both = [added, removed.clone()];
+    beside.workspace.revert(&owner(), &both).unwrap();
+    beside.agent(Mutation::AddLine {
+        page: page.clone(),
+        block: block.clone(),
+        after: None,
+        line: line("Power"),
+    });
+    let undone = beside.workspace.undo(&owner()).unwrap().unwrap();
+    assert_eq!(undone.left.blocks, 1);
+    assert_eq!(labels(&mut beside.workspace), ["Power"]);
+    beside.workspace.revert(&owner(), &[removed]).unwrap();
+    let mut left = labels(&mut beside.workspace);
+    left.sort();
+    assert_eq!(left, ["Power", "Rent"]);
+}

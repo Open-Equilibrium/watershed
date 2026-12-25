@@ -5,7 +5,7 @@ use automerge::{AutoCommit, Change, ChangeHash, ObjId, ROOT};
 
 use crate::connection::{self, Connection};
 use crate::copies::{Copies, Open};
-use crate::database::{Waiting, may_wait_again};
+use crate::database::{Waiting, writes_marks};
 use crate::inverse::{self, Gone, Taken};
 use crate::inverse_staying::Others;
 use crate::model::{self, APPS, AREAS, PAGES, TABLES, VIEWS};
@@ -58,6 +58,7 @@ struct Past {
     copies: HashMap<Document, Copies>,
     stands: Vec<CopiedRun>,
     others: HashMap<Document, Vec<ChangeHash>>,
+    again: Vec<Action>,
 }
 
 impl Past {
@@ -196,6 +197,17 @@ impl<'a> Undos<'a> {
             }
         }
         found
+    }
+
+    fn newest(&self, id: &'a ActionId) -> &'a ActionId {
+        let mut newest = id;
+        for _ in 0..self.reverted.len() {
+            let Some(redo) = self.by.get(newest).and_then(|undo| self.by.get(undo)) else {
+                break;
+            };
+            newest = redo;
+        }
+        newest
     }
 
     fn carrier(&mut self, id: &'a ActionId, wanted: &HashSet<&ActionId>) -> ActionId {
@@ -343,7 +355,14 @@ impl<S: Store> Workspace<S> {
                 carriers.push(carried);
             }
         }
+        let newest: HashSet<&ActionId> = ids.iter().map(|id| undos.newest(id)).collect();
+        let again = past
+            .actions
+            .iter()
+            .filter(|action| newest.contains(&action.id) && !carriers.contains(&action.id));
+        let again = again.cloned().collect();
         let chosen = past.chosen(&carriers)?;
+        past.again = again;
         let actions = taking_back(chosen.iter().collect())?;
         let actions = actions.into_iter().cloned().collect();
         Ok((actions, past))
@@ -1064,8 +1083,8 @@ impl<S: Store> Workspace<S> {
                 _ => None,
             };
             let index = |table| self.docs.get(document)?.databases.get(table);
-            let waits = match document {
-                Document::Table(table) => index(table).is_none_or(|index| index.waits(only)),
+            let marked = match document {
+                Document::Table(table) => index(table).is_none_or(|index| index.marked),
                 _ => false,
             };
             let doc = self.doc(document)?;
@@ -1075,15 +1094,24 @@ impl<S: Store> Workspace<S> {
             }
             let others = past.others.get(document).map_or(&[][..], Vec::as_slice);
             let others = Others::of(doc, others);
+            let again = oldest_first(past.again.iter(), document).into_iter();
+            let again: Vec<Change> = again
+                .filter_map(|hash| doc.get_change_by_hash(&hash))
+                .collect();
             let copies = past.copies.get(document).unwrap_or(&none);
             let waiting = match document {
-                Document::Table(table) if waits || may_wait_again(&changes) => {
+                Document::Table(table) if marked || writes_marks(&changes) => {
                     Some((table, Waiting::of(doc, table, only)?))
                 }
                 _ => None,
             };
-            let taken =
-                inverse::take_back(doc, (document, &gone), &changes, (&others, copies), ends)?;
+            let taken = inverse::take_back(
+                doc,
+                (document, &gone),
+                (&changes, &again),
+                (&others, copies),
+                ends,
+            )?;
             let taken = match taken {
                 Ok(taken) => taken,
                 Err(open) => return Ok(Err((document.clone(), open))),

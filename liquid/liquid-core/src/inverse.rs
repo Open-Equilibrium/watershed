@@ -9,8 +9,8 @@ use crate::calculation::LINES;
 use crate::copies::{Copies, Heads, Held, Made, Open, Units, alike, fields, pair_copies, places};
 use crate::inverse_moment::Moment;
 use crate::inverse_sequence::{Aligned, Rewrite, put};
-use crate::inverse_shown::{Chosen, held_as, hidden, kind_of, shown, shown_in};
-use crate::inverse_staying::{Others, Staying};
+use crate::inverse_shown::{Chosen, hidden, kind_of, shown, shown_in};
+use crate::inverse_staying::{Others, Staying, cut_again};
 use crate::patch::{self, Holders, object};
 use crate::review_stand::Order;
 use crate::source::SOURCES;
@@ -69,7 +69,7 @@ pub(crate) struct Touched {
     pub(crate) path: Vec<Step>,
     made: bool,
     items: bool,
-    keys: BTreeSet<String>,
+    pub(crate) keys: BTreeSet<String>,
 }
 
 pub(crate) fn held(doc: &AutoCommit, map: &ObjId, key: &str, heads: Heads) -> Option<Held> {
@@ -78,7 +78,7 @@ pub(crate) fn held(doc: &AutoCommit, map: &ObjId, key: &str, heads: Heads) -> Op
         None => doc.get(map, key),
     };
     let (value, id) = found.ok().flatten()?;
-    Some(held_as(value, id))
+    Some(Held::read(value, id))
 }
 
 pub(crate) fn by_key(doc: &AutoCommit, map: &ObjId, key: &str, heads: Heads) -> Option<ObjId> {
@@ -92,7 +92,7 @@ fn by_keys(doc: &AutoCommit, path: &[Step], heads: Heads) -> Option<ObjId> {
     Moment::of(doc, heads).at(path)
 }
 
-fn align(
+pub(crate) fn align(
     doc: &AutoCommit,
     path: &[Step],
     sequence: &ObjId,
@@ -295,7 +295,7 @@ impl Taken {
 pub(crate) fn take_back(
     doc: &mut AutoCommit,
     (document, gone): (&Document, &Gone),
-    changes: &[Change],
+    (changes, again): (&[Change], &[Change]),
     (others, copies): (&Others, &Copies),
     ends: bool,
 ) -> Settled<Taken> {
@@ -346,6 +346,15 @@ pub(crate) fn take_back(
         taken
             .copied
             .extend(inverse.write(doc, gone)?.noted(document));
+    }
+    for again in again.iter().rev() {
+        let mut copies = copies.clone();
+        taken.copied.iter().for_each(|run| copies.follow_newer(run));
+        let made = match cut_again(doc, &changes, again, &copies)? {
+            Ok(made) => made,
+            Err(open) => return Ok(Err(open)),
+        };
+        taken.copied.extend(made.noted(document));
     }
     taken.changed = runs.len() == 1 && doc.pending_ops() > 0;
     for entry in entries.iter().filter(|_| runs.len() > 1) {
@@ -449,14 +458,6 @@ fn cell(path: &[Step], key: &str) -> Option<Cell> {
     (blocks == model::BLOCKS && rows == database::ROWS).then(|| (row.clone(), field.to_owned()))
 }
 
-fn keys_of(then: &Moment, map: Option<&ObjId>) -> Vec<String> {
-    match (map, then.heads) {
-        (None, _) => Vec::new(),
-        (Some(map), Some(heads)) => then.doc.keys_at(map, heads).collect(),
-        (Some(map), None) => then.doc.keys(map).collect(),
-    }
-}
-
 fn is_open(key: &str, held: &Held) -> bool {
     matches!(held, Held::Scalar(value) if value.as_str().is_some_and(|mark| is_open_mark(key, mark)))
 }
@@ -513,11 +514,11 @@ impl KeysOfRow {
             for then in moments {
                 let row = then.at(path);
                 let cells = (row.as_ref()).and_then(|row| then.map(row, database::CELLS));
-                for key in keys_of(then, cells.as_ref()) {
+                for key in cells.iter().flat_map(|cells| then.keys(cells)) {
                     let of = found.entry(values::field_of(&key).to_owned()).or_default();
                     of.cells.insert(key);
                 }
-                for key in keys_of(then, row.as_ref()) {
+                for key in row.iter().flat_map(|row| then.keys(row)) {
                     if let Some(of) = beside_cell(&key).map(values::field_of) {
                         found.entry(of.to_owned()).or_default().marks.insert(key);
                     }

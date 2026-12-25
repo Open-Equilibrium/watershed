@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::ops::RangeInclusive;
 
-use automerge::{ActorId, AutoCommit, Change, ChangeHash, ObjId, Prop, ReadDoc, Value};
+use automerge::{ActorId, AutoCommit, Change, ChangeHash, ObjId, Prop, ReadDoc};
 
 use crate::ai_mark::{AiMark, Choice, MARK, MarkState};
 use crate::copies::{Heads, Held};
@@ -34,13 +34,6 @@ impl<'a> Chosen<'a> {
         };
         let known = self.made.get(by).into_iter().flatten();
         known.into_iter().any(|made| made.contains(counter))
-    }
-}
-
-pub(crate) fn held_as(value: Value, id: ObjId) -> Held {
-    match value {
-        Value::Object(kind) => Held::Object(kind, id),
-        Value::Scalar(value) => Held::Scalar(value.into_owned()),
     }
 }
 

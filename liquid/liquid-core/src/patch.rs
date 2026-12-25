@@ -162,6 +162,9 @@ fn of_objects(doc: &mut AutoCommit, change: &Change, typed: &HashSet<ObjId>) -> 
         .collect();
     objects.sort();
     objects.dedup();
+    if objects.len() > LOOKED_UP {
+        return doc.diff(&from, &to);
+    }
     let mut patches = Vec::new();
     for object in &objects {
         if !typed.contains(object) {

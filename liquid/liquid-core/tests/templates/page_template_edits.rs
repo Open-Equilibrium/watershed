@@ -1,9 +1,10 @@
 use super::brought_templates::{as_template, page};
-use super::page_template::{Customers, sets};
+use super::page_template::{Customers, all_agree, sets};
 use super::page_template_rights::asks;
 use super::*;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, Grant, Permission, Proposal, ProposalId, Sensitive, Target,
+    ActionId, Actor, AgentProfileId, Allows, Grant, Permission, Proposal, ProposalId, Sensitive,
+    Target,
 };
 use serde_json::{Value, json};
 
@@ -279,4 +280,27 @@ fn a_calculated_value_of_the_template_stays_with_the_first_edit() {
     assert_eq!(done.get("removed"), None);
     let read = c.liq(&agent, "page read", row).unwrap();
     assert!(read["markdown"].as_str().unwrap().contains(&new));
+}
+
+#[test]
+fn a_page_begun_by_an_agent_and_a_person_at_once_marks_only_the_agents_words() {
+    let mut c = Customers::new();
+    let agent = c.agent(vec![(Target::Area(c.area.clone()), EDIT)]);
+    let [mut desk, mut laptop, mut phone] = c.on_devices();
+    let version = desk.read(&agent);
+    let done = desk.edit(&agent, &version, CALLS).unwrap();
+    let action = done["action"].as_str().unwrap().to_owned();
+    let page = laptop.page();
+    let block = laptop.w.views(&page, 0, 10).unwrap()[1].block.clone();
+    laptop.write("Called on Monday");
+    let texts = all_agree(&mut desk, &mut laptop, &mut phone);
+    assert_eq!(texts, ["# Contact", "Ada calls them", "Called on Monday"]);
+    assert_eq!(desk.marked(), [block]);
+    let action = ActionId::parse(&action).unwrap();
+    let told = desk.w.work_reverted_with(std::slice::from_ref(&action));
+    assert_eq!(told.unwrap(), None);
+    desk.w.revert_all(&owner(), &[action]).unwrap();
+    let texts = all_agree(&mut desk, &mut laptop, &mut phone);
+    assert_eq!(texts, ["# Contact", "Who calls them", "Called on Monday"]);
+    assert_eq!(desk.marked(), []);
 }

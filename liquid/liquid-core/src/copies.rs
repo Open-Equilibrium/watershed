@@ -4,7 +4,8 @@ use std::ops::Range;
 use automerge::iter::MapRange;
 use automerge::marks::Mark;
 use automerge::{
-    ActorId, AutoCommit, ChangeHash, ObjId, ObjType, ReadDoc, ScalarValue, ScalarValueRef, ValueRef,
+    ActorId, AutoCommit, ChangeHash, ObjId, ObjType, ReadDoc, ScalarValue, ScalarValueRef, Value,
+    ValueRef,
 };
 
 use crate::{CopiedRun, Document, Error, inverse_shown};
@@ -26,6 +27,13 @@ impl Held {
         match value {
             ValueRef::Object(kind) => Self::Object(kind, id()),
             ValueRef::Scalar(value) => Self::Scalar(value.into()),
+        }
+    }
+
+    pub(crate) fn read(value: Value, id: ObjId) -> Self {
+        match value {
+            Value::Object(kind) => Self::Object(kind, id),
+            Value::Scalar(value) => Self::Scalar(value.into_owned()),
         }
     }
 }
