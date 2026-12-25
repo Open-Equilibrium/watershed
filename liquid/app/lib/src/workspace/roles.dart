@@ -523,7 +523,7 @@ int? _levelOf(WorkspaceState state, String id) {
 String? roleSays(WorkspaceState state, String role) =>
     switch (_levelOf(state, role)) {
       4 => 'Also permissions and Roles.',
-      3 => 'Changes apply at once. You see them in Changes to review.',
+      3 => 'Changes apply at once. You see them as changes to review.',
       2 => 'Every change to text and Tables waits for your Allow.',
       1 => 'Reads and comments, changes nothing else.',
       0 => 'Reads, changes nothing.',

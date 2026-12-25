@@ -224,6 +224,7 @@ impl<S: Store> Workspace<S> {
             .ok_or_else(|| usage("--version takes the version that page read gave."))?;
         let passages: Vec<Passage> = serde_json::from_str(call.required("text")?)
             .map_err(|_| usage("page edit takes [{\"old\": text, \"new\": text}] on stdin."))?;
+        self.check_shown(call.permission, &page)?;
         let mut hidden = Vec::new();
         let views = self.views(&page, 0, usize::MAX)?;
         let tables = views.iter().any(|view| view.kind == BlockKind::Database);

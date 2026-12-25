@@ -14,8 +14,8 @@ use crate::store::Store;
 use crate::value_link::{Values, linked};
 use crate::workspace::Written;
 use crate::{
-    ActionId, BlockId, BlockKind, Changed, Document, Error, Mutation, PageId, Paragraph, TextMark,
-    View, Workspace, model,
+    Action, ActionId, BlockId, BlockKind, Changed, Document, Error, Mutation, PageId, Paragraph,
+    TextMark, View, Workspace, model, page_template,
 };
 
 pub const MAX_PASSAGES: usize = 100;
@@ -69,6 +69,7 @@ impl fmt::Display for PassageError {
     }
 }
 
+#[derive(Default)]
 pub(crate) struct Newer {
     pub(crate) paragraphs: HashSet<String>,
     blocks: HashSet<BlockId>,
@@ -197,13 +198,11 @@ impl<S: Store> Workspace<S> {
         let unread = |_| Error::Passage(PassageError::Unread);
         let document = Document::Page(page.clone());
         let found = self.actions(std::slice::from_ref(read)).map_err(unread)?;
-        let heads = self
-            .heads_at(std::slice::from_ref(&document), &found[0])
-            .map_err(unread)?;
-        let mut newer = Newer {
-            paragraphs: HashSet::new(),
-            blocks: HashSet::new(),
-            elsewhere: false,
+        let documents = std::slice::from_ref(&document);
+        let heads = self.heads_at(documents, &found[0]).map_err(unread)?;
+        let mut newer = match self.stored_at(documents, &found[0]).map_err(unread)? == heads {
+            true => Newer::default(),
+            false => self.newer_in_template(page, &found[0])?,
         };
         let views = self.views(page, 0, usize::MAX)?;
         let doc = self.page_doc(page)?;
@@ -219,7 +218,7 @@ impl<S: Store> Workspace<S> {
         let before = past
             .as_ref()
             .map(|past| Order::read(past).window(0, usize::MAX));
-        newer.elsewhere = before.is_none_or(|before| before != views);
+        newer.elsewhere |= before.is_none_or(|before| before != views);
         for view in views {
             let block = view.block.as_str();
             let past = past.as_ref();
@@ -252,6 +251,28 @@ impl<S: Store> Workspace<S> {
                 _ => {}
             }
         }
+        Ok(newer)
+    }
+
+    fn newer_in_template(&mut self, page: &PageId, read: &Action) -> Result<Newer, Error> {
+        let unread = Error::Passage(PassageError::Unread);
+        let (table, _) = self.row_of(page)?.ok_or(Error::NotFound)?;
+        let document = Document::Table(table.clone());
+        let then = self.stored_at(&[document], read)?.pop();
+        let doc = self.table_doc(&table)?;
+        let now = page_template::setting(doc, &table);
+        let shown = match &then {
+            Some((_, heads)) => page_template::setting_at(doc, &table, heads),
+            None => None,
+        };
+        let template = now
+            .filter(|now| shown.as_ref() == Some(now))
+            .ok_or(unread)?;
+        let mut newer = self.newer_than(&template, &read.id)?;
+        let blocks = newer.blocks.iter();
+        newer.blocks = blocks
+            .map(|block| BlockId::stored(&page_template::fixed_id(page, block.as_str())))
+            .collect();
         Ok(newer)
     }
 
@@ -312,8 +333,13 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn page_version(&mut self, page: &PageId) -> Result<Option<ActionId>, Error> {
-        let page = [Document::Page(page.clone())];
-        let mut newest = self.store.history_of(&page, None, 1)?;
+        let mut read = vec![Document::Page(page.clone())];
+        if let Some(template) = self.shown_template(page)? {
+            let row = self.row_of(page)?;
+            read.push(Document::Page(template));
+            read.extend(row.map(|(table, _)| Document::Table(table)));
+        }
+        let mut newest = self.store.history_of(&read, None, 1)?;
         if newest.is_empty() {
             newest = self.store.history(None, 1)?;
         }
