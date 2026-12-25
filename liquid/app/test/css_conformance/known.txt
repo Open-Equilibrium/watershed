@@ -4,6 +4,7 @@ fields moments-default: layout and painting: letters are measured in whole or ot
 fields offers: painting: letters get other shades of grey from Linux's font renderer than from macOS's
 fields press-types: painting: letters get other shades of grey from Linux's font renderer than from macOS's
 flex text-fits-its-line: layout and painting: letters are measured in whole or other fractions of a dot by Linux's font renderer
+hyphens a-part-keeps-what-its-letters-share: lines and layout: Flutter hyphenates words only on macOS
 hyphens hyphens-auto: lines and layout: Flutter hyphenates words only on macOS
 hyphens hyphens-auto-fonts: lines and layout: Flutter hyphenates words only on macOS
 hyphens hyphens-last-word: lines and layout: Flutter hyphenates words only on macOS

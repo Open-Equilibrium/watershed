@@ -1,9 +1,9 @@
 use std::path::Path;
 
 use liquid_core::{
-    Actor, AreaId, BlockId, Chart, ChartRead, CommentId, Error, FieldId, Found, GroupUnit, Hit,
-    OverTime, PageId, Permission, RowId, RowPlace, RowQuery, SubGrouping, SubGroups, Used, ViewId,
-    Workspace,
+    Actor, AreaId, BlockId, Chart, ChartRead, CommentId, Error, FieldId, Found, GrantState,
+    GroupUnit, GroupsShown, Hit, OverTime, PageId, Permission, RowId, RowPlace, RowQuery,
+    RowsShown, SubGrouping, SubGroups, Used, ViewId, Workspace,
 };
 
 use crate::api::cells::BridgeRowId;
@@ -12,12 +12,13 @@ use crate::api::database::BridgeRow;
 use crate::api::joined::{BridgeConversion, BridgeJoinedTable, BridgeJoinedTables};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::BridgeRoleAllows;
+use crate::api::several_rows::BridgeRowsShown;
 use crate::api::workspace::{
-    BridgeAnswer, BridgeChange, BridgeFound, BridgeHit, BridgeQuery, BridgeQueryKind as Kind,
-    BridgeResource, BridgeShown,
+    BridgeAgentGrant, BridgeAnswer, BridgeChange, BridgeFound, BridgeHit, BridgeQuery,
+    BridgeQueryKind as Kind, BridgeResource, BridgeShown,
 };
 use crate::charts::Settled;
-use crate::given::{each_given, given, units, window};
+use crate::given::{each, each_given, given, units, window};
 use crate::message::message;
 use crate::mirror::Mirror;
 use crate::mirror::database::{filters, sorts, totals};
@@ -126,6 +127,28 @@ impl<'a> Asked<'a> {
     ) -> Result<RowQuery, Unread> {
         let page: Option<PageId> = given(&self.query.page, "page")?;
         Ok(workspace.on_page(page.as_ref(), table, self.asked_rows()?)?)
+    }
+
+    pub(crate) fn rows_shown(
+        &self,
+        workspace: &mut Workspace<Replica>,
+        shown: &BridgeRowsShown,
+    ) -> Result<(BlockId, RowsShown), String> {
+        let table = self.block()?;
+        let query = self.rows(workspace, &table);
+        let query = query.map_err(|Unread(refusal)| refusal)?;
+        let groups = each(&shown.groups, |groups| {
+            Ok(GroupsShown {
+                shown: filters(&groups.shown)?,
+                hidden: filters(&groups.hidden)?,
+            })
+        })?;
+        let query = RowQuery {
+            start: 0,
+            limit: usize::MAX,
+            ..query
+        };
+        Ok((table, RowsShown { query, groups }))
     }
 
     pub(crate) fn row_ids(
@@ -421,9 +444,11 @@ impl<'a> Asked<'a> {
             }
             Kind::Search => {
                 let text = self.query.search.as_deref().unwrap_or_default();
+                let kinds = SEARCHED.map(|(kind, _)| kind);
+                let mut hits = workspace.search_each(text, &kinds, self.limit)?;
                 for (kind, found) in SEARCHED {
-                    let hits = workspace.search(text, kind, self.limit)?;
-                    answer.hits.extend(placed(workspace, found, hits)?);
+                    let of_kind = hits.extract_if(.., |hit| hit.found == kind).collect();
+                    answer.hits.extend(placed(workspace, found, of_kind)?);
                 }
             }
             Kind::IdAtEnd => {
@@ -486,7 +511,9 @@ impl<'a> Asked<'a> {
             Kind::Proposals => {
                 for proposal in workspace.proposals()? {
                     let under = workspace.proposed_under(&proposal)?;
+                    let loss = workspace.proposed_loss(&proposal)?;
                     let mut shown: crate::api::workspace::BridgeProposal = proposal.mirror();
+                    shown.loss = loss.mirror();
                     if let Some(under) = under {
                         (shown.under, shown.joins) = (Some(under.title), under.template);
                     }
@@ -494,15 +521,20 @@ impl<'a> Asked<'a> {
                 }
             }
             Kind::AgentGrants => {
-                let mut grants = workspace.agent_grants()?;
-                for grant in &mut grants {
+                for mut grant in workspace.agent_grants()? {
                     if let Some(profile) = registry
                         .and_then(|folder| threads::profile_on(folder, &grant.host, &grant.thread))
                     {
                         grant.profile = profile;
                     }
+                    let offered = match grant.state {
+                        GrantState::Requested => workspace.roles_within(&grant.profile)?,
+                        _ => Vec::new(),
+                    };
+                    let mut shown: BridgeAgentGrant = grant.mirror();
+                    shown.offered = offered.mirror();
+                    answer.agent_grants.push(shown);
                 }
-                answer.agent_grants = grants.mirror();
             }
             Kind::Comments => {
                 let page = self.page()?;

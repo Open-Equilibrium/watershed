@@ -67,6 +67,8 @@ pub(crate) struct WaitingRun {
     pub(crate) table: BlockId,
     pub(crate) row: RowId,
     pub(crate) cause: Option<ActionId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) press: Option<ActionId>,
     pub(crate) next: usize,
     pub(crate) until: Option<usize>,
     pub(crate) needs: Vec<FieldId>,
@@ -154,6 +156,7 @@ impl WaitingRun {
             table: table.clone(),
             row: row.clone(),
             cause: course.cause.clone(),
+            press: course.press.clone(),
             next: course.from,
             until: course.until,
             needs: Vec::new(),
@@ -194,6 +197,7 @@ impl WaitingRun {
             from: self.next,
             until: self.until,
             cause: self.cause.clone(),
+            press: self.press.clone(),
             test: self.test,
             alone: self.alone,
             question: self.question,
@@ -316,6 +320,9 @@ impl<S: Store> Workspace<S> {
                 Document::Workspace => String::new(),
                 _ => continue,
             };
+            if !self.store.keeps_under(KeptKind::Run, &whole)? {
+                continue;
+            }
             let paths = written_paths(self.doc(document)?, hash);
             let reached: HashSet<String> = paths.iter().filter_map(|path| reached(path)).collect();
             let within = match reached.iter().next() {

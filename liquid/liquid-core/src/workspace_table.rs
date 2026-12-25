@@ -186,12 +186,22 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         id: Option<&ViewId>,
     ) -> Result<Written, Error> {
+        self.write_named_table((page, after), (name, name), table, id)
+    }
+
+    pub(crate) fn write_named_table(
+        &mut self,
+        (page, after): (&PageId, Option<&ViewId>),
+        (name, title): (&str, &str),
+        table: &BlockId,
+        id: Option<&ViewId>,
+    ) -> Result<Written, Error> {
         let area = self.area_of(page)?;
         let template = self.template_of(page)?;
         let part = self.empty_table(name, Some(table))?;
         let (table, written) = self.write_new_table(&area, part, template.as_ref())?;
         let tab = TabSetup::of(Layout::Table);
-        self.show_new_table(written, page, after, &table, name, &[tab], id)
+        self.show_new_table(written, page, after, &table, title, &[tab], id)
     }
 
     pub(crate) fn write_first_table(
@@ -505,7 +515,7 @@ impl<S: Store> Workspace<S> {
         })
     }
 
-    pub(crate) fn held_of(
+    fn held_of(
         &mut self,
         block: &BlockId,
         row: &RowId,
@@ -527,8 +537,9 @@ impl<S: Store> Workspace<S> {
         row: &RowId,
         change: &ValueChange,
         by_person: bool,
-    ) -> Result<Written, Error> {
+    ) -> Result<bool, Error> {
         let field = &change.field;
+        let again = self.held_of(block, row, change)?;
         let mut add = change.add.clone();
         if let Cell::Links(rows) = &mut add
             && let Some(target) = self.link_target(block, field)?
@@ -553,16 +564,38 @@ impl<S: Store> Workspace<S> {
         }
         let now = index.cells(row).ok_or(Error::NotFound)?.get(field.as_str());
         let mut value = values::changed(holds, now, &add, &change.remove);
-        if let Cell::Links(linked) = &mut value {
-            let target = self.link_target(block, field)?.ok_or(Error::WrongKind)?;
-            let doc = self.table_doc(&target)?;
-            let added = values::ids(&add);
-            linked.retain(|known| {
-                added.contains(&known.as_str()) || database::linkable(doc, &target, known).is_ok()
-            });
-        }
+        self.drop_gone_links(block, field, &mut value, &add)?;
         let seen = values::ids(&change.remove);
-        self.write_seen(block, row, field, (&value, by_person), &seen)
+        let before = self.table_doc(block)?.pending_ops();
+        self.write_seen(block, row, field, (&value, by_person), &seen)?;
+        let doc = self.table_doc(block)?;
+        let changed = doc.pending_ops() > before;
+        if again != Cell::Empty {
+            database::add_again(doc, block, row, field, &again)?;
+        }
+        Ok(changed)
+    }
+
+    pub(crate) fn drop_gone_links(
+        &mut self,
+        block: &BlockId,
+        field: &FieldId,
+        value: &mut Cell,
+        added: &Cell,
+    ) -> Result<(), Error> {
+        let Cell::Links(linked) = value else {
+            return Ok(());
+        };
+        let target = self.link_target(block, field)?.ok_or(Error::WrongKind)?;
+        let doc = self.table_doc(&target)?;
+        let added = values::ids(added);
+        linked.retain(|known| {
+            added.contains(&known.as_str()) || database::linkable(doc, &target, known).is_ok()
+        });
+        if linked.is_empty() {
+            *value = Cell::Empty;
+        }
+        Ok(())
     }
 
     pub(crate) fn write_drag(
@@ -579,7 +612,8 @@ impl<S: Store> Workspace<S> {
             return self.write_set_cell(block, row, field, to, by_person);
         };
         let now = index.cells(row).ok_or(Error::NotFound)?.get(field.as_str());
-        let left = values::changed(holds, now, to, from);
+        let mut left = values::changed(holds, now, to, from);
+        self.drop_gone_links(block, field, &mut left, to)?;
         if *to == Cell::Empty && left != Cell::Empty {
             return Err(Error::Refused("The row has other values.".into()));
         }
@@ -593,11 +627,21 @@ impl<S: Store> Workspace<S> {
         start: usize,
         limit: usize,
     ) -> Result<database::Surplus, Error> {
+        self.holding(table, field, 2, (start, limit))
+    }
+
+    pub(crate) fn holding(
+        &mut self,
+        table: &BlockId,
+        field: &FieldId,
+        least: usize,
+        window: (usize, usize),
+    ) -> Result<database::Surplus, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let known = self.live_links(table, database.field(field)?)?;
         let live = |id: &str| known.as_ref().is_none_or(|known| known.contains(id));
         let (_, index) = self.table_index(table)?;
-        let mut found = database::surplus(index, &database, field, &live, (start, limit))?;
+        let mut found = database::surplus(index, &database, field, &live, least, window)?;
         self.finish_rows(&Permission::Owner, table, &mut found.shown)?;
         Ok(found)
     }
@@ -620,14 +664,15 @@ impl<S: Store> Workspace<S> {
         let live = |id: &str| linked.as_ref().is_none_or(|linked| linked.contains(id));
         if !several && rest.is_some() {
             let options = known.options.iter();
-            names.extend(options.map(|option| (option.id.to_string(), option.name.clone())));
+            let named = |name: &str| crate::loss::shown(name).to_owned();
+            names.extend(options.map(|option| (option.id.to_string(), named(&option.name))));
             if known.kind == FieldKind::Link {
                 for row in self.surplus(block, field, 0, usize::MAX)?.shown {
                     let linked = row.links.into_iter().filter(|(id, _)| id == field);
                     names.extend(
                         linked
                             .flat_map(|(_, rows)| rows)
-                            .map(|linked| (linked.id.to_string(), linked.name)),
+                            .map(|linked| (linked.id.to_string(), named(&linked.name))),
                     );
                 }
             }
@@ -787,7 +832,9 @@ impl<S: Store> Workspace<S> {
         }
         database::set_link(self.table_doc(block)?, block, field, table)?;
         self.relink_table(block)?;
-        Ok(table_changed(block, None).also(vec![Document::Workspace]))
+        let mut written = table_changed(block, None);
+        self.field_retyped(block, field, &mut written)?;
+        Ok(written.also(vec![Document::Workspace]))
     }
 }
 

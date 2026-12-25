@@ -229,6 +229,13 @@ impl<S: Store> Workspace<S> {
                     next.extend(used.map(|(_, page)| plan.meant(&page, near)));
                 }
             }
+            for (table, _) in &chosen.tables {
+                if let Some(page) = self.table_shows(table)? {
+                    let by = self.table_template(table)?;
+                    let near = self.near(own.as_ref(), by.as_ref())?;
+                    next.push_back(plan.meant(&page, near));
+                }
+            }
             let mut found = Vec::new();
             let mut seen = match becomes {
                 Becomes::Page(_) => HashSet::new(),
@@ -438,6 +445,9 @@ impl<S: Store> Workspace<S> {
             refers.extend(automation.setup.parents().map(PageId::to_string));
             let used = self.page_templates(&automation.setup)?.into_iter();
             uses.extend(used.map(|(_, page)| page));
+        }
+        for (table, _) in self.copied_tables(&parts)? {
+            uses.extend(self.table_shows(&table)?);
         }
         refers.retain(|id| !things.contains(id));
         uses.retain(|page| !things.contains(page.as_str()));

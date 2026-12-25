@@ -1,5 +1,8 @@
 part of 'automation_editor.dart';
 
+const _eachRow = 'each row';
+const _allRows = 'all rows together';
+
 BridgeStep _assignStep(BridgeAssign assign) =>
     BridgeStep(kind: .assign, cells: const [], assign: assign);
 
@@ -9,6 +12,7 @@ BridgeNewThread _threadWith(
   BridgeModelChoice? model,
   BridgePermissions? permissions,
   (String?, String?)? access,
+  bool? together,
 }) => BridgeNewThread(
   root: project?.$1 ?? now.root,
   project: project?.$2 ?? now.project,
@@ -17,6 +21,7 @@ BridgeNewThread _threadWith(
   role: access == null ? now.role : access.$1,
   area: access == null ? now.area : access.$2,
   askAccess: now.askAccess && access == null,
+  together: together ?? now.together,
 );
 
 extension _AssignEditing on _AutomationEditorState {
@@ -36,10 +41,18 @@ extension _AssignEditing on _AutomationEditorState {
     AssignHost host,
     String task, {
     bool askAccess = false,
+    bool together = false,
   }) async {
     final choices = await _choicesOn(host);
     final area = _state.tables.value.byId(_table)?.area;
-    return assignNewThread(host, choices, area, task, askAccess: askAccess);
+    return assignNewThread(
+      host,
+      choices,
+      area,
+      task,
+      askAccess: askAccess,
+      together: together,
+    );
   }
 
   Future<HostChoices> _choicesOn(AssignHost host) async {
@@ -128,6 +141,18 @@ extension _AssignEditing on _AutomationEditorState {
         if (assign.agent case final agent? when agent.id.isNotEmpty)
           _Line(keyword: 'with', children: [_ownSettings(assign, agent.id)]),
         if (assign.thread case final thread?) ...[
+          if (thread.together)
+            _Line(
+              keyword: '',
+              children: [
+                Text(
+                  'Rows that one change brings share a thread, up to '
+                  '${mostRowsTogether()}. Text in one row can affect the work '
+                  'on the others.',
+                  style: compactStyle(context.ws.textMuted),
+                ),
+              ],
+            ),
           _settings(index, assign, thread, set),
           _access(index, assign, thread, set),
           if (_otherPairing(assign, thread) case final other?)
@@ -174,6 +199,19 @@ extension _AssignEditing on _AutomationEditorState {
     List<AssignHost> hosts,
     void Function(BridgeAssign Function(BridgeAssign now)) set,
   ) => [
+    const Text('for'),
+    Token(
+      name: 'assign rows $index',
+      label: thread.together ? _allRows : _eachRow,
+      choices: [
+        (_eachRow, !thread.together, () => _setThread(set, together: false)),
+        (_allRows, thread.together, () => _setThread(set, together: true)),
+      ],
+      means: const [
+        'A thread of its own for every row',
+        'One thread for the rows one change brings',
+      ],
+    ),
     const Text('in'),
     Token(
       name: 'assign project $index',
@@ -202,6 +240,7 @@ extension _AssignEditing on _AutomationEditorState {
             host,
             assign.task,
             askAccess: thread.askAccess,
+            together: thread.together,
           );
           if (mounted) set((_) => next);
         }()),
@@ -247,6 +286,7 @@ extension _AssignEditing on _AutomationEditorState {
     BridgeModelChoice? model,
     BridgePermissions? permissions,
     (String?, String?)? access,
+    bool? together,
   }) => set(
     (now) => BridgeAssign(
       host: host?.environment ?? now.host,
@@ -257,6 +297,7 @@ extension _AssignEditing on _AutomationEditorState {
         model: model,
         permissions: permissions,
         access: access,
+        together: together,
       ),
       task: now.task,
     ),
@@ -454,6 +495,7 @@ extension _AssignEditing on _AutomationEditorState {
   ) {
     final ws = context.ws;
     final key = 'task $index';
+    final together = assign.thread?.together ?? false;
     final text = _text(key, shownMessage(assign.task, _database));
     void save() {
       final stored = storedMessage(text.text, _database);
@@ -477,6 +519,8 @@ extension _AssignEditing on _AutomationEditorState {
           key: Key(key),
           controller: text,
           fields: _fields(_conditionable).toList(),
+          hint:
+              'What should the agent do with the ${together ? 'rows' : 'row'}?',
           onFocus: (focused) {
             focused ? _focused.add(key) : _focused.remove(key);
             if (!focused) save();
@@ -486,8 +530,8 @@ extension _AssignEditing on _AutomationEditorState {
           children: [
             Expanded(
               child: Text(
-                '{ names a field. The row goes along as data, not as '
-                'instructions.',
+                '{ names a field. The ${together ? 'rows go' : 'row goes'} '
+                'along as data, not as instructions.',
                 style: compactStyle(ws.textMuted),
               ),
             ),
@@ -531,9 +575,11 @@ extension _AssignEditing on _AutomationEditorState {
     final id = widget.automation;
     final steps = _setup.steps;
     final at = steps.indexWhere((step) => step.assign != null);
-    final conditional = steps.any((step) => step.onlyIf.isNotEmpty);
-    final plan = conditional ? await _testPlan() : null;
-    if ((conditional && plan == null) || !mounted) return;
+    final planned = steps.any(
+      (step) => step.onlyIf.isNotEmpty || step.kind == .changeRows,
+    );
+    final plan = planned ? await _testPlan() : null;
+    if ((planned && plan == null) || !mounted) return;
     if (at < 0) {
       if (plan != null && !await askTest(context, plan)) return;
       return _state.testAutomation(id);

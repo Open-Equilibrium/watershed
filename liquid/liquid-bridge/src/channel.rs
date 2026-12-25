@@ -442,6 +442,7 @@ pub(crate) fn call<W: Write>(
             let mut out = Lines(out, Vec::new());
             return door.import_for(&who, args, reader, &mut out);
         }
+        "table import" => return door.import_tables_for(&who, args, reader),
         "app render" => return door.render_for(&who, args, reader, caller),
         "app draft write" if !args["size"].is_null() => {
             return door.write_asset_for(&who, args, reader, caller.life());

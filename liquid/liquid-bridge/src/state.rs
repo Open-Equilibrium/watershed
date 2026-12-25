@@ -5,7 +5,7 @@ use std::thread::JoinHandle;
 
 use liquid_core::{
     Actor, AppCall, Applied, BlockId, Changed, Error, Lister, Mutation, Origin, PageId, Permission,
-    Ran, Request, Workspace,
+    Ran, Request, RowsDone, Workspace,
 };
 
 use crate::api::replica::LiquidWorkspace;
@@ -43,6 +43,7 @@ pub(crate) struct Inner {
     pub(crate) charted: HashMap<BlockId, Charted>,
     pub(crate) tidy: Option<Waker>,
     pub(crate) typing: Option<Waker>,
+    pub(crate) closing: bool,
     lock: Option<SessionLock>,
 }
 
@@ -59,6 +60,7 @@ impl Inner {
             charted: HashMap::new(),
             tidy: None,
             typing: None,
+            closing: false,
             lock,
         }
     }
@@ -175,6 +177,13 @@ impl<T> Settles for (Option<Applied>, T) {
 impl Settles for Vec<Ran> {
     fn changes(&self) -> Vec<Changed> {
         self.iter().flat_map(Settles::changes).collect()
+    }
+}
+
+impl Settles for RowsDone {
+    fn changes(&self) -> Vec<Changed> {
+        let applied = self.applied.iter().flat_map(Settles::changes);
+        applied.chain(self.ran.changes()).collect()
     }
 }
 
@@ -382,6 +391,7 @@ impl Drop for LiquidWorkspace {
         self.channel = None;
         let views = {
             let mut inner = locked(&self.inner);
+            inner.closing = true;
             inner.tidy = None;
             inner.typing = None;
             inner.take_views()

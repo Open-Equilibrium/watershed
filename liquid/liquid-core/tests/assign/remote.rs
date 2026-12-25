@@ -3,7 +3,7 @@ use liquid_core::{Actor, AgentGrant, ChosenPairing, HeldLink};
 
 use super::*;
 
-const LINK: &str = "link-of-this-device";
+pub(super) const LINK: &str = "link-of-this-device";
 const OTHER_LINK: &str = "link-of-another-host";
 const LIQ: Option<&str> = Some("/home/build/.local/bin/liq");
 const WEEK: i64 = 7 * 24 * 60 * 60 * 1000;
@@ -22,7 +22,7 @@ fn linked() -> Tickets {
     t
 }
 
-fn pair(t: &mut Tickets, host: &str, link: &'static str) {
+pub(super) fn pair(t: &mut Tickets, host: &str, link: &'static str) {
     let known = t.w.link_host(host, &held(link), "Build server", LIQ);
     assert!(known.unwrap());
     t.over = Some(link);

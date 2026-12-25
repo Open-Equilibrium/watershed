@@ -8,6 +8,7 @@ import '../controls.dart';
 import '../format.dart' show plural;
 import '../menu.dart';
 import '../rust/api/moving.dart';
+import '../rust/api/several_rows.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -34,14 +35,20 @@ Future<void> moveRows(
   String from,
   List<String> rows, {
   String? to,
+  BridgeRowsShown? shown,
 }) async {
   final into = to ?? await pickTarget(context, state, from);
   if (into == null || !context.mounted) return;
   await showDialog<void>(
     context: context,
     barrierColor: context.ws.scrim,
-    builder: (_) =>
-        _MoveDialog(state: state, from: from, rows: rows, first: into),
+    builder: (_) => _MoveDialog(
+      state: state,
+      from: from,
+      rows: rows,
+      shown: shown,
+      first: into,
+    ),
   );
 }
 
@@ -86,6 +93,7 @@ class const _MoveDialog({
   required final WorkspaceState state,
   required final String from,
   required final List<String> rows,
+  required final BridgeRowsShown? shown,
   required final String first,
 }) extends StatefulWidget {
   @override
@@ -184,6 +192,7 @@ class _MoveDialogState() extends State<_MoveDialog> {
           to,
           moves: [for (final field in loaded.offer.fields) _howOf(field)],
           apart: loaded.offer.entersArea != null && !_along,
+          shown: widget.shown,
         ),
       );
     };

@@ -5,6 +5,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../format.dart' show counted;
 import '../random_hex.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/calculation.dart';
@@ -14,6 +15,7 @@ import '../rust/api/database.dart';
 import '../rust/api/replica.dart';
 import '../rust/api/role.dart';
 import '../rust/api/section.dart';
+import '../rust/api/several_rows.dart';
 import '../rust/api/source.dart';
 import '../rust/api/templates.dart';
 import '../settings_file.dart';
@@ -509,6 +511,11 @@ class WorkspaceState(
 
   void Function(BridgeMovedSince since)? movedSince;
 
+  Future<void> _readAsks() async {
+    await localModel.readAsks();
+    if (starts.value.any((start) => start.gathers)) await _readStarts();
+  }
+
   Future<void> _readStarts() async {
     final read = await workspace.starts();
     if (!_disposed) starts.value = read;
@@ -638,7 +645,7 @@ class WorkspaceState(
 
   static const _quietly = Duration(milliseconds: 500);
 
-  final working = ValueNotifier<String?>(null);
+  final working = ValueNotifier<Working?>(null);
   var revising = false;
   var revised = 0;
 
@@ -668,16 +675,26 @@ class WorkspaceState(
     }
   }
 
-  Future<T> _slowly<T>(String text, Future<T> Function() work) async {
-    void say(String? text) {
-      if (!_disposed) working.value = text;
+  Future<T> _slowly<T>(
+    String text,
+    Future<T> Function() work, {
+    String Function()? told,
+    VoidCallback? cancel,
+  }) async {
+    void say(Working? now) {
+      if (!_disposed) working.value = now;
     }
 
-    final slow = Timer(_quietly, () => say(text));
+    void tell() => say((text: told?.call() ?? text, cancel: cancel));
+    Timer? slow;
+    slow = Timer(_quietly, () {
+      tell();
+      if (told != null) slow = Timer.periodic(_quietly, (_) => tell());
+    });
     try {
       return await work();
     } finally {
-      slow.cancel();
+      slow?.cancel();
       say(null);
     }
   }
@@ -691,14 +708,33 @@ class WorkspaceState(
       roles.value.where((kept) => kept.id == role).firstOrNull?.setup.name ??
       'a deleted Role';
 
+  static const _mostNotices = 3;
+
   void ran(List<BridgeRan> ran) {
+    final named = <String, List<BridgeRan>>{};
     for (final run in ran) {
-      if (run.failure case final failure?) {
-        _notify(.error, '“${run.name}” did not run: $failure');
-      } else {
-        for (final text in run.notices) {
-          _notify(.warning, text);
-        }
+      (named[run.name] ??= []).add(run);
+    }
+    for (final MapEntry(key: name, value: runs) in named.entries) {
+      final failed = [for (final run in runs) ?run.failure];
+      if (failed case [final first, ...]) {
+        final often = failed.length == 1
+            ? ''
+            : ' on ${counted(failed.length, 'row')}';
+        _notify(.error, '“$name” did not run$often: $first');
+      }
+      final notices = [
+        for (final run in runs)
+          if (run.failure == null) ...run.notices,
+      ];
+      for (final text in notices.take(_mostNotices)) {
+        _notify(.warning, text);
+      }
+      if (notices.length > _mostNotices) {
+        _notify(
+          .warning,
+          'And ${notices.length - _mostNotices} more from “$name”',
+        );
       }
     }
   }
@@ -707,7 +743,7 @@ class WorkspaceState(
       track(_press(table, row, field));
 
   Future<void> _press(String table, String row, String field) async {
-    if (_switchedOff(table, field) case final off?) {
+    if (switchedOff(table, field) case final off?) {
       return showAutomation?.call(off);
     }
     await settled;
@@ -718,7 +754,7 @@ class WorkspaceState(
     }
   }
 
-  String? _switchedOff(String table, String field) {
+  String? switchedOff(String table, String field) {
     final started = automations.value.where((automation) {
       final trigger = automation.setup.trigger;
       return trigger?.kind == .clicked &&
@@ -1121,17 +1157,6 @@ class WorkspaceState(
     return area != null;
   }
 
-  Future<void> pickMarkdown(
-    String area, {
-    String? parent,
-    bool Function()? here,
-  }) async {
-    final paths = await SourcePlatform.pick(multiple: true);
-    if (paths.isNotEmpty) {
-      await importMarkdown(area, parent: parent, paths: paths, here: here);
-    }
-  }
-
   Future<void> importMarkdown(
     String area, {
     String? parent,
@@ -1328,31 +1353,50 @@ class WorkspaceState(
     BridgeTable to, {
     required List<BridgeFieldMove> moves,
     required bool apart,
+    BridgeRowsShown? shown,
   }) async {
-    final BridgeApplied applied;
     try {
-      applied = await track(
-        apply(
-          mutation(
-            .moveRows,
-            block: from,
-            rows: rows,
-            table: to.id,
-            moves: moves,
-            on: apart,
+      if (shown == null) {
+        final applied = await track(
+          apply(
+            mutation(
+              .moveRows,
+              block: from,
+              rows: rows,
+              table: to.id,
+              moves: moves,
+              on: apart,
+            ),
+            shouldReport: unreported,
           ),
-          shouldReport: unreported,
+        );
+        return inform(
+          'Moved to ${titled(to.name)}',
+          undo: () => unawaited(revertChanges([applied.action])),
+        );
+      }
+      final done = await direct(
+        (workspace) => workspace.movePicked(
+          moved: BridgeRowsMove(
+            table: from,
+            rows: rows,
+            to: to.id,
+            moves: moves,
+            apart: apart,
+          ),
+          shown: shown,
         ),
+        (done) => done.applied,
+      );
+      tellRows(
+        (rows) => 'Moved $rows to ${titled(to.name)}',
+        rows: rows.length - done.leftOut,
+        left: done.leftOut,
+        actions: [?done.applied?.action],
       );
     } on Object catch (error) {
       report('Liquid moved nothing: $error');
-      return;
     }
-    _notify(
-      .info,
-      'Moved to ${titled(to.name)}',
-      undo: () => unawaited(revertChanges([applied.action])),
-    );
   }
 
   Future<void> movePage(String page, {String? parent, String? after}) async {
@@ -1488,9 +1532,16 @@ class WorkspaceState(
     return done;
   }
 
-  Future<T> inTurn<T>(String text, Future<T> Function(WriteInTurn write) work) {
+  Future<T> inTurn<T>(
+    String text,
+    Future<T> Function(WriteInTurn write) work, {
+    String Function()? told,
+    VoidCallback? cancel,
+  }) {
     Future<T> enter() {
-      final done = _applied.then((_) => _slowly(text, () => work(_written)));
+      final done = _applied.then(
+        (_) => _slowly(text, () => work(_written), told: told, cancel: cancel),
+      );
       _applied = done.then<void>((_) {}, onError: (_) {});
       return done;
     }
@@ -1525,7 +1576,7 @@ class WorkspaceState(
       const BridgeResource(kind: .localModel),
       Reread(localModel.readModel),
     );
-    _listen(const BridgeResource(kind: .asks), Reread(localModel.readAsks));
+    _listen(const BridgeResource(kind: .asks), Reread(_readAsks));
     _listen(const BridgeResource(kind: .roles), Reread(_readRoles));
     _listen(const BridgeResource(kind: .workspace), Reread(_readNamed));
     _listen(const BridgeResource(kind: .reviews), Reread(_readReviews));
@@ -1763,6 +1814,24 @@ class WorkspaceState(
     VoidCallback? open,
     String? openLabel,
   }) => _notify(.info, text, undo: undo, open: open, openLabel: openLabel);
+
+  void tellRows(
+    String Function(String rows) told, {
+    required int rows,
+    required int left,
+    required List<String> actions,
+  }) {
+    if (rows <= 0 && left == 0) return;
+    inform(
+      [
+        if (rows > 0) told(counted(rows, 'row')),
+        if (left > 0)
+          '${counted(left, 'row')} left the View in the meantime and stayed as '
+              '${left == 1 ? 'it was' : 'they were'}',
+      ].join('. '),
+      undo: actions.isEmpty ? null : () => unawaited(revertChanges(actions)),
+    );
+  }
 
   String iconOf(String page) {
     for (final tree in _trees.values) {

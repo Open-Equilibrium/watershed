@@ -328,7 +328,10 @@ impl<S: Store> Workspace<S> {
         let typed = self.typing.as_ref().is_some_and(|open| open.page == *page);
         let loaded = self.docs.get(&Document::Page(page.clone()));
         let room = self.page_bytes.saturating_sub(8 * MOST_BYTES);
-        Ok(loaded.is_some_and(|loaded| (typed || loaded.rests()) && loaded.bytes <= room))
+        Ok(loaded.is_some_and(|loaded| {
+            let own = loaded.follows.shows.is_none();
+            own && (typed || loaded.rests()) && loaded.bytes <= room
+        }))
     }
 
     fn follows(&mut self, next: &Typing, mutation: &Mutation) -> Result<bool, Error> {
@@ -585,7 +588,7 @@ impl<S: Store> Workspace<S> {
                 typing.last
             },
         };
-        match self.commit_with(turn, Some(stamp), |_| Ok(())) {
+        match self.commit_with(turn, Some(stamp), |_, _| Ok(())) {
             Ok(applied) => {
                 let told = Changed::Block(typing.page.clone(), typing.block.clone());
                 let mut changed = applied.changed;
