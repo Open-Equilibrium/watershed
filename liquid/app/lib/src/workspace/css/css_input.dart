@@ -39,6 +39,7 @@ abstract interface class CssTextControl() {
   Offset get scrolled;
   Size get range;
   void slide(double? left, double? top);
+  void shut();
 }
 
 final class CssInput({
@@ -303,7 +304,7 @@ final class CssInput({
       _emit('onPointerDown', hit, event, 0);
     }
     menus.down(event);
-    if (hit != null && !menus.asked) inner.down(hit, event);
+    if (hit != null) inner.down(hit, event);
     _changed(const [], _chain(hit), _active);
   }
 
@@ -354,7 +355,7 @@ final class CssInput({
   void up(PointerUpEvent event) {
     if (touch.pans(event)) return touch.end(event);
     inner.stop();
-    menus.stop();
+    menus.up();
     final pressed = _pressed;
     if (pressed == null) {
       _captured = null;
@@ -376,6 +377,8 @@ final class CssInput({
       if (far) return;
     }
     if (menus.asked) return;
+    menus.settle();
+    inner.stop();
     final released = _chain(scene.hit(at)).toSet();
     final common = _chain(pressed).where(released.contains).firstOrNull;
     if (common == null) return;

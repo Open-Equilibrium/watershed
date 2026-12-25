@@ -351,18 +351,18 @@ export default () => {
         .unwrap();
     assert!(typed["ui"].as_str().unwrap().contains("Grace"), "{typed}");
 
-    for (kind, dark, told) in [
-        ("errors", "shape-outside: circle()", "is not supported"),
+    for (list, rule, said) in [
         ("notes", "color: var(--none)", "--none is not defined"),
+        ("errors", "font-weight: var(--wide)", "font-weight: 5px"),
     ] {
-        let css = format!(
-            ".page {{ color: red }}\n@media (prefers-color-scheme: dark) {{ .page {{ {dark} }} }}"
+        let look = format!(
+            ".page {{ --wide: 5px }}\n@media (prefers-color-scheme: dark) {{ .page {{ {rule} }} }}"
         );
-        session.write("look.css", &css).unwrap();
+        session.write("look.css", &look).unwrap();
         let check = session.run("app check", json!({})).unwrap();
-        let said = check[kind][0].as_str().unwrap_or_default();
+        let line = check[list][0].as_str().unwrap_or_default();
         assert!(
-            said.contains("look.css:2:") && said.contains(told),
+            line.contains("look.css:2:") && line.contains(said),
             "{check}"
         );
     }
