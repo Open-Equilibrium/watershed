@@ -85,6 +85,7 @@ fn a_dry_run_tells_an_agent_what_an_import_changes_and_writes_nothing() {
         (&file["added"], &file["changed"], &file["same"]),
         (&json!(1), &json!(1), &json!(1)),
     );
+    assert_eq!(file["same_by"], json!(name));
     assert_eq!(file["changes"][0]["row"], "Rent");
     assert_eq!(
         file["changes"][0]["cells"]["Amount"],
@@ -138,7 +139,8 @@ fn an_import_an_agent_words_wrongly_is_refused_and_writes_nothing() {
     let long = [("log.csv", long.as_str())];
     let before = desk.actions();
     type Files<'a> = &'a [(&'a str, &'a str)];
-    let cases: [(Files, Value, &str); 9] = [
+    let short = [("a.csv", "Amount\n1\n")];
+    let cases: [(Files, Value, &str); 11] = [
         (&one, json!({"into": "Nope"}), "not_found"),
         (&one, json!({"into": "Costs", "under": "Office"}), "usage"),
         (&one, json!({"same": "Amount"}), "usage"),
@@ -155,6 +157,12 @@ fn an_import_an_agent_words_wrongly_is_refused_and_writes_nothing() {
             "not_found",
         ),
         (&one, json!({"map": ["Amount=Amount"]}), "usage"),
+        (&short, json!({"into": "Costs", "same": name}), "refused"),
+        (
+            &one,
+            json!({"into": "Costs", "map": [format!("{name}=Amount"), "Amount=Amount".to_owned()]}),
+            "refused",
+        ),
         (&long, json!({"dry-run": true}), "limit"),
     ];
     for (files, args, code) in cases {
@@ -232,6 +240,8 @@ fn an_agent_neither_imports_nor_exports_what_its_role_does_not_let_it_read() {
     let told = desk.import(&files, json!({"into": "Costs"})).unwrap();
     assert!(told["proposal"].is_string());
     assert_eq!(desk.rows("Costs")[0]["Amount"], 950.0);
+    let told = told_in_proposals(&mut desk.w, &desk.agent);
+    assert!(told.contains("“Costs”: 1 row changed"), "{told}");
     let long: String = (0..9_000).map(|at| format!("Item {at},{at}\n")).collect();
     let long = format!("{name},Amount\n{long}");
     let refused = desk.import(&[("long.csv", &long)], json!({"into": "Costs"}));

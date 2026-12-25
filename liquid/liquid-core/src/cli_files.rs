@@ -77,6 +77,10 @@ fn sheet_json(sheet: &SheetCheck) -> Value {
         return told;
     };
     told["table"] = json!(table.to_string());
+    let same = sheet.same_by.clone().map(ColumnTo::Field);
+    let mut columns = sheet.columns.iter();
+    let same = columns.find(|column| Some(&column.to) == same.as_ref());
+    told["same_by"] = json!(same.map(|column| &column.field));
     for (key, names) in [("twice", &sheet.twice), ("ambiguous", &sheet.several)] {
         if !names.is_empty() {
             told[key] = json!(names.iter().take(SHOWN).collect::<Vec<_>>());

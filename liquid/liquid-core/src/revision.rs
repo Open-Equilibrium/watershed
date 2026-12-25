@@ -4,6 +4,7 @@ use automerge::legacy::Key;
 
 use crate::ai_mark::beside_cell;
 use crate::database::{CELLS, Indexed, ROWS};
+use crate::import_write::imported_into;
 use crate::model::{
     self, AREA, AREAS, BLOCK, BLOCKS, DELETED, PAGES, SORT, TABLES, TEXT, VIEWS, WRITTEN,
 };
@@ -985,7 +986,9 @@ impl<S: Store> Workspace<S> {
                 Mutation::SetCell { block, .. } | Mutation::SetFirstCell { block, .. } => {
                     format!("Changed a cell of {}", table(block))
                 }
-                Mutation::ImportTables { file, .. } => format!("Imported {}", quoted(file)),
+                Mutation::ImportTables {
+                    file, made, tables, ..
+                } => format!("Imported {}{}", quoted(file), imported_into(made, tables)),
                 Mutation::ChangeTables { tables } => tables.last().map_or_else(String::new, |it| {
                     let count = it.counted();
                     let told = [
