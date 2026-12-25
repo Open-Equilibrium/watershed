@@ -148,6 +148,9 @@ fn refusals_and_limits() -> std::io::Result<()> {
     for target in ["shot.jpg", "none/shot.png"] {
         assert_eq!(err(&format!("app render A {target}"))["code"], "usage");
     }
+    for wrong in ["import", "import none.csv", "import .", "export T a.txt"] {
+        assert_eq!(err(&format!("table {wrong}"))["code"], "usage", "{wrong}");
+    }
     assert_eq!(err("app render A old.png")["code"], "channel_off");
     assert_eq!(fs::read(home.0.join("old.png"))?, b"old");
     let pipe = home.0.join("pipe.md");
@@ -179,6 +182,7 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
     fs::create_dir(home.0.join("trip"))?;
     fs::write(home.0.join("trip/a.md"), "# A")?;
     fs::write(home.0.join("trip/a.png"), "png")?;
+    fs::write(home.0.join("trip/a.csv"), "No.\nA-1")?;
     fs::write(home.0.join("outside.png"), "private")?;
     std::os::unix::fs::symlink("../outside.png", home.0.join("trip/link.png"))?;
     let path = socket_path_in(&home.0);
@@ -204,7 +208,15 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
                 let image = json!({"kind":"image","path":"trip/a.png","from":from,"bytes":3});
                 check_record(&mut reader, image, b"png")?;
             }
+            if request["command"] == "table import" {
+                let mut text = vec![0; 7];
+                reader.read_exact(&mut text)?;
+                assert_eq!(text, b"No.\nA-1");
+            }
             let mut request = request;
+            if request["command"] == "table export" {
+                request["text"] = json!("No.\r\n");
+            }
             if request["command"] == "app render" {
                 request["picture"] = json!("cG5n");
             }
@@ -238,6 +250,10 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         "table template": ["T --template P", {"table":"T","template":"P","none":false}],
         "table rows": ["T --field x --field y --where x=1 --search z --sort y:desc --total x:sum --limit 3 --cursor c",
             {"table":"T","field":["x","y"],"where":["x=1"],"search":"z","sort":["y:desc"],"total":["x:sum"],"limit":3,"cursor":"c"}],
+        "table import": ["trip/a.csv --into T --same x --map x=y --leave-out z --add-all --day-first",
+            {"files":[{"name":"a.csv","bytes":7}],"paths":null,"into":"T","same":"x","under":null,
+             "map":["x=y"],"leave-out":["z"],"add-all":true,"day-first":true,"decimal-comma":false,"dry-run":false}],
+        "table export": ["T out.csv", {"table":"T","file":null}],
         "table new": ["P Tasks", {"page":"P","name":"Tasks","text":"stdin"}],
         "field add": ["T State --kind select --option Open --option Done --several",
             {"table":"T","name":"State","kind":"select","option":["Open","Done"],"to":null,
@@ -292,9 +308,13 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         if name == "app render" {
             expected["file"] = json!("shot.png");
         }
+        if name == "table export" {
+            expected["file"] = json!("out.csv");
+        }
         assert_eq!(home.call(&args, "stdin", true), expected);
     }
     assert_eq!(fs::read(home.0.join("shot.png"))?, b"png");
+    assert_eq!(fs::read(home.0.join("out.csv"))?, b"No.\r\n");
     assert_eq!(
         home.call("row set T R --set x=1", "", true)["args"],
         json!({"table":"T","rows":["R"],"set":["x=1"],"add":[],"remove":[],"text":null})

@@ -126,6 +126,7 @@ mod review_marks;
 mod review_reads;
 mod root_map;
 mod search;
+mod sorted_reads;
 mod start;
 mod table_index;
 mod table_reads;

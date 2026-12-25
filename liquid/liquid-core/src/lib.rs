@@ -43,6 +43,7 @@ mod cli;
 mod cli_chart;
 mod cli_comment;
 mod cli_field;
+mod cli_files;
 mod cli_move;
 mod cli_page;
 mod cli_search;
@@ -57,6 +58,7 @@ mod comment;
 mod connection;
 mod conversation;
 mod copies;
+mod csv_file;
 mod database;
 mod database_query;
 mod drawing;
@@ -72,6 +74,9 @@ mod found_kind;
 mod grouping;
 mod history;
 mod id;
+mod import_plan;
+mod import_reading;
+mod import_write;
 mod inverse;
 mod inverse_moment;
 mod inverse_sequence;
@@ -134,6 +139,7 @@ mod row_move;
 mod row_move_offer;
 mod row_move_reads;
 mod row_move_undo;
+mod row_order;
 mod row_page;
 mod run_history;
 mod search;
@@ -153,7 +159,9 @@ mod step_condition;
 mod store;
 mod tab;
 mod table_change;
+mod table_export;
 mod table_fill;
+mod table_import;
 mod table_new;
 mod table_paste;
 mod table_range;
@@ -253,6 +261,7 @@ pub use conversation::{
     Conversation, ConversationThread, MAX_CONVERSATION_HEIGHT, MAX_CONVERSATION_TEXT,
     MIN_CONVERSATION_HEIGHT,
 };
+pub use csv_file::{CsvFile, MAX_IMPORTED_CELLS, MAX_IMPORTED_ROWS, read_csv};
 pub use database::{
     Conversion, Database, Field, LinkedRow, MAX_FIELDS, MAX_FILES, MAX_OPTIONS, NumberFormat,
     NumberStyle, Row, SelectOption, Surplus,
@@ -349,7 +358,13 @@ pub use store::{
 };
 pub use tab::{EmptyGroups, GroupLimit, HiddenGroup, Layout, MAX_TABS, Tab, TabChange, TabSetup};
 pub use table_change::{FieldChange, NewOption, RowChange, RowCount, TableChange};
+pub use table_export::TableExport;
 pub use table_fill::{CellFill, CellsFilled, FilledCell, MAX_FILL_SHOWN};
+pub use table_import::{
+    ColumnCheck, ColumnChoice, ColumnMisfit, ColumnTo, ImportCheck, ImportChoices, ImportMisfit,
+    ImportPlace, ImportProgress, Imported, ImportedCell, ImportedChange, ImportedFile,
+    ImportedTable, SameRows, SheetCheck, SheetChoices, TableImport, WouldStart,
+};
 pub use table_new::FieldSetup;
 pub use table_paste::{
     Answers, Paste, PasteAnswer, PasteMisfit, PasteQuestion, PasteReport, PasteTarget, Pasted,

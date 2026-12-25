@@ -179,7 +179,7 @@ pub(crate) fn readable_field<'a>(
     Ok(field)
 }
 
-fn split(pair: &str) -> Result<(&str, &str), Failure> {
+pub(crate) fn split(pair: &str) -> Result<(&str, &str), Failure> {
     pair.split_once('=')
         .ok_or_else(|| usage(format!("{pair} is not =-separated")))
 }
@@ -552,7 +552,10 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn table_id(&mut self, call: &Call) -> Result<BlockId, Failure> {
-        let given = call.required("table")?;
+        self.table_given(call, call.required("table")?)
+    }
+
+    pub(crate) fn table_given(&mut self, call: &Call, given: &str) -> Result<BlockId, Failure> {
         if let Some(table) = BlockId::parse(given)
             && self.table_template(&table)?.is_some()
             && self.may_read(call, &Scope::Table(table.clone()))?

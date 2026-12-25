@@ -38,6 +38,7 @@ pub(crate) fn message(error: Error) -> String {
         Error::Purged => "its content was deleted for good".into(),
         Error::Unopened(unopened) => unopened.to_string(),
         Error::Random => "the random source failed".into(),
+        Error::Canceled => "it was canceled".into(),
         Error::Refused(message)
         | Error::Document(message)
         | Error::Storage(message)

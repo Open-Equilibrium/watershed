@@ -1,9 +1,9 @@
 use std::borrow::Cow;
-use std::cmp::Ordering;
 use std::collections::HashMap;
 
 use crate::database::Row;
-use crate::database_query::{GroupUnit, compare};
+use crate::database_query::GroupUnit;
+use crate::row_order::{Key, arranged};
 use crate::{Cell, Error, Field, FieldId, FieldKind, LinkedRow, RowId, RowQuery, values};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -161,7 +161,17 @@ impl<'a> Places<'a> {
         match self.kind {
             FieldKind::Checkbox | FieldKind::Select => {}
             FieldKind::Link => order.sort_by_key(|&at| self.position(at)),
-            _ => order.sort_by(|&a, &b| self.compare(a, b)),
+            _ => {
+                let key = |value: &Cell| Key::of(Some(value), &HashMap::new());
+                let keys = self.values.iter();
+                let keys: Vec<_> = keys
+                    .map(|value| (*value != Cell::Empty).then(|| key(value)))
+                    .collect();
+                order.sort_by(|&a, &b| match (&keys[a], &keys[b]) {
+                    (Some(a), Some(b)) => a.compare(b),
+                    (a, b) => a.is_some().cmp(&b.is_some()),
+                });
+            }
         }
         order
     }
@@ -172,10 +182,6 @@ impl<'a> Places<'a> {
         };
         let mut tables = self.linked.iter().enumerate();
         tables.find_map(|(table, known)| Some((table, *known.get(rows.first()?)?)))
-    }
-
-    fn compare(&self, a: usize, b: usize) -> Ordering {
-        compare(&self.values[a], &self.values[b], &HashMap::new())
     }
 }
 
@@ -232,11 +238,6 @@ impl<'a, T> Tallies<'a, T> {
         });
         order
     }
-}
-
-fn arranged<T>(groups: Vec<T>, order: &[usize]) -> Vec<T> {
-    let mut groups: Vec<_> = groups.into_iter().map(Some).collect();
-    order.iter().filter_map(|&at| groups[at].take()).collect()
 }
 
 pub(crate) fn groups<'c, T: Copy>(

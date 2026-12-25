@@ -652,7 +652,7 @@ class WorkspaceState(
 
   static const _quietly = Duration(milliseconds: 500);
 
-  final working = ValueNotifier<String?>(null);
+  final working = ValueNotifier<Working?>(null);
   var revising = false;
   var revised = 0;
 
@@ -682,16 +682,26 @@ class WorkspaceState(
     }
   }
 
-  Future<T> _slowly<T>(String text, Future<T> Function() work) async {
-    void say(String? text) {
-      if (!_disposed) working.value = text;
+  Future<T> _slowly<T>(
+    String text,
+    Future<T> Function() work, {
+    String Function()? told,
+    VoidCallback? cancel,
+  }) async {
+    void say(Working? now) {
+      if (!_disposed) working.value = now;
     }
 
-    final slow = Timer(_quietly, () => say(text));
+    void tell() => say((text: told?.call() ?? text, cancel: cancel));
+    Timer? slow;
+    slow = Timer(_quietly, () {
+      tell();
+      if (told != null) slow = Timer.periodic(_quietly, (_) => tell());
+    });
     try {
       return await work();
     } finally {
-      slow.cancel();
+      slow?.cancel();
       say(null);
     }
   }
@@ -1135,17 +1145,6 @@ class WorkspaceState(
     return area != null;
   }
 
-  Future<void> pickMarkdown(
-    String area, {
-    String? parent,
-    bool Function()? here,
-  }) async {
-    final paths = await SourcePlatform.pick(multiple: true);
-    if (paths.isNotEmpty) {
-      await importMarkdown(area, parent: parent, paths: paths, here: here);
-    }
-  }
-
   Future<void> importMarkdown(
     String area, {
     String? parent,
@@ -1502,9 +1501,16 @@ class WorkspaceState(
     return done;
   }
 
-  Future<T> inTurn<T>(String text, Future<T> Function(WriteInTurn write) work) {
+  Future<T> inTurn<T>(
+    String text,
+    Future<T> Function(WriteInTurn write) work, {
+    String Function()? told,
+    VoidCallback? cancel,
+  }) {
     Future<T> enter() {
-      final done = _applied.then((_) => _slowly(text, () => work(_written)));
+      final done = _applied.then(
+        (_) => _slowly(text, () => work(_written), told: told, cancel: cancel),
+      );
       _applied = done.then<void>((_) {}, onError: (_) {});
       return done;
     }

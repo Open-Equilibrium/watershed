@@ -746,7 +746,13 @@ impl<S: Store> Workspace<S> {
                         .map(|(field, _)| (block.clone(), row.clone(), field.clone())),
                 );
             }
-            (Mutation::ChangeTables { tables: changes }, _) => {
+            (
+                Mutation::ChangeTables { tables: changes }
+                | Mutation::ImportTables {
+                    tables: changes, ..
+                },
+                _,
+            ) => {
                 for change in changes {
                     let table = &change.table;
                     if change.fields.iter().any(|field| !field.added) {

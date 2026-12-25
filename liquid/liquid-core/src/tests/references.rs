@@ -12,8 +12,8 @@ const REFERS: &[&str] = &[
     "AddColumn",
     "AddComment",
     "AddFields",
-    "AddRepositories",
     "AddLine",
+    "AddRepositories",
     "AddRow",
     "AddRows",
     "AddSource",
@@ -36,6 +36,7 @@ const REFERS: &[&str] = &[
     "EditPage",
     "EditSection",
     "ImportMarkdown",
+    "ImportTables",
     "InsertTemplate",
     "JoinField",
     "JoinSection",
@@ -779,7 +780,7 @@ export default app({ connections: { ours: connection() }, actions: {} });
                 let row = self.w.receive_row(&table, &[(field, done)]).unwrap().0;
                 vec![of("row", json!(row)), of("state", json!("LetThrough"))]
             }
-            "ChangeTables" | "PasteTable" => {
+            "ChangeTables" | "ImportTables" | "PasteTable" => {
                 let field = FieldId::new().unwrap();
                 let made = name == "PasteTable";
                 let table = match made {
@@ -797,7 +798,12 @@ export default app({ connections: { ours: connection() }, actions: {} });
                     "rows": [{"row": row, "added": made,
                         "cells": [[field, {"Links": [self.given["mara"]]}]]}],
                 });
-                vec![of("tables", json!([change.clone()])), of("change", change)]
+                vec![
+                    of("tables", json!([change.clone()])),
+                    of("change", change),
+                    of("file", json!("a.csv")),
+                    of("place", Value::Null),
+                ]
             }
             "SetRows" => {
                 let links = json!([[self.given["client"], {"Links": [self.given["mara"]]}]]);

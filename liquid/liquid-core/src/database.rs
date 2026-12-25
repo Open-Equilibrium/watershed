@@ -19,6 +19,7 @@ use crate::model::{self, BLOCKS, KIND, NAME, SORT, Siblings, WRITTEN};
 use crate::numbering::{self, GIVEN, NUMBER, PREFIX};
 use crate::outside_row::{Outside, OutsideState, names_each_once};
 use crate::row_move::{self, Kept, RowAt};
+use crate::row_order::Orders;
 use crate::shown_id::{self, MAX_NUMBER, NumberedId};
 use crate::sort_key::{Gone, Ordered, Spot, order};
 use crate::template::{self, Names};
@@ -268,6 +269,7 @@ pub(crate) struct Index {
     pub(crate) gone: Vec<Gone>,
     pub(crate) moved: HashMap<RowId, RowAt>,
     pub(crate) away: HashMap<FieldId, Away>,
+    pub(crate) orders: Orders,
 }
 
 pub(crate) struct Away {
@@ -314,7 +316,7 @@ impl Index {
         let step = self.rows.len().div_ceil(SAMPLED_ROWS).max(1);
         let sampled = self.rows.iter().step_by(step).map(Indexed::memory);
         let (count, bytes) = sampled.fold((0, 0), |(count, all), row| (count + 1, all + row));
-        self.rows.len() * bytes / count.max(1) + self.values
+        self.rows.len() * bytes / count.max(1) + self.values + self.orders.memory()
     }
 
     pub(crate) fn read(doc: &AutoCommit, block: &BlockId) -> Result<Self, Error> {
@@ -337,6 +339,7 @@ impl Index {
             marked,
             moved: row_move::all_moved(doc, block).into_iter().collect(),
             away: HashMap::new(),
+            orders: Orders::default(),
         };
         index.reposition(0);
         index.show_ids(doc, block)?;

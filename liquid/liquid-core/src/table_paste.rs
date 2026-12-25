@@ -89,7 +89,7 @@ pub struct PasteQuestion {
     pub as_text: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize)]
 pub enum PasteMisfit {
     NoNumber,
     OtherCurrency,
@@ -124,7 +124,7 @@ pub struct PasteReport {
     pub rows_left: usize,
 }
 
-fn same(now: Option<&Cell>, cell: &Cell, found: bool) -> bool {
+pub(crate) fn same(now: Option<&Cell>, cell: &Cell, found: bool) -> bool {
     let blank = |cell: &Cell| match cell {
         Cell::Empty => true,
         Cell::Checkbox(ticked) => !ticked && !found,
@@ -147,7 +147,7 @@ fn reach(selected: usize, copied: usize) -> usize {
     }
 }
 
-fn short_name(text: &str) -> String {
+pub(crate) fn short_name(text: &str) -> String {
     let words: Vec<&str> = text.split_whitespace().collect();
     words.join(" ").chars().take(LONGEST_NAME).collect()
 }
@@ -278,7 +278,7 @@ impl<S: Store> Workspace<S> {
         if rows.is_empty() || rows[0].is_empty() {
             return Err(Error::NoChange);
         }
-        let shown = self.range_shown(range, false)?;
+        let shown = self.range_shown(range, None)?;
         let grows = target.grows && range.tables.len() == 1;
         let first = &shown[0].database;
         let shown_fields = |at: usize| -> Vec<Option<&Field>> {
@@ -448,7 +448,7 @@ impl<S: Store> Workspace<S> {
             ..
         } = plan;
         let range = &target.range;
-        let shown = self.range_shown(range, false)?;
+        let shown = self.range_shown(range, None)?;
         let mut changes: Vec<TableChange> = range
             .tables
             .iter()
