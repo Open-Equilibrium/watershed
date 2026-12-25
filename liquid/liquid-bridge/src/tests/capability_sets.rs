@@ -160,7 +160,7 @@ fn a_renamed_entry_its_set_and_a_threads_own_change_to_it_reach_the_host_in_one_
     let (service, host) = start(&shared.home.0);
     assert_eq!(host.capabilities_sets().unwrap().sets, None);
     let sets = shared.apply(&host);
-    let shipped = ["liquid-workspace", "liquid-tables", "liquid-apps"];
+    let shipped = ["liquid-apps", "liquid-tables", "liquid-workspace"];
     assert_eq!(sets.liquid_skills, shipped);
     assert_eq!(sets.default_set.as_ref(), Some(&shared.set));
     assert_eq!(sets.sets[0].name, "Hiring");
