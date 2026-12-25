@@ -2354,6 +2354,7 @@ class FakeSession({@override var String id = 'thread-1'})
     required bool regex,
   }) async {
     calls.add('search contents $query');
+    await hook('searchContents');
     final body = regex ? query : RegExp.escape(query);
     final RegExp pattern;
     try {

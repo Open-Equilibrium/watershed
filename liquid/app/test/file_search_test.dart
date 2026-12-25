@@ -84,6 +84,31 @@ void main() {
     },
   );
 
+  testWidgets('a search that fails says so instead of finding nothing', (
+    tester,
+  ) async {
+    final git = FakeGit()..failures['searchEntries'] = StateError('offline');
+    await _pump(tester, FilePicker(git: git, onOpen: (_) {}, onClose: () {}));
+    expectOne(find.text('The files could not be searched.'));
+    await tester.enterText(find.byKey(const Key('file picker')), 'main');
+    await tester.pumpAndSettle();
+    expectOne(find.text('No matching files.'));
+
+    final session = FakeSession()
+      ..files['a.txt'] = 'alpha\n'
+      ..failures['searchContents'] = StateError('offline');
+    await _pump(
+      tester,
+      ProjectSearch(session: session, onOpen: (_, _) {}, onClose: () {}),
+    );
+    await tester.enterText(find.byType(TextField), 'beta');
+    await tester.pumpAndSettle();
+    expectOne(find.text('The project could not be searched.'));
+    await tester.enterText(find.byType(TextField), 'alpha');
+    await tester.pumpAndSettle();
+    expectOne(find.text('1 results in 1 file'));
+  });
+
   testWidgets('an invalid regular expression says so', (tester) async {
     final session = FakeSession()..files['a.txt'] = 'alpha\n';
     await _pump(

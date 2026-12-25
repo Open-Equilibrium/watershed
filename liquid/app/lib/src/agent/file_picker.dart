@@ -26,6 +26,7 @@ class _FilePickerState() extends State<FilePicker> {
   final _text = TextEditingController();
   List<BridgePathEntry> _found = const [];
   bool _searching = true;
+  bool _failed = false;
   int _chosen = 0;
   int _request = 0;
 
@@ -43,7 +44,10 @@ class _FilePickerState() extends State<FilePicker> {
 
   Future<void> _search(String query) async {
     final request = ++_request;
-    setState(() => _searching = true);
+    setState(() {
+      _searching = true;
+      _failed = false;
+    });
     final List<BridgePathEntry> found;
     try {
       found = await widget.git.searchEntries(query.trim(), _limit);
@@ -52,6 +56,7 @@ class _FilePickerState() extends State<FilePicker> {
         setState(() {
           _found = const [];
           _searching = false;
+          _failed = true;
         });
       }
       return;
@@ -78,6 +83,7 @@ class _FilePickerState() extends State<FilePicker> {
 
   String _message() {
     if (_searching) return 'Searching workspace files…';
+    if (_failed) return 'The files could not be searched.';
     return _text.text.trim().isEmpty ? 'No files found.' : 'No matching files.';
   }
 
@@ -138,7 +144,9 @@ class _FilePickerState() extends State<FilePicker> {
                       child: Text(
                         _message(),
                         textAlign: .center,
-                        style: TextStyle(color: ws.textMuted),
+                        style: TextStyle(
+                          color: _failed ? ws.danger : ws.textMuted,
+                        ),
                       ),
                     )
                   else

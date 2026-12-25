@@ -32,6 +32,7 @@ class _ProjectSearchState() extends State<ProjectSearch> {
   bool _regex = false;
   BridgeContentSearch? _result;
   bool _searching = false;
+  bool _failed = false;
   Timer? _pending;
   int _request = 0;
   int _chosen = 0;
@@ -56,10 +57,14 @@ class _ProjectSearchState() extends State<ProjectSearch> {
       setState(() {
         _result = null;
         _searching = false;
+        _failed = false;
       });
       return;
     }
-    setState(() => _searching = true);
+    setState(() {
+      _searching = true;
+      _failed = false;
+    });
     final BridgeContentSearch result;
     try {
       result = await widget.session.searchContents(
@@ -73,6 +78,7 @@ class _ProjectSearchState() extends State<ProjectSearch> {
         setState(() {
           _result = null;
           _searching = false;
+          _failed = true;
         });
       }
       return;
@@ -163,6 +169,8 @@ class _ProjectSearchState() extends State<ProjectSearch> {
     final result = _result;
     final message = _searching
         ? 'Searching…'
+        : _failed
+        ? 'The project could not be searched.'
         : result == null
         ? 'Type to search across your project.'
         : result.regexError != null
@@ -178,7 +186,7 @@ class _ProjectSearchState() extends State<ProjectSearch> {
       child: Text(
         message,
         style: smallStyle(
-          result?.regexError != null ? ws.danger : ws.textMuted,
+          _failed || result?.regexError != null ? ws.danger : ws.textMuted,
         ),
       ),
     );
