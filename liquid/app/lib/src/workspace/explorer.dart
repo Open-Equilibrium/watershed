@@ -751,11 +751,10 @@ class _AreaState() extends State<_Area> {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: widget.state.folded,
-    builder: (context, folded, _) =>
-        _build(context, folded.contains(widget.area.id)),
+    builder: (_, folded, _) => _build(folded: folded.contains(widget.area.id)),
   );
 
-  Widget _build(BuildContext context, bool folded) {
+  Widget _build({required bool folded}) {
     return SliverMainAxisGroup(
       slivers: [
         SliverToBoxAdapter(
@@ -782,7 +781,7 @@ class _AreaState() extends State<_Area> {
               widget.state.open,
               widget.state.repositoryLists.stuckSources,
             ]),
-            builder: (context) {
+            builder: (_) {
               final tree = widget.state.visiblePages(widget.area.id);
               final opened = widget.state.open.value;
               final open = opened?.page;
@@ -884,7 +883,7 @@ class _AreaState() extends State<_Area> {
               sourcesOf(null, 0);
               return SliverList.builder(
                 itemCount: rows.length,
-                itemBuilder: (context, index) => rows[index](),
+                itemBuilder: (_, index) => rows[index](),
               );
             },
           ),

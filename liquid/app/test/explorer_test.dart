@@ -319,6 +319,43 @@ void main() {
     expectOne(inSidebar('Porto'));
   });
 
+  testWidgets('a Page row still names, saves and deletes its Page after its '
+      'Area was folded and unfolded', (tester) async {
+    await show(tester);
+    await typeTitle(tester, 'Trip');
+    final area = kit.core.areas.single.id;
+    kit.change(
+      mutation(.createPage, area: area, text: 'Day one', page: pageId()),
+    );
+    await tester.pumpAndSettle();
+    Future<void> foldAndUnfold() async {
+      for (final folded in [true, false]) {
+        kit.workspace.toggleFold(area);
+        await tester.pumpAndSettle();
+        expect(inSidebar('Trip'), folded ? findsNothing : findsOneWidget);
+      }
+    }
+
+    Future<void> choose(String act) async {
+      await tester.tapAt(
+        tester.getCenter(inSidebar('Trip')),
+        buttons: kSecondaryButton,
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, find.text(act));
+    }
+
+    await foldAndUnfold();
+    await choose('Delete');
+    expectOne(find.text('Delete the Page “Trip”?'));
+    await tap(tester, find.text('Cancel'));
+    await choose('Save as template');
+    expect(kit.core.pagesOf(area).last.template, isTrue);
+    await foldAndUnfold();
+    await renameTripToPorto(tester);
+    expectOne(inSidebar('Porto'));
+  });
+
   testWidgets('a Page row’s Rename… that the store refuses shows the stored '
       'title again and one notice', (tester) async {
     await show(tester);
