@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderSliver;
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import 'addressed_text.dart';
@@ -112,6 +113,7 @@ class const Menu({
   final ValueChanged<int>? onHighlight,
   final bool fromChecked = false,
   final VoidCallback? onLeave,
+  final Object? resetOn,
 }) extends StatefulWidget {
   static const _headingHeight =
       WsMetrics.space3 + WsMetrics.lhSmallDense + WsMetrics.space1;
@@ -156,6 +158,8 @@ class _MenuState() extends State<Menu> {
   late var _shown = _laidOut();
   int? _highlight;
   int? _pointed;
+  int? _slidUnder;
+  Duration? _resetAt;
 
   List<_Shown> _laidOut() => [
     for (final (top, entry) in widget.entries.indexed) ...[
@@ -189,6 +193,10 @@ class _MenuState() extends State<Menu> {
   void didUpdateWidget(Menu old) {
     super.didUpdateWidget(old);
     _shown = _laidOut();
+    if (widget.resetOn != old.resetOn) {
+      _resetAt = SchedulerBinding.instance.currentFrameTimeStamp;
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+    }
     if (widget.highlight case final index? when index != old.highlight) {
       if (index != _pointed) {
         _reveal(index, down: index > (old.highlight ?? -1));
@@ -238,7 +246,19 @@ class _MenuState() extends State<Menu> {
     widget.onHighlight?.call(index);
   }
 
+  bool get _resetting {
+    final scheduler = SchedulerBinding.instance;
+    return scheduler.schedulerPhase == .postFrameCallbacks &&
+        scheduler.currentFrameTimeStamp == _resetAt;
+  }
+
+  void _enter(int index) {
+    _slidUnder = _resetting ? index : null;
+    if (_slidUnder == null) _hover(index);
+  }
+
   void _hover(int index) {
+    _slidUnder = null;
     if (index == _at) return;
     _pointed = index;
     _highlightAt(index);
@@ -405,7 +425,10 @@ class _MenuState() extends State<Menu> {
     final reason = row.disabledReason;
     final shown = MouseRegion(
       onEnter: (_) {
-        if (_actionable(index)) _hover(index);
+        if (_actionable(index)) _enter(index);
+      },
+      onHover: (_) {
+        if (_slidUnder == index) _hover(index);
       },
       child: GestureDetector(
         behavior: .opaque,
@@ -1080,6 +1103,7 @@ final class const Picker({
     MenuRow Function(int index, VoidCallback take) row, {
     bool framed = false,
     List<MenuEntry> top = const [],
+    Object? resetOn,
   }) {
     final entries = [...top];
     final entryOf = <int, int>{};
@@ -1099,6 +1123,7 @@ final class const Picker({
         if (itemAt[entry] case final item?) onChoose(item);
       },
       entries: entries,
+      resetOn: resetOn,
     );
   }
 }
@@ -1167,14 +1192,10 @@ class _ChoiceListState() extends State<ChoiceList> {
       children: [
         ?widget.header,
         Flexible(
-          child: KeyedSubtree(
-            key: ValueKey(widget.resetOn),
-            child: _picker.menu(
-              (index, take) => .custom(
-                child: widget.itemBuilder(context, index),
-                onTap: take,
-              ),
-            ),
+          child: _picker.menu(
+            (index, take) =>
+                .custom(child: widget.itemBuilder(context, index), onTap: take),
+            resetOn: (widget.count, widget.resetOn),
           ),
         ),
       ],

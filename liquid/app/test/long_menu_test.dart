@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
+import 'package:liquid/src/workspace/lookup.dart' show titled;
+import 'package:liquid/src/workspace/table_pickers.dart';
 
 import 'builds.dart';
+import 'core_kit.dart';
 import 'focus_kit.dart';
 
 Widget _own(List<MenuEntry> entries) => Scaffold(
@@ -31,6 +35,15 @@ bool _inView(WidgetTester tester, String label) {
   final menu = tester.getRect(find.byType(Menu));
   final row = tester.getRect(find.text(label));
   return row.top >= menu.top && row.bottom <= menu.bottom;
+}
+
+Future<TestGesture> _mouseAt(WidgetTester tester, Offset at) async {
+  final mouse = await tester.createGesture(kind: .mouse);
+  await mouse.addPointer(location: .zero);
+  addTearDown(mouse.removePointer);
+  await mouse.moveTo(at);
+  await tester.pumpAndSettle();
+  return mouse;
 }
 
 void _window(WidgetTester tester, double height) {
@@ -88,11 +101,10 @@ void main() {
         tester,
       ) async {
         await pumpApp(tester, _own(_rows(count)));
-        final mouse = await tester.createGesture(kind: .mouse);
-        await mouse.addPointer(location: .zero);
-        addTearDown(mouse.removePointer);
-        await mouse.moveTo(tester.getCenter(find.text('Entry 3')));
-        await tester.pump();
+        final mouse = await _mouseAt(
+          tester,
+          tester.getCenter(find.text('Entry 3')),
+        );
         expect(_lit(tester, 'Entry 3'), isTrue);
         final builds = await buildsOf(() async {
           await mouse.moveTo(tester.getCenter(find.text('Entry 5')));
@@ -217,8 +229,75 @@ void main() {
         await tester.sendKeyEvent(.enter);
         expect(taken, [10]);
       });
+
+      for (final from in ['the top', 'the end']) {
+        testWidgets('a pointer at rest leaves the first match chosen, typed '
+            'from $from', (tester) async {
+          final taken = <int>[];
+          await pumpApp(tester, _Typed(count: count, onTake: taken.add));
+          final third = tester.getCenter(find.text('Entry 2'));
+          if (from == 'the end') {
+            await tester.sendKeyEvent(.end);
+            await tester.pumpAndSettle();
+          }
+          final mouse = await _mouseAt(tester, third);
+          await tester.enterText(find.byType(TextField), '1');
+          await tester.pumpAndSettle();
+          expect(_lit(tester, 'Entry 1'), isTrue);
+          expect(_lit(tester, 'Entry 11'), isFalse);
+          await tester.sendKeyEvent(.enter);
+          expect(taken, [1]);
+          await mouse.moveBy(const Offset(0, WsMetrics.rowMenu));
+          await tester.pumpAndSettle();
+          expect(_lit(tester, 'Entry 12'), isTrue);
+          await tester.sendKeyEvent(.enter);
+          expect(taken, [1, 12]);
+        });
+      }
     });
   }
+
+  testWidgets('a pointer that rested while the matches slid under it chooses '
+      'as soon as it moves', (tester) async {
+    await pumpApp(tester, const _Typed(count: 30));
+    final third = tester.getCenter(find.text('Entry 2'));
+    await tester.sendKeyEvent(.end);
+    await tester.pumpAndSettle();
+    final mouse = await _mouseAt(tester, third);
+    await tester.enterText(find.byType(TextField), '1');
+    await tester.pumpAndSettle();
+    expect(_lit(tester, 'Entry 11'), isFalse);
+    await mouse.moveBy(const Offset(1, 0));
+    await tester.pumpAndSettle();
+    expect(_lit(tester, 'Entry 11'), isTrue);
+  });
+
+  testWidgets('a pointer at rest in the Table chooser leaves the first match '
+      'to Enter', (tester) async {
+    final kit = CoreKit();
+    await kit.show(tester, [const TextPart('Hello')]);
+    final area = kit.core.areas.first.id;
+    for (var index = 0; index < 6; index++) {
+      kit.change(mutation(.createTable, area: area, text: 'Table $index'));
+    }
+    await tester.pumpAndSettle();
+    final choice = pickTableChoice(
+      tester.element(find.byType(AgentShell)),
+      kit.workspace,
+      page: kit.workspace.open.value!.page,
+    );
+    await tester.pumpAndSettle();
+    final shown = [
+      for (final table in kit.workspace.tables.value) titled(table.name),
+    ];
+    await _mouseAt(tester, tester.getCenter(find.text(shown[2])));
+    expect(_lit(tester, shown[2]), isTrue);
+    await tester.enterText(find.byKey(const Key('table search')), 'T');
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(.enter);
+    await tester.pumpAndSettle();
+    expect(titled((await choice)!.item!.name), shown.first);
+  });
 
   testWidgets('a submenu in a long menu opens in place and its last entry '
       'comes into view', (tester) async {
