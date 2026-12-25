@@ -63,7 +63,7 @@ fn several_pages_start_again_as_one_step_and_the_unwritten_ones_stay() {
         common::row(&mut c.w, &table),
         common::row(&mut c.w, &table),
     ];
-    let untouched = c.again(rows.to_vec());
+    let untouched = c.again([&rows[..], &rows[..1]].concat());
     let refused = apply(&mut c.w, untouched.clone());
     assert!(matches!(refused, Err(Error::Refused(_))), "{refused:?}");
     c.write_on(&rows[0], "One");

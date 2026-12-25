@@ -14,12 +14,13 @@ use crate::row_page::{CLOSED, has_content, holder};
 use crate::section::{set_value, value_runs};
 use crate::sort_key::as_placed;
 use crate::store::Store;
-use crate::template::Names;
+use crate::template::{Names, PagePart};
 use crate::template_read::Threads;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_table::table_changed;
 use crate::{
     BlockId, BlockKind, Changed, Document, Error, Mutation, PageId, Permission, RowId, Used, View,
+    ViewId,
 };
 
 pub const MAX_PAGES_STARTED_AGAIN: usize = 100;
@@ -650,7 +651,9 @@ impl<S: Store> Workspace<S> {
             return Err(refused(OWN_TABLES));
         }
         let mut written = Written::default();
-        for row in rows {
+        let mut placed: Vec<(PageId, Vec<View>)> = Vec::new();
+        let mut parts = None;
+        for row in rows.iter().collect::<BTreeSet<_>>() {
             let page = self.row_page(table, row)?;
             if self.is_closed(&page)? {
                 return Err(refused(CLOSED));
@@ -662,12 +665,41 @@ impl<S: Store> Workspace<S> {
             if let (Some(first), Some(last)) = (views.first(), views.last()) {
                 written.absorb(self.write_remove_views(&page, &first.id, &last.id)?);
             }
-            written.absorb(self.write_insert_template(&page, None, &template)?);
+            let part = match &mut parts {
+                Some(part) => part,
+                none => none.insert(self.template_page(&page, &template)?),
+            };
+            placed.push((page.clone(), self.place_again(&page, part)?));
+            written.absorb(Written::views(&page));
         }
+        self.show_placed(&placed, &mut written)?;
         match written.touched.is_empty() {
             true => Err(refused(NOT_WRITTEN)),
             false => Ok(written),
         }
+    }
+
+    fn template_page(&mut self, page: &PageId, template: &PageId) -> Result<PagePart, Error> {
+        let copying = self.copies_onto(page, template)?;
+        let parts = self.template_definition(copying, PageId::new()?)?;
+        let owner = self.template_of(page)?;
+        self.all_stay_in_template(&parts.outside, owner.as_ref())?;
+        parts.pages.into_iter().next().ok_or(Error::NotFound)
+    }
+
+    fn place_again(&mut self, page: &PageId, part: &PagePart) -> Result<Vec<View>, Error> {
+        let mut names = Names::default();
+        names.set(part.id.as_str(), page.as_str());
+        for view in Order::read(&part.doc).window(0, usize::MAX) {
+            names.set(view.id.as_str(), ViewId::new()?.as_str());
+            if copies_block(&view) {
+                names.block(&view.block)?;
+            }
+        }
+        self.place_views(page, None, &part.doc, &names)?;
+        let loaded = self.docs.get_mut(&Document::Page(page.clone()));
+        loaded.ok_or(Error::NotFound)?.order = None;
+        self.views(page, 0, usize::MAX)
     }
 
     pub(crate) fn write_page_template(
