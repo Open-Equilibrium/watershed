@@ -214,7 +214,8 @@ fn devices_that_start_a_page_again_offline_end_with_one_set_of_blocks() {
     let texts = all_agree(&mut desk, &mut laptop, &mut phone);
     let mut all = [&OLD[..], &["Paid on Tuesday"]].concat();
     let mut texts = texts;
-    (all.sort_unstable(), texts.sort());
+    all.sort_unstable();
+    texts.sort();
     assert_eq!(texts, all);
 }
 
