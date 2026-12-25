@@ -1849,6 +1849,21 @@ fn a_choice_an_agent_made_again_since_stays_the_agents() {
     let first = d.newest();
     d.choose(&low);
     let second = d.newest();
+#[test]
+fn a_pasted_choice_between_two_values_wins_over_clearing_the_field_at_once() {
+    for _ in 0..8 {
+        let mut d = Desk::new();
+        let (high, low) = (d.high.clone(), d.low.clone());
+        d.at_once(|d| drop(d.choose(&low)), |d| drop(d.choose(&high)));
+        let priority = d.priority.clone();
+        d.at_once(
+            |d| drop(d.set(&priority, Empty)),
+            |d| drop(d.paste(&priority, "Low")),
+        );
+        assert_eq!(d.cell(&priority), Select(low));
+    }
+}
+
     d.chosen_by(&agent, &high);
     for (step, refused) in [(second, Error::NoChange), (first, Error::Conflict)] {
         assert_eq!(d.w.revert(&owner(), &[step]).err(), Some(refused));

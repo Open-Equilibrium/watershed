@@ -2181,7 +2181,9 @@ fn write_cell(
     };
     if !holds_several(doc, &field_entry, kind) {
         let place = (&entry, &cells, row_id, field_id);
-        return write_one(doc, index, place, &stored, (by_person, true));
+        let (parts, several) = values::found(doc, &cells, key);
+        let keyed = parts || matches!(stored, Cell::Options(_) | Cell::Links(_));
+        return write_one(doc, index, place, &stored, (by_person, keyed, several));
     }
     let was = index.cell(row_id, field_id);
     let same = was == stored;
@@ -2200,7 +2202,7 @@ pub(crate) fn write_one(
     index: &mut Index,
     (entry, cells, row, field): (&ObjId, &ObjId, &RowId, &FieldId),
     stored: &Cell,
-    (by_person, keyed): (bool, bool),
+    (by_person, keyed, several): (bool, bool, bool),
 ) -> Result<(), Error> {
     let key = field.as_str();
     let was = index.cell(row, field);
@@ -2209,7 +2211,7 @@ pub(crate) fn write_one(
         return Ok(());
     }
     let confirms = same && by_person && !index.chosen_by_person(row, field);
-    let settles = (by_person || !same) && doc.get_all(cells, key)?.len() > 1;
+    let settles = (by_person || !same) && several;
     if confirms || settles {
         drop_key(doc, cells, key)?;
     }
