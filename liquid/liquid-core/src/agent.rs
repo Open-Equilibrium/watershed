@@ -201,6 +201,15 @@ struct Walk {
     gone: Vec<String>,
 }
 
+impl Walk {
+    fn of(found: Vec<Scope>) -> Self {
+        Self {
+            found,
+            ..Self::default()
+        }
+    }
+}
+
 impl<S: Store> Workspace<S> {
     pub(crate) fn hidden_fields(
         &mut self,
@@ -252,6 +261,15 @@ impl<S: Store> Workspace<S> {
         readable: &[BlockId],
     ) -> Result<bool, Error> {
         let walk = self.walk(vec![root])?;
+        self.withholds(permission, walk, readable)
+    }
+
+    fn withholds(
+        &mut self,
+        permission: &Permission,
+        walk: Walk,
+        readable: &[BlockId],
+    ) -> Result<bool, Error> {
         for scope in walk.found {
             let given = matches!(&scope, Scope::Table(known) if readable.contains(known));
             if !given && !self.reads_scope(permission, &scope)? {
@@ -266,15 +284,16 @@ impl<S: Store> Workspace<S> {
         Ok(false)
     }
 
-    pub(crate) fn derived_reads(&mut self, mutation: &Mutation) -> Result<Vec<Scope>, Error> {
+    fn derived_reads(&mut self, mutation: &Mutation) -> Result<Walk, Error> {
         let root = match mutation {
             Mutation::ChangeTables { tables } => return self.change_reads(tables),
             Mutation::ImportTables { made, tables, .. } => {
-                let mut found = self.change_reads(tables)?;
-                found.retain(|scope| {
-                    !matches!(scope, Scope::Table(it) if made.iter().any(|(made, _)| made == it))
-                });
-                return Ok(found);
+                let is_made = |id: &str| made.iter().any(|(made, _)| made.as_str() == id);
+                let mut walk = self.change_reads(tables)?;
+                walk.found
+                    .retain(|scope| !matches!(scope, Scope::Table(it) if is_made(it.as_str())));
+                walk.gone.retain(|id| !is_made(id));
+                return Ok(walk);
             }
             Mutation::PasteTable { change, .. } => {
                 return self.change_reads(std::slice::from_ref(change));
@@ -283,15 +302,10 @@ impl<S: Store> Workspace<S> {
                 let known = self
                     .view(page, view)?
                     .map_or_else(Vec::new, |view| view.tables().to_vec());
-                let mut scopes = Vec::new();
-                for table in known.iter().chain(tables) {
-                    if known.contains(table) != tables.contains(table)
-                        && self.table_name(table)?.is_some()
-                    {
-                        scopes.push(Scope::Table(table.clone()));
-                    }
-                }
-                return Ok(scopes);
+                let changed = known.iter().chain(tables);
+                let changed =
+                    changed.filter(|table| known.contains(table) != tables.contains(table));
+                return self.walk(changed.cloned().map(Root::Table).collect());
             }
             Mutation::JoinField { table, .. } | Mutation::JoinValue { table, .. } => {
                 Root::Table(table.clone())
@@ -299,10 +313,10 @@ impl<S: Store> Workspace<S> {
             Mutation::SetPageTemplate {
                 template: Some(template),
                 ..
-            } => return Ok(vec![Scope::Page(template.clone())]),
+            } => return Ok(Walk::of(vec![Scope::Page(template.clone())])),
             Mutation::StartPagesAgain { block, .. } => {
                 let shown = self.table_shows(block)?;
-                return Ok(shown.into_iter().map(Scope::Page).collect());
+                return Ok(Walk::of(shown.into_iter().map(Scope::Page).collect()));
             }
             Mutation::SetFieldFormula {
                 block,
@@ -311,7 +325,7 @@ impl<S: Store> Workspace<S> {
             } => {
                 let known = Root::Field(block.clone(), field.clone());
                 let given = Root::Formula(Context::Row(block.clone()), formula.clone());
-                return self.reads(vec![known, given]);
+                return self.walk(vec![known, given]);
             }
             Mutation::SetFieldLink {
                 block,
@@ -320,7 +334,7 @@ impl<S: Store> Workspace<S> {
             } => {
                 let known = Root::Field(block.clone(), field.clone());
                 let given = table.iter().cloned().map(Root::Table);
-                return self.reads(given.chain([known]).collect());
+                return self.walk(given.chain([known]).collect());
             }
             Mutation::SetPrefix { block, field, .. }
             | Mutation::RenameField { block, field, .. }
@@ -335,14 +349,14 @@ impl<S: Store> Workspace<S> {
             }
             Mutation::AddTableBlock { fields, .. } => {
                 let targets = fields.iter().filter_map(|field| field.table.clone());
-                return self.reads(targets.map(Root::Table).collect());
+                return self.walk(targets.map(Root::Table).collect());
             }
             Mutation::AddFields { block, fields } => {
                 let targets = fields.iter().filter_map(|field| field.table.clone());
                 let formulas = fields.iter().filter_map(|field| field.formula.clone());
                 let row = |formula| Root::Formula(Context::Row(block.clone()), formula);
                 let roots = targets.map(Root::Table).chain(formulas.map(row));
-                return self.reads(roots.collect());
+                return self.walk(roots.collect());
             }
             Mutation::AddLine {
                 page, block, line, ..
@@ -361,40 +375,35 @@ impl<S: Store> Workspace<S> {
             | Mutation::SetAppDraftConnection { table, .. } => Root::Table(table.clone()),
             Mutation::CreateAutomation { setup } | Mutation::SetAutomation { setup, .. } => {
                 let Some(trigger) = &setup.trigger else {
-                    return Ok(Vec::new());
+                    return Ok(Walk::default());
                 };
-                let mut found = Vec::new();
-                for condition in setup.filters() {
-                    let field = condition.field.clone();
-                    found.extend(self.reads(vec![Root::Field(trigger.table().clone(), field)])?);
-                }
+                let of_row = |field: &FieldId| Root::Field(trigger.table().clone(), field.clone());
+                let mut roots: Vec<Root> = setup
+                    .filters()
+                    .map(|condition| of_row(&condition.field))
+                    .collect();
                 for step in &setup.steps {
-                    let read = match &step.act {
-                        crate::Step::Fill(fill) => fill.read.clone(),
+                    match &step.act {
+                        crate::Step::Fill(fill) => roots.extend(fill.read.iter().map(of_row)),
                         crate::Step::ChangeRows(change) => {
                             let table = &change.table;
-                            found.extend(self.reads(vec![Root::Table(table.clone())])?);
-                            for filter in &change.filters {
-                                let root = Root::Field(table.clone(), filter.field.clone());
-                                found.extend(self.reads(vec![root])?);
-                            }
-                            change.reads().cloned().collect()
+                            let filters = change.filters.iter();
+                            let filters = filters
+                                .map(|filter| Root::Field(table.clone(), filter.field.clone()));
+                            roots.push(Root::Table(table.clone()));
+                            roots.extend(filters.chain(change.reads().map(of_row)));
                         }
-                        _ => Vec::new(),
-                    };
-                    for field in read {
-                        let root = Root::Field(trigger.table().clone(), field);
-                        found.extend(self.reads(vec![root])?);
+                        _ => {}
                     }
                 }
-                return Ok(found);
+                return self.walk(roots);
             }
-            _ => return Ok(Vec::new()),
+            _ => return Ok(Walk::default()),
         };
-        self.reads(vec![root])
+        self.walk(vec![root])
     }
 
-    fn change_reads(&mut self, tables: &[TableChange]) -> Result<Vec<Scope>, Error> {
+    fn change_reads(&mut self, tables: &[TableChange]) -> Result<Walk, Error> {
         let mut roots = Vec::new();
         for change in tables {
             for field in &change.fields {
@@ -406,11 +415,7 @@ impl<S: Store> Workspace<S> {
                 roots.push(Root::Formula(context, field.formula.clone()));
             }
         }
-        self.reads(roots)
-    }
-
-    fn reads(&mut self, pending: Vec<Root>) -> Result<Vec<Scope>, Error> {
-        Ok(self.walk(pending)?.found)
+        self.walk(roots)
     }
 
     fn walk(&mut self, pending: Vec<Root>) -> Result<Walk, Error> {
@@ -913,12 +918,11 @@ impl<S: Store> Workspace<S> {
         permission: &Permission,
         mutation: &Mutation,
     ) -> Result<(), Error> {
-        for scope in self.derived_reads(mutation)? {
-            if !self.reads_scope(permission, &scope)? {
-                return Err(unreadable());
-            }
+        let walk = self.derived_reads(mutation)?;
+        match self.withholds(permission, walk, &[])? {
+            true => Err(unreadable()),
+            false => Ok(()),
         }
-        Ok(())
     }
 
     pub(crate) fn reads_scope(
@@ -969,7 +973,11 @@ impl<S: Store> Workspace<S> {
         let named = named.flat_map(crate::AutomationSetup::templates);
         let named = named.map(PageId::to_string).collect::<Vec<_>>();
         for id in parts.outside.iter().chain(&parts.sources).chain(&named) {
-            scopes.extend(self.scope_named(id)?);
+            match self.scope_named(id)? {
+                Some(scope) => scopes.push(scope),
+                None if self.lies_withheld(permission, id)? => return Err(unreadable()),
+                None => {}
+            }
         }
         for scope in scopes {
             if !self.permission_allows(permission, &scope)?.read {

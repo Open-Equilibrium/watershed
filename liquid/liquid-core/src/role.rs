@@ -503,6 +503,14 @@ impl<S: Store> Workspace<S> {
         Ok(true)
     }
 
+    pub(crate) fn lies_withheld(
+        &mut self,
+        permission: &Permission,
+        id: &str,
+    ) -> Result<bool, Error> {
+        Ok(self.stood(id)?.is_some() && !self.could_read(permission, id)?)
+    }
+
     fn stood(&mut self, id: &str) -> Result<Option<(AreaId, Target)>, Error> {
         let doc = self.doc(&Document::Workspace)?;
         let tables = model::child(doc, &ROOT, TABLES);

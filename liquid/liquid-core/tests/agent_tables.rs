@@ -5,8 +5,9 @@ mod common;
 use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
-    Actor, AreaId, BlockId, Cell, FieldKind, Filter, Grant, Layout, Match, Mutation, PageId,
-    Permission, Proposal, Sensitive, Target, Template,
+    Actor, Allows, AreaId, AutomationSetup, BlockId, Capability, Cell, ChartSource, ChartValue,
+    Error, FieldKind, Filter, Grant, Layout, Match, Mutation, Origin, PageId, Permission, Proposal,
+    Purge, Request, SectionEdit, Sensitive, Step, Target, Template, Trigger,
 };
 use serde_json::{Value, json};
 
@@ -440,7 +441,7 @@ fn an_agent_builds_nothing_on_a_table_its_role_cannot_read() {
         view[key] = value;
         view
     };
-    for (command, args) in [
+    let asked = [
         (
             "field add",
             json!({"table": "Tasks", "name": "To", "kind": "link", "to": "Pay"}),
@@ -474,17 +475,129 @@ fn an_agent_builds_nothing_on_a_table_its_role_cannot_read() {
             "option add",
             json!({"table": "Tasks", "field": "Boss", "name": "Mara"}),
         ),
-    ] {
-        let failure = desk.liq(command, args.clone()).unwrap_err();
-        let told = ["not_found", "denied", "hidden"];
-        assert!(told.contains(&failure.code.as_str()), "{args}: {failure:?}");
-    }
+    ];
+    let refused = |desk: &mut Desk| {
+        let refused = asked.iter().map(|(command, args)| {
+            let failure = desk.liq(command, args.clone()).unwrap_err();
+            let told = ["not_found", "denied", "hidden"];
+            assert!(told.contains(&failure.code.as_str()), "{args}: {failure:?}");
+            format!("{command} {args}: {failure:?}")
+        });
+        refused.collect::<Vec<_>>()
+    };
+    let before = refused(&mut desk);
     let hidden = json!([{"name": "A"}, {"name": "B", "kind": "link", "table": "Pay"}]);
     assert_eq!(
         desk.table_new("Tickets", hidden).unwrap_err().code,
         "not_found"
     );
     assert_eq!(desk.w.history(None, 100).unwrap().len(), actions);
+    apply(&mut desk.w, Mutation::DeleteTable { block: pay.clone() }).unwrap();
+    assert_eq!(refused(&mut desk), before);
+    desk.w.purge(&owner(), &Purge::Table(pay)).unwrap();
+    assert_eq!(refused(&mut desk), before);
+}
+
+#[test]
+fn no_change_tells_an_agent_that_a_table_it_cannot_read_was_deleted() {
+    let mut desk = Desk::new(Template::CanEdit);
+    let secrets = area(&mut desk.w, "Secrets");
+    let pay = table_in_area(&mut desk.w, &secrets, "Pay");
+    let rate = field(&mut desk.w, &pay, "Rate", FieldKind::Number);
+    let page = desk.page.clone();
+    let (tasks, view) = table(&mut desk.w, &page, "Tasks");
+    let boss = field(&mut desk.w, &tasks, "Boss", FieldKind::Link);
+    let link = Mutation::SetFieldLink {
+        block: tasks.clone(),
+        field: boss.clone(),
+        table: Some(pay.clone()),
+    };
+    apply(&mut desk.w, link).unwrap();
+    let area = desk.area.clone();
+    let copied = common::page(&mut desk.w, &area, "Sums");
+    let (sum, _) = section(&mut desk.w, &copied, None, "Paid");
+    let value = SectionEdit::Value {
+        at: 1,
+        formula: format!("SUM({{{pay}.{rate}}})"),
+    };
+    let edit = Mutation::EditSection {
+        page: copied.clone(),
+        block: sum,
+        edits: vec![value],
+    };
+    apply(&mut desk.w, edit).unwrap();
+    let drawn = chart_block(&mut desk.w, &page);
+    let grant = Grant {
+        target: Target::Area(area),
+        allows: EDIT,
+    };
+    let makes = Grant {
+        target: Target::Workspace,
+        allows: Allows {
+            apply: true,
+            ..Allows::default()
+        },
+    };
+    let narrow = role(&mut desk.w, vec![grant, makes], Sensitive::ALL.into());
+    allow_role(&mut desk.w, narrow);
+    let automation = AutomationSetup {
+        name: "Boss".into(),
+        trigger: Some(Trigger::RowAdded(tasks.clone())),
+        conditions: vec![Filter {
+            field: boss.clone(),
+            matches: Match::NotEmpty,
+        }],
+        steps: vec![
+            Step::Notify {
+                message: "New".into(),
+            }
+            .into(),
+        ],
+        outside: false,
+    };
+    let source = ChartSource::Table(pay.clone());
+    let changes = [
+        Mutation::CreateAutomation {
+            setup: Box::new(automation),
+        },
+        set_chart(&page, &drawn, source, ChartValue::Count),
+        Mutation::SetViewTables {
+            page: page.clone(),
+            view,
+            tables: vec![tasks.clone(), pay.clone()],
+        },
+        Mutation::DuplicatePage {
+            page: copied,
+            template: false,
+            with: Default::default(),
+            id: None,
+        },
+        Mutation::SetFieldLink {
+            block: tasks.clone(),
+            field: boss.clone(),
+            table: None,
+        },
+        Mutation::RemoveField {
+            block: tasks,
+            field: boss,
+        },
+    ];
+    let refused = |desk: &mut Desk| {
+        let refused = changes.iter().map(|mutation| {
+            let asked = Request {
+                actor: desk.agent.clone(),
+                origin: Origin::Cli,
+                mutation: mutation.clone(),
+            };
+            desk.w.apply(asked).map(|_| ()).unwrap_err()
+        });
+        refused.collect::<Vec<_>>()
+    };
+    let before = refused(&mut desk);
+    let unread = |failure: &Error| matches!(failure, Error::Denied { capability: Capability::Read, table } if table.is_empty());
+    assert!(before.iter().all(unread), "{before:?}");
+    apply(&mut desk.w, Mutation::DeleteTable { block: pay }).unwrap();
+    assert_eq!(refused(&mut desk), before);
 }
 
 #[test]
