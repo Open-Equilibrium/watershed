@@ -156,6 +156,8 @@ void main() {
     await tap(tester, find.text('Open'));
     late.complete();
     await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('sort')));
+    await tap(tester, find.text('Newest shown'));
     expectNone(find.text('Older work'));
     expectOne(find.text('Load more'));
   });
