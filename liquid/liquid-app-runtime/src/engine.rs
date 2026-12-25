@@ -10,11 +10,14 @@ use rquickjs::{
     ArrayBuffer, Context, Ctx, Error as JsError, Function, IntoJs, Module, Object, Persistent,
     Runtime, Value,
     loader::{ImportAttributes, Loader, Resolver},
-    module::Declared,
+    module::{Declared, WriteOptions},
     prelude::{List, Rest},
 };
 use serde_json::Value as Json;
-use std::{borrow::Cow, cell::RefCell, rc::Rc};
+use std::{
+    cell::{OnceCell, RefCell},
+    rc::Rc,
+};
 
 const HOST_GLOBAL: &str = "__liquid_host";
 const CSS_GLOBAL: &str = "__liquid_css";
@@ -32,9 +35,31 @@ fn kanji() -> String {
 }
 
 #[derive(Clone)]
-struct AppModules(Rc<Modules>);
+pub struct Program {
+    pub modules: Rc<Modules>,
+    sdk: Rc<OnceCell<Vec<u8>>>,
+}
 
-impl Resolver for AppModules {
+impl Program {
+    pub fn new(modules: Modules) -> Self {
+        Self {
+            modules: Rc::new(modules),
+            sdk: Rc::default(),
+        }
+    }
+
+    fn sdk<'js>(&self, ctx: &Ctx<'js>) -> rquickjs::Result<Module<'js, Declared>> {
+        if let Some(compiled) = self.sdk.get() {
+            return unsafe { Module::load(ctx.clone(), compiled) };
+        }
+        let module = Module::declare(ctx.clone(), SDK_MODULE, sdk_for(&self.modules).as_ref())?;
+        let compiled = module.write(WriteOptions::default())?;
+        self.sdk.get_or_init(|| compiled);
+        Ok(module)
+    }
+}
+
+impl Resolver for Program {
     fn resolve(
         &mut self,
         _: &Ctx<'_>,
@@ -42,24 +67,23 @@ impl Resolver for AppModules {
         name: &str,
         _: Option<ImportAttributes<'_>>,
     ) -> rquickjs::Result<String> {
-        resolve(|file| self.0.contains_key(file), base, name)
+        resolve(|file| self.modules.contains_key(file), base, name)
             .ok_or_else(|| JsError::new_resolving(base, name))
     }
 }
 
-impl Loader for AppModules {
+impl Loader for Program {
     fn load<'js>(
         &mut self,
         ctx: &Ctx<'js>,
         name: &str,
         _: Option<ImportAttributes<'js>>,
     ) -> rquickjs::Result<Module<'js, Declared>> {
-        let code = match self.0.get(name) {
-            Some(built) => Cow::Borrowed(built.code.as_str()),
-            None if name == SDK_MODULE => sdk_for(&self.0),
-            None => return Err(JsError::new_loading(name)),
-        };
-        Module::declare(ctx.clone(), name, code.as_ref())
+        match self.modules.get(name) {
+            Some(built) => Module::declare(ctx.clone(), name, built.code.as_str()),
+            None if name == SDK_MODULE => self.sdk(ctx),
+            None => Err(JsError::new_loading(name)),
+        }
     }
 }
 
@@ -73,23 +97,24 @@ pub struct Engine {
 
 impl Engine {
     pub fn new(
-        modules: Rc<Modules>,
+        program: &Program,
         entry: &str,
         channel: Rc<RefCell<Channel>>,
     ) -> Result<Self, AppError> {
-        let code = modules
+        let code = program
+            .modules
             .get(entry)
             .ok_or_else(|| build(format!("the App has no entry file {entry}")))?;
         let runtime = Runtime::new().map_err(unavailable)?;
         runtime.set_memory_limit(MEMORY_LIMIT_BYTES);
         runtime.set_max_stack_size(STACK_LIMIT_BYTES);
-        let faults = Faults::new(modules.clone(), entry.ends_with(".tsx"));
+        let faults = Faults::new(program.modules.clone(), entry.ends_with(".tsx"));
         let (expiring, tracking) = (faults.clone(), faults.clone());
         runtime.set_interrupt_handler(Some(Box::new(move || expiring.expired())));
         runtime.set_host_promise_rejection_tracker(Some(Box::new(
             move |ctx, promise, reason, handled| tracking.track(&ctx, &promise, &reason, handled),
         )));
-        runtime.set_loader(AppModules(modules.clone()), AppModules(modules.clone()));
+        runtime.set_loader(program.clone(), program.clone());
         let context = Context::full(&runtime).map_err(unavailable)?;
         let given: Rc<RefCell<Vec<u8>>> = Rc::default();
         let hand = given.clone();
@@ -284,9 +309,9 @@ mod tests {
             code,
             ..Default::default()
         });
-        let modules = Rc::new(Modules::from([("app.ts".to_owned(), built)]));
+        let program = Program::new(Modules::from([("app.ts".to_owned(), built)]));
         let channel = Channel::new(std::io::empty(), std::io::sink());
-        let mut engine = Engine::new(modules, "app.ts", Rc::new(RefCell::new(channel))).unwrap();
+        let mut engine = Engine::new(&program, "app.ts", Rc::new(RefCell::new(channel))).unwrap();
         engine.faults.expire();
         let error = engine.call("spin", &[]).unwrap_err();
         assert_eq!(error.kind(), crate::AppErrorKind::Limit);
