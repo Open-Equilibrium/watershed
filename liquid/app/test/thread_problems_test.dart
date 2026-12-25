@@ -92,6 +92,16 @@ void main() {
     expectNone(signedOut);
   });
 
+  testWidgets('a problem of the thread’s provider stays while its host does '
+      'not answer', (tester) async {
+    final chat = await show(tester);
+    await chat.setTurns([runningTurn(1)]);
+    chat.host.failures['providerStatuses'] = 'timed out';
+    await chat.setTurns([turnOf(1)]);
+    expect(chat.host.failures, isEmpty);
+    expectOne(signedOut);
+  });
+
   testWidgets('a dismissed provider problem stays away in other threads until '
       'it changes', (tester) async {
     final chat = await show(tester);

@@ -37,6 +37,15 @@ BridgeGitStatus checkout({
   pullRequest: pullRequest,
 );
 
+const _merged = BridgeBranchPullRequest(
+  number: 7,
+  title: 'Add a feature',
+  url: 'https://github.com/o/r/pull/7',
+  state: 'merged',
+  draft: false,
+  base: 'main',
+);
+
 class SteppedGit() extends FakeGit {
   final progress = StreamController<BridgeGitProgress>();
 
@@ -86,4 +95,29 @@ void main() {
       expect(errors.last, 'Git initialization failed: no permission');
     },
   );
+
+  testWidgets('a merged pull request that could not be read is read again '
+      'until it is shown', (tester) async {
+    final git = FakeGit(status: checkout(pullRequest: _merged))
+      ..failures['pullRequest'] = 'offline';
+    final state = gitState(git);
+    void shown() {}
+    state.pullRequest.addListener(shown);
+    await tester.pumpAndSettle();
+    expect(state.pullRequest.value, isNull);
+    expect(errors, isEmpty);
+
+    await tester.pump(pullRequestInterval(const []));
+    await tester.pumpAndSettle();
+    expect(state.pullRequest.value?.number, _merged.number);
+    expect(git.reads['pullRequest'], 2);
+    await tester.pump(pullRequestInterval(const []));
+    expect(git.reads['pullRequest'], 2);
+
+    git.failures['pullRequest'] = 'offline';
+    await state.refreshPullRequest();
+    expect(errors, ['Could not read this pull request: offline']);
+    expect(state.pullRequest.value?.number, _merged.number);
+    state.pullRequest.removeListener(shown);
+  });
 }

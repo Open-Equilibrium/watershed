@@ -1006,6 +1006,23 @@ void main() {
     hosts.dispose();
   });
 
+  testWidgets('a connected host that did not say which Workspace it follows '
+      'is asked again', (tester) async {
+    var fails = true;
+    reading = () async {
+      if (fails) throw StateError('timed out');
+    };
+    final hosts = controller();
+    (hosts.links as FakeLinks).reach(null);
+    await tester.pump();
+    expect(hosts.followsOf(null), isNull);
+
+    fails = false;
+    await tester.pump(AgentHostsController.again);
+    expect(hosts.followsOf(null), studio);
+    hosts.dispose();
+  });
+
   testWidgets('the Settings nav is 200 px wide and shows every page without '
       'scrolling', (tester) async {
     await show(tester, controller());

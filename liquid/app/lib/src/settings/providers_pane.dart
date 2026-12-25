@@ -110,10 +110,21 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
   }
 
   Future<void> _probe(String instance) async {
+    Object? failed;
     try {
       await queue((host) => host.refreshProvider(instance));
-    } on Object catch (_) {}
+    } on Object catch (error) {
+      failed = error;
+    }
     if (mounted) await _changed();
+    if (!mounted || failed == null) return;
+    final name = _statuses
+        ?.where((status) => status.instance == instance)
+        .firstOrNull
+        ?.name;
+    setState(
+      () => _refused[instance] = 'Could not check ${name ?? instance}: $failed',
+    );
   }
 
   Future<List<String>> _using(HostBackend host, String instance) async {

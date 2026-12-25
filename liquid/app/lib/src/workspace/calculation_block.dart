@@ -160,7 +160,9 @@ class _CalculationBlockState() extends NamedBlockState<CalculationBlock> {
           _linkTargets = loaded.links;
         });
       }
-    } on Object catch (_) {}
+    } on Object catch (error) {
+      _report(error);
+    }
   }
 
   List<Suggestion> _known(BridgeLine editing) => [

@@ -581,8 +581,10 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   @override
-  Future<List<BridgeProviderStatus>> providerStatuses() async =>
-      providerStatusList;
+  Future<List<BridgeProviderStatus>> providerStatuses() async {
+    await hook('providerStatuses');
+    return providerStatusList;
+  }
 
   final refreshedProviders = <String>[];
 

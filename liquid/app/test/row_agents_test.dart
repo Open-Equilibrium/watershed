@@ -300,6 +300,27 @@ void main() {
     expect(bench.host.session.calls.last, 'stop');
   });
 
+  testWidgets('turns that could not be read are read again', (tester) async {
+    final bench = await _bench(tester, agent: true);
+    final worker = bench.table.accept('r1', 'home');
+    bench.host
+      ..threadList = [threadOf('home', running: true)]
+      ..session.failures['turns'] = 'timed out'
+      ..session.turnList = [_turn(1, .running, worker.assignment)];
+    await bench.session.loadThreads();
+    bench.of('r1', worker);
+    await tester.pumpAndSettle();
+    expect(bench.of('r1', worker)!.stage, RowStage.unknown);
+    await tester.pumpAndSettle();
+    expect(bench.host.session.reads['turns'], 1);
+
+    bench.agents.addListener(() => bench.of('r1', worker));
+    await tester.pump(RowAgents.again);
+    await tester.pumpAndSettle();
+    expect(bench.of('r1', worker)!.stage, RowStage.working);
+    expect(bench.host.session.reads['turns'], 2);
+  });
+
   testWidgets('stopping a row never touches the turn of the next one', (
     tester,
   ) async {

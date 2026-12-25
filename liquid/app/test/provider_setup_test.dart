@@ -680,6 +680,17 @@ void main() {
       expect(changes, 2);
     });
 
+    testWidgets('that could not be checked once switched on say so', (
+      tester,
+    ) async {
+      await show(tester, [_status(null, enabled: false)]);
+      host.failures['refreshProvider'] = 'timed out';
+      await tap(tester, find.bySemanticsLabel('Enable Codex'));
+      expect(host.calls, contains('enable provider codex'));
+      expectOne(find.text('Could not check Codex: timed out'));
+      expect(changes, 1);
+    });
+
     testWidgets('are removed after a question, the built-in ones never', (
       tester,
     ) async {
