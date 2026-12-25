@@ -27,18 +27,19 @@ pub fn read_csv(bytes: &[u8], separator: Option<char>, most: usize) -> CsvFile {
     };
     let separator = separator.or(possible.first().copied());
     let mut records = Records::of(text, separator.unwrap_or(NONE));
-    let (mut rows, mut total, mut cells, mut width) = (Vec::new(), 0, 0, 0);
+    let (mut rows, mut total, mut cut, mut width) = (Vec::new(), 0, false, 0);
     while let Some(mut row) = records.next_filled(MAX_FIELDS + 1) {
         if row.iter().all(|cell| cell.trim().is_empty()) {
             continue;
         }
         total += 1;
-        if rows.len() == most || cells > MAX_IMPORTED_CELLS {
+        let wider = width.max(row.len());
+        cut |= rows.len() == most || rows.len() * wider > MAX_IMPORTED_CELLS;
+        if cut {
             continue;
         }
         row.iter_mut().for_each(let_run);
-        width = width.max(row.len());
-        cells += row.len();
+        width = wider;
         rows.push(row);
         if width > MAX_FIELDS {
             break;

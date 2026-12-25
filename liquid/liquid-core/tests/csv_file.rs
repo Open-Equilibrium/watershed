@@ -135,3 +135,16 @@ fn bytes_that_are_no_text_at_all_are_read_without_a_panic() {
     let zip: Vec<u8> = (0..4_000u32).map(|at| (at * at % 251) as u8).collect();
     read(zip);
 }
+
+#[test]
+fn a_small_file_with_one_wide_line_takes_no_more_room_than_the_cells_of_an_import() {
+    let mut text = vec!["x"; 500].join(",");
+    text.push_str(&"\ny".repeat(20_000));
+    let file = read_csv(text.as_bytes(), Some(','), 20_001);
+    assert_eq!((file.total, file.rows.len()), (20_001, 401));
+    let mut text = "y\n".repeat(20_000);
+    text.push_str(&vec!["x"; 500].join(","));
+    let file = read_csv(text.as_bytes(), Some(','), 20_001);
+    assert_eq!((file.total, file.rows.len()), (20_001, 20_000));
+    assert_eq!(file.rows[0].len(), 1);
+}
