@@ -8,8 +8,8 @@ use common::*;
 use liquid_core::{
     AutomationSetup, BlockId, Cell, CellInput, ChartKind, ChartSetup, ChartSource, ChartValue,
     Error, FieldId, FieldKind, FieldUse, Fill, Filter, MAX_FILTER_TEXT, Match, Mutation::*,
-    NumberFormat, NumberStyle, OptionId, Origin, Place, RowId, RowQuery, Sort, Step, Trigger,
-    Unsure,
+    NumberFormat, NumberStyle, OptionId, Origin, Place, RowId, RowQuery, Sort, Step, Total,
+    Trigger, Unsure,
 };
 
 fn sheet() -> (Workspace, BlockId) {
@@ -931,19 +931,24 @@ fn a_use_offered_for_a_kind_of_field_is_accepted_and_one_not_offered_is_refused(
                     several: false,
                 },
             };
-            let taken = apply(&mut w, mutation);
-            let what = format!("{wanted:?} of {kind:?}: {taken:?}");
-            if kind.serves(*wanted) {
-                assert!(matches!(taken, Ok(_) | Err(Error::NoChange)), "{what}");
-            } else if !matches!(
-                wanted,
-                FieldUse::Filter | FieldUse::Condition | FieldUse::Set | FieldUse::Copy
-            ) {
-                assert_eq!(
-                    taken.err(),
-                    Some(Error::WrongKind),
-                    "{wanted:?} of {kind:?}"
-                );
+            let total = (*wanted == FieldUse::Sum).then(|| SetTabTotal {
+                page: page.clone(),
+                view: view.clone(),
+                tab: tab.clone(),
+                field: used.clone(),
+                total: Some(Total::Sum),
+            });
+            for mutation in [Some(mutation), total].into_iter().flatten() {
+                let taken = apply(&mut w, mutation).err();
+                let what = format!("{wanted:?} of {kind:?}: {taken:?}");
+                match (wanted, kind) {
+                    _ if kind.serves(*wanted) => {
+                        assert!(matches!(taken, None | Some(Error::NoChange)), "{what}");
+                    }
+                    (FieldUse::Copy, Kind::Link)
+                    | (FieldUse::Filter | FieldUse::Condition | FieldUse::Set, _) => {}
+                    _ => assert_eq!(taken, Some(Error::WrongKind), "{what}"),
+                }
             }
         }
     }
