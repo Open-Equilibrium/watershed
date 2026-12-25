@@ -162,11 +162,7 @@ pub(crate) fn projects(shell: &Value, settings: &Value) -> Vec<TaskProject> {
 
 impl Host {
     pub async fn task_projects(&self) -> Result<Vec<TaskProject>, String> {
-        let shell = self
-            .client
-            .first("orchestration.subscribeShell")
-            .await?
-            .ok_or("T3 sent no projects")?;
+        let shell = crate::host::fresh_shell(&self.client).await?;
         Ok(projects(&shell, &self.config().await?["settings"]))
     }
 }

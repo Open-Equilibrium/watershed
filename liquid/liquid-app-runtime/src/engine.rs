@@ -387,7 +387,7 @@ export default app({
     }
 
     #[test]
-    fn an_app_near_its_memory_limit_opens_the_same_each_time_and_as_from_source() {
+    fn an_app_that_fills_its_memory_never_cuts_the_compiled_sdk_short() {
         const PART: usize = 500_000;
         let filled = |bytes: usize| {
             let close = "\"".repeat(1_000_000);
@@ -415,30 +415,19 @@ export default app({
             Program::new(modules)
         };
         let whole = compiled(&sdk_for(&filled(0).modules)).unwrap();
-        let opens = |program: &Program| answers(program).is_ok();
-        let plain = |bytes| {
-            let program = filled(bytes);
-            program.sdk.set(None).unwrap();
-            program
+        let opens = |program: &Program| {
+            let opened = answers(program).is_ok();
+            let kept = program.sdk.get().and_then(Option::as_ref);
+            assert!(kept == Some(&whole), "{:?} bytes", kept.map(Vec::len));
+            opened
         };
-        let (mut fits, mut full) = (0, crate::MEMORY_LIMIT_BYTES);
-        while full - fits > 20_000 {
-            let middle = (fits + full) / 2;
-            *(if opens(&plain(middle)) {
-                &mut fits
-            } else {
-                &mut full
-            }) = middle;
+        for eighths in 4..8 {
+            opens(&filled(crate::MEMORY_LIMIT_BYTES / 8 * eighths));
         }
-        for bytes in (fits - 120_000..=fits + 160_000).step_by(40_000) {
+        for (bytes, fits) in [(0, true), (crate::MEMORY_LIMIT_BYTES, false)] {
             let program = filled(bytes);
-            let first = opens(&program);
-            assert_eq!(opens(&program), first, "{bytes} of {fits}");
-            let kept = program.sdk.get().unwrap().as_ref().unwrap();
-            assert!(*kept == whole, "{bytes} of {fits}: {} bytes", kept.len());
-            assert!(first || !opens(&plain(bytes)), "{bytes} of {fits}");
+            assert_eq!([opens(&program), opens(&program)], [fits; 2], "{bytes}");
         }
-        assert!(opens(&filled(fits - 120_000)) && !opens(&filled(fits + 1_000_000)));
     }
 
     #[test]

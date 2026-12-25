@@ -32,8 +32,8 @@ impl T3 {
         let (held, refusing) = (settings.clone(), refuses.clone());
         let fake = Fake::start(move |tag, payload, id| {
             let mut held = held.lock().unwrap();
-            if tag == "server.getConfig" {
-                return vec![answer(id, json!({"settings": *held}))];
+            if tag == "server.getSettings" {
+                return vec![answer(id, held.clone())];
             }
             if refusing.load(Ordering::SeqCst) {
                 let message = format!("Cannot save {payload}");
@@ -560,7 +560,7 @@ async fn a_push_cut_off_while_it_waits_still_counts_as_not_taken() {
     let (client, homes, tools) = (t3.client().await, homes(&fixture), Tools::default());
     tokio::select! {
         _ = tools.push(&fixture.store, &homes, &client) => panic!("T3 never answers"),
-        () = t3.received("server.getConfig", 1) => {}
+        () = t3.received("server.getSettings", 1) => {}
     }
     assert!(tools.outcome().failure.is_some());
 }

@@ -78,6 +78,7 @@ mixin NamedState<T extends StatefulWidget> on State<T> {
     },
   );
   late final nameFocus = FocusNode(debugLabel: nameLabel);
+  VoidCallback? _nameFinished;
 
   WorkspaceState? get nameOwner;
   String get nameLabel;
@@ -87,7 +88,7 @@ mixin NamedState<T extends StatefulWidget> on State<T> {
   @override
   void initState() {
     super.initState();
-    nameOwner?.finishing.add(name.typed);
+    _nameFinished = nameOwner?.finishing.add(name.typed);
     nameFocus.addListener(() {
       if (!nameFocus.hasFocus) finishName();
     });
@@ -103,7 +104,7 @@ mixin NamedState<T extends StatefulWidget> on State<T> {
 
   @override
   void dispose() {
-    nameOwner?.finishing.remove(name.typed);
+    _nameFinished?.call();
     name.dispose();
     nameFocus.dispose();
     super.dispose();
