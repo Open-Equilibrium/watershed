@@ -25,13 +25,15 @@ CASES = (
     ({"tooling", "flutter"}, "liquid/app/test/main_test.dart liquid/app/integration_test/app_test.dart"),
     ({"tooling", "macos_app"}, "liquid/app/macos/Runner/AppDelegate.swift tests/test_macos_app_worker.py scripts/check_release_bundle.py"),
     ({"tooling", "flutter", "macos_app"}, "liquid/app/lib/main.dart liquid/app/pubspec.lock liquid/app/hook/build.dart"),
+    ({"tooling", "rust", "macos_app"}, "liquid/llama.lock scripts/build-llama.mjs"),
+    ({"tooling", "rust"}, "scripts/check-llama-advisories.mjs"),
     ({"tooling", "installer"}, "meta-harness/install.sh scripts/package-meta-harness.mjs scripts/package_meta_harness.py "
                                "tests/test_meta_harness_install.py"),
     (LIQUID, "liquid/liquid-core/src/lib.rs liquid/liquid-core/README.md liquid/liquid-bridge/rust-toolchain.toml "
              "liquid/liquid-cli/skills/liquid-apps/SKILL.md"),
     ({"tooling", "rust", "macos_app", "meta_harness"}, "liquid/liquid-cli/src/main.rs"),
     ({"tooling", "rust", "meta_harness"}, "meta-harness/meta-harness-cli/src/main.rs meta-harness/meta-harness-launcher/src/main.rs"),
-    (LIQUID | {"meta_harness"}, "meta-harness/meta-harness-core/src/lib.rs shared/visible-text/src/lib.rs "
+    (LIQUID | {"meta_harness"}, "meta-harness/meta-harness-core/src/lib.rs shared/visible-text/src/lib.rs shared/confined-worker/src/lib.rs "
                                "liquid/liquid-channel/src/lib.rs liquid/liquid-app-runtime/src/sdk/view.js"),
     (EVERY, "meta-harness/t3.lock Cargo.lock rust-toolchain.toml package.json .github/workflows/ci.yml "
             "scripts/run-python.mjs scripts/ci-product-scope.mjs scripts/gate.mjs scripts/new.py scripts/check-new.mjs "
@@ -152,7 +154,7 @@ print(json.dumps(json.load(open('../api'))[sys.argv[2]]))
 """)
             stub.chmod(0o755)
             env = dict(PATH=f"{root}:{os.environ['PATH']}", GITHUB_REF="refs/heads/main", GITHUB_SHA=push,
-                       GITHUB_REPOSITORY=main.REPO, RUST_HASH="rust", NATIVE_HASH="native")
+                       GITHUB_REPOSITORY=main.REPO, RUST_HASH="rust", NATIVE_HASH="native", LLAMA_HASH="llama")
             self.assertEqual(scope("push", {"before": before}, **env), (before, set()))
             (root / "called").unlink()
             self.assertEqual(scope("pull_request", {"pull_request": {"base": {"sha": before}}}, **env), (before, EVERY))

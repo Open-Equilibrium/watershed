@@ -11,6 +11,8 @@ import 'workspace_state.dart';
 String get thisComputer =>
     defaultTargetPlatform == .macOS ? 'this Mac' : 'this computer';
 
+const waitsForMemory = 'Waits for free memory';
+
 String gigabytes(int bytes) => '${(bytes / 1e9).toStringAsFixed(1)} GB';
 
 String memoryOf(int bytes) => '${(bytes / (1 << 30)).round()} GB';

@@ -48,9 +48,17 @@ pub fn liq_link_in(home: &Path) -> PathBuf {
     home.join(SUPPORT_DIR).join("bin/liq")
 }
 
-pub fn liq_link() -> Result<PathBuf, String> {
+fn home() -> Result<PathBuf, String> {
     let home = std::env::var_os("HOME").ok_or("HOME is not set")?;
-    Ok(liq_link_in(Path::new(&home)))
+    Ok(home.into())
+}
+
+pub fn support_folder() -> Result<PathBuf, String> {
+    Ok(home()?.join(SUPPORT_DIR))
+}
+
+pub fn liq_link() -> Result<PathBuf, String> {
+    Ok(liq_link_in(&home()?))
 }
 
 #[cfg(unix)]
@@ -74,8 +82,7 @@ pub fn off_path(socket: &Path) -> PathBuf {
 }
 
 pub fn socket_path() -> Result<PathBuf, String> {
-    let home = std::env::var_os("HOME").ok_or("HOME is not set")?;
-    Ok(socket_path_in(Path::new(&home)))
+    Ok(socket_path_in(&home()?))
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

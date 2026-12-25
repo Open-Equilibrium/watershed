@@ -124,6 +124,14 @@ Watershed-authored files remain licensed under `AGPL-3.0-only` unless otherwise 
 - Copyright notice: `Copyright (c) 2026 kepano`; `Copyright (c) 2026 Lucide Icons and Contributors`
 - Upstream/source: `obsidianmd/pele`, the version that `liquid/viewers.lock` pins.
 
+## llama.cpp
+
+- Purpose: runs the Local model (ADR-0400): its library for the processor and Metal, unchanged, built from source by `scripts/build-llama.mjs` and linked into `liquid-model-worker`. The model itself is not shipped; a person downloads it under its own license, which the app names.
+- License: MIT.
+- License text: `liquid/app/assets/licenses/LICENSE-llama.cpp`, shipped as an app asset and shown in Settings → General → Licenses.
+- Copyright notice: `Copyright (c) 2023-2026 The ggml authors`
+- Upstream/source: `ggml-org/llama.cpp`, the commit that `liquid/llama.lock` pins.
+
 ## T3 Code and opencode preview code
 
 - Purpose: `liquid/app/assets/office/viewer/` and parts of `liquid/app/assets/previews/`, adapted from T3 Code 0.1.17, whose Office viewer is adapted from opencode.

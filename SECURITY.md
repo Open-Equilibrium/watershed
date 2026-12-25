@@ -258,6 +258,17 @@ Only the App worker executes App code. It refuses code without a declared Confin
 
 **Accepted risks.** The platform's text engine and HarfBuzz still read the rebuilt fonts, App-supplied layout rules included, in Liquid's key-holding process, which also decodes App images. Rebuilt fonts are tested on macOS only. Confinement bounds exposure to memory-safety flaws in QuickJS-NG's C code. Startup needs root directory access, revealing names in `/` without granting access to their contents. Apps can learn the Mac's time zone.
 
+## Local model
+
+Only the model worker runs the [Local model](GLOSSARY.md#liquid-primitives). Liquid starts it only under Confinement and only on a Mac with Apple silicon; elsewhere there is no Local model until that platform's Confinement is approved.
+
+- **Rights.** [Its Seatbelt profile](liquid/liquid-model-runtime/src/host.rs) denies by default. The worker may use the graphics chip and Apple's shader compiler and read macOS's folder of drivers, the names at the top of the disk, the times and size of the folder it lies in, the size of the memory and of a memory page, and the version of macOS. No other file, no writing, no network, no other program. It holds only the two pipes to Liquid and the model file, open for reading, and gets no environment. It never learns a serial number, hardware ID, the kind of Mac or the names of devices, programs or accounts, its own path apart.
+- **Model file.** Only a click downloads it, over HTTPS, into a folder only the owner may open. Before every start Liquid compares the opened file with the SHA-256 it was built with and hands the worker that same open file, never a path.
+- **Texts.** The worker sees the instruction, the examples and the fields the step may read, and answers with one number per option, which Liquid checks. Text of a row cannot end Liquid's own part of the message.
+- **Limits.** One model runs per account, one row at a time. Liquid starts none while memory is short, ends it when memory runs out or no row came for two minutes, and after two minutes without an answer.
+
+**Accepted risks.** Apple's graphics driver and shader compiler run outside the Confinement and work on what the rows' texts become; such a text could reach a flaw in them or in llama.cpp's C++ code, and the driver is part of the kernel, so a flaw there reaches the whole Mac. Code that takes over the worker keeps the reads above, can ask whether the Mac has a device of a given kind, and can notice when a program ends whose number it guesses. A program of the same account could change the model file after the check. The maintainer approved this on 2026-12-24.
+
 ## Liquid Browser tab
 
 The macOS Browser is Liquid's own WebKit view (`BrowserView`). Liquid's scripts and channels live in a script world of their own, which no page can reach.
@@ -325,12 +336,14 @@ Liquid builds libghostty from source (`source: compile`), never prebuilt. Both l
 
 [`liquid/viewers.lock`](liquid/viewers.lock) pins the six npm packages of the Office viewer and pele, which draws Mermaid diagrams, with their SHA-512. [The installer](scripts/install-viewers.mjs) runs no package script, unpacks an archive only after its digest matches, packs only the files the viewer needs, removes only files an earlier inventory names and writes the inventory of the installed files last; an app build whose viewer, lock or installer differs from the inventory, or that has none after an interrupted installation, fails. Registry signatures and build provenance of these versions are verified. **Accepted risks:** both projects are young; the Office viewer has one npm maintainer, pele four. pele's bundle was rebuilt byte for byte from its public source. Of the Office engines only the font decoder was rebuilt byte for byte from source; for the others the provenance record is the only proof.
 
+[`liquid/llama.lock`](liquid/llama.lock) pins llama.cpp by commit and the SHA-256 of its source. [The build](scripts/build-llama.mjs) compiles only the library for the processor and Metal, without server, network or tools, and an app build without it fails. Dependabot and `cargo audit` do not know it, so CI reads [its advisories](https://github.com/ggml-org/llama.cpp/security/advisories) and fails until a person has judged each new one and moved the time in the lock. **Accepted risk:** its C++ parsers had several memory flaws; the Local model gives them only one fixed file and the texts of rows.
+
 Foreign code that Watershed changes is copied to `liquid/third-party/`, today only the crate `hexane` (ADR-0409): the published source without its tests and benches, checked against the published checksum. `[patch.crates-io]` puts it in place of the published crate. [A test](tests/test_third_party.py) fails when a file of the copy changes or when Automerge asks for another version, so that the change cannot silently drop out. Format, lint, comment and coverage rules skip the copy; `cargo deny` checks its license, and because `cargo audit` passes over local crates, CI audits the published version named in `liquid/third-party/Cargo.lock` as well.
 
 Every dependency addition or pin change, including Dependabot, checks the new version before merge and states the result in the PR. The review covers the real upstream behind registry links, release-line support, maintainers, releases, platform bug responses and RustSec, GHSA, OSV and upstream advisories, including for vendored C libraries.
 
 [Dependabot](.github/dependabot.yml) groups weekly Cargo, pub, npm and GitHub Actions updates at least three days old. The monthly audit extends beyond automation.
 
-- **Builds.** Both `rust-toolchain.toml` files, Flutter in `liquid/app/pubspec.yaml`, `.node-version`, pnpm, [CI tools and downloads](.github/workflows/ci.yml) including flutter_rust_bridge codegen, [T3](meta-harness/t3.lock) and its declared Node version, [the Office viewer and pele](liquid/viewers.lock).
+- **Builds.** Both `rust-toolchain.toml` files, Flutter in `liquid/app/pubspec.yaml`, `.node-version`, pnpm, [CI tools and downloads](.github/workflows/ci.yml) including flutter_rust_bridge codegen, [T3](meta-harness/t3.lock) and its declared Node version, [the Office viewer and pele](liquid/viewers.lock), [llama.cpp](liquid/llama.lock).
 - **Native dependencies.** Vendored C including SQLCipher and OpenSSL, [third-party material](THIRD_PARTY_NOTICES.md), Bubblewrap and `sandbox-exec`. For libghostty, flterm and Zig, include pins, checksums, releases, advisories and maintainers.
 - **Upstreams.** Verify identity, maintainer concentration, releases, platform bug responses and upstream-only advisories for untrusted input parsers, cryptography and native code.

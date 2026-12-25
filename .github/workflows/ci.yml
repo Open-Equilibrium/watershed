@@ -67,6 +67,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
           RUST_HASH: ${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml') }}
+          LLAMA_HASH: ${{ hashFiles('liquid/llama.lock', 'scripts/build-llama.mjs') }}
           NATIVE_HASH: ${{ env.ZIG_VERSION }}-${{ env.GHOSTTY_COMMIT }}-${{ hashFiles('liquid/app/pubspec.yaml', 'liquid/app/pubspec.lock') }}
         run: node scripts/ci-product-scope.mjs
 
@@ -149,6 +150,12 @@ jobs:
       - name: Check Node advisories
         if: needs.scope.outputs.product == 'true'
         run: pnpm audit
+
+      - name: Check llama.cpp advisories
+        if: needs.scope.outputs.rust == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-llama-advisories.mjs
 
       - name: Render HTML docs
         run: node scripts/check-html-render.mjs
@@ -530,6 +537,19 @@ jobs:
       - *t3
       - *test-tools
       - *restore-target
+      - &restore-llama
+        name: Restore llama.cpp build
+        id: llama
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: liquid/liquid-model-runtime/engine
+          key: llama-v1-${{ runner.os }}-${{ hashFiles('liquid/llama.lock', 'scripts/build-llama.mjs') }}
+
+      # Keeps a restored build only when its lock, script and files match its inventory.
+      - name: Build pinned llama.cpp
+        if: needs.scope.outputs.rust == 'true' || github.event_name == 'push'
+        run: node scripts/build-llama.mjs
+
       - *setup-done
 
       - name: Check lints on macOS
@@ -557,6 +577,7 @@ jobs:
       - *drop-sources
       - *rust
       - *restore-target
+      - *restore-llama
       - *flutter
       - *zig
       - *setup-done
@@ -570,6 +591,10 @@ jobs:
       - name: Check the Liquid key helper
         if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
         run: sh liquid/app/macos/LiquidKey/test.sh
+
+      - name: Build pinned llama.cpp
+        if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
+        run: node scripts/build-llama.mjs
 
       - name: Install the pinned viewers
         if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
@@ -609,6 +634,14 @@ jobs:
 
       - *drop-sources-again
       - *save-native
+
+      - name: Save llama.cpp build
+        if: github.ref == 'refs/heads/main' && strategy.job-index == 0 && steps.llama.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: liquid/liquid-model-runtime/engine
+          key: ${{ steps.llama.outputs.cache-primary-key }}
+
       - *save-target
 
   windows:

@@ -2,18 +2,27 @@
 set -eu
 root="$PROJECT_DIR/../../.."
 target_dir="${CARGO_TARGET_DIR:-$root/target}"
-destination="$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH"
+programs="$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH"
+helpers="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers"
+mkdir -p "$helpers"
 
 if ! (cd "$root/liquid/app/assets/office" && shasum -a 256 -c --status engine/installed.txt); then
     echo "error: the pinned viewers are missing or changed: run node scripts/install-viewers.mjs" >&2
     exit 1
 fi
+case " $ARCHS " in
+    *" arm64 "*)
+        if ! (cd "$root/liquid/liquid-model-runtime/engine" && shasum -a 256 -c --status built.txt); then
+            echo "error: llama.cpp is missing or changed: run node scripts/build-llama.mjs" >&2
+            exit 1
+        fi ;;
+esac
 
 ship() {
-    package=$1
-    binary=$2
-    features=${3:+--features $3}
-    target="$destination/$binary"
+    target="$1/$3"
+    package=$2
+    binary=$3
+    features=${4:+--features $4}
     rm -f "$target"
     set --
     for arch in $ARCHS; do
@@ -48,5 +57,6 @@ ship() {
     fi
 }
 
-ship liquid-app-runtime liquid-app-worker worker
-ship liquid-cli liq
+ship "$programs" liquid-app-runtime liquid-app-worker worker
+ship "$helpers" liquid-model-runtime liquid-model-worker worker
+ship "$programs" liquid-cli liq

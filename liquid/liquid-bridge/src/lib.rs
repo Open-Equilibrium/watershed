@@ -6,6 +6,7 @@ pub mod api;
 mod app_asset;
 mod app_query;
 mod app_view;
+mod built_in_model;
 mod channel;
 mod charts;
 mod convert;

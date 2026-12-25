@@ -19,6 +19,7 @@ liquid-app-layout.workspace = true
 liquid-app-runtime.workspace = true
 liquid-channel.workspace = true
 liquid-core.workspace = true
+liquid-model-runtime.workspace = true
 liquid-storage.workspace = true
 meta-harness-core.workspace = true
 serde_json.workspace = true

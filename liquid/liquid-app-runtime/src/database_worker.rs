@@ -2,8 +2,8 @@ use crate::{
     AppError, MAX_DATABASE_ANSWER_BYTES, MAX_DATABASE_BYTES, MAX_WORKER_REQUEST_BYTES,
     database::{DatabaseContents, DatabaseRows, DatabaseTable, PageRequest, Refusal},
     error::worker,
-    protocol::{frame, read_frame},
 };
+use confined_worker::{frame, read_frame};
 use rusqlite::{
     Connection, MAIN_DB,
     config::DbConfig,

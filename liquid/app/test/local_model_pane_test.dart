@@ -112,6 +112,15 @@ void main() {
         null,
       ),
       (
+        modelAt(.waitsForMemory),
+        'Waits for free memory',
+        'Other programs use the memory of this Mac now. The local model goes '
+            'on by itself once they need less.',
+        <String, String>{},
+        'The local model waits for free memory',
+        null,
+      ),
+      (
         modelAt(.interrupted, loaded: 1200000000),
         'Download stopped',
         'The connection broke off. 1.2 of 3.0 GB are kept.',

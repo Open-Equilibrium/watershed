@@ -22,6 +22,7 @@ pub enum BridgeModelStage {
     NoSpace,
     WrongFile,
     Checking,
+    WaitsForMemory,
     Ready,
     Removing,
 }
@@ -119,10 +120,6 @@ pub struct BridgeMisfit {
     pub field: String,
     pub name: String,
     pub text: String,
-}
-
-pub(crate) fn built_in_model() -> Option<Arc<dyn LocalModel>> {
-    None
 }
 
 impl BridgeModelTurn {

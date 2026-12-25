@@ -215,6 +215,7 @@ impl<S: Store> Workspace<S> {
         }
         run.asked = None;
         run.failures += 1;
+        run.tried = Some(self.values_print(run.place())?);
         run.at = now_ms();
         if run.failures >= MAX_FAILURES {
             run.failed = Some(reason.chars().take(MAX_REASON).collect());
@@ -277,12 +278,9 @@ impl<S: Store> Workspace<S> {
     ) -> Result<(), Error> {
         for known in self.fired_runs(fired)? {
             let now = self.run_on(&known.automation, known.place())?;
-            let Some(mut run) = now else {
+            let Some(run) = now else {
                 continue;
             };
-            if run.tries_again() {
-                self.store.migrate(&[run.write()?])?;
-            }
             let approved = self.approved(&run.automation)?;
             if matches!(self.stage(&run, approved.as_ref())?, Stage::GoesOn)
                 && let Asking::Ran(more) = self.take_up(&run)?

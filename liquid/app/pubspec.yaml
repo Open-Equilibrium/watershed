@@ -52,6 +52,7 @@ flutter:
     - assets/licenses/LICENSE-ghostty
     - assets/licenses/LICENSE-hexane
     - assets/licenses/LICENSE-pele
+    - assets/licenses/LICENSE-llama.cpp
     - assets/previews/
     - assets/office/engine/
     - assets/office/fonts/

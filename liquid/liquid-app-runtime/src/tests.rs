@@ -1,7 +1,5 @@
-use crate::{
-    CPU_TIME_LIMIT_MS, MAX_WORKER_RESPONSE_BYTES, MEMORY_LIMIT_BYTES, STACK_LIMIT_BYTES,
-    protocol::read_frame,
-};
+use crate::{CPU_TIME_LIMIT_MS, MAX_WORKER_RESPONSE_BYTES, MEMORY_LIMIT_BYTES, STACK_LIMIT_BYTES};
+use confined_worker::read_frame;
 use serde_json::{Value, json};
 
 mod fields;

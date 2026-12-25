@@ -2,18 +2,14 @@ use crate::{
     AppError, Confinement, FONT_CHECK_LIMIT_MS, MAX_FONT_BYTES, MAX_FONT_REBUILT_BYTES,
     MAX_FONT_VERDICT_BYTES,
     asset::Measures,
-    error::{build, limit, worker},
-    protocol::{frame_bytes, read_frame},
-    sandbox,
+    error::{build, limit},
+    host::start,
 };
+use confined_worker::{Failure, Process, frame_bytes};
 use serde::{Deserialize, Serialize};
 use std::{
-    io::{self, Write},
     path::Path,
-    process::{Child, Stdio},
-    sync::mpsc::{self, RecvTimeoutError},
-    thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 pub(crate) const FONT_FLAG: &str = "--font";
@@ -60,15 +56,6 @@ pub(crate) enum Verdict {
     },
 }
 
-struct Running(Child);
-
-impl Drop for Running {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
 pub fn rebuild_font(
     program: &Path,
     confinement: Confinement,
@@ -79,43 +66,38 @@ pub fn rebuild_font(
             "it is over the limit of {MAX_FONT_BYTES} bytes for one font; use a font with fewer characters"
         )));
     }
-    let child = sandbox::command(&sandbox::worker_file(program)?, confinement)?
-        .arg(FONT_FLAG)
-        .env_clear()
-        .current_dir("/")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|error| worker(format!("the App worker did not start: {error}")))?;
-    let mut running = Running(child);
-    let mut stdin = running.0.stdin.take().expect("stdin is piped");
-    let mut stdout = running.0.stdout.take().expect("stdout is piped");
-    let request = frame_bytes(bytes);
-    let (answers, answered) = mpsc::channel();
-    thread::spawn(move || {
-        let _ = stdin.write_all(&request);
-        drop(stdin);
-        let _ = answers.send(answer(&mut stdout));
-    });
-    match answered.recv_timeout(Duration::from_millis(FONT_CHECK_LIMIT_MS)) {
-        Ok(Some((Verdict::Rebuilt { dropped, measures }, bytes))) if !bytes.is_empty() => {
+    let process = start(
+        program,
+        confinement,
+        Some(FONT_FLAG),
+        MAX_FONT_REBUILT_BYTES,
+    )?;
+    let deadline = Instant::now() + Duration::from_millis(FONT_CHECK_LIMIT_MS);
+    match answer(&process, bytes, deadline) {
+        Ok((Verdict::Rebuilt { dropped, measures }, bytes)) if !bytes.is_empty() => {
             Ok(RebuiltFont {
                 bytes,
                 measures,
                 dropped,
             })
         }
-        Ok(Some((Verdict::Refused { reason }, _))) => Err(build(reason)),
-        Ok(_) | Err(RecvTimeoutError::Disconnected) => Err(build(STOPPED)),
-        Err(RecvTimeoutError::Timeout) => Err(limit(format!(
+        Ok((Verdict::Refused { reason }, _)) => Err(build(reason)),
+        Err(Failure::TimedOut) => Err(limit(format!(
             "its check took longer than {FONT_CHECK_LIMIT_MS} ms; use a simpler font"
         ))),
+        Ok(_) | Err(_) => Err(build(STOPPED)),
     }
 }
 
-fn answer(output: &mut impl io::Read) -> Option<(Verdict, Vec<u8>)> {
-    let verdict = read_frame(output, MAX_FONT_VERDICT_BYTES).ok()??;
-    let verdict = serde_json::from_slice(&verdict).ok()?;
-    Some((verdict, read_frame(output, MAX_FONT_REBUILT_BYTES).ok()??))
+fn answer(
+    process: &Process,
+    bytes: &[u8],
+    deadline: Instant,
+) -> Result<(Verdict, Vec<u8>), Failure> {
+    let verdict = process.exchange(frame_bytes(bytes), deadline)?;
+    if verdict.len() > MAX_FONT_VERDICT_BYTES {
+        return Err(Failure::TooBig(MAX_FONT_VERDICT_BYTES));
+    }
+    let verdict = serde_json::from_slice(&verdict).map_err(|_| Failure::Stopped)?;
+    Ok((verdict, process.receive(deadline)?))
 }

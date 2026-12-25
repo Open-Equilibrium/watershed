@@ -4,7 +4,7 @@ use automerge::ChangeHash;
 use serde::{Deserialize, Serialize};
 
 use crate::ai_mark::MarkState;
-use crate::assign::{fingerprint, known};
+use crate::assign::{digest, fingerprint, known};
 use crate::automation::{AUTOMATIONS, Course, LAST, Told, encode};
 use crate::clock::now_ms;
 use crate::database::{FIELDS, ROWS, SEVERAL};
@@ -14,8 +14,8 @@ use crate::revision_changes::written_paths;
 use crate::store::{KeptKind, Store, Write};
 use crate::told_name::quoted;
 use crate::{
-    ActionId, Automation, AutomationId, BlockId, Changed, Document, Error, FieldId, Permission,
-    RoleId, RowId, Step, Workspace,
+    ActionId, Automation, AutomationId, BlockId, Cell, Changed, Document, Error, FieldId,
+    Permission, RoleId, RowId, Step, Workspace,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,6 +77,8 @@ pub(crate) struct WaitingRun {
     pub(crate) asked: Option<String>,
     pub(crate) failures: u32,
     pub(crate) failed: Option<String>,
+    #[serde(default)]
+    pub(crate) tried: Option<String>,
 }
 
 type Place = (BlockId, RowId, AutomationId);
@@ -164,6 +166,7 @@ impl WaitingRun {
             asked: None,
             failures: 0,
             failed: None,
+            tried: None,
         })
     }
 
@@ -279,10 +282,32 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn waiting_runs(&mut self, prefix: &str) -> Result<Vec<WaitingRun>, Error> {
         let stored = self.store.kept_under(KeptKind::Run, prefix)?;
-        Ok(stored
+        let read = stored
             .iter()
-            .filter_map(|(_, stored)| serde_json::from_str(stored).ok())
-            .collect())
+            .filter_map(|(_, stored)| serde_json::from_str(stored).ok());
+        Ok(read.map(|run| self.with_tries(run)).collect())
+    }
+
+    pub(crate) fn values_print(
+        &mut self,
+        (table, row): (&BlockId, &RowId),
+    ) -> Result<String, Error> {
+        let (_, index) = self.table_index(table)?;
+        let cells = index.cells(row).ok_or(Error::NotFound)?;
+        let filled = cells
+            .iter()
+            .filter(|(_, cell)| !matches!(cell, Cell::Empty));
+        Ok(digest(&encode(&filled.collect::<BTreeMap<_, _>>())?))
+    }
+
+    fn with_tries(&mut self, mut run: WaitingRun) -> WaitingRun {
+        if run.failures > 0
+            && let Ok(now) = self.values_print(run.place())
+            && run.tried != Some(now)
+        {
+            run.tries_again();
+        }
+        run
     }
 
     pub(crate) fn rows_kept(
@@ -341,8 +366,9 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Option<WaitingRun>, Error> {
         let stored = (self.store).kept(KeptKind::Run, &run_key(place, automation))?;
         let read = stored.map(|stored| serde_json::from_str(&stored));
-        read.transpose()
-            .map_err(|_| Error::Refused(UNREADABLE.into()))
+        let read = read.transpose();
+        let read = read.map_err(|_| Error::Refused(UNREADABLE.into()))?;
+        Ok(read.map(|run| self.with_tries(run)))
     }
 
     pub(crate) fn waiting_run(&mut self, id: &str) -> Result<Option<WaitingRun>, Error> {

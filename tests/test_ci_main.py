@@ -35,13 +35,13 @@ def workflow_results():
             name = name.replace("${{ strategy.job-total }}", str(len(values))).replace("${{ github.event_name }}", "pull_request")
             ran.append({"name": name, "conclusion": "success"})
         os = {"ubuntu-24.04": "Linux", "xcode-27": "macOS", "windows-2025": "Windows"}[field(lines, "runs-on")]
-        for kind, suffix in (("Rust build", "rust"), ("native builds", "native")):
+        for kind, suffix in (("Rust build", "rust"), ("native builds", "native"), ("llama.cpp build", "llama")):
             if f"Save {kind}" not in steps[job]:
                 continue
             restore = steps[job][f"Restore {kind}"]
             key = field(restore, "key").replace("${{ github.job }}", job).replace("${{ runner.os }}", os)
             key = key.replace(field(scope, suffix.upper() + "_HASH"), suffix)
-            paths = field(restore, "path") if suffix == "rust" else "|".join(
+            paths = field(restore, "path") if suffix != "native" else "|".join(
                 line.strip() for line in restore if line.startswith("            "))
             windows = "|windows-only" if os == "Windows" else ""
             version = hashlib.sha256(f"{paths}|zstd-without-long{windows}|1.0".encode()).hexdigest()
@@ -96,7 +96,7 @@ class MainReuseTest(unittest.TestCase):
         for cache in caches:
             key = cache["key"]
             groups = (["rust"] if key.startswith(RUST_CACHES) else ["meta_harness"] if "windows" in key else
-                      ["flutter", "macos_app"] if "macOS" in key else ["flutter"])
+                      ["macos_app"] if key.startswith("llama-") else ["flutter", "macos_app"] if "macOS" in key else ["flutter"])
             case(WARM | dict.fromkeys(groups, True), caches=[c for c in caches if c != cache])
         for change in (dict(ref="refs/pull/223/merge"), dict(version="stale"), dict(key="prefix")):
             case(WARM | {"rust": True}, caches=[c | change if c["key"].startswith(RUST_CACHES) else c for c in caches])
@@ -112,7 +112,7 @@ class MainReuseTest(unittest.TestCase):
             return api[path];
           }))));
         """
-        data = {"input": dict(repo=REPO, base=BASE, sha=PUSH, tree=TREE, scope=ALL, paths=[], rust="rust", native="native"), "cases": cases}
+        data = {"input": dict(repo=REPO, base=BASE, sha=PUSH, tree=TREE, scope=ALL, paths=[], rust="rust", native="native", llama="llama"), "cases": cases}
         actual = subprocess.run(["node", "--input-type=module", "-e", program], cwd=ROOT, text=True, input=json.dumps(data),
                                 capture_output=True, check=True)
         self.assertIn("API error", actual.stderr)

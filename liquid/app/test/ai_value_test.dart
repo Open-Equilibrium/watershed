@@ -124,6 +124,15 @@ void main() {
     kit.core.tellModel(modelAt(.missing));
     await _add(tester, kit, _row('r4'));
     expect(_in(kit.cellOf('r4'), find.text('Waits for AI')), findsOneWidget);
+    kit.core.tellModel(modelAt(.waitsForMemory));
+    await tester.pumpAndSettle();
+    expect(
+      _in(kit.cellOf('r4'), find.text('Waits for free memory')),
+      findsOneWidget,
+    );
+    kit.core.tellModel(modelAt(.missing));
+    await tester.pumpAndSettle();
+    expect(_in(kit.cellOf('r4'), find.text('Waits for AI')), findsOneWidget);
     await kit.open(tester, 'r4');
     expect(find.textContaining('fills this in when its turn'), findsOneWidget);
     await key(tester, .escape);

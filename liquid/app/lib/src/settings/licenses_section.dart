@@ -22,6 +22,7 @@ const _bundled = {
   'Liquid Serif': ['fonts/LICENSE-liquid-serif'],
   'Lucide': ['fonts/LICENSE-lucide'],
   'pele': ['licenses/LICENSE-pele'],
+  'llama.cpp': ['licenses/LICENSE-llama.cpp'],
   'rough.js': ['licenses/LICENSE-roughjs'],
 };
 

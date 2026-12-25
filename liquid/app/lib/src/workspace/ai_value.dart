@@ -6,7 +6,7 @@ import '../rust/api/database.dart';
 import '../theme/light_seam.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'local_model.dart' show thisComputer;
+import 'local_model.dart' show thisComputer, waitsForMemory;
 import 'table_cells.dart';
 import 'workspace_state.dart';
 
@@ -59,6 +59,17 @@ class const AiValue({
     final mark = this.mark;
     if (mark == null) return child;
     final faint = TextStyle(color: context.ws.textFaint);
+    if (mark.state == .waits && mark.here) {
+      return ListenableBuilder(
+        listenable: state.localModel,
+        builder: (context, _) => cellText(
+          state.localModel.model?.stage == .waitsForMemory
+              ? waitsForMemory
+              : openText(mark),
+          style: faint,
+        ),
+      );
+    }
     if (mark.state != .filled) {
       return cellText(openText(mark), style: faint);
     }

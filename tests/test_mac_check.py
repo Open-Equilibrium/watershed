@@ -129,7 +129,7 @@ class MacCheckTest(unittest.TestCase):
         ran, result = self.check("macos-rust", {**EVERYTHING, "rust": "false"})
         self.assertEqual([len(ran), result["result"], result["missing"]], [1, "passed", []])
         self.assertEqual([step["seconds"] for step in result["steps"]], [-1000])
-        self.assertEqual(result["unselected"], ["Check lints on macOS", "Check Rust coverage on macOS"])
+        self.assertEqual(result["unselected"], ["Build pinned llama.cpp", "Check lints on macOS", "Check Rust coverage on macOS"])
         self.assertEqual((result["head"], result["base"], result["tree"]), ("h", "abc", "t"))
         ran, result = self.check("macos-rust", {**EVERYTHING, "macos_rust": "false"})
         self.assertEqual((ran, result["result"]), ([], "not selected"))

@@ -532,49 +532,10 @@ fn open_files(id: u32) -> Vec<String> {
 
 #[cfg(target_os = "macos")]
 #[test]
-fn the_seatbelt_profile_hides_the_other_programs_and_which_mac_this_is() {
-    let folder = std::env::temp_dir().canonicalize().unwrap();
-    let probe = folder.join(format!("liquid-app-probe-{}", std::process::id()));
-    let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/probe.c");
-    let mut compiler = Command::new("/usr/bin/cc");
-    compiler
-        .args(["-Wno-deprecated-declarations", "-framework", "IOKit"])
-        .args(["-framework", "CoreFoundation", source, "-o"])
-        .arg(&probe);
-    assert!(compiler.status().unwrap().success());
-    let marker = "a-marker-only-this-test-knows";
-    let mut other = Command::new("/bin/sh")
-        .args(["-c", "read line; exit 0", marker])
-        .stdin(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
-    let program = probe.to_str().unwrap();
-    let asked = [program, &other.id().to_string(), marker];
-    let learned = |mut command: Command| {
-        let output = command.output().unwrap();
-        let lines = String::from_utf8(output.stdout).unwrap();
-        lines.lines().map(str::to_owned).collect::<Vec<_>>()
-    };
-    let mut free = Command::new(program);
-    free.args(&asked[1..]);
-    let free = learned(free);
-    let hidden = learned(confined(program, &asked));
-    drop(other.stdin.take());
-    other.wait().unwrap();
-    std::fs::remove_file(&probe).unwrap();
-    for known in [
-        "the running programs",
-        "the path of a program",
-        "the arguments of a program",
-        "the signing name of a program",
-        "the end of a program",
-        "the serial number",
-        "the hardware ID",
-        "asked everything",
-    ] {
-        assert!(free.iter().any(|line| line == known), "{known}: {free:?}");
-    }
-    assert_eq!(hidden, ["asked everything"]);
+fn the_seatbelt_profile_hides_the_person_the_other_programs_and_which_mac_this_is() {
+    let profile = liquid_app_runtime::SEATBELT_PROFILE;
+    let learned = confined_worker::probe::learned_under(profile).unwrap();
+    assert_eq!(learned, ["asked everything"]);
 }
 
 #[test]

@@ -501,10 +501,7 @@ fn place_of(
     match kind_of(then, path, field)? {
         FieldKind::Link => Some((None, chosen)),
         FieldKind::Select => {
-            let mut entry = path[..2].to_vec();
-            let below = [database::FIELDS, field, database::OPTIONS, &chosen];
-            entry.extend(below.map(|key| Step::Key(key.to_owned())));
-            let option = then.at(&entry)?;
+            let option = option_at(then, path, [field, &chosen])?;
             let sort = match then.held(&option, model::SORT) {
                 Some(Held::Scalar(value)) => usable(value.as_str()).map(str::to_owned),
                 _ => None,
@@ -513,6 +510,13 @@ fn place_of(
         }
         _ => None,
     }
+}
+
+fn option_at(then: &Moment, path: &[Step], [field, option]: [&str; 2]) -> Option<ObjId> {
+    let mut entry = path[..2].to_vec();
+    let below = [database::FIELDS, field, database::OPTIONS, option];
+    entry.extend(below.map(|key| Step::Key(key.to_owned())));
+    then.at(&entry)
 }
 
 #[derive(Default)]
@@ -526,6 +530,7 @@ struct KeysOfRow {
     known: HashMap<Vec<String>, HashMap<String, Beside>>,
     several: HashMap<(String, String), bool>,
     converted: HashMap<(String, String), bool>,
+    option_gone: HashMap<[String; 3], bool>,
 }
 
 impl KeysOfRow {
@@ -539,6 +544,30 @@ impl KeysOfRow {
                 (Some(FieldKind::Text), Some(FieldKind::Number | FieldKind::Date)) => false,
                 (then, now) => then != now,
             }
+        })
+    }
+
+    fn option_gone(
+        &mut self,
+        [after, now]: [&Moment; 2],
+        path: &[Step],
+        (key, was): (&str, &Held),
+    ) -> bool {
+        let [_, Step::Key(table), ..] = path else {
+            return false;
+        };
+        let (field, option) = match (key.split_once('/'), was) {
+            (Some(parts), _) => parts,
+            (None, Held::Scalar(ScalarValue::Str(option))) => (key, option.as_str()),
+            _ => return false,
+        };
+        let place = [table, field, option].map(str::to_owned);
+        *self.option_gone.entry(place).or_insert_with(|| {
+            let lives = |then: &Moment| {
+                let option = option_at(then, path, [field, option]);
+                option.is_some_and(|option| then.held(&option, model::DELETED) != Some(HIDDEN))
+            };
+            kind_of(after, path, field) == Some(FieldKind::Select) && lives(after) && !lives(now)
         })
     }
 
@@ -650,7 +679,11 @@ fn changed_since(
             let (was, now) = (parts(before), parts(current));
             let held_before = was[..together.len()].iter().any(Option::is_some);
             let converted = held_before && rows.converted([after, current], path, of);
-            let (mut changed, mut back) = (gone || converted, !gone);
+            let option_gone = together.iter().zip(&was).any(|(key, was)| {
+                was.as_ref()
+                    .is_some_and(|was| rows.option_gone([after, current], path, (key, was)))
+            });
+            let (mut changed, mut back) = (gone || converted || option_gone, !gone);
             let gains = |at: usize, then: &Option<Held>| {
                 let note = at.checked_sub(together.len()).map(|at| &beside[at]);
                 note.filter(|key| then.is_none() && key.starts_with(NOT_SORTED))

@@ -54,7 +54,3 @@ pub(crate) fn limit(message: impl Into<String>) -> AppError {
 pub(crate) fn worker(message: impl Into<String>) -> AppError {
     AppError::new(AppErrorKind::Worker, message)
 }
-
-pub(crate) fn too_big(max: usize) -> AppError {
-    limit(format!("a message exceeds the limit of {max} bytes"))
-}

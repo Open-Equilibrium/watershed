@@ -34159,8 +34159,9 @@ impl SseDecode for crate::api::local_model::BridgeModelStage {
             6 => crate::api::local_model::BridgeModelStage::NoSpace,
             7 => crate::api::local_model::BridgeModelStage::WrongFile,
             8 => crate::api::local_model::BridgeModelStage::Checking,
-            9 => crate::api::local_model::BridgeModelStage::Ready,
-            10 => crate::api::local_model::BridgeModelStage::Removing,
+            9 => crate::api::local_model::BridgeModelStage::WaitsForMemory,
+            10 => crate::api::local_model::BridgeModelStage::Ready,
+            11 => crate::api::local_model::BridgeModelStage::Removing,
             _ => unreachable!("Invalid variant for BridgeModelStage: {}", inner),
         };
     }
@@ -56981,8 +56982,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::local_model::BridgeModelStage
             Self::NoSpace => 6.into_dart(),
             Self::WrongFile => 7.into_dart(),
             Self::Checking => 8.into_dart(),
-            Self::Ready => 9.into_dart(),
-            Self::Removing => 10.into_dart(),
+            Self::WaitsForMemory => 9.into_dart(),
+            Self::Ready => 10.into_dart(),
+            Self::Removing => 11.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -69881,8 +69883,9 @@ impl SseEncode for crate::api::local_model::BridgeModelStage {
                 crate::api::local_model::BridgeModelStage::NoSpace => 6,
                 crate::api::local_model::BridgeModelStage::WrongFile => 7,
                 crate::api::local_model::BridgeModelStage::Checking => 8,
-                crate::api::local_model::BridgeModelStage::Ready => 9,
-                crate::api::local_model::BridgeModelStage::Removing => 10,
+                crate::api::local_model::BridgeModelStage::WaitsForMemory => 9,
+                crate::api::local_model::BridgeModelStage::Ready => 10,
+                crate::api::local_model::BridgeModelStage::Removing => 11,
                 _ => {
                     unimplemented!("");
                 }

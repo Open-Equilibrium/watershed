@@ -251,6 +251,7 @@ fn tell(model: &FakeModel, told: &Value) -> Result<(), String> {
         "noSpace" => ModelState::NoSpace { needs, free: has },
         "wrongFile" => ModelState::WrongFile,
         "checking" => ModelState::Checking,
+        "waitsForMemory" => ModelState::WaitsForMemory,
         "ready" => ModelState::Ready,
         "removing" => ModelState::Removing,
         _ => return Err(format!("no stage {stage}")),

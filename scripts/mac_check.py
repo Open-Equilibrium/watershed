@@ -268,6 +268,8 @@ SETUP = {
     "Save Rust build": ("actions/cache/save key path", None),
     "Restore native builds": ("actions/cache/restore key path restore-keys", None),
     "Save native builds": ("actions/cache/save key path", None),
+    "Restore llama.cpp build": ("actions/cache/restore key path", None),
+    "Save llama.cpp build": ("actions/cache/save key path", None),
     "Remove restored native sources": ("d88f667ff42dea49", None),
     "Remove native sources before saving": ("e654d581a88e8369", None),
 }

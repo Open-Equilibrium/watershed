@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use crate::answers::Asked;
 use crate::app_view::ViewMsg;
+use crate::built_in_model::built_in_model;
 use crate::channel::Channel;
 use crate::frb_generated::StreamSink;
 use crate::given::given;
@@ -24,7 +25,6 @@ use crate::threads;
 use super::automation::BridgeRan;
 use super::chart::BridgeZoneOffset;
 use super::hosts::computer_name;
-use super::local_model::built_in_model;
 use super::workspace::{
     BridgeAnswer, BridgeAppFonts, BridgeAppPicture, BridgeAppView, BridgeApplied, BridgeChange,
     BridgeMutation, BridgeMutationKind, BridgeQuery, BridgeQueryKind, BridgeResource,

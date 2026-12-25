@@ -916,6 +916,68 @@ fn a_failure_of_an_outdated_question_does_not_count_against_the_changed_one() {
 }
 
 #[test]
+fn a_new_value_earns_new_tries_whoever_wrote_it() {
+    let by_an_agent = |d: &mut Desk| {
+        let request = liquid_core::Request {
+            actor: scribe(&mut d.w, Template::CanManage),
+            origin: Origin::Cli,
+            mutation: SetCell {
+                block: d.table.clone(),
+                row: d.row.clone(),
+                field: d.name.clone(),
+                value: Text("Quick list".into()),
+            },
+        };
+        let changed = d.w.apply(request).unwrap().changed;
+        assert!(changed.contains(&Changed::Asks));
+    };
+    let by_undo = |d: &mut Desk| {
+        let slow = d.newest();
+        let changed = d.w.revert(&owner(), &[slow]).unwrap().changed;
+        assert!(changed.contains(&Changed::Asks));
+    };
+    let on_another_device = |d: &mut Desk| {
+        let there = |d: &mut Desk| {
+            d.set(&d.name.clone(), Text("Quick list".into()));
+        };
+        d.at_once(there, |_| ());
+    };
+    for change in [by_an_agent, by_undo, on_another_device] {
+        let mut d = Desk::filling(|_| Vec::new());
+        d.add("Quick list");
+        d.set(&d.name.clone(), Text("Slow list".into()));
+        for _ in 0..MAX_FAILURES {
+            let (id, question, _) = d.next();
+            assert!(d.w.unanswered(&id, question, "It stopped").unwrap());
+        }
+        let failed = AskState::Failed("It stopped".into());
+        assert_eq!(d.w.asks().unwrap()[0].state, failed);
+        change(&mut d);
+        assert_eq!(d.w.asks().unwrap()[0].state, AskState::Ready);
+        let Work::Decide(_, ask) = d.w.next_work(true).unwrap() else {
+            panic!("a question")
+        };
+        assert_eq!(ask.row[0].1, "Quick list");
+    }
+}
+
+#[test]
+fn a_failed_row_is_not_tried_again_because_another_row_changed() {
+    let mut d = Desk::filling(|_| Vec::new());
+    d.add("Slow list");
+    for _ in 0..MAX_FAILURES {
+        let (id, question, _) = d.next();
+        assert!(d.w.unanswered(&id, question, "It stopped").unwrap());
+    }
+    let row = d.row.clone();
+    d.add("Quick list");
+    d.set(&d.name.clone(), Text("Quicker list".into()));
+    let asks = d.w.asks().unwrap();
+    let slow = asks.iter().find(|waiting| waiting.row == row).unwrap();
+    assert_eq!(slow.state, AskState::Failed("It stopped".into()));
+}
+
+#[test]
 fn an_answer_that_does_not_fit_the_question_is_refused_and_the_row_keeps_waiting() {
     let mut d = Desk::filling(|_| Vec::new());
     d.add("Slow list");
@@ -1480,6 +1542,66 @@ fn a_reverted_run_puts_no_old_kind_of_value_into_a_converted_field() {
     assert_eq!(d.cell(&urgent), Empty);
     assert_eq!(d.shown().marks, []);
     assert!(d.w.asks().unwrap().is_empty());
+}
+
+#[test]
+fn a_reverted_choice_of_an_option_that_is_gone_stays_as_it_is_and_is_told() {
+    let mut d = Desk::new();
+    let (priority, low, high) = (d.priority.clone(), d.low.clone(), d.high.clone());
+    let set = |field: &FieldId, value| Set {
+        field: field.clone(),
+        value,
+    };
+    let sets = vec![
+        set(&priority, Select(high.clone())).into(),
+        set(&d.urgent, Checkbox(true)).into(),
+    ];
+    let button = d.button(sets);
+    d.choose(&low);
+    d.press(&button);
+    let run = d.newest();
+    let gone = RemoveOption {
+        block: d.table.clone(),
+        field: priority.clone(),
+        option: low.clone(),
+    };
+    apply(&mut d.w, gone).unwrap();
+    let reverted = d.w.revert(&owner(), &[run]).unwrap();
+    assert_eq!(reverted.left.cells, 1);
+    assert_eq!(d.cell(&priority), Select(high));
+    assert_ne!(d.cell(&d.urgent.clone()), Checkbox(true));
+}
+
+#[test]
+fn a_reverted_removal_of_an_option_brings_the_choices_of_it_back() {
+    let mut d = Desk::new();
+    let (priority, low, high) = (d.priority.clone(), d.low.clone(), d.high.clone());
+    d.choose(&low);
+    let chosen = d.choose(&high).action;
+    let gone = RemoveOption {
+        block: d.table.clone(),
+        field: priority.clone(),
+        option: high.clone(),
+    };
+    let gone = apply(&mut d.w, gone).unwrap().action;
+    d.w.revert(&owner(), &[gone]).unwrap();
+    assert_eq!(d.cell(&priority), Select(high));
+    d.w.revert(&owner(), &[chosen]).unwrap();
+    assert_eq!(d.cell(&priority), Select(low));
+}
+
+#[test]
+fn a_reverted_choice_stays_as_it_is_after_the_field_went_back_and_forth() {
+    let mut d = Desk::new();
+    let urgent = d.urgent.clone();
+    d.set(&urgent, Checkbox(true));
+    let there = d.convert(&urgent, Kind::Select).action;
+    let cleared = d.set(&urgent, Empty).action;
+    d.w.revert(&owner(), &[there]).unwrap();
+    d.convert(&urgent, Kind::Select);
+    let reverted = d.w.revert(&owner(), &[cleared]);
+    assert_eq!(reverted.unwrap_err(), Error::Conflict);
+    assert_eq!(d.cell(&urgent), Empty);
 }
 
 #[test]

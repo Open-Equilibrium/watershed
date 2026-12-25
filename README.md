@@ -24,6 +24,7 @@ From the repository root, build with `cargo build --locked --workspace`. See [te
 | Liquid agents | [Workspace channel](docs/concept/liquid-client-architecture.md#workspace-channel), [skills, liq link and built-in thread](docs/concept/liquid-client-architecture.md#agent-skills-and-the-built-in-thread) |
 | Private texts | [Encryption, key and limits](SECURITY.md#private-texts) |
 | Apps and extensions | [SDKs, App CSS and MCP](docs/concept/V-Spec_Liquid.html#apps), [writing Apps](liquid/liquid-app-runtime/AUTHORING.md), [build and runtime](docs/concept/liquid-client-architecture.md#app-code), [confinement](SECURITY.md#liquid-app-runtime) |
+| Local model | [Filling in fields](docs/concept/V-Spec_Liquid.html#logic), [process, model file and risks](SECURITY.md#local-model) |
 | WebKit | [Browser tab](SECURITY.md#liquid-browser-tab), [HTML renders](SECURITY.md#liquid-html-renders) |
 | Verification | [Tests and CI](TESTING.md#ci), [performance evidence](PERFORMANCE.md#evidence-convention), [dependency updates and monthly audit](SECURITY.md#supply-chain) |
 | Contributions | [Contributing](CONTRIBUTING.md), [repository rules](AGENTS.md), [Dart syntax](liquid/README.md#dart-syntax), [design and tokens](docs/design/guidelines.md) |

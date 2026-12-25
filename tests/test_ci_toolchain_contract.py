@@ -210,11 +210,12 @@ class CiWorkflowContractTest(unittest.TestCase):
             ("Restore Rust build", "Save Rust build", ("rust-toolchain.toml", "**/Cargo.lock")),
             ("Restore native builds", "Save native builds",
              ("env.ZIG_VERSION", "env.GHOSTTY_COMMIT", "liquid/app/pubspec.yaml", "liquid/app/pubspec.lock")),
+            ("Restore llama.cpp build", "Save llama.cpp build", ("liquid/llama.lock", "scripts/build-llama.mjs")),
         ):
             with self.subTest(cache=restore):
                 key, id_ = (field(step_lines(workflow, restore), name) for name in ("key", "id"))
                 self.assertTrue(all(value in key for value in inputs), key)
-                self.assertTrue(key.endswith(field(scope, "RUST_HASH" if id_ == "target" else "NATIVE_HASH")))
+                self.assertTrue(key.endswith(field(scope, {"target": "RUST_HASH"}.get(id_, f"{id_.upper()}_HASH"))))
                 self.assertEqual(field(step_lines(workflow, save), "if"),
                                  f"{FIRST_ON_MAIN} && steps.{id_}.outputs.cache-hit != 'true'")
                 self.assertEqual(field(step_lines(workflow, save), "key"), f"${{{{ steps.{id_}.outputs.cache-primary-key }}}}")

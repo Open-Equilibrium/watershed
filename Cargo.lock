@@ -568,6 +568,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "confined-worker"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "rustix",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "console_error_panic_hook"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1756,6 +1766,7 @@ name = "liquid-app-runtime"
 version = "0.0.0"
 dependencies = [
  "base64",
+ "confined-worker",
  "encoding_rs",
  "flate2",
  "kurbo",
@@ -1821,6 +1832,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "liquid-model-runtime"
+version = "0.0.0"
+dependencies = [
+ "confined-worker",
+ "libc",
+ "liquid-core",
+ "reqwest",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+]
+
+[[package]]
 name = "liquid-storage"
 version = "0.0.0"
 dependencies = [
@@ -1843,6 +1870,7 @@ dependencies = [
  "liquid-app-runtime",
  "liquid-channel",
  "liquid-core",
+ "liquid-model-runtime",
  "liquid-storage",
  "meta-harness-core",
  "rustix",

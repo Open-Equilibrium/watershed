@@ -112,6 +112,13 @@ ModelStatus modelStatus(
       [cancel],
       line: 'Checking the local model, then it starts',
     ),
+    .waitsForMemory => at(
+      waitsForMemory,
+      'Other programs use the memory of $thisComputer now. The local model '
+      'goes on by itself once they need less.',
+      remove,
+      line: 'The local model waits for free memory',
+    ),
     .interrupted => at(
       'Download stopped',
       'The connection broke off. ${loadedOf(model)} are kept.',

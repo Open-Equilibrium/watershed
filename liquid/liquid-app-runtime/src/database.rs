@@ -2,9 +2,9 @@ use crate::{
     AppError, AppErrorKind, Confinement, DATABASE_OPEN_LIMIT_MS, DATABASE_PAGE_LIMIT_MS,
     MAX_DATABASE_ANSWER_BYTES, MAX_DATABASE_BYTES, MAX_WORKER_REQUEST_BYTES,
     error::{limit, worker},
-    host::Process,
-    protocol::{frame, frame_bytes},
+    host::start,
 };
+use confined_worker::{Process, frame, frame_bytes};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     path::Path,
@@ -58,7 +58,7 @@ impl DatabaseReader {
         if file.len() > MAX_DATABASE_BYTES {
             return Err(limit("This file is too large to preview."));
         }
-        let process = Process::start(
+        let process = start(
             program,
             confinement,
             Some(DATABASE_FLAG),
@@ -82,7 +82,7 @@ impl DatabaseReader {
             .process
             .as_ref()
             .ok_or_else(|| worker("the database reader stopped"))
-            .and_then(|process| process.exchange(request, deadline))
+            .and_then(|process| Ok(process.exchange(request, deadline)?))
             .and_then(|answer| {
                 serde_json::from_slice::<Result<T, Refusal>>(&answer)
                     .map_err(|_| worker("the database reader sent an unexpected answer"))

@@ -8,11 +8,9 @@ pub mod unpack;
 mod variation;
 
 use crate::{
-    FONT_MEMORY_LIMIT_BYTES, MAX_FONT_BYTES, MAX_FONT_REBUILT_BYTES,
-    font_check::Verdict,
-    memory,
-    protocol::{frame, frame_bytes, read_frame},
+    FONT_MEMORY_LIMIT_BYTES, MAX_FONT_BYTES, MAX_FONT_REBUILT_BYTES, font_check::Verdict, memory,
 };
+use confined_worker::{frame, frame_bytes, read_frame};
 use std::io::{Read, Write};
 
 type Outcome<T> = Result<T, String>;

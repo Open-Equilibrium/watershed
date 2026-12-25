@@ -57,6 +57,7 @@ impl Mirror<BridgeLocalModel> for (ModelInfo, ModelState) {
             ModelState::NoSpace { needs, free } => (Stage::NoSpace, none, (needs, free)),
             ModelState::WrongFile => (Stage::WrongFile, none, (0, 0)),
             ModelState::Checking => (Stage::Checking, none, (0, 0)),
+            ModelState::WaitsForMemory => (Stage::WaitsForMemory, none, (0, 0)),
             ModelState::Ready => (Stage::Ready, none, (0, 0)),
             ModelState::Removing => (Stage::Removing, none, (0, 0)),
         };

@@ -3,20 +3,17 @@ use crate::{
     WALL_CLOCK_LIMIT_MS,
     error::{limit, run, worker},
     own_time::OwnTime,
-    protocol::{Request, Response, frame, read_frame},
-    sandbox::{self, Confinement},
+    protocol::{Request, Response},
+    sandbox::SEATBELT_PROFILE,
     usage::Usage,
 };
+use confined_worker::{Confinement, Failure, Launch, Process, frame, resolved, shipped_program};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
-    ffi::OsStr,
-    io::{BufReader, Write},
     path::{Path, PathBuf},
-    process::{Child, Stdio},
-    sync::mpsc::{self, Receiver, RecvTimeoutError, Sender},
-    thread,
+    process::Stdio,
     time::{Duration, Instant},
 };
 
@@ -70,78 +67,10 @@ pub struct AppWorker {
     views: BTreeSet<u64>,
 }
 
-pub(crate) struct Process {
-    child: Child,
-    requests: Sender<Vec<u8>>,
-    responses: Receiver<Result<Vec<u8>, AppError>>,
-}
-
-impl Process {
-    pub(crate) fn start(
-        program: &Path,
-        confinement: Confinement,
-        flag: Option<&str>,
-        max_response: usize,
-    ) -> Result<Self, AppError> {
-        let program = sandbox::worker_file(program)?;
-        let mut child = sandbox::command(&program, confinement)?
-            .args(flag)
-            .env_clear()
-            .current_dir("/")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|error| worker(format!("the App worker did not start: {error}")))?;
-        let mut stdin = child.stdin.take().expect("stdin is piped");
-        let mut stdout = BufReader::new(child.stdout.take().expect("stdout is piped"));
-        let (requests, frames) = mpsc::channel::<Vec<u8>>();
-        thread::spawn(move || {
-            frames
-                .into_iter()
-                .try_for_each(|frame| stdin.write_all(&frame))
-        });
-        let (responses, received) = mpsc::channel();
-        thread::spawn(move || {
-            while let Some(frame) = read_frame(&mut stdout, max_response).transpose() {
-                let failed = frame.is_err();
-                if responses.send(frame).is_err() || failed {
-                    break;
-                }
-            }
-        });
-        Ok(Self {
-            child,
-            requests,
-            responses: received,
-        })
-    }
-
-    pub(crate) fn exchange(&self, frame: Vec<u8>, deadline: Instant) -> Result<Vec<u8>, AppError> {
-        let stopped = || worker("the App worker stopped");
-        self.requests.send(frame).map_err(|_| stopped())?;
-        match self
-            .responses
-            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-        {
-            Ok(received) => received,
-            Err(RecvTimeoutError::Timeout) => Err(wall_clock_limit()),
-            Err(RecvTimeoutError::Disconnected) => Err(stopped()),
-        }
-    }
-}
-
-impl Drop for Process {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
 impl AppWorker {
     pub fn spawn(program: &Path, confinement: Confinement) -> Result<Self, AppError> {
         let mut this = Self {
-            program: sandbox::worker_file(program)?,
+            program: resolved(program)?,
             confinement,
             process: None,
             app: None,
@@ -153,7 +82,7 @@ impl AppWorker {
     }
 
     pub fn pid(&self) -> Option<u32> {
-        self.process.as_ref().map(|process| process.child.id())
+        self.process.as_ref().map(Process::id)
     }
 
     pub fn load(&mut self, entry: &str, app: impl Into<AppSource>) -> Result<LoadReport, AppError> {
@@ -300,14 +229,13 @@ impl AppWorker {
         }
     }
 
-    fn running(&mut self) -> bool {
-        let process = self.process.as_mut();
-        process.is_some_and(|process| matches!(process.child.try_wait(), Ok(None)))
+    fn running(&self) -> bool {
+        self.process.as_ref().is_some_and(Process::running)
     }
 
     fn start(&mut self) -> Result<(), AppError> {
         self.stop();
-        self.process = Some(Process::start(
+        self.process = Some(start(
             &self.program,
             self.confinement,
             None,
@@ -359,20 +287,35 @@ impl AppWorker {
 }
 
 pub fn worker_program(executable: &Path) -> Result<PathBuf, AppError> {
-    let directory = executable.parent().unwrap_or(Path::new(""));
-    let bundle = directory.parent().and_then(Path::parent);
-    if directory.ends_with("Contents/MacOS")
-        && bundle.and_then(Path::extension) == Some(OsStr::new("app"))
-    {
-        let program = directory.join(WORKER);
-        if program.is_file() {
-            return Ok(program);
+    Ok(shipped_program(executable, "MacOS", WORKER)?)
+}
+
+pub(crate) fn start(
+    program: &Path,
+    confinement: Confinement,
+    flag: Option<&str>,
+    max_response: usize,
+) -> Result<Process, AppError> {
+    Ok(Process::start(Launch {
+        program,
+        profile: SEATBELT_PROFILE,
+        confinement,
+        flag,
+        stderr: Stdio::null(),
+        max_response,
+    })?)
+}
+
+impl From<Failure> for AppError {
+    fn from(failure: Failure) -> Self {
+        match failure {
+            Failure::NotStarted(reason) => worker(format!("the App worker cannot run: {reason}")),
+            Failure::Channel(reason) => worker(format!("the App channel failed: {reason}")),
+            Failure::TooBig(max) => limit(format!("a message exceeds the limit of {max} bytes")),
+            Failure::TimedOut => wall_clock_limit(),
+            Failure::Stopped => worker("the App worker stopped"),
         }
-        let missing = format!("the App worker is missing from {}", program.display());
-        return Err(worker(missing));
     }
-    let profile = directory.parent().filter(|_| directory.ends_with("deps"));
-    Ok(profile.unwrap_or(directory).join(WORKER))
 }
 
 fn own_time() -> OwnTime {
@@ -383,25 +326,4 @@ fn wall_clock_limit() -> AppError {
     limit(format!(
         "App ran past the wall-clock limit of {WALL_CLOCK_LIMIT_MS} ms"
     ))
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn the_worker_is_found_beside_a_bundled_app_or_in_the_cargo_profile_and_never_falls_back() {
-        let root = std::env::temp_dir().join(format!("liquid-app-locate-{}", std::process::id()));
-        let (bundle, debug) = (root.join("Liquid.app/Contents/MacOS"), root.join("debug"));
-        std::fs::create_dir_all(&bundle).unwrap();
-        assert!(super::worker_program(&bundle.join("Liquid")).is_err());
-        std::fs::write(bundle.join(super::WORKER), b"").unwrap();
-        for (executable, folder) in [
-            (bundle.join("Liquid"), &bundle),
-            (debug.join("deps/liquid_core-1a2b"), &debug),
-            (debug.join("liquid"), &debug),
-        ] {
-            let found = super::worker_program(&executable).unwrap();
-            assert_eq!(found, folder.join(super::WORKER));
-        }
-        std::fs::remove_dir_all(&root).unwrap();
-    }
 }

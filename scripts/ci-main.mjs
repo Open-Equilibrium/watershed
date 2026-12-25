@@ -20,13 +20,14 @@ function complete(page, key) {
 }
 
 function hit(caches, key) {
-  const paths = key.startsWith("native-") ? "~/.cache/zig|liquid/app/.dart_tool/hooks_runner" : "target";
+  const paths = { native: "~/.cache/zig|liquid/app/.dart_tool/hooks_runner", llama: "liquid/liquid-model-runtime/engine",
+    target: "target" }[key.split("-")[0]];
   const windows = key.includes("-Windows-") ? "|windows-only" : "";
   const version = createHash("sha256").update(`${paths}|zstd-without-long${windows}|1.0`).digest("hex");
   return caches.some(c => c.ref === "refs/heads/main" && c.key === key && c.version === version);
 }
 
-export function reuse({ repo, base, sha, tree, paths, scope, rust, native }, get = path => JSON.parse(execFileSync("gh",
+export function reuse({ repo, base, sha, tree, paths, scope, rust, native, llama }, get = path => JSON.parse(execFileSync("gh",
   ["api", `repos/${repo}/${path}`], { timeout: 15000, stdio: ["ignore", "pipe", "inherit"] }))) {
   if (paths.some(path => /^\.github\/workflows\/|^scripts\/(ci-main|ci-product-scope|gate)\.mjs$/.test(path))) {
     console.error("Running all jobs because a workflow or selector changed");
@@ -53,7 +54,7 @@ export function reuse({ repo, base, sha, tree, paths, scope, rust, native }, get
     }
     const saved = complete(get("actions/caches?ref=refs/heads/main&per_page=100"), "actions_caches");
     const keys = {
-      tooling: [], installer: [], macos_app: [`target-v2-macos-liquid-macOS-${rust}`, `native-v3-macOS-${native}`],
+      tooling: [], installer: [], macos_app: [`target-v2-macos-liquid-macOS-${rust}`, `native-v3-macOS-${native}`, `llama-v1-macOS-${llama}`],
       meta_harness: [`target-v2-windows-Windows-${rust}`],
       rust: [`target-v2-test-Linux-${rust}`, `target-v2-macos-rust-macOS-${rust}`],
       flutter: [`target-v2-liquid-Linux-${rust}`, `target-v2-liquid-checks-Linux-${rust}`, `native-v3-Linux-${native}`,

@@ -134,7 +134,7 @@ struct TakenBack {
 fn taken_back(
     known: &Known,
     rows: &HashSet<RowId>,
-    converted: impl Fn(&FieldId, bool) -> bool,
+    converted: impl Fn(&FieldId, bool, Option<&Held>) -> bool,
     diffs: &[(bool, &Diff)],
 ) -> TakenBack {
     let mut taken = TakenBack {
@@ -162,7 +162,10 @@ fn taken_back(
         .all(|(spot, was)| cell(was) == cell(last[spot]));
     let changes = diffs.iter().rev().flat_map(|(as_words, diff)| {
         let changes = diff.iter();
-        changes.map(|(spot, was, made)| (converted(&spot.1, *as_words), spot, was, made))
+        changes.map(|(spot, was, made)| {
+            let converted = converted(&spot.1, *as_words, was.as_ref());
+            (converted, spot, was, made)
+        })
     });
     let (mut changed, mut stays) = (HashSet::new(), HashSet::new());
     for (converted, spot, was, made) in changes {
@@ -1982,13 +1985,15 @@ impl Shop {
         rows.extend(back.iter().map(|gone| gone.row.clone()));
         let diffs = self.written.iter().filter(|(id, ..)| ids.contains(id));
         let diffs: Vec<_> = diffs.map(|(_, as_words, diff)| (*as_words, diff)).collect();
-        let converted =
-            |field: &FieldId, as_words| *field == self.done && as_words != self.words.is_some();
+        let option_gone = |was: &Held| match (&was.cell, &self.words) {
+            (Cell::Select(word), Some(words)) => !words.contains(word),
+            _ => false,
+        };
+        let converted = |field: &FieldId, as_words, was: Option<&Held>| {
+            *field == self.done
+                && (as_words != self.words.is_some() || was.is_some_and(option_gone))
+        };
         let mut taken = taken_back(&self.known, &rows, converted, &diffs);
-        if let Some(words) = &self.words {
-            let shown = |cell: &Cell| matches!(cell, Cell::Select(word) if words.contains(word));
-            (taken.known).retain(|spot, held| spot.1 != self.done || shown(&held.cell));
-        }
         taken.restores |= !back.is_empty();
         taken.nothing &= back.is_empty();
         let since = back
@@ -2218,7 +2223,7 @@ impl Shop {
                             Task::Fill { id, .. } => id.clone(),
                         };
                         self.poisoned.insert(of.clone());
-                        let failed = failures.entry(of).or_default();
+                        let failed = failures.entry(format!("{of} {:?}", ask.row)).or_default();
                         *failed += 1;
                         assert!(*failed <= MAX_FAILURES, "a failing row ends");
                         self.w.undecided(&task, "It stopped").unwrap();
@@ -2231,13 +2236,19 @@ impl Shop {
             self.holds();
         }
         let asks = self.w.asks().unwrap();
+        let table = self.table.clone();
+        let rows = self.rows(&table);
+        let poison = |cell: &Cell| matches!(cell, Cell::Text(text) if text.contains("poison"));
         for waiting in asks {
             assert_eq!(waiting.state, AskState::Failed("It stopped".into()));
+            let row = rows.iter().find(|row| row.id == waiting.row).unwrap();
+            assert!(
+                row.cells.iter().any(|(_, cell)| poison(cell)),
+                "a new value is tried"
+            );
             assert!(self.poisoned.contains(&waiting.id));
             assert_eq!(self.w.ask(&waiting.id).unwrap(), Asking::Gone);
         }
-        let table = self.table.clone();
-        let rows = self.rows(&table);
         for open in self.w.open_rows().unwrap() {
             assert!(rows.iter().any(|row| row.id == open.row));
             let settled = |field: &FieldId| self.sorted(&open.row, field).is_some();

@@ -1,8 +1,9 @@
 use crate::{
     AppError, MAX_WORKER_REQUEST_BYTES, MAX_WORKER_RESPONSE_BYTES,
     error::worker,
-    protocol::{Request, Response, frame, read_frame},
+    protocol::{Request, Response},
 };
+use confined_worker::{frame, read_frame};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 
@@ -23,12 +24,12 @@ impl Channel {
     }
 
     pub(crate) fn receive(&mut self) -> Result<Option<Vec<u8>>, AppError> {
-        read_frame(&mut self.input, MAX_WORKER_REQUEST_BYTES)
+        Ok(read_frame(&mut self.input, MAX_WORKER_REQUEST_BYTES)?)
     }
 
     pub(crate) fn send(&mut self, response: &Response) -> Result<(), AppError> {
         let frame = frame(response, MAX_WORKER_RESPONSE_BYTES)
-            .or_else(|error| frame(&Response::Error(error), MAX_WORKER_RESPONSE_BYTES))?;
+            .or_else(|error| frame(&Response::Error(error.into()), MAX_WORKER_RESPONSE_BYTES))?;
         self.write(&frame)
     }
 

@@ -32,6 +32,7 @@ export function select(paths) {
       const owner = packages.find(pkg => path.startsWith(relative(root, dirname(pkg.manifest_path)).split(sep).join("/") + "/"));
       if (owner) selected.add(owner.name);
       else if (path === "meta-harness/t3.lock") selected.add("meta-harness-core");
+      else if (/^(liquid\/llama\.lock|scripts\/(build-llama|check-llama-advisories)\.mjs)$/.test(path)) selected.add("liquid-model-runtime");
       else for (const pkg of packages) selected.add(pkg.name);
       if (skill(path)) selected.add("liquid_bridge");
     }

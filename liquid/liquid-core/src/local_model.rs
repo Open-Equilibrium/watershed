@@ -86,6 +86,7 @@ pub enum ModelState {
     NoSpace { needs: u64, free: u64 },
     WrongFile,
     Checking,
+    WaitsForMemory,
     Ready,
     Removing,
 }

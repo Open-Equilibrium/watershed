@@ -1,0 +1,27 @@
+[package]
+name = "confined-worker"
+description = "Starts a worker process inside macOS Seatbelt and exchanges length-prefixed messages with it, for the App worker (ADR-0337) and the model worker (ADR-0400)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = []
+# Lets a test build run a worker unconfined; a shipped worker refuses this token.
+unconfined-for-tests = []
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["alloc", "fs"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc.workspace = true

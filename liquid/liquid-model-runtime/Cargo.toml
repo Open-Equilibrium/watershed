@@ -1,0 +1,51 @@
+[package]
+name = "liquid-model-runtime"
+description = "Runs the Local model with llama.cpp inside a confined worker, and downloads and checks its file (ADR-0400)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[lib]
+path = "src/lib.rs"
+
+# Only the model worker process links llama.cpp; the host side needs none of it.
+[[bin]]
+name = "liquid-model-worker"
+path = "src/bin/liquid-model-worker.rs"
+required-features = ["worker"]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(engine)'] }
+
+# Crate-specific lints cannot be combined with `lints.workspace = true`.
+[lints.clippy]
+unwrap_used = "deny"
+
+[features]
+default = []
+# The model worker, which links the library `node scripts/build-llama.mjs` builds.
+worker = []
+# Lets a test build run the worker unconfined; the shipped worker refuses this token.
+unconfined-for-tests = ["confined-worker/unconfined-for-tests"]
+
+[dependencies]
+confined-worker.workspace = true
+liquid-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+# The app offers the Local model only on a Mac so far (ADR-0400).
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+reqwest.workspace = true
+rustix = { workspace = true, features = ["std"] }
+rustls.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+confined-worker = { workspace = true, features = ["unconfined-for-tests"] }

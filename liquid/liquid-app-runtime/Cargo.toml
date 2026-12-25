@@ -46,10 +46,11 @@ worker = [
     "dep:wuff",
 ]
 # Lets a test build run App code unconfined; the shipped worker refuses this token.
-unconfined-for-tests = []
+unconfined-for-tests = ["confined-worker/unconfined-for-tests"]
 
 [dependencies]
 base64 = { workspace = true, optional = true }
+confined-worker.workspace = true
 encoding_rs = { workspace = true, optional = true }
 flate2 = { workspace = true, optional = true }
 kurbo = { workspace = true, optional = true }
@@ -66,13 +67,14 @@ oxc_transformer = { workspace = true, optional = true }
 read-fonts = { workspace = true, optional = true }
 rquickjs = { workspace = true, optional = true }
 rusqlite = { workspace = true, features = ["bundled", "functions", "hooks", "limits", "serialize"], optional = true }
-rustix = { workspace = true, features = ["alloc", "time"], optional = true }
+rustix = { workspace = true, features = ["time"], optional = true }
 serde.workspace = true
 serde_json.workspace = true
 write-fonts = { workspace = true, optional = true }
 wuff = { workspace = true, optional = true }
 
 [dev-dependencies]
+confined-worker = { workspace = true, features = ["unconfined-for-tests"] }
 flate2.workspace = true
 liquid-app-runtime = { path = ".", features = ["worker", "unconfined-for-tests"] }
 read-fonts.workspace = true

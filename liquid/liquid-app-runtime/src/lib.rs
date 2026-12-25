@@ -53,6 +53,7 @@ mod worker;
 mod written;
 
 pub use asset::{AppSource, Asset, FontFacts, Measures, inspect, is_asset, is_font, is_picture};
+pub use confined_worker::Confinement;
 pub use database::{DatabaseContents, DatabaseReader, DatabaseRows, DatabaseTable};
 pub use error::{AppError, AppErrorKind};
 pub use font_check::{Dropped, RebuiltFont, rebuild_font};
@@ -60,7 +61,7 @@ pub use host::{AppWorker, Host, LoadReport, Review, ViewRequest, worker_program}
 pub use limits::*;
 #[cfg(feature = "worker")]
 pub use memory::CappedAllocator;
-pub use sandbox::{Confinement, SEATBELT_PROFILE};
+pub use sandbox::SEATBELT_PROFILE;
 pub use sent::SentTree;
 #[cfg(feature = "worker")]
 pub use worker::worker_main;

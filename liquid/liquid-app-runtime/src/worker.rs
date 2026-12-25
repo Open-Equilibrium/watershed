@@ -11,18 +11,15 @@ use crate::{
     font_check::FONT_FLAG,
     look::Look,
     memory,
-    protocol::{Request, Response, frame},
+    protocol::{Request, Response},
     transform::{self, Modules},
     view::View,
 };
-use rustix::{
-    fd::{AsRawFd, RawFd},
-    fs::{Dir, Mode, OFlags, open},
-};
+use confined_worker::{close_what_the_host_left_open, frame};
 use serde_json::Value;
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeMap,
     io::{self, Read, Write},
     process::ExitCode,
     rc::Rc,
@@ -60,11 +57,7 @@ pub(crate) fn serve(
 
 pub fn worker_main(args: impl IntoIterator<Item = String>) -> ExitCode {
     let mut args = args.into_iter();
-    let flag = args.next();
-    let token = args
-        .next()
-        .filter(|_| flag.as_deref() == Some("--confinement"));
-    if token.as_deref().and_then(Confinement::from_token).is_none() {
+    if Confinement::from_args(&mut args).is_none() {
         eprintln!(
             "liquid-app-worker runs App code only when its host confines it: pass --confinement seatbelt"
         );
@@ -91,26 +84,6 @@ pub fn worker_main(args: impl IntoIterator<Item = String>) -> ExitCode {
             ExitCode::FAILURE
         }
     }
-}
-
-fn close_what_the_host_left_open() -> rustix::io::Result<()> {
-    let (_list, files) = left_open()?;
-    for file in files {
-        unsafe { rustix::io::close(file) };
-    }
-    Ok(())
-}
-
-fn left_open() -> rustix::io::Result<(Dir, BTreeSet<RawFd>)> {
-    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC;
-    let mut list = Dir::new(open("/dev/fd", flags, Mode::empty())?)?;
-    let mut files = BTreeSet::new();
-    while let Some(file) = list.read() {
-        files.extend(file?.file_name().to_string_lossy().parse::<RawFd>());
-    }
-    let own = list.fd()?.as_raw_fd();
-    files.retain(|file| *file > 2 && *file != own);
-    Ok((list, files))
 }
 
 fn last_words() -> Vec<u8> {
@@ -225,19 +198,5 @@ impl Session {
             *held = Err(error.clone());
         }
         outcome
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn what_the_host_left_open_leaves_out_the_list_itself() {
-        let inherited = open("/etc/hosts", OFlags::RDONLY, Mode::empty()).unwrap();
-        let (list, files) = left_open().unwrap();
-        assert!(files.contains(&inherited.as_raw_fd()), "{files:?}");
-        assert!(!files.contains(&list.fd().unwrap().as_raw_fd()));
-        assert!(files.iter().all(|file| *file > 2), "{files:?}");
     }
 }

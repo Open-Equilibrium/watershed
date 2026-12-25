@@ -1,0 +1,4 @@
+# The source of llama.cpp, which runs the Local model (ADR-0400): release, commit, SHA-256 of its
+# archive, and up to when its security advisories were read (scripts/check-llama-advisories.mjs).
+# An upgrade repeats the supply-chain check in SECURITY.md first.
+b13638 cbe12fcefd4a7380bc3fafce8b91f6309e0f79f4 6a63cd6c898e911950bf71844b1dfe623024256393f21d29f09fba90de1772ce 2026-12-25T00:00:00Z
