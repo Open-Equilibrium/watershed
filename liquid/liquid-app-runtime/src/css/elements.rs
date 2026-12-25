@@ -49,7 +49,7 @@ impl Elements<'_> {
             }
             self.work.spend(passed);
             tell(node.tag, key, place);
-            at = node.parent;
+            at = node.parent.filter(|_| key.is_none());
         }
     }
 }

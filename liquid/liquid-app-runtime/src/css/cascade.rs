@@ -124,7 +124,7 @@ pub struct Pass<'s, 't> {
     pub gliding: Gliding,
     pub part: Option<Generated>,
     pub copying: Vec<usize>,
-    counting: Counting,
+    pub counting: Counting,
     sizes: &'t BTreeMap<u32, (f64, f64)>,
     canvases: Canvases,
     depth: usize,
