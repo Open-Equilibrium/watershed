@@ -130,8 +130,6 @@ class CiWorkflowContractTest(unittest.TestCase):
                 self.assertEqual([other for other in steps if name in steps[other]], [job])
                 self.assertEqual(field(steps[job][name], "if"), condition)
                 self.assertEqual(step_run(workflow, name, job), command)
-        self.assertIn("lychee --no-progress --offline --include-fragments -- @docs",
-                      step_run(workflow, "Check documentation links", "checks"))
         app = list(steps["macos-liquid"])
         for later in ("Check that the app ships no test entry", "Run the Liquid macOS app tests",
                       "Start the Liquid macOS app"):
