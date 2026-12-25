@@ -21,6 +21,7 @@ pub(crate) use left_behind::{runtime_file, stop_left_behind};
 pub(crate) use projection::{Change, Projection, grown, items_of, prompt_of, size, unfinished};
 pub(crate) use server::Server;
 pub use server::t3_version;
+pub(crate) use shell::RESOLVED;
 #[cfg(test)]
 pub(crate) use shell::SHELL;
 
