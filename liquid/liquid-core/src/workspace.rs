@@ -12,6 +12,7 @@ use crate::id::{random_bytes, taken};
 use crate::link_index;
 use crate::model::{self, AREAS, NAME, OWNER, PAGES, TABLES};
 use crate::order::Order;
+use crate::page_template::Follows;
 use crate::past::Followed;
 use crate::review::Reviewed;
 use crate::root_map;
@@ -78,6 +79,7 @@ pub struct Workspace<S: Store> {
     pub(crate) past_limit: usize,
     pub(crate) changes: u64,
     pub(crate) commented: Option<comment::Commented>,
+    pub(crate) noted: Vec<(PageId, String, bool)>,
 }
 
 pub(crate) struct Loaded {
@@ -93,6 +95,7 @@ pub(crate) struct Loaded {
     pub(crate) fields: Option<(Vec<ChangeHash>, Arc<database::Database>)>,
     pub(crate) added: Vec<&'static str>,
     pub(crate) past: Option<Followed>,
+    pub(crate) follows: Follows,
 }
 
 impl Loaded {
@@ -110,6 +113,7 @@ impl Loaded {
             fields: None,
             added: Vec::new(),
             past: None,
+            follows: Follows::default(),
         }
     }
 
@@ -142,13 +146,18 @@ impl Loaded {
     }
 
     pub(crate) fn unwritten(&mut self, made: ChangeHash) -> Vec<u8> {
+        let mut changes = self.follows.take_unstored();
+        let mut chunk = Vec::new();
         if self.chunks > 0 {
-            return root_map::chunk(&std::mem::take(&mut self.added));
+            chunk = root_map::chunk(&std::mem::take(&mut self.added));
+        } else if changes.is_empty() {
+            changes = self.doc.get_changes(&[]);
+            changes.retain(|change| change.hash() != made);
         }
-        let mut changes = self.doc.get_changes(&[]);
-        changes.retain(|change| change.hash() != made);
-        let chunks = changes.iter().map(automerge::Change::raw_bytes);
-        chunks.collect::<Vec<_>>().concat()
+        for change in &changes {
+            chunk.extend(change.raw_bytes());
+        }
+        chunk
     }
 }
 
@@ -312,6 +321,7 @@ impl<S: Store> Workspace<S> {
             past_limit: crate::MAX_PAST_BYTES,
             changes: 0,
             commented: None,
+            noted: Vec::new(),
         })
     }
 
@@ -579,26 +589,37 @@ impl<S: Store> Workspace<S> {
         Ok(!self.store.chunks(document)?.is_empty())
     }
 
-    pub(crate) fn doc(&mut self, document: &Document) -> Result<&mut AutoCommit, Error> {
-        if !self.docs.contains_key(document) {
-            let chunks = self.store.chunks(document)?;
-            let mut loaded = match document {
-                _ if !chunks.is_empty() => {
-                    let mut doc = model::load(&chunks.concat(), &self.device)?;
-                    Loaded {
-                        bytes: chunks.iter().map(Vec::len).sum(),
-                        packed: chunks[0].len(),
-                        slow: chunks[1..].iter().any(|chunk| holds_large_change(chunk)),
-                        uncompressed: doc.save_nocompress().len(),
-                        ..Loaded::new(doc, chunks.len())
-                    }
+    pub(crate) fn begun_doc(&mut self, document: &Document) -> Result<Loaded, Error> {
+        let chunks = self.store.chunks(document)?;
+        let mut loaded = match document {
+            _ if !chunks.is_empty() => {
+                let mut doc = model::load(&chunks.concat(), &self.device)?;
+                Loaded {
+                    bytes: chunks.iter().map(Vec::len).sum(),
+                    packed: chunks[0].len(),
+                    slow: chunks[1..].iter().any(|chunk| holds_large_change(chunk)),
+                    uncompressed: doc.save_nocompress().len(),
+                    ..Loaded::new(doc, chunks.len())
                 }
-                Document::Page(page) => self.unwritten_row_page(page)?,
-                Document::Comments(page) => comment::begin(&self.device, page)?,
-                _ => return Err(Error::NotFound),
-            };
-            loaded.added = root_map::complete(&mut loaded.doc, root_map::names(document))?;
+            }
+            Document::Page(page) => self.unwritten_row_page(page)?,
+            Document::Comments(page) => comment::begin(&self.device, page)?,
+            _ => return Err(Error::NotFound),
+        };
+        loaded.added = root_map::complete(&mut loaded.doc, root_map::names(document))?;
+        Ok(loaded)
+    }
+
+    pub(crate) fn doc(&mut self, document: &Document) -> Result<&mut AutoCommit, Error> {
+        let new = !self.docs.contains_key(document);
+        if new {
+            let loaded = self.begun_doc(document)?;
             self.docs.insert(document.clone(), loaded);
+        }
+        if let Document::Page(page) = document {
+            self.follow(page)?;
+        }
+        if new {
             self.show_draft(document);
         }
         self.uses += 1;

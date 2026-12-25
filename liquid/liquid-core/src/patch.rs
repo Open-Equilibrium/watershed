@@ -12,7 +12,7 @@ use crate::model::{self, DELETED, WRITTEN};
 use crate::numbering;
 use crate::template::Names;
 
-fn key(patch: &Patch) -> Option<&str> {
+pub(crate) fn key(patch: &Patch) -> Option<&str> {
     match &patch.action {
         PatchAction::PutMap { key, .. } | PatchAction::DeleteMap { key } => Some(key),
         _ => None,
@@ -118,6 +118,9 @@ pub(crate) fn of_change(doc: &mut AutoCommit, change: &Change) -> Vec<Patch> {
         .collect();
     objects.sort();
     objects.dedup();
+    if objects.len() > LOOKED_UP {
+        return doc.diff(&from, &to);
+    }
     let mut patches = Vec::new();
     for object in &objects {
         patches.extend(doc.diff_obj(object, &from, &to, false).unwrap_or_default());

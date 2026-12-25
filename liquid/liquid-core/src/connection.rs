@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
-use automerge::AutoCommit;
 use automerge::legacy::OpType;
+use automerge::{AutoCommit, Patch, Prop};
 
 use crate::chart::READERS;
 use crate::model::{self, BLOCKS, PAGE, VIEWS};
@@ -38,11 +38,23 @@ pub(crate) fn is_link(document: &Document, path: &[&str], key: &str) -> bool {
     match document {
         Document::Source(_) => path.is_empty() && key.starts_with(USED),
         Document::App(_) | Document::Table(_) => path.first().is_some_and(|top| *top == VIEWS),
-        Document::Page(_) => path.len() == 2 && path[0] == BLOCKS && key.starts_with(READERS),
+        Document::Page(_) => {
+            let beside = path.is_empty() || path.len() == 2 && path[0] == BLOCKS;
+            beside && key.starts_with(READERS)
+        }
         Document::Workspace | Document::Area(_) | Document::Code(_) | Document::Comments(_) => {
             false
         }
     }
+}
+
+pub(crate) fn is_linking(document: &Document, patch: &Patch) -> bool {
+    let path = patch.path.iter().map(|(_, step)| match step {
+        Prop::Map(key) => key.as_str(),
+        Prop::Seq(_) => "",
+    });
+    let path: Vec<&str> = path.collect();
+    patch::key(patch).is_some_and(|key| is_link(document, &path, key))
 }
 
 pub(crate) fn connects(document: &Document, path: &[String], operation: &OpType) -> bool {

@@ -156,15 +156,18 @@ jobs:
       - name: Run repository tooling tests
         run: node scripts/gate.mjs --ci python
 
+      # Links to this repository's main are read from the checkout: no request, and right before the merge.
       - name: Check documentation links
         shell: pwsh
+        env: &own-links
+          OWN_LINKS: '^https://github\.com/Open-Equilibrium/watershed/blob/main/(.*)$ file://${{ github.workspace }}/$1'
         run: |
           $docsJson = node scripts/list-tracked-files.mjs '*.md' '*.html' ':(top,exclude)AGENTS.md' ':(top,exclude).agents/**' ':(top,exclude).codex/**' ':(top,exclude)liquid/third-party/**'
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
           $docs = @($docsJson | ConvertFrom-Json)
-          lychee --no-progress --offline --include-fragments -- @docs
+          lychee --no-progress --offline --include-fragments --remap $env:OWN_LINKS -- @docs
 
       - name: Select minimum Node
         id: minimum-node
@@ -198,10 +201,11 @@ jobs:
 
       - name: Check external links
         shell: bash
+        env: *own-links
         run: >-
           node scripts/list-tracked-files.mjs '*.md' '*.html' ':(top,exclude)AGENTS.md' ':(top,exclude).agents/**' ':(top,exclude).codex/**' ':(top,exclude)liquid/third-party/**'
           | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).join("\0"))'
-          | xargs -0 lychee --no-progress --max-retries 3 --scheme https --scheme http --
+          | xargs -0 lychee --no-progress --max-retries 3 --scheme https --scheme http --remap "$OWN_LINKS" --
 
   # Each Linux shard runs its part of the tests; the coverage job judges the merged coverage and
   # fails without every shard's report.
