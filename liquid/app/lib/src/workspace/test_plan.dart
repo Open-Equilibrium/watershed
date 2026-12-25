@@ -44,14 +44,24 @@ class const TestPlanSteps(final BridgeTestPlan plan, {super.key})
                   ),
                 ),
                 Expanded(
-                  child: Text(
-                    [
-                      'Step ${index + 1}, ${step.what}',
-                      ?step.skipped ?? step.waits,
-                    ].join(': '),
-                    style: TextStyle(
-                      color: step.skipped == null ? ws.text : ws.textMuted,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: .start,
+                    children: [
+                      Text(
+                        [
+                          'Step ${index + 1}, ${step.what}',
+                          ?step.skipped ?? step.waits,
+                        ].join(': '),
+                        style: TextStyle(
+                          color: step.skipped == null ? ws.text : ws.textMuted,
+                        ),
+                      ),
+                      for (final row in [
+                        for (final row in step.rows) titled(row),
+                        if (step.more > 0) 'and ${step.more} more',
+                      ])
+                        Text(row, style: TextStyle(color: ws.textMuted)),
+                    ],
                   ),
                 ),
               ],

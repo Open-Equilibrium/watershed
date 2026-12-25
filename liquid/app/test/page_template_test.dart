@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
@@ -176,6 +177,57 @@ void main() {
     await typeIn(tester, '!');
     stays();
     expectOne(sectionText(line.replaceFirst('Step', 'Steps!')));
+  });
+
+  testWidgets('a written Page and several selected rows start again from the '
+      'template, and one Undo brings the text back', (tester) async {
+    await begin(tester);
+    Future<void> open(String row) => kit.openRow(tester, kit.tickets, row);
+    Future<void> write(String row, String text) async {
+      kit.change(mutation(.addSection, page: kit.pageOf(row), text: text));
+      await tester.pumpAndSettle();
+    }
+
+    await write('t1', 'Called on Monday');
+    await open('t1');
+    await tap(tester, find.byKey(const Key('page menu')));
+    expectNone(find.byKey(const Key('start page again')));
+    await key(tester, .escape);
+    await choose(tester, template);
+    await open('t2');
+    await tap(tester, find.byKey(const Key('page menu')));
+    expectNone(find.byKey(const Key('start page again')));
+    await key(tester, .escape);
+
+    await open('t1');
+    expectNone(sectionText('Steps to repeat'));
+    await tap(tester, find.byKey(const Key('page menu')));
+    await tap(tester, find.byKey(const Key('start page again')));
+    expectOne(sectionText('Steps to repeat'));
+    expectNone(sectionText('Called on Monday'));
+    await tap(tester, find.text('Undo'));
+    expectNone(sectionText('Steps to repeat'));
+    expectOne(sectionText('Called on Monday'));
+
+    await write('t2', 'Answered');
+    kit.workspace.openTable(kit.tickets);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('CSV export breaks'));
+    await tester.pumpAndSettle();
+    await chord(tester, .shiftLeft, .arrowDown);
+    await tester.tapAt(
+      tester.getCenter(find.text('Quotes are lost')),
+      kind: .mouse,
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Start 2 Pages again from the template'));
+    for (final row in ['t1', 't2']) {
+      await open(row);
+      expectOne(sectionText('Steps to repeat'));
+      expectNone(sectionText('Called on Monday'));
+      expectNone(sectionText('Answered'));
+    }
   });
 
   testWidgets('deleting a template names the Tables that show it', (
