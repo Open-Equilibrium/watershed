@@ -4,7 +4,236 @@ use serde_json::Value;
 
 use super::to;
 use crate::Thread;
-use crate::api::{GitCall, ThreadCall};
+use crate::api::{AgentsCall, GitCall, HostCall, ProjectCall, ThreadCall};
+use crate::host::scheduled_tasks::TaskChange;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Begins<'a> {
+    Nothing,
+    Turn(&'a str),
+    Answer(&'a str),
+    Routine(&'a str),
+    Workflow(&'a str),
+    Checked,
+}
+
+pub(crate) fn in_thread<'a>(thread: &'a Thread, call: &'a ThreadCall) -> Begins<'a> {
+    match call {
+        ThreadCall::Send { .. }
+        | ThreadCall::SendQueuedNow(_)
+        | ThreadCall::RetrySetup(_)
+        | ThreadCall::HandoffStart { .. }
+        | ThreadCall::LinkDecline(_) => Begins::Turn(thread.id()),
+        ThreadCall::RecoverFromLimit { resume, .. } if *resume == Some(true) => {
+            Begins::Turn(thread.id())
+        }
+        ThreadCall::RecoverFromLimit { .. } => Begins::Nothing,
+        ThreadCall::Answer { request, .. } if thread.answers_live(request) => Begins::Nothing,
+        ThreadCall::Answer { .. } => Begins::Answer(thread.id()),
+        ThreadCall::RunAutomationNow(id) => Begins::Routine(id),
+        ThreadCall::Title
+        | ThreadCall::Worktree
+        | ThreadCall::Ended
+        | ThreadCall::Snapshot { .. }
+        | ThreadCall::Earlier(_)
+        | ThreadCall::Requests
+        | ThreadCall::Turns
+        | ThreadCall::Statistics
+        | ThreadCall::Context
+        | ThreadCall::Model
+        | ThreadCall::Permissions
+        | ThreadCall::Record
+        | ThreadCall::TurnFiles
+        | ThreadCall::Stop
+        | ThreadCall::Diff { .. }
+        | ThreadCall::FilePatch { .. }
+        | ThreadCall::Revert { .. }
+        | ThreadCall::Fork { .. }
+        | ThreadCall::SideChat(_)
+        | ThreadCall::SetPermissions(_)
+        | ThreadCall::SetModel(_)
+        | ThreadCall::SetTools { .. }
+        | ThreadCall::EditQueued { .. }
+        | ThreadCall::CancelQueued(_)
+        | ThreadCall::Respond { .. }
+        | ThreadCall::Dismiss(_)
+        | ThreadCall::AnswerSecret { .. }
+        | ThreadCall::DeclineSecret(_)
+        | ThreadCall::StartMcpSignIn(_)
+        | ThreadCall::FinishMcpSignIn { .. }
+        | ThreadCall::SetBranch { .. }
+        | ThreadCall::LinkedThreadEarlier { .. }
+        | ThreadCall::LinkedCommandOutput { .. }
+        | ThreadCall::StopServer { .. }
+        | ThreadCall::Terminals
+        | ThreadCall::TerminalOpen { .. }
+        | ThreadCall::TerminalWrite { .. }
+        | ThreadCall::TerminalResize { .. }
+        | ThreadCall::TerminalClear(_)
+        | ThreadCall::TerminalClose(_)
+        | ThreadCall::PreviewOpen(_)
+        | ThreadCall::PreviewWrite { .. }
+        | ThreadCall::PreviewClose
+        | ThreadCall::BrowserOpen { .. }
+        | ThreadCall::BrowserClose(_)
+        | ThreadCall::BrowserAdjust { .. }
+        | ThreadCall::BrowserResize { .. }
+        | ThreadCall::BrowserInput { .. }
+        | ThreadCall::BrowserDownload { .. }
+        | ThreadCall::BrowserUpload { .. }
+        | ThreadCall::ListFiles(_)
+        | ThreadCall::ReadFile(_)
+        | ThreadCall::WriteFile { .. }
+        | ThreadCall::FileShell
+        | ThreadCall::HtmlRenderPage { .. }
+        | ThreadCall::OpenPath { .. }
+        | ThreadCall::ReadAsset(_)
+        | ThreadCall::ReadAssetPart { .. }
+        | ThreadCall::ReadMedia(_)
+        | ThreadCall::SearchFiles(_)
+        | ThreadCall::SetAutomationEnabled { .. }
+        | ThreadCall::SetAutomationDelivery { .. }
+        | ThreadCall::Visit
+        | ThreadCall::RestartSession
+        | ThreadCall::UsageLimits
+        | ThreadCall::SourceLimits
+        | ThreadCall::Editors
+        | ThreadCall::OpenInEditor(_)
+        | ThreadCall::HostResources
+        | ThreadCall::Repositories
+        | ThreadCall::ProjectScripts
+        | ThreadCall::Lineage
+        | ThreadCall::MergeBack
+        | ThreadCall::Disconnect
+        | ThreadCall::StopSubagent(_)
+        | ThreadCall::HandoffOptions
+        | ThreadCall::HandoffCancel
+        | ThreadCall::HandoffDecline(_)
+        | ThreadCall::HandoffAdopt
+        | ThreadCall::CancelSetup
+        | ThreadCall::MoveQueued { .. } => Begins::Nothing,
+    }
+}
+
+pub(crate) fn in_project(call: &ProjectCall) -> Begins<'_> {
+    match call {
+        ProjectCall::Start(_) => Begins::Checked,
+        ProjectCall::Threads
+        | ProjectCall::Find
+        | ProjectCall::Open(_)
+        | ProjectCall::OnlyThreadInWorktree(_)
+        | ProjectCall::Delete { .. }
+        | ProjectCall::DeleteUnused(_)
+        | ProjectCall::Archive { .. }
+        | ProjectCall::Rename { .. }
+        | ProjectCall::Change { .. }
+        | ProjectCall::MoveThread { .. } => Begins::Nothing,
+    }
+}
+
+pub(crate) fn on_host(call: &HostCall) -> Begins<'_> {
+    match call {
+        HostCall::ChangeTask { change, .. } => match change {
+            TaskChange::RunNow => Begins::Checked,
+            TaskChange::Enabled(_)
+            | TaskChange::Delivery(_)
+            | TaskChange::Edit(_)
+            | TaskChange::Delete => Begins::Nothing,
+        },
+        HostCall::AnswerWorkflow { run_id, .. } | HostCall::ResumeWorkflow(run_id) => {
+            Begins::Workflow(run_id)
+        }
+        HostCall::Status
+        | HostCall::Providers
+        | HostCall::EnvironmentName
+        | HostCall::EnvironmentMachine
+        | HostCall::Editors
+        | HostCall::EnvironmentId
+        | HostCall::UnfinishedMoves
+        | HostCall::FinishMove(_)
+        | HostCall::TextGenerationModel
+        | HostCall::SetTextGenerationModel(_)
+        | HostCall::SourceControlWriterModel
+        | HostCall::SetSourceControlWriterModel(_)
+        | HostCall::FallbackModel
+        | HostCall::SetFallbackModel(_)
+        | HostCall::ModelFallback { .. }
+        | HostCall::Favorites
+        | HostCall::SetFavorites(_)
+        | HostCall::HostSettings
+        | HostCall::UpdateHostSettings(_)
+        | HostCall::ProjectSettings { .. }
+        | HostCall::UpdateProjectSettings { .. }
+        | HostCall::ProviderStatuses
+        | HostCall::UpdateProvider(_)
+        | HostCall::ChangeProvider { .. }
+        | HostCall::InstallProvider(_)
+        | HostCall::CancelInstall { .. }
+        | HostCall::StartSignIn { .. }
+        | HostCall::AcceptSignIn { .. }
+        | HostCall::FinishSignIn { .. }
+        | HostCall::CancelSignIn { .. }
+        | HostCall::SignOut(_)
+        | HostCall::ForceStop(_)
+        | HostCall::AddTask(_)
+        | HostCall::TaskProjects
+        | HostCall::TaskWebhook(_)
+        | HostCall::RenewTaskWebhook(_)
+        | HostCall::TaskDeliveries(_)
+        | HostCall::TaskRequest { .. }
+        | HostCall::ToolApprovals
+        | HostCall::RevokeToolApprovals(_)
+        | HostCall::RefreshProvider(_)
+        | HostCall::Usage { .. }
+        | HostCall::UsageLimits { .. }
+        | HostCall::UsagePrices
+        | HostCall::SetUsagePrices(_)
+        | HostCall::SetUsageAccess { .. }
+        | HostCall::UseResetCredit { .. }
+        | HostCall::LimitSources
+        | HostCall::AddLimitSource(_)
+        | HostCall::RemoveLimitSource(_)
+        | HostCall::Workflows
+        | HostCall::WorkflowRun(_)
+        | HostCall::CancelWorkflow(_)
+        | HostCall::WorkflowDefinitions
+        | HostCall::SaveWorkflowDefinition { .. }
+        | HostCall::DeleteWorkflowDefinition(_)
+        | HostCall::Catalog { .. }
+        | HostCall::Projects
+        | HostCall::GitProjects
+        | HostCall::GitHubStatus
+        | HostCall::GitHubAccounts
+        | HostCall::SetGitHubAccount(_)
+        | HostCall::SetGitHubHost { .. }
+        | HostCall::LookupRepository { .. }
+        | HostCall::ThreadsSince(_)
+        | HostCall::SearchThreads { .. }
+        | HostCall::CloneProject { .. }
+        | HostCall::AddProject { .. }
+        | HostCall::UploadAttachment { .. }
+        | HostCall::DiscardAttachment(_)
+        | HostCall::StorePastedKey { .. } => Begins::Nothing,
+    }
+}
+
+pub(crate) fn of_agent(call: &AgentsCall) -> Begins<'_> {
+    match call {
+        AgentsCall::Create(_) | AgentsCall::Mention { .. } => Begins::Checked,
+        AgentsCall::List
+        | AgentsCall::Remove(_)
+        | AgentsCall::Routines(_)
+        | AgentsCall::AddRoutine { .. }
+        | AgentsCall::RemoveRoutine { .. }
+        | AgentsCall::Update { .. }
+        | AgentsCall::Instructions(_)
+        | AgentsCall::SetInstructions { .. }
+        | AgentsCall::Changes(_)
+        | AgentsCall::Undo { .. }
+        | AgentsCall::Apply { .. }
+        | AgentsCall::Mentions(_) => Begins::Nothing,
+    }
+}
 
 pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Value, String> {
     use crate::RequestId;

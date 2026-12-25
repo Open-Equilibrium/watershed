@@ -4,6 +4,8 @@ import '../session/session_state.dart' show setNamed;
 
 const setClosed = 'The set can change once the current work finishes.';
 
+const setHeld = 'The set can change once no message is queued.';
+
 String? providerNote(
   List<BridgeProvider> providers,
   String? instance,

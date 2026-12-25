@@ -43,6 +43,7 @@ pub mod section;
 pub mod session;
 pub mod skills;
 pub mod source;
+pub mod table_files;
 pub mod templates;
 pub mod terminal;
 pub mod thread;

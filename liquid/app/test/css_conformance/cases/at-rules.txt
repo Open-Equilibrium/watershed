@@ -124,3 +124,76 @@ span { font-family: Boxes; }
 .c { font-family: Boxed; }
 ---
 <div className="page"><p><span className="a">xxx</span></p><p><span className="c">xxx</span></p></div>
+
+=== layers-of-imported-stylesheets paint=5
+.page > div { height: 20px; background: #000000; }
+--- entry.css
+@import "./first.css"; @import url(second.css);
+@import "./nameless.css"; @import "./third.css"; @import "./nameless.css"; @import "./fourth.css";
+.page > .f { width: 70px; }
+--- first.css
+@import "./order.css";
+@layer parts { .page > .a { width: 80px; } }
+.page > .b { width: 90px; }
+.page > .f { width: 20px; }
+--- second.css
+@import "./order.css";
+@layer base { .page > .a { width: 40px; } }
+--- order.css
+@layer reset, base, parts;
+@layer parts { .page > .a { height: 30px; } }
+.page > .b { width: 50px; }
+--- nameless.css
+@layer { .page > .c { width: 30px; } .page > .d { width: 30px; } }
+--- third.css
+@layer third { .page > .c { width: 60px; } }
+--- fourth.css
+@layer fourth { .page > .d { width: 60px; } }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="d" /><div className="f" /></div>
+
+=== an-undefined-name-in-a-registered-one paint=5
+@property --plain { syntax: "<color>"; inherits: false; initial-value: #008000; }
+@property --passed { syntax: "<color>"; inherits: true; initial-value: #008000; }
+@property --any { syntax: "*"; inherits: false; initial-value: #008000; }
+@property --anyway { syntax: "*"; inherits: true; }
+@property --long { syntax: "<length>"; inherits: false; initial-value: 3px; }
+.page { --passed: #ff0000; --anyway: #ff0000; font-size: 10px; } .page > div { height: 20px; }
+.a { --plain: var(--none); background: var(--plain); } .b { --plain: var(--none); background: var(--plain, #0000ff); }
+.c { --passed: var(--none); background: var(--passed, #0000ff); } .d { --any: var(--none); background: var(--any, #0000ff); }
+.e { --anyway: var(--none); background: var(--anyway, #0000ff); }
+.f { --plain: var(--none); --next: var(--plain); background: var(--next, #0000ff); }
+.g { --lost: var(--none); --plain: var(--lost); --next: var(--plain); --last: var(--next); background: var(--last, #0000ff); }
+.h { --long: 4em; --next: var(--long); } .h > p { font-size: 20px; width: var(--next); height: 20px; margin: 0; background: #ff00ff; }
+.i { --plain: 4px; background: var(--plain, #0000ff); } .j { --any: var(--none); --next: var(--any); background: var(--next, #0000ff); }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="d" /><div className="e" /><div className="f" /><div className="g" /><div className="h"><p /></div><div className="i" /><div className="j" /></div>
+
+=== registered-lengths-follow-their-own-element
+@property --l { syntax: "<length>"; inherits: false; initial-value: 3px; } @property --m { syntax: "<length>"; inherits: false; initial-value: 5px; }
+@property --i { syntax: "<length>"; inherits: true; initial-value: 3px; } @property --s { syntax: "<length>+"; inherits: false; initial-value: 3px; }
+@property --p { syntax: "<length-percentage>"; inherits: false; initial-value: 3px; } @property --n { syntax: "<number>"; inherits: false; initial-value: 2; }
+@property --any { syntax: "*"; inherits: false; } @property --up { syntax: "<length>"; inherits: true; initial-value: 3px; }
+.page { font: 20px/30px Ahem; --i: 7px; --ten: 10px; } div { height: 10px; }
+.a { font-size: 10px; --l: 4em; width: var(--l); } .b { font-size: 10px; --l: 4em; --z: var(--l); width: var(--z); }
+.c { --l: 2em; font-size: var(--l); width: var(--l); height: 1em; } .d { --l: 2em; font-size: var(--l, 11px); width: var(--l, 50px); height: 1em; }
+.e { --l: 2em; --z: var(--l); font-size: var(--z); width: var(--z, 50px); height: var(--l); } .f { --i: 2em; font-size: var(--i); width: var(--i); height: 1em; }
+.g { --l: 10px; font-size: var(--l); width: 4em; } .h { --l: 2rem; font-size: var(--l); width: var(--l); height: 1em; }
+.i { --l: 2lh; line-height: 15px; width: var(--l); } .j { --l: 2lh; line-height: var(--l); width: var(--l); height: 1lh; }
+.k { --l: 2em; font-size: 10px; line-height: var(--l); width: 1lh; } .l { --l: 2lh; font-size: var(--l); width: var(--l); height: 1em; }
+.m { --l: calc(1em + 5px); font-size: 10px; width: var(--l); } .n { --s: 1em 2em; font-size: 10px; padding: var(--s); }
+.o { --p: calc(1em + 10%); font-size: 10px; width: var(--p); } .p { --n: 3; --l: 2em; font-size: calc(var(--n) * 10px); width: var(--l); }
+.q { --any: 2em; font-size: var(--any); width: var(--any); } .r { --l: 2em; font: var(--l)/1 Ahem; width: var(--l); height: 1em; }
+.s { --l: 2em; font-size: 10px; font-size: var(--none, var(--l)); width: var(--l); height: 1em; } .t { --l: 2em; zoom: 2; font-size: 10px; width: var(--l); }
+.u { --l: 1cap; font-size: 10px; width: var(--l); } .v { --l: 2em; font-size: 10px; letter-spacing: var(--l); width: var(--l); }
+.w { --m: var(--l); --l: 2em; font-size: 10px; width: var(--m); } .x { --m: var(--l); --l: 2em; font-size: var(--m); width: var(--m); height: var(--l); }
+.y { --l: 2em; font-size: var(--ten, var(--l)); width: var(--l); } .z { --l: 3ex; --z: var(--l); font: 10px Ahem; width: var(--z); }
+.page > .above { --up: 2em; font-size: 10px; } .above > p { margin: 0; font-size: 30px; height: 5px; width: var(--up); }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="d" /><div className="e" /><div className="f" /><div className="g" /><div className="h" /><div className="i" /><div className="j" /><div className="k" /><div className="l" /><div className="m" /><div className="n" /><div className="o" /><div className="p" /><div className="q" /><div className="r" /><div className="s" /><div className="t" /><div className="u" /><div className="v" /><div className="w" /><div className="x" /><div className="y" /><div className="z" /><div className="above"><p /></div></div>
+
+=== registered-lengths-of-the-root
+@property --l { syntax: "<length>"; inherits: true; initial-value: 3px; } @property --r { syntax: "<length>"; inherits: true; initial-value: 3px; }
+:root { font-size: 20px; --l: 2em; --r: 2rem; } .page { font-size: 10px; } .a { width: var(--l); height: 10px; } .b { width: var(--r); height: 10px; }
+---
+<div className="page"><div className="a" /><div className="b" /></div>

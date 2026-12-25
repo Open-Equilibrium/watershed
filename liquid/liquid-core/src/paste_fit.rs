@@ -104,6 +104,18 @@ pub(crate) fn most_fitting(orders: [Order; 2], fits: impl Fn(Order) -> usize) ->
 }
 
 impl Orders {
+    pub(crate) fn turned(self, region: &Region) -> Self {
+        let other = |held: Order, [own, other]: [Order; 2]| if held == own { other } else { own };
+        Self {
+            number: other(self.number, region.number_orders()),
+            day: other(self.day, region.day_orders()),
+        }
+    }
+
+    pub(crate) fn shown(&self) -> (bool, char) {
+        (self.day.day_first, self.number.decimal)
+    }
+
     pub(crate) fn of(cells: &[&Given], region: &Region) -> Self {
         let foreign = cells.iter().filter(|cell| cell.own_number().is_none());
         let foreign: Vec<&&Given> = foreign.collect();

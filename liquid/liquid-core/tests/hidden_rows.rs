@@ -177,7 +177,9 @@ impl Desk {
             }
         }
         let page = json!({"page": self.page.to_string()});
-        found.push(self.asked(by, "page read", page));
+        let (asked, mut read) = self.asked(by, "page read", page);
+        assert!(read["version"].take().is_string());
+        found.push((asked, read));
         found
     }
 }

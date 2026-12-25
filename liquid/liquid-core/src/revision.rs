@@ -4,6 +4,7 @@ use automerge::legacy::Key;
 
 use crate::ai_mark::beside_cell;
 use crate::database::{CELLS, Indexed, ROWS};
+use crate::import_write::imported_into;
 use crate::model::{
     self, AREA, AREAS, BLOCK, BLOCKS, DELETED, PAGES, SORT, TABLES, TEXT, VIEWS, WRITTEN,
 };
@@ -244,10 +245,13 @@ fn page_of(action: &Action) -> Option<PageId> {
 
 fn purged_title(kind: &str) -> &'static str {
     match kind {
-        "EditText" | "AddSection" | "EditSection" | "BreakSection" | "JoinSection" => "Edited text",
+        "EditText" | "AddSection" | "EditSection" | "BreakSection" | "JoinSection" | "EditPage" => {
+            "Edited text"
+        }
         "SetCell" | "SetCells" | "SetRows" | "ChangeValues" | "AddRow" | "AddRows"
         | "RemoveRow" | "RemoveRows" | "MoveRow" | "AddViewRow" | "MoveViewRow"
         | "ChangeTables" => "Changed rows",
+        "ImportTables" => "Imported a file",
         "AddSource"
         | "RenameSource"
         | "RemoveSource"
@@ -832,6 +836,7 @@ impl<S: Store> Workspace<S> {
                 | Mutation::TurnIntoText { page: on, .. }
                 | Mutation::TurnIntoMath { page: on, .. }
                 | Mutation::PasteMarkdown { page: on, .. }
+                | Mutation::EditPage { page: on, .. }
                 | Mutation::SetCodeLanguage { page: on, .. } => {
                     format!("Edited text on {}", page(on))
                 }
@@ -928,6 +933,27 @@ impl<S: Store> Workspace<S> {
                 Mutation::SetTableIcon { block, .. } => {
                     format!("Changed the icon of {}", table(block))
                 }
+                Mutation::SetPageTemplate { block, .. } => {
+                    format!("Changed the Page template of {}", table(block))
+                }
+                Mutation::StartPagesAgain {
+                    block,
+                    rows,
+                    template,
+                } => {
+                    let what = match rows.as_slice() {
+                        [row] => format!(
+                            "the Page of {}",
+                            ToldName::Row(block.clone(), row.clone()).later()
+                        ),
+                        rows => format!("{} Pages of {}", rows.len(), table(block)),
+                    };
+                    let named = template
+                        .clone()
+                        .map(|template| ToldName::Page(template).later());
+                    let named = named.map_or_else(String::new, |named| format!(" {named}"));
+                    format!("Started {what} again from the Page template{named}")
+                }
                 Mutation::AddField { block, .. }
                 | Mutation::AddIdField { block, .. }
                 | Mutation::SetPrefix { block, .. }
@@ -984,6 +1010,9 @@ impl<S: Store> Workspace<S> {
                 Mutation::SetCell { block, .. } | Mutation::SetFirstCell { block, .. } => {
                     format!("Changed a cell of {}", table(block))
                 }
+                Mutation::ImportTables {
+                    file, made, tables, ..
+                } => format!("Imported {}{}", quoted(file), imported_into(made, tables)),
                 Mutation::ChangeTables { tables } => tables.last().map_or_else(String::new, |it| {
                     let count = it.counted();
                     let told = [
@@ -1214,6 +1243,7 @@ impl<S: Store> Workspace<S> {
                     Mutation::SetFieldKind { .. }
                         | Mutation::RemoveOption { .. }
                         | Mutation::ChangeTables { .. }
+                        | Mutation::ImportTables { .. }
                 );
                 Ok(every_row
                     && self.any_place(own, |w, table, row| w.touches_row(action, table, row))?)
@@ -1535,6 +1565,7 @@ impl<S: Store> Workspace<S> {
         for page in after.pages.keys() {
             if after.holds_anew(page, &before) {
                 index.extend(self.page_text(page)?);
+                changed.extend(self.reckoned(page)?);
             }
         }
         for page in before.without(&after) {
@@ -1667,7 +1698,7 @@ impl<S: Store> Workspace<S> {
                 }
             }
             Document::Table(table) => {
-                changed.push(Changed::Tables);
+                changed.extend([Changed::Tables, Changed::Templates]);
                 changed.push(Changed::Table(table.clone()));
                 if let Some(Part::Rows { rows, named }) = part {
                     index.extend(self.rows_reindexed(table, rows, *named)?);

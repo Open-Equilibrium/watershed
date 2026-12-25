@@ -1,5 +1,4 @@
 use std::borrow::Cow;
-use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -7,6 +6,7 @@ use crate::database::{Database, Field, Index, NumberStyle};
 use crate::database_query::{self, Gone, QueryRow, fulfils, matches};
 use crate::joined::{self, Joined, JoinedTables, Member, Rank, table_column};
 use crate::row_move::{self, RowAt};
+use crate::row_order::{Key, Keys, positions};
 use crate::sort_key::{self, Ordered};
 use crate::{
     BlockId, Cell, FieldId, FieldKind, Filter, Match, OptionId, Permission, Row, RowId, RowQuery,
@@ -66,23 +66,11 @@ pub(crate) struct Asked {
     this_row: Vec<RowAt>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-enum Key {
-    Missing,
-    Number(f64),
-    Date(String),
-    Text(String),
-    Checkbox(bool),
-    Position(usize),
-    Id(String, u64),
-}
-
 #[derive(Default)]
 pub(crate) struct Matched {
     pub(crate) rows: Vec<usize>,
     pub(crate) groups: Vec<Vec<Option<Cell>>>,
-    keys: Vec<Key>,
-    descending: Vec<bool>,
+    keys: Keys,
 }
 
 pub(crate) struct Held {
@@ -152,7 +140,11 @@ impl Plan {
         Self {
             from,
             shown,
-            database: Database { name, fields },
+            database: Database {
+                name,
+                fields,
+                page_template: None,
+            },
             members,
         }
     }
@@ -401,7 +393,7 @@ impl Source {
             .map(|sort| (sort, positions(&plan.database, &sort.field)))
             .collect();
         let mut kept = Matched {
-            descending: asked.sorts.iter().map(|sort| sort.descending).collect(),
+            keys: Keys::new(asked.sorts.iter()),
             groups: vec![Vec::new(); asked.groups.len()],
             ..Matched::default()
         };
@@ -415,7 +407,7 @@ impl Source {
                 kept.keys.push(if self.withholds(&sort.field) {
                     Key::Missing
                 } else {
-                    key(self.cell(&sort.field, &row).as_deref(), positions)
+                    Key::of(self.cell(&sort.field, &row).as_deref(), positions)
                 });
             }
             for (group, cells) in asked.groups.iter().zip(&mut kept.groups) {
@@ -496,98 +488,14 @@ fn passes(test: &Test<'_>, row: &impl QueryRow) -> bool {
     }
 }
 
-fn positions<'a>(database: &'a Database, column: &FieldId) -> HashMap<&'a str, usize> {
-    let options = database.field(column).map(|field| field.options.as_slice());
-    options
-        .unwrap_or_default()
-        .iter()
-        .enumerate()
-        .map(|(at, option)| (option.id.as_str(), at))
-        .collect()
-}
-
-fn key(cell: Option<&Cell>, positions: &HashMap<&str, usize>) -> Key {
-    match cell {
-        Some(Cell::Number(number)) => Key::Number(*number),
-        Some(Cell::Date(date)) => Key::Date(date.clone()),
-        Some(Cell::Text(text)) => Key::Text(text.to_lowercase()),
-        Some(Cell::Checkbox(ticked)) => Key::Checkbox(*ticked),
-        Some(Cell::Select(option)) => positions
-            .get(option.as_str())
-            .map_or(Key::Missing, |at| Key::Position(*at)),
-        Some(Cell::Id(id)) => id
-            .number
-            .map_or(Key::Missing, |number| Key::Id(id.prefix.clone(), number)),
-        Some(Cell::Options(held)) => {
-            let places = held
-                .iter()
-                .filter_map(|option| positions.get(option.as_str()));
-            places.min().map_or(Key::Missing, |at| Key::Position(*at))
-        }
-        _ => Key::Missing,
-    }
-}
-
-impl Key {
-    fn rank(&self) -> u8 {
-        match self {
-            Self::Number(_) => 1,
-            Self::Date(_) => 2,
-            Self::Text(_) => 3,
-            Self::Checkbox(_) => 4,
-            Self::Position(_) => 5,
-            Self::Id(..) => 6,
-            Self::Missing => 7,
-        }
-    }
-
-    fn compare(&self, other: &Self) -> Ordering {
-        match (self, other) {
-            (Self::Number(a), Self::Number(b)) => a.total_cmp(b),
-            (Self::Date(a), Self::Date(b)) | (Self::Text(a), Self::Text(b)) => a.cmp(b),
-            (Self::Checkbox(a), Self::Checkbox(b)) => a.cmp(b),
-            (Self::Position(a), Self::Position(b)) => a.cmp(b),
-            (Self::Id(a, m), Self::Id(b, n)) => (a, m).cmp(&(b, n)),
-            _ => self.rank().cmp(&other.rank()),
-        }
-    }
-}
-
-fn compare(a: &[Key], b: &[Key], descending: &[bool]) -> Ordering {
-    a.iter()
-        .zip(b)
-        .zip(descending)
-        .map(|((a, b), descending)| match (a, b) {
-            (Key::Missing, _) | (_, Key::Missing) => a.compare(b),
-            _ if *descending => b.compare(a),
-            _ => a.compare(b),
-        })
-        .find(|order| *order != Ordering::Equal)
-        .unwrap_or(Ordering::Equal)
-}
-
 impl Matched {
-    fn keys(&self, at: usize) -> &[Key] {
-        let width = self.descending.len();
-        &self.keys[at * width..(at + 1) * width]
-    }
-
     fn sort(&mut self) {
-        let width = self.descending.len();
-        if width == 0 {
+        let Some(order) = self.keys.sort() else {
             return;
-        }
-        let mut order: Vec<usize> = (0..self.rows.len()).collect();
-        order.sort_by(|a, b| compare(self.keys(*a), self.keys(*b), &self.descending));
+        };
         self.rows = order.iter().map(|at| self.rows[*at]).collect();
         for cells in &mut self.groups {
             *cells = order.iter().map(|at| cells[*at].take()).collect();
-        }
-        let mut keys = std::mem::take(&mut self.keys);
-        for at in order {
-            for key in &mut keys[at * width..(at + 1) * width] {
-                self.keys.push(std::mem::replace(key, Key::Missing));
-            }
         }
     }
 }
@@ -599,10 +507,7 @@ pub(crate) fn merged(lists: &[Arc<Matched>], sorted: bool) -> Vec<(usize, usize)
         .flat_map(|(table, list)| (0..list.rows.len()).map(move |at| (table, at)))
         .collect();
     if sorted && lists.len() > 1 {
-        all.sort_by(|a, b| {
-            let (left, right) = (&lists[a.0], &lists[b.0]);
-            compare(left.keys(a.1), right.keys(b.1), &left.descending)
-        });
+        all.sort_by(|a, b| lists[a.0].keys.compare(a.1, &lists[b.0].keys, b.1));
     }
     all
 }

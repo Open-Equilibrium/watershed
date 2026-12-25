@@ -113,6 +113,13 @@ fn secret(item: &Value) -> SecretRequest {
 }
 
 impl Thread {
+    pub(crate) fn answers_live(&self, request: &str) -> bool {
+        let state = self.state();
+        let mut requests = state.projection.runtime_requests.iter();
+        requests
+            .any(|asked| asked["id"] == request && asked["responseCapability"]["type"] == "live")
+    }
+
     pub async fn answer(
         &self,
         request: &RequestId,
