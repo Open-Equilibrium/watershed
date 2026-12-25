@@ -7,7 +7,7 @@ use liquid_core::{
 };
 
 use crate::common::*;
-use crate::kinds;
+use crate::workspace::kinds;
 
 fn shown(w: &mut Workspace, table: &liquid_core::BlockId) -> Vec<Vec<(FieldId, Cell)>> {
     let rows = w.rows(table, &all()).unwrap().rows;
