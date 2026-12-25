@@ -299,6 +299,20 @@ class BoardCache() {
     element.arrowhead,
   ), () => shapePath(element, hand));
 
+  void renamed(Map<String, String> ids) {
+    void rename<T>(Map<String, T> kept) {
+      for (final MapEntry(key: from, value: to) in ids.entries) {
+        if (kept.remove(from) case final value?) kept[to] = value;
+      }
+    }
+
+    rename(_points);
+    rename(_bounds);
+    rename(_outlines);
+    rename(_shapes);
+    rename(_notes);
+  }
+
   void keepOnly(Iterable<String> ids) {
     final kept = ids.toSet();
     _points.removeWhere((id, _) => !kept.contains(id));

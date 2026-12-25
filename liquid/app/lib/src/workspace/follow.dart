@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import '../rust/api/replica.dart';
 import '../rust/api/workspace.dart';
@@ -29,6 +30,31 @@ Stream<BridgeChange> follow(
     },
   );
   return controller.stream;
+}
+
+class SeenChanges() {
+  int? _announced;
+  int? _shown;
+
+  int? get announced => _announced;
+
+  bool get shown => _shown != null;
+
+  bool get current => switch (_shown) {
+    final shown? => (_announced ?? 0) <= shown,
+    null => false,
+  };
+
+  void heard(int seq) => _announced = seq;
+
+  void shows(int? announced) => _shown = math.max(_shown ?? 0, announced ?? 0);
+
+  void forget() => _shown = null;
+
+  void wrote({required bool stored}) => _shown = switch (_shown) {
+    final shown? when stored => shown + 1,
+    _ => null,
+  };
 }
 
 class FollowedSources(

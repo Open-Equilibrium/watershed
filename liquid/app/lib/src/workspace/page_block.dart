@@ -20,22 +20,32 @@ class BlockWatch(
   Future<void> Function() read,
   void Function(Object) failed, {
   bool settled = true,
-  void Function(BridgeChange change)? changed,
+  void Function()? changed,
 }) {
   this {
-    _changes = follow(
-      views.state.workspace,
-      BridgeResource(kind: .block, page: views.page, block: block),
-    ).listen(changed ?? (_) => unawaited(read()), onError: failed);
+    _changes =
+        follow(
+          views.state.workspace,
+          BridgeResource(kind: .block, page: views.page, block: block),
+        ).listen((change) {
+          seen.heard(change.seq);
+          if (changed != null) {
+            changed();
+          } else if (!seen.current &&
+              (!seen.shown || views.pending(block) == 0)) {
+            unawaited(read());
+          }
+        }, onError: failed);
     if (settled) {
-      _settled = views.settled
-          .where((id) => id == block)
-          .listen((_) => unawaited(read()));
+      _settled = views.settled.where((id) => id == block).listen((_) {
+        if (changed != null || !seen.current) unawaited(read());
+      });
     }
   }
 
   late final StreamSubscription<BridgeChange> _changes;
   StreamSubscription<String>? _settled;
+  final seen = SeenChanges();
 
   void dispose() {
     unawaited(_changes.cancel());

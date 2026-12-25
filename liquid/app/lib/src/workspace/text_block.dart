@@ -74,6 +74,7 @@ abstract class TextBlockState<T extends PageBlock>(
     final block = widget.view.block;
     final clean = views.pending(block) == 0;
     final sent = views.sent(block);
+    final announced = _watch.seen.announced;
     final BridgeAnswer answer;
     try {
       answer = await views.state.read(
@@ -89,6 +90,7 @@ abstract class TextBlockState<T extends PageBlock>(
         (!clean || views.pending(block) > 0 || sent != views.sent(block))) {
       return;
     }
+    _watch.seen.shows(announced);
     final from = _acknowledged;
     _acknowledged = _stored = text;
     _edits = EditChain();
@@ -134,9 +136,12 @@ abstract class TextBlockState<T extends PageBlock>(
     if (text == stored) return;
     _stored = text;
     widget.views
-        .write(textEdit(widget.views.page, widget.view.block, stored, text), [
-          widget.view.block,
-        ], chain: _edits)
+        .write(
+          textEdit(widget.views.page, widget.view.block, stored, text),
+          [widget.view.block],
+          chain: _edits,
+          shownIn: _watch.seen,
+        )
         .then((_) => _acknowledged = text)
         .ignore();
   }

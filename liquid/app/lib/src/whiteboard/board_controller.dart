@@ -110,7 +110,7 @@ final boardTools = BoardTools();
 class BoardController(final PageViews views, final BridgeView view)
     extends ChangeNotifier {
   this {
-    _followed = BlockWatch(views, view.block, read, _report, settled: false);
+    _followed = BlockWatch(views, view.block, read, _report);
   }
 
   final cache = BoardCache();
@@ -132,8 +132,6 @@ class BoardController(final PageViews views, final BridgeView view)
 
   Set<String> selected = const {};
 
-  int _writing = 0;
-
   int _holds = 0;
   var _heldRead = false;
 
@@ -143,7 +141,7 @@ class BoardController(final PageViews views, final BridgeView view)
     if (_holds > 0) _holds--;
     if (_holds == 0 && _heldRead) {
       _heldRead = false;
-      if (_writing == 0) unawaited(read());
+      if (views.pending(view.block) == 0) unawaited(read());
     }
   }
 
@@ -262,7 +260,8 @@ class BoardController(final PageViews views, final BridgeView view)
 
   Future<void> read() async {
     final asked = ++_reads;
-    final writing = _writing;
+    final sent = views.sent(view.block);
+    final announced = _followed.seen.announced;
     try {
       final (start, count) = paged ? window : (0, 1);
       final answer = await _state.read(
@@ -274,7 +273,13 @@ class BoardController(final PageViews views, final BridgeView view)
           limit: count,
         ),
       );
-      if (_disposed || asked != _reads || writing != _writing) return;
+      if (_disposed || asked != _reads) return;
+      final pending = views.pending(view.block) > 0;
+      if (pending || sent != views.sent(view.block)) {
+        _followed.seen.forget();
+        if (!pending) unawaited(read());
+        return;
+      }
       if (_holds > 0) {
         _heldRead = true;
         return;
@@ -285,6 +290,7 @@ class BoardController(final PageViews views, final BridgeView view)
         notifyListeners();
         return;
       }
+      _followed.seen.shows(announced);
       removed = false;
       elements = settled([
         for (final element in board.elements) ?_onBoard(element),
@@ -295,7 +301,7 @@ class BoardController(final PageViews views, final BridgeView view)
         for (final element in elements)
           if (selected.contains(element.id)) element.id!,
       };
-      cache.keepOnly([for (final element in elements) element.id ?? '']);
+      _trimCache();
       notifyListeners();
     } on Object catch (error) {
       if (!_disposed) _report(error);
@@ -341,8 +347,10 @@ class BoardController(final PageViews views, final BridgeView view)
         remove = [...remove, ...ids];
       }
     }
+    final placed = paged || add.any((element) => element.replaces != null);
     final removed = remove.toSet();
     final changes = {for (final changed in change) changed.id: changed};
+    final pending = [for (final _ in add) '$pendingPrefix${_pending++}'];
     elements = [
       for (final element in elements)
         if (!removed.contains(element.id))
@@ -350,15 +358,14 @@ class BoardController(final PageViews views, final BridgeView view)
             _applied(element, changed)
           else
             element,
-      for (final element in add)
-        copyElement(element, id: '$pendingPrefix${_pending++}'),
+      for (final (at, element) in add.indexed)
+        copyElement(element, id: pending[at]),
     ];
     elements = settled(elements);
     selected = selected.difference(removed);
     notifyListeners();
-    _writing++;
     try {
-      await views.write(
+      final applied = await views.write(
         mutation(
           .editDrawing,
           page: views.page,
@@ -370,12 +377,30 @@ class BoardController(final PageViews views, final BridgeView view)
           ),
         ),
         [view.block],
+        shownIn: placed ? null : _followed.seen,
       );
-    } on Object catch (_) {
-    } finally {
-      _writing--;
-      if (!_disposed) unawaited(read());
-    }
+      if (!_disposed) _stored(pending, applied.elements);
+    } on Object catch (_) {}
+  }
+
+  void _trimCache() =>
+      cache.keepOnly([for (final element in elements) element.id ?? '']);
+
+  void _stored(List<String> pending, List<String> stored) {
+    final ids = {
+      for (final (at, id) in stored.indexed)
+        if (at < pending.length) pending[at]: id,
+    };
+    elements = [
+      for (final element in elements)
+        if (ids[element.id] case final id?)
+          copyElement(element, id: id)
+        else
+          element,
+    ];
+    cache.renamed(ids);
+    _trimCache();
+    if (ids.isNotEmpty) notifyListeners();
   }
 
   int _pending = 0;
@@ -482,7 +507,6 @@ class BoardController(final PageViews views, final BridgeView view)
         : BridgeDrawingStyle.handDrawn;
     style = next;
     notifyListeners();
-    _writing++;
     try {
       await views.write(
         mutation(
@@ -492,12 +516,9 @@ class BoardController(final PageViews views, final BridgeView view)
           drawingStyle: next,
         ),
         [view.block],
+        shownIn: _followed.seen,
       );
-    } on Object catch (_) {
-    } finally {
-      _writing--;
-      if (!_disposed) unawaited(read());
-    }
+    } on Object catch (_) {}
   }
 
   void select(Set<String> ids) {

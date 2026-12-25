@@ -633,6 +633,7 @@ class PageViews(final WorkspaceState state, final String page)
     BridgeMutation change,
     List<String> blocks, {
     EditChain? chain,
+    SeenChanges? shownIn,
     bool Function(Object error)? shouldReport,
   }) async {
     for (final block in blocks) {
@@ -640,11 +641,16 @@ class PageViews(final WorkspaceState state, final String page)
       _sent[block] = sent(block) + 1;
     }
     try {
-      return await state.apply(
+      final applied = await state.apply(
         change,
         chain: chain,
         shouldReport: shouldReport,
       );
+      shownIn?.wrote(stored: true);
+      return applied;
+    } on Object {
+      shownIn?.wrote(stored: false);
+      rethrow;
     } finally {
       for (final block in blocks) {
         final left = _pending[block] = pending(block) - 1;
