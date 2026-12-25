@@ -138,7 +138,7 @@ impl Sqlite {
              PRAGMA secure_delete = ON;",
         )
         .map_err(failed)?;
-        free_pages_in_steps(db).ok();
+        let _ = free_pages_in_steps(db);
         let tx = connection.transaction().map_err(failed)?;
         for sql in migrations {
             tx.execute_batch(sql).map_err(failed)?;

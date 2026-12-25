@@ -333,10 +333,7 @@ fn a_value_comes_back_when_restoring_an_earlier_version_is_undone() {
                 delete: 0,
                 insert: "Costs  ".into(),
             },
-            SectionEdit::Value {
-                at: 7,
-                formula: formula.clone(),
-            },
+            SectionEdit::Value { at: 7, formula },
         ],
     };
     apply(&mut w, write).unwrap();
@@ -512,7 +509,7 @@ fn a_version_with_an_app_shows_the_other_views_of_its_tables_as_restoring_it_doe
     let add = Mutation::AddTableView {
         page: trip.clone(),
         after: None,
-        table: habits.clone(),
+        table: habits,
         title: String::new(),
         tabs: Vec::new(),
     };
@@ -1527,7 +1524,7 @@ fn a_value_shows_a_chart_that_was_taken_back_twice_and_returns() {
     };
     let edit = Mutation::EditSection {
         page: plan.clone(),
-        block: sum.clone(),
+        block: sum,
         edits: vec![value],
     };
     apply(&mut w, edit).unwrap();

@@ -55,7 +55,7 @@ impl Plans {
         let hours = add_field(&mut shown, "Hours", FieldKind::Number);
         let twice = add_field(&mut shown, "Twice", FieldKind::Formula);
         let formula = Mutation::SetFieldFormula {
-            block: table.clone(),
+            block: table,
             field: twice.clone(),
             formula: format!("{{{hours}}} * 2"),
         };
@@ -630,7 +630,7 @@ fn a_new_row_gets_the_value_that_every_filter_of_a_field_accepts() {
             vec![Match::Below(day("2026-12-20")), month.clone()],
             Some("2026-12-19"),
         ),
-        (vec![seven.clone(), past.clone()], Some("2026-12-25")),
+        (vec![seven, past.clone()], Some("2026-12-25")),
         (
             vec![past, Match::IsNot(day("2026-12-25"))],
             Some("2026-12-24"),
@@ -654,7 +654,7 @@ fn a_new_row_gets_the_value_that_every_filter_of_a_field_accepts() {
         (vec![Match::Above(day("9999-12-31"))], None),
         (vec![Match::IsNot(day("2026-12-25"))], None),
         (vec![Match::NotEmpty], None),
-        (vec![Match::Empty, month.clone()], None),
+        (vec![Match::Empty, month], None),
     ] {
         let stays: Vec<Cell> = stays.map(day).into_iter().collect();
         assert_eq!(given(&asked), stays, "{asked:?}");

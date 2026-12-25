@@ -732,7 +732,7 @@ fn cells_changed_since_stay_while_the_others_of_a_step_go_back() {
     let undone = workspace.undo(&owner()).unwrap().unwrap();
     assert_eq!(undone.left.cells, 1);
     let mixed = vec![Some(5.0), Some(7.0), Some(1.0)];
-    assert_eq!(shown(&mut workspace), [mixed.clone(), none.clone()]);
+    assert_eq!(shown(&mut workspace), [mixed, none]);
 
     let alone = apply(&mut workspace, number(0, 2, 2.0)).unwrap().action;
     by_agent(&mut workspace, number(0, 2, 3.0));
@@ -1008,7 +1008,7 @@ fn words_rewritten_since_stay_whole_while_the_rest_of_a_step_goes_back() {
     let mut line = Line::new("Due in October");
     let year = line.splice(15, 0, " 2026");
     line.splice(16, 4, "2027");
-    assert_eq!(left(&mut line, year.clone()), Err(Error::Conflict));
+    assert_eq!(left(&mut line, year), Err(Error::Conflict));
     assert_eq!(line.shown(), "Due in October 2027");
 
     let mut line = Line::new("Due in October");

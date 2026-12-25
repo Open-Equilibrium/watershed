@@ -275,7 +275,7 @@ fn a_sets_tool_choice_shows_exports_and_undoes_and_stays_while_the_server_is_off
     let hiring = set(&mut w, "Hiring");
     let github = server(&mut w, "github");
     let asked = limit(&hiring, &github, ToolChoice::ReadOnly);
-    assert_eq!(apply(&mut w, asked.clone()), Err(Error::NotFound));
+    assert_eq!(apply(&mut w, asked), Err(Error::NotFound));
     done(&mut w, switch(&hiring, &github, true));
     assert_eq!(only_set(&mut w).tools, BTreeMap::new());
 
@@ -300,7 +300,7 @@ fn a_sets_tool_choice_shows_exports_and_undoes_and_stays_while_the_server_is_off
         assert_eq!(exported.tools, [("github".to_owned(), choice)].into());
     }
     assert_eq!(
-        apply(&mut w, limit(&hiring, &github, one.clone())),
+        apply(&mut w, limit(&hiring, &github, one)),
         Err(Error::NoChange)
     );
     w.undo(&owner()).unwrap();
@@ -480,7 +480,7 @@ fn a_set_holds_only_skills_and_mcp_servers_that_exist() {
     let hiring = set(&mut w, "Hiring");
     let review = skill(&mut w, "review");
     let add = Mutation::AddSkillFile {
-        skill: review.clone(),
+        skill: review,
         path: "check.py".into(),
         page: None,
         code: None,
@@ -558,7 +558,7 @@ fn a_folder_holds_entries_of_its_kind_and_deleting_it_keeps_them() {
     done(&mut w, place(item.clone(), Some(&skills)));
     assert_eq!(newest(&mut w), "Moved “review” to the folder “Reviews”");
     done(&mut w, place(FolderItem::Server(github), Some(&servers)));
-    done(&mut w, place(FolderItem::Cli(cli.clone()), Some(&clis)));
+    done(&mut w, place(FolderItem::Cli(cli), Some(&clis)));
     let held = tree(&mut w);
     assert_eq!(held.skills[0].folder, Some(skills.clone()));
     assert_eq!(held.mcp_servers[0].folder, Some(servers));
@@ -988,7 +988,7 @@ fn a_hosts_sets_are_added_beside_the_own_ones_as_one_step_that_undo_takes_back()
     let held = tree(&mut w);
     let named: Vec<_> = held.sets.iter().map(|set| set.name.as_str()).collect();
     assert_eq!(named, ["Hiring", "hiring (Laptop)", "Hiring (Laptop) 2"]);
-    assert_eq!(held.default_set, Some(own.clone()), "the own Default stays");
+    assert_eq!(held.default_set, Some(own), "the own Default stays");
     assert_eq!(held.sets[0].servers, std::slice::from_ref(&github));
     assert_eq!(held.sets[0].tools, BTreeMap::new());
     assert_eq!(held.sets[1].id, hiring);

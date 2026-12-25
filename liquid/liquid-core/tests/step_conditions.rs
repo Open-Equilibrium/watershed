@@ -318,7 +318,7 @@ fn a_reason_says_the_condition_in_words() {
         ),
         (
             &d.name,
-            Is(Text(long.clone())),
+            Is(Text(long)),
             &format!("“Name” is “{}…”", "x".repeat(80)),
         ),
     ]
@@ -373,7 +373,7 @@ fn a_reason_names_several_values_linked_rows_and_an_id() {
         ),
         (
             &epic,
-            AnyOf(Links(vec![row.clone()])),
+            AnyOf(Links(vec![row])),
             "“Epic” contains any of the chosen row",
         ),
         (
@@ -458,7 +458,7 @@ fn a_condition_on_something_deleted_stops_the_whole_run_and_says_so() {
     let (Created::Field(extra), field_added) = d.added(extra) else {
         panic!("a field")
     };
-    let not_urgent = IsNot(Select(urgent.clone()));
+    let not_urgent = IsNot(Select(urgent));
     let first = d.rank(&d.high);
     d.save(vec![
         first.clone().into(),
@@ -515,7 +515,7 @@ fn the_top_condition_on_something_deleted_stops_the_run_and_says_so() {
     let gone = "its condition uses an option of “Priority” that was deleted";
     d.stops(ran, gone);
 
-    d.top(&extra, NotEmpty, steps.clone());
+    d.top(&extra, NotEmpty, steps);
     let unmet = d.w.press(&owner(), &d.table, &d.row, &d.button).unwrap();
     assert!(unmet.is_empty(), "an unmet condition starts nothing");
     d.w.revert(&owner(), &[field_added]).unwrap();
@@ -739,7 +739,7 @@ fn an_agent_cannot_put_a_field_it_may_not_read_into_a_condition() {
     by_agent(setup.clone()).unwrap();
     let mut in_step = setup.clone();
     in_step.steps[0].only_if.push(Filter {
-        field: salary.clone(),
+        field: salary,
         matches: rich(),
     });
     let at_the_top = AutomationSetup {

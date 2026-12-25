@@ -319,7 +319,7 @@ impl<S: Store> Workspace<S> {
     }
 
     fn apply_apart(&mut self, request: Request) -> Result<Applied, Error> {
-        self.end_typing(None).ok();
+        let _ = self.end_typing(None);
         self.apply(request)
     }
 
@@ -415,7 +415,7 @@ impl<S: Store> Workspace<S> {
         if let Some(open) = &open {
             self.close_page(&open.page);
         }
-        self.scanning(prepare).ok();
+        let _ = self.scanning(prepare);
         if let Some(open) = &open {
             self.close_page(&open.page);
         }

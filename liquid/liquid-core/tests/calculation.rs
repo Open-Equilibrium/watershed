@@ -337,7 +337,7 @@ fn charts_group_table_values_and_plot_plain_lines_and_track_formula_readers() {
     );
     for refused in [
         ChartSetup {
-            group: Some(amount.clone()),
+            group: Some(amount),
             ..setup.clone()
         },
         ChartSetup {

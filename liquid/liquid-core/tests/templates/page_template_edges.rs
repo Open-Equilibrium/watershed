@@ -255,7 +255,7 @@ fn a_page_copied_as_a_whole_takes_no_template_in() {
         id: None,
         page: home,
         after: None,
-        table: from.clone(),
+        table: from,
         name: "Partners".into(),
         tabs: Vec::new(),
     };

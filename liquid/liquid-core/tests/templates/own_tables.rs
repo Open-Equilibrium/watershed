@@ -55,12 +55,7 @@ fn the_tables_of_a_template_cannot_leave_it() {
     assert_eq!(refused, Error::NotAllowed);
     apply(&mut b.w, link(&own, &b.epic, &b.epics)).unwrap();
     let chart = chart_block(&mut b.w, &notes);
-    let draw = set_chart(
-        &notes,
-        &chart,
-        ChartSource::Table(own.clone()),
-        ChartValue::Count,
-    );
+    let draw = set_chart(&notes, &chart, ChartSource::Table(own), ChartValue::Count);
     assert_eq!(apply(&mut b.w, draw).unwrap_err(), Error::NotAllowed);
     let to = MovePage {
         page: template.clone(),

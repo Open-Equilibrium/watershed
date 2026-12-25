@@ -304,7 +304,7 @@ impl<S: Store> Workspace<S> {
             Vec::new(),
             &mut Vec::new(),
         )?;
-        this.store.index(&[], Some(INDEX_VERSION)).ok();
+        let _ = this.store.index(&[], Some(INDEX_VERSION));
         Ok(this)
     }
 

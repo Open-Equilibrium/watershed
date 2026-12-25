@@ -482,7 +482,7 @@ fn a_failure_of_an_outdated_check_does_not_count_against_the_changed_one() {
     let mut d = Desk::new();
     d.automation(vec![assign()], true);
     let received = d.receive();
-    let unchecked = [(d.table.clone(), received.clone())];
+    let unchecked = [(d.table.clone(), received)];
     for at in 0..=MAX_FAILURES {
         let Work::Decide(task, _) = d.w.next_work(true).unwrap() else {
             panic!("a question")

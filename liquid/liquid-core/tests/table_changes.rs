@@ -358,7 +358,7 @@ fn a_change_is_approved_only_with_the_right_on_every_table_it_writes() {
     let own = [Target::Table(s.table.clone()), Target::Page(page)];
     let own: Vec<_> = own.map(approves).into();
     let mut both = own.clone();
-    both.push(approves(Target::Table(other.clone())));
+    both.push(approves(Target::Table(other)));
     let [own, both] = [own, both]
         .map(|grants| Permission::Role(role(&mut s.w, grants, vec![Sensitive::Deletion])));
     for mutation in changes {

@@ -105,7 +105,7 @@ fn a_template_from_before_gets_its_own_tables_in_place() {
     assert_ne!(own, b.tickets);
     let chart = b.shown(&template, BlockKind::Chart);
     let setup = b.w.chart(&template, &chart).unwrap().unwrap().setup;
-    assert_eq!(setup.source, Some(ChartSource::Table(own.clone())));
+    assert_eq!(setup.source, Some(ChartSource::Table(own)));
     let preview = b.w.template_preview(&template).unwrap();
     assert_eq!((preview.shared.len(), preview.tables.len()), (0, 2));
     let views = b.w.views(&template, 0, usize::MAX).unwrap().len();

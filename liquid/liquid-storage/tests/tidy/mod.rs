@@ -65,8 +65,7 @@ fn told(mut sql: Sqlite, page: &PageId, block: &BlockId) -> Told {
             .section(page, block)
             .unwrap()
             .unwrap()[0]
-            .text()
-            .to_owned(),
+            .text(),
     }
 }
 

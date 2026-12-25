@@ -72,7 +72,7 @@ impl Plans {
             several: false,
             rest: None,
         };
-        apply(&mut w, one).ok();
+        let _ = apply(&mut w, one);
         let close = field(&mut w, &trips, "Close", Kind::Button);
         let tasks = table_in_area(&mut w, &area, "Tasks");
         let title = first_field(&mut w, &tasks);
@@ -350,7 +350,7 @@ fn links_as_sets(seed: u64) {
         several: true,
         rest: None,
     };
-    apply(&mut p.w, several).ok();
+    let _ = apply(&mut p.w, several);
     let mut rows: Vec<RowId> = Vec::new();
     for at in 0..4 {
         rows.push(p.task(&format!("Task {at}"), &ids[at % 3][0].clone(), &open));
@@ -964,7 +964,7 @@ fn an_agent_cannot_save_a_step_over_what_it_may_not_read_nor_start_one() {
     for setup in [peek, hidden] {
         assert!(matches!(by_agent(create(setup)), Err(Error::Denied { .. })));
     }
-    by_agent(create(started.clone())).unwrap();
+    by_agent(create(started)).unwrap();
     let rename = SetCell {
         block: p.trips.clone(),
         row: rome.clone(),

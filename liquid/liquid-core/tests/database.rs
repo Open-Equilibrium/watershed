@@ -349,7 +349,7 @@ fn an_invalid_number_format_leaves_the_field_intact() {
     for invalid in [
         set(fields[0].id.clone(), valid.clone()),
         set(f.clone(), currency("EUR", 9)),
-        set(f.clone(), currency("eur", 2)),
+        set(f, currency("eur", 2)),
     ] {
         assert_eq!(apply(&mut w, invalid), Err(Error::WrongKind));
     }

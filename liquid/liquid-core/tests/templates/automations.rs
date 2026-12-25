@@ -240,7 +240,7 @@ fn a_step_that_fills_in_fields_comes_along_without_the_permission_for_outside_ro
     steps.insert(0, Step::Fill(Box::new(fill.clone())).into());
     setup.outside = true;
     let change = SetAutomation {
-        automation: own.id.clone(),
+        automation: own.id,
         setup: Box::new(setup),
     };
     apply(&mut r.b.w, change).unwrap();

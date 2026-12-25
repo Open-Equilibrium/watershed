@@ -205,7 +205,7 @@ fn an_app_shown_in_and_outside_a_template_stays_off_the_tables_of_it() {
     assert_eq!(refused, Error::NotAllowed);
     let draft = SetAppDraftConnection {
         page: template.clone(),
-        block: both.clone(),
+        block: both,
         alias: "tickets".into(),
         table: own.clone(),
     };

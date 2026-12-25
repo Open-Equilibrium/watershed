@@ -307,7 +307,7 @@ fn an_mcp_value_is_dropped_when_the_workspace_changes_its_servers_target() {
         (header, url("https://a"), url("https://a"), true),
         (header, url("https://a"), url("https://b"), false),
         (env, stdio.clone(), command("other", &["--stdio"]), false),
-        (env, stdio.clone(), command("gh", &["--proxy"]), false),
+        (env, stdio, command("gh", &["--proxy"]), false),
     ] {
         let fixture = Fixture::new();
         let store = &fixture.store;

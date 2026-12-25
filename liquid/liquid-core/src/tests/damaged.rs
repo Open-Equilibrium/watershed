@@ -377,7 +377,7 @@ fn an_area_with_pages_of_others_goes_and_returns_beside_one_that_cannot_be_read(
     let areas = |w: &mut Workspace<Flaky>| -> Vec<AreaId> {
         w.areas().unwrap().into_iter().map(|area| area.id).collect()
     };
-    assert_eq!(areas(&mut w), [broken.clone(), home.clone()]);
+    assert_eq!(areas(&mut w), [broken.clone(), home]);
     w.undo(&owner()).unwrap().unwrap();
     assert_eq!(areas(&mut w), [broken]);
     w.redo(&owner()).unwrap().unwrap();

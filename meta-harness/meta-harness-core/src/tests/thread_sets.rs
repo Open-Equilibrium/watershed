@@ -172,7 +172,7 @@ fn a_thread_gets_its_set_with_its_own_changes_and_an_unknown_set_gives_nothing()
     assert_eq!(chosen(SetChoice::Default), Some(to("everyday")));
     assert_eq!(chosen(SetChoice::None), Some(Binding::default()));
     let before = offered(None);
-    assert_eq!(before.chosen(&SetChoice::Default, nothing.clone()), None);
+    assert_eq!(before.chosen(&SetChoice::Default, nothing), None);
     assert_eq!(before.shown(None, &tools), None);
 }
 
@@ -248,7 +248,7 @@ fn a_limited_server_is_on_only_behind_the_relay_and_its_mark_changes_with_the_ch
     let offers = Offered::of(
         Some(sets.clone()),
         &Blocks::default(),
-        signs_in.clone(),
+        signs_in,
         Ceilings::default(),
     );
     assert_eq!(offers.tools(&hiring), changes(&[], &[("wiki", true)]));
@@ -1258,7 +1258,7 @@ fn a_thread_never_gets_more_of_a_limited_server_when_its_limit_is_lost() {
     let limited = north.clone().set("s1", &[("mail", reads.clone())]);
     let south = Studio::of("south", &[("wiki", "w1", "wiki")]);
     let without = north.clone().set("s1", &[]);
-    let whole = north.clone().set("s1", &[("mail", ToolChoice::All)]);
+    let whole = north.set("s1", &[("mail", ToolChoice::All)]);
     let renamed = Studio::of("south", &[("post", "m1", "mail")]);
     let wider = renamed.clone().set("s1", &[("post", ToolChoice::All)]);
     let same = renamed.clone().set("s1", &[("post", reads.clone())]);

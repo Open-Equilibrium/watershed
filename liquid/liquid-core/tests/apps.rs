@@ -608,7 +608,7 @@ fn an_old_draft_step_is_not_reverted_over_a_newer_draft() {
         page: page.clone(),
         block: app.clone(),
     };
-    apply(&mut w, discard.clone()).unwrap();
+    apply(&mut w, discard).unwrap();
     w.undo(&owner()).unwrap().unwrap();
     w.redo(&owner()).unwrap().unwrap();
     draft_file(&mut w, &page, &app, "notes.ts", "new");
