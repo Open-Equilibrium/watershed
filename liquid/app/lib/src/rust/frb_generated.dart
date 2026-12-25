@@ -119,7 +119,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 17863658;
+  int get rustContentHash => 1858529709;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -3018,6 +3018,11 @@ abstract class RustLibApi extends BaseApi {
   });
 
   BridgeCommandOutput crateApiCommandOutputStoredOutput({required String text});
+
+  BridgeTab crateApiDatabaseTabAfter({
+    required BridgeTab tab,
+    required BridgeMutation edit,
+  });
 
   List<BridgeNewValue> crateApiDatabaseValuesThatStay({
     required List<BridgeFilter> filters,
@@ -24305,6 +24310,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "stored_output", argNames: ["text"]);
 
   @override
+  BridgeTab crateApiDatabaseTabAfter({
+    required BridgeTab tab,
+    required BridgeMutation edit,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_bridge_tab(tab, serializer);
+          sse_encode_box_autoadd_bridge_mutation(edit, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 542,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bridge_tab,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDatabaseTabAfterConstMeta,
+        argValues: [tab, edit],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDatabaseTabAfterConstMeta =>
+      const TaskConstMeta(debugName: "tab_after", argNames: ["tab", "edit"]);
+
+  @override
   List<BridgeNewValue> crateApiDatabaseValuesThatStay({
     required List<BridgeFilter> filters,
     required PlatformInt64 weekBegins,
@@ -24318,7 +24354,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 542,
+            funcId: 543,
           )!;
         },
         codec: SseCodec(
@@ -25993,6 +26029,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeSubagentAsk dco_decode_box_autoadd_bridge_subagent_ask(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_bridge_subagent_ask(raw);
+  }
+
+  @protected
+  BridgeTab dco_decode_box_autoadd_bridge_tab(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_bridge_tab(raw);
   }
 
   @protected
@@ -40510,6 +40552,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_bridge_subagent_ask(deserializer));
+  }
+
+  @protected
+  BridgeTab sse_decode_box_autoadd_bridge_tab(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bridge_tab(deserializer));
   }
 
   @protected
@@ -60079,6 +60127,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_bridge_subagent_ask(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_bridge_tab(
+    BridgeTab self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bridge_tab(self, serializer);
   }
 
   @protected

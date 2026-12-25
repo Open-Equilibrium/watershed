@@ -462,9 +462,11 @@ void main() {
     await tap(tester, tab('Table'));
     await tap(tester, menuText('Rename'));
     await tester.enterText(find.byKey(const Key('tab name')), 'Due dates');
+    kit.core.asked.clear();
     await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expect(view().tabs.single.name, 'Due dates');
+    expect(kit.core.asked.map((asked) => asked.kind), isNot(contains(.rows)));
     await tap(tester, tab('Due dates'));
     await tap(tester, menuText('Rename'));
     await tester.enterText(find.byKey(const Key('tab name')), 'Discarded');

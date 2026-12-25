@@ -754,23 +754,51 @@ impl<S: Store> Workspace<S> {
                 tab,
                 filters,
             } => self.write_tab_filters(page, view, tab, filters),
-            Mutation::RenameTab { page, view, tab, .. }
-            | Mutation::SetTabLayout { page, view, tab, .. }
-            | Mutation::SetTabGroup { page, view, tab, .. }
-            | Mutation::SetTabCards { page, view, tab, .. }
-            | Mutation::SetTabGroupUnit { page, view, tab, .. }
-            | Mutation::SetTabWeek { page, view, tab, .. }
-            | Mutation::SetTabDate { page, view, tab, .. }
-            | Mutation::SetTabSort { page, view, tab, .. }
-            | Mutation::SetTabTotal { page, view, tab, .. }
-            | Mutation::SetTabFolded { page, view, tab, .. }
-            | Mutation::SetTabSubGroup { page, view, tab, .. }
-            | Mutation::SetTabSubFolded { page, view, tab, .. }
-            | Mutation::SetTabLimit { page, view, tab, .. }
-            | Mutation::SetTabEmptyGroups { page, view, tab, .. }
-            | Mutation::SetTabHidden { page, view, tab, .. } => {
-                self.write_tab(page, view, tab, |setup| setup.edit(mutation))
+            Mutation::RenameTab {
+                page, view, tab, ..
             }
+            | Mutation::SetTabLayout {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabGroup {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabCards {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabGroupUnit {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabWeek {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabDate {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabSort {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabTotal {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabFolded {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabSubGroup {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabSubFolded {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabLimit {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabEmptyGroups {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabHidden {
+                page, view, tab, ..
+            } => self.write_tab(page, view, tab, |setup| setup.edit(mutation)),
             Mutation::MoveTab {
                 page,
                 view,

@@ -985,6 +985,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSubagentAsk dco_decode_box_autoadd_bridge_subagent_ask(dynamic raw);
 
   @protected
+  BridgeTab dco_decode_box_autoadd_bridge_tab(dynamic raw);
+
+  @protected
   BridgeTaskDestination dco_decode_box_autoadd_bridge_task_destination(
     dynamic raw,
   );
@@ -5940,6 +5943,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSubagentAsk sse_decode_box_autoadd_bridge_subagent_ask(
     SseDeserializer deserializer,
   );
+
+  @protected
+  BridgeTab sse_decode_box_autoadd_bridge_tab(SseDeserializer deserializer);
 
   @protected
   BridgeTaskDestination sse_decode_box_autoadd_bridge_task_destination(
@@ -12451,6 +12457,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_subagent_ask(
     BridgeSubagentAsk self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_tab(
+    BridgeTab self,
     SseSerializer serializer,
   );
 
