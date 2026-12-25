@@ -255,7 +255,7 @@ impl<S: Store> Workspace<S> {
         Ok(usable)
     }
 
-    fn template_id(&mut self, call: &Call, given: &str) -> Result<PageId, Failure> {
+    pub(crate) fn template_id(&mut self, call: &Call, given: &str) -> Result<PageId, Failure> {
         let usable = self.usable_templates(call)?.into_iter();
         let found = usable.map(|entry| (entry.id, entry.title)).collect();
         pick(given, "template", found)
