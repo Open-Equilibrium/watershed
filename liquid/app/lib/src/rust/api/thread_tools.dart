@@ -268,17 +268,23 @@ class BridgeThreadTools {
   final String? setId;
   final BridgeToolChanges changes;
   final bool pending;
+  final bool reachesLost;
 
   const BridgeThreadTools({
     required this.kind,
     this.setId,
     required this.changes,
     required this.pending,
+    this.reachesLost = false,
   });
 
   @override
   int get hashCode =>
-      kind.hashCode ^ setId.hashCode ^ changes.hashCode ^ pending.hashCode;
+      kind.hashCode ^
+      setId.hashCode ^
+      changes.hashCode ^
+      pending.hashCode ^
+      reachesLost.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -288,7 +294,8 @@ class BridgeThreadTools {
           kind == other.kind &&
           setId == other.setId &&
           changes == other.changes &&
-          pending == other.pending;
+          pending == other.pending &&
+          reachesLost == other.reachesLost;
 }
 
 class BridgeToolChanges {

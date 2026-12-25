@@ -946,7 +946,9 @@ impl Session {
             }
             HostCall::ThreadsSince(since) => {
                 let mut listed = self.shared.listed.lock().await;
-                to(listed.news(host.threads().await?, since.as_deref()))
+                let mut threads = host.threads().await?;
+                self.shared.thread_sets.mark(&mut threads);
+                to(listed.news(threads, since.as_deref()))
             }
             HostCall::SearchThreads { query } => to(host.search_threads(&query).await?),
             HostCall::CloneProject { remote_url, path } => {

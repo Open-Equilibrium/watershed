@@ -171,6 +171,7 @@ fn a_thread_keeps_its_place_and_each_of_its_states() {
             provider: Some("codex".into()),
             model: Some("gpt-6".into()),
             earlier_providers: vec!["claudeAgent".into()],
+            reaches_lost: true,
         };
         let shown = convert::thread_summary(summary.clone());
         same(shown.clone(), summary.clone());

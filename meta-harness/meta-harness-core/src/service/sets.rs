@@ -10,7 +10,7 @@ use tokio::time::Instant;
 
 use super::{Shared, agents, calls::Begins, carry, carry::LAST_RETRY, to, tools};
 use crate::device_threads::{Pairing, Starting};
-use crate::host::{scheduled_tasks, workflows};
+use crate::host::{HostThread, scheduled_tasks, workflows};
 use crate::instruction_sources::{self, Found};
 use crate::store::Store;
 use crate::t3::{Client, Using};
@@ -172,8 +172,17 @@ impl ThreadSets {
         let mut shown = offered.shown(bound.as_ref(), &tools);
         if let Some(shown) = &mut shown {
             shown.pending |= threads.unanswered.contains_key(thread.id());
+            let wanted = threads.wanted(thread.id());
+            shown.reaches_lost = wanted.is_some_and(|wanted| wanted.loses);
         }
         Ok(shown)
+    }
+
+    pub(crate) fn mark(&self, listed: &mut [HostThread]) {
+        let threads = lock(&self.threads);
+        for HostThread { thread, .. } in listed {
+            thread.reaches_lost = threads.reaches_lost(&thread.id);
+        }
     }
 
     pub(crate) async fn unlaunched(
@@ -217,6 +226,7 @@ impl ThreadSets {
             .await?;
         self.wake();
         let (mut woken, mut next) = (false, None);
+        let mut waited = BTreeMap::new();
         loop {
             let item = tokio::select! {
                 item = shell.recv() => Some(item.ok_or("T3 ended the list of threads")?),
@@ -240,7 +250,9 @@ impl ThreadSets {
                 eprintln!("meta: the sets of removed threads stay stored: {error}");
             }
             next = self.reconcile(client, store).await?;
-            if std::mem::take(&mut woken) {
+            let waiting = lock(&self.threads).waiting();
+            if std::mem::take(&mut woken) || waiting != waited {
+                waited = waiting;
                 changed();
             }
         }
@@ -580,6 +592,21 @@ impl Threads {
 
     fn knows(&self, thread: &str) -> bool {
         self.listed && self.rows.contains_key(thread)
+    }
+
+    fn reaches_lost(&self, thread: &str) -> bool {
+        let row = self.rows.get(thread);
+        row.is_some_and(|row| !row.idle || row.retry.is_some())
+            && self.wanted(thread).is_some_and(|wanted| wanted.loses)
+    }
+
+    fn waiting(&self) -> BTreeMap<String, bool> {
+        let threads = self.rows.keys();
+        let wanted = threads.filter_map(|thread| Some((thread, self.wanted(thread)?)));
+        let waiting = wanted.filter(|(_, wanted)| !wanted.held);
+        waiting
+            .map(|(thread, _)| (thread.clone(), self.reaches_lost(thread)))
+            .collect()
     }
 
     fn tells(&mut self, thread: &str, tools: &ToolChanges) -> bool {

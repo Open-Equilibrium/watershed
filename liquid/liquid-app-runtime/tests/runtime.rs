@@ -636,14 +636,31 @@ fn the_longest_chain_of_imports_ends_with_an_answer() {
         app.insert("ui.tsx".into(), format!("import \"./0.{ending}\"; {UI}"));
         let bytes: usize = app.values().map(String::len).sum();
         assert!((900_000..=1024 * 1024).contains(&bytes), "{bytes}");
-        let mut worker = loaded();
-        let pid = worker.pid();
-        worker.load("app.ts", app).expect("the App loads");
-        let opened = worker.open_view(1, &mut Answers(|| Ok(json!(7))));
-        match ending {
-            "ts" => fails(opened, "stack limit", Limit),
-            _ => assert!(opened.is_ok(), "{opened:?}"),
+        let load = json!({"op": "load", "entry": "app.ts", "files": app});
+        let open = json!({"op": "open_view", "view": 1});
+        let answer = json!({"op": "answer", "value": 7});
+        let (requests, expected) = match ending {
+            "ts" => (
+                vec![load, open],
+                ["App exceeded its stack limit"].as_slice(),
+            ),
+            _ => (
+                vec![load, open, answer],
+                [r#""status":"ask""#, "Open undefined"].as_slice(),
+            ),
+        };
+        let input: Vec<u8> = requests
+            .iter()
+            .flat_map(|request| frame(&request.to_string()))
+            .collect();
+        let mut worker = Command::new(WORKER);
+        worker.args(["--confinement", "unconfined-for-tests"]);
+        let (status, seen) = answers(&mut worker, &input);
+        assert!(status.success(), "{status}: {seen:?}");
+        assert!(seen[0].starts_with(r#"{"status":"loaded""#), "{seen:?}");
+        assert_eq!(seen.len(), expected.len() + 1, "{seen:?}");
+        for (seen, expected) in seen[1..].iter().zip(expected) {
+            assert!(seen.contains(expected), "{seen} is not {expected}");
         }
-        assert_eq!(worker.pid(), pid);
     }
 }
