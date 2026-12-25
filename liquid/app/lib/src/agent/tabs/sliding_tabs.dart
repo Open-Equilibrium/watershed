@@ -469,10 +469,9 @@ class const _TabSound({
           onTap: toggle,
           child: SizedBox.square(
             dimension: _closeSize,
-            child: Icon(
+            child: SmallIcon(
               muted ? LucideIcons.volumeOff : LucideIcons.volume2,
-              size: WsMetrics.iconSm,
-              color: context.ws.textFaint,
+              context.ws.textFaint,
             ),
           ),
         ),

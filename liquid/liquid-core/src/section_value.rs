@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 
 use crate::calculation::{self, Used, used_key, used_of};
 use crate::model;
+use crate::moving_date::Today;
 use crate::order::Order;
 use crate::section::{self, ValueRun};
 use crate::source_read::FileState;
@@ -68,6 +69,10 @@ impl Reads {
     fn has_files(&self) -> bool {
         self.sources().next().is_some()
     }
+
+    fn reads_today(&self) -> bool {
+        self.of.contains_key(&Used::Today)
+    }
 }
 
 fn encode(values: &[Reads]) -> String {
@@ -106,6 +111,8 @@ struct Note {
     files: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     owed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    today: Option<Today>,
 }
 
 type Notes = BTreeMap<String, Note>;
@@ -147,6 +154,9 @@ impl Turned {
                 }
                 Changed::Source(source) => {
                     turned.objects.insert(Used::Source(source.clone()));
+                }
+                Changed::Today => {
+                    turned.objects.insert(Used::Today);
                 }
                 Changed::Views(page) => {
                     turned.views.insert(page.clone());
@@ -377,6 +387,7 @@ impl<S: Store> Workspace<S> {
                 Err(Error::NotFound) => Ok(false),
                 area => area.map(|_| true),
             },
+            Used::Today => Ok(true),
         };
         there.ok()
     }
@@ -814,7 +825,10 @@ impl<S: Store> Workspace<S> {
                         note.get_or_insert_default().owed = true;
                     }
                 } else if due {
-                    note = Some(Note::default());
+                    note = Some(Note {
+                        today: reads.reads_today().then(|| self.today()),
+                        ..Note::default()
+                    });
                     let stale = runs.into_iter().filter(|run| run.stored != now.shown);
                     computed.extend(stale.map(|run| (run, now.shown.clone())));
                 }
@@ -823,7 +837,7 @@ impl<S: Store> Workspace<S> {
             let Some(value) = value else {
                 continue;
             };
-            if value.has_files() {
+            if value.has_files() || value.reads_today() {
                 let mut note = note.unwrap_or_default();
                 for source in value.sources() {
                     if !note.files.contains_key(source.as_str())
@@ -875,7 +889,8 @@ impl<S: Store> Workspace<S> {
         let Some(value) = value else {
             return empty;
         };
-        let mut differs = false;
+        let noted = note.and_then(|note| note.today);
+        let mut differs = value.reads_today() && noted != Some(self.today());
         for source in value.sources() {
             let state = self.file_state(source);
             let noted = note.and_then(|note| note.files.get(source.as_str()));
@@ -910,16 +925,20 @@ impl<S: Store> Workspace<S> {
 
     pub fn source_changed(&mut self, source: &SourceId) -> Result<Vec<Changed>, Error> {
         self.look_again(source);
+        self.refresh_all_that_read(&Used::Source(source.clone()))
+    }
+
+    pub fn day_began(&mut self) -> Result<Vec<Changed>, Error> {
+        self.refresh_all_that_read(&Used::Today)
+    }
+
+    fn refresh_all_that_read(&mut self, used: &Used) -> Result<Vec<Changed>, Error> {
         self.follow_files(|w| {
-            let over = |known: &Known| {
-                let values = known.values.iter().flatten();
-                values.flat_map(Reads::sources).any(|read| read == source)
-            };
             let known = w.known()?.into_iter();
-            let sections = known.filter(over).map(|known| known.section);
+            let over = known.filter(|known| known.reads().any(|read| read == used));
+            let sections: Vec<_> = over.map(|known| known.section).collect();
             let mut touched = Vec::new();
-            let (changed, _) =
-                w.refresh_sections(sections.collect::<Vec<_>>(), None, &mut touched)?;
+            let (changed, _) = w.refresh_sections(sections, None, &mut touched)?;
             Ok((touched, changed))
         })
     }

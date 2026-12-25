@@ -144,17 +144,10 @@ class const _Found({required final BridgeResolvedPullRequest pr})
             child: Column(
               crossAxisAlignment: .start,
               children: [
-                Text(
-                  pr.title,
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: compactStyle(ws.text, WsMetrics.fwMedium),
-                ),
-                Text(
+                OneLine(pr.title, compactStyle(ws.text, WsMetrics.fwMedium)),
+                OneLine(
                   '#${pr.number} · ${pr.head} to ${pr.base}',
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: smallStyle(ws.textMuted),
+                  smallStyle(ws.textMuted),
                 ),
               ],
             ),

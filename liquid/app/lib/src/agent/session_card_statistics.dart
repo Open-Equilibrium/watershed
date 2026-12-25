@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../format.dart';
 import '../rust/api/thread.dart';
 import '../session/session_state.dart';
@@ -68,12 +69,7 @@ class _StatisticsRowState() extends State<StatisticsRow> {
           children: [
             SizedBox(
               width: 96,
-              child: Text(
-                widget.label,
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: small.copyWith(color: ws.textFaint),
-              ),
+              child: OneLine(widget.label, small.copyWith(color: ws.textFaint)),
             ),
             if (widget.bar case final bar?)
               Expanded(child: bar)

@@ -12,6 +12,7 @@ import '../session/sidebar_settings.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../while_shown.dart';
 import 'project_picker.dart';
 
 List<String> scopedNames(SessionState state) => [
@@ -108,9 +109,9 @@ class _ThreadScopeButtonState() extends State<ThreadScopeButton> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => WhileShown(
     listenable: .merge([_state.sidebar, _state.recent]),
-    builder: (context, _) {
+    builder: (context) {
       final ws = context.ws;
       final settings = _state.sidebar.value;
       final label = threadScopeLabel(_state);
@@ -129,13 +130,7 @@ class _ThreadScopeButtonState() extends State<ThreadScopeButton> {
               onPressed: open,
             ),
             if (settings.hiddenHosts.isNotEmpty)
-              IgnorePointer(
-                child: Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(color: ws.warning, shape: .circle),
-                ),
-              ),
+              IgnorePointer(child: ColourDot(ws.warning, size: 6)),
           ],
         ),
         entries: _entries,

@@ -42,10 +42,12 @@ mod chart_sum;
 mod cli;
 mod cli_chart;
 mod cli_comment;
+mod cli_field;
 mod cli_files;
 mod cli_move;
 mod cli_page;
 mod cli_search;
+mod cli_shape;
 mod cli_table;
 mod cli_view;
 mod clipboard_cells;
@@ -78,6 +80,7 @@ mod import_write;
 mod inverse;
 mod inverse_moment;
 mod inverse_sequence;
+mod inverse_shown;
 mod inverse_staying;
 mod joined;
 mod joined_query;
@@ -92,7 +95,9 @@ mod marks;
 mod mcp_value;
 mod mention;
 mod model;
+mod moving_date;
 mod mutation;
+mod new_row;
 mod numbering;
 mod order;
 mod outside_row;
@@ -114,6 +119,17 @@ mod purge;
 mod references;
 mod repository_link;
 mod review;
+mod review_behind;
+mod review_inside;
+mod review_lines;
+mod review_links;
+mod review_moves;
+mod review_replay;
+mod review_stand;
+mod review_staying;
+mod review_text;
+mod review_uses;
+mod review_work;
 mod revision;
 mod revision_changes;
 mod revision_hidden;
@@ -149,6 +165,7 @@ mod table_change;
 mod table_export;
 mod table_fill;
 mod table_import;
+mod table_new;
 mod table_paste;
 mod table_range;
 mod template;
@@ -294,10 +311,12 @@ pub use mention::{KnownAgents, MAX_MENTIONS, Mentioned, mentioned_names};
 pub use model::{
     Area, BlockKind, Code, GRID_COLUMNS, MAX_TILE_ROWS, PageEntry, TableEntry, Tile, View,
 };
+pub use moving_date::{MeantDays, MovingDate};
 pub use mutation::{
     Actor, Applied, Cell, Changed, Created, Error, FieldKind, Left, Limit, Mutation, Origin, Place,
     Regroup, Request, TextStyle, Unopened, ValueChange,
 };
+pub use new_row::values_that_stay;
 pub use numbering::IdOffer;
 pub use outside_row::{HeldRow, Misfit, OutsideState};
 pub use page_edit::{MAX_PASSAGES, Passage, PassageError};
@@ -307,9 +326,11 @@ pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
 pub use proposal::{FromTemplate, Proposal, Under};
 pub use repository_link::{GithubView, github_view};
 pub use review::{
-    CodeReview, Pending, ReviewMarks, ReviewState, by_agent, reverting, reviewable, settled,
-    targets,
+    CodeReview, FieldMark, Pending, ReviewMarks, ReviewState, by_agent, reverting, reviewable,
+    settled, targets,
 };
+pub use review_lines::{ChangeLine, ThreadChanges};
+pub use review_work::{Reverted, RevertedAll, WorkDone, WorkTaken, WorkedOn};
 pub use revision::{Entry, EntryQuery, SAVE_POINT_GAP_MS, TYPING_PAUSE_MS, Version};
 pub use revision_changes::{ObjectChange, ProposedChanges, VersionMarks};
 pub use revision_restore::{RowVersion, VersionWalk};
@@ -340,8 +361,7 @@ pub use store::{
     Commit, KeptKind, LOOSE_CHUNKS, MAX_ARMED, MAX_KEPT_ROWS, MAX_LOOSE_BYTES, MemoryStore, Store,
     Write, check_kept,
 };
-
-pub use tab::{EmptyGroups, GroupLimit, HiddenGroup, Layout, MAX_TABS, Tab, TabSetup};
+pub use tab::{EmptyGroups, GroupLimit, HiddenGroup, Layout, MAX_TABS, Tab, TabChange, TabSetup};
 pub use table_change::{FieldChange, NewOption, RowChange, RowCount, TableChange};
 pub use table_export::TableExport;
 pub use table_fill::{CellFill, CellsFilled, FilledCell, MAX_FILL_SHOWN};
@@ -350,6 +370,7 @@ pub use table_import::{
     ImportPlace, ImportProgress, Imported, ImportedCell, ImportedChange, ImportedFile,
     ImportedTable, SameRows, SheetCheck, SheetChoices, TableImport, WouldStart,
 };
+pub use table_new::FieldSetup;
 pub use table_paste::{
     Answers, Paste, PasteAnswer, PasteMisfit, PasteQuestion, PasteReport, PasteTarget, Pasted,
 };
@@ -366,7 +387,6 @@ pub use workspace_markdown::{
     resolve as resolve_markdown_path, source_link, source_reference,
 };
 pub use workspace_table::Dependent;
-pub use zone::Zone;
 
 #[cfg(test)]
 mod tests;

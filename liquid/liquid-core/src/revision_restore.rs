@@ -929,7 +929,10 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         to: &ActionId,
     ) -> Result<Workspace<MemoryStore>, Error> {
-        Workspace::open_unsearched(MemoryStore::holding(self.version_documents(page, to)?))
+        let documents = self.version_documents(page, to)?;
+        let mut then = Workspace::open_unsearched(MemoryStore::holding(documents))?;
+        then.week_begins = self.week_begins;
+        Ok(then)
     }
 
     pub fn version_documents(

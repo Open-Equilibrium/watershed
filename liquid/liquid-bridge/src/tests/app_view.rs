@@ -1,9 +1,10 @@
 use std::collections::HashMap;
+use std::os::unix::fs::PermissionsExt;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use liquid_app_runtime::{Asset, FontFacts};
-use liquid_core::{BlockId, Mutation, PageId};
+use liquid_app_runtime::{Asset, Confinement, FontFacts};
+use liquid_core::{AppRuntime, BlockId, Mutation, PageId};
 use serde_json::{Value, json};
 
 use super::access::every_kind;
@@ -282,6 +283,128 @@ fn a_view_that_starts_too_many_actions_at_once_keeps_its_first_64_and_stays_open
         shows_text(tree, "64 rows") && told.contains(limit)
     });
     workspace.close_app_view(3);
+}
+
+#[test]
+fn a_view_shows_the_rows_of_all_its_actions_once_they_are_done() {
+    let (folder, workspace, page, app) = app_with_ui("app-view-once", EAGER_UI);
+    let starts = folder.0.join("starts");
+    let program = folder.0.join("worker");
+    let worker = test_app_runtime().program;
+    let script = format!(
+        "#!/bin/sh\nprintf s >> '{}'\nexec '{}' \"$@\"\n",
+        starts.display(),
+        worker.display()
+    );
+    std::fs::write(&program, script).unwrap();
+    std::fs::set_permissions(&program, PermissionsExt::from_mode(0o700)).unwrap();
+    let confinement = Confinement::UnconfinedForTests;
+    let runtime = AppRuntime {
+        program,
+        confinement,
+    };
+    workspace
+        .with_core(|core| core.set_app_runtime(runtime))
+        .unwrap();
+    let seen = watch(&workspace, 10, &page, &app, None);
+    let tree = wait_for(&workspace, 10, &seen, |tree| shows_text(tree, "0 rows"));
+    let started = || std::fs::read(&starts).unwrap().len();
+    let before = started();
+    workspace
+        .send_app_event(10, handler(&tree, "button", "onClick"), "null".into())
+        .unwrap();
+    wait_for(&workspace, 10, &seen, |tree| shows_text(tree, "64 rows"));
+    let started = started() - before;
+    assert!(started <= 2, "{started} App workers started for one call");
+    let seen = seen.lock().unwrap();
+    let between = |tree: &Value| {
+        let text = tree.to_string();
+        (1..64).any(|rows| text.contains(&format!("\"{rows} rows\"")))
+    };
+    assert!(
+        !seen
+            .iter()
+            .any(|item| matches!(item, ViewOutcome::Tree(tree) if between(tree))),
+        "{seen:?}"
+    );
+    drop(seen);
+    workspace.close_app_view(10);
+}
+
+#[test]
+fn a_view_ends_with_the_rows_the_workspace_has_however_its_actions_end() {
+    let refused = "await addTasks({ titles: \"no list\" });";
+    for (name, after, crash) in [
+        ("done", "", None),
+        ("refused", refused, None),
+        (
+            "refused-caught",
+            "await addTasks({ titles: \"no list\" }).catch(() => {});",
+            None,
+        ),
+        ("failed", "throw new Error(\"stop\");", None),
+        (
+            "too-many",
+            "for (;;) await addTask({ title: \"More\" });",
+            None,
+        ),
+        ("endless", "for (;;) {}", None),
+        ("lost", "await addTask({ title: \"More\" });", Some(3)),
+    ] {
+        let ui = EAGER_UI
+            .replace(
+                "  const add =",
+                "  const addTasks = useAction(\"addTasks\");\n  const add =",
+            )
+            .replace("i < 65", "i < 3")
+            .replace(
+                "({ title: \"More\" });\n",
+                &format!("({{ title: \"More\" }});\n    {after}\n"),
+            );
+        let (_folder, workspace, page, app) = app_with_ui(&format!("app-view-ends-{name}"), &ui);
+        let views = [11, 12].map(|view| (view, watch(&workspace, view, &page, &app, None)));
+        let ended = usize::from(name == "endless");
+        let shown = |rows: usize| {
+            for (view, seen) in &views[if rows > 0 { ended } else { 0 }..] {
+                wait_for(&workspace, *view, seen, |tree| {
+                    shows_text(tree, &format!("{rows} rows"))
+                });
+            }
+        };
+        shown(0);
+        let tree = tree_of(&views[0].1).unwrap();
+        if let Some(after) = crash {
+            workspace.crash_app_view_worker(11, after);
+        }
+        workspace
+            .send_app_event(11, handler(&tree, "button", "onClick"), "null".into())
+            .unwrap();
+        let rows = if name == "too-many" { 64 } else { 3 };
+        shown(rows);
+        workspace
+            .run_app_action(
+                page,
+                app,
+                "addTask".into(),
+                json!({"title": "Later"}).to_string(),
+            )
+            .unwrap();
+        shown(rows + 1);
+        if name == "endless" {
+            let crashed = |item: &ViewOutcome| matches!(item, ViewOutcome::Crashed(told) if told.ends_with("; actions done before: 3"));
+            let (view, seen) = &views[0];
+            let mut progress = Progress::from(0);
+            while !seen.lock().unwrap().last().is_some_and(crashed) {
+                let shown = seen.lock().unwrap().len();
+                workspace.confirm_app_view(*view, shown as i64);
+                assert!(!progress.stopped(|| shown), "{seen:?}");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+        for (view, _) in &views {
+            workspace.close_app_view(*view);
+        }
+    }
 }
 
 #[test]

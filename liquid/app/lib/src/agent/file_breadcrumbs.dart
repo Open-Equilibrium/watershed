@@ -141,11 +141,7 @@ class _FolderMenuState() extends State<_FolderMenu> {
             icon: entry.directory ? LucideIcons.folder : LucideIcons.file,
             label: _name(entry.path, crumbs.project),
             trailing: entry.directory
-                ? Icon(
-                    LucideIcons.chevronRight,
-                    size: WsMetrics.iconSm,
-                    color: context.ws.textFaint,
-                  )
+                ? SmallIcon(LucideIcons.chevronRight, context.ws.textFaint)
                 : null,
             checked: entry.path == crumbs.path,
             onTap: entry.directory

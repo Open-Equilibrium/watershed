@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../session/turn_scope.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
@@ -51,11 +52,9 @@ class const ChangesRow({
             Flexible(
               child: Tooltip(
                 message: label,
-                child: Text(
+                child: OneLine(
                   label,
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: smallStyle(ws.textMuted, WsMetrics.fwRegular),
+                  smallStyle(ws.textMuted, WsMetrics.fwRegular),
                 ),
               ),
             ),

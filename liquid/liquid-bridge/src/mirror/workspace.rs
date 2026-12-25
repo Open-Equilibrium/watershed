@@ -85,7 +85,7 @@ mirrors! {
         id, actor, at, description,
     }
     (loss: Loss) -> BridgeLoss { mark, fields }
-    (field: FieldLoss) -> BridgeFieldLoss { table, name, kind, links, rows, shown }
+    (field: FieldLoss) -> BridgeFieldLoss { table, name, kind, links, formula, rows, shown }
     (lost: Lost) -> BridgeLost { title, from, to }
     (offer: IdOffer) -> BridgeIdOffer { prefix, numbered, column, from_column, new_numbers }
     (place: RowPlace) -> BridgeRowPage {

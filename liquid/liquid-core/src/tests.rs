@@ -11,6 +11,19 @@ use crate::{Allows, Grant, MAX_GRANTS, RoleId, RoleSetup, Sensitive, Target, Tem
 mod page_edit;
 mod proposed;
 
+thread_local! {
+    static WORK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+pub(crate) fn worked(steps: usize) {
+    WORK.set(WORK.get() + steps);
+}
+
+fn work_of<T>(run: impl FnOnce() -> T) -> (T, usize) {
+    WORK.set(0);
+    (run(), WORK.get())
+}
+
 fn apply<S: Store>(workspace: &mut Workspace<S>, mutation: Mutation) -> Result<Applied, Error> {
     workspace.apply(Request {
         actor: Actor::Person(PersonId::new("benni")),
@@ -72,6 +85,13 @@ fn add_text<S: Store>(
     (block, view)
 }
 
+fn run_apps<S: Store>(workspace: &mut Workspace<S>) {
+    workspace.set_app_runtime(crate::AppRuntime {
+        program: worker::worker_program(),
+        confinement: worker::confinement(),
+    });
+}
+
 fn text_of<S: Store>(
     workspace: &mut Workspace<S>,
     page: &PageId,
@@ -91,15 +111,21 @@ mod damaged;
 mod denied_files;
 mod file_reads;
 mod fill_model;
+mod forked_undo;
 mod growing_markdown;
 mod history_entries;
 mod holders;
 mod marks;
 mod mention;
 mod moved_rows;
+mod moving_dates;
 mod order_key;
 mod past;
+mod people_moves;
+mod people_work;
+mod references;
 mod review_marks;
+mod review_reads;
 mod root_map;
 mod search;
 mod sorted_reads;
@@ -114,6 +140,8 @@ mod typing_fill;
 mod typing_rows;
 mod value_links;
 mod wander;
+#[path = "../tests/common/worker.rs"]
+mod worker;
 
 #[derive(Default)]
 struct Flaky {
@@ -226,6 +254,7 @@ impl Store for Flaky {
     }
 
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error> {
+        self.read()?;
         let read = self.inner.history(before, limit)?;
         self.actions_read += read.len();
         Ok(read)
@@ -233,16 +262,19 @@ impl Store for Flaky {
 
     fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error> {
         self.actions_found.push(id.clone());
+        self.read()?;
         self.inner.action(id)
     }
 
     fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        self.read()?;
         let read = self.inner.actions(ids)?;
         self.actions_read += read.len();
         Ok(read)
     }
 
     fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        self.read()?;
         self.targeted += 1;
         let read = self.inner.targeting(ids)?;
         self.actions_read += read.len();
@@ -250,6 +282,7 @@ impl Store for Flaky {
     }
 
     fn review_ids(&mut self) -> Result<Vec<ActionId>, Error> {
+        self.read()?;
         self.inner.review_ids()
     }
 
@@ -262,6 +295,7 @@ impl Store for Flaky {
         if self.history_failing {
             return Err(Error::Storage("disk full".into()));
         }
+        self.read()?;
         let read = self.inner.history_of(documents, before, limit)?;
         self.actions_read += read.len();
         Ok(read)
@@ -802,7 +836,8 @@ fn what_lives_again_is_no_longer_marked_as_undone_or_waiting() {
     let others = crate::inverse_staying::Others::default();
     let copies = crate::copies::Copies::none();
     let taken = (&others, &copies);
-    let taken = crate::inverse::take_back(&mut here, (&page, &gone), &[deletion], taken, false);
+    let taken =
+        crate::inverse::take_back(&mut here, (&page, &gone), (&[deletion], &[]), taken, false);
     assert!(taken.unwrap().is_ok());
     let shown = entry(&here);
     assert!(!crate::model::deleted(&here, &shown));
@@ -4436,6 +4471,92 @@ fn a_long_chain_of_reverts_is_named_up_to_a_bound_and_each_action_read_once() {
     let found = &workspace.store.actions_found;
     let once: std::collections::HashSet<&ActionId> = found.iter().collect();
     assert!(!found.is_empty() && found.len() == once.len() && found.len() <= 32);
+}
+
+#[test]
+fn the_history_of_an_import_reads_none_of_its_pages_and_knows_the_last_edit() {
+    let reads = [3, 60].map(|pages| {
+        let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+        let (area, _) = new_page(&mut workspace);
+        let files = (0..pages).map(|number| crate::MarkdownFile {
+            path: format!("Trip {number}.md"),
+            text: "Porto".into(),
+        });
+        let import = Mutation::ImportMarkdown {
+            area: area.clone(),
+            parent: None,
+            files: files.collect(),
+            images: Vec::new(),
+        };
+        let Created::Page(page) = created(&mut workspace, import) else {
+            panic!("a Page")
+        };
+        let title = "Lisbon".into();
+        let rename = Mutation::RenamePage {
+            page: page.clone(),
+            title,
+        };
+        apply(&mut workspace, rename).unwrap();
+        let query = |page: Option<&PageId>| crate::EntryQuery {
+            page: page.cloned(),
+            actor: None,
+            origin: None,
+            before: None,
+            block: None,
+            agents: false,
+            to_review: false,
+            limit: 10,
+        };
+        workspace.retain_loaded(|_| false);
+        workspace.store.chunk_reads = 0;
+        let entries = workspace.entries(&query(None)).unwrap().entries;
+        let (first, later) = entries.split_last().unwrap();
+        assert!(later.len() == 4 && later.iter().all(|entry| entry.revertable));
+        assert!(!first.revertable);
+        let reads = workspace.store.chunk_reads;
+
+        let newest = &workspace.entries(&query(Some(&page))).unwrap().entries[0];
+        let expected = (newest.at, newest.actor.clone());
+        assert_eq!(workspace.last_edit(&page).unwrap(), Some(expected));
+        reads
+    });
+    assert_eq!(reads[0], reads[1]);
+}
+
+#[test]
+fn templates_are_listed_without_reading_every_page_for_each() {
+    let read = [3, 60].map(|pages| {
+        let mut workspace =
+            Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+        let (area, page) = new_page(&mut workspace);
+        for number in 0..pages {
+            let create = Mutation::CreatePage {
+                id: None,
+                table: None,
+                area: area.clone(),
+                parent: None,
+                title: format!("Trip {number}"),
+            };
+            apply(&mut workspace, create).unwrap();
+        }
+        for _ in 0..4 {
+            let copy = Mutation::DuplicatePage {
+                page: page.clone(),
+                template: true,
+                with: crate::Copied::default(),
+                id: None,
+            };
+            apply(&mut workspace, copy).unwrap();
+        }
+        let owner = Actor::Person(PersonId::new("benni"));
+        crate::model::ENTRIES.set(0);
+        let (listed, _) = workspace
+            .cli(owner, "templates", serde_json::json!({}))
+            .unwrap();
+        assert!(listed.as_array().unwrap().len() > 5);
+        crate::model::ENTRIES.get()
+    });
+    assert_eq!(read[1] - read[0], 3 * 57);
 }
 
 #[test]

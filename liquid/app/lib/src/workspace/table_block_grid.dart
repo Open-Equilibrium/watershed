@@ -198,12 +198,7 @@ extension _TableBlockGrid on _TableBlockState {
           child: set == null
               ? Opacity(
                   opacity: _footerHovered || touchFirst ? 1 : 0,
-                  child: Text(
-                    'Calculate',
-                    style: faint,
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                  ),
+                  child: OneLine('Calculate', faint),
                 )
               : _totalText(field, set.total, value, numbers),
         ),
@@ -484,73 +479,84 @@ extension _TableBlockGrid on _TableBlockState {
         child: Column(
           crossAxisAlignment: .stretch,
           children: [
-            MouseRegion(
-              onEnter: (_) => _update(() => _headerHovered = true),
-              onExit: (_) => _update(() => _headerHovered = false),
-              child: DecoratedBox(
-                position: .foreground,
-                decoration: ruledBox(ws),
-                child: DefaultTextStyle.merge(
-                  style: compactStyle(ws.textMuted),
-                  child: line(
-                    height: _headerHeight,
-                    color: ws.subtle,
-                    onTap: (index) {
-                      if (index >= fields.length) return;
-                      if (fields[index].id == _naming) return;
-                      _fieldMenus.close();
-                      _sortBy(fields[index]);
-                    },
-                    onMenu: (index) {
-                      if (index >= fields.length) return;
-                      _fieldMenus.toggle(fields[index]);
-                    },
-                    menu: (index) =>
-                        index < fields.length &&
-                        fields[index].id == _fieldMenus.open,
-                    cell: (index) => index == fields.length
-                        ? AddField(onTap: () => unawaited(_addField()))
-                        : fields[index].id == _naming
-                        ? _NewNameField(name: _newName, focus: _newNameFocus)
-                        : Row(
-                            children: [
-                              Icon(
-                                fields[index].id == tableColumn
-                                    ? LucideIcons.table
-                                    : fieldKindIcon(fields[index].kind),
-                                size: 14,
-                                color: ws.textFaint,
-                              ),
-                              const SizedBox(width: WsMetrics.space2),
-                              Expanded(child: cellText(fields[index].name)),
-                              if (_liveSorts
-                                      .where(
-                                        (sort) =>
-                                            sort.field == fields[index].id,
-                                      )
-                                      .firstOrNull
-                                  case final sort?) ...[
-                                const SizedBox(width: WsMetrics.space1),
+            _looks(
+              'header',
+              (width, _headerHovered),
+              (context) => MouseRegion(
+                onEnter: (_) => _point(() => _headerHovered = true),
+                onExit: (_) => _point(() => _headerHovered = false),
+                child: DecoratedBox(
+                  position: .foreground,
+                  decoration: ruledBox(ws),
+                  child: DefaultTextStyle.merge(
+                    style: compactStyle(ws.textMuted),
+                    child: line(
+                      height: _headerHeight,
+                      color: ws.subtle,
+                      onTap: (index) {
+                        if (index >= fields.length) return;
+                        if (fields[index].id == _naming) return;
+                        _fieldMenus.close();
+                        _sortBy(fields[index]);
+                      },
+                      onMenu: (index) {
+                        if (index >= fields.length) return;
+                        _fieldMenus.toggle(fields[index]);
+                      },
+                      menu: (index) =>
+                          index < fields.length &&
+                          fields[index].id == _fieldMenus.open,
+                      cell: (index) => index == fields.length
+                          ? AddField(onTap: () => unawaited(_addField()))
+                          : fields[index].id == _naming
+                          ? _NewNameField(name: _newName, focus: _newNameFocus)
+                          : Row(
+                              children: [
                                 Icon(
-                                  sort.descending
-                                      ? LucideIcons.arrowDown
-                                      : LucideIcons.arrowUp,
-                                  key: const Key('column sorted'),
-                                  size: 12,
-                                  color: ws.accent,
+                                  fields[index].id == tableColumn
+                                      ? LucideIcons.table
+                                      : fieldKindIcon(fields[index].kind),
+                                  size: 14,
+                                  color: ws.textFaint,
+                                ),
+                                const SizedBox(width: WsMetrics.space2),
+                                Expanded(
+                                  child: reviewedField(
+                                    context,
+                                    _block,
+                                    fields[index].id,
+                                    cellText(fields[index].name),
+                                  ),
+                                ),
+                                if (_liveSorts
+                                        .where(
+                                          (sort) =>
+                                              sort.field == fields[index].id,
+                                        )
+                                        .firstOrNull
+                                    case final sort?) ...[
+                                  const SizedBox(width: WsMetrics.space1),
+                                  Icon(
+                                    sort.descending
+                                        ? LucideIcons.arrowDown
+                                        : LucideIcons.arrowUp,
+                                    key: const Key('column sorted'),
+                                    size: 12,
+                                    color: ws.accent,
+                                  ),
+                                ],
+                                _ColumnMenuButton(
+                                  shown:
+                                      _headerHovered ||
+                                      touchFirst ||
+                                      fields[index].id == _fieldMenus.open,
+                                  onTap: () {
+                                    _fieldMenus.toggle(fields[index]);
+                                  },
                                 ),
                               ],
-                              _ColumnMenuButton(
-                                shown:
-                                    _headerHovered ||
-                                    touchFirst ||
-                                    fields[index].id == _fieldMenus.open,
-                                onTap: () {
-                                  _fieldMenus.toggle(fields[index]);
-                                },
-                              ),
-                            ],
-                          ),
+                            ),
+                    ),
                   ),
                 ),
               ),
@@ -639,250 +645,274 @@ extension _TableBlockGrid on _TableBlockState {
                     final row = _rows.at(rowIndex);
                     final key = _rows.keyAt(rowIndex);
                     final hovered = key != null && key == _rowHandles.handleRow;
-                    bool absent(int index) =>
-                        row != null &&
-                        index < fields.length &&
-                        _isAbsent(row, fields[index]);
-                    final shown = DecoratedBox(
-                      position: .foreground,
-                      decoration: ruledBox(ws),
-                      child: line(
-                        height: WsMetrics.rowTable,
-                        color: hovered && _rowHandles.handle.isShowing
-                            ? ws.hover
-                            : ws.card,
-                        handle: hovered ? _rowHandles.handleAnchor : null,
-                        keyOf: (index) => row == null || index == fields.length
-                            ? null
-                            : ValueKey('cell $key ${fields[index].id}'),
-                        fill: (index) => absent(index) ? ws.recess : null,
-                        explained: (index) =>
-                            row != null &&
-                                _cells.explaining &&
-                                _cells.selected == (rowIndex, index) &&
-                                absent(index)
-                            ? (_) => _missingField(row, fields[index])
-                            : null,
-                        onTap: row == null
-                            ? null
-                            : (index) {
-                                if (index < fields.length) {
-                                  _cellTapped(rowIndex, index);
-                                }
-                              },
-                        onCellMenu: (index, at) {
-                          if (row != null && index < fields.length) {
-                            unawaited(_rangeMenu(rowIndex, index, at));
-                          }
-                        },
-                        onHold: !touchFirst || row == null
-                            ? null
-                            : (index) {
-                                if (index < fields.length) {
-                                  _cellHeld(rowIndex, index);
-                                }
-                              },
-                        over: (index, cell) =>
-                            _withHandle(rowIndex, index, cell),
-                        mark: (index) => _dropAt == (rowIndex, index)
-                            ? BoxDecoration(
-                                color: ws.accent.withValues(alpha: 0.06),
-                                border: .all(color: ws.accent, width: 2),
-                              )
-                            : rowIndex == 0 &&
-                                  index < fields.length &&
-                                  fields[index].id == _naming
-                            ? BoxDecoration(
-                                color: ws.accent.withValues(alpha: 0.06),
-                              )
-                            : _range.mark(context, rowIndex, index),
-                        picking: (index) =>
-                            _cells.picking &&
-                            _cells.selected == (rowIndex, index),
-                        editing: (index) =>
-                            _cells.editing &&
-                            _cells.selected == (rowIndex, index),
-                        cell: (index) {
-                          if (index == fields.length) {
-                            return const SizedBox.shrink();
-                          }
-                          final column = fields[index];
-                          if (row != null && column.id == tableColumn) {
-                            return Align(
-                              alignment: .centerLeft,
-                              child: cellText(
-                                _joinedNow!.nameOf(row.table),
-                                style: compactStyle(ws.text),
-                              ),
-                            );
-                          }
-                          final field = row == null
-                              ? column
-                              : data.fieldIn(row, column);
-                          if (field == null) {
-                            return Semantics(
-                              label:
-                                  '${_joinedNow!.nameOf(row!.table)} has no '
-                                  'field “${titled(column.name)}”',
-                            );
-                          }
-                          final block = row?.table ?? _block;
-                          if (_fill.covers(rowIndex, index)) {
-                            return _filledCell(column, rowIndex, index);
-                          }
-                          if (_cells.editing &&
-                              _cells.selected == (rowIndex, index) &&
-                              row != null) {
-                            return _cells.editor(context, field);
-                          }
-                          if (index == 0 && row != null) {
-                            if (_heldRows[row.id] case final held?) {
-                              return HeldTitle(
-                                title: switch (held.cells
-                                    .where((cell) => cell.field == field.id)
-                                    .firstOrNull) {
-                                  final cell? => _heldText(field, cell.value),
-                                  null => '',
+                    final range = _range.range;
+                    final look = (
+                      row,
+                      key,
+                      width,
+                      hovered,
+                      hovered && _rowHandles.handle.isShowing,
+                      _cells.selected?.$1 == rowIndex
+                          ? (_cells.selected, _cells.explaining)
+                          : null,
+                      range != null && range.meets(rowIndex)
+                          ? (range, _held, _filling)
+                          : null,
+                    );
+                    return _looks(rowIndex, look, (context) {
+                      bool absent(int index) =>
+                          row != null &&
+                          index < fields.length &&
+                          _isAbsent(row, fields[index]);
+                      final shown = DecoratedBox(
+                        position: .foreground,
+                        decoration: ruledBox(ws),
+                        child: line(
+                          height: WsMetrics.rowTable,
+                          color: hovered && _rowHandles.handle.isShowing
+                              ? ws.hover
+                              : ws.card,
+                          handle: hovered ? _rowHandles.handleAnchor : null,
+                          keyOf: (index) =>
+                              row == null || index == fields.length
+                              ? null
+                              : ValueKey('cell $key ${fields[index].id}'),
+                          fill: (index) => absent(index) ? ws.recess : null,
+                          explained: (index) =>
+                              row != null &&
+                                  _cells.explaining &&
+                                  _cells.selected == (rowIndex, index) &&
+                                  absent(index)
+                              ? (_) => _missingField(row, fields[index])
+                              : null,
+                          onTap: row == null
+                              ? null
+                              : (index) {
+                                  if (index < fields.length) {
+                                    _cellTapped(rowIndex, index);
+                                  }
                                 },
-                                onOpen: () => _showHeld(held),
+                          onCellMenu: (index, at) {
+                            if (row != null && index < fields.length) {
+                              unawaited(_rangeMenu(rowIndex, index, at));
+                            }
+                          },
+                          onHold: !touchFirst || row == null
+                              ? null
+                              : (index) {
+                                  if (index < fields.length) {
+                                    _cellHeld(rowIndex, index);
+                                  }
+                                },
+                          over: (index, cell) =>
+                              _withHandle(rowIndex, index, cell),
+                          mark: (index) => _dropAt == (rowIndex, index)
+                              ? BoxDecoration(
+                                  color: ws.accent.withValues(alpha: 0.06),
+                                  border: .all(color: ws.accent, width: 2),
+                                )
+                              : rowIndex == 0 &&
+                                    index < fields.length &&
+                                    fields[index].id == _naming
+                              ? BoxDecoration(
+                                  color: ws.accent.withValues(alpha: 0.06),
+                                )
+                              : _range.mark(context, rowIndex, index),
+                          picking: (index) =>
+                              _cells.picking &&
+                              _cells.selected == (rowIndex, index),
+                          editing: (index) =>
+                              _cells.editing &&
+                              _cells.selected == (rowIndex, index),
+                          cell: (index) {
+                            if (index == fields.length) {
+                              return const SizedBox.shrink();
+                            }
+                            final column = fields[index];
+                            if (row != null && column.id == tableColumn) {
+                              return Align(
+                                alignment: .centerLeft,
+                                child: cellText(
+                                  _joinedNow!.nameOf(row.table),
+                                  style: compactStyle(ws.text),
+                                ),
                               );
                             }
-                          }
-                          if (field.kind == .button && row != null) {
-                            return Align(
-                              alignment: .centerLeft,
-                              child: RowButton(
-                                state: _state,
-                                table: block,
-                                row: row,
-                                field: field,
-                              ),
-                            );
-                          }
-                          if (field.kind == .agent && row != null) {
-                            return Align(
-                              alignment: .centerLeft,
-                              child: reviewedCell(
-                                context,
-                                block,
-                                row.id,
-                                field.id,
-                                AgentCell(
+                            final field = row == null
+                                ? column
+                                : data.fieldIn(row, column);
+                            if (field == null) {
+                              return Semantics(
+                                label:
+                                    '${_joinedNow!.nameOf(row!.table)} has no '
+                                    'field “${titled(column.name)}”',
+                              );
+                            }
+                            final block = row?.table ?? _block;
+                            if (_fill.covers(rowIndex, index)) {
+                              return _filledCell(column, rowIndex, index);
+                            }
+                            if (_cells.editing &&
+                                _cells.selected == (rowIndex, index) &&
+                                row != null) {
+                              return _cells.editor(context, field);
+                            }
+                            if (index == 0 && row != null) {
+                              if (_heldRows[row.id] case final held?) {
+                                return HeldTitle(
+                                  title: switch (held.cells
+                                      .where((cell) => cell.field == field.id)
+                                      .firstOrNull) {
+                                    final cell? => _heldText(field, cell.value),
+                                    null => '',
+                                  },
+                                  onOpen: () => _showHeld(held),
+                                );
+                              }
+                            }
+                            if (field.kind == .button && row != null) {
+                              return Align(
+                                alignment: .centerLeft,
+                                child: RowButton(
                                   state: _state,
                                   table: block,
-                                  row: row.id,
-                                  title: rowTitle(row, data.of(row).database),
-                                  worker: workerOn(row),
-                                  fields: data.of(row).database.fields,
-                                  onRemove: () => unawaited(
-                                    data
-                                        .of(row)
-                                        .setCell(row.id, field.id, emptyValue),
-                                  ),
+                                  row: row,
+                                  field: field,
                                 ),
-                                kind: field.kind,
-                                value: cellOf(row, field.id),
-                              ),
-                            );
-                          }
-                          final shown = Align(
-                            alignment: switch (column.kind) {
-                              .number || .formula => .centerRight,
-                              .checkbox => .center,
-                              _ => .centerLeft,
-                            },
-                            child: row == null
-                                ? content(field, null, const [], const {})
-                                : reviewedCell(
-                                    context,
-                                    block,
-                                    row.id,
-                                    field.id,
-                                    AiValue(
-                                      state: _state,
-                                      mark: markOn(row, field.id),
-                                      child: content(
-                                        field,
-                                        cellOf(row, field.id),
-                                        _cells.uploadsOf(rowKey(row), field.id),
-                                        data.optionsIn(row, column),
-                                      ),
-                                    ),
-                                    kind: field.kind,
-                                    value: cellOf(row, field.id),
-                                  ),
-                          );
-                          if (index != titleAt || row == null) return shown;
-                          return RowTitle(
-                            page: row.page,
-                            comments: row.comments.toInt(),
-                            onOpen:
-                                hovered && _rowHandles.handle.isShowing ||
-                                    _cells.selected == (rowIndex, titleAt)
-                                ? () => _openRow(key!)
-                                : null,
-                            child: shown,
-                          );
-                        },
-                      ),
-                    );
-                    if (row == null || key == null) return shown;
-                    return HoverRegion(
-                      key: ValueKey('row $key'),
-                      onHover: (hovered, region) =>
-                          _rowHandles.hoverRow(key, hovered, region),
-                      child: DragTarget<String>(
-                        onWillAcceptWithDetails: (offered) =>
-                            _rowRefusal(offered.data, rowIndex) == null,
-                        onAcceptWithDetails: (dropped) =>
-                            unawaited(_rowDropped(dropped.data, rowIndex)),
-                        builder: (context, offered, refused) => Stack(
-                          children: [
-                            shown,
-                            if (reviewedRow(
+                              );
+                            }
+                            if (field.kind == .agent && row != null) {
+                              return Align(
+                                alignment: .centerLeft,
+                                child: reviewedCell(
                                   context,
-                                  row.table ?? _block,
+                                  block,
                                   row.id,
-                                )
-                                case final seam?)
-                              Positioned(
-                                left: _rowSeam,
-                                top: _rowSeam,
-                                right: _addWidth,
-                                bottom: _rowSeam + 1,
-                                child: seam,
-                              ),
-                            ?reviewRowTarget(
-                              context,
-                              row.table ?? _block,
-                              row.id,
-                            ),
-                            if (refused.firstOrNull case final String dragged)
-                              Positioned.fill(
-                                child: Container(
-                                  color: ws.recess,
-                                  alignment: .centerLeft,
-                                  padding: .only(
-                                    left: WsMetrics.space3 + _along,
+                                  field.id,
+                                  AgentCell(
+                                    state: _state,
+                                    table: block,
+                                    row: row.id,
+                                    title: rowTitle(row, data.of(row).database),
+                                    worker: workerOn(row),
+                                    fields: data.of(row).database.fields,
+                                    onRemove: () => unawaited(
+                                      data
+                                          .of(row)
+                                          .setCell(
+                                            row.id,
+                                            field.id,
+                                            emptyValue,
+                                          ),
+                                    ),
                                   ),
-                                  child: Text(
-                                    _rowRefusal(dragged, rowIndex) ?? '',
-                                    style: compactStyle(ws.textMuted),
+                                  kind: field.kind,
+                                  value: cellOf(row, field.id),
+                                ),
+                              );
+                            }
+                            final shown = Align(
+                              alignment: switch (column.kind) {
+                                .number || .formula => .centerRight,
+                                .checkbox => .center,
+                                _ => .centerLeft,
+                              },
+                              child: row == null
+                                  ? content(field, null, const [], const {})
+                                  : reviewedCell(
+                                      context,
+                                      block,
+                                      row.id,
+                                      field.id,
+                                      AiValue(
+                                        state: _state,
+                                        mark: markOn(row, field.id),
+                                        child: content(
+                                          field,
+                                          cellOf(row, field.id),
+                                          _cells.uploadsOf(
+                                            rowKey(row),
+                                            field.id,
+                                          ),
+                                          data.optionsIn(row, column),
+                                        ),
+                                      ),
+                                      kind: field.kind,
+                                      value: cellOf(row, field.id),
+                                    ),
+                            );
+                            if (index != titleAt || row == null) return shown;
+                            return RowTitle(
+                              page: row.page,
+                              comments: row.comments.toInt(),
+                              onOpen:
+                                  hovered && _rowHandles.handle.isShowing ||
+                                      _cells.selected == (rowIndex, titleAt)
+                                  ? () => _openRow(key!)
+                                  : null,
+                              child: shown,
+                            );
+                          },
+                        ),
+                      );
+                      if (row == null || key == null) return shown;
+                      return HoverRegion(
+                        key: ValueKey('row $key'),
+                        onHover: (hovered, region) =>
+                            _rowHandles.hoverRow(key, hovered, region),
+                        child: DragTarget<String>(
+                          onWillAcceptWithDetails: (offered) =>
+                              _rowRefusal(offered.data, rowIndex) == null,
+                          onAcceptWithDetails: (dropped) =>
+                              unawaited(_rowDropped(dropped.data, rowIndex)),
+                          builder: (context, offered, refused) => Stack(
+                            children: [
+                              shown,
+                              if (reviewedRow(
+                                    context,
+                                    row.table ?? _block,
+                                    row.id,
+                                  )
+                                  case final seam?)
+                                Positioned(
+                                  left: _rowSeam,
+                                  top: _rowSeam,
+                                  right: _addWidth,
+                                  bottom: _rowSeam + 1,
+                                  child: seam,
+                                ),
+                              ?reviewRowTarget(
+                                context,
+                                row.table ?? _block,
+                                row.id,
+                              ),
+                              if (refused.firstOrNull case final String dragged)
+                                Positioned.fill(
+                                  child: Container(
+                                    color: ws.recess,
+                                    alignment: .centerLeft,
+                                    padding: .only(
+                                      left: WsMetrics.space3 + _along,
+                                    ),
+                                    child: Text(
+                                      _rowRefusal(dragged, rowIndex) ?? '',
+                                      style: compactStyle(ws.textMuted),
+                                    ),
                                   ),
                                 ),
-                              ),
-                            if (offered.isNotEmpty)
-                              Positioned(
-                                left: 0,
-                                right: 0,
-                                top: 0,
-                                height: 2,
-                                child: ColoredBox(color: ws.accent),
-                              ),
-                          ],
+                              if (offered.isNotEmpty)
+                                Positioned(
+                                  left: 0,
+                                  right: 0,
+                                  top: 0,
+                                  height: 2,
+                                  child: ColoredBox(color: ws.accent),
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-                    );
+                      );
+                    });
                   },
                 ),
               ),
@@ -895,7 +925,12 @@ extension _TableBlockGrid on _TableBlockState {
               ),
               child: Align(
                 alignment: .centerLeft,
-                child: SizedBox(width: width, child: _newLine(fields, widths)),
+                child: _looks(
+                  'new',
+                  width,
+                  (_) =>
+                      SizedBox(width: width, child: _newLine(fields, widths)),
+                ),
               ),
             ),
             if (lines?.hidden case final hidden?
@@ -933,31 +968,35 @@ extension _TableBlockGrid on _TableBlockState {
                 ),
               ),
             if (footer)
-              MouseRegion(
-                onEnter: (_) => _update(() => _footerHovered = true),
-                onExit: (_) => _update(() => _footerHovered = false),
-                child: DecoratedBox(
-                  position: .foreground,
-                  decoration: BoxDecoration(
-                    border: Border(top: BorderSide(color: ws.border)),
-                  ),
-                  child: line(
-                    height: _footerHeight,
-                    color: ws.subtle,
-                    keyOf: (index) => index < fields.length
-                        ? ValueKey('footer ${fields[index].id}')
-                        : null,
-                    cell: (index) => index == 0
-                        ? Align(
-                            alignment: .centerLeft,
-                            child: Text(
-                              counted,
-                              style: compactStyle(ws.textFaint),
-                            ),
-                          )
-                        : index == fields.length
-                        ? const SizedBox.shrink()
-                        : _totalCell(fields[index], numbers),
+              _looks(
+                'footer',
+                (width, _footerHovered),
+                (_) => MouseRegion(
+                  onEnter: (_) => _point(() => _footerHovered = true),
+                  onExit: (_) => _point(() => _footerHovered = false),
+                  child: DecoratedBox(
+                    position: .foreground,
+                    decoration: BoxDecoration(
+                      border: Border(top: BorderSide(color: ws.border)),
+                    ),
+                    child: line(
+                      height: _footerHeight,
+                      color: ws.subtle,
+                      keyOf: (index) => index < fields.length
+                          ? ValueKey('footer ${fields[index].id}')
+                          : null,
+                      cell: (index) => index == 0
+                          ? Align(
+                              alignment: .centerLeft,
+                              child: Text(
+                                counted,
+                                style: compactStyle(ws.textFaint),
+                              ),
+                            )
+                          : index == fields.length
+                          ? const SizedBox.shrink()
+                          : _totalCell(fields[index], numbers),
+                    ),
                   ),
                 ),
               ),

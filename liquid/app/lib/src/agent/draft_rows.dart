@@ -11,6 +11,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../while_shown.dart';
 import '../workspace/open_aside.dart';
 import 'session_menus.dart';
 import 'side_row.dart';
@@ -23,9 +24,9 @@ class const DraftRows({
   required final void Function(ProjectPlace project)? onProjectSettings,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => WhileShown(
     listenable: .merge([state.composerDrafts, state.sidebar, state.open]),
-    builder: (context, _) {
+    builder: (context) {
       final drafts = state.unsentDrafts;
       if (drafts.isEmpty) return const SizedBox.shrink();
       return Column(
@@ -133,23 +134,17 @@ class const _DraftRow({
                 Row(
                   spacing: WsMetrics.space2,
                   children: [
-                    Icon(
-                      LucideIcons.pencilLine,
-                      size: WsMetrics.iconSm,
-                      color: ws.textMuted,
-                    ),
+                    SmallIcon(LucideIcons.pencilLine, ws.textMuted),
                     Expanded(
-                      child: Text(
+                      child: OneLine(
                         root == null ? 'No project' : projectName(root),
-                        maxLines: 1,
-                        overflow: .ellipsis,
-                        style: smallStyle(ws.textFaint),
+                        smallStyle(ws.textFaint),
                       ),
                     ),
                     menu,
                   ],
                 ),
-                Text(preview, maxLines: 1, overflow: .ellipsis),
+                OneLine(preview, null),
               ],
             ),
           ),

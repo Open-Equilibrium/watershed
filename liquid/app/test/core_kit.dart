@@ -36,7 +36,7 @@ export 'package:liquid/src/workspace/workspace_state.dart' show mutation, newId;
 
 export 'page_kit.dart';
 
-class CoreKit({final bool statusBar = false}) {
+class CoreKit({final bool statusBar = false, final int weekBegins = 0}) {
   late CoreWorkspace core;
   late WorkspaceState workspace;
   late String page;
@@ -72,7 +72,7 @@ class CoreKit({final bool statusBar = false}) {
     }
     final bridge = connect(device);
     before?.call();
-    workspace = WorkspaceState(bridge);
+    workspace = WorkspaceState(bridge, weekBegins: weekBegins);
     workspace.open.value = await workspace.start(
       show: session == null || parts.isNotEmpty,
     );
@@ -150,6 +150,7 @@ class CoreKit({final bool statusBar = false}) {
     for (final MapEntry(:key, :value) in device.entries) {
       core.now((bridge) => bridge.remember(key: key, value: value));
     }
+    core.beginWeeks(weekBegins);
     return core.bridge;
   }
 

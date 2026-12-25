@@ -275,22 +275,12 @@ class const _Row({
                   spacing: WsMetrics.space3,
                   children: [
                     Expanded(
-                      child: Text(
-                        listed.thread.title,
-                        maxLines: 1,
-                        overflow: .ellipsis,
-                        style: uiStyle(ws.text),
-                      ),
+                      child: OneLine(listed.thread.title, uiStyle(ws.text)),
                     ),
                     Text(trailing, style: smallStyle(ws.textFaint)),
                   ],
                 ),
-                Text(
-                  place,
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: smallStyle(ws.textMuted),
-                ),
+                OneLine(place, smallStyle(ws.textMuted)),
               ],
             ),
           ),

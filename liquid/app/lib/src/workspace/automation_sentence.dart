@@ -288,7 +288,13 @@ extension _SentenceEditing on _AutomationEditorState {
             ?.$1 ??
         'is';
     void set(BridgeMatch matches, BridgeCell? value) => edit(
-      (now) => BridgeFilter(field: now!.field, matches: matches, value: value),
+      (now) => BridgeFilter(
+        field: now!.field,
+        matches: matches,
+        value: value,
+        until: matches == .between ? now.until ?? value?.text : null,
+        moving: matches == .moving ? now.moving ?? .nextSevenDays : null,
+      ),
     );
     return _Line(
       keyword: keyword,
@@ -365,8 +371,38 @@ extension _SentenceEditing on _AutomationEditorState {
                 field: now!.field,
                 matches: now.matches,
                 value: value,
+                until: now.until,
               ),
             ),
+          ),
+        if (matches == .between) ...[
+          const Text('and'),
+          _value(
+            'until $at',
+            comparable,
+            textValue(.date, condition.until ?? ''),
+            (until) => edit(
+              (now) => BridgeFilter(
+                field: now!.field,
+                matches: now.matches,
+                value: now.value,
+                until: until.text,
+              ),
+            ),
+          ),
+        ],
+        if (condition.moving case final moving?)
+          Token(
+            name: 'value $at',
+            label: movingDateName(moving).toLowerCase(),
+            choices: [
+              for (final each in BridgeMovingDate.values)
+                (
+                  movingDateName(each).toLowerCase(),
+                  each == moving,
+                  () => edit((now) => movingFilter(now!.field, each)),
+                ),
+            ],
           ),
       ],
     );

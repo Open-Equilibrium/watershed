@@ -134,7 +134,7 @@ fn a_call_ends_typing_first_and_the_typed_section_reads_beside_it() {
             let asked = query!(Chart, page = &space.page, block = &space.block);
             assert!(space.find(asked).chart.is_none());
         }),
-        ("zone", &|| space.set_zone(Vec::new()).unwrap()),
+        ("day", &|| space.day_began().unwrap()),
         ("picture", &|| {
             let (page, block) = (space.page.clone(), space.block.clone());
             space.app_picture(page, block, "a.png".into()).unwrap_err();
@@ -284,7 +284,7 @@ fn every_call_for_the_local_model_ends_typing_first() {
     };
     let filled = |filled: bool| assert_eq!(d.chosen(&row).is_some(), filled);
     let revert = || {
-        let reverted = d.space.revert(run.take()).unwrap();
+        let reverted = d.space.revert(run.take(), None).unwrap();
         assert!(reverted.action.is_some());
     };
     each_ends_typing(

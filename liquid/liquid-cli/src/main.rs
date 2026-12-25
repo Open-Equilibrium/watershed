@@ -184,7 +184,7 @@ fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failu
                 continue;
             }
             "set" | "add" | "remove" | "where" | "sort" | "field" | "total" | "do" | "map"
-            | "leave-out" => json!(all),
+            | "leave-out" | "option" | "clear" => json!(all),
             "row" | "page" if command.name == "row move" => json!(all),
             "limit" => json!(
                 last.map(str::parse::<u64>)
@@ -198,7 +198,7 @@ fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failu
             _ => json!(last),
         };
     }
-    if matches!(command.name, "code set" | "page edit") {
+    if matches!(command.name, "code set" | "page edit" | "table new") {
         args["text"] = text_input(None)?.into();
     }
     let request = Request {

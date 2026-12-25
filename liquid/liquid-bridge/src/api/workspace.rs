@@ -407,6 +407,8 @@ pub struct BridgeFieldLoss {
     pub kind: Option<BridgeFieldKind>,
     #[frb(default = false)]
     pub links: bool,
+    #[frb(default = false)]
+    pub formula: bool,
     pub rows: i64,
     pub shown: Vec<BridgeLost>,
 }
@@ -710,6 +712,7 @@ pub enum BridgeResourceKind {
     Templates,
     Reviews,
     Capabilities,
+    Today,
     Asks,
     LocalModel,
     Comments,

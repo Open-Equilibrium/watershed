@@ -384,6 +384,12 @@ pub enum Mutation {
         tab: TabId,
         layout: Layout,
     },
+    SetTab {
+        page: PageId,
+        view: ViewId,
+        tab: TabId,
+        change: Box<crate::TabChange>,
+    },
     SetTabGroup {
         page: PageId,
         view: ViewId,
@@ -767,6 +773,11 @@ pub enum Mutation {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<ViewId>,
     },
+    AddTableBlock {
+        page: PageId,
+        name: String,
+        fields: Vec<crate::FieldSetup>,
+    },
     CreateTable {
         area: AreaId,
         name: String,
@@ -868,6 +879,10 @@ pub enum Mutation {
     SetTableIcon {
         block: BlockId,
         icon: String,
+    },
+    AddFields {
+        block: BlockId,
+        fields: Vec<crate::FieldSetup>,
     },
     AddField {
         block: BlockId,
@@ -1301,6 +1316,7 @@ impl Mutation {
             | Self::AddTab { page, .. }
             | Self::RenameTab { page, .. }
             | Self::SetTabLayout { page, .. }
+            | Self::SetTab { page, .. }
             | Self::SetTabGroup { page, .. }
             | Self::SetTabGroupUnit { page, .. }
             | Self::SetTabWeek { page, .. }
@@ -1345,6 +1361,7 @@ impl Mutation {
             | Self::SetDrawingStyle { page, .. }
             | Self::EditDrawing { page, .. }
             | Self::AddDatabaseBlock { page, .. }
+            | Self::AddTableBlock { page, .. }
             | Self::DuplicateTable { page, .. }
             | Self::PasteTable { page, .. }
             | Self::ImportTables {
@@ -1646,6 +1663,7 @@ pub enum Changed {
     Reviews,
     Capabilities,
     Source(crate::SourceId),
+    Today,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

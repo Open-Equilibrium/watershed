@@ -24,6 +24,7 @@ import '../rust/api/workspace.dart';
 import '../session/session_state.dart';
 import '../theme/seam_lights.dart';
 import 'agent_work.dart';
+import 'finishing.dart';
 import 'follow.dart';
 import 'kept_read.dart';
 import 'kept_tabs.dart';
@@ -39,7 +40,7 @@ import 'source_files.dart';
 import 'undo_notice.dart';
 import 'unsaved_pages.dart';
 import 'workspace_templates.dart';
-import 'zone.dart';
+import 'new_day.dart';
 
 const window = 500;
 
@@ -452,6 +453,7 @@ typedef WriteInTurn = Future<T> Function<T>(
 class WorkspaceState(
   final LiquidWorkspace workspace, {
   final SettingsFile? layout,
+  final int weekBegins = 0,
 }) {
   CopiedView? copiedView;
 
@@ -551,19 +553,33 @@ class WorkspaceState(
     }
   }
 
+  Future<({BridgeWorkTaken? taken})?> workRevertedWith(
+    List<String> actions,
+  ) async {
+    await settled;
+    try {
+      return (taken: await workspace.workRevertedWith(actions: actions));
+    } on Object catch (error) {
+      report('Liquid did not revert this: $error');
+      return null;
+    }
+  }
+
   Future<BridgeReverted?> revertChanges(
     List<String> actions, {
+    String? told,
     bool explain = true,
-  }) => track(_revertChanges(actions, explain));
+  }) => track(_revertChanges(actions, told, explain));
 
   Future<BridgeReverted?> _revertChanges(
     List<String> actions,
+    String? told,
     bool explain,
   ) async {
     await settled;
     final BridgeReverted reverted;
     try {
-      reverted = await edited(workspace.revert(actions: actions));
+      reverted = await edited(workspace.revert(actions: actions, told: told));
     } on Object catch (error) {
       report('Liquid did not revert this: $error');
       return null;
@@ -572,7 +588,7 @@ class WorkspaceState(
       report('Its content was deleted for good, so it cannot be reverted.');
     } else if (reverted.refused && explain) {
       reportConflict(reverted);
-    } else if (!reverted.refused) {
+    } else if (!reverted.refused && reverted.work == null) {
       rowAgents?.reverted(actions);
       tellLeft(reverted.left);
     }
@@ -1388,10 +1404,21 @@ class WorkspaceState(
 
   void readSucceeded() => _show(null);
 
-  late final _zone = HeldZone(workspace);
+  late final newDay = NewDay(
+    () => unawaited(workspace.dayBegan().onError(_missedDay)),
+  );
+
+  void _missedDay(Object error, StackTrace _) => readFailed(error);
+
+  Map<String, List<BridgeCell>> newRowValues(List<BridgeFilter> filters) => {
+    for (final found in valuesThatStay(
+      filters: filters,
+      weekBegins: weekBegins,
+    ))
+      found.field: found.values,
+  };
 
   Future<BridgeAnswer> read(BridgeQuery asked) async {
-    if (asked.kind == .chart || asked.kind == .chartMoves) await _zone.hold();
     final answer = await workspace.query(query: asked);
     readSucceeded();
     return answer;
@@ -1512,7 +1539,6 @@ class WorkspaceState(
   }
 
   Future<OpenPage?> start({bool show = true}) async {
-    await _zone.hold();
     await _loadLayout();
     await _loadRecent();
     await keptTabs.load();
@@ -1908,7 +1934,7 @@ class WorkspaceState(
     if (!setEquals(gone, goneSources.value)) goneSources.value = gone;
   }
 
-  final finishing = <VoidCallback>{};
+  final finishing = Finishing();
   final commentDrafts = <String, String>{};
 
   bool get quitting => _quitting;
@@ -1940,9 +1966,7 @@ class WorkspaceState(
   Future<void> drain() async {
     _quitting = true;
     final model = localModel.close();
-    for (final finish in [...finishing]) {
-      finish();
-    }
+    finishing.run();
     Future<void> last;
     do {
       await Future.wait([..._tracked]);

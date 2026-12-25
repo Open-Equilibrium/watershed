@@ -1,6 +1,6 @@
 use flutter_rust_bridge::frb;
 
-use liquid_core::{ActionId, Error, PageId, Purge, Workspace};
+use liquid_core::{ActionId, Error, PageId, Purge, Reverted, Workspace};
 
 use super::files::BridgeTextSpan;
 use super::moving::BridgeMovedSince;
@@ -49,6 +49,12 @@ pub struct BridgeEntryQuery {
     pub agents: bool,
     pub to_review: bool,
     pub limit: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeLastEdit {
+    pub at: i64,
+    pub actor: BridgeActor,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -125,8 +131,11 @@ pub enum BridgeReviewMarkKind {
     Row,
     Cell,
     Removed,
+    Field,
+    Option,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeReviewMark {
     pub kind: BridgeReviewMarkKind,
@@ -134,6 +143,10 @@ pub struct BridgeReviewMark {
     pub block: String,
     pub row: Option<String>,
     pub field: Option<String>,
+    pub option: Option<String>,
+    #[frb(default = false)]
+    pub added: bool,
+    pub renamed_from: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -183,6 +196,63 @@ pub struct BridgeReverted {
     pub page: Option<String>,
     pub left: Option<BridgeLeft>,
     pub moved: Option<BridgeMovedSince>,
+    pub work: Option<BridgeWorkTaken>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeWorkTaken {
+    pub work: Vec<BridgeWork>,
+    pub mark: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeWorkedOn {
+    Field,
+    Kind,
+    Option,
+    Row,
+    Table,
+    Block,
+    View,
+    Tab,
+    App,
+    Page,
+    Area,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeWork {
+    pub what: BridgeWorkedOn,
+    pub name: String,
+    pub values: i64,
+    pub shaped: bool,
+    pub uses: i64,
+    pub by: Vec<BridgeActor>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeRevertedAll {
+    pub action: Option<String>,
+    pub stayed: Vec<String>,
+    pub left: Option<BridgeLeft>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeChangeLine {
+    pub title: String,
+    pub actions: Vec<String>,
+    pub places: i64,
+    pub lost: i64,
+    pub by: Vec<BridgeActor>,
+    pub work: Vec<BridgeWork>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeThreadChanges {
+    pub actor: BridgeActor,
+    pub at: i64,
+    pub lines: Vec<BridgeChangeLine>,
+    pub elsewhere: Vec<String>,
 }
 
 impl LiquidWorkspace {
@@ -199,7 +269,20 @@ impl LiquidWorkspace {
         })
     }
 
-    pub fn revert(&self, actions: Vec<String>) -> Result<BridgeReverted, String> {
+    pub fn last_edit(&self, page: String) -> Result<Option<BridgeLastEdit>, String> {
+        let page = given(&page, "page")?;
+        let last = self.ask(|workspace| workspace.last_edit(&page))?;
+        Ok(last.map(|(at, actor)| BridgeLastEdit {
+            at,
+            actor: actor.mirror(),
+        }))
+    }
+
+    pub fn revert(
+        &self,
+        actions: Vec<String>,
+        told: Option<String>,
+    ) -> Result<BridgeReverted, String> {
         let actions = each_given(&actions, "action")?;
         let mut answer = BridgeReverted {
             action: None,
@@ -210,11 +293,24 @@ impl LiquidWorkspace {
             page: None,
             left: None,
             moved: None,
+            work: None,
         };
-        match self.change(|workspace, owner| workspace.revert(owner, &actions)) {
+        let told = told.as_deref();
+        let mut asks = None;
+        let done =
+            self.change(
+                |workspace, owner| match workspace.revert_told(owner, &actions, told)? {
+                    Reverted::Applied(applied) => Ok(applied),
+                    Reverted::Asks(taken) => {
+                        asks = Some(taken);
+                        Err(Error::Loses)
+                    }
+                },
+            );
+        match done {
             Ok(applied) => {
-                answer.action = Some(applied.action.mirror());
                 answer.left = Some(applied.left.mirror());
+                answer.action = Some(applied.action.mirror());
             }
             Err(Error::Conflict) => {
                 answer.conflict = true;
@@ -227,9 +323,45 @@ impl LiquidWorkspace {
             }
             Err(Error::MovedSince(since)) => answer.moved = Some((*since).mirror()),
             Err(Error::Purged) => answer.purged = true,
+            Err(Error::Loses) => answer.work = asks.mirror(),
             Err(error) => return Err(message(error)),
         }
         Ok(answer)
+    }
+
+    pub fn work_reverted_with(
+        &self,
+        actions: Vec<String>,
+    ) -> Result<Option<BridgeWorkTaken>, String> {
+        let actions = each_given(&actions, "action")?;
+        self.ask(|workspace| workspace.work_reverted_with(&actions))
+            .map(Mirror::mirror)
+    }
+
+    pub fn revert_all(&self, actions: Vec<String>) -> Result<BridgeRevertedAll, String> {
+        let actions = each_given(&actions, "action")?;
+        let mut stayed = Vec::new();
+        let done = self.change(|workspace, owner| {
+            let done = workspace.revert_all(owner, &actions)?;
+            stayed = done.stayed;
+            done.applied.ok_or(Error::NoChange)
+        });
+        let (action, left) = match done {
+            Ok(applied) => (Some(applied.action.mirror()), Some(applied.left.mirror())),
+            Err(Error::NoChange) => (None, None),
+            Err(error) => return Err(message(error)),
+        };
+        Ok(BridgeRevertedAll {
+            action,
+            stayed: stayed.mirror(),
+            left,
+        })
+    }
+
+    pub fn changes_to_review(&self, page: String) -> Result<Vec<BridgeThreadChanges>, String> {
+        let page = given(&page, "page")?;
+        self.ask(|workspace| workspace.changes_to_review(&page))
+            .map(Mirror::mirror)
     }
 
     pub fn to_review(&self) -> Result<Vec<BridgePending>, String> {
@@ -318,7 +450,11 @@ impl LiquidWorkspace {
 
     pub fn preview(&self, page: String, to: String) -> Result<LiquidWorkspace, String> {
         let (page, to) = version_at(&page, &to)?;
-        LiquidWorkspace::version(self.ask(|workspace| workspace.version_documents(&page, &to))?)
+        let (documents, week_begins) = self.ask(|workspace| {
+            let documents = workspace.version_documents(&page, &to)?;
+            Ok((documents, workspace.week_begins()))
+        })?;
+        LiquidWorkspace::version(documents, week_begins)
     }
 }
 

@@ -196,11 +196,9 @@ class const _ElementRow({required final BridgePreviewElement element})
           Text(element.tagName, style: monoStyle(context, color: ws.textMuted)),
           const SizedBox(width: WsMetrics.space2),
           Expanded(
-            child: Text(
+            child: OneLine(
               browserExcerpt(element.htmlPreview),
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: TextStyle(color: ws.text),
+              TextStyle(color: ws.text),
             ),
           ),
         ],

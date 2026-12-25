@@ -257,12 +257,7 @@ class _TableModelLineState() extends State<TableModelLine> {
             Flexible(
               child: InkWell(
                 onTap: each.action == null ? each.run : null,
-                child: Text(
-                  each.text,
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: muted,
-                ),
+                child: OneLine(each.text, muted),
               ),
             ),
             if (each.action case final action?)

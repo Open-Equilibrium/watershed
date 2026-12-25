@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import '../rust/api/replica.dart';
 import '../rust/api/workspace.dart';
@@ -31,6 +32,32 @@ Stream<BridgeChange> follow(
   return controller.stream;
 }
 
+class SeenChanges() {
+  int? _announced;
+  int? _shown;
+
+  int? get announced => _announced;
+
+  bool get shown => _shown != null;
+
+  bool get current => switch (_shown) {
+    final shown? => (_announced ?? 0) <= shown,
+    null => false,
+  };
+
+  void heard(int seq) => _announced = seq;
+
+  void shows(int? announced) => _shown = math.max(_shown ?? 0, announced ?? 0);
+
+  void forget() => _shown = null;
+
+  void wrote(BridgeApplied answer) {
+    if (_shown case final shown? when answer.action.isNotEmpty) {
+      _shown = shown + 1;
+    }
+  }
+}
+
 class FollowedSources(
   final WorkspaceState state, {
   required final void Function() changed,
@@ -51,7 +78,7 @@ class FollowedSources(
     }
     for (final resource in wanted) {
       if (_followed.containsKey(resource)) continue;
-      if (resource.kind == .source) state.sourceFiles.follow(resource.block!);
+      _started(resource);
       final drawn = drawnFrom.where((from) => from.resource == resource);
       final seq = drawn.firstOrNull?.seq;
       var standing = true;
@@ -63,9 +90,15 @@ class FollowedSources(
     }
   }
 
+  void _started(BridgeResource resource) {
+    if (resource.kind == .source) state.sourceFiles.follow(resource.block!);
+    if (resource.kind == .today) state.newDay.follow();
+  }
+
   void _end(BridgeResource resource) {
     unawaited(_followed.remove(resource)!.cancel());
     if (resource.kind == .source) state.sourceFiles.leave(resource.block!);
+    if (resource.kind == .today) state.newDay.leave();
   }
 
   void dispose() => [..._followed.keys].forEach(_end);

@@ -34,7 +34,7 @@ use crate::{
 pub(crate) const AUTOMATIONS: &str = "automations";
 pub(crate) const SETUP: &str = "setup";
 pub(crate) const ON: &str = "on";
-const ATTENTION: &str = "attention";
+pub(crate) const ATTENTION: &str = "attention";
 pub(crate) const LAST: &str = "last";
 pub(crate) const ROLE: &str = "role";
 pub(crate) const CAME_WITH: &str = "came_with";
@@ -589,13 +589,14 @@ fn check_size(setup: &AutomationSetup) -> Result<(), Error> {
 }
 
 pub(crate) fn check_condition(database: &Database, condition: &Filter) -> Result<(), Error> {
-    if matches!(condition.matches, Match::Between(..) | Match::ThisRow) {
+    if condition.matches == Match::ThisRow {
         return Err(Error::WrongKind);
     }
     if database.field(&condition.field)?.kind != FieldKind::Formula {
         return database_query::check_filter(database, condition);
     }
     match condition.matches {
+        Match::Between(..) | Match::Moving(_) => Err(Error::WrongKind),
         Match::Is(Cell::Number(number))
         | Match::IsNot(Cell::Number(number))
         | Match::Above(Cell::Number(number))
@@ -1369,10 +1370,11 @@ impl<S: Store> Workspace<S> {
             return Ok(true);
         }
         let shown = self.calculated_row(trigger.table(), row)?;
+        let today = self.today();
         Ok(setup
             .conditions
             .iter()
-            .all(|condition| holds(&shown, condition)))
+            .all(|condition| holds(&shown, condition, today)))
     }
 
     pub fn press(

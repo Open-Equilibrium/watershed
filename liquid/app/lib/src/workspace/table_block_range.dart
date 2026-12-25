@@ -243,17 +243,15 @@ extension _TableBlockRange on _TableBlockState {
     final here = _state.rowPages[_page]?.row;
     return [
       for (final filter in _liveFilters)
-        if (_database?.fields.byId(filter.field)?.kind != .id)
-          if (filter.matches == .thisRow)
-            if (here != null)
-              BridgeFieldCell(
-                field: filter.field,
-                value: linksValue([BridgeLinkedRow(id: here, name: '')]),
-              )
-            else
-              ...const []
-          else if (filledBy(filter).firstOrNull case final value?)
-            BridgeFieldCell(field: filter.field, value: value),
+        if (filter.matches == .thisRow && here != null)
+          BridgeFieldCell(
+            field: filter.field,
+            value: linksValue([BridgeLinkedRow(id: here, name: '')]),
+          ),
+      for (final MapEntry(key: field, value: values)
+          in _state.newRowValues(_liveFilters).entries)
+        if (_database?.fields.byId(field)?.kind != .id)
+          BridgeFieldCell(field: field, value: values.first),
     ];
   }
 
@@ -484,7 +482,7 @@ extension _TableBlockRange on _TableBlockState {
     if (_fillOffer != null) _fillOffer = null;
     unawaited(_summary());
     _announceLater();
-    if (mounted) _update(() {});
+    if (mounted) _point(() {});
   }
 
   Future<void> _summarize() async {

@@ -133,7 +133,7 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
         page: widget.page,
         to: version.after,
       );
-      final preview = WorkspaceState(workspace);
+      final preview = WorkspaceState(workspace, weekBegins: _state.weekBegins);
       await preview.start(show: false);
       if (_row case final row?) await preview.rowPages.read(row.table, row.row);
       final current = version == _versions.firstOrNull;

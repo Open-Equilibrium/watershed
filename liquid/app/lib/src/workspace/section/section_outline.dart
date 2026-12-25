@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../controls.dart';
 import '../../rust/api/workspace.dart';
 import '../../theme/theme.dart';
 import '../../theme/tokens.g.dart';
@@ -64,12 +65,7 @@ class _SectionOutlineState() extends State<SectionOutline> {
                           left: 12.0 * (headingLevel(paras[para].style) - 1),
                           bottom: WsMetrics.space1,
                         ),
-                        child: Text(
-                          paras[para].text,
-                          maxLines: 1,
-                          overflow: .ellipsis,
-                          style: smallStyle(ws.text),
-                        ),
+                        child: OneLine(paras[para].text, smallStyle(ws.text)),
                       ),
                     )
                   else

@@ -3,11 +3,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../rust/api/session.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../while_shown.dart';
 import '../workspace/workspace_state.dart';
 import '../session/thread_selection.dart';
 import 'side_row.dart';
@@ -64,7 +66,7 @@ class _ThreadsSectionState() extends State<ThreadsSection> {
   @override
   Widget build(BuildContext context) => Ticking(
     every: const Duration(minutes: 1),
-    builder: (context) => ListenableBuilder(
+    builder: (context) => WhileShown(
       listenable: .merge([
         widget.state.recent,
         widget.state.thread.sessionTitle,
@@ -77,7 +79,7 @@ class _ThreadsSectionState() extends State<ThreadsSection> {
         _selection,
         widget.workspace?.open ?? _noPage,
       ]),
-      builder: (context, _) {
+      builder: (context) {
         final visible = visibleThreads(widget.state);
         return SliverMainAxisGroup(
           slivers: visible.isEmpty
@@ -335,11 +337,9 @@ class const _NoThreads(final String text, {final VoidCallback? onShowAll})
           onTap: onShowAll,
           children: [
             Expanded(
-              child: Text(
+              child: OneLine(
                 'Show all projects',
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: smallStyle(context.ws.textMuted),
+                smallStyle(context.ws.textMuted),
               ),
             ),
           ],

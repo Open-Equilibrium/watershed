@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -163,9 +164,7 @@ class const _Tip({required final ChartTip tip, required final WsPalette ws})
                       borderRadius: .circular(2),
                     ),
                   ),
-                  Expanded(
-                    child: Text(row.label, overflow: .ellipsis, maxLines: 1),
-                  ),
+                  Expanded(child: OneLine(row.label, null)),
                   Text(row.value),
                 ],
               ),

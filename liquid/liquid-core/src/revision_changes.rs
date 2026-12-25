@@ -78,18 +78,11 @@ fn keys(path: &[(automerge::ObjId, Prop)], last: Option<&str>) -> Vec<String> {
         .collect()
 }
 
-pub(crate) fn paths(
-    doc: &mut AutoCommit,
-    hash: &ChangeHash,
-) -> (Vec<ChangeHash>, Vec<Vec<String>>) {
-    let Some(change) = doc.get_change_by_hash(hash) else {
-        return (Vec::new(), Vec::new());
-    };
-    let deps = change.deps().to_vec();
+pub(crate) fn paths_of(patches: &[automerge::Patch]) -> Vec<Vec<String>> {
     let mut found: Vec<Vec<String>> = Vec::new();
     let mut seen = HashSet::new();
-    for patch in patch::of_change(doc, &change) {
-        if patch::is_mark(&patch) {
+    for patch in patches {
+        if patch::is_mark(patch) {
             continue;
         }
         let last = match &patch.action {
@@ -102,22 +95,42 @@ pub(crate) fn paths(
             found.push(path);
         }
     }
-    (deps, found)
+    found
 }
 
-pub(crate) fn written_paths(doc: &mut AutoCommit, hash: &ChangeHash) -> HashSet<Vec<String>> {
-    let written = written(doc, hash).into_iter().flatten();
-    written.map(|(path, _)| path).collect()
+pub(crate) fn places(
+    doc: &mut AutoCommit,
+    hash: &ChangeHash,
+) -> (Vec<ChangeHash>, Vec<Vec<String>>) {
+    let Some(change) = doc.get_change_by_hash(hash) else {
+        return (Vec::new(), Vec::new());
+    };
+    let found = paths_of(&patch::places_of_change(doc, &change));
+    (change.deps().to_vec(), found)
 }
 
 pub(crate) fn written(
     doc: &mut AutoCommit,
     hash: &ChangeHash,
 ) -> Option<Vec<(Vec<String>, OpType)>> {
-    let change = doc.get_change_by_hash(hash)?;
+    let mut found = Vec::new();
+    let is_known = written_by(doc, hash, |map, key, action| {
+        let path = map.iter().map(String::as_str).chain(key);
+        found.push((path.map(str::to_owned).collect(), action.clone()));
+    });
+    is_known.then_some(found)
+}
+
+pub(crate) fn written_by(
+    doc: &mut AutoCommit,
+    hash: &ChangeHash,
+    mut each: impl FnMut(&[String], Option<&str>, &OpType),
+) -> bool {
+    let Some(change) = doc.get_change_by_hash(hash) else {
+        return false;
+    };
     let mut above: HashMap<ObjectId, Vec<String>> = HashMap::new();
     let mut holders = patch::Holders::default();
-    let mut found = Vec::new();
     for (id, operation) in (change.start_op().get()..).zip(change.decode().operations) {
         let path = above.entry(operation.obj).or_insert_with_key(|object| {
             let object = patch::object(object);
@@ -128,19 +141,34 @@ pub(crate) fn written(
             let then = doc.parents_at(object, change.deps());
             then.map_or_else(|_| Vec::new(), |then| keys(&then.path(), None))
         });
-        let mut path = path.clone();
-        if let Key::Map(last) = &operation.key {
-            path.push(last.to_string());
-        }
-        found.push((path.clone(), operation.action.clone()));
+        let last = match &operation.key {
+            Key::Map(last) => Some(last.as_str()),
+            Key::Seq(_) => None,
+        };
+        each(path, last, &operation.action);
         if matches!(operation.action, OpType::Make(_)) {
-            if matches!(operation.key, Key::Seq(_)) {
-                path.push(String::new());
-            }
+            let mut path = path.clone();
+            path.push(last.unwrap_or_default().to_owned());
             above.insert(ObjectId::Id(OpId(id, change.actor_id().clone())), path);
         }
     }
-    Some(found)
+    true
+}
+
+pub(crate) fn written_paths(doc: &mut AutoCommit, hash: &ChangeHash) -> HashSet<Vec<String>> {
+    let mut found = HashSet::new();
+    written_by(doc, hash, |map, key, _| {
+        if key.is_some() || !found.contains(map) {
+            found.insert(
+                map.iter()
+                    .map(String::as_str)
+                    .chain(key)
+                    .map(str::to_owned)
+                    .collect(),
+            );
+        }
+    });
+    found
 }
 
 fn target(document: &Document, keys: &[String]) -> Option<Target> {

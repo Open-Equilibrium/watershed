@@ -111,6 +111,7 @@ class CoreLibrary._() {
   late dynamic _answer;
 
   Uint8List keychain = Uint8List(32);
+  final weeksBegun = <int>[];
 
   late final _Api _api;
 
@@ -363,7 +364,13 @@ class _Api(
   @override
   Future<LiquidWorkspace> crateApiReplicaLiquidWorkspaceOpen({
     required String dir,
-  }) => Future.sync(() => _core.open(dir, _core.keychain));
+    required int weekBegins,
+  }) => Future.sync(() {
+    final workspace = _core.open(dir, _core.keychain);
+    _core.ask(workspace, {'week': weekBegins});
+    _core.weeksBegun.add(weekBegins);
+    return workspace;
+  });
 
   @override
   Stream<BridgeChange> crateApiReplicaLiquidWorkspaceSubscribe({

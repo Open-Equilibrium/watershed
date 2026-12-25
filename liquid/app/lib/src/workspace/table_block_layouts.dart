@@ -45,7 +45,7 @@ extension _TableBlockLayouts on _TableBlockState {
       children: [
         Text(
           week
-              ? weekLabel(_month, locale)
+              ? weekLabel(_month, locale, _state.weekBegins)
               : DateFormat.yMMMM(locale).format(_month),
           style: compactStyle(ws.text),
         ),

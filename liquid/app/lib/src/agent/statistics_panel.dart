@@ -670,11 +670,9 @@ class _StatisticsPanelState() extends State<StatisticsPanel> {
         spacing: 6,
         children: [
           Flexible(
-            child: Text(
+            child: OneLine(
               text,
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: mono
+              mono
                   ? monoStyle(context).copyWith(fontSize: WsMetrics.fsSmall)
                   : compactStyle(ws.text),
             ),

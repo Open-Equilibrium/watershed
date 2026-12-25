@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::chart;
 use crate::cli::{Answer, Call, pick};
+use crate::cli_table::tell_days;
 use crate::role::Scope;
 use crate::store::Store;
 use crate::{
@@ -43,6 +44,7 @@ impl ChartName {
         if chart.setup.over_time {
             answer["over_time"] = json!(true);
         }
+        tell_days(&mut answer, &chart.dates);
         let even = chart.even_line();
         if !even.is_empty() {
             answer["even"] = points(&even);
@@ -122,14 +124,12 @@ impl<S: Store> Workspace<S> {
         {
             return Ok((named, ChartRead::Drawn(Box::new(Chart::unseen(setup)))));
         }
-        for scope in self.chart_scopes(&page, &chart)? {
-            if !self.may_read(call, &scope)? {
-                let denied = Error::Denied {
-                    capability: Capability::Read,
-                    table: String::new(),
-                };
-                return Err(denied.into());
-            }
+        if self.hides_chart(call.permission, &page, setup)? {
+            let denied = Error::Denied {
+                capability: Capability::Read,
+                table: String::new(),
+            };
+            return Err(denied.into());
         }
         let read = self.read_chart(&page, &chart)?.ok_or(Error::NotFound)?;
         Ok((named, read))

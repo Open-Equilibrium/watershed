@@ -29,6 +29,7 @@ abstract class TextBlockState<T extends PageBlock>(
   int _reads = 0;
   var _edits = EditChain();
   bool _quiet = false;
+  late final VoidCallback _finished;
 
   bool get loaded => _loaded.value;
   bool get composing => !controller.value.composing.isCollapsed;
@@ -47,7 +48,7 @@ abstract class TextBlockState<T extends PageBlock>(
     super.initState();
     _loaded.addListener(takeCaret);
     controller.addListener(typed);
-    widget.views.state.finishing.add(typed);
+    _finished = widget.views.state.finishing.add(typed);
     widget.views.caret.addListener(takeCaret);
     _watch = BlockWatch(widget.views, widget.view.block, _read, _report);
   }
@@ -55,7 +56,7 @@ abstract class TextBlockState<T extends PageBlock>(
   @override
   void dispose() {
     if (loaded && controller.text != _stored) _send(controller.text);
-    widget.views.state.finishing.remove(typed);
+    _finished();
     widget.views.caret.removeListener(takeCaret);
     _loaded.dispose();
     _watch.dispose();
@@ -74,6 +75,7 @@ abstract class TextBlockState<T extends PageBlock>(
     final block = widget.view.block;
     final clean = views.pending(block) == 0;
     final sent = views.sent(block);
+    final announced = _watch.seen.announced;
     final BridgeAnswer answer;
     try {
       answer = await views.state.read(
@@ -89,6 +91,7 @@ abstract class TextBlockState<T extends PageBlock>(
         (!clean || views.pending(block) > 0 || sent != views.sent(block))) {
       return;
     }
+    _watch.seen.shows(announced);
     final from = _acknowledged;
     _acknowledged = _stored = text;
     _edits = EditChain();
@@ -134,9 +137,12 @@ abstract class TextBlockState<T extends PageBlock>(
     if (text == stored) return;
     _stored = text;
     widget.views
-        .write(textEdit(widget.views.page, widget.view.block, stored, text), [
-          widget.view.block,
-        ], chain: _edits)
+        .write(
+          textEdit(widget.views.page, widget.view.block, stored, text),
+          [widget.view.block],
+          chain: _edits,
+          shownIn: _watch.seen,
+        )
         .then((_) => _acknowledged = text)
         .ignore();
   }

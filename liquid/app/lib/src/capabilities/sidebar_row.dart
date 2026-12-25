@@ -44,7 +44,7 @@ class _CapabilitySideRowState() extends State<CapabilitySideRow> {
     final toggle = widget.onToggle;
     if (toggle == null) {
       return switch (_row.icon) {
-        final icon? => Icon(icon, size: WsMetrics.iconSm, color: ws.textFaint),
+        final icon? => SmallIcon(icon, ws.textFaint),
         null => const SizedBox.shrink(),
       };
     }
@@ -59,10 +59,9 @@ class _CapabilitySideRowState() extends State<CapabilitySideRow> {
         child: GestureDetector(
           behavior: .opaque,
           onTap: toggle,
-          child: Icon(
+          child: SmallIcon(
             _row.open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
-            size: WsMetrics.iconSm,
-            color: ws.textMuted,
+            ws.textMuted,
           ),
         ),
       ),
@@ -98,11 +97,9 @@ class _CapabilitySideRowState() extends State<CapabilitySideRow> {
   );
 
   Widget _name(WsPalette ws) => ExcludeSemantics(
-    child: Text(
+    child: OneLine(
       _row.name,
-      maxLines: 1,
-      overflow: .ellipsis,
-      style: TextStyle(
+      TextStyle(
         color: _row.pale
             ? ws.textFaint
             : widget.selected

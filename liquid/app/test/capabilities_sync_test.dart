@@ -725,7 +725,9 @@ void main() {
           CheckHost('Laptop', (file, text, mcpServer) async {
             checked.add(text);
             await gate.future;
-            return links.check(laptop, file, text, mcpServer: mcpServer);
+            return links
+                .host(laptop)
+                .capabilitiesCheck(file, text, mcpServer: mcpServer);
           }),
       ],
     );

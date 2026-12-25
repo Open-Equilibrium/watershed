@@ -169,12 +169,7 @@ class const ModelTraitsLabel({
         ?.labelIn(choice);
     Widget text(String shown, double size) => ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: _maxWidth),
-      child: Text(
-        shown,
-        maxLines: 1,
-        overflow: .ellipsis,
-        style: TextStyle(color: ws.textFaint, fontSize: size),
-      ),
+      child: OneLine(shown, TextStyle(color: ws.textFaint, fontSize: size)),
     );
     return Row(
       mainAxisSize: .min,
@@ -365,7 +360,7 @@ class ModelOptionsColumnState() extends State<ModelOptionsColumn> {
           children: [
             Expanded(child: Text(label, style: compactStyle(ws.text))),
             if (selected)
-              Icon(LucideIcons.check, size: WsMetrics.iconSm, color: ws.accent)
+              SmallIcon(LucideIcons.check, ws.accent)
             else if (option.default_ == id)
               const _DefaultMark(),
           ],
@@ -443,11 +438,7 @@ class ModelOptionsColumnState() extends State<ModelOptionsColumn> {
             Expanded(
               child: _NamedValue(option.label, option.labelIn(choice) ?? ''),
             ),
-            Icon(
-              LucideIcons.chevronRight,
-              size: WsMetrics.iconSm,
-              color: context.ws.textMuted,
-            ),
+            SmallIcon(LucideIcons.chevronRight, context.ws.textMuted),
           ],
         ),
       ),
