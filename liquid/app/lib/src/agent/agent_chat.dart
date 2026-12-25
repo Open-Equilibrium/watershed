@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../format.dart';
 import '../rust/api/agents.dart';
 import '../session/agents_state.dart';
@@ -28,8 +29,7 @@ class const ChatDivider({
         spacing: WsMetrics.space3,
         children: [
           line,
-          if (icon != null)
-            Icon(icon, size: WsMetrics.iconSm, color: ws.textFaint),
+          if (icon != null) SmallIcon(icon, ws.textFaint),
           Text(label, style: smallStyle(ws.textFaint)),
           line,
         ],
@@ -189,17 +189,11 @@ class const _ChangeLine({
       child: Row(
         spacing: WsMetrics.space3,
         children: [
-          Icon(
-            icon,
-            size: WsMetrics.iconSm,
-            color: waiting ? ws.warning : ws.textFaint,
-          ),
+          SmallIcon(icon, waiting ? ws.warning : ws.textFaint),
           Expanded(
-            child: Text(
+            child: OneLine(
               waiting ? 'Waiting for you · $text' : text,
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: compactStyle(ws.text),
+              compactStyle(ws.text),
             ),
           ),
           if (waiting) ...[

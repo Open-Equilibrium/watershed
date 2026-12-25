@@ -295,11 +295,9 @@ class _CurrentState() extends State<_Current> with NamedState<_Current> {
                 icon: named.icon,
               ),
               Flexible(
-                child: Text(
+                child: OneLine(
                   _shown(named.name),
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: TextStyle(
+                  TextStyle(
                     fontSize: WsMetrics.fsSide,
                     fontWeight: WsMetrics.fwSemibold,
                     color: ws.text,
@@ -307,11 +305,7 @@ class _CurrentState() extends State<_Current> with NamedState<_Current> {
                 ),
               ),
               if (widget.onUnopened == null)
-                Icon(
-                  LucideIcons.chevronDown,
-                  size: WsMetrics.iconSm,
-                  color: ws.textMuted,
-                )
+                SmallIcon(LucideIcons.chevronDown, ws.textMuted)
               else
                 Icon(
                   LucideIcons.triangleAlert,
@@ -439,11 +433,9 @@ class const WorkspaceIconPicker({
               children: [
                 WorkspaceIcon(dir: dir, name: name, icon: ''),
                 Flexible(
-                  child: Text(
+                  child: OneLine(
                     'Use the first letter',
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                    style: compactStyle(ws.textMuted),
+                    compactStyle(ws.textMuted),
                   ),
                 ),
               ],

@@ -107,11 +107,9 @@ class _RowPopoverState() extends State<RowPopover> {
               Icon(LucideIcons.fileText, size: 14, color: ws.textFaint),
               const SizedBox(width: WsMetrics.space2),
               Expanded(
-                child: Text(
+                child: OneLine(
                   written ? _excerpt ?? '' : 'Type to write.',
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: compactStyle(written ? ws.textMuted : ws.textFaint),
+                  compactStyle(written ? ws.textMuted : ws.textFaint),
                 ),
               ),
             ],
@@ -140,11 +138,9 @@ class _RowPopoverState() extends State<RowPopover> {
               Row(
                 children: [
                   Expanded(
-                    child: Text(
+                    child: OneLine(
                       rowTitle(widget.row, _data.database),
-                      maxLines: 1,
-                      overflow: .ellipsis,
-                      style: TextStyle(
+                      TextStyle(
                         fontSize: WsMetrics.fsProse,
                         fontWeight: WsMetrics.fwSemibold,
                         color: ws.text,

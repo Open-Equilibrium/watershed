@@ -204,11 +204,9 @@ class const _FileCard({
                       child: Column(
                         crossAxisAlignment: .start,
                         children: [
-                          Text(
+                          OneLine(
                             file.shown,
-                            maxLines: 1,
-                            overflow: .ellipsis,
-                            style: compactStyle(ws.text, WsMetrics.fwMedium),
+                            compactStyle(ws.text, WsMetrics.fwMedium),
                           ),
                           Text(
                             '$extension · '

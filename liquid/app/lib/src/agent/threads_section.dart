@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../rust/api/session.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -335,11 +336,9 @@ class const _NoThreads(final String text, {final VoidCallback? onShowAll})
           onTap: onShowAll,
           children: [
             Expanded(
-              child: Text(
+              child: OneLine(
                 'Show all projects',
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: smallStyle(context.ws.textMuted),
+                smallStyle(context.ws.textMuted),
               ),
             ),
           ],

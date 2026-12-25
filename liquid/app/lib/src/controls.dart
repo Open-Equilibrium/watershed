@@ -191,6 +191,37 @@ List<BoxShadow> focusRing(WsPalette ws) => [
   BoxShadow(color: ws.card, spreadRadius: WsMetrics.focusWidth),
 ];
 
+class const OneLine(final String text, final TextStyle? style, {super.key})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) =>
+      Text(text, maxLines: 1, overflow: .ellipsis, style: style);
+}
+
+class const SmallIcon(final IconData? icon, final Color? color, {super.key})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) =>
+      Icon(icon, size: WsMetrics.iconSm, color: color);
+}
+
+class const ColourDot(
+  final Color colour, {
+  super.key,
+  final double size = 8,
+  final double? radius,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      color: colour,
+      borderRadius: .circular(radius ?? size / 2),
+    ),
+  );
+}
+
 class const ChromeButton({
   super.key,
   required final String label,

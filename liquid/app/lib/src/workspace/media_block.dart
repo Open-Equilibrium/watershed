@@ -292,14 +292,7 @@ class const _FileLine({
             child: Icon(LucideIcons.file, size: 14, color: ws.textMuted),
           ),
           const SizedBox(width: WsMetrics.space3),
-          Expanded(
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: uiStyle(ws.text),
-            ),
-          ),
+          Expanded(child: OneLine(name, uiStyle(ws.text))),
           const SizedBox(width: WsMetrics.space3),
           trailing,
         ],

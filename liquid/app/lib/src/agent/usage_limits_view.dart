@@ -196,11 +196,7 @@ class _UsageLimitsViewState() extends State<UsageLimitsView> {
           crossAxisAlignment: .start,
           spacing: WsMetrics.space2,
           children: [
-            Icon(
-              LucideIcons.triangleAlert,
-              size: WsMetrics.iconSm,
-              color: tone,
-            ),
+            SmallIcon(LucideIcons.triangleAlert, tone),
             Expanded(
               child: Column(
                 crossAxisAlignment: .stretch,
@@ -320,11 +316,7 @@ class _UsageLimitsViewState() extends State<UsageLimitsView> {
             if (window.pace case final pace?)
               Tooltip(
                 message: paceTip(pace),
-                child: Icon(
-                  paceIcon(pace),
-                  size: WsMetrics.iconSm,
-                  color: ws.textMuted,
-                ),
+                child: SmallIcon(paceIcon(pace), ws.textMuted),
               ),
           ],
         ),
@@ -402,11 +394,9 @@ class _UsageLimitsViewState() extends State<UsageLimitsView> {
       height: _segmentHeight,
       alignment: .center,
       decoration: roundedBox(null, border: ws.border),
-      child: Text(
+      child: OneLine(
         '${_shortName(account)} \$0 cap',
-        maxLines: 1,
-        overflow: .ellipsis,
-        style: smallStyle(ws.textMuted),
+        smallStyle(ws.textMuted),
       ),
     );
   }
@@ -470,14 +460,7 @@ class _UsageLimitsViewState() extends State<UsageLimitsView> {
                 ),
               ),
               if (resets != null)
-                Flexible(
-                  child: Text(
-                    resets,
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                    style: smallStyle(ws.textMuted),
-                  ),
-                ),
+                Flexible(child: OneLine(resets, smallStyle(ws.textMuted))),
               if (credits > 0) ...[
                 Icon(LucideIcons.ticket, size: 12, color: ws.text),
                 Text('$credits', style: text),

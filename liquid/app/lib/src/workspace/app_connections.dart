@@ -132,7 +132,7 @@ class const _ConnectionRow({
         children: [
           SizedBox(
             width: WsMetrics.widthConnection,
-            child: Text(connection.alias, maxLines: 1, overflow: .ellipsis),
+            child: OneLine(connection.alias, null),
           ),
           Expanded(
             child: MenuButton<String>(
@@ -148,15 +148,13 @@ class const _ConnectionRow({
                     onTap: () => choose(table.id),
                   ),
               ],
-              child: Text(
+              child: OneLine(
                 bound == null
                     ? 'Not connected'
                     : current == null
                     ? 'a deleted Table'
                     : _name(current),
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: TextStyle(color: bound == null ? ws.textFaint : ws.text),
+                TextStyle(color: bound == null ? ws.textFaint : ws.text),
               ),
             ),
           ),

@@ -235,25 +235,16 @@ class const _SetupRow({
               color: _stageColor(ws, status),
             ),
           Expanded(
-            child: Text(
+            child: OneLine(
               label,
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: compactStyle(
+              compactStyle(
                 color ??
                     (status == null ? ws.textMuted : _stageColor(ws, status!)),
               ),
             ),
           ),
           if (trailing case final trailing?)
-            Flexible(
-              child: Text(
-                trailing,
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: muted,
-              ),
-            ),
+            Flexible(child: OneLine(trailing, muted)),
           if (startedMs != null)
             Ticking(
               active: live && endedMs == null,
@@ -318,11 +309,9 @@ class const _Detail(final String name, final String value)
       Expanded(
         child: Tooltip(
           message: value,
-          child: Text(
+          child: OneLine(
             value,
-            maxLines: 1,
-            overflow: .ellipsis,
-            style: monoStyle(
+            monoStyle(
               context,
               color: context.ws.textMuted,
             ).copyWith(fontSize: WsMetrics.fsSmall),

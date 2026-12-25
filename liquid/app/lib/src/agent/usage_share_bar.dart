@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../format.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
@@ -113,14 +114,7 @@ class const UsageShareBar._({
                   mainAxisSize: .min,
                   spacing: WsMetrics.space2,
                   children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: color(share),
-                        shape: .circle,
-                      ),
-                    ),
+                    ColourDot(color(share)),
                     Text(share.label, style: muted),
                     Text(
                       format(share.value),

@@ -35,11 +35,9 @@ class const CommandCenterEntry({
             spacing: WsMetrics.space3,
             children: [
               Expanded(
-                child: Text(
+                child: OneLine(
                   label,
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: text.copyWith(
+                  text.copyWith(
                     height: WsMetrics.lhCompact / WsMetrics.fsCompact,
                   ),
                 ),

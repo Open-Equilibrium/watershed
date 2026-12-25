@@ -408,7 +408,7 @@ class const StashMenu({
       mainAxisSize: .min,
       spacing: WsMetrics.space1,
       children: [
-        Icon(icon, size: WsMetrics.iconSm, color: ws.textFaint),
+        SmallIcon(icon, ws.textFaint),
         Text('$count', style: smallStyle(ws.textFaint)),
       ],
     );
@@ -496,11 +496,7 @@ class const StashBadge({
                 mainAxisSize: .min,
                 spacing: WsMetrics.space2,
                 children: [
-                  Icon(
-                    LucideIcons.bookmark,
-                    size: WsMetrics.iconSm,
-                    color: ws.textMuted,
-                  ),
+                  SmallIcon(LucideIcons.bookmark, ws.textMuted),
                   Text('Stash', style: smallStyle(ws.textMuted)),
                   Text('$count', style: smallStyle(ws.textFaint)),
                 ],

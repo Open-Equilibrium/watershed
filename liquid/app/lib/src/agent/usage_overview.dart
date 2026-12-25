@@ -290,15 +290,8 @@ class _UsageOverviewState() extends State<UsageOverview> {
                       Row(
                         spacing: WsMetrics.space2,
                         children: [
-                          _Dot(providerColor(context, model.provider)),
-                          Expanded(
-                            child: Text(
-                              model.model,
-                              maxLines: 1,
-                              overflow: .ellipsis,
-                              style: cell.mono,
-                            ),
-                          ),
+                          ColourDot(providerColor(context, model.provider)),
+                          Expanded(child: OneLine(model.model, cell.mono)),
                         ],
                       ),
                       if (peak > 0 && _value(model) > 0)
@@ -364,12 +357,7 @@ class _UsageOverviewState() extends State<UsageOverview> {
                 _cells([
                   Text(_hourly ? 'Hour' : 'Day', style: head),
                   for (final provider in providers)
-                    Text(
-                      providerName(provider),
-                      maxLines: 1,
-                      overflow: .ellipsis,
-                      style: head,
-                    ),
+                    OneLine(providerName(provider), head),
                   Text('Total', style: head),
                   Text('Tokens', style: head),
                 ], widths),
@@ -401,15 +389,6 @@ class _UsageOverviewState() extends State<UsageOverview> {
   }
 }
 
-class const _Dot(final Color color) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 8,
-    height: 8,
-    decoration: BoxDecoration(color: color, shape: .circle),
-  );
-}
-
 class const _ProviderRow({
   required final ProviderUsage provider,
   required final bool cost,
@@ -439,7 +418,7 @@ class const _ProviderRow({
           Row(
             spacing: WsMetrics.space2,
             children: [
-              _Dot(color),
+              ColourDot(color),
               Text(
                 providerName(provider.provider),
                 style: compactStyle(ws.text, WsMetrics.fwMedium),

@@ -74,14 +74,7 @@ class const _ModelDialog({
               Row(
                 spacing: WsMetrics.space2,
                 children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: providerColor(context, model.provider),
-                      shape: .circle,
-                    ),
-                  ),
+                  ColourDot(providerColor(context, model.provider)),
                   Expanded(
                     child: Text(
                       model.model,

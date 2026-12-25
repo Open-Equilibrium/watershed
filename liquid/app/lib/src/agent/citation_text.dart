@@ -174,12 +174,7 @@ class _CitationChipState() extends State<CitationChip> {
                         Icon(LucideIcons.quote, size: 12, color: ws.textMuted),
                         const SizedBox(width: WsMetrics.space2),
                         Flexible(
-                          child: Text(
-                            cite.label,
-                            maxLines: 1,
-                            overflow: .ellipsis,
-                            style: smallStyle(ws.textMuted),
-                          ),
+                          child: OneLine(cite.label, smallStyle(ws.textMuted)),
                         ),
                       ],
                     ),

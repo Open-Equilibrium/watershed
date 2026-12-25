@@ -198,12 +198,7 @@ extension _TableBlockGrid on _TableBlockState {
           child: set == null
               ? Opacity(
                   opacity: _footerHovered || touchFirst ? 1 : 0,
-                  child: Text(
-                    'Calculate',
-                    style: faint,
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                  ),
+                  child: OneLine('Calculate', faint),
                 )
               : _totalText(field, set.total, value, numbers),
         ),
