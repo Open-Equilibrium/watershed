@@ -439,6 +439,7 @@ struct Left {
     ends: bool,
     cells: BTreeMap<Cell, bool>,
     changed: HashSet<Cell>,
+    shown_again: HashSet<(ObjId, String)>,
 }
 
 fn cell(path: &[Step], key: &str) -> Option<Cell> {
@@ -835,9 +836,14 @@ impl Inverse {
                     }
                     continue;
                 }
+                let place = (here.clone(), key.clone());
+                let is_shown_again = left.shown_again.contains(&place);
+                if is_shown_again && (found.made || hidden.is_some()) {
+                    continue;
+                }
                 let made = (made.as_ref(), Some(&after[..]));
                 let unchanged = match unchanged(doc, made, now.as_ref(), copies)? {
-                    Ok(unchanged) => unchanged,
+                    Ok(unchanged) => unchanged || is_shown_again,
                     Err(open) => return Ok(Err(open)),
                 };
                 if !found.made && was.as_ref() == made.0 && !unchanged {
@@ -872,6 +878,10 @@ impl Inverse {
                     }
                     entries.insert(entry_of(&under(&found.path, key)));
                     let hides = hidden.is_some();
+                    match hides {
+                        true => left.shown_again.insert(place),
+                        false => left.shown_again.remove(&place),
+                    };
                     maps.push((here.clone(), key.clone(), hidden.or(was), hides));
                 }
             }

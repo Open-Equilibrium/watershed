@@ -151,6 +151,26 @@ pub(crate) fn is_later(one: &ObjId, other: &ObjId) -> bool {
     }
 }
 
+pub(crate) fn is_shown_over(
+    doc: &mut AutoCommit,
+    path: &[String],
+    one: &ChangeHash,
+    other: &ChangeHash,
+) -> bool {
+    let last = doc.get_change_meta_by_hash(one).map(|by| by.max_op);
+    let first = doc.get_change_meta_by_hash(other).map(|by| by.start_op);
+    if first.is_none() || first > last {
+        return false;
+    }
+    let wrote = |hash: &ChangeHash| {
+        value_in(doc, path, Some(&[*hash])).filter(|(value, _)| !value.is_object())
+    };
+    match (wrote(one), wrote(other)) {
+        (Some((_, one)), Some((_, other))) => is_later(&one, &other),
+        _ => false,
+    }
+}
+
 fn is_id(text: &str) -> bool {
     text.len() == 32 && text.bytes().all(|byte| byte.is_ascii_hexdigit())
 }

@@ -17,7 +17,9 @@ use crate::review_behind::Sought as TextSought;
 use crate::review_inside::{Brought, documents_of};
 use crate::review_lines::{add_actor, thread_of};
 use crate::review_moves::{blocks_written, texts_written};
-use crate::review_stand::{Path, Standing, cell_of, is_aside, of_cell, rewritten_fields, value_in};
+use crate::review_stand::{
+    Path, Standing, cell_of, is_aside, is_shown_over, of_cell, rewritten_fields, value_in,
+};
 use crate::review_staying::{OnPages, WrittenOn, is_live};
 use crate::review_uses::{Sought, ids_in};
 use crate::revision::batch_after;
@@ -817,12 +819,14 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn written_over(&mut self, since: &Since) -> Result<HashMap<ActionId, Over>, Error> {
-        let mut newest: HashMap<&Document, HashMap<Path, Vec<&Later>>> = HashMap::new();
+        type Writes<'a> = HashMap<Path, Vec<(&'a Later, &'a ChangeHash, &'a Path)>>;
+        let mut newest: HashMap<&Document, Writes> = HashMap::new();
         for later in &since.later {
-            for (document, _, written) in &later.written {
+            for (document, hash, written) in &later.written {
                 let known = newest.entry(document).or_default();
                 for path in written {
-                    known.entry(place_of(path)).or_default().push(later);
+                    let known = known.entry(place_of(path)).or_default();
+                    known.push((later, hash, path));
                 }
             }
         }
@@ -837,11 +841,14 @@ impl<S: Store> Workspace<S> {
                     }
                 }
                 let known = newest.get(document);
+                let doc = self.doc(document)?;
                 for place in places {
                     let later = known.and_then(|known| known.get(&place)).into_iter();
-                    let by = later.flatten().filter(|later| later.at < *at);
+                    let by = later.flatten().filter(|(later, by, path)| {
+                        later.at < *at && !is_shown_over(doc, path, hash, by)
+                    });
                     let mut lost = false;
-                    for later in by {
+                    for (later, ..) in by {
                         lost = true;
                         add_actor(&mut over.by, &later.by);
                     }

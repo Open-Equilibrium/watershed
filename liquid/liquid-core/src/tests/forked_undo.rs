@@ -34,6 +34,7 @@ struct Fleet {
     table: BlockId,
     field: FieldId,
     rows: Vec<RowId>,
+    named: bool,
 }
 
 fn sent(from: &mut Workspace<Flaky>, to: &mut Workspace<Flaky>) {
@@ -89,6 +90,12 @@ impl Fleet {
             }
         });
         let rows = rows.collect();
+        let rename = Mutation::RenameField {
+            block: table.clone(),
+            field: field.clone(),
+            name: VALUES[0].into(),
+        };
+        apply(&mut first, rename).unwrap();
         let base = first.store.inner;
         let devices = (0..devices).map(|_| Device {
             workspace: Workspace::open(Flaky {
@@ -106,6 +113,7 @@ impl Fleet {
             table,
             field,
             rows,
+            named: false,
         }
     }
 
@@ -117,8 +125,14 @@ impl Fleet {
     fn values(&mut self, on: usize) -> Vec<String> {
         let workspace = &mut self.devices[on].workspace;
         let rows = self.rows.iter();
-        rows.map(|row| workspace.row_title(&self.table, row).unwrap())
-            .collect()
+        let mut values: Vec<String> = rows
+            .map(|row| workspace.row_title(&self.table, row).unwrap())
+            .collect();
+        if self.named {
+            let read = workspace.database(&self.table).unwrap().unwrap();
+            values.push(read.fields[0].name.clone());
+        }
+        values
     }
 
     fn write(&mut self, on: usize, wrote: Wrote, dice: &mut Dice) {
@@ -133,6 +147,11 @@ impl Fleet {
             edits: vec![edit],
         };
         let mutation = match &wrote {
+            Wrote::Value(row, value) if *row == self.rows.len() => Mutation::RenameField {
+                block: self.table.clone(),
+                field: self.field.clone(),
+                name: value.clone(),
+            },
             Wrote::Value(row, value) => Mutation::SetCell {
                 block: self.table.clone(),
                 row: self.rows[*row].clone(),
@@ -171,7 +190,7 @@ impl Fleet {
             2 if known.len() > 1 => Wrote::Cut(dice.one_of(&known[1..]).unwrap().clone()),
             _ => {
                 let value = (*dice.one_of(&VALUES).unwrap()).to_owned();
-                Wrote::Value(dice.below(self.rows.len()), value)
+                Wrote::Value(dice.below(self.rows.len() + usize::from(self.named)), value)
             }
         };
         self.write(on, wrote, dice);
@@ -273,6 +292,25 @@ impl Fleet {
         (self.values(on), self.words(on))
     }
 
+    fn is_renamed_since(&self, shown: &str, undone: &HashSet<usize>) -> bool {
+        let row = self.rows.len();
+        let renames = (0..self.steps.len())
+            .filter(|step| matches!(self.steps[*step].wrote, Wrote::Value(on, _) if on == row));
+        let renames: HashSet<usize> = renames.collect();
+        let taken: Vec<usize> = renames.intersection(undone).copied().collect();
+        let newest = self.newest(&renames);
+        let is_shown = |step: &usize| {
+            newest.contains(step) && self.steps[*step].wrote == Wrote::Value(row, shown.to_owned())
+        };
+        let mut stay = renames.difference(undone);
+        self.named
+            && !taken.is_empty()
+            && stay.any(|step| {
+                let seen = &self.steps[*step].seen;
+                is_shown(step) || taken.iter().any(|taken| seen.contains(taken))
+            })
+    }
+
     fn undone_elsewhere(
         &mut self,
         order: impl Iterator<Item = usize>,
@@ -367,6 +405,17 @@ impl Fleet {
             )
         };
         let mut wrong = String::new();
+        if done == Err(Error::Conflict)
+            && values
+                .last()
+                .is_some_and(|name| self.is_renamed_since(name, undone))
+        {
+            let before = (values.clone(), text.clone());
+            if backwards != before || (now.clone(), read.clone()) != before {
+                wrong = told("a refused undo changed something");
+            }
+            return wrong;
+        }
         let same = |one: &Error, other: &Error| {
             one == other && matches!(one, Error::NoChange | Error::Conflict)
         };
@@ -402,11 +451,13 @@ struct Covered {
     values: usize,
     words: usize,
     cuts: usize,
+    names: usize,
 }
 
-fn undone_on_many_devices(seed: u64, covered: &mut Covered) -> String {
+fn undone_on_many_devices(seed: u64, named: bool, covered: &mut Covered) -> String {
     let mut dice = Dice(seed);
     let mut fleet = Fleet::new(2 + dice.below(3));
+    fleet.named = named;
     let count = fleet.devices.len();
     for _ in 0..4 + dice.below(14) {
         let on = dice.below(count);
@@ -423,6 +474,7 @@ fn undone_on_many_devices(seed: u64, covered: &mut Covered) -> String {
     }
     for step in &undone {
         *match &fleet.steps[*step].wrote {
+            Wrote::Value(row, _) if *row == fleet.rows.len() => &mut covered.names,
             Wrote::Value(..) => &mut covered.values,
             Wrote::Word(_) => &mut covered.words,
             Wrote::Cut(_) => &mut covered.cuts,
@@ -436,17 +488,20 @@ fn undo_leaves_nothing_of_what_it_takes_back_whatever_each_device_had_seen() {
     let mut covered = Covered::default();
     let late = [1774, 1808, 4974, 5813, 6284];
     for seed in (0..400).chain(late) {
-        let wrong = undone_on_many_devices(seed, &mut covered);
-        assert!(wrong.is_empty(), "seed {seed}: {wrong}");
+        for named in [false, true] {
+            let wrong = undone_on_many_devices(seed, named, &mut covered);
+            assert!(wrong.is_empty(), "seed {seed}, names {named}: {wrong}");
+        }
     }
     let Covered {
         values,
         words,
         cuts,
+        names,
     } = covered;
     assert!(
-        values > 400 && words > 400 && cuts > 40,
-        "{values} {words} {cuts}"
+        values > 400 && words > 400 && cuts > 40 && names > 100,
+        "{values} {words} {cuts} {names}"
     );
 }
 
@@ -552,4 +607,54 @@ fn a_restored_version_shows_what_it_showed_and_no_write_hidden_then() {
     let there = &mut fleet.devices[2].workspace;
     there.restore(&person, &page, &version[0].id).unwrap();
     assert_eq!(titled(&mut fleet, 2).title, "Here");
+}
+
+#[test]
+fn undo_of_two_renames_shows_the_name_another_device_gave_beside_them() {
+    let dice = &mut Dice(0);
+    for all in [false, true] {
+        let mut fleet = Fleet::new(2);
+        fleet.named = true;
+        let name = fleet.rows.len();
+        let value = |row: usize, value: &str| Wrote::Value(row, value.to_owned());
+        fleet.write(1, value(name, "There"), dice);
+        fleet.write(0, value(1, "Here"), dice);
+        fleet.write(0, value(name, "Here"), dice);
+        fleet.write(0, value(0, "Settled"), dice);
+        fleet.write(0, value(name, "Settled"), dice);
+        fleet.meet(1, 0);
+        assert_eq!(fleet.values(0)[name], "Settled");
+        if all {
+            let both = [2, 4].map(|step| fleet.steps[step].action.clone());
+            let person = Actor::Person(PersonId::new("benni"));
+            let done = fleet.devices[0].workspace.revert_all(&person, &both);
+            assert!(done.unwrap().stayed.is_empty());
+        } else {
+            let wrong = fleet.undo(&HashSet::from([2, 4]));
+            assert!(wrong.is_empty(), "{wrong}");
+        }
+        assert_eq!(fleet.values(0)[name], "There");
+        assert_eq!(fleet.values(0)[0], "Settled");
+    }
+}
+
+#[test]
+fn undo_of_two_renames_leaves_the_newest_of_two_names_that_others_gave() {
+    let dice = &mut Dice(0);
+    let mut fleet = Fleet::new(3);
+    fleet.named = true;
+    let name = fleet.rows.len();
+    let value = |row: usize, value: &str| Wrote::Value(row, value.to_owned());
+    fleet.write(1, value(name, "There"), dice);
+    for at in 0..3 {
+        fleet.write(2, value(1, &at.to_string()), dice);
+    }
+    fleet.write(2, value(name, "Kept"), dice);
+    fleet.meet(2, 0);
+    fleet.write(0, value(name, "Here"), dice);
+    fleet.write(0, value(0, "Settled"), dice);
+    fleet.write(0, value(name, "Settled"), dice);
+    let wrong = fleet.undo(&HashSet::from([5, 7]));
+    assert!(wrong.is_empty(), "{wrong}");
+    assert_eq!(fleet.values(0)[name], "Kept");
 }
