@@ -1595,6 +1595,7 @@ enum BridgeResourceKind {
   templates,
   reviews,
   capabilities,
+  today,
   asks,
   localModel,
   comments,
