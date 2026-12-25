@@ -188,6 +188,12 @@ void main() {
     await typeAddress(tester, '192.168.1.20:443');
     expect(engine.loads.last, Uri.parse('https://192.168.1.20'));
     expect(engine.guesses.last, isFalse);
+    await typeAddress(tester, 'box.tail1234.ts.net');
+    expect(engine.loads.last, Uri.parse('https://box.tail1234.ts.net'));
+    expect(engine.guesses.last, isTrue);
+    await typeAddress(tester, 'box.tail1234.ts.net:8080');
+    expect(engine.loads.last, Uri.parse('http://box.tail1234.ts.net:8080'));
+    expect(engine.guesses.last, isFalse);
   });
 
   testWidgets('Open in system browser opens what the tab shows, or what an '
