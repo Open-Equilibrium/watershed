@@ -74,6 +74,8 @@ Liquid reads a subagent on a host it has no connection to only through the threa
 
 Only local bearer clients and paired devices may run agents through the Meta-Harness API, open thread terminals or use preview relays. Linked hosts cannot use these calls. Terminals run the host shell with user permissions. Neither Liquid nor Meta-Harness logs or stores terminal bytes. T3 deletes logged output on close.
 
+Liquid gives each terminal 10 MB of scrollback, because under a small limit plain output can corrupt memory in the pinned Ghostty once the terminal is about 320 columns wide (GHSA-w9q4-5jvv-mcv4). **Accepted risk:** upstream proves no limit safe; the fix comes with libghostty 0.0.14.
+
 ### Preview relay
 
 - T3 tunnels one port per thread to that thread's own host loopback (127.0.0.1 then ::1), excluding T3's port. The host rejects other ports and limits each client to 32 simultaneous connections across previews and 64 KiB per write. At 16 unread chunks of up to 16 KiB, the relay pauses the tunnel without truncation.
