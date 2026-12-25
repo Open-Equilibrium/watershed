@@ -9,6 +9,7 @@ use crate::database::{Waiting, writes_marks};
 use crate::inverse::{self, Gone, Taken};
 use crate::inverse_staying::Others;
 use crate::model::{self, APPS, AREAS, PAGES, TABLES, VIEWS};
+use crate::review_work::is_agent;
 use crate::revision::{Listed, Part, Parts, batch_after, holds, taking_back, together};
 use crate::revision_hidden::by;
 use crate::run_history::run_of;
@@ -114,7 +115,7 @@ impl Past {
     fn others_than(&self, group: &[Action], since: usize) -> HashMap<Document, Vec<ChangeHash>> {
         let mut others: HashMap<Document, Vec<ChangeHash>> = HashMap::new();
         let later = self.actions[..since].iter();
-        for action in later.filter(|later| group.iter().all(|kept| by(kept) != by(later))) {
+        for action in later.filter(|later| group.iter().all(|kept| !same_hand(kept, later))) {
             for (document, change) in &action.changes {
                 others.entry(document.clone()).or_default().push(*change);
             }
@@ -129,6 +130,13 @@ impl Past {
     fn pass(&mut self) {
         self.at += 1;
         self.foreign.clear();
+    }
+}
+
+fn same_hand(kept: &Action, later: &Action) -> bool {
+    match is_agent(&kept.actor) {
+        true => kept.actor == later.actor,
+        false => by(kept) == by(later),
     }
 }
 

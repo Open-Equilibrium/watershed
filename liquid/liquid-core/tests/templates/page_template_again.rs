@@ -173,30 +173,43 @@ fn a_page_an_agent_started_again_goes_back_without_a_question_while_nobody_wrote
 }
 
 #[test]
-fn what_a_person_wrote_on_a_page_an_agent_started_again_is_told_and_stays() {
-    for only_new in [false, true] {
-        let mut c = Customers::new();
-        c.write("Called on Monday");
-        let done = [c.an_agent_starts_again()];
-        c.write("Paid on Tuesday");
-        if !only_new {
-            let page = c.page();
-            let block = c.w.views(&page, 0, 10).unwrap()[1].block.clone();
-            apply(&mut c.w, splice(&page, &block, 1, 3, "Ada")).unwrap();
-        }
-        let asked = c.w.revert_told(&owner(), &done, None).unwrap();
-        let asks = matches!(asked, Reverted::Asks(_));
-        assert_eq!(asks, !only_new, "{asked:?}");
-        if asks {
-            c.w.revert_all(&owner(), &done).unwrap();
-            assert!(c.texts().iter().any(|text| text.contains("Ada")));
-            c.w.revert(&owner(), &done).unwrap();
-        }
-        let texts = c.texts();
-        for kept in ["Called on Monday", "Paid on Tuesday"] {
-            assert!(texts.iter().any(|text| text == kept), "{texts:?}");
-        }
-    }
+fn what_a_person_wrote_on_a_page_an_agent_started_again_stays() {
+    let mut c = Customers::new();
+    c.write("Called on Monday");
+    let done = [c.an_agent_starts_again()];
+    c.write("Paid on Tuesday");
+    let page = c.page();
+    let block = c.w.views(&page, 0, 10).unwrap()[1].block.clone();
+    apply(&mut c.w, splice(&page, &block, 1, 3, "Ada")).unwrap();
+    let back = c.w.revert_told(&owner(), &done, None).unwrap();
+    assert!(matches!(back, Reverted::Applied(_)), "{back:?}");
+    let mut texts = c.texts();
+    texts.sort();
+    let all = [
+        "# Contact",
+        "Ada",
+        "Called on Monday",
+        "Paid on Tuesday",
+        "Who calls them",
+    ];
+    assert_eq!(texts, all);
+}
+
+#[test]
+fn a_title_a_person_gave_on_a_page_an_agent_started_again_is_told() {
+    let mut c = Customers::new();
+    c.write("Called on Monday");
+    let done = [c.an_agent_starts_again()];
+    let page = c.page();
+    let view = c.w.views(&page, 0, 10).unwrap()[1].id.clone();
+    let title = RenameView {
+        page,
+        view,
+        title: "Whom to call".into(),
+    };
+    apply(&mut c.w, title).unwrap();
+    let asked = c.w.revert_told(&owner(), &done, None).unwrap();
+    assert!(matches!(asked, Reverted::Asks(_)), "{asked:?}");
 }
 
 #[test]

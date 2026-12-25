@@ -9,7 +9,8 @@ use crate::app::ENTRY;
 use crate::database::{FIELDS, OPTIONS, ROWS};
 use crate::joined::{own_column, own_value};
 use crate::model::{
-    self, APP, AREAS, BLOCK, BLOCKS, ICON, NAME, PAGES, PARENT, SORT, TABLE, TABLES, TITLE, VIEWS,
+    self, APP, AREAS, BLOCK, BLOCKS, DELETED, ICON, NAME, PAGES, PARENT, SORT, TABLE, TABLES,
+    TITLE, VIEWS,
 };
 use crate::review::Compared;
 use crate::review_behind::Sought as TextSought;
@@ -28,8 +29,8 @@ use crate::store::Store;
 use crate::tab::TABS;
 use crate::workspace::Workspace;
 use crate::{
-    Action, ActionId, Actor, Applied, BlockId, Document, Error, FieldId, Operation, OptionId,
-    PageId, RowId,
+    Action, ActionId, Actor, Applied, BlockId, Document, Error, FieldId, Mutation, Operation,
+    OptionId, PageId, RowId,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -292,6 +293,17 @@ pub(crate) fn made(document: &Document, paths: &[Path]) -> Vec<(WorkedOn, Path)>
     made
 }
 
+fn shown_again(doc: &AutoCommit, hash: &ChangeHash, paths: &[Path]) -> Vec<Path> {
+    let entries = paths.iter().filter_map(|path| match &path[..] {
+        [map, _, key] if [BLOCKS, VIEWS].contains(&map.as_str()) && key == DELETED => {
+            let (held, _) = value_in(doc, path, Some(&[*hash]))?;
+            (held.as_bool() == Some(false)).then(|| path[..2].to_vec())
+        }
+        _ => None,
+    });
+    entries.collect()
+}
+
 pub(crate) fn page_of(on: WorkedOn, path: &[String]) -> Option<PageId> {
     match on {
         WorkedOn::Page => Some(PageId::stored(&path[1])),
@@ -325,7 +337,14 @@ impl<S: Store> Workspace<S> {
         let mut found: Vec<Made> = Vec::new();
         for (document, hash) in &action.changes {
             let change = self.compared(document, hash)?;
-            for (on, path) in made(document, &change.paths) {
+            let mut paths = change.paths.clone();
+            if matches!(
+                action.operation,
+                Operation::Mutation(Mutation::StartPagesAgain { .. })
+            ) {
+                paths.extend(shown_again(self.doc(document)?, hash, &change.paths));
+            }
+            for (on, path) in made(document, &paths) {
                 let mut within = vec![(document.clone(), path.clone())];
                 let mut pages: Vec<PageId> = page_of(on, &path).into_iter().collect();
                 if on == WorkedOn::Table {
