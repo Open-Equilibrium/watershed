@@ -68,6 +68,10 @@ class MainFlutterWindow: NSWindow {
       self?.titleBarCall(call)
       result(nil)
     }
+    if runsTrial {
+      AppPages.register(with: flutterViewController)
+      TrialLab.register(with: flutterViewController, in: self)
+    }
     notifications = ThreadNotifications(
       messenger: flutterViewController.engine.binaryMessenger, window: self)
     incomingLinks.attach(flutterViewController.engine.binaryMessenger)
@@ -81,6 +85,9 @@ class MainFlutterWindow: NSWindow {
       }
     }
   }
+
+  override var isKeyWindow: Bool { runsTrial || super.isKeyWindow }
+  override var isMainWindow: Bool { runsTrial || super.isMainWindow }
 
   override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
     drawsOneApp ? frameRect : super.constrainFrameRect(frameRect, to: screen)

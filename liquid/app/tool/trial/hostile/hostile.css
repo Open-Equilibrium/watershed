@@ -1,0 +1,1 @@
+p::after { content: "</style><script>window.taken = 3</script>"; } main { padding: 10px; }

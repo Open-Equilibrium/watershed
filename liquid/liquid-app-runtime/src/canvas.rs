@@ -48,6 +48,7 @@ pub struct Canvas {
     colours: HashMap<String, Option<u32>>,
     fonts: HashMap<String, Value>,
     screen: Option<Screen>,
+    pub plain: bool,
 }
 
 impl Canvas {
@@ -154,6 +155,9 @@ impl Canvas {
     }
 
     fn font(&mut self, value: &mut Value, look: &Look) {
+        if self.plain {
+            return;
+        }
         let text = value.as_str().unwrap_or_default();
         let screen = self.screen.unwrap_or(Surroundings::default().screen());
         if self.fonts.len() >= KNOWN_FONTS {
@@ -199,7 +203,10 @@ impl Canvas {
             }
         };
         let known = known.ok_or_else(|| run(format!("{text} is not a colour a <canvas> can use")));
-        *value = json!(known?);
+        let known = known?;
+        if !self.plain {
+            *value = json!(known);
+        }
         Ok(())
     }
 }

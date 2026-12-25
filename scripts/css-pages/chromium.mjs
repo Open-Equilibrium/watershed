@@ -42,7 +42,7 @@ export function transformed(name, source) {
   return `import { h as __h, Fragment as __Fragment } from "liquid:app"; ${code.replace(FILES, '$1?module";')}`;
 }
 
-function served(folder, url) {
+export function served(folder, url) {
   const name = decodeURIComponent(url.pathname.slice(1));
   const script = body => ({ contentType: "text/javascript", body });
   if (name === "") return { contentType: "text/html", body: PAGE };
@@ -170,7 +170,7 @@ function colours() {
   return out;
 }
 
-function drawings() {
+export function drawings() {
   const words = [];
   const shapes = [...document.querySelectorAll("svg *")].filter(element => element.matches("path, rect, circle, ellipse, line, polyline, polygon"))
     .map(element => element.getBoundingClientRect()).filter(({ width, height }) => width > 0 && height > 0).map(({ left, top, width, height }) => [left, top, width, height]);

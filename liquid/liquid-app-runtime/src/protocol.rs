@@ -29,6 +29,8 @@ pub enum Request {
         view: u64,
         #[serde(default)]
         failed: Option<String>,
+        #[serde(default)]
+        page: bool,
     },
     Render {
         view: u64,

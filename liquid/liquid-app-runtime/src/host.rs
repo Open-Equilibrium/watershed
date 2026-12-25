@@ -187,7 +187,10 @@ impl AppWorker {
         failed: Option<String>,
         host: &mut dyn Host,
     ) -> Result<Value, AppError> {
-        let tree = self.request(Request::OpenView { view, failed }, host)?;
+        let tree = {
+            let page = std::env::var_os("LIQUID_TRIAL_PAGE").is_some();
+            self.request(Request::OpenView { view, failed, page }, host)?
+        };
         self.views.insert(view);
         Ok(tree)
     }

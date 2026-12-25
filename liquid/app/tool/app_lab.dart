@@ -9,11 +9,14 @@ import 'package:liquid/src/workspace/render/render_stage.dart';
 
 import 'app_lab_measure.dart';
 import 'app_lab_pages.dart';
+import 'app_lab_trial.dart';
 import 'app_lab_workspace.dart';
 
 Future<void> main(List<String> args) async {
   try {
-    if (args.first == 'pages') {
+    if (args.first == 'trial') {
+      await trial();
+    } else if (args.first == 'pages') {
       await drawPages();
     } else {
       await _run(args).timeout(const Duration(seconds: 60));

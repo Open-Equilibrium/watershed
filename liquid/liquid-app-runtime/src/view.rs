@@ -60,6 +60,8 @@ pub struct View {
     placed: bool,
     moves: Moves,
     began: Instant,
+    page: bool,
+    dressed: bool,
 }
 
 fn places(node: &Value, next: &mut u32, made: &mut Vec<Option<u32>>) {
@@ -75,11 +77,24 @@ fn places(node: &Value, next: &mut u32, made: &mut Vec<Option<u32>>) {
     }
 }
 
+fn numbered(node: &mut Value, next: &mut u32) {
+    if node["type"].as_str().is_some_and(is_part) {
+        return;
+    }
+    *next += 1;
+    node["id"] = json!(*next);
+    let children = node["children"].as_array_mut().into_iter().flatten();
+    for child in children.filter(|child| child.is_object()) {
+        numbered(child, next);
+    }
+}
+
 impl View {
     pub fn open(
         engine: Engine,
         look: Rc<Look>,
         failed: Option<String>,
+        page: bool,
     ) -> Result<(Self, Value), AppError> {
         let mut view = Self {
             engine,
@@ -110,7 +125,10 @@ impl View {
             placed: false,
             moves: Moves::default(),
             began: Instant::now(),
+            page,
+            dressed: false,
         };
+        view.canvas.plain = page;
         if let Some(message) = failed {
             view.told(message);
         }
@@ -367,7 +385,26 @@ impl View {
         }
     }
 
+    fn bare(&mut self) -> Value {
+        let mut tree = self.raw.clone();
+        numbered(&mut tree, &mut 0);
+        let sheets = match std::mem::replace(&mut self.dressed, true) {
+            true => Value::Null,
+            false => json!(self.look.sheets),
+        };
+        tree["css"] = json!({
+            "version": self.version, "turn": self.turn, "styles": [], "sheets": sheets,
+        });
+        for (name, value) in self.state().as_object().into_iter().flatten() {
+            tree["css"][name] = value.clone();
+        }
+        tree
+    }
+
     fn styled(&mut self) -> Result<Value, AppError> {
+        if self.page {
+            return Ok(self.bare());
+        }
         let now = self.began.elapsed().as_secs_f64();
         let moves = Some((&mut self.moves, now));
         let mut tree = self.look.moved(&self.raw, &self.around, moves)?;

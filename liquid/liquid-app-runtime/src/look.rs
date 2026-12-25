@@ -12,6 +12,7 @@ pub struct Look {
     pub styles: Styles,
     pictures: BTreeMap<String, Picture>,
     images: Vec<String>,
+    pub sheets: Vec<String>,
 }
 
 struct Picture {
@@ -87,6 +88,9 @@ fn urls(tree: &Value) -> impl Iterator<Item = &str> {
 impl Look {
     pub fn new(app: &AppSource, modules: &Modules, entry: &str) -> Result<Self, AppError> {
         let sheets = stylesheets(modules, entry)?;
+        let written = sheets.iter().filter(|sheet| sheet.is_last);
+        let written = written.filter_map(|sheet| app.texts.get(&sheet.name).cloned());
+        let written_sheets = written.collect();
         let sheets = sheets.iter().filter_map(|sheet| {
             let text = app.texts.get(&sheet.name)?;
             Some((sheet.name.as_str(), text.as_str(), sheet.is_last))
@@ -147,6 +151,7 @@ impl Look {
             styles,
             pictures,
             images,
+            sheets: written_sheets,
         })
     }
 

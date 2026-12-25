@@ -17,18 +17,25 @@ final class LabWorkspace._(final Process _server) extends RenderLink {
   Completer<void> heardAgain = Completer();
   int turns = 0;
 
-  static Future<LabWorkspace> start(String folder) async {
+  static Future<LabWorkspace> start(String folder, {bool page = false}) async {
     final program = Platform.environment['APP_LAB']!;
-    final server = await Process.start(program, ['serve', folder]);
+    final server = await Process.start(program, [
+      'serve',
+      folder,
+    ], environment: page ? {'LIQUID_TRIAL_PAGE': '1'} : null);
     server.stderr.transform(utf8.decoder).listen(stderr.write);
     return ._(server);
   }
 
   void stop() => _server.kill();
 
+  int get pid => _server.pid;
+  final sizes = <int>[];
+
   @override
   void heard(String line) {
     active.reset();
+    sizes.add(line.length);
     super.heard(line);
     final said = jsonDecode(line) as Map<String, Object?>;
     final text = said['text']! as String;

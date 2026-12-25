@@ -1,0 +1,19 @@
+.request { color: var(--liquid-text); background: var(--liquid-background); border: 1px solid var(--liquid-border); border-radius: 10px; padding: 20px 22px; }
+h2 { margin: 0 0 14px; font-size: 18px; font-weight: 600; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.three { display: grid; grid-template-columns: 1.4fr 1fr 0.7fr; gap: 14px; }
+.field { display: block; margin-bottom: 14px; font-size: 13px; }
+.field span { display: block; margin-bottom: 5px; color: var(--liquid-text-muted); }
+.field input, .field select, .field textarea { box-sizing: border-box; width: 100%; font: inherit; font-size: 14px; padding: 7px 9px; color: var(--liquid-text); background: var(--liquid-surface); border: 1px solid var(--liquid-border); border-radius: 6px; }
+.field textarea { resize: vertical; display: block; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid var(--liquid-accent); outline-offset: 1px; }
+.wrong input, .wrong select { border-color: var(--liquid-danger); }
+.wrong small { display: block; margin-top: 4px; color: var(--liquid-danger); }
+.tick { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+footer { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+button { font: inherit; font-size: 14px; padding: 7px 14px; border-radius: 6px; border: 1px solid var(--liquid-accent); background: var(--liquid-accent); color: var(--liquid-background); }
+.quiet { background: transparent; color: var(--liquid-text); border-color: var(--liquid-border); }
+output { color: var(--liquid-text-muted); font-size: 13px; }
+table { width: 100%; margin-top: 20px; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 7px 4px; border-top: 1px solid var(--liquid-border); }
+th { color: var(--liquid-text-muted); font-weight: 500; border-top: 0; }
