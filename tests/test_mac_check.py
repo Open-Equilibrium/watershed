@@ -6,6 +6,7 @@ import os
 import plistlib
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -231,14 +232,31 @@ class MacCheckTest(unittest.TestCase):
     def app_tests(self, identity, variables, wait=None):
         [command] = [step["command"] for step in mac_check.plan(WORKFLOW, "macos-liquid", EVERYTHING) if step["kind"] == "app-tests"]
         started = []
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(mac_check, "forget_test_app") as forget, self.home() as home:
+        with (tempfile.TemporaryDirectory() as folder, mock.patch.object(mac_check, "forget_test_app") as forget,
+              mock.patch.object(mac_check, "unregister") as unregister, self.home() as home):
             products = Path(folder, "build/macos-tests/Build/Products")
             products.mkdir(parents=True)
             (products / "Runner_older.xctestrun").write_bytes(plistlib.dumps({}))
             older = Path(folder, "build/macos-tests.xcresult")
             older.mkdir()
 
+            def taken():
+                with open(home / f"Library/Caches/{mac_check.TEST_IDENTITY}.lock", "a") as lock:
+                    try:
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        return True
+                return False
+
+            def tested(command, check):
+                self.assertEqual((check, taken()), (True, True))
+                started.append(command)
+
             def start(command, _):
+                self.assertFalse(taken(), f"{command} waits in the build queue with the lock")
+                if command[:3] == own:
+                    with mock.patch.object(subprocess, "run", tested):
+                        return mac_check.owned(command[3:])
                 started.append(command)
                 if command[1] == "build-for-testing":
                     contents = products / "Debug/Liquid.app/Contents"
@@ -248,13 +266,11 @@ class MacCheckTest(unittest.TestCase):
                     run = {"TestConfigurations": [{"TestTargets": [target]}]}
                     (products / "Runner.xctestrun").write_bytes(plistlib.dumps(run))
 
-            def owned(_):
-                with open(home / f"Library/Caches/{mac_check.TEST_IDENTITY}.lock", "a") as lock, self.assertRaises(BlockingIOError):
-                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-
-            forget.side_effect = owned
+            own = [sys.executable, str(ROOT / "scripts/mac_check.py"), mac_check.OWNED]
+            forget.side_effect = lambda: self.assertTrue(taken())
             why = mac_check.app_tests(command, Path(folder), start, wait)
-            forget.assert_called_once_with(products)
+            self.assertEqual(forget.call_count, 0 if why else 1)
+            unregister.assert_called_once_with(products)
             self.assertFalse(older.exists())
         options = ["-workspace", "macos/Runner.xcworkspace", "-scheme", "Runner", "-destination", "platform=macOS", "LIQUID_TEST_IDENTITY=.tests"]
         build = ["xcodebuild", "build-for-testing", *options, "-derivedDataPath", str(Path(folder, "build/macos-tests"))]

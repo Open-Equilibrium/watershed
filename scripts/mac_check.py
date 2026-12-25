@@ -9,6 +9,7 @@ import plistlib
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,7 @@ from pathlib import Path
 HOST = "xcode-27"
 ON_GITHUB_ONLY = {"Start the Liquid macOS app": "sh liquid/app/macos/RunnerTests/start.sh "}
 APP_TESTS = "Run the Liquid macOS app tests"
+OWNED = "with-the-test-identity"
 RESULT = "-resultBundlePath"
 TEST_IDENTITY = "org.openequilibrium.liquid.tests"
 TEST_VARIABLE = "LIQUID_TESTS"
@@ -340,12 +342,15 @@ def harm(products, file):
     return None if targets else "built only, they name no test host"
 
 
-def forget_test_app(products):
+def forget_test_app():
     library = Path.home() / "Library"
     subprocess.run(["defaults", "delete", TEST_IDENTITY], capture_output=True)
     for pattern in APP_DATA:
         path = library / pattern.format(TEST_IDENTITY)
         shutil.rmtree(path, ignore_errors=True) if path.is_dir() else path.unlink(missing_ok=True)
+
+
+def unregister(products):
     services = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
     for app in products.glob("*/*.app"):
         subprocess.run([services, "-u", str(app)], capture_output=True)
@@ -362,12 +367,15 @@ def test_identity():
         yield
 
 
-def app_tests(command, folder, start, wait):
+def owned(command):
     with test_identity():
-        return owned_app_tests(command, folder, start, wait)
+        try:
+            subprocess.run(command, check=True)
+        finally:
+            forget_test_app()
 
 
-def owned_app_tests(command, folder, start, wait):
+def app_tests(command, folder, start, wait):
     words = shlex.split(command)
     if words[:2] != ["xcodebuild", "test"] or words.count(RESULT) != 1:
         raise Refused(f"this check does not know how to run {command!r}")
@@ -385,10 +393,11 @@ def owned_app_tests(command, folder, start, wait):
         why = harm(products, file) or wait
         if not why:
             destination = words[words.index("-destination") + 1]
-            start(["xcodebuild", "test-without-building", "-xctestrun", str(file), "-destination", destination, *reported], folder)
+            start([sys.executable, str(Path(__file__).resolve()), OWNED,
+                   "xcodebuild", "test-without-building", "-xctestrun", str(file), "-destination", destination, *reported], folder)
         return why
     finally:
-        forget_test_app(products)
+        unregister(products)
 
 
 def questions(root):
@@ -473,6 +482,9 @@ def main():
 
 if __name__ == "__main__":
     try:
+        if sys.argv[1:2] == [OWNED]:
+            signal.signal(signal.SIGTERM, lambda number, _: sys.exit(128 + number))
+            sys.exit(owned(sys.argv[2:]))
         sys.exit(main())
     except (Refused, subprocess.CalledProcessError) as error:
         sys.exit(f"mac-check: {error}")
