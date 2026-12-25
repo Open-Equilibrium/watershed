@@ -721,6 +721,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeMovedSince dco_decode_box_autoadd_bridge_moved_since(dynamic raw);
 
   @protected
+  BridgeMovingDate dco_decode_box_autoadd_bridge_moving_date(dynamic raw);
+
+  @protected
   BridgeMutation dco_decode_box_autoadd_bridge_mutation(dynamic raw);
 
   @protected
@@ -2003,6 +2006,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeMovedSince dco_decode_bridge_moved_since(dynamic raw);
+
+  @protected
+  BridgeMovingDate dco_decode_bridge_moving_date(dynamic raw);
 
   @protected
   BridgeMutation dco_decode_bridge_mutation(dynamic raw);
@@ -4273,6 +4279,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeMovedSince? dco_decode_opt_box_autoadd_bridge_moved_since(dynamic raw);
 
   @protected
+  BridgeMovingDate? dco_decode_opt_box_autoadd_bridge_moving_date(dynamic raw);
+
+  @protected
   BridgeNamedAgent? dco_decode_opt_box_autoadd_bridge_named_agent(dynamic raw);
 
   @protected
@@ -5407,6 +5416,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeMovedSince sse_decode_box_autoadd_bridge_moved_since(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeMovingDate sse_decode_box_autoadd_bridge_moving_date(
     SseDeserializer deserializer,
   );
 
@@ -7079,6 +7093,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeMovedSince sse_decode_bridge_moved_since(SseDeserializer deserializer);
+
+  @protected
+  BridgeMovingDate sse_decode_bridge_moving_date(SseDeserializer deserializer);
 
   @protected
   BridgeMutation sse_decode_bridge_mutation(SseDeserializer deserializer);
@@ -10209,6 +10226,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeMovingDate? sse_decode_opt_box_autoadd_bridge_moving_date(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeNamedAgent? sse_decode_opt_box_autoadd_bridge_named_agent(
     SseDeserializer deserializer,
   );
@@ -11607,6 +11629,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_moved_since(
     BridgeMovedSince self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_moving_date(
+    BridgeMovingDate self,
     SseSerializer serializer,
   );
 
@@ -13860,6 +13888,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_moved_since(
     BridgeMovedSince self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_moving_date(
+    BridgeMovingDate self,
     SseSerializer serializer,
   );
 
@@ -17872,6 +17906,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_moved_since(
     BridgeMovedSince? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_moving_date(
+    BridgeMovingDate? self,
     SseSerializer serializer,
   );
 

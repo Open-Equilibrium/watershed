@@ -25056,6 +25056,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeMovingDate dco_decode_box_autoadd_bridge_moving_date(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_bridge_moving_date(raw);
+  }
+
+  @protected
   BridgeMutation dco_decode_box_autoadd_bridge_mutation(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_bridge_mutation(raw);
@@ -27848,13 +27854,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeFilter dco_decode_bridge_filter(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return BridgeFilter(
       field: dco_decode_String(arr[0]),
       matches: dco_decode_bridge_match(arr[1]),
       value: dco_decode_opt_box_autoadd_bridge_cell(arr[2]),
       until: dco_decode_opt_String(arr[3]),
+      moving: dco_decode_opt_box_autoadd_bridge_moving_date(arr[4]),
     );
   }
 
@@ -29851,6 +29858,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       table: dco_decode_String(arr[3]),
       back: dco_decode_opt_box_autoadd_bridge_move_back(arr[4]),
     );
+  }
+
+  @protected
+  BridgeMovingDate dco_decode_bridge_moving_date(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return BridgeMovingDate.values[raw as int];
   }
 
   @protected
@@ -36910,6 +36923,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeMovingDate? dco_decode_opt_box_autoadd_bridge_moving_date(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_bridge_moving_date(raw);
+  }
+
+  @protected
   BridgeNamedAgent? dco_decode_opt_box_autoadd_bridge_named_agent(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_bridge_named_agent(raw);
@@ -38972,6 +38991,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_bridge_moved_since(deserializer));
+  }
+
+  @protected
+  BridgeMovingDate sse_decode_box_autoadd_bridge_moving_date(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bridge_moving_date(deserializer));
   }
 
   @protected
@@ -42168,11 +42195,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_matches = sse_decode_bridge_match(deserializer);
     var var_value = sse_decode_opt_box_autoadd_bridge_cell(deserializer);
     var var_until = sse_decode_opt_String(deserializer);
+    var var_moving = sse_decode_opt_box_autoadd_bridge_moving_date(
+      deserializer,
+    );
     return BridgeFilter(
       field: var_field,
       matches: var_matches,
       value: var_value,
       until: var_until,
+      moving: var_moving,
     );
   }
 
@@ -44553,6 +44584,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       table: var_table,
       back: var_back,
     );
+  }
+
+  @protected
+  BridgeMovingDate sse_decode_bridge_moving_date(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return BridgeMovingDate.values[inner];
   }
 
   @protected
@@ -54923,6 +54961,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeMovingDate? sse_decode_opt_box_autoadd_bridge_moving_date(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_bridge_moving_date(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   BridgeNamedAgent? sse_decode_opt_box_autoadd_bridge_named_agent(
     SseDeserializer deserializer,
   ) {
@@ -57779,6 +57830,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_bridge_moving_date(
+    BridgeMovingDate self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bridge_moving_date(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_bridge_mutation(
     BridgeMutation self,
     SseSerializer serializer,
@@ -60560,6 +60620,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bridge_match(self.matches, serializer);
     sse_encode_opt_box_autoadd_bridge_cell(self.value, serializer);
     sse_encode_opt_String(self.until, serializer);
+    sse_encode_opt_box_autoadd_bridge_moving_date(self.moving, serializer);
   }
 
   @protected
@@ -62353,6 +62414,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_bridge_actor(self.by, serializer);
     sse_encode_String(self.table, serializer);
     sse_encode_opt_box_autoadd_bridge_move_back(self.back, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_moving_date(
+    BridgeMovingDate self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -70880,6 +70950,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_bridge_moved_since(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_moving_date(
+    BridgeMovingDate? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_bridge_moving_date(self, serializer);
     }
   }
 

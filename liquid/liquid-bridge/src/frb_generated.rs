@@ -31617,11 +31617,14 @@ impl SseDecode for crate::api::database::BridgeFilter {
         let mut var_matches = <crate::api::database::BridgeMatch>::sse_decode(deserializer);
         let mut var_value = <Option<crate::api::database::BridgeCell>>::sse_decode(deserializer);
         let mut var_until = <Option<String>>::sse_decode(deserializer);
+        let mut var_moving =
+            <Option<crate::api::database::BridgeMovingDate>>::sse_decode(deserializer);
         return crate::api::database::BridgeFilter {
             field: var_field,
             matches: var_matches,
             value: var_value,
             until: var_until,
+            moving: var_moving,
         };
     }
 }
@@ -33908,6 +33911,7 @@ impl SseDecode for crate::api::database::BridgeMatch {
             9 => crate::api::database::BridgeMatch::AnyOf,
             10 => crate::api::database::BridgeMatch::AllOf,
             11 => crate::api::database::BridgeMatch::NoneOf,
+            12 => crate::api::database::BridgeMatch::Moving,
             _ => unreachable!("Invalid variant for BridgeMatch: {}", inner),
         };
     }
@@ -34335,6 +34339,22 @@ impl SseDecode for crate::api::moving::BridgeMovedSince {
             by: var_by,
             table: var_table,
             back: var_back,
+        };
+    }
+}
+
+impl SseDecode for crate::api::database::BridgeMovingDate {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::database::BridgeMovingDate::Today,
+            1 => crate::api::database::BridgeMovingDate::Tomorrow,
+            2 => crate::api::database::BridgeMovingDate::ThisWeek,
+            3 => crate::api::database::BridgeMovingDate::NextSevenDays,
+            4 => crate::api::database::BridgeMovingDate::ThisMonth,
+            5 => crate::api::database::BridgeMovingDate::PastSevenDays,
+            _ => unreachable!("Invalid variant for BridgeMovingDate: {}", inner),
         };
     }
 }
@@ -45558,6 +45578,19 @@ impl SseDecode for Option<crate::api::moving::BridgeMovedSince> {
     }
 }
 
+impl SseDecode for Option<crate::api::database::BridgeMovingDate> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::database::BridgeMovingDate>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::automation::BridgeNamedAgent> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -53754,6 +53787,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::database::BridgeFilter {
             self.matches.into_into_dart().into_dart(),
             self.value.into_into_dart().into_dart(),
             self.until.into_into_dart().into_dart(),
+            self.moving.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -56687,6 +56721,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::database::BridgeMatch {
             Self::AnyOf => 9.into_dart(),
             Self::AllOf => 10.into_dart(),
             Self::NoneOf => 11.into_dart(),
+            Self::Moving => 12.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -57308,6 +57343,31 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::moving::BridgeMovedSince>
     for crate::api::moving::BridgeMovedSince
 {
     fn into_into_dart(self) -> crate::api::moving::BridgeMovedSince {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::database::BridgeMovingDate {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Today => 0.into_dart(),
+            Self::Tomorrow => 1.into_dart(),
+            Self::ThisWeek => 2.into_dart(),
+            Self::NextSevenDays => 3.into_dart(),
+            Self::ThisMonth => 4.into_dart(),
+            Self::PastSevenDays => 5.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::database::BridgeMovingDate
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::database::BridgeMovingDate>
+    for crate::api::database::BridgeMovingDate
+{
+    fn into_into_dart(self) -> crate::api::database::BridgeMovingDate {
         self
     }
 }
@@ -68163,6 +68223,7 @@ impl SseEncode for crate::api::database::BridgeFilter {
         <crate::api::database::BridgeMatch>::sse_encode(self.matches, serializer);
         <Option<crate::api::database::BridgeCell>>::sse_encode(self.value, serializer);
         <Option<String>>::sse_encode(self.until, serializer);
+        <Option<crate::api::database::BridgeMovingDate>>::sse_encode(self.moving, serializer);
     }
 }
 
@@ -69828,6 +69889,7 @@ impl SseEncode for crate::api::database::BridgeMatch {
                 crate::api::database::BridgeMatch::AnyOf => 9,
                 crate::api::database::BridgeMatch::AllOf => 10,
                 crate::api::database::BridgeMatch::NoneOf => 11,
+                crate::api::database::BridgeMatch::Moving => 12,
                 _ => {
                     unimplemented!("");
                 }
@@ -70137,6 +70199,26 @@ impl SseEncode for crate::api::moving::BridgeMovedSince {
         <Option<crate::api::history::BridgeActor>>::sse_encode(self.by, serializer);
         <String>::sse_encode(self.table, serializer);
         <Option<crate::api::moving::BridgeMoveBack>>::sse_encode(self.back, serializer);
+    }
+}
+
+impl SseEncode for crate::api::database::BridgeMovingDate {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::database::BridgeMovingDate::Today => 0,
+                crate::api::database::BridgeMovingDate::Tomorrow => 1,
+                crate::api::database::BridgeMovingDate::ThisWeek => 2,
+                crate::api::database::BridgeMovingDate::NextSevenDays => 3,
+                crate::api::database::BridgeMovingDate::ThisMonth => 4,
+                crate::api::database::BridgeMovingDate::PastSevenDays => 5,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 
@@ -78397,6 +78479,16 @@ impl SseEncode for Option<crate::api::moving::BridgeMovedSince> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::moving::BridgeMovedSince>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::database::BridgeMovingDate> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::database::BridgeMovingDate>::sse_encode(value, serializer);
         }
     }
 }
