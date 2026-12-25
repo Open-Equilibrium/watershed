@@ -1295,7 +1295,7 @@ pub(super) async fn gives_all(host: &remote::Host, blocks: Blocks) {
         workspace: "w1".to_owned(),
         name: "w1".to_owned(),
     };
-    host.apply(follows, blocks, None, Vec::new(), Vec::new())
+    host.apply(follows, blocks, None, Choices::default())
         .await
         .unwrap();
 }
