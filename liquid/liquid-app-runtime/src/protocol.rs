@@ -27,6 +27,8 @@ pub enum Request {
     Refuse(AppError),
     OpenView {
         view: u64,
+        #[serde(default)]
+        failed: Option<String>,
     },
     Render {
         view: u64,

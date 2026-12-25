@@ -1,9 +1,9 @@
 use super::*;
 use liquid_core::{
     Access, Actor, AgentProfileId, Assign, Assignee, Automation, AutomationId, AutomationSetup,
-    AutomationStep, Document, Fill, Filter, Match, Missing, ModelPick, NewThread, Origin,
-    Permission, Request, RoleId, Sensitive, Step, Store, Template, ThreadPermissions, Unsure,
-    Write,
+    AutomationStep, CellChange, CellInput, ChangeRows, Document, Fill, Filter, Match, Missing,
+    ModelPick, NewThread, Origin, Permission, Request, RoleId, Sensitive, Step, Store, Template,
+    ThreadPermissions, Unsure, Write,
 };
 
 struct Ready {
@@ -188,6 +188,40 @@ fn an_automation_that_uses_a_table_that_stays_stays_too() {
     let brought = r.of(&template);
     assert_eq!(brought.len(), 4);
     assert_eq!(brought[3].setup.steps, [only_first]);
+}
+
+#[test]
+fn a_step_that_changes_rows_comes_along_and_changes_the_own_rows() {
+    let mut r = Ready::new();
+    let (tickets, epics) = (r.b.tickets.clone(), r.b.epics.clone());
+    let (status, epic) = (r.b.status.clone(), r.b.epic.clone());
+    let close = field(&mut r.b.w, &epics, "Close", Kind::Button);
+    let clear = CellChange::Set(CellInput::Value(Cell::Empty));
+    let change = Step::ChangeRows(Box::new(ChangeRows {
+        table: tickets.clone(),
+        filters: vec![Filter {
+            field: epic,
+            matches: Match::ThisRow,
+        }],
+        cells: vec![(status.clone(), clear)],
+    }));
+    let clicked = Trigger::Clicked(epics, close.clone());
+    r.add("Close an epic", clicked, vec![change]);
+    let template = r.b.save(r.b.whole());
+    let page = r.b.from(&template);
+    let own_tickets = r.b.shown(&page, BlockKind::Database);
+    let own_epics = r.b.linked(&own_tickets).unwrap();
+    let mut listed = r.b.w.automations().unwrap().into_iter();
+    let on_own = Some(Trigger::Clicked(own_epics.clone(), close.clone()));
+    let own = listed.find(|known| known.setup.trigger == on_own).unwrap();
+    r.switch(&own, true).unwrap();
+
+    let row = r.b.w.rows(&own_epics, &all()).unwrap().rows.remove(0).id;
+    let ran = r.b.w.press(&owner(), &own_epics, &row, &close).unwrap();
+    ran[0].outcome.clone().unwrap();
+    assert_eq!(r.b.cells(&own_tickets, &status), [Cell::Empty]);
+    let kept = r.b.cells(&tickets, &status);
+    assert!(matches!(kept[..], [Cell::Select(_)]), "{kept:?}");
 }
 
 #[test]
@@ -410,6 +444,7 @@ fn an_automation_comes_along_as_can_edit_at_most() {
     let expected = [
         (Template::CanManage.id(), Template::CanEdit),
         (Template::CanEdit.id(), Template::CanEdit),
+        (Template::CanSuggest.id(), Template::CanSuggest),
         (Template::CanComment.id(), Template::CanComment),
         (Template::CanView.id(), Template::CanView),
         (r.role.clone(), Template::CanView),

@@ -3,9 +3,11 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 
 use super::fake_t3::{Fake, ok};
+use super::thread_sets::{apply, opened, sets, to};
 use super::{Dir, put, read};
 use crate::host::notices::after;
 use crate::host::{providers_of, thread_summary, write_settings};
+use crate::service::sets::ThreadSets;
 use crate::{
     AcpAgent, ChecksState, HostNotices, ModelChoice, ModelOption, ModelOptionChoice, OptionValue,
     ProviderLabel, PullRequestState, ThreadPullRequest,
@@ -362,10 +364,10 @@ async fn a_start_with_tools_launches_into_the_empty_thread_an_interrupted_one_le
         id: "p".to_owned(),
         root: "/repo".to_owned(),
     };
-    let tools = crate::ToolChanges {
-        servers: [("alpha".to_owned(), true)].into(),
-        ..Default::default()
-    };
+    let (_dir, store) = opened();
+    apply(&store, &sets(None, &[("everyday", &[], &["alpha"])]));
+    crate::thread_sets::set(&store.db(), ID, Some(&to("everyday"))).unwrap();
+    let threads = ThreadSets::default();
     let start = async || {
         let (thread, left) = project.place(Some(ID)).await?;
         let start = serde_json::from_value(json!({
@@ -374,7 +376,9 @@ async fn a_start_with_tools_launches_into_the_empty_thread_an_interrupted_one_le
         }))
         .unwrap();
         let using = project.client.using("scripted").await?;
-        project.launch(using, &thread, left, start, &tools).await?;
+        threads
+            .begin(&store, &project, using, &thread, left, start)
+            .await?;
         project.open_started(&thread).await
     };
     assert!(start().await.is_err());
@@ -435,18 +439,17 @@ async fn a_thread_that_started_but_cannot_be_followed_is_no_failed_launch() {
         }))
         .unwrap()
     };
-    let tools = crate::ToolChanges::default();
-
+    let (_dir, store) = opened();
+    let threads = ThreadSets::default();
     let (_fake, dead) = project(LAUNCH).await;
     let using = dead.client.using("scripted").await.unwrap();
-    let launched = dead.launch(using, "t", None, start(), &tools).await;
-    assert!(launched.is_err());
+    let launched = threads.begin(&store, &dead, using, "t", None, start());
+    assert!(launched.await.is_err());
 
     let (_fake, deaf) = project(super::thread::SUBSCRIBE).await;
     let using = deaf.client.using("scripted").await.unwrap();
-    deaf.launch(using, "t", None, start(), &tools)
-        .await
-        .unwrap();
+    let launched = threads.begin(&store, &deaf, using, "t", None, start());
+    launched.await.unwrap();
     let error = deaf.open_started("t").await.err().unwrap();
     assert!(error.starts_with("The thread t started"), "{error}");
 }

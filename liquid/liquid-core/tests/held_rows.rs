@@ -6,10 +6,10 @@ use common::*;
 use liquid_core::{
     Answer, Asking, Assign, Assignee, AutomationId, AutomationSetup, BlockId,
     Cell::{self, *},
-    CellInput, Created, EntryQuery, Error, FieldId, FieldKind as Kind, FieldMove, Fill, Found,
-    MAX_FAILURES, ModelPick,
+    CellInput, Changed, Created, EntryQuery, Error, FieldId, FieldKind as Kind, FieldMove, Fill,
+    Found, MAX_FAILURES, ModelPick,
     Mutation::*,
-    NewThread, Origin, OutsideState, Permission, Request, RowId,
+    NewThread, Origin, OutsideState, Permission, Request, RowId, SectionEdit,
     Step::{self, Notify},
     Task, Template, ThreadPermissions, Trigger, Unsure, Work,
 };
@@ -144,7 +144,7 @@ impl Desk {
             (self.name.clone(), Text(SECRET.into())),
             (self.amount.clone(), Number(8151.25)),
         ];
-        self.w.receive_row(&self.table, &cells).unwrap()
+        self.w.receive_row(&self.table, &cells).unwrap().0
     }
 
     fn shown(&mut self, row: &RowId) -> Vec<(FieldId, Cell)> {
@@ -586,6 +586,38 @@ fn a_value_that_no_longer_fits_is_left_out_only_after_a_person_saw_it() {
         assert_eq!(shown.contains(&(amount, Number(3.0))), how == 2);
         assert_eq!(shown.len(), 1 + usize::from(how == 2));
     }
+}
+
+#[test]
+fn a_value_counts_a_row_from_outside_as_soon_as_it_is_there() {
+    let mut d = Desk::new();
+    let each = field(&mut d.w, &d.table, "Each", Kind::Formula);
+    let one = SetFieldFormula {
+        block: d.table.clone(),
+        field: each.clone(),
+        formula: "1".into(),
+    };
+    apply(&mut d.w, one).unwrap();
+    let area = area(&mut d.w, "Reports");
+    let page = page(&mut d.w, &area, "Today");
+    let block = section(&mut d.w, &page, None, "").0;
+    let value = SectionEdit::Value {
+        at: 1,
+        formula: format!("SUM({{{}.{each}}})", d.table),
+    };
+    let add = EditSection {
+        page: page.clone(),
+        block: block.clone(),
+        edits: vec![value],
+    };
+    apply(&mut d.w, add).unwrap();
+    let shows = |d: &mut Desk| paragraphs(&mut d.w, &page, &block).unwrap().concat();
+    assert_eq!(shows(&mut d), "1");
+    let cells = [(d.name.clone(), Text(SECRET.into()))];
+    let (_, changed) = d.w.receive_row(&d.table, &cells).unwrap();
+    assert_eq!(shows(&mut d), "2");
+    assert!(changed.contains(&Changed::Table(d.table.clone())));
+    assert!(changed.contains(&Changed::Block(page.clone(), block.clone())));
 }
 
 #[test]

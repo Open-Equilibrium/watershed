@@ -60,6 +60,9 @@ final class Beside {
           band.right < width && clear != 'left';
       if (held) at = math.max(at, _bands[index + 1].y);
     }
+    for (final (:y, width: _, :height, :right) in floats) {
+      if (clear != (right ? 'left' : 'right')) at = math.max(at, y + height);
+    }
     return at;
   }
 
