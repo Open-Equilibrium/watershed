@@ -136,8 +136,21 @@ async fn a_project_commits_pushes_clones_and_compares_its_branches() {
     assert!(Path::new(&destination).join("README.md").exists());
     let added = dir.path().join("added");
     std::fs::create_dir(&added).unwrap();
+    git(&added, &["init", "-q"]);
+    let url = "https://example.com/added.git";
+    git(&added, &["remote", "add", "origin", url]);
     let listed = host.add_project(&added.to_string_lossy()).await.unwrap();
     assert_eq!(listed.root, added.to_string_lossy());
+    assert_eq!(listed.remote_url.as_deref(), Some(url));
+    let listing = tokio::time::timeout(Duration::from_millis(1500), host.projects());
+    let projects = listing
+        .await
+        .expect("T3 said which projects have no remote");
+    let plain = projects
+        .unwrap()
+        .into_iter()
+        .filter(|project| project.remote_url.is_none());
+    assert_eq!(plain.count(), 3);
 
     checkout.create_branch("compare").await.unwrap();
     std::fs::write(repo.join("README.md"), "contract\nbranch\n").unwrap();

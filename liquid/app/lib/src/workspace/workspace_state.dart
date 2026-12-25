@@ -24,6 +24,7 @@ import '../rust/api/workspace.dart';
 import '../session/session_state.dart';
 import '../theme/seam_lights.dart';
 import 'agent_work.dart';
+import 'finishing.dart';
 import 'follow.dart';
 import 'kept_read.dart';
 import 'kept_tabs.dart';
@@ -1919,7 +1920,7 @@ class WorkspaceState(
     if (!setEquals(gone, goneSources.value)) goneSources.value = gone;
   }
 
-  final finishing = <VoidCallback>{};
+  final finishing = Finishing();
   final commentDrafts = <String, String>{};
 
   bool get quitting => _quitting;
@@ -1951,9 +1952,7 @@ class WorkspaceState(
   Future<void> drain() async {
     _quitting = true;
     final model = localModel.close();
-    for (final finish in [...finishing]) {
-      finish();
-    }
+    finishing.run();
     Future<void> last;
     do {
       await Future.wait([..._tracked]);
