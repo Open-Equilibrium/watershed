@@ -31,9 +31,7 @@ impl ValueKind {
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct ValueKeys {
-    #[serde(default)]
     pub env: BTreeSet<String>,
-    #[serde(default)]
     pub headers: BTreeSet<String>,
 }
 

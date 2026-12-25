@@ -46,7 +46,6 @@ pub struct ThreadTools {
     pub set: ThreadSet,
     pub changes: ToolChanges,
     pub pending: bool,
-    #[serde(default)]
     pub reaches_lost: bool,
 }
 
