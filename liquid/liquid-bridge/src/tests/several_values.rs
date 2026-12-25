@@ -71,6 +71,7 @@ impl Labelled {
             matches,
             value: Some(these(options)),
             until: None,
+            moving: None,
         };
         let asked = query!(Rows, block = &self.table, filters = vec![filter]);
         self.space.find(asked).count

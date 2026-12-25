@@ -12,8 +12,9 @@ use crate::role::Scope;
 use crate::row_json::{field_json, value_json};
 use crate::store::Store;
 use crate::{
-    BlockId, Cell, Created, Document, Error, FieldId, FieldKind, FieldTotal, LinkedRow, Mutation,
-    PageId, Place, Row, RowId, TableEntry, Total, ValueChange, Workspace, values,
+    BlockId, Cell, Created, Document, Error, FieldId, FieldKind, FieldTotal, LinkedRow, MeantDays,
+    MovingDate, Mutation, PageId, Place, Row, RowId, TableEntry, Total, ValueChange, Workspace,
+    moving_date, values,
 };
 
 const ONE_WAY: &str = "Give the values with --file or in the command, not both.";
@@ -174,6 +175,26 @@ pub(crate) fn any_of(field: &Field) -> Field {
         several: true,
         ..field.clone()
     }
+}
+
+pub(crate) fn moving(field: &Field, text: &str) -> Option<MovingDate> {
+    let named = MovingDate::named(text);
+    named.filter(|_| field.kind == FieldKind::Date)
+}
+
+pub(crate) fn tell_days(listed: &mut Value, meant: &[MeantDays]) {
+    if meant.is_empty() {
+        return;
+    }
+    let told = meant.iter().map(|days| {
+        json!({
+            "field": days.field,
+            "is": days.moving.words(),
+            "from": days.from,
+            "until": days.until,
+        })
+    });
+    listed["dates"] = told.collect();
 }
 
 pub(crate) fn fitting(
@@ -618,8 +639,10 @@ impl<S: Store> Workspace<S> {
         for pair in call.strings("where")? {
             let (name, text) = split(pair)?;
             let field = any_of(readable_field(&database, &hidden, name)?);
-            let cell = self.given_cell(call, &field, text, &mut Titles::new())?;
-            let matches = Match::of(cell);
+            let matches = match moving(&field, text) {
+                Some(moving) => Match::Moving(moving),
+                None => Match::of(self.given_cell(call, &field, text, &mut Titles::new())?),
+            };
             filters.push(fitting(&database, &field, matches, text)?);
         }
         let mut sorts = Vec::new();
@@ -686,6 +709,8 @@ impl<S: Store> Workspace<S> {
         if !withheld.is_empty() {
             listed["hidden"] = json!(withheld);
         }
+        let meant = moving_date::meant(&database, &query.filters, self.today());
+        tell_days(&mut listed, &meant);
         Ok(listed)
     }
 

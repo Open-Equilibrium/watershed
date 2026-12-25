@@ -51,7 +51,7 @@ class FollowedSources(
     }
     for (final resource in wanted) {
       if (_followed.containsKey(resource)) continue;
-      if (resource.kind == .source) state.sourceFiles.follow(resource.block!);
+      _started(resource);
       final drawn = drawnFrom.where((from) => from.resource == resource);
       final seq = drawn.firstOrNull?.seq;
       var standing = true;
@@ -63,9 +63,15 @@ class FollowedSources(
     }
   }
 
+  void _started(BridgeResource resource) {
+    if (resource.kind == .source) state.sourceFiles.follow(resource.block!);
+    if (resource.kind == .today) state.newDay.follow();
+  }
+
   void _end(BridgeResource resource) {
     unawaited(_followed.remove(resource)!.cancel());
     if (resource.kind == .source) state.sourceFiles.leave(resource.block!);
+    if (resource.kind == .today) state.newDay.leave();
   }
 
   void dispose() => [..._followed.keys].forEach(_end);

@@ -318,7 +318,11 @@ impl LiquidWorkspace {
 
     pub fn preview(&self, page: String, to: String) -> Result<LiquidWorkspace, String> {
         let (page, to) = version_at(&page, &to)?;
-        LiquidWorkspace::version(self.ask(|workspace| workspace.version_documents(&page, &to))?)
+        let (documents, week_begins) = self.ask(|workspace| {
+            let documents = workspace.version_documents(&page, &to)?;
+            Ok((documents, workspace.week_begins()))
+        })?;
+        LiquidWorkspace::version(documents, week_begins)
     }
 }
 

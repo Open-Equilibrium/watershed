@@ -271,7 +271,7 @@ impl<S: Store> Workspace<S> {
         mut query: database_query::RowQuery,
     ) -> Result<database_query::RowQuery, Error> {
         if let Some(database) = self.database(table)? {
-            query = database_query::usable(&database, query);
+            query = database_query::usable(&database, query, self.today());
             query
                 .filters
                 .retain(|filter| database.field(&filter.field).is_ok());
@@ -318,7 +318,7 @@ impl<S: Store> Workspace<S> {
         query: &database_query::RowQuery,
     ) -> Result<database_query::Rows, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
-        let query = &database_query::checked(&database, query)?;
+        let query = &database_query::checked(&database, query, self.today())?;
         if database_query::by_formula(&database, query) {
             return self.formula_page(reader, table, &database, query);
         }
@@ -363,7 +363,7 @@ impl<S: Store> Workspace<S> {
         query: &database_query::RowQuery,
     ) -> Result<Vec<RowId>, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
-        let query = &database_query::checked(&database, query)?;
+        let query = &database_query::checked(&database, query, self.today())?;
         if database_query::by_formula(&database, query) {
             let (rows, _) = self.formula_rows(reader, table, &database, query, &[])?;
             let rows = rows.into_iter().skip(query.start).take(query.limit);
@@ -401,7 +401,7 @@ impl<S: Store> Workspace<S> {
         field: &FieldId,
     ) -> Result<Groups, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
-        let query = &database_query::checked(&database, query)?;
+        let query = &database_query::checked(&database, query, self.today())?;
         let grouped = [database.field(field)?];
         self.read_linked(&Permission::Owner, table, &grouped)?;
         let by_formula = database_query::computes(&database, query, &grouped);
@@ -453,7 +453,7 @@ impl<S: Store> Workspace<S> {
         sub: &SubGrouping,
     ) -> Result<SubGroups, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
-        let query = &database_query::checked(&database, query)?;
+        let query = &database_query::checked(&database, query, self.today())?;
         let grouped = [database.field(field)?, database.field(&sub.field)?];
         self.read_linked(&Permission::Owner, table, &grouped)?;
         let asked = (field, sub);

@@ -61,7 +61,7 @@ Future<Map<String, Object>> _typed(
   int paragraphs,
 ) async {
   final dir = Directory.systemTemp.createTempSync('liquid-typing-');
-  final workspace = await LiquidWorkspace.open(dir: dir.path);
+  final workspace = await LiquidWorkspace.open(dir: dir.path, weekBegins: 0);
   final state = WorkspaceState(workspace);
   final open = (await state.start())!;
   state.open.value = open;
