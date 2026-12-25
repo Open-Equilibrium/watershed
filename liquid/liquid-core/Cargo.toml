@@ -44,6 +44,10 @@ path = "tests/all.rs"
 name = "memory"
 path = "tests/memory.rs"
 
+[[test]]
+name = "same_change"
+path = "tests/same_change/main.rs"
+
 [dev-dependencies]
 liquid-app-runtime = { workspace = true, features = ["unconfined-for-tests"] }
 
