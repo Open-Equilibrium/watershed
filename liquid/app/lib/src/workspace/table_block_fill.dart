@@ -119,17 +119,12 @@ extension _TableBlockFill on _TableBlockState {
     final (fill, whole) = prepared!;
     final wrote = done.report?.applied != null;
     final fields = _fields.sublist(whole.left, whole.right + 1);
-    final wide = fields.where((field) => _fills(field.kind)).length;
+    final wide = fields.where((field) => field.kind.serves(.write)).length;
     final cells = (fill.onto.length + fill.added) * wide;
     _undoable('Filled ${counted(cells, 'cell')}', wrote: wrote);
     await _selectWritten(whole, seen ?? _range.range);
     return (wrote: wrote, continues: done.continues);
   }
-
-  static bool _fills(BridgeFieldKind kind) => switch (kind) {
-    .formula || .id || .button || .agent => false,
-    _ => true,
-  };
 
   Future<void> _fillOtherwise(bool repeat) async {
     final offer = _fillOffer;

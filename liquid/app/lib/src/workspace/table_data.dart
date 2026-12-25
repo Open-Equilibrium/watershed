@@ -171,7 +171,9 @@ class TableData(
     BridgeField column,
     BridgeCell group, {
     BridgeCell? from,
-  }) => stays(row, column, group, from);
+  }) => column.kind == .formula
+      ? '${titled(column.name)} is computed'
+      : stays(row, column, group, from);
 
   String? stays(
     BridgeRow row,

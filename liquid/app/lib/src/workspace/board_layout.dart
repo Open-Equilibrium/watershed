@@ -428,7 +428,10 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
     );
   }
 
-  bool get _refuses => joined != null || _repeats;
+  bool get _computed =>
+      widget.group?.kind == .formula || widget.subGroup?.kind == .formula;
+
+  bool get _refuses => joined != null || _repeats || _computed;
 
   Widget _stepping(String? refused, Widget child) => _refuses
       ? Opacity(opacity: refused == null ? 1 : 0.45, child: child)
@@ -456,6 +459,7 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
         NewRowButton(data: joined, offered: offered.keys),
       );
     }
+    if (_computed) return const SizedBox.shrink();
     final ws = context.ws;
     return _newButton(
       () => _add(cell),

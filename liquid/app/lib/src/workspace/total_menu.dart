@@ -20,9 +20,6 @@ String totalName(BridgeTotal total) => switch (total) {
 bool calculable(BridgeField field) =>
     field.kind != .button && field.kind != .id && field.id != tableColumn;
 
-bool numericField(BridgeField field) =>
-    field.kind == .number || field.kind == .formula;
-
 String totalText(
   BridgeField field,
   BridgeTotal total,

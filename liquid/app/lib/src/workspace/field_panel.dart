@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
+import 'lookup.dart';
 
 enum ShownKind(
   final String label,
@@ -35,14 +36,9 @@ enum ShownKind(
       if (kind != agent && kind != id) kind,
   ];
 
-  static final convertible = [
-    for (final kind in values)
-      if (const [text, number, select, date, checkbox].contains(kind) ||
-          kind.address != null)
-        kind,
-  ];
+  static final convertible = values.where((shown) => shown.converts).toList();
 
-  bool get converts => convertible.contains(this);
+  bool get converts => kind.serves(.convert);
 }
 
 extension ShownField on BridgeField {

@@ -13,7 +13,6 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'follow.dart';
 import 'joined_data.dart';
-import 'lookup.dart';
 import 'row_popover.dart';
 import 'table_data.dart';
 import 'table_groups.dart';
@@ -109,16 +108,14 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
   }
 
   Future<void> addRow(Map<String, BridgeCell?> values) async {
-    final filled = widget.data.views.state.newRowValues([
-      for (final filter in widget.tab.filters)
-        if (filter.matches != .contains) filter,
-    ]);
+    final filled = widget.data.views.state.newRowCells(
+      widget.tab.filters,
+      widget.data.database.fields,
+    );
     final cells = {
+      for (final MapEntry(:key, :value) in filled.entries)
+        if (!values.containsKey(key)) key: value,
       for (final MapEntry(:key, :value) in values.entries) key: ?value,
-      for (final MapEntry(key: field, value: offered) in filled.entries)
-        if (!values.containsKey(field) &&
-            widget.data.database.fields.byId(field)?.kind != .id)
-          field: offered.first,
     };
     final adding = _adding = Object();
     try {

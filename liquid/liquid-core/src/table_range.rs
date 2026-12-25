@@ -6,9 +6,9 @@ use crate::clipboard_cells::{Clipboard, few_bytes, one_change};
 use crate::store::Store;
 use crate::typed_text::serial;
 use crate::{
-    Actor, Applied, BlockId, Cell, Database, Dependent, Error, Field, FieldId, FieldKind, Given,
-    NumberFormat, Origin, Permission, Region, Row, RowChange, RowId, TableChange, Value, Workspace,
-    database, database_query,
+    Actor, Applied, BlockId, Cell, Database, Dependent, Error, Field, FieldId, FieldKind, FieldUse,
+    Given, NumberFormat, Origin, Permission, Region, Row, RowChange, RowId, TableChange, Value,
+    Workspace, database, database_query,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,10 +81,7 @@ pub(crate) struct OwnCell {
 }
 
 pub(crate) fn writable(kind: FieldKind) -> bool {
-    !matches!(
-        kind,
-        FieldKind::Formula | FieldKind::Id | FieldKind::Button | FieldKind::Agent
-    )
+    kind.serves(FieldUse::Write)
 }
 
 impl CellRange {

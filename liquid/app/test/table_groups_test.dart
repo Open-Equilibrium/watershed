@@ -72,6 +72,9 @@ void main() {
     );
     expectNone(kit.inTable(find.textContaining('Sum 1,046')));
     expectOne(kit.inTable(find.textContaining('Sum 84.2')));
+    await tap(tester, find.byKey(const Key('fold group')).first);
+    expect(view().tabs.first.folded, hasLength(2));
+    expectNone(kit.inTable(find.textContaining('Sum 1,046')));
   });
 
   final grip = find.byKey(const Key('row menu button'));

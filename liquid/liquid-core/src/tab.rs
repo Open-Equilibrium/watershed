@@ -8,8 +8,8 @@ use crate::joined::table_column;
 use crate::model::{self, NAME, ROW_FILTER, ROW_SORT, SORT, Siblings};
 use crate::template::Names;
 use crate::{
-    Cell, Database, Error, Field, FieldId, FieldKind, Filter, GroupUnit, MAX_OPTIONS, Place, Sort,
-    TabId,
+    Cell, Database, Error, Field, FieldId, FieldKind, FieldUse, Filter, GroupUnit, MAX_OPTIONS,
+    Mutation, Place, Sort, TabId,
 };
 
 pub const MAX_TABS: usize = 50;
@@ -131,14 +131,53 @@ impl TabSetup {
         }
     }
 
-    pub(crate) fn set_group(&mut self, group: Option<&FieldId>) {
+    pub fn edit(&mut self, edit: &Mutation) -> Result<(), Error> {
+        match edit {
+            Mutation::RenameTab { name, .. } => self.name.clone_from(name),
+            Mutation::SetTabLayout { layout, .. } => self.layout = *layout,
+            Mutation::SetTabGroup { group, .. } => self.set_group(group.as_ref()),
+            Mutation::SetTabGroupUnit { unit, .. } => self.group_unit = *unit,
+            Mutation::SetTabWeek { week, .. } => self.week = *week,
+            Mutation::SetTabCards { cards, .. } => self.cards.clone_from(cards),
+            Mutation::SetTabDate { date, .. } => self.date.clone_from(date),
+            Mutation::SetTabSort { sorts, .. } => self.sorts.clone_from(sorts),
+            Mutation::SetTabFilter { filters, .. } => self.filters.clone_from(filters),
+            Mutation::SetTabTotal { field, total, .. } => {
+                self.totals.retain(|kept| kept.field != *field);
+                self.totals
+                    .extend(total.as_ref().map(|total| crate::FieldTotal {
+                        field: field.clone(),
+                        total: total.clone(),
+                    }));
+            }
+            Mutation::SetTabFolded { folded, .. } => self.folded.clone_from(folded),
+            Mutation::SetTabSubGroup { group, .. } => self.sub_group.clone_from(group),
+            Mutation::SetTabSubFolded { folded, .. } => self.sub_folded.clone_from(folded),
+            Mutation::SetTabLimit {
+                field, value, rows, ..
+            } => self.set_limit(field, value, *rows),
+            Mutation::SetTabEmptyGroups { field, shown, .. } => {
+                self.set_empty_groups(field, *shown);
+            }
+            Mutation::SetTabHidden {
+                field,
+                value,
+                hidden,
+                ..
+            } => self.set_hidden(field, value, *hidden),
+            _ => return Err(Error::WrongKind),
+        }
+        Ok(())
+    }
+
+    fn set_group(&mut self, group: Option<&FieldId>) {
         self.group = group.cloned();
         if self.sub_group == self.group {
             self.sub_group = None;
         }
     }
 
-    pub(crate) fn set_limit(&mut self, field: &FieldId, value: &Cell, rows: Option<u32>) {
+    fn set_limit(&mut self, field: &FieldId, value: &Cell, rows: Option<u32>) {
         self.limits
             .retain(|known| known.field != *field || known.value != *value);
         self.limits.extend(rows.map(|rows| GroupLimit {
@@ -148,7 +187,7 @@ impl TabSetup {
         }));
     }
 
-    pub(crate) fn set_empty_groups(&mut self, field: &FieldId, shown: bool) {
+    fn set_empty_groups(&mut self, field: &FieldId, shown: bool) {
         self.empty_groups.retain(|known| known.field != *field);
         self.empty_groups.push(EmptyGroups {
             field: field.clone(),
@@ -163,7 +202,7 @@ impl TabSetup {
         known.map(|known| known.shown)
     }
 
-    pub(crate) fn set_hidden(&mut self, field: &FieldId, value: &Cell, hidden: bool) {
+    fn set_hidden(&mut self, field: &FieldId, value: &Cell, hidden: bool) {
         let group = HiddenGroup {
             field: field.clone(),
             value: value.clone(),
@@ -454,17 +493,7 @@ pub(crate) fn check(
 ) -> Result<(), Error> {
     let kept = |same: fn(&TabSetup, &TabSetup) -> bool| before.is_some_and(|b| same(b, after));
     let kind = |field: &FieldId| database.field(field).map(|field| field.kind);
-    let groups = |group: &FieldId| {
-        Ok::<_, Error>(matches!(
-            kind(group)?,
-            FieldKind::Select
-                | FieldKind::Checkbox
-                | FieldKind::Text
-                | FieldKind::Number
-                | FieldKind::Date
-                | FieldKind::Link
-        ))
-    };
+    let groups = |group: &FieldId| Ok::<_, Error>(kind(group)?.serves(FieldUse::Group));
     if let Some(group) = &after.group
         && !kept(|a, b| a.group == b.group)
         && !groups(group)?
@@ -514,7 +543,7 @@ pub(crate) fn check(
             return Err(Error::TooMany);
         }
         for total in &after.totals {
-            let numbers = matches!(kind(&total.field)?, FieldKind::Number | FieldKind::Formula);
+            let numbers = kind(&total.field)?.serves(FieldUse::Sum);
             if total.total.numeric() && !numbers {
                 return Err(Error::WrongKind);
             }

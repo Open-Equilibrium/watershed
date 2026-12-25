@@ -11,7 +11,6 @@ import 'paste.dart';
 import 'section/section_links.dart';
 import 'table_cells.dart';
 
-final _scheme = RegExp('^https?://', caseSensitive: false);
 final _named = RegExp(r'\.[^.\d][^.]*$');
 final _mail = RegExp(r'^[^\s@<>(),;:"\\/?&%]+@([^\s@<>(),;:"\\/?&%]+)$');
 final _call = RegExp(r'^\+?[\d\s().\-/]+$');
@@ -38,7 +37,7 @@ String? addressOf(BridgeAddressKind? kind, String? text) {
 String? _page(String value) {
   final address = readAddress(typedAddress(value) ?? '');
   if (address == null || address.before.contains('@')) return null;
-  final typed = _scheme.hasMatch(value);
+  final typed = webScheme.hasMatch(value);
   return typed || _named.hasMatch(address.host) ? address.text : null;
 }
 

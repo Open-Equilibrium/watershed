@@ -1,8 +1,13 @@
 use flutter_rust_bridge::frb;
+use liquid_core::Tab;
 
 use super::automation::BridgeWorker;
 use super::calculation::BridgeValueKind;
 use super::media::BridgeMedia;
+use super::workspace::BridgeMutation;
+use crate::given::given;
+use crate::message::message;
+use crate::mirror::Mirror;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeFieldKind {
@@ -17,6 +22,29 @@ pub enum BridgeFieldKind {
     Link,
     Agent,
     Id,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeFieldUse {
+    Group,
+    Sort,
+    Filter,
+    Sum,
+    ChartGroup,
+    OverTime,
+    Watch,
+    Condition,
+    Set,
+    Copy,
+    Read,
+    Fill,
+    Write,
+    Convert,
+}
+
+#[frb(sync)]
+pub fn kinds_for(wanted: BridgeFieldUse) -> Vec<BridgeFieldKind> {
+    crate::mirror::database::kinds_for(wanted)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -344,6 +372,14 @@ pub struct BridgeComputed {
 pub struct BridgeNewValue {
     pub field: String,
     pub values: Vec<BridgeCell>,
+}
+
+#[frb(sync)]
+pub fn tab_after(tab: BridgeTab, edit: BridgeMutation) -> Result<BridgeTab, String> {
+    let mut setup = tab.to_core()?;
+    setup.edit(&edit.to_core()?).map_err(message)?;
+    let id = given(&tab.id, "tab")?;
+    Ok(Tab { id, setup }.mirror())
 }
 
 #[frb(sync)]

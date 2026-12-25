@@ -6,8 +6,10 @@ use Cell::{Checkbox, Date, Empty, Number, Select, Text};
 use FieldKind as Kind;
 use common::*;
 use liquid_core::{
-    BlockId, Cell, Error, FieldId, FieldKind, Filter, MAX_FILTER_TEXT, Match, Mutation::*,
-    NumberFormat, NumberStyle, OptionId, Origin, Place, RowId, Sort,
+    AutomationSetup, BlockId, Cell, CellInput, ChartKind, ChartSetup, ChartSource, ChartValue,
+    Error, FieldId, FieldKind, FieldUse, Fill, Filter, MAX_FILTER_TEXT, Match, Mutation::*,
+    NumberFormat, NumberStyle, OptionId, Origin, Place, RowId, RowQuery, Sort, Step, Total,
+    Trigger, Unsure,
 };
 
 fn sheet() -> (Workspace, BlockId) {
@@ -705,4 +707,249 @@ fn date_groups_cross_calendar_years_and_search_uses_option_names() {
         (groups[1].value.clone(), groups[1].count),
         (Select(done), 0)
     );
+}
+
+#[test]
+fn rows_group_by_what_a_formula_gives_and_each_group_reads_its_own_rows() {
+    let (mut w, _, page) = private_page("Budget");
+    let (t, view) = table(&mut w, &page, "Expenses");
+    let tab = w.view(&page, &view).unwrap().unwrap().tabs[0].id.clone();
+    let amount = field(&mut w, &t, "Amount", Kind::Number);
+    let day = field(&mut w, &t, "Day", Kind::Date);
+    let result = field(&mut w, &t, "Result", Kind::Formula);
+    for (number, date) in [
+        (Some(0.), Some("2026-11-02")),
+        (Some(-3.), Some("2026-11-01")),
+        (Some(4.), Some("2026-11-02")),
+        (None, None),
+    ] {
+        let id = row(&mut w, &t);
+        if let Some(number) = number {
+            set_cell(&mut w, &t, &id, &amount, Number(number));
+        }
+        if let Some(date) = date {
+            set_cell(&mut w, &t, &id, &day, Date(date.into()));
+        }
+    }
+    let group = SetTabGroup {
+        page: page.clone(),
+        view: view.clone(),
+        tab: tab.clone(),
+        group: Some(result.clone()),
+    };
+    apply(&mut w, group).unwrap();
+    let text = |text: &str| Text(text.into());
+    let blank = format!("ISBLANK({{{amount}}})");
+    for (formula, expected) in [
+        (
+            format!("IF({blank}, 0, {{{amount}}} * -1)"),
+            vec![(Number(-4.), 1), (Number(0.), 2), (Number(3.), 1)],
+        ),
+        (
+            format!("IF({blank}, \"\", IF({{{amount}}} > 0, \"high\", \"low\"))"),
+            vec![(Empty, 1), (text("high"), 1), (text("low"), 2)],
+        ),
+        (
+            format!("IF({blank}, \"\", {{{amount}}} > 0)"),
+            vec![(Empty, 1), (Checkbox(false), 2), (Checkbox(true), 1)],
+        ),
+        (
+            format!("10 / {{{amount}}}"),
+            vec![(Empty, 2), (Number(-10. / 3.), 1), (Number(2.5), 1)],
+        ),
+        (
+            format!("{{{day}}}"),
+            vec![(Empty, 1), (text("2026-11-01"), 1), (text("2026-11-02"), 2)],
+        ),
+    ] {
+        let set = SetFieldFormula {
+            block: t.clone(),
+            field: result.clone(),
+            formula: formula.clone(),
+        };
+        apply(&mut w, set).unwrap();
+        let groups = w.groups(&t, &all(), &result).unwrap().groups;
+        let found: Vec<_> = groups.iter().map(|g| (g.value.clone(), g.count)).collect();
+        assert_eq!(found, expected, "{formula}");
+        for (value, count) in found {
+            let held = vec![Filter {
+                field: result.clone(),
+                matches: match value.clone() {
+                    Empty => Match::Empty,
+                    value => Match::Is(value),
+                },
+            }];
+            let kept = SetTabFilter {
+                page: page.clone(),
+                view: view.clone(),
+                tab: tab.clone(),
+                filters: held.clone(),
+            };
+            assert_eq!(apply(&mut w, kept).err(), None, "{formula}: {value:?}");
+            for (within, filters) in [(held.clone(), Vec::new()), (Vec::new(), held)] {
+                let query = RowQuery {
+                    within,
+                    filters,
+                    ..all()
+                };
+                let rows = w.rows(&t, &query).unwrap();
+                assert_eq!(rows.count, count, "{formula}: {value:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_use_offered_for_a_kind_of_field_is_accepted_and_one_not_offered_is_refused() {
+    let mut uses: Vec<FieldUse> = Vec::new();
+    for known in Kind::ALL.iter().flat_map(|kind| kind.uses()) {
+        if !uses.contains(known) {
+            uses.push(*known);
+        }
+    }
+    uses.sort_by_key(|wanted| *wanted == FieldUse::Convert);
+    for kind in Kind::ALL {
+        let (mut w, _, page) = private_page("Budget");
+        let (t, view) = table(&mut w, &page, "Expenses");
+        let tab = w.view(&page, &view).unwrap().unwrap().tabs[0].id.clone();
+        let name = w.database(&t).unwrap().unwrap().fields[0].id.clone();
+        let done = field(&mut w, &t, "Done", Kind::Checkbox);
+        let used = match kind {
+            Kind::Id => give_ids(&mut w, &t, "EX"),
+            kind => field(&mut w, &t, "Used", kind),
+        };
+        let value = match kind {
+            Kind::Number => Number(1.),
+            Kind::Select => Select(option(&mut w, &t, &used, "Food")),
+            Kind::Date => Date("2026-11-01".into()),
+            Kind::Checkbox => Checkbox(true),
+            Kind::Link | Kind::File => Empty,
+            _ => Text("Rent".into()),
+        };
+        let first = row(&mut w, &t);
+        let board = chart_block(&mut w, &page);
+        let filled = Filter {
+            field: used.clone(),
+            matches: Match::NotEmpty,
+        };
+        let automation = |trigger: Trigger, conditions: &[Filter], act: Step| CreateAutomation {
+            setup: Box::new(AutomationSetup {
+                name: "Uses".into(),
+                trigger: Some(trigger),
+                conditions: conditions.to_vec(),
+                steps: vec![act.into()],
+                outside: false,
+            }),
+        };
+        let added = || Trigger::RowAdded(t.clone());
+        let told = || Step::Notify {
+            message: "Used".into(),
+        };
+        let filling = |read: &FieldId, fill: &FieldId| {
+            Step::Fill(Box::new(Fill {
+                read: vec![read.clone()],
+                fill: vec![fill.clone()],
+                instruction: String::new(),
+                like: 0,
+                unsure: Unsure::default(),
+            }))
+        };
+        let drawn = |setup: ChartSetup| SetChart {
+            page: page.clone(),
+            block: board.clone(),
+            setup: ChartSetup {
+                kind: ChartKind::Bar,
+                source: Some(ChartSource::Table(t.clone())),
+                ..setup
+            },
+        };
+        for wanted in &uses {
+            let mutation = match wanted {
+                FieldUse::Group => SetTabGroup {
+                    page: page.clone(),
+                    view: view.clone(),
+                    tab: tab.clone(),
+                    group: Some(used.clone()),
+                },
+                FieldUse::Sort => SetTabSort {
+                    page: page.clone(),
+                    view: view.clone(),
+                    tab: tab.clone(),
+                    sorts: vec![Sort {
+                        field: used.clone(),
+                        descending: false,
+                    }],
+                },
+                FieldUse::Filter => SetTabFilter {
+                    page: page.clone(),
+                    view: view.clone(),
+                    tab: tab.clone(),
+                    filters: vec![filled.clone()],
+                },
+                FieldUse::Sum => drawn(ChartSetup {
+                    value: ChartValue::Sum(used.clone()),
+                    ..Default::default()
+                }),
+                FieldUse::ChartGroup => drawn(ChartSetup {
+                    group: Some(used.clone()),
+                    ..Default::default()
+                }),
+                FieldUse::OverTime => drawn(ChartSetup {
+                    filters: vec![filled.clone()],
+                    over_time: true,
+                    ..Default::default()
+                }),
+                FieldUse::Watch => {
+                    let changed = Trigger::FieldChanged(t.clone(), used.clone());
+                    automation(changed, &[], told())
+                }
+                FieldUse::Condition => automation(added(), std::slice::from_ref(&filled), told()),
+                FieldUse::Set => {
+                    let (field, value) = (used.clone(), value.clone());
+                    automation(added(), &[], Step::Set { field, value })
+                }
+                FieldUse::Copy => {
+                    let cells = vec![(used.clone(), CellInput::Trigger(used.clone()))];
+                    let table = t.clone();
+                    automation(added(), &[], Step::AddRow { table, cells })
+                }
+                FieldUse::Read => automation(added(), &[], filling(&used, &done)),
+                FieldUse::Fill => automation(added(), &[], filling(&name, &used)),
+                FieldUse::Write => SetCell {
+                    block: t.clone(),
+                    row: first.clone(),
+                    field: used.clone(),
+                    value: value.clone(),
+                },
+                FieldUse::Convert => SetFieldKind {
+                    block: t.clone(),
+                    field: used.clone(),
+                    kind: match kind {
+                        Kind::Text => Kind::Number,
+                        _ => Kind::Text,
+                    },
+                    several: false,
+                },
+            };
+            let total = (*wanted == FieldUse::Sum).then(|| SetTabTotal {
+                page: page.clone(),
+                view: view.clone(),
+                tab: tab.clone(),
+                field: used.clone(),
+                total: Some(Total::Sum),
+            });
+            for mutation in [Some(mutation), total].into_iter().flatten() {
+                let taken = apply(&mut w, mutation).err();
+                let what = format!("{wanted:?} of {kind:?}: {taken:?}");
+                match (wanted, kind) {
+                    _ if kind.serves(*wanted) => {
+                        assert!(matches!(taken, None | Some(Error::NoChange)), "{what}");
+                    }
+                    (FieldUse::Copy, Kind::Link)
+                    | (FieldUse::Filter | FieldUse::Condition | FieldUse::Set, _) => {}
+                    _ => assert_eq!(taken, Some(Error::WrongKind), "{what}"),
+                }
+            }
+        }
+    }
 }

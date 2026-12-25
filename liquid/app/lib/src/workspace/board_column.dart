@@ -104,7 +104,7 @@ class _ColumnHeadState() extends State<ColumnHead> with TabName<ColumnHead> {
 
   Widget _totalMenu(BridgeField field, VoidCallback close) => TotalMenu(
     heading: field.name,
-    numeric: numericField(field),
+    numeric: field.kind.serves(.sum),
     formula: widget.data is! JoinedData,
     chosen: _totalOf(field),
     onPick: (total) {

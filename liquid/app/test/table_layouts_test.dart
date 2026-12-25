@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/cell_pickers.dart';
+import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/table_cells.dart';
 
 import 'focus_kit.dart';
@@ -184,6 +185,85 @@ void main() {
       (kit.nameOf(set.row), kit.nameOf(set.field), kit.nameOf(set.cell?.text)),
       ('r1', 'category', 'home'),
     );
+  });
+
+  Future<void> setTab(
+    WidgetTester tester,
+    BridgeMutationKind kind, {
+    String? field,
+    List<BridgeFilter> filters = const [],
+  }) async {
+    await kit.workspace.apply(
+      mutation(
+        kind,
+        page: kit.page,
+        view: view().id,
+        tab: view().tabs.first.id,
+        field: field,
+        filters: filters,
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  const size = BridgeField(
+    id: 'size',
+    name: 'Size',
+    kind: .formula,
+    options: [],
+    formula: 'IF({amount} > 90, "big", "small")',
+  );
+
+  testWidgets('a Board groups by what a formula gives, and a card dropped in '
+      'another column stays and says why', (tester) async {
+    await layout(.board, tester, rows, fields: [...expenseFields, size]);
+    await setTab(tester, .setTabGroup, field: kit.id('size'));
+    expectOne(inside(column('small'), card('Groceries')));
+    expectOne(inside(column('big'), card('Rent')));
+    expectNone(find.text('New'));
+    final before = kit.applied(.moveRow).length;
+    final held = await tester.startGesture(tester.getCenter(card('Groceries')));
+    await held.moveTo(tester.getCenter(column('big')));
+    await tester.pump(const Duration(milliseconds: 100));
+    expectOne(inside(column('big'), find.text('Size is computed')));
+    await held.up();
+    await tester.pumpAndSettle();
+    expectOne(inside(column('small'), card('Groceries')));
+    expect(cellsSet(), isEmpty);
+    expect(kit.applied(.moveRow), hasLength(before));
+  });
+
+  testWidgets('a new card takes the text its View filters by, and none for a '
+      'computed field', (tester) async {
+    await layout(.board, tester, rows, fields: [...expenseFields, size]);
+    await setTab(
+      tester,
+      .setTabFilter,
+      filters: [
+        BridgeFilter(
+          field: kit.id('name'),
+          matches: .contains,
+          value: textValue(.text, 'Ren'),
+        ),
+      ],
+    );
+    await tap(tester, inside(column('Home'), find.text('New')));
+    expectOne(card('Ren'));
+    await key(tester, .escape);
+    await setTab(
+      tester,
+      .setTabFilter,
+      filters: [
+        BridgeFilter(
+          field: kit.id('size'),
+          matches: .contains,
+          value: textValue(.text, 'small'),
+        ),
+      ],
+    );
+    await tap(tester, inside(column('Home'), find.text('New')));
+    expect(kit.core.rowsOf(view().block), hasLength(rows.length + 2));
+    expectOne(find.byKey(const Key('row popover')));
   });
 
   testWidgets('a card dropped above another in its column moves its '

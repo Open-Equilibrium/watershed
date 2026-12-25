@@ -56,16 +56,14 @@ class const ChartPanel({
         columns.where((known) => known.id == field).firstOrNull?.name;
     final groups = <({String id, String name})>[
       for (final field in fields)
-        if (field.kind == .select ||
-            field.kind == .checkbox ||
-            field.kind == .text)
+        if (field.kind.serves(.chartGroup) && field.kind != .date)
           (id: field.id, name: field.name),
       for (final column in columns) (id: column.id, name: column.name),
     ];
     final numbers = <({String id, String name})>[
       for (final field in fields)
-        if (field.kind == .number ||
-            (field.kind == .formula && !setup.overTime))
+        if (field.kind.serves(.sum) &&
+            (!setup.overTime || field.kind.serves(.overTime)))
           (id: field.id, name: field.name),
       for (final column in columns)
         if (column.number) (id: column.id, name: column.name),

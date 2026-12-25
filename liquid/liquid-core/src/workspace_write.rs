@@ -773,122 +773,57 @@ impl<S: Store> Workspace<S> {
                 after,
                 setup,
             } => self.write_add_tab(page, view, after.as_ref(), setup),
-            Mutation::RenameTab {
-                page,
-                view,
-                tab,
-                name,
-            } => self.write_tab(page, view, tab, |setup| setup.name.clone_from(name)),
-            Mutation::SetTabLayout {
-                page,
-                view,
-                tab,
-                layout,
-            } => self.write_tab(page, view, tab, |setup| setup.layout = *layout),
-            Mutation::SetTabGroup {
-                page,
-                view,
-                tab,
-                group,
-            } => self.write_tab(page, view, tab, |setup| setup.set_group(group.as_ref())),
-            Mutation::SetTabCards {
-                page,
-                view,
-                tab,
-                cards,
-            } => self.write_tab(page, view, tab, |setup| setup.cards.clone_from(cards)),
-            Mutation::SetTabGroupUnit {
-                page,
-                view,
-                tab,
-                unit,
-            } => self.write_tab(page, view, tab, |setup| setup.group_unit = *unit),
-            Mutation::SetTabWeek {
-                page,
-                view,
-                tab,
-                week,
-            } => self.write_tab(page, view, tab, |setup| setup.week = *week),
-            Mutation::SetTabDate {
-                page,
-                view,
-                tab,
-                date,
-            } => self.write_tab(page, view, tab, |setup| setup.date.clone_from(date)),
-            Mutation::SetTabSort {
-                page,
-                view,
-                tab,
-                sorts,
-            } => self.write_tab(page, view, tab, |setup| setup.sorts.clone_from(sorts)),
             Mutation::SetTabFilter {
                 page,
                 view,
                 tab,
                 filters,
             } => self.write_tab_filters(page, view, tab, filters),
-            Mutation::SetTabTotal {
-                page,
-                view,
-                tab,
-                field,
-                total,
-            } => self.write_tab(page, view, tab, |setup| {
-                setup.totals.retain(|kept| kept.field != *field);
-                if let Some(total) = total {
-                    setup.totals.push(crate::FieldTotal {
-                        field: field.clone(),
-                        total: total.clone(),
-                    });
-                }
-            }),
-            Mutation::SetTabFolded {
-                page,
-                view,
-                tab,
-                folded,
-            } => self.write_tab(page, view, tab, |setup| setup.folded.clone_from(folded)),
-            Mutation::SetTabSubGroup {
-                page,
-                view,
-                tab,
-                group,
-            } => self.write_tab(page, view, tab, |setup| setup.sub_group.clone_from(group)),
-            Mutation::SetTabSubFolded {
-                page,
-                view,
-                tab,
-                folded,
-            } => self.write_tab(page, view, tab, |setup| setup.sub_folded.clone_from(folded)),
-            Mutation::SetTabLimit {
-                page,
-                view,
-                tab,
-                field,
-                value,
-                rows,
-            } => self.write_tab(page, view, tab, |setup| {
-                setup.set_limit(field, value, *rows)
-            }),
-            Mutation::SetTabEmptyGroups {
-                page,
-                view,
-                tab,
-                field,
-                shown,
-            } => self.write_tab(page, view, tab, |setup| {
-                setup.set_empty_groups(field, *shown);
-            }),
-            Mutation::SetTabHidden {
-                page,
-                view,
-                tab,
-                field,
-                value,
-                hidden,
-            } => self.write_tab(page, view, tab, |setup| {
-                setup.set_hidden(field, value, *hidden)
-            }),
+            Mutation::RenameTab {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabLayout {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabGroup {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabCards {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabGroupUnit {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabWeek {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabDate {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabSort {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabTotal {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabFolded {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabSubGroup {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabSubFolded {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabLimit {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabEmptyGroups {
+                page, view, tab, ..
+            }
+            | Mutation::SetTabHidden {
+                page, view, tab, ..
+            } => self.write_tab(page, view, tab, |setup| setup.edit(mutation)),
             Mutation::MoveTab {
                 page,
                 view,

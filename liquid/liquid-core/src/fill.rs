@@ -10,7 +10,7 @@ use crate::store::Store;
 use crate::told_name::fields_later;
 use crate::{
     ActionId, Automation, AutomationSetup, BlockId, Cell, Error, Field, FieldId, FieldKind,
-    OutsideState, Permission, Row, RowId, Step, Workspace, database,
+    FieldUse, OutsideState, Permission, Row, RowId, Step, Workspace, database,
 };
 
 pub const MAX_LIKE: u8 = 10;
@@ -97,14 +97,11 @@ pub(crate) fn best(percents: &[u8]) -> Option<(usize, u8)> {
 }
 
 pub(crate) fn fillable(field: &Field) -> bool {
-    matches!(field.kind, FieldKind::Select | FieldKind::Checkbox) && !field.several
+    field.kind.serves(FieldUse::Fill) && !field.several
 }
 
 pub(crate) fn readable(field: &Field) -> bool {
-    !matches!(
-        field.kind,
-        FieldKind::Button | FieldKind::Agent | FieldKind::File
-    )
+    field.kind.serves(FieldUse::Read)
 }
 
 impl Fill {

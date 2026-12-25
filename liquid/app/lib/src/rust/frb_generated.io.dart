@@ -995,6 +995,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSubagentAsk dco_decode_box_autoadd_bridge_subagent_ask(dynamic raw);
 
   @protected
+  BridgeTab dco_decode_box_autoadd_bridge_tab(dynamic raw);
+
+  @protected
   BridgeTaskDestination dco_decode_box_autoadd_bridge_task_destination(
     dynamic raw,
   );
@@ -1596,6 +1599,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeFieldTotal dco_decode_bridge_field_total(dynamic raw);
+
+  @protected
+  BridgeFieldUse dco_decode_bridge_field_use(dynamic raw);
 
   @protected
   BridgeFileAsset dco_decode_bridge_file_asset(dynamic raw);
@@ -3376,6 +3382,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeFieldCell> dco_decode_list_bridge_field_cell(dynamic raw);
+
+  @protected
+  List<BridgeFieldKind> dco_decode_list_bridge_field_kind(dynamic raw);
 
   @protected
   List<BridgeFieldLoss> dco_decode_list_bridge_field_loss(dynamic raw);
@@ -6029,6 +6038,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeTab sse_decode_box_autoadd_bridge_tab(SseDeserializer deserializer);
+
+  @protected
   BridgeTaskDestination sse_decode_box_autoadd_bridge_task_destination(
     SseDeserializer deserializer,
   );
@@ -6812,6 +6824,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeFieldTotal sse_decode_bridge_field_total(SseDeserializer deserializer);
+
+  @protected
+  BridgeFieldUse sse_decode_bridge_field_use(SseDeserializer deserializer);
 
   @protected
   BridgeFileAsset sse_decode_bridge_file_asset(SseDeserializer deserializer);
@@ -9184,6 +9199,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeFieldCell> sse_decode_list_bridge_field_cell(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeFieldKind> sse_decode_list_bridge_field_kind(
     SseDeserializer deserializer,
   );
 
@@ -12644,6 +12664,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_bridge_tab(
+    BridgeTab self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_bridge_task_destination(
     BridgeTaskDestination self,
     SseSerializer serializer,
@@ -13702,6 +13728,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_field_total(
     BridgeFieldTotal self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_field_use(
+    BridgeFieldUse self,
     SseSerializer serializer,
   );
 
@@ -16894,6 +16926,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_field_cell(
     List<BridgeFieldCell> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_field_kind(
+    List<BridgeFieldKind> self,
     SseSerializer serializer,
   );
 

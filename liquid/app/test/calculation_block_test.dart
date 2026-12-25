@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -159,5 +160,28 @@ void main() {
     await relabel('Food');
     expect(linesOf(0).single.label, 'Rent');
     expectOne(inBlock(find.text('Rent')));
+  });
+
+  testWidgets('a formula finds the fields of every Table and Source', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      CalculationPart([setup('Rent', '900')]),
+    ]);
+    for (var at = 1; at <= 51; at++) {
+      kit.change(
+        mutation(.createTable, area: kit.core.areas.first.id, text: 'Trip $at'),
+      );
+      kit.core.addSource('bank $at.csv', utf8.encode('Amount\n1\n'));
+    }
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(ValueKey('value ${kit.id('line 0')}')));
+    await type(tester, '=Trip 51');
+    expect(find.textContaining('Trip 51.', findRichText: true), findsWidgets);
+    await type(tester, '=bank 51');
+    expect(
+      find.textContaining('bank 51.csv.', findRichText: true),
+      findsWidgets,
+    );
   });
 }

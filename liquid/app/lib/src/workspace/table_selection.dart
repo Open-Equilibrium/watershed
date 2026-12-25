@@ -658,12 +658,8 @@ class CellSelection({
   }
 
   void _write(BridgeRow row, BridgeField field, BridgeCell cell) {
-    if (field.kind == .formula ||
-        field.kind == .id ||
-        field.kind == .button ||
-        field.kind == .agent && cell.kind != .empty) {
-      return;
-    }
+    final clearsAgent = field.kind == .agent && cell.kind == .empty;
+    if (!field.kind.serves(.write) && !clearsAgent) return;
     _written.remove((rowKey(row), field.id));
     write(row, field, cell).ignore();
   }

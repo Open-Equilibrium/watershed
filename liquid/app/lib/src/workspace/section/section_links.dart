@@ -80,6 +80,7 @@ BridgeWebAddress? readAddress(String text) {
 }
 
 final _whitespace = RegExp(r'\s');
+final webScheme = RegExp('^https?:', caseSensitive: false);
 final _mail = RegExp(r'^mailto:[^\s?#]*@\S*$', caseSensitive: false);
 
 String? pastedAddress(String text) {
@@ -97,7 +98,11 @@ String? pastedAddress(String text) {
 String? typedAddress(String text) {
   final trimmed = text.trim();
   if (pastedAddress(trimmed) case final address?) return address;
-  if (trimmed.contains(_whitespace) || !trimmed.contains('.')) return null;
+  if (trimmed.contains(_whitespace) ||
+      !trimmed.contains('.') ||
+      webScheme.hasMatch(trimmed)) {
+    return null;
+  }
   return pastedAddress('https://$trimmed');
 }
 
