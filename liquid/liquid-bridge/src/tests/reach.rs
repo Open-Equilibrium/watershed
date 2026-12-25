@@ -1,12 +1,36 @@
 use std::time::{Duration, Instant};
 
-use liquid_core::{BlockId, Mutation, PageId, Workspace};
+use liquid_core::{ActionId, BlockId, Mutation, PageId, Workspace};
 
 use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::BridgeApplied;
 use crate::mirror::Mirror;
 use crate::replica_store::Replica;
 use crate::state::locked;
+
+const PATIENCE: Duration = Duration::from_secs(20);
+
+pub(crate) struct Progress<T> {
+    reached: T,
+    until: Instant,
+}
+
+impl<T: PartialEq> Progress<T> {
+    pub(crate) fn from(reached: T) -> Self {
+        Self {
+            reached,
+            until: Instant::now() + PATIENCE,
+        }
+    }
+
+    pub(crate) fn stopped(&mut self, now: impl FnOnce() -> T) -> bool {
+        if Instant::now() < self.until {
+            return false;
+        }
+        let next = Self::from(now());
+        std::mem::replace(self, next).reached == self.reached
+    }
+}
 
 impl LiquidWorkspace {
     pub(crate) fn new_app(&self, page: &str, name: &str, files: &[(&str, &str)]) -> String {
@@ -51,8 +75,13 @@ impl LiquidWorkspace {
         locked(&self.inner).views.len()
     }
 
+    pub(crate) fn newest_action(&self) -> Option<ActionId> {
+        let newest = locked(&self.inner).workspace.history(None, 1).unwrap();
+        newest.into_iter().next().map(|action| action.id)
+    }
+
     pub(crate) fn settle_reruns(&self) {
-        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut progress = Progress::from(self.newest_action());
         loop {
             let idle = {
                 let inner = locked(&self.inner);
@@ -61,7 +90,10 @@ impl LiquidWorkspace {
             if idle {
                 return;
             }
-            assert!(Instant::now() < deadline, "the reruns never settle");
+            assert!(
+                !progress.stopped(|| self.newest_action()),
+                "the reruns never settle"
+            );
             std::thread::sleep(Duration::from_millis(1));
         }
     }

@@ -2,6 +2,7 @@ use crate::{
     AppError, AppErrorKind, AppSource, MAX_WORKER_REQUEST_BYTES, MAX_WORKER_RESPONSE_BYTES,
     WALL_CLOCK_LIMIT_MS,
     error::{limit, run, worker},
+    own_time::OwnTime,
     protocol::{Request, Response, frame, read_frame},
     sandbox::{self, Confinement},
     usage::Usage,
@@ -158,7 +159,7 @@ impl AppWorker {
     pub fn load(&mut self, entry: &str, app: impl Into<AppSource>) -> Result<LoadReport, AppError> {
         let previous = self.app.replace((entry.to_owned(), app.into()));
         self.ready = false;
-        self.reload(wall_clock_deadline())
+        self.reload(&own_time())
             .inspect_err(|_| self.app = previous)
     }
 
@@ -177,7 +178,16 @@ impl AppWorker {
     }
 
     pub fn open_view(&mut self, view: u64, host: &mut dyn Host) -> Result<Value, AppError> {
-        let tree = self.request(Request::OpenView { view }, host)?;
+        self.reopen_view(view, None, host)
+    }
+
+    pub fn reopen_view(
+        &mut self,
+        view: u64,
+        failed: Option<String>,
+        host: &mut dyn Host,
+    ) -> Result<Value, AppError> {
+        let tree = self.request(Request::OpenView { view, failed }, host)?;
         self.views.insert(view);
         Ok(tree)
     }
@@ -224,7 +234,7 @@ impl AppWorker {
         if self.views.is_empty() {
             self.stop();
         } else if self.process.is_some() {
-            let _ = self.exchange(&Request::CloseView { view }, wall_clock_deadline());
+            let _ = self.exchange(&Request::CloseView { view }, own_time().deadline());
         }
     }
 
@@ -244,17 +254,17 @@ impl AppWorker {
     }
 
     fn request(&mut self, request: Request, host: &mut dyn Host) -> Result<Value, AppError> {
-        let deadline = wall_clock_deadline();
+        let mut time = own_time();
         if !self.ready || !self.running() {
-            self.reload(deadline)?;
+            self.reload(&time)?;
         }
         let is_call = matches!(request, Request::Call { .. });
         let (mut refused, mut usage) = (None, Usage::default());
-        let mut reply = self.exchange(&request, deadline)?;
+        let mut reply = self.exchange(&request, time.deadline())?;
         loop {
             reply = match reply {
                 Response::Ask { request } => {
-                    let answer = match usage.answer(&request, host) {
+                    let answer = match usage.answer(&request, host, &mut time) {
                         Ok(value) => Request::Answer { value },
                         Err(error) => {
                             if is_call {
@@ -263,7 +273,7 @@ impl AppWorker {
                             Request::Refuse(error)
                         }
                     };
-                    self.exchange(&answer, deadline)?
+                    self.exchange(&answer, time.deadline())?
                 }
                 Response::Value { value } => return refused.map_or(Ok(value), Err),
                 Response::Error(error) if is_call => {
@@ -275,12 +285,12 @@ impl AppWorker {
         }
     }
 
-    fn reload(&mut self, deadline: Instant) -> Result<LoadReport, AppError> {
+    fn reload(&mut self, time: &OwnTime) -> Result<LoadReport, AppError> {
         let (entry, app) = self.app.clone().ok_or_else(|| worker("no App is loaded"))?;
         if !self.running() {
             self.start()?;
         }
-        match self.exchange(&Request::Load { entry, app }, deadline)? {
+        match self.exchange(&Request::Load { entry, app }, time.deadline())? {
             Response::Loaded { declaration, notes } => {
                 self.ready = true;
                 Ok(LoadReport { declaration, notes })
@@ -365,8 +375,8 @@ pub fn worker_program(executable: &Path) -> Result<PathBuf, AppError> {
     Ok(profile.unwrap_or(directory).join(WORKER))
 }
 
-fn wall_clock_deadline() -> Instant {
-    Instant::now() + Duration::from_millis(WALL_CLOCK_LIMIT_MS)
+fn own_time() -> OwnTime {
+    OwnTime::start(Duration::from_millis(WALL_CLOCK_LIMIT_MS))
 }
 
 fn wall_clock_limit() -> AppError {
