@@ -1158,6 +1158,8 @@ enum BridgeMutationKind {
   deleteTable,
   renameDatabase,
   setTableIcon,
+  setPageTemplate,
+  startPagesAgain,
   addField,
   addIdField,
   setPrefix,
@@ -1522,6 +1524,7 @@ class BridgeRowPage {
   final String title;
   final bool written;
   final String? movedTo;
+  final bool startsAgain;
 
   const BridgeRowPage({
     required this.page,
@@ -1531,6 +1534,7 @@ class BridgeRowPage {
     required this.title,
     required this.written,
     this.movedTo,
+    this.startsAgain = false,
   });
 
   @override
@@ -1541,7 +1545,8 @@ class BridgeRowPage {
       row.hashCode ^
       title.hashCode ^
       written.hashCode ^
-      movedTo.hashCode;
+      movedTo.hashCode ^
+      startsAgain.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1554,7 +1559,8 @@ class BridgeRowPage {
           row == other.row &&
           title == other.title &&
           written == other.written &&
-          movedTo == other.movedTo;
+          movedTo == other.movedTo &&
+          startsAgain == other.startsAgain;
 }
 
 class BridgeShown {

@@ -7,8 +7,8 @@ use crate::template_read::Threads;
 use crate::workspace::Written;
 use crate::{
     Access, Assign, Assignee, AutomationSetup, BlockId, BlockKind, ConversationThread, Created,
-    Document, FieldId, FieldKind, Found, MemoryStore, ModelPick, Mutation, NewThread, PageId,
-    PersonId, Place, RoleSetup, RowId, Step, ThreadPermissions, Trigger, Worker, Workspace,
+    Document, Error, FieldId, FieldKind, Found, MemoryStore, ModelPick, Mutation, NewThread,
+    PageId, PersonId, Place, RoleSetup, RowId, Step, ThreadPermissions, Trigger, Worker, Workspace,
 };
 
 const PRIVATE: &str = "private-";
@@ -243,4 +243,33 @@ fn deleting_a_template_takes_only_what_search_holds_out_of_it() {
     };
     assert_eq!(rows(desk.w.write_delete_page(&template).unwrap()), 0);
     assert_eq!(rows(desk.w.write_delete_table(&desk.table).unwrap()), 1);
+}
+
+#[test]
+fn a_refusal_names_how_many_of_the_chosen_pages_start_again_at_once() {
+    let refusal = |blocks: Vec<usize>| match crate::page_template::fits(blocks) {
+        Err(Error::Refused(text)) => Some(text),
+        fits => fits.map(|()| None).unwrap(),
+    };
+    let fitting = [vec![], vec![5_000], vec![20; 100], vec![200; 10]];
+    for blocks in fitting {
+        assert_eq!(refusal(blocks), None);
+    }
+    let refused = [
+        (
+            vec![21; 100],
+            "At most 95 of these Pages at once: each has 21 Blocks.",
+        ),
+        (
+            vec![200, 200, 1_700],
+            "At most 2 of these Pages at once: together they have more than 2,000 Blocks.",
+        ),
+        (
+            vec![20, 5_000],
+            "At most 1 of these Pages at once: together they have more than 2,000 Blocks.",
+        ),
+    ];
+    for (blocks, told) in refused {
+        assert_eq!(refusal(blocks).as_deref(), Some(told));
+    }
 }

@@ -1,7 +1,8 @@
 use flutter_rust_bridge::frb;
 use liquid_core::Changed;
 
-use super::database::{BridgeCell, BridgeFilter};
+use super::chart::BridgeMovedCell;
+use super::database::{BridgeCell, BridgeField, BridgeFilter};
 use super::replica::LiquidWorkspace;
 use super::session::{BridgeModelChoice, BridgePermissions};
 use super::templates::BridgeMissing;
@@ -33,6 +34,14 @@ pub enum BridgeStepKind {
     Notify,
     Assign,
     Fill,
+    ChangeRows,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeCellChange {
+    Set,
+    Add,
+    Remove,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +68,8 @@ pub struct BridgeStepCell {
     pub from: Option<String>,
     #[frb(default = false)]
     pub from_row: bool,
+    #[frb(default = "BridgeCellChange.set_")]
+    pub change: BridgeCellChange,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -180,6 +191,8 @@ pub struct BridgeStep {
     #[frb(default = "const []")]
     pub only_if: Vec<BridgeFilter>,
     pub fill: Option<BridgeFill>,
+    #[frb(default = "const []")]
+    pub filters: Vec<BridgeFilter>,
 }
 
 #[flutter_rust_bridge::frb]
@@ -228,6 +241,8 @@ pub struct BridgeLastRun {
     pub filled: i64,
     #[frb(default = 0)]
     pub unsure: i64,
+    #[frb(default = 0)]
+    pub changed: i64,
     pub stopped: Option<String>,
 }
 
@@ -262,14 +277,28 @@ pub struct BridgeRan {
     pub failure: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[frb]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BridgePlannedStep {
     pub what: String,
     pub skipped: Option<String>,
     pub waits: Option<String>,
+    #[frb(default = "const []")]
+    pub fields: Vec<BridgeField>,
+    #[frb(default = "const []")]
+    pub rows: Vec<BridgePlannedRow>,
+    #[frb(default = 0)]
+    pub more: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct BridgePlannedRow {
+    pub title: String,
+    pub changes: Vec<BridgeMovedCell>,
+    pub hidden: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct BridgeTestPlan {
     pub title: String,
     pub steps: Vec<BridgePlannedStep>,
