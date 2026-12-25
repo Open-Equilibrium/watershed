@@ -284,7 +284,7 @@ fn every_call_for_the_local_model_ends_typing_first() {
     };
     let filled = |filled: bool| assert_eq!(d.chosen(&row).is_some(), filled);
     let revert = || {
-        let reverted = d.space.revert(run.take()).unwrap();
+        let reverted = d.space.revert(run.take(), None).unwrap();
         assert!(reverted.action.is_some());
     };
     each_ends_typing(

@@ -294,7 +294,7 @@ fn neither_undo_nor_an_older_version_removes_a_map() {
     let taken = inverse::take_back(
         &mut undone,
         (&page, &Gone::new()),
-        &[first],
+        (&[first], &[]),
         (&Others::default(), &Copies::none()),
         false,
     )
@@ -547,7 +547,7 @@ fn an_app_apply_from_before_is_taken_back_inside_the_map_that_is_there() {
     let taken = inverse::take_back(
         &mut doc,
         (&app, &Gone::new()),
-        &[applied],
+        (&[applied], &[]),
         (&Others::default(), &copies),
         false,
     )
@@ -561,7 +561,7 @@ fn an_app_apply_from_before_is_taken_back_inside_the_map_that_is_there() {
     let taken = inverse::take_back(
         &mut doc,
         (&app, &Gone::new()),
-        &[edited],
+        (&[edited], &[]),
         (&Others::default(), &copies),
         false,
     )

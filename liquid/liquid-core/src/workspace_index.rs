@@ -713,6 +713,7 @@ impl<S: Store> Workspace<S> {
             }
             (
                 Mutation::AddDatabaseBlock { .. }
+                | Mutation::AddTableBlock { .. }
                 | Mutation::PasteTable { .. }
                 | Mutation::DuplicateTable { .. },
                 Some(Created::Block { block: table, .. }),
