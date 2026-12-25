@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -8,7 +9,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use super::config::command_server;
 use super::fake_t3::{Fake, chunk, fail, ok};
-use super::thread::{follow_answering, projection};
+use super::thread::{SUBSCRIBE, event, follow_answering, projection};
 use super::{Dir, until};
 use crate::config::sets::{load as load_sets, save as save_sets};
 use crate::config::{Catalog, Homes, Managed};
@@ -1802,6 +1803,85 @@ async fn a_switch_shows_at_once_and_a_refused_one_returns_t3_s_words_and_keeps_t
         assert_eq!(bound, Some(to("everyday")));
         assert_eq!(thread.tools(), changes(&[], &[("mail", true)]));
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_waits_until_t3_holds_what_it_shows_whatever_t3_was_told_before() {
+    let answer = |tag: &str, _: &Value, id: &str| match tag {
+        SHELL => {
+            let idle = row(THREAD, json!({}), Value::Null);
+            vec![chunk(id, vec![at(1, listed(vec![idle]))])]
+        }
+        _ => Vec::new(),
+    };
+    let (fake, thread) = follow_answering(projection(json!({})), 1, answer).await;
+    let (_dir, store) = opened();
+    apply(&store, &sets(None, &[("everyday", &[], &["mail"])]));
+    choose(&store, Some("everyday"), &[]);
+    let threads = ThreadSets::default();
+    let waits = |set: Option<&str>| {
+        choose(&store, set, &[]);
+        let shown = threads.shown(&store, &thread).unwrap().unwrap();
+        let named = set.map_or(ThreadSet::None, |set| ThreadSet::Id(set.to_owned()));
+        assert_eq!(shown.set, named);
+        shown.pending
+    };
+    assert!(!waits(None), "T3 was told nothing");
+    let takes = async |set, before: Option<&str>, sequence: u64| {
+        assert!(waits(set));
+        let settled = threads.settle(&thread.client, &store);
+        let taken = async {
+            fake.received(COMMAND, sequence as usize - 1).await;
+            assert!(waits(before), "T3 may take the tools of the other set");
+            assert!(waits(set));
+            let id = fake.request_id(COMMAND);
+            fake.answer(ok(&id, json!({"sequence": sequence})));
+        };
+        let (settled, ()) = tokio::join!(settled, taken);
+        settled.unwrap();
+        assert!(waits(before), "T3 took them, the thread did not hear of it");
+        assert!(!waits(set));
+    };
+    takes(Some("everyday"), None, 2).await;
+    takes(None, Some("everyday"), 3).await;
+    let on = json!({"mcpServers": {"mail": true}});
+    for (sequence, tools) in [(2, &on), (3, &json!({})), (4, &on)] {
+        let taken = json!({"id": THREAD, "toolOverrides": tools});
+        fake.push(SUBSCRIBE, vec![event(sequence, "thread.updated", taken)]);
+        until("the thread hears of its tools".to_owned(), || {
+            thread.applied() == sequence
+        })
+        .await;
+        assert_eq!(waits(None), sequence == 4);
+        assert_eq!(waits(Some("everyday")), sequence < 4);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t3_is_never_told_the_tools_of_a_set_the_thread_no_longer_has() {
+    let idle = ["first", "second"].map(|thread| row(thread, json!({}), Value::Null));
+    let fake = Fake::start(move |tag, _, id| match tag {
+        SHELL => vec![chunk(id, vec![listed(idle.to_vec())])],
+        _ => Vec::new(),
+    })
+    .await;
+    let (_dir, store) = opened();
+    apply(&store, &sets(None, &[("everyday", &[], &["mail"])]));
+    let bind = |thread, bound| thread_sets::set(&store.db(), thread, Some(&bound)).unwrap();
+    bind("first", to("everyday"));
+    bind("second", to("everyday"));
+    let (threads, client) = (ThreadSets::default(), fake.client().await);
+    let settled = threads.settle(&client, &store);
+    let switched = async {
+        fake.received(COMMAND, 1).await;
+        bind("second", Binding::default());
+        fake.answer(ok(&fake.request_id(COMMAND), json!({})));
+    };
+    let within = Duration::from_secs(30);
+    let both = tokio::time::timeout(within, async { tokio::join!(settled, switched) });
+    let (settled, ()) = both.await.expect("nothing more is told");
+    settled.unwrap();
+    assert_eq!(pushed(&fake), [("first".to_owned(), json!({"mail": true}))]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

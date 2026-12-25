@@ -15,16 +15,17 @@ use crate::store::Store;
 use crate::t3::{Client, Using};
 use crate::thread_sets::{self, Binding, MARK, Offered};
 use crate::unfinished_moves::{self, State};
-use crate::util::TIMEOUT;
+use crate::util::{TIMEOUT, lock};
 use crate::{
     CarriedTools, Ceilings, ChatItem, ItemDetail, ItemId, ItemKind, Project, SetChoice, Snapshot,
-    StartThread, Thread, ToolChanges, TurnId,
+    StartThread, Thread, ThreadTools, ToolChanges, TurnId,
 };
 
 const MOVED: &str = "The tools of this agent host changed just now. Try again.";
 
 pub(crate) struct ThreadSets {
     threads: Mutex<Threads>,
+    told: std::sync::Mutex<BTreeMap<String, Told>>,
     renewed: AtomicBool,
     wake: Notify,
     answer: Duration,
@@ -41,6 +42,7 @@ impl ThreadSets {
     pub(crate) fn waiting(answer: Duration, retry: Duration) -> Self {
         Self {
             threads: Mutex::default(),
+            told: Default::default(),
             renewed: AtomicBool::default(),
             wake: Notify::default(),
             answer,
@@ -65,7 +67,10 @@ impl ThreadSets {
         let (offered, earlier) = store.offered_after(thread.id())?;
         let binding = offered.switched(earlier.as_ref(), choice, changes, turned);
         let tools = offered.tools(&binding.clone().unwrap_or_default());
-        let sequence = thread.set_tools(&tools).await?;
+        lock(&self.told).insert(thread.id().to_owned(), Told::Unanswered);
+        let answer = thread.set_tools(&tools).await;
+        self.answered(thread.id(), &tools, &answer);
+        let sequence = answer?;
         if let Some(row) = threads.rows.get_mut(thread.id()) {
             (row.tools, row.sequence) = (tools, sequence);
         }
@@ -78,6 +83,57 @@ impl ThreadSets {
             }
         });
         stored.map(|_| ())
+    }
+
+    pub(crate) fn shown(
+        &self,
+        store: &Store,
+        thread: &Thread,
+    ) -> Result<Option<ThreadTools>, String> {
+        let told = lock(&self.told);
+        let (offered, bound) = store.offered_to(thread.id())?;
+        let heard = thread.applied();
+        let last = told.get(thread.id());
+        let tools = match last {
+            Some(Told::Taken(tools, sequence)) if *sequence > heard => tools.clone(),
+            _ => thread.tools(),
+        };
+        let mut shown = offered.shown(bound.as_ref(), &tools);
+        if let (Some(shown), Some(Told::Unanswered)) = (&mut shown, last) {
+            shown.pending = true;
+        }
+        Ok(shown)
+    }
+
+    fn tells(
+        &self,
+        store: &Store,
+        thread: &str,
+        bound: Option<&Binding>,
+        tools: &ToolChanges,
+    ) -> Result<bool, String> {
+        let mut told = lock(&self.told);
+        let (offered, now) = store.offered_to(thread)?;
+        let still = match &now {
+            Some(now) => offered.tools(now) == *tools,
+            None => bound.is_none(),
+        };
+        if still {
+            told.insert(thread.to_owned(), Told::Unanswered);
+        }
+        Ok(still)
+    }
+
+    fn answered(&self, thread: &str, tools: &ToolChanges, answer: &Result<u64, String>) {
+        let mut told = lock(&self.told);
+        match answer {
+            Ok(sequence) => {
+                let taken = Told::Taken(tools.clone(), *sequence);
+                told.insert(thread.to_owned(), taken);
+            }
+            Err(error) if crate::remote::answer_lost(error) => {}
+            Err(_) => drop(told.remove(thread)),
+        }
     }
 
     pub(crate) async fn unlaunched(
@@ -165,6 +221,9 @@ impl ThreadSets {
         store: &Store,
         threads: &mut Threads,
     ) -> Result<Option<Instant>, String> {
+        lock(&self.told).retain(|thread, told| {
+            matches!(told, Told::Taken(..)) && threads.rows.contains_key(thread)
+        });
         'renewed: loop {
             if !self.renewed.swap(true, Ordering::SeqCst) {
                 threads
@@ -213,7 +272,13 @@ impl ThreadSets {
                 }
                 let due = row.retry.is_none_or(|at| at <= Instant::now());
                 if due {
-                    match thread_sets::push(client, thread, &wanted).await {
+                    if !self.tells(store, thread, bound.get(thread), &wanted)? {
+                        self.renewed.store(false, Ordering::SeqCst);
+                        continue 'renewed;
+                    }
+                    let answer = thread_sets::push(client, thread, &wanted).await;
+                    self.answered(thread, &wanted, &answer);
+                    match answer {
                         Ok(sequence) => {
                             (row.tools, row.sequence, row.retry) = (wanted, sequence, None);
                         }
@@ -233,6 +298,11 @@ impl ThreadSets {
             return Ok(next);
         }
     }
+}
+
+enum Told {
+    Unanswered,
+    Taken(ToolChanges, u64),
 }
 
 #[derive(Default)]
@@ -703,8 +773,7 @@ pub(super) async fn described(
     thread: &Thread,
     mut snapshot: Snapshot,
 ) -> Result<Value, String> {
-    let (offered, bound) = shared.store.offered_to(thread.id())?;
-    snapshot.tools = offered.shown(bound.as_ref(), &thread.tools());
+    snapshot.tools = shared.thread_sets.shown(&shared.store, thread)?;
     if let Some(turn) = thread_sets::notice(&shared.store.db(), thread.id())? {
         let reaches_start = snapshot.earlier.is_none();
         tell_missing(&mut snapshot.transcript, reaches_start, u64::MAX, turn);
