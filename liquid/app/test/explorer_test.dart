@@ -328,32 +328,32 @@ void main() {
       mutation(.createPage, area: area, text: 'Day one', parent: pageId()),
     );
     await tester.pumpAndSettle();
-    Future<void> foldAndUnfold() async {
+    Future<void> foldAndUnfold(String title) async {
       for (final folded in [true, false]) {
         kit.workspace.toggleFold(area);
         await tester.pumpAndSettle();
-        expect(inSidebar('Trip'), folded ? findsNothing : findsOneWidget);
+        expect(inSidebar(title), folded ? findsNothing : findsOneWidget);
       }
     }
 
-    Future<void> choose(String act) async {
+    Future<void> choose(String title, String act) async {
       await tester.tapAt(
-        tester.getCenter(inSidebar('Trip')),
+        tester.getCenter(inSidebar(title)),
         buttons: kSecondaryButton,
       );
       await tester.pumpAndSettle();
       await tap(tester, find.text(act));
     }
 
-    await foldAndUnfold();
-    await choose('Delete');
+    await foldAndUnfold('Trip');
+    await choose('Trip', 'Delete');
     expectOne(find.text('Delete the Page “Trip”?'));
     await tap(tester, find.text('Cancel'));
-    await choose('Save as template');
-    expect(kit.core.pagesOf(area).where((page) => page.template), hasLength(1));
-    await foldAndUnfold();
     await renameTripToPorto(tester);
     expectOne(inSidebar('Porto'));
+    await foldAndUnfold('Porto');
+    await choose('Porto', 'Save as template');
+    expect(kit.core.pagesOf(area).where((page) => page.template), hasLength(1));
   });
 
   testWidgets('a Page row’s Rename… that the store refuses shows the stored '
