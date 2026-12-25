@@ -132,8 +132,7 @@ extension _TableBlockQuery on _TableBlockState {
     final chosen = calendar ? _dateOf(database) : _groupOf(database);
     final eligible = [
       for (final field in database.fields)
-        if (calendar ? field.kind == .date : field.kind.serves(.group))
-          field,
+        if (calendar ? field.kind == .date : field.kind.serves(.group)) field,
     ];
     return QueryAnchor(
       anchor: (toggle, _) => SetupControl(

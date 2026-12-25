@@ -122,8 +122,7 @@ extension _TableBlockLayouts on _TableBlockState {
   BridgeField? _groupOf(BridgeDatabase database) {
     return database.fields
             .where(
-              (field) =>
-                  field.id == _tab.group && field.kind.serves(.group),
+              (field) => field.id == _tab.group && field.kind.serves(.group),
             )
             .firstOrNull ??
         (_tab.layout == .board

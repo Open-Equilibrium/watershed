@@ -233,9 +233,8 @@ extension _SentenceEditing on _AutomationEditorState {
             _fieldOf(_field),
             _fieldChoices(
               _fields(
-                (known) => clicked
-                    ? known.kind == .button
-                    : known.kind.serves(.watch),
+                (known) =>
+                    clicked ? known.kind == .button : known.kind.serves(.watch),
               ),
               _field,
               (known) => _setTrigger(field: known.id),
@@ -421,7 +420,9 @@ extension _SentenceEditing on _AutomationEditorState {
         if (_linksHere(field))
           ('this row', cell.fromRow, () => set(_firstCell(field))),
         ..._fieldChoices(
-          _fields((known) => known.kind == field.kind && known.kind.serves(.copy)),
+          _fields(
+            (known) => known.kind == field.kind && known.kind.serves(.copy),
+          ),
           cell.from,
           (known) => set(BridgeStepCell(field: cell.field, from: known.id)),
         ),
