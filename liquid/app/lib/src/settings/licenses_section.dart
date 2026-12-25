@@ -18,6 +18,7 @@ const _bundled = {
   'T3 Code': ['office/viewer/LICENSE', 'previews/LICENSE'],
   'Excalifont': ['fonts/LICENSE-excalifont'],
   'Ghostty': ['licenses/LICENSE-ghostty'],
+  'hexane': ['licenses/LICENSE-hexane'],
   'Liquid Serif': ['fonts/LICENSE-liquid-serif'],
   'Lucide': ['fonts/LICENSE-lucide'],
   'pele': ['licenses/LICENSE-pele'],

@@ -375,3 +375,70 @@ fn a_template_that_grows_beyond_the_limit_is_still_shown_and_says_so() {
     let refused = apply(&mut c.w, sets(&table, Some(&template))).unwrap_err();
     assert!(matches!(refused, Error::Refused(_)), "{refused:?}");
 }
+
+#[test]
+fn packing_a_page_that_only_shows_its_template_stores_nothing_of_it() {
+    let mut c = Customers::new();
+    let (table, template) = (c.table.clone(), c.template.clone());
+    apply(&mut c.w, sets(&table, None)).unwrap();
+    let page = c.page();
+    let (block, view) = section(&mut c.w, &page, None, "");
+    let seed = std::iter::successors(Some(7_u64), |at| {
+        Some(at.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1))
+    });
+    let long = seed.map(|at| char::from(33 + (at >> 33) as u8 % 90));
+    let title = RenameView {
+        page: page.clone(),
+        view: view.clone(),
+        title: long.take(1_400_000).collect(),
+    };
+    apply(&mut c.w, title).unwrap();
+    for _ in 0..=liquid_core::BIG_LOOSE_CHUNKS {
+        apply(&mut c.w, splice(&page, &block, 1, 0, "a")).unwrap();
+    }
+    apply(
+        &mut c.w,
+        RemoveView {
+            page: page.clone(),
+            view,
+        },
+    )
+    .unwrap();
+    let document = Document::Page(page.clone());
+    c.w.close_page(&page);
+    apply(&mut c.w, sets(&table, Some(&template))).unwrap();
+
+    let shown = c.texts();
+    assert!(!shown.is_empty(), "it shows the template");
+    let chunks = |w: &mut Workspace| {
+        let mut store = w.replace_store(MemoryStore::default());
+        let chunks = store.chunks(&document).unwrap();
+        w.replace_store(store);
+        chunks
+    };
+    assert_eq!(c.texts(), shown);
+    assert!(c.w.loose_documents().unwrap().contains(&document));
+    let packed = c.w.loose_document(&document).unwrap().packed().unwrap();
+    assert!(c.w.replace_packed(packed).unwrap());
+    assert_eq!(chunks(&mut c.w).len(), 1);
+    c.open_again();
+    assert_eq!(c.texts(), shown);
+    c.change_template("Agenda, changed");
+    assert_ne!(c.texts(), shown, "it still follows the template");
+    c.write("Call them");
+    assert_eq!(c.texts().last().map(String::as_str), Some("Call them"));
+}
+
+#[test]
+fn a_page_that_only_shows_its_template_is_never_loose() {
+    let mut c = Customers::new();
+    let document = Document::Page(c.page());
+    c.texts();
+    for _ in 0..2 {
+        assert!(!c.w.loose_documents().unwrap().contains(&document));
+        assert_eq!(c.w.loose_document(&document).err(), Some(Error::NotFound));
+        c.w.set_resting_bytes(0);
+        c.w.rest_unkept(|_| false);
+    }
+    assert!(!c.stored());
+}

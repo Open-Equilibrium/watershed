@@ -681,7 +681,8 @@ void main() {
         'only if 3: only if+ [Name, Date, Category, Amount, Paid]',
         'add action: action+ [set a field, add a row, change rows, '
             'assign to an agent, create a Page, show a notification]',
-        'runs as: Can edit [Can manage, <Can edit>, Can comment, Can view]',
+        'runs as: Can edit [Can manage, <Can edit>, Can suggest, Can comment, '
+            'Can view]',
       ],
     );
   });

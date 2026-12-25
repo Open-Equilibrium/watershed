@@ -328,7 +328,7 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    fn stored_proposal(&mut self, id: &ProposalId) -> Result<Proposal, Error> {
+    pub(crate) fn stored_proposal(&mut self, id: &ProposalId) -> Result<Proposal, Error> {
         self.stored_proposals()?
             .into_iter()
             .find(|kept| kept.id == *id)
@@ -576,12 +576,27 @@ impl<S: Store> Workspace<S> {
         by: &Permission,
         proposal: &ProposalId,
     ) -> Result<Applied, Error> {
+        self.approve_told(approver, by, proposal, None)
+    }
+
+    pub fn approve_told(
+        &mut self,
+        approver: &Actor,
+        by: &Permission,
+        proposal: &ProposalId,
+        told: Option<&str>,
+    ) -> Result<Applied, Error> {
         let stored = self.stored_proposal(proposal)?;
         let missing = missing(&stored.steps);
         for step in &stored.steps {
             self.authorize(approver, by, &step.mutation)
                 .and_then(|()| self.check_still_named(&stored.actor, &step.mutation))
                 .map_err(|error| gone(error, &missing))?;
+        }
+        if let Some(loss) = self.proposed_loss(&stored)?
+            && told != Some(loss.mark.as_str())
+        {
+            return Err(Error::Loses);
         }
         let prelude = self.unpropose(proposal, Ended::Allowed)?;
         if let Some(run) = stored.run {

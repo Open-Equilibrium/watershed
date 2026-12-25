@@ -191,6 +191,9 @@ impl<S: Store> Workspace<S> {
                 option.color,
             )?;
         }
+        for field in change.fields.iter().filter(|field| !field.added) {
+            self.field_retyped(table, &field.field, &mut written)?;
+        }
         for row in &change.rows {
             if row.added {
                 let (doc, index) = self.table_index(table)?;

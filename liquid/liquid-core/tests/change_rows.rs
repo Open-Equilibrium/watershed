@@ -6,13 +6,13 @@ use common::*;
 use liquid_core::{
     Allows, Applied, AreaId, Attention, AutomationId, AutomationSetup, AutomationStep, BlockId,
     Cell::{self, *},
-    CellChange, CellInput, ChangeRows, Created, Error, FieldId, FieldKind as Kind, Filter, Grant,
-    MAX_CHANGED_ROWS,
+    CellChange, CellInput, ChangeRows, Created, Error, FieldChange, FieldId, FieldKind as Kind,
+    Filter, Grant, MAX_CHANGED_ROWS,
     Match::{self, Is, IsNot, ThisRow},
     MovedCell,
     Mutation::{self, *},
-    OptionId, Origin, OutsideState, PlannedStep, Ran, Request, RowId, Step, Target, Template,
-    Trigger,
+    OptionId, Origin, OutsideState, PlannedStep, Ran, Request, RowId, Step, TableChange, Target,
+    Template, Trigger,
 };
 
 struct Plans {
@@ -754,6 +754,32 @@ fn a_link_that_goes_to_another_table_lets_each_part_be_taken_out() {
 
     let new = p.step(Vec::new(), vec![(&trip, gone())]);
     assert_eq!(p.save(vec![new]), Err(Error::WrongKind));
+}
+
+#[test]
+fn a_field_retyped_together_with_its_rows_turns_the_step_off_too() {
+    let mut p = Plans::new();
+    p.save(vec![p.finishes(p.open_ones())]).unwrap();
+    let status = FieldChange {
+        field: p.status.clone(),
+        added: false,
+        name: "Status".into(),
+        kind: Kind::Text,
+        several: false,
+        format: Default::default(),
+        link: None,
+        formula: String::new(),
+        found: false,
+    };
+    let change = TableChange {
+        fields: vec![status],
+        ..TableChange::of(p.tasks.clone())
+    };
+    let tables = vec![change];
+    let retyped = apply(&mut p.w, ChangeTables { tables }).unwrap();
+    p.off_since("Tasks", "Status");
+    p.w.revert(&owner(), &[retyped.action]).unwrap();
+    assert!(p.kept().on && p.kept().attention.is_none());
 }
 
 #[test]

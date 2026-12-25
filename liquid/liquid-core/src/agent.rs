@@ -220,6 +220,28 @@ impl<S: Store> Workspace<S> {
         Ok(hidden)
     }
 
+    pub(crate) fn hidden_values(
+        &mut self,
+        permission: &Permission,
+        page: &PageId,
+        block: &BlockId,
+    ) -> Result<Vec<String>, Error> {
+        if matches!(permission, Permission::Owner) {
+            return Ok(Vec::new());
+        }
+        let mut hidden = Vec::new();
+        for formula in self.value_formulas(page, block)? {
+            let context = Context::Line(page.clone(), block.clone());
+            for scope in self.reads(Root::Formula(context, formula.clone()))? {
+                if !self.permission_allows(permission, &scope)?.read {
+                    hidden.push(formula);
+                    break;
+                }
+            }
+        }
+        Ok(hidden)
+    }
+
     pub(crate) fn derived_reads(&mut self, mutation: &Mutation) -> Result<Vec<Scope>, Error> {
         let root = match mutation {
             Mutation::ChangeTables { tables } => return self.change_reads(tables),
@@ -677,6 +699,20 @@ impl<S: Store> Workspace<S> {
         }
     }
 
+    pub(crate) fn holds_back(
+        &mut self,
+        permission: &Permission,
+        mutation: &Mutation,
+    ) -> Result<bool, Error> {
+        match sensitive_kind(mutation) {
+            Some(kind) => self.sensitive_in(permission, kind),
+            None if crate::loss::may_lose(mutation) => {
+                Ok(self.sensitive_in(permission, Sensitive::Deletion)? && self.loses(mutation)?)
+            }
+            None => Ok(false),
+        }
+    }
+
     pub(crate) fn gate(
         &mut self,
         permission: &Permission,
@@ -727,10 +763,7 @@ impl<S: Store> Workspace<S> {
                 None => false,
             },
         };
-        let sensitive = match sensitive_kind(mutation) {
-            Some(kind) => self.sensitive_in(permission, kind)?,
-            None => false,
-        };
+        let sensitive = self.holds_back(permission, mutation)?;
         let needs_person = self.needs_person(mutation)?;
         if needs_person && matches!(mutation, Mutation::SetAutomationOn { on: true, .. }) {
             return Err(Error::NotAllowed);

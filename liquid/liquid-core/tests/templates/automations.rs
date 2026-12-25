@@ -444,6 +444,7 @@ fn an_automation_comes_along_as_can_edit_at_most() {
     let expected = [
         (Template::CanManage.id(), Template::CanEdit),
         (Template::CanEdit.id(), Template::CanEdit),
+        (Template::CanSuggest.id(), Template::CanSuggest),
         (Template::CanComment.id(), Template::CanComment),
         (Template::CanView.id(), Template::CanView),
         (r.role.clone(), Template::CanView),

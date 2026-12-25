@@ -7,7 +7,7 @@ use liquid_core::{
 };
 use serde_json::{Value, json};
 
-fn asks(w: &mut Workspace, agent: &Actor, mutation: Mutation) -> Result<Applied, Error> {
+pub(super) fn asks(w: &mut Workspace, agent: &Actor, mutation: Mutation) -> Result<Applied, Error> {
     w.apply(Request {
         actor: agent.clone(),
         origin: Origin::Cli,
@@ -16,7 +16,7 @@ fn asks(w: &mut Workspace, agent: &Actor, mutation: Mutation) -> Result<Applied,
 }
 
 impl Customers {
-    fn agent(&mut self, targets: Vec<(Target, Allows)>) -> Actor {
+    pub(super) fn agent(&mut self, targets: Vec<(Target, Allows)>) -> Actor {
         let grants = targets.into_iter();
         let grants = grants.map(|(target, allows)| Grant { target, allows });
         let role = role(&mut self.w, grants.collect(), Vec::new());
@@ -26,13 +26,18 @@ impl Customers {
         agent.unwrap()
     }
 
-    fn liq(&mut self, agent: &Actor, command: &str, args: Value) -> Result<Value, String> {
+    pub(super) fn liq(
+        &mut self,
+        agent: &Actor,
+        command: &str,
+        args: Value,
+    ) -> Result<Value, String> {
         let answer = self.w.cli(agent.clone(), command, args);
         let answer = answer.map(|(answer, _)| answer);
         answer.map_err(|failure| failure.code)
     }
 
-    fn hides_its_template(&mut self) -> PageId {
+    pub(super) fn hides_its_template(&mut self) -> PageId {
         let secret = area(&mut self.w, "Secret");
         let draft = page(&mut self.w, &secret, None, "Hidden plan");
         let (block, _) = section(&mut self.w, &draft, None, "Raise the price ");
@@ -50,7 +55,7 @@ impl Customers {
         as_template(&mut self.w, &draft, Copied::default())
     }
 
-    fn with_hidden_template() -> Self {
+    pub(super) fn with_hidden_template() -> Self {
         let mut c = Self::new();
         c.template = c.hides_its_template();
         apply(&mut c.w, sets(&c.table, Some(&c.template))).unwrap();

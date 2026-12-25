@@ -4,7 +4,6 @@ use std::fmt::Display;
 use liquid_channel::{Failure, MAX_CHANGE_BYTES, MAX_ROWS_PER_CHANGE, ROWS_DEFAULT, ROWS_MAX};
 use serde_json::{Map, Value, json};
 
-use crate::agent::Gate;
 use crate::cli::{Answer, Call, answer, missing, pick, sorting, usage};
 use crate::database::{self, Database, Field, valid_date};
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort, check_filter, check_sort};
@@ -702,7 +701,6 @@ impl<S: Store> Workspace<S> {
             None => vec![set],
         };
         small_enough(rows.iter().map(|cells| (1, cells)))?;
-        let filled = rows.iter().any(|cells| !cells.is_empty());
         let add = match only(rows) {
             Ok(cells) => Mutation::AddRow {
                 block,
@@ -711,12 +709,6 @@ impl<S: Store> Workspace<S> {
             },
             Err(rows) => Mutation::AddRows { block, rows },
         };
-        if filled && self.gate(call.permission, &add)? == Gate::Propose {
-            return Err(Failure::new(
-                "refused",
-                "This thread's Role only proposes rows, so a row cannot be added with values here.",
-            ));
-        }
         let applied = self.write_as(call, add)?;
         let mut added = answer(&applied);
         match &applied.created {

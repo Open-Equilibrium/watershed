@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, Change, ChangeHash, PatchAction, Prop, ROOT};
+use automerge::{AutoCommit, Change, ChangeHash, PatchAction, Prop, ROOT, ReadDoc};
 
 use crate::copies::Held;
 use crate::database;
@@ -70,6 +70,17 @@ pub(crate) fn setting(doc: &AutoCommit, table: &BlockId) -> Option<PageId> {
     let entry = database::entry(doc, table).ok()?;
     let id = model::string(doc, &entry, SETTING)?;
     (!id.is_empty()).then(|| PageId::stored(&id))
+}
+
+pub(crate) fn setting_at(
+    doc: &AutoCommit,
+    table: &BlockId,
+    heads: &[ChangeHash],
+) -> Option<PageId> {
+    let entry = database::entry(doc, table).ok()?;
+    let (value, _) = doc.get_at(&entry, SETTING, heads).ok()??;
+    let id = value.as_str().filter(|id| !id.is_empty())?;
+    Some(PageId::stored(id))
 }
 
 fn refused(sentence: &str) -> Error {
@@ -141,6 +152,10 @@ impl Follows {
     pub(crate) fn take_unstored(&mut self) -> Vec<Change> {
         let unstored = std::mem::take(&mut self.unstored).into_iter();
         unstored.map(|(_, change)| change).collect()
+    }
+
+    pub(crate) fn holds_unstored(&self) -> bool {
+        !self.unstored.is_empty()
     }
 
     pub(crate) fn stay_until(&mut self, now: u64) {
