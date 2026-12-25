@@ -4,7 +4,7 @@ use super::{Flaky, add_text, apply, created, new_page, new_table, row_query};
 use crate::{
     Actor, AgentProfileId, Allows, AreaId, Cell, ChartKind, ChartSetup, ChartSource, ChartValue,
     Created, Document, Error, FieldKind, Grant, Mutation, Origin, PageId, PersonId, Place, Purge,
-    Repository, Request, RoleSetup, SectionEdit, SourceKind, Target, Template, Workspace,
+    Repository, Request, RoleSetup, SectionEdit, SourceKind, Store, Target, Template, Workspace,
 };
 
 fn owner() -> Actor {
@@ -280,7 +280,7 @@ fn a_repository_returns_only_once_every_area_that_may_hold_it_can_be_read() {
     assert_eq!(w.sources(&area).unwrap().len(), 1);
 }
 
-fn scribe(w: &mut Workspace<Flaky>) -> Actor {
+pub(super) fn scribe<S: Store>(w: &mut Workspace<S>) -> Actor {
     let profile = AgentProfileId::new("scribe");
     let allow = Mutation::AllowAgentGrant {
         host: "desk".into(),

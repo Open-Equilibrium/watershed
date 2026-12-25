@@ -1,8 +1,12 @@
+use serde_json::Value;
+
+use super::damaged::scribe;
 use super::{apply, created, new_page};
 use crate::proposal::Staged;
 use crate::{
-    Actor, AgentProfileId, BlockId, Cell, Changed, Created, Document, Error, FieldId, FieldKind,
-    MemoryStore, Mutation, Origin, Permission, PersonId, Place, Proposal, RowId, Workspace,
+    Actor, AgentProfileId, AutomationSetup, BlockId, Cell, Changed, Created, Document, Error,
+    FieldChange, FieldId, FieldKind, MemoryStore, Mutation, NumberFormat, Origin, Permission,
+    PersonId, Place, Proposal, Request, RowChange, RowId, Step, TableChange, Trigger, Workspace,
 };
 
 struct Crew {
@@ -236,4 +240,74 @@ fn looking_at_a_proposal_keeps_the_index_of_its_table_exact() {
     let document = Document::Table(crew.table.clone());
     let kept = &crew.workspace.docs[&document].databases[&crew.table];
     assert_eq!(entries(kept), before);
+}
+
+#[test]
+fn no_request_can_say_that_a_value_it_changes_was_only_read_again() {
+    let person = Actor::Person(PersonId::new("benni"));
+    for says_so in [false, true] {
+        let mut crew = Crew::new(&["Mara"]);
+        let (table, row) = (crew.table.clone(), crew.rows[0].clone());
+        let code = FieldId::new().unwrap();
+        let change = |added: bool, kind: FieldKind, value: Cell| Mutation::ChangeTables {
+            tables: vec![TableChange {
+                fields: vec![FieldChange {
+                    field: code.clone(),
+                    added,
+                    name: "Code".into(),
+                    kind,
+                    several: false,
+                    format: NumberFormat::default(),
+                    link: None,
+                    formula: String::new(),
+                    found: true,
+                }],
+                rows: vec![RowChange::of(row.clone(), vec![(code.clone(), value)])],
+                ..TableChange::of(table.clone())
+            }],
+        };
+        let w = &mut crew.workspace;
+        apply(w, change(true, FieldKind::Number, Cell::Number(12.))).unwrap();
+        let setup = Box::new(AutomationSetup {
+            name: "Tell".into(),
+            trigger: Some(Trigger::FieldChanged(table.clone(), code.clone())),
+            conditions: Vec::new(),
+            steps: vec![
+                Step::Notify {
+                    message: "Changed".into(),
+                }
+                .into(),
+            ],
+            outside: false,
+        });
+        apply(w, Mutation::CreateAutomation { setup }).unwrap();
+        let asked = |kind: FieldKind, value: Cell| -> Mutation {
+            let mut asked = serde_json::to_value(change(false, kind, value)).unwrap();
+            if says_so {
+                asked["ChangeTables"]["tables"][0]["rows"][0]["kept"] = Value::Bool(true);
+            }
+            serde_json::from_value(asked).unwrap()
+        };
+
+        let actor = scribe(w);
+        let proposed = w.apply(Request {
+            actor,
+            origin: Origin::Cli,
+            mutation: asked(FieldKind::Text, Cell::Text("7".into())),
+        });
+        let Some(Created::Proposal(id)) = proposed.unwrap().created else {
+            panic!("a Proposal")
+        };
+        let waiting = w.proposals().unwrap().remove(0);
+        let loss = w.proposed_loss(&waiting).unwrap().unwrap();
+        w.approve_told(&person, &Permission::Owner, &id, Some(&loss.mark))
+            .unwrap();
+        assert!(w.history(None, 1).unwrap()[0].quiet, "{says_so}");
+        let (_, index) = w.table_index(&table).unwrap();
+        assert_eq!(index.cell(&row, &code), Cell::Text("7".into()));
+        assert!(!index.chosen_by_person(&row, &code), "{says_so}");
+
+        let own = apply(w, asked(FieldKind::Number, Cell::Number(8.))).unwrap();
+        assert_eq!(own.ran.len(), 1, "{says_so}");
+    }
 }

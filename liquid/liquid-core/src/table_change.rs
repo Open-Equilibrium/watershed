@@ -66,8 +66,8 @@ pub struct RowChange {
     pub added: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cells: Vec<(FieldId, Cell)>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub kept: bool,
+    #[serde(skip)]
+    pub(crate) kept: bool,
 }
 
 impl RowChange {
