@@ -79,10 +79,7 @@ pub(crate) fn held(doc: &AutoCommit, map: &ObjId, key: &str, heads: Heads) -> Op
         None => doc.get(map, key),
     };
     let (value, id) = found.ok().flatten()?;
-    Some(match value {
-        automerge::Value::Object(kind) => Held::Object(kind, id),
-        automerge::Value::Scalar(value) => Held::Scalar(value.into_owned()),
-    })
+    Some(Held::read(value, id))
 }
 
 pub(crate) fn by_key(doc: &AutoCommit, map: &ObjId, key: &str, heads: Heads) -> Option<ObjId> {
@@ -413,14 +410,6 @@ fn cell(path: &[Step], key: &str) -> Option<Cell> {
     (blocks == model::BLOCKS && rows == database::ROWS).then(|| (row.clone(), field.to_owned()))
 }
 
-fn keys_of(then: &Moment, map: Option<&ObjId>) -> Vec<String> {
-    match (map, then.heads) {
-        (None, _) => Vec::new(),
-        (Some(map), Some(heads)) => then.doc.keys_at(map, heads).collect(),
-        (Some(map), None) => then.doc.keys(map).collect(),
-    }
-}
-
 fn is_open(key: &str, held: &Held) -> bool {
     matches!(held, Held::Scalar(value) if value.as_str().is_some_and(|mark| is_open_mark(key, mark)))
 }
@@ -457,11 +446,12 @@ pub(crate) fn shown_in(doc: &AutoCommit, map: &ObjId, key: &str, heads: Heads) -
 }
 
 fn shown(then: &Moment, (map, path): (&ObjId, &[Step]), key: &str) -> Option<Held> {
+    let (held, several) = then.shown(map, key);
     let [table @ .., Step::Key(cells)] = path else {
-        return then.held(map, key);
+        return held;
     };
-    if table.len() != 4 || cells != database::CELLS {
-        return then.held(map, key);
+    if !several || table.len() != 4 || cells != database::CELLS {
+        return held;
     }
     let found = match then.heads {
         Some(heads) => then.doc.get_all_at(map, key, heads),
@@ -470,29 +460,24 @@ fn shown(then: &Moment, (map, path): (&ObjId, &[Step]), key: &str) -> Option<Hel
     let mut chosen: Vec<Held> = Vec::new();
     for (value, _) in found.ok()?.into_iter().rev() {
         let automerge::Value::Scalar(value) = value else {
-            return then.held(map, key);
+            return held;
         };
         chosen.push(Held::Scalar(value.into_owned()));
     }
-    if chosen.len() > 1 {
-        let row = then.at(table)?;
-        if let Some(Held::Scalar(mark)) = then.held(&row, &format!("{MARK}{key}"))
-            && let Some(filled) = mark.as_str().and_then(filled_by)
-            && chosen.iter().any(|chosen| *chosen != filled)
-        {
-            chosen.retain(|chosen| *chosen != filled);
-        }
-        let spot = |chosen| (place_of(then, path, (key, &chosen)), chosen);
-        let mut placed: Vec<_> = chosen.into_iter().map(spot).collect();
-        placed.sort_by(|(one, _), (other, _)| match (one, other) {
-            (Some((one, a)), Some((other, b))) => {
-                compare((one.as_deref(), a), (other.as_deref(), b))
-            }
-            _ => one.is_none().cmp(&other.is_none()),
-        });
-        return placed.into_iter().next().map(|(_, chosen)| chosen);
+    let row = then.at(table)?;
+    if let Some(Held::Scalar(mark)) = then.held(&row, &format!("{MARK}{key}"))
+        && let Some(filled) = mark.as_str().and_then(filled_by)
+        && chosen.iter().any(|chosen| *chosen != filled)
+    {
+        chosen.retain(|chosen| *chosen != filled);
     }
-    chosen.into_iter().next()
+    let spot = |chosen| (place_of(then, path, (key, &chosen)), chosen);
+    let mut placed: Vec<_> = chosen.into_iter().map(spot).collect();
+    placed.sort_by(|(one, _), (other, _)| match (one, other) {
+        (Some((one, a)), Some((other, b))) => compare((one.as_deref(), a), (other.as_deref(), b)),
+        _ => one.is_none().cmp(&other.is_none()),
+    });
+    placed.into_iter().next().map(|(_, chosen)| chosen)
 }
 
 fn filled_by(mark: &str) -> Option<Held> {
@@ -578,11 +563,11 @@ impl KeysOfRow {
             for then in moments {
                 let row = then.at(path);
                 let cells = (row.as_ref()).and_then(|row| then.map(row, database::CELLS));
-                for key in keys_of(then, cells.as_ref()) {
+                for key in cells.iter().flat_map(|cells| then.keys(cells)) {
                     let of = found.entry(values::field_of(&key).to_owned()).or_default();
                     of.cells.insert(key);
                 }
-                for key in keys_of(then, row.as_ref()) {
+                for key in row.iter().flat_map(|row| then.keys(row)) {
                     if let Some(of) = beside_cell(&key).map(values::field_of) {
                         found.entry(of.to_owned()).or_default().marks.insert(key);
                     }
@@ -971,8 +956,11 @@ impl Inverse {
         }))
     }
 
-    fn write(self, doc: &mut AutoCommit, gone: &Gone) -> Result<Made, Error> {
+    fn write(mut self, doc: &mut AutoCommit, gone: &Gone) -> Result<Made, Error> {
         let mut copies = Made::default();
+        let hides =
+            |key: &str, value: &Option<Held>| key == model::DELETED && *value == Some(HIDDEN);
+        self.maps.sort_by_key(|(_, key, value)| !hides(key, value));
         for (map, key, value) in self.maps {
             let shared = by_key(doc, &map, &key, None).filter(|_| always_there(&map, &key));
             match value {

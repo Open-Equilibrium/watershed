@@ -228,11 +228,14 @@ pub fn shown(values: &Values, zoom: f64) -> Json {
     if has(values, "contain", "layout") || word(values, "content-visibility") == "auto" {
         shown.insert("baseline".into(), json!("none"));
     }
-    if contained
-        || ["size", "inline-size"]
-            .iter()
-            .any(|word| has(values, "container-type", word))
-    {
+    let holding = ["size", "inline-size"];
+    let holding = holding
+        .iter()
+        .any(|word| has(values, "container-type", word));
+    if contained || holding {
+        if shown.get("display").is_some_and(|kind| kind == "block") {
+            shown.insert("display".into(), json!("flow-root"));
+        }
         for tracks in ["grid-template-rows", "grid-template-columns"] {
             if shown.get(tracks).is_some_and(|held| held == "subgrid") {
                 shown.remove(tracks);

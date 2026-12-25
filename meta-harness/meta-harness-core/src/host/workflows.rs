@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -217,6 +219,27 @@ pub(crate) async fn answer(
         payload["reason"] = json!(reason);
     }
     client.call("workflows.answer", payload).await.map(|_| ())
+}
+
+pub(crate) async fn threads(
+    client: &Client,
+    run_id: &str,
+) -> Result<BTreeMap<String, String>, String> {
+    let (mut threads, mut run) = (BTreeMap::new(), Some(run_id.to_owned()));
+    while let Some(id) = run {
+        let detail = client.call("workflows.get", json!({"runId": id})).await?;
+        let steps = each(&detail["steps"]).map(|step| (step, step));
+        let asked = each(&detail["questions"]).map(|question| (question, &question["thread"]));
+        for (named, at) in asked.chain(steps) {
+            if at["environmentId"].is_null()
+                && let Some(thread) = at["threadId"].as_str()
+            {
+                threads.insert(thread.to_owned(), text(&named["name"]));
+            }
+        }
+        run = optional(&detail["run"]["parentRunId"]);
+    }
+    Ok(threads)
 }
 
 pub(crate) async fn resume(client: &Client, run_id: &str) -> Result<(), String> {

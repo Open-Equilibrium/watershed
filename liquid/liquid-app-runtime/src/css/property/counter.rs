@@ -3,7 +3,7 @@ use crate::css::tokens::{Token, split, trimmed, words};
 use crate::css::value::{Context, Quantity, evaluate};
 use serde_json::{Value as Json, json};
 
-pub const STYLES: &str = "none disc circle square disclosure-open disclosure-closed decimal decimal-leading-zero lower-alpha lower-latin upper-alpha upper-latin lower-roman upper-roman lower-greek";
+pub const STYLES: &str = "none disc circle square disclosure-open disclosure-closed decimal decimal-leading-zero lower-alpha lower-latin upper-alpha upper-latin lower-roman upper-roman lower-greek arabic-indic bengali cambodian devanagari gujarati gurmukhi kannada khmer lao malayalam mongolian myanmar oriya persian tamil telugu thai tibetan urdu";
 
 pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     let json = match name {

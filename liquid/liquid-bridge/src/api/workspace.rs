@@ -97,6 +97,8 @@ pub enum BridgeMutationKind {
     DeleteTable,
     RenameDatabase,
     SetTableIcon,
+    SetPageTemplate,
+    StartPagesAgain,
     AddField,
     AddIdField,
     SetPrefix,
@@ -388,6 +390,32 @@ pub struct BridgeProposal {
     pub area: Option<String>,
     pub under: Option<String>,
     pub joins: Option<String>,
+    pub loss: Option<BridgeLoss>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeLoss {
+    pub mark: String,
+    pub fields: Vec<BridgeFieldLoss>,
+}
+
+#[frb]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeFieldLoss {
+    pub table: String,
+    pub name: String,
+    pub kind: Option<BridgeFieldKind>,
+    #[frb(default = false)]
+    pub links: bool,
+    pub rows: i64,
+    pub shown: Vec<BridgeLost>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeLost {
+    pub title: String,
+    pub from: String,
+    pub to: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -399,6 +427,7 @@ pub enum BridgeGrantState {
     Unlinked,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeAgentGrant {
     pub host: String,
@@ -410,6 +439,8 @@ pub struct BridgeAgentGrant {
     pub area: Option<String>,
     pub expires: Option<i64>,
     pub state: BridgeGrantState,
+    #[frb(default = "const []")]
+    pub offered: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -590,6 +621,7 @@ pub struct BridgeIdOffer {
     pub new_numbers: i64,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeRowPage {
     pub page: String,
@@ -599,6 +631,8 @@ pub struct BridgeRowPage {
     pub title: String,
     pub written: bool,
     pub moved_to: Option<String>,
+    #[frb(default = false)]
+    pub starts_again: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

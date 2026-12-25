@@ -21,7 +21,7 @@ function asset(url) {
   return readFileSync(new URL(own ? name : `../../assets/fonts/${name}`, folder));
 }
 
-async function mount({ css, view }) {
+async function mount({ css, view, entry }) {
   const kept = view.replace(/\{"(.*?)"\}/g, (_, text) => JSON.parse(`"${text}"`).replace(/ /g, "\ue000").replace(/\n/g, "\ue001").replace(/\t/g, "\ue002"));
   const xml = kept.replace(/((?:data|aria)-[a-z-]+)=\{(true|false)\}/g, '$1="$2"').replace(/\s[\w-]+=\{false\}/g, "").replace(/=\{true\}/g, '=""').replace(/=\{(.*?)\}/g, '="$1"');
   const source = new DOMParser().parseFromString(xml, "text/xml");
@@ -60,6 +60,13 @@ async function mount({ css, view }) {
   const style = document.createElement("style");
   style.textContent = css;
   document.head.append(style);
+  if (entry) {
+    const more = document.createElement("style");
+    more.textContent = `@import "./${entry}";`;
+    const loaded = new Promise(done => more.addEventListener("load", done));
+    document.head.append(more);
+    await loaded;
+  }
   await Promise.all([...document.fonts].map(face => face.load().catch(() => null)));
   document.body.append(make(source.documentElement, false));
 }
@@ -154,8 +161,8 @@ async function snapshots(page, tools, item, scale, engine) {
       await page.setViewportSize({ width, height: HEIGHT });
       await page.emulateMedia({ colorScheme: theme, reducedMotion: options.reduced ? "reduce" : "no-preference" });
       await page.mouse.move(width - 1, HEIGHT - 1);
-      await page.goto(ORIGIN);
-      await page.evaluate(mount, { css: `${BASE}\n${item.css}\n${item.chrome}`, view: item.view });
+      await page.goto(`${ORIGIN}?${cases.indexOf(item)}`);
+      await page.evaluate(mount, { css: `${BASE}\n${item.css}\n${item.chrome}`, view: item.view, entry: item.sheets[0]?.[0] });
       await page.evaluate(() => Promise.all([document.fonts.ready, ...[...document.images].map(image => image.decode())]));
       if (item.script) await page.evaluate(script => new Function("canvas", script)(document.querySelector("canvas")), item.script);
       await settle(page, item);
@@ -195,6 +202,8 @@ async function drawn(engine, options, scale) {
       const url = new URL(route.request().url());
       if (url.pathname === "/nothing.eot") return route.abort();
       if (url.pathname === "/") return route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Case</title>" });
+      const sheet = url.pathname.endsWith(".css") && new Map(cases[new URL(route.request().frame().url()).search.slice(1)].sheets).get(url.pathname.slice(1));
+      if (sheet) return route.fulfill({ contentType: "text/css", body: sheet });
       return route.fulfill({ contentType: TYPES[url.pathname.split(".").pop()], body: asset(url) });
     });
     const [page, tools] = [await context.newPage(), await context.newPage()];

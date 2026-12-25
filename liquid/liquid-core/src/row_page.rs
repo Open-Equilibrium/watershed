@@ -6,6 +6,7 @@ use automerge::{ActorId, AutoCommit, ROOT, ReadDoc};
 use crate::database::{Index, Indexed};
 use crate::model::{self, BLOCKS, TABLE, TABLES, VIEWS, WRITTEN};
 use crate::numbering;
+use crate::order::Order;
 use crate::revision::{Part, Parts};
 use crate::root_map;
 use crate::row_move::{self, RowAt};
@@ -18,7 +19,7 @@ use crate::{
 
 const ROW: &str = "row";
 const EXCERPT: usize = 200;
-const CLOSED: &str = "This is the earlier Page of a row that was moved to another Area. It can be read, not changed.";
+pub(crate) const CLOSED: &str = "This is the earlier Page of a row that was moved to another Area. It can be read, not changed.";
 pub(crate) const FIXED: &str = "This Page belongs to a row: it is named by the row's first field and moves, is protected and is deleted with it.";
 
 fn digest(table: &BlockId, row: &RowId) -> [u8; 16] {
@@ -34,6 +35,14 @@ fn begin(device: &ActorId, table: &BlockId, row: &RowId) -> Result<Loaded, Error
     let fields = [(TABLE, table.as_str()), (ROW, row.as_str())];
     let doc = root_map::begin(digest(table, row), &fields, &[BLOCKS, VIEWS])?;
     Ok(Loaded::new(model::written_by(device, doc)?, 0))
+}
+
+pub(crate) fn has_content(doc: &AutoCommit, order: &Order) -> bool {
+    order.placed_views().any(|view| {
+        view.kind != BlockKind::Section
+            || model::section_text(doc, view.block.as_str())
+                .is_some_and(|text| text.chars().any(|c| c != '\n'))
+    })
 }
 
 #[derive(Default)]
@@ -134,6 +143,8 @@ pub struct RowPlace {
     pub title: String,
     pub written: bool,
     pub moved_to: Option<(BlockId, RowId)>,
+    pub shows: Option<PageId>,
+    pub starts_again: bool,
 }
 
 #[derive(Clone)]
@@ -162,6 +173,8 @@ impl<S: Store> Workspace<S> {
                 table,
                 row,
                 written: true,
+                shows: None,
+                starts_again: false,
             }));
         }
         let index = match self.table_index(&table) {
@@ -177,13 +190,19 @@ impl<S: Store> Workspace<S> {
         else {
             return Ok(None);
         };
+        let shows = match written {
+            true => None,
+            false => self.shown_template(page)?,
+        };
         Ok(Some(RowPlace {
             page: page.clone(),
             area: self.live_table_area(&table)?,
             title: self.row_title(&table, &row)?,
+            starts_again: written && self.table_shows(&table)?.is_some(),
             table,
             row,
             written,
+            shows,
             moved_to: None,
         }))
     }
@@ -483,11 +502,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn holds_content(&mut self, page: &PageId) -> Result<bool, Error> {
         let (doc, order) = self.page(page)?;
-        Ok(order.placed_views().any(|view| {
-            view.kind != BlockKind::Section
-                || model::section_text(doc, view.block.as_str())
-                    .is_some_and(|text| text.chars().any(|c| c != '\n'))
-        }))
+        Ok(has_content(doc, order))
     }
 
     pub(crate) fn mark_row_pages(&mut self, written: &mut Written) -> Result<(), Error> {
@@ -506,7 +521,10 @@ impl<S: Store> Workspace<S> {
             let Some((table, row)) = self.row_of(&page)? else {
                 continue;
             };
-            let holds = self.holds_content(&page)?;
+            if self.begins(&page) {
+                written.absorb(self.begin_page(&page)?);
+            }
+            let holds = self.holds_own(&page)?;
             let (doc, index) = match self.database_index(&table) {
                 Ok(found) => found,
                 Err(Error::NotFound) => continue,
@@ -602,7 +620,7 @@ impl<S: Store> Workspace<S> {
         Ok(written
             .touched
             .into_iter()
-            .filter(|document| matches!(document, Document::Table(_) | Document::Workspace))
+            .filter(|document| !matches!(document, Document::Page(_)))
             .collect())
     }
 
@@ -625,9 +643,10 @@ impl<S: Store> Workspace<S> {
         template: &PageId,
     ) -> Result<Option<(Mutation, Written)>, Error> {
         let page = self.row_page(table, row)?;
-        if self.holds_content(&page)? {
+        if self.holds_own(&page)? {
             return Ok(None);
         }
+        self.hold_as_stored(&page)?;
         let mut written = self.write_insert_template(&page, None, template)?;
         self.mark_row_pages(&mut written)?;
         let made = Mutation::InsertTemplate {
@@ -694,11 +713,12 @@ impl<S: Store> Workspace<S> {
         &mut self,
         table: &BlockId,
     ) -> Result<Vec<Document>, Error> {
-        let EverRows { added, written } = self.ever_rows(table)?;
-        let pages = self.pages_belonging(table, written)?.into_iter();
-        let mut documents: Vec<Document> = pages.map(Document::Page).collect();
-        let added = self.pages_belonging(table, added)?.into_iter();
-        documents.extend(added.map(Document::Comments));
+        let EverRows { mut added, written } = self.ever_rows(table)?;
+        added.extend(written);
+        let pages = self.pages_belonging(table, added)?.into_iter();
+        let mut documents: Vec<Document> = pages
+            .flat_map(|page| [Document::Page(page.clone()), Document::Comments(page)])
+            .collect();
         if self.table_name(table)?.is_some() {
             let live: HashSet<PageId> = self.table_index(table)?.1.pages(table).collect();
             documents.retain(|document| match document {
