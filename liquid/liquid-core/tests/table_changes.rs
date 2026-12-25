@@ -98,10 +98,7 @@ impl Sheet {
                         (&note, Cell::Number(0.5)),
                     ],
                 ),
-                RowChange {
-                    added: true,
-                    ..cells(&third, vec![(&self.name, text("Nordwind"))])
-                },
+                RowChange::new(third.clone(), vec![(self.name.clone(), text("Nordwind"))]),
             ],
             ..self.change()
         };
@@ -173,10 +170,7 @@ fn a_change_with_one_wrong_part_writes_nothing() {
         ),
         (cells(&gone, vec![(&s.name, text("a"))]), Error::NotFound),
         (
-            RowChange {
-                added: true,
-                ..cells(&known, vec![])
-            },
+            RowChange::new(known, Vec::new()),
             Error::Refused("That id is already in use.".into()),
         ),
     ];
