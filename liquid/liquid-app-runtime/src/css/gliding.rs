@@ -613,7 +613,7 @@ mod tests {
         let mut answer = |class: &str, from: usize, now| {
             let one = |at: usize| {
                 let words = json!({"type": "p", "props": {}, "children": ["x"]});
-                json!({"type": "div", "props": {"className": class, "key": at.to_string()}, "children": [words]})
+                json!({"type": "div", "props": {"className": class, "key": at}, "children": [words]})
             };
             let all: Vec<_> = (from..80).map(one).collect();
             let page = json!({"type": "main", "props": {}, "children": all});

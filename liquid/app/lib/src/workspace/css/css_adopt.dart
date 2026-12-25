@@ -6,7 +6,7 @@ import 'css_motion.dart';
 import 'css_svg_shape.dart';
 import 'css_value.dart';
 
-void adopt(Box old, Box next, double now) {
+void adopt(Box old, Box next, double now, {bool reopened = false}) {
   if (identical(old, next)) return;
   next
     ..token = old.token
@@ -30,21 +30,21 @@ void adopt(Box old, Box next, double now) {
   next.motion?.retarget(old.base, next.base, now);
   if (next.glide != null) next.motion ??= Motion();
   next.motion?.glide(next.glide, next.base, now);
-  _pair(old.children, next.children, now);
-  if (old.inlines.isNotEmpty) _pair(old.inlines, next.inlines, now);
-}
-
-void _pair(List<Box> old, List<Box> next, double now) {
-  for (final (before, after) in _matches(old, next)) {
-    adopt(before, after, now);
+  for (final (before, after) in _matches(old, next, reopened)) {
+    adopt(before, after, now, reopened: reopened);
   }
 }
 
-List<(Box, Box)> _matches(List<Box> old, List<Box> next) {
+Iterable<(Box, Box)> _matches(Box old, Box next, bool reopened) => [
+  ..._among(old.children, next.children, reopened),
+  if (old.inlines.isNotEmpty) ..._among(old.inlines, next.inlines, reopened),
+];
+
+List<(Box, Box)> _among(List<Box> old, List<Box> next, bool reopened) {
   final known = <(Object, int), Box>{};
   final counts = <Object, int>{};
   (Object, int) name(Box box) {
-    final name = (box.tag, box.props['key']);
+    final name = (box.tag, reopened ? null : box.props['key']);
     return (name, counts.update(name, (n) => n + 1, ifAbsent: () => 0));
   }
 
@@ -58,7 +58,7 @@ List<(Box, Box)> _matches(List<Box> old, List<Box> next) {
   ];
 }
 
-bool pairs(Box old, Box next, Set<Box> reused) {
+bool pairs(Box old, Box next, Set<Box> reused, {bool reopened = false}) {
   var found = 0;
   bool alike(Box a, Box b) {
     if (identical(a, b)) {
@@ -66,10 +66,7 @@ bool pairs(Box old, Box next, Set<Box> reused) {
       return true;
     }
     if (reused.contains(a) || reused.contains(b)) return false;
-    return [
-      ..._matches(a.children, b.children),
-      if (a.inlines.isNotEmpty) ..._matches(a.inlines, b.inlines),
-    ].every((pair) => alike(pair.$1, pair.$2));
+    return _matches(a, b, reopened).every((pair) => alike(pair.$1, pair.$2));
   }
 
   return alike(old, next) && found == reused.length;

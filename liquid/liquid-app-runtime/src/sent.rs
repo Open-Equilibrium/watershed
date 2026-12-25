@@ -174,13 +174,13 @@ fn whole(node: &Value, told: &Told) -> Value {
     Value::Object(made)
 }
 
-type Name<'n> = (&'n str, Option<&'n str>, usize);
+type Name<'n> = (&'n str, Option<u64>, usize);
 
 fn names(children: &[Value]) -> impl Iterator<Item = Option<Name<'_>>> {
     let mut counts = HashMap::new();
     children.iter().map(move |child| {
         let kind = child["type"].as_str()?;
-        let key = child["props"]["key"].as_str();
+        let key = child["props"]["key"].as_u64();
         let count = counts.entry((kind, key)).or_insert(0);
         *count += 1;
         Some((kind, key, *count))
@@ -422,7 +422,7 @@ mod tests {
                 .collect();
             let mut node = json!({"type": kind, "id": if self.below(9) == 0 { json!(null) } else { json!(self.below(9)) }, "s": self.below(styles), "props": {}, "children": children});
             match self.below(12) {
-                0..=2 => node["props"]["key"] = json!(format!("/.{}", self.below(4))),
+                0..=2 => node["props"]["key"] = json!(self.below(4)),
                 3 => node["mk"] = json!([self.below(styles), "1."]),
                 4 => node["f"] = json!(self.below(styles)),
                 5 => node["mv"] = json!([[0, 1], [self.below(styles)], []]),
