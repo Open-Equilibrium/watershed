@@ -29479,6 +29479,7 @@ impl SseDecode for crate::api::automation::BridgeAttentionKind {
             1 => crate::api::automation::BridgeAttentionKind::FieldRemoved,
             2 => crate::api::automation::BridgeAttentionKind::OptionRemoved,
             3 => crate::api::automation::BridgeAttentionKind::TemplateDeleted,
+            4 => crate::api::automation::BridgeAttentionKind::FieldChanged,
             _ => unreachable!("Invalid variant for BridgeAttentionKind: {}", inner),
         };
     }
@@ -50649,6 +50650,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::automation::BridgeAttentionKi
             Self::FieldRemoved => 1.into_dart(),
             Self::OptionRemoved => 2.into_dart(),
             Self::TemplateDeleted => 3.into_dart(),
+            Self::FieldChanged => 4.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -66304,6 +66306,7 @@ impl SseEncode for crate::api::automation::BridgeAttentionKind {
                 crate::api::automation::BridgeAttentionKind::FieldRemoved => 1,
                 crate::api::automation::BridgeAttentionKind::OptionRemoved => 2,
                 crate::api::automation::BridgeAttentionKind::TemplateDeleted => 3,
+                crate::api::automation::BridgeAttentionKind::FieldChanged => 4,
                 _ => {
                     unimplemented!("");
                 }

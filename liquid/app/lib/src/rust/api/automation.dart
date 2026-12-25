@@ -125,6 +125,7 @@ enum BridgeAttentionKind {
   fieldRemoved,
   optionRemoved,
   templateDeleted,
+  fieldChanged,
 }
 
 class BridgeAutomationSetup {
