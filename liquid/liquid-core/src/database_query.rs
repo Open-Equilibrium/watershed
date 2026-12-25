@@ -733,7 +733,7 @@ pub(crate) fn by_formula(database: &Database, query: &RowQuery) -> bool {
 
 pub(crate) fn value_cell(value: &crate::Value) -> Option<Cell> {
     match value {
-        crate::Value::Number(number) => Some(Cell::Number(*number)),
+        crate::Value::Number(number) => Some(Cell::Number(crate::formula::round15(*number))),
         crate::Value::Text(text) if !text.is_empty() => Some(Cell::Text(text.clone())),
         crate::Value::Bool(checked) => Some(Cell::Checkbox(*checked)),
         crate::Value::Blank | crate::Value::Text(_) | crate::Value::Error(_) => None,
