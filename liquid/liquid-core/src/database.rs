@@ -49,6 +49,7 @@ pub const MAX_FILES: usize = 100;
 pub struct Database {
     pub name: String,
     pub fields: Vec<Field>,
+    pub page_template: Option<crate::PageId>,
 }
 
 impl Field {
@@ -2445,6 +2446,9 @@ pub(crate) fn copy(
 ) -> Result<(), Error> {
     let source = entry(from, from_block)?;
     let copied = model::insert(to, BLOCKS, to_block.as_str(), &[(KIND, DATABASE)])?;
+    if let Some(template) = crate::page_template::setting(from, from_block) {
+        crate::page_template::set(to, to_block, &template)?;
+    }
     let fields = to.put_object(&copied, FIELDS, ObjType::Map)?;
     let rows = to.put_object(&copied, ROWS, ObjType::Map)?;
     let mut linked = HashMap::new();
@@ -2603,6 +2607,7 @@ pub(crate) fn read(doc: &AutoCommit, block: &BlockId) -> Result<Option<Database>
     Ok(Some(Database {
         name: String::new(),
         fields: listed(doc, &map(doc, &entry, FIELDS)?),
+        page_template: crate::page_template::setting(doc, block),
     }))
 }
 

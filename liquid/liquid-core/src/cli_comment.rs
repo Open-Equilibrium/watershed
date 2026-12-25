@@ -2,7 +2,6 @@ use liquid_channel::{COMMENTS_DEFAULT, COMMENTS_MAX, Failure};
 use serde_json::{Value, json};
 
 use crate::cli::{Answer, Call, answer, missing, usage};
-use crate::role::Scope;
 use crate::store::Store;
 use crate::{Comment, CommentId, Created, Mutation, PageId, Workspace};
 
@@ -38,10 +37,11 @@ impl<S: Store> Workspace<S> {
         let found = CommentId::parse(given)
             .map(|comment| Ok::<_, Failure>((self.page_of_comment(&comment)?, comment)))
             .transpose()?;
-        if let Some((Some(page), comment)) = found
-            && self.may_read(call, &Scope::Page(page.clone()))?
-        {
-            return Ok((page, comment));
+        if let Some((Some(page), comment)) = found {
+            let place = self.place_scope(&page)?;
+            if self.may_read(call, &place)? {
+                return Ok((page, comment));
+            }
         }
         Err(missing("comment"))
     }

@@ -12,7 +12,7 @@ use crate::model::{self, DELETED, WRITTEN};
 use crate::numbering;
 use crate::template::Names;
 
-fn key(patch: &Patch) -> Option<&str> {
+pub(crate) fn key(patch: &Patch) -> Option<&str> {
     match &patch.action {
         PatchAction::PutMap { key, .. } | PatchAction::DeleteMap { key } => Some(key),
         _ => None,
