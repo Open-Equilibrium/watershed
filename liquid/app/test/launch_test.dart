@@ -116,7 +116,7 @@ void main() {
       expect(await links.host(null).capabilitiesFollows(), north);
       expect(local.calls, contains('follow Workspace'));
       await expectLater(
-        links.host(studio).capabilitiesFollows(),
+        () => links.host(studio).capabilitiesFollows(),
         throwsA(isA<AgentHostsError>()),
       );
     });
@@ -153,7 +153,7 @@ void main() {
             .host(studio, 'env-old')
             .capabilitiesCheck('mail.json', '{}', mcpServer: true),
       ]) {
-        await expectLater(send(), throwsStateError);
+        await expectLater(send, throwsStateError);
       }
       expect(now.calls, isEmpty);
     });

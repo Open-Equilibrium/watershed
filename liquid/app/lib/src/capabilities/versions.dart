@@ -54,9 +54,9 @@ class ServerVersions(CapabilitiesSync sync, {super.clock})
     final counts = await Future.wait([
       for (final address in online)
         Future.sync(
-              links
+              () => links
                   .host(address, links.environmentOf(address))
-                  .capabilitiesSetThreads,
+                  .capabilitiesSetThreads(),
             )
             .timeout(_patience)
             .then<int?>(
