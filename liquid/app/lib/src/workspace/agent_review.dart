@@ -15,6 +15,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'history_dialog.dart' show agentName, whenOf;
 import 'reread.dart';
+import 'revert_work.dart';
 import 'workspace_state.dart';
 
 typedef _Place = ({
@@ -22,13 +23,19 @@ typedef _Place = ({
   String block,
   String? row,
   String? field,
+  String? option,
 });
 
-_Place _placeOf(BridgeReviewMark mark) =>
-    (kind: mark.kind, block: mark.block, row: mark.row, field: mark.field);
+_Place _placeOf(BridgeReviewMark mark) => (
+  kind: mark.kind,
+  block: mark.block,
+  row: mark.row,
+  field: mark.field,
+  option: mark.option,
+);
 
 _Place _inRow(String table, String row) =>
-    (kind: null, block: table, row: row, field: null);
+    (kind: null, block: table, row: row, field: null, option: null);
 
 SeamChange _changeOf(BridgePending pending) =>
     (id: pending.action, at: pending.at);
@@ -72,7 +79,7 @@ class PageReview(
     final byBlock = <String, Set<int>>{};
     for (final mark in marks.marks) {
       if (!_pendings.containsKey(mark.action)) continue;
-      final (kind: _, :block, :row, field: _) = _placeOf(mark);
+      final BridgeReviewMark(:block, :row) = mark;
       places.putIfAbsent(_placeOf(mark), () => mark);
       if (row != null) {
         places.putIfAbsent(_inRow(block, row), () => mark);
@@ -144,7 +151,15 @@ class PageReview(
     String block, {
     String? row,
     String? field,
-  }) => _places[(kind: kind, block: block, row: row, field: field)];
+    String? option,
+  }) =>
+      _places[(
+        kind: kind,
+        block: block,
+        row: row,
+        field: field,
+        option: option,
+      )];
 
   BridgeReviewMark? block(String block) => _find(.block, block);
 
@@ -153,6 +168,12 @@ class PageReview(
 
   BridgeReviewMark? cell(String table, String row, String field) =>
       _find(.cell, table, row: row, field: field);
+
+  BridgeReviewMark? field(String table, String field) =>
+      _find(.field, table, field: field);
+
+  BridgeReviewMark? option(String table, String field, String option) =>
+      _find(.option, table, field: field, option: option);
 
   BridgeReviewMark? inRow(String table, String row) =>
       _places[_inRow(table, row)];
@@ -309,6 +330,57 @@ Widget reviewedCell(
                 : child,
           ),
   );
+}
+
+Widget _reviewedName(
+  PageReview? review,
+  BridgeReviewMark? mark,
+  Key key,
+  Widget child,
+) {
+  if (review == null || mark == null) return child;
+  final what = switch (mark.renamedFrom) {
+    _ when mark.added => 'Added',
+    final from? => 'Renamed from $from',
+    null => 'Changed',
+  };
+  return Align(
+    alignment: .centerStart,
+    child: Tooltip(
+      key: key,
+      message: review.describe(mark, what),
+      child: LightSeam(
+        lights: review.state.seamLights,
+        change: review.changeOf(mark),
+        room: _valueRoom,
+        radius: 2,
+        child: child,
+      ),
+    ),
+  );
+}
+
+Widget reviewedField(
+  BuildContext context,
+  String table,
+  String field,
+  Widget child,
+) {
+  final review = ReviewScope.of(context);
+  final mark = review?.field(table, field);
+  return _reviewedName(review, mark, ValueKey('review field $field'), child);
+}
+
+Widget reviewedOption(
+  BuildContext context,
+  String table,
+  String field,
+  String option,
+  Widget child,
+) {
+  final review = ReviewScope.of(context);
+  final mark = review?.option(table, field, option);
+  return _reviewedName(review, mark, ValueKey('review option $option'), child);
 }
 
 Widget? reviewedRow(BuildContext context, String table, String row) {
@@ -509,8 +581,11 @@ class const ReviewBanner({super.key, required final PageReview review})
                 SecondaryButton(
                   key: const Key('review banner revert'),
                   label: 'Revert',
-                  onPressed: () =>
-                      unawaited(review.state.revertChanges([created.action])),
+                  onPressed: () => unawaited(
+                    revertAsking(context, review.state, [
+                      created.action,
+                    ], by: review.nameOf(created.actor)),
+                  ),
                 ),
                 PrimaryButton(
                   key: const Key('review banner keep'),
@@ -715,7 +790,9 @@ class const ReviewBar({
         keepFocus: keepFocus,
         revert: () => unawaited(
           revert?.call(shown.action) ??
-              review.state.revertChanges([shown.action]),
+              revertAsking(context, review.state, [
+                shown.action,
+              ], by: review.nameOf(shown.actor)),
         ),
         keep: () => unawaited(
           keep?.call(shown.action) ?? review.state.keep([shown.action]),

@@ -295,6 +295,17 @@ fn back_to_one_value_waits_only_while_a_row_holds_several() {
 }
 
 #[test]
+fn the_type_a_field_already_has_never_narrows_it_to_one_value() {
+    let mut desk = Desk::new(&["Press kit"]);
+    let (labels, _) = desk.labels(&[&[0, 1]]);
+    let before = desk.cells(&labels);
+    let same = desk.kind(&labels, FieldKind::Select);
+    assert_eq!(desk.ask(same).unwrap_err(), Error::NoChange);
+    desk.holds(&labels, FieldKind::Select, true);
+    assert_eq!(desk.cells(&labels), before);
+}
+
+#[test]
 fn a_moved_value_without_a_name_is_kept_as_untitled() {
     let mut desk = Desk::new(&["Press kit"]);
     let (labels, one) = desk.labels(&[&[0, 1, 2]]);
@@ -646,4 +657,37 @@ fn a_change_of_whole_tables_that_removes_a_row_waits() {
     change.removed.push(gone);
     let tables = vec![change];
     desk.waits(Mutation::ChangeTables { tables });
+}
+
+#[test]
+fn a_change_of_whole_tables_waits_while_it_replaces_a_formula() {
+    let mut desk = Desk::new(&["Mara"]);
+    let price = field(
+        &mut desk.w,
+        &desk.table.clone(),
+        "Price",
+        FieldKind::Formula,
+    );
+    let formula = |text: &str| FieldChange {
+        formula: text.into(),
+        name: "Price".into(),
+        ..turned(&price, FieldKind::Formula)
+    };
+    let tables = |change: FieldChange| vec![desk.change(vec![change], Vec::new())];
+    let [first, second, away] = [
+        formula("1 + 1"),
+        formula("2 + 2"),
+        turned(&price, FieldKind::Text),
+    ]
+    .map(tables);
+    desk.applies(Mutation::ChangeTables { tables: first });
+    for (tables, to) in [(second, "2 + 2"), (away, "")] {
+        let waiting = desk.waits(Mutation::ChangeTables { tables });
+        let loss = desk.loss(&waiting);
+        assert!(loss.fields[0].formula);
+        assert_eq!(told(&loss), [("", "1 + 1", to)]);
+        desk.w
+            .deny(&owner(), &Permission::Owner, &waiting.id)
+            .unwrap();
+    }
 }
