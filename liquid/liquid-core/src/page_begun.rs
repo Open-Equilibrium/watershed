@@ -181,7 +181,10 @@ pub(crate) fn begin(
     if part.entries.is_empty() {
         return Ok(Vec::new());
     }
-    let first = fixed_change(base, below_every_person)?;
+    let first = match is_begun(doc) {
+        true => None,
+        false => fixed_change(base, below_every_person)?,
+    };
     let mut changes: Vec<_> = first
         .map(|(_, change)| (None, change))
         .into_iter()
