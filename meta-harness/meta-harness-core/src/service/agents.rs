@@ -1001,12 +1001,12 @@ async fn return_routines(
     let changed = !changes.is_empty();
     {
         let mut db = shared.store.db();
-        let tx = db.transaction().map_err(crate::store::failed)?;
+        let tx = db.transaction().map_err(crate::database::failed)?;
         for change in changes {
             agents::record(&tx, &agent.id, thread.id(), None, false, change)?;
         }
         agents::set_seen(&tx, &agent.id, &seen)?;
-        tx.commit().map_err(crate::store::failed)?;
+        tx.commit().map_err(crate::database::failed)?;
     }
     if changed {
         announce(shared);

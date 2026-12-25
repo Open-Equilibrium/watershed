@@ -194,14 +194,10 @@ class _AgentRow extends StatelessWidget {
                 Opacity(
                   opacity: shown ? 0 : 1,
                   child: unread
-                      ? Container(
+                      ? ColourDot(
+                          ws.accent,
+                          size: 7,
                           key: const Key('agent-unread'),
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                            color: ws.accent,
-                            shape: .circle,
-                          ),
                         )
                       : Text(
                           label?.$1 ?? '',
@@ -242,11 +238,9 @@ class const _Row({
           ),
           const SizedBox(width: WsMetrics.space3),
           Expanded(
-            child: Text(
+            child: OneLine(
               name,
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: TextStyle(color: selected ? ws.text : ws.textMuted),
+              TextStyle(color: selected ? ws.text : ws.textMuted),
             ),
           ),
           trailing,

@@ -63,12 +63,7 @@ class _ChatCodeState() extends State<ChatCode> {
         Row(
           children: [
             Expanded(
-              child: Text(
-                widget.language,
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: smallStyle(context.ws.textMuted),
-              ),
+              child: OneLine(widget.language, smallStyle(context.ws.textMuted)),
             ),
             LiquidIconButton(
               icon: LucideIcons.textWrap,

@@ -20,13 +20,9 @@ pub struct Placement {
     pub raised_hand: bool,
     pub completed_run: bool,
     pub active_order_key: String,
-    #[serde(default)]
     pub ordered: bool,
-    #[serde(default)]
     pub unsettled_ms: Option<u64>,
-    #[serde(default)]
     pub snoozed_ms: Option<u64>,
-    #[serde(default)]
     pub raised_ms: Option<u64>,
 }
 

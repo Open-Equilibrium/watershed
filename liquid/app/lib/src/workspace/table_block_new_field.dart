@@ -1,11 +1,6 @@
 part of 'table_block.dart';
 
-typedef _FoundNote = ({
-  String field,
-  BridgeFieldKind kind,
-  String from,
-  bool first,
-});
+typedef _FoundNote = ({String field, ShownKind kind, String from, bool first});
 
 extension _TableBlockNewField on _TableBlockState {
   Future<void> _addField() async {
@@ -83,7 +78,10 @@ extension _TableBlockNewField on _TableBlockState {
     _update(
       () => _foundNote = (
         field: field.id,
-        kind: typed.turned ?? field.kind,
+        kind: switch (typed.turned) {
+          final turned? => .of(turned, typed.address),
+          null => field.shown,
+        },
         from: text.trim(),
         first: typed.first,
       ),
@@ -93,13 +91,14 @@ extension _TableBlockNewField on _TableBlockState {
   Widget _foundChip() {
     final note = _foundNote;
     final field = _database?.fields.byId(note?.field);
-    if (note == null || field == null || field.kind != note.kind) {
+    if (note == null || field == null || field.shown != note.kind) {
       return const SizedBox.shrink();
     }
     final ws = context.ws;
     final kind = switch (note.kind) {
       .text => 'Text',
-      final kind => 'a ${fieldKindName(kind)}',
+      .email => 'an Email',
+      final kind => 'a ${kind.label}',
     };
     final from = note.from.length > 40
         ? '${note.from.characters.take(40)}…'
@@ -128,7 +127,7 @@ extension _TableBlockNewField on _TableBlockState {
               spacing: WsMetrics.space2,
               children: [
                 Icon(
-                  fieldKindIcon(note.kind),
+                  note.kind.icon,
                   size: WsMetrics.iconMd,
                   color: ws.textFaint,
                 ),
@@ -162,16 +161,14 @@ extension _TableBlockNewField on _TableBlockState {
     ),
   )).count;
 
-  Future<void> _chooseKind(String id, BridgeFieldKind kind) async {
+  Future<void> _chooseKind(String id, ShownKind shown) async {
     final field = _database?.fields.byId(id);
     if (field == null || !field.found) {
-      return _writeField(
-        _table.change(.setFieldKind, field: id, fieldKind: kind),
-      );
+      return _writeField(_table.changeKind(id, shown));
     }
     try {
-      final empties = field.kind == .file || !convertible.contains(kind);
-      if (kind != field.kind && empties) {
+      final empties = field.kind == .file || !shown.converts;
+      if (shown != field.shown && empties) {
         await _state.settled;
         final filled = await _filledIn(id);
         if (!mounted) return;
@@ -179,7 +176,7 @@ extension _TableBlockNewField on _TableBlockState {
           _fieldMenus.close();
           final confirmed = await confirmDanger(
             context,
-            title: 'Make “${titled(field.name)}” a ${fieldKindName(kind)}?',
+            title: 'Make “${titled(field.name)}” a ${shown.label}?',
             action: 'Empty and change',
             text: filled == 1
                 ? 'It cannot hold the value of 1 row, which goes away.'
@@ -193,7 +190,8 @@ extension _TableBlockNewField on _TableBlockState {
         (workspace) => workspace.chooseFoundKind(
           table: _block,
           field: id,
-          kind: kind,
+          kind: shown.kind,
+          address: shown.address,
           region: _region,
         ),
         (applied) => applied,

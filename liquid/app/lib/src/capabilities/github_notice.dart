@@ -39,7 +39,7 @@ class _GithubNoticeState() extends State<GithubNotice> {
 
   Future<BridgeGitHubState?> _stateOf(String? address) async {
     try {
-      return (await widget.links.githubStatus(address)).state;
+      return (await widget.links.host(address).githubStatus()).state;
     } on Object {
       return null;
     }

@@ -41,6 +41,7 @@ mirrors! {
             _ => None,
         },
         kind: column.kind.kind.mirror(),
+        address: column.kind.format.address().mirror(),
         several: column.kind.several,
         format: column.kind.format.mirror(),
         table: column.kind.table.mirror(),
@@ -162,7 +163,11 @@ fn column(choice: &BridgeColumnChoice) -> Result<ColumnChoice, String> {
         kind: choice.kind.map(|kind| FoundKind {
             kind: kind.mirror(),
             several: choice.several,
-            format: NumberFormat::default(),
+            format: choice
+                .address
+                .map_or_else(NumberFormat::default, |address| {
+                    NumberFormat::of_address(address.mirror())
+                }),
             table,
             unsure: false,
         }),

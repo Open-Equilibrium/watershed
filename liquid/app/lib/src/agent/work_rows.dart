@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../format.dart';
 import '../rust/api/timeline.dart';
 import '../session/session_state.dart';
@@ -384,11 +385,9 @@ class _ToolRowState() extends State<ToolRow> {
               semantics: _spoken(label, failed),
               open: _open,
               onTap: () => setState(() => _open = !_open),
-              label: Text(
+              label: OneLine(
                 label,
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: plainCommand
+                plainCommand
                     ? monoStyle(context, color: ws.textMuted)
                     : compactStyle(ws.textMuted),
               ),

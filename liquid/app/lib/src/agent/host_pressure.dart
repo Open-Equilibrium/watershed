@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/host_notices.dart';
 import '../session/session_state.dart';
@@ -137,20 +138,9 @@ class _HostPressureRowState() extends State<HostPressureRow> {
             key: const Key('host-pressure'),
             onTap: open!,
             children: [
-              Icon(
-                LucideIcons.triangleAlert,
-                size: WsMetrics.iconSm,
-                color: ws.warning,
-              ),
+              SmallIcon(LucideIcons.triangleAlert, ws.warning),
               const SizedBox(width: sideInset),
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: TextStyle(color: ws.warning),
-                ),
-              ),
+              Expanded(child: OneLine(title, TextStyle(color: ws.warning))),
             ],
           ),
         ),
@@ -308,12 +298,7 @@ class _HostPressureRowState() extends State<HostPressureRow> {
   }
 
   Widget _link(String label, Color color, VoidCallback? onTap) {
-    final text = Text(
-      label,
-      maxLines: 1,
-      overflow: .ellipsis,
-      style: smallStyle(color),
-    );
+    final text = OneLine(label, smallStyle(color));
     return onTap == null ? text : InkWell(onTap: onTap, child: text);
   }
 }
@@ -334,11 +319,7 @@ class const HostPressureMark({
     builder: (context, _, _) => switch (threadPressure(state, listed)) {
       final note? => Tooltip(
         message: note,
-        child: Icon(
-          LucideIcons.triangleAlert,
-          size: WsMetrics.iconSm,
-          color: context.ws.warning,
-        ),
+        child: SmallIcon(LucideIcons.triangleAlert, context.ws.warning),
       ),
       null => const SizedBox.shrink(),
     },

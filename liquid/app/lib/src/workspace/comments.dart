@@ -445,7 +445,7 @@ class _CommentViewState() extends State<_CommentView> {
                         shape: .circle,
                         border: .all(color: ws.border),
                       ),
-                      child: Icon(icon, size: WsMetrics.iconSm, color: color),
+                      child: SmallIcon(icon, color),
                     ),
               ),
               const SizedBox(width: WsMetrics.space2),
@@ -461,11 +461,9 @@ class _CommentViewState() extends State<_CommentView> {
                           Row(
                             children: [
                               Flexible(
-                                child: Text(
+                                child: OneLine(
                                   name,
-                                  maxLines: 1,
-                                  overflow: .ellipsis,
-                                  style: uiStyle(color, WsMetrics.fwSemibold),
+                                  uiStyle(color, WsMetrics.fwSemibold),
                                 ),
                               ),
                               const SizedBox(width: WsMetrics.space2),

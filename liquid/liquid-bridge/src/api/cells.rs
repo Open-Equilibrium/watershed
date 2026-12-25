@@ -1,7 +1,9 @@
 use flutter_rust_bridge::frb;
 use liquid_core::{Applied, Error, Origin};
 
-use super::database::{BridgeCell, BridgeFieldCell, BridgeFieldKind, BridgeNumberFormat};
+use super::database::{
+    BridgeAddressKind, BridgeCell, BridgeFieldCell, BridgeFieldKind, BridgeNumberFormat,
+};
 use super::replica::LiquidWorkspace;
 use super::workspace::{BridgeApplied, BridgeDependent, BridgeQuery};
 use crate::answers::Asked;
@@ -198,6 +200,7 @@ pub struct BridgeTypedCell {
 pub struct BridgeTyped {
     pub applied: Option<BridgeApplied>,
     pub turned: Option<BridgeFieldKind>,
+    pub address: Option<BridgeAddressKind>,
     pub first: bool,
 }
 
@@ -353,12 +356,13 @@ impl LiquidWorkspace {
         table: String,
         field: String,
         kind: BridgeFieldKind,
+        address: Option<BridgeAddressKind>,
         region: BridgeRegion,
     ) -> Result<BridgeApplied, String> {
         let (table, field) = (given(&table, "table")?, given(&field, "field")?);
         let region = region.mirror();
         self.change(|workspace, owner| {
-            let (actor, kind) = (owner.clone(), kind.mirror());
+            let (actor, kind) = (owner.clone(), (kind.mirror(), address.mirror()));
             workspace.choose_found_kind(actor, Origin::Ui, &table, &field, kind, &region)
         })
         .map(Mirror::mirror)
@@ -381,6 +385,11 @@ impl LiquidWorkspace {
             let made = workspace.type_found(owner.clone(), Origin::Ui, &typed, &region)?;
             let shown = BridgeTyped {
                 applied: made.applied.clone().mirror(),
+                address: made
+                    .turned
+                    .as_ref()
+                    .and_then(|(_, format)| format.address())
+                    .mirror(),
                 turned: made.turned.map(|(kind, _)| kind.mirror()),
                 first: made.first,
             };

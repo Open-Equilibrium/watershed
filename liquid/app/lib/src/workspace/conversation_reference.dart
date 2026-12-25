@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -27,11 +28,7 @@ class const ConversationHeading({
       child: Row(
         spacing: WsMetrics.space2,
         children: [
-          Icon(
-            LucideIcons.messagesSquare,
-            size: WsMetrics.iconSm,
-            color: ws.textMuted,
-          ),
+          SmallIcon(LucideIcons.messagesSquare, ws.textMuted),
           Expanded(
             child: Text.rich(
               TextSpan(

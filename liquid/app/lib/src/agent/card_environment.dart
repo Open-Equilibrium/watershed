@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../controls.dart';
 import '../menu.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -24,7 +25,7 @@ class const EnvironmentRow({
         key: const Key('workspace-row'),
         children: [
           Icon(LucideIcons.server, size: 16, color: ws.textFaint),
-          Flexible(child: Text(host, maxLines: 1, overflow: .ellipsis)),
+          Flexible(child: OneLine(host, null)),
           Tooltip(
             message: path ?? 'Local checkout',
             child: Icon(

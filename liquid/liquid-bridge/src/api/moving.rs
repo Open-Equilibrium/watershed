@@ -1,5 +1,5 @@
 use super::automation::BridgeWorker;
-use super::database::BridgeFieldKind;
+use super::database::{BridgeAddressKind, BridgeFieldKind};
 use super::history::BridgeActor;
 use super::replica::LiquidWorkspace;
 use crate::given::{each_given, given};
@@ -40,6 +40,7 @@ pub struct BridgeLanding {
 pub struct BridgeOfferedField {
     pub name: String,
     pub kind: BridgeFieldKind,
+    pub address: Option<BridgeAddressKind>,
     pub shown: String,
     pub filled: i64,
     pub how: BridgeFieldMove,

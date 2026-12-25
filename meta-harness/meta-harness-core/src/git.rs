@@ -46,7 +46,6 @@ pub use status::{
 pub struct FileEntry {
     pub path: String,
     pub directory: bool,
-    #[serde(default)]
     pub ignored: bool,
 }
 

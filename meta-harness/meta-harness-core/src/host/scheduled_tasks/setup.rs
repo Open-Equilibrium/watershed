@@ -89,16 +89,12 @@ pub(super) fn setup(task: &Value) -> Option<TaskSetup> {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct NewTask {
-    #[serde(default)]
     pub id: Option<String>,
     pub title: String,
     pub prompt: String,
     pub schedule: Schedule,
-    #[serde(default)]
     pub delivery: Delivery,
-    #[serde(default)]
     pub filters: Vec<WebhookFilter>,
-    #[serde(default)]
     pub signature: Option<SignatureEdit>,
     pub setup: TaskSetup,
 }
@@ -134,7 +130,6 @@ pub struct TaskProject {
     pub id: String,
     pub root: String,
     pub title: String,
-    #[serde(default)]
     pub switched_off: Vec<String>,
 }
 

@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{Blocks, McpServer};
-use crate::store::{failed, parse};
+use crate::database::{Database, failed};
+use crate::store::parse;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS mcp_value (
@@ -31,9 +32,7 @@ impl ValueKind {
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct ValueKeys {
-    #[serde(default)]
     pub env: BTreeSet<String>,
-    #[serde(default)]
     pub headers: BTreeSet<String>,
 }
 
@@ -130,22 +129,12 @@ fn named(blocks: &Blocks, server: &str, kind: ValueKind, key: &str) -> bool {
 }
 
 pub(crate) fn load(db: &Connection) -> Result<HostValues, String> {
-    let mut statement = db
-        .prepare("SELECT server, kind, key, value FROM mcp_value")
-        .map_err(failed)?;
-    let rows = statement
-        .query_map([], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, String>(3)?,
-            ))
-        })
-        .map_err(failed)?;
+    let sql = "SELECT server, kind, key, value FROM mcp_value";
+    let rows: Vec<(String, String, String, String)> = db.all(sql, [], |row| {
+        Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+    })?;
     let mut values = HostValues::default();
-    for row in rows {
-        let (server, kind, key, value) = row.map_err(failed)?;
+    for (server, kind, key, value) in rows {
         let kind = match kind.as_str() {
             "env" => ValueKind::Env,
             _ => ValueKind::Header,
@@ -173,7 +162,7 @@ pub(crate) fn set(
         ));
     }
     super::check_value(kind, value)?;
-    db.execute(
+    db.run(
         "INSERT OR REPLACE INTO mcp_value (server, kind, key, value, target) \
          VALUES (?1, ?2, ?3, ?4, ?5)",
         params![
@@ -184,8 +173,6 @@ pub(crate) fn set(
             target(&blocks.mcp_servers[server])
         ],
     )
-    .map(drop)
-    .map_err(failed)
 }
 
 pub(crate) fn prune(db: &Connection, blocks: &Blocks) -> Result<(), String> {
@@ -194,20 +181,18 @@ pub(crate) fn prune(db: &Connection, blocks: &Blocks) -> Result<(), String> {
         if let Some(from) = before.get(server)
             && super::versions::only_the_version_moves(from, to)
         {
-            db.execute(
+            db.run(
                 "UPDATE mcp_value SET target = ?1 WHERE server = ?2 AND target = ?3",
                 params![target(to), server, target(from)],
-            )
-            .map_err(failed)?;
+            )?;
         }
     }
     for (server, kind, key) in load(db)?.0.into_keys() {
         if !named(blocks, &server, kind, &key) {
-            db.execute(
+            db.run(
                 "DELETE FROM mcp_value WHERE server = ?1 AND kind = ?2 AND key = ?3",
                 params![server, kind.column(), key],
-            )
-            .map_err(failed)?;
+            )?;
         }
     }
     retarget(db, blocks)
@@ -215,29 +200,26 @@ pub(crate) fn prune(db: &Connection, blocks: &Blocks) -> Result<(), String> {
 
 fn retarget(db: &Connection, blocks: &Blocks) -> Result<(), String> {
     for (server, mcp) in &blocks.mcp_servers {
-        db.execute(
+        db.run(
             "DELETE FROM mcp_value WHERE server = ?1 AND target IS NOT ?2",
             params![server, target(mcp)],
-        )
-        .map_err(failed)?;
+        )?;
     }
     Ok(())
 }
 
 pub(crate) fn bind(db: &Connection) -> Result<(), String> {
     crate::store::add_columns(db, "mcp_value", &[("target", "TEXT")])?;
-    db.execute("DELETE FROM mcp_value WHERE target IS NULL", [])
-        .map_err(failed)?;
+    db.run("DELETE FROM mcp_value WHERE target IS NULL", [])?;
     retarget(db, &latest(db)?)
 }
 
 fn latest(db: &Connection) -> Result<Blocks, String> {
-    db.query_row(
+    db.one(
         "SELECT blocks FROM revision ORDER BY number DESC LIMIT 1",
         [],
         |row| row.get::<_, String>(0),
     )
-    .map_err(failed)
     .and_then(|text| super::shared::load(db, &text))
 }
 
@@ -304,11 +286,10 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
     )
     .map_err(failed)?;
     for (table, column, number, text) in revised {
-        db.execute(
+        db.run(
             &format!("UPDATE {table} SET {column} = ?1 WHERE number = ?2"),
             params![text, number],
-        )
-        .map_err(failed)?;
+        )?;
     }
     let blocks = latest(db)?;
     found.retain(|(server, kind, key), _| named(&blocks, server, *kind, key));
@@ -316,12 +297,11 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
         found.entry(key).or_insert(value);
     }
     for ((server, kind, key), (target, value)) in found {
-        db.execute(
+        db.run(
             "INSERT OR IGNORE INTO mcp_value (server, kind, key, value, target) \
              VALUES (?1, ?2, ?3, ?4, ?5)",
             params![server, kind.column(), key, value, target],
-        )
-        .map_err(failed)?;
+        )?;
     }
     Ok(())
 }
@@ -359,10 +339,5 @@ fn migrate_server(name: &str, server: &mut Value, found: &mut Found) -> bool {
 }
 
 fn rows(db: &Connection, query: &str) -> Result<Vec<(i64, String)>, String> {
-    let mut statement = db.prepare(query).map_err(failed)?;
-    statement
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-        .map_err(failed)?
-        .collect::<Result<_, _>>()
-        .map_err(failed)
+    db.all(query, [], |row| Ok((row.get(0)?, row.get(1)?)))
 }

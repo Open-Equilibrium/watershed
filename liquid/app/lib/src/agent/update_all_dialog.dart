@@ -199,10 +199,9 @@ class _UpdateAllDialogState() extends State<UpdateAllDialog> {
           shown,
         ).entries)
           _HostUpdate(
-            icon: Icon(
+            icon: SmallIcon(
               address == null ? LucideIcons.laptop : LucideIcons.server,
-              size: WsMetrics.iconSm,
-              color: ws.textMuted,
+              ws.textMuted,
             ),
             name: widget.nameOf(address),
             children: [
@@ -346,7 +345,7 @@ class const _StageIcon(final UpdateStage stage) extends StatelessWidget {
             dimension: WsMetrics.iconSm,
             child: CircularProgressIndicator(strokeWidth: 1.5, color: color),
           )
-        : Icon(icon, size: WsMetrics.iconSm, color: color);
+        : SmallIcon(icon, color);
   }
 }
 

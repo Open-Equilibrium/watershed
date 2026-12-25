@@ -1,7 +1,8 @@
 use std::fmt;
 
 use meta_harness_core::{
-    ModelAlias, ModelPrice, NewLimitSource, Secret, UsageAnswer, UsagePriceChange, current_period,
+    ModelAlias, ModelPrice, NAMED_WINDOWS, NewLimitSource, PROVIDERS, Secret, UsageAnswer,
+    UsagePriceChange, current_period,
 };
 
 use crate::api::details::BridgeUsageLimits;
@@ -15,6 +16,54 @@ pub struct BridgeUsagePeriod {
     pub time_zone: String,
     pub since_time: Option<String>,
     pub until_time: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeUsageProvider {
+    pub key: String,
+    pub driver: String,
+    pub name: String,
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn providers_with_usage() -> Vec<BridgeUsageProvider> {
+    PROVIDERS
+        .iter()
+        .filter_map(|provider| {
+            Some(BridgeUsageProvider {
+                key: provider.usage?.to_owned(),
+                driver: provider.driver.to_owned(),
+                name: provider.name.to_owned(),
+            })
+        })
+        .collect()
+}
+
+#[flutter_rust_bridge::frb(sync)]
+#[must_use]
+pub fn plan_capacity(driver: String, window: String, plan: String) -> Option<u32> {
+    meta_harness_core::plan_capacity(&driver, &window, &plan)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeNamedWindow {
+    pub id: String,
+    pub label: String,
+    pub description: String,
+}
+
+#[flutter_rust_bridge::frb(sync)]
+#[must_use]
+pub fn named_windows(driver: String) -> Vec<BridgeNamedWindow> {
+    NAMED_WINDOWS
+        .iter()
+        .filter(|window| window.driver == driver)
+        .map(|window| BridgeNamedWindow {
+            id: window.id.to_owned(),
+            label: window.label.to_owned(),
+            description: window.description.to_owned(),
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

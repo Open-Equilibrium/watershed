@@ -58,8 +58,7 @@ class _NewTabPageState() extends State<NewTabPage> {
   Widget _list(BuildContext context) {
     final ws = context.ws;
     final keys = Keymap.of(context);
-    Icon icon(IconData glyph) =>
-        Icon(glyph, size: WsMetrics.iconSm, color: ws.textMuted);
+    SmallIcon icon(IconData glyph) => SmallIcon(glyph, ws.textMuted);
     return Column(
       crossAxisAlignment: .stretch,
       children: [
@@ -104,7 +103,7 @@ class _NewTabPageState() extends State<NewTabPage> {
     );
   }
 
-  List<Widget> _pages(Icon Function(IconData glyph) icon) {
+  List<Widget> _pages(SmallIcon Function(IconData glyph) icon) {
     final workspace = widget.workspace;
     if (workspace == null) return const [];
     return [
@@ -122,7 +121,7 @@ class _NewTabPageState() extends State<NewTabPage> {
     ];
   }
 
-  List<Widget> _threads(Icon Function(IconData glyph) icon) => [
+  List<Widget> _threads(SmallIcon Function(IconData glyph) icon) => [
     if (widget.session case final session?)
       for (final listed in sidebarThreads(session).take(_shownRecent))
         _Entry(
@@ -188,14 +187,7 @@ class const _Entry({
                 child: Center(child: icon),
               ),
               const SizedBox(width: WsMetrics.space3),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: TextStyle(color: ws.text),
-                ),
-              ),
+              Expanded(child: OneLine(label, TextStyle(color: ws.text))),
               if (keys.isNotEmpty) Text(keys, style: smallStyle(ws.textFaint)),
             ],
           ),
