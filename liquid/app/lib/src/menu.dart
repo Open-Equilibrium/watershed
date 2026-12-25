@@ -110,6 +110,7 @@ class const Menu({
   final ValueChanged<int>? onHighlight,
   final bool fromChecked = false,
   final VoidCallback? onLeave,
+  final bool tall = false,
 }) extends StatefulWidget {
   static const _headingHeight =
       WsMetrics.space3 + WsMetrics.lhSmallDense + WsMetrics.space1;
@@ -154,6 +155,7 @@ class _MenuState() extends State<Menu> {
     ],
   ];
 
+  double get _rowHeight => widget.tall ? touchTarget : WsMetrics.rowMenu;
   bool get _owned => widget.highlight == null;
   bool get _keyed => widget.keys ?? _owned;
   int? get _at => widget.highlight ?? _highlight;
@@ -385,9 +387,9 @@ class _MenuState() extends State<Menu> {
           opacity: enabled ? 1 : 0.45,
           child: Container(
             key: row.key,
-            height: row.wrap ? null : WsMetrics.rowMenu,
+            height: row.wrap ? null : _rowHeight,
             constraints: row.wrap
-                ? const BoxConstraints(minHeight: WsMetrics.rowMenu)
+                ? BoxConstraints(minHeight: _rowHeight)
                 : null,
             padding: .only(
               left: menuInset + (child ? WsMetrics.space5 : 0),
@@ -928,6 +930,7 @@ class _AnchoredMenuState() extends State<AnchoredMenu> {
 }
 
 const menuInset = 10.0;
+const touchTarget = 44.0;
 const _labelShare = 0.6;
 
 final class const Picker({

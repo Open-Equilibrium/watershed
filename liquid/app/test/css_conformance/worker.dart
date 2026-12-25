@@ -77,6 +77,12 @@ final class AppWorker._(final Process _process) {
 
   bool get idle => _answers.isEmpty;
 
+  double get worked {
+    final told = Process.runSync('ps', ['-otime=', '-p${_process.pid}']);
+    final parts = '${told.stdout}'.trim().split(':').map(double.parse);
+    return parts.fold(0, (sum, part) => sum * 60 + part);
+  }
+
   void stop() => _process.kill();
 
   Future<Answer> ask(Answer request) {

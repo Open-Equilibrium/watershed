@@ -5,8 +5,8 @@ import '../rust/api/database.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'lookup.dart';
+import 'moved_cell.dart';
 import 'table_cells.dart';
-import 'cell_values.dart' show shownDays;
 import 'time_chart.dart';
 
 const chartTipWidth = 252.0;
@@ -20,27 +20,10 @@ class const ChartTip({
   required final BridgeChartMoves? moves,
   required final List<BridgeField> fields,
 }) extends StatelessWidget {
-  String _named(BridgeLinkedRow row) => [
-    ?row.shownId,
-    if (row.name.isNotEmpty || row.shownId == null) titled(row.name),
-  ].join(' ');
-
   String? _by(BridgeMovedRow moved) {
     if (scale.chart.setup.value == .average) return null;
     final by = (moved.after ?? 0) - (moved.before ?? 0);
     return '${by < 0 ? '−' : '+'}${scale.numbers.format(by.abs())}';
-  }
-
-  String _held(BridgeField field, BridgeCell cell) {
-    final text = switch (cell.kind) {
-      .links => cell.links.map(_named).join(', '),
-      .checkbox => cell.checked ? 'ticked' : 'not ticked',
-      .files => 'a file',
-      .agent => cell.worker?.agent?.name ?? 'Thread',
-      _ when field.kind == .checkbox => 'not ticked',
-      _ => cellPlainText(field, cell, scale.numbers, shownDays(scale.locale)),
-    };
-    return text.isEmpty ? 'empty' : text;
   }
 
   String _how(BridgeMovedRow moved) => switch (moved.turn) {
@@ -50,8 +33,7 @@ class const ChartTip({
     .changed => [
       for (final change in moved.changes)
         if (fields.byId(change.field) case final field?)
-          '${field.name}: ${_held(field, change.before)} → '
-              '${_held(field, change.after)}',
+          movedText(field, change, scale.numbers, scale.locale),
     ].join(', '),
   };
 
@@ -65,7 +47,7 @@ class const ChartTip({
         Row(
           spacing: WsMetrics.space3,
           children: [
-            Expanded(child: cellText(_named(moved.row), style: plain)),
+            Expanded(child: cellText(linkedTitle(moved.row), style: plain)),
             if (_by(moved) case final by?) Text(by, style: plain),
           ],
         ),

@@ -21,6 +21,7 @@ mod provider_setup;
 mod resource;
 mod role;
 mod section;
+mod several_rows;
 pub(crate) mod source;
 mod templates;
 mod thread_tools;

@@ -531,9 +531,11 @@ extension _AssignEditing on _AutomationEditorState {
     final id = widget.automation;
     final steps = _setup.steps;
     final at = steps.indexWhere((step) => step.assign != null);
-    final conditional = steps.any((step) => step.onlyIf.isNotEmpty);
-    final plan = conditional ? await _testPlan() : null;
-    if ((conditional && plan == null) || !mounted) return;
+    final planned = steps.any(
+      (step) => step.onlyIf.isNotEmpty || step.kind == .changeRows,
+    );
+    final plan = planned ? await _testPlan() : null;
+    if ((planned && plan == null) || !mounted) return;
     if (at < 0) {
       if (plan != null && !await askTest(context, plan)) return;
       return _state.testAutomation(id);

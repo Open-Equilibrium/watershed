@@ -1,9 +1,10 @@
 use automerge::transaction::{CommitOptions, Transactable};
 use automerge::{AutoCommit, ChangeHash, ReadDoc};
 
-use crate::agent::Gate;
+use crate::agent::{Gate, scope_of};
 use crate::clock;
 use crate::review::Reviewed;
+use crate::role::Scope;
 use crate::store::{Commit, Store, Write};
 use crate::workspace::{Loaded, Recorded, Workspace, Written, header};
 use crate::{
@@ -26,7 +27,7 @@ pub(crate) struct Stamp {
     pub(crate) at: i64,
 }
 
-const COMPACT_AFTER: usize = 1_000;
+pub(crate) const COMPACT_AFTER: usize = 1_000;
 const COMPACT_CHANGE: usize = 10_000;
 pub const MAX_PAGE_BYTES: usize = 64 * 1024 * 1024;
 
@@ -60,7 +61,7 @@ pub(crate) fn trigger(
             .zip(rows)
             .flat_map(|(row, cells)| added(block, row, cells))
             .collect(),
-        (Mutation::SetRows { block, sets }, _) => sets
+        (Mutation::SetRows { block, sets, .. }, _) => sets
             .iter()
             .flat_map(|(rows, cells)| rows.iter().flat_map(|row| changed(block, row, cells)))
             .collect(),
@@ -123,8 +124,32 @@ pub(crate) fn trigger(
     }
 }
 
-fn is_oversized(document: &Document, loaded: &Loaded, cap: usize) -> bool {
-    matches!(document, Document::Page(_)) && loaded.bytes > cap
+fn is_large(change: &automerge::Change) -> bool {
+    change.len() >= COMPACT_CHANGE
+}
+
+pub(crate) fn holds_large_change(chunk: &[u8]) -> bool {
+    chunk.len() >= COMPACT_CHANGE / 10
+        && automerge::Change::try_from(chunk).is_ok_and(|change| is_large(&change))
+}
+
+fn outgrows(loaded: &mut Loaded, document: &Document, cap: usize, writes: &mut Vec<Write>) -> bool {
+    if !matches!(document, Document::Page(_)) || loaded.bytes <= cap {
+        return false;
+    }
+    if loaded.chunks > 1 {
+        pack(loaded, document, writes);
+    }
+    loaded.bytes > cap
+}
+
+fn pack(loaded: &mut Loaded, document: &Document, writes: &mut Vec<Write>) {
+    let snapshot = loaded.doc.save();
+    loaded.was_packed(snapshot.len());
+    writes.push(Write::Replace {
+        document: document.clone(),
+        snapshot,
+    });
 }
 
 fn append_unwritten(
@@ -145,33 +170,28 @@ fn append_unwritten(
     });
 }
 
-fn append(
-    loaded: &mut Loaded,
-    document: &Document,
-    made: ChangeHash,
-    cap: usize,
-    writes: &mut Vec<Write>,
-) -> bool {
+fn append(loaded: &mut Loaded, document: &Document, made: ChangeHash, writes: &mut Vec<Write>) {
     append_unwritten(loaded, document, made, writes);
     let Some(mut change) = loaded.doc.get_change_by_hash(&made) else {
-        return false;
+        return;
     };
     loaded.grew(&change);
-    let document = document.clone();
-    if change.len() >= COMPACT_CHANGE || loaded.chunks >= COMPACT_AFTER {
-        let snapshot = loaded.doc.save();
-        loaded.bytes = snapshot.len();
-        loaded.chunks = 1;
-        let oversized = is_oversized(&document, loaded, cap);
-        writes.push(Write::Replace { document, snapshot });
-        return oversized;
+    let large = is_large(&change);
+    let packs = match loaded.is_big() {
+        true => loaded.packs_in_the_edit(),
+        false => large || loaded.chunks >= COMPACT_AFTER,
+    };
+    if packs {
+        return pack(loaded, document, writes);
     }
     let chunk = change.bytes().into_owned();
     loaded.bytes += chunk.len();
     loaded.chunks += 1;
-    let oversized = is_oversized(&document, loaded, cap);
-    writes.push(Write::Append { document, chunk });
-    oversized
+    loaded.slow |= large;
+    writes.push(Write::Append {
+        document: document.clone(),
+        chunk,
+    });
 }
 
 impl<S: Store> Workspace<S> {
@@ -262,20 +282,31 @@ impl<S: Store> Workspace<S> {
         {
             written.changed.push(Changed::Capabilities);
         }
+        for (document, doc) in &written.new {
+            self.docs
+                .insert(document.clone(), Loaded::new(doc.clone(), 0));
+        }
+        if let Err(error) = self
+            .check_still_shown(&mutation, &written)
+            .and_then(|()| self.check_begun(&permission, &written.touched))
+            .and_then(|()| match approver {
+                Some(_) => {
+                    let own = self.proposer_rights(&actor)?;
+                    self.check_begun(&own, &written.touched)
+                }
+                None => Ok(()),
+            })
+            .and_then(|()| self.mark_row_pages(&mut written))
+        {
+            self.rollback();
+            return Err(error);
+        }
         match self.refresh_section_values(&mut written.touched, Some(&written.changed)) {
             Ok(changed) => written.changed.extend(changed),
             Err(error) => {
                 self.rollback();
                 return Err(error);
             }
-        }
-        for (document, doc) in &written.new {
-            self.docs
-                .insert(document.clone(), Loaded::new(doc.clone(), 0));
-        }
-        if let Err(error) = self.mark_row_pages(&mut written) {
-            self.rollback();
-            return Err(error);
         }
         written.touched.sort_by_key(Document::key);
         written.touched.dedup();
@@ -289,6 +320,7 @@ impl<S: Store> Workspace<S> {
         let mut fired = trigger(&mutation, written.created.as_ref());
         fired.extend(released);
         let unchanged = written.new.is_empty()
+            && self.noted.is_empty()
             && written.touched.iter().all(|document| {
                 self.docs
                     .get(document)
@@ -309,6 +341,7 @@ impl<S: Store> Workspace<S> {
             }
         };
         let quiet = self.stays_quiet(&actor, &fired);
+        let about = scope_of(&mutation);
         let action = Action {
             id: id.clone(),
             actor: actor.clone(),
@@ -335,6 +368,9 @@ impl<S: Store> Workspace<S> {
         self.record(action, &written.touched, Vec::new(), index, changed)?;
         self.settle_files(changed);
         let ran = self.run_fired(&actor, &fired, &id, changed);
+        if let Some(Scope::Table(table)) = about {
+            self.was_about(&table);
+        }
         Ok(Applied {
             action: id,
             created: written.created,
@@ -346,9 +382,12 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn rollback(&mut self) {
         self.pending.clear();
+        self.noted.clear();
         self.files_due.clear();
-        self.docs.retain(|_, loaded| loaded.chunks > 0);
+        self.docs
+            .retain(|_, loaded| loaded.chunks > 0 && loaded.brought.is_empty());
         for loaded in self.docs.values_mut() {
+            loaded.follows.check_again();
             if loaded.doc.rollback() > 0 {
                 loaded.order = None;
                 loaded.databases.clear();
@@ -378,7 +417,8 @@ impl<S: Store> Workspace<S> {
             };
             let options = CommitOptions::default().with_time(time);
             if let Some(hash) = loaded.doc.commit_with(options) {
-                oversized |= append(loaded, document, hash, self.page_bytes, &mut writes);
+                append(loaded, document, hash, &mut writes);
+                oversized |= outgrows(loaded, document, self.page_bytes, &mut writes);
             }
         }
         let stored = match oversized {
@@ -420,6 +460,14 @@ impl<S: Store> Workspace<S> {
             self.typing.is_none() || self.held.is_some(),
             "typing is finished before a write"
         );
+        let noted = self.write_noted().inspect_err(|_| self.rollback())?;
+        let mut touched = touched.to_vec();
+        for document in noted {
+            if !touched.contains(&document) {
+                touched.push(document);
+            }
+        }
+        let touched = touched.as_slice();
         self.changes += 1;
         if action.at == 0 {
             action.at = clock::now_ms();
@@ -455,7 +503,6 @@ impl<S: Store> Workspace<S> {
                 if let Some(change) = loaded.doc.get_change_by_hash(&hash) {
                     loaded.grew(&change);
                 }
-                oversized |= is_oversized(&document, loaded, cap);
             }
             merged.push(document.clone());
             writes.push(Write::Append { document, chunk });
@@ -485,7 +532,12 @@ impl<S: Store> Workspace<S> {
             #[cfg(debug_assertions)]
             crate::root_map::check(document, &mut loaded.doc, &hash, returns);
             action.changes.push((document.clone(), hash));
-            oversized |= append(loaded, document, hash, cap, &mut writes);
+            append(loaded, document, hash, &mut writes);
+        }
+        for document in merged.iter().chain(touched) {
+            if let Some(loaded) = self.docs.get_mut(document) {
+                oversized |= outgrows(loaded, document, cap, &mut writes);
+            }
         }
         let mut documents: Vec<Document> = action
             .changes
@@ -529,6 +581,11 @@ impl<S: Store> Workspace<S> {
             && (keeps_run || self.reaches_runs(&action.changes).unwrap_or(true))
         {
             changed.push(Changed::Asks);
+        }
+        for (document, _) in &action.changes {
+            if let Document::Table(table) = document {
+                self.was_about(table);
+            }
         }
         Ok(())
     }

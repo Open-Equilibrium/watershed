@@ -26,3 +26,9 @@ p { margin: 0 0 6px; width: 200px; hyphens: auto; }
 b { font-weight: inherit; }
 ---
 <div className="page"><p lang="en">able requires<br />next</p><p lang="en">able <b>requires</b></p><p lang="en">able <b>requires</b> x</p><p lang="en">able requires <b>x</b></p><p lang="en">able <b>requires</b><b> x</b></p><p lang="en">able self-requires</p><p lang="en">able requires </p><p lang="en">{"able require\u00adment"}</p><p lang="en">able requires-x</p><p lang="en">{"able extra\u00adordi\u00adnary"}</p></div>
+
+=== a-part-keeps-what-its-letters-share
+@font-face { font-family: Read; src: url("./liquid-serif-bold.ttf") format("truetype"); }
+.page { font: 400 20px/1.5 Read; width: 600px; } .page > p { margin: 0 0 6px; hyphens: auto; border: 1px solid #000; } .a { width: 90px; } .b { width: 108px; } .c { width: 72px; }
+---
+<div className="page" lang="en"><p className="a">works differently, offering waffles</p><p className="b">works differently, offering waffles and traffickers</p><p className="c">avoidable everyday favourites traveller</p><p className="b">To&#173;Ta&#173;To&#173;VAV&#173;AWAY&#173;ToYo&#173;Yard&#173;fa&#173;ffi&#173;ffl</p></div>

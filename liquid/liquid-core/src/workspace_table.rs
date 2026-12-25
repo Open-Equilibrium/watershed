@@ -593,11 +593,21 @@ impl<S: Store> Workspace<S> {
         start: usize,
         limit: usize,
     ) -> Result<database::Surplus, Error> {
+        self.holding(table, field, 2, (start, limit))
+    }
+
+    pub(crate) fn holding(
+        &mut self,
+        table: &BlockId,
+        field: &FieldId,
+        least: usize,
+        window: (usize, usize),
+    ) -> Result<database::Surplus, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let known = self.live_links(table, database.field(field)?)?;
         let live = |id: &str| known.as_ref().is_none_or(|known| known.contains(id));
         let (_, index) = self.table_index(table)?;
-        let mut found = database::surplus(index, &database, field, &live, (start, limit))?;
+        let mut found = database::surplus(index, &database, field, &live, least, window)?;
         self.finish_rows(&Permission::Owner, table, &mut found.shown)?;
         Ok(found)
     }
@@ -620,14 +630,15 @@ impl<S: Store> Workspace<S> {
         let live = |id: &str| linked.as_ref().is_none_or(|linked| linked.contains(id));
         if !several && rest.is_some() {
             let options = known.options.iter();
-            names.extend(options.map(|option| (option.id.to_string(), option.name.clone())));
+            let named = |name: &str| crate::loss::shown(name).to_owned();
+            names.extend(options.map(|option| (option.id.to_string(), named(&option.name))));
             if known.kind == FieldKind::Link {
                 for row in self.surplus(block, field, 0, usize::MAX)?.shown {
                     let linked = row.links.into_iter().filter(|(id, _)| id == field);
                     names.extend(
                         linked
                             .flat_map(|(_, rows)| rows)
-                            .map(|linked| (linked.id.to_string(), linked.name)),
+                            .map(|linked| (linked.id.to_string(), named(&linked.name))),
                     );
                 }
             }
@@ -787,7 +798,9 @@ impl<S: Store> Workspace<S> {
         }
         database::set_link(self.table_doc(block)?, block, field, table)?;
         self.relink_table(block)?;
-        Ok(table_changed(block, None).also(vec![Document::Workspace]))
+        let mut written = table_changed(block, None);
+        self.field_retyped(block, field, &mut written)?;
+        Ok(written.also(vec![Document::Workspace]))
     }
 }
 

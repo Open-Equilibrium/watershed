@@ -15,6 +15,7 @@ import 'comment.dart';
 import 'conversation.dart';
 import 'database.dart';
 import 'drawing.dart';
+import 'files.dart';
 import 'handoff.dart';
 import 'history.dart';
 import 'hosts.dart';
@@ -30,6 +31,7 @@ import 'reader.dart';
 import 'role.dart';
 import 'section.dart';
 import 'session.dart';
+import 'several_rows.dart';
 import 'source.dart';
 import 'templates.dart';
 import 'thread_tools.dart';
@@ -76,6 +78,12 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
         file: file,
       );
 
+  Future<List<BridgeAgentsAsked>> agentsForEdit({required BridgeRowsEdit edit});
+
+  Future<List<BridgeAgentsAsked>> agentsForPress({
+    required BridgeRowsPress press,
+  });
+
   Future<String> allowAgentGrant({
     required String host,
     required String thread,
@@ -113,7 +121,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<BridgeApplied> apply({required BridgeMutation mutation});
 
-  Future<String> approve({required String proposal});
+  Future<String?> approve({required String proposal, String? told});
 
   Future<List<BridgeWaiting>> asks();
 
@@ -321,6 +329,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<bool> dropStart({required String start});
 
+  Future<BridgeApplied> editRows({
+    required BridgeRowsEdit edit,
+    required List<BridgeAgentsAgreed> agreed,
+  });
+
   Future<List<BridgeObjectChange>> entryChanges({
     required List<String> actions,
   });
@@ -348,6 +361,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<void> followRepositoryRename({
     required String sourceId,
     required BridgeSourceRepository repositoryTo,
+  });
+
+  Future<BridgeHeldInRows> heldInRows({
+    required String table,
+    required List<String> rows,
   });
 
   Future<List<BridgeHeldRow>> heldRows({required String table});
@@ -445,7 +463,14 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String field,
   });
 
+  Future<List<BridgeRan>> pressRows({
+    required BridgeRowsPress press,
+    required List<BridgeAgentsAgreed> agreed,
+  });
+
   Future<LiquidWorkspace> preview({required String page, required String to});
+
+  Future<BridgeProposedChanges> proposedChanges({required String proposal});
 
   Future<List<BridgeWorker>> proposedWorkers({required String proposal});
 
@@ -596,12 +621,16 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String query,
   });
 
+  Future<List<String>> tablesShowing({required String template});
+
   Future<BridgeTemplateAlong> templateAlong({
     required String page,
     required BridgeCopied copied,
   });
 
   Future<BridgeTemplateChoices> templateChoices({required String page});
+
+  Future<bool> templateOutgrown({required String template});
 
   Future<BridgeTemplatePreview> templatePreview({required String template});
 

@@ -1,6 +1,6 @@
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use liquid_core::{Document, Error};
 
@@ -13,11 +13,13 @@ pub(crate) type Waker = Sender<()>;
 
 pub(crate) struct Pace {
     pub(crate) quiet: Duration,
+    pub(crate) busy: Duration,
     pub(crate) longest: Duration,
 }
 
 const PACE: Pace = Pace {
     quiet: Duration::from_secs(3),
+    busy: Duration::from_secs(60),
     longest: Duration::from_secs(600),
 };
 
@@ -29,18 +31,26 @@ pub(crate) enum Stop {
 }
 
 pub(crate) fn start(shared: &Arc<Mutex<Inner>>) -> std::io::Result<()> {
+    start_with(shared, PACE, || ())
+}
+
+pub(crate) fn start_with(
+    shared: &Arc<Mutex<Inner>>,
+    pace: Pace,
+    between: impl Fn() + Send + 'static,
+) -> std::io::Result<()> {
     let (waker, woken) = channel();
     let weak = Arc::downgrade(shared);
-    let thread = std::thread::Builder::new()
+    std::thread::Builder::new()
         .name("liquid-tidy".into())
         .spawn(move || {
             let tell = |error: Error| {
                 eprintln!("the replica stays larger than needed: {}", message(error));
             };
-            run(&woken, &PACE, || tidy(&weak, || pause(&woken)), tell);
+            let goes_on = || pause(&woken);
+            run(&woken, &pace, || tidy_while(&weak, goes_on, &between), tell);
         })?;
     let mut inner = locked(shared);
-    inner.keep_thread(thread);
     let _ = waker.send(());
     inner.tidy = Some(waker);
     Ok(())
@@ -53,21 +63,23 @@ pub(crate) fn run(
     mut tell: impl FnMut(Error),
 ) {
     let mut wait = pace.quiet;
-    let mut waiting = false;
+    let mut since = None;
     loop {
-        if !waiting && woken.recv().is_err() {
+        if since.is_none() && woken.recv().is_err() {
             return;
         }
-        waiting = true;
-        match woken.recv_timeout(wait) {
-            Ok(()) => continue,
+        let begun = *since.get_or_insert_with(Instant::now);
+        let left = wait.max(pace.busy).saturating_sub(begun.elapsed());
+        match woken.recv_timeout(wait.min(left)) {
+            Ok(()) if !left.is_zero() => continue,
             Err(RecvTimeoutError::Disconnected) => return,
-            Err(RecvTimeoutError::Timeout) => {}
+            _ => {}
         }
+        since = Some(Instant::now());
         match tidy() {
             Ok(()) => {
                 wait = pace.quiet;
-                waiting = false;
+                since = None;
             }
             Err(Stop::Woken) => {}
             Err(Stop::Closed) => return,
@@ -86,14 +98,20 @@ fn pause(woken: &Receiver<()>) -> bool {
     matches!(woken.try_recv(), Err(TryRecvError::Empty))
 }
 
-pub(crate) fn tidy(
+#[cfg(test)]
+pub(crate) fn tidy(shared: &Weak<Mutex<Inner>>, goes_on: impl FnMut() -> bool) -> Result<(), Stop> {
+    tidy_while(shared, goes_on, &|| ())
+}
+
+fn tidy_while(
     shared: &Weak<Mutex<Inner>>,
     mut goes_on: impl FnMut() -> bool,
+    between: &dyn Fn(),
 ) -> Result<(), Stop> {
     let mut pause = || goes_on().then_some(()).ok_or(Stop::Woken);
     let mut left = Ok(());
     for document in with(shared, |inner| inner.workspace.loose_documents())? {
-        match pack(shared, &document) {
+        match pack(shared, &document, between) {
             Ok(()) | Err(Stop::Failed(Error::NotFound)) => {}
             Err(Stop::Failed(error)) => left = left.and(Err(Stop::Failed(error))),
             stop => return stop,
@@ -106,10 +124,20 @@ pub(crate) fn tidy(
     left
 }
 
-fn pack(shared: &Weak<Mutex<Inner>>, document: &Document) -> Result<(), Stop> {
+fn pack(shared: &Weak<Mutex<Inner>>, document: &Document, between: &dyn Fn()) -> Result<(), Stop> {
     let taken = with(shared, |inner| inner.workspace.loose_document(document))?;
-    let packed = taken.packed().map_err(Stop::Failed)?;
-    with(shared, |inner| inner.workspace.replace_packed(packed)).map(drop)
+    let open = || {
+        between();
+        shared.strong_count() > 0
+    };
+    let packed = taken.packed_while(open).map_err(Stop::Failed)?;
+    let packed = packed.ok_or(Stop::Closed)?;
+    with(shared, |inner| {
+        if !inner.closing {
+            inner.workspace.replace_packed(packed)?;
+        }
+        Ok(())
+    })
 }
 
 fn with<T>(

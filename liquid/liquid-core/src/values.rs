@@ -257,6 +257,17 @@ fn keyed(doc: &AutoCommit, cells: &ObjId, field: &str) -> Vec<(i64, String)> {
     .collect()
 }
 
+pub(crate) fn found(doc: &AutoCommit, cells: &ObjId, field: &str) -> (bool, bool) {
+    let (mut keyed, mut several) = (false, false);
+    for item in doc.map_range(cells, field.to_owned()..format!("{field}0")) {
+        match item.key == field {
+            true => several = item.conflict,
+            false => keyed |= item.key.contains('/'),
+        }
+    }
+    (keyed, several)
+}
+
 pub(crate) fn stored(
     doc: &AutoCommit,
     cells: &ObjId,

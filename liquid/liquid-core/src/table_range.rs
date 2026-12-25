@@ -96,12 +96,20 @@ impl CellRange {
     pub(crate) fn check(&self) -> Result<(), Error> {
         let width = self.width();
         one_change(self.rows.len(), width)?;
-        let known = |row: &RangeRow| row.table < self.tables.len();
         let even = self.tables.iter().all(|it| it.fields.len() == width);
-        if width == 0 || !even || !self.rows.iter().all(known) {
+        if width == 0 || !even {
             return Err(Error::OutOfRange);
         }
-        Ok(())
+        self.check_rows()
+    }
+
+    fn check_rows(&self) -> Result<(), Error> {
+        one_change(self.rows.len(), 0)?;
+        let known = |row: &RangeRow| row.table < self.tables.len();
+        match self.rows.iter().all(known) {
+            true => Ok(()),
+            false => Err(Error::OutOfRange),
+        }
     }
 
     pub(crate) fn width(&self) -> usize {
@@ -209,7 +217,7 @@ impl<S: Store> Workspace<S> {
         origin: Origin,
         range: &CellRange,
     ) -> Result<Applied, Error> {
-        range.check()?;
+        range.check_rows()?;
         let distinct = range.distinct();
         let tables = range.tables.iter().enumerate().map(|(at, it)| {
             let rows = distinct.iter().filter(|row| row.table == at);
@@ -223,7 +231,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn rows_dependents(&mut self, range: &CellRange) -> Result<Vec<Dependent>, Error> {
-        range.check()?;
+        range.check_rows()?;
         let mut found = Vec::new();
         for (at, RangeTable { table, .. }) in range.tables.iter().enumerate() {
             let (_, index) = self.table_index(table)?;
