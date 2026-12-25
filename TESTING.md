@@ -56,7 +56,7 @@ LIQUID_APP=<built Liquid.app> META="$CARGO_TARGET_DIR/release/meta" \
 
 ## CI
 
-[Workflow](.github/workflows/ci.yml) and [path selection](scripts/ci-product-scope.mjs) define mandatory jobs and packages. Verify actual results for the latest PR head before merge. Every selected gate must pass. Manual runs exercise all gates. New PR updates supersede earlier runs. Main keeps each run. A squash push [reuses CI](scripts/ci-main.mjs) only for the same tree and base with one successful same-repository PR run, both Gates and every selected required job green. Workflow or selector edits run all jobs. Uncertain results keep normal selection. A missing main cache runs its writer’s full matrix. Keep `[skip ci]` out of PR titles, bodies and final commits or required results may never appear.
+[Workflow](.github/workflows/ci.yml) and [path selection](scripts/ci-product-scope.mjs) define mandatory jobs and packages. Verify actual results for the latest PR head before merge. Every selected gate must pass. Manual runs exercise all gates. New PR updates supersede earlier runs. Main keeps each run. [CI reuse](#ci-reuse) skips jobs that passed on the same tree. Keep `[skip ci]` out of PR titles, bodies and final commits or required results may never appear.
 
 - PR selection compares the merge result with the base tip it merges into; a path no rule names selects every job. Required job names remain present for every change and pass only if each job passed or was unselected.
 - Changes limited to [repository agent setup](AGENTS.md#conventions) run no gates. Documentation alone or alongside setup runs tooling tests, HTML rendering and offline links only; links to this repository's `main` are read from the checkout; a non-gating job checks external links. Only documentation gates may consume Markdown or HTML. Links exclude repository setup.
@@ -68,3 +68,17 @@ LIQUID_APP=<built Liquid.app> META="$CARGO_TARGET_DIR/release/meta" \
 - The macOS app tests run in a Liquid that starts no engine and has its own identifier, so they never use an installed Liquid's browser, settings or keychain; they refuse to start otherwise. A step that runs only on GitHub's machines shows that the built app comes up.
 - Caches hold only build outputs keyed by their pins and lockfiles, and only `main` writes them; downloaded toolchains and sources are verified on every run. The `Runtime summary` job reports each job's and step's minutes; timings never fail a gate.
 - **Coverage.** Minimum 85% lines for Rust workspace and Liquid Dart (`flutter test --coverage`). Every area a change touches, backend and services as well as GUI regression tests, ends at ≥85%; below that, add only meaningful behavior or regression tests, never coverage-only ones, and still remove worthless tests. Outside ADR-0350's one-time cut, independent same-platform checks require ≥98% of baseline and a drop ≤2 percentage points. Retain exclusions for generated/FFI/CLI glue (Dart `lib/src/rust/`, `*.g.dart`, `lib/src/session/backend.dart`). Region/function coverage is secondary. Coverage percentages never justify removing a required behavior test. Load `cargo llvm-cov show-env` before cleanup per [external test instructions](https://github.com/taiki-e/cargo-llvm-cov/blob/v0.9.1/README.md#get-coverage-of-external-tests) and [CI contract](tests/test_ci_toolchain_contract.py).
+
+### CI reuse
+
+[CI reuse](scripts/ci-main.mjs) does not repeat a group of jobs that passed on the same Git tree in our own workflow and repository (ADR-0418). The groups are Checks, Linux Rust, Linux Liquid, Windows, macOS Rust and macOS Liquid.
+
+| Run | Counts as proof | Can skip |
+|---|---|---|
+| Pull request from this repository | a run on request | Linux Rust, Linux Liquid, Windows |
+| Push to main | the run of the squashed pull request with the same base, or a run on request | every group; from a run on request only those three; a group whose main cache is missing runs |
+
+- A run counts only if it ended, began at most 24 hours ago and has every job of the group green in its last attempt. Of several runs on request for a tree only the one whose last attempt began latest counts.
+- The tree covers the workflow, the selector, the gate, the lockfiles and the tests, so the same tree means the same checks. A skipped job proves nothing for a later run.
+- Every selected job runs for a pull request from a fork, for a change of a workflow, `ci-main.mjs`, `ci-product-scope.mjs` or `gate.mjs`, and whenever a lookup fails or a result is in doubt.
+- Only the step that looks up runs gets the job's read-only token, never for a fork.

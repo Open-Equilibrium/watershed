@@ -287,7 +287,7 @@ class CiWorkflowContractTest(unittest.TestCase):
     def test_gate_commands_run_full_suites_and_fail_with_their_tools(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
-            for script in ("gate.mjs", "ci-product-scope.mjs", "check-dart-coverage.mjs", "merge-dart-coverage.mjs"):
+            for script in ("gate.mjs", "ci-product-scope.mjs", "ci-main.mjs", "check-dart-coverage.mjs", "merge-dart-coverage.mjs"):
                 (root / "scripts").mkdir(exist_ok=True)
                 shutil.copy(ROOT / "scripts" / script, root / "scripts" / script)
             (root / "liquid/app").mkdir(parents=True)
