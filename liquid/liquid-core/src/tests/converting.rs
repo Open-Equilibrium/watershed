@@ -128,6 +128,7 @@ fn a_deleted_page_and_the_page_of_a_row_are_converted_like_any_other() {
     for page in [&gone, &of_row] {
         assert!(!is_old_page(&mut store, page));
     }
+    assert!(is_converted(&mut store));
     let mut w = Workspace::open(store).unwrap();
     w.undo(&Actor::Person(PersonId::new("benni")))
         .unwrap()
@@ -210,6 +211,33 @@ fn a_page_that_cannot_be_read_now_is_converted_at_a_later_open() {
     let mut store = Workspace::open(store).unwrap().into_store();
     assert!(!is_old_page(&mut store, &unread));
     assert!(is_converted(&mut store));
+}
+
+#[test]
+fn an_area_that_cannot_be_read_now_does_not_hold_up_the_others() {
+    for unread_first in [true, false] {
+        let mut w = begun::<Flaky>();
+        let (one, on_one) = new_page(&mut w);
+        let (two, on_two) = new_page(&mut w);
+        let (unread, held_up, other) = match unread_first {
+            true => (one, on_one, on_two),
+            false => (two, on_two, on_one),
+        };
+        let mut store = w.into_store();
+        for page in [&held_up, &other] {
+            put(&mut store, &Document::Page(page.clone()), &mut old_page());
+        }
+        not_yet_converted(&mut store);
+        store.unreadable = Some(Document::Area(unread));
+        let mut store = Workspace::open(store).unwrap().into_store();
+        assert!(!is_converted(&mut store));
+        assert!(!is_old_page(&mut store, &other));
+
+        store.unreadable = None;
+        let mut store = Workspace::open(store).unwrap().into_store();
+        assert!(!is_old_page(&mut store, &held_up));
+        assert!(is_converted(&mut store));
+    }
 }
 
 #[test]
