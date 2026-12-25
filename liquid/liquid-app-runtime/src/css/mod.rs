@@ -26,6 +26,7 @@ mod property;
 mod registered;
 mod script;
 mod selector;
+mod settling;
 mod sheet;
 mod shown;
 mod smil;

@@ -96,10 +96,16 @@ impl Registered {
             return value.map(Rc::new);
         }
         let fitting = value.and_then(|value| self.computed(&value, context));
+        fitting.map(Rc::new).or_else(|| self.unset(above))
+    }
+
+    pub fn unset(&self, above: Option<&Rc<Vec<Token>>>) -> Option<Rc<Vec<Token>>> {
         let above = above.filter(|_| self.inherits);
-        fitting
-            .map(Rc::new)
-            .or_else(|| above.or(self.initial.as_ref()).cloned())
+        above.or(self.initial.as_ref()).cloned()
+    }
+
+    pub fn is_typed(&self) -> bool {
+        !self.any
     }
 
     pub fn computed(&self, value: &[Token], context: &Context) -> Option<Vec<Token>> {

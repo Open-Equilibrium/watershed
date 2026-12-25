@@ -110,6 +110,7 @@ pub struct Expansion<'v> {
     bytes: usize,
     missing: bool,
     unknown: Option<String>,
+    pub read: BTreeSet<String>,
 }
 
 impl<'v> Expansion<'v> {
@@ -123,6 +124,7 @@ impl<'v> Expansion<'v> {
             bytes: 0,
             missing: false,
             unknown: None,
+            read: BTreeSet::new(),
         }
     }
 
@@ -204,6 +206,9 @@ impl<'v> Expansion<'v> {
         }
         let variables = self.variables;
         if let Some(held) = variables.get(name.as_str()) {
+            if !self.facts.open.registered.is_empty() && !self.read.contains(name) {
+                self.read.insert(name.clone());
+            }
             let before = std::mem::take(&mut self.missing);
             self.open.push(name.clone());
             let made = self.expand(trimmed(held))?;

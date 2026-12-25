@@ -342,9 +342,7 @@ fn located(path: &str, source: &str, diagnostic: &oxc_diagnostics::OxcDiagnostic
 }
 
 pub fn stylesheets(modules: &Modules, entry: &str) -> Result<Vec<css::Placed>, AppError> {
-    let (mut seen, mut found) = (BTreeSet::new(), Vec::new());
-    visit(modules, entry, &mut seen, &mut found);
-    let found = css::in_order(found, |name| {
+    let found = css::in_order(imported(modules, entry), |name| {
         let imports = modules.get(name).map(|built| built.imports.as_slice());
         let imports = imports.unwrap_or_default().iter();
         imports
@@ -363,23 +361,28 @@ pub fn stylesheets(modules: &Modules, entry: &str) -> Result<Vec<css::Placed>, A
     }
 }
 
-fn visit(modules: &Modules, name: &str, seen: &mut BTreeSet<String>, found: &mut Vec<String>) {
-    if !seen.insert(name.to_owned()) {
-        return;
-    }
-    if name.ends_with(".css") {
-        found.push(name.to_owned());
-        return;
-    }
-    let imports = modules
-        .get(name)
-        .map(|built| built.imports.as_slice())
-        .unwrap_or_default();
-    for import in imports.iter().filter(|import| !import.erased) {
-        if let Some(file) = resolve(|file| modules.contains_key(file), name, &import.name) {
-            visit(modules, &file, seen, found);
+fn imported(modules: &Modules, entry: &str) -> Vec<String> {
+    let (mut seen, mut found) = (BTreeSet::new(), Vec::new());
+    let mut open = vec![entry.to_owned()];
+    while let Some(name) = open.pop() {
+        if seen.contains(&name) {
+            continue;
         }
+        seen.insert(name.clone());
+        if name.ends_with(".css") {
+            found.push(name);
+            continue;
+        }
+        let imports = modules.get(&name).map(|built| built.imports.as_slice());
+        let imports = imports.unwrap_or_default().iter().rev();
+        let imports = imports.filter(|import| !import.erased);
+        open.extend(
+            imports.filter_map(|import| {
+                resolve(|file| modules.contains_key(file), &name, &import.name)
+            }),
+        );
     }
+    found
 }
 
 pub(crate) fn error_at(path: &str, source: &str, offset: usize, message: &str) -> AppError {
