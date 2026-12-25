@@ -284,6 +284,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String table,
     required String field,
     required BridgeFieldKind kind,
+    BridgeAddressKind? address,
     required BridgeRegion region,
   });
 

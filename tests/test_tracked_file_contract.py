@@ -19,7 +19,7 @@ class TrackedFiles(unittest.TestCase):
         leaf = self.repo / "liquid/app/test/a_test.dart"
         leaf.parent.mkdir(parents=True)
         (self.repo / "scripts").mkdir()
-        for script in ("gate.mjs", "ci-product-scope.mjs"):
+        for script in ("gate.mjs", "ci-product-scope.mjs", "ci-main.mjs"):
             (self.repo / "scripts" / script).write_bytes((ROOT / "scripts" / script).read_bytes())
         def run(*cmd):
             return subprocess.check_output(cmd, cwd=self.repo, env=git_environment())

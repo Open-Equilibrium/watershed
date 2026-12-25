@@ -14,7 +14,7 @@ import '../rust/api/database.dart';
 import '../rust/api/table_files.dart';
 import '../rust/api/workspace.dart';
 import '../rust/api/cells.dart' show BridgePasteQuestion;
-import 'field_panel.dart' show fieldKindIcon, fieldKindName;
+import 'field_panel.dart' show ShownField, ShownKind;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -320,7 +320,7 @@ class _TableImportDialogState() extends State<TableImportDialog> {
             entries: (choose) => [
               for (final column in naming)
                 MenuRow(
-                  icon: fieldKindIcon(column.kind),
+                  icon: column.shown.icon,
                   label: '${titled(column.field)} is the same',
                   checked: column.into == sheet.sameBy,
                   onTap: () => choose(column.into!),
@@ -328,7 +328,7 @@ class _TableImportDialogState() extends State<TableImportDialog> {
             ],
             child: _PickFace(
               label: '${titled(by.field)} is the same',
-              icon: fieldKindIcon(by.kind),
+              icon: by.shown.icon,
             ),
           ),
         ),

@@ -437,6 +437,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeActorHost dco_decode_box_autoadd_bridge_actor_host(dynamic raw);
 
   @protected
+  BridgeAddressKind dco_decode_box_autoadd_bridge_address_kind(dynamic raw);
+
+  @protected
   BridgeAnchor dco_decode_box_autoadd_bridge_anchor(dynamic raw);
 
   @protected
@@ -1132,6 +1135,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeAddedRoutine dco_decode_bridge_added_routine(dynamic raw);
+
+  @protected
+  BridgeAddressKind dco_decode_bridge_address_kind(dynamic raw);
 
   @protected
   BridgeAgent dco_decode_bridge_agent(dynamic raw);
@@ -4155,6 +4161,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeActorHost? dco_decode_opt_box_autoadd_bridge_actor_host(dynamic raw);
 
   @protected
+  BridgeAddressKind? dco_decode_opt_box_autoadd_bridge_address_kind(
+    dynamic raw,
+  );
+
+  @protected
   BridgeAnchor? dco_decode_opt_box_autoadd_bridge_anchor(dynamic raw);
 
   @protected
@@ -5190,6 +5201,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeAddressKind sse_decode_box_autoadd_bridge_address_kind(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeAnchor sse_decode_box_autoadd_bridge_anchor(
     SseDeserializer deserializer,
   );
@@ -6179,6 +6195,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeAddedRoutine sse_decode_bridge_added_routine(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeAddressKind sse_decode_bridge_address_kind(
     SseDeserializer deserializer,
   );
 
@@ -10260,6 +10281,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeAddressKind? sse_decode_opt_box_autoadd_bridge_address_kind(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeAnchor? sse_decode_opt_box_autoadd_bridge_anchor(
     SseDeserializer deserializer,
   );
@@ -11568,6 +11594,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_bridge_address_kind(
+    BridgeAddressKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_bridge_anchor(
     BridgeAnchor self,
     SseSerializer serializer,
@@ -12803,6 +12835,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_added_routine(
     BridgeAddedRoutine self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_address_kind(
+    BridgeAddressKind self,
     SseSerializer serializer,
   );
 
@@ -18210,6 +18248,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_actor_host(
     BridgeActorHost? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_address_kind(
+    BridgeAddressKind? self,
     SseSerializer serializer,
   );
 

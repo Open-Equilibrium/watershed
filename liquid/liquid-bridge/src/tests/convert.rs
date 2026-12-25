@@ -42,6 +42,7 @@ fn what_a_turn_can_bring_back_stays_open_when_the_host_does_not_say_it() {
     let mut told = serde_json::json!({
         "number": 2, "status": "Completed", "prompt": "hello", "started_ms": null,
         "ended_ms": null, "files": 0, "added": 0, "removed": 0, "checkpoint": true,
+        "repositories_changed": false, "retryable": false,
     });
     let mut shown = |said: Option<&str>| {
         if let Some(said) = said {

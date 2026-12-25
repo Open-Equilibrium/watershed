@@ -643,6 +643,21 @@ impl<S: Store> Workspace<S> {
                 self.field_retyped(block, field, &mut written)?;
                 Ok(written)
             }
+            Mutation::SetFieldAddress {
+                block,
+                field,
+                address,
+            } => {
+                let (doc, index) = self.table_index(block)?;
+                let found = database::choose_kind(doc, block, field)?;
+                match database::set_address(doc, index, block, field, *address) {
+                    Err(Error::NoChange) if found => {}
+                    set => set?,
+                }
+                let mut written = table_changed(block, None);
+                self.field_retyped(block, field, &mut written)?;
+                Ok(written)
+            }
             Mutation::SetFieldFormat {
                 block,
                 field,

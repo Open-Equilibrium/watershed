@@ -8,6 +8,7 @@ import '../rust/api/cells.dart';
 import '../rust/api/database.dart';
 import '../rust/api/table_files.dart';
 import '../rust/api/workspace.dart';
+import 'field_panel.dart' show ShownKind;
 import 'lookup.dart';
 import 'workspace_state.dart';
 
@@ -322,16 +323,21 @@ extension on BridgeSheetChoices {
   );
 }
 
+extension ShownColumn on BridgeColumnCheck {
+  ShownKind get shown => .of(kind, address);
+}
+
 extension ColumnChoices on BridgeColumnChoice {
   BridgeColumnChoice as(
-    BridgeFieldKind kind, {
+    ShownKind shown, {
     bool several = false,
     String? table,
   }) => BridgeColumnChoice(
     to: to,
     field: field,
     name: name,
-    kind: kind,
+    kind: shown.kind,
+    address: shown.address,
     several: several,
     table: table,
   );
@@ -344,6 +350,7 @@ extension ColumnChoices on BridgeColumnChoice {
     field: field,
     name: name,
     kind: kind,
+    address: address,
     several: several,
     table: table,
     turned: turned,
@@ -356,6 +363,7 @@ extension ColumnChoices on BridgeColumnChoice {
         field: field,
         name: name,
         kind: kind,
+        address: address,
         several: several,
         table: table,
         turned: turned ?? this.turned,

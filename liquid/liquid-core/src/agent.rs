@@ -79,6 +79,7 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::SetOption { block: table, .. }
         | Mutation::RemoveOption { block: table, .. }
         | Mutation::SetFieldKind { block: table, .. }
+        | Mutation::SetFieldAddress { block: table, .. }
         | Mutation::SetFieldFormat { block: table, .. }
         | Mutation::AddRow { block: table, .. }
         | Mutation::AddRows { block: table, .. }
@@ -343,6 +344,7 @@ impl<S: Store> Workspace<S> {
             | Mutation::SetOption { block, field, .. }
             | Mutation::RemoveOption { block, field, .. }
             | Mutation::SetFieldKind { block, field, .. }
+            | Mutation::SetFieldAddress { block, field, .. }
             | Mutation::SetFieldSeveral { block, field, .. }
             | Mutation::SetFieldFormat { block, field, .. } => {
                 Root::Field(block.clone(), field.clone())

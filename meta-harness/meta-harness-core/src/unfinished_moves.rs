@@ -1,8 +1,8 @@
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, Row, params};
 use serde::{Deserialize, Serialize};
 
+use crate::database::Database;
 use crate::handoff::Handoff;
-use crate::store::failed;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS thread_move (
@@ -97,13 +97,12 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Left> {
 }
 
 pub(crate) fn first_look(db: &Connection) -> Result<bool, String> {
-    db.execute("INSERT OR IGNORE INTO departed_seen (once) VALUES (1)", [])
-        .map_err(failed)
+    db.changed("INSERT OR IGNORE INTO departed_seen (once) VALUES (1)", [])
         .map(|noted| noted == 1)
 }
 
 pub(crate) fn note(db: &Connection, departed: &Departed, state: State) -> Result<(), String> {
-    db.execute(
+    db.run(
         &format!(
             "INSERT OR REPLACE INTO thread_move ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, '')"
         ),
@@ -116,8 +115,6 @@ pub(crate) fn note(db: &Connection, departed: &Departed, state: State) -> Result
             state.stored()
         ],
     )
-    .map_err(failed)
-    .map(|_| ())
 }
 
 pub(crate) fn tell(
@@ -126,25 +123,19 @@ pub(crate) fn tell(
     state: State,
     reason: &str,
 ) -> Result<(), String> {
-    db.execute(
+    db.run(
         "UPDATE thread_move SET state = ?2, reason = ?3 WHERE thread = ?1",
         params![thread, state.stored(), reason],
     )
-    .map_err(failed)
-    .map(|_| ())
 }
 
 pub(crate) fn forget(db: &Connection, thread: &str) -> Result<(), String> {
-    db.execute("DELETE FROM thread_move WHERE thread = ?1", [thread])
-        .map_err(failed)
-        .map(|_| ())
+    db.run("DELETE FROM thread_move WHERE thread = ?1", [thread])
 }
 
 pub(crate) fn noted(db: &Connection, thread: &str) -> Result<Option<Left>, String> {
     let sql = format!("SELECT {COLUMNS} FROM thread_move WHERE thread = ?1");
-    db.query_row(&sql, [thread], read)
-        .optional()
-        .map_err(failed)
+    db.found(&sql, [thread], read)
 }
 
 pub(crate) fn unfinished(db: &Connection, thread: &str) -> Result<Option<Left>, String> {
@@ -158,7 +149,5 @@ pub(crate) fn failed_move(db: &Connection, thread: &str) -> Result<Option<String
 
 pub(crate) fn all(db: &Connection) -> Result<Vec<Left>, String> {
     let sql = format!("SELECT {COLUMNS} FROM thread_move WHERE state != 'done' ORDER BY thread");
-    let mut query = db.prepare(&sql).map_err(failed)?;
-    let rows = query.query_map([], read).map_err(failed)?;
-    rows.map(|row| row.map_err(failed)).collect()
+    db.all(&sql, [], read)
 }
