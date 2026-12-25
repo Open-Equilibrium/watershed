@@ -1,19 +1,36 @@
+use std::ops::Range;
+
 use liquid_core::{
     ActionId, Actor, BlockId, Entry, EntryQuery, Left, ObjectChange, Origin, Pending, Permission,
-    ReviewMarks, ReviewState, Role, RoleId, RowVersion, SkippedStep, Version, VersionMarks,
+    ProposedChanges, ReviewMarks, ReviewState, Role, RoleId, RowVersion, SkippedStep, Version,
+    VersionMarks,
 };
 use meta_harness_core::visible_name;
 
 use super::{Mirror, mirrors};
+use crate::api::files::BridgeTextSpan;
 use crate::api::history::{
     BridgeActor, BridgeActorHost, BridgeActorKind, BridgeEntry, BridgeEntryQuery, BridgeLeft,
-    BridgeObjectChange, BridgeOrigin, BridgePending, BridgeReviewMark, BridgeReviewMarkKind,
-    BridgeReviewMarks, BridgeRowVersion, BridgeSkippedStep, BridgeVersion, BridgeVersionMarks,
+    BridgeObjectChange, BridgeOrigin, BridgePending, BridgeProposedChanges, BridgeReviewMark,
+    BridgeReviewMarkKind, BridgeReviewMarks, BridgeRowVersion, BridgeSkippedStep, BridgeVersion,
+    BridgeVersionMarks,
 };
+use crate::api::workspace::BridgeResource;
 use crate::given::given;
 
 mirrors! {
-    (change: ObjectChange) -> BridgeObjectChange { kind, name, before, after }
+    (change: ObjectChange) -> BridgeObjectChange {
+        values_before: spans(change.values_before),
+        values_after: spans(change.values_after),
+        kind,
+        name,
+        before,
+        after,
+    }
+    (proposed: ProposedChanges) -> BridgeProposedChanges {
+        follows: proposed.follows.iter().map(BridgeResource::of).collect(),
+        changes,
+    }
     (pending: Pending) -> BridgePending { action, at, actor, title, pages, tables }
     (version: RowVersion) -> BridgeRowVersion { text, fields }
     (step: SkippedStep) -> BridgeSkippedStep { step, what, reason }
@@ -42,6 +59,15 @@ mirrors! {
             .collect(),
         created,
     }
+}
+
+fn spans(values: Vec<Range<usize>>) -> Vec<BridgeTextSpan> {
+    let unit = |at| i64::try_from(at).unwrap_or(i64::MAX);
+    let spans = values.into_iter().map(|at| BridgeTextSpan {
+        start: unit(at.start),
+        end: unit(at.end),
+    });
+    spans.collect()
 }
 
 fn mark(kind: BridgeReviewMarkKind, action: ActionId, block: BlockId) -> BridgeReviewMark {

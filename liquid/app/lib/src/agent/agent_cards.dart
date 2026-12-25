@@ -230,7 +230,14 @@ class AgentCards({
     ),
   );
 
-  Future<void> approve(
+  Future<BridgeProposal?> proposalNow(String id) async {
+    await workspace.agentWork.readProposals();
+    return workspace.agentWork.proposals.value
+        .where((known) => known.id == id)
+        .firstOrNull;
+  }
+
+  Future<bool> approve(
     ThreadKey thread,
     BridgeProposal proposal, {
     required void Function(RowAgents agents, RowWork work) busy,
@@ -244,16 +251,23 @@ class AgentCards({
         );
         work = workOn(agents, workers: workers);
       } on Object catch (error) {
-        return _failed(what, error);
+        _failed(what, error);
+        return true;
       }
-      if (work != null) return busy(agents, work);
+      if (work != null) {
+        busy(agents, work);
+        return true;
+      }
     }
-    await _settle(
+    return _settle(
       what,
       thread,
       proposal,
       true,
-      () => workspace.workspace.approve(proposal: proposal.id),
+      () => workspace.workspace.approve(
+        proposal: proposal.id,
+        told: proposal.loss?.mark,
+      ),
     );
   }
 
@@ -269,15 +283,15 @@ class AgentCards({
   void _failed(String what, Object error) =>
       state.notify(.error, 'Could not $what, and nothing changed: $error');
 
-  Future<void> _settle(
+  Future<bool> _settle(
     String what,
     ThreadKey thread,
     BridgeProposal proposal,
     bool allowed,
-    Future<String> Function() change,
+    Future<String?> Function() change,
   ) async {
     try {
-      await change();
+      if (await change() == null) return false;
       decided.value = {
         ...decided.value,
         proposal.id: (
@@ -289,6 +303,7 @@ class AgentCards({
     } on Object catch (error) {
       _failed(what, error);
     }
+    return true;
   }
 
   Future<void> _decide(String what, Future<String> Function() change) async {

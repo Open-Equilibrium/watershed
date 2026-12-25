@@ -949,13 +949,16 @@ class _WorkspacePageState() extends State<WorkspacePage> {
                     ),
                     if (widget.meta case final meta?)
                       meta
-                    else if (!widget.version && (widget.row?.written ?? true))
-                      PageEdited(
-                        views: _views,
-                        area: widget.open.area,
-                        table: widget.open.rowOf,
-                        agents: widget.agents,
-                      ),
+                    else if (!widget.version)
+                      if (widget.row?.written ?? true)
+                        PageEdited(
+                          views: _views,
+                          area: widget.open.area,
+                          table: widget.open.rowOf,
+                          agents: widget.agents,
+                        )
+                      else
+                        const PageNotEdited(),
                     ?widget.row?.fields(context, _intoText),
                   ],
                 ),
