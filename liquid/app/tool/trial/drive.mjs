@@ -64,7 +64,8 @@ const CODES = { Tab: [48, "\t"], Enter: [36, "\r"], Escape: [53, "\u001b"], " ":
 const LETTERS = "asdfhgzxcv\u0000bqweryt123465=97-80]ou[ip\u0000lj'k;\\,/nm.";
 export function keyed(name, held = [], type) {
   const [code, text] = CODES[name] ?? [Math.max(0, LETTERS.indexOf(name.toLowerCase())), type ?? name];
-  return { code, text: held.includes("shift") && name === "Tab" ? "\u0019" : text, plain: text, with: held };
+  const sent = held.includes("shift") && name === "Tab" ? "\u0019" : text;
+  return { code, text: sent, plain: sent, with: held };
 }
 
 export const usage = pids => JSON.parse(execFileSync(process.env.TRIAL_USAGE, pids.map(String), { encoding: "utf8" }));

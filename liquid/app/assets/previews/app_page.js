@@ -28,9 +28,9 @@ function appPage(options, tell) {
   const tidy = value => Number.isFinite(value) ? Math.round(value * 100) / 100 : 0;
 
   const base = new CSSStyleSheet();
-  const guard = side => Object.assign(document.createElement('div'), { tabIndex: 0, className: 'liquid-edge', ariaHidden: 'true', side });
+  const guard = side => Object.assign(document.createElement('liquid-edge'), { tabIndex: 0, className: 'liquid-edge', ariaHidden: 'true', side });
   const [first, final] = [guard(true), guard(false)];
-  const host = document.createElement('div');
+  const host = document.createElement('liquid-app');
   host.id = 'liquid-app';
   document.body.append(first, host, final);
 
@@ -38,13 +38,13 @@ function appPage(options, tell) {
     const list = Object.entries(theme).map(([name, value]) => `--liquid-${name}: ${value};`).join(' ');
     base.replaceSync(`:root { color-scheme: ${dark ? 'dark' : 'light'}; ${list} }
 html { font-family: system-ui; line-height: 1.4; color: var(--liquid-text); background: transparent; overflow: hidden; }
-body { margin: 0; } #liquid-app { display: flow-root; } .liquid-edge { position: absolute; width: 0; height: 0; outline: none; }`);
+body { margin: 0; } liquid-edge { display: block; } #liquid-app { display: flow-root; } .liquid-edge { position: absolute; width: 0; height: 0; outline: none; }`);
   }
   const controls = new CSSStyleSheet();
   controls.replaceSync(CONTROLS);
   document.adoptedStyleSheets = [base, controls];
 
-  const send = (handler, value) => tell({ type: 'send', handler, value });
+  const send = (handler, value) => tell({ type: 'send', handler, value: JSON.stringify(value) });
   const control = message => send(0, { ...message, ran, drew });
 
   function asset(name) {
@@ -140,11 +140,12 @@ body { margin: 0; } #liquid-app { display: flow-root; } .liquid-edge { position:
   }
 
   function filled(node, given) {
+    if (node.part) return node;
     node.skip = given.id === undefined ? 0 : given.id;
     node.now = given.now;
-    if (Array.isArray(given.children)) {
+    if (given.children !== undefined || node.kids.length > 0) {
       const kids = [];
-      for (const child of given.children) {
+      for (const child of given.children ?? []) {
         if (child === null || typeof child !== 'object') {
           const old = node.kids[kids.length];
           const text = old?.text !== undefined ? old : { text: '', dom: document.createTextNode('') };
@@ -456,7 +457,8 @@ body { margin: 0; } #liquid-app { display: flow-root; } .liquid-edge { position:
   const pointed = event => ({ ...held(event), clientX: event.clientX, clientY: event.clientY, pointerId: event.pointerId ?? 1, pointerType: event.pointerType || 'mouse', button: event.button, buttons: event.buttons });
 
   function say(steps, { must = false, then = null } = {}) {
-    const heardBy = steps.map(({ on, node, at, value = {} }, index) => ({ on, target: node?.id ?? null, path: pathOf(on, node, at), value, ...index > 0 ? { default: true } : {} }));
+    const heard = steps.filter(({ on, node }) => on !== 'onKeyDown' || hears(on, node));
+    const heardBy = (heard.length > 0 ? heard : steps).map(({ on, node, at, value = {} }, index) => ({ on, target: node?.id ?? null, path: pathOf(on, node, at), value, ...index > 0 ? { default: true } : {} }));
     if (!must && !heardBy.some(({ path, on }) => path.length > 0 || window_.has(on))) { then?.(false); return; }
     const [{ on, target, path, value }, ...rest] = heardBy;
     const number = ++seq;
@@ -534,6 +536,7 @@ body { margin: 0; } #liquid-app { display: flow-root; } .liquid-edge { position:
   });
   hear('focusout', event => { const node = nodeOf(event.target); if (node) say([{ on: 'onBlur', node, value: marks(node.dom) }], { must: node.now !== undefined }); });
   document.addEventListener('scroll', event => { const node = nodeOf(event.target); if (node && (hears('onScroll', node) || refs.size > 0)) requestAnimationFrame(() => say([{ on: 'onScroll', node }])); }, true);
+  addEventListener('scroll', () => { if (scrollX || scrollY) scrollTo(0, 0); });
   hear('wheel', event => {
     const node = nodeOf(event.target);
     if (node && hears('onWheel', node)) say([{ on: 'onWheel', node, at: event, value: { ...pointed(event), deltaX: event.deltaX, deltaY: event.deltaY } }]);

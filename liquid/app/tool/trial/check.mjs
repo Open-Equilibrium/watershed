@@ -46,6 +46,8 @@ const CHECKS = {
     await wait(300);
     const field = async () => sealed ? (await inside(trial, FIELD)).at(-1) : "see picture";
     const typed = await field();
+    if (sealed) await inside(trial, "document.addEventListener('copy', event => { globalThis.copied = String(getSelection()) || document.activeElement.value; event.preventDefault(); })");
+    if (sealed) { await trial.key("a", { with: ["cmd"] }); await trial.key("c", { with: ["cmd"] }); await wait(200); say(sealed, "copied", await inside(trial, "return globalThis.copied")); }
     await trial.key("z", { with: ["cmd"] });
     await wait(300);
     const undone = await field();
@@ -116,7 +118,7 @@ const CHECKS = {
     say(sealed, "context menu", await trial.native("responder"));
   },
   async scrolling(trial, sealed) {
-    await trial.act("open", { apps: apps("form", "big", "game"), sealed });
+    await trial.act("open", { apps: apps("form", "list", "game"), sealed });
     await wait(2500);
     const wheel = async (x, y, dy, times) => { for (let at = 0; at < times; at++) { await trial.post("wheel", { x, y, dy }); await wait(40); } await wait(300); };
     const [x, y] = await boxOf(trial);
@@ -143,10 +145,10 @@ const CHECKS = {
     await trial.act("scroll", { to: 260 });
     await wait(400);
     await picture(trial, sealed, "clipped");
-    await trial.click(262, 50);
+    await trial.click(262, 21);
     await wait(500);
     await picture(trial, sealed, "menu");
-    await trial.click(262, 130);
+    await trial.click(262, 140);
     await wait(400);
     await trial.act("dialog");
     await wait(600);
@@ -155,6 +157,32 @@ const CHECKS = {
     await trial.click(550, 300);
     await wait(400);
     say(sealed, "press on the dialog", { shortcuts: (await trial.state()).shortcuts, before });
+  },
+  async moves(trial, sealed) {
+    await trial.act("open", { apps: apps("moves", "game"), sealed });
+    await wait(1800);
+    const [x, y] = await boxOf(trial);
+    const kept = async () => sealed ? inside(trial, "return [document.activeElement.localName, [...document.querySelectorAll('input')].map(one => one.value), [...document.querySelectorAll('ol')].map(one => one.scrollTop)]") : "see picture";
+    await trial.click(x + 50, y + 22);
+    await wait(400);
+    await trial.click(x + 60, y + 95);
+    await wait(300);
+    await trial.type("ab");
+    for (let at = 0; at < 3; at++) await trial.post("wheel", { x: x + 280, y: y + 110, dy: -30 });
+    await wait(500);
+    await picture(trial, sealed, "moves-before");
+    say(sealed, "before the turn", await kept());
+    await trial.click(x + 60, y + 55);
+    await wait(600);
+    await picture(trial, sealed, "moves-after");
+    say(sealed, "after the turn", await kept());
+    await trial.click(x + 150, y + 22);
+    await wait(500);
+    await picture(trial, sealed, "moves-dialog");
+    await trial.key("Escape");
+    await wait(500);
+    await picture(trial, sealed, "moves-closed");
+    say(sealed, "Escape", { shortcuts: (await trial.state()).shortcuts, open: sealed ? await inside(trial, "return document.querySelector('dialog').open") : "see picture" });
   },
   async looks(trial, sealed) {
     for (const name of ["dashboard", "form", "game"]) {
@@ -180,10 +208,10 @@ const CHECKS = {
   async spoken(trial, sealed) {
     await trial.act("open", { apps: apps("form"), sealed });
     await wait(1500);
-    say(sealed, "semantics of Flutter", await trial.act("semantics"));
+    await trial.act("semantics");
     await wait(1500);
-    say(sealed, "accessibility from outside", await trial.native("ax"));
-    say(sealed, "accessibility in the program", await trial.native("native"));
+    say(sealed, "semantics of Flutter", await trial.act("semantics"));
+    say(sealed, "views", await trial.native("views"));
   },
 };
 

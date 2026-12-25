@@ -9,7 +9,7 @@ const keep = (name, sealed, value) => {
   appendFileSync(out, `${line}\n`);
   console.log(line);
 };
-const both = async run => { for (const sealed of [false, true]) await run(sealed); };
+const both = async (run, order = [false, true]) => { for (const sealed of order) await run(sealed); };
 const boxOf = async (trial, app = 0) => (await trial.state()).boxes[app];
 const until = async (test, ms = 10_000) => { for (let left = ms; left > 0; left -= 50) { if (await test()) return; await wait(50); } throw new Error("never"); };
 
@@ -71,7 +71,7 @@ async function latency() {
     }
     keep("key to picture", sealed, spread(keys));
     await trial.stop();
-  });
+  }, [true, false]);
 }
 
 async function find(trial, sealed, top) {
@@ -166,7 +166,7 @@ async function border() {
       keep("one megabyte", sealed, await trial.act("megabyte"));
     }
     await trial.stop();
-  });
+  }, [true, false]);
 }
 
 await { open, latency, pictures, rest, border }[what]();

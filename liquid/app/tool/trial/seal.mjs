@@ -61,10 +61,15 @@ const forged = JSON.stringify({ type: "div", props: { style: { "background-image
   { type: "svg", props: {}, children: [{ type: "image", props: { href: `http://${at}/forged-svg-image` }, children: [] }, { type: "use", props: { href: `http://${at}/forged-use#a` }, children: [] }, { type: "foreignObject", props: {}, children: [] }, { type: "script", props: {}, children: ["window.taken = 10"] }, { type: "rect", props: { width: 9, height: 9, fill: `url(http://${at}/forged-fill)`, filter: `url(http://${at}/forged-filter)` }, children: [] }] },
 ], css: { version: 5, turn: 1, styles: [], timers: [], sheets: [`@import "http://${at}/forged-import"; @font-face { font-family: X; src: url(http://${at}/forged-font); } p { font-family: X; background: url("http://${at}/forged-css"); cursor: url(http://${at}/forged-cursor), auto; } </style><script>window.taken = 11</script>`] } });
 
+const asked = process.argv.slice(2);
 for (const [name, env] of Object.entries({
   "sealed, own world": {}, "sealed, page world": { LIQUID_TRIAL_WORLD: "page" },
+  "sealed and rules, own world": { LIQUID_TRIAL_WALLS: "rules" },
+  "sealed, rules and no peers, own world": { LIQUID_TRIAL_WALLS: "rules,peers" },
+  "sealed and lockdown, own world": { LIQUID_TRIAL_WALLS: "lockdown" },
   "control without policy, own world": { LIQUID_TRIAL_OPEN: "1" },
 })) {
+  if (asked.length > 0 && !asked.some(word => name.includes(word))) continue;
   hits.length = 0;
   const trial = await start({ env });
   await trial.act("open", { apps: apps("hostile"), sealed: true });

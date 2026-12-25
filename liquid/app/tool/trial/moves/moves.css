@@ -1,0 +1,1 @@
+main { padding: 10px; } .box { width: 200px; height: 30px; background: var(--liquid-surface); margin: 6px 0; } section { display: flex; gap: 10px; margin: 4px 0; } ol { height: 60px; width: 200px; overflow: auto; margin: 0; }

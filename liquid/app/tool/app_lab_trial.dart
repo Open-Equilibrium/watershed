@@ -118,7 +118,7 @@ class _StageState() extends State<_Stage> {
         return {
           'scroll': _scroll.hasClients ? _scroll.offset : 0,
           'most': _scroll.hasClients ? _scroll.position.maxScrollExtent : 0,
-          'focus': FocusManager.instance.primaryFocus?.debugLabel,
+          'focus': _focused(),
           'shortcuts': _shortcuts,
           'text': _text.text,
           'servers': [for (final app in _apps) app.link.pid],
@@ -240,6 +240,22 @@ class _StageState() extends State<_Stage> {
         ? SealedApp(key: app.page, app: app, height: height)
         : _Own(app: app, height: height),
   );
+
+  String _focused() {
+    final at = FocusManager.instance.primaryFocus;
+    if (at == _before) return 'before';
+    if (at == _after) return 'after';
+    for (final (index, app) in _apps.indexed) {
+      final shown = app.key.currentContext;
+      var inside = false;
+      at?.context?.visitAncestorElements((above) {
+        inside = above == shown;
+        return !inside;
+      });
+      if (inside) return 'app $index';
+    }
+    return '${at?.context?.widget.runtimeType}';
+  }
 
   void _note(String name) => _shortcuts.add(name);
 
@@ -502,12 +518,11 @@ class SealedAppState() extends State<SealedApp> {
           ..clear();
         _seen();
       case 'send':
-        final value = said['value'];
         unawaited(
           widget.app.link.sendAppEvent(
             view: 0,
             handlerId: (said['handler']! as num).toInt(),
-            value: jsonEncode(value),
+            value: said['value']! as String,
           ),
         );
       case 'height' when widget.height == null:
@@ -531,7 +546,9 @@ class SealedAppState() extends State<SealedApp> {
             (at.pixels + by).clamp(at.minScrollExtent, at.maxScrollExtent),
           );
         }
-      case 'escape' || 'visit' || 'failed' || 'fault' || 'ended':
+      case 'escape':
+        context.findAncestorStateOfType<_StageState>()?._note('escape');
+      case 'visit' || 'failed' || 'fault' || 'ended':
         stderr.writeln(jsonEncode(said));
     }
   }

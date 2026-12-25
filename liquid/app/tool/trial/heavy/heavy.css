@@ -1,0 +1,1 @@
+main { position: relative; height: 420px; overflow: hidden; } div { position: absolute; inset: 0; background: conic-gradient(teal, coral, gold, teal); opacity: .2; filter: blur(30px); animation: turn 3s linear infinite; } @keyframes turn { to { width: 40%; filter: blur(60px) hue-rotate(360deg); } }

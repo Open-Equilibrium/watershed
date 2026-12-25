@@ -8,6 +8,10 @@ let runsTrial = ProcessInfo.processInfo.environment["LIQUID_TRIAL"] != nil
 private let sealedWorld = WKContentWorld.world(name: "liquid")
 private let inPage = ProcessInfo.processInfo.environment["LIQUID_TRIAL_WORLD"] == "page"
 private let messages = "liquid"
+private let walls = ProcessInfo.processInfo.environment["LIQUID_TRIAL_WALLS"] ?? ""
+private let nothing =
+  "[" + ["https?", "wss?", "ftp", "file"].map { "{\"trigger\":{\"url-filter\":\"^\($0):\"},\"action\":{\"type\":\"block\"}}" }
+  .joined(separator: ",") + "]"
 private let policy =
   ProcessInfo.processInfo.environment["LIQUID_TRIAL_OPEN"] != nil
   ? ""
@@ -38,6 +42,16 @@ final class AppPage: WKWebView, WKScriptMessageHandler, WKNavigationDelegate, WK
     if #available(macOS 12.3, *) { settings.preferences.isElementFullscreenEnabled = false }
     settings.mediaTypesRequiringUserActionForPlayback = .all
     settings.allowsAirPlayForMediaPlayback = false
+    if walls.contains("lockdown"), #available(macOS 13.0, *) {
+      settings.defaultWebpagePreferences.isLockdownModeEnabled = true
+    }
+    let peers = Selector(("_setPeerConnectionEnabled:"))
+    if walls.contains("peers"), let method = settings.preferences.method(for: peers),
+      settings.preferences.responds(to: peers)
+    {
+      typealias Set = @convention(c) (AnyObject, Selector, Bool) -> Void
+      unsafeBitCast(method, to: Set.self)(settings.preferences, peers, false)
+    }
     super.init(frame: .zero, configuration: settings)
     let world = inPage ? WKContentWorld.page : sealedWorld
     settings.userContentController.add(self, contentWorld: world, name: messages)
@@ -52,6 +66,23 @@ final class AppPage: WKWebView, WKScriptMessageHandler, WKNavigationDelegate, WK
     allowsMagnification = false
     allowsLinkPreview = false
     if runsTrial { keepAwake() }
+    ruled()
+  }
+
+  private func ruled() {
+    guard walls.contains("rules"),
+      let store = WKContentRuleListStore(
+        url: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("trial-rules"))
+    else { return place() }
+    store.compileContentRuleList(forIdentifier: "nothing", encodedContentRuleList: nothing) {
+      [weak self] rules, error in
+      if let rules { self?.configuration.userContentController.add(rules) }
+      if let error { self?.tell(["type": "fault", "text": "\(error)"]) }
+      self?.place()
+    }
+  }
+
+  private func place() {
     loadHTMLString(
       """
       <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>App</title>
@@ -256,6 +287,7 @@ final class TrialLab {
   private let queue = DispatchQueue(label: "trial.capture", qos: .userInteractive)
   private var watch: (stop: Bool, moments: [Double])?
   private let lock = NSLock()
+  private weak var pressed: NSView?
 
   static func register(with controller: FlutterViewController, in window: NSWindow) {
     let lab = TrialLab(controller, window)
@@ -290,15 +322,36 @@ final class TrialLab {
     (args["region"] as? [Double]).map { CGRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) }
   }
 
+  private func under(_ place: NSPoint) -> NSView {
+    func find(_ view: NSView) -> NSView? {
+      if "\(type(of: view))".contains("Mutator"), let above = view.superview {
+        return view.hitTest(above.convert(place, from: nil))
+      }
+      for child in view.subviews.reversed() where !child.isHidden {
+        if let found = find(child) { return found }
+      }
+      return nil
+    }
+    return window.flatMap { $0.contentView.flatMap(find) } ?? controller.view.subviews.first ?? controller.view
+  }
+
+  private func views(_ view: NSView, _ depth: Int, _ lines: inout [String]) {
+    lines.append(String(repeating: " ", count: depth) + "\(type(of: view)) \(view.frame)")
+    if depth < 12, !(view is AppPage) { for child in view.subviews { views(child, depth + 1, &lines) } }
+  }
+
   private func post(_ args: [String: Any]) {
     guard let window else { return }
     let kind = args["kind"] as! String
     let place = NSPoint(
       x: args["x"] as? Double ?? 0, y: Double(window.frame.height) - (args["y"] as? Double ?? 0))
     var flags = NSEvent.ModifierFlags()
-    for (name, flag) in [
-      ("shift", NSEvent.ModifierFlags.shift), ("cmd", .command), ("alt", .option), ("ctrl", .control),
-    ] where (args["with"] as? [String] ?? []).contains(name) { flags.insert(flag) }
+    for (name, flag, side) in [
+      ("shift", NSEvent.ModifierFlags.shift, UInt(0x2)), ("cmd", .command, 0x8),
+      ("alt", .option, 0x20), ("ctrl", .control, 0x1),
+    ] where (args["with"] as? [String] ?? []).contains(name) {
+      flags.formUnion([flag, NSEvent.ModifierFlags(rawValue: side)])
+    }
     let now = ProcessInfo.processInfo.systemUptime
     let mouse: [String: NSEvent.EventType] = [
       "down": .leftMouseDown, "up": .leftMouseUp, "move": .mouseMoved, "drag": .leftMouseDragged,
@@ -309,7 +362,23 @@ final class TrialLab {
         with: type, location: place, modifierFlags: flags, timestamp: now,
         windowNumber: window.windowNumber, context: nil, eventNumber: 0,
         clickCount: args["clicks"] as? Int ?? 1, pressure: kind == "up" ? 0 : 1)
-      if let event { NSApp.sendEvent(event) }
+      guard let event else { return }
+      let target = kind == "drag" || kind == "up" ? pressed ?? under(place) : under(place)
+      switch kind {
+      case "down":
+        pressed = target
+        if target.acceptsFirstResponder { window.makeFirstResponder(target) }
+        target.mouseDown(with: event)
+      case "up":
+        target.mouseUp(with: event)
+        pressed = nil
+      case "move":
+        controller.mouseMoved(with: event)
+        if target !== controller.view.subviews.first { target.mouseMoved(with: event) }
+      case "drag": target.mouseDragged(with: event)
+      case "rightdown": target.rightMouseDown(with: event)
+      default: target.rightMouseUp(with: event)
+      }
     } else if kind == "keydown" || kind == "keyup" {
       let text = args["text"] as? String ?? ""
       let event = NSEvent.keyEvent(
@@ -317,7 +386,17 @@ final class TrialLab {
         timestamp: now, windowNumber: window.windowNumber, context: nil, characters: text,
         charactersIgnoringModifiers: args["plain"] as? String ?? text,
         isARepeat: args["repeat"] as? Bool ?? false, keyCode: UInt16(args["code"] as? Int ?? 0))
-      if let event { NSApp.sendEvent(event) }
+      guard let event else { return }
+      if kind == "keydown", flags.contains(.command) {
+        if window.performKeyEquivalent(with: event) { return }
+        let items = NSApp.mainMenu?.items.flatMap { $0.submenu?.items ?? [] } ?? []
+        let plain = flags.intersection([.command, .option, .control, .shift])
+        if let item = items.first(where: {
+          $0.keyEquivalent == event.charactersIgnoringModifiers
+            && $0.keyEquivalentModifierMask.intersection([.command, .option, .control, .shift]) == plain
+        }), let act = item.action, window.firstResponder?.tryToPerform(act, with: item) == true { return }
+      }
+      NSApp.sendEvent(event)
     } else if kind == "wheel" || kind == "pinch" {
       let point = window.convertPoint(toScreen: place)
       let screen = NSScreen.screens[0].frame.height
@@ -332,7 +411,7 @@ final class TrialLab {
       guard let given = NSEvent(cgEvent: wheel), given.responds(to: relative),
         let event = given.perform(relative, with: window)?.takeUnretainedValue() as? NSEvent
       else { return }
-      let target = window.contentView?.hitTest(place) ?? controller.view
+      let target = under(place)
       target.scrollWheel(with: event)
     } else if kind == "mark" || kind == "insert" {
       guard let input = window.firstResponder as? NSTextInputClient else { return }
@@ -459,6 +538,10 @@ final class TrialLab {
       let first = window.firstResponder.map { "\(type(of: $0))" } ?? ""
       let paste = NSPasteboard.general.changeCount
       result(["first": first, "paste": paste, "menu": AppPages.menu])
+    case "views":
+      var lines: [String] = []
+      window.contentView.map { views($0, 0, &lines) }
+      result(lines)
     case "hit":
       let place = NSPoint(
         x: args["x"] as! Double, y: Double(window.frame.height) - (args["y"] as! Double))
