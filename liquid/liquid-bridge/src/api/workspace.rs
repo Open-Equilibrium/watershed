@@ -6,9 +6,10 @@ use super::chart::{BridgeChart, BridgeChartMoves, BridgeChartSetup};
 use super::comment::BridgeComments;
 use super::conversation::{BridgeConversation, BridgeConversationThread};
 use super::database::{
-    BridgeCell, BridgeComputed, BridgeDatabase, BridgeFieldCell, BridgeFieldKind, BridgeFieldTotal,
-    BridgeFilter, BridgeGroup, BridgeGroupUnit, BridgeLayout, BridgeNumberFormat, BridgeRegroup,
-    BridgeRow, BridgeSort, BridgeSubGroup, BridgeSubGrouping, BridgeTab, BridgeTotal,
+    BridgeAddressKind, BridgeCell, BridgeComputed, BridgeDatabase, BridgeFieldCell,
+    BridgeFieldKind, BridgeFieldTotal, BridgeFilter, BridgeGroup, BridgeGroupUnit, BridgeLayout,
+    BridgeNumberFormat, BridgeRegroup, BridgeRow, BridgeSort, BridgeSubGroup, BridgeSubGrouping,
+    BridgeTab, BridgeTotal,
 };
 use super::drawing::{BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle};
 use super::history::BridgeActor;
@@ -105,6 +106,7 @@ pub enum BridgeMutationKind {
     RenameField,
     SetFieldFormula,
     SetFieldKind,
+    SetFieldAddress,
     SetFieldSeveral,
     SetFieldFormat,
     RemoveField,
@@ -200,6 +202,7 @@ pub struct BridgeMutation {
     pub group_unit: Option<BridgeGroupUnit>,
     pub card_fields: Option<Vec<String>>,
     pub format: Option<BridgeNumberFormat>,
+    pub address: Option<BridgeAddressKind>,
     pub link: Option<String>,
     pub color: i64,
     pub option: Option<String>,

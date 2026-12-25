@@ -5,7 +5,7 @@ use crate::api::cells::{
     BridgePasteAnswerKind, BridgePasteMisfit, BridgePasteTarget, BridgeRangeRow, BridgeRangeTable,
     BridgeRegion, BridgeTypedCell, cells_for_table,
 };
-use crate::api::database::{BridgeCellKind, BridgeFieldKind};
+use crate::api::database::{BridgeAddressKind, BridgeCellKind, BridgeFieldKind};
 
 fn region() -> BridgeRegion {
     BridgeRegion {
@@ -159,6 +159,48 @@ fn a_new_field_takes_its_kind_from_the_first_value() {
 }
 
 #[test]
+fn an_address_kind_is_found_set_and_chosen() {
+    let space = Space::new("addresses");
+    let table = space.table("Contacts");
+    let rows = [space.row(&table), space.row(&table)];
+    let field = space.add_found_field(table.clone()).unwrap().field;
+    let read = || {
+        let database = space.find(query!(Database, block = &table)).database;
+        let field = database.unwrap().fields.pop().unwrap();
+        (field.kind, field.address, field.found)
+    };
+    let text = BridgeFieldKind::Text;
+    let typed = |row: usize, value: &str| {
+        let typed = BridgeTypedCell {
+            table: table.clone(),
+            row: rows[row].clone(),
+            field: field.clone(),
+            text: value.into(),
+        };
+        let typed = space.type_found(typed, region()).unwrap();
+        (typed.turned, typed.address)
+    };
+    let url = Some(BridgeAddressKind::Url);
+    assert_eq!(typed(0, "https://adler.example"), (Some(text), url));
+    assert_eq!(typed(1, "www.haas.example"), (None, None));
+    assert_eq!(read(), (text, url, true));
+
+    let phone = Some(BridgeAddressKind::Phone);
+    let chosen = space.choose_found_kind(table.clone(), field.clone(), text, phone, region());
+    chosen.unwrap();
+    assert_eq!(read(), (text, phone, false));
+    let set = mutation!(SetFieldAddress, block = &table, field = &field);
+    assert!(space.apply(set).is_err(), "an address needs its kind");
+    space.make(mutation!(
+        SetFieldAddress,
+        block = &table,
+        field = &field,
+        address = BridgeAddressKind::Email
+    ));
+    assert_eq!(read(), (text, Some(BridgeAddressKind::Email), false));
+}
+
+#[test]
 fn cells_pasted_into_a_page_come_back_as_its_new_table() {
     let space = Space::new("page_cells");
     let clipboard = copied("Name\tDay\nAster\t20.04.2026\n");
@@ -247,7 +289,8 @@ fn a_call_about_cells_ends_typing_first() {
         }),
         ("chosen kind", &|| {
             let kind = BridgeFieldKind::Text;
-            let chosen = space.choose_found_kind(table.clone(), found.clone(), kind, region());
+            let chosen =
+                space.choose_found_kind(table.clone(), found.clone(), kind, None, region());
             chosen.unwrap();
         }),
         ("cells as a Table", &|| {

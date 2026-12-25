@@ -239,6 +239,7 @@ pub struct BridgeField {
     pub options: Vec<BridgeOption>,
     pub formula: String,
     pub format: Option<BridgeNumberFormat>,
+    pub address: Option<BridgeAddressKind>,
     pub link: Option<String>,
     #[frb(default = "")]
     pub prefix: String,
@@ -246,6 +247,13 @@ pub struct BridgeField {
     pub several: bool,
     #[frb(default = false)]
     pub found: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeAddressKind {
+    Url,
+    Email,
+    Phone,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
