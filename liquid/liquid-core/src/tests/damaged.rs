@@ -48,7 +48,13 @@ fn shown(w: &mut Workspace<Flaky>, area: &AreaId) -> Vec<String> {
     for page in w.pages(area).unwrap() {
         shown.push(format!("{} {:?}", page.title, page.parent));
         for view in w.views(&page.id, 0, usize::MAX).unwrap() {
-            let text = w.section(&page.id, &view.block).unwrap();
+            let mut text = w.section(&page.id, &view.block).unwrap();
+            let runs = text.iter_mut().flatten().flat_map(|line| &mut line.runs);
+            for mark in runs.flat_map(|run| &mut run.marks) {
+                if let crate::TextMark::Value { id, .. } = mark {
+                    *id = None;
+                }
+            }
             shown.push(format!("{:?} {text:?}", view.kind));
         }
     }

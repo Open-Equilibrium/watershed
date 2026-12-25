@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::ai_mark::{
     AiMark, MARK, MarkState, NOT_SORTED, beside_cell, choices, mark_key, not_sorted_key,
 };
+use crate::loss::Altered;
 use crate::model::{self, BLOCKS, KIND, NAME, SORT, Siblings, WRITTEN};
 use crate::numbering::{self, GIVEN, NUMBER, PREFIX};
 use crate::outside_row::{Outside, OutsideState, names_each_once};
@@ -1405,6 +1406,7 @@ pub(crate) fn surplus(
     database: &Database,
     field: &FieldId,
     live: Live,
+    least: usize,
     (start, limit): (usize, usize),
 ) -> Result<Surplus, Error> {
     if !Shape::of(database.field(field)?).holds_values() {
@@ -1413,7 +1415,7 @@ pub(crate) fn surplus(
     let fields: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
     let rows = index.rows.iter();
     let crowded: Vec<&Indexed> = rows
-        .filter(|row| kept(row, field, live).len() > 1)
+        .filter(|row| kept(row, field, live).len() >= least)
         .collect();
     let shown = crowded.iter().skip(start).take(limit);
     Ok(Surplus {
@@ -1478,6 +1480,99 @@ pub(crate) fn set_several(
     }
     *index = Index::read(doc, block)?;
     Ok(())
+}
+
+fn plain_number(text: &str) -> Option<String> {
+    let (whole, part) = text.split_once('.').unwrap_or((text, ""));
+    let digits = whole.strip_prefix('-').unwrap_or(whole);
+    if let Some((first, groups)) = digits.split_once(',')
+        && (!matches!(first.len(), 1..=3) || groups.split(',').any(|group| group.len() != 3))
+    {
+        return None;
+    }
+    let whole = whole.replace(',', "");
+    let part = part.trim_end_matches('0');
+    Some(if part.is_empty() {
+        whole
+    } else {
+        format!("{whole}.{part}")
+    })
+}
+
+fn altered_text(cell: &Cell, text: &str, to: FieldKind) -> Option<String> {
+    match (cell, converted(cell, text, to, &HashMap::new())) {
+        (Cell::Number(_) | Cell::Checkbox(_), Cell::Number(_)) => None,
+        (_, Cell::Number(number)) => {
+            let number = number.to_string();
+            (plain_number(text.trim()).as_ref() != Some(&number)).then_some(number)
+        }
+        (Cell::Number(number), Cell::Checkbox(_)) => {
+            (*number != 0.0 && *number != 1.0).then(|| "checked".into())
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn altered(
+    doc: &AutoCommit,
+    index: &Index,
+    block: &BlockId,
+    field_id: &FieldId,
+    (to, several): (FieldKind, bool),
+) -> Result<Vec<Altered>, Error> {
+    let (field_entry, from) = field(doc, block, field_id)?;
+    if !convertible(from) || !convertible(to) || from == to {
+        return Ok(Vec::new());
+    }
+    let (names, by_name) = option_names(doc, &field_entry);
+    let key = field_id.as_str();
+    let mut places = HashMap::new();
+    if several {
+        let cells = index.rows.iter().filter_map(|row| row.cells.get(key));
+        let Ok(fresh) = fresh_options(cells, &names, &by_name, several) else {
+            return Ok(Vec::new());
+        };
+        let options = map(doc, &field_entry, OPTIONS)?;
+        let known = model::sorted_in(doc, &options).into_iter();
+        let known = known.map(|option| option.get(NAME).unwrap_or_default().to_owned());
+        places.extend(known.chain(fresh).enumerate().map(|(at, name)| (name, at)));
+    }
+    let mut found = Vec::new();
+    for row in &index.rows {
+        let Some(cell) = row.cells.get(key) else {
+            continue;
+        };
+        let text = display(cell, &names);
+        let held = values::ids(cell);
+        let named: Vec<&str> = held
+            .iter()
+            .filter_map(|id| names.get(*id))
+            .map(String::as_str)
+            .collect();
+        let (from, to) = if named.contains(&"") {
+            (values::join_names(crate::loss::named(named)), text)
+        } else {
+            let altered = if several {
+                let mut chosen = values::split_names(&text);
+                chosen.sort_by_key(|name| places.get(name));
+                let read = values::join_names(chosen.iter().map(String::as_str));
+                (read != text).then_some(read)
+            } else {
+                altered_text(cell, &text, to)
+            };
+            match altered {
+                Some(altered) => (text, altered),
+                None => continue,
+            }
+        };
+        found.push(Altered {
+            row: row.id.clone(),
+            held: held.into_iter().map(str::to_owned).collect(),
+            from,
+            to,
+        });
+    }
+    Ok(found)
 }
 
 fn option_names(

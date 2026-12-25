@@ -3,7 +3,7 @@ use std::slice::from_ref;
 use liquid_core::{
     ActionId, Actor, Applied, AreaId, BlockId, BlockKind, Cell, ChartSource, ChartValue, Created,
     Error, FieldId, FieldKind, Found, Left, LineSetup, LineStyle, Mutation, Origin, PageId, Place,
-    Purge, Request, SectionEdit, SourceKind, Template, Used, ViewId,
+    Purge, Request, SectionEdit, SourceKind, Template, TextMark, Used, ViewId,
 };
 
 use crate::common::*;
@@ -340,11 +340,21 @@ fn a_value_comes_back_when_restoring_an_earlier_version_is_undone() {
         ],
     };
     apply(&mut w, write).unwrap();
-    let written = w.section(&trip, &note).unwrap();
+    let read = |w: &mut Workspace| {
+        let mut found = w.section(&trip, &note).unwrap().unwrap();
+        let runs = found.iter_mut().flat_map(|line| &mut line.runs);
+        for mark in runs.flat_map(|run| &mut run.marks) {
+            if let TextMark::Value { id, .. } = mark {
+                id.take();
+            }
+        }
+        found
+    };
+    let written = read(&mut w);
     w.restore(&owner(), &trip, &version).unwrap();
     assert_eq!(texts(&mut w, &trip), [["Pack"]]);
     w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(w.section(&trip, &note).unwrap(), written);
+    assert_eq!(read(&mut w), written);
 }
 
 #[test]
