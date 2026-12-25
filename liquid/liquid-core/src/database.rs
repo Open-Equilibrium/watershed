@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use automerge::iter::{DocItem, DocObjItem, MapRangeItem};
-use automerge::legacy::{Key, OpType};
+use automerge::legacy::Key;
 use automerge::transaction::Transactable;
 use automerge::{
     AutoCommit, Change, ChangeHash, ObjId, ObjType, ROOT, ReadDoc, ScalarValue, ScalarValueRef,
@@ -261,6 +261,7 @@ pub(crate) struct Index {
     pub(crate) unlinked: HashMap<FieldId, Unlinked>,
     ids: Vec<(FieldId, String)>,
     unnumbered: bool,
+    pub(crate) marked: bool,
     pub(crate) gone: Vec<Gone>,
     pub(crate) moved: HashMap<RowId, RowAt>,
     pub(crate) away: HashMap<FieldId, Away>,
@@ -288,7 +289,6 @@ pub(crate) struct Indexed {
     pub(crate) id: RowId,
     pub(crate) cells: HashMap<String, Cell>,
     pub(crate) marks: HashMap<String, AiMark>,
-    waits: bool,
     pub(crate) outside: Option<OutsideState>,
     pub(crate) not_sorted: Vec<(String, String)>,
     pub(crate) written: bool,
@@ -308,7 +308,7 @@ impl Index {
         let shapes = shapes(doc, &map(doc, &entry, FIELDS)?);
         let rows_map = map(doc, &entry, ROWS)?;
         let number_key = numbering::number_key(doc, &entry);
-        let (rows, gone) = Walk::rows(doc, &rows_map, &shapes, &number_key);
+        let (rows, gone, marked) = Walk::rows(doc, &rows_map, &shapes, &number_key);
         let mut index = Self {
             rows,
             gone,
@@ -319,6 +319,7 @@ impl Index {
             unlinked: HashMap::new(),
             ids: Vec::new(),
             unnumbered: false,
+            marked,
             moved: row_move::all_moved(doc, block).into_iter().collect(),
             away: HashMap::new(),
         };
@@ -354,6 +355,7 @@ impl Index {
             let known = self.positions.get(row).map(|&at| &self.rows[at]);
             let shared = known.is_some_and(Indexed::shares_id);
             let stored = model::stored_in(doc, &rows_map, row.as_str());
+            self.marked |= stored.as_ref().is_some_and(is_marked);
             let read = stored.as_ref().filter(|row| row.is_live()).map(|stored| {
                 let mut read = Indexed::read(doc, &rows_map, stored, &shapes, &number_key);
                 read.show_ids(&self.ids, shared);
@@ -467,16 +469,6 @@ impl Index {
         Some(&self.row(row)?.marks)
     }
 
-    pub(crate) fn waits(&self, only: Option<&[RowId]>) -> bool {
-        match only {
-            Some(only) => {
-                let mut rows = only.iter().filter_map(|row| self.row(row));
-                rows.any(|row| row.waits)
-            }
-            None => self.rows.iter().any(|row| row.waits),
-        }
-    }
-
     pub(crate) fn cell(&self, row: &RowId, field: &FieldId) -> Cell {
         let cell = self.cells(row).and_then(|cells| cells.get(field.as_str()));
         cell.cloned().unwrap_or(Cell::Empty)
@@ -540,7 +532,6 @@ impl Index {
             id,
             cells: HashMap::new(),
             marks: HashMap::new(),
-            waits: false,
             outside: None,
             not_sorted: Vec::new(),
             written: false,
@@ -641,7 +632,7 @@ impl<'a> Walk<'a> {
         rows: &ObjId,
         shapes: &'a HashMap<String, Shape>,
         number_key: &str,
-    ) -> (Vec<Indexed>, Vec<Gone>) {
+    ) -> (Vec<Indexed>, Vec<Gone>, bool) {
         let mut walk = Self {
             doc,
             shapes,
@@ -668,6 +659,7 @@ impl<'a> Walk<'a> {
         }
         let mut gone = Vec::new();
         let mut living = Vec::with_capacity(walk.rows.len());
+        let marked = walk.rows.iter().any(|(row, _)| is_marked(row));
         for (row, cells) in walk.rows {
             if row.is_live() {
                 living.push(Indexed::of(
@@ -682,7 +674,7 @@ impl<'a> Walk<'a> {
         }
         living.sort_by(order);
         gone.sort_by(order);
-        (living, gone)
+        (living, gone, marked)
     }
 
     fn part(&self, obj: &ObjId) -> Option<Part> {
@@ -781,15 +773,9 @@ impl Indexed {
         mut cells: HashMap<String, Cell>,
         (shapes, number_key): (&HashMap<String, Shape>, &str),
     ) -> Self {
-        let marks = marks(doc, rows, row, shapes, &mut cells);
-        let waits = row.under(MARK).any(|(field, stored)| {
-            let hidden = || serde_json::from_str::<AiMark>(stored).is_ok_and(|mark| mark.waits());
-            marks.get(field).map_or_else(hidden, AiMark::waits)
-        });
         Self {
             sort: row.sort().unwrap_or_default().to_string(),
-            marks,
-            waits,
+            marks: marks(doc, rows, row, shapes, &mut cells),
             cells,
             id: RowId::stored(&row.id),
             outside: outside_state(row),
@@ -2269,7 +2255,9 @@ fn note_writer(
     let Some(&at) = index.positions.get(row_id) else {
         return Ok(());
     };
-    drop_key(doc, entry, &mark_key(field_id))?;
+    if index.marked {
+        drop_key(doc, entry, &mark_key(field_id))?;
+    }
     let held = match was {
         Cell::Text(_) | Cell::Number(_) | Cell::Date(_) => Vec::new(),
         was => choices(was),
@@ -2290,6 +2278,10 @@ fn drop_key(doc: &mut AutoCommit, entry: &ObjId, key: &str) -> Result<(), Error>
         doc.delete(entry, key)?;
     }
     Ok(())
+}
+
+fn is_marked(row: &model::Entry) -> bool {
+    row.under(MARK).next().is_some()
 }
 
 fn put_mark(
@@ -2313,9 +2305,9 @@ pub(crate) fn set_mark(
 ) -> Result<(), Error> {
     let entry = row(doc, block, row_id)?;
     put_mark(doc, &entry, field_id, mark)?;
+    index.marked = true;
     if let Some(&at) = index.positions.get(row_id) {
         let row = &mut index.rows[at];
-        row.waits |= mark.waits();
         row.marks.insert(field_id.to_string(), mark.clone());
     }
     Ok(())
@@ -2350,15 +2342,9 @@ fn waits_in(
     Ok(waits)
 }
 
-pub(crate) fn may_wait_again(changes: &[Change]) -> bool {
-    let mut undone = changes.iter().flat_map(|change| change.decode().operations);
-    undone.any(|operation| {
-        let Key::Map(key) = &operation.key else {
-            return false;
-        };
-        let returns = operation.action == OpType::Put(ScalarValue::Boolean(true));
-        key.starts_with(MARK) || key == model::DELETED && returns
-    })
+pub(crate) fn writes_marks(changes: &[Change]) -> bool {
+    let mut written = changes.iter().flat_map(|change| change.decode().operations);
+    written.any(|operation| matches!(operation.key, Key::Map(key) if key.starts_with(MARK)))
 }
 
 fn is_empty(doc: &AutoCommit, row: &ObjId, mark: &str) -> bool {
