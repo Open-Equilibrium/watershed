@@ -589,10 +589,10 @@ fn a_row_held_back_stays_as_it_is_and_text_from_outside_keeps_its_mark() {
     let mut p = Plans::new();
     let (tasks, trips, title) = (p.tasks.clone(), p.trips.clone(), p.title.clone());
     let sent = [(title.clone(), Text("Sent".into()))];
-    let held = p.w.receive_row(&tasks, &sent).unwrap();
+    let (held, _) = p.w.receive_row(&tasks, &sent).unwrap();
     let ours = row(&mut p.w, &tasks);
     let from = [(p.name.clone(), Text("Stranger".into()))];
-    let stranger = p.w.receive_row(&trips, &from).unwrap();
+    let (stranger, _) = p.w.receive_row(&trips, &from).unwrap();
     let through = SetOutsideRow {
         block: trips,
         row: stranger.clone(),
