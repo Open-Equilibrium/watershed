@@ -127,6 +127,7 @@ fn a_host_version_is_imported_once_and_only_a_differing_one_is_taken_over() {
         error: None,
         host_text: host_text.map(Into::into),
         host_files: None,
+        deletes: None,
     };
     let shown = space.capabilities_export().unwrap();
     let take = |report: BridgeBlockReport| {

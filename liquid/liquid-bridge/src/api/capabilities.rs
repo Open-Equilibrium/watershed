@@ -72,6 +72,7 @@ pub struct BridgeBlockReport {
     pub error: Option<String>,
     pub host_text: Option<String>,
     pub host_files: Option<Vec<BridgeCapabilityText>>,
+    pub deletes: Option<BridgeValueKeys>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -141,7 +142,10 @@ impl AgentHost {
         let sendable = |found: &BridgeBlockReport| {
             found.kind != BridgeConfigKind::McpServer || !invalid.contains_key(&found.name)
         };
-        let seen = seen.into_iter().filter(sendable);
+        let seen: Vec<_> = seen.into_iter().filter(sendable).collect();
+        let deletes = seen.iter().filter_map(|found| found.deletes.clone());
+        let deletes = deletes.map(Mirror::mirror).collect();
+        let seen = seen.into_iter();
         let seen = seen.map(|found| Ok(liq.sent_change(found.on_host()?)));
         let seen = seen.collect::<Result<Vec<_>, String>>()?;
         let ours = super::skills::names().map(|name| Block {
@@ -166,6 +170,7 @@ impl AgentHost {
             overwrite: ours.collect(),
             seen,
             leave,
+            deletes,
         };
         let report = run(self.host.apply(follows.mirror(), blocks, sets, choices))?;
         BridgeApplyReport::of(liq.read_report(report), invalid)

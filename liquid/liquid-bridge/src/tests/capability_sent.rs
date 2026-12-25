@@ -225,6 +225,7 @@ fn an_item_taken_over_again_is_renamed_and_deleted_on_its_host() {
         error: None,
         host_text: None,
         host_files: None,
+        deletes: None,
     };
     take(&space, "Mac", missing);
     assert_eq!(host.sync(&space), list([]));
@@ -279,6 +280,7 @@ fn take_mail(space: &LiquidWorkspace, laptop: &Host) {
         error: None,
         host_text: Some(laptop.text("mail")),
         host_files: None,
+        deletes: None,
     };
     take(space, "Laptop", mail);
     laptop.sync(space);
@@ -363,6 +365,7 @@ fn an_item_only_a_host_has_is_never_replaced_by_a_later_one_of_its_name() {
         error: None,
         host_text: Some(laptop.text("mail")),
         host_files: None,
+        deletes: None,
     };
     take(&space, "Laptop", mail);
     for host in [&laptop, &build, &build] {

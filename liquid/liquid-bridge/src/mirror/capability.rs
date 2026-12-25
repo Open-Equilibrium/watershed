@@ -71,6 +71,16 @@ mirrors! {
     (folder: CapabilityFolder) -> BridgeCapabilityFolder { id, kind, name }
 }
 
+impl Mirror<(String, ValueKeys)> for BridgeValueKeys {
+    fn mirror(self) -> (String, ValueKeys) {
+        let keys = ValueKeys {
+            env: self.env.into_iter().collect(),
+            headers: self.headers.into_iter().collect(),
+        };
+        (self.server, keys)
+    }
+}
+
 impl Mirror<(String, String)> for BridgeCapabilityText {
     fn mirror(self) -> (String, String) {
         (self.name, self.text)
@@ -165,14 +175,20 @@ impl BridgeCapabilities {
 }
 
 impl BridgeApplyReport {
-    pub(crate) fn of(report: ApplyReport, mut invalid: Invalid) -> Result<Self, String> {
+    pub(crate) fn of(mut report: ApplyReport, mut invalid: Invalid) -> Result<Self, String> {
         let mut blocks = Vec::new();
         for BlockReport { block, state } in report.blocks {
             let refused = (block.kind == BlockKind::McpServer)
                 .then(|| invalid.remove(&block.name))
                 .flatten();
             let state = refused.map_or(state, BlockState::Failed);
-            blocks.push(BridgeBlockReport::of(block, state)?);
+            let deletes = (block.kind == BlockKind::McpServer)
+                .then(|| report.deletes.remove_entry(&block.name))
+                .flatten();
+            blocks.push(BridgeBlockReport {
+                deletes: deletes.mirror(),
+                ..BridgeBlockReport::of(block, state)?
+            });
         }
         for (name, error) in invalid {
             let kind = BlockKind::McpServer;
@@ -216,6 +232,7 @@ impl BridgeBlockReport {
             error: None,
             host_text: None,
             host_files: None,
+            deletes: None,
         };
         match state {
             BlockState::Applied => {}

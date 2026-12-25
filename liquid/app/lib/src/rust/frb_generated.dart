@@ -26486,6 +26486,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeValueKeys dco_decode_box_autoadd_bridge_value_keys(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_bridge_value_keys(raw);
+  }
+
+  @protected
   BridgeWebhookSettings dco_decode_box_autoadd_bridge_webhook_settings(
     dynamic raw,
   ) {
@@ -27258,8 +27264,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeBlockReport dco_decode_bridge_block_report(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return BridgeBlockReport(
       kind: dco_decode_bridge_config_kind(arr[0]),
       name: dco_decode_String(arr[1]),
@@ -27267,6 +27273,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       error: dco_decode_opt_String(arr[3]),
       hostText: dco_decode_opt_String(arr[4]),
       hostFiles: dco_decode_opt_list_bridge_capability_text(arr[5]),
+      deletes: dco_decode_opt_box_autoadd_bridge_value_keys(arr[6]),
     );
   }
 
@@ -38817,6 +38824,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeValueKeys? dco_decode_opt_box_autoadd_bridge_value_keys(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_bridge_value_keys(raw);
+  }
+
+  @protected
   BridgeWebhookSettings? dco_decode_opt_box_autoadd_bridge_webhook_settings(
     dynamic raw,
   ) {
@@ -41171,6 +41184,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeValueKeys sse_decode_box_autoadd_bridge_value_keys(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bridge_value_keys(deserializer));
+  }
+
+  @protected
   BridgeWebhookSettings sse_decode_box_autoadd_bridge_webhook_settings(
     SseDeserializer deserializer,
   ) {
@@ -42080,6 +42101,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_hostFiles = sse_decode_opt_list_bridge_capability_text(
       deserializer,
     );
+    var var_deletes = sse_decode_opt_box_autoadd_bridge_value_keys(
+      deserializer,
+    );
     return BridgeBlockReport(
       kind: var_kind,
       name: var_name,
@@ -42087,6 +42111,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       error: var_error,
       hostText: var_hostText,
       hostFiles: var_hostFiles,
+      deletes: var_deletes,
     );
   }
 
@@ -58067,6 +58092,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeValueKeys? sse_decode_opt_box_autoadd_bridge_value_keys(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_bridge_value_keys(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   BridgeWebhookSettings? sse_decode_opt_box_autoadd_bridge_webhook_settings(
     SseDeserializer deserializer,
   ) {
@@ -60958,6 +60996,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_bridge_value_keys(
+    BridgeValueKeys self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bridge_value_keys(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_bridge_webhook_settings(
     BridgeWebhookSettings self,
     SseSerializer serializer,
@@ -61660,6 +61707,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.error, serializer);
     sse_encode_opt_String(self.hostText, serializer);
     sse_encode_opt_list_bridge_capability_text(self.hostFiles, serializer);
+    sse_encode_opt_box_autoadd_bridge_value_keys(self.deletes, serializer);
   }
 
   @protected
@@ -74751,6 +74799,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_bridge_usage_limits(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_value_keys(
+    BridgeValueKeys? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_bridge_value_keys(self, serializer);
     }
   }
 

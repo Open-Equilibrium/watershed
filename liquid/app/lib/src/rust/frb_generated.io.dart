@@ -1065,6 +1065,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeValueKeys dco_decode_box_autoadd_bridge_value_keys(dynamic raw);
+
+  @protected
   BridgeWebhookSettings dco_decode_box_autoadd_bridge_webhook_settings(
     dynamic raw,
   );
@@ -4730,6 +4733,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeValueKeys? dco_decode_opt_box_autoadd_bridge_value_keys(dynamic raw);
+
+  @protected
   BridgeWebhookSettings? dco_decode_opt_box_autoadd_bridge_webhook_settings(
     dynamic raw,
   );
@@ -6084,6 +6090,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeUsagePriceChanges sse_decode_box_autoadd_bridge_usage_price_changes(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeValueKeys sse_decode_box_autoadd_bridge_value_keys(
     SseDeserializer deserializer,
   );
 
@@ -11021,6 +11032,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeValueKeys? sse_decode_opt_box_autoadd_bridge_value_keys(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeWebhookSettings? sse_decode_opt_box_autoadd_bridge_webhook_settings(
     SseDeserializer deserializer,
   );
@@ -12676,6 +12692,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_usage_price_changes(
     BridgeUsagePriceChanges self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_value_keys(
+    BridgeValueKeys self,
     SseSerializer serializer,
   );
 
@@ -19106,6 +19128,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_usage_limits(
     BridgeUsageLimits? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_value_keys(
+    BridgeValueKeys? self,
     SseSerializer serializer,
   );
 

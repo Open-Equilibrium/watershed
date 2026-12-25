@@ -67,6 +67,7 @@ class BridgeBlockReport {
   final String? error;
   final String? hostText;
   final List<BridgeCapabilityText>? hostFiles;
+  final BridgeValueKeys? deletes;
 
   const BridgeBlockReport({
     required this.kind,
@@ -75,6 +76,7 @@ class BridgeBlockReport {
     this.error,
     this.hostText,
     this.hostFiles,
+    this.deletes,
   });
 
   @override
@@ -84,7 +86,8 @@ class BridgeBlockReport {
       state.hashCode ^
       error.hashCode ^
       hostText.hashCode ^
-      hostFiles.hashCode;
+      hostFiles.hashCode ^
+      deletes.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -96,7 +99,8 @@ class BridgeBlockReport {
           state == other.state &&
           error == other.error &&
           hostText == other.hostText &&
-          hostFiles == other.hostFiles;
+          hostFiles == other.hostFiles &&
+          deletes == other.deletes;
 }
 
 enum BridgeBlockState { applied, pending, differs, failed }

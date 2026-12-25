@@ -51,6 +51,7 @@ class FakeHost([Map<CapabilityBlock, Object>? blocks]) {
   String? readSetsError;
   String? writeError;
   List<BridgeValueKeys> values = const [];
+  Map<CapabilityBlock, List<String>> deletes = const {};
   int revision = 7;
 
   set baseline(Map<CapabilityBlock, Object> baseline) =>
@@ -70,7 +71,12 @@ class FakeHost([Map<CapabilityBlock, Object>? blocks]) {
   }) {
     final changed = [
       for (final report in seen)
-        if (!sameVersion(blocks[blockOf(report)], hostVersion(report)))
+        if (!sameVersion(blocks[blockOf(report)], hostVersion(report)) ||
+            report.deletes != null &&
+                !listEquals(
+                  report.deletes!.env,
+                  deletes[blockOf(report)] ?? [],
+                ))
           report.name,
     ];
     if (changed.isNotEmpty) {
@@ -123,6 +129,13 @@ class FakeHost([Map<CapabilityBlock, Object>? blocks]) {
                   for (final MapEntry(:key, :value) in h.entries)
                     BridgeCapabilityText(name: key, text: value),
                 ]
+              : null,
+          deletes: state == .differs && block.kind == .mcpServer
+              ? BridgeValueKeys(
+                  server: block.name,
+                  env: deletes[block] ?? const [],
+                  headers: const [],
+                )
               : null,
         ),
       );
@@ -185,6 +198,7 @@ class FakeHostLinks() implements AgentHostLinks {
   final followed = <(String?, String)>[];
   final applied = <String?>[];
   Completer<void>? stall;
+  bool losesAnswer = false;
   Future<void> Function()? during;
   final stallCompare = <String?, Completer<void>>{};
   final stallFollow = <String?, Completer<void>>{};
@@ -287,7 +301,7 @@ class _LinkedHost(
     await links.stall?.future;
     links.following[address] = follows;
     if (host.setsError case final error?) throw error;
-    return host.plan(
+    final report = host.plan(
       versionsOf(desired),
       seen: seen,
       leave: {...leave.map(blockAt)},
@@ -295,6 +309,11 @@ class _LinkedHost(
       workspace: follows.workspace,
       write: true,
     );
+    if (links.losesAnswer) {
+      links.losesAnswer = false;
+      throw StateError('The connection was lost.');
+    }
+    return report;
   }
 
   @override

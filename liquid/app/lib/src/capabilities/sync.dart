@@ -885,7 +885,6 @@ class CapabilitiesSync({
       },
       newer: host.newer,
       revision: host.revision,
-      values: host.values,
       offline: !online(address),
       away: host.away,
       others: [
@@ -938,10 +937,14 @@ class CapabilitiesSync({
     }
     final refusal = host.refusal;
     if (refusal == null) return;
-    final changed = question.found.any((report) {
-      final now = host.reports[blockOf(report)];
-      return now == null || !sameVersion(hostVersion(now), hostVersion(report));
-    });
+    final still = [
+      for (final report in question.found)
+        if (host.reports[blockOf(report)] case final now?) (report, now),
+    ];
+    if (still.isEmpty) return;
+    final changed =
+        still.length < question.found.length ||
+        still.any((report) => !sameReport(report.$1, report.$2));
     throw AgentHostsError(changed ? changedAgain(question.name) : refusal);
   }
 
@@ -960,7 +963,8 @@ class CapabilitiesSync({
       final block = blockOf(report);
       host.reports.remove(block);
       if (_idAt(block) case final id?) {
-        host.seen[block] = (report: report, id: id, replace: false);
+        final taken = differing(block, hostVersion(report));
+        host.seen[block] = (report: taken, id: id, replace: false);
       }
     }
     final waiting = [

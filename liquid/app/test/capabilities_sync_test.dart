@@ -584,6 +584,16 @@ void main() {
       expect(links.hosts[laptop]!.blocks[github], '{"command":"gh2"}');
     });
 
+    testWidgets('is replaced also when the answer of its host was lost', (
+      tester,
+    ) async {
+      final s = await changed(tester);
+      links.losesAnswer = true;
+      await s.replaceOn(laptop);
+      expect(links.hosts[laptop]!.blocks[github], ours);
+      expect(s.questions, isEmpty);
+    });
+
     testWidgets('is not imported over a Workspace version the person did not '
         'see', (tester) async {
       final s = await changed(tester);

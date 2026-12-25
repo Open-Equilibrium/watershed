@@ -67,7 +67,6 @@ class const HostQuestion({
   required final Map<CapabilityBlock, Object> ours,
   required final Set<CapabilityBlock> newer,
   required final int revision,
-  required final List<BridgeValueKeys> values,
   required final List<String> others,
   final bool offline = false,
   final ({DateTime from, DateTime to})? away,
@@ -301,6 +300,15 @@ Object? hostVersion(BridgeBlockReport report) => report.kind == .skill
         null => null,
       }
     : report.hostText;
+
+List<String> deletedValues(BridgeBlockReport report) => [
+  ...?report.deletes?.env,
+  ...?report.deletes?.headers,
+];
+
+bool sameReport(BridgeBlockReport a, BridgeBlockReport b) =>
+    sameVersion(hostVersion(a), hostVersion(b)) &&
+    listEquals(deletedValues(a), deletedValues(b));
 
 bool sameVersion(Object? a, Object? b) => switch ((a, b)) {
   (final Map<String, String> a, final Map<String, String> b) => mapEquals(a, b),

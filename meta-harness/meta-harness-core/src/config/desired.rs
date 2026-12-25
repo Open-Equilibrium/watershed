@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use rusqlite::{Connection, OptionalExtension, params};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use super::{Blocks, Change, MAX_ENTRIES, MAX_SUMMARY, Sent, ValueKeys, check_text, json, shared};
 use crate::store::failed;
@@ -13,9 +13,10 @@ CREATE TABLE IF NOT EXISTS baseline (workspace TEXT PRIMARY KEY, blocks TEXT NOT
 ";
 
 pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
-    let added = crate::store::add_columns(db, "baseline", &[("sent", "TEXT")])?;
+    let added =
+        crate::store::add_columns(db, "baseline", &[("sent", "TEXT"), ("deleted", "TEXT")])?;
     let last = super::sets::load(db)?.and_then(|sets| sets.sent);
-    match last.filter(|_| !added.is_empty()) {
+    match last.filter(|_| added.contains(&"sent")) {
         Some(sent) => set_sent(db, &sent.workspace, Some(&sent)),
         None => Ok(()),
     }
@@ -62,6 +63,7 @@ pub struct ApplyReport {
     pub blocks: Vec<BlockReport>,
     pub newer: Vec<Block>,
     pub values: BTreeMap<String, ValueKeys>,
+    pub deletes: BTreeMap<String, ValueKeys>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
@@ -69,15 +71,21 @@ pub struct Choices {
     pub overwrite: Vec<Block>,
     pub seen: Vec<Change>,
     pub leave: Vec<Block>,
+    pub deletes: BTreeMap<String, ValueKeys>,
 }
 
 impl Choices {
-    pub(crate) fn check_seen(&self, host: &Blocks) -> Result<(), String> {
-        let seen = self.seen.iter();
-        let changed: Vec<String> = seen
-            .filter(|seen| !seen.stands_in(host))
-            .map(|seen| seen.block().name)
-            .collect();
+    pub(crate) fn check_seen(
+        &self,
+        host: &Blocks,
+        deletes: &BTreeMap<String, ValueKeys>,
+    ) -> Result<(), String> {
+        let seen = self.seen.iter().filter(|seen| !seen.stands_in(host));
+        let mut changed: BTreeSet<String> = seen.map(|seen| seen.block().name).collect();
+        let shown = self.deletes.iter();
+        let others = shown.filter(|(name, shown)| *shown != &keys_of(deletes, name));
+        changed.extend(others.map(|(name, _)| name.clone()));
+        let changed: Vec<String> = changed.into_iter().collect();
         if changed.is_empty() {
             return Ok(());
         }
@@ -86,6 +94,10 @@ impl Choices {
             changed.join(", ")
         ))
     }
+}
+
+fn keys_of(deletes: &BTreeMap<String, ValueKeys>, server: &str) -> ValueKeys {
+    deletes.get(server).cloned().unwrap_or_default()
 }
 
 pub(crate) enum Verdict {
@@ -106,8 +118,15 @@ impl Plan {
         self,
         revision: u64,
         values: BTreeMap<String, ValueKeys>,
+        deletes: &BTreeMap<String, ValueKeys>,
         taken: impl Fn() -> BlockState,
     ) -> ApplyReport {
+        let kept = self.verdicts.iter().filter(|(block, verdict)| {
+            block.kind == BlockKind::McpServer && matches!(verdict, Verdict::Keep(_))
+        });
+        let deletes = kept
+            .map(|(block, _)| (block.name.clone(), keys_of(deletes, &block.name)))
+            .collect();
         let blocks = self
             .verdicts
             .into_iter()
@@ -125,11 +144,17 @@ impl Plan {
             blocks,
             newer: self.newer,
             values,
+            deletes,
         }
     }
 }
 
-pub(crate) fn plan(host: &Blocks, baseline: &Blocks, desired: &Blocks, choices: &Choices) -> Plan {
+pub(crate) fn plan(
+    host: &Blocks,
+    (baseline, deleted): (&Blocks, &BTreeSet<Block>),
+    desired: &Blocks,
+    choices: &Choices,
+) -> Plan {
     let mut plan = Plan {
         target: host.clone(),
         baseline: baseline.clone(),
@@ -144,7 +169,7 @@ pub(crate) fn plan(host: &Blocks, baseline: &Blocks, desired: &Blocks, choices: 
             plan_map(
                 BlockKind::$kind,
                 [&host.$field, &baseline.$field, &desired.$field],
-                [&overwrite, &leave],
+                (&overwrite, &leave, deleted),
                 [&mut plan.target.$field, &mut plan.baseline.$field],
                 (&mut plan.verdicts, &mut plan.newer),
                 |name, $value| Change::$kind { name, $value },
@@ -158,7 +183,7 @@ pub(crate) fn plan(host: &Blocks, baseline: &Blocks, desired: &Blocks, choices: 
 fn plan_map<T: Clone + PartialEq>(
     kind: BlockKind,
     [host, baseline, desired]: [&BTreeMap<String, T>; 3],
-    [overwrite, leave]: [&BTreeSet<&Block>; 2],
+    (overwrite, leave, deleted): (&BTreeSet<&Block>, &BTreeSet<&Block>, &BTreeSet<Block>),
     [target, next]: [&mut BTreeMap<String, T>; 2],
     (verdicts, newer): (&mut Vec<(Block, Verdict)>, &mut Vec<Block>),
     change: impl Fn(String, Option<T>) -> Change,
@@ -191,7 +216,7 @@ fn plan_map<T: Clone + PartialEq>(
             if leave.contains(&block) {
                 set(next, name, d.filter(|_| h.is_none()));
             }
-            if b.is_some() && d != b {
+            if b.is_some() && d != b || d.is_none() && deleted.contains(&block) {
                 newer.push(block.clone());
             }
             Verdict::Keep(change(name.clone(), h.cloned()))
@@ -216,8 +241,10 @@ pub(crate) fn check(follows: &Follows, choices: &Choices) -> Result<(), String> 
         overwrite,
         seen,
         leave,
+        deletes,
     } = choices;
-    if overwrite.len().max(seen.len()).max(leave.len()) > 3 * MAX_ENTRIES {
+    let most = [overwrite.len(), seen.len(), leave.len(), deletes.len()];
+    if most.into_iter().any(|count| count > 3 * MAX_ENTRIES) {
         return Err(format!(
             "At most {} blocks can be overwritten or left alone at once.",
             3 * MAX_ENTRIES
@@ -270,20 +297,36 @@ pub(crate) fn baseline(db: &Connection, workspace: &str) -> Result<Blocks, Strin
 pub(crate) fn set_baseline(
     db: &Connection,
     workspace: &str,
-    blocks: &Blocks,
+    plan: &Plan,
+    desired: &Blocks,
 ) -> Result<(), String> {
+    let newer = plan.newer.iter();
+    let deleted: Vec<&Block> = newer.filter(|block| !desired.holds(block)).collect();
     db.execute(
-        "INSERT INTO baseline (workspace, blocks) VALUES (?1, ?2)
-         ON CONFLICT (workspace) DO UPDATE SET blocks = excluded.blocks",
-        params![workspace, shared::save(db, blocks)?],
+        "INSERT INTO baseline (workspace, blocks, deleted) VALUES (?1, ?2, ?3)
+         ON CONFLICT (workspace)
+         DO UPDATE SET blocks = excluded.blocks, deleted = excluded.deleted",
+        params![workspace, shared::save(db, &plan.baseline)?, json(&deleted)],
     )
     .map(drop)
     .map_err(failed)
 }
 
+pub(crate) fn deleted(db: &Connection, workspace: &str) -> Result<BTreeSet<Block>, String> {
+    Ok(noted(db, "deleted", workspace)?.unwrap_or_default())
+}
+
 pub(crate) fn sent(db: &Connection, workspace: &str) -> Result<Option<Sent>, String> {
+    noted(db, "sent", workspace)
+}
+
+fn noted<T: DeserializeOwned>(
+    db: &Connection,
+    column: &str,
+    workspace: &str,
+) -> Result<Option<T>, String> {
     db.query_row(
-        "SELECT sent FROM baseline WHERE workspace = ?1",
+        &format!("SELECT {column} FROM baseline WHERE workspace = ?1"),
         [workspace],
         |row| row.get::<_, Option<String>>(0),
     )

@@ -20,7 +20,6 @@ import 'area_meta.dart';
 import 'area_page.dart';
 import 'area_state.dart';
 import 'sync.dart';
-import 'value_slots.dart';
 
 class const HostLine({
   super.key,
@@ -58,12 +57,14 @@ class const HostLine({
                 SecondaryButton(
                   label: 'Retry',
                   color: ws.danger,
+                  focusable: true,
                   onPressed: () => unawaited(sync.retry(failure.address)),
                 ),
                 if (openAgentHosts case final open?)
                   SecondaryButton(
                     label: 'Agent hosts',
                     color: ws.danger,
+                    focusable: true,
                     onPressed: open,
                   ),
               ],
@@ -79,6 +80,7 @@ class const HostLine({
             action: SecondaryButton(
               label: 'Review',
               color: ws.warning,
+              focusable: true,
               onPressed: review,
             ),
           ),
@@ -121,7 +123,7 @@ class _HostQuestionPageState() extends State<HostQuestionPage> {
   ) async {
     setState(() {
       _refusal = null;
-      _busy = question.address ?? '';
+      _busy = question.name;
     });
     String? refusal;
     try {
@@ -190,12 +192,10 @@ class _HostQuestionPageState() extends State<HostQuestionPage> {
                     other.name,
               ],
               edited: (block) => _edited(block, question),
-              onImport: _busy == null
-                  ? () => unawaited(_answer(question, widget.sync.import))
-                  : null,
-              onReplace: _busy == null
-                  ? () => unawaited(_answer(question, widget.sync.replace))
-                  : null,
+              waitsFor: _busy,
+              onImport: () => unawaited(_answer(question, widget.sync.import)),
+              onReplace: () =>
+                  unawaited(_answer(question, widget.sync.replace)),
             ),
         ],
       );
@@ -240,23 +240,10 @@ class const _HostSection({
   required final HostQuestion question,
   required final List<String> Function(CapabilityBlock block) also,
   required final String? Function(CapabilityBlock block) edited,
-  required final VoidCallback? onImport,
-  required final VoidCallback? onReplace,
+  required final String? waitsFor,
+  required final VoidCallback onImport,
+  required final VoidCallback onReplace,
 }) extends StatelessWidget {
-  Set<String> _keysIn(Object? server) => switch (server) {
-    final String text => serverKeys(text),
-    _ => const {},
-  };
-
-  List<String> _values(CapabilityBlock block) => [
-    for (final held in question.values)
-      if (block.kind == .mcpServer && held.server == block.name)
-        ...{
-          ...held.env,
-          ...held.headers,
-        }.difference(_keysIn(question.ours[block])),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -267,7 +254,8 @@ class const _HostSection({
       text: text,
       style: TextStyle(color: ws.text, fontWeight: WsMetrics.fwSemibold),
     );
-    final lost = [for (final report in found) ..._values(blockOf(report))];
+    final lost = [for (final report in found) ...deletedValues(report)];
+    final wait = waitsFor == null ? null : 'Wait until $waitsFor has answered.';
     return Padding(
       padding: const .only(top: WsMetrics.space2),
       child: Column(
@@ -300,12 +288,16 @@ class const _HostSection({
                       PrimaryButton(
                         label: 'Import $count',
                         semanticsLabel: 'Import $count from $name',
-                        onPressed: onImport,
+                        focusable: true,
+                        disabledReason: wait,
+                        onPressed: wait == null ? onImport : null,
                       ),
                       SecondaryButton(
                         label: 'Replace on $name',
                         color: ws.danger,
-                        onPressed: onReplace,
+                        focusable: true,
+                        disabledReason: wait,
+                        onPressed: wait == null ? onReplace : null,
                       ),
                     ],
                   ),

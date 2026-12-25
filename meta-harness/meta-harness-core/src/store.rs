@@ -310,8 +310,11 @@ impl Store {
         desired::followed(&db, workspace)?;
         let base = current(&db)?;
         let baseline = desired::baseline(&db, workspace)?;
-        let plan = desired::plan(&base.blocks, &baseline, wanted, &Choices::default());
-        Ok(plan.report(base.revision, base.values, || BlockState::Pending))
+        let deleted = desired::deleted(&db, workspace)?;
+        let before = (&baseline, &deleted);
+        let plan = desired::plan(&base.blocks, before, wanted, &Choices::default());
+        let deletes = values::deletes(&db, [&base.blocks, wanted])?;
+        Ok(plan.report(base.revision, base.values, &deletes, || BlockState::Pending))
     }
 
     pub fn apply_placed(
@@ -330,9 +333,12 @@ impl Store {
         let tx = db.transaction().map_err(failed)?;
         desired::followed(&tx, &workspace.workspace)?;
         let base = current(&tx)?;
-        choices.check_seen(&base.blocks)?;
+        let deletes = values::deletes(&tx, [&base.blocks, wanted])?;
+        choices.check_seen(&base.blocks, &deletes)?;
         let baseline = desired::baseline(&tx, &workspace.workspace)?;
-        let plan = desired::plan(&base.blocks, &baseline, wanted, choices);
+        let deleted = desired::deleted(&tx, &workspace.workspace)?;
+        let before = (&baseline, &deleted);
+        let plan = desired::plan(&base.blocks, before, wanted, choices);
         check_size(&plan.target)?;
         desired::follow(&tx, workspace)?;
         if let Some(before) = sets::load(&tx)? {
@@ -345,7 +351,7 @@ impl Store {
             let blocks = [placed, &base.blocks, &plan.target];
             thread_sets::follow(&tx, [&before, after], blocks)?;
         }
-        desired::set_baseline(&tx, &workspace.workspace, &plan.baseline)?;
+        desired::set_baseline(&tx, &workspace.workspace, &plan, wanted)?;
         if let Some(sets) = sets {
             let before = desired::sent(&tx, &workspace.workspace)?;
             let sent = sets.sent.clone();
@@ -366,7 +372,7 @@ impl Store {
             }
             tools::save(&tx, &placed(&catalog(&tx)?))?;
             tx.commit().map_err(failed)?;
-            return Ok(plan.report(base.revision, base.values, || BlockState::Applied));
+            return Ok(plan.report(base.revision, base.values, &deletes, || BlockState::Applied));
         }
         let client = format!("Workspace {}", workspace.name);
         let changes = diff_blocks(&plan.target, &base.blocks)
@@ -381,8 +387,10 @@ impl Store {
                 tx.commit().map_err(failed).map(|()| current)
             });
         Ok(match self.settle(recorded, || write(&base.blocks)) {
-            Ok(current) => plan.report(current.revision, current.values, || BlockState::Applied),
-            Err(error) => plan.report(base.revision, base.values, || {
+            Ok(current) => plan.report(current.revision, current.values, &deletes, || {
+                BlockState::Applied
+            }),
+            Err(error) => plan.report(base.revision, base.values, &deletes, || {
                 BlockState::Failed(error.clone())
             }),
         })

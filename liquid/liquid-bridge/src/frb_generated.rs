@@ -30534,6 +30534,8 @@ impl SseDecode for crate::api::capabilities::BridgeBlockReport {
         let mut var_hostText = <Option<String>>::sse_decode(deserializer);
         let mut var_hostFiles =
             <Option<Vec<crate::api::capabilities::BridgeCapabilityText>>>::sse_decode(deserializer);
+        let mut var_deletes =
+            <Option<crate::api::capabilities::BridgeValueKeys>>::sse_decode(deserializer);
         return crate::api::capabilities::BridgeBlockReport {
             kind: var_kind,
             name: var_name,
@@ -30541,6 +30543,7 @@ impl SseDecode for crate::api::capabilities::BridgeBlockReport {
             error: var_error,
             host_text: var_hostText,
             host_files: var_hostFiles,
+            deletes: var_deletes,
         };
     }
 }
@@ -48087,6 +48090,19 @@ impl SseDecode for Option<crate::api::details::BridgeUsageLimits> {
     }
 }
 
+impl SseDecode for Option<crate::api::capabilities::BridgeValueKeys> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::capabilities::BridgeValueKeys>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::scheduled_tasks::BridgeWebhookSettings> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -52767,6 +52783,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::capabilities::BridgeBlockRepo
             self.error.into_into_dart().into_dart(),
             self.host_text.into_into_dart().into_dart(),
             self.host_files.into_into_dart().into_dart(),
+            self.deletes.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -69147,6 +69164,7 @@ impl SseEncode for crate::api::capabilities::BridgeBlockReport {
             self.host_files,
             serializer,
         );
+        <Option<crate::api::capabilities::BridgeValueKeys>>::sse_encode(self.deletes, serializer);
     }
 }
 
@@ -82077,6 +82095,16 @@ impl SseEncode for Option<crate::api::details::BridgeUsageLimits> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::details::BridgeUsageLimits>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::capabilities::BridgeValueKeys> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::capabilities::BridgeValueKeys>::sse_encode(value, serializer);
         }
     }
 }

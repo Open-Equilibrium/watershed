@@ -1,10 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/sync_report.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/rust/api/capabilities.dart';
 
 import 'capabilities_connected_kit.dart';
 import 'capabilities_host_fake.dart';
@@ -36,9 +36,9 @@ void main() {
     final mac = kit.links.hosts[null]!;
     expect(mac.blocks[server('calendar')], isNotNull);
     mac
-      ..values = const [
-        BridgeValueKeys(server: 'deploy', env: ['DEPLOY_KEY'], headers: []),
-      ]
+      ..deletes = {
+        server('deploy'): ['DEPLOY_KEY'],
+      }
       ..blocks.addAll({server('github'): _gh3, server('deploy'): '{"url":"x"}'})
       ..blocks.remove(server('calendar'));
     await retry(tester);
@@ -96,9 +96,67 @@ void main() {
     expectOne(find.textContaining('gh4'));
     expect(mac.blocks[server('github')], '{"command":"gh4"}');
 
+    mac.deletes = {
+      server('github'): ['GITHUB_TOKEN'],
+    };
+    await press(tester, find.text('Replace on This Mac'));
+    expectOne(find.text(changedAgain('This Mac')));
+    expectOne(find.textContaining('the value of GITHUB_TOKEN on This Mac'));
+    expect(mac.blocks[server('github')], '{"command":"gh4"}');
+
     await press(tester, find.text('Replace on This Mac'));
     expect(mac.blocks[server('github')], githubJson);
     expectNone(find.textContaining('were changed outside Liquid'));
+  });
+
+  testWidgets('while a host answers, the buttons of every host say so', (
+    tester,
+  ) async {
+    await kit.show(tester, buildBlocks: {});
+    kit.links.hosts[null]!.blocks[server('github')] = _gh3;
+    kit.links.hosts[build]!.blocks[server('github')] = '{"command":"gh4"}';
+    await retry(tester);
+    await press(tester, find.text('Review'));
+    final stall = kit.links.stall = Completer();
+    await press(tester, find.text('Replace on This Mac'));
+    expect(tester.takeException(), isNull);
+    expect(
+      find.byTooltip('Wait until This Mac has answered.'),
+      findsNWidgets(4),
+    );
+
+    stall.complete();
+    await settle(tester);
+    expect(kit.links.hosts[null]!.blocks[server('github')], githubJson);
+    expectNone(find.byTooltip('Wait until This Mac has answered.'));
+  });
+
+  testWidgets('the question and a failure are answered with the keyboard '
+      'alone', (tester) async {
+    await kit.show(tester);
+    final mac = kit.links.hosts[null]!;
+    mac.blocks[server('github')] = _gh3;
+    await retry(tester);
+    Finder secondary(String label) =>
+        find.widgetWithText(SecondaryButton, label);
+    await tabTo(tester, secondary('Review'));
+    await key(tester, .enter);
+    await tabTo(tester, find.byType(PrimaryButton));
+    await tabTo(tester, secondary('Replace on This Mac'));
+    await key(tester, .enter);
+    await settle(tester);
+    expect(mac.blocks[server('github')], githubJson);
+
+    mac.writeError = 'permission denied';
+    kit.core.setCode('github.json', _gh3);
+    await settle(tester);
+    mac.writeError = null;
+    await tabTo(tester, secondary('Retry'));
+    await tabTo(tester, secondary('Agent hosts'));
+    await chord(tester, .shiftLeft, .tab);
+    await key(tester, .enter);
+    await settle(tester);
+    expect(mac.blocks[server('github')], _gh3);
   });
 
   testWidgets('a host that goes offline takes its buttons with it', (
