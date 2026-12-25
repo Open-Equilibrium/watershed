@@ -344,6 +344,7 @@ impl<S: Store> Workspace<S> {
             | Mutation::SetOption { block, field, .. }
             | Mutation::RemoveOption { block, field, .. }
             | Mutation::SetFieldKind { block, field, .. }
+            | Mutation::SetFieldAddress { block, field, .. }
             | Mutation::SetFieldSeveral { block, field, .. }
             | Mutation::SetFieldFormat { block, field, .. } => {
                 Root::Field(block.clone(), field.clone())
