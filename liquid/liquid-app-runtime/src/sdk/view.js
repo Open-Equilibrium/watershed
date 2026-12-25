@@ -270,7 +270,7 @@ globalThis.__liquid_view = {
   mount(component) {
     if (typeof component !== "function") throw new Error("ui.tsx exports its view as the default function");
     view = {
-      component, top: new Node(null, null), turn: view?.turn ?? 0, dirty: true, fault: null, moved: true, nodes: 0, handlers: view?.handlers ?? 0, tracked: 0, follows: 0,
+      component, top: new Node(null, null), turn: view?.turn ?? 0, dirty: true, fault: null, moved: true, nodes: view?.nodes ?? 0, handlers: view?.handlers ?? 0, tracked: 0, follows: 0,
       cells: 0, placed: false, waits: false, first: null, look: false, tree: null, themes: [], asks: SAID, gone: [], pending: [], orders: [], spare: [],
       host: null, last: null, stale: false, told: false, restore: new Set(), queue: [], layers: [],
       canvases: [], order: [], refs: [], effects: [], referred: new Set(), listeners: new Map(), slots: new Map(),
