@@ -1896,12 +1896,12 @@ impl<S: Store> Workspace<S> {
             None => ActionId::new()?,
         };
         self.stamp_new_apps(&id)?;
-        let action = Action {
+        let action = Action::new(
             id,
-            actor: Actor::Automation(automation.clone()),
-            origin: Origin::Automation,
+            Actor::Automation(automation.clone()),
+            Origin::Automation,
             permission,
-            operation: Operation::Run {
+            Operation::Run {
                 automation: automation.clone(),
                 cause: told.cause,
                 skipped: told.skipped,
@@ -1909,13 +1909,7 @@ impl<S: Store> Workspace<S> {
                 run: told.run,
                 filled: told.filled,
             },
-            changes: Vec::new(),
-            heads: Vec::new(),
-            at: 0,
-            began: None,
-            approver: None,
-            quiet: false,
-        };
+        );
         self.record(action, &touched, Vec::new(), writes, changed)
     }
 

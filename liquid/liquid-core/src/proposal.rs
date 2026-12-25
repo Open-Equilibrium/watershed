@@ -457,28 +457,19 @@ impl<S: Store> Workspace<S> {
             steps,
             run,
         };
-        if let Err(error) = put(self.doc(&Document::Workspace)?, &proposal) {
-            self.rollback();
-            return Err(error);
-        }
+        put(self.doc(&Document::Workspace)?, &proposal).inspect_err(|_| self.rollback())?;
         let id = ActionId::new()?;
-        let action = Action {
-            id: id.clone(),
+        let action = Action::new(
+            id.clone(),
             actor,
             origin,
             permission,
-            operation: Operation::Proposed {
+            Operation::Proposed {
                 proposal: proposal.id.clone(),
                 description,
                 targets: targets(&proposal.steps),
             },
-            changes: Vec::new(),
-            heads: Vec::new(),
-            at: 0,
-            began: None,
-            approver: None,
-            quiet: false,
-        };
+        );
         let mut changed = vec![Changed::Proposals];
         let touched = [Document::Workspace];
         self.record(action, &touched, Vec::new(), Vec::new(), &mut changed)?;
@@ -656,21 +647,18 @@ impl<S: Store> Workspace<S> {
         let id = ActionId::new()?;
         let written = self.unpropose(&stored.id, Ended::Denied)?;
         let action = Action {
-            id: id.clone(),
-            actor: stored.actor,
-            origin: Origin::Ui,
-            permission: by.clone(),
-            operation: Operation::Denied {
-                proposal: stored.id,
-                description,
-                targets: targets(&stored.steps),
-            },
-            changes: Vec::new(),
-            heads: Vec::new(),
-            at: 0,
-            began: None,
             approver: Some(approver.clone()),
-            quiet: false,
+            ..Action::new(
+                id.clone(),
+                stored.actor,
+                Origin::Ui,
+                by.clone(),
+                Operation::Denied {
+                    proposal: stored.id,
+                    description,
+                    targets: targets(&stored.steps),
+                },
+            )
         };
         self.pending.extend(forgotten);
         let mut changed = vec![Changed::Proposals];

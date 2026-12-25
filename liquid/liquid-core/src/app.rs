@@ -665,8 +665,7 @@ impl<S: Store> Workspace<S> {
         let doc = self.app_doc(app)?;
         model::insert(doc, VIEWS, view.as_str(), &[(PAGE, page.as_str())])?;
         let mut written = self.place_app_view(page, after, app, &view, title)?;
-        written.touched.push(Document::App(app.clone()));
-        written.changed.push(Changed::App(app.clone()));
+        written.absorb(Written::app(app));
         written.absorb(self.register_app(app, page, title)?);
         Ok(written)
     }

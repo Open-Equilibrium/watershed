@@ -1,6 +1,6 @@
 use liquid_core::{
-    Action, BlockId, BlockKind, Cell, Element, Found, Frame, GroupUnit, INDEX_VERSION, InkColor,
-    Layout, Mutation, Operation, PageId, RowQuery, Shape, Store as _, TabSetup,
+    Action, BlockId, BlockKind, Cell, Element, Found, Frame, INDEX_VERSION, InkColor, Layout,
+    Mutation, Operation, PageId, RowQuery, Shape, Store as _, TabSetup,
 };
 
 use crate::common::{Replica, apply, edit, owner};
@@ -63,15 +63,8 @@ impl Old {
 
     fn trips_follow_places(&self, db: &mut Replica) -> bool {
         let every = RowQuery {
-            sorts: vec![],
-            filters: vec![],
-            unit: GroupUnit::default(),
-            within: Vec::new(),
-            start: 0,
             limit: 1,
-            search: None,
-            totals: vec![],
-            empty_groups: None,
+            ..RowQuery::all()
         };
         let rename = Mutation::SetCell {
             block: self.places.clone(),

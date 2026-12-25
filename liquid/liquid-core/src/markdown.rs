@@ -814,7 +814,7 @@ fn wrapped(
     out
 }
 
-fn link_of(marks: &[TextMark]) -> Option<&str> {
+pub(crate) fn link_of(marks: &[TextMark]) -> Option<&str> {
     marks.iter().find_map(|mark| match mark {
         TextMark::Link(url) => Some(url.as_str()),
         _ => None,

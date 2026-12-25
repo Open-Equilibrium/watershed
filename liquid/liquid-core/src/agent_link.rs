@@ -227,15 +227,13 @@ impl<S: Store> Workspace<S> {
             _ => return self.store.migrate(&writes),
         };
         self.pending = writes;
-        let done = self.apply(Request {
+        self.apply(Request {
             actor: Actor::Person(self.owner().clone()),
             origin: Origin::Ui,
             mutation: Mutation::UnlinkAgentGrants { link },
-        });
-        if done.is_err() {
-            self.rollback();
-        }
-        done.map(drop)
+        })
+        .inspect_err(|_| self.rollback())
+        .map(drop)
     }
 
     fn links(&mut self) -> Result<Vec<(String, Linked)>, Error> {

@@ -4,8 +4,8 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell as Counter;
 
 use liquid_core::{
-    Actor, Applied, BlockId, Cell, Created, Document, FieldId, GroupUnit, MemoryStore, Mutation,
-    Origin, PersonId, Request, RowChange, RowId, RowQuery, TableChange, Workspace,
+    Actor, Applied, BlockId, Cell, Created, Document, FieldId, MemoryStore, Mutation, Origin,
+    PersonId, Request, RowChange, RowId, RowQuery, TableChange, Workspace,
 };
 
 struct Counting;
@@ -139,15 +139,8 @@ impl Costs {
         self.w.retain_loaded(|_| false);
         let before = (LIVE.get(), self.w.loaded_bytes());
         let query = RowQuery {
-            sorts: Vec::new(),
-            filters: Vec::new(),
-            unit: GroupUnit::Month,
-            within: Vec::new(),
-            start: 0,
             limit: 1,
-            search: None,
-            totals: Vec::new(),
-            empty_groups: None,
+            ..RowQuery::all()
         };
         self.w.rows(&self.table, &query).unwrap();
         let live = usize::try_from(LIVE.get() - before.0).unwrap();

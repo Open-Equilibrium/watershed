@@ -1,3 +1,5 @@
+use std::ops::RangeInclusive;
+
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ReadDoc};
 
@@ -9,6 +11,7 @@ use crate::model::{
 use crate::order::Order;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
+use crate::workspace_table::table_changed;
 use crate::{
     BlockId, BlockKind, Changed, Created, Document, Error, Layout, PageId, Place, TabId, TabSetup,
     Tile, View, ViewId, tab,
@@ -52,8 +55,7 @@ impl<S: Store> Workspace<S> {
             tabs
         };
         let mut written = self.place_table_view(page, after, table, &view, title, &tabs)?;
-        written.touched.push(Document::Table(table.clone()));
-        written.changed.push(Changed::Table(table.clone()));
+        written.absorb(table_changed(table, None));
         Ok(written)
     }
 
@@ -150,10 +152,8 @@ impl<S: Store> Workspace<S> {
             Ok(None)
         })?;
         self.page(page)?.1.set_block(view, table);
-        written.touched.push(Document::Table(from.clone()));
-        written.changed.push(Changed::Table(from));
-        written.touched.push(Document::Table(table.clone()));
-        written.changed.push(Changed::Table(table.clone()));
+        written.absorb(table_changed(&from, None));
+        written.absorb(table_changed(table, None));
         Ok(written)
     }
 
@@ -188,32 +188,40 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
+    pub(crate) fn views_between(
+        &mut self,
+        page: &PageId,
+        first: &ViewId,
+        last: &ViewId,
+    ) -> Result<(Vec<View>, RangeInclusive<usize>), Error> {
+        let views = self.views(page, 0, usize::MAX)?;
+        let place = |id: &ViewId| views.iter().position(|view| &view.id == id);
+        let from = place(first).ok_or(Error::NotFound)?;
+        let to = place(last).ok_or(Error::NotFound)?;
+        if from > to {
+            return Err(Error::OutOfRange);
+        }
+        Ok((views, from..=to))
+    }
+
     pub(crate) fn write_remove_views(
         &mut self,
         page: &PageId,
         first: &ViewId,
         last: &ViewId,
     ) -> Result<Written, Error> {
-        let views = self.views(page, 0, usize::MAX)?;
-        let from = views
-            .iter()
-            .position(|view| &view.id == first)
-            .ok_or(Error::NotFound)?;
-        let to = views
-            .iter()
-            .position(|view| &view.id == last)
-            .ok_or(Error::NotFound)?;
-        if from > to {
-            return Err(Error::OutOfRange);
-        }
-        let run = &views[from..=to];
-        let above = views[..from]
+        let (views, run) = self.views_between(page, first, last)?;
+        let above = views[..*run.start()]
             .last()
-            .filter(|_| run.iter().any(|view| view.kind != BlockKind::Section))
+            .filter(|_| {
+                views[run.clone()]
+                    .iter()
+                    .any(|view| view.kind != BlockKind::Section)
+            })
             .map(|view| view.id.clone());
         let mut written = Written::views(page);
         let mut apps = Vec::new();
-        for view in run.iter().rev() {
+        for view in views[run].iter().rev() {
             let (touched, changed, app) = self.remove_view(page, &view.id)?;
             written.touched.extend(touched);
             written.changed.extend(changed);

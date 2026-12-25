@@ -201,15 +201,11 @@ impl<S: Store> Workspace<S> {
                 continue;
             }
             let query = RowQuery {
-                sorts: Vec::new(),
                 filters: setup.filters.clone(),
                 unit: setup.group_unit,
-                within: Vec::new(),
-                start: 0,
                 limit: 0,
-                search: None,
-                totals: Vec::new(),
                 empty_groups: setup.shows_empty_groups(&field.id),
+                ..RowQuery::all()
             };
             let found = self.planned_groups(&plan, page, &query, &field.id)?;
             let left = found.groups.len().saturating_sub(GROUPS_MAX);
@@ -277,13 +273,9 @@ impl<S: Store> Workspace<S> {
         let shown = RowQuery {
             sorts,
             filters,
-            unit: crate::GroupUnit::default(),
-            within: Vec::new(),
             start: window.start,
             limit: window.limit,
-            search: None,
-            totals: Vec::new(),
-            empty_groups: None,
+            ..RowQuery::all()
         };
         let mut asked = shown.filters.clone();
         let today = self.today();

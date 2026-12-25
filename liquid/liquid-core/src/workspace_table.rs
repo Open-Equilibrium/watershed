@@ -482,8 +482,7 @@ impl<S: Store> Workspace<S> {
                 order.remove(&view);
                 let joined = crate::workspace_view::join_at(doc, order, &page, above.as_ref())?;
                 written.changed.extend(joined);
-                written.touched.push(Document::Page(page.clone()));
-                written.changed.push(Changed::Views(page));
+                written.absorb(Written::views(&page));
             }
         }
         Ok(written)

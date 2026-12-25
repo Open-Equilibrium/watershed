@@ -116,23 +116,17 @@ impl<S: Store> Workspace<S> {
         let row = database::add_row(doc, index, table, Place::Last)?;
         database::set_outside(doc, index, table, &row, &outside)?;
         database::hold(doc, index, table, &row, cells)?;
-        let action = crate::Action {
-            id: ActionId::new()?,
-            actor: Actor::Person(self.owner().clone()),
-            origin: Origin::Api,
-            permission: Permission::Owner,
-            operation: crate::Operation::Mutation(Mutation::AddRow {
+        let action = crate::Action::new(
+            ActionId::new()?,
+            Actor::Person(self.owner().clone()),
+            Origin::Api,
+            Permission::Owner,
+            crate::Operation::Mutation(Mutation::AddRow {
                 block: table.clone(),
                 place: Place::Last,
                 cells: Vec::new(),
             }),
-            changes: Vec::new(),
-            heads: Vec::new(),
-            at: 0,
-            began: None,
-            approver: None,
-            quiet: false,
-        };
+        );
         let mut touched = vec![Document::Table(table.clone())];
         let mut changed = vec![Changed::Table(table.clone())];
         let mut index = Vec::new();

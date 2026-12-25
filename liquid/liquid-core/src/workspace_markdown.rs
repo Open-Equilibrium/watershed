@@ -852,21 +852,10 @@ impl<S: Store> Workspace<S> {
         first: &ViewId,
         last: &ViewId,
     ) -> Result<String, Error> {
-        let views = self.views(page, 0, usize::MAX)?;
-        let from = views
-            .iter()
-            .position(|view| &view.id == first)
-            .ok_or(Error::NotFound)?;
-        let to = views
-            .iter()
-            .position(|view| &view.id == last)
-            .ok_or(Error::NotFound)?;
-        if from > to {
-            return Err(Error::OutOfRange);
-        }
+        let (views, run) = self.views_between(page, first, last)?;
         let items = self.views_items(
             page,
-            &views[from..=to],
+            &views[run],
             (&Permission::Owner).into(),
             &mut Vec::new(),
         )?;
@@ -1024,17 +1013,7 @@ impl<S: Store> Workspace<S> {
             .iter()
             .filter(|column| column.shown)
             .collect();
-        let all = crate::RowQuery {
-            sorts: Vec::new(),
-            filters: Vec::new(),
-            unit: crate::GroupUnit::default(),
-            within: Vec::new(),
-            start: 0,
-            limit: usize::MAX,
-            search: None,
-            totals: Vec::new(),
-            empty_groups: None,
-        };
+        let all = crate::RowQuery::all();
         let read = self.planned_rows(&plan, page, &all)?;
         let mut rows = vec![
             columns
@@ -1069,17 +1048,7 @@ impl<S: Store> Workspace<S> {
             None => Vec::new(),
         };
         let fields = database.map(|database| database.fields).unwrap_or_default();
-        let query = crate::RowQuery {
-            sorts: Vec::new(),
-            filters: Vec::new(),
-            unit: crate::GroupUnit::default(),
-            within: Vec::new(),
-            start: 0,
-            limit: usize::MAX,
-            search: None,
-            totals: Vec::new(),
-            empty_groups: None,
-        };
+        let query = crate::RowQuery::all();
         let held = match reader.held {
             true => self.held_rows(&Actor::Person(self.owner().clone()), table)?,
             false => Vec::new(),

@@ -9,6 +9,7 @@ use crate::template::{AppPart, Definition, Names, PagePart, RowPart};
 use crate::template_read::keep_origins;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::workspace_index::page_entry;
+use crate::workspace_table::table_changed;
 use crate::{
     AreaId, BlockId, BlockKind, Changed, Created, Document, Error, PageId, View, ViewId, patch,
 };
@@ -143,8 +144,7 @@ impl<S: Store> Workspace<S> {
             let page = self.row_page(table, &part.row)?;
             self.hold_as_stored(&page)?;
             let views = self.place_views(&page, None, &part.doc, &Names::default())?;
-            written.touched.push(Document::Page(page.clone()));
-            written.changed.push(Changed::Views(page.clone()));
+            written.absorb(Written::views(&page));
             placed.push((page, views));
         }
         Ok(placed)
@@ -265,13 +265,11 @@ impl<S: Store> Workspace<S> {
             match view.kind {
                 BlockKind::Database => {
                     shown(self.table_doc(block)?)?;
-                    written.touched.push(Document::Table(block.clone()));
-                    written.changed.push(Changed::Table(block.clone()));
+                    written.absorb(table_changed(block, None));
                 }
                 BlockKind::App => {
                     shown(self.app_doc(block)?)?;
-                    written.touched.push(Document::App(block.clone()));
-                    written.changed.push(Changed::App(block.clone()));
+                    written.absorb(Written::app(block));
                 }
                 _ => {
                     written

@@ -11,9 +11,9 @@ use crate::store::Store;
 use crate::workspace::Written;
 use crate::workspace_table::table_changed;
 use crate::{
-    BlockId, Cell, Changed, ColumnMember, Created, Document, Error, FieldId, FieldKind, Filter,
-    JoinedColumn, JoinedTables, MAX_VIEW_TABLES, Match, Mutation, OptionId, PageId, Permission,
-    Place, RowId, RowQuery, TabSetup, View, ViewId, ViewRow, Workspace, values,
+    BlockId, Cell, ColumnMember, Created, Error, FieldId, FieldKind, Filter, JoinedColumn,
+    JoinedTables, MAX_VIEW_TABLES, Match, Mutation, OptionId, PageId, Permission, Place, RowId,
+    RowQuery, TabSetup, View, ViewId, ViewRow, Workspace, values,
 };
 
 type Drag<'a> = (&'a FieldId, Option<&'a Cell>, &'a Cell);
@@ -208,8 +208,7 @@ impl<S: Store> Workspace<S> {
             if let Some(entry) = model::live(old, VIEWS, view.as_str()) {
                 model::mark_deleted(old, &entry)?;
             }
-            written.touched.push(Document::Table(from.clone()));
-            written.changed.push(Changed::Table(from.clone()));
+            written.absorb(table_changed(from, None));
         }
         model::insert(
             self.table_doc(to)?,
@@ -217,8 +216,7 @@ impl<S: Store> Workspace<S> {
             view.as_str(),
             &[(PAGE, page.as_str())],
         )?;
-        written.touched.push(Document::Table(to.clone()));
-        written.changed.push(Changed::Table(to.clone()));
+        written.absorb(table_changed(to, None));
         let (doc, order) = self.page(page)?;
         let entry = model::live(doc, VIEWS, view.as_str()).ok_or(Error::NotFound)?;
         doc.put(&entry, TABLE, to.as_str())?;
@@ -543,15 +541,8 @@ impl<S: Store> Workspace<S> {
 
     fn last_row(&mut self, page: &PageId, view: &ViewId) -> Result<Option<ViewRow>, Error> {
         let every = RowQuery {
-            sorts: Vec::new(),
-            filters: Vec::new(),
-            unit: crate::GroupUnit::default(),
-            within: Vec::new(),
-            start: 0,
             limit: 0,
-            search: None,
-            totals: Vec::new(),
-            empty_groups: None,
+            ..RowQuery::all()
         };
         let plan = self.joined_plan(&Permission::Owner, page, view)?;
         let count = self.planned_rows(&plan, page, &every)?.count;

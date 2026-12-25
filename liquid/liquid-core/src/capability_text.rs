@@ -1,21 +1,13 @@
 use std::collections::HashMap;
 
-use crate::markdown::Item;
+use crate::markdown::{Item, link_of};
 use crate::repository_link::{GithubView, github_view};
-use crate::section::TextMark;
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::workspace_markdown::source_reference;
 use crate::{Error, PageId, Permission, SourceId};
 
 const PARTLY: &str = " (filters partly shown on GitHub)";
-
-fn link_of(marks: &[TextMark]) -> Option<&str> {
-    marks.iter().find_map(|mark| match mark {
-        TextMark::Link(url) => Some(url.as_str()),
-        _ => None,
-    })
-}
 
 pub(crate) struct CapabilityText {
     pub(crate) text: String,

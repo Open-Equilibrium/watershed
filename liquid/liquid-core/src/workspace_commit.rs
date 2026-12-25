@@ -258,13 +258,9 @@ impl<S: Store> Workspace<S> {
             mutation,
             prelude,
         } = turn;
-        if let Err(error) = self
-            .admit(&mutation)
+        self.admit(&mutation)
             .and_then(|()| self.refuse_foreign_comment(&mutation, &actor))
-        {
-            self.rollback();
-            return Err(error);
-        }
+            .inspect_err(|_| self.rollback())?;
         let by_person = matches!(actor, Actor::Person(_)) && approver.is_none();
         if matches!(mutation, Mutation::SetOutsideRow { .. }) && !by_person {
             self.rollback();
@@ -286,13 +282,9 @@ impl<S: Store> Workspace<S> {
         let Stamp { id, began, at } = stamp;
         let leaving = self.leaving(&mutation);
         let written = self.write(&mutation, by_person);
-        let mut written = match written.and_then(|written| settle(self).map(|()| written)) {
-            Ok(written) => written,
-            Err(error) => {
-                self.rollback();
-                return Err(error);
-            }
-        };
+        let mut written = written
+            .and_then(|written| settle(self).map(|()| written))
+            .inspect_err(|_| self.rollback())?;
         written.absorb(prelude);
         if !written.changed.contains(&Changed::Capabilities)
             && self.touches_capabilities(&written.touched)
@@ -303,8 +295,7 @@ impl<S: Store> Workspace<S> {
             self.docs
                 .insert(document.clone(), Loaded::new(doc.clone(), 0));
         }
-        if let Err(error) = self
-            .check_still_shown(&mutation, &written)
+        self.check_still_shown(&mutation, &written)
             .and_then(|()| self.check_begun(&permission, &written.touched))
             .and_then(|()| match approver {
                 Some(_) => {
@@ -314,26 +305,16 @@ impl<S: Store> Workspace<S> {
                 None => Ok(()),
             })
             .and_then(|()| self.mark_row_pages(&mut written))
-        {
-            self.rollback();
-            return Err(error);
-        }
-        match self.refresh_section_values(&mut written.touched, Some(&written.changed)) {
-            Ok(changed) => written.changed.extend(changed),
-            Err(error) => {
-                self.rollback();
-                return Err(error);
-            }
-        }
+            .inspect_err(|_| self.rollback())?;
+        let changed = self
+            .refresh_section_values(&mut written.touched, Some(&written.changed))
+            .inspect_err(|_| self.rollback())?;
+        written.changed.extend(changed);
         written.touched.sort_by_key(Document::key);
         written.touched.dedup();
-        if let Err(error) = self
-            .stamp_app(&mutation, written.created.as_ref(), &id, &actor)
+        self.stamp_app(&mutation, written.created.as_ref(), &id, &actor)
             .and_then(|()| self.stamp_comment(&mutation, written.created.as_ref(), &actor))
-        {
-            self.rollback();
-            return Err(error);
-        }
+            .inspect_err(|_| self.rollback())?;
         let mut fired = trigger(&mutation, written.created.as_ref());
         fired.extend(released);
         let unchanged = written.new.is_empty()
@@ -346,40 +327,32 @@ impl<S: Store> Workspace<S> {
         if unchanged {
             return Err(Error::NoChange);
         }
-        if let Err(error) = self.stamp_take_overs(&written.taken, &id) {
-            self.rollback();
-            return Err(error);
-        }
-        let index = match self.index_writes(&mutation, &written, leaving) {
-            Ok(index) => index,
-            Err(error) => {
-                self.rollback();
-                return Err(error);
-            }
-        };
+        self.stamp_take_overs(&written.taken, &id)
+            .inspect_err(|_| self.rollback())?;
+        let index = self
+            .index_writes(&mutation, &written, leaving)
+            .inspect_err(|_| self.rollback())?;
         let quiet = self.stays_quiet(&actor, &fired);
         let about = scope_of(&mutation);
         let action = Action {
-            id: id.clone(),
-            actor: actor.clone(),
-            origin,
-            permission,
-            operation: Operation::Mutation(mutation.recorded()),
-            changes: Vec::new(),
-            heads: Vec::new(),
             at,
             began: (began < at).then_some(began),
             approver,
             quiet,
+            ..Action::new(
+                id.clone(),
+                actor.clone(),
+                origin,
+                permission,
+                Operation::Mutation(mutation.recorded()),
+            )
         };
         if crate::review::awaits_review(&action) {
             written.changed.push(Changed::Reviews);
         }
-        if let Some(arming) = arming
-            && let Err(error) = self.arm(arming, written.created.as_ref())
-        {
-            self.rollback();
-            return Err(error);
+        if let Some(arming) = arming {
+            self.arm(arming, written.created.as_ref())
+                .inspect_err(|_| self.rollback())?;
         }
         let changed = &mut written.changed;
         self.record(action, &written.touched, Vec::new(), index, changed)?;

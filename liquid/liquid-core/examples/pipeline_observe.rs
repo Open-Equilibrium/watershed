@@ -571,15 +571,9 @@ fn open_links() {
 
 fn window(start: usize) -> RowQuery {
     RowQuery {
-        unit: liquid_core::GroupUnit::default(),
-        sorts: Vec::new(),
-        filters: Vec::new(),
-        within: Vec::new(),
         start,
         limit: 100,
-        search: None,
-        totals: Vec::new(),
-        empty_groups: None,
+        ..RowQuery::all()
     }
 }
 
@@ -834,7 +828,6 @@ fn main() {
     );
     summary("the same, per cell set", filled);
     let query = RowQuery {
-        unit: liquid_core::GroupUnit::default(),
         sorts: vec![Sort {
             field: fields[1].clone(),
             descending: true,
@@ -843,12 +836,8 @@ fn main() {
             field: fields[3].clone(),
             matches: Match::Is(Cell::Checkbox(true)),
         }],
-        within: Vec::new(),
-        start: 0,
         limit: 100,
-        search: None,
-        totals: Vec::new(),
-        empty_groups: None,
+        ..RowQuery::all()
     };
     let start = Instant::now();
     let window = workspace

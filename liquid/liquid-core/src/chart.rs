@@ -575,15 +575,8 @@ fn answerable(database: &crate::Database, filters: &[Filter]) -> Vec<Filter> {
 
 pub(crate) fn every_row(setup: &ChartSetup) -> RowQuery {
     RowQuery {
-        sorts: Vec::new(),
         filters: setup.filters.clone(),
-        unit: GroupUnit::default(),
-        within: Vec::new(),
-        start: 0,
-        limit: usize::MAX,
-        search: None,
-        totals: Vec::new(),
-        empty_groups: None,
+        ..RowQuery::all()
     }
 }
 

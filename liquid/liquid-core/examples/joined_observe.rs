@@ -160,14 +160,9 @@ fn sheet(w: &mut Workspace<MemoryStore>, page: &PageId, name: &str, rows: usize)
 fn window(start: usize, sorts: Vec<Sort>) -> RowQuery {
     RowQuery {
         sorts,
-        filters: Vec::new(),
-        unit: liquid_core::GroupUnit::default(),
-        within: Vec::new(),
         start,
         limit: 100,
-        search: None,
-        totals: Vec::new(),
-        empty_groups: None,
+        ..RowQuery::all()
     }
 }
 

@@ -592,21 +592,15 @@ impl<S: Store> Workspace<S> {
             Purge::Table(_) | Purge::App(_) => Vec::new(),
         };
         let id = ActionId::new()?;
-        let mut action = Action {
-            id: id.clone(),
-            actor: actor.clone(),
-            origin: Origin::Ui,
-            permission: Permission::Owner,
-            operation: Operation::Purge {
+        let mut action = Action::new(
+            id.clone(),
+            actor.clone(),
+            Origin::Ui,
+            Permission::Owner,
+            Operation::Purge {
                 target: target.clone(),
             },
-            changes: Vec::new(),
-            heads: Vec::new(),
-            at: 0,
-            began: None,
-            approver: None,
-            quiet: false,
-        };
+        );
         let message = header(&action);
         let owned = match target {
             Purge::App(app) => self.app_tables(app)?,

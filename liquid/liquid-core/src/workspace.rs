@@ -269,19 +269,13 @@ impl<S: Store> Workspace<S> {
         let mut this = Self::with(store, owner.clone())?;
         let mut doc = root_map::document(root_map::WORKSPACE, &this.device);
         doc.put(ROOT, OWNER, owner.as_str())?;
-        let action = Action {
-            id: ActionId::new()?,
-            actor: Actor::Person(owner),
-            origin: Origin::Ui,
-            permission: Permission::Owner,
-            operation: Operation::CreateWorkspace,
-            changes: Vec::new(),
-            heads: Vec::new(),
-            at: 0,
-            began: None,
-            approver: None,
-            quiet: false,
-        };
+        let action = Action::new(
+            ActionId::new()?,
+            Actor::Person(owner),
+            Origin::Ui,
+            Permission::Owner,
+            Operation::CreateWorkspace,
+        );
         this.record(
             action,
             &[Document::Workspace],

@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use crate::agent::{Gate, scope_of};
 use crate::app::{AppBlock, AppCall, AppRuntime, Declaration, Hosted, app_error, validate_args};
 use crate::database::Database;
-use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort, check_filter, check_sort};
+use crate::database_query::{Filter, Match, RowQuery, Sort, check_filter, check_sort};
 use crate::proposal::Staged;
 use crate::role::Scope;
 use crate::row_json::row_fields;
@@ -326,32 +326,28 @@ impl<S: Store> Workspace<S> {
         if unchanged {
             return Ok(None);
         }
-        if let Err(error) = self.refresh_shown_values(&mut touched, &mut changed, &mut index) {
-            self.rollback();
-            return Err(error);
-        }
+        self.refresh_shown_values(&mut touched, &mut changed, &mut index)
+            .inspect_err(|_| self.rollback())?;
         touched.sort_by_key(Document::key);
         touched.dedup();
         changed.dedup();
         let id = ActionId::new()?;
         let record = Action {
-            id: id.clone(),
-            actor: Actor::App {
-                app: block.clone(),
-                caller: Box::new(call.actor.clone()),
-            },
-            origin: call.origin.clone(),
-            permission: call.permission.clone(),
-            operation: Operation::App {
-                app: block.clone(),
-                action: action.to_owned(),
-            },
-            changes: Vec::new(),
-            heads: Vec::new(),
-            at: 0,
-            began: None,
             approver,
             quiet: self.stays_quiet(&call.actor, &fired),
+            ..Action::new(
+                id.clone(),
+                Actor::App {
+                    app: block.clone(),
+                    caller: Box::new(call.actor.clone()),
+                },
+                call.origin.clone(),
+                call.permission.clone(),
+                Operation::App {
+                    app: block.clone(),
+                    action: action.to_owned(),
+                },
+            )
         };
         if crate::review::awaits_review(&record) {
             changed.push(crate::Changed::Reviews);
@@ -674,13 +670,9 @@ impl<'a, S: Store> Access<'a, S> {
         let query = RowQuery {
             sorts,
             filters,
-            unit: GroupUnit::default(),
-            within: Vec::new(),
             start: start as usize,
             limit,
-            search: None,
-            totals: Vec::new(),
-            empty_groups: None,
+            ..RowQuery::all()
         };
         let page = self.workspace.rows_for(self.permission, table, &query)?;
         let rows: Vec<Value> = page

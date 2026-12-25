@@ -1,9 +1,7 @@
 use super::*;
 use crate::database_query::COPIED;
 use crate::workspace_read::SCHEMAS;
-use crate::{
-    Cell, FieldId, FieldTotal, Filter, GroupUnit, Match, RowId, RowQuery, Sort, SubGrouping, Total,
-};
+use crate::{Cell, FieldId, FieldTotal, Filter, Match, RowId, RowQuery, Sort, SubGrouping, Total};
 
 const ROWS: usize = 120;
 
@@ -134,15 +132,9 @@ pub(super) fn tasks() -> Tasks {
 impl Tasks {
     fn window(&self) -> RowQuery {
         RowQuery {
-            sorts: Vec::new(),
-            filters: Vec::new(),
-            unit: GroupUnit::default(),
-            within: Vec::new(),
             start: 40,
             limit: 10,
-            search: None,
-            totals: Vec::new(),
-            empty_groups: None,
+            ..RowQuery::all()
         }
     }
 

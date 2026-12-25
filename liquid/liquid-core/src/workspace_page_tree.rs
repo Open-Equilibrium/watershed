@@ -8,6 +8,7 @@ use crate::template::Copied;
 use crate::template_read::Threads;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_index::removed;
+use crate::workspace_table::table_changed;
 use crate::{
     AreaId, BlockId, BlockKind, Changed, Document, Error, Found, PageId, Place, Target, ViewId,
 };
@@ -215,8 +216,7 @@ impl<S: Store> Workspace<S> {
         };
         if let Some(entry) = model::live(doc, VIEWS, view.as_str()) {
             model::mark_deleted(doc, &entry)?;
-            written.touched.push(Document::Table(table.clone()));
-            written.changed.push(Changed::Table(table.clone()));
+            written.absorb(table_changed(table, None));
         }
         Ok(())
     }

@@ -677,8 +677,7 @@ impl<S: Store> Workspace<S> {
         }
         let mut after: Option<ViewId> = None;
         self.write_lines(page, &mut after, &mut lines, written)?;
-        written.touched.push(Document::Page(page.clone()));
-        written.changed.push(Changed::Views(page.clone()));
+        written.absorb(Written::views(page));
         for file in files {
             let made = self.write_add_media_block(
                 page,
@@ -801,8 +800,7 @@ impl<S: Store> Workspace<S> {
         for (table, rows) in pointed {
             let (doc, index) = self.database_index(&table)?;
             index.reread(doc, &table, &rows)?;
-            written.touched.push(Document::Table(table.clone()));
-            written.changed.push(Changed::Table(table));
+            written.absorb(table_changed(&table, None));
         }
         for row in &made {
             let page = self.row_page(to, row)?;

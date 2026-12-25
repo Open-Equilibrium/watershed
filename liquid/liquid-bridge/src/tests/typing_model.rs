@@ -4,9 +4,8 @@ use std::time::{Duration, Instant};
 
 use liquid_core::{
     ActionId, Actor, AgentProfileId, Applied, AutomationId, AutomationSetup, BlockId, Cell,
-    Created, Error, FieldId, FieldKind, Fill, GroupUnit, Layout, ModelState, Mutation, Origin,
-    PageId, Place, Request, RowId, RowQuery, SectionEdit, Step as Act, Template, Trigger, Unsure,
-    Workspace,
+    Created, Error, FieldId, FieldKind, Fill, Layout, ModelState, Mutation, Origin, PageId, Place,
+    Request, RowId, RowQuery, SectionEdit, Step as Act, Template, Trigger, Unsure, Workspace,
 };
 use serde_json::json;
 
@@ -728,15 +727,8 @@ impl Tickets {
 
 fn ten() -> RowQuery {
     RowQuery {
-        sorts: Vec::new(),
-        filters: Vec::new(),
-        unit: GroupUnit::default(),
-        within: Vec::new(),
-        start: 0,
         limit: 10,
-        search: None,
-        totals: Vec::new(),
-        empty_groups: None,
+        ..RowQuery::all()
     }
 }
 

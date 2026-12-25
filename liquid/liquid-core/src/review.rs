@@ -453,19 +453,13 @@ impl<S: Store> Workspace<S> {
             return Err(Error::NoChange);
         }
         let id = ActionId::new()?;
-        let action = Action {
-            id: id.clone(),
-            actor: actor.clone(),
-            origin: Origin::Ui,
+        let action = Action::new(
+            id.clone(),
+            actor.clone(),
+            Origin::Ui,
             permission,
-            operation: Operation::Keep { kept },
-            changes: Vec::new(),
-            heads: Vec::new(),
-            at: 0,
-            began: None,
-            approver: None,
-            quiet: false,
-        };
+            Operation::Keep { kept },
+        );
         let mut changed = vec![crate::Changed::Reviews];
         self.record(action, &[], Vec::new(), Vec::new(), &mut changed)?;
         Ok(crate::Applied {

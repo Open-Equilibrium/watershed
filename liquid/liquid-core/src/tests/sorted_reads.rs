@@ -7,22 +7,11 @@ use crate::database_query::{SOUGHT, checked, matches, value_cell};
 use crate::moving_date::Today;
 use crate::row_order::KEYED;
 use crate::{
-    Cell, Database, FieldId, FieldTotal, Filter, GroupUnit, Match, Row, RowId, RowQuery, Sort,
-    Total,
+    Cell, Database, FieldId, FieldTotal, Filter, Match, Row, RowId, RowQuery, Sort, Total,
 };
 
 fn every_row() -> RowQuery {
-    RowQuery {
-        sorts: Vec::new(),
-        filters: Vec::new(),
-        unit: GroupUnit::default(),
-        within: Vec::new(),
-        start: 0,
-        limit: usize::MAX,
-        search: None,
-        totals: Vec::new(),
-        empty_groups: None,
-    }
+    RowQuery::all()
 }
 
 fn by(field: &FieldId, descending: bool) -> Sort {

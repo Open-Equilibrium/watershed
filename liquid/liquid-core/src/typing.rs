@@ -622,19 +622,13 @@ impl<S: Store> Workspace<S> {
                     let mut index = self.index_writes(&mutation, &written, None)?;
                     index.extend(self.page_text(page)?);
                     self.pending.push(keep(next));
-                    let action = Action {
-                        id: ActionId::new()?,
-                        actor: crate::Actor::Person(self.owner().clone()),
-                        origin: Origin::Ui,
-                        permission: Permission::Owner,
-                        operation: Operation::Mutation(mutation),
-                        changes: Vec::new(),
-                        heads: Vec::new(),
-                        at: 0,
-                        began: None,
-                        approver: None,
-                        quiet: false,
-                    };
+                    let action = Action::new(
+                        ActionId::new()?,
+                        crate::Actor::Person(self.owner().clone()),
+                        Origin::Ui,
+                        Permission::Owner,
+                        Operation::Mutation(mutation),
+                    );
                     let changed = &mut written.changed;
                     self.record(action, &written.touched, Vec::new(), index, changed)?;
                     Ok(written.changed)

@@ -34,15 +34,8 @@ fn moving(field: &FieldId, moving: MovingDate) -> Filter {
 
 fn asking(filters: Vec<Filter>) -> RowQuery {
     RowQuery {
-        sorts: Vec::new(),
         filters,
-        unit: GroupUnit::default(),
-        within: Vec::new(),
-        start: 0,
-        limit: usize::MAX,
-        search: None,
-        totals: Vec::new(),
-        empty_groups: None,
+        ..RowQuery::all()
     }
 }
 

@@ -288,24 +288,20 @@ impl<S: Store> Workspace<S> {
         let ends = self.still_goes(&runs)?;
         let id = ActionId::new()?;
         let passed = past.passed.clone();
-        let action = |copied| Action {
-            id,
-            actor: actor.clone(),
-            origin: Origin::Ui,
-            permission: Permission::Owner,
-            operation: Operation::Revert {
-                reverted: actions.iter().map(|action| action.id.clone()).collect(),
-                kind,
-                copied,
-                passed,
-                purged: false,
-            },
-            changes: Vec::new(),
-            heads: Vec::new(),
-            at: 0,
-            began: None,
-            approver: None,
-            quiet: false,
+        let action = |copied| {
+            Action::new(
+                id,
+                actor.clone(),
+                Origin::Ui,
+                Permission::Owner,
+                Operation::Revert {
+                    reverted: actions.iter().map(|action| action.id.clone()).collect(),
+                    kind,
+                    copied,
+                    passed,
+                    purged: false,
+                },
+            )
         };
         let (touched, taken) = self.take_back(actions, past, (&stepped, ends), &parts)?;
         if !taken.changed && !ends && kind == RevertKind::Revert {

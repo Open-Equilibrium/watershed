@@ -172,6 +172,28 @@ pub struct Action {
 }
 
 impl Action {
+    pub(crate) fn new(
+        id: ActionId,
+        actor: Actor,
+        origin: Origin,
+        permission: Permission,
+        operation: Operation,
+    ) -> Self {
+        Self {
+            id,
+            actor,
+            origin,
+            permission,
+            operation,
+            changes: Vec::new(),
+            heads: Vec::new(),
+            at: 0,
+            began: None,
+            approver: None,
+            quiet: false,
+        }
+    }
+
     pub(crate) fn started(&self) -> i64 {
         self.began.unwrap_or(self.at)
     }

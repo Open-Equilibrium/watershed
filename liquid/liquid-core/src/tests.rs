@@ -1768,7 +1768,7 @@ fn a_database_block_from_before_tables_opens_as_a_table_view_with_its_rows() {
     use automerge::ActorId;
 
     use crate::model::{self, BLOCK, BLOCKS, NAME, SORT, VIEWS};
-    use crate::{Cell, GroupUnit, RowQuery};
+    use crate::{Cell, RowQuery};
 
     let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (area, _) = new_page(&mut source);
@@ -1859,15 +1859,8 @@ fn a_database_block_from_before_tables_opens_as_a_table_view_with_its_rows() {
     assert_eq!(views[0].kind, BlockKind::Database);
     assert_eq!(views[0].block, tables[0].id);
     let query = RowQuery {
-        sorts: Vec::new(),
-        filters: Vec::new(),
-        unit: GroupUnit::default(),
-        within: Vec::new(),
-        start: 0,
         limit: 10,
-        search: None,
-        totals: Vec::new(),
-        empty_groups: None,
+        ..RowQuery::all()
     };
     let rows = opened.rows(&tables[0].id, &query).unwrap().rows;
     assert_eq!(rows.len(), 1);
@@ -2086,15 +2079,8 @@ fn two_views_of_one_legacy_database_migrate_to_one_table_that_both_show() {
 
 fn row_query() -> crate::RowQuery {
     crate::RowQuery {
-        sorts: Vec::new(),
-        filters: Vec::new(),
-        unit: crate::GroupUnit::default(),
-        within: Vec::new(),
-        start: 0,
         limit: 10,
-        search: None,
-        totals: Vec::new(),
-        empty_groups: None,
+        ..crate::RowQuery::all()
     }
 }
 

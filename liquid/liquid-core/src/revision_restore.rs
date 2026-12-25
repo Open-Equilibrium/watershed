@@ -690,11 +690,8 @@ impl<S: Store> Workspace<S> {
         to: &ActionId,
     ) -> Result<Applied, Error> {
         self.permit(actor)?;
-        let restored = self.restoring(actor, page, to);
-        if restored.is_err() {
-            self.rollback();
-        }
-        restored
+        self.restoring(actor, page, to)
+            .inspect_err(|_| self.rollback())
     }
 
     fn restoring(&mut self, actor: &Actor, page: &PageId, to: &ActionId) -> Result<Applied, Error> {
@@ -837,23 +834,17 @@ impl<S: Store> Workspace<S> {
             return Err(Error::NoChange);
         }
         let id = ActionId::new()?;
-        let action = Action {
-            id: id.clone(),
-            actor: actor.clone(),
-            origin: Origin::Ui,
-            permission: Permission::Owner,
-            operation: Operation::Restore {
+        let action = Action::new(
+            id.clone(),
+            actor.clone(),
+            Origin::Ui,
+            Permission::Owner,
+            Operation::Restore {
                 page: page.clone(),
                 to: to.clone(),
                 copied,
             },
-            changes: Vec::new(),
-            heads: Vec::new(),
-            at: 0,
-            began: None,
-            approver: None,
-            quiet: false,
-        };
+        );
         let mut held = shown;
         held.extend(touched.iter().cloned());
         held.sort_by_key(Document::key);

@@ -6,9 +6,9 @@ use liquid_app_runtime::Confinement;
 use liquid_core::{
     Actor, AgentProfileId, Allows, AppAsset, AppRuntime, Applied, AreaId, BlockId, Cell,
     ChartSetup, ChartSource, ChartValue, Created, Document, Entry, EntryQuery, Error, FieldId,
-    FieldKind, Grant, GroupUnit, Layout, LineId, MemoryStore, Mutation, OptionId, Origin, PageId,
-    PersonId, Place, Request, RoleId, RoleSetup, RowId, RowQuery, SectionEdit, Sensitive, Store,
-    Template, ViewId, Write,
+    FieldKind, Grant, Layout, LineId, MemoryStore, Mutation, OptionId, Origin, PageId, PersonId,
+    Place, Request, RoleId, RoleSetup, RowId, RowQuery, SectionEdit, Sensitive, Store, Template,
+    ViewId, Write,
 };
 
 pub type Workspace = liquid_core::Workspace<MemoryStore>;
@@ -59,17 +59,7 @@ pub fn created<S: Store>(workspace: &mut liquid_core::Workspace<S>, mutation: Mu
 }
 
 pub fn all() -> RowQuery {
-    RowQuery {
-        sorts: Vec::new(),
-        filters: Vec::new(),
-        unit: GroupUnit::default(),
-        within: Vec::new(),
-        start: 0,
-        limit: usize::MAX,
-        search: None,
-        totals: Vec::new(),
-        empty_groups: None,
-    }
+    RowQuery::all()
 }
 
 pub fn area(workspace: &mut Workspace, name: &str) -> AreaId {

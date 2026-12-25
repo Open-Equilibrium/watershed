@@ -330,15 +330,8 @@ fn change(workspace: &mut Workspace<Flaky>, dice: &mut Dice, known: &Known) -> O
     let table = dice.one_of(&known.tables)?.clone();
     let views = workspace.views(&page, 0, 50).unwrap_or_default();
     let everything = crate::RowQuery {
-        sorts: Vec::new(),
-        filters: Vec::new(),
-        unit: crate::GroupUnit::default(),
-        within: Vec::new(),
-        start: 0,
         limit: 50,
-        search: None,
-        totals: Vec::new(),
-        empty_groups: None,
+        ..crate::RowQuery::all()
     };
     let rows: Vec<RowId> = workspace
         .rows(&table, &everything)
