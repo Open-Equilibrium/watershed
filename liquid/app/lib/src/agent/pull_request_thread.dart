@@ -359,7 +359,7 @@ class const _Comment({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final when = activityTime(comment.at);
+    final when = activityTime(context, comment.at);
     return Column(
       crossAxisAlignment: .stretch,
       children: [

@@ -9,13 +9,17 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/region.dart' show daysIn;
 import 'page_notice.dart';
 
-String activityTime(String at) {
+String activityTime(BuildContext context, String at) {
   final time = DateTime.tryParse(at)?.toLocal();
-  return time == null
-      ? at
-      : '${DateFormat('MMM d').format(time)}, ${formatClock(time)}';
+  if (time == null) return at;
+  final locale = daysIn(context);
+  final days = time.year == DateTime.now().year
+      ? DateFormat.MMMd(locale)
+      : DateFormat.yMMMd(locale);
+  return '${days.format(time)}, ${formatClock(time)}';
 }
 
 abstract class GitListState<W extends StatefulWidget>() extends State<W> {
@@ -192,6 +196,39 @@ class const GitSummaryRow({
       ),
     );
   }
+}
+
+class const LoadMoreRow({
+  super.key,
+  required final bool loading,
+  required final String? failed,
+  required final VoidCallback onLoad,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: .start,
+    children: [
+      if (failed case final failed?)
+        Padding(
+          padding: const .symmetric(horizontal: WsMetrics.space4),
+          child: Text(
+            failed.isEmpty ? 'The next page failed.' : failed,
+            style: smallStyle(context.ws.danger),
+          ),
+        ),
+      Padding(
+        padding: const .symmetric(horizontal: WsMetrics.space2),
+        child: GhostButton(
+          label: loading
+              ? 'Loading…'
+              : failed != null
+              ? 'Retry'
+              : 'Load more',
+          onPressed: onLoad,
+        ),
+      ),
+    ],
+  );
 }
 
 class const GitProblem(final String text, {super.key}) extends StatelessWidget {

@@ -657,6 +657,13 @@ void main() {
           state: null,
         ),
         BridgeTimelineEvent(
+          at: '2024-03-05T12:00:00.000Z',
+          kind: 'comment',
+          author: 'cem',
+          text: 'Long ago',
+          state: null,
+        ),
+        BridgeTimelineEvent(
           at: '2026-12-01T10:00:00.000Z',
           kind: 'comment',
           author: 'ann',
@@ -668,6 +675,7 @@ void main() {
     await tap(tester, find.text('Timeline'));
     expectOne(find.text('Fix tests'));
     expectOne(find.text('Looks good'));
+    expectOne(find.textContaining('Mar 5, 2024, '));
     expect(
       tester.getTopLeft(find.text('Fix tests')).dy,
       lessThan(tester.getTopLeft(find.text('Looks good')).dy),

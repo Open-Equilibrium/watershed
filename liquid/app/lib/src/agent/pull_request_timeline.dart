@@ -54,7 +54,7 @@ class const _EventRow({
       ),
       _ => (LucideIcons.messagesSquare, 'commented'),
     };
-    final when = activityTime(event.at);
+    final when = activityTime(context, event.at);
     return Padding(
       padding: const .symmetric(vertical: WsMetrics.space2),
       child: Row(
