@@ -224,23 +224,25 @@ impl Region {
     }
 
     pub(crate) fn shown(&self, number: f64, format: &NumberFormat) -> String {
+        let digits = match number.fract() == 0.0 {
+            true => format!("{:e}", number.abs()),
+            false => format!("{:.*e}", MAX_DIGITS - 1, number.abs()),
+        };
+        self.spelled(number, &digits, format)
+    }
+
+    pub(crate) fn whole(&self, number: f64, format: &NumberFormat) -> String {
+        self.spelled(number, &format!("{:e}", number.abs()), format)
+    }
+
+    fn spelled(&self, number: f64, digits: &str, format: &NumberFormat) -> String {
         let (sign, percent, least) = match &format.style {
             NumberStyle::Plain => (String::new(), false, 0),
             NumberStyle::Percent => (String::new(), true, 0),
             NumberStyle::Currency(code) => (self.sign_of(code), false, 2),
         };
         let least = format.decimals.map_or(least, usize::from);
-        let digits = match number.fract() == 0.0 {
-            true => format!("{:e}", number.abs()),
-            false => format!("{:.*e}", MAX_DIGITS - 1, number.abs()),
-        };
-        let power = if percent { 2 } else { 0 };
-        let moved = digits.split_once('e').and_then(|(digits, at)| {
-            let at = at.parse::<i32>().ok()? + power;
-            format!("{digits}e{at}").parse::<f64>().ok()
-        });
-        let text = moved.unwrap_or(number).to_string();
-        let (whole, decimals) = text.split_once('.').unwrap_or((&text, ""));
+        let (whole, decimals) = placed(digits, if percent { 2 } else { 0 });
         let mut told = String::new();
         if number < 0.0 {
             told.push('-');
@@ -311,12 +313,8 @@ impl Region {
                 }
             }
         }
-        let (number, decimals, grouped) = digits(rest, order)?;
-        let number = if style == NumberStyle::Percent {
-            format!("{number}e-2").parse().ok()?
-        } else {
-            number
-        };
+        let power = if style == NumberStyle::Percent { -2 } else { 0 };
+        let (number, decimals, grouped) = digits(rest, order, power)?;
         Some(TypedNumber {
             number: if negative { -number } else { number },
             style,
@@ -445,6 +443,23 @@ fn is_time(text: &str) -> bool {
     whole && (["", "am", "pm", "z", "utc"].contains(&rest.as_str()) || zone)
 }
 
+fn placed(digits: &str, power: i32) -> (String, String) {
+    let Some((digits, at)) = digits.split_once('e') else {
+        return (digits.to_owned(), String::new());
+    };
+    let digits = digits.replace('.', "");
+    let point = at.parse::<i32>().unwrap_or_default() + power + 1;
+    let before = usize::try_from(point).unwrap_or_default();
+    let zeros = "0".repeat(usize::try_from(-point).unwrap_or_default());
+    let (whole, decimals) = digits.split_at(before.min(digits.len()));
+    let decimals = format!("{zeros}{decimals}");
+    let whole = match before {
+        0 => "0".to_owned(),
+        _ => format!("{whole:0<before$}"),
+    };
+    (whole, decimals.trim_end_matches('0').to_owned())
+}
+
 fn unsigned(text: &str) -> (bool, &str) {
     match text.strip_prefix(['-', '−']) {
         Some(rest) => (true, rest.trim_start()),
@@ -463,13 +478,17 @@ fn scientific(text: &str) -> bool {
     number && power.strip_prefix(['+', '-']).is_some_and(whole)
 }
 
-fn digits(text: &str, order: Order) -> Option<(f64, u8, Option<bool>)> {
+fn digits(text: &str, order: Order, power: i32) -> Option<(f64, u8, Option<bool>)> {
     let (whole, decimals) = match text.split_once(order.decimal) {
         Some((whole, decimals)) => (whole, Some(decimals)),
         None => (text, None),
     };
     let spaced = |it: char| it == '\u{a0}' || it == '\u{202f}' || it == '’' || it == '\'';
-    let group = |it: char| it == order.group || spaced(it) || it == ' ' && spaced(order.group);
+    let group = |it: char| match it {
+        '.' => order.decimal == ',',
+        ' ' if spaced(order.group) => true,
+        _ => it == order.group || spaced(it),
+    };
     let mut separators = whole.chars().filter(|it| !it.is_ascii_digit());
     let separator = separators.next();
     if separator.is_some_and(|first| !group(first) || separators.any(|next| next != first)) {
@@ -490,13 +509,21 @@ fn digits(text: &str, order: Order) -> Option<(f64, u8, Option<bool>)> {
     } else {
         0
     };
+    let read: f64 = format!("{whole}.{decimals}e{power}").parse().ok()?;
     let counted = format!("{whole}{}", &decimals[..usize::from(shown)]);
-    if counted.trim_start_matches('0').len() > MAX_DIGITS {
+    if counted.trim_start_matches('0').len() > MAX_DIGITS
+        && !(whole.len() <= MAX_DIGITS && comes_back(read, &counted))
+    {
         return None;
     }
     let grouped = (whole.len() > 3).then_some(groups.len() > 1);
-    let read = format!("{whole}.{decimals}").parse().ok()?;
     Some((read, shown, grouped))
+}
+
+fn comes_back(read: f64, digits: &str) -> bool {
+    let told = format!("{read:e}").replace('.', "");
+    let told = told.split_once('e').map_or("", |(told, _)| told);
+    told.trim_matches('0') == digits.trim_matches('0')
 }
 
 pub(crate) fn exact_number(text: &str) -> Option<f64> {

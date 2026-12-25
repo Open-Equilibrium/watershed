@@ -242,6 +242,9 @@ impl<S: Store> Workspace<S> {
             let cells = writer.row(doc, index, &row.row)?;
             let mut linked = Vec::new();
             for (field, value) in &row.cells {
+                if row.kept && index.cell(&row.row, field) == *value {
+                    continue;
+                }
                 let by_person = match others.get(field) {
                     Some(others) if row.kept => !others.contains(&row.row),
                     _ => by_person,

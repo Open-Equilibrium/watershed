@@ -78,6 +78,7 @@ struct Value {
     tick: Option<bool>,
     own: Option<(Cell, Option<BlockId>)>,
     from: Option<(FieldKind, NumberStyle)>,
+    mixed: bool,
 }
 
 type Grid = Vec<Vec<Value>>;
@@ -416,6 +417,14 @@ impl Sheets {
     }
 }
 
+fn mix(grid: &mut Grid) {
+    for column in 0..grid.first().map_or(0, Vec::len) {
+        let named = grid.iter().filter_map(|row| row[column].currency.clone());
+        let mixed = named.collect::<BTreeSet<_>>().len() > 1;
+        grid.iter_mut().for_each(|row| row[column].mixed = mixed);
+    }
+}
+
 fn currency(field: &Field) -> Option<&str> {
     match &field.format.style {
         NumberStyle::Currency(code) => Some(code),
@@ -467,9 +476,10 @@ impl Sheets {
         if value.text.trim().is_empty() {
             return Judged::Blank;
         }
-        let other = |value: &Value| {
-            let (one, other) = (value.currency.as_deref(), currency(field));
-            one.is_some() && other.is_some() && one != other
+        let other = |value: &Value| match (value.currency.as_deref(), currency(field)) {
+            (Some(one), Some(other)) => one != other,
+            (Some(_), None) => value.mixed,
+            _ => false,
         };
         match field.kind {
             FieldKind::Number if value.number.is_none() => Judged::Asked(PasteMisfit::NoNumber),
@@ -816,6 +826,7 @@ fn a_paste_writes_each_value_as_it_is_or_asks_about_just_that_value() {
         if report.names_skipped {
             grid.remove(0);
         }
+        mix(&mut grid);
         let below = grid.len().saturating_sub(range.rows.len());
         let beside = grid.first().map_or(0, Vec::len).saturating_sub(width);
         if !grows {
@@ -874,7 +885,8 @@ fn a_fill_writes_each_value_as_shown_before_or_asks_about_just_that_value() {
             from = s.range(random, width);
         }
         let onto = from.rows.split_off(1 + random.below(from.rows.len() - 1));
-        let source = s.values(&from);
+        let mut source = s.values(&from);
+        mix(&mut source);
         let whole = s.every_table();
         let tables = from.tables.iter().map(|it| it.table.clone());
         let before: Vec<(BlockId, Seen)> = tables.map(|it| (it.clone(), s.seen(&it))).collect();
@@ -1197,7 +1209,11 @@ impl Sheets {
                 .filter(|it| spelled(it, order).is_some())
                 .count()
         };
-        let order = if count(1 - own) > count(own) {
+        let misread = texts.iter().any(|text| {
+            let said = spelled(text, own);
+            said.is_some() && said != spelled(text, 1 - own)
+        });
+        let order = if count(1 - own) > count(own) && !misread {
             1 - own
         } else {
             own
@@ -1258,7 +1274,19 @@ fn a_found_field_of_any_kind_keeps_or_reads_what_each_cell_says() {
                 vec![Cell::Number(held.number.unwrap()); held.cells.len()]
             }
             FieldKind::Text | FieldKind::Select => s.said(&held.texts, FieldKind::Text),
-            _ => s.said(&held.texts, to),
+            _ => {
+                let raw = |text: &String| match from == FieldKind::Select && held.several {
+                    true => text.trim_matches('"').to_owned(),
+                    false => text.clone(),
+                };
+                let read = s.said(&held.texts.iter().map(raw).collect::<Vec<_>>(), to);
+                let kept = read.into_iter().zip(&held.texts);
+                let kept = kept.map(|(cell, text)| match cell {
+                    Cell::Text(_) => Cell::Text(text.clone()),
+                    cell => cell,
+                });
+                kept.collect()
+            }
         };
         if typed && from != to {
             let cell = TypedCell {

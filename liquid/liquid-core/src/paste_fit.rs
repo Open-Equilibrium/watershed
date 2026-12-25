@@ -136,10 +136,7 @@ pub(crate) enum Linked {
 pub(crate) struct Orders {
     pub(crate) number: Order,
     pub(crate) day: Order,
-}
-
-pub(crate) fn other_currency(read: &NumberStyle, held: &NumberStyle) -> bool {
-    matches!((read, held), (NumberStyle::Currency(one), NumberStyle::Currency(other)) if one != other)
+    pub(crate) currencies: bool,
 }
 
 pub(crate) fn most_fitting(orders: [Order; 2], fits: impl Fn(Order) -> usize) -> Order {
@@ -153,6 +150,28 @@ impl Orders {
         Self {
             number: other(self.number, region.number_orders()),
             day: other(self.day, region.day_orders()),
+            ..self
+        }
+    }
+
+    pub(crate) fn in_region(self, cells: &[&Given], region: &Region) -> Self {
+        let [own, _] = region.number_orders();
+        let read = |cell: &Given, order: Order| region.number(cell, order).map(|it| it.number);
+        let misread = cells.iter().any(|cell| {
+            let said = read(cell, own);
+            said.is_some() && said != read(cell, self.number)
+        });
+        Self {
+            number: if misread { own } else { self.number },
+            ..self
+        }
+    }
+
+    pub(crate) fn other_currency(&self, read: &NumberStyle, held: &NumberStyle) -> bool {
+        match (read, held) {
+            (NumberStyle::Currency(one), NumberStyle::Currency(other)) => one != other,
+            (NumberStyle::Currency(_), _) => self.currencies,
+            _ => false,
         }
     }
 
@@ -165,7 +184,18 @@ impl Orders {
         let foreign: Vec<&&Given> = foreign.collect();
         let count =
             |read: &dyn Fn(&Given) -> bool| foreign.iter().filter(|cell| read(cell)).count();
+        let currency = |cell: &&Given| {
+            let mut read = region.number_orders().into_iter();
+            let read = read.find_map(|order| Some(region.number(cell, order)?.style));
+            match read {
+                Some(NumberStyle::Currency(code)) => Some(code),
+                _ => cell.currency.clone(),
+            }
+        };
+        let mut currencies = cells.iter().filter_map(currency);
+        let first = currencies.next();
         Self {
+            currencies: currencies.any(|other| Some(other) != first),
             number: most_fitting(region.number_orders(), |order| {
                 count(&|cell| region.number(cell, order).is_some())
             }),
@@ -249,7 +279,7 @@ impl<S: Store> Workspace<S> {
         region: &Region,
     ) -> Result<Fit, Error> {
         let field = &column.field;
-        if let Some(kept) = self.own_fits(field, given)? {
+        if let Some(kept) = self.own_fits(field, given, orders)? {
             return Ok(Fit::Cell(kept));
         }
         let Some(text) = given.filled() else {
@@ -305,7 +335,12 @@ impl<S: Store> Workspace<S> {
         })
     }
 
-    pub(crate) fn own_fits(&mut self, field: &Field, given: &Given) -> Result<Option<Cell>, Error> {
+    pub(crate) fn own_fits(
+        &mut self,
+        field: &Field,
+        given: &Given,
+        orders: &Orders,
+    ) -> Result<Option<Cell>, Error> {
         let Some(cell) = &given.own else {
             return Ok(None);
         };
@@ -314,7 +349,7 @@ impl<S: Store> Workspace<S> {
             (FieldKind::Text, Cell::Text(_)) | (FieldKind::Checkbox, Cell::Checkbox(_)) => true,
             (FieldKind::Number, Cell::Number(number)) => {
                 let own = given.currency.clone().map(NumberStyle::Currency);
-                let other = own.is_some_and(|own| other_currency(&own, &field.format.style));
+                let other = own.is_some_and(|own| orders.other_currency(&own, &field.format.style));
                 number.is_finite() && !other
             }
             (FieldKind::Date, Cell::Date(day)) => database::valid_date(day),

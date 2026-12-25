@@ -1,14 +1,14 @@
 use crate::database::{self, convertible};
 use crate::database_query::search_rows;
-use crate::paste_fit::{Column, Fit, Orders, other_currency};
+use crate::paste_fit::{Column, Fit, Orders};
 use crate::store::Store;
 use crate::table_paste::numbered_name;
 use crate::table_range::{own_given, unique_name};
 use crate::values::holds_values;
 use crate::{
     Actor, Applied, BlockId, Cell, Error, Field, FieldChange, FieldId, FieldKind, FoundKind, Given,
-    Mutation, NewOption, NumberFormat, NumberStyle, Origin, Permission, Region, Request, RowChange,
-    RowCount, RowId, TableChange, Workspace, find_kind,
+    Mutation, NewOption, NumberFormat, Origin, Permission, Region, Request, RowChange, RowCount,
+    RowId, TableChange, Workspace, find_kind,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,7 +66,7 @@ pub(crate) fn read_as(
         FieldKind::Text => Some(Cell::Text(given.text.clone())),
         FieldKind::Number => {
             let read = region.number(given, orders.number);
-            let fits = read.filter(|read| !other_currency(&read.style, &format.style));
+            let fits = read.filter(|read| !orders.other_currency(&read.style, &format.style));
             fits.map(|read| Cell::Number(read.number))
         }
         FieldKind::Date => region.day(given, orders.day, true).map(Cell::Date),
@@ -329,7 +329,15 @@ impl<S: Store> Workspace<S> {
             self.fill_rows(&Permission::Owner, table, &mut rows)?;
         }
         let said = rows.into_iter().filter_map(|row| {
-            let given = own_given(field, &row, region);
+            let mut given = own_given(field, &row, region);
+            if let Some(number) = given.own_number() {
+                let number = match field.kind {
+                    FieldKind::Formula if number.fract() != 0.0 => crate::formula::round15(number),
+                    _ => number,
+                };
+                given.own = Some(Cell::Number(number));
+                given.text = region.whole(number, &field.format);
+            }
             let held = row.cell(&field.id).is_some() || !given.text.is_empty();
             held.then_some((row.id, given))
         });
@@ -347,11 +355,18 @@ impl<S: Store> Workspace<S> {
         if to == FieldKind::Select {
             return self.said_options(table, field, several, said);
         }
-        let texts = said
-            .iter()
-            .map(|(_, given)| Given::text(given.text.clone()));
-        let texts: Vec<Given> = texts.collect();
-        let orders = Orders::of(&texts.iter().collect::<Vec<_>>(), region);
+        let texts = said.iter().map(|(_, given)| {
+            let alone = match &given.own {
+                Some(Cell::Options(ids)) if ids.len() == 1 => {
+                    field.options.iter().find(|option| option.id == ids[0])
+                }
+                _ => None,
+            };
+            alone.map_or(&given.text, |option| &option.name)
+        });
+        let texts: Vec<Given> = texts.map(Given::text).collect();
+        let known: Vec<&Given> = texts.iter().collect();
+        let orders = Orders::of(&known, region).in_region(&known, region);
         let numbers = texts
             .iter()
             .filter(|it| region.number(it, orders.number).is_some());
@@ -359,12 +374,6 @@ impl<S: Store> Workspace<S> {
         let format = match to == FieldKind::Number && found.kind == to {
             true if field.kind != FieldKind::Formula => found.format,
             _ => field.format.clone(),
-        };
-        let signed = |text: &Given| {
-            let read = region.number(text, orders.number);
-            read.is_some_and(|read| {
-                matches!(read.style, NumberStyle::Currency(_)) && read.style != format.style
-            })
         };
         let cells = said.into_iter().zip(&texts).map(|((row, given), text)| {
             let own = match (&given.own, to) {
@@ -376,7 +385,6 @@ impl<S: Store> Workspace<S> {
                     Some(Cell::Number(1.0))
                 }
                 _ if text.filled().is_none() => Some(Cell::Empty),
-                _ if to == FieldKind::Number && signed(text) => None,
                 _ => read_as(text, (to, &format), &orders, region),
             };
             (row, own.unwrap_or(Cell::Text(given.text)))
