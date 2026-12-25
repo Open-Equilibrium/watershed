@@ -4,10 +4,9 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::chart_axis::{date_of, day_of};
 use crate::database::{self, Database, Index, Indexed, Row, valid_date};
 use crate::grouping::{self, Group, Places, SubGrouping, SubGroups};
-use crate::moving_date::{self, MovingDate};
+use crate::moving_date::{self, MovingDate, Today};
 use crate::row_order::{Key, Keys, Order, arranged, positions};
 use crate::shown_id;
 use crate::{Cell, Error, Field, FieldId, FieldKind, RowId, Tab, TabSetup, values};
@@ -39,12 +38,6 @@ pub enum GroupUnit {
     Week,
     #[default]
     Month,
-}
-
-impl GroupUnit {
-    pub(crate) fn start(self, date: &str) -> String {
-        date_of(self.first_day(day_of(date)))
-    }
 }
 
 pub(crate) fn civil(date: &str) -> (i64, i64, i64) {
@@ -418,7 +411,7 @@ pub(crate) fn whole_id(database: &Database, filter: &mut Filter) {
 pub(crate) fn checked(
     database: &Database,
     query: &RowQuery,
-    today: i64,
+    today: Today,
 ) -> Result<RowQuery, Error> {
     let mut query = query.clone();
     for sort in &query.sorts {
@@ -436,7 +429,7 @@ pub(crate) fn checked(
     Ok(query)
 }
 
-fn spell(database: &Database, query: &mut RowQuery, today: i64) {
+fn spell(database: &Database, query: &mut RowQuery, today: Today) {
     for within in &mut query.within {
         let _ = numbered(database, std::slice::from_mut(within));
     }
@@ -446,7 +439,7 @@ fn spell(database: &Database, query: &mut RowQuery, today: i64) {
     moving_date::settle(query.filters.iter_mut().chain(&mut query.within), today);
 }
 
-pub(crate) fn usable(database: &Database, query: RowQuery, today: i64) -> RowQuery {
+pub(crate) fn usable(database: &Database, query: RowQuery, today: Today) -> RowQuery {
     let mut kept = query;
     for filter in kept
         .filters

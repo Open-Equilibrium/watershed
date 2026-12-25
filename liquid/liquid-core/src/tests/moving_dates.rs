@@ -3,9 +3,12 @@ use serde_json::{Value, json};
 use super::*;
 use crate::chart_axis::day_of;
 use crate::clock::fixed;
+use crate::moving_date::Today;
+use crate::new_row::{values_on, values_that_stay};
 use crate::{
-    AutomationSetup, AutomationStep, Cell, ChartSetup, ChartSource, FieldId, Filter, GroupUnit,
-    Match, MovingDate, Permission, RowId, RowQuery, Sort, Step, Trigger, Zone,
+    AutomationSetup, AutomationStep, Cell, Changed, ChartSetup, ChartSource, FieldId, Filter,
+    GroupUnit, LineSetup, Match, MovingDate, OptionId, Permission, RowId, RowQuery, SectionEdit,
+    Sort, Step, Trigger, Used,
 };
 
 const HOUR: i64 = 3_600;
@@ -45,8 +48,7 @@ fn asking(filters: Vec<Filter>) -> RowQuery {
 impl Plans {
     fn new() -> Self {
         let mut shown = view_over(1);
-        let vienna = Zone::new(vec![(0, HOUR)]);
-        shown.workspace.set_zone(vienna);
+        shown.workspace.stand_in("Europe/Vienna");
         let table = shown.tables[0].clone();
         let due = add_field(&mut shown, "Due", FieldKind::Date);
         let hours = add_field(&mut shown, "Hours", FieldKind::Number);
@@ -114,6 +116,51 @@ impl Plans {
         let days: Vec<_> = groups.into_iter().map(|group| group.value).collect();
         let expected: Vec<_> = expected.into_iter().map(Cell::Date).collect();
         assert_eq!(days, expected);
+    }
+
+    fn chart(&mut self, setup: ChartSetup) -> BlockId {
+        let page = self.shown.page.clone();
+        let add = Mutation::AddChartBlock {
+            id: None,
+            page: page.clone(),
+            after: None,
+        };
+        let workspace = &mut self.shown.workspace;
+        let Created::Block { block, .. } = created(workspace, add) else {
+            panic!("a Chart")
+        };
+        let set = Mutation::SetChart {
+            page,
+            block: block.clone(),
+            setup,
+        };
+        apply(workspace, set).unwrap();
+        block
+    }
+
+    fn calculation(&mut self, formula: &str) -> BlockId {
+        let page = self.shown.page.clone();
+        let add = Mutation::AddCalculationBlock {
+            id: None,
+            page: page.clone(),
+            after: None,
+        };
+        let workspace = &mut self.shown.workspace;
+        let Created::Block { block, .. } = created(workspace, add) else {
+            panic!("a Calculation")
+        };
+        let line = Mutation::AddLine {
+            page,
+            block: block.clone(),
+            after: None,
+            line: LineSetup {
+                label: "Due".into(),
+                formula: formula.into(),
+                ..Default::default()
+            },
+        };
+        apply(workspace, line).unwrap();
+        block
     }
 
     fn liq(&mut self, command: &str, args: Value) -> Result<Value, liquid_channel::Failure> {
@@ -221,6 +268,46 @@ fn a_moving_date_finds_other_rows_after_midnight_where_the_reader_is() {
 }
 
 #[test]
+fn a_week_begins_on_the_readers_first_day_in_filters_groups_and_charts() {
+    now("2026-12-31", 12);
+    let mut plans = Plans::new();
+    let (page, table, due) = (plans.shown.page.clone(), plans.table(), plans.due.clone());
+    let week = asking(vec![moving(&due, MovingDate::ThisWeek)]);
+    let charts = [false, true].map(|over_time| {
+        plans.chart(ChartSetup {
+            source: Some(ChartSource::Table(table.clone())),
+            group: (!over_time).then(|| due.clone()),
+            unit: GroupUnit::Week,
+            filters: week.filters.clone(),
+            over_time,
+            ..Default::default()
+        })
+    });
+    for (after_monday, from, until) in [
+        (0, "2026-12-28", "2027-01-03"),
+        (6, "2026-12-27", "2027-01-02"),
+        (5, "2026-12-26", "2027-01-01"),
+        (0, "2026-12-28", "2027-01-03"),
+    ] {
+        plans.shown.workspace.begin_weeks(after_monday);
+        plans.meets(&week, from, until);
+        let workspace = &mut plans.shown.workspace;
+        let by_week = RowQuery {
+            unit: GroupUnit::Week,
+            ..week.clone()
+        };
+        let groups = workspace.groups(&table, &by_week, &due).unwrap().groups;
+        let told: Vec<_> = groups.iter().map(|it| (&it.value, it.count)).collect();
+        assert_eq!(told, [(&Cell::Date(from.into()), 7)]);
+        for chart in &charts {
+            let drawn = workspace.chart(&page, chart).unwrap().unwrap();
+            let last = drawn.points.last().unwrap();
+            assert_eq!((last.label.as_str(), last.value), (from, 7.));
+        }
+    }
+}
+
+#[test]
 fn a_range_finds_the_same_days_whichever_end_is_named_first() {
     let mut plans = Plans::new();
     let due = plans.due.clone();
@@ -236,7 +323,7 @@ fn a_range_finds_the_same_days_whichever_end_is_named_first() {
 fn a_view_of_several_tables_reads_its_moving_date_again_after_midnight() {
     now("2026-12-31", 23);
     let mut shown = view_over(2);
-    shown.workspace.set_zone(Zone::new(vec![(0, HOUR)]));
+    shown.workspace.stand_in("Europe/Vienna");
     let tables = shown.tables.clone();
     for table in &tables {
         shown.tables[0] = table.clone();
@@ -289,8 +376,7 @@ fn a_tab_keeps_the_words_and_liq_names_the_days_they_meant() {
     };
     apply(&mut plans.shown.workspace, set).unwrap();
     plans.shown = plans.shown.reopened(|_| {});
-    let zone = Zone::new(vec![(0, HOUR)]);
-    plans.shown.workspace.set_zone(zone);
+    plans.shown.workspace.stand_in("Europe/Vienna");
     let kept = tab(&mut plans.shown.workspace).setup;
     assert_eq!(kept.filters, filters);
 
@@ -332,6 +418,263 @@ fn a_tab_keeps_the_words_and_liq_names_the_days_they_meant() {
 }
 
 #[test]
+fn today_is_the_day_where_the_device_is_now_also_when_its_clock_or_zone_changes() {
+    now("2027-01-01", 2);
+    let mut plans = Plans::new();
+    let table = plans.table().to_string();
+    let mut today = |zone: &str, at: &str, hour: i64| {
+        plans.shown.workspace.stand_in(zone);
+        now(at, hour);
+        let asked = json!({"table": table, "where": ["Due=today"]});
+        let read = plans.liq("table rows", asked).unwrap();
+        read["dates"][0]["from"].as_str().unwrap().to_owned()
+    };
+    assert_eq!(today("Europe/Vienna", "2027-01-01", 2), "2027-01-01");
+    assert_eq!(today("America/New_York", "2027-01-01", 2), "2026-12-31");
+    assert_eq!(today("Europe/Vienna", "2027-01-01", 2), "2027-01-01");
+    for (day, seen) in [
+        ("2026-03-28", "2026-03-28"),
+        ("2026-03-29", "2026-03-30"),
+        ("2026-10-24", "2026-10-25"),
+        ("2026-10-25", "2026-10-25"),
+    ] {
+        assert_eq!(today("Europe/Vienna", day, 23), seen, "{day}");
+    }
+}
+
+#[test]
+fn one_read_stays_on_the_day_it_began_although_midnight_passes_meanwhile() {
+    now("2027-01-01", 0);
+    let mut plans = Plans::new();
+    let today = moving(&plans.due, MovingDate::Today);
+    let chart = plans.chart(ChartSetup {
+        source: Some(ChartSource::Table(plans.table())),
+        group: Some(plans.due.clone()),
+        filters: vec![today],
+        unit: GroupUnit::Day,
+        ..Default::default()
+    });
+    let (page, table) = (plans.shown.page.clone(), plans.table().to_string());
+    let asked = json!({"table": table, "where": ["Due=today"], "fields": ["Due"]});
+    for last in 1..20 {
+        fixed::set(day_of("2026-12-31") * 24 * HOUR + 23 * HOUR - last);
+        fixed::pass_at_each_look(1);
+        let read = plans.liq("table rows", asked.clone()).unwrap();
+        let day = read["dates"][0]["from"].as_str().unwrap();
+        assert!(read["rows"].to_string().contains(day), "{read}");
+        fixed::set(day_of("2026-12-31") * 24 * HOUR + 23 * HOUR - last);
+        let drawn = plans.shown.workspace.chart(&page, &chart).unwrap().unwrap();
+        assert_eq!(drawn.points[0].label, drawn.dates[0].from);
+        fixed::pass_at_each_look(0);
+    }
+}
+
+#[test]
+fn what_depends_on_today_says_so_through_formulas_and_charts() {
+    now("2026-12-31", 12);
+    let mut plans = Plans::new();
+    let (page, table) = (plans.shown.page.clone(), plans.table());
+    let whole = asking(Vec::new());
+    let charted = |filters| ChartSetup {
+        source: Some(ChartSource::Table(table.clone())),
+        filters,
+        ..Default::default()
+    };
+    let still = Filter {
+        matches: Match::Is(Cell::Date("2026-12-31".into())),
+        ..moving(&plans.due, MovingDate::Today)
+    };
+    let still = plans.chart(charted(vec![still]));
+    let due = moving(&plans.due, MovingDate::Today);
+    let due = plans.chart(charted(vec![due]));
+    let over_time = plans.chart(ChartSetup {
+        over_time: true,
+        ..charted(Vec::new())
+    });
+    let mut seen = Vec::new();
+    for chart in [&still, &due] {
+        let sum = format!("SUM({{{page}.{chart}}})");
+        let calculation = plans.calculation(&sum);
+        let drawn = plans.chart(ChartSetup {
+            source: Some(ChartSource::Calculation {
+                page: page.clone(),
+                block: calculation.clone(),
+            }),
+            ..Default::default()
+        });
+        let formula = Mutation::SetFieldFormula {
+            block: table.clone(),
+            field: plans.twice.clone(),
+            formula: sum.clone(),
+        };
+        let workspace = &mut plans.shown.workspace;
+        apply(workspace, formula).unwrap();
+        let days = |uses: &[Used]| uses.contains(&Used::Today);
+        let mut charts = [chart, &drawn].map(|chart| {
+            let read = workspace.chart(&page, chart).unwrap().unwrap();
+            days(&read.uses)
+        });
+        charts.sort_unstable();
+        let lines = workspace.calculation(&page, &calculation).unwrap().unwrap();
+        let rows = workspace.rows(&table, &whole).unwrap();
+        let groups = workspace.groups(&table, &whole, &plans.twice).unwrap();
+        let read = [days(&lines.uses), days(&rows.uses), days(&groups.uses)];
+        seen.push((charts, read));
+    }
+    assert_eq!(seen, [([false; 2], [false; 3]), ([true; 2], [true; 3])]);
+    let over_time = plans.shown.workspace.chart(&page, &over_time).unwrap();
+    assert!(over_time.unwrap().uses.contains(&Used::Today));
+}
+
+#[test]
+fn a_new_day_reaches_the_sections_that_show_a_value_of_that_day() {
+    now("2026-12-31", 12);
+    let mut plans = Plans::new();
+    let page = plans.shown.page.clone();
+    let filters = vec![moving(&plans.due, MovingDate::ThisMonth)];
+    let chart = plans.chart(ChartSetup {
+        source: Some(ChartSource::Table(plans.table())),
+        filters,
+        ..Default::default()
+    });
+    let workspace = &mut plans.shown.workspace;
+    let (shows, _) = add_text(workspace, &page, None, "");
+    let insert = Mutation::EditSection {
+        page: page.clone(),
+        block: shows.clone(),
+        edits: vec![SectionEdit::Value {
+            at: 1,
+            formula: format!("SUM({{{page}.{chart}}})"),
+        }],
+    };
+    apply(workspace, insert).unwrap();
+    let text = |workspace: &mut _| text_of(workspace, &page, &shows).unwrap();
+    let told = [Changed::Block(page.clone(), shows.clone())];
+    assert_eq!(text(workspace), "12");
+    assert_eq!(workspace.day_began().unwrap(), []);
+    now("2027-01-01", 0);
+    assert_eq!(workspace.day_began().unwrap(), told);
+    assert_eq!(text(workspace), "31");
+    assert_eq!(workspace.day_began().unwrap(), []);
+    now("2026-12-31", 12);
+    assert_eq!(workspace.values_shown(&page, &shows).unwrap(), told);
+    assert_eq!(text(workspace), "12");
+}
+
+#[test]
+fn a_new_row_gets_the_value_that_every_filter_of_a_field_accepts() {
+    let due = FieldId::stored("due");
+    let day = |day: &str| Cell::Date(day.into());
+    let between = |from: &str, until: &str| Match::Between(from.into(), until.into());
+    let today = Today {
+        day: day_of("2026-12-25"),
+        week_begins: 0,
+    };
+    let given = |asked: &[Match]| {
+        let filters = asked.iter().map(|matches| Filter {
+            field: due.clone(),
+            matches: matches.clone(),
+        });
+        let mut found = values_on(today, &filters.collect::<Vec<_>>());
+        assert!(found.len() < 2);
+        found.pop().map_or_else(Vec::new, |(_, cells)| cells)
+    };
+    let [month, tomorrow, seven, past] = [
+        MovingDate::ThisMonth,
+        MovingDate::Tomorrow,
+        MovingDate::NextSevenDays,
+        MovingDate::PastSevenDays,
+    ]
+    .map(Match::Moving);
+    let option = |id: &str| Cell::Select(OptionId::stored(id));
+    let options = |ids: &[&str]| Cell::Options(ids.iter().map(|id| OptionId::stored(id)).collect());
+    for (asked, stays) in [
+        (vec![month.clone()], Some("2026-12-25")),
+        (vec![tomorrow.clone()], Some("2026-12-26")),
+        (vec![tomorrow, seven.clone()], Some("2026-12-26")),
+        (
+            vec![Match::Is(day("2026-12-30")), month.clone()],
+            Some("2026-12-30"),
+        ),
+        (
+            vec![month.clone(), Match::Is(day("2027-02-01"))],
+            Some("2027-02-01"),
+        ),
+        (
+            vec![Match::Above(day("2026-12-28")), month.clone()],
+            Some("2026-12-29"),
+        ),
+        (
+            vec![Match::Below(day("2026-12-20")), month.clone()],
+            Some("2026-12-19"),
+        ),
+        (vec![seven.clone(), past.clone()], Some("2026-12-25")),
+        (
+            vec![past, Match::IsNot(day("2026-12-25"))],
+            Some("2026-12-24"),
+        ),
+        (
+            vec![
+                month.clone(),
+                Match::IsNot(day("2026-12-25")),
+                Match::IsNot(day("2026-12-26")),
+            ],
+            Some("2026-12-24"),
+        ),
+        (
+            vec![between("2027-03-09", "2027-03-01")],
+            Some("2027-03-01"),
+        ),
+        (
+            vec![between("2027-01-02", "2027-01-05"), month.clone()],
+            None,
+        ),
+        (vec![Match::Above(day("9999-12-31"))], None),
+        (vec![Match::IsNot(day("2026-12-25"))], None),
+        (vec![Match::NotEmpty], None),
+        (vec![Match::Empty, month.clone()], None),
+    ] {
+        let stays: Vec<Cell> = stays.map(day).into_iter().collect();
+        assert_eq!(given(&asked), stays, "{asked:?}");
+        let turned: Vec<Match> = asked.into_iter().rev().collect();
+        assert_eq!(given(&turned), stays, "{turned:?}");
+    }
+    let any = Match::AnyOf(options(&["a", "b", "c"]));
+    for (asked, stays) in [
+        (
+            vec![any.clone()],
+            vec![option("a"), option("b"), option("c")],
+        ),
+        (
+            vec![any.clone(), Match::NoneOf(options(&["a"]))],
+            vec![option("b"), option("c")],
+        ),
+        (vec![any, Match::Is(option("c"))], vec![option("c")]),
+        (
+            vec![Match::AllOf(options(&["a", "b"]))],
+            vec![options(&["a", "b"])],
+        ),
+        (
+            vec![Match::Contains("Milk".into())],
+            vec![Cell::Text("Milk".into())],
+        ),
+        (vec![Match::Is(Cell::Checkbox(false))], vec![]),
+        (
+            vec![Match::Is(Cell::Checkbox(true))],
+            vec![Cell::Checkbox(true)],
+        ),
+        (vec![Match::Above(Cell::Number(3.0))], vec![]),
+    ] {
+        assert_eq!(given(&asked), stays, "{asked:?}");
+    }
+    let now = values_that_stay(&[moving(&due, MovingDate::Today)], 0);
+    let [(field, cells)] = &now[..] else {
+        panic!("{now:?}")
+    };
+    assert_eq!((field, cells.len()), (&due, 1));
+}
+
+#[test]
 fn a_moving_date_is_refused_where_there_is_no_date() {
     let mut plans = Plans::new();
     let table = plans.table();
@@ -352,29 +695,15 @@ fn a_chart_with_a_moving_date_is_drawn_again_for_the_new_day() {
     let source = Some(ChartSource::Table(plans.table()));
     let filters = vec![moving(&plans.due, MovingDate::ThisMonth)];
     for over_time in [false, true] {
-        let add = Mutation::AddChartBlock {
-            id: None,
-            page: page.clone(),
-            after: None,
-        };
-        let workspace = &mut plans.shown.workspace;
-        let Created::Block { block, .. } = created(workspace, add) else {
-            panic!("a Chart")
-        };
-        let setup = ChartSetup {
+        let block = plans.chart(ChartSetup {
             source: source.clone(),
             group: (!over_time).then(|| plans.due.clone()),
             unit: GroupUnit::Month,
             filters: filters.clone(),
             over_time,
             ..Default::default()
-        };
-        let set = Mutation::SetChart {
-            page: page.clone(),
-            block: block.clone(),
-            setup,
-        };
-        apply(workspace, set).unwrap();
+        });
+        let workspace = &mut plans.shown.workspace;
         let mut drawn = Vec::new();
         for (day, hour, count) in [("2026-12-31", 23, 12.), ("2027-01-01", 0, 31.)] {
             now(day, hour);

@@ -331,7 +331,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<(Value, Vec<Changed>), Failure> {
         let mut changed = Vec::new();
         let answer = self
-            .dispatch(actor, command, args, &mut changed)
+            .on_one_day(|w| w.dispatch(actor, command, args, &mut changed))
             .map_err(|mut failure| {
                 if failure.code == "limit" {
                     failure.command.get_or_insert_with(|| command.to_owned());

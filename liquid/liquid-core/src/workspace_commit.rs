@@ -233,6 +233,15 @@ impl<S: Store> Workspace<S> {
         stamp: Option<Stamp>,
         settle: impl FnOnce(&mut Self) -> Result<(), Error>,
     ) -> Result<Applied, Error> {
+        self.on_one_day(|w| w.commit_now(turn, stamp, settle))
+    }
+
+    fn commit_now(
+        &mut self,
+        turn: Turn,
+        stamp: Option<Stamp>,
+        settle: impl FnOnce(&mut Self) -> Result<(), Error>,
+    ) -> Result<Applied, Error> {
         let Turn {
             actor,
             origin,

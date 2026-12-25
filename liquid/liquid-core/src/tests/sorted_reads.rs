@@ -4,6 +4,7 @@ use super::table_reads::{field, row, table, tasks};
 use super::wander::{Dice, Wander};
 use super::*;
 use crate::database_query::{SOUGHT, checked, matches, value_cell};
+use crate::moving_date::Today;
 use crate::row_order::KEYED;
 use crate::{
     Cell, Database, FieldId, FieldTotal, Filter, GroupUnit, Match, Row, RowId, RowQuery, Sort,
@@ -253,7 +254,11 @@ impl Reader {
                 self.asked.truncate(3);
             }
             let asked = dice.one_of(&self.asked).unwrap();
-            let Ok(known) = checked(&database, asked, 0) else {
+            let today = Today {
+                day: 0,
+                week_begins: 0,
+            };
+            let Ok(known) = checked(&database, asked, today) else {
                 continue;
             };
             let whole = read_anew(&database, &all.rows, &known);

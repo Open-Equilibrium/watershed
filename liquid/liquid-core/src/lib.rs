@@ -88,6 +88,7 @@ mod mention;
 mod model;
 mod moving_date;
 mod mutation;
+mod new_row;
 mod numbering;
 mod order;
 mod outside_row;
@@ -291,6 +292,7 @@ pub use mutation::{
     Actor, Applied, Cell, Changed, Created, Error, FieldKind, Left, Limit, Mutation, Origin, Place,
     Regroup, Request, TextStyle, Unopened, ValueChange,
 };
+pub use new_row::values_that_stay;
 pub use numbering::IdOffer;
 pub use outside_row::{HeldRow, Misfit, OutsideState};
 pub use page_edit::{MAX_PASSAGES, Passage, PassageError};
@@ -353,7 +355,6 @@ pub use workspace_markdown::{
     resolve as resolve_markdown_path, source_link, source_reference,
 };
 pub use workspace_table::Dependent;
-pub use zone::Zone;
 
 #[cfg(test)]
 mod tests;

@@ -308,6 +308,9 @@ pub(crate) fn read<S: Store>(
             Some(database) => {
                 setup.filters = answerable(&database, &setup.filters);
                 dates = moving_date::meant(&database, &setup.filters, workspace.today());
+                if setup.over_time || !dates.is_empty() {
+                    uses.push(Used::Today);
+                }
                 let linking = setup.filters.iter();
                 for filter in linking.filter(|filter| asks_for_links(&database, filter)) {
                     let Some(link) = database.field(&filter.field)?.link.clone() else {
@@ -553,7 +556,7 @@ pub(crate) fn users<S: Store>(
                     })
                 })
             }),
-            Used::Source(_) => false,
+            Used::Source(_) | Used::Today => false,
         };
         if hit {
             users.push(reader);
@@ -610,7 +613,8 @@ fn table_points<S: Store>(
         .and_then(|group| database.fields.iter().find(|field| field.id == *group));
     if let Some(field) = group.filter(|field| field.kind == FieldKind::Date) {
         let edges = chart_axis::edges(workspace, page, setup, uses)?;
-        let (points, axis) = chart_axis::by_date(&rows, &field.id, setup, edges);
+        let stride = workspace.stride(setup.unit);
+        let (points, axis) = chart_axis::by_date(&rows, &field.id, setup, edges, stride);
         return Ok((points, Some(axis)));
     }
     let mut buckets = Buckets::new(MAX_CHART_POINTS + MAX_OPTIONS, &setup.value);

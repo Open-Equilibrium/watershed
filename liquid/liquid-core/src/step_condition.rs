@@ -6,6 +6,7 @@ use crate::assign::on_one_line;
 use crate::automation::{Course, Given, Run, tokens};
 use crate::calculation::value_of;
 use crate::change_rows::{MAX_CHANGED_ROWS, PlannedRow};
+use crate::moving_date::Today;
 use crate::skipped_step::{SkipReason, StepKind, field_names};
 use crate::store::Store;
 use crate::told_name;
@@ -63,7 +64,7 @@ impl AutomationSetup {
     }
 }
 
-pub(crate) fn holds(shown: &Row, condition: &Filter, today: i64) -> bool {
+pub(crate) fn holds(shown: &Row, condition: &Filter, today: Today) -> bool {
     let days = condition.matches.on(today);
     let wanted = days.as_ref().unwrap_or(&condition.matches);
     match shown.computed(&condition.field) {
