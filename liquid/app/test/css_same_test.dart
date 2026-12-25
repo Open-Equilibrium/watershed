@@ -560,8 +560,14 @@ void main() {
           {'key': at + 1},
         ),
     ]);
-    await kit.show({...tree([1, 1]), 'sent': 1}, _styles);
-    kit.answer({...tree([0, 3]), 'sent': 2}, _styles);
+    await kit.show({
+      ...tree([1, 1]),
+      'sent': 1,
+    }, _styles);
+    kit.answer({
+      ...tree([0, 3]),
+      'sent': 2,
+    }, _styles);
     await tester.pump();
     final tokens = {for (final box in kit.state.scene.root!.all) box.token};
     expect(tokens, hasLength(6));
