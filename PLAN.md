@@ -56,10 +56,10 @@ Core features before platforms and sync (maintainer, 2026-12-25):
 1. Finish the optimization round and what has been started.
 2. **Everyday writing:** `@` for Pages and dates in text, “Linked from”, favorites, spelling, callouts and a table of contents.
 3. **Inbox** with reminders and Tide's tab, after the maintainer's discussion of both.
-4. **The rest of daily use:** PDF export, web embeds, dates with a time of day, Created and Last edited, the Person field, what is left of T3's interface, and the decision how Apps are drawn. Everything missing except dictation, sync and the phone comes before other platforms.
+4. **The rest of daily use:** PDF export, web embeds, dates with a time of day, Created and Last edited, what is left of T3's interface, and the decision how Apps are drawn. Everything missing except dictation, sync and the phone comes before other platforms.
 5. **Stability:** the maintainer uses Liquid daily for one to two weeks; only what disturbs is fixed.
 6. **Linux**, the maintainer's main system. Until then judge every engine and dependency by Linux, Windows and Android first.
-7. **Sync**, then Windows and Android.
+7. **Sync** with the Person field, then Windows and Android.
 
 ## Milestones
 
