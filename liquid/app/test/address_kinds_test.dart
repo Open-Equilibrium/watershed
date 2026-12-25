@@ -286,8 +286,21 @@ void main() {
   test('an address with a character nobody sees opens nothing, and a name '
       'shows it', () {
     for (final hidden in const [
-      0x034F, 0x115F, 0x1160, 0x17B4, 0x180B, 0x200B, 0x202E, 0x2060, //
-      0x2800, 0x3164, 0xFE0F, 0xFFA0, 0xFFF0, 0xE0020, 0xE0101,
+      0x034F,
+      0x115F,
+      0x1160,
+      0x17B4,
+      0x180B,
+      0x200B,
+      0x202E,
+      0x2060,
+      0x2800,
+      0x3164,
+      0xFE0F,
+      0xFFA0,
+      0xFFF0,
+      0xE0020,
+      0xE0101,
     ]) {
       final sign = String.fromCharCode(hidden);
       final code = hidden.toRadixString(16).toUpperCase().padLeft(4, '0');
