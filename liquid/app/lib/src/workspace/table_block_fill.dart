@@ -55,7 +55,7 @@ extension _TableBlockFill on _TableBlockState {
           : math.max(0, math.min(rows - onto.length, bottom + rows - last)),
       up: up,
       repeat: repeat,
-      values: _newRowCells(),
+      values: fieldCells(_newRowCells),
     );
     return (fill: fill, at: at);
   }

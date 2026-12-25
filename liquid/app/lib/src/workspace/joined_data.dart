@@ -347,18 +347,17 @@ class JoinedData(
         after: after?.id,
         afterTable: after?.table,
         last: last,
-        cells: [
-          for (final MapEntry(key: field, value: cell) in cells.entries)
-            BridgeFieldCell(field: field, value: cell),
-        ],
+        cells: fieldCells({
+          ...cells,
+          ...this.table(table).linkedHere([
+            for (final filter in filters)
+              if (filter.matches == .thisRow)
+                if (nativeOf(table, filter.field) case final field?)
+                  BridgeFilter(field: field.id, matches: .thisRow),
+          ]),
+        }),
       ),
     );
-    await this.table(table).linkHere(added.row!, [
-      for (final filter in filters)
-        if (filter.matches == .thisRow)
-          if (nativeOf(table, filter.field) case final field?)
-            BridgeFilter(field: field.id, matches: .thisRow),
-    ]);
     return added.row!;
   }
 

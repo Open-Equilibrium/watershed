@@ -107,21 +107,18 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
     openRow = cardOf(added);
   }
 
-  Future<void> addRow(Map<String, BridgeCell?> values) async {
-    final filled = widget.data.views.state.newRowCells(
-      widget.tab.filters,
-      widget.data.database.fields,
-    );
+  Future<void> addRow(Map<String, BridgeCell> values) async {
     final cells = {
-      for (final MapEntry(:key, :value) in filled.entries)
-        if (!values.containsKey(key)) key: value,
-      for (final MapEntry(:key, :value) in values.entries) key: ?value,
+      ...widget.data.newRowCells(
+        widget.tab.filters,
+        widget.data.database.fields,
+      ),
+      ...values,
     };
     final adding = _adding = Object();
     try {
-      final row = await widget.data.addRow(cells);
-      if (row != null) await widget.data.linkHere(row, widget.tab.filters);
-      if (mounted && row != null) {
+      final row = await widget.data.addRow(cells, last: true);
+      if (mounted) {
         setState(() {
           if (_adding == adding) _added = row;
           showAdded();

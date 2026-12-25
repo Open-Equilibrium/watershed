@@ -385,11 +385,15 @@ void main() {
     expect(names(tester), ['Electricity']);
   });
 
-  testWidgets('a new row takes the value the filter asks for', (tester) async {
+  testWidgets('a new row takes the value the filter asks for, and one Undo '
+      'takes it back', (tester) async {
     await kit.show(tester, [TablePart(rows)]);
     await filterHome(tester);
     await tap(tester, find.text('New'));
     expectOne(find.text('3 of 4 rows'));
+    await kit.workspace.undo();
+    await tester.pumpAndSettle();
+    expectOne(find.text('2 of 3 rows'));
   });
 
   testWidgets('an emptied value removes the filter and refuses nothing', (

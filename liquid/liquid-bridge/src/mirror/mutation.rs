@@ -229,7 +229,7 @@ impl BridgeMutation {
             AddOption { block, field, name = text, color: color()? }
             SetOption { block, field, option, name = text, color: color()? }
             RemoveOption { block, field, option }
-            AddRow { block, place: place(self.last, &self.after)?, cells: Vec::new() }
+            AddRow { block, place: place(self.last, &self.after)?, cells: cells()? }
             RemoveRow { block, row }
             MoveRow {
                 block, row, place: place(self.last, &self.after)?,

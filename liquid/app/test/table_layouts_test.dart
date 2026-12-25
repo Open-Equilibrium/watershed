@@ -245,10 +245,15 @@ void main() {
           matches: .contains,
           value: textValue(.text, 'Ren'),
         ),
+        BridgeFilter(
+          field: kit.id('category'),
+          matches: .anyOf,
+          value: optionsValue([kit.id('food'), kit.id('home')]),
+        ),
       ],
     );
     await tap(tester, inside(column('Home'), find.text('New')));
-    expectOne(card('Ren'));
+    expectOne(inside(column('Home'), card('Ren')));
     await key(tester, .escape);
     await setTab(
       tester,
@@ -476,12 +481,12 @@ void main() {
             read.complete();
           }
           await tester.pumpAndSettle();
-          expect(kit.applied(.addRow).single.last, isTrue);
-          final set = cellsSet().single;
-          expect(kit.nameOf(set.row), core.rowsOf(view().block).last.id);
+          final added = kit.applied(.addRow).single;
+          expect(added.last, isTrue);
+          final set = added.cells.single;
           expect((
             kit.nameOf(set.field),
-            kit.nameOf(set.cell?.text),
+            kit.nameOf(set.value.text),
           ), board ? ('category', 'food') : ('date', date));
           final popup = find.byKey(const Key('row popover'));
           expect(popup, interrupted ? findsNothing : findsOneWidget);
