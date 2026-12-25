@@ -1,20 +1,21 @@
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use sha2::{Digest, Sha256};
 
 use crate::csv_file::{MAX_IMPORTED_CELLS, MAX_IMPORTED_ROWS};
 use crate::database::MAX_FIELDS;
-use crate::found_kind::{find_most, number_format, two_ways};
+use crate::found_kind::{find_most, number_format};
 use crate::import_reading::{Fate, Reading, Taken, label, orders};
-use crate::paste_fit::{Column, Fit, Linked, Names};
+use crate::paste_fit::{Column, Fit, Linked, Names, Orders};
 use crate::store::Store;
+use crate::table_export::plain;
 use crate::table_import::{
     CellChange, ColumnCheck, ColumnChoice, ColumnMisfit, ColumnTo, ImportCheck, ImportChoices,
     ImportMisfit, ImportPlace, ImportedChange, TableImport, WouldStart,
 };
 use crate::table_paste::{field_change, new_field, same};
 use crate::table_range::{own_given, unique_name};
-use crate::typed_text::without_time;
 use crate::{
     BlockId, Cell, Error, Field, FieldId, FieldKind, FoundKind, Given, PasteMisfit, Region,
     RowChange, RowId, RowNames, TableChange, Trigger, Workspace, values,
@@ -22,6 +23,7 @@ use crate::{
 
 const SAMPLES: usize = 3;
 const SHOWN_CHANGES: usize = 200;
+const SHOWN_TEXT: usize = 200;
 
 pub(crate) struct ImportPlan {
     pub(crate) check: ImportCheck,
@@ -49,6 +51,63 @@ impl Links {
         self.rows.entry(table.clone()).or_default().push(change);
         self.added.insert(place, row.clone());
         Ok(row)
+    }
+}
+
+struct Told {
+    cell: Cell,
+    text: String,
+}
+
+struct Joint {
+    change: TableChange,
+    taken: Vec<String>,
+    room: usize,
+    columns: HashMap<FieldId, Column>,
+    texts: HashMap<FieldId, (FieldId, String)>,
+    planned: HashMap<RowId, HashMap<FieldId, Told>>,
+    places: HashMap<RowId, usize>,
+}
+
+impl Joint {
+    fn of(reading: &Reading) -> Self {
+        let known = reading.there.iter().flat_map(|it| &it.database.fields);
+        let taken: Vec<String> = known.map(|field| field.name.clone()).collect();
+        Self {
+            change: TableChange::of(reading.table().clone()),
+            room: MAX_FIELDS.saturating_sub(taken.len()),
+            taken,
+            columns: HashMap::new(),
+            texts: HashMap::new(),
+            planned: HashMap::new(),
+            places: HashMap::new(),
+        }
+    }
+
+    fn unique(&self, name: &str) -> String {
+        let known: Vec<&str> = self.taken.iter().map(String::as_str).collect();
+        unique_name(&known, name)
+    }
+
+    fn take(&mut self, name: &str) {
+        self.room -= 1;
+        self.taken.push(name.to_owned());
+    }
+
+    fn write(&mut self, row: RowChange) -> bool {
+        let Some(at) = self.places.get(&row.row) else {
+            self.places.insert(row.row.clone(), self.change.rows.len());
+            self.change.rows.push(row);
+            return true;
+        };
+        let held = &mut self.change.rows[*at].cells;
+        for (field, cell) in row.cells {
+            match held.iter_mut().find(|(it, _)| *it == field) {
+                Some((_, held)) => *held = cell,
+                None => held.push((field, cell)),
+            }
+        }
+        false
     }
 }
 
@@ -82,7 +141,8 @@ impl<S: Store> Workspace<S> {
             if place.is_none() && own.into.is_none() {
                 return Err(Error::NotFound);
             }
-            readings.push(self.import_reading(sheet, own, region, fits)?);
+            let reading = self.import_reading(sheet, own, region, (fits, &readings))?;
+            readings.push(reading);
         }
         let (mut rows, mut cells) = (0, 0);
         for Reading { check, sheet, .. } in &readings {
@@ -149,27 +209,55 @@ impl<S: Store> Workspace<S> {
                 });
             }
         }
-        let mut found: Vec<Vec<Option<FoundKind>>> = Vec::new();
+        let targets: HashSet<&BlockId> = links.names.keys().collect();
+        let mut stored: HashSet<BlockId> = HashSet::new();
         for reading in &readings {
+            for choice in &reading.choices.columns {
+                let chosen = choice.kind.as_ref().and_then(|it| it.table.as_ref());
+                if let Some(table) = chosen.filter(|it| !targets.contains(it))
+                    && self.database(table)?.is_some()
+                {
+                    stored.insert(table.clone());
+                }
+            }
+        }
+        let there = |table: &BlockId| targets.contains(table) || stored.contains(table);
+        let mut found: Vec<Vec<Option<FoundKind>>> = Vec::new();
+        for (sheet, reading) in readings.iter().enumerate() {
             let others = names.iter().filter(|it| it.table != *reading.table());
             let others: Vec<RowNames> = others.cloned().collect();
             let first = reading.first();
             let kinds = reading.columns.iter().enumerate().map(|(at, column)| {
+                if column.to != ColumnTo::New || column.joins.is_some() {
+                    return None;
+                }
+                let joined = joined(&readings, (sheet, at));
+                let mut kinds = joined.iter().filter_map(|(reading, at)| {
+                    let choice = reading.choices.columns.get(*at)?;
+                    choice.kind.clone()
+                });
+                let chosen = kinds.find(|it| it.table.as_ref().is_none_or(there));
+                let cells = match joined.as_slice() {
+                    [_] => Cow::Borrowed(&column.cells),
+                    all => {
+                        let cells = all.iter().flat_map(|(it, at)| &it.columns[*at].cells);
+                        Cow::Owned(cells.cloned().collect())
+                    }
+                };
                 let tables = if first == Some(at) { &[][..] } else { &others };
-                let chosen = reading.choices.columns.get(at);
-                let chosen = chosen.and_then(|it| it.kind.clone());
-                let chosen = chosen.map(|chosen| match chosen.kind {
-                    FieldKind::Number => FoundKind {
-                        format: number_format(&column.cells, region),
+                Some(match chosen {
+                    None => find_most(&cells, region, tables),
+                    Some(chosen) if chosen.kind == FieldKind::Number => FoundKind {
+                        format: number_format(&cells, region),
                         ..chosen
                     },
-                    _ => chosen,
-                });
-                (column.to == ColumnTo::New)
-                    .then(|| chosen.unwrap_or_else(|| find_most(&column.cells, region, tables)))
+                    Some(chosen) => chosen,
+                })
             });
-            let kinds: Vec<_> = kinds.collect();
-            if let (true, Some(at)) = (reading.is_new(), first)
+            found.push(kinds.collect());
+        }
+        for (reading, kinds) in readings.iter().zip(&found) {
+            if let (true, Some(at)) = (reading.is_new(), reading.first())
                 && let Some(known) = links.names.get_mut(reading.table())
                 && kinds[at]
                     .as_ref()
@@ -177,21 +265,30 @@ impl<S: Store> Workspace<S> {
             {
                 known.title = Some(reading.sheet.fields[at][0].clone());
             }
-            found.push(kinds);
         }
+        let mut joints: Vec<Joint> = Vec::new();
         for (mut reading, kinds) in readings.into_iter().zip(found) {
             if reading.is_new() {
                 let table = (reading.sheet.table.clone(), reading.sheet.name.clone());
                 plan.made.push(table);
             }
-            let (change, columns) = self.plan_sheet(&mut reading, kinds, &mut links, region)?;
+            let known = joints
+                .iter()
+                .position(|it| it.change.table == *reading.table());
+            let mut joint = match known {
+                Some(at) => joints.remove(at),
+                None => Joint::of(&reading),
+            };
+            let (columns, rows) =
+                self.plan_sheet(&mut reading, kinds, (&mut joint, &mut links), region)?;
             reading.check.columns = columns;
-            plan.check.rows += reading.check.new + reading.check.changed;
-            if reading.first().is_some() {
-                plan.tables.push(change);
+            plan.check.rows += rows;
+            if known.is_some() || reading.first().is_some() {
+                joints.insert(known.unwrap_or(joints.len()), joint);
             }
             plan.check.sheets.push(reading.check);
         }
+        plan.tables = joints.into_iter().map(|it| it.change).collect();
         for (table, rows) in links.rows {
             match plan.tables.iter_mut().find(|it| it.table == table) {
                 Some(change) => change.rows.extend(rows),
@@ -215,26 +312,28 @@ impl<S: Store> Workspace<S> {
         &mut self,
         reading: &mut Reading,
         kinds: Vec<Option<FoundKind>>,
-        links: &mut Links,
+        (joint, links): (&mut Joint, &mut Links),
         region: &Region,
-    ) -> Result<(TableChange, Vec<ColumnCheck>), Error> {
-        let mut change = TableChange::of(reading.table().clone());
+    ) -> Result<(Vec<ColumnCheck>, usize), Error> {
         let mut checks = Vec::new();
         let first = reading.first();
         let count = reading.fates.len();
         let mut cells: Vec<Vec<(FieldId, Cell)>> = vec![Vec::new(); count];
         let mut told: Vec<Vec<CellChange>> = vec![Vec::new(); count];
-        let known = reading.there.iter().flat_map(|it| &it.database.fields);
-        let mut taken: Vec<String> = known.map(|field| field.name.clone()).collect();
-        let mut room = MAX_FIELDS.saturating_sub(taken.len());
+        let mut clashes = vec![false; count];
+        let mut texts_of: Vec<Vec<(FieldId, Told)>> = Vec::new();
+        texts_of.resize_with(count, Vec::new);
         for (at, (column, kind)) in reading.columns.iter().zip(kinds).enumerate() {
             let choice = reading.choices.columns.get(at).cloned().unwrap_or_default();
+            let joins = column.joins.as_ref();
+            let joined = joins.and_then(|id| joint.columns.get(id));
             let field = match (&column.to, kind) {
-                (ColumnTo::New, Some(kind)) if room > 0 => {
-                    room -= 1;
-                    let known: Vec<&str> = taken.iter().map(String::as_str).collect();
-                    let name = unique_name(&known, &column.name);
-                    taken.push(name.clone());
+                (ColumnTo::New, _) if joins.is_some() => {
+                    joined.map(|it| (it.field.clone(), kind_of(&it.field)))
+                }
+                (ColumnTo::New, Some(kind)) if joint.room > 0 => {
+                    let name = joint.unique(&column.name);
+                    joint.take(&name);
                     Some((
                         Field {
                             id: reading.sheet.fields[at][0].clone(),
@@ -248,13 +347,7 @@ impl<S: Store> Workspace<S> {
                     let mut fields = reading.there.iter().flat_map(|it| &it.database.fields);
                     let field = fields.find(|field| field.id == *id);
                     let field = field.ok_or(Error::NotFound)?.clone();
-                    let kind = FoundKind {
-                        kind: field.kind,
-                        several: field.several,
-                        format: field.format.clone(),
-                        table: field.link.clone(),
-                        unsure: false,
-                    };
+                    let kind = kind_of(&field);
                     Some((field, kind))
                 }
                 _ => None,
@@ -294,31 +387,69 @@ impl<S: Store> Workspace<S> {
                 let names = self.linked_names(target)?;
                 links.names.insert(target.clone(), names);
             }
-            let orders = orders(column, region);
+            let stored = |row: usize| match &reading.fates[row] {
+                Fate::Of(id) => reading.there.as_ref().and_then(|it| it.rows.get(id)),
+                _ => None,
+            };
+            let agrees = |cells: &[Given], orders: &Orders| {
+                let cells = cells.iter().enumerate();
+                let same = cells.filter(|(row, given)| {
+                    let held = stored(*row).and_then(|row| row.cell(&field.id));
+                    match held {
+                        Some(Cell::Number(held)) => region
+                            .number(given, orders.number)
+                            .is_some_and(|read| read.number == *held),
+                        Some(Cell::Date(held)) => {
+                            region.day(given, orders.day, true).as_ref() == Some(held)
+                        }
+                        _ => false,
+                    }
+                });
+                same.count()
+            };
+            let (orders, unsure) = orders(column, field.kind, region, agrees);
             (check.day_first, check.decimal) = orders.shown();
-            kind.unsure = two_ways(&column.cells, field.kind, region);
+            kind.unsure = unsure;
             check.kind = kind;
             let linked = field.link.as_ref().and_then(|it| links.names.get(it));
             check.linked = linked.map(|it| it.table.clone());
-            let mut planned = Column::of(0, field, new);
+            let known = joint.columns.remove(&field.id);
+            let again = known.is_some();
+            let mut planned = known.unwrap_or_else(|| Column::of(0, field, new));
+            let options = planned.options.len();
             let mut fitted = Vec::with_capacity(count);
-            for (row, given) in column.cells.iter().enumerate().take(count) {
-                if reading.fates[row] == Fate::Stays {
+            for (row, given) in column.read_as(planned.field.kind).iter().enumerate() {
+                if row >= count || reading.fates[row] == Fate::Stays {
                     continue;
                 }
-                let day = (planned.field.kind == FieldKind::Date)
-                    .then(|| without_time(given.text.trim()))
-                    .flatten();
-                let day = day.map(Given::text);
-                let given_day = day.as_ref().unwrap_or(given);
-                let fit = self.fit((&mut planned, &links.names), given_day, &orders, region)?;
-                fitted.push((row, fit));
+                let held = stored(row).map(|held| plain(&planned.field, held));
+                let exported = held.is_some_and(|held| held == given.text);
+                let by_name = matches!(planned.field.kind, FieldKind::Select | FieldKind::Link);
+                let fit = match exported && by_name {
+                    true => None,
+                    false => {
+                        let into = (&mut planned, &links.names);
+                        let fit = self.fit(into, given, &orders, region)?;
+                        Some(fit).filter(|fit| !(exported && matches!(fit, Fit::Not(_))))
+                    }
+                };
+                match (fit, stored(row)) {
+                    (Some(fit), _) => fitted.push((row, fit)),
+                    (None, Some(held)) => {
+                        let held = held.cell(&planned.field.id).cloned();
+                        fitted.push((row, Fit::Cell(held.unwrap_or(Cell::Empty))));
+                    }
+                    (None, None) => {}
+                }
             }
             check.misfit = misfit(&fitted, column, &planned.field, &links.names, &choice);
             if let Some(misfit) = &mut check.misfit {
-                let known: Vec<&str> = taken.iter().map(String::as_str).collect();
-                let name = unique_name(&known, &format!("{} (text)", planned.field.name));
-                misfit.as_text = (room > 0).then_some(name);
+                let known = joint.texts.get(&planned.field.id);
+                misfit.as_text = match known {
+                    Some((_, name)) => Some(name.clone()),
+                    None => (joint.room > 0)
+                        .then(|| joint.unique(&format!("{} (text)", planned.field.name))),
+                };
                 if misfit.answer == ImportMisfit::AsText && misfit.as_text.is_none() {
                     misfit.answer = ImportMisfit::Empty;
                 }
@@ -359,34 +490,45 @@ impl<S: Store> Workspace<S> {
                     continue;
                 }
                 let field = &planned.field;
+                let text = match &value {
+                    Cell::Number(number) => Given::number(*number, &field.format, region).text,
+                    Cell::Date(day) => day.clone(),
+                    Cell::Checkbox(ticked) => ticked.to_string(),
+                    _ => given.text.trim().to_owned(),
+                };
                 if let Fate::Of(id) = &reading.fates[row] {
-                    let there = reading.there.as_ref().and_then(|it| it.rows.get(id));
-                    let there = there.ok_or(Error::NotFound)?;
-                    if same(there.cell(&field.id), &value, field.found) {
+                    let earlier = joint.planned.get(id).and_then(|it| it.get(&field.id));
+                    let there = stored(row);
+                    let held = match earlier {
+                        Some(earlier) => Some(&earlier.cell),
+                        None => there.and_then(|it| it.cell(&field.id)),
+                    };
+                    if same(held, &value, field.found) {
                         continue;
                     }
+                    clashes[row] |= earlier.is_some();
+                    let old = || there.map(|it| own_given(field, it, region).text);
                     told[row].push(CellChange {
                         field: field.name.clone(),
                         kind: field.kind,
-                        old: own_given(field, there, region).text,
-                        new: match &value {
-                            Cell::Number(number) => {
-                                Given::number(*number, &field.format, region).text
-                            }
-                            Cell::Date(day) => day.clone(),
-                            Cell::Checkbox(ticked) => ticked.to_string(),
-                            _ => given.text.trim().to_owned(),
+                        old: match earlier {
+                            Some(earlier) => earlier.text.clone(),
+                            None => old().unwrap_or_default(),
                         },
+                        new: text.clone(),
                     });
                 }
+                let cell = value.clone();
+                texts_of[row].push((field.id.clone(), Told { cell, text }));
                 cells[row].push((field.id.clone(), value));
             }
-            check.options = planned.options.iter().map(|it| it.name.clone()).collect();
-            change.options.append(&mut planned.options);
-            if new {
+            let made = &planned.options[options..];
+            check.options = made.iter().map(|it| it.name.clone()).collect();
+            joint.change.options.extend(made.iter().cloned());
+            if new && !again {
                 let added = !(reading.there.is_none() && first == Some(at));
                 let made = field_change(&planned.field, added);
-                change.fields.push(crate::FieldChange {
+                joint.change.fields.push(crate::FieldChange {
                     found: false,
                     ..made
                 });
@@ -395,16 +537,21 @@ impl<S: Store> Workspace<S> {
                 texts.is_empty(),
                 check.misfit.as_ref().and_then(|it| it.as_text.clone()),
             ) {
-                room -= 1;
-                taken.push(name.clone());
+                let known = joint.texts.get(&planned.field.id).map(|(id, _)| id.clone());
+                let id = known.clone();
                 let field = Field {
-                    id: reading.sheet.fields[at][1].clone(),
+                    id: id.unwrap_or_else(|| reading.sheet.fields[at][1].clone()),
                     ..new_field(name.clone(), FieldKind::Text.into())?
                 };
-                change.fields.push(crate::FieldChange {
-                    found: false,
-                    ..field_change(&field, true)
-                });
+                if known.is_none() {
+                    joint.take(&name);
+                    let texts = (field.id.clone(), name.clone());
+                    joint.texts.insert(planned.field.id.clone(), texts);
+                    joint.change.fields.push(crate::FieldChange {
+                        found: false,
+                        ..field_change(&field, true)
+                    });
+                }
                 for (row, text) in texts {
                     if matches!(reading.fates[row], Fate::Of(_)) {
                         told[row].push(CellChange {
@@ -417,31 +564,45 @@ impl<S: Store> Workspace<S> {
                     cells[row].push((field.id.clone(), Cell::Text(text)));
                 }
             }
+            joint.columns.insert(planned.field.id.clone(), planned);
             checks.push(check);
         }
         if first.is_none() {
             reading.fates.fill(Fate::Stays);
         }
+        let title = reading.title();
+        let mut rows = 0;
         for (row, (cells, told)) in cells.into_iter().zip(told).enumerate() {
-            match &reading.fates[row] {
-                Fate::New => {
-                    reading.check.new += 1;
-                    let id = reading.ids[row].clone();
-                    change.rows.push(RowChange::new(id, cells));
-                }
-                Fate::Of(_) if cells.is_empty() => reading.check.same += 1,
-                Fate::Of(id) => {
-                    reading.check.changed += 1;
-                    reading.check.changes.push(ImportedChange {
-                        row: label(reading.there.as_ref(), id),
-                        cells: told,
-                    });
-                    change.rows.push(RowChange::of(id.clone(), cells));
-                }
-                Fate::Stays => {}
+            let id = match &reading.fates[row] {
+                Fate::New => reading.ids[row].clone(),
+                Fate::Of(id) => id.clone(),
+                Fate::Stays => continue,
+            };
+            let planned = joint.planned.entry(id.clone()).or_default();
+            planned.extend(texts_of[row].drain(..));
+            if reading.fates[row] == Fate::New {
+                reading.check.new += 1;
+                rows += usize::from(joint.write(RowChange::new(id, cells)));
+                continue;
             }
+            if cells.is_empty() {
+                reading.check.same += 1;
+                continue;
+            }
+            let named = || title.map(|at| reading.columns[at].cells[row].text.trim().to_owned());
+            let label = Some(label(reading.there.as_ref(), &id)).filter(|it| !it.is_empty());
+            let label = label.or_else(named).unwrap_or_default();
+            reading.check.changed += 1;
+            if clashes[row] {
+                reading.check.clashes.push(label.clone());
+            }
+            reading.check.changes.push(ImportedChange {
+                row: label,
+                cells: told,
+            });
+            rows += usize::from(joint.write(RowChange::of(id, cells)));
         }
-        Ok((change, checks))
+        Ok((checks, rows))
     }
 
     fn would_start(&mut self, plan: &ImportPlan) -> Result<Vec<WouldStart>, Error> {
@@ -466,6 +627,32 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(found)
+    }
+}
+
+fn joined<'a, 'b>(
+    readings: &'b [Reading<'a>],
+    (sheet, at): (usize, usize),
+) -> Vec<(&'b Reading<'a>, usize)> {
+    let mut all = vec![(&readings[sheet], at)];
+    let field = readings[sheet].field_of(at);
+    for reading in &readings[sheet + 1..] {
+        let columns = reading.columns.iter();
+        let same = columns
+            .enumerate()
+            .filter(|(_, it)| it.joins.as_ref() == field);
+        all.extend(same.map(|(at, _)| (reading, at)));
+    }
+    all
+}
+
+fn kind_of(field: &Field) -> FoundKind {
+    FoundKind {
+        kind: field.kind,
+        several: field.several,
+        format: field.format.clone(),
+        table: field.link.clone(),
+        unsure: false,
     }
 }
 
@@ -552,10 +739,25 @@ fn digest(plan: &ImportPlan, region: &Region) -> String {
         .collect()
 }
 
+fn cut(text: &mut String) {
+    if let Some((at, _)) = text.char_indices().nth(SHOWN_TEXT) {
+        text.truncate(at);
+        text.push('…');
+    }
+}
+
 pub(crate) fn shorten(check: &mut ImportCheck) {
     for sheet in &mut check.sheets {
+        sheet.clashes.truncate(SHOWN_CHANGES);
         sheet.changes.truncate(SHOWN_CHANGES);
         sheet.twice.truncate(SHOWN_CHANGES);
         sheet.several.truncate(SHOWN_CHANGES);
+        let changes = sheet.changes.iter_mut().flat_map(|it| &mut it.cells);
+        let told = changes.flat_map(|it| [&mut it.old, &mut it.new]);
+        told.for_each(cut);
+        for column in &mut sheet.columns {
+            let misfit = column.misfit.iter_mut().flat_map(|it| &mut it.examples);
+            column.samples.iter_mut().chain(misfit).for_each(cut);
+        }
     }
 }

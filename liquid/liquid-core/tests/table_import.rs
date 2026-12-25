@@ -441,9 +441,258 @@ fn rows_are_only_added_when_told_so_or_when_no_field_names_them() {
     desk.choices.sheets[0].same = Some(SameRows::AddAll);
     let sheet = desk.check().sheets.remove(0);
     assert_eq!((sheet.new, sheet.changed, sheet.same_by), (2, 0, None));
+    let number = desk.field(&table, "No.");
+    desk.aim(&table, "No.;Amount\nINV-901;860\nINV-902;1240\nINV-903;7\n");
+    let sheet = desk.check().sheets.remove(0);
+    let told = (sheet.new, sheet.changed, sheet.same_by);
+    assert_eq!(told, (3, 0, Some(number.clone())));
     desk.aim(&table, "No.;Amount\nINV-901;5\nINV-902;6\nINV-201;7\n");
     let sheet = desk.check().sheets.remove(0);
-    assert_eq!((sheet.new, sheet.same_by), (3, None));
+    let told = (sheet.new, sheet.changed, sheet.same_by);
+    assert_eq!(told, (2, 1, Some(number)));
+}
+
+#[test]
+fn a_name_that_stands_twice_on_either_side_tells_no_row_by_itself() {
+    let (mut desk, table) = invoices();
+    desk.aim(&table, "No.;Amount\nINV-201;5\nINV-201;6\nINV-202;7\n");
+    let sheet = desk.check().sheets.remove(0);
+    assert_eq!((sheet.new, sheet.changed, sheet.same_by), (3, 0, None));
+    let rows = desk.rows(&table);
+    let number = desk.field(&table, "No.");
+    let again = Cell::Text("INV-201".into());
+    set_cell(&mut desk.w, &table, &rows[2].id, &number, again);
+    desk.aim(&table, "No.;Amount\nINV-202;5\nINV-9;6\n");
+    let sheet = desk.check().sheets.remove(0);
+    assert_eq!((sheet.new, sheet.changed), (1, 1));
+    desk.aim(&table, "No.;Amount\nINV-201;5\nINV-202;6\n");
+    let sheet = desk.check().sheets.remove(0);
+    assert_eq!((sheet.new, sheet.changed, sheet.same_by), (2, 0, None));
+}
+
+fn refused(desk: &mut Desk) -> String {
+    let (import, choices) = (&mut desk.import, &desk.choices);
+    let place = desk.place.as_ref();
+    match desk.w.check_import(import, place, choices, &region()) {
+        Err(Error::Refused(told)) => told,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_choice_that_cannot_be_followed_is_refused_with_its_reason() {
+    let (mut desk, table) = invoices();
+    let [number, amount, due, paid] =
+        ["No.", "Amount", "Due", "Paid"].map(|it| desk.field(&table, it));
+    let text = "No.;Amount;New amount;Paid\nINV-201;7;1240;yes\n";
+    desk.aim(&table, text);
+    desk.choices.sheets[0].same = Some(SameRows::By(due));
+    let told = "No column of “invoices-may.csv” goes into “Due”, so it cannot tell the same row.";
+    assert_eq!(refused(&mut desk), told);
+    desk.choices.sheets[0].same = Some(SameRows::By(paid));
+    let told = "“Paid” cannot tell the same row. Choose an ID, Text, Number or Date field.";
+    assert_eq!(refused(&mut desk), told);
+    desk.choices.sheets[0].same = Some(SameRows::By(number));
+    let into_amount = || choice(Some(ColumnTo::Field(amount.clone())), None);
+    desk.column(0, 1, into_amount());
+    desk.column(0, 2, into_amount());
+    let told = "Two columns go into “Amount”. Leave one of them out.";
+    assert_eq!(refused(&mut desk), told);
+    desk.column(0, 1, ColumnChoice::default());
+    let sheet = desk.check().sheets.remove(0);
+    let to: Vec<_> = sheet.columns.iter().map(|it| it.to.clone()).collect();
+    assert_eq!(to[1..3], [ColumnTo::LeaveOut, ColumnTo::Field(amount)]);
+    assert_eq!((sheet.changed, sheet.same), (0, 1));
+}
+
+impl Desk {
+    fn aim_all(&mut self, table: &BlockId, files: &[(&str, &str)]) {
+        self.import = import(files);
+        self.place = None;
+        let sheet = SheetChoices {
+            into: Some(table.clone()),
+            ..SheetChoices::default()
+        };
+        self.choices = ImportChoices {
+            sheets: vec![sheet; files.len()],
+            starts: false,
+        };
+    }
+}
+
+#[test]
+fn files_that_go_into_one_table_add_a_row_a_field_and_an_option_once() {
+    let (mut desk, table) = invoices();
+    let state = field(&mut desk.w, &table, "State", FieldKind::Select);
+    option(&mut desk.w, &table, &state, "Open");
+    let before = desk.rows(&table);
+    let january = "No.;Amount;Note;State\nINV-201;5;1;Late\nINV-9;1;2;Open\nINV-10;1;3;Late\n";
+    let february = "No.;Amount;note;State\nINV-201;6;x;late\nINV-9;1;2;Open\nINV-11;2;;Lost\n";
+    desk.aim_all(&table, &[("jan.csv", january), ("feb.csv", february)]);
+    let check = desk.check();
+    let [first, second] = check.sheets.as_slice() else {
+        panic!("{check:?}")
+    };
+    assert_eq!((first.new, first.changed, first.same), (2, 1, 0));
+    assert_eq!((second.new, second.changed, second.same), (1, 1, 1));
+    assert_eq!((check.rows, first.clashes.len()), (4, 0));
+    assert_eq!(second.clashes, ["INV-201"]);
+    let told = second.changes[0].cells.iter();
+    let told: Vec<_> = told
+        .map(|it| (it.field.as_str(), it.old.as_str(), it.new.as_str()))
+        .collect();
+    assert_eq!(told, [("Amount", "€5.00", "€6.00"), ("Note", "1", "x")]);
+    let options = check.sheets.iter().map(|it| it.columns[3].options.clone());
+    assert_eq!(options.collect::<Vec<_>>(), [["Late"], ["Lost"]]);
+    desk.import();
+    let numbers = ["INV-201", "INV-202", "INV-203", "INV-9", "INV-10", "INV-11"];
+    assert_eq!(desk.texts(&table, "No."), numbers);
+    let amounts = desk.column_of(&table, "Amount");
+    assert_eq!(amounts[0], Some(Cell::Number(6.0)));
+    assert_eq!(desk.texts(&table, "Note"), ["x", "", "", "2", "3", ""]);
+    let states = ["Late", "", "", "Open", "Late", "Lost"];
+    assert_eq!(desk.texts(&table, "State"), states);
+    let fields: Vec<String> = desk.fields(&table).into_iter().map(|it| it.0).collect();
+    let wanted = ["No.", "Customer", "Amount", "Due", "Paid", "State", "Note"];
+    assert_eq!(fields, wanted);
+    let database = desk.w.database(&table).unwrap().unwrap();
+    let options = database.fields[5].options.iter();
+    let options: Vec<&str> = options.map(|it| it.name.as_str()).collect();
+    assert_eq!(options, ["Open", "Late", "Lost"]);
+    desk.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(desk.rows(&table), before);
+}
+
+#[test]
+fn a_cell_of_ten_megabytes_is_checked_at_once() {
+    let prose = "Tuesday to Thursday, ".repeat(500_000);
+    let text = format!("Name,Text\nA,\"{prose}\"\nB,b\nC,c\n");
+    let mut desk = desk(&[("Notes.csv", &text)]);
+    let start = std::time::Instant::now();
+    let check = desk.check();
+    let took = start.elapsed();
+    assert!(took.as_secs() < 5, "{took:?}");
+    let column = &check.sheets[0].columns[1];
+    assert_eq!(column.kind.kind, FieldKind::Text);
+    assert!(column.samples[0].len() < 1_000);
+}
+
+fn german() -> Region {
+    Region {
+        decimal: ',',
+        group: '.',
+        day_first: true,
+        currency: "EUR".into(),
+        language: "de".into(),
+        months: Vec::new(),
+    }
+}
+
+#[test]
+fn values_of_known_rows_tell_which_way_a_column_reads() {
+    let weights = "Name,Weight\nA,1.234\nB,2.375\nC,5.5\n";
+    let mut desk = desk(&[("Parts.csv", weights)]);
+    desk.import();
+    let table = desk.table("Parts");
+    let read = |desk: &mut Desk, text: &str| {
+        desk.aim(&table, text);
+        let (import, choices) = (&mut desk.import, &desk.choices);
+        let check = desk.w.check_import(import, None, choices, &german());
+        check.unwrap().sheets.remove(0)
+    };
+    let sheet = read(&mut desk, "Name,Weight\nA,1.234\nB,2.375\nD,3.125\n");
+    let weight = &sheet.columns[1];
+    assert_eq!((weight.decimal, weight.kind.unsure), ('.', false));
+    assert_eq!((sheet.new, sheet.changed, sheet.same), (1, 0, 2));
+    let sheet = read(&mut desk, "Name,Weight\nA,1.250\nB,2.500\n");
+    let weight = &sheet.columns[1];
+    assert_eq!((weight.decimal, weight.kind.unsure), (',', true));
+    desk.column(
+        0,
+        1,
+        ColumnChoice {
+            turned: true,
+            ..ColumnChoice::default()
+        },
+    );
+    let (import, choices) = (&mut desk.import, &desk.choices);
+    let check = desk.w.check_import(import, None, choices, &german());
+    let weight = check.unwrap().sheets[0].columns[1].clone();
+    assert_eq!((weight.decimal, weight.kind.unsure), ('.', true));
+}
+
+#[test]
+fn a_time_of_day_does_not_hide_which_way_a_day_reads() {
+    let (mut desk, table) = invoices();
+    let text = "No.;Due\nINV-7;13/04/2026 10:00\nINV-8;03/04/2026 10:00\n";
+    desk.aim(&table, text);
+    let due = desk.check().sheets.remove(0).columns.remove(1);
+    assert_eq!(
+        (due.day_first, due.kind.unsure, due.misfit),
+        (true, false, None)
+    );
+    desk.import();
+    let days = desk.texts(&table, "Due");
+    assert_eq!(days[3..], ["2026-04-13", "2026-04-03"]);
+    desk.aim(&table, "No.;Due\nINV-9;03/04/2026 10:00\n");
+    let due = desk.check().sheets.remove(0).columns.remove(1);
+    assert!(due.kind.unsure);
+    desk.aim(
+        &table,
+        "Due;Amount\n13/04/2026 10:00;5\n09/04/2026 08:30;6\n",
+    );
+    desk.choices.sheets[0].same = Some(SameRows::By(desk.field(&table, "Due")));
+    let sheet = desk.check().sheets.remove(0);
+    assert_eq!((sheet.new, sheet.changed), (0, 2));
+}
+
+#[test]
+fn a_page_made_by_an_import_is_found_by_its_title() {
+    let mut desk = desk(&[("Invoices.csv", INVOICES)]);
+    desk.import();
+    let (told, _) = desk
+        .w
+        .cli(owner(), "pages", serde_json::json!({"search": "Invoices"}))
+        .unwrap();
+    assert!(told.to_string().contains("Invoices"), "{told}");
+}
+
+#[test]
+fn a_link_to_a_file_that_is_left_out_counts_as_not_chosen() {
+    let files = [("Customers.csv", CUSTOMERS), ("Invoices.csv", INVOICES)];
+    let mut desk = desk(&files);
+    let customers = desk.check().sheets[0].id.clone();
+    let link = FoundKind {
+        table: BlockId::parse(&customers),
+        ..FieldKind::Link.into()
+    };
+    let chosen = ColumnChoice {
+        kind: Some(link),
+        ..ColumnChoice::default()
+    };
+    desk.column(1, 1, chosen);
+    let kind = |desk: &mut Desk| desk.check().sheets[1].columns[1].kind.kind;
+    assert_eq!(kind(&mut desk), FieldKind::Link);
+    desk.choices.sheets[0].skip = true;
+    assert_eq!(kind(&mut desk), FieldKind::Text);
+    desk.import();
+    let invoices = desk.table("Invoices");
+    assert_eq!(desk.rows(&invoices).len(), 3);
+}
+
+#[test]
+fn the_history_names_the_tables_of_an_import_and_counts_their_rows() {
+    let title = |desk: &mut Desk| entries(&mut desk.w)[0].title.clone();
+    let (mut desk, table) = invoices();
+    let told = "Imported “Invoices.csv” into the new Table “Invoices”: 3 rows added";
+    assert_eq!(title(&mut desk), told);
+    desk.aim(&table, "No.;Amount\nINV-201;5\nINV-8;6\nINV-9;6\n");
+    desk.import();
+    let told = title(&mut desk);
+    assert!(
+        told.contains("“Invoices”: 2 rows added, 1 changed"),
+        "{told}"
+    );
 }
 
 #[test]

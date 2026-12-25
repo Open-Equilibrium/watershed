@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use crate::csv_file::MAX_IMPORTED_ROWS;
@@ -9,7 +10,7 @@ use crate::table_range::writable;
 use crate::typed_text::without_time;
 use crate::{
     BlockId, Cell, Database, Error, Field, FieldId, FieldKind, Given, Permission, Region, Row,
-    RowId, Workspace, database_query,
+    RowId, Workspace, database_query, found_kind, told_name,
 };
 
 const ERRORS: [&str; 8] = [
@@ -36,6 +37,7 @@ pub(crate) struct Taken {
     pub(crate) times: usize,
     pub(crate) turned: bool,
     pub(crate) unasked: bool,
+    pub(crate) joins: Option<FieldId>,
     pub(crate) fills_itself: Option<FieldId>,
 }
 
@@ -49,7 +51,31 @@ pub(crate) struct Reading<'a> {
     pub(crate) check: SheetCheck,
 }
 
+impl Taken {
+    pub(crate) fn read_as(&self, kind: FieldKind) -> Cow<'_, [Given]> {
+        if kind != FieldKind::Date || self.times == 0 {
+            return Cow::Borrowed(&self.cells);
+        }
+        let days = self.cells.iter().map(|given| {
+            let day = without_time(given.text.trim());
+            day.map_or_else(|| given.clone(), Given::text)
+        });
+        Cow::Owned(days.collect())
+    }
+}
+
 impl Reading<'_> {
+    pub(crate) fn field_of(&self, at: usize) -> Option<&FieldId> {
+        match &self.columns[at].to {
+            ColumnTo::LeaveOut => None,
+            ColumnTo::Field(field) => Some(field),
+            ColumnTo::New => {
+                let own = self.sheet.fields.get(at).map(|ids| &ids[0]);
+                self.columns[at].joins.as_ref().or(own)
+            }
+        }
+    }
+
     pub(crate) fn table(&self) -> &BlockId {
         self.choices.into.as_ref().unwrap_or(&self.sheet.table)
     }
@@ -88,8 +114,11 @@ impl<S: Store> Workspace<S> {
         sheet: &'a Sheet,
         choices: SheetChoices,
         region: &Region,
-        fits: bool,
+        (fits, earlier): (bool, &[Reading]),
     ) -> Result<Reading<'a>, Error> {
+        let into = choices.into.as_ref();
+        let same = |it: &&Reading| into.is_some() && it.choices.into.as_ref() == into;
+        let earlier: Vec<&Reading> = earlier.iter().filter(same).collect();
         let there = match &choices.into {
             Some(table) => Some(self.rows_there(table)?),
             None => None,
@@ -123,7 +152,8 @@ impl<S: Store> Workspace<S> {
         let mut columns = Vec::new();
         if fits && !choices.skip && check.rows > 0 {
             let header = named.then(|| rows[0].as_slice());
-            columns = targets(header, sheet.fields.len(), &choices.columns, database);
+            columns = targets(header, sheet.fields.len(), &choices.columns, database)?;
+            join_new(&mut columns, &earlier);
             for (at, column) in columns.iter_mut().enumerate() {
                 let cells = rows[body..].iter().map(|row| row[at].as_str());
                 let cells: Vec<Given> = cells.map(|text| read_cell(text, column, region)).collect();
@@ -144,7 +174,7 @@ impl<S: Store> Workspace<S> {
             fates: vec![Fate::New; check.rows.min(MAX_IMPORTED_ROWS)],
             check,
         };
-        find_rows(&mut reading, region);
+        find_rows(&mut reading, &earlier, region)?;
         Ok(reading)
     }
 
@@ -215,8 +245,20 @@ fn targets(
     width: usize,
     choices: &[ColumnChoice],
     there: Option<&Database>,
-) -> Vec<Taken> {
+) -> Result<Vec<Taken>, Error> {
     let mut free: Vec<&Field> = there.iter().flat_map(|it| &it.fields).collect();
+    let mut chosen: Vec<&Field> = Vec::new();
+    for choice in choices.iter().take(width) {
+        if let Some(ColumnTo::Field(id)) = &choice.to {
+            let Some(at) = free.iter().position(|field| field.id == *id) else {
+                let twice = chosen.iter().find(|field| field.id == *id);
+                let field = told_name::quoted(&twice.ok_or(Error::NotFound)?.name);
+                let told = format!("Two columns go into {field}. Leave one of them out.");
+                return Err(Error::Refused(told));
+            };
+            chosen.push(free.remove(at));
+        }
+    }
     let mut columns = Vec::with_capacity(width);
     for at in 0..width {
         let named = header.map(|names| short_name(&names[at]));
@@ -229,7 +271,12 @@ fn targets(
             (None, Some(_)) => false,
         });
         let mut fills_itself = None;
+        let named_as = |field: &&Field| Some(field.name.trim().to_lowercase()) == lower;
+        let filled = suggested.is_none() && chosen.iter().any(named_as);
         let to = choice.to.clone().unwrap_or_else(|| {
+            if filled {
+                return ColumnTo::LeaveOut;
+            }
             let Some(field) = suggested.map(|at| free[at]) else {
                 return ColumnTo::New;
             };
@@ -247,6 +294,7 @@ fn targets(
         let name = choice.name.or(named);
         columns.push(Taken {
             unasked,
+            joins: None,
             to,
             name: name.unwrap_or_else(|| numbered_name(at)),
             cells: Vec::new(),
@@ -256,70 +304,151 @@ fn targets(
             fills_itself,
         });
     }
-    columns
+    Ok(columns)
 }
 
-pub(crate) fn orders(column: &Taken, region: &Region) -> Orders {
-    let cells: Vec<&Given> = column.cells.iter().collect();
-    let orders = Orders::of(&cells, region);
-    if column.turned {
-        orders.turned(region)
-    } else {
-        orders
-    }
-}
-
-fn find_rows(reading: &mut Reading, region: &Region) {
-    let (Some(there), columns) = (&reading.there, &reading.columns) else {
-        return;
-    };
-    let mut candidates: Vec<(&Field, &Taken)> = Vec::new();
-    for column in columns {
-        let ColumnTo::Field(id) = &column.to else {
-            continue;
-        };
-        let field = there.database.fields.iter().find(|field| field.id == *id);
-        candidates.extend(
-            field
-                .filter(|it| names_a_row(it.kind))
-                .map(|it| (it, column)),
-        );
-    }
-    candidates.sort_by_key(|(field, _)| field.kind != FieldKind::Id);
-    let listed = |field: &Field| {
-        let mut listed: HashMap<String, Vec<&RowId>> = HashMap::new();
-        for (id, row) in &there.rows {
-            if let Some(key) = key_there(field, row) {
-                listed.entry(key).or_default().push(id);
+fn join_new(columns: &mut [Taken], earlier: &[&Reading]) {
+    let mut made: HashMap<String, &FieldId> = HashMap::new();
+    for reading in earlier {
+        for (at, column) in reading.columns.iter().enumerate() {
+            if let (ColumnTo::New, Some(field)) = (&column.to, reading.field_of(at)) {
+                made.entry(column.name.to_lowercase()).or_insert(field);
             }
         }
-        listed
+    }
+    for column in columns.iter_mut().filter(|it| it.to == ColumnTo::New) {
+        column.joins = made.remove(&column.name.to_lowercase()).cloned();
+    }
+}
+
+pub(crate) fn orders(
+    column: &Taken,
+    kind: FieldKind,
+    region: &Region,
+    agrees: impl Fn(&[Given], &Orders) -> usize,
+) -> (Orders, bool) {
+    let cells = column.read_as(kind);
+    let read = || Orders::of(&cells.iter().collect::<Vec<_>>(), region);
+    let two_ways = found_kind::two_ways(&cells, kind, region);
+    let (mut orders, mut unsure) = (read(), two_ways);
+    if two_ways {
+        let other = read().turned(region);
+        let (now, turned) = (agrees(&cells, &orders), agrees(&cells, &other));
+        unsure = now == turned || column.turned;
+        if turned > now {
+            orders = other;
+        }
+    }
+    if column.turned {
+        orders = orders.turned(region);
+    }
+    (orders, unsure)
+}
+
+type Listed = HashMap<String, Vec<RowId>>;
+
+fn keys(
+    (field, column): (&Field, &Taken),
+    region: &Region,
+    listed: Option<&Listed>,
+) -> Vec<Option<String>> {
+    let read = |cells: &[Given], orders: &Orders| -> Vec<Option<String>> {
+        let cells = cells.iter();
+        cells.map(|it| key(field, it, orders, region)).collect()
     };
-    let keys = |field: &Field, column: &Taken| -> Vec<Option<String>> {
-        let orders = orders(column, region);
-        let cells = column.cells.iter();
-        cells
-            .map(|given| key(field, given, &orders, region))
-            .collect()
+    let known = |cells: &[Given], orders: &Orders| {
+        let keys = read(cells, orders).into_iter().flatten();
+        listed.map_or(0, |listed| {
+            keys.filter(|key| listed.contains_key(key)).count()
+        })
+    };
+    let (orders, _) = orders(column, field.kind, region, known);
+    read(&column.read_as(field.kind), &orders)
+}
+
+fn column_into<'a>(reading: &'a Reading, field: &Field) -> Option<&'a Taken> {
+    let fills = |it: &&Taken| matches!(&it.to, ColumnTo::Field(id) if *id == field.id);
+    reading.columns.iter().find(fills)
+}
+
+fn listed(field: &Field, there: &There, earlier: &[&Reading], region: &Region) -> Listed {
+    let mut listed = Listed::new();
+    for (id, row) in &there.rows {
+        if let Some(key) = key_there(field, row) {
+            listed.entry(key).or_default().push(id.clone());
+        }
+    }
+    for reading in earlier {
+        let Some(column) = column_into(reading, field) else {
+            continue;
+        };
+        let keys = keys((field, column), region, Some(&listed));
+        for ((key, fate), row) in keys.into_iter().zip(&reading.fates).zip(reading.ids) {
+            if let (Some(key), Fate::New) = (key, fate) {
+                listed.entry(key).or_default().push(row.clone());
+            }
+        }
+    }
+    listed
+}
+
+fn refused(reading: &Reading, wanted: &FieldId, there: &There) -> Error {
+    let mut fields = there.database.fields.iter();
+    let Some(field) = fields.find(|field| field.id == *wanted) else {
+        return Error::NotFound;
+    };
+    let (name, file) = (
+        told_name::quoted(&field.name),
+        told_name::quoted(&reading.sheet.file),
+    );
+    Error::Refused(match names_a_row(field.kind) {
+        true => format!("No column of {file} goes into {name}, so it cannot tell the same row."),
+        false => {
+            format!("{name} cannot tell the same row. Choose an ID, Text, Number or Date field.")
+        }
+    })
+}
+
+fn once_on_both_sides(keys: &[Option<String>], listed: &Listed) -> bool {
+    let mut seen = HashSet::new();
+    let mut known = keys
+        .iter()
+        .flatten()
+        .filter_map(|key| Some((key, listed.get(key)?)));
+    known.all(|(key, rows)| rows.len() == 1 && seen.insert(key))
+}
+
+fn find_rows(reading: &mut Reading, earlier: &[&Reading], region: &Region) -> Result<(), Error> {
+    let Some(there) = reading.there.as_ref().filter(|_| reading.first().is_some()) else {
+        return Ok(());
+    };
+    let named = |field: &&Field| names_a_row(field.kind);
+    let fields = there.database.fields.iter();
+    let read = |field: &'_ Field| {
+        let column = column_into(reading, field)?;
+        let listed = listed(field, there, earlier, region);
+        let keys = keys((field, column), region, Some(&listed));
+        Some((field.id.clone(), listed, keys))
     };
     let chosen = match &reading.choices.same {
         Some(SameRows::AddAll) => None,
-        Some(SameRows::By(wanted)) => candidates
-            .iter()
-            .find(|(field, _)| field.id == *wanted)
-            .map(|(field, column)| (*field, listed(field), keys(field, column))),
-        None => candidates.iter().find_map(|(field, column)| {
-            let listed = listed(field);
-            let keys = keys(field, column);
-            let distinct: HashSet<&String> = keys.iter().flatten().collect();
-            let known = distinct.iter().filter(|key| listed.contains_key(**key));
-            let names = listed.values().all(|rows| rows.len() == 1);
-            let enough = !distinct.is_empty() && 2 * known.count() >= distinct.len();
-            (names && enough).then_some((*field, listed, keys))
-        }),
+        Some(SameRows::By(wanted)) => {
+            let field = fields.clone().find(|field| field.id == *wanted);
+            let chosen = field.filter(named).and_then(read);
+            Some(chosen.ok_or_else(|| refused(reading, wanted, there))?)
+        }
+        None => {
+            let id = fields.clone().find(|field| field.kind == FieldKind::Id);
+            let id = id.and_then(read);
+            let id = id.filter(|(_, _, keys)| keys.iter().any(Option::is_some));
+            id.or_else(|| {
+                let title = there.database.title().filter(named).and_then(read);
+                title.filter(|(_, listed, keys)| once_on_both_sides(keys, listed))
+            })
+        }
     };
     let Some((field, listed, keys)) = chosen else {
-        return;
+        return Ok(());
     };
     let mut last: HashMap<&String, usize> = HashMap::new();
     for (row, key) in keys.iter().enumerate() {
@@ -329,7 +458,7 @@ fn find_rows(reading: &mut Reading, region: &Region) {
     }
     let mut seen = HashSet::new();
     let check = &mut reading.check;
-    check.same_by = Some(field.id.clone());
+    check.same_by = Some(field);
     for (row, key) in keys.iter().enumerate() {
         let Some(key) = key else {
             check.unnamed += 1;
@@ -343,7 +472,7 @@ fn find_rows(reading: &mut Reading, region: &Region) {
                 Fate::Stays
             }
             None | Some([]) => Fate::New,
-            Some([one]) => Fate::Of((*one).clone()),
+            Some([one]) => Fate::Of(one.clone()),
             Some(_) => {
                 check.left += 1;
                 check.several.push(key.clone());
@@ -351,6 +480,7 @@ fn find_rows(reading: &mut Reading, region: &Region) {
             }
         };
     }
+    Ok(())
 }
 
 pub(crate) fn label(there: Option<&There>, row: &RowId) -> String {

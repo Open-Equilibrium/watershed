@@ -2,6 +2,7 @@ use crate::database::valid_date;
 use crate::{Cell, NumberFormat, NumberStyle};
 
 const MAX_DIGITS: usize = 15;
+const LONGEST_MOMENT: usize = 80;
 const DAY_ONE: i64 = 25_569;
 const ENGLISH_MONTHS: [&str; 12] = [
     "january",
@@ -412,6 +413,9 @@ fn parts(text: &str) -> Option<([&str; 3], bool)> {
 }
 
 pub(crate) fn without_time(text: &str) -> Option<&str> {
+    if text.len() > LONGEST_MOMENT {
+        return None;
+    }
     let gaps = text.match_indices([' ', 'T']);
     let (day, time) = gaps
         .map(|(at, _)| (text[..at].trim_end_matches(','), &text[at + 1..]))

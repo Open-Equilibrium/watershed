@@ -3,11 +3,44 @@ use crate::store::Store;
 use crate::table_import::{
     ImportChoices, ImportPlace, ImportProgress, Imported, ImportedTable, TableImport,
 };
+use crate::told_name::{ToldName, quoted};
 use crate::workspace::{Loaded, Workspace, Written};
+use crate::workspace_index::page_entry;
 use crate::{
-    Actor, BlockId, Changed, Document, Error, Mutation, Origin, Region, Request, TableChange,
-    clipboard_cells, csv_file, model,
+    Actor, BlockId, Changed, Document, Error, Mutation, Origin, Region, Request, RowCount,
+    TableChange, clipboard_cells, csv_file, model,
 };
+
+const NAMED: usize = 5;
+
+pub(crate) fn imported_into(made: &[(BlockId, String)], tables: &[TableChange]) -> String {
+    let count = |rows: usize, did: &str| match rows {
+        1 => format!("1 row {did}"),
+        rows => format!("{rows} rows {did}"),
+    };
+    let told = tables.iter().take(NAMED).map(|change| {
+        let made = made.iter().find(|(table, _)| *table == change.table);
+        let name = match made {
+            Some((_, name)) => format!("the new Table {}", quoted(name)),
+            None => ToldName::Table(change.table.clone()).later(),
+        };
+        let RowCount { added, changed, .. } = change.counted();
+        let rows = match (added, changed) {
+            (0, 0) => "no rows".to_owned(),
+            (added, 0) => count(added, "added"),
+            (0, changed) => count(changed, "changed"),
+            (added, changed) => format!("{}, {changed} changed", count(added, "added")),
+        };
+        format!("{name}: {rows}")
+    });
+    let told: Vec<String> = told.collect();
+    let more = tables.len().saturating_sub(NAMED);
+    match (told.is_empty(), more) {
+        (true, _) => String::new(),
+        (_, 0) => format!(" into {}", told.join("; ")),
+        _ => format!(" into {}; and {more} more", told.join("; ")),
+    }
+}
 
 impl<S: Store> Workspace<S> {
     pub fn import_tables(
@@ -98,6 +131,7 @@ impl<S: Store> Workspace<S> {
                     let document = Document::Page(page.clone());
                     self.docs.insert(document, Loaded::new(doc, 0));
                     created.get_or_insert(new.created.clone());
+                    new.index.push(page_entry(&page, name));
                     new.absorb(self.write_named_table((&page, None), (name, ""), table, None)?);
                     new
                 }

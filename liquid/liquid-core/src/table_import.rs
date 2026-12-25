@@ -127,6 +127,7 @@ pub struct SheetCheck {
     pub left: usize,
     pub twice: Vec<String>,
     pub several: Vec<String>,
+    pub clashes: Vec<String>,
     pub changes: Vec<ImportedChange>,
 }
 

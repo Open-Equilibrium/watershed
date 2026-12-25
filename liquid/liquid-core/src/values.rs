@@ -118,6 +118,7 @@ pub(crate) fn without(cell: &Cell, option: &OptionId) -> Cell {
 
 pub(crate) fn split_names(text: &str) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
     let mut rest = text.trim_start();
     while !rest.is_empty() {
         let quoted = rest.strip_prefix('"').and_then(|inner| {
@@ -142,7 +143,7 @@ pub(crate) fn split_names(text: &str) -> Vec<String> {
             let end = rest.find(',').unwrap_or(rest.len());
             (rest[..end].trim().to_owned(), &rest[end..])
         });
-        if !name.is_empty() && !names.contains(&name) {
+        if !name.is_empty() && seen.insert(name.clone()) {
             names.push(name);
         }
         rest = left.strip_prefix(',').unwrap_or(left).trim_start();
