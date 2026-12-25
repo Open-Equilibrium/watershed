@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../double_tap.dart';
+import '../fold_keys.dart';
 import '../format.dart';
 import '../menu.dart';
 import '../rust/api/files.dart';
@@ -406,43 +407,49 @@ class _FileTreeState() extends State<FileTree> {
     final selected =
         _picked.contains(entry.path) ||
         (!entry.directory && entry.path == widget.selected);
-    return InkWell(
-      onTap: () => _tap(entry, rows),
-      child: Container(
-        height: WsMetrics.rowMenu,
-        padding: .only(
-          left: WsMetrics.space3 + depth * _indent,
-          right: WsMetrics.space3,
-        ),
-        color: selected ? ws.selected : null,
-        child: Row(
-          children: [
-            if (entry.directory)
+    return FoldKeys(
+      open: entry.directory ? widget.folders.isOpen(entry.path) : null,
+      onToggle: () => widget.folders.toggle(entry.path),
+      child: InkWell(
+        onTap: () => _tap(entry, rows),
+        child: Container(
+          height: WsMetrics.rowMenu,
+          padding: .only(
+            left: WsMetrics.space3 + depth * _indent,
+            right: WsMetrics.space3,
+          ),
+          color: selected ? ws.selected : null,
+          child: Row(
+            children: [
+              if (entry.directory)
+                Icon(
+                  widget.folders.isOpen(entry.path)
+                      ? LucideIcons.chevronDown
+                      : LucideIcons.chevronRight,
+                  size: WsMetrics.iconMd,
+                  color: ws.textFaint,
+                )
+              else
+                const SizedBox(width: WsMetrics.iconMd),
+              const SizedBox(width: WsMetrics.space2),
               Icon(
-                widget.folders.isOpen(entry.path)
-                    ? LucideIcons.chevronDown
-                    : LucideIcons.chevronRight,
+                entry.directory ? LucideIcons.folder : LucideIcons.file,
                 size: WsMetrics.iconMd,
-                color: ws.textFaint,
-              )
-            else
-              const SizedBox(width: WsMetrics.iconMd),
-            const SizedBox(width: WsMetrics.space2),
-            Icon(
-              entry.directory ? LucideIcons.folder : LucideIcons.file,
-              size: WsMetrics.iconMd,
-              color: ws.textMuted,
-            ),
-            const SizedBox(width: WsMetrics.space2),
-            Expanded(
-              child: Text(
-                name,
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: TextStyle(color: entry.ignored ? ws.textFaint : ws.text),
+                color: ws.textMuted,
               ),
-            ),
-          ],
+              const SizedBox(width: WsMetrics.space2),
+              Expanded(
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: .ellipsis,
+                  style: TextStyle(
+                    color: entry.ignored ? ws.textFaint : ws.text,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

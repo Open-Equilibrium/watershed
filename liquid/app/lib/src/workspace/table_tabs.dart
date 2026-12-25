@@ -174,9 +174,8 @@ class _TabStripState() extends State<TabStrip> with TabName<TabStrip> {
             button: true,
             selected: on,
             label: '${tab.name} tab',
-            child: GestureDetector(
+            child: InkWell(
               key: Key('tab ${tab.id}'),
-              behavior: .opaque,
               onTap: () =>
                   press(tab.id, on, () => widget.onSelect(tab.id), toggle),
               onSecondaryTap: () {
@@ -209,9 +208,8 @@ class _TabStripState() extends State<TabStrip> with TabName<TabStrip> {
               anchor: (toggle, open) => Semantics(
                 button: true,
                 label: 'New tab',
-                child: GestureDetector(
+                child: InkWell(
                   key: const Key('add tab'),
-                  behavior: .opaque,
                   onTap: toggle,
                   child: Container(
                     height: 32,

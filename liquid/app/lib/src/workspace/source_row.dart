@@ -24,6 +24,8 @@ class const _SourceRow({
       selected: selected,
       onOpen: onOpen,
       depth: depth,
+      open: folder ? expanded : null,
+      onToggle: onToggle,
       children: [
         SizedBox(
           width: 12,

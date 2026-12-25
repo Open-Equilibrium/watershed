@@ -162,6 +162,14 @@ void main() {
     await tap(tester, find.bySemanticsLabel('Collapse'));
     expect(inSidebar('Hotels'), findsNothing);
     expectOne(find.bySemanticsLabel('Expand'));
+
+    await tabTo(tester, pressedBy(inSidebar('Trip')));
+    await key(tester, .arrowRight);
+    expectOne(inSidebar('Hotels'));
+    await key(tester, .arrowRight);
+    expectOne(inSidebar('Hotels'));
+    await key(tester, .arrowLeft);
+    expectNone(inSidebar('Hotels'));
   });
 
   testWidgets('a Page row’s + shows while keyboard focus is on it', (

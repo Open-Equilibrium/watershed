@@ -29,6 +29,9 @@ List<String> heardAnnouncements() {
 
 Future<void> undo(WidgetTester tester) => chord(tester, .metaLeft, .keyZ);
 
+Finder pressedBy(Finder shown) =>
+    find.ancestor(of: shown, matching: find.byType(InkWell)).first;
+
 Future<void> tabTo(WidgetTester tester, Finder target) async {
   final inside = find.descendant(of: target, matching: find.byType(Focus));
   for (var press = 0; press < 40; press++) {

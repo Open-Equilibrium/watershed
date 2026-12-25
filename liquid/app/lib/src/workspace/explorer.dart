@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../agent/session_menus.dart';
 import '../agent/side_row.dart';
 import '../controls.dart';
+import '../fold_keys.dart';
 import '../format.dart' show plural;
 import '../rust/api/history.dart';
 import '../rust/api/templates.dart';
@@ -361,6 +362,8 @@ class const _RowShell({
   required final bool selected,
   required final VoidCallback? onOpen,
   final int depth = 0,
+  final bool? open,
+  final VoidCallback? onToggle,
   required final List<Widget> children,
 }) extends StatelessWidget {
   @override
@@ -379,10 +382,14 @@ class const _RowShell({
       selected: selected,
       child: OpensRow(
         onOpen: onOpen,
-        builder: (context, onTap) => InkWell(
-          onTap: onTap,
-          customBorder: sideRowShape,
-          child: selected ? SoftStart(child: row) : row,
+        builder: (context, onTap) => FoldKeys(
+          open: open,
+          onToggle: onToggle ?? () {},
+          child: InkWell(
+            onTap: onTap,
+            customBorder: sideRowShape,
+            child: selected ? SoftStart(child: row) : row,
+          ),
         ),
       ),
     );
@@ -917,6 +924,8 @@ class const _PageRow({
         selected: selected,
         onOpen: onOpen,
         depth: depth,
+        open: nests ? expanded : null,
+        onToggle: onToggle,
         children: [
           SizedBox(
             width: 12,

@@ -120,6 +120,33 @@ void main() {
     expect(kit.workspace.open.value?.page, kit.page);
   });
 
+  testWidgets('a CSV Source with many columns keeps them readable and scrolls '
+      'sideways, while its header stays in view', (tester) async {
+    await kit.show(tester, const [TextPart('October')]);
+    final names = [for (var at = 1; at <= 20; at++) 'Column $at'];
+    write('wide.csv', '${names.join(',')}\n${names.join(',')}\n');
+    await addFrom(tester, 'add file source');
+    await tester.tap(inSidebar('wide.csv'));
+    await settle(tester);
+
+    double at(String name) =>
+        tester.getTopLeft(inSource(find.text(name)).first).dx;
+    final page = tester.getRect(find.byType(SourcePage));
+    final caption = find.byKey(const Key('source caption'));
+    final captionAt = tester.getTopLeft(caption);
+    expect(at('Column 2') - at('Column 1'), greaterThanOrEqualTo(120));
+    expect(at('Column 20'), greaterThan(page.right));
+
+    await tester.drag(
+      inSource(find.text('Column 2')).first,
+      const Offset(-4000, 0),
+      kind: .trackpad,
+    );
+    await settle(tester);
+    expect(at('Column 20'), lessThan(page.right));
+    expect(tester.getTopLeft(caption), captionAt);
+  });
+
   testWidgets('a folder Source unfolds in the Explorer, and its files open in '
       'the same view with the breadcrumb leading back', (tester) async {
     await kit.show(tester, const [TextPart('October')]);
@@ -139,6 +166,13 @@ void main() {
     await settle(tester);
     expectOne(inSidebar('packing-list.md'));
     expectOne(inSidebar('drafts'));
+
+    await tabTo(tester, pressedBy(inSidebar('docs')));
+    await key(tester, .arrowLeft);
+    await settle(tester);
+    expectNone(inSidebar('packing-list.md'));
+    await key(tester, .arrowRight);
+    await settle(tester);
 
     await tester.tap(inSidebar('packing-list.md'));
     await settle(tester);

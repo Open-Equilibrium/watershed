@@ -726,6 +726,12 @@ void main() {
     await tap(tester, find.byTooltip('Collapse all folders'));
     expectNone(find.text('b'));
 
+    await tabTo(tester, pressedBy(find.text('a')));
+    await key(tester, .arrowRight);
+    expectOne(find.text('b'));
+    await key(tester, .arrowLeft);
+    expectNone(find.text('b'));
+
     session.files['new.txt'] = '3';
     await tap(tester, find.byTooltip('Refresh workspace files'));
     expectOne(find.text('new.txt'));
