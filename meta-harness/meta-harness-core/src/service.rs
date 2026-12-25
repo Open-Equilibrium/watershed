@@ -20,7 +20,7 @@ mod admit;
 mod adoption;
 pub(crate) mod agents;
 mod browser;
-mod calls;
+pub(crate) mod calls;
 pub(crate) mod carry;
 pub(crate) mod config;
 mod device_calls;
@@ -779,7 +779,10 @@ impl Session {
                 calls::git_call(&self.git(&checkout).await?, call).await
             }
             Call::Config(call) => config::call(&self.shared, &self.client, call).await,
-            Call::Agents(call) => agents::call(&self.shared, call).await,
+            Call::Agents(call) => {
+                sets::before(&self.shared, calls::of_agent(&call)).await?;
+                agents::call(&self.shared, call).await
+            }
             Call::Remote(call) => listener::call(&self.shared, call).await,
             Call::Invite { kind, access } => to(hosts::invite(
                 &self.shared.store.db(),
@@ -909,6 +912,7 @@ impl Session {
 
     async fn host_call(&self, call: HostCall) -> Result<Value, String> {
         let host = self.host();
+        sets::before(&self.shared, calls::on_host(&call)).await?;
         match call {
             HostCall::Status => to(api::Status {
                 t3_version: crate::t3_version().to_owned(),
@@ -1084,6 +1088,7 @@ impl Session {
 
     async fn project_call(&self, root: &str, call: ProjectCall) -> Result<Value, String> {
         let project = self.project(root).await?;
+        sets::before(&self.shared, calls::in_project(&call)).await?;
         match call {
             ProjectCall::Threads => to(project.threads().await?),
             ProjectCall::Find => to(()),
@@ -1141,6 +1146,7 @@ impl Session {
         call: ThreadCall,
     ) -> Result<Value, String> {
         let thread = self.thread(root, id).await?;
+        sets::before(&self.shared, calls::in_thread(&thread, &call)).await?;
         match call {
             ThreadCall::HandoffStart {
                 environment_id,
