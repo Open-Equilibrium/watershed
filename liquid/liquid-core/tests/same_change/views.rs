@@ -1,6 +1,7 @@
 use super::*;
 use liquid_core::{
-    Cell, Created, Filter, GroupUnit, Layout, Match, Mutation as M, Place, Sort, TabSetup, Total,
+    Cell, Created, Filter, GroupUnit, Layout, Match, Mutation as M, Place, Sort, TabChange,
+    TabSetup, Total,
 };
 
 pub fn views(repeated: &mut Repeated) {
@@ -75,6 +76,23 @@ pub fn views(repeated: &mut Repeated) {
                     view,
                     tab,
                     name,
+                }
+            })
+        }),
+        ("the same Tab changed at once", {
+            Box::new(|at, _| {
+                let (page, view, tab) = on();
+                let change = TabChange {
+                    name: Some(format!("Tab {at}")),
+                    layout: Some(one_of(at, [Layout::Board, Layout::Table])),
+                    group: Some(one_of(at, [Some(status.clone()), None])),
+                    ..TabChange::default()
+                };
+                M::SetTab {
+                    page,
+                    view,
+                    tab,
+                    change: Box::new(change),
                 }
             })
         }),

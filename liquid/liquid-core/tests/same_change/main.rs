@@ -47,6 +47,7 @@ const NEW_THINGS: &[&str] = &[
     "CreateApp",
     "AddAppView",
     "AddDatabaseBlock",
+    "AddTableBlock",
     "ImportTables",
     "PasteTable",
     "DuplicateTable",

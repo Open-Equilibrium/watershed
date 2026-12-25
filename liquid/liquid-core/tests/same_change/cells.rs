@@ -1,7 +1,7 @@
 use super::*;
 use liquid_core::{
-    Cell, Created, FieldId, FieldKind, Mutation as M, NumberFormat, Place, RowChange, TableChange,
-    Template,
+    AddressKind, Cell, Created, FieldId, FieldKind, FieldSetup, Mutation as M, NumberFormat, Place,
+    RowChange, TableChange, Template,
 };
 
 pub fn cells(repeated: &mut Repeated) {
@@ -148,6 +148,26 @@ pub fn fields(repeated: &mut Repeated) {
                 },
             })
         }),
+        ("a Field set up and removed", {
+            Box::new(|at, made| match (at % 2, made) {
+                (1, Some(Created::Field(field))) => M::RemoveField {
+                    block: block(),
+                    field: field.clone(),
+                },
+                _ => M::AddFields {
+                    block: block(),
+                    fields: vec![FieldSetup {
+                        name: "Stage".into(),
+                        kind: FieldKind::Select,
+                        several: false,
+                        options: vec!["Early".into(), "Late".into()],
+                        table: None,
+                        formula: None,
+                        prefix: None,
+                    }],
+                },
+            })
+        }),
         ("an option added and removed", {
             Box::new(|at, made| match (at % 2, made) {
                 (1, Some(Created::Option(option))) => M::RemoveOption {
@@ -202,6 +222,13 @@ pub fn fields(repeated: &mut Repeated) {
                 field: date.clone(),
                 kind: one_of(at, [FieldKind::Text, FieldKind::Date]),
                 several: false,
+            })
+        }),
+        ("the same Field for another address", {
+            Box::new(|at, _| M::SetFieldAddress {
+                block: block(),
+                field: date.clone(),
+                address: one_of(at, [AddressKind::Url, AddressKind::Email]),
             })
         }),
         ("the same Field with several values", {
