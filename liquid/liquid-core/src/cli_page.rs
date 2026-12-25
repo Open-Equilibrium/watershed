@@ -4,7 +4,7 @@ use liquid_channel::{CODE_LINK, Failure, PAGES_DEFAULT, PAGES_MAX};
 use serde_json::{Value, json};
 
 use crate::cli::{Answer, Call, answer, pick};
-use crate::model::{PAGES, live};
+use crate::model::{self, PAGES, live};
 use crate::role::Scope;
 use crate::section_value::NOT_COMPUTED;
 use crate::store::Store;
@@ -53,6 +53,24 @@ impl<S: Store> Workspace<S> {
             self.row_of(page)?.is_some() || self.areas()?.iter().any(|known| known.id == area);
         let place = self.place_scope(page)?;
         Ok(shown && self.may_read(call, &place)?)
+    }
+
+    pub(crate) fn read_when_deleted(
+        &mut self,
+        call: &Call,
+        page: &PageId,
+    ) -> Result<bool, Failure> {
+        if self.page_lives(page)? {
+            return Ok(false);
+        }
+        let Some((area, _)) = self.any_page(page) else {
+            return Ok(false);
+        };
+        let doc = self.doc(&Document::Area(area.clone()))?;
+        let Some(entry) = model::any_page(doc, page) else {
+            return Ok(false);
+        };
+        Ok(self.reads_pages(call.permission, &area)?(&entry))
     }
 
     pub(crate) fn pages_listed(&mut self, call: &Call) -> Answer {

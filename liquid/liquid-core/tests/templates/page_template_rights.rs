@@ -3,7 +3,7 @@ use super::page_template::{Customers, sets};
 use super::*;
 use liquid_core::{
     Actor, AgentProfileId, Allows, CommentId, EntryQuery, Grant, Origin, Permission, ProposalId,
-    Request, Target,
+    Purge, Request, Target,
 };
 use serde_json::{Value, json};
 
@@ -301,4 +301,39 @@ fn an_agent_is_told_that_a_page_comes_from_its_template() {
     c.write("Called on Monday");
     let read = c.liq(&agent, "page read", row).unwrap();
     assert_eq!(read.get("note"), None);
+}
+
+#[test]
+fn liq_says_that_a_template_was_deleted_only_to_those_who_could_read_it() {
+    let mut c = Customers::with_hidden_template();
+    let (table, template) = (c.table.clone(), c.template.clone());
+    let secret = c.w.areas().unwrap().pop().unwrap();
+    assert_eq!(secret.name, "Secret");
+    let read = |c: &mut Customers, by: &Actor| {
+        let read = c.liq(by, "table read", json!({"table": table.as_str()}));
+        read.unwrap()["page_template"].clone()
+    };
+    let here = (Target::Table(table.clone()), READ);
+    let there = (Target::Area(secret.id.clone()), READ);
+    let whole = vec![here.clone(), there];
+    let shown = read(&mut c, &owner());
+    let agent = c.agent(whole.clone());
+    assert_eq!(read(&mut c, &agent), shown);
+    let hidden = json!({"unavailable": true});
+    let agent = c.agent(vec![here.clone()]);
+    assert_eq!(read(&mut c, &agent), hidden);
+    let page = template.clone();
+    apply(&mut c.w, DeletePage { page }).unwrap();
+    for purged in [false, true] {
+        if purged {
+            let page = Purge::Page(template.clone());
+            c.w.purge(&owner(), &page).unwrap();
+        }
+        let agent = c.agent(vec![here.clone()]);
+        assert_eq!(read(&mut c, &agent), hidden, "purged {purged}");
+        let agent = c.agent(whole.clone());
+        let gone = json!({"deleted": true});
+        assert_eq!(read(&mut c, &agent), gone, "purged {purged}");
+        assert_eq!(read(&mut c, &owner()), gone, "purged {purged}");
+    }
 }

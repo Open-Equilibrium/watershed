@@ -579,12 +579,15 @@ impl<S: Store> Workspace<S> {
             "boards": boards,
         });
         if let Some(template) = database.page_template {
-            described["page_template"] = match self.readable_page(call, &template)? {
-                true => json!({
+            described["page_template"] = if self.readable_page(call, &template)? {
+                json!({
                     "id": template.to_string(),
                     "title": self.any_page(&template).map(|(_, title)| title),
-                }),
-                false => json!({"hidden": true}),
+                })
+            } else if self.read_when_deleted(call, &template)? {
+                json!({"deleted": true})
+            } else {
+                json!({"unavailable": true})
             };
         }
         Ok(described)
