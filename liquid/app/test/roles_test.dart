@@ -309,6 +309,7 @@ void main() {
       expectOne(find.text('Other agents'));
       await tap(tester, find.byKey(const Key('token agent role')).last);
       expectOne(find.text('Reads, changes nothing.'));
+      expectOne(find.text('Reads and comments, changes nothing else.'));
       expectOne(
         find.text('Every change to text and Tables waits for your Allow.'),
       );

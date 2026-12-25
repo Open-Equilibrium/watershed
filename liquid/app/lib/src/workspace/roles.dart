@@ -504,10 +504,12 @@ String canEditRole(WorkspaceState state) =>
 int? _level(BridgeRole role) => switch (role.setup.grants) {
   [BridgeGrant(kind: .workspace, :final allows)] =>
     allows.manage
-        ? 3
+        ? 4
         : allows.apply
-        ? 2
+        ? 3
         : allows.propose
+        ? 2
+        : allows.comment
         ? 1
         : 0,
   _ => null,
@@ -520,9 +522,10 @@ int? _levelOf(WorkspaceState state, String id) {
 
 String? roleSays(WorkspaceState state, String role) =>
     switch (_levelOf(state, role)) {
-      3 => 'Also permissions and Roles.',
-      2 => 'Changes apply at once. You see them in Changes to review.',
-      1 => 'Every change to text and Tables waits for your Allow.',
+      4 => 'Also permissions and Roles.',
+      3 => 'Changes apply at once. You see them in Changes to review.',
+      2 => 'Every change to text and Tables waits for your Allow.',
+      1 => 'Reads and comments, changes nothing else.',
       0 => 'Reads, changes nothing.',
       _ => null,
     };

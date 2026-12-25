@@ -93,7 +93,7 @@ fn a_role_keeps_its_grants_and_protection_refuses_the_run_of_an_automation() {
             None
         ]
     );
-    assert_eq!(roles[4].setup, given);
+    assert_eq!(roles[5].setup, given);
     let writes = vec![grant(BridgeTargetKind::Source, &source, EDIT)];
     let writes = mutation!(SetRole, role = &editor, role_setup = setup(vec![], writes));
     let refused = space.apply(writes).unwrap_err();
@@ -113,7 +113,7 @@ fn a_role_keeps_its_grants_and_protection_refuses_the_run_of_an_automation() {
         role = &editor
     ));
     assert_eq!(space.find(query!(Automations)).automations[0].role, editor);
-    let allows = || space.find(query!(Allows, block = &table)).allows.remove(4);
+    let allows = || space.find(query!(Allows, block = &table)).allows.remove(5);
     assert_eq!((allows().role, allows().allows), (editor.clone(), EDIT));
     let kept = || vec![editor.clone()];
     space.make(mutation!(ProtectTable, block = &table));
@@ -373,13 +373,14 @@ fn announced_once_per_write(name: &str, own: usize) {
 fn an_agent_thread_asks_and_the_person_allows_denies_or_revokes_it() {
     let space = Space::new("grant-bridge");
     let profile = AgentProfileId::new("scribe");
-    let [edit, suggest, view] = [
+    let [edit, suggest, comment, view] = [
         BridgeTemplate::CanEdit,
         BridgeTemplate::CanSuggest,
+        BridgeTemplate::CanComment,
         BridgeTemplate::CanView,
     ]
     .map(|known| template(&space, known));
-    let offered = vec![edit.clone(), suggest, view];
+    let offered = vec![edit.clone(), suggest, comment, view];
     let asked = |thread: &str| BridgeAgentGrant {
         host: "desk".into(),
         host_name: String::new(),
