@@ -137,6 +137,11 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
     }
     let state = locked(&OPENED).get(&port).and_then(Weak::upgrade);
     let workspace = LiquidWorkspace::shared(state.ok_or("the Workspace is closed")?);
+    if let Some(day) = asked.remove("week") {
+        let day = day.as_i64().ok_or("no day")?;
+        state_of(&workspace.inner)?.workspace.begin_weeks(day);
+        return Ok(Value::Null);
+    }
     if let Some(mutation) = asked.remove("person") {
         let mutation = serde_json::from_value(mutation).map_err(|error| error.to_string())?;
         let done = workspace.done(mutation)?;

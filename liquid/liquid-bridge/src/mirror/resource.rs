@@ -12,6 +12,7 @@ impl Mirror<BridgeResource> for Used {
                 BridgeResource::new(Kind::Block, None, Some(page), Some(block))
             }
             Self::Source(source) => BridgeResource::of_source(&source),
+            Self::Today => BridgeResource::all_of(Kind::Today),
         }
     }
 }
@@ -62,6 +63,7 @@ impl BridgeResource {
             | Kind::Templates
             | Kind::Reviews
             | Kind::Capabilities
+            | Kind::Today
             | Kind::Source => (None, None, None),
         };
         Ok(Self::new(self.kind, area, page, block))
@@ -88,6 +90,7 @@ impl BridgeResource {
             Changed::Templates => (Kind::Templates, None, None, None),
             Changed::Reviews => (Kind::Reviews, None, None, None),
             Changed::Capabilities => (Kind::Capabilities, None, None, None),
+            Changed::Today => (Kind::Today, None, None, None),
             Changed::Source(source) => return Self::of_source(source),
         };
         Self::new(kind, area.cloned(), page.cloned(), block.cloned())

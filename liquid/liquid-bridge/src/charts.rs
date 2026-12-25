@@ -1,7 +1,6 @@
 use liquid_channel::Failure;
-use liquid_core::{Chart, ChartRead, OverTime, Zone};
+use liquid_core::{Chart, ChartRead, OverTime};
 
-use crate::api::chart::BridgeZoneOffset;
 use crate::api::replica::LiquidWorkspace;
 use crate::state::Inner;
 
@@ -93,13 +92,5 @@ impl LiquidWorkspace {
         self.settled(read, OverTime::draw, |_, beside, settled| {
             Ok((beside, settled.chart()))
         })
-    }
-
-    pub(crate) fn hold_zone(&self, offsets: &[BridgeZoneOffset]) -> Result<(), String> {
-        let offsets = offsets.iter().map(|offset| (offset.from, offset.seconds));
-        self.state()?
-            .workspace
-            .set_zone(Zone::new(offsets.collect()));
-        Ok(())
     }
 }
