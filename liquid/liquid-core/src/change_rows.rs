@@ -2,15 +2,16 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::assign::{MAX_NAME, on_one_line};
 use crate::automation::{MAX_CONDITIONS, copyable, given, spend};
 use crate::broken_reference::{Broken, Part, Problem};
 use crate::role::Scope;
 use crate::store::Store;
 use crate::values::{changed, ids};
 use crate::{
-    Automation, AutomationSetup, BlockId, Cell, CellInput, Error, FieldId, FieldKind, Filter,
-    GroupUnit, Match, OptionId, Permission, RowId, RowQuery, Step, ValueChange, Workspace,
-    database, database_query, row_move,
+    Automation, AutomationSetup, BlockId, Cell, CellInput, Error, Field, FieldId, FieldKind,
+    Filter, GroupUnit, Match, MovedCell, OptionId, Permission, RowId, RowQuery, Step, ValueChange,
+    Workspace, database, database_query, row_move,
 };
 
 pub const MAX_CHANGED_ROWS: usize = 1_000;
@@ -29,7 +30,16 @@ pub enum CellChange {
     Remove(CellInput),
 }
 
-pub(crate) type ChangedCells = (RowId, Vec<(FieldId, Cell)>);
+const MAX_PLANNED_ROWS: usize = 3;
+
+pub(crate) type ChangedCells = (RowId, Vec<MovedCell>);
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlannedRow {
+    pub title: String,
+    pub changes: Vec<MovedCell>,
+    pub hidden: Vec<FieldId>,
+}
 
 impl CellChange {
     pub fn input(&self) -> &CellInput {
@@ -388,9 +398,21 @@ impl<S: Store> Workspace<S> {
                 if let Cell::Text(text) = &value {
                     spend(room, text)?;
                 }
+                let before = now.cloned().unwrap_or(Cell::Empty);
                 self.write_changed(to, &changing, (field, how, given), &value)?;
                 copied |= matches!(how.input(), CellInput::Trigger(_));
-                cells.push(((*field).clone(), value));
+                match cells
+                    .iter_mut()
+                    .find(|cell: &&mut MovedCell| cell.field == **field)
+                {
+                    Some(cell) => cell.after = value,
+                    None => cells.push(MovedCell {
+                        field: (*field).clone(),
+                        before,
+                        after: value,
+                        links: Vec::new(),
+                    }),
+                }
             }
             if copied {
                 self.keep_origin((table, row), (to, &changing))?;
@@ -400,5 +422,55 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(made)
+    }
+
+    pub(crate) fn rows_as_planned(
+        &mut self,
+        automation: &Automation,
+        change: &ChangeRows,
+        rows: &[ChangedCells],
+    ) -> Result<(Vec<Field>, Vec<PlannedRow>), Error> {
+        let to = &change.table;
+        let database = self.database(to)?.ok_or(Error::NotFound)?;
+        let title = database.title().map(|field| field.id.clone());
+        let role = Permission::Role(automation.role.clone());
+        let kept_back = self.hidden_among(automation, to, |_| true)?;
+        let mut planned = Vec::new();
+        for (row, cells) in rows.iter().take(MAX_PLANNED_ROWS) {
+            let (hidden, shown): (Vec<_>, Vec<_>) =
+                (cells.iter().cloned()).partition(|cell| kept_back.contains(&cell.field));
+            let mut changes = Vec::with_capacity(shown.len());
+            for mut cell in shown {
+                if let Some(link) = &database.field(&cell.field)?.link {
+                    let linked = ids(&cell.before).into_iter().chain(ids(&cell.after));
+                    let linked: Vec<_> = linked.map(RowId::stored).collect();
+                    let names = self.row_names(&role, link, Some(&linked))?;
+                    cell.links = names.into_values().collect();
+                }
+                changes.push(cell);
+            }
+            let named = changes
+                .iter()
+                .find(|cell| Some(&cell.field) == title.as_ref());
+            let title = match named {
+                Some(cell) => on_one_line(&cell.before.plain_text(), MAX_NAME),
+                None => self.title_for(&automation.role, to, row)?,
+            };
+            for cell in &mut changes {
+                for held in [&mut cell.before, &mut cell.after] {
+                    if let Cell::Text(text) = held {
+                        *text = on_one_line(text, MAX_NAME);
+                    }
+                }
+            }
+            planned.push(PlannedRow {
+                title,
+                changes,
+                hidden: hidden.into_iter().map(|cell| cell.field).collect(),
+            });
+        }
+        let mut fields = database.fields;
+        fields.retain(|field| change.cells.iter().any(|(set, _)| *set == field.id));
+        Ok((fields, planned))
     }
 }

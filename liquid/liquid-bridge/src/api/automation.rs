@@ -1,7 +1,8 @@
 use flutter_rust_bridge::frb;
 use liquid_core::Changed;
 
-use super::database::{BridgeCell, BridgeFilter};
+use super::chart::BridgeMovedCell;
+use super::database::{BridgeCell, BridgeField, BridgeFilter};
 use super::replica::LiquidWorkspace;
 use super::session::{BridgeModelChoice, BridgePermissions};
 use super::templates::BridgeMissing;
@@ -277,18 +278,27 @@ pub struct BridgeRan {
 }
 
 #[frb]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BridgePlannedStep {
     pub what: String,
     pub skipped: Option<String>,
     pub waits: Option<String>,
     #[frb(default = "const []")]
-    pub rows: Vec<String>,
+    pub fields: Vec<BridgeField>,
+    #[frb(default = "const []")]
+    pub rows: Vec<BridgePlannedRow>,
     #[frb(default = 0)]
     pub more: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct BridgePlannedRow {
+    pub title: String,
+    pub changes: Vec<BridgeMovedCell>,
+    pub hidden: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct BridgeTestPlan {
     pub title: String,
     pub steps: Vec<BridgePlannedStep>,

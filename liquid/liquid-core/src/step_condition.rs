@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::assign::on_one_line;
 use crate::automation::{Course, Given, Run, tokens};
 use crate::calculation::value_of;
-use crate::change_rows::MAX_CHANGED_ROWS;
+use crate::change_rows::{MAX_CHANGED_ROWS, PlannedRow};
 use crate::skipped_step::{SkipReason, StepKind, field_names};
 use crate::store::Store;
 use crate::told_name;
@@ -33,16 +33,17 @@ impl From<Step> for AutomationStep {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PlannedStep {
     pub what: String,
     pub skipped: Option<String>,
     pub waits: Option<String>,
-    pub rows: Vec<String>,
+    pub fields: Vec<Field>,
+    pub rows: Vec<PlannedRow>,
     pub more: usize,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TestPlan {
     pub title: String,
     pub steps: Vec<PlannedStep>,
@@ -209,6 +210,7 @@ impl<S: Store> Workspace<S> {
                 what: self.step_text(&fields, &StepKind::of(&step.act))?,
                 skipped: None,
                 waits: None,
+                fields: Vec::new(),
                 rows: Vec::new(),
                 more: 0,
             });
@@ -238,8 +240,9 @@ impl<S: Store> Workspace<S> {
             planned.what = planned
                 .what
                 .replacen("change rows", &format!("change {rows}"), 1);
-            planned.more = change.count - change.titles.len();
-            planned.rows = change.titles;
+            planned.more = change.count - change.rows.len();
+            planned.fields = change.fields;
+            planned.rows = change.rows;
         }
         for (step, needs) in run.waiting {
             let needs = field_names(&fields, &needs);

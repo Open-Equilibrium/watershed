@@ -594,9 +594,23 @@ fn a_step_changes_the_rows_that_match_and_the_test_names_them() {
     let listed = || space.find(query!(Automations)).automations.remove(0);
     assert_eq!(listed().setup, setup);
 
-    let planned = space.test_plan(automation).unwrap().steps.remove(0);
+    let mut planned = space.test_plan(automation).unwrap().steps.remove(0);
     assert_eq!(planned.what, "change 22 rows in “Tasks”");
-    assert_eq!((planned.rows.len(), planned.more), (20, 2));
+    assert_eq!((planned.rows.len(), planned.more), (3, 19));
+    let named: Vec<_> = planned.fields.iter().map(|field| &field.id).collect();
+    assert_eq!(named, [&trip, &note]);
+    let row = planned.rows.remove(0);
+    assert_eq!(row.hidden, Vec::<String>::new());
+    let [text, linked] = &row.changes[..] else {
+        panic!("two changes, not {:?}", row.changes)
+    };
+    assert_eq!(
+        (&text.before.kind, &text.after),
+        (&BridgeCellKind::Empty, &left)
+    );
+    assert_eq!((&text.field, &linked.field), (&note, &trip));
+    assert_eq!(linked.before.links[0].id, lisbon);
+    assert_eq!(linked.after.links, []);
 
     let ran = space.press(trips, lisbon, close).unwrap().remove(0);
     assert_eq!(ran.failure, None);

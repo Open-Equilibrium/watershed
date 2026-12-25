@@ -10,7 +10,7 @@ use liquid_channel::MAX_CHANGE_BYTES;
 
 use crate::Capability::{Apply, Read};
 use crate::agent_grant::{HostLink, Through};
-use crate::change_rows;
+use crate::change_rows::{self, PlannedRow};
 use crate::clock;
 use crate::database::Database;
 use crate::database_query;
@@ -44,7 +44,6 @@ pub const MAX_AUTOMATIONS: usize = 500;
 pub const MAX_CONDITIONS: usize = 20;
 pub const MAX_STEPS: usize = 20;
 pub const MAX_AUTOMATION_TEXT: usize = 1_000;
-const MAX_PLANNED_ROWS: usize = 20;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Trigger {
@@ -161,7 +160,8 @@ fn is_none(count: &usize) -> bool {
 pub(crate) struct Changing {
     pub(crate) step: usize,
     pub(crate) count: usize,
-    pub(crate) titles: Vec<String>,
+    pub(crate) fields: Vec<crate::Field>,
+    pub(crate) rows: Vec<PlannedRow>,
 }
 
 #[derive(Default)]
@@ -1653,18 +1653,13 @@ impl<S: Store> Workspace<S> {
                 Step::ChangeRows(change) => {
                     let rows = self.change_rows(&role, (&table, row), &triggering, change, room)?;
                     if matches!(given, Given::Plan) {
-                        let mut titles = Vec::new();
-                        for (changed, _) in rows.iter().take(MAX_PLANNED_ROWS) {
-                            titles.push(self.title_for(
-                                &automation.role,
-                                &change.table,
-                                changed,
-                            )?);
-                        }
+                        let count = rows.len();
+                        let (fields, rows) = self.rows_as_planned(automation, change, &rows)?;
                         changing.push(Changing {
                             step: at + 1,
-                            count: rows.len(),
-                            titles,
+                            count,
+                            fields,
+                            rows,
                         });
                     }
                     if rows.is_empty() {
@@ -1674,7 +1669,7 @@ impl<S: Store> Workspace<S> {
                         .iter()
                         .filter(|(changed, _)| change.table == table && changed == row)
                     {
-                        open.retain(|open| !cells.iter().any(|(field, _)| field == open));
+                        open.retain(|open| !cells.iter().any(|cell| cell.field == *open));
                     }
                     last.changed += rows.len();
                     touched.push(Document::Table(change.table.clone()));
@@ -1682,7 +1677,15 @@ impl<S: Store> Workspace<S> {
                     let sets = rows.into_iter();
                     let set = Mutation::SetRows {
                         block: change.table.clone(),
-                        sets: sets.map(|(row, cells)| (vec![row], cells)).collect(),
+                        sets: sets
+                            .map(|(row, cells)| {
+                                let cells = cells.into_iter();
+                                (
+                                    vec![row],
+                                    cells.map(|cell| (cell.field, cell.after)).collect(),
+                                )
+                            })
+                            .collect(),
                     };
                     made.push((set, Written::default()));
                 }

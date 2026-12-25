@@ -9,8 +9,10 @@ use liquid_core::{
     CellChange, CellInput, ChangeRows, Created, Error, FieldId, FieldKind as Kind, Filter, Grant,
     MAX_CHANGED_ROWS,
     Match::{self, Is, IsNot, ThisRow},
+    MovedCell,
     Mutation::{self, *},
-    OptionId, Origin, OutsideState, Ran, Request, RowId, Step, Target, Template, Trigger,
+    OptionId, Origin, OutsideState, PlannedStep, Ran, Request, RowId, Step, Target, Template,
+    Trigger,
 };
 
 struct Plans {
@@ -553,35 +555,129 @@ fn an_agent_cannot_save_a_step_over_what_it_may_not_read_nor_start_one() {
     assert_eq!(p.cell(&visa, &status), Select(open));
 }
 
-#[test]
-fn a_test_names_the_rows_before_they_change() {
-    let mut p = Plans::new();
-    let (rome, oslo, open) = (p.rome.clone(), p.oslo.clone(), p.open.clone());
-    p.task("Visa", &oslo, &open);
-    p.task("Hotel", &oslo, &open);
-    p.task("Pass", &rome, &open);
-    let trip = p.trip.clone();
-    let row = CellChange::Remove(CellInput::TriggerRow);
-    let empty = p.step(p.open_ones(), vec![(&trip, row)]);
-    p.save(vec![p.finishes(p.open_ones()), empty]).unwrap();
-    let before = entries(&mut p.w);
+fn plan(p: &mut Plans) -> Vec<(String, Vec<String>)> {
     let automation = p.automation.clone().unwrap();
     let plan = p.w.test_plan(&automation).unwrap();
     assert_eq!((plan.title.as_str(), plan.failure), ("Oslo", None));
-    let steps: Vec<_> = plan
-        .steps
-        .iter()
-        .map(|step| (step.what.as_str(), step.rows.clone()))
+    plan.steps.into_iter().map(planned).collect()
+}
+
+fn planned(step: PlannedStep) -> (String, Vec<String>) {
+    let named = |field: &FieldId| step.fields.iter().find(|known| known.id == *field).unwrap();
+    let text = |change: &MovedCell, cell: &Cell| match cell {
+        Links(rows) => {
+            let name = |row: &RowId| change.links.iter().find(|known| known.id == *row);
+            let names = rows.iter().map(|row| name(row).unwrap().name.clone());
+            names.collect::<Vec<_>>().join(", ")
+        }
+        Select(option) => {
+            let options = &named(&change.field).options;
+            let option = options.iter().find(|known| known.id == *option);
+            option.unwrap().name.clone()
+        }
+        Text(text) => text.clone(),
+        other => format!("{other:?}"),
+    };
+    let mut told: Vec<_> = (step.rows.iter())
+        .map(|row| {
+            let changes = row.changes.iter().map(|change| {
+                let (was, is) = (text(change, &change.before), text(change, &change.after));
+                format!("{}: {was} → {is}", named(&change.field).name)
+            });
+            let hidden = (row.hidden.iter()).map(|field| format!("{}: hidden", named(field).name));
+            let changes: Vec<_> = changes.chain(hidden).collect();
+            format!("{}, {}", row.title, changes.join(", "))
+        })
         .collect();
+    if step.more > 0 {
+        told.push(format!("and {} more", step.more));
+    }
+    (step.what, told)
+}
+
+#[test]
+fn a_test_tells_what_every_row_holds_now_and_then() {
+    let mut p = Plans::new();
+    let (rome, oslo, open) = (p.rome.clone(), p.oslo.clone(), p.open.clone());
+    for title in ["Visa", "Hotel", "Pass", "Train", "Boat"] {
+        p.task(title, &oslo, &open);
+    }
+    p.task("Bag", &rome, &open);
+    let (trips, next) = (p.trips.clone(), p.next.clone());
+    set_cell(&mut p.w, &trips, &oslo, &next, links(&[&rome]));
+    let (trip, title, status) = (p.trip.clone(), p.title.clone(), p.status.clone());
+    let onto = CellChange::Add(CellInput::Trigger(next));
+    let gone = CellChange::Remove(CellInput::TriggerRow);
+    let done = CellChange::Set(CellInput::Value(Select(p.done.clone())));
+    let new = CellChange::Set(CellInput::Value(Text("Settled".into())));
+    let all = vec![(&trip, onto), (&title, new), (&status, done)];
+    let all = p.step(p.open_ones(), all);
+    let settled = p.asks(vec![(&title, Is(Text("Settled".into())))]);
+    let one = p.step(settled, vec![(&trip, gone.clone())]);
+    let none = p.step(p.open_ones(), vec![(&trip, gone)]);
+    let back = CellChange::Add(CellInput::TriggerRow);
+    let away = CellChange::Remove(CellInput::Value(links(&[&rome])));
+    let again = p.asks(vec![(&title, Is(Text("Settled".into())))]);
+    let both = p.step(again, vec![(&trip, away), (&trip, back)]);
+    p.save(vec![all, one, none, both]).unwrap();
+    let before = entries(&mut p.w);
+    let first = |name: &str| {
+        format!("{name}, Trip: Oslo → Oslo, Rome, Name: {name} → Settled, Status: Open → Done")
+    };
+    let then = "Settled, Trip: Oslo, Rome → Rome".to_owned();
+    let moved = "Settled, Trip: Rome → Oslo".to_owned();
     let told = [
         (
-            "change 2 rows in “Tasks”",
-            vec!["Visa".to_owned(), "Hotel".into()],
+            "change 5 rows in “Tasks”".to_owned(),
+            vec![
+                first("Visa"),
+                first("Hotel"),
+                first("Pass"),
+                "and 2 more".into(),
+            ],
         ),
-        ("change 0 rows in “Tasks”", Vec::new()),
+        (
+            "change 5 rows in “Tasks”".into(),
+            vec![then.clone(), then.clone(), then, "and 2 more".into()],
+        ),
+        ("change 0 rows in “Tasks”".into(), Vec::new()),
+        (
+            "change 5 rows in “Tasks”".into(),
+            vec![moved.clone(), moved.clone(), moved, "and 2 more".into()],
+        ),
     ];
-    assert_eq!(steps, told);
+    assert_eq!(plan(&mut p), told);
     assert_eq!(entries(&mut p.w), before);
+}
+
+#[test]
+fn a_test_keeps_back_what_the_role_of_the_automation_may_not_read() {
+    let mut p = Plans::new();
+    let (oslo, open) = (p.oslo.clone(), p.open.clone());
+    p.task("Visa", &oslo, &open);
+    let private = area(&mut p.w, "Private");
+    let clients = table_in_area(&mut p.w, &private, "Clients");
+    let name = first_field(&mut p.w, &clients);
+    let acme = row(&mut p.w, &clients);
+    set_cell(&mut p.w, &clients, &acme, &name, Text("Acme".into()));
+    let client = link(&mut p.w, &p.tasks.clone(), "Client", &clients);
+    let given = CellChange::Set(CellInput::Value(links(&[&acme])));
+    let status = p.status.clone();
+    let done = CellChange::Set(CellInput::Value(Select(p.done.clone())));
+    let step = p.step(p.open_ones(), vec![(&client, given), (&status, done)]);
+    p.save(vec![step]).unwrap();
+    let told = |change: &str| {
+        let what = "change 1 row in “Tasks”".to_owned();
+        vec![(what, vec![format!("Visa, {change}")])]
+    };
+    let open = "Client: Empty → Acme, Status: Open → Done";
+    assert_eq!(plan(&mut p), told(open));
+    let here = Grant {
+        target: Target::Area(p.area.clone()),
+        allows: EDIT,
+    };
+    p.runs_as(vec![here]);
+    assert_eq!(plan(&mut p), told("Status: Open → Done, Client: hidden"));
 }
 
 #[test]
