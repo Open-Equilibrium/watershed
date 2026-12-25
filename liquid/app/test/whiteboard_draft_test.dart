@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
@@ -99,7 +100,13 @@ void main() {
         expect(canvas, paintsExactlyCountTimes(#drawImage, 1));
       }
       final size = tester.getSize(canvas) * tester.view.devicePixelRatio;
-      expect(kept(tester).bytes, size.width.ceil() * size.height.ceil() * 4);
+      expect(
+        kept(tester).bytes,
+        inInclusiveRange(
+          size.width * size.height * 4,
+          (size.width + 2) * (size.height + 2) * 4,
+        ),
+      );
       await pen.up();
       await tester.pumpAndSettle();
       expect(canvas, paintsExactlyCountTimes(#drawPath, count + 1));
@@ -124,11 +131,99 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  for (final ratio in [1.0, 1.5, 2.0]) {
+    testWidgets('a stroke moves nothing already drawn, wherever the Page is '
+        'scrolled, at $ratio', (tester) async {
+      tester.view.devicePixelRatio = ratio;
+      addTearDown(tester.view.reset);
+      await kit.show(tester, [
+        const TextPart('Above'),
+        WhiteboardPart(_everyKind()),
+        TextPart('Below\n' * 60),
+      ]);
+      await tester.tapAt(tester.getTopLeft(canvas) + const Offset(500, 20));
+      await tester.pumpAndSettle();
+      final page = Scrollable.of(tester.element(canvas)).position;
+
+      Future<Uint8List> window() async {
+        final view = tester.binding.renderViews.single;
+        final image = (view.debugLayer! as OffsetLayer).toImageSync(
+          Offset.zero & view.size * ratio,
+        );
+        final bytes = await tester.runAsync(image.toByteData);
+        image.dispose();
+        return bytes!.buffer.asUint8List();
+      }
+
+      Future<void> repaint() async {
+        tester.renderObject(canvas).markNeedsPaint();
+        await tester.pump();
+      }
+
+      Future<void> steady(String step) async {
+        final first = await window();
+        await repaint();
+        expect(kept(tester).bytes, isPositive, reason: step);
+        final shown = await window();
+        kept(tester).see(Object());
+        await repaint();
+        expect(kept(tester).bytes, 0, reason: step);
+        final wanted = await window();
+        await repaint();
+        expect(kept(tester).bytes, isPositive, reason: step);
+        final box = tester.getRect(canvas).deflate(2);
+        final wide = (tester.binding.renderViews.single.size.width * ratio)
+            .ceil();
+        for (final seen in [first, shown]) {
+          var most = 0;
+          for (var y = (box.top * ratio).ceil(); y < box.bottom * ratio; y++) {
+            for (
+              var x = (box.left * ratio).ceil();
+              x < box.right * ratio;
+              x++
+            ) {
+              for (var at = 4 * (y * wide + x); at % 4 < 3; at++) {
+                most = math.max(most, (wanted[at] - seen[at]).abs());
+              }
+            }
+          }
+          expect(most, lessThan(40), reason: '$step at $ratio');
+        }
+      }
+
+      final at = tester.getTopLeft(canvas) + const Offset(60, 200);
+      final pen = await tester.startGesture(at, kind: .mouse);
+      await pen.moveTo(at + const Offset(40, 0));
+      await tester.pump();
+      await steady('in place');
+      for (final to in [0.3, 7.77, 20.5]) {
+        page.jumpTo(to);
+        await tester.pump();
+        await steady('scrolled to $to');
+      }
+      kit.change(
+        mutation(.renameView, page: kit.page, view: kit.views[1].id, text: 'A'),
+      );
+      await tester.pump();
+      await tester.pump();
+      await steady('after a change above');
+      await pen.up();
+      await tester.pumpAndSettle();
+      expect(kept(tester).bytes, 0);
+    });
+  }
+
   testWidgets('what is drawn is as sharp and as new as without the picture', (
     tester,
   ) async {
     final board = await show(tester, _everyKind());
     const size = Size(333.4, 211.7);
+
+    Offset? at = .zero;
+    Size sheet(double ratio) {
+      final reach = size.bottomRight(at ?? .zero) * ratio;
+      return Size(reach.dx.ceilToDouble(), reach.dy.ceilToDouble());
+    }
 
     Future<Uint8List> pixels(
       double ratio,
@@ -138,7 +233,8 @@ void main() {
       final recorder = ui.PictureRecorder();
       final into = Canvas(recorder)
         ..scale(ratio)
-        ..drawColor(ws.card, .src);
+        ..drawColor(ws.card, .src)
+        ..translate(at?.dx ?? 0, at?.dy ?? 0);
       BoardPainter(
         board: board,
         ws: ws,
@@ -148,10 +244,11 @@ void main() {
         dots: true,
         pixelRatio: ratio,
         kept: kept,
+        place: () => at,
       ).paint(into, size);
       final image = recorder.endRecording().toImageSync(
-        (size.width * ratio).ceil(),
-        (size.height * ratio).ceil(),
+        sheet(ratio).width.toInt(),
+        sheet(ratio).height.toInt(),
       );
       final bytes = await tester.runAsync(image.toByteData);
       image.dispose();
@@ -161,17 +258,19 @@ void main() {
     final picture = BoardPicture();
     addTearDown(picture.drop);
     Future<void> same(String step, double ratio, WsPalette ws) async {
-      final wide = (size.width * ratio).ceil();
-      final high = (size.height * ratio).ceil();
+      final wide = sheet(ratio).width.toInt();
+      final high = sheet(ratio).height.toInt();
+      final left = (at!.dx * ratio).ceil();
+      final top = (at.dy * ratio).ceil();
       final wanted = await pixels(ratio, ws, null);
       expect(wanted.toSet().length, greaterThan(20), reason: step);
       for (final round in ['first', 'second', 'third']) {
         final shown = await pixels(ratio, ws, picture);
         var most = 0;
-        for (var at = 0; at < wanted.length; at++) {
-          final pixel = at ~/ 4;
-          if (pixel % wide >= wide - 1 || pixel ~/ wide >= high - 1) continue;
-          most = math.max(most, (wanted[at] - shown[at]).abs());
+        for (var byte = 0; byte < wanted.length; byte++) {
+          final (x, y) = (byte ~/ 4 % wide, byte ~/ 4 ~/ wide);
+          if (x < left || y < top || x >= wide - 1 || y >= high - 1) continue;
+          most = math.max(most, (wanted[byte] - shown[byte]).abs());
         }
         expect(most, lessThan(40), reason: '$step, $round time');
       }
@@ -186,6 +285,17 @@ void main() {
         await same('zoom $zoom at $ratio', ratio, .light);
       }
     }
+    for (final ratio in [1.0, 1.5, 2.0]) {
+      for (final shift in const [Offset(1.5, 1.5), Offset(3.3, 5.77)]) {
+        at = shift;
+        await same('at $shift, $ratio', ratio, .light);
+      }
+    }
+    at = null;
+    await pixels(2, .light, picture);
+    await pixels(2, .light, picture);
+    expect(picture.bytes, 0, reason: 'turned or scaled by what is around it');
+    at = .zero;
     board.zoom = 1;
     await same('dark', 2, .dark);
     await same('light again', 2, .light);

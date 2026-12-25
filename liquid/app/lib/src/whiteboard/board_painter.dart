@@ -32,8 +32,10 @@ class BoardPainter({
   final bool dots = false,
   final double pixelRatio = 1,
   final BoardPicture? kept,
+  final Offset? Function()? place,
+  Listenable? moved,
 }) extends CustomPainter {
-  this : super(repaint: board);
+  this : super(repaint: .merge([board, moved]));
 
   bool get paper => board.paged;
 
@@ -53,11 +55,11 @@ class BoardPainter({
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     if (dots) _dots(canvas, size);
-    if (_kept(size, view) case final image?) {
+    if (_kept(size, view) case (final image, final within)?) {
       canvas
         ..save()
         ..scale(1 / pixelRatio)
-        ..drawImage(image, .zero, Paint())
+        ..drawImage(image, -within, Paint())
         ..restore();
       _place(canvas);
     } else {
@@ -73,9 +75,21 @@ class BoardPainter({
     ..scale(board.zoom)
     ..translate(-board.origin.dx, -board.origin.dy);
 
-  ui.Image? _kept(Size size, Rect view) {
+  static double _pastPixel(double at) =>
+      ((at - at.floorToDouble()) * 1024).roundToDouble() / 1024;
+
+  (ui.Image, Offset)? _kept(Size size, Rect view) {
     final kept = this.kept;
     if (kept == null || board.paged) return null;
+    final at = place?.call();
+    if (at == null) {
+      kept.drop();
+      return null;
+    }
+    final within = Offset(
+      _pastPixel(at.dx * pixelRatio),
+      _pastPixel(at.dy * pixelRatio),
+    );
     final look = (
       board.elements,
       board.origin,
@@ -84,6 +98,7 @@ class BoardPainter({
       board.pictures.drawn,
       size,
       pixelRatio,
+      within,
       ws,
       hidden,
       editing,
@@ -94,10 +109,11 @@ class BoardPainter({
         ..see(look);
       return null;
     }
-    return kept.of(look, size, pixelRatio, (canvas) {
+    final image = kept.of(look, size, pixelRatio, within, (canvas) {
       _place(canvas);
       _stored(canvas, view);
     });
+    return image == null ? null : (image, within);
   }
 
   void _stored(Canvas canvas, Rect view) {

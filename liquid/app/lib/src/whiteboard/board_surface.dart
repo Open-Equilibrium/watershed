@@ -83,6 +83,34 @@ class BoardSurfaceState() extends State<BoardSurface> {
 
   Size _size = .zero;
 
+  final _placed = ValueNotifier<Offset?>(null);
+  var _watched = false;
+
+  Offset? _place() {
+    if (!mounted) return null;
+    return switch (context.findRenderObject()) {
+      final RenderBox box when box.attached => MatrixUtils.getAsTranslation(
+        box.getTransformTo(null),
+      ),
+      _ => null,
+    };
+  }
+
+  Listenable _moves(BuildContext context) {
+    if (!_watched) {
+      _watched = true;
+      _watchPlace();
+    }
+    return .merge([_placed, Scrollable.maybeOf(context)?.position]);
+  }
+
+  void _watchPlace() => afterBuild(() {
+    _watched = !identical(_draft, Draft.none);
+    if (!_watched) return;
+    _placed.value = _place();
+    _watchPlace();
+  });
+
   @override
   void initState() {
     super.initState();
@@ -127,6 +155,7 @@ class BoardSurfaceState() extends State<BoardSurface> {
     _typed.dispose();
     _typing.dispose();
     _picture.drop();
+    _placed.dispose();
     super.dispose();
   }
 
@@ -611,6 +640,10 @@ class BoardSurfaceState() extends State<BoardSurface> {
                           dots: widget.focused && !board.paged,
                           pixelRatio: MediaQuery.devicePixelRatioOf(context),
                           kept: _picture,
+                          place: _place,
+                          moved: board.paged || identical(_draft, Draft.none)
+                              ? null
+                              : _moves(context),
                         ),
                       ),
                     ),

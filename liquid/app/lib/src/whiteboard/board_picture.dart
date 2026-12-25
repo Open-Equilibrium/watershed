@@ -22,27 +22,33 @@ class BoardPicture() {
     Object look,
     Size size,
     double pixelRatio,
+    Offset within,
     void Function(Canvas canvas) draw,
   ) {
     if (look != _look || size.isEmpty) {
       see(look);
       return null;
     }
-    return _image ??= _drawn(size, pixelRatio, draw);
+    return _image ??= _drawn(size, pixelRatio, within, draw);
   }
 
   static Image _drawn(
     Size size,
     double pixelRatio,
+    Offset within,
     void Function(Canvas canvas) draw,
   ) {
     final recorder = PictureRecorder();
-    draw(Canvas(recorder)..scale(pixelRatio));
+    draw(
+      Canvas(recorder)
+        ..translate(within.dx, within.dy)
+        ..scale(pixelRatio),
+    );
     final picture = recorder.endRecording();
     try {
       return picture.toImageSync(
-        (size.width * pixelRatio).ceil(),
-        (size.height * pixelRatio).ceil(),
+        (size.width * pixelRatio + within.dx).ceil(),
+        (size.height * pixelRatio + within.dy).ceil(),
       );
     } finally {
       picture.dispose();
