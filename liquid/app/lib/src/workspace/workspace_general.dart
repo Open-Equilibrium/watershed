@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../format.dart' show plural;
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -11,9 +12,6 @@ import '../menu.dart';
 import 'stored_name.dart';
 import 'workspace_state.dart';
 import 'workspace_switcher.dart';
-
-String _count(int count, String one) =>
-    '$count ${count == 1 ? one : '${one}s'}';
 
 Future<void> renameArea(
   BuildContext context,
@@ -280,8 +278,8 @@ class const _AreaRow({
           children: [
             Expanded(child: Text(area.name)),
             Text(
-              '${_count(state.pages(area.id).value.length, 'Page')}, '
-              '${_count(state.sources(area.id).value.length, 'Source')}',
+              '${plural(state.pages(area.id).value.length, 'Page')}, '
+              '${plural(state.sources(area.id).value.length, 'Source')}',
               style: compactStyle(ws.textMuted),
             ),
             MenuButton<VoidCallback>(

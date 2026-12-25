@@ -34,11 +34,6 @@ extension ModelStages on BridgeLocalModel {
   bool get fits => stage != .tooLittleMemory && stage != .noGraphics;
 
   bool get ready => stage == .ready;
-
-  bool get onItsWay => switch (stage) {
-    .loading || .paused || .interrupted || .checking => true,
-    _ => false,
-  };
 }
 
 extension WaitingStages on BridgeWaiting {

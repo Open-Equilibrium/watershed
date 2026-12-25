@@ -1194,7 +1194,6 @@ class const _Breadcrumb({
                 .firstOrNull;
             final title = shown?.title ?? state.rowPages[open.page]?.title;
             final table = state.tables.value.byId(open.rowOf);
-            final ofRow = open.rowOf != null;
             final template = shown?.template ?? false;
             return LayoutBuilder(
               builder: (context, constraints) {
@@ -1253,126 +1252,8 @@ class const _Breadcrumb({
                         tooltip: 'More',
                         icon: LucideIcons.ellipsis,
                         onSelected: (run) => run(),
-                        entries: (choose) => [
-                          if (!ofRow)
-                            MenuRow(
-                              key: const Key('duplicate page'),
-                              icon: LucideIcons.copy,
-                              label: 'Duplicate',
-                              onTap: () => choose(
-                                () => unawaited(state.duplicatePage(open.page)),
-                              ),
-                            ),
-                          if (!template)
-                            MenuRow(
-                              key: const Key('save as template'),
-                              icon: LucideIcons.filePlus,
-                              label: 'Save as template',
-                              onTap: () => choose(
-                                () => unawaited(
-                                  saveAsTemplate(context, state, open.page),
-                                ),
-                              ),
-                            ),
-                          MenuRow(
-                            key: const Key('copy page link'),
-                            icon: LucideIcons.link,
-                            label: 'Copy link',
-                            onTap: () => choose(
-                              () => unawaited(
-                                writeClipboard('$pageLink${open.page}'),
-                              ),
-                            ),
-                          ),
-                          const MenuDivider(),
-                          MenuRow(
-                            key: const Key('export markdown'),
-                            icon: LucideIcons.fileText,
-                            label: 'Export as Markdown…',
-                            onTap: () => choose(
-                              () => exportMarkdown(context, state, open.page),
-                            ),
-                          ),
-                          if (!ofRow)
-                            MenuRow.custom(
-                              key: const Key('protect page'),
-                              leading: Icon(
-                                LucideIcons.lock,
-                                size: WsMetrics.iconSm,
-                              ),
-                              checked: pageProtected(state, open.page),
-                              onTap: () => choose(
-                                () => unawaited(
-                                  setProtection(
-                                    state,
-                                    page: open.page,
-                                    on: !pageProtected(state, open.page),
-                                  ),
-                                ),
-                              ),
-                              child: const Tooltip(
-                                message: 'Area grants give only Read; only grants naming it give more',
-                                child: Text('Protected'),
-                              ),
-                            ),
-                          const MenuDivider(),
-                          if (ofRow) ...[
-                            if (state.rowPages[open.page]?.startsAgain ?? false)
-                              MenuRow(
-                                key: const Key('start page again'),
-                                icon: LucideIcons.rotateCcw,
-                                label: 'Start again from the template',
-                                onTap: () => choose(
-                                  () => unawaited(
-                                    state.templates.startAgain(open.rowOf!, [
-                                      open.row!,
-                                    ]),
-                                  ),
-                                ),
-                              ),
-                            moveToRow(
-                              () => choose(
-                                () => unawaited(
-                                  moveRows(context, state, open.rowOf!, [
-                                    open.row!,
-                                  ]),
-                                ),
-                              ),
-                            ),
-                            MenuRow(
-                              key: const Key('delete row'),
-                              icon: LucideIcons.trash,
-                              label: 'Delete row',
-                              danger: true,
-                              onTap: () => choose(
-                                () => unawaited(
-                                  deleteRowWithPage(
-                                    context,
-                                    state,
-                                    open.rowOf!,
-                                    open.row!,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ] else
-                            MenuRow(
-                              key: const Key('delete page'),
-                              icon: LucideIcons.trash,
-                              label: 'Delete',
-                              danger: true,
-                              onTap: () => choose(
-                                () => unawaited(
-                                  deletePageAsked(
-                                    context,
-                                    state,
-                                    open.area,
-                                    open.page,
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
+                        entries: (choose) =>
+                            _actions(context, choose, template: template),
                       ),
                       CommentsButton(comments: comments, onPressed: onComments),
                       LiquidIconButton(
@@ -1423,6 +1304,95 @@ class const _Breadcrumb({
         ),
       ),
     );
+  }
+
+  List<Widget> _actions(
+    BuildContext context,
+    ValueChanged<VoidCallback> choose, {
+    required bool template,
+  }) {
+    MenuRow action(
+      String key,
+      IconData icon,
+      String label,
+      VoidCallback run, {
+      bool danger = false,
+    }) => MenuRow(
+      key: Key(key),
+      icon: icon,
+      label: label,
+      danger: danger,
+      onTap: () => choose(run),
+    );
+    final page = open.page;
+    final protected = pageProtected(state, page);
+    return [
+      if (open.rowOf == null)
+        action(
+          'duplicate page',
+          LucideIcons.copy,
+          'Duplicate',
+          () => state.duplicatePage(page),
+        ),
+      if (!template)
+        action(
+          'save as template',
+          LucideIcons.filePlus,
+          'Save as template',
+          () => saveAsTemplate(context, state, page),
+        ),
+      action(
+        'copy page link',
+        LucideIcons.link,
+        'Copy link',
+        () => writeClipboard('$pageLink$page'),
+      ),
+      const MenuDivider(),
+      action(
+        'export markdown',
+        LucideIcons.fileText,
+        'Export as Markdown…',
+        () => exportMarkdown(context, state, page),
+      ),
+      if (open.rowOf == null)
+        MenuRow.custom(
+          key: const Key('protect page'),
+          leading: Icon(LucideIcons.lock, size: WsMetrics.iconSm),
+          checked: protected,
+          onTap: () =>
+              choose(() => setProtection(state, page: page, on: !protected)),
+          child: const Tooltip(
+            message:
+                'Area grants give only Read; only grants naming it give more',
+            child: Text('Protected'),
+          ),
+        ),
+      const MenuDivider(),
+      if ((open.rowOf, open.row) case (final table?, final row?)) ...[
+        if (state.rowPages[page]?.startsAgain ?? false)
+          action(
+            'start page again',
+            LucideIcons.rotateCcw,
+            'Start again from the template',
+            () => state.templates.startAgain(table, [row]),
+          ),
+        moveToRow(() => choose(() => moveRows(context, state, table, [row]))),
+        action(
+          'delete row',
+          LucideIcons.trash,
+          'Delete row',
+          () => deleteRowWithPage(context, state, table, row),
+          danger: true,
+        ),
+      ] else
+        action(
+          'delete page',
+          LucideIcons.trash,
+          'Delete',
+          () => deletePageAsked(context, state, open.area, page),
+          danger: true,
+        ),
+    ];
   }
 }
 

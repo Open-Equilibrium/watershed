@@ -3,6 +3,7 @@ import '../rust/api/chart.dart';
 import '../rust/api/comment.dart';
 import '../rust/api/database.dart';
 import '../rust/api/markdown.dart' show BridgePasted;
+import '../rust/api/role.dart' show BridgeGrant, BridgeRoleSetup;
 import '../rust/api/section.dart' show BridgeParagraph, BridgeRun;
 import '../rust/api/session.dart' show BridgeModelChoice;
 import 'cell_values.dart' show groupKey;
@@ -73,6 +74,8 @@ List<Object?>? _parts(Object? of) => switch (of) {
     (of.from, of.to, of.overTime, of.even),
     of.filters,
   ],
+  BridgeRoleSetup() => [of.name, of.grants, of.sensitive],
+  BridgeGrant() => [(of.kind, of.id, of.allows), of.actions],
   BridgeFilter() => [of.field, of.matches, of.value, of.until, of.moving],
   BridgeCell() => [
     (of.kind, of.text, of.number, of.checked, of.worker),

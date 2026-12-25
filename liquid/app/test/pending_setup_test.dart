@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/pending_setup.dart';
 import 'package:liquid/src/workspace/same_content.dart';
@@ -172,8 +173,27 @@ void main() {
       folded: [if (odd != 9) numberValue(1)],
       totals: [if (odd == 10) const BridgeFieldTotal(field: 'f', total: .sum)],
     );
+    BridgeRoleSetup role([int odd = -1]) => BridgeRoleSetup(
+      name: odd == 0 ? '' : 'n',
+      grants: [
+        BridgeGrant(
+          kind: odd == 1 ? .page : .app,
+          id: odd == 2 ? 'b' : 'a',
+          allows: BridgeAllows(
+            read: true,
+            comment: false,
+            propose: false,
+            apply: odd == 3,
+            approve: false,
+            manage: false,
+          ),
+          actions: odd == 4 ? null : [...'ab'.split('')],
+        ),
+      ],
+      sensitive: [if (odd != 5) .grant],
+    );
     expect(sameContent(tab(), tab(10)), isTrue);
-    for (final (make, parts) in [(setup, 25), (tab, 10)]) {
+    for (final (make, parts) in [(setup, 25), (tab, 10), (role, 6)]) {
       expect(sameContent(make(), make()), isTrue);
       for (var odd = 0; odd < parts; odd++) {
         expect(sameContent(make(), make(odd)), isFalse, reason: '$make $odd');

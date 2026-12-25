@@ -14,6 +14,7 @@ import '../theme/tokens.g.dart';
 import 'automation_tokens.dart' show Token;
 import 'explorer.dart' show untitled;
 import 'lookup.dart';
+import 'pending_setup.dart';
 import 'table_view_parts.dart' show MoreMenu;
 import 'workspace_state.dart';
 
@@ -131,8 +132,6 @@ class _RolesPaneState() extends State<RolesPane> {
   final _name = TextEditingController();
   String? _named;
   bool _editing = false;
-  int _writes = 0;
-  ({String role, BridgeRoleSetup setup, List<BridgeRole> base})? _unsaved;
 
   WorkspaceState get _state => widget.state;
 
@@ -148,45 +147,34 @@ class _RolesPaneState() extends State<RolesPane> {
     super.dispose();
   }
 
-  BridgeRoleSetup _latest(BridgeRole role) {
-    final unsaved = _unsaved;
-    return unsaved != null && unsaved.role == role.id
-        ? unsaved.setup
-        : role.setup;
-  }
+  PendingSetup<BridgeRoleSetup> _pending(BridgeRole role) =>
+      PendingSetup(_state, 'role/${role.id}', role.setup, role.setup, () async {
+        final read = await _state.read(query(.roles));
+        return read.roles.firstWhere((kept) => kept.id == role.id).setup;
+      });
 
-  void _write(BridgeRole role, BridgeRoleSetup setup) {
-    _unsaved = (role: role.id, setup: setup, base: _state.roles.value);
-    _writes++;
-    if (mounted) setState(() {});
-    unawaited(
-      _state
-          .apply(mutation(.setRole, role: role.id, roleSetup: setup))
-          .then<void>(
-            (_) => _writes--,
-            onError: (Object _) {
-              _writes--;
-              if (mounted) {
-                setState(() {
-                  if (identical(_unsaved?.setup, setup)) _unsaved = null;
-                });
-              }
-            },
+  void _edit(
+    BridgeRole role, {
+    String? name,
+    List<BridgeGrant>? grants,
+    List<BridgeSensitive>? sensitive,
+  }) {
+    void show() => mounted ? setState(() {}) : null;
+    _pending(role)
+        .edit(
+          (now) => BridgeRoleSetup(
+            name: name ?? now.name,
+            grants: grants ?? now.grants,
+            sensitive: sensitive ?? now.sensitive,
           ),
-    );
-  }
-
-  void _rename(BridgeRole role, String name) {
-    final latest = _latest(role);
-    if (name == latest.name) return;
-    _write(
-      role,
-      BridgeRoleSetup(
-        name: name,
-        grants: latest.grants,
-        sensitive: latest.sensitive,
-      ),
-    );
+          (next) => _state.apply(
+            mutation(.setRole, role: role.id, roleSetup: next),
+            shouldReport: unreported,
+          ),
+        )
+        .whenComplete(show)
+        .ignore();
+    show();
   }
 
   Future<void> _create() async {
@@ -229,14 +217,8 @@ class _RolesPaneState() extends State<RolesPane> {
   Widget _build(BuildContext context) {
     final ws = context.ws;
     final role = _role;
-    final unsaved = _unsaved;
-    if (unsaved != null &&
-        _writes == 0 &&
-        !identical(_state.roles.value, unsaved.base)) {
-      _unsaved = null;
-    }
     if (role != null) {
-      final name = _latest(role).name;
+      final name = _pending(role).value.name;
       if (_named != role.id || (!_editing && _name.text != name)) {
         _named = role.id;
         writeText(_name, TextEditingValue(text: name));
@@ -319,31 +301,19 @@ class _RolesPaneState() extends State<RolesPane> {
   ) {
     final ws = context.ws;
     final fixed = role.template == .canManage;
-    final latest = _latest(role);
-    final grants = latest.grants;
+    final BridgeRoleSetup(:grants, :sensitive) = _pending(role).value;
     final targets = fixed && grants.every((g) => g.kind == .workspace)
         ? const <_Target>[]
         : _targets(_state);
     String title(BridgeWorkspaceAutomation automation) =>
         titled(automation.setup.name);
-    void setGrants(List<BridgeGrant> grants) => _write(
+    void setGrants(List<BridgeGrant> grants) => _edit(role, grants: grants);
+    void setSensitive(BridgeSensitive kind, bool on) => _edit(
       role,
-      BridgeRoleSetup(
-        name: latest.name,
-        grants: grants,
-        sensitive: latest.sensitive,
-      ),
-    );
-    void setSensitive(BridgeSensitive kind, bool on) => _write(
-      role,
-      BridgeRoleSetup(
-        name: latest.name,
-        grants: grants,
-        sensitive: [
-          for (final each in BridgeSensitive.values)
-            if (each == kind ? on : latest.sensitive.contains(each)) each,
-        ],
-      ),
+      sensitive: [
+        for (final each in BridgeSensitive.values)
+          if (each == kind ? on : sensitive.contains(each)) each,
+      ],
     );
     final muted = TextStyle(color: ws.textMuted);
     Widget label(String text) =>
@@ -359,13 +329,13 @@ class _RolesPaneState() extends State<RolesPane> {
               child: Focus(
                 onFocusChange: (focused) {
                   _editing = focused;
-                  if (!focused) _rename(role, _name.text);
+                  if (!focused) _edit(role, name: _name.text);
                 },
                 child: TextField(
                   key: const Key('role name'),
                   controller: _name,
                   enabled: !fixed,
-                  onSubmitted: (name) => _rename(role, name),
+                  onSubmitted: (name) => _edit(role, name: name),
                   decoration: .collapsed(
                     hintText: untitled,
                     hintStyle: TextStyle(color: ws.textFaint),
@@ -465,7 +435,7 @@ class _RolesPaneState() extends State<RolesPane> {
                           children: [
                             Checkbox(
                               key: Key('sensitive ${kind.name}'),
-                              value: latest.sensitive.contains(kind),
+                              value: sensitive.contains(kind),
                               onChanged: fixed
                                   ? null
                                   : (on) => setSensitive(kind, on ?? false),

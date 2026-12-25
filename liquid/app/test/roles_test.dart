@@ -57,6 +57,34 @@ void main() {
     expect(kit.applied(.removeRole), hasLength(1));
   });
 
+  testWidgets('quick edits of a Role all count, and a refused one is taken '
+      'back and named', (tester) async {
+    final kit = CoreKit();
+    await showBudget(tester, kit);
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, find.text('Roles'));
+    await tap(tester, find.text('New Role'));
+    await tap(tester, find.byKey(const Key('token add grant')));
+    await tap(tester, find.text('Expenses').last);
+    Finder box(String capability) => find.byKey(Key('allow $capability 0'));
+    bool ticked(String capability) =>
+        tester.widget<Checkbox>(box(capability)).value!;
+    await tester.tap(box('Apply'));
+    await tester.pump();
+    await tester.tap(box('Comment'));
+    await tester.pumpAndSettle();
+    final stored = kit.core.ask(.roles).roles.last.setup.grants.single.allows;
+    expect((stored.apply, stored.comment), (true, true));
+
+    kit.core.refuseKinds = {.setRole};
+    await tester.tap(box('Apply'));
+    await tester.pump();
+    expect(ticked('Apply'), isFalse);
+    await tester.pumpAndSettle();
+    expect((ticked('Apply'), ticked('Comment')), (true, true));
+    expectOne(find.textContaining('Liquid did not save this change'));
+  });
+
   testWidgets('Protect… opens at once and lists the Roles when they answer', (
     tester,
   ) async {
