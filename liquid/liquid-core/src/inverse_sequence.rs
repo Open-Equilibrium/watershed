@@ -8,7 +8,7 @@ use automerge::{AutoCommit, ChangeHash, ObjId, ObjType, ReadDoc, ScalarValue, Va
 use crate::chart::READERS;
 use crate::copies::{Copies, Held, Made, Open, Units, Was, fields, was};
 use crate::value_link::mark_kept;
-use crate::{Error, model, section};
+use crate::{Error, marks, model, section};
 
 fn by_name(marks: &[Mark]) -> BTreeMap<&str, Vec<&Mark>> {
     let mut named: BTreeMap<&str, Vec<&Mark>> = BTreeMap::new();
@@ -643,8 +643,7 @@ fn paint(
     mut marks: Vec<Paint>,
     returned: &[(usize, usize)],
 ) -> Result<(), Error> {
-    let mut now = doc.marks(sequence)?;
-    now.sort_by_key(|mark| mark.start);
+    let now = marks::of(doc, sequence, None)?;
     let now = by_name(&now);
     let asked: BTreeSet<String> = marks.iter().map(|mark| mark.name.clone()).collect();
     for name in now.keys().filter(|name| !asked.contains(**name)) {

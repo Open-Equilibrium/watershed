@@ -116,6 +116,7 @@ mod forked_undo;
 mod growing_markdown;
 mod history_entries;
 mod holders;
+mod marks;
 mod mention;
 mod moved_rows;
 mod moving_dates;

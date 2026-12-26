@@ -28,6 +28,7 @@ import '../rust/api/table_files.dart' show BridgeNamedRange;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../kept_looks.dart';
 import 'cell_fill.dart';
 import 'cell_values.dart';
 import 'choice_anchor.dart';
@@ -212,7 +213,7 @@ class _TableBlockState()
     keyAt: _rows.keyAt,
     fieldIn: _nativeField,
     absent: _isAbsent,
-  )..addListener(_changed);
+  )..addListener(_cellsChanged);
 
   late final _range = RangeSelection(cells: _cells, load: _rows.load)
     ..addListener(_rangeChanged);
@@ -314,9 +315,23 @@ class _TableBlockState()
   String get _block => widget.view.block;
   TableWriter get _table => TableWriter(widget.views, _block);
 
+  final _looks = KeptLooks<Object>();
+
+  @override
+  void setState(VoidCallback change) {
+    _looks.clear();
+    super.setState(change);
+  }
+
   void _update(VoidCallback change) => setState(change);
 
-  void _changed() {
+  void _point(VoidCallback change) => super.setState(change);
+
+  void _cellsChanged() => _cells.movedOnly ? _follow(_point) : _changed();
+
+  void _changed() => _follow(_update);
+
+  void _follow(void Function(VoidCallback change) redraw) {
     if (!mounted) return;
     _cells
       ..relocate(_indexOf)
@@ -324,7 +339,7 @@ class _TableBlockState()
     _range.relocate(_indexOf);
     _findPendingRow();
     _rowHandles.read();
-    _update(() {});
+    redraw(() {});
   }
 
   void _moved() {
@@ -423,6 +438,7 @@ class _TableBlockState()
   @override
   void didUpdateWidget(TableBlock oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _looks.clear();
     if (widget.rowReveal != oldWidget.rowReveal) _lookUpRow();
     _compareShown();
   }
@@ -433,6 +449,7 @@ class _TableBlockState()
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _looks.clear();
     final window = MediaQuery.sizeOf(context);
     if (_window != null && window != _window) {
       afterBuild(_moved);
@@ -482,7 +499,7 @@ class _TableBlockState()
     _range
       ..removeListener(_rangeChanged)
       ..dispose();
-    _cells.removeListener(_changed);
+    _cells.removeListener(_cellsChanged);
     _cells.finish();
     for (final finished in _finished) {
       finished();
@@ -502,7 +519,7 @@ class _TableBlockState()
     remove: _removeRow,
     open: _openRow,
     select: _selectRow,
-  )..addListener(_menusChanged);
+  )..addListener(_rowPointed);
 
   final _linkedFields = <String, List<Suggestion>>{};
 
@@ -610,16 +627,34 @@ class _TableBlockState()
                       spacing: WsMetrics.space3,
                       runSpacing: WsMetrics.space2,
                       children: [
-                        SizedBox(width: 260, child: _searchField(boxed: true)),
-                        if (database != null) _modelLine(database),
+                        _looks(
+                          'search',
+                          0,
+                          (_) => SizedBox(
+                            width: 260,
+                            child: _searchField(boxed: true),
+                          ),
+                        ),
+                        if (database != null)
+                          _looks('model', 0, (_) => _modelLine(database)),
                       ],
                     ),
                   )
                 else ...[
-                  _titleLine(database),
-                  _tabStrip(),
+                  _looks('title', _hovered, (_) => _titleLine(database)),
+                  _looks('tabs', 0, (_) => _tabStrip()),
                   if (database != null && database.fields.isNotEmpty)
-                    _setupLine(database, sorts, filters, numberFormat, days),
+                    _looks(
+                      'setup',
+                      0,
+                      (_) => _setupLine(
+                        database,
+                        sorts,
+                        filters,
+                        numberFormat,
+                        days,
+                      ),
+                    ),
                   if (_rows.incomplete || (_joined?.incomplete ?? false))
                     const ClosedTablesNote(),
                   if (database == null && _read1)
