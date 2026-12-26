@@ -661,15 +661,7 @@ fn derived_fields_hide_every_unreadable_reference_from_writes_reads_sorts_and_fi
     };
     set_cell(w, &t, &expense, &receipts, Cell::Files(vec![receipt]));
     let related = field(w, &t, "Payroll", FieldKind::Link);
-    apply(
-        w,
-        Mutation::SetFieldLink {
-            block: t.clone(),
-            field: related.clone(),
-            table: Some(secret.clone()),
-        },
-    )
-    .unwrap();
+    set_field_link(w, &t, &related, &secret);
     set_cell(
         w,
         &t,
@@ -678,15 +670,7 @@ fn derived_fields_hide_every_unreadable_reference_from_writes_reads_sorts_and_fi
         Cell::Links(vec![payroll.clone()]),
     );
     let link = field(w, &t, "Entry", FieldKind::Link);
-    apply(
-        w,
-        Mutation::SetFieldLink {
-            block: t.clone(),
-            field: link.clone(),
-            table: Some(ledger.clone()),
-        },
-    )
-    .unwrap();
+    set_field_link(w, &t, &link, &ledger);
     let direct = chart(w, &page, ChartSource::Table(secret), ChartValue::Count);
     let nested = chart(
         w,
@@ -1166,12 +1150,7 @@ fn a_chart_is_read_whole_or_not_at_all() {
     let secret = table_in_area(w, &archive, "Secret");
     let cost = field(w, &expenses, "Cost", FieldKind::Number);
     let payroll = field(w, &expenses, "Payroll", FieldKind::Link);
-    let link = Mutation::SetFieldLink {
-        block: expenses.clone(),
-        field: payroll.clone(),
-        table: Some(secret.clone()),
-    };
-    apply(w, link).unwrap();
+    set_field_link(w, &expenses, &payroll, &secret);
     let expense = row(w, &expenses);
     set_cell(w, &expenses, &expense, &cost, Cell::Number(42.0));
     let hidden = row(w, &secret);

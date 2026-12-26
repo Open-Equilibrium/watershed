@@ -72,12 +72,7 @@ impl Walk {
         let (table, _) = table(&mut workspace, &first, "Costs");
         let amount = field(&mut workspace, &table, "Amount", FieldKind::Number);
         let links = field(&mut workspace, &table, "Links", FieldKind::Link);
-        let link = Mutation::SetFieldLink {
-            block: table.clone(),
-            field: links.clone(),
-            table: Some(table.clone()),
-        };
-        apply(&mut workspace, link).unwrap();
+        set_field_link(&mut workspace, &table, &links, &table);
         let rows = [(); 3].map(|()| row(&mut workspace, &table));
         let (app, _) = create_app(&mut workspace, &first, SOURCE);
         Self {

@@ -1140,17 +1140,7 @@ fn deleting_a_table_takes_its_formula_readers_of_a_chart_and_undo_restores_them(
     ) else {
         panic!("a Table")
     };
-    let Created::Field(field) = created(
-        &mut workspace,
-        Mutation::AddField {
-            block: table.clone(),
-            place: Place::Last,
-            name: "Share".into(),
-            kind: FieldKind::Formula,
-        },
-    ) else {
-        panic!("a field")
-    };
+    let field = table_reads::field(&mut workspace, &table, "Share", FieldKind::Formula);
     apply(
         &mut workspace,
         Mutation::SetFieldFormula {
@@ -1796,6 +1786,20 @@ fn a_fully_bold_legacy_block_does_not_spread_its_bold_into_the_next_paragraph() 
     );
 }
 
+fn table_in_area(workspace: &mut Workspace<MemoryStore>, area: AreaId, name: &str) -> BlockId {
+    let Created::Table(table) = created(
+        workspace,
+        Mutation::CreateTable {
+            id: None,
+            area,
+            name: name.into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    table
+}
+
 #[test]
 fn a_database_block_from_before_tables_opens_as_a_table_view_with_its_rows() {
     use automerge::ActorId;
@@ -1805,27 +1809,8 @@ fn a_database_block_from_before_tables_opens_as_a_table_view_with_its_rows() {
 
     let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (area, _) = new_page(&mut source);
-    let Created::Table(table) = created(
-        &mut source,
-        Mutation::CreateTable {
-            id: None,
-            area,
-            name: "Trips".into(),
-        },
-    ) else {
-        panic!("a Table")
-    };
-    let Created::Field(city) = created(
-        &mut source,
-        Mutation::AddField {
-            block: table.clone(),
-            place: Place::Last,
-            name: "City".into(),
-            kind: FieldKind::Text,
-        },
-    ) else {
-        panic!("a Field")
-    };
+    let table = table_in_area(&mut source, area, "Trips");
+    let city = table_reads::field(&mut source, &table, "City", FieldKind::Text);
     let cells = vec![(city.clone(), Cell::Text("Lisbon".into()))];
     apply(
         &mut source,
@@ -1963,26 +1948,8 @@ fn a_legacy_database_that_cannot_be_copied_leaves_its_page_and_the_other_pages_m
 
     let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (area, _) = new_page(&mut source);
-    let Created::Table(trips) = created(
-        &mut source,
-        Mutation::CreateTable {
-            id: None,
-            area: area.clone(),
-            name: "Trips".into(),
-        },
-    ) else {
-        panic!("a Table")
-    };
-    let Created::Table(places) = created(
-        &mut source,
-        Mutation::CreateTable {
-            id: None,
-            area,
-            name: "Places".into(),
-        },
-    ) else {
-        panic!("a Table")
-    };
+    let trips = table_in_area(&mut source, area.clone(), "Trips");
+    let places = table_in_area(&mut source, area, "Places");
     let mut source = source.into_store();
 
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
@@ -2049,27 +2016,8 @@ fn two_views_of_one_legacy_database_migrate_to_one_table_that_both_show() {
 
     let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (area, _) = new_page(&mut source);
-    let Created::Table(trips) = created(
-        &mut source,
-        Mutation::CreateTable {
-            id: None,
-            area,
-            name: "Trips".into(),
-        },
-    ) else {
-        panic!("a Table")
-    };
-    let Created::Field(city) = created(
-        &mut source,
-        Mutation::AddField {
-            block: trips.clone(),
-            place: Place::Last,
-            name: "City".into(),
-            kind: FieldKind::Text,
-        },
-    ) else {
-        panic!("a Field")
-    };
+    let trips = table_in_area(&mut source, area, "Trips");
+    let city = table_reads::field(&mut source, &trips, "City", FieldKind::Text);
     apply(
         &mut source,
         Mutation::AddRow {
@@ -2151,58 +2099,15 @@ fn legacy_linked_tables() -> Legacy {
 
     let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (area, _) = new_page(&mut source);
-    let Created::Table(places) = created(
+    let places = table_in_area(&mut source, area.clone(), "Places");
+    let visits = table_reads::field(&mut source, &places, "Visits", FieldKind::Number);
+    let lisbon = table_reads::row(
         &mut source,
-        Mutation::CreateTable {
-            id: None,
-            area: area.clone(),
-            name: "Places".into(),
-        },
-    ) else {
-        panic!("a Table")
-    };
-    let Created::Field(visits) = created(
-        &mut source,
-        Mutation::AddField {
-            block: places.clone(),
-            place: Place::Last,
-            name: "Visits".into(),
-            kind: FieldKind::Number,
-        },
-    ) else {
-        panic!("a Field")
-    };
-    let Created::Row(lisbon) = created(
-        &mut source,
-        Mutation::AddRow {
-            block: places.clone(),
-            place: Place::Last,
-            cells: vec![(visits.clone(), Cell::Number(42.0))],
-        },
-    ) else {
-        panic!("a Row")
-    };
-    let Created::Table(trips) = created(
-        &mut source,
-        Mutation::CreateTable {
-            id: None,
-            area,
-            name: "Trips".into(),
-        },
-    ) else {
-        panic!("a Table")
-    };
-    let Created::Field(place) = created(
-        &mut source,
-        Mutation::AddField {
-            block: trips.clone(),
-            place: Place::Last,
-            name: "Place".into(),
-            kind: FieldKind::Link,
-        },
-    ) else {
-        panic!("a Field")
-    };
+        &places,
+        vec![(visits.clone(), Cell::Number(42.0))],
+    );
+    let trips = table_in_area(&mut source, area, "Trips");
+    let place = table_reads::field(&mut source, &trips, "Place", FieldKind::Link);
     apply(
         &mut source,
         Mutation::SetFieldLink {
@@ -2349,37 +2254,13 @@ fn a_migrated_section_follows_a_legacy_database_on_a_later_page() {
 
     let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (area, _) = new_page(&mut source);
-    let Created::Table(places) = created(
+    let places = table_in_area(&mut source, area, "Places");
+    let visits = table_reads::field(&mut source, &places, "Visits", FieldKind::Number);
+    let lisbon = table_reads::row(
         &mut source,
-        Mutation::CreateTable {
-            id: None,
-            area,
-            name: "Places".into(),
-        },
-    ) else {
-        panic!("a Table")
-    };
-    let Created::Field(visits) = created(
-        &mut source,
-        Mutation::AddField {
-            block: places.clone(),
-            place: Place::Last,
-            name: "Visits".into(),
-            kind: FieldKind::Number,
-        },
-    ) else {
-        panic!("a Field")
-    };
-    let Created::Row(lisbon) = created(
-        &mut source,
-        Mutation::AddRow {
-            block: places.clone(),
-            place: Place::Last,
-            cells: vec![(visits.clone(), Cell::Number(42.0))],
-        },
-    ) else {
-        panic!("a Row")
-    };
+        &places,
+        vec![(visits.clone(), Cell::Number(42.0))],
+    );
     let mut source = source.into_store();
 
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
@@ -2459,16 +2340,7 @@ fn a_migrated_section_follows_a_legacy_database_on_a_later_page() {
 fn a_legacy_database_on_a_protected_page_migrates_to_a_table_with_the_same_write_access() {
     let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (area, _) = new_page(&mut source);
-    let Created::Table(trips) = created(
-        &mut source,
-        Mutation::CreateTable {
-            id: None,
-            area,
-            name: "Trips".into(),
-        },
-    ) else {
-        panic!("a Table")
-    };
+    let trips = table_in_area(&mut source, area, "Trips");
     let mut source = source.into_store();
 
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
@@ -2570,16 +2442,7 @@ fn migrated_trips(
 ) -> (Workspace<MemoryStore>, BlockId, PageId, Vec<RoleId>) {
     let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (area, _) = new_page(&mut source);
-    let Created::Table(trips) = created(
-        &mut source,
-        Mutation::CreateTable {
-            id: None,
-            area,
-            name: "Trips".into(),
-        },
-    ) else {
-        panic!("a Table")
-    };
+    let trips = table_in_area(&mut source, area, "Trips");
     let mut source = source.into_store();
 
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
@@ -2729,27 +2592,8 @@ fn a_legacy_database_view_keeps_its_sort_and_filter_as_its_table_view() {
 
     let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (area, _) = new_page(&mut source);
-    let Created::Table(trips) = created(
-        &mut source,
-        Mutation::CreateTable {
-            id: None,
-            area,
-            name: "Trips".into(),
-        },
-    ) else {
-        panic!("a Table")
-    };
-    let Created::Field(amount) = created(
-        &mut source,
-        Mutation::AddField {
-            block: trips.clone(),
-            place: Place::Last,
-            name: "Amount".into(),
-            kind: FieldKind::Number,
-        },
-    ) else {
-        panic!("a Field")
-    };
+    let trips = table_in_area(&mut source, area, "Trips");
+    let amount = table_reads::field(&mut source, &trips, "Amount", FieldKind::Number);
     let mut source = source.into_store();
 
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
@@ -2796,16 +2640,7 @@ fn restoring_a_revision_from_before_the_migration_shows_the_table_view_not_a_pla
 
     let mut source = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (area, _) = new_page(&mut source);
-    let Created::Table(trips) = created(
-        &mut source,
-        Mutation::CreateTable {
-            id: None,
-            area,
-            name: "Trips".into(),
-        },
-    ) else {
-        panic!("a Table")
-    };
+    let trips = table_in_area(&mut source, area, "Trips");
     let mut source = source.into_store();
 
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
@@ -2855,16 +2690,7 @@ fn undoing_back_to_a_database_block_from_before_the_migration_shows_the_table_vi
 
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (area, page) = new_page(&mut workspace);
-    let Created::Table(trips) = created(
-        &mut workspace,
-        Mutation::CreateTable {
-            id: None,
-            area,
-            name: "Trips".into(),
-        },
-    ) else {
-        panic!("a Table")
-    };
+    let trips = table_in_area(&mut workspace, area, "Trips");
     let doc = workspace.page_doc(&page).unwrap();
     model::insert(
         doc,

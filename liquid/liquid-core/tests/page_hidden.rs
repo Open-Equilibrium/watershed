@@ -55,12 +55,7 @@ impl Desk {
         let name = w.database(&pay).unwrap().unwrap().fields[0].id.clone();
         let amount = field(&mut w, &pay, "Secret amount", FieldKind::Number);
         let to_pay = field(&mut w, &table, "To pay", FieldKind::Link);
-        let link = Mutation::SetFieldLink {
-            block: table.clone(),
-            field: to_pay.clone(),
-            table: Some(pay.clone()),
-        };
-        apply(&mut w, link).unwrap();
+        set_field_link(&mut w, &table, &to_pay, &pay);
         let mut hidden = Vec::new();
         for at in 0..2 + dice.roll(4) {
             let title = format!("Secret {at}");

@@ -483,12 +483,7 @@ fn the_title_of_a_row_is_its_first_field_that_is_not_the_id() {
     let area = t.w.areas().unwrap()[0].id.clone();
     let other = table_in_area(&mut t.w, &area, "Contracts");
     let link = field(&mut t.w, &other, "Request", FieldKind::Link);
-    let to = Mutation::SetFieldLink {
-        block: other.clone(),
-        field: link.clone(),
-        table: Some(t.table.clone()),
-    };
-    apply(&mut t.w, to).unwrap();
+    set_field_link(&mut t.w, &other, &link, &t.table);
     let contract = self::row(&mut t.w, &other);
     set_cell(
         &mut t.w,
