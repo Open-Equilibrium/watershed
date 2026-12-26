@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/diff/file_tile.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 
 import 'core_kit.dart';
+import 'diff_kit.dart';
 import 'focus_kit.dart';
 import 'seam_kit.dart';
 
@@ -154,13 +156,7 @@ void main() {
     (tester) async {
       await _openDraft(tester);
       await tap(tester, find.text('Review changes'));
-      for (
-        var tabs = 0;
-        tabs < 40 && FocusManager.instance.primaryFocus?.debugLabel != 'files';
-        tabs++
-      ) {
-        await key(tester, .tab);
-      }
+      await tabToFiles(tester);
       for (final (step, name, source)
           in <(LogicalKeyboardKey, String, Matcher)>[
             (.arrowUp, 'app.ts', findsOneWidget),
@@ -172,7 +168,10 @@ void main() {
           tester.getSemantics(inside(find.byType(FileTile), find.text(name))),
           isSemantics(isSelected: true, isLiveRegion: true),
         );
+        final ring = inside(find.byType(FileTile), find.byType(FocusRing));
+        expect(tester.widget<FocusRing>(ring).shown, isTrue);
       }
+      expect(ringedHeaders(tester), isEmpty);
     },
   );
 

@@ -99,6 +99,8 @@ class const StackedDiff({
   required final Map<String, GlobalKey> keys,
   required final ScrollController controller,
   final DiffPlace? place,
+  final String? chosen,
+  final FocusNode? focus,
   final DiffComments? comments,
   final Widget? Function(BridgeFileChange change)? headerTrailing,
   final Iterable<Widget> Function(BridgeFileChange change, DiffLine line)?
@@ -223,10 +225,11 @@ class StackedDiffState() extends State<StackedDiff> {
     var at = index;
     for (final change in widget.files) {
       if (at == 0) {
-        return _Header(
+        return DiffHeader(
           key: widget.keys.putIfAbsent(change.path, GlobalKey.new),
           change: change,
           collapsed: widget.collapsed.contains(change.path),
+          focus: change.path == widget.chosen ? widget.focus : null,
           onTap: () => widget.onToggle(change.path),
           trailing: widget.headerTrailing?.call(change),
         );
@@ -433,10 +436,11 @@ class const _Row({
   }
 }
 
-class const _Header({
+class const DiffHeader({
   super.key,
   required final BridgeFileChange change,
   required final bool collapsed,
+  final FocusNode? focus,
   required final VoidCallback onTap,
   final Widget? trailing,
 }) extends StatelessWidget {
@@ -451,31 +455,54 @@ class const _Header({
         onTap: onTap,
         child: Container(
           height: 36,
-          padding: const .symmetric(horizontal: WsMetrics.space4),
           decoration: BoxDecoration(
             color: ws.subtle,
             border: Border(top: BorderSide(color: ws.border)),
           ),
-          child: Row(
+          child: Stack(
+            fit: .expand,
             children: [
-              Icon(
-                collapsed ? LucideIcons.chevronRight : LucideIcons.chevronDown,
-                size: 14,
-                color: ws.textFaint,
-              ),
-              const SizedBox(width: WsMetrics.space2),
-              Expanded(
-                child: Text(
-                  change.shown,
-                  overflow: .ellipsis,
-                  style: monoStyle(context),
+              if (focus case final focus?)
+                Padding(
+                  padding: const .all(2 * WsMetrics.focusWidth),
+                  child: ListenableBuilder(
+                    listenable: focus,
+                    builder: (context, _) => FocusRing(
+                      shown: focus.hasPrimaryFocus,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: .circular(WsMetrics.radius),
+                      ),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                ),
+              Padding(
+                padding: const .symmetric(horizontal: WsMetrics.space4),
+                child: Row(
+                  children: [
+                    Icon(
+                      collapsed
+                          ? LucideIcons.chevronRight
+                          : LucideIcons.chevronDown,
+                      size: 14,
+                      color: ws.textFaint,
+                    ),
+                    const SizedBox(width: WsMetrics.space2),
+                    Expanded(
+                      child: Text(
+                        change.shown,
+                        overflow: .ellipsis,
+                        style: monoStyle(context),
+                      ),
+                    ),
+                    Text(
+                      '+${change.added} −${change.removed}',
+                      style: smallStyle(ws.textFaint),
+                    ),
+                    ?trailing,
+                  ],
                 ),
               ),
-              Text(
-                '+${change.added} −${change.removed}',
-                style: smallStyle(ws.textFaint),
-              ),
-              ?trailing,
             ],
           ),
         ),

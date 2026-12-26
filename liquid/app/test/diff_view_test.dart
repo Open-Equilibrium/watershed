@@ -22,6 +22,7 @@ import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'fake_backend.dart';
+import 'diff_kit.dart';
 import 'focus_kit.dart';
 
 void main() {
@@ -136,6 +137,32 @@ void main() {
       expect(rect.bottom, lessThanOrEqualTo(list.bottom));
     },
   );
+
+  testWidgets('the header of the chosen file shows the focus while the file '
+      'tree is hidden', (tester) async {
+    await show(
+      tester,
+      turns: twoTurns,
+      changes: [fileOf('a.txt'), fileOf('src/b.txt')],
+      patches: {
+        for (final name in ['a.txt', 'src/b.txt'])
+          name: '@@ -0,0 +1 @@\n+$name\n',
+      },
+    );
+    expect(ringedHeaders(tester), isEmpty);
+    await tap(tester, find.text('Hide file tree'));
+    expect(ringedHeaders(tester), ['a.txt']);
+    await key(tester, .arrowDown);
+    expect(ringedHeaders(tester), ['src/b.txt']);
+    await key(tester, .arrowLeft);
+    expect(ringedHeaders(tester), ['a.txt']);
+    await key(tester, .arrowRight);
+    expect(ringedHeaders(tester), ['src/b.txt']);
+
+    await tap(tester, find.bySemanticsLabel('Comment on line 1').first);
+    await tap(tester, find.byKey(const Key('diff-comment-field')));
+    expect(ringedHeaders(tester), isEmpty);
+  });
 
   testWidgets('⌥↓ and ⌥↑ go to the next change, also in the next file, and ↓ '
       'to the next file; changed lines are walked anew', (tester) async {

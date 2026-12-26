@@ -205,6 +205,9 @@ class _PullRequestCodeState()
   @override
   DiffSettingsController get diffSettings => widget.settings;
 
+  @override
+  bool get treeShown => _treeShown;
+
   void _read() {
     generation++;
     _readHidden = _hideWhitespace;
@@ -669,6 +672,8 @@ class _PullRequestCodeState()
       collapsed: collapsed,
       onToggle: toggleFile,
       keys: fileKeys,
+      chosen: walkedFile,
+      focus: treeShown ? null : filesFocus,
       controller: diffScroll,
       comments: _comments(),
       headerTrailing: _viewedBox,
@@ -681,7 +686,7 @@ class _PullRequestCodeState()
         _toolbar(),
         Expanded(
           child: withFileKeys(
-            child: withTree(show: _treeShown, files: changes, stack: stack),
+            child: withTree(files: changes, stack: stack),
           ),
         ),
       ],

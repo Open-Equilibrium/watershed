@@ -31,7 +31,13 @@ mixin DiffFiles<T extends StatefulWidget> on State<T> {
 
   Iterable<String> get unchangedFiles => const [];
 
+  bool get treeShown => true;
+
   String? get shownFile => selectedFile;
+
+  String? get walkedFile => treeShown || walkedFiles.contains(shownFile)
+      ? shownFile
+      : walkedFiles.firstOrNull;
 
   Iterable<String> get walkedFiles => stackedFiles.map((change) => change.path);
 
@@ -80,7 +86,7 @@ mixin DiffFiles<T extends StatefulWidget> on State<T> {
   void _move(int step) {
     final files = [...walkedFiles];
     if (files.isEmpty) return;
-    final index = files.indexWhere((path) => path == shownFile);
+    final index = files.indexWhere((path) => path == walkedFile);
     final next = (index < 0 ? (step > 0 ? -1 : files.length) : index) + step;
     if (next >= 0 && next < files.length) reveal(files[next]);
   }
@@ -195,7 +201,6 @@ mixin DiffFiles<T extends StatefulWidget> on State<T> {
       );
 
   Widget withTree({
-    bool show = true,
     required List<BridgeFileChange> files,
     required Widget stack,
     List<Widget> above = const [],
@@ -204,7 +209,7 @@ mixin DiffFiles<T extends StatefulWidget> on State<T> {
     crossAxisAlignment: .stretch,
     children: [
       Expanded(flex: 3, child: stack),
-      if (show)
+      if (treeShown)
         Expanded(
           flex: 2,
           child: DecoratedBox(

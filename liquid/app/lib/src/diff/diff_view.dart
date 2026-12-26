@@ -80,6 +80,9 @@ class _DiffViewState() extends State<DiffView> with Listening, DiffFiles {
   DiffSettingsController get diffSettings => widget.settings;
 
   @override
+  bool get treeShown => widget.settings.value.fileTree;
+
+  @override
   void initState() {
     super.initState();
     listen(_thread.diff.changed, _show);
@@ -523,7 +526,6 @@ class _DiffViewState() extends State<DiffView> with Listening, DiffFiles {
         ),
         Expanded(
           child: withTree(
-            show: settings.fileTree,
             files: withoutHiddenTests,
             marksFocus: false,
             stack: ValueListenableBuilder(
@@ -531,6 +533,8 @@ class _DiffViewState() extends State<DiffView> with Listening, DiffFiles {
               builder: (context, saved, _) => StackedDiff(
                 key: _stack,
                 place: _place,
+                chosen: walkedFile,
+                focus: treeShown ? null : filesFocus,
                 files: stackedFiles,
                 generation: generation,
                 load: _load,

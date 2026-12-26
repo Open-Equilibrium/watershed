@@ -19,6 +19,7 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
 import 'file_clipboard.dart';
+import 'diff_kit.dart';
 import 'focus_kit.dart';
 
 const _pr = BridgeBranchPullRequest(
@@ -158,17 +159,17 @@ void main() {
       files: [aFile, pullFileOf('README.md')],
       threads: [threadOf('t1', path: 'src/a.rs', line: 2)],
     );
+    await tabToFiles(tester);
+    expect(ringedHeaders(tester), ['src/a.rs']);
+    await key(tester, .arrowDown);
+    expect(ringedHeaders(tester), ['README.md']);
+
     await tap(tester, find.text('Show file tree'));
-    for (
-      var tabs = 0;
-      tabs < 40 && FocusManager.instance.primaryFocus?.debugLabel != 'files';
-      tabs++
-    ) {
-      await key(tester, .tab);
-    }
+    expect(ringedHeaders(tester), isEmpty);
+    await tabToFiles(tester);
     final folded = inside(find.byType(FileTile), find.text('a.rs'));
     for (final (step, name) in <(LogicalKeyboardKey, String)>[
-      (.arrowDown, 'a.rs'),
+      (.arrowUp, 'a.rs'),
       (.arrowDown, 'README.md'),
       (.arrowUp, 'a.rs'),
     ]) {
