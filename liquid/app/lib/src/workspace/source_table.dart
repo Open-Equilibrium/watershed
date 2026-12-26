@@ -30,10 +30,12 @@ class _SourceTableState() extends State<SourceTable> {
   static const _minColumn = 128.0;
 
   final _across = ScrollController();
+  final _down = ScrollController();
 
   @override
   void dispose() {
     _across.dispose();
+    _down.dispose();
     super.dispose();
   }
 
@@ -131,39 +133,35 @@ class _SourceTableState() extends State<SourceTable> {
         const sides = 2 * WsMetrics.space7;
         final reading = math.min(box.maxWidth - sides, WsMetrics.widthReading);
         final table = math.max(reading, file.columns.length * _minColumn);
-        return Scrollbar(
-          controller: _across,
-          child: SingleChildScrollView(
-            controller: _across,
-            scrollDirection: .horizontal,
-            child: SizedBox(
-              width: math.max(box.maxWidth, table + sides),
-              child: CustomScrollView(
-                slivers: [
-                  SliverPadding(
-                    padding: const .fromLTRB(
-                      WsMetrics.space7,
-                      28,
-                      WsMetrics.space7,
-                      WsMetrics.space8,
-                    ),
-                    sliver: SliverCrossAxisConstrained(
-                      maxCrossAxisExtent: table,
-                      child: SliverList.list(
-                        children: [
-                          for (final part in head) _held(part, reading),
-                          line([
-                            for (final column in file.columns) column.name,
-                          ], header: true),
-                          for (final row in file.rows) line(row),
-                          for (final part in tail) _held(part, reading),
-                        ],
-                      ),
-                    ),
+        return WideScroll(
+          width: math.max(box.maxWidth, table + sides),
+          across: _across,
+          down: _down,
+          child: CustomScrollView(
+            controller: _down,
+            slivers: [
+              SliverPadding(
+                padding: const .fromLTRB(
+                  WsMetrics.space7,
+                  28,
+                  WsMetrics.space7,
+                  WsMetrics.space8,
+                ),
+                sliver: SliverCrossAxisConstrained(
+                  maxCrossAxisExtent: table,
+                  child: SliverList.list(
+                    children: [
+                      for (final part in head) _held(part, reading),
+                      line([
+                        for (final column in file.columns) column.name,
+                      ], header: true),
+                      for (final row in file.rows) line(row),
+                      for (final part in tail) _held(part, reading),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
         );
       },

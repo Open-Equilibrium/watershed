@@ -15,6 +15,7 @@ import 'package:liquid/src/agent/file_table.dart';
 import 'package:liquid/src/agent/file_tree.dart';
 import 'package:liquid/src/agent/files_panel.dart';
 import 'package:liquid/src/agent/media_page.dart';
+import 'package:liquid/src/agent/rows_table.dart';
 import 'package:liquid/src/agent/sealed_page.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/diff/review_comment_views.dart';
@@ -903,6 +904,31 @@ void main() {
     expectOne(cell);
     expectOne(find.text('Event'));
   });
+
+  testWidgets('a wide table scrolls by the bar at the edge of the panel', (
+    tester,
+  ) async {
+    final reads = _Reads();
+    addTearDown(reads.dispose);
+    final wide = List.filled(40, 'column').join(',');
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: FileTable(
+          name: 'a.csv',
+          text: [
+            wide,
+            for (var row = 1; row < 90; row++) 'row $row,$wide',
+          ].join('\n'),
+          delimiter: ',',
+          find: reads,
+        ),
+      ),
+    );
+    expectOne(find.text('row 1'));
+    await dragScrollbar(tester, tester.getRect(find.byType(RowsTable)));
+    expectNone(find.text('row 1'));
+  }, variant: TargetPlatformVariant.only(.linux));
 
   testWidgets('a table finds only in the cells its rows have', (tester) async {
     final reads = _Reads();

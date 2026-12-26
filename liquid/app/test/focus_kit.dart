@@ -143,6 +143,38 @@ Future<void> typeInto(WidgetTester tester, Finder field, String text) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> confirmComposed(
+  WidgetTester tester,
+  Finder field,
+  String text,
+) async {
+  textIn(tester, field).focus.requestFocus();
+  await tester.pump();
+  final typed = TextEditingValue(
+    text: text,
+    selection: .collapsed(offset: text.length),
+    composing: TextRange(start: 0, end: text.length),
+  );
+  tester.testTextInput.updateEditingValue(typed);
+  await tester.pumpAndSettle();
+  await key(tester, .enter);
+  expect(textIn(tester, field).controller.text, text);
+  tester.testTextInput.updateEditingValue(typed.copyWith(composing: .empty));
+  await tester.pumpAndSettle();
+}
+
+Future<void> dragScrollbar(WidgetTester tester, Rect page) async {
+  final edge = page.topRight + const Offset(-4, 12);
+  final pointer = TestPointer(1, .mouse);
+  await tester.sendEventToBinding(pointer.hover(edge));
+  await tester.sendEventToBinding(pointer.scroll(const Offset(0, 1)));
+  await tester.pumpAndSettle();
+  final thumb = await tester.startGesture(edge, kind: .mouse);
+  await thumb.moveBy(const Offset(0, 100));
+  await thumb.up();
+  await tester.pumpAndSettle();
+}
+
 LineFieldState linesIn(WidgetTester tester, Finder at) => tester.state(
   find.descendant(of: at, matching: find.byType(LineField), matchRoot: true),
 );

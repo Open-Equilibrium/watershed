@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../after_build.dart';
+import '../controls.dart';
 import '../found_text.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -97,38 +98,32 @@ class _RowsTableState() extends State<RowsTable> {
           container: true,
           label: widget.name,
           child: SelectionArea(
-            child: Scrollbar(
-              controller: _across,
-              child: SingleChildScrollView(
-                controller: _across,
-                scrollDirection: .horizontal,
-                child: SizedBox(
-                  width: width,
-                  child: ListenableBuilder(
-                    listenable: _across,
-                    builder: (context, _) {
-                      final left = _across.hasClients ? _across.offset : 0.0;
-                      final first = _columnAt(left);
-                      final last = _columnAt(left + box.maxWidth) + 1;
-                      Widget row(int index) =>
-                          _row(ws, index, left, first, last);
-                      return Column(
-                        crossAxisAlignment: .stretch,
-                        children: [
-                          row(0),
-                          Expanded(
-                            child: ListView.builder(
-                              key: const Key('table rows'),
-                              controller: _down,
-                              itemCount: _rows.length - 1,
-                              itemBuilder: (context, index) => row(index + 1),
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
+            child: WideScroll(
+              width: width,
+              across: _across,
+              down: _down,
+              child: ListenableBuilder(
+                listenable: _across,
+                builder: (context, _) {
+                  final left = _across.hasClients ? _across.offset : 0.0;
+                  final first = _columnAt(left);
+                  final last = _columnAt(left + box.maxWidth) + 1;
+                  Widget row(int index) => _row(ws, index, left, first, last);
+                  return Column(
+                    crossAxisAlignment: .stretch,
+                    children: [
+                      row(0),
+                      Expanded(
+                        child: ListView.builder(
+                          key: const Key('table rows'),
+                          controller: _down,
+                          itemCount: _rows.length - 1,
+                          itemBuilder: (context, index) => row(index + 1),
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
           ),

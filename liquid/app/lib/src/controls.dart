@@ -554,6 +554,32 @@ class const LargeDialog({
   );
 }
 
+class const WideScroll({
+  super.key,
+  required final double width,
+  required final ScrollController across,
+  required final ScrollController down,
+  required final Widget child,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Scrollbar(
+    controller: down,
+    notificationPredicate: (notification) =>
+        notification.metrics.axis == .vertical,
+    child: Scrollbar(
+      controller: across,
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+        child: SingleChildScrollView(
+          controller: across,
+          scrollDirection: .horizontal,
+          child: SizedBox(width: width, child: child),
+        ),
+      ),
+    ),
+  );
+}
+
 class const LoadingRow({super.key}) extends StatefulWidget {
   @override
   State<LoadingRow> createState() => _LoadingRowState();

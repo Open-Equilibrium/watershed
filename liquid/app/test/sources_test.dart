@@ -10,6 +10,7 @@ import 'package:liquid/src/reveal_file.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/workspace/pdf_pages.dart';
 import 'package:liquid/src/workspace/source_page.dart';
+import 'package:liquid/src/workspace/source_table.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 
@@ -146,6 +147,22 @@ void main() {
     expect(at('Column 20'), lessThan(page.right));
     expect(tester.getTopLeft(caption), captionAt);
   });
+
+  testWidgets('a wide CSV Source scrolls by the bar at the edge of its page', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('October')]);
+    final names = [for (var at = 1; at <= 20; at++) 'Column $at'].join(',');
+    write('wide.csv', [for (var row = 0; row < 90; row++) names].join('\n'));
+    await addFrom(tester, 'add file source');
+    await tester.tap(inSidebar('wide.csv'));
+    await settle(tester);
+
+    final caption = find.byKey(const Key('source caption'));
+    expectOne(caption);
+    await dragScrollbar(tester, tester.getRect(find.byType(SourceTable)));
+    expectNone(caption);
+  }, variant: TargetPlatformVariant.only(.linux));
 
   testWidgets('a folder Source unfolds in the Explorer, and its files open in '
       'the same view with the breadcrumb leading back', (tester) async {
