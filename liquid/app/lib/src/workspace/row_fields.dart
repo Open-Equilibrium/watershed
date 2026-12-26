@@ -43,7 +43,7 @@ class _RowFieldsState() extends State<RowFields> {
   final _pickText = TextEditingController();
   final _texts = <String, TextEditingController>{};
   String? _typing;
-  String? _refusedText;
+  final _unreadable = <String, String>{};
   bool _closed = false;
 
   @override
@@ -147,13 +147,13 @@ class _RowFieldsState() extends State<RowFields> {
     if (field.kind == .number) {
       final number = parseNumber(trimmed, _data.numbers);
       if (trimmed.isNotEmpty && number == null) {
-        if (_refusedText != text) {
+        if (_unreadable[field.id] != text) {
           _data.views.state.report('“$text” is no number.');
         }
-        _refusedText = text;
+        _unreadable[field.id] = text;
         return;
       }
-      _refusedText = null;
+      _unreadable.remove(field.id);
       if (number == null) {
         if (held != null) _write(field, emptyValue);
       } else if (held?.number != number) {
@@ -337,7 +337,7 @@ class _RowFieldsState() extends State<RowFields> {
     return Focus(
       onFocusChange: (focused) {
         _typing = focused ? field.id : null;
-        if (!focused) _typed(field, text.text);
+        focused ? _unreadable.remove(field.id) : _typed(field, text.text);
       },
       onKeyEvent: (_, event) => _key(field, event),
       child: _reviewed(

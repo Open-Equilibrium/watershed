@@ -114,6 +114,38 @@ void main() {
     expect(written(), isEmpty);
   });
 
+  testWidgets('every number field of a row says that its entry is no number', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      TablePart(
+        expenses,
+        fields: [
+          ...expenseFields,
+          const BridgeField(
+            id: 'tax',
+            name: 'Tax',
+            kind: .number,
+            options: [],
+            formula: '',
+          ),
+        ],
+      ),
+    ]);
+    final told = <String>[];
+    kit.workspace.notify = (_, text, {undo, open, openLabel}) => told.add(text);
+    await kit.workspace.openRow(kit.views.single.block, kit.id('r1'));
+    await tester.pumpAndSettle();
+    final fields = inside(find.byType(RowFields), find.byType(TextField));
+    final amount = fields.at(fields.evaluate().length - 2);
+    for (final field in [amount, fields.last, amount]) {
+      await tester.enterText(field, 'n/a');
+      primaryFocus!.unfocus();
+      await tester.pumpAndSettle();
+    }
+    expect(told, List.filled(3, '“n/a” is no number.'));
+  });
+
   group('date picker', () {
     final picker = find.byKey(const Key('date picker'));
     Finder inPicker(Finder finder) => inside(picker, finder);
