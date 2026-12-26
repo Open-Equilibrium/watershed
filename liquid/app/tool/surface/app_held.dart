@@ -32,6 +32,7 @@ final class AppHeld(final AppLink link, final AppSurfaces surfaces)
   double? height;
   double width = 0;
   (double, double)? Function() sight = () => null;
+  Rect? Function() place = () => null;
   Json around = const {};
   double window = 0;
   bool showsPicture = false;
@@ -63,6 +64,7 @@ final class AppHeld(final AppLink link, final AppSurfaces surfaces)
   void see({required bool on}) {
     final (top, view) = sight() ?? (0.0, window);
     tell('seen', {'seen': on, 'top': top, 'height': view});
+    if (place() case final at? when on) surface?.place(at);
   }
 
   void renew(Json next) {

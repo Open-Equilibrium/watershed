@@ -16,6 +16,7 @@ export async function start({ env = {}, size = [1100, 900] } = {}) {
     env: { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR, HOME: home, CFFIXED_USER_HOME: home, LIQUID_TRIAL: "1", APP_LAB: join(LAB, "app_lab"), APP_WORKER: join(LAB, "Trial.app/Contents/MacOS/liquid-app-worker"), ...env },
     stdio: ["pipe", "pipe", "pipe"],
   });
+  process.on("exit", () => child.kill("SIGKILL"));
   const said = [];
   createInterface({ input: child.stderr }).on("line", line => said.push(line));
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();

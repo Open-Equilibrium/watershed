@@ -75,7 +75,7 @@ for (const [name, env] of Object.entries({
   await trial.act("open", { apps: apps("hostile"), sealed: true });
   await wait(800);
   console.log(`\n== ${name}\nafter the hostile App: taken = ${await trial.run("return String(window.taken) + ' ' + document.querySelectorAll('script, iframe, link').length + ' foreign elements'")}, requests: ${hits.length}`);
-  await trial.run(`page.take(${JSON.stringify(forged)}); return 1`).catch(error => console.log("forged:", error.message.split("\n")[0]));
+  await trial.run(`surface.page().take({ tree: JSON.parse(${JSON.stringify(forged)}) }); return 1`).catch(error => console.log("forged:", error.message.split("\n")[0]));
   await wait(400);
   await trial.run("document.querySelectorAll('a').forEach(link => link.click()); return 1");
   await wait(1200);

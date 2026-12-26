@@ -69,10 +69,12 @@ const CHECKS = {
     await open(trial, "dashboard", "form", "dashboard", "form", "dashboard");
     const at = await inside(trial, "const { left, top, width, height } = [...document.querySelectorAll('.tools button')][2].getBoundingClientRect(); return [left + width / 2, top + height / 2, document.querySelectorAll('tbody tr').length]");
     const { most } = await trial.state();
-    for (const pause of [0, 60, 150]) {
+    for (const pause of [30, 60, 100, 150]) {
+      await trial.act("focus", { at: "after" });
       await trial.act("scroll", { to: most });
       await live(trial, 0, false);
       await wait(800);
+      await trial.click(60, 400);
       await trial.act("scroll", { to: 0 });
       await wait(pause);
       const { live: [was], boxes: [[x, y]] } = await trial.state();
@@ -109,7 +111,7 @@ const CHECKS = {
     await open(trial, "form", "form", "form", "form", "form", "form");
     for (const [name, to] of [["near", 300], ["far", 2600]]) {
       await trial.act("scroll", { to, ms: 700 });
-      for (let at = 0; at < 14; at++) await trial.shot(join(out, `flash-${name}-${String(at).padStart(2, "0")}.png`));
+      for (let at = 0; at < 40; at++) await trial.shot(join(out, `flash-${name}-${String(at).padStart(2, "0")}.png`));
       await wait(1000);
       await trial.shot(join(out, `flash-${name}-end.png`));
     }

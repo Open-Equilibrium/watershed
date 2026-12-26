@@ -33,12 +33,19 @@ class AppSurfaceViewState() extends State<AppSurfaceView> {
     super.initState();
     _app
       ..sight = _sight
+      ..place = _place
       ..heard = _heard
       ..addListener(_changed);
   }
 
   void _changed() {
     if (mounted) setState(() {});
+  }
+
+  Rect? _place() {
+    final box = mounted ? context.findRenderObject() : null;
+    if (box is! RenderBox || !box.hasSize || !box.attached) return null;
+    return box.localToGlobal(.zero) & box.size;
   }
 
   (double, double)? _sight() {
@@ -123,6 +130,7 @@ class AppSurfaceViewState() extends State<AppSurfaceView> {
     _app
       ..removeListener(_changed)
       ..sight = (() => null)
+      ..place = (() => null)
       ..heard = null;
     _focus.dispose();
     super.dispose();
@@ -132,6 +140,8 @@ class AppSurfaceViewState() extends State<AppSurfaceView> {
   Widget build(BuildContext context) => Focus(
     focusNode: _focus,
     onFocusChange: (on) => unawaited(_focused(on)),
+    onKeyEvent: (_, event) =>
+        _inside && (_app.surface?.key(event) ?? false) ? .handled : .ignored,
     child: SizedBox(
       height: widget.height ?? _app.height ?? 40,
       child: LayoutBuilder(

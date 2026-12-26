@@ -57,6 +57,12 @@ final class WebKitSurface(final int id, final void Function() _gone)
   );
 
   @override
+  void place(Rect inWindow) {}
+
+  @override
+  bool key(KeyEvent event) => false;
+
+  @override
   Widget view() => _view;
 
   @override

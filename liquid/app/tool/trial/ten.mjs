@@ -37,38 +37,42 @@ export async function settled(trial, ms = 40_000) {
 
 if (process.argv[1].endsWith("ten.mjs")) {
   for (let run = 0; run < Number(runs); run++) for (const count of counts.split(",").map(Number)) for (const way of names) {
-    const trial = await start({ env: WAYS[way] ?? {} });
-    const shown = await trial.act("open", { apps: apps(...Array.from({ length: count }, (_, at) => at % 2 ? "form" : "dashboard")), sealed: way !== "own" });
-    keep(`shown ${count}`, way, { first: Math.max(...shown.slice(0, 2)), all: Math.max(...shown) });
-    await settled(trial);
-    await wait(3000);
-    const memory = async name => {
+    const open = async () => {
+      const trial = await start({ env: WAYS[way] ?? {} });
+      const shown = await trial.act("open", { apps: apps(...Array.from({ length: count }, (_, at) => at % 2 ? "form" : "dashboard")), sealed: way !== "own" });
+      await settled(trial);
+      return [trial, shown];
+    };
+    const memory = async (trial, name) => {
       const used = await spent(trial, 8000);
       const { live } = await trial.state();
       keep(`${name} ${count}`, way, { ...used, live: live?.filter(Boolean).length ?? count });
     };
-    await memory("rest");
+    const [trial, shown] = await open();
+    keep(`shown ${count}`, way, { first: Math.max(...shown.slice(0, 2)), all: Math.max(...shown) });
+    await wait(3000);
+    await memory(trial, "rest");
     const { most } = await trial.state();
     if (count >= 10) {
       await trial.act("scroll", { to: most, ms: 6000 });
       await wait(3000);
-      await memory("after a trip");
-      await trial.act("scroll", { to: 0 });
-      await wait(2500);
-      const { wakes } = await trial.state();
-      if (wakes?.length) keep(`wake ${count}`, way, spread(wakes));
-      for (const speed of [600, 2400]) {
+      await memory(trial, "after a trip");
+      await trial.stop();
+      const [next] = await open();
+      for (const pass of ["first", "second"]) for (const speed of [600, 2400]) {
         const to = Math.min(most, speed * 4);
         const ms = to / speed * 1000;
-        await trial.native("watch", { region: [170, 60, 760, 800] });
-        await trial.act("scroll", { to, ms: Math.round(ms) });
-        keep(`scroll ${count} at ${speed}`, way, gaps(await trial.native("watched"), ms));
-        await wait(1500);
-        await trial.act("scroll", { to: 0 });
-        await wait(1500);
+        await next.native("watch", { region: [170, 60, 760, 800] });
+        await next.act("scroll", { to, ms: Math.round(ms) });
+        keep(`scroll ${count} at ${speed}, ${pass}`, way, gaps(await next.native("watched"), ms));
+        await wait(1000);
+        await next.act("scroll", { to: 0 });
+        await wait(1000);
       }
-    }
-    await trial.stop();
+      const { wakes } = await next.state();
+      if (wakes?.length) keep(`wake ${count}`, way, spread(wakes));
+      await next.stop();
+    } else await trial.stop();
   }
   process.exit(0);
 }

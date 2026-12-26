@@ -109,25 +109,16 @@ final class AppPage: WKWebView, WKScriptMessageHandler, WKNavigationDelegate, WK
     if superview == nil || superview === parking { park() }
   }
 
-  private func keepingKeys(_ move: () -> Void) {
-    let writes = hasKeys || window?.firstResponder === self
-    let holder = window
-    move()
-    if writes, let holder, window === holder { holder.makeFirstResponder(self) }
-  }
-
   func park() {
     guard let parking else { return }
-    if superview !== parking {
-      keepingKeys { parking.addSubview(self, positioned: .below, relativeTo: nil) }
-    }
+    if superview !== parking { parking.addSubview(self, positioned: .below, relativeTo: nil) }
     autoresizingMask = []
     frame = NSRect(origin: .zero, size: wide)
     setAccessibilityHidden(true)
   }
 
   func show(in place: NSView) {
-    keepingKeys { place.addSubview(self) }
+    place.addSubview(self)
     frame = place.bounds
     autoresizingMask = [.width, .height]
     setAccessibilityHidden(false)
@@ -249,6 +240,24 @@ final class AppPage: WKWebView, WKScriptMessageHandler, WKNavigationDelegate, WK
   override func becomeFirstResponder() -> Bool {
     defer { tell(["type": "taken"]) }
     return super.becomeFirstResponder()
+  }
+
+  override func resignFirstResponder() -> Bool {
+    let writes = super.resignFirstResponder()
+    if writes { takeKeysBack(5) }
+    return writes
+  }
+
+  private func takeKeysBack(_ tries: Int) {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak self] in
+      guard let self, tries > 0, let holder = self.parking?.window, holder.firstResponder === holder
+      else { return }
+      if self.superview === self.parking || self.superview is AppPlace, self.window === holder {
+        holder.makeFirstResponder(self)
+      } else {
+        self.takeKeysBack(tries - 1)
+      }
+    }
   }
 
   override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
@@ -442,19 +451,21 @@ final class TrialLab {
       "rightdown": .rightMouseDown, "rightup": .rightMouseUp,
     ]
     if let type = mouse[kind] {
+      let real = args["real"] as? Bool == true
       let event = NSEvent.mouseEvent(
         with: type, location: place, modifierFlags: flags, timestamp: now,
         windowNumber: window.windowNumber, context: nil, eventNumber: 0,
         clickCount: args["clicks"] as? Int ?? 1, pressure: kind == "up" ? 0 : 1)
       guard let event else { return }
+      if real { return window.sendEvent(event) }
       let target = kind == "drag" || kind == "up" ? pressed ?? under(place) : under(place)
       switch kind {
       case "down":
         pressed = target
         if target.acceptsFirstResponder { window.makeFirstResponder(target) }
-        target.mouseDown(with: event)
+        target === drawing ? controller.mouseDown(with: event) : target.mouseDown(with: event)
       case "up":
-        target.mouseUp(with: event)
+        target === drawing ? controller.mouseUp(with: event) : target.mouseUp(with: event)
         pressed = nil
       case "move":
         controller.mouseMoved(with: event)
@@ -558,7 +569,9 @@ final class TrialLab {
     switch method {
     case "post":
       post(args)
-      result(nil)
+      let place = NSPoint(
+        x: args["x"] as? Double ?? 0, y: Double(window.frame.height) - (args["y"] as? Double ?? 0))
+      result("\(type(of: under(place)))")
     case "size":
       if let size = args["size"] as? [Double] {
         window.setFrame(NSRect(x: 60, y: 60, width: size[0], height: size[1]), display: true)

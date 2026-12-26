@@ -11,8 +11,10 @@ abstract interface class AppEngine {
 abstract interface class AppSurface {
   Future<void> tell(String message);
   void size(Size size);
+  void place(Rect inWindow);
   Widget view();
   Future<ui.Image?> picture();
   Future<void> focus({required bool on});
+  bool key(KeyEvent event);
   Future<void> close();
 }

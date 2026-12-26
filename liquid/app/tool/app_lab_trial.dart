@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -121,6 +122,15 @@ class _StageState() extends State<_Stage> {
   var _size = 1.0;
   SemanticsHandle? _semantics;
   final _shortcuts = <String>[];
+  final _pointers = <String>[];
+
+  @override
+  void initState() {
+    super.initState();
+    GestureBinding.instance.pointerRouter.addGlobalRoute(
+      (event) => _pointers.add('${event.runtimeType} ${event.position}'),
+    );
+  }
 
   Future<Object?> act(Json asked) async {
     switch (asked['do']) {
@@ -176,6 +186,7 @@ class _StageState() extends State<_Stage> {
           'focus': _focused(),
           'shortcuts': _shortcuts,
           'text': _text.text,
+          'pointers': _pointers.reversed.take(4).toList(),
           'servers': [for (final app in _apps) app.link.pid],
           'boxes': [
             for (final app in _apps)
