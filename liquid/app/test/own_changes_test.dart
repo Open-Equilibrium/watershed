@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:flutter/widgets.dart' show Key, Rect;
+import 'package:flutter/widgets.dart' show Key;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -144,7 +144,7 @@ void main() {
         WhiteboardPart([_stroke(20, 20)]),
       ]);
       final board = kit.boardOf(tester);
-      if (paged) board.sheets = const [Rect.fromLTWH(0, 0, 600, 800)];
+      if (paged) board.sheets = const [.fromLTWH(0, 0, 600, 800)];
       board.notifyListeners();
       await tester.pumpAndSettle();
       kit.core.refuseNext = 1;

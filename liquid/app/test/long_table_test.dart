@@ -103,7 +103,7 @@ void main() {
           page: kit.page,
           view: view.id,
           tab: view.tabs.first.id,
-          layout: BridgeLayout.calendar,
+          layout: .calendar,
         ),
       );
       await tester.pumpAndSettle();
