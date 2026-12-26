@@ -294,7 +294,8 @@ fn a_view_joins_an_address_with_text_and_adds_the_like_where_it_lacks() {
 
 #[test]
 fn an_address_that_becomes_a_number_says_what_does_not_fit() {
-    let mut contacts = Contacts::new(FieldKind::Text, HELD.map(|text| Cell::Text(text.into())));
+    let held = [HELD[0], "1010", HELD[2], HELD[3], HELD[4]];
+    let mut contacts = Contacts::new(FieldKind::Text, held.map(|text| Cell::Text(text.into())));
     contacts.address(AddressKind::Phone).unwrap();
     let (table, field) = (contacts.table(), contacts.field.clone());
     let workspace = &mut contacts.shown.workspace;
@@ -307,7 +308,7 @@ fn an_address_that_becomes_a_number_says_what_does_not_fit() {
         months: Vec::new(),
     };
     let told = workspace.conversion(&table, &field, (FieldKind::Number, false), &region);
-    let kept = [HELD[0], HELD[1], HELD[3]].map(str::to_owned).to_vec();
+    let kept = [HELD[0], HELD[2], HELD[3]].map(str::to_owned).to_vec();
     let wanted = Conversion {
         values: 4,
         fitting: 1,
