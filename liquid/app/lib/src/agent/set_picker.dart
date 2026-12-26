@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/thread_tools.dart';
 import '../session/agents_state.dart';
@@ -10,6 +11,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'adjust_tools.dart';
+import 'end_work.dart';
 import 'session_card_layout.dart';
 import 'session_card_rows.dart';
 import 'permissions_menu.dart' show StartChip;
@@ -85,12 +87,7 @@ class const _SetLabel({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final title = Text(
-      name,
-      maxLines: 1,
-      overflow: .ellipsis,
-      style: uiStyle(ws.text),
-    );
+    final title = OneLine(name, uiStyle(ws.text));
     final note = Text(
       detail,
       maxLines: 1,
@@ -156,6 +153,9 @@ class _SetPickerState() extends State<SetPicker> {
     widget.thread.tools,
     widget.thread.status,
     widget.thread.starting,
+    widget.thread.queued,
+    widget.thread.turns,
+    widget.thread.activity,
     widget.thread.model,
     widget.thread.providers,
     widget.state.agents.composing,
@@ -163,6 +163,8 @@ class _SetPickerState() extends State<SetPicker> {
   ]);
 
   ThreadTools get _tools => widget.thread.tools;
+
+  bool get _endable => _tools.reachesLost || _tools.held;
 
   void _explain() => _tip.currentState?.ensureTooltipVisible();
 
@@ -189,7 +191,11 @@ class _SetPickerState() extends State<SetPicker> {
         if (shown.pending)
           'A change to ${setName(sets, shown.setId)} waits until the current '
               'work finishes.',
-        _tools.closed ? setClosed : _applies,
+        _tools.held
+            ? setHeld
+            : _tools.closed
+            ? setClosed
+            : _applies,
       ].join('\n'),
     );
     if (_tools.adjustable) {
@@ -202,6 +208,20 @@ class _SetPickerState() extends State<SetPicker> {
               : () => choose(() => showAdjustTools(context, widget.thread)),
         ),
         const MenuDivider(),
+      ]);
+    }
+    if (_endable) {
+      final thread = widget.thread;
+      entries.addAll([
+        const MenuDivider(),
+        MenuRow(
+          key: const Key('end work'),
+          icon: LucideIcons.square,
+          label: '${endingLabel(1, thread.queuedMessages)}…',
+          danger: true,
+          onTap: () =>
+              choose(() => showEndWork(context, widget.state, [thread.place])),
+        ),
       ]);
     }
     return entries;
@@ -234,11 +254,15 @@ class _SetPickerState() extends State<SetPicker> {
           key: const Key('capability set'),
           container: true,
           button: true,
-          enabled: !closed,
+          enabled: !closed || _endable,
           label: label,
           child: Tooltip(
             key: _tip,
-            message: closed ? setClosed : label,
+            message: _tools.held
+                ? setHeld
+                : closed
+                ? setClosed
+                : label,
             excludeFromSemantics: !closed,
             child: InkWell(
               borderRadius: .circular(WsMetrics.radiusRound),
@@ -247,7 +271,7 @@ class _SetPickerState() extends State<SetPicker> {
                 if (closed && focused) _explain();
                 if (!focused) Tooltip.dismissAllToolTips();
               },
-              onTap: closed ? _explain : open,
+              onTap: closed && !_endable ? _explain : open,
               child: ExcludeSemantics(
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: widget.maxWidth),
@@ -298,7 +322,12 @@ class const AgentSetRow({
       fromChecked: true,
       width: _menuWidth,
       group: cardTapGroup,
-      listenable: .merge([thread.tools, thread.status]),
+      listenable: .merge([
+        thread.tools,
+        thread.status,
+        thread.turns,
+        thread.activity,
+      ]),
       onOpen: () => unawaited(thread.tools.read()),
       onSelected: (set) {
         if (set != agent.setId) {
@@ -339,21 +368,12 @@ class const AgentSetRow({
             child: Row(
               mainAxisAlignment: .spaceBetween,
               children: [
-                const Flexible(
-                  flex: 3,
-                  child: Text(
-                    'Capability set',
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                  ),
-                ),
+                const Flexible(flex: 3, child: OneLine('Capability set', null)),
                 Flexible(
                   flex: 2,
-                  child: Text(
+                  child: OneLine(
                     setName(sets, agent.setId),
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                    style: small(ws.textFaint),
+                    small(ws.textFaint),
                   ),
                 ),
               ],

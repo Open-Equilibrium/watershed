@@ -4,13 +4,18 @@ import '../addressed_text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../menu.dart' show touchTarget;
 import 'choice_anchor.dart';
+import 'table_view_parts.dart' show touchFirst;
+
+double get tokenHeight => touchFirst ? touchTarget : 30;
 
 class const Token({
   super.key,
   required final String name,
   required final String label,
   required final List<Choice> choices,
+  final List<String> means = const [],
   final bool reference = false,
   final bool danger = false,
   final bool add = false,
@@ -27,8 +32,10 @@ class const Token({
         ? (Colors.transparent, ws.textFaint, ws.borderStrong)
         : (ws.subtle, ws.text, ws.border);
     return QueryAnchor(
-      menu: choosing(choices, again: false),
-      height: WsMetrics.rowMenu * choices.length + 2 * WsMetrics.space2,
+      menu: choosing(choices, again: false, means: means),
+      height:
+          WsMetrics.rowMenu * (choices.length + means.length) +
+          2 * WsMetrics.space2,
       anchor: (toggle, _) => Semantics(
         button: true,
         child: InkWell(
@@ -36,7 +43,7 @@ class const Token({
           borderRadius: .circular(WsMetrics.radius),
           onTap: choices.isEmpty ? null : toggle,
           child: Container(
-            height: 30,
+            height: tokenHeight,
             padding: const .symmetric(horizontal: WsMetrics.space4),
             decoration: roundedBox(fill, border: border),
             child: Row(
@@ -85,7 +92,7 @@ class const TokenField({
     final ws = context.ws;
     return Container(
       width: width,
-      height: 30,
+      height: tokenHeight,
       padding: const .symmetric(horizontal: WsMetrics.space3),
       alignment: .centerLeft,
       decoration: roundedBox(ws.subtle, border: ws.border),

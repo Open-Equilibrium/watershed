@@ -78,8 +78,11 @@ impl<S: Store> Workspace<S> {
                 }
             }
             let (mut column, values) = whole.ok_or(Error::WrongKind)?;
-            for (row, value) in made.iter_mut().zip(values) {
+            for ((row, value), given) in made.iter_mut().zip(values).zip(&cells) {
                 if value != Cell::Empty {
+                    if given.outside.is_some() {
+                        row.outside.clone_from(&given.outside);
+                    }
                     row.cells.push((column.field.id.clone(), value));
                 }
             }
@@ -138,12 +141,19 @@ impl<S: Store> Workspace<S> {
         (change, by_person): (&TableChange, bool),
         id: Option<&ViewId>,
     ) -> Result<Written, Error> {
-        let table = &change.table;
-        let mut written = self.write_filled_table((page, after), name, table, id)?;
+        let mut written = self.write_filled_table((page, after), name, &change.table, id)?;
         self.hold_new(&mut written);
-        let database = self.database(table)?.ok_or(Error::NotFound)?;
-        let first = database.fields.first().ok_or(Error::NotFound)?.id.clone();
         let mut change = change.clone();
+        self.onto_first_field(&mut change)?;
+        let created: Option<Created> = written.created.take();
+        written.absorb(self.write_change_tables(std::slice::from_ref(&change), by_person)?);
+        written.created = created;
+        Ok(written)
+    }
+
+    pub(crate) fn onto_first_field(&mut self, change: &mut TableChange) -> Result<(), Error> {
+        let database = self.database(&change.table)?.ok_or(Error::NotFound)?;
+        let first = database.fields.first().ok_or(Error::NotFound)?.id.clone();
         let given = change.fields.iter_mut().find(|field| !field.added);
         if let Some(given) = given {
             let named = std::mem::replace(&mut given.field, first.clone());
@@ -156,9 +166,6 @@ impl<S: Store> Workspace<S> {
             let cells = change.rows.iter_mut().flat_map(|row| &mut row.cells);
             cells.for_each(|(field, _)| own(field));
         }
-        let created: Option<Created> = written.created.take();
-        written.absorb(self.write_table_change(&change, by_person)?);
-        written.created = created;
-        Ok(written)
+        Ok(())
     }
 }

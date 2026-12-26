@@ -185,7 +185,7 @@ extension _TableBlockJoined on _TableBlockState {
     try {
       await data.addTo(
         table,
-        data.cellsFor(table, JoinedData.wanted(filters)) ?? const {},
+        data.cellsFor(table, _state.newRowValues(filters)) ?? const {},
         filters,
         after: above,
       );
@@ -196,7 +196,7 @@ extension _TableBlockJoined on _TableBlockState {
     final data = _joinedNow;
     if (data == null) return _NewRow(onTap: () => unawaited(_addRow()));
     final filters = _liveFilters;
-    final offered = data.offered(JoinedData.wanted(filters));
+    final offered = data.offered(_state.newRowValues(filters));
     if (_entering && offered.isNotEmpty) {
       return NewRowEntry(
         data: data,

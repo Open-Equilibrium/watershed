@@ -102,7 +102,7 @@ impl Device {
         assert!(order.calls && order.message.contains("help workspace"));
         let thread = self.begun(&root, number, order.message);
         assert_eq!(
-            space.send_start(start.clone(), thread.clone(), over.clone()),
+            space.send_starts(vec![start.clone()], thread.clone(), over.clone()),
             Ok(true)
         );
         assert!(space.accept_start(start, over).unwrap().is_some());

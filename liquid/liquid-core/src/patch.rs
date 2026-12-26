@@ -1,18 +1,19 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use automerge::legacy::{ObjectId, OpId};
+use automerge::legacy::{ObjectId, OpId, OpType};
 use automerge::transaction::Transactable;
 use automerge::{
-    AutoCommit, Change, ObjId, ObjType, Patch, PatchAction, Prop, ROOT, ReadDoc, ScalarValue,
-    Value, ValueRef,
+    AutoCommit, Change, ChangeHash, ObjId, ObjType, Patch, PatchAction, Prop, ROOT, ReadDoc,
+    ScalarValue, Span, Value, ValueRef, hydrate,
 };
 
 use crate::Error;
 use crate::model::{self, DELETED, WRITTEN};
 use crate::numbering;
+use crate::section::{lay, letters};
 use crate::template::Names;
 
-fn key(patch: &Patch) -> Option<&str> {
+pub(crate) fn key(patch: &Patch) -> Option<&str> {
     match &patch.action {
         PatchAction::PutMap { key, .. } | PatchAction::DeleteMap { key } => Some(key),
         _ => None,
@@ -103,12 +104,56 @@ impl Holders {
     }
 }
 
+pub(crate) fn made_by(change: &Change, object: &ObjId) -> bool {
+    matches!(object, ObjId::Id(counter, actor, _)
+        if actor == change.actor_id()
+            && (change.start_op().get()..=change.max_op()).contains(counter))
+}
+
+fn typed_in(doc: &AutoCommit, change: &Change) -> HashSet<ObjId> {
+    let mut left: HashMap<OpId, ObjId> = HashMap::new();
+    for (at, operation) in (change.start_op().get()..).zip(&change.decode().operations) {
+        let text = object(&operation.obj);
+        let is_piece = matches!(operation.action, OpType::Put(_) | OpType::Make(_));
+        if operation.insert && is_piece && doc.object_type(&text).ok() == Some(ObjType::Text) {
+            left.insert(OpId(at, change.actor_id().clone()), text);
+        } else if matches!(operation.action, OpType::Delete) {
+            for gone in operation.pred.iter() {
+                left.remove(gone);
+            }
+        }
+    }
+    let mut found: HashSet<ObjId> = left.values().cloned().collect();
+    found.extend(
+        left.into_keys()
+            .map(|OpId(at, actor)| ObjId::Id(at, actor, 0)),
+    );
+    found
+}
+
+fn text_place(doc: &AutoCommit, text: &ObjId, at: &[ChangeHash]) -> Option<Patch> {
+    let mut path: Vec<_> = doc.parents_at(text, at).ok()?.collect();
+    path.reverse();
+    Some(Patch {
+        obj: text.clone(),
+        path: path.into_iter().map(|up| (up.obj, up.prop)).collect(),
+        action: PatchAction::DeleteSeq {
+            index: 0,
+            length: 0,
+        },
+    })
+}
+
 pub(crate) fn of_change(doc: &mut AutoCommit, change: &Change) -> Vec<Patch> {
-    let made = |object: &ObjId| {
-        matches!(object, ObjId::Id(counter, actor, _)
-            if actor == change.actor_id()
-                && (change.start_op().get()..=change.max_op()).contains(counter))
-    };
+    of_objects(doc, change, &HashSet::new())
+}
+
+pub(crate) fn places_of_change(doc: &mut AutoCommit, change: &Change) -> Vec<Patch> {
+    let typed = typed_in(doc, change);
+    of_objects(doc, change, &typed)
+}
+
+fn of_objects(doc: &mut AutoCommit, change: &Change, typed: &HashSet<ObjId>) -> Vec<Patch> {
     let (from, to) = (change.deps().to_vec(), vec![change.hash()]);
     let mut objects: Vec<ObjId> = change
         .decode()
@@ -118,14 +163,21 @@ pub(crate) fn of_change(doc: &mut AutoCommit, change: &Change) -> Vec<Patch> {
         .collect();
     objects.sort();
     objects.dedup();
+    if objects.len() > LOOKED_UP {
+        return doc.diff(&from, &to);
+    }
     let mut patches = Vec::new();
     for object in &objects {
-        patches.extend(doc.diff_obj(object, &from, &to, false).unwrap_or_default());
+        if !typed.contains(object) {
+            patches.extend(doc.diff_obj(object, &from, &to, false).unwrap_or_default());
+        } else if doc.object_type(object).ok() == Some(ObjType::Text) {
+            patches.extend(text_place(doc, object, &to));
+        }
     }
     let reappears = patches
         .iter()
         .flat_map(shown_objects)
-        .any(|object| !made(object));
+        .any(|object| !made_by(change, object));
     if reappears {
         return doc.diff(&from, &to);
     }
@@ -172,6 +224,144 @@ pub(crate) fn renamed(scalar: &ScalarValue, names: &Names) -> ScalarValue {
     }
 }
 
+struct Rich {
+    path: Vec<Prop>,
+    spans: Vec<Span>,
+}
+
+#[derive(Default)]
+struct Drafted {
+    path: Vec<Prop>,
+    rich: Vec<Rich>,
+}
+
+impl Drafted {
+    fn value(
+        &mut self,
+        source: &AutoCommit,
+        from: &ObjId,
+        names: &Names,
+    ) -> Result<hydrate::Value, Error> {
+        Ok(match source.object_type(from)? {
+            ObjType::Map | ObjType::Table => {
+                hydrate::Value::Map(self.fields(source, from, names)?.into())
+            }
+            ObjType::List => {
+                let mut items = Vec::new();
+                for (at, item) in source.list_range(from, ..).enumerate() {
+                    let child = item.id();
+                    items.push(match item.value.into_value() {
+                        Value::Object(_) => self.child(source, &child, Prop::Seq(at), names)?,
+                        Value::Scalar(scalar) => renamed(&scalar, names).into(),
+                    });
+                }
+                hydrate::Value::List(items.into())
+            }
+            ObjType::Text => {
+                let spans: Vec<Span> = source.spans(from)?.collect();
+                let text = hydrate::Text::new(source.text_encoding(), letters(&spans));
+                self.rich.push(Rich {
+                    path: self.path.clone(),
+                    spans,
+                });
+                hydrate::Value::Text(text)
+            }
+        })
+    }
+
+    fn child(
+        &mut self,
+        source: &AutoCommit,
+        from: &ObjId,
+        at: Prop,
+        names: &Names,
+    ) -> Result<hydrate::Value, Error> {
+        self.path.push(at);
+        let value = self.value(source, from, names);
+        self.path.pop();
+        value
+    }
+
+    fn fields(
+        &mut self,
+        source: &AutoCommit,
+        from: &ObjId,
+        names: &Names,
+    ) -> Result<HashMap<String, hydrate::Value>, Error> {
+        let mut fields = HashMap::new();
+        for item in source.map_range(from, ..) {
+            let key = item.key.to_string();
+            let child = item.id();
+            match item.value.into_value() {
+                Value::Object(_) if tombstone(source, &child) => {}
+                Value::Object(_) => {
+                    let value = self.child(source, &child, Prop::Map(key.clone()), names)?;
+                    fields.insert(key, value);
+                }
+                Value::Scalar(scalar) => {
+                    let value = renamed(&scalar, names);
+                    if let Some(value) = numbering::copied(source, from, &key, value) {
+                        fields.insert(crate::tab::copied(key, names), value.into());
+                    }
+                }
+            }
+        }
+        Ok(fields)
+    }
+
+    fn write(
+        self,
+        target: &mut AutoCommit,
+        (to, at, insert): (&ObjId, Prop, bool),
+        value: &hydrate::Value,
+        names: &Names,
+    ) -> Result<ObjId, Error> {
+        let made = target.batch_create_object(to, at, value, insert)?;
+        for Rich { path, spans } in self.rich {
+            let mut text = made.clone();
+            for step in path {
+                (_, text) = target.get(&text, step)?.ok_or(Error::NotFound)?;
+            }
+            lay(target, &text, spans, names)?;
+        }
+        Ok(made)
+    }
+}
+
+pub(crate) fn create(
+    source: &AutoCommit,
+    (from, keys): (&ObjId, Option<&[&str]>),
+    target: &mut AutoCommit,
+    (map, id): (&str, &str),
+    fields: &[(&str, &str)],
+    names: &Names,
+) -> Result<ObjId, Error> {
+    let mut drafted = Drafted::default();
+    let mut held = match keys {
+        None => drafted.fields(source, from, names)?,
+        Some(keys) => {
+            let mut held = HashMap::new();
+            for key in keys {
+                let value = match source.get(from, *key)? {
+                    Some((Value::Object(_), child)) => {
+                        drafted.child(source, &child, (*key).into(), names)?
+                    }
+                    Some((Value::Scalar(scalar), _)) => renamed(&scalar, names).into(),
+                    None => continue,
+                };
+                held.insert((*key).to_owned(), value);
+            }
+            held
+        }
+    };
+    held.insert(DELETED.to_owned(), ScalarValue::Boolean(false).into());
+    let fields = fields.iter();
+    held.extend(fields.map(|(key, value)| ((*key).to_owned(), ScalarValue::from(*value).into())));
+    let map = model::top(target, map)?;
+    let value = hydrate::Value::Map(held.into());
+    drafted.write(target, (&map, id.into(), false), &value, names)
+}
+
 pub(crate) fn copy(
     source: &AutoCommit,
     from: &ObjId,
@@ -179,6 +369,11 @@ pub(crate) fn copy(
     to: &ObjId,
     names: &Names,
 ) -> Result<(), Error> {
+    let made = |target: &mut AutoCommit, child: &ObjId, at: (&ObjId, Prop, bool)| {
+        let mut drafted = Drafted::default();
+        let value = drafted.value(source, child, names)?;
+        drafted.write(target, at, &value, names)
+    };
     match source.object_type(from)? {
         ObjType::Map | ObjType::Table => {
             for item in source.map_range(from, ..) {
@@ -186,13 +381,12 @@ pub(crate) fn copy(
                 let child = item.id();
                 match item.value.into_value() {
                     Value::Object(_) if tombstone(source, &child) => {}
-                    Value::Object(kind) => {
-                        let made = match model::child(target, to, &key) {
-                            Some(made) => made,
-                            None => target.put_object(to, key.as_str(), kind)?,
-                        };
-                        copy(source, &child, target, &made, names)?;
-                    }
+                    Value::Object(_) => match model::child(target, to, &key) {
+                        Some(held) => copy(source, &child, target, &held, names)?,
+                        None => {
+                            made(target, &child, (to, key.into(), false))?;
+                        }
+                    },
                     Value::Scalar(scalar) => {
                         let value = renamed(&scalar, names);
                         if let Some(value) = numbering::copied(source, from, &key, value) {
@@ -206,9 +400,8 @@ pub(crate) fn copy(
             for (at, item) in source.list_range(from, ..).enumerate() {
                 let child = item.id();
                 match item.value.into_value() {
-                    Value::Object(kind) => {
-                        let made = target.insert_object(to, at, kind)?;
-                        copy(source, &child, target, &made, names)?;
+                    Value::Object(_) => {
+                        made(target, &child, (to, at.into(), true))?;
                     }
                     Value::Scalar(scalar) => target.insert(to, at, renamed(&scalar, names))?,
                 }

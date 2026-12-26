@@ -230,6 +230,7 @@ pub enum Used {
     Table(BlockId),
     Block(PageId, BlockId),
     Source(SourceId),
+    Today,
 }
 
 type Key = (String, String, String);
@@ -240,6 +241,7 @@ struct Values<'w, S: Store> {
     context: Option<Context>,
     home: Option<PageId>,
     uses: BTreeSet<Used>,
+    outside: bool,
 }
 
 #[derive(Default)]
@@ -259,6 +261,8 @@ struct Cache {
     cut: HashMap<Key, (usize, Value)>,
     cyclic: HashSet<Key>,
     path: Vec<Key>,
+    outside: HashSet<Key>,
+    outside_columns: HashSet<[String; 2]>,
 }
 
 pub const MAX_DEPTH: usize = 128;
@@ -283,6 +287,7 @@ impl<'w, S: Store> Values<'w, S> {
             context: None,
             home: None,
             uses: BTreeSet::new(),
+            outside: false,
         }
     }
 
@@ -409,12 +414,14 @@ impl<'w, S: Store> Values<'w, S> {
 
     fn evaluated(&mut self, key: Key, source: &str, context: impl FnOnce() -> Context) -> Value {
         if let Some(value) = self.cache.memo.get(&key) {
+            self.outside |= self.cache.outside.contains(&key);
             return value.clone();
         }
         if let Some((depth, value)) = self.cache.cut.get(&key)
             && self.cache.depth >= *depth
         {
             self.cache.cuts += 1;
+            self.outside |= self.cache.outside.contains(&key);
             return value.clone();
         }
         if !self.cache.visiting.insert(key.clone()) {
@@ -431,6 +438,7 @@ impl<'w, S: Store> Values<'w, S> {
             return MISSING;
         }
         self.cache.path.push(key.clone());
+        let before = std::mem::take(&mut self.outside);
         let cuts = self.cache.cuts;
         let value = if source.trim().is_empty() {
             Value::Blank
@@ -447,6 +455,10 @@ impl<'w, S: Store> Values<'w, S> {
         };
         self.cache.visiting.remove(&key);
         self.cache.path.pop();
+        if self.outside {
+            self.cache.outside.insert(key.clone());
+        }
+        self.outside |= before;
         let value = if self.cache.cyclic.contains(&key) {
             MISSING
         } else {
@@ -517,6 +529,7 @@ impl<'w, S: Store> Values<'w, S> {
     fn line(&mut self, page: &str, block: &str, line: &str) -> Value {
         let key = (page.to_string(), block.to_string(), line.to_string());
         if let Some(value) = self.cache.memo.get(&key) {
+            self.outside |= self.cache.outside.contains(&key);
             return value.clone();
         }
         let (Some(page), Some(block)) = (PageId::parse(page), BlockId::parse(block)) else {
@@ -688,10 +701,12 @@ impl<'w, S: Store> Values<'w, S> {
             let Some(index) = self.index(table) else {
                 return MISSING;
             };
-            let cell = index
-                .cells(row)
-                .and_then(|cells| cells.get(field.id.as_str()));
-            return value_of(cell, field);
+            let held = index.row(row);
+            let cell = held.and_then(|row| row.cells.get(field.id.as_str()));
+            let value = value_of(cell, field);
+            let marked = held.is_some_and(|row| row.outside.is_some());
+            self.outside |= marked && has_text(&value);
+            return value;
         }
         let key = (
             table.as_str().to_string(),
@@ -706,10 +721,15 @@ impl<'w, S: Store> Values<'w, S> {
     fn column(&mut self, table: &str, field: &str) -> Operand {
         let read_as = [table.to_string(), field.to_string()];
         if let Some(read) = self.cache.read_columns.get(&read_as) {
+            self.outside |= self.cache.outside_columns.contains(&read_as);
             return read.clone();
         }
         if let Some(read) = self.source(table) {
             let read = source_column(&read.1, field);
+            if matches!(&read, Operand::Range(values) if values.iter().any(has_text)) {
+                self.outside = true;
+                self.cache.outside_columns.insert(read_as.clone());
+            }
             self.cache.read_columns.insert(read_as, read.clone());
             return read;
         }
@@ -739,10 +759,15 @@ impl<'w, S: Store> Values<'w, S> {
             return Operand::Value(MISSING);
         }
         let cuts = self.cache.cuts;
+        let before = std::mem::take(&mut self.outside);
         let values: Rc<[Value]> = ids
             .iter()
             .map(|row| self.field_value(&table, row, &field))
             .collect();
+        if self.outside {
+            self.cache.outside_columns.insert(read_as.clone());
+        }
+        self.outside |= before;
         self.cache.columns.remove(&reading);
         if self.cache.cuts == cuts {
             let read = Operand::Range(Rc::clone(&values));
@@ -779,15 +804,21 @@ pub(crate) fn evaluate_uses<S: Store>(
     }
 }
 
+const TODAY: &str = "today";
+
 pub(crate) fn used_key(used: &Used) -> String {
     match used {
         Used::Table(table) => format!("table:{table}"),
         Used::Block(page, block) => format!("block:{page}:{block}"),
         Used::Source(source) => format!("source:{source}"),
+        Used::Today => TODAY.to_owned(),
     }
 }
 
 pub(crate) fn used_of(text: &str) -> Option<Used> {
+    if text == TODAY {
+        return Some(Used::Today);
+    }
     if let Some(table) = text.strip_prefix("table:") {
         return Some(Used::Table(BlockId::parse(table)?));
     }
@@ -804,10 +835,17 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         row: &RowId,
     ) -> Result<crate::Row, Error> {
+        let mut shown = self.stored_row(table, row)?;
+        fill(self, table, std::slice::from_mut(&mut shown), None)?;
+        Ok(shown)
+    }
+
+    pub(crate) fn stored_row(&mut self, table: &BlockId, row: &RowId) -> Result<crate::Row, Error> {
         let (_, index) = self.database_index(table)?;
         let cells = index.cells(row).ok_or(Error::NotFound)?;
+        let page = index.row(row).is_some_and(|row| row.written);
         let outside = index.outside(row);
-        let mut shown = crate::Row {
+        Ok(crate::Row {
             outside,
             id: row.clone(),
             cells: cells
@@ -817,12 +855,23 @@ impl<S: Store> Workspace<S> {
             computed: Vec::new(),
             links: Vec::new(),
             marks: Vec::new(),
-            page: false,
+            page,
             kept_page: None,
             comments: 0,
-        };
-        fill(self, table, std::slice::from_mut(&mut shown), None)?;
-        Ok(shown)
+        })
+    }
+
+    pub(crate) fn formulas_show_outside(
+        &mut self,
+        table: &BlockId,
+        row: &RowId,
+        formulas: &[&Field],
+    ) -> bool {
+        let mut values = Values::new(self);
+        formulas.iter().any(|field| {
+            values.field_value(table, row, field);
+            values.outside
+        })
     }
 }
 
@@ -859,6 +908,10 @@ pub(crate) fn fill<S: Store>(
         .into_iter()
         .filter(|used| *used != itself)
         .collect())
+}
+
+fn has_text(value: &Value) -> bool {
+    matches!(value, Value::Text(text) if !text.is_empty())
 }
 
 fn source_column(table: &SourceTable, column: &str) -> Operand {
@@ -941,6 +994,10 @@ impl<S: Store> Resolve for Values<'_, S> {
 
     fn results(&mut self) -> Option<&mut HashMap<String, Result<Value, crate::Failure>>> {
         Some(&mut self.cache.results)
+    }
+
+    fn outside(&mut self) -> Option<&mut bool> {
+        Some(&mut self.outside)
     }
 
     fn enter(&mut self) -> bool {

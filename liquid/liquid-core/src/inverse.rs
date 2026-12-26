@@ -4,22 +4,21 @@ use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, Change, ChangeHash, ObjId, ObjType, Prop, ROOT, ReadDoc, ScalarValue};
 
-use crate::ai_mark::{
-    AiMark, Choice, MARK, MarkState, NOT_SORTED, beside_cell, is_open_mark, keys_beside,
-};
+use crate::ai_mark::{MARK, NOT_SORTED, beside_cell, is_open_mark, keys_beside};
 use crate::calculation::LINES;
 use crate::copies::{Copies, Heads, Held, Made, Open, Units, alike, fields, pair_copies, places};
 use crate::inverse_moment::Moment;
 use crate::inverse_sequence::{Aligned, Rewrite, put};
-use crate::inverse_staying::{Others, Staying};
+use crate::inverse_shown::{Chosen, hidden, kind_of, shown, shown_in};
+use crate::inverse_staying::{Others, Staying, cut_again};
 use crate::patch::{self, Holders, object};
-use crate::sort_key::{compare, usable};
+use crate::review_stand::Order;
 use crate::source::SOURCES;
 use crate::{
     BlockId, CopiedRun, Document, Error, FieldId, FieldKind, automation, connection, database,
     link_index, model, numbering, row_move, section_value, values,
 };
-use crate::{app_draft, entry_map, root_map};
+use crate::{app_draft, entry_map, outside_row, root_map};
 
 pub(crate) type Settled<T> = Result<Result<T, Open>, Error>;
 
@@ -70,7 +69,7 @@ pub(crate) struct Touched {
     pub(crate) path: Vec<Step>,
     made: bool,
     items: bool,
-    keys: BTreeSet<String>,
+    pub(crate) keys: BTreeSet<String>,
 }
 
 pub(crate) fn held(doc: &AutoCommit, map: &ObjId, key: &str, heads: Heads) -> Option<Held> {
@@ -79,10 +78,7 @@ pub(crate) fn held(doc: &AutoCommit, map: &ObjId, key: &str, heads: Heads) -> Op
         None => doc.get(map, key),
     };
     let (value, id) = found.ok().flatten()?;
-    Some(match value {
-        automerge::Value::Object(kind) => Held::Object(kind, id),
-        automerge::Value::Scalar(value) => Held::Scalar(value.into_owned()),
-    })
+    Some(Held::read(value, id))
 }
 
 pub(crate) fn by_key(doc: &AutoCommit, map: &ObjId, key: &str, heads: Heads) -> Option<ObjId> {
@@ -96,7 +92,7 @@ fn by_keys(doc: &AutoCommit, path: &[Step], heads: Heads) -> Option<ObjId> {
     Moment::of(doc, heads).at(path)
 }
 
-fn align(
+pub(crate) fn align(
     doc: &AutoCommit,
     path: &[Step],
     sequence: &ObjId,
@@ -223,21 +219,54 @@ fn moved_away(
     away
 }
 
-fn runs(changes: &[Change]) -> Vec<&[Change]> {
-    let mut runs = Vec::new();
-    let mut first = 0;
-    let mut hashes: HashSet<ChangeHash> = HashSet::new();
+struct Together<'a> {
+    changes: &'a [Change],
+    before: Vec<ChangeHash>,
+    after: Vec<ChangeHash>,
+}
+
+fn runs<'a>(doc: &mut AutoCommit, changes: &'a [Change]) -> Vec<Together<'a>> {
+    let mut order: Option<Order> = None;
+    let mut runs: Vec<Together> = Vec::new();
+    let mut members: HashSet<ChangeHash> = HashSet::new();
+    let mut first: Vec<ChangeHash> = Vec::new();
     for (at, change) in changes.iter().enumerate() {
-        let known = |dep| hashes.contains(dep) || changes[first].deps().contains(dep);
-        if at > first && !change.deps().iter().all(known) {
-            runs.push(&changes[first..at]);
-            first = at;
-            hashes.clear();
+        let deps = change.deps();
+        let mut begins = runs.is_empty();
+        for dep in deps.iter().filter(|_| at > 0) {
+            let known = runs.last().is_some_and(|run| run.before.contains(dep));
+            if !known && !members.contains(dep) {
+                let order = order.get_or_insert_with(|| Order::of(doc, changes[0].deps()));
+                begins |= first.iter().any(|member| order.saw(dep, member));
+            }
         }
-        hashes.insert(change.hash());
-    }
-    if first < changes.len() {
-        runs.push(&changes[first..]);
+        if begins {
+            let mut unseen = runs.last().map_or_else(Vec::new, |run| run.after.clone());
+            if let Some(order) = &order {
+                unseen.retain(|head| !deps.iter().any(|dep| dep == head || order.saw(dep, head)));
+            }
+            members.clear();
+            first.clear();
+            runs.push(Together {
+                changes: &changes[at..at],
+                before: unseen.clone(),
+                after: unseen,
+            });
+        }
+        if let Some(run) = runs.last_mut() {
+            run.changes = &changes[at - run.changes.len()..=at];
+            for dep in deps {
+                if !members.contains(dep) && !run.before.contains(dep) {
+                    run.before.push(*dep);
+                }
+            }
+            run.after.retain(|head| !deps.contains(head));
+            run.after.push(change.hash());
+        }
+        if !deps.iter().any(|dep| members.contains(dep)) {
+            first.push(change.hash());
+        }
+        members.insert(change.hash());
     }
     runs
 }
@@ -266,7 +295,7 @@ impl Taken {
 pub(crate) fn take_back(
     doc: &mut AutoCommit,
     (document, gone): (&Document, &Gone),
-    changes: &[Change],
+    (changes, again): (&[Change], &[Change]),
     (others, copies): (&Others, &Copies),
     ends: bool,
 ) -> Settled<Taken> {
@@ -277,14 +306,20 @@ pub(crate) fn take_back(
         ..Left::default()
     };
     let mut entries: BTreeSet<Vec<String>> = BTreeSet::new();
-    let runs = runs(changes);
-    for run in runs.iter().rev().filter(|run| !begins(run)) {
-        let heads = (run[0].deps().to_vec(), vec![run[run.len() - 1].hash()]);
+    let mut changes = changes.to_vec();
+    changes.sort_by(|one, other| {
+        let of = |change: &Change| (change.start_op(), change.actor_id().clone());
+        of(one).cmp(&of(other))
+    });
+    let chosen = Chosen::of(&changes, Some(start.clone()));
+    let runs = runs(doc, &changes);
+    for run in runs.iter().rev().filter(|run| !begins(run.changes)) {
+        let heads = (run.before.clone(), run.after.clone());
         let inverse = if taken.copied.is_empty() {
             Inverse::of(
                 doc,
                 (document, gone),
-                run,
+                (&chosen, run.changes),
                 heads,
                 (others, copies),
                 &mut left,
@@ -295,7 +330,7 @@ pub(crate) fn take_back(
             Inverse::of(
                 doc,
                 (document, gone),
-                run,
+                (&chosen, run.changes),
                 heads,
                 (others, &copies),
                 &mut left,
@@ -311,6 +346,15 @@ pub(crate) fn take_back(
         taken
             .copied
             .extend(inverse.write(doc, gone)?.noted(document));
+    }
+    for again in again.iter().rev() {
+        let mut copies = copies.clone();
+        taken.copied.iter().for_each(|run| copies.follow_newer(run));
+        let made = match cut_again(doc, &changes, again, &copies)? {
+            Ok(made) => made,
+            Err(open) => return Ok(Err(open)),
+        };
+        taken.copied.extend(made.noted(document));
     }
     taken.changed = runs.len() == 1 && doc.pending_ops() > 0;
     for entry in entries.iter().filter(|_| runs.len() > 1) {
@@ -331,10 +375,10 @@ pub(crate) fn take_back(
 
 fn entry_at(doc: &AutoCommit, entry: &[String], heads: Heads) -> Option<Held> {
     let (key, path) = entry.split_last()?;
-    let map = path
-        .iter()
-        .try_fold(ROOT, |map, key| by_key(doc, &map, key, heads))?;
-    held(doc, &map, key, heads)
+    let path: Vec<Step> = path.iter().cloned().map(Step::Key).collect();
+    let then = Moment::of(doc, heads);
+    let map = then.at(&path)?;
+    shown(&then, (&map, &path), key)
 }
 
 fn entry_of(path: &[Step]) -> Vec<String> {
@@ -354,10 +398,11 @@ pub(crate) fn restore(
     let mut since = doc.get_changes(&then);
     since.retain(|change| !root_map::is_fixed(&change.hash()));
     let heads = (then.clone(), doc.get_heads());
+    let chosen = Chosen::of(&since, None);
     let inverse = Inverse::of(
         doc,
         (document, gone),
-        &since,
+        (&chosen, &since),
         heads,
         (&Others::default(), &Copies::none()),
         &mut Left::default(),
@@ -365,19 +410,19 @@ pub(crate) fn restore(
     let made = inverse.ok().map(|mut inverse| {
         let marks = inverse.maps.iter();
         let beside: Vec<_> = marks
-            .filter_map(|(row, key, _)| {
+            .filter_map(|(row, key, _, _)| {
                 let field = key.strip_prefix(MARK)?;
                 let cells = by_key(doc, row, database::CELLS, None)?;
                 let several = doc.get_all(&cells, field).ok()?.len() > 1;
                 let was = shown_in(doc, &cells, field, Some(&then)).filter(|_| several)?;
-                Some((cells, field.to_owned(), Some(was)))
+                Some((cells, field.to_owned(), Some(was), false))
             })
             .collect();
         inverse.maps.extend(beside);
-        for (_, key, was) in &mut inverse.maps {
+        for (_, key, was, _) in &mut inverse.maps {
             was.take_if(|was| is_open(key, was));
         }
-        inverse.maps.retain(|(map, key, was)| {
+        inverse.maps.retain(|(map, key, was, _)| {
             let is_mark = beside_cell(key).is_some() && was.is_none();
             !is_mark || !is_open_or_empty(key, held(doc, map, key, None).as_ref())
         });
@@ -394,6 +439,40 @@ struct Left {
     ends: bool,
     cells: BTreeMap<Cell, bool>,
     changed: HashSet<Cell>,
+    shown_again: HashSet<(ObjId, String)>,
+}
+
+impl Left {
+    fn writes_on(&self, row: &[Step]) -> bool {
+        let [
+            Step::Key(blocks),
+            Step::Key(_),
+            Step::Key(rows),
+            Step::Key(row),
+        ] = row
+        else {
+            return false;
+        };
+        blocks == model::BLOCKS
+            && rows == database::ROWS
+            && (self.changed.iter())
+                .chain(self.cells.keys())
+                .any(|(at, _)| at == row)
+    }
+}
+
+fn keeps_mark([was, made, now]: [&Option<Held>; 3], writes: bool) -> bool {
+    let state = |held: &Option<Held>| match held {
+        Some(Held::Scalar(value)) => outside_row::state_in(value.as_str()?),
+        _ => None,
+    };
+    let (Some(made_as), Some(_)) = (state(made), state(now)) else {
+        return false;
+    };
+    match state(was) {
+        None => writes || now != made,
+        Some(was) => was == made_as && now != made,
+    }
 }
 
 fn cell(path: &[Step], key: &str) -> Option<Cell> {
@@ -413,121 +492,12 @@ fn cell(path: &[Step], key: &str) -> Option<Cell> {
     (blocks == model::BLOCKS && rows == database::ROWS).then(|| (row.clone(), field.to_owned()))
 }
 
-fn keys_of(then: &Moment, map: Option<&ObjId>) -> Vec<String> {
-    match (map, then.heads) {
-        (None, _) => Vec::new(),
-        (Some(map), Some(heads)) => then.doc.keys_at(map, heads).collect(),
-        (Some(map), None) => then.doc.keys(map).collect(),
-    }
-}
-
 fn is_open(key: &str, held: &Held) -> bool {
     matches!(held, Held::Scalar(value) if value.as_str().is_some_and(|mark| is_open_mark(key, mark)))
 }
 
 fn is_open_or_empty(key: &str, held: Option<&Held>) -> bool {
     held.is_none_or(|held| is_open(key, held))
-}
-
-fn kind_of(then: &Moment, path: &[Step], field: &str) -> Option<FieldKind> {
-    let [Step::Key(blocks), Step::Key(table), ..] = path else {
-        return None;
-    };
-    let entry = [blocks, table, database::FIELDS, field].map(|key| Step::Key(key.to_owned()));
-    match then.held(&then.at(&entry)?, model::KIND)? {
-        Held::Scalar(name) => database::kind(name.as_str()),
-        Held::Object(..) => None,
-    }
-}
-
-pub(crate) fn shown_in(doc: &AutoCommit, map: &ObjId, key: &str, heads: Heads) -> Option<Held> {
-    let parents = match heads {
-        Some(heads) => doc.parents_at(map, heads),
-        None => doc.parents(map),
-    };
-    let mut path = Vec::new();
-    for parent in parents.ok()? {
-        let Prop::Map(key) = parent.prop else {
-            return None;
-        };
-        path.push(Step::Key(key));
-    }
-    path.reverse();
-    shown(&Moment::of(doc, heads), (map, &path), key)
-}
-
-fn shown(then: &Moment, (map, path): (&ObjId, &[Step]), key: &str) -> Option<Held> {
-    let [table @ .., Step::Key(cells)] = path else {
-        return then.held(map, key);
-    };
-    if table.len() != 4 || cells != database::CELLS {
-        return then.held(map, key);
-    }
-    let found = match then.heads {
-        Some(heads) => then.doc.get_all_at(map, key, heads),
-        None => then.doc.get_all(map, key),
-    };
-    let mut chosen: Vec<Held> = Vec::new();
-    for (value, _) in found.ok()?.into_iter().rev() {
-        let automerge::Value::Scalar(value) = value else {
-            return then.held(map, key);
-        };
-        chosen.push(Held::Scalar(value.into_owned()));
-    }
-    if chosen.len() > 1 {
-        let row = then.at(table)?;
-        if let Some(Held::Scalar(mark)) = then.held(&row, &format!("{MARK}{key}"))
-            && let Some(filled) = mark.as_str().and_then(filled_by)
-            && chosen.iter().any(|chosen| *chosen != filled)
-        {
-            chosen.retain(|chosen| *chosen != filled);
-        }
-        let spot = |chosen| (place_of(then, path, (key, &chosen)), chosen);
-        let mut placed: Vec<_> = chosen.into_iter().map(spot).collect();
-        placed.sort_by(|(one, _), (other, _)| match (one, other) {
-            (Some((one, a)), Some((other, b))) => {
-                compare((one.as_deref(), a), (other.as_deref(), b))
-            }
-            _ => one.is_none().cmp(&other.is_none()),
-        });
-        return placed.into_iter().next().map(|(_, chosen)| chosen);
-    }
-    chosen.into_iter().next()
-}
-
-fn filled_by(mark: &str) -> Option<Held> {
-    let mark: AiMark = serde_json::from_str(mark).ok()?;
-    match mark.state {
-        MarkState::Filled(Choice::Option(option)) => Some(Held::Scalar(option.as_str().into())),
-        MarkState::Filled(Choice::Checked(checked)) => Some(Held::Scalar(checked.into())),
-        _ => None,
-    }
-}
-
-fn place_of(
-    then: &Moment,
-    path: &[Step],
-    (field, chosen): (&str, &Held),
-) -> Option<(Option<String>, String)> {
-    let Held::Scalar(chosen) = chosen else {
-        return None;
-    };
-    let chosen = chosen.as_str()?.to_owned();
-    match kind_of(then, path, field)? {
-        FieldKind::Link => Some((None, chosen)),
-        FieldKind::Select => {
-            let mut entry = path[..2].to_vec();
-            let below = [database::FIELDS, field, database::OPTIONS, &chosen];
-            entry.extend(below.map(|key| Step::Key(key.to_owned())));
-            let option = then.at(&entry)?;
-            let sort = match then.held(&option, model::SORT) {
-                Some(Held::Scalar(value)) => usable(value.as_str()).map(str::to_owned),
-                _ => None,
-            };
-            Some((sort, chosen))
-        }
-        _ => None,
-    }
 }
 
 #[derive(Default)]
@@ -578,11 +548,11 @@ impl KeysOfRow {
             for then in moments {
                 let row = then.at(path);
                 let cells = (row.as_ref()).and_then(|row| then.map(row, database::CELLS));
-                for key in keys_of(then, cells.as_ref()) {
+                for key in cells.iter().flat_map(|cells| then.keys(cells)) {
                     let of = found.entry(values::field_of(&key).to_owned()).or_default();
                     of.cells.insert(key);
                 }
-                for key in keys_of(then, row.as_ref()) {
+                for key in row.iter().flat_map(|row| then.keys(row)) {
                     if let Some(of) = beside_cell(&key).map(values::field_of) {
                         found.entry(of.to_owned()).or_default().marks.insert(key);
                     }
@@ -605,6 +575,7 @@ fn changed_since(
     left: &mut Left,
 ) -> Settled<()> {
     let doc = current.doc;
+    let plain = Moment::of(doc, before.heads);
     let mut rows = KeysOfRow::default();
     let mut settled = HashSet::new();
     for (id, found) in touched.iter().filter(|(_, found)| !found.made) {
@@ -623,11 +594,11 @@ fn changed_since(
             if beside_cell(key).is_some() && open(&was) && open(&made) {
                 continue;
             }
-            if alike(
-                doc,
-                (was.as_ref(), before.heads),
-                (made.as_ref(), after.heads),
-            )? {
+            let stood = shown(&plain, at, key);
+            let made = (made.as_ref(), after.heads);
+            if alike(doc, (was.as_ref(), before.heads), made)?
+                && alike(doc, (stood.as_ref(), before.heads), made)?
+            {
                 continue;
             }
             let whole = !rows.several(doc, path, values::field_of(&field));
@@ -740,7 +711,8 @@ struct Inverse {
     entries: BTreeSet<Vec<String>>,
     texts: usize,
     blocks: usize,
-    maps: Vec<(ObjId, String, Option<Held>)>,
+    maps: Vec<(ObjId, String, Option<Held>, bool)>,
+    start: Vec<ChangeHash>,
     sequences: Vec<(ObjId, Rewrite)>,
     before: Vec<ChangeHash>,
     after: Vec<ChangeHash>,
@@ -750,16 +722,18 @@ impl Inverse {
     fn of(
         doc: &AutoCommit,
         (document, gone): (&Document, &Gone),
-        changes: &[Change],
+        (chosen, changes): (&Chosen, &[Change]),
         (before, after): (Vec<ChangeHash>, Vec<ChangeHash>),
         (others, copies): (&Others, &Copies),
         left: &mut Left,
     ) -> Settled<Self> {
         let mut touched = touched(doc, changes);
         let away = moved_away(document, gone, &touched);
-        let moments = [Some(&before[..]), Some(&after[..]), None];
-        let moments = moments.map(|heads| Moment::of(doc, heads));
-        let [then, since, current] = &moments;
+        let [then, since, current] = &[
+            Moment::before(doc, &before, chosen),
+            Moment::of(doc, Some(&after)),
+            Moment::of(doc, None),
+        ];
         if let Err(open) = changed_since(&away, [then, since, current], copies, left)? {
             return Ok(Err(open));
         }
@@ -815,7 +789,10 @@ impl Inverse {
         }
         let blocks = staying.blocks();
         let mut entries = staying.paths();
-        let mut maps = staying.maps;
+        let maps = staying.maps.into_iter();
+        let mut maps: Vec<_> = maps
+            .map(|(map, key, value)| (map, key, value, false))
+            .collect();
         let mut kept: Vec<Vec<String>> = Vec::new();
         for (id, found) in touched.iter().filter(|(_, found)| !found.keys.is_empty()) {
             if idle.iter().any(|path| found.path.starts_with(path)) {
@@ -850,12 +827,14 @@ impl Inverse {
                 let was = (!found.made)
                     .then(|| shown(then, (id, &found.path), key))
                     .flatten();
-                if !found.made && was == made {
+                let hidden = hidden(then, chosen, (id, &here, &found.path), key);
+                let hidden = hidden.filter(|hidden| !is_open(key, hidden));
+                if !found.made && was == made && hidden.is_none() {
                     continue;
                 }
                 if key == model::LOST && was.is_none() && returned(doc, (id, &here), &before) {
                     entries.insert(entry_of(&under(&found.path, model::DELETED)));
-                    maps.push((here.clone(), model::DELETED.to_owned(), Some(HIDDEN)));
+                    maps.push((here.clone(), model::DELETED.to_owned(), Some(HIDDEN), false));
                     continue;
                 }
                 if key == model::DELETED
@@ -864,10 +843,16 @@ impl Inverse {
                     && model::is_lost(doc, &here)
                 {
                     entries.insert(entry_of(&under(&found.path, model::LOST)));
-                    maps.push((here.clone(), model::LOST.to_owned(), None));
+                    maps.push((here.clone(), model::LOST.to_owned(), None, false));
                     continue;
                 }
                 let now = shown(current, (&here, &found.path), key);
+                if !found.made
+                    && key == database::OUTSIDE
+                    && keeps_mark([&was, &made, &now], left.writes_on(&found.path))
+                {
+                    continue;
+                }
                 let hides = |obj, heads| held(doc, obj, model::DELETED, heads) == Some(HIDDEN);
                 let ended = key == model::LOST && was.is_some() && now.is_none();
                 if ended && hides(id, Some(&after[..])) != hides(&here, None) {
@@ -886,15 +871,23 @@ impl Inverse {
                 if made != now && waits && beside_cell(key).is_some() {
                     if was.as_ref().is_some_and(|was| !is_open(key, was)) {
                         entries.insert(entry_of(&under(&found.path, key)));
-                        maps.push((here.clone(), key.clone(), was));
+                        maps.push((here.clone(), key.clone(), was, false));
                     }
+                    continue;
+                }
+                let place = (here.clone(), key.clone());
+                let is_shown_again = left.shown_again.contains(&place);
+                if is_shown_again && (found.made || hidden.is_some()) {
                     continue;
                 }
                 let made = (made.as_ref(), Some(&after[..]));
                 let unchanged = match unchanged(doc, made, now.as_ref(), copies)? {
-                    Ok(unchanged) => unchanged,
+                    Ok(unchanged) => unchanged || is_shown_again,
                     Err(open) => return Ok(Err(open)),
                 };
+                if !found.made && was.as_ref() == made.0 && !unchanged {
+                    continue;
+                }
                 let newer_draft =
                     is_draft(&found.path, key) && app_draft::other_begun_since(doc, key, &after);
                 if !unchanged {
@@ -920,10 +913,15 @@ impl Inverse {
                     if key == model::DELETED && was != Some(HIDDEN) {
                         let marks = [model::LOST, model::UNDONE].into_iter();
                         let stale = marks.filter(|mark| held(doc, &here, mark, None).is_some());
-                        maps.extend(stale.map(|mark| (here.clone(), mark.to_owned(), None)));
+                        maps.extend(stale.map(|mark| (here.clone(), mark.to_owned(), None, false)));
                     }
                     entries.insert(entry_of(&under(&found.path, key)));
-                    maps.push((here.clone(), key.clone(), was));
+                    let hides = hidden.is_some();
+                    match hides {
+                        true => left.shown_again.insert(place),
+                        false => left.shown_again.remove(&place),
+                    };
+                    maps.push((here.clone(), key.clone(), hidden.or(was), hides));
                 }
             }
         }
@@ -941,7 +939,7 @@ impl Inverse {
             let map = path
                 .iter()
                 .try_fold(ROOT, |map, key| by_key(doc, &map, key, None));
-            maps.retain(|(at, of, _)| Some(at) != map.as_ref() || of != key);
+            maps.retain(|(at, of, _, _)| Some(at) != map.as_ref() || of != key);
             left.cells.insert((path.join(" "), key.clone()), shown);
         }
         let mut texts = 0;
@@ -965,21 +963,27 @@ impl Inverse {
             texts,
             blocks,
             maps,
+            start: chosen.start.clone().unwrap_or_default(),
             sequences,
             before,
             after,
         }))
     }
 
-    fn write(self, doc: &mut AutoCommit, gone: &Gone) -> Result<Made, Error> {
+    fn write(mut self, doc: &mut AutoCommit, gone: &Gone) -> Result<Made, Error> {
         let mut copies = Made::default();
-        for (map, key, value) in self.maps {
+        let hides =
+            |key: &str, value: &Option<Held>| key == model::DELETED && *value == Some(HIDDEN);
+        self.maps
+            .sort_by_key(|(_, key, value, _)| !hides(key, value));
+        for (map, key, value, hidden) in self.maps {
+            let then = if hidden { &self.start } else { &self.before };
             let shared = by_key(doc, &map, &key, None).filter(|_| always_there(&map, &key));
             match value {
                 Some(Held::Object(_, from)) if let Some(shared) = shared => {
-                    refill(doc, &shared, from, &self.before, &mut copies)?;
+                    refill(doc, &shared, from, then, &mut copies)?;
                 }
-                Some(value) => put(doc, &map, &key, value, &self.before, &mut copies)?,
+                Some(value) => put(doc, &map, &key, value, then, &mut copies)?,
                 None => leave(doc, &map, &key, &self.after, gone)?,
             }
         }

@@ -10,6 +10,7 @@ use crate::inverse::Gone;
 use crate::joined;
 use crate::model;
 use crate::order::Order;
+use crate::page_begun;
 use crate::revision::{HISTORY_BATCH, Parts, RowPage, SAVE_POINT_GAP_MS, Version};
 use crate::row_move::{self, Landing, RowAt};
 use crate::store::Store;
@@ -17,8 +18,8 @@ use crate::workspace::{Workspace, Written};
 use crate::workspace_commit::Turn;
 use crate::{
     Action, ActionId, Actor, Applied, BlockId, BlockKind, Cell, ChartSource, Document, Error,
-    Field, FieldId, FieldKind, FieldMove, MemoryStore, Mutation, Operation, Origin, PageId,
-    Permission, Purge, RowId, chart, database, inverse, root_map, section, source,
+    Field, FieldId, FieldKind, FieldMove, MemoryStore, Mutation, Operation, Origin, Outside,
+    PageId, Permission, Purge, RowId, chart, database, inverse, root_map, section, source,
 };
 
 fn all_gone(
@@ -89,11 +90,24 @@ pub struct VersionWalk {
     before: Option<ActionId>,
     newer: Option<(i64, Actor)>,
     ended: bool,
+    #[cfg(test)]
+    pub(crate) asks_always: bool,
+    #[cfg(test)]
+    pub(crate) asked: usize,
 }
 
 impl VersionWalk {
     pub fn ended(&self) -> bool {
         self.ended
+    }
+
+    fn waits(&self, place: usize, written: bool, concerned: bool) -> bool {
+        #[cfg(test)]
+        if self.asks_always {
+            return true;
+        }
+        let steps = self.steps.len() + usize::from(self.own.is_none() || concerned);
+        !written && self.waiting[place] < steps
     }
 
     fn take(&mut self, told: Told) {
@@ -103,6 +117,10 @@ impl VersionWalk {
             concerned,
             row_there,
         } = told;
+        #[cfg(test)]
+        {
+            self.asked += row_there.iter().flatten().count();
+        }
         if self.own.is_none() || concerned {
             self.steps.push(Step {
                 started: action.started(),
@@ -199,7 +217,7 @@ fn cell_of(row: &database::Indexed, field: &FieldId) -> Cell {
     held.cloned().unwrap_or(Cell::Empty)
 }
 
-type RowThen = (BlockId, RowId, Vec<Landing>);
+type RowThen = (BlockId, RowId, Vec<Landing>, Option<Outside>);
 
 fn hide(doc: &mut AutoCommit, views: Vec<String>) -> Result<Vec<String>, Error> {
     let mut hidden = Vec::new();
@@ -328,6 +346,10 @@ impl<S: Store> Workspace<S> {
             before: None,
             newer: None,
             ended: false,
+            #[cfg(test)]
+            asks_always: false,
+            #[cfg(test)]
+            asked: 0,
         })
     }
 
@@ -355,7 +377,7 @@ impl<S: Store> Workspace<S> {
                 &action.operation,
                 Operation::Purge { target: Purge::Page(purged) } if *purged == walk.page
             );
-            let told = self.told(walk, action)?;
+            let told = self.told(&next, action)?;
             next.take(told);
             if last {
                 next.ended = true;
@@ -376,15 +398,18 @@ impl<S: Store> Workspace<S> {
             (None, None) => written,
         };
         let mut row_there = Vec::with_capacity(walk.places.len());
-        for (table, row) in &walk.places {
+        for (place, (table, row)) in walk.places.iter().enumerate() {
             let document = Document::Table(table.clone());
-            row_there.push(match heads_of(&action, &document) {
-                Some(heads) => Some(self.held(&document)?.and_then(|doc| {
-                    model::has_all(doc, &heads)
-                        .then(|| database::row_existed(doc, table, row, &heads))
-                })),
-                None => None,
-            });
+            let heads = heads_of(&action, &document);
+            row_there.push(
+                match heads.filter(|_| walk.waits(place, written, concerned)) {
+                    Some(heads) => Some(self.held(&document)?.and_then(|doc| {
+                        model::has_all(doc, &heads)
+                            .then(|| database::row_existed(doc, table, row, &heads))
+                    })),
+                    None => None,
+                },
+            );
         }
         Ok(Told {
             action,
@@ -429,6 +454,20 @@ impl<S: Store> Workspace<S> {
         documents: &[Document],
         to: &Action,
     ) -> Result<Vec<(Document, Vec<ChangeHash>)>, Error> {
+        let mut told = self.stored_at(documents, to)?;
+        for (document, heads) in &mut told {
+            if matches!(document, Document::Page(_)) {
+                *heads = page_begun::once_begun(self.doc(document)?, std::mem::take(heads))?;
+            }
+        }
+        Ok(told)
+    }
+
+    pub(crate) fn stored_at(
+        &mut self,
+        documents: &[Document],
+        to: &Action,
+    ) -> Result<Vec<(Document, Vec<ChangeHash>)>, Error> {
         let mut held = Vec::new();
         for document in documents {
             if self.held(document)?.is_some() {
@@ -461,10 +500,9 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
-        Ok(documents
-            .iter()
-            .filter_map(|document| Some((document.clone(), found.remove(document)?)))
-            .collect())
+        let held = documents.iter();
+        let told = held.filter_map(|document| Some((document.clone(), found.remove(document)?)));
+        Ok(told.collect())
     }
 
     fn row_then(
@@ -584,13 +622,14 @@ impl<S: Store> Workspace<S> {
                 Err(error) => return Err(error),
             }
         }
-        Ok((at.0, at.1, changed))
+        let (origin, _) = database::held(&then, &place.0, &place.1)?;
+        Ok((at.0, at.1, changed, origin))
     }
 
     pub fn row_version(&mut self, page: &PageId, to: &ActionId) -> Result<RowVersion, Error> {
         self.readable_after(std::slice::from_ref(to))?;
         let fields = match self.row_at(page, to) {
-            Ok((_, _, fields)) => fields,
+            Ok((_, _, fields, _)) => fields,
             Err(Error::NotFound | Error::Purged) => Vec::new(),
             Err(error) => return Err(error),
         };
@@ -599,7 +638,9 @@ impl<S: Store> Workspace<S> {
         for (document, target) in self.heads_at(&[Document::Page(page.clone())], &action)? {
             let doc = self.doc(&document)?;
             let current = root_map::heads(doc);
-            text = !model::has_all(doc, &target) || !doc.diff(&current, &target).is_empty();
+            let mut turned = doc.diff(&current, &target);
+            turned.retain(|patch| !connection::is_linking(&document, patch));
+            text = !model::has_all(doc, &target) || !turned.is_empty();
         }
         Ok(RowVersion {
             text,
@@ -615,7 +656,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Applied, Error> {
         self.permit(actor)?;
         self.readable_after(std::slice::from_ref(to))?;
-        let (block, row, landings) = self.row_at(page, to)?;
+        let (block, row, landings, origin) = self.row_at(page, to)?;
         if landings.is_empty() {
             return Err(Error::NoChange);
         }
@@ -633,13 +674,16 @@ impl<S: Store> Workspace<S> {
             },
             prelude: Written::default(),
         };
-        self.commit_with(turn, None, |this| {
+        self.commit_with(turn, None, |this, _| {
             for landing in &landings {
                 let (doc, index) = this.table_index(&block)?;
                 let writer = (&landing.by_ai[..], landing.mark.as_ref());
                 database::keep_writer(doc, index, (&block, &row, &landing.field), writer)?;
             }
-            Ok(())
+            match origin.filter(|_| landings.iter().any(|it| it.cell != Cell::Empty)) {
+                Some(origin) => this.mark_origin((&block, &row), &origin),
+                None => Ok(()),
+            }
         })
     }
 
@@ -660,6 +704,7 @@ impl<S: Store> Workspace<S> {
     fn restoring(&mut self, actor: &Actor, page: &PageId, to: &ActionId) -> Result<Applied, Error> {
         self.readable_after(std::slice::from_ref(to))?;
         let action = self.target(to)?;
+        self.hold_as_stored(page)?;
         let shown = Document::Page(page.clone());
         let then = self.page_then(page, &action)?;
         let documents = if self.row_of(page)?.is_some() {
@@ -892,7 +937,10 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         to: &ActionId,
     ) -> Result<Workspace<MemoryStore>, Error> {
-        Workspace::open_unsearched(MemoryStore::holding(self.version_documents(page, to)?))
+        let documents = self.version_documents(page, to)?;
+        let mut then = Workspace::open_unsearched(MemoryStore::holding(documents))?;
+        then.week_begins = self.week_begins;
+        Ok(then)
     }
 
     pub fn version_documents(

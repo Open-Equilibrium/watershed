@@ -1,24 +1,46 @@
+use std::ops::Range;
+
 use liquid_core::{
-    ActionId, Actor, BlockId, Entry, EntryQuery, Left, ObjectChange, Origin, Pending, Permission,
-    ReviewMarks, ReviewState, Role, RoleId, RowVersion, SkippedStep, Version, VersionMarks,
+    ActionId, Actor, BlockId, ChangeLine, Entry, EntryQuery, Left, ObjectChange, Origin, Pending,
+    Permission, ProposedChanges, ReviewMarks, ReviewState, Role, RoleId, RowVersion, SkippedStep,
+    ThreadChanges, Version, VersionMarks, WorkDone, WorkTaken, WorkedOn,
 };
 use meta_harness_core::visible_name;
 
-use super::{Mirror, mirrors};
+use super::{Mirror, mirrors, same_kinds};
+use crate::api::files::BridgeTextSpan;
 use crate::api::history::{
-    BridgeActor, BridgeActorHost, BridgeActorKind, BridgeEntry, BridgeEntryQuery, BridgeLeft,
-    BridgeObjectChange, BridgeOrigin, BridgePending, BridgeReviewMark, BridgeReviewMarkKind,
-    BridgeReviewMarks, BridgeRowVersion, BridgeSkippedStep, BridgeVersion, BridgeVersionMarks,
+    BridgeActor, BridgeActorHost, BridgeActorKind, BridgeChangeLine, BridgeEntry, BridgeEntryQuery,
+    BridgeLeft, BridgeObjectChange, BridgeOrigin, BridgePending, BridgeProposedChanges,
+    BridgeReviewMark, BridgeReviewMarkKind, BridgeReviewMarks, BridgeRowVersion, BridgeSkippedStep,
+    BridgeThreadChanges, BridgeVersion, BridgeVersionMarks, BridgeWork, BridgeWorkTaken,
+    BridgeWorkedOn,
 };
+use crate::api::workspace::BridgeResource;
 use crate::given::given;
 
 mirrors! {
-    (change: ObjectChange) -> BridgeObjectChange { kind, name, before, after }
+    (change: ObjectChange) -> BridgeObjectChange {
+        values_before: spans(change.values_before),
+        values_after: spans(change.values_after),
+        kind,
+        name,
+        before,
+        after,
+    }
+    (proposed: ProposedChanges) -> BridgeProposedChanges {
+        follows: proposed.follows.iter().map(BridgeResource::of).collect(),
+        changes,
+    }
     (pending: Pending) -> BridgePending { action, at, actor, title, pages, tables }
     (version: RowVersion) -> BridgeRowVersion { text, fields }
     (step: SkippedStep) -> BridgeSkippedStep { step, what, reason }
     (version: Version) -> BridgeVersion { after, at, actor, save_point }
     (marks: VersionMarks) -> BridgeVersionMarks { returning, changing, leaving }
+    (work: WorkDone) -> BridgeWork { what: work.on.mirror(), name, values, shaped, uses, by }
+    (taken: WorkTaken) -> BridgeWorkTaken { work, mark }
+    (line: ChangeLine) -> BridgeChangeLine { title, actions, places, lost, by, work }
+    (thread: ThreadChanges) -> BridgeThreadChanges { actor, at, lines, elsewhere }
     (found: ReviewMarks) -> BridgeReviewMarks {
         marks: found
             .blocks
@@ -39,9 +61,31 @@ mirrors! {
                     .into_iter()
                     .map(|(block, action)| mark(BridgeReviewMarkKind::Removed, action, block)),
             )
+            .chain(found.fields.into_iter().map(|field| {
+                let kind = match field.option {
+                    Some(_) => BridgeReviewMarkKind::Option,
+                    None => BridgeReviewMarkKind::Field,
+                };
+                BridgeReviewMark {
+                    field: Some(field.field.mirror()),
+                    option: field.option.mirror(),
+                    added: field.added,
+                    renamed_from: field.renamed_from,
+                    ..mark(kind, field.action, field.table)
+                }
+            }))
             .collect(),
         created,
     }
+}
+
+fn spans(values: Vec<Range<usize>>) -> Vec<BridgeTextSpan> {
+    let unit = |at| i64::try_from(at).unwrap_or(i64::MAX);
+    let spans = values.into_iter().map(|at| BridgeTextSpan {
+        start: unit(at.start),
+        end: unit(at.end),
+    });
+    spans.collect()
 }
 
 fn mark(kind: BridgeReviewMarkKind, action: ActionId, block: BlockId) -> BridgeReviewMark {
@@ -51,6 +95,9 @@ fn mark(kind: BridgeReviewMarkKind, action: ActionId, block: BlockId) -> BridgeR
         block: block.mirror(),
         row: None,
         field: None,
+        option: None,
+        added: false,
+        renamed_from: None,
     }
 }
 
@@ -188,4 +235,8 @@ impl BridgeEntry {
             stopped: entry.stopped,
         }
     }
+}
+
+same_kinds! {
+    BridgeWorkedOn = WorkedOn { Field, Kind, Option, Row, Table, Block, View, Tab, App, Page, Area }
 }

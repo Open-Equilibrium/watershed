@@ -38,6 +38,12 @@ KeyEventResult keyed(CssInput input, Box box, KeyEvent event) {
   }
   final offering = input.texts[box.token]?.offering ?? false;
   final layer = up || name != 'Escape' || offering ? null : box.layer;
+  if (event is KeyDownEvent && input.menus.wants(box, name)) {
+    events.send([
+      step,
+    ], then: ({required refused}) => refused ? null : input.menus.key(box));
+    return .handled;
+  }
   if (input.texts[box.token] case final text? when layer == null) {
     return _typed(input, box, text, step, name);
   }
@@ -75,7 +81,7 @@ KeyEventResult keyed(CssInput input, Box box, KeyEvent event) {
   if (!up && box.kind == 'radio' && _turns.containsKey(name)) {
     return after(() => _turn(input, box, _turns[name]!));
   }
-  if (name == 'Tab' && (heard || box.layer != null) && !up) {
+  if (name == 'Tab' && !box.isMoment && !up) {
     final back = HardwareKeyboard.instance.isShiftPressed;
     return after(() => input.leave(box, back: back));
   }

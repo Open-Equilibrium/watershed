@@ -84,11 +84,10 @@ extension _TableBlockEdits on _TableBlockState {
   }
 
   Future<void> _takeFilterValue(String row) async {
-    for (final filter in _liveFilters) {
-      if (_database?.fields.byId(filter.field)?.kind == .id) continue;
-      if (filledBy(filter).firstOrNull case final value?) {
-        await _table.setCell(row, filter.field, value);
-      }
+    for (final MapEntry(key: field, value: values)
+        in _state.newRowValues(_liveFilters).entries) {
+      if (_database?.fields.byId(field)?.kind == .id) continue;
+      await _table.setCell(row, field, values.first);
     }
     await _table.linkHere(row, _liveFilters);
   }

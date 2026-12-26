@@ -1,16 +1,18 @@
+use std::collections::HashSet;
 use std::fmt;
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ROOT, ReadDoc};
 use serde::{Deserialize, Serialize};
 
+use crate::assign::known;
 use crate::model::{self, AREA, NAME, PAGES, TABLES};
 use crate::source::SOURCES;
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
-    AreaId, BlockId, Changed, Document, Error, PageEntry, PageId, Permission, Place, RoleId,
-    SourceId, Workspace,
+    AgentProfileId, AreaId, BlockId, Changed, Document, Error, PageEntry, PageId, Permission,
+    Place, RoleId, SourceId, Workspace,
 };
 
 pub(crate) const ROLES: &str = "roles";
@@ -80,14 +82,23 @@ impl Allows {
     }
 
     pub(crate) fn both(self, other: Self) -> Self {
+        let suggests = |allows: Self| allows.propose || allows.apply;
         Self {
             read: self.read && other.read,
             comment: self.comment && other.comment,
-            propose: self.propose && other.propose,
+            propose: suggests(self) && suggests(other),
             apply: self.apply && other.apply,
             approve: self.approve && other.approve,
             manage: self.manage && other.manage,
         }
+    }
+
+    fn within(self, limit: Self) -> bool {
+        self.both(limit)
+            == Self {
+                propose: self.propose || self.apply,
+                ..self
+            }
     }
 
     pub fn allows(&self, capability: Capability) -> bool {
@@ -156,12 +167,14 @@ pub enum Template {
     CanEdit,
     CanComment,
     CanView,
+    CanSuggest,
 }
 
 impl Template {
-    const ALL: [Self; 4] = [
+    const ALL: [Self; 5] = [
         Self::CanManage,
         Self::CanEdit,
+        Self::CanSuggest,
         Self::CanComment,
         Self::CanView,
     ];
@@ -172,12 +185,14 @@ impl Template {
             Self::CanEdit => "00000000000000000000000000000002",
             Self::CanView => "00000000000000000000000000000003",
             Self::CanComment => "00000000000000000000000000000004",
+            Self::CanSuggest => "00000000000000000000000000000005",
         })
     }
 
     pub(crate) fn kept(role: &RoleId) -> RoleId {
         let kept = match Self::of(role) {
             Some(Self::CanManage | Self::CanEdit) => Self::CanEdit,
+            Some(Self::CanSuggest) => Self::CanSuggest,
             Some(Self::CanComment) => Self::CanComment,
             Some(Self::CanView) | None => Self::CanView,
         };
@@ -196,6 +211,7 @@ impl Template {
             Self::CanEdit => "Can edit",
             Self::CanComment => "Can comment",
             Self::CanView => "Can view",
+            Self::CanSuggest => "Can suggest",
         };
         let allows = if self == Self::CanManage {
             Allows::ALL
@@ -203,6 +219,7 @@ impl Template {
             Allows {
                 read: true,
                 comment: self != Self::CanView,
+                propose: self == Self::CanSuggest,
                 apply: self == Self::CanEdit,
                 ..Allows::default()
             }
@@ -340,6 +357,35 @@ fn direct(role: &Role, target: &Target) -> Option<Allows> {
         .reduce(Allows::with)
 }
 
+fn app_within(
+    (app, actions, allows): (&BlockId, Option<&[String]>, Allows),
+    everywhere: Allows,
+    limit: &Role,
+) -> bool {
+    let same =
+        |grant: &&Grant| matches!(&grant.target, Target::App { app: known, .. } if known == app);
+    let limits: Vec<&Grant> = limit.setup.grants.iter().filter(same).collect();
+    let reads = everywhere.read || limits.iter().any(|grant| grant.allows.read);
+    if allows.read && !reads {
+        return false;
+    }
+    if everywhere.apply || !allows.apply {
+        return true;
+    }
+    let mut named: HashSet<&str> = HashSet::new();
+    for grant in limits.iter().filter(|grant| grant.allows.apply) {
+        match &grant.target {
+            Target::App { actions: None, .. } => return true,
+            Target::App {
+                actions: Some(names),
+                ..
+            } => named.extend(names.iter().map(String::as_str)),
+            _ => {}
+        }
+    }
+    actions.is_some_and(|names| names.iter().all(|name| named.contains(name.as_str())))
+}
+
 fn inherited(role: &Role, area: &AreaId) -> Allows {
     role.setup
         .grants
@@ -361,6 +407,18 @@ fn within(role: &Role, area: &AreaId, protected: bool, target: &Target) -> Allow
         };
     }
     allows.with(direct(role, target).unwrap_or_default())
+}
+
+fn givers(permission: &Permission) -> (Vec<&RoleId>, Option<&AreaId>) {
+    match permission {
+        Permission::Owner => (Vec::new(), None),
+        Permission::Role(role) => (vec![role], None),
+        Permission::Agent {
+            role,
+            grant_role,
+            area,
+        } => (vec![role, grant_role], area.as_ref()),
+    }
 }
 
 impl<S: Store> Workspace<S> {
@@ -418,20 +476,71 @@ impl<S: Store> Workspace<S> {
         Ok(within(&role, &area, protected, &scope.target()))
     }
 
+    pub(crate) fn could_read(
+        &mut self,
+        permission: &Permission,
+        gone: &str,
+    ) -> Result<bool, Error> {
+        let (given, only) = givers(permission);
+        let stood = self.stood(gone)?;
+        if let Some(only) = only
+            && stood.as_ref().is_none_or(|(area, _)| area != only)
+        {
+            return Ok(false);
+        }
+        for role in given {
+            let Some(role) = known(self.role(role))? else {
+                return Ok(false);
+            };
+            let allows = match &stood {
+                Some((area, target)) => within(&role, area, false, target),
+                None => direct(&role, &Target::Workspace).unwrap_or_default(),
+            };
+            if !manages(&role) && !allows.read {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    pub(crate) fn lies_withheld(
+        &mut self,
+        permission: &Permission,
+        id: &str,
+    ) -> Result<bool, Error> {
+        Ok(self.stood(id)?.is_some() && !self.could_read(permission, id)?)
+    }
+
+    fn stood(&mut self, id: &str) -> Result<Option<(AreaId, Target)>, Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        let tables = model::child(doc, &ROOT, TABLES);
+        if let Some(entry) = tables.and_then(|tables| model::child(doc, &tables, id)) {
+            let area = AreaId::stored(&model::string(doc, &entry, AREA).unwrap_or_default());
+            return Ok(Some((area, Target::Table(BlockId::stored(id)))));
+        }
+        if let Some(area) = self.area_holding(SOURCES, id)? {
+            return Ok(Some((area, Target::Source(SourceId::stored(id)))));
+        }
+        let page = PageId::stored(id);
+        if let Some(area) = self.area_holding(PAGES, id)? {
+            return Ok(Some((area, Target::Page(page))));
+        }
+        let lies = known(self.page(&page))?.is_some();
+        if !lies {
+            return Ok(None);
+        }
+        match known(self.table_of_row_page(&page))?.flatten() {
+            Some(table) => self.stood(table.as_str()),
+            None => Ok(None),
+        }
+    }
+
     pub(crate) fn reads_pages(
         &mut self,
         permission: &Permission,
         area: &AreaId,
     ) -> Result<impl Fn(&PageEntry) -> bool + use<S>, Error> {
-        let (given, only) = match permission {
-            Permission::Owner => (Vec::new(), None),
-            Permission::Role(role) => (vec![role], None),
-            Permission::Agent {
-                role,
-                grant_role,
-                area,
-            } => (vec![role, grant_role], area.as_ref()),
-        };
+        let (given, only) = givers(permission);
         let roles = given
             .into_iter()
             .map(|role| self.role(role))
@@ -444,6 +553,53 @@ impl<S: Store> Workspace<S> {
                 manages(role) || within(role, &area, page.protected, &target).read
             })
         })
+    }
+
+    pub fn roles_within(&mut self, agent: &AgentProfileId) -> Result<Vec<RoleId>, Error> {
+        let own = self.agent_role(agent)?;
+        let own = self.role(&own)?;
+        let mut within = Vec::new();
+        for role in self.roles()? {
+            if role.id == own.id || self.is_within(&role, &own)? {
+                within.push(role.id);
+            }
+        }
+        Ok(within)
+    }
+
+    fn is_within(&mut self, role: &Role, limit: &Role) -> Result<bool, Error> {
+        if manages(limit) || manages(role) {
+            return Ok(manages(limit));
+        }
+        let applies = role.setup.grants.iter().any(|grant| grant.allows.apply);
+        let holds = |kind| role.setup.sensitive.contains(kind);
+        if applies && !limit.setup.sensitive.iter().all(holds) {
+            return Ok(false);
+        }
+        let everywhere = direct(limit, &Target::Workspace).unwrap_or_default();
+        for grant in &role.setup.grants {
+            let scope = match &grant.target {
+                Target::Workspace => Scope::Workspace,
+                Target::Area(area) => Scope::Area(area.clone()),
+                Target::Table(table) => Scope::Table(table.clone()),
+                Target::Page(page) => Scope::Page(page.clone()),
+                Target::Source(source) => Scope::Source(source.clone()),
+                Target::App { app, actions } => {
+                    if app_within((app, actions.as_deref(), grant.allows), everywhere, limit) {
+                        continue;
+                    }
+                    return Ok(false);
+                }
+            };
+            let allowed = match self.scope_allows(&limit.id, &scope) {
+                Err(Error::NotFound) => continue,
+                allowed => allowed?,
+            };
+            if !self.scope_allows(&role.id, &scope)?.within(allowed) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     pub(crate) fn app_allows(

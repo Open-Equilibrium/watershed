@@ -1,5 +1,3 @@
-#![allow(clippy::unwrap_used)]
-
 use liquid_core::{
     Cell, Clipboard, Error, Given, Limit, MAX_PASTED_BYTES, MAX_PASTED_CELLS, MAX_PASTED_ROWS,
     read_cells,
@@ -117,6 +115,7 @@ fn liquids_own_cells_come_first_when_they_can_be_read() {
         exact: None,
         own: Some(Cell::Number(5.25)),
         currency: None,
+        outside: None,
     };
     assert_eq!(read_cells(&clipboard).unwrap(), [[own]]);
     clipboard.own = Some("{\"rows\":3}".into());

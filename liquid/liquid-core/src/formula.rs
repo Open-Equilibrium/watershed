@@ -67,6 +67,10 @@ pub trait Resolve {
     }
 
     fn leave(&mut self) {}
+
+    fn outside(&mut self) -> Option<&mut bool> {
+        None
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -561,6 +565,7 @@ impl Eval<'_> {
     }
 
     fn value(&self, expr: &Expr) -> Value {
+        let before = self.resolver.borrow_mut().outside().copied();
         let value = if !matches!(
             expr,
             Expr::Chain(..) | Expr::Call(..) | Expr::Sign { .. } | Expr::Percent { .. }
@@ -573,6 +578,11 @@ impl Eval<'_> {
         } else {
             Value::Error(Failure::Ref)
         };
+        if !matches!(value, Value::Text(_))
+            && let Some(outside) = self.resolver.borrow_mut().outside()
+        {
+            *outside = before == Some(true);
+        }
         match value {
             Value::Number(n) if !n.is_finite() => Value::Error(Failure::Num),
             value => value,
@@ -1168,7 +1178,7 @@ fn wildcard(pattern: &str, text: &str) -> bool {
     pattern[at..].iter().all(|c| *c == '*')
 }
 
-fn round15(n: f64) -> f64 {
+pub(crate) fn round15(n: f64) -> f64 {
     format!("{n:.14e}").parse().unwrap_or(n)
 }
 

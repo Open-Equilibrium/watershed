@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../controls.dart';
 import '../rust/api/database.dart';
+import '../rust/api/several_rows.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -73,16 +75,6 @@ BridgeFilter groupFilter(
   );
 }
 
-List<BridgeCell> filledBy(BridgeFilter filter) => switch (filter) {
-  BridgeFilter(matches: .is_ || .contains, value: final value?) =>
-    value.kind != .checkbox || value.checked ? [value] : const [],
-  BridgeFilter(matches: .allOf, value: final value?) => [value],
-  BridgeFilter(matches: .anyOf, value: final value?) => [
-    for (final option in value.options) textValue(.select, option),
-  ],
-  _ => const [],
-};
-
 bool standsIn(BridgeCell? held, BridgeCell group) => switch (held?.kind) {
   .options || .links => heldValues(group).any(heldValues(held).contains),
   _ => sameGroup(held ?? emptyValue, group),
@@ -137,6 +129,41 @@ bool hidesGroup(BridgeTab tab, BridgeField field, BridgeCell value) =>
       (group) => group.field == field.id && sameGroup(group.value, value),
     ) ||
     tab.layout == .board && folds(tab.folded, value);
+
+List<BridgeGroupsShown> groupsShown(
+  BridgeTab tab, {
+  required BridgeField? group,
+  required List<BridgeGroup> groups,
+  required BridgeField? split,
+  required List<BridgeGroup> subs,
+}) {
+  BridgeGroupsShown within(
+    BridgeField field,
+    List<BridgeGroup> groups,
+    bool Function(BridgeCell value) hides,
+  ) {
+    List<BridgeFilter> filters({required bool hidden}) => [
+      for (final group in groups)
+        if (hides(group.value) == hidden)
+          groupFilter(field, group.value, groupUnitOf(tab)),
+    ];
+    return BridgeGroupsShown(
+      shown: field.several ? filters(hidden: false) : const [],
+      hidden: filters(hidden: true),
+    );
+  }
+
+  return [
+    if (group != null)
+      within(
+        group,
+        groups,
+        (value) => hidesGroup(tab, group, value) || folds(tab.folded, value),
+      ),
+    if (split != null)
+      within(split, subs, (value) => folds(tab.subFolded, value)),
+  ];
+}
 
 BridgeTab hidingGroup(
   BridgeTab tab,
@@ -367,11 +394,9 @@ class const GroupLabel({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    Widget name(Color color) => Text(
+    Widget name(Color color) => OneLine(
       groupName(field, value, days: days, numbers: numbers, unit: unit),
-      maxLines: 1,
-      overflow: .ellipsis,
-      style: compactStyle(color, weight),
+      compactStyle(color, weight),
     );
     return switch (value.kind) {
       .empty => name(ws.textFaint),
@@ -491,14 +516,7 @@ class _GroupHeaderState() extends State<GroupHeader> {
           Text(numbers.format(count), style: compactStyle(ws.textFaint)),
           if (note != null) ...[
             const SizedBox(width: WsMetrics.space3),
-            Flexible(
-              child: Text(
-                note,
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: compactStyle(ws.textMuted),
-              ),
-            ),
+            Flexible(child: OneLine(note, compactStyle(ws.textMuted))),
           ],
           if (onHide != null) ...[
             const SizedBox(width: WsMetrics.space2),
@@ -556,14 +574,7 @@ class const HiddenGroup({
               ),
               const SizedBox(width: WsMetrics.space2),
               if (refused case final refused?)
-                Flexible(
-                  child: Text(
-                    refused,
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                    style: compactStyle(ws.textMuted),
-                  ),
-                )
+                Flexible(child: OneLine(refused, compactStyle(ws.textMuted)))
               else
                 Text(
                   numbers.format(group.count),

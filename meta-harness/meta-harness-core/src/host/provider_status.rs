@@ -27,19 +27,12 @@ pub struct ProviderStatus {
     pub headline: String,
     pub detail: Option<String>,
     pub version: Option<String>,
-    #[serde(default)]
     pub driver: String,
-    #[serde(default)]
     pub usage_access: Option<bool>,
-    #[serde(default)]
     pub update: Option<ProviderUpdate>,
-    #[serde(default)]
     pub problem: Option<ProviderProblem>,
-    #[serde(default)]
     pub setup: Option<SetupOffer>,
-    #[serde(default)]
     pub custom_models: Option<Vec<String>>,
-    #[serde(default)]
     pub removable: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unused_home: Option<UnusedHome>,
@@ -62,7 +55,6 @@ pub struct SetupOffer {
     pub install_command: Option<String>,
     pub sign_in_command: Option<String>,
     pub docs: Option<String>,
-    #[serde(default)]
     pub can_sign_out: bool,
 }
 

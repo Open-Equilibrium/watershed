@@ -10,7 +10,17 @@ import 'media.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+
+List<BridgeNewValue> valuesThatStay({
+  required List<BridgeFilter> filters,
+  required PlatformInt64 weekBegins,
+}) => RustLib.instance.api.crateApiDatabaseValuesThatStay(
+  filters: filters,
+  weekBegins: weekBegins,
+);
+
+enum BridgeAddressKind { url, email, phone }
 
 class BridgeAiMark {
   final String id;
@@ -183,11 +193,16 @@ class BridgeComputed {
 class BridgeDatabase {
   final String name;
   final List<BridgeField> fields;
+  final String? pageTemplate;
 
-  const BridgeDatabase({required this.name, required this.fields});
+  const BridgeDatabase({
+    required this.name,
+    required this.fields,
+    this.pageTemplate,
+  });
 
   @override
-  int get hashCode => name.hashCode ^ fields.hashCode;
+  int get hashCode => name.hashCode ^ fields.hashCode ^ pageTemplate.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -195,7 +210,8 @@ class BridgeDatabase {
       other is BridgeDatabase &&
           runtimeType == other.runtimeType &&
           name == other.name &&
-          fields == other.fields;
+          fields == other.fields &&
+          pageTemplate == other.pageTemplate;
 }
 
 class BridgeEmptyGroups {
@@ -223,6 +239,7 @@ class BridgeField {
   final List<BridgeOption> options;
   final String formula;
   final BridgeNumberFormat? format;
+  final BridgeAddressKind? address;
   final String? link;
   final String prefix;
   final bool several;
@@ -235,6 +252,7 @@ class BridgeField {
     required this.options,
     required this.formula,
     this.format,
+    this.address,
     this.link,
     this.prefix = r"",
     this.several = false,
@@ -249,6 +267,7 @@ class BridgeField {
       options.hashCode ^
       formula.hashCode ^
       format.hashCode ^
+      address.hashCode ^
       link.hashCode ^
       prefix.hashCode ^
       several.hashCode ^
@@ -265,6 +284,7 @@ class BridgeField {
           options == other.options &&
           formula == other.formula &&
           format == other.format &&
+          address == other.address &&
           link == other.link &&
           prefix == other.prefix &&
           several == other.several &&
@@ -332,17 +352,23 @@ class BridgeFilter {
   final BridgeMatch matches;
   final BridgeCell? value;
   final String? until;
+  final BridgeMovingDate? moving;
 
   const BridgeFilter({
     required this.field,
     required this.matches,
     this.value,
     this.until,
+    this.moving,
   });
 
   @override
   int get hashCode =>
-      field.hashCode ^ matches.hashCode ^ value.hashCode ^ until.hashCode;
+      field.hashCode ^
+      matches.hashCode ^
+      value.hashCode ^
+      until.hashCode ^
+      moving.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -352,7 +378,8 @@ class BridgeFilter {
           field == other.field &&
           matches == other.matches &&
           value == other.value &&
-          until == other.until;
+          until == other.until &&
+          moving == other.moving;
 }
 
 class BridgeGroup {
@@ -494,6 +521,34 @@ enum BridgeMatch {
   anyOf,
   allOf,
   noneOf,
+  moving,
+}
+
+enum BridgeMovingDate {
+  today,
+  tomorrow,
+  thisWeek,
+  nextSevenDays,
+  thisMonth,
+  pastSevenDays,
+}
+
+class BridgeNewValue {
+  final String field;
+  final List<BridgeCell> values;
+
+  const BridgeNewValue({required this.field, required this.values});
+
+  @override
+  int get hashCode => field.hashCode ^ values.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeNewValue &&
+          runtimeType == other.runtimeType &&
+          field == other.field &&
+          values == other.values;
 }
 
 class BridgeNumberFormat {

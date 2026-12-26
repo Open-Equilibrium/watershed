@@ -125,11 +125,8 @@ pub struct Turn {
     pub added: u32,
     pub removed: u32,
     pub checkpoint: bool,
-    #[serde(default)]
     pub revertible: Option<Revertible>,
-    #[serde(default)]
     pub repositories_changed: bool,
-    #[serde(default)]
     pub retryable: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queued: Option<QueuedMessage>,
@@ -144,7 +141,6 @@ pub struct ChatItem {
     pub text: String,
     pub status: Option<ItemStatus>,
     pub duration_ms: Option<u64>,
-    #[serde(default)]
     pub at_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Attached::is_empty")]
     pub attached: Attached,
@@ -160,9 +156,7 @@ pub struct Snapshot {
     pub requests: Vec<PendingRequest>,
     pub handoff: Option<Handoff>,
     pub tools: Option<crate::ThreadTools>,
-    #[serde(default)]
     pub instructions: Vec<crate::InstructionSource>,
-    #[serde(default)]
     pub activity: ThreadActivity,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub point: Option<StreamPoint>,
@@ -238,7 +232,7 @@ fn compacts(text: &str) -> bool {
 
 #[derive(Clone)]
 pub struct Thread {
-    client: Client,
+    pub(crate) client: Client,
     id: String,
     pub(crate) root: String,
     state: Arc<Mutex<State>>,
@@ -464,7 +458,6 @@ impl Thread {
         self.read_through(reach, |_, snapshot| snapshot).await
     }
 
-    #[cfg(test)]
     pub(crate) fn applied(&self) -> u64 {
         self.state().sequence
     }

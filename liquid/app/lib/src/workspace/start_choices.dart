@@ -9,6 +9,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'import_files.dart';
 import 'repository_add_dialog.dart';
 import 'template_picker.dart';
 import 'workspace_state.dart';
@@ -18,6 +19,7 @@ class const AreaAdditions(
   required final String area,
   final String? parent,
   final SessionState? sessions,
+  final String? page,
   final bool Function()? here,
 }) {
   Future<void> template(BuildContext context) =>
@@ -35,8 +37,14 @@ class const AreaAdditions(
         here: here,
       );
 
-  Future<void> markdown() =>
-      state.pickMarkdown(area, parent: parent, here: here);
+  Future<void> import(BuildContext context) => pickImport(
+    context,
+    state,
+    area: area,
+    parent: parent,
+    page: page,
+    here: here,
+  );
 
   List<MenuEntry> sources(
     BuildContext context,
@@ -73,7 +81,7 @@ class const StartChoices({
 
 class StartChoicesState() extends State<StartChoices> {
   final _nodes = [
-    for (final name in ['template', 'table', 'source', 'markdown'])
+    for (final name in ['template', 'table', 'source', 'import'])
       FocusNode(debugLabel: 'Start with $name'),
   ];
   var _at = 0;
@@ -132,6 +140,10 @@ class StartChoicesState() extends State<StartChoices> {
     area: widget.area,
     parent: widget.parent,
     sessions: widget.sessions,
+    page: switch (widget.page) {
+      final page? when !widget.state.unsaved.holds(page) => page,
+      _ => null,
+    },
     here: () => mounted,
   );
 
@@ -202,9 +214,9 @@ class StartChoicesState() extends State<StartChoices> {
             ),
             _choice(
               3,
-              LucideIcons.fileText,
-              'Import Markdown…',
-              () => unawaited(_run(_add.markdown)),
+              LucideIcons.upload,
+              'Import…',
+              () => unawaited(_run(() => _add.import(context))),
             ),
           ],
         ),
@@ -249,7 +261,7 @@ class const _Choice({
               mainAxisSize: .min,
               spacing: WsMetrics.space2,
               children: [
-                Icon(icon, size: WsMetrics.iconSm, color: color),
+                SmallIcon(icon, color),
                 Text(label, style: compactStyle(color)),
                 if (opens)
                   Icon(LucideIcons.chevronDown, size: 12, color: color),

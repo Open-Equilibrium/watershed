@@ -9,7 +9,7 @@ use liquid_core::{AppBlock, AppCall, AppRuntime, BlockId, PageId};
 use serde_json::{Value, json};
 
 use crate::message::message;
-use crate::state::{Inner, STOPPED, State, state_of};
+use crate::state::{Inner, STOPPED, State, open_state, state_of};
 use crate::subscriptions::{AppQuery, Delivery, Latest, Results, ViewOutcome};
 
 const REOPEN_ATTEMPTS: u8 = 2;
@@ -45,7 +45,9 @@ pub(crate) enum ViewMsg {
     Changed,
     Shutdown,
     #[cfg(test)]
-    Crash,
+    Crash {
+        after_actions: usize,
+    },
 }
 
 pub(crate) struct ViewThread {
@@ -60,6 +62,8 @@ pub(crate) fn spawn(shared: Weak<Mutex<Inner>>) -> std::io::Result<ViewThread> {
         sender: sender.clone(),
         worker: None,
         views: HashMap::new(),
+        #[cfg(test)]
+        crash_after: None,
     };
     let thread = std::thread::Builder::new()
         .name("liquid-app-views".into())
@@ -72,6 +76,8 @@ struct Driver {
     sender: Sender<ViewMsg>,
     worker: Option<AppWorker>,
     views: HashMap<i64, ViewState>,
+    #[cfg(test)]
+    crash_after: Option<usize>,
 }
 
 struct ViewState {
@@ -82,14 +88,23 @@ struct ViewState {
     watches: HashMap<u64, i64>,
     received: HashMap<u64, u64>,
     refused: Option<String>,
+    done: usize,
+    failed: Option<(AppError, ViewOutcome)>,
+    stopped: Option<String>,
 }
 
 impl ViewState {
     fn failure(&mut self, error: AppError) -> ViewOutcome {
-        match self.refused.take() {
-            Some(refusal) => ViewOutcome::Refused(refusal),
-            None => ViewOutcome::Crashed(error.message().to_owned()),
-        }
+        let failure = match (self.failed.take(), self.refused.take(), self.done) {
+            (Some((first, told)), _, 0) if first == error => told,
+            (_, Some(refusal), _) if error.kind() == AppErrorKind::Run => {
+                ViewOutcome::Refused(refusal)
+            }
+            (_, _, 0) => ViewOutcome::Crashed(error.message().to_owned()),
+            (_, _, done) => ViewOutcome::Crashed(format!("{error}; actions done before: {done}")),
+        };
+        self.failed = Some((error, failure.clone()));
+        failure
     }
 }
 
@@ -132,6 +147,9 @@ impl Driver {
                         watches: HashMap::new(),
                         received: HashMap::new(),
                         refused: None,
+                        done: 0,
+                        failed: None,
+                        stopped: None,
                     },
                 );
                 self.act(view, |worker, host| worker.open_view(view as u64, host));
@@ -141,6 +159,11 @@ impl Driver {
                 handler,
                 value,
             } => {
+                if let Some(state) = self.views.get_mut(&view)
+                    && value["ran"].as_u64() > Some(0)
+                {
+                    state.stopped = None;
+                }
                 self.act(view, |worker, host| {
                     worker.view_event(view as u64, handler, value, host)
                 });
@@ -188,9 +211,13 @@ impl Driver {
             ViewMsg::Close { view } => self.close(view),
             ViewMsg::Shutdown => {}
             #[cfg(test)]
-            ViewMsg::Crash => {
+            ViewMsg::Crash { after_actions } if after_actions > 0 => {
+                self.crash_after = Some(after_actions);
+            }
+            #[cfg(test)]
+            ViewMsg::Crash { .. } => {
                 if let Some(pid) = self.worker.as_ref().and_then(AppWorker::pid) {
-                    let _ = unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
+                    kill(pid);
                 }
             }
         }
@@ -212,16 +239,19 @@ impl Driver {
     ) {
         match self.session(view, refused, run) {
             Turn::Answered(outcome) => {
+                let failure = match &outcome {
+                    Err(ViewOutcome::Crashed(message)) => Some(message.clone()),
+                    _ => None,
+                };
                 self.emit(view, outcome);
-                self.recover();
+                if self.worker.as_mut().is_some_and(AppWorker::lost_views) {
+                    if let Some(state) = self.views.get_mut(&view) {
+                        state.stopped = failure.or(state.stopped.take());
+                    }
+                    self.reopen_all();
+                }
             }
             Turn::Reloaded => self.reopen_all(),
-        }
-    }
-
-    fn recover(&mut self) {
-        if self.worker.as_mut().is_some_and(AppWorker::lost_views) {
-            self.reopen_all();
         }
     }
 
@@ -250,8 +280,12 @@ impl Driver {
         let views: Vec<i64> = self.views.keys().copied().collect();
         for view in views {
             self.release_watches(view);
+            let stopped = self
+                .views
+                .get(&view)
+                .and_then(|state| state.stopped.clone());
             match self.session(view, None, |worker, host| {
-                worker.open_view(view as u64, host)
+                worker.reopen_view(view as u64, stopped, host)
             }) {
                 Turn::Answered(outcome) => self.emit(view, outcome),
                 Turn::Reloaded if attempts > 0 => return self.reopen(attempts - 1),
@@ -273,6 +307,7 @@ impl Driver {
             return Turn::Answered(Err(ViewOutcome::Crashed("the App view is not open".into())));
         };
         state.refused = refused;
+        state.done = 0;
         let turn = match checked_app(&shared, &state) {
             Err(failure) => Turn::Answered(Err(failure)),
             Ok((app, runtime)) => {
@@ -293,6 +328,9 @@ impl Driver {
                                 sender: &self.sender,
                                 view,
                                 state: &mut state,
+                                queries: None,
+                                #[cfg(test)]
+                                crash: self.crash_after.zip(worker.pid()),
                             };
                             run(&mut worker, &mut host)
                         };
@@ -327,6 +365,9 @@ impl Driver {
         let Some(state) = self.views.get_mut(&view) else {
             return;
         };
+        if outcome.is_ok() {
+            state.failed = None;
+        }
         let outcome = match outcome {
             Ok(tree) if tree["type"] == "same" => return,
             Ok(frame) if frame["type"] == "frame" => joined(frame, state.latest.waiting()),
@@ -436,11 +477,37 @@ fn worker_for(
     Ok((worker, true))
 }
 
+struct HeldQueries<'a> {
+    shared: &'a Arc<Mutex<Inner>>,
+    app: BlockId,
+}
+
+impl<'a> HeldQueries<'a> {
+    fn of(app: &BlockId, inner: &mut Inner, shared: &'a Arc<Mutex<Inner>>) -> Self {
+        inner.subscriptions.hold(app);
+        Self {
+            shared,
+            app: app.clone(),
+        }
+    }
+}
+
+impl Drop for HeldQueries<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut inner) = open_state(self.shared) {
+            inner.subscriptions.release(&self.app);
+        }
+    }
+}
+
 struct ViewHost<'a, 'b> {
     shared: &'a Arc<Mutex<Inner>>,
     sender: &'a Sender<ViewMsg>,
     view: i64,
     state: &'b mut ViewState,
+    queries: Option<HeldQueries<'a>>,
+    #[cfg(test)]
+    crash: Option<(usize, u32)>,
 }
 
 impl ViewHost<'_, '_> {
@@ -483,12 +550,24 @@ impl ViewHost<'_, '_> {
     fn action(&mut self, action: &str, args: Value) -> Result<Value, AppError> {
         let mut inner =
             state_of(self.shared).map_err(|error| AppError::new(AppErrorKind::Worker, error))?;
+        self.queries
+            .get_or_insert_with(|| HeldQueries::of(&self.state.block, &mut inner, self.shared));
         let run = run_view_action(&mut inner, self.state, action, args);
-        if let Err(error) = &run {
-            self.state.refused = Some(error.message().to_owned());
+        match &run {
+            Ok(_) => self.state.done += 1,
+            Err(error) => self.state.refused = Some(error.message().to_owned()),
+        }
+        #[cfg(test)]
+        if let Some((_, pid)) = self.crash.filter(|(after, _)| *after == self.state.done) {
+            kill(pid);
         }
         run
     }
+}
+
+#[cfg(test)]
+fn kill(pid: u32) {
+    let _ = unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
 }
 
 fn run_view_action(

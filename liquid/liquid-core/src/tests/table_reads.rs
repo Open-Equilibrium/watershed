@@ -7,17 +7,17 @@ use crate::{
 
 const ROWS: usize = 120;
 
-struct Tasks {
-    workspace: Workspace<MemoryStore>,
+pub(super) struct Tasks {
+    pub(super) workspace: Workspace<MemoryStore>,
     people: BlockId,
-    tasks: BlockId,
-    title: FieldId,
+    pub(super) tasks: BlockId,
+    pub(super) title: FieldId,
     hours: FieldId,
     who: FieldId,
     cost: FieldId,
 }
 
-fn table(workspace: &mut Workspace<MemoryStore>, page: &PageId, name: &str) -> BlockId {
+pub(super) fn table(workspace: &mut Workspace<MemoryStore>, page: &PageId, name: &str) -> BlockId {
     let Created::Block { block, .. } = created(
         workspace,
         Mutation::AddDatabaseBlock {
@@ -33,7 +33,7 @@ fn table(workspace: &mut Workspace<MemoryStore>, page: &PageId, name: &str) -> B
     block
 }
 
-fn field(
+pub(super) fn field(
     workspace: &mut Workspace<MemoryStore>,
     table: &BlockId,
     name: &str,
@@ -53,7 +53,7 @@ fn field(
     field
 }
 
-fn row(
+pub(super) fn row(
     workspace: &mut Workspace<MemoryStore>,
     table: &BlockId,
     cells: Vec<(FieldId, Cell)>,
@@ -71,7 +71,7 @@ fn row(
     row
 }
 
-fn tasks() -> Tasks {
+pub(super) fn tasks() -> Tasks {
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (_, page) = new_page(&mut workspace);
     let people = table(&mut workspace, &page, "People");
@@ -160,7 +160,7 @@ impl Tasks {
         }
     }
 
-    fn label_rows(&mut self) -> FieldId {
+    pub(super) fn label_rows(&mut self) -> FieldId {
         let labels = field(
             &mut self.workspace,
             &self.tasks,
@@ -461,4 +461,102 @@ fn a_window_shows_what_a_whole_read_shows_there() {
             }
         }
     }
+}
+
+#[test]
+fn the_table_a_call_is_about_stays_and_not_the_one_it_links_to() {
+    let mut t = tasks();
+    let sum = Mutation::SetFieldFormula {
+        block: t.tasks.clone(),
+        field: t.cost.clone(),
+        formula: format!("SUM({{{}}}) + LEN({{{}}})", t.hours, t.who),
+    };
+    apply(&mut t.workspace, sum).unwrap();
+    let query = t.window();
+    let linked = RowQuery {
+        filters: vec![Filter {
+            field: t.who.clone(),
+            matches: Match::NotEmpty,
+        }],
+        ..query.clone()
+    };
+    let (tasks, people) = (t.tasks.clone(), t.people.clone());
+    let row = t.workspace.rows(&tasks, &query).unwrap().rows[0].id.clone();
+    let person = t.workspace.rows(&people, &query).unwrap().rows[0]
+        .id
+        .clone();
+    let view = {
+        let page = t.workspace.table_views(&tasks).unwrap()[0].clone();
+        move |w: &mut Workspace<MemoryStore>| {
+            let query = row_query();
+            w.joined_rows(&Permission::Owner, &page.0, &page.1, &query)
+                .unwrap();
+        }
+    };
+    let set = |table: &BlockId, row: &RowId, field: &FieldId, text: &str| Mutation::SetCell {
+        block: table.clone(),
+        row: row.clone(),
+        field: field.clone(),
+        value: Cell::Text(text.into()),
+    };
+    let city = t.workspace.database(&people).unwrap().unwrap().fields[0].clone();
+    let owner = Actor::Person(PersonId::new("benni"));
+    let sub = SubGrouping {
+        field: t.title.clone(),
+        folded: Vec::new(),
+        hidden: Vec::new(),
+        most: 9,
+    };
+    type Call<'a> = (
+        &'a str,
+        &'a BlockId,
+        &'a dyn Fn(&mut Workspace<MemoryStore>),
+    );
+    let calls: [Call; 13] = [
+        ("rows", &tasks, &|w| drop(w.rows(&tasks, &query).unwrap())),
+        ("filtered by link", &tasks, &|w| {
+            drop(w.rows(&tasks, &linked).unwrap());
+        }),
+        ("one row", &tasks, &|w| {
+            drop(w.one_row(&tasks, &row).unwrap());
+        }),
+        ("groups", &tasks, &|w| {
+            drop(w.groups(&tasks, &query, &t.who).unwrap());
+        }),
+        ("sub-groups", &tasks, &|w| {
+            drop(w.sub_groups(&tasks, &query, &t.who, &sub).unwrap());
+        }),
+        ("a View", &tasks, &view),
+        ("a command", &tasks, &|w| {
+            let named = serde_json::json!({"table": tasks.to_string()});
+            w.cli(owner.clone(), "table rows", named).unwrap();
+        }),
+        ("a command that writes", &tasks, &|w| {
+            let named = serde_json::json!({"table": tasks.to_string()});
+            w.cli(owner.clone(), "row add", named).unwrap();
+        }),
+        ("an edit", &tasks, &|w| {
+            apply(w, set(&tasks, &row, &t.title, "Paint")).unwrap();
+        }),
+        ("Undo", &tasks, &|w| drop(w.undo(&owner).unwrap().unwrap())),
+        ("Redo", &tasks, &|w| drop(w.redo(&owner).unwrap().unwrap())),
+        ("rows of the linked", &people, &|w| {
+            drop(w.rows(&people, &query).unwrap());
+        }),
+        ("an edit of the linked", &people, &|w| {
+            apply(w, set(&people, &person, &city.id, "Ann")).unwrap();
+        }),
+    ];
+    t.workspace.set_resting_bytes(0);
+    let mut wrong = Vec::new();
+    for (name, about, call) in calls {
+        t.workspace.retain_loaded(|_| false);
+        call(&mut t.workspace);
+        t.workspace.rest_unkept(|_| false);
+        let kept = [&tasks, &people].map(|table| t.workspace.is_table_loaded(table));
+        if kept != [about == &tasks, about == &people] {
+            wrong.push((name, kept));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
 }

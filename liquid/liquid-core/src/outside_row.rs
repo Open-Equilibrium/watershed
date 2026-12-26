@@ -37,9 +37,20 @@ impl OutsideState {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Outside {
-    pub(crate) state: OutsideState,
-    pub(crate) at: i64,
+pub struct Outside {
+    pub state: OutsideState,
+    pub at: i64,
+    #[serde(default, skip_serializing_if = "none_copied")]
+    pub copied: u32,
+}
+
+pub(crate) fn state_in(stored: &str) -> Option<OutsideState> {
+    let outside: Outside = serde_json::from_str(stored).ok()?;
+    Some(outside.state)
+}
+
+fn none_copied(copied: &u32) -> bool {
+    *copied == 0
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -89,7 +100,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         table: &BlockId,
         cells: &[(FieldId, Cell)],
-    ) -> Result<RowId, Error> {
+    ) -> Result<(RowId, Vec<Changed>), Error> {
         if !names_each_once(cells) {
             return Err(Error::Refused("it gives a field more than once".into()));
         }
@@ -107,10 +118,11 @@ impl<S: Store> Workspace<S> {
         &mut self,
         table: &BlockId,
         cells: &[(FieldId, Cell)],
-    ) -> Result<RowId, Error> {
+    ) -> Result<(RowId, Vec<Changed>), Error> {
         let outside = Outside {
             state: OutsideState::Unchecked,
             at: now_ms(),
+            copied: 0,
         };
         let (doc, index) = self.table_index(table)?;
         let row = database::add_row(doc, index, table, Place::Last)?;
@@ -133,9 +145,30 @@ impl<S: Store> Workspace<S> {
             approver: None,
             quiet: false,
         };
-        let touched = [Document::Table(table.clone())];
-        self.record(action, &touched, Vec::new(), Vec::new(), &mut Vec::new())?;
-        Ok(row)
+        let mut touched = vec![Document::Table(table.clone())];
+        let mut changed = vec![Changed::Table(table.clone())];
+        let mut index = Vec::new();
+        self.refresh_shown_values(&mut touched, &mut changed, &mut index)?;
+        self.record(action, &touched, Vec::new(), index, &mut changed)?;
+        self.settle_files(&mut changed);
+        Ok((row, changed))
+    }
+
+    pub(crate) fn origin_of(
+        &mut self,
+        table: &BlockId,
+        row: &RowId,
+    ) -> Result<Option<Outside>, Error> {
+        let Some(state) = self.outside_state(table, row)?.filter(|it| !it.withheld()) else {
+            return Ok(None);
+        };
+        let (stamp, _) = database::held(self.table_doc(table)?, table, row)?;
+        let at = stamp.map_or(0, |outside| outside.at);
+        Ok(Some(Outside {
+            state,
+            at,
+            copied: 0,
+        }))
     }
 
     pub(crate) fn keep_origin(
@@ -143,13 +176,33 @@ impl<S: Store> Workspace<S> {
         (table, row): (&BlockId, &RowId),
         (to, added): (&BlockId, &RowId),
     ) -> Result<(), Error> {
-        let Some(state) = self.outside_state(table, row)? else {
+        match self.origin_of(table, row)? {
+            Some(origin) => self.mark_origin((to, added), &origin),
+            None => Ok(()),
+        }
+    }
+
+    pub(crate) fn mark_origin(
+        &mut self,
+        (table, row): (&BlockId, &RowId),
+        origin: &Outside,
+    ) -> Result<(), Error> {
+        if self.withheld(table, row)? {
             return Ok(());
+        }
+        let known = self.outside_state(table, row)?.is_some();
+        let (before, _) = database::held(self.table_doc(table)?, table, row)?;
+        let before = before.map_or(0, |outside| outside.copied);
+        let (doc, index) = self.table_index(table)?;
+        let outside = Outside {
+            state: match origin.state.withheld() {
+                true => OutsideState::Passed,
+                false => origin.state,
+            },
+            at: origin.at,
+            copied: before.saturating_add(u32::from(known)),
         };
-        let (stamp, _) = database::held(self.table_doc(table)?, table, row)?;
-        let at = stamp.map_or_else(now_ms, |outside| outside.at);
-        let (doc, index) = self.table_index(to)?;
-        database::set_outside(doc, index, to, added, &Outside { state, at })
+        database::set_outside(doc, index, table, row, &outside)
     }
 
     pub fn held_rows(&mut self, actor: &Actor, table: &BlockId) -> Result<Vec<HeldRow>, Error> {
@@ -370,6 +423,7 @@ impl<S: Store> Workspace<S> {
         let outside = Outside {
             state,
             at: now_ms(),
+            copied: 0,
         };
         let mut written = Written::new(
             Document::Table(table.clone()),

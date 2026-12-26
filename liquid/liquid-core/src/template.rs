@@ -84,6 +84,7 @@ pub(crate) struct Staying {
     pub(crate) names: Names,
     pub(crate) pages: Vec<PageId>,
     pub(crate) tables: Vec<BlockId>,
+    pub(crate) shows: Vec<(BlockId, PageId)>,
     pub(crate) apps: Vec<BlockId>,
     pub(crate) automations: Vec<(AutomationId, Option<AutomationSetup>)>,
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../rust/api/events.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -38,11 +39,9 @@ class _TaskListRowState() extends State<TaskListRow> {
                       Icon(LucideIcons.listTodo, size: 14, color: ws.textFaint),
                       const SizedBox(width: WsMetrics.space3),
                       Expanded(
-                        child: Text(
+                        child: OneLine(
                           taskSummary(steps),
-                          maxLines: 1,
-                          overflow: .ellipsis,
-                          style: compactStyle(ws.textMuted),
+                          compactStyle(ws.textMuted),
                         ),
                       ),
                       Icon(
@@ -83,14 +82,7 @@ class const _StepRow({required final BridgeTaskStep step})
         children: [
           Icon(icon, size: 14, color: color),
           const SizedBox(width: WsMetrics.space3),
-          Expanded(
-            child: Text(
-              step.text,
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: compactStyle(ws.text),
-            ),
-          ),
+          Expanded(child: OneLine(step.text, compactStyle(ws.text))),
           const SizedBox(width: WsMetrics.space4),
           Text(word, style: small),
         ],

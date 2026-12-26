@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../format.dart';
 import '../rust/api/templates.dart';
 import '../theme/icons.dart';
@@ -172,12 +173,7 @@ class const TemplateBoard(final List<BridgePreviewColumn> columns, {super.key})
                         vertical: WsMetrics.space2,
                       ),
                       decoration: roundedBox(ws.surface, border: ws.border),
-                      child: Text(
-                        titled(card),
-                        maxLines: 1,
-                        overflow: .ellipsis,
-                        style: compactStyle(ws.text),
-                      ),
+                      child: OneLine(titled(card), compactStyle(ws.text)),
                     ),
                 ],
               ),

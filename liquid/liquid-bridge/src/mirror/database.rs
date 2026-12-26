@@ -1,35 +1,41 @@
 use liquid_core::{
-    AiMark, Cell, Chance, Choice, Database, EmptyGroups, Field, FieldId, FieldKind, FieldTotal,
-    Filter, Group, GroupLimit, GroupUnit, HiddenGroup, JoinedRow, Layout, LinkedRow, MarkState,
-    Match, NumberFormat, NumberStyle, OutsideState, Row, RowId, SelectOption, Sort, SubCell,
-    SubGroup, SubGrouping, Tab, TabSetup, Total, Value,
+    AddressKind, AiMark, Cell, Chance, Choice, Database, EmptyGroups, Field, FieldId, FieldKind,
+    FieldTotal, Filter, Group, GroupLimit, GroupUnit, HiddenGroup, JoinedRow, Layout, LinkedRow,
+    MarkState, Match, MovingDate, NumberFormat, NumberStyle, OutsideState, Row, RowId,
+    SelectOption, Sort, SubCell, SubGroup, SubGrouping, Tab, TabSetup, Total, Value,
 };
 
 use super::{Mirror, mirrors, same_kinds};
 use crate::api::calculation::BridgeValueKind;
 use crate::api::database::{
-    BridgeAiMark, BridgeCell, BridgeCellKind, BridgeChance, BridgeComputed, BridgeDatabase,
-    BridgeEmptyGroups, BridgeField, BridgeFieldCell, BridgeFieldKind, BridgeFieldTotal,
-    BridgeFilter, BridgeGroup, BridgeGroupLimit, BridgeGroupUnit, BridgeHiddenGroup, BridgeLayout,
-    BridgeLinkedRow, BridgeMarkState, BridgeMatch, BridgeNumberFormat, BridgeNumberStyle,
-    BridgeOption, BridgeOutside, BridgeRow, BridgeSort, BridgeSubCell, BridgeSubGroup,
-    BridgeSubGrouping, BridgeTab, BridgeTotal,
+    BridgeAddressKind, BridgeAiMark, BridgeCell, BridgeCellKind, BridgeChance, BridgeComputed,
+    BridgeDatabase, BridgeEmptyGroups, BridgeField, BridgeFieldCell, BridgeFieldKind,
+    BridgeFieldTotal, BridgeFilter, BridgeGroup, BridgeGroupLimit, BridgeGroupUnit,
+    BridgeHiddenGroup, BridgeLayout, BridgeLinkedRow, BridgeMarkState, BridgeMatch,
+    BridgeMovingDate, BridgeNewValue, BridgeNumberFormat, BridgeNumberStyle, BridgeOption,
+    BridgeOutside, BridgeRow, BridgeSort, BridgeSubCell, BridgeSubGroup, BridgeSubGrouping,
+    BridgeTab, BridgeTotal,
 };
 use crate::api::media::BridgeMedia;
 use crate::given::{each, each_given, given, needed, units};
 
 same_kinds! {
+    BridgeAddressKind = AddressKind { Url, Email, Phone }
     BridgeFieldKind = FieldKind {
         Text, Number, Select, Date, Checkbox, File, Formula, Button, Link, Agent, Id,
     }
     BridgeGroupUnit = GroupUnit { Day, Week, Month }
     BridgeLayout = Layout { Table, Board, Calendar }
+    BridgeMovingDate = MovingDate {
+        Today, Tomorrow, ThisWeek, NextSevenDays, ThisMonth, PastSevenDays,
+    }
     BridgeOutside = OutsideState { Unchecked, Held, Unfit, Passed, LetThrough }
 }
 
 mirrors! {
-    (database: Database) -> BridgeDatabase { name, fields }
+    (database: Database) -> BridgeDatabase { name, fields, page_template }
     (field: Field) -> BridgeField {
+        address: field.format.address().mirror(),
         id, name, kind, options, formula, format, link, prefix, several, found,
     }
     (option: SelectOption) -> BridgeOption { id, name, color }
@@ -116,7 +122,9 @@ mirrors! {
 impl Mirror<Option<BridgeNumberFormat>> for NumberFormat {
     fn mirror(self) -> Option<BridgeNumberFormat> {
         let (style, currency) = match self.style {
-            NumberStyle::Plain => (BridgeNumberStyle::Plain, String::new()),
+            NumberStyle::Plain | NumberStyle::Address(_) => {
+                (BridgeNumberStyle::Plain, String::new())
+            }
             NumberStyle::Percent => (BridgeNumberStyle::Percent, String::new()),
             NumberStyle::Currency(code) => (BridgeNumberStyle::Currency, code),
         };
@@ -331,6 +339,10 @@ impl Mirror<BridgeFieldTotal> for FieldTotal {
 impl Mirror<BridgeFilter> for Filter {
     fn mirror(self) -> BridgeFilter {
         let text = |text| Some(Cell::Text(text));
+        let moving = match self.matches {
+            Match::Moving(moving) => Some(moving.mirror()),
+            _ => None,
+        };
         let (matches, value, until) = match self.matches {
             Match::Empty => (BridgeMatch::Empty, None, None),
             Match::NotEmpty => (BridgeMatch::NotEmpty, None, None),
@@ -339,17 +351,21 @@ impl Mirror<BridgeFilter> for Filter {
             Match::Above(cell) => (BridgeMatch::Above, Some(cell), None),
             Match::Below(cell) => (BridgeMatch::Below, Some(cell), None),
             Match::Contains(part) => (BridgeMatch::Contains, text(part), None),
-            Match::Between(from, until) => (BridgeMatch::Between, text(from), Some(until)),
+            Match::Between(from, until) => {
+                (BridgeMatch::Between, Some(Cell::Date(from)), Some(until))
+            }
             Match::ThisRow => (BridgeMatch::ThisRow, None, None),
             Match::AnyOf(cell) => (BridgeMatch::AnyOf, Some(cell), None),
             Match::AllOf(cell) => (BridgeMatch::AllOf, Some(cell), None),
             Match::NoneOf(cell) => (BridgeMatch::NoneOf, Some(cell), None),
+            Match::Moving(_) => (BridgeMatch::Moving, None, None),
         };
         BridgeFilter {
             field: self.field.mirror(),
             matches,
             value: value.mirror(),
             until,
+            moving,
         }
     }
 }
@@ -449,6 +465,26 @@ pub(crate) fn filters(filters: &[BridgeFilter]) -> Result<Vec<Filter>, String> {
     each(filters, filter)
 }
 
+pub(crate) fn values_that_stay(asked: &[BridgeFilter], week_begins: i64) -> Vec<BridgeNewValue> {
+    let named = asked.iter().filter_map(|filter| filter.value.as_ref());
+    let named: Vec<&BridgeLinkedRow> = named.flat_map(|value| &value.links).collect();
+    let filters: Vec<Filter> = asked.iter().flat_map(filter).collect();
+    let found = liquid_core::values_that_stay(&filters, week_begins);
+    let found = found.into_iter().map(|(field, values)| {
+        let mut values: Vec<BridgeCell> = values.mirror();
+        for link in values.iter_mut().flat_map(|value| &mut value.links) {
+            if let Some(known) = named.iter().find(|known| known.id == link.id) {
+                *link = (*known).clone();
+            }
+        }
+        BridgeNewValue {
+            field: field.mirror(),
+            values,
+        }
+    });
+    found.collect()
+}
+
 pub(crate) fn filter(filter: &BridgeFilter) -> Result<Filter, String> {
     let what = "the filter's value";
     let value = || needed(&filter.value, what);
@@ -469,6 +505,7 @@ pub(crate) fn filter(filter: &BridgeFilter) -> Result<Filter, String> {
             BridgeMatch::AnyOf => Match::AnyOf(cell()?),
             BridgeMatch::AllOf => Match::AllOf(cell()?),
             BridgeMatch::NoneOf => Match::NoneOf(cell()?),
+            BridgeMatch::Moving => Match::Moving((*needed(&filter.moving, what)?).mirror()),
         },
     })
 }

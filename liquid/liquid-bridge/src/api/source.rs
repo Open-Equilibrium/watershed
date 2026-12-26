@@ -327,7 +327,7 @@ impl LiquidWorkspace {
         Ok(sources.map_err(message)?.mirror())
     }
 
-    fn compute_values(
+    pub(crate) fn compute_values(
         &self,
         inner: &mut Inner,
         compute: impl FnOnce(&mut Workspace<Replica>) -> Result<Vec<Changed>, Error>,

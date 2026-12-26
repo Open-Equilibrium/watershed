@@ -1,6 +1,4 @@
-#![allow(clippy::unwrap_used)]
-
-mod common;
+use crate::common;
 
 use common::*;
 use liquid_core::{
@@ -1330,7 +1328,10 @@ fn many_rows_change_in_one_action_that_undoes_as_one_or_not_at_all() {
         .collect();
     assert_eq!(
         titles,
-        ["Changed 100 rows of “Costs”", "Added 100 rows to “Costs”"]
+        [
+            "Set “Status” on 100 rows of “Costs”",
+            "Added 100 rows to “Costs”"
+        ]
     );
 
     let undone = ActionId::parse(set["action"].as_str().unwrap()).unwrap();

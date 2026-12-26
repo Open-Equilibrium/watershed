@@ -3,7 +3,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use serde::Deserialize;
 
 use crate::config::{
@@ -12,6 +12,7 @@ use crate::config::{
     apply, check_blocks, check_change, check_size, check_text, desired, diff_blocks,
     instance_homes, json, server_tools, sets, shared, tools, values, versions,
 };
+use crate::database::{Database, failed};
 use crate::thread_sets::{self, Binding, Offered};
 use crate::{CarriedTools, ToolChanges};
 
@@ -165,6 +166,10 @@ impl Store {
     pub(crate) fn offered_after(&self, thread: &str) -> Result<(Offered, Option<Binding>), String> {
         let db = self.db();
         Ok((offered(&db)?, thread_sets::earlier(&db, thread)?))
+    }
+
+    pub(crate) fn gives_nothing(&self, thread: &str) -> Result<bool, String> {
+        Ok(!self.takes_sets()? && thread_sets::earlier(&self.db(), thread)?.is_none())
     }
 
     pub(crate) fn rebind(
@@ -385,15 +390,12 @@ impl Store {
 
     pub fn pending(&self) -> Result<Vec<Proposal>, String> {
         let db = self.db();
-        let mut statement = db
-            .prepare(
-                "SELECT number, summary, proposed, client, at_ms FROM proposal \
-                 WHERE number NOT IN (SELECT proposal FROM log WHERE action != 'proposed') \
-                 ORDER BY number",
-            )
-            .map_err(failed)?;
-        let rows = statement
-            .query_map([], |row| {
+        db.all(
+            "SELECT number, summary, proposed, client, at_ms FROM proposal \
+             WHERE number NOT IN (SELECT proposal FROM log WHERE action != 'proposed') \
+             ORDER BY number",
+            [],
+            |row| {
                 let (number, summary, client, at_ms) =
                     (row.get(0)?, row.get(1)?, row.get(3)?, row.get(4)?);
                 Ok(parse(&row.get::<_, String>(2)?).map(|proposed| Proposal {
@@ -403,9 +405,8 @@ impl Store {
                     client,
                     at_ms: count(at_ms),
                 }))
-            })
-            .map_err(failed)?;
-        rows.map(|row| row.map_err(failed)?).collect()
+            },
+        )?
     }
 
     pub fn approve(
@@ -446,13 +447,10 @@ impl Store {
 
     pub fn log(&self) -> Result<Vec<LogEntry>, String> {
         let db = self.db();
-        let mut statement = db
-            .prepare(
-                "SELECT number, at_ms, client, action, proposal, revision FROM log ORDER BY number",
-            )
-            .map_err(failed)?;
-        let rows = statement
-            .query_map([], |row| {
+        db.all(
+            "SELECT number, at_ms, client, action, proposal, revision FROM log ORDER BY number",
+            [],
+            |row| {
                 let (number, at_ms, client) = (row.get(0)?, row.get(1)?, row.get(2)?);
                 let (action, proposal): (String, _) = (row.get(3)?, row.get(4)?);
                 let revision: Option<i64> = row.get(5)?;
@@ -464,20 +462,18 @@ impl Store {
                     proposal: count(proposal),
                     revision: revision.map(count),
                 }))
-            })
-            .map_err(failed)?;
-        rows.map(|row| row.map_err(failed)?).collect()
+            },
+        )?
     }
 }
 
 fn file(tx: &Connection, client: &str, summary: &str, proposed: &Proposed) -> Result<u64, String> {
     check_text("The summary", summary, MAX_SUMMARY)?;
     let at = now_ms();
-    tx.execute(
+    tx.run(
         "INSERT INTO proposal (summary, proposed, client, at_ms) VALUES (?1, ?2, ?3, ?4)",
         params![summary, json(proposed), client, sql(at)],
-    )
-    .map_err(failed)?;
+    )?;
     let number = u64::try_from(tx.last_insert_rowid()).map_err(|e| e.to_string())?;
     log(tx, at, client, Action::Proposed, number, None)?;
     Ok(number)
@@ -494,11 +490,10 @@ fn record(
     values::prune(tx, blocks)?;
     write(blocks)?;
     let revision = base + 1;
-    tx.execute(
+    tx.run(
         "INSERT INTO revision (number, blocks) VALUES (?1, ?2)",
         params![sql(revision), shared::save(tx, blocks)?],
-    )
-    .map_err(failed)?;
+    )?;
     log(
         tx,
         now_ms(),
@@ -527,13 +522,11 @@ fn followed_sets(db: &Connection) -> Result<Option<Sets>, String> {
 }
 
 pub(crate) fn current(db: &Connection) -> Result<Current, String> {
-    let (revision, blocks): (i64, String) = db
-        .query_row(
-            "SELECT number, blocks FROM revision ORDER BY number DESC LIMIT 1",
-            [],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .map_err(failed)?;
+    let (revision, blocks): (i64, String) = db.one(
+        "SELECT number, blocks FROM revision ORDER BY number DESC LIMIT 1",
+        [],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
     let blocks = shared::load(db, &blocks)?;
     Ok(Current {
         revision: count(revision),
@@ -567,34 +560,28 @@ fn offered(db: &Connection) -> Result<Offered, String> {
 }
 
 fn blocks_of(db: &Connection, revision: u64) -> Result<Option<Blocks>, String> {
-    db.query_row(
+    db.found(
         "SELECT blocks FROM revision WHERE number = ?1",
         [sql(revision)],
         |row| row.get::<_, String>(0),
-    )
-    .optional()
-    .map_err(failed)?
+    )?
     .map(|text| shared::load(db, &text))
     .transpose()
 }
 
 fn undecided(db: &Connection, number: u64) -> Result<String, String> {
     let proposed: String = db
-        .query_row(
+        .found(
             "SELECT proposed FROM proposal WHERE number = ?1",
             [sql(number)],
             |row| row.get(0),
-        )
-        .optional()
-        .map_err(failed)?
+        )?
         .ok_or_else(|| format!("There is no proposal {number}."))?;
-    let decided: bool = db
-        .query_row(
-            "SELECT EXISTS (SELECT 1 FROM log WHERE proposal = ?1 AND action != 'proposed')",
-            [sql(number)],
-            |row| row.get(0),
-        )
-        .map_err(failed)?;
+    let decided: bool = db.one(
+        "SELECT EXISTS (SELECT 1 FROM log WHERE proposal = ?1 AND action != 'proposed')",
+        [sql(number)],
+        |row| row.get(0),
+    )?;
     if decided {
         return Err(format!("Proposal {number} was already decided."));
     }
@@ -610,7 +597,7 @@ fn log(
     revision: Option<u64>,
 ) -> Result<(), String> {
     let action = json(&action);
-    db.execute(
+    db.run(
         "INSERT INTO log (at_ms, client, action, proposal, revision) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![
             sql(at),
@@ -620,8 +607,6 @@ fn log(
             revision.map(sql)
         ],
     )
-    .map(|_| ())
-    .map_err(failed)
 }
 
 pub(crate) fn create_private_dir(path: &Path) -> Result<(), String> {
@@ -640,22 +625,15 @@ pub(crate) fn add_columns<'a>(
     table: &str,
     columns: &[(&'a str, &str)],
 ) -> Result<Vec<&'a str>, String> {
-    let mut query = db
-        .prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))
-        .map_err(failed)?;
-    let existing: Vec<String> = query
-        .query_map([], |row| row.get(0))
-        .map_err(failed)?
-        .collect::<Result<_, _>>()
-        .map_err(failed)?;
+    let sql = format!("SELECT name FROM pragma_table_info('{table}')");
+    let existing: Vec<String> = db.all(&sql, [], |row| row.get(0))?;
     let mut added = Vec::new();
     for (column, kind) in columns {
         if !existing.iter().any(|name| name == column) {
-            db.execute(
+            db.run(
                 &format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"),
                 [],
-            )
-            .map_err(failed)?;
+            )?;
             added.push(*column);
         }
     }
@@ -672,10 +650,6 @@ pub(crate) fn count(value: i64) -> u64 {
 
 pub(crate) fn parse<T: for<'a> Deserialize<'a>>(text: &str) -> Result<T, String> {
     serde_json::from_str(text).map_err(|e| format!("The Meta-Harness store is damaged: {e}"))
-}
-
-pub(crate) fn failed(error: rusqlite::Error) -> String {
-    format!("The Meta-Harness store failed: {error}")
 }
 
 pub(crate) fn now_ms() -> u64 {

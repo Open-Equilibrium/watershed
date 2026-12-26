@@ -8,6 +8,7 @@ import '../agent/model_picker.dart';
 import '../agent/permissions_menu.dart' show permissionsText;
 import '../controls.dart';
 import '../text.dart';
+import '../menu.dart' show narrowWindow;
 import '../rust/api/agents.dart' show BridgeAgent;
 import '../rust/api/automation.dart';
 import '../rust/api/database.dart';
@@ -46,6 +47,7 @@ import '../format.dart';
 
 part 'automation_assign.dart';
 part 'automation_cells.dart';
+part 'automation_change_rows.dart';
 part 'automation_fill.dart';
 part 'automation_only_if.dart';
 part 'automation_sentence.dart';
@@ -286,14 +288,16 @@ class _AutomationEditorState() extends State<AutomationEditor> {
           onClose: widget.onClose,
           title: Row(
             children: [
-              Text(
-                'Automations ›',
-                style: TextStyle(
-                  fontWeight: WsMetrics.fwRegular,
-                  color: ws.textMuted,
+              if (!narrowWindow(context)) ...[
+                Text(
+                  'Automations ›',
+                  style: TextStyle(
+                    fontWeight: WsMetrics.fwRegular,
+                    color: ws.textMuted,
+                  ),
                 ),
-              ),
-              const SizedBox(width: WsMetrics.space2),
+                const SizedBox(width: WsMetrics.space2),
+              ],
               Expanded(
                 child: Focus(
                   onFocusChange: (focused) {
@@ -482,6 +486,17 @@ class _AutomationEditorState() extends State<AutomationEditor> {
                             () => addStep(
                               BridgeStep(
                                 kind: .addRow,
+                                table: _table,
+                                cells: const [],
+                              ),
+                            ),
+                          ),
+                          (
+                            'change rows',
+                            false,
+                            () => addStep(
+                              BridgeStep(
+                                kind: .changeRows,
                                 table: _table,
                                 cells: const [],
                               ),

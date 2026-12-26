@@ -306,8 +306,15 @@ impl<S: Store> Workspace<S> {
 
     fn fill_sources(&mut self, fill: &CellFill, region: &Region) -> Result<Vec<Source>, Error> {
         let range = &fill.from;
-        let shown = self.range_shown(range, true)?;
+        let shown = self.range_shown(range, Some(&crate::Permission::Owner))?;
         let rows = range.distinct();
+        let mut origins = Vec::with_capacity(rows.len());
+        for RangeRow { table, row } in &rows {
+            origins.push(match shown[*table].rows[row].outside {
+                Some(_) => self.origin_of(&range.tables[*table].table, row)?,
+                None => None,
+            });
+        }
         let sources = (0..range.width()).map(|at| {
             let field = |table: usize| -> Option<&Field> {
                 let Shown { database, .. } = &shown[table];
@@ -317,12 +324,18 @@ impl<S: Store> Workspace<S> {
             };
             let first = field(rows[0].table);
             let column = OwnColumn::of(first, None);
-            let cells = rows.iter().map(|RangeRow { table, row }| {
-                let Some(field) = field(*table) else {
-                    return Given::default();
-                };
-                own_given(field, &shown[*table].rows[row], region)
-            });
+            let cells = rows
+                .iter()
+                .zip(&origins)
+                .map(|(RangeRow { table, row }, outside)| {
+                    let Some(field) = field(*table) else {
+                        return Given::default();
+                    };
+                    Given {
+                        outside: outside.clone(),
+                        ..own_given(field, &shown[*table].rows[row], region)
+                    }
+                });
             let cells: Vec<Given> = cells.collect();
             let alike = rows.iter().all(|row| {
                 field(row.table).is_some_and(|field| {

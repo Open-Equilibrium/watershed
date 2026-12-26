@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../menu.dart' show narrowWindow;
 import '../rust/api/automation.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
@@ -159,12 +160,8 @@ class _AutomationsDialogState() extends State<AutomationsDialog> {
         ),
       ),
     );
-    Widget text(String shown, {Color? color}) => Text(
-      shown,
-      maxLines: 1,
-      overflow: .ellipsis,
-      style: uiStyle(color ?? ws.text),
-    );
+    Widget text(String shown, {Color? color}) =>
+        OneLine(shown, uiStyle(color ?? ws.text));
     return ValueListenableBuilder(
       valueListenable: _state.automations,
       builder: (context, every, _) {
@@ -280,22 +277,11 @@ class const AutomationStatus({
     return Row(
       children: [
         if (icon == null)
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: color, shape: .circle),
-          )
+          ColourDot(color)
         else
           Icon(icon, size: 12, color: color),
         const SizedBox(width: WsMetrics.space2),
-        Flexible(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: .ellipsis,
-            style: uiStyle(color),
-          ),
-        ),
+        Flexible(child: OneLine(label, uiStyle(color))),
       ],
     );
   }
@@ -312,35 +298,50 @@ class const DialogHeader({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final narrow = narrowWindow(context);
+    final first = [
+      if (onBack case final back?)
+        LiquidIconButton(
+          icon: LucideIcons.arrowLeft,
+          tooltip: backTo,
+          onPressed: back,
+        ),
+      Expanded(
+        child: DefaultTextStyle.merge(
+          style: TextStyle(
+            fontSize: WsMetrics.fsProse,
+            fontWeight: WsMetrics.fwSemibold,
+            color: ws.text,
+          ),
+          child: title,
+        ),
+      ),
+      if (!narrow) ...actions,
+      LiquidIconButton(
+        icon: LucideIcons.x,
+        tooltip: 'Close',
+        onPressed: onClose,
+      ),
+    ];
     return Container(
-      height: 56,
       padding: const .fromLTRB(WsMetrics.space5, 0, WsMetrics.space4, 0),
       decoration: ruledBox(ws),
-      child: Row(
-        spacing: WsMetrics.space3,
+      child: Column(
+        mainAxisSize: .min,
         children: [
-          if (onBack case final back?)
-            LiquidIconButton(
-              icon: LucideIcons.arrowLeft,
-              tooltip: backTo,
-              onPressed: back,
-            ),
-          Expanded(
-            child: DefaultTextStyle.merge(
-              style: TextStyle(
-                fontSize: WsMetrics.fsProse,
-                fontWeight: WsMetrics.fwSemibold,
-                color: ws.text,
+          SizedBox(
+            height: 56,
+            child: Row(spacing: WsMetrics.space3, children: first),
+          ),
+          if (narrow && actions.isNotEmpty)
+            Padding(
+              padding: const .only(bottom: WsMetrics.space4),
+              child: Row(
+                mainAxisAlignment: .end,
+                spacing: WsMetrics.space3,
+                children: actions,
               ),
-              child: title,
             ),
-          ),
-          ...actions,
-          LiquidIconButton(
-            icon: LucideIcons.x,
-            tooltip: 'Close',
-            onPressed: onClose,
-          ),
         ],
       ),
     );

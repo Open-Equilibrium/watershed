@@ -191,6 +191,37 @@ List<BoxShadow> focusRing(WsPalette ws) => [
   BoxShadow(color: ws.card, spreadRadius: WsMetrics.focusWidth),
 ];
 
+class const OneLine(final String text, final TextStyle? style, {super.key})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) =>
+      Text(text, maxLines: 1, overflow: .ellipsis, style: style);
+}
+
+class const SmallIcon(final IconData? icon, final Color? color, {super.key})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) =>
+      Icon(icon, size: WsMetrics.iconSm, color: color);
+}
+
+class const ColourDot(
+  final Color colour, {
+  super.key,
+  final double size = 8,
+  final double? radius,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      color: colour,
+      borderRadius: .circular(radius ?? size / 2),
+    ),
+  );
+}
+
 class const ChromeButton({
   super.key,
   required final String label,
@@ -346,13 +377,11 @@ class const DangerButton({
   super.key,
   required final String label,
   required final VoidCallback? onPressed,
-  final String? shortcut,
   final String? disabledReason,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _Button(
     label: label,
-    shortcut: shortcut,
     onPressed: onPressed,
     disabledReason: disabledReason,
     foreground: context.ws.onAccent,
@@ -401,6 +430,7 @@ class const ActionDialog({
   final bool dismissible = true,
   final String? dismissReason,
   final FocusNode? dismissFocus,
+  final double width = 520,
 }) extends StatelessWidget {
   VoidCallback? get _main => switch (actions.firstOrNull) {
     _ when dismissFocus != null => null,
@@ -443,7 +473,7 @@ class const ActionDialog({
           backgroundColor: Colors.transparent,
           elevation: 0,
           child: FloatingPanel(
-            constraints: const BoxConstraints(maxWidth: 520),
+            constraints: BoxConstraints(maxWidth: width),
             padding: const .all(WsMetrics.space5),
             child: Material(
               type: .transparency,
@@ -665,7 +695,6 @@ class const GhostButton({
   required final String label,
   required final VoidCallback onPressed,
   final IconData? icon,
-  final String? shortcut,
   final FocusNode? focusNode,
   final bool on = false,
   final bool focusable = false,
@@ -676,7 +705,6 @@ class const GhostButton({
     return _Button(
       label: label,
       icon: icon,
-      shortcut: shortcut,
       onPressed: onPressed,
       focusNode: focusNode,
       focusable: focusable,
@@ -1054,7 +1082,6 @@ class const ChipRow<T>({
   required final String Function(T item) label,
   required final String removeTooltip,
   required final ValueChanged<T> onRemove,
-  final ValueChanged<T>? onTap,
   final double maxWidth = 240,
 }) extends StatelessWidget {
   @override
@@ -1082,16 +1109,13 @@ class const ChipRow<T>({
                 spacing: WsMetrics.space2,
                 children: [
                   Flexible(
-                    child: GestureDetector(
-                      onTap: onTap == null ? null : () => onTap!(item),
-                      child: Text(
-                        label(item),
-                        maxLines: 1,
-                        overflow: .ellipsis,
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsCompact,
-                          color: ws.text,
-                        ),
+                    child: Text(
+                      label(item),
+                      maxLines: 1,
+                      overflow: .ellipsis,
+                      style: TextStyle(
+                        fontSize: WsMetrics.fsCompact,
+                        color: ws.text,
                       ),
                     ),
                   ),

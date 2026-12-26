@@ -1,6 +1,6 @@
 use crate::{
     AppError, Host, MAX_ACTIONS_PER_CALL, MAX_READ_BYTES_PER_CALL, MAX_READ_ROWS_PER_CALL,
-    MAX_WRITE_BYTES_PER_CALL, MAX_WRITES_PER_CALL, error::limit,
+    MAX_WRITE_BYTES_PER_CALL, MAX_WRITES_PER_CALL, error::limit, own_time::OwnTime,
 };
 use serde_json::Value;
 
@@ -14,15 +14,25 @@ pub struct Usage {
 }
 
 impl Usage {
-    pub fn answer(&mut self, request: &Value, host: &mut dyn Host) -> Result<Value, AppError> {
+    pub fn answer(
+        &mut self,
+        request: &Value,
+        host: &mut dyn Host,
+        time: &mut OwnTime,
+    ) -> Result<Value, AppError> {
         let write = matches!(request["op"].as_str(), Some("insert" | "update" | "remove"));
         if write {
             self.writes += 1;
             self.write_bytes += request.to_string().len();
         }
-        self.actions += usize::from(request["op"] == "action");
+        let action = request["op"] == "action";
+        self.actions += usize::from(action);
         self.check()?;
-        let value = host.request(request)?;
+        let value = if write || action {
+            time.grant(|| host.request(request))?
+        } else {
+            host.request(request)?
+        };
         if !write {
             self.rows += value["rows"].as_array().map_or(0, Vec::len);
             self.read_bytes += value.to_string().len();

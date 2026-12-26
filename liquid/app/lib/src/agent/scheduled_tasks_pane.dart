@@ -239,11 +239,9 @@ class const _TaskRow({
               crossAxisAlignment: .start,
               spacing: WsMetrics.space1,
               children: [
-                Text(
+                OneLine(
                   _automation.title,
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: uiStyle(ws.text, WsMetrics.fwMedium),
+                  uiStyle(ws.text, WsMetrics.fwMedium),
                 ),
                 Text(
                   task.prompt,

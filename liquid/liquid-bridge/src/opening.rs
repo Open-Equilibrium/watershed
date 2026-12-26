@@ -225,9 +225,13 @@ impl LiquidWorkspace {
         Ok(opened)
     }
 
-    pub(crate) fn version(documents: Vec<(Document, Vec<u8>)>) -> Result<LiquidWorkspace, String> {
+    pub(crate) fn version(
+        documents: Vec<(Document, Vec<u8>)>,
+        week_begins: i64,
+    ) -> Result<LiquidWorkspace, String> {
         let store = Replica::Version(Box::new(MemoryStore::holding(documents)));
         let mut workspace = Workspace::open_unsearched(store).map_err(message)?;
+        workspace.begin_weeks(week_begins);
         workspace.set_app_runtime_source(installed_app_runtime);
         Ok(Self::around(Inner::new(workspace, None), true))
     }

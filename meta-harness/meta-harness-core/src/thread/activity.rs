@@ -11,7 +11,6 @@ use crate::event::ItemId;
 use crate::t3::{Projection, millis};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
-#[serde(default)]
 pub struct ThreadActivity {
     pub phase: Option<RunPhase>,
     pub background: Vec<BackgroundTask>,

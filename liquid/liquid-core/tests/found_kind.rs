@@ -1,9 +1,8 @@
-#![allow(clippy::unwrap_used)]
-
 use std::collections::HashSet;
 
 use liquid_core::{
-    BlockId, FieldKind, FoundKind, Given, NumberFormat, NumberStyle, Region, RowNames, find_kind,
+    AddressKind, BlockId, FieldKind, FoundKind, Given, NumberFormat, NumberStyle, Region, RowNames,
+    find_kind,
 };
 
 fn english() -> Region {
@@ -51,7 +50,7 @@ fn told(found: &FoundKind) -> String {
     let kind = match found.kind {
         FieldKind::Select if found.several => "Select, several".into(),
         FieldKind::Number => match &found.format.style {
-            NumberStyle::Plain => "Number".into(),
+            NumberStyle::Plain | NumberStyle::Address(_) => "Number".into(),
             NumberStyle::Percent => "Number %".into(),
             NumberStyle::Currency(code) => format!("Number {code}"),
         },
@@ -150,6 +149,58 @@ fn a_column_gets_the_kind_that_every_filled_cell_fits() {
 }
 
 #[test]
+fn a_column_of_web_or_mail_addresses_is_found_and_a_phone_number_never() {
+    let url = Some(AddressKind::Url);
+    let email = Some(AddressKind::Email);
+    for (cells, address) in [
+        (&["https://adler.example/a b".replace(' ', "%20")][..], url),
+        (
+            &["http://localhost:8080".into(), "WWW.Haas.example".into()],
+            url,
+        ),
+        (&["https://haas.example?q=1".into(), String::new()], url),
+        (
+            &[
+                "ben@berger.example".into(),
+                " lena+1@berger.example ".into(),
+            ],
+            email,
+        ),
+        (&["https://ben@berger.example".into()], url),
+        (
+            &["ben@berger.example".into(), "https://berger.example".into()],
+            None,
+        ),
+        (&["https://adler.example".into(), "ask Ben".into()], None),
+        (&["https://adler.example and more".into()], None),
+        (&["https://".into()], None),
+        (&["https://:80".into()], None),
+        (&["javascript:alert(1)".into()], None),
+        (&["file:///etc/hosts".into()], None),
+        (&["report.pdf".into()], None),
+        (&["www.".into()], None),
+        (&["www.1".into()], None),
+        (&["ben@berger".into()], None),
+        (&["@berger.example".into()], None),
+        (&["Ben <ben@berger.example>".into()], None),
+        (&["mailto:ben@berger.example".into()], None),
+        (&["+43 664 555 0181".into()], None),
+        (&["+436645550181".into(), "tel:01010".into()], None),
+    ] {
+        let given: Vec<_> = cells.iter().map(Given::text).collect();
+        let found = find_kind(&given, &english(), &[]);
+        assert_eq!(found.format.address(), address, "{cells:?}");
+        assert!(
+            address.is_none() || found.kind == FieldKind::Text,
+            "{cells:?}"
+        );
+    }
+    let again = ["ben@berger.example"; 6].map(Given::text);
+    let found = find_kind(&again, &english(), &[]);
+    assert_eq!(found.format.address(), email);
+}
+
+#[test]
 fn texts_that_come_back_make_a_select_up_to_its_limits() {
     let texts = |distinct: usize, times: usize, length: usize| -> Vec<String> {
         let one = |at: usize| format!("{:a<length$}", format!("{}-", (b'a' + at as u8) as char));
@@ -198,6 +249,7 @@ fn the_exact_value_of_the_other_program_settles_what_reads_two_ways() {
         exact: Some(exact),
         own: None,
         currency: None,
+        outside: None,
     };
     let unsure = |cells: &[Given], region: &Region| {
         let found = find_kind(cells, region, &[]);
@@ -254,6 +306,7 @@ fn a_number_with_more_places_than_a_format_counts_is_text() {
             exact,
             own: None,
             currency: None,
+            outside: None,
         };
         let percent = given(
             format!("{}%", long(places)),

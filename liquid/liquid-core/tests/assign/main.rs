@@ -1,20 +1,19 @@
-#![allow(clippy::unwrap_used)]
-
-#[path = "../common/mod.rs"]
-mod common;
+mod outside;
 mod remote;
+mod together;
 
+use crate::common;
 use automerge::AutoCommit;
 use common::*;
 use liquid_core::{
     Access, AgentProfileId, AreaId, Assign, Assignee, Attention, AutomationId, AutomationSetup,
-    BlockId,
+    BlockId, Capability,
     Cell::{self, *},
     Created, Document, Error, FieldId, FieldKind as Kind, Found, Grant, GrantState, KeptKind,
     Lister, MAX_KEPT_ROWS, MemoryStore, ModelPick,
     Mutation::{self, *},
-    NamedAgent, NewThread, OptionId, Order, Place, Purge, RoleId, RowId, StartState, Step, Store,
-    Target, Template, ThreadPermissions, Trigger, Worker, Write,
+    NamedAgent, NewThread, OptionId, Order, Place, Purge, RoleId, RoleSetup, RowId, StartState,
+    Step, Store, Target, Template, ThreadPermissions, Trigger, Worker, Write,
 };
 use serde_json::json;
 
@@ -50,6 +49,7 @@ fn thread_in(area: Option<AreaId>, role: RoleId) -> Assignee {
         permissions: ThreadPermissions::Supervised,
         access: Some(Access { role, area }),
         ask_access: false,
+        together: false,
     }))
 }
 
@@ -222,6 +222,33 @@ impl Tickets {
         let added = json!({"table": "Tickets", "set": ["Name=Found on the way"]});
         self.w.cli(actor, "row add", added).is_ok()
     }
+}
+
+#[test]
+fn a_thread_that_works_on_an_added_row_is_told_before_the_row_goes() {
+    let mut t = Tickets::on();
+    let scribe = scribe(&mut t.w, Template::CanEdit);
+    let add = Mutation::AddRow {
+        block: t.table.clone(),
+        place: liquid_core::Place::Last,
+        cells: vec![(t.title.clone(), Text("Fix the export".into()))],
+    };
+    let added = t.w.apply(liquid_core::Request {
+        actor: scribe,
+        origin: liquid_core::Origin::Cli,
+        mutation: add,
+    });
+    let added = added.unwrap();
+    let Some(Created::Row(row)) = added.created else {
+        panic!("a row")
+    };
+    t.row = row;
+    let ids = [added.action];
+    assert_eq!(t.w.work_reverted_with(&ids).unwrap(), None);
+    t.accepted("t1");
+    assert!(t.worker().is_some());
+    let work = t.w.work_reverted_with(&ids).unwrap().unwrap().work;
+    assert_eq!(work[0].values, 2);
 }
 
 #[test]
@@ -458,6 +485,65 @@ fn a_waiting_start_sends_nothing_once_its_role_may_no_longer_read() {
             .ends_with(" on “Tickets\" and \"Sales”")
     );
     assert_eq!(t.w.starts().unwrap()[0].title, "");
+}
+
+#[test]
+fn an_automation_that_may_not_change_the_row_assigns_nobody_and_says_so() {
+    let mut t = Tickets::on();
+    let mut setup = t.setup();
+    setup.steps.truncate(1);
+    t.change(setup);
+    let grants = |allows| {
+        vec![Grant {
+            target: Target::Workspace,
+            allows,
+        }]
+    };
+    let narrow = role(&mut t.w, grants(READ), vec![]);
+    let automation = t.automation.clone();
+    let chosen = SetAutomationRole {
+        automation: automation.clone(),
+        role: narrow.clone(),
+    };
+    apply(&mut t.w, chosen).unwrap();
+    let denied = Error::Denied {
+        capability: Capability::Apply,
+        table: "Tickets".into(),
+    };
+    assert_eq!(t.press()[0].outcome, Err(denied.clone()));
+    assert!(t.w.starts().unwrap().is_empty());
+    assert_eq!(t.w.test_message(&automation), Err(denied));
+
+    let allow = |t: &mut Tickets, allows| {
+        let setup = RoleSetup {
+            name: "Narrow".into(),
+            grants: grants(allows),
+            sensitive: vec![],
+        };
+        let role = narrow.clone();
+        apply(&mut t.w, SetRole { role, setup }).unwrap();
+        let on = SetAutomationOn {
+            automation: automation.clone(),
+            on: true,
+        };
+        assert!(matches!(apply(&mut t.w, on), Ok(_) | Err(Error::NoChange)));
+    };
+    allow(&mut t, EDIT);
+    let start = t.asked();
+    t.w.confirm_starts(std::slice::from_ref(&start), &[])
+        .unwrap();
+    let order = t.w.start_order(&start, None).unwrap().unwrap();
+    assert_eq!(order.stale, None);
+    allow(&mut t, READ);
+    let order = t.w.start_order(&start, None).unwrap().unwrap();
+    assert!(order.stale.is_some());
+    assert!(!order.message.contains("CSV export breaks"));
+    allow(&mut t, EDIT);
+    assert!(t.w.send_start(&start, "t1", None).unwrap());
+    let ran = t.w.accept_start(&start, None, Some(&other_agents()));
+    assert!(ran.unwrap().unwrap().outcome.is_ok());
+    let field = t.agent_field();
+    assert!(matches!(t.cell(&field), Agent(_)));
 }
 
 #[test]

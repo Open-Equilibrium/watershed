@@ -49,15 +49,15 @@ fn a_thread_crosses_with_the_pull_requests_and_issues_linked_to_it() {
         "id": "t", "title": "Title", "updated_ms": 1, "branch": null, "worktree": null,
         "running": false, "archived": false, "visited_ms": null, "state": null,
         "placement": Placement::default(), "regenerating_title": false, "pull_request": null,
-        "signals": Signals::default(),
+        "signals": Signals::default(), "earlier_providers": [], "reaches_lost": false,
         "links": [{
             "key": {"host": "github.com", "repository": "owner/repo", "number": 42},
-            "source": "manual", "read": true,
+            "source": "manual", "read": true, "watching": false,
             "pull_request": {"number": 42, "title": "Add\u{200b}it",
                 "url": "https://example.invalid/42", "state": "open", "draft": false,
                 "base": "main", "head": "feature", "author": null, "updated": "", "created": "",
                 "checks_state": null, "review_decision": null, "repository": "owner/repo",
-                "labels": [], "review_requested": false},
+                "labels": [], "review_requested": false, "conflicting": false, "authored": false},
         }],
         "issues": [{
             "reference": {"project_id": "project-1", "tracker": "github", "host": "github.com",
@@ -171,6 +171,7 @@ fn a_thread_keeps_its_place_and_each_of_its_states() {
             provider: Some("codex".into()),
             model: Some("gpt-6".into()),
             earlier_providers: vec!["claudeAgent".into()],
+            reaches_lost: true,
         };
         let shown = convert::thread_summary(summary.clone());
         same(shown.clone(), summary.clone());

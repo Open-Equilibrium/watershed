@@ -6,8 +6,8 @@ use crate::app::{Declaration, DeclaredField, DeclaredTable, kind_of};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
-    AreaId, BlockId, Cell, Changed, Document, Error, FieldId, FieldKind, PageId, Place,
-    SelectOption, database, link_index,
+    AreaId, BlockId, Cell, Changed, Document, Error, FieldId, FieldKind, FieldLoss, Mutation,
+    PageId, Place, SelectOption, database, link_index,
 };
 
 impl<S: Store> Workspace<S> {
@@ -25,7 +25,7 @@ impl<S: Store> Workspace<S> {
                         drops.push(format!("the Table {name} with its rows"));
                     }
                 }
-                Some(known) => drops.extend(self.dropped_by(table, known)?),
+                Some(known) => drops.extend(self.dropped_by(table, known, &owned)?),
             }
         }
         Ok(drops)
@@ -131,12 +131,18 @@ impl<S: Store> Workspace<S> {
         Ok(live)
     }
 
-    fn dropped_by(&mut self, table: &BlockId, known: &DeclaredTable) -> Result<Vec<String>, Error> {
+    fn dropped_by(
+        &mut self,
+        table: &BlockId,
+        known: &DeclaredTable,
+        owned: &[(BlockId, String)],
+    ) -> Result<Vec<String>, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let links = self.narrowed_links(table, known)?;
         let (doc, index) = self.table_index(table)?;
         let brought = brought(doc, table)?;
         let mut drops = Vec::new();
+        let mut changes = Vec::new();
         for field in &brought {
             let holds = |option: Option<&Cell>| {
                 index.entries().any(|(_, cells)| match option {
@@ -159,8 +165,23 @@ impl<S: Store> Workspace<S> {
                 }
                 continue;
             };
-            if kind_of(&declared.kind)? != field.kind {
+            let kind = kind_of(&declared.kind)?;
+            if kind != field.kind {
+                changes.push(Mutation::SetFieldKind {
+                    block: table.clone(),
+                    field: field.id.clone(),
+                    kind,
+                    several: kind == FieldKind::Select && holds_several(declared),
+                });
                 continue;
+            }
+            if kind == FieldKind::Link {
+                let target = owned.iter().find(|(_, name)| *name == declared.table);
+                changes.push(Mutation::SetFieldLink {
+                    block: table.clone(),
+                    field: field.id.clone(),
+                    table: target.map(|(target, _)| target.clone()),
+                });
             }
             if field.several && !holds_several(declared) {
                 let kept = |id: &str| match links.get(&field.id) {
@@ -169,7 +190,8 @@ impl<S: Store> Workspace<S> {
                         option.id.as_str() == id && declared.options.contains(&option.name)
                     }),
                 };
-                let crowded = database::surplus(index, &database, &field.id, &kept, (0, 0))?.count;
+                let crowded =
+                    database::surplus(index, &database, &field.id, &kept, 2, (0, 0))?.count;
                 if crowded > 0 {
                     drops.push(format!(
                         "all but one value of {} of {}",
@@ -185,7 +207,22 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
+        let losses = self.losses(&changes)?.into_iter();
+        drops.extend(losses.map(|loss| lost(&loss, &known.name)));
         Ok(drops)
+    }
+}
+
+fn lost(loss: &FieldLoss, table: &str) -> String {
+    let name = &loss.name;
+    let first = loss.shown.first().map_or("", |lost| &lost.from);
+    match (loss.rows, loss.links) {
+        (1, true) => format!("the link to {first} in {name} of {table}"),
+        (rows, true) => format!("the links in {name} of {table} on {rows} rows"),
+        (1, false) => format!("the value “{first}” in {name} of {table}"),
+        (rows, false) => {
+            format!("{rows} values in {name} of {table}, such as “{first}”")
+        }
     }
 }
 

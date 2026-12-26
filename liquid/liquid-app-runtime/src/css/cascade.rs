@@ -124,7 +124,7 @@ pub struct Pass<'s, 't> {
     pub gliding: Gliding,
     pub part: Option<Generated>,
     pub copying: Vec<usize>,
-    counting: Counting,
+    pub counting: Counting,
     sizes: &'t BTreeMap<u32, (f64, f64)>,
     canvases: Canvases,
     depth: usize,
@@ -378,8 +378,12 @@ impl Pass<'_, '_> {
             };
             self.opening = opening.clone();
             opening.owner = None;
-            let mut made = self.element(next.copied().unwrap_or(index), &computed)?;
-            if details && !summed && child["type"] == "summary" {
+            let summary = details && !summed && child["type"] == "summary";
+            self.gliding.shut += usize::from(shut && !summary);
+            let made = self.element(next.copied().unwrap_or(index), &computed);
+            self.gliding.shut -= usize::from(shut && !summary);
+            let mut made = made?;
+            if summary {
                 summed = true;
                 children.insert(front, made);
                 continue;
@@ -481,16 +485,21 @@ impl Pass<'_, '_> {
         };
         let kinds = words("container-type");
         let whole = kinds.iter().any(|kind| kind == "size");
-        let across = whole || kinds.iter().any(|kind| kind == "inline-size");
-        if !across && !self.styles.contained {
+        let along = kinds.iter().any(|kind| kind == "inline-size");
+        let (across, down) = match computed.word("writing-mode") {
+            "" | "horizontal-tb" => (whole || along, whole),
+            _ => (whole, whole || along),
+        };
+        if !across && !down && !self.styles.contained {
             return;
         }
         let id = u32::try_from(index).unwrap_or(u32::MAX);
-        let usual = self.containers.iter().rev().find(|held| held.sides.0);
+        let mut usual = self.containers.iter().rev();
+        let usual = usual.find(|held| held.sides != (false, false));
         let usual = usual.map_or((self.screen.width, self.screen.height), |held| held.size);
         self.containers.push(Held {
             names: words("container-name"),
-            sides: (across, whole),
+            sides: (across, down),
             size: self.sizes.get(&id).copied().unwrap_or(usual),
             variables: computed.variables.clone(),
         });

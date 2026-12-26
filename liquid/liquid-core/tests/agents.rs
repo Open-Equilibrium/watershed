@@ -1,6 +1,4 @@
-#![allow(clippy::unwrap_used)]
-
-mod common;
+use crate::common;
 
 use common::*;
 use liquid_core::{
@@ -146,7 +144,7 @@ fn changes_to_roles_assignments_and_protection_wait_for_an_agent() {
         },
     );
     assert_eq!(office.proposals().len(), 3);
-    assert_eq!(office.w.roles().unwrap().len(), 4);
+    assert_eq!(office.w.roles().unwrap().len(), 5);
     assert_eq!(
         office.w.agent_roles().unwrap(),
         [
@@ -444,6 +442,7 @@ fn purging_a_table_takes_proposals_that_refer_to_it_and_none_whose_words_only_lo
             marks: vec![TextMark::Value {
                 formula: format!("SUM({{{id}.{amount}}})"),
                 shown: "1".into(),
+                id: None,
             }],
         }),
     ];
@@ -1067,6 +1066,7 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
         "date": null, "field": any, "total": null, "folded": [], "layout": "Table", "tile": null,
         "tabs": [], "table": other, "source": page, "template": page, "title": "T", "name": "N",
         "icon": "bug", "text": "text", "at": 0, "delete": 0, "insert": "x", "edits": [],
+        "read": any, "passages": [], "fields": [],
         "comment": other, "resolved": true,
     });
     let more = json!({
@@ -1102,6 +1102,9 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
         }
         if ["SetTabLimit", "SetTabHidden"].contains(&name.as_str()) {
             given["value"] = json!("Empty");
+        }
+        if name == "EditPage" {
+            given["hidden"] = json!([]);
         }
         if name == "PasteTable" {
             given["change"] = json!({"table": BlockId::new().unwrap()});

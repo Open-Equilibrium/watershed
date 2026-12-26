@@ -68,7 +68,7 @@ class _Asking() extends CommentKit {
 
   Iterable<String> get startCalls => core.calls
       .map((call) => call.name)
-      .where({'send_start', 'accept_mention'}.contains);
+      .where({'send_starts', 'accept_mention'}.contains);
 
   List<BridgeStart> starts() => core.now((bridge) => bridge.starts());
 
@@ -120,7 +120,7 @@ void main() {
     await kit.say(tester, '@builder fix the export');
     expect(kit.commentsOn(kit.ticket).single.text, '@builder fix the export');
     expect(kit.sent, hasLength(1));
-    expect(kit.startCalls, ['send_start', 'accept_mention']);
+    expect(kit.startCalls, ['send_starts', 'accept_mention']);
     expect(_asked('builder'), findsOneWidget);
     expect(_asked('reviewer'), findsNothing);
   });

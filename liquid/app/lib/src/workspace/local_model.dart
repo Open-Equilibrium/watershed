@@ -78,6 +78,8 @@ class LocalModelState(final WorkspaceState _state) extends ChangeNotifier {
 
   bool get keepsStopping => _stops >= _stopsInARow;
 
+  bool get works => (_model?.ready ?? false) && !keepsStopping;
+
   List<BridgeWorkspaceAutomation> get users => [
     for (final automation in _state.automations.value)
       if (automation.on_ && fillOf(automation.setup) != null) automation,

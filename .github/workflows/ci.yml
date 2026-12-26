@@ -20,9 +20,7 @@ permissions:
 
 env:
   # Generated, FFI and CLI-argument glue (TESTING.md coverage gate).
-  COVERAGE_EXCLUSIONS: '((^|[\\/])(tests?|src[\\/]tests\.rs)([\\/]|$)|liquid[\\/]liquid-bridge[\\/]src[\\/]frb_generated\.rs$|meta-harness[\\/]meta-harness-cli[\\/]src[\\/]main\.rs$)'
-  # Without the dev profile's line tables Rust caches are a quarter smaller; backtraces keep function names.
-  CARGO_PROFILE_DEV_DEBUG: 0
+  COVERAGE_EXCLUSIONS: '((^|[\\/])(tests?|src[\\/]tests\.rs)([\\/]|$)|liquid[\\/]liquid-bridge[\\/]src[\\/]frb_generated\.rs$|meta-harness[\\/]meta-harness-cli[\\/]src[\\/]main\.rs$|liquid[\\/]third-party[\\/])'
   ZIG_VERSION: 0.16.0
   # The Ghostty commit that libghostty 0.0.13's ghostty.version pins.
   GHOSTTY_COMMIT: e3ac62001ef2a6c9c4b4bb4231535c1c3c3e4ae3
@@ -42,10 +40,12 @@ jobs:
       tooling: ${{ steps.scope.outputs.tooling }}
       product: ${{ steps.scope.outputs.product }}
       rust: ${{ steps.scope.outputs.rust }}
-      meta_harness: ${{ steps.scope.outputs.meta_harness }}
       flutter: ${{ steps.scope.outputs.flutter }}
       macos_app: ${{ steps.scope.outputs.macos_app }}
       installer: ${{ steps.scope.outputs.installer }}
+      linux_rust: ${{ steps.scope.outputs.linux_rust }}
+      linux_flutter: ${{ steps.scope.outputs.linux_flutter }}
+      windows: ${{ steps.scope.outputs.windows }}
       macos_rust: ${{ steps.scope.outputs.macos_rust }}
       macos_liquid: ${{ steps.scope.outputs.macos_liquid }}
     steps:
@@ -65,7 +65,7 @@ jobs:
       - name: Classify changes
         id: scope
         env:
-          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+          GH_TOKEN: ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && github.token || '' }}
           RUST_HASH: ${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml') }}
           NATIVE_HASH: ${{ env.ZIG_VERSION }}-${{ env.GHOSTTY_COMMIT }}-${{ hashFiles('liquid/app/pubspec.yaml', 'liquid/app/pubspec.lock') }}
         run: node scripts/ci-product-scope.mjs
@@ -102,7 +102,7 @@ jobs:
       - name: Install check tools
         uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
-          tool: cargo-audit@0.22.2,cargo-deny@0.20.2
+          tool: cargo-audit@0.22.2,cargo-deny@0.22.3
 
       - &lychee
         name: Install pinned lychee
@@ -127,7 +127,7 @@ jobs:
 
       - name: Check RustSec advisories
         if: needs.scope.outputs.rust == 'true'
-        run: cargo audit
+        run: cargo audit && cargo audit --file liquid/third-party/Cargo.lock
 
       - name: Check dependency policy
         if: needs.scope.outputs.rust == 'true'
@@ -144,7 +144,7 @@ jobs:
           test "pnpm@$(pnpm --version)" = "$(node -p 'require("./package.json").packageManager')"
 
       - name: Install Node dev tools
-        run: pnpm install --frozen-lockfile --config.minimum-release-age-exclude=clawpatch@0.8.2
+        run: pnpm install --frozen-lockfile
 
       - name: Check Node advisories
         if: needs.scope.outputs.product == 'true'
@@ -156,15 +156,18 @@ jobs:
       - name: Run repository tooling tests
         run: node scripts/gate.mjs --ci python
 
+      # Links to this repository's main are read from the checkout: no request, and right before the merge.
       - name: Check documentation links
         shell: pwsh
+        env: &own-links
+          OWN_LINKS: '^https://github\.com/Open-Equilibrium/watershed/blob/main/(.*)$ file://${{ github.workspace }}/$1'
         run: |
-          $docsJson = node scripts/list-tracked-files.mjs '*.md' '*.html' ':(top,exclude)AGENTS.md' ':(top,exclude).agents/**' ':(top,exclude).codex/**'
+          $docsJson = node scripts/list-tracked-files.mjs '*.md' '*.html' ':(top,exclude)AGENTS.md' ':(top,exclude).agents/**' ':(top,exclude).codex/**' ':(top,exclude)liquid/third-party/**'
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
           $docs = @($docsJson | ConvertFrom-Json)
-          lychee --no-progress --offline --include-fragments -- @docs
+          lychee --no-progress --offline --include-fragments --remap $env:OWN_LINKS -- @docs
 
       - name: Select minimum Node
         id: minimum-node
@@ -198,17 +201,18 @@ jobs:
 
       - name: Check external links
         shell: bash
+        env: *own-links
         run: >-
-          node scripts/list-tracked-files.mjs '*.md' '*.html' ':(top,exclude)AGENTS.md' ':(top,exclude).agents/**' ':(top,exclude).codex/**'
+          node scripts/list-tracked-files.mjs '*.md' '*.html' ':(top,exclude)AGENTS.md' ':(top,exclude).agents/**' ':(top,exclude).codex/**' ':(top,exclude)liquid/third-party/**'
           | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).join("\0"))'
-          | xargs -0 lychee --no-progress --max-retries 3 --scheme https --scheme http --
+          | xargs -0 lychee --no-progress --max-retries 3 --scheme https --scheme http --remap "$OWN_LINKS" --
 
   # Each Linux shard runs its part of the tests; the coverage job judges the merged coverage and
   # fails without every shard's report.
   test:
     name: Tests (ubuntu-24.04, ${{ matrix.shard }}/${{ strategy.job-total }})
     needs: scope
-    if: needs.scope.outputs.rust == 'true'
+    if: needs.scope.outputs.linux_rust == 'true'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -271,7 +275,7 @@ jobs:
   test-coverage:
     name: Rust coverage
     needs: [scope, test]
-    if: needs.scope.outputs.rust == 'true'
+    if: needs.scope.outputs.linux_rust == 'true'
     runs-on: ubuntu-24.04
     steps:
       - *checkout
@@ -295,7 +299,7 @@ jobs:
   liquid:
     name: Liquid (ubuntu-24.04, ${{ matrix.shard }}/${{ strategy.job-total }})
     needs: scope
-    if: needs.scope.outputs.flutter == 'true'
+    if: needs.scope.outputs.linux_flutter == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -446,7 +450,7 @@ jobs:
   liquid-coverage:
     name: Liquid coverage
     needs: [scope, liquid]
-    if: needs.scope.outputs.flutter == 'true'
+    if: needs.scope.outputs.linux_flutter == 'true'
     runs-on: ubuntu-24.04
     steps:
       - *checkout
@@ -466,7 +470,7 @@ jobs:
   liquid-checks:
     name: Liquid checks
     needs: scope
-    if: needs.scope.outputs.flutter == 'true'
+    if: needs.scope.outputs.linux_flutter == 'true'
     runs-on: ubuntu-24.04
     steps:
       - *checkout
@@ -610,7 +614,7 @@ jobs:
   windows:
     name: Meta-Harness (windows-2025)
     needs: scope
-    if: needs.scope.outputs.meta_harness == 'true'
+    if: needs.scope.outputs.windows == 'true'
     runs-on: windows-2025
     env:
       GATE_BASE: ${{ needs.scope.outputs.base }}
@@ -629,7 +633,7 @@ jobs:
       - *save-target
 
   # Branch protection requires these two names. Each passes only when every job passed or
-  # was skipped because the scope did not select it.
+  # was skipped because the scope did not select it: not needed, or proved on the same tree.
   gates:
     name: Gates (${{ matrix.os }}) [${{ github.event_name }}]
     needs: [scope, checks, test, test-coverage, liquid, liquid-coverage, liquid-checks, macos-rust, macos-liquid, windows]
@@ -649,9 +653,9 @@ jobs:
           needs = json.loads(os.environ["NEEDS"])
           scope = needs.pop("scope")
           outputs = scope["outputs"] if scope["result"] == "success" else {}
-          selected_by = {"checks": "tooling", "test": "rust", "test-coverage": "rust", "liquid": "flutter",
-                         "liquid-coverage": "flutter", "liquid-checks": "flutter", "macos-rust": "macos_rust",
-                         "macos-liquid": "macos_liquid", "windows": "meta_harness"}
+          selected_by = {"checks": "tooling", "test": "linux_rust", "test-coverage": "linux_rust", "liquid": "linux_flutter",
+                         "liquid-coverage": "linux_flutter", "liquid-checks": "linux_flutter", "macos-rust": "macos_rust",
+                         "macos-liquid": "macos_liquid", "windows": "windows"}
           failed = [job for job, need in needs.items() if need["result"] != "success"
                     and not (need["result"] == "skipped" and outputs.get(selected_by[job]) == "false")]
           print(f"scope: {scope['result']}", *(f"{job}: {need['result']}" for job, need in needs.items()),

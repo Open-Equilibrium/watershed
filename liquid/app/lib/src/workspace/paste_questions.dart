@@ -43,7 +43,11 @@ String misfitText(BridgePasteQuestion question, int rows) {
       '${_quoted(question, most: 2)} $are not in ${titled(question.table)}',
     .several =>
       '${_quoted(question, most: 1)} is in ${titled(question.table)} '
-          '${question.rows.length == 2 ? 'twice' : '${question.rows.length} times'}',
+          '${switch (question.rows.length) {
+            0 => 'more than once',
+            2 => 'twice',
+            final times => '$times times',
+          }}',
   };
 }
 
@@ -65,7 +69,7 @@ IconData _iconOf(BridgePasteMisfit problem) => switch (problem) {
   .noDate => LucideIcons.calendar,
   .noCheck => LucideIcons.squareCheck,
   .tooManyOptions || .tooManyValues => LucideIcons.circleChevronDown,
-  .noFile => fieldKindIcon(.file),
+  .noFile => ShownKind.file.icon,
   .noTable || .missing || .several => LucideIcons.link,
 };
 

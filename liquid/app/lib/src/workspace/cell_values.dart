@@ -71,6 +71,18 @@ bool matchesSeveral(BridgeMatch match) => switch (match) {
   _ => false,
 };
 
+String movingDateName(BridgeMovingDate moving) => switch (moving) {
+  .today => 'Today',
+  .tomorrow => 'Tomorrow',
+  .thisWeek => 'This week',
+  .nextSevenDays => 'Next 7 days',
+  .thisMonth => 'This month',
+  .pastSevenDays => 'Past 7 days',
+};
+
+BridgeFilter movingFilter(String field, BridgeMovingDate moving) =>
+    BridgeFilter(field: field, matches: .moving, moving: moving);
+
 BridgeMatch matchOf(BridgeField field, BridgeMatch match) => switch (match) {
   _ when !field.several || field.kind != .select => match,
   .is_ => .anyOf,

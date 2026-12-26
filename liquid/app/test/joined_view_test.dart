@@ -434,6 +434,41 @@ void main() {
     );
   });
 
+  testWidgets('a new row of joined Tables gets the day that every filter of '
+      'the field takes', (tester) async {
+    final due = field('due', 'Due', .date);
+    await showBoth(
+      tester,
+      firstFields: [...ticketFields, due],
+      secondFields: [...requestFields, field('until', 'Due', .date)],
+    );
+    BridgeFilter moving(BridgeMovingDate date) =>
+        BridgeFilter(field: columnId('Due'), matches: .moving, moving: date);
+    change(
+      .setTabFilter,
+      tab: true,
+      filters: [moving(.nextSevenDays), moving(.tomorrow)],
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('New'));
+    await tap(tester, find.byKey(Key('new in $requests')));
+    await tester.enterText(
+      find.byKey(const Key('new row title')),
+      'Export to PDF',
+    );
+    await key(tester, .enter);
+    final now = DateTime.now();
+    final added = kit.applied(.addViewRow).single;
+    expect(
+      {for (final cell in added.cells) cell.field: cell.value.text},
+      {
+        kit.id('until'): DateFormat('yyyy-MM-dd')
+            .format(DateTime(now.year, now.month, now.day + 1)),
+        kit.id('title'): 'Export to PDF',
+      },
+    );
+  });
+
   testWidgets('a card dropped on a value takes the option of its own '
       'Table', (tester) async {
     await showBoth(tester, layout: .board);
@@ -614,6 +649,44 @@ void main() {
       (requests, kit.id('size'), BridgeFieldKind.number),
     );
     expectNone(find.text('Change to Number'));
+  });
+
+  testWidgets('a clash with a Phone makes the other field a Phone too', (
+    tester,
+  ) async {
+    await showBoth(tester);
+    kit
+      ..change(
+        mutation(
+          .setFieldAddress,
+          block: tickets,
+          field: kit.id('points'),
+          address: .phone,
+        ),
+      )
+      ..change(
+        mutation(
+          .setFieldKind,
+          block: requests,
+          field: kit.id('size'),
+          fieldKind: .number,
+        ),
+      );
+    await tester.pumpAndSettle();
+    await openFields(tester);
+    expectOne(find.text('Phone in Tickets, number in Requests'));
+    await tap(tester, find.byKey(Key('open field ${columnId('Size')}')));
+    expectOne(find.text('Make “Size” a phone number in Requests?'));
+    await tap(tester, find.text('Change to Phone'));
+    final size = kit.core
+        .database(requests)
+        .fields
+        .singleWhere((field) => field.id == kit.id('size'));
+    expect(
+      (size.kind, size.address),
+      (BridgeFieldKind.text, BridgeAddressKind.phone),
+    );
+    expectNone(find.text('Change to Phone'));
   });
 
   testWidgets('a column takes a name of its own in the View and '

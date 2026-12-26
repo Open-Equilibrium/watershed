@@ -186,6 +186,23 @@ fn taken_back(
     taken
 }
 
+fn again_by(reverts: &[(ActionId, Vec<ActionId>)], id: &ActionId) -> HashSet<ActionId> {
+    let of = |id: &ActionId| {
+        let mut reverts = reverts.iter();
+        reverts
+            .find(|(by, _)| by == id)
+            .map(|(_, reverted)| reverted)
+    };
+    let undone = of(id).into_iter().flatten().map(of);
+    let undone: Option<Vec<_>> = undone.collect();
+    match undone.filter(|undone| !undone.is_empty()) {
+        Some(undone) => (undone.into_iter().flatten())
+            .flat_map(|id| again_by(reverts, id))
+            .collect(),
+        None => HashSet::from([id.clone()]),
+    }
+}
+
 struct Own {
     id: ActionId,
     ends: Vec<ActionId>,
@@ -250,6 +267,8 @@ struct Shop {
     picked: HashSet<Spot>,
     clash: Option<Spot>,
     clashes: HashSet<Spot>,
+    beneath: HashMap<Spot, Cell>,
+    ran_at_once: HashSet<(Spot, OptionId)>,
     veiled: HashSet<(RowId, FieldId)>,
     revived: HashSet<(RowId, FieldId)>,
     back: HashSet<RowId>,
@@ -356,6 +375,8 @@ impl Shop {
             picked: HashSet::new(),
             clash: None,
             clashes: HashSet::new(),
+            beneath: HashMap::new(),
+            ran_at_once: HashSet::new(),
             veiled: HashSet::new(),
             revived: HashSet::new(),
             back: HashSet::new(),
@@ -443,6 +464,7 @@ impl Shop {
                 permissions: ThreadPermissions::Supervised,
                 access: None,
                 ask_access: false,
+                together: false,
             })),
             task: "Fix it.".into(),
             field: None,
@@ -663,6 +685,12 @@ impl Shop {
     fn becomes(&mut self, action: &ActionId, known: Known) {
         let diff = diff(&self.known, &known);
         let as_words = self.words.is_some();
+        let holds = |known: &Known, row: &RowId| known.keys().any(|spot| spot.0 == *row);
+        for (spot, ..) in &diff {
+            if holds(&self.known, &spot.0) && holds(&known, &spot.0) {
+                self.beneath.remove(spot);
+            }
+        }
         self.written.push((action.clone(), as_words, diff));
         self.known = known;
     }
@@ -993,6 +1021,7 @@ impl Shop {
                 true => Mutation::SetRows {
                     block,
                     sets: vec![(vec![row], cells)],
+                    placed: None,
                 },
                 false => self.cells_set(row, cells),
             }
@@ -1433,7 +1462,7 @@ impl Shop {
     fn receive(&mut self) -> Result<(), Error> {
         let cells = [(self.name.clone(), Cell::Text(self.name("outside")))];
         let table = self.table.clone();
-        let row = self.w.receive_row(&table, &cells)?;
+        let (row, _) = self.w.receive_row(&table, &cells)?;
         if self.dice.roll(3) == 0 {
             let document = Document::Table(table.clone());
             let mut doc = stored(&mut self.w.store.inner, &document);
@@ -1851,6 +1880,14 @@ impl Shop {
             let spot = (row, field, String::new());
             let ours = self.known.get(&spot).cloned();
             let ours = ours.filter(|_| at_once.contains(&spot));
+            let runs = self.written[then..].iter().flat_map(|(.., diff)| diff);
+            let runs = runs.filter(|(of, ..)| *of == spot);
+            let runs = runs.filter_map(|(.., made)| made.as_ref());
+            let runs = runs.filter_map(|held| match (&held.cell, held.by) {
+                (Cell::Select(option), By::Other) => Some((spot.clone(), option.clone())),
+                _ => None,
+            });
+            self.ran_at_once.extend(runs);
             let now = read.get(&spot).unwrap().cell.clone();
             let shown = self.plain(&now);
             if (ours.as_ref()).is_some_and(|held| self.plain(&held.cell) != value) {
@@ -1866,6 +1903,7 @@ impl Shop {
                 if shown == value {
                     self.known.insert(spot.clone(), read[&spot].clone());
                 }
+                self.beneath.insert(spot.clone(), value);
             } else {
                 assert_eq!(shown, value);
                 self.hot = Some(spot.0.clone());
@@ -1930,7 +1968,10 @@ impl Shop {
                 let dragged = ids.iter().any(|id| self.drags.contains(id));
                 let moved = dragged && error == Error::Conflict;
                 let veiled = error == Error::Conflict && self.is_veiled(&standing);
-                let refused = expected.nothing || moved || veiled || !expected.restores;
+                let mut again = diff(&self.known, &expected.known).into_iter();
+                let same = again.all(|(spot, known, _)| self.stands_twice(&spot, known.as_ref()));
+                let same = same && error == Error::NoChange;
+                let refused = expected.nothing || moved || veiled || same || !expected.restores;
                 assert!(refused, "nothing else changed it, so {error:?} is wrong");
                 Ok(())
             }
@@ -1941,6 +1982,12 @@ impl Shop {
         let written = self.written.iter().filter(|(id, ..)| ids.contains(id));
         let mut spots = written.flat_map(|(.., diff)| diff);
         spots.any(|((row, field, _), ..)| self.veiled.contains(&(row.clone(), field.clone())))
+    }
+
+    fn stands_twice(&self, spot: &Spot, known: Option<&Held>) -> bool {
+        let known = known.filter(|known| known.by == By::Person);
+        let beneath = self.beneath.get(spot);
+        beneath.is_some_and(|value| known.is_some_and(|known| self.plain(&known.cell) == *value))
     }
 
     fn is_unsaid(&self, id: &ActionId) -> bool {
@@ -1963,9 +2010,12 @@ impl Shop {
                 .find(|(_, reverted)| reverted.contains(id))
                 .map(|(by, _)| by)
         };
+        let wanted: HashSet<ActionId> = ids.iter().flat_map(|id| again_by(&reverts, id)).collect();
         let again = |id: &ActionId| {
             let mut id = id.clone();
-            while let Some(redone) = by(&id).and_then(by) {
+            while let Some(redone) = by(&id).and_then(by)
+                && again_by(&reverts, redone).is_subset(&wanted)
+            {
                 id = redone.clone();
             }
             id
@@ -2017,7 +2067,18 @@ impl Shop {
         let beside = (self.clashes.iter()).filter(|spot| {
             by(&known, spot) == Some(By::Other) && by(&now, spot) == Some(By::Person)
         });
-        let beside: HashSet<Spot> = beside.cloned().collect();
+        let beneath = (self.beneath.iter()).filter(|(spot, value)| {
+            let held = now.get(spot).filter(|held| held.by == By::Person);
+            held.is_some_and(|held| self.plain(&held.cell) == **value)
+        });
+        let beneath = beneath.map(|(spot, _)| spot);
+        let of_run = (self.ran_at_once.iter()).filter(|(spot, option)| {
+            let held = now.get(spot).filter(|held| held.by == By::Other);
+            held.is_some_and(|held| held.cell == Cell::Select(option.clone()))
+                && by(&known, spot) == Some(By::Person)
+        });
+        let of_run = of_run.map(|(spot, _)| spot);
+        let beside: HashSet<Spot> = (beside.chain(beneath).chain(of_run)).cloned().collect();
         let again = |spot: &Spot| {
             expected.rows_again.contains(&spot.0)
                 || expected.spots_again.contains(spot)

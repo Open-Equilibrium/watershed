@@ -81,6 +81,9 @@ String _tip(RowWork work) => switch (work) {
   _ => 'Open the thread on ${work.hostName}',
 };
 
+String _forAll(String label, int rows) =>
+    rows > 1 ? '$label for all $rows rows' : label;
+
 class const AgentCell({
   super.key,
   required final WorkspaceState state,
@@ -164,7 +167,11 @@ class const AgentCell({
         since: work.listed?.thread.placement.workingSinceMs,
         clock: agents.session.clock,
         builder: (context) {
-          final (label, color) = rowWorkLabel(context, agents, work);
+          final (state, color) = rowWorkLabel(context, agents, work);
+          final label = [
+            if (state.isNotEmpty) state,
+            if (work.rows > 1) '${work.rows} rows',
+          ].join(' · ');
           return Tooltip(
             message: _tip(work),
             child: Semantics(
@@ -212,7 +219,10 @@ class const AgentCell({
             if (work.worker case final worker?)
               entry('Open thread', () => unawaited(agents.openWorker(worker))),
             if (work case RowWork(stage: .refused, :final start?))
-              entry('Try again', () => agents.retry(start)),
+              entry(
+                _forAll('Try again', agents.startsWith(start).length),
+                () => agents.retry(start),
+              ),
             if (work case RowWork(stage: .starting || .waiting, :final start?))
               entry('Cancel start', () => unawaited(agents.cancel(start))),
             if (work case RowWork(stage: .queued, :final worker?))
@@ -220,7 +230,10 @@ class const AgentCell({
             if (work
                 case RowWork(stage: .working, :final worker?, :final listed?)
                 when listed.thread.running)
-              entry('Stop', () => unawaited(agents.stop(worker))),
+              entry(
+                _forAll('Stop', work.rows),
+                () => unawaited(agents.stop(worker)),
+              ),
             if (work case RowWork(stage: .refused || .canceling, :final start?))
               entry('Dismiss', () => agents.dismiss(start)),
             if ((work.worker, onRemove) case (_?, final remove?))

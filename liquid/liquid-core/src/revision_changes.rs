@@ -1,21 +1,24 @@
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
 
 use crate::comment::COMMENTS;
 use crate::database::{self, Named};
-use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TEXT, TITLE};
+use crate::dry_run::{Staged, Staging};
+use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, SORT, TABLES, TEXT, TITLE};
 use crate::revision::content_purged;
 use crate::row_move::moved_row;
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
-    Action, ActionId, BlockId, Cell, Document, Error, FieldId, Mutation, Operation, PageId, RowId,
-    patch, values,
+    Action, ActionId, BlockId, Cell, Changed, Document, Error, FieldId, Mutation, Operation,
+    PageId, ProposalId, RowId, patch, values,
 };
 
-const LIMIT: usize = 300;
+pub(crate) const LIMIT: usize = 300;
+pub(crate) const CONTEXT: usize = 40;
 const SKIP: &[&str] = &[
     "sort",
     "deleted",
@@ -32,6 +35,14 @@ pub struct ObjectChange {
     pub name: String,
     pub before: Option<String>,
     pub after: Option<String>,
+    pub values_before: Vec<Range<usize>>,
+    pub values_after: Vec<Range<usize>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProposedChanges {
+    pub changes: Vec<ObjectChange>,
+    pub follows: Vec<Changed>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -73,11 +84,15 @@ pub(crate) fn paths(
     let Some(change) = doc.get_change_by_hash(hash) else {
         return (Vec::new(), Vec::new());
     };
-    let deps = change.deps().to_vec();
+    let found = paths_of(&patch::of_change(doc, &change));
+    (change.deps().to_vec(), found)
+}
+
+fn paths_of(patches: &[automerge::Patch]) -> Vec<Vec<String>> {
     let mut found: Vec<Vec<String>> = Vec::new();
     let mut seen = HashSet::new();
-    for patch in patch::of_change(doc, &change) {
-        if patch::is_mark(&patch) {
+    for patch in patches {
+        if patch::is_mark(patch) {
             continue;
         }
         let last = match &patch.action {
@@ -90,22 +105,42 @@ pub(crate) fn paths(
             found.push(path);
         }
     }
-    (deps, found)
+    found
 }
 
-pub(crate) fn written_paths(doc: &mut AutoCommit, hash: &ChangeHash) -> HashSet<Vec<String>> {
-    let written = written(doc, hash).into_iter().flatten();
-    written.map(|(path, _)| path).collect()
+pub(crate) fn places(
+    doc: &mut AutoCommit,
+    hash: &ChangeHash,
+) -> (Vec<ChangeHash>, Vec<Vec<String>>) {
+    let Some(change) = doc.get_change_by_hash(hash) else {
+        return (Vec::new(), Vec::new());
+    };
+    let found = paths_of(&patch::places_of_change(doc, &change));
+    (change.deps().to_vec(), found)
 }
 
 pub(crate) fn written(
     doc: &mut AutoCommit,
     hash: &ChangeHash,
 ) -> Option<Vec<(Vec<String>, OpType)>> {
-    let change = doc.get_change_by_hash(hash)?;
+    let mut found = Vec::new();
+    let is_known = written_by(doc, hash, |map, key, action| {
+        let path = map.iter().map(String::as_str).chain(key);
+        found.push((path.map(str::to_owned).collect(), action.clone()));
+    });
+    is_known.then_some(found)
+}
+
+pub(crate) fn written_by(
+    doc: &mut AutoCommit,
+    hash: &ChangeHash,
+    mut each: impl FnMut(&[String], Option<&str>, &OpType),
+) -> bool {
+    let Some(change) = doc.get_change_by_hash(hash) else {
+        return false;
+    };
     let mut above: HashMap<ObjectId, Vec<String>> = HashMap::new();
     let mut holders = patch::Holders::default();
-    let mut found = Vec::new();
     for (id, operation) in (change.start_op().get()..).zip(change.decode().operations) {
         let path = above.entry(operation.obj).or_insert_with_key(|object| {
             let object = patch::object(object);
@@ -116,19 +151,34 @@ pub(crate) fn written(
             let then = doc.parents_at(object, change.deps());
             then.map_or_else(|_| Vec::new(), |then| keys(&then.path(), None))
         });
-        let mut path = path.clone();
-        if let Key::Map(last) = &operation.key {
-            path.push(last.to_string());
-        }
-        found.push((path.clone(), operation.action.clone()));
+        let last = match &operation.key {
+            Key::Map(last) => Some(last.as_str()),
+            Key::Seq(_) => None,
+        };
+        each(path, last, &operation.action);
         if matches!(operation.action, OpType::Make(_)) {
-            if matches!(operation.key, Key::Seq(_)) {
-                path.push(String::new());
-            }
+            let mut path = path.clone();
+            path.push(last.unwrap_or_default().to_owned());
             above.insert(ObjectId::Id(OpId(id, change.actor_id().clone())), path);
         }
     }
-    Some(found)
+    true
+}
+
+pub(crate) fn written_paths(doc: &mut AutoCommit, hash: &ChangeHash) -> HashSet<Vec<String>> {
+    let mut found = HashSet::new();
+    written_by(doc, hash, |map, key, _| {
+        if key.is_some() || !found.contains(map) {
+            found.insert(
+                map.iter()
+                    .map(String::as_str)
+                    .chain(key)
+                    .map(str::to_owned)
+                    .collect(),
+            );
+        }
+    });
+    found
 }
 
 fn target(document: &Document, keys: &[String]) -> Option<Target> {
@@ -370,28 +420,87 @@ fn summary(
     })
 }
 
-impl<S: Store> Workspace<S> {
-    fn targets(
-        &mut self,
-        document: &Document,
-        hash: &ChangeHash,
-    ) -> Result<Vec<(Target, Vec<ChangeHash>)>, Error> {
-        let Some(doc) = self.held(document)? else {
-            return Ok(Vec::new());
-        };
-        let (deps, paths) = paths(doc, hash);
-        let mut found: Vec<(Target, Vec<ChangeHash>)> = Vec::new();
-        let mut seen: HashSet<Target> = HashSet::new();
-        for path in paths {
-            if let Some(target) = target(document, &path)
-                && seen.insert(target.clone())
-            {
-                found.push((target, deps.clone()));
-            }
-        }
-        Ok(found)
-    }
+fn targets(
+    document: &Document,
+    doc: &mut AutoCommit,
+    hash: &ChangeHash,
+) -> (Vec<ChangeHash>, Vec<Target>) {
+    let (deps, paths) = paths(doc, hash);
+    let mut seen = HashSet::new();
+    let found = paths.iter().filter_map(|path| target(document, path));
+    let found = found.filter(|target| seen.insert(target.clone()));
+    (deps, found.collect())
+}
 
+fn in_shown_order(doc: &AutoCommit, mut found: Vec<Target>) -> Vec<Target> {
+    found.sort_by_cached_key(|target| {
+        let (rank, path) = match target {
+            Target::Table(table) => (0, vec![TABLES, table]),
+            Target::Field(table, field) => (1, vec![BLOCKS, table, "fields", field]),
+            Target::Row(table, row) => (2, vec![BLOCKS, table, "rows", row]),
+            Target::Block(block) => (0, vec![BLOCKS, block]),
+            Target::Page(page) => (0, vec![PAGES, page]),
+            Target::Area(area) => (0, vec![AREAS, area]),
+            Target::Comment(comment) => (1, vec![COMMENTS, comment]),
+        };
+        let mut steps = path.iter();
+        let entry = steps.try_fold(ROOT, |obj, key| model::child(doc, &obj, key));
+        let sort = entry.and_then(|entry| model::string(doc, &entry, SORT));
+        let id = path.last().map(|id| (*id).to_owned());
+        (rank, sort, id)
+    });
+    found
+}
+
+type NameKey = (BlockId, Option<String>, Option<RowId>);
+
+fn key_of(named: &Named) -> NameKey {
+    match *named {
+        Named::Table(table) => (table.clone(), None, None),
+        Named::Field(table, field) => (table.clone(), Some(field.to_string()), None),
+        Named::Row(table, row) => (table.clone(), None, Some(row.clone())),
+    }
+}
+
+fn named_by((table, field, row): &NameKey) -> Named<'_> {
+    match (field, row) {
+        (Some(field), _) => Named::Field(table, field),
+        (None, Some(row)) => Named::Row(table, row),
+        (None, None) => Named::Table(table),
+    }
+}
+
+#[derive(Default)]
+struct Compared {
+    changes: Vec<(Option<Shown>, Option<Shown>)>,
+    position: HashMap<Target, usize>,
+}
+
+fn shown(compared: Compared) -> Vec<ObjectChange> {
+    compared
+        .changes
+        .into_iter()
+        .filter(|(before, after)| before != after)
+        .map(|(before, after)| {
+            let shown = after.as_ref().or(before.as_ref());
+            ObjectChange {
+                kind: shown.map_or("Block", |shown| shown.kind).into(),
+                name: shown
+                    .map(|shown| shown.text.trim().chars().take(60).collect())
+                    .unwrap_or_default(),
+                after: after.map(|after| {
+                    let ending = after.ending;
+                    clip(after.since(before.as_ref()), ending)
+                }),
+                before: before.map(|before| clip(before.text, before.ending)),
+                values_before: Vec::new(),
+                values_after: Vec::new(),
+            }
+        })
+        .collect()
+}
+
+impl<S: Store> Workspace<S> {
     fn change_name(&mut self, named: &Named) -> Result<String, Error> {
         let found = match named {
             Named::Table(table) => self.table_name(table),
@@ -426,85 +535,167 @@ impl<S: Store> Workspace<S> {
         Ok(titled)
     }
 
+    fn compare(
+        &mut self,
+        document: &Document,
+        doc: &mut AutoCommit,
+        hash: ChangeHash,
+        titled: &HashSet<String>,
+        compared: &mut Compared,
+    ) -> Result<(), Error> {
+        let (deps, mut found) = targets(document, doc, &hash);
+        found.retain(|target| match target {
+            Target::Table(table) => !model::is_purged(doc, TABLES, table),
+            Target::Page(page) => !model::is_purged(doc, PAGES, page),
+            _ => true,
+        });
+        if found.is_empty() {
+            return Ok(());
+        }
+        let titles: HashMap<String, String> = found
+            .iter()
+            .filter_map(|target| match target {
+                Target::Page(page) if !titled.contains(page) => {
+                    let entry = model::child(doc, &ROOT, PAGES)
+                        .and_then(|pages| model::child(doc, &pages, page))?;
+                    Some((page.clone(), model::string(doc, &entry, TITLE)?))
+                }
+                _ => None,
+            })
+            .collect();
+        let past = doc.fork_at(&deps)?;
+        let now = doc.fork_at([hash])?;
+        let found = in_shown_order(&now, found);
+        let mut failed = Ok(());
+        let mut name = |named: Named| {
+            self.change_name(&named).unwrap_or_else(|error| {
+                failed = Err(error);
+                String::new()
+            })
+        };
+        let mut summary = |doc, target: &Target| {
+            let mut shown = summary(doc, target, &mut name)?;
+            if let Target::Page(page) = target
+                && let Some(title) = titles.get(page)
+            {
+                shown.text.clone_from(title);
+            }
+            Some(shown)
+        };
+        for target in found {
+            let after = summary(&now, &target);
+            if let Some(&at) = compared.position.get(&target) {
+                compared.changes[at].1 = after;
+            } else {
+                let before = summary(&past, &target);
+                compared.changes.push((before, after));
+                let at = compared.position.len();
+                compared.position.insert(target, at);
+            }
+        }
+        failed
+    }
+
     pub fn changes(&mut self, ids: &[ActionId]) -> Result<Vec<ObjectChange>, Error> {
         let mut actions = self.actions(ids)?;
         actions.retain(|action| !content_purged(action));
         let titled = self.titled(&actions)?;
-        let mut changes: Vec<(Option<Shown>, Option<Shown>)> = Vec::new();
-        let mut position: HashMap<Target, usize> = HashMap::new();
+        let mut compared = Compared::default();
         for action in actions.iter().rev() {
             for (document, hash) in &action.changes {
-                let mut found = self.targets(document, hash)?;
                 let Some(doc) = self.held(document)? else {
                     continue;
                 };
-                found.retain(|(target, _)| match target {
-                    Target::Table(table) => !model::is_purged(doc, TABLES, table),
-                    Target::Page(page) => !model::is_purged(doc, PAGES, page),
-                    _ => true,
-                });
-                let Some((_, deps)) = found.first() else {
-                    continue;
-                };
-                let titles: HashMap<String, String> = found
-                    .iter()
-                    .filter_map(|(target, _)| match target {
-                        Target::Page(page) if !titled.contains(page) => {
-                            let entry = model::child(doc, &ROOT, PAGES)
-                                .and_then(|pages| model::child(doc, &pages, page))?;
-                            Some((page.clone(), model::string(doc, &entry, TITLE)?))
-                        }
-                        _ => None,
-                    })
-                    .collect();
-                let past = doc.fork_at(deps)?;
-                let now = doc.fork_at([*hash])?;
-                let mut failed = Ok(());
-                let mut name = |named: Named| {
-                    self.change_name(&named).unwrap_or_else(|error| {
+                let mut doc = doc.clone();
+                self.compare(document, &mut doc, *hash, &titled, &mut compared)?;
+            }
+        }
+        Ok(shown(compared))
+    }
+
+    pub fn proposed_changes(&mut self, proposal: &ProposalId) -> Result<ProposedChanges, Error> {
+        let steps = self.stored_proposal(proposal)?.steps;
+        let passages = match steps.iter().map(|step| &step.mutation).collect::<Vec<_>>()[..] {
+            [
+                Mutation::EditPage {
+                    page,
+                    passages,
+                    hidden,
+                    ..
+                },
+            ] => Some(self.passages_told(page, passages, hidden)?),
+            _ => None,
+        };
+        let mut after = Vec::new();
+        let look = |workspace: &mut Self, after: &mut Vec<_>, staged: &mut Staged| {
+            let mut names: HashMap<NameKey, String> = HashMap::new();
+            let mut failed = Ok(());
+            let mut name = |named: Named| {
+                let known = names.entry(key_of(&named));
+                let found = known.or_insert_with(|| {
+                    workspace.change_name(&named).unwrap_or_else(|error| {
                         failed = Err(error);
                         String::new()
                     })
-                };
-                let mut summary = |doc, target: &Target| {
-                    let mut shown = summary(doc, target, &mut name)?;
-                    if let Target::Page(page) = target
-                        && let Some(title) = titles.get(page)
-                    {
-                        shown.text.clone_from(title);
-                    }
-                    Some(shown)
-                };
-                for (target, _) in &found {
-                    let after = summary(&now, target);
-                    if let Some(&index) = position.get(target) {
-                        changes[index].1 = after;
-                    } else {
-                        position.insert(target.clone(), changes.len());
-                        changes.push((summary(&past, target), after));
-                    }
+                });
+                found.clone()
+            };
+            for Staging {
+                document,
+                doc,
+                hash,
+            } in &mut staged.documents
+            {
+                let (_, found) = targets(document, doc, hash);
+                for target in in_shown_order(doc, found) {
+                    let shown = summary(doc, &target, &mut name);
+                    after.push((document.clone(), target, shown));
                 }
-                failed?;
             }
+            failed?;
+            Ok(std::mem::take(&mut staged.changed))
+        };
+        let follows = self.dry_run(&steps, &mut after, |_, _, _, _| Ok(()), look)?;
+        let mut names = HashMap::new();
+        let mut compared = Compared::default();
+        for (document, target, after) in after {
+            let before = self.shown_now(&document, &target, &mut names)?;
+            compared.changes.push((before, after));
         }
-        Ok(changes
-            .into_iter()
-            .filter(|(before, after)| before != after)
-            .map(|(before, after)| {
-                let shown = after.as_ref().or(before.as_ref());
-                ObjectChange {
-                    kind: shown.map_or("Block", |shown| shown.kind).into(),
-                    name: shown
-                        .map(|shown| shown.text.trim().chars().take(60).collect())
-                        .unwrap_or_default(),
-                    after: after.map(|after| {
-                        let ending = after.ending;
-                        clip(after.since(before.as_ref()), ending)
-                    }),
-                    before: before.map(|before| clip(before.text, before.ending)),
-                }
+        Ok(ProposedChanges {
+            changes: passages.unwrap_or_else(|| shown(compared)),
+            follows,
+        })
+    }
+
+    fn shown_now(
+        &mut self,
+        document: &Document,
+        target: &Target,
+        names: &mut HashMap<NameKey, String>,
+    ) -> Result<Option<Shown>, Error> {
+        let doc = match self.doc(document) {
+            Err(Error::NotFound) => return Ok(None),
+            doc => doc?,
+        };
+        let mut unread = Vec::new();
+        let shown = summary(doc, target, &mut |named| {
+            let key = key_of(&named);
+            let known = names.get(&key).cloned();
+            known.unwrap_or_else(|| {
+                unread.push(key);
+                String::new()
             })
-            .collect())
+        });
+        if unread.is_empty() {
+            return Ok(shown);
+        }
+        for key in unread {
+            let name = self.change_name(&named_by(&key))?;
+            names.insert(key, name);
+        }
+        let mut known = |named: Named| names.get(&key_of(&named)).cloned().unwrap_or_default();
+        Ok(summary(self.doc(document)?, target, &mut known))
     }
 
     pub(crate) fn touches_block(&mut self, action: &Action, block: &BlockId) -> bool {
@@ -564,10 +755,10 @@ impl<S: Store> Workspace<S> {
     ) -> Result<bool, Error> {
         for (document, hash) in &action.changes {
             if matches!(document, Document::Table(changed) if changed == table)
-                && self
-                    .targets(document, hash)?
+                && targets(document, self.doc(document)?, hash)
+                    .1
                     .iter()
-                    .any(|(target, _)| matches!(target, Target::Row(_, id) if id == row.as_str()))
+                    .any(|target| matches!(target, Target::Row(_, id) if id == row.as_str()))
             {
                 return Ok(true);
             }

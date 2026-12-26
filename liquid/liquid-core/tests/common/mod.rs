@@ -1,15 +1,19 @@
 #![allow(dead_code)]
 
+pub mod desk;
+mod worker;
+
 use std::path::PathBuf;
 
-use liquid_app_runtime::Confinement;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, AppAsset, AppRuntime, Applied, AreaId, BlockId, Cell,
-    ChartSetup, ChartSource, ChartValue, Created, Document, Entry, EntryQuery, Error, FieldId,
-    FieldKind, Grant, GroupUnit, Layout, LineId, MemoryStore, Mutation, OptionId, Origin, PageId,
-    PersonId, Place, Request, RoleId, RoleSetup, RowId, RowQuery, SectionEdit, Sensitive, Store,
-    Template, ViewId, Write,
+    Actor, AgentProfileId, AgentsAnswer, Allows, AppAsset, AppRuntime, Applied, AreaId, BlockId,
+    Cell, ChartSetup, ChartSource, ChartValue, Created, Document, Entry, EntryQuery, Error,
+    FieldId, FieldKind, Grant, GroupUnit, Layout, LineId, MemoryStore, Mutation, OptionId, Origin,
+    PageId, PersonId, Place, Ran, Request, RoleId, RoleSetup, RowId, RowQuery, RowsDeed, RowsShown,
+    SectionEdit, Sensitive, Store, Template, ViewId, Write,
 };
+
+pub use worker::{confinement, worker_program};
 
 pub type Workspace = liquid_core::Workspace<MemoryStore>;
 
@@ -72,6 +76,24 @@ pub fn all() -> RowQuery {
     }
 }
 
+pub fn press_rows(w: &mut Workspace, table: &BlockId, rows: &[RowId], field: &FieldId) -> Vec<Ran> {
+    let press = RowsDeed::Press {
+        table: table.clone(),
+        rows: rows.to_vec(),
+        field: field.clone(),
+    };
+    let shown = RowsShown {
+        query: all(),
+        groups: Vec::new(),
+    };
+    let agents = AgentsAnswer {
+        ask_above: rows.len(),
+        agreed: None,
+    };
+    let done = w.change_together(&owner(), Origin::Ui, press, &shown, &agents);
+    done.unwrap().ran
+}
+
 pub fn area(workspace: &mut Workspace, name: &str) -> AreaId {
     let Created::Area(area) = created(
         workspace,
@@ -99,28 +121,6 @@ pub fn page(workspace: &mut Workspace, area: &AreaId, title: &str) -> PageId {
         panic!("a Page")
     };
     page
-}
-
-pub fn worker_program() -> PathBuf {
-    let exe = std::env::current_exe().expect("the test executable");
-    let program = exe
-        .parent()
-        .and_then(std::path::Path::parent)
-        .expect("the target directory")
-        .join("liquid-app-worker");
-    assert!(
-        program.exists(),
-        "build the App worker first: cargo build -p liquid-app-runtime --features worker,unconfined-for-tests"
-    );
-    program
-}
-
-pub fn confinement() -> Confinement {
-    if cfg!(target_os = "macos") {
-        Confinement::Seatbelt
-    } else {
-        Confinement::UnconfinedForTests
-    }
 }
 
 pub fn app_workspace() -> (Workspace, AreaId, PageId) {
@@ -319,14 +319,17 @@ pub fn unread(w: Workspace, area: &AreaId) -> (Workspace, Vec<u8>) {
 pub fn unread_document(w: Workspace, document: &Document) -> (Workspace, Vec<u8>) {
     let mut store = w.into_store();
     let whole = store.chunks(document).unwrap();
-    assert!(store.replace(document, &whole, UNREAD.into()).unwrap());
+    assert_eq!(store.replace(document, &whole, UNREAD.into()), Ok(Some(0)));
     (Workspace::open(store).unwrap(), whole.concat())
 }
 
 pub fn read_again(w: Workspace, area: &AreaId, whole: Vec<u8>) -> Workspace {
     let document = Document::Area(area.clone());
     let mut store = w.into_store();
-    assert!(store.replace(&document, &[UNREAD.into()], whole).unwrap());
+    assert_eq!(
+        store.replace(&document, &[UNREAD.into()], whole),
+        Ok(Some(0))
+    );
     Workspace::open(store).unwrap()
 }
 

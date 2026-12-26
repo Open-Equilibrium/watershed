@@ -67,6 +67,7 @@ fn main() {
             row: id.clone(),
             added,
             kept: false,
+            outside: None,
             cells: fields
                 .iter()
                 .enumerate()

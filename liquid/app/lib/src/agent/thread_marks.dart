@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../format.dart';
 import '../rust/api/git.dart';
 import '../rust/api/session.dart';
@@ -59,17 +60,12 @@ class const _Mark({
       mainAxisSize: .min,
       spacing: WsMetrics.space1,
       children: [
-        Icon(icon, size: WsMetrics.iconSm, color: color),
+        SmallIcon(icon, color),
         if (text case final text?)
           ExcludeSemantics(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 64),
-              child: Text(
-                text,
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: smallStyle(color),
-              ),
+              child: OneLine(text, smallStyle(color)),
             ),
           ),
       ],

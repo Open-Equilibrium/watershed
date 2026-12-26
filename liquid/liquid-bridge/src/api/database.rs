@@ -82,6 +82,17 @@ pub enum BridgeMatch {
     AnyOf,
     AllOf,
     NoneOf,
+    Moving,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeMovingDate {
+    Today,
+    Tomorrow,
+    ThisWeek,
+    NextSevenDays,
+    ThisMonth,
+    PastSevenDays,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -90,6 +101,7 @@ pub struct BridgeFilter {
     pub matches: BridgeMatch,
     pub value: Option<BridgeCell>,
     pub until: Option<String>,
+    pub moving: Option<BridgeMovingDate>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -215,6 +227,7 @@ pub struct BridgeRegroup {
 pub struct BridgeDatabase {
     pub name: String,
     pub fields: Vec<BridgeField>,
+    pub page_template: Option<String>,
 }
 
 #[frb]
@@ -226,6 +239,7 @@ pub struct BridgeField {
     pub options: Vec<BridgeOption>,
     pub formula: String,
     pub format: Option<BridgeNumberFormat>,
+    pub address: Option<BridgeAddressKind>,
     pub link: Option<String>,
     #[frb(default = "")]
     pub prefix: String,
@@ -233,6 +247,13 @@ pub struct BridgeField {
     pub several: bool,
     #[frb(default = false)]
     pub found: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeAddressKind {
+    Url,
+    Email,
+    Phone,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -317,6 +338,17 @@ pub struct BridgeComputed {
     pub value: String,
     pub kind: BridgeValueKind,
     pub number: f64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BridgeNewValue {
+    pub field: String,
+    pub values: Vec<BridgeCell>,
+}
+
+#[frb(sync)]
+pub fn values_that_stay(filters: Vec<BridgeFilter>, week_begins: i64) -> Vec<BridgeNewValue> {
+    crate::mirror::database::values_that_stay(&filters, week_begins)
 }
 
 #[derive(Debug, Clone, PartialEq)]

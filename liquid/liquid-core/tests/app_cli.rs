@@ -1,6 +1,4 @@
-#![allow(clippy::unwrap_used)]
-
-mod common;
+use crate::common;
 
 use common::*;
 use liquid_channel::Failure;
@@ -112,6 +110,11 @@ fn an_app_an_agent_adds_or_drafts_is_marked_on_its_page() {
     s.write("notes.ts", "export const x = 1;").unwrap();
     let drafted = latest(&mut s, &pages);
     assert_ne!(drafted, added);
+    let told = s.w.changes_to_review(&s.page.clone()).unwrap().remove(0);
+    let line = |line: &liquid_core::ChangeLine| (line.title.clone(), line.actions.clone());
+    let made = vec![added.clone(), drafted.clone()];
+    let lines: Vec<_> = told.lines.iter().map(line).collect();
+    assert_eq!(lines, [("Created an App".to_owned(), made)]);
 
     let area = s.w.areas().unwrap()[0].id.clone();
     let today = page(&mut s.w, &area, "Today");
@@ -130,6 +133,27 @@ fn an_app_an_agent_adds_or_drafts_is_marked_on_its_page() {
     for page in &pages {
         assert!(s.w.review_marks(page).unwrap().blocks.is_empty());
     }
+}
+
+#[test]
+fn a_page_an_agent_made_takes_in_its_app_and_the_drafts_of_it() {
+    let mut s = Session::new();
+    let area = s.w.areas().unwrap()[0].id.to_string();
+    let run = |s: &mut Session, command: &str, args: Value| {
+        s.w.cli(s.actor.clone(), command, args).unwrap().0
+    };
+    let made = run(&mut s, "page new", json!({"area": area, "title": "Trips"}));
+    let page = PageId::parse(made["page"].as_str().unwrap()).unwrap();
+    let new = json!({"page": page.to_string(), "name": "Import"});
+    run(&mut s, "app new", new);
+    let draft = json!({"app": "Import", "path": "notes.ts", "text": "export const x = 1;"});
+    run(&mut s, "app draft write", draft);
+    let told = s.w.changes_to_review(&page).unwrap();
+    let told = told.iter().flat_map(|thread| &thread.lines);
+    let told: Vec<_> = told.map(|line| line.actions.clone()).collect();
+    let made = s.w.history(None, 3).unwrap().into_iter().rev();
+    let made: Vec<_> = made.map(|action| action.id).collect();
+    assert_eq!(told, [made]);
 }
 
 #[test]
@@ -351,13 +375,21 @@ export default () => {
         .unwrap();
     assert!(typed["ui"].as_str().unwrap().contains("Grace"), "{typed}");
 
-    session.write("look.css", ".page { color: red }\n@media (prefers-color-scheme: dark) { .page { color: var(--none) } }").unwrap();
-    let check = session.run("app check", json!({})).unwrap();
-    let error = check["errors"][0].as_str().unwrap();
-    assert!(
-        error.contains("look.css:2:") && error.contains("--none is not defined"),
-        "{error}"
-    );
+    for (list, rule, said) in [
+        ("notes", "color: var(--none)", "--none is not defined"),
+        ("errors", "font-weight: var(--wide)", "font-weight: 5px"),
+    ] {
+        let look = format!(
+            ".page {{ --wide: 5px }}\n@media (prefers-color-scheme: dark) {{ .page {{ {rule} }} }}"
+        );
+        session.write("look.css", &look).unwrap();
+        let check = session.run("app check", json!({})).unwrap();
+        let line = check[list][0].as_str().unwrap_or_default();
+        assert!(
+            line.contains("look.css:2:") && line.contains(said),
+            "{check}"
+        );
+    }
 }
 
 #[test]

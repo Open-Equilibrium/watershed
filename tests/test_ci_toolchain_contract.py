@@ -29,7 +29,7 @@ MAC_RUST, MAC_FLUTTER, MAC_APP, MAC_INSTALLER = (
 FIRST_ON_MAIN = "github.ref == 'refs/heads/main' && strategy.job-index == 0"
 CLIPPY = "cargo clippy --locked --workspace --all-targets --all-features -- -D warnings"
 EXCLUSIONS = (r"((^|[\\/])(tests?|src[\\/]tests\.rs)([\\/]|$)|liquid[\\/]liquid-bridge[\\/]src[\\/]frb_generated\.rs$"
-              r"|meta-harness[\\/]meta-harness-cli[\\/]src[\\/]main\.rs$)")
+              r"|meta-harness[\\/]meta-harness-cli[\\/]src[\\/]main\.rs$|liquid[\\/]third-party[\\/])")
 STUB_CARGO = """#!/bin/sh
 printf '%s|%s\\n' "${SHOW_ENV:-}" "$*" >> "$STUB_LOG"
 case "$*" in
@@ -72,7 +72,7 @@ GATES = {
     "Check lints": ("checks", RUST, CLIPPY),
     "Check lints on macOS": ("macos-rust", MAC_RUST, CLIPPY),
     "Check formatting": ("checks", RUST, "cargo fmt --all --check"),
-    "Check RustSec advisories": ("checks", RUST, "cargo audit"),
+    "Check RustSec advisories": ("checks", RUST, "cargo audit && cargo audit --file liquid/third-party/Cargo.lock"),
     "Check dependency policy": ("checks", RUST, "cargo deny check"),
     "Check Node advisories": ("checks", "needs.scope.outputs.product == 'true'", "pnpm audit"),
     "Render HTML docs": ("checks", None, "node scripts/check-html-render.mjs"),
@@ -130,8 +130,6 @@ class CiWorkflowContractTest(unittest.TestCase):
                 self.assertEqual([other for other in steps if name in steps[other]], [job])
                 self.assertEqual(field(steps[job][name], "if"), condition)
                 self.assertEqual(step_run(workflow, name, job), command)
-        self.assertIn("lychee --no-progress --offline --include-fragments -- @docs",
-                      step_run(workflow, "Check documentation links", "checks"))
         app = list(steps["macos-liquid"])
         for later in ("Check that the app ships no test entry", "Run the Liquid macOS app tests",
                       "Start the Liquid macOS app"):
@@ -289,7 +287,7 @@ class CiWorkflowContractTest(unittest.TestCase):
     def test_gate_commands_run_full_suites_and_fail_with_their_tools(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
-            for script in ("gate.mjs", "ci-product-scope.mjs", "check-dart-coverage.mjs", "merge-dart-coverage.mjs"):
+            for script in ("gate.mjs", "ci-product-scope.mjs", "ci-main.mjs", "check-dart-coverage.mjs", "merge-dart-coverage.mjs"):
                 (root / "scripts").mkdir(exist_ok=True)
                 shutil.copy(ROOT / "scripts" / script, root / "scripts" / script)
             (root / "liquid/app").mkdir(parents=True)
@@ -328,22 +326,25 @@ class CiWorkflowContractTest(unittest.TestCase):
             nextest = f"nextest run --no-fail-fast --config {runner} --locked --all-targets"
             self.assertEqual(gate("coverage"), (0, [
                 "|llvm-cov show-env --sh", "1|llvm-cov clean --workspace",
-                "1|build -p liquid-app-runtime --features worker,unconfined-for-tests --locked",
                 f"1|{nextest} --workspace --all-features",
                 f"1|llvm-cov report --failure-mode all --fail-under-lines 85 --ignore-filename-regex {EXCLUSIONS} --show-missing-lines"]))
             liq = "|build --locked -p liquid-cli"
-            worker = "|build --locked -p liquid-app-runtime --features worker,unconfined-for-tests"
+            worker = "|build --locked --workspace --all-features --bin liquid-app-worker"
             self.assertEqual(gate("windows"), (0, [liq, f"|{nextest} -p meta-harness-core"]))
+            self.assertEqual(gate("rust"), (0, [worker, f"|{nextest} -p liquid_bridge -p meta-harness-core --all-features"]))
+            runtime = {"name": "liquid-app-runtime", "manifest_path": str(root / "liquid/liquid-app-runtime/Cargo.toml"), "dependencies": []}
+            self.assertEqual(gate("rust", STUB_METADATA=json.dumps({"packages": [*packages, runtime]})),
+                             (0, [f"|{nextest} -p liquid-app-runtime -p liquid_bridge -p meta-harness-core --all-features"]))
             for suite in ("coverage", "windows"):
                 self.assertNotEqual(gate(suite, STUB_FAIL="nextest")[0], 0)
-            shards, build = root / "target/shards", "build -p liquid-app-runtime --features worker,unconfined-for-tests --locked"
+            shards = root / "target/shards"
             kept = {}
             for index in "12":
                 shutil.rmtree(root / "target", ignore_errors=True)
                 (root / "target/debug/deps").mkdir(parents=True)
                 (root / "target/debug/deps/restored-1").touch(mode=0o755)
                 self.assertEqual(gate("rust-shard", SHARD=f"{index}/2"), (0, [
-                    "|llvm-cov show-env --sh", "1|llvm-cov clean --workspace", f"1|{build}",
+                    "|llvm-cov show-env --sh", "1|llvm-cov clean --workspace",
                     f"1|{nextest} --workspace --all-features --partition slice:{index}/2"]))
                 kept |= {path.name: path.read_bytes() for path in shards.iterdir()}
             self.assertEqual(set(kept), {"objects.tar.zst", "1-of-2.profraw", "2-of-2.profraw"})

@@ -76,7 +76,11 @@ fn places(node: &Value, next: &mut u32, made: &mut Vec<Option<u32>>) {
 }
 
 impl View {
-    pub fn open(engine: Engine, look: Rc<Look>) -> Result<(Self, Value), AppError> {
+    pub fn open(
+        engine: Engine,
+        look: Rc<Look>,
+        failed: Option<String>,
+    ) -> Result<(Self, Value), AppError> {
         let mut view = Self {
             engine,
             look,
@@ -107,6 +111,9 @@ impl View {
             moves: Moves::default(),
             began: Instant::now(),
         };
+        if let Some(message) = failed {
+            view.told(message);
+        }
         view.engine.mount()?;
         let tree = view.settled(false)?;
         Ok((view, tree))
@@ -160,8 +167,7 @@ impl View {
             Err(error) if error.kind() == AppErrorKind::Run => {
                 let message = error.message().to_owned();
                 if self.noted.as_ref() != Some(&message) {
-                    self.asks
-                        .push(vec![json!(0), json!("failed"), json!(message)]);
+                    self.told(message.clone());
                     self.noted = Some(message);
                     self.news = true;
                 }
@@ -169,6 +175,11 @@ impl View {
             }
             outcome => outcome,
         }
+    }
+
+    fn told(&mut self, message: String) {
+        self.asks
+            .push(vec![json!(0), json!("failed"), json!(message)]);
     }
 
     fn place(&mut self) -> Result<(), AppError> {

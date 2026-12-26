@@ -1,4 +1,7 @@
+use std::sync::Arc;
+
 use automerge::ROOT;
+use automerge::transaction::Transactable;
 
 use crate::connection;
 use crate::liquid_template::FROM_LIQUID;
@@ -6,7 +9,7 @@ use crate::model::{self, AREAS, PAGES, TITLE, VIEWS};
 use crate::store::Store;
 use crate::template::Copied;
 use crate::template_read::Threads;
-use crate::workspace::{Workspace, Written};
+use crate::workspace::{Nested, Workspace, Written};
 use crate::workspace_index::removed;
 use crate::{
     AreaId, BlockId, BlockKind, Changed, Document, Error, Found, PageId, Place, Target, ViewId,
@@ -17,6 +20,7 @@ impl<S: Store> Workspace<S> {
         let area = self.area_of(page)?;
         let pages = self.branch(&area, page)?;
         let mut written = Written::new(Document::Area(area.clone()), Changed::Pages(area.clone()));
+        written.changed.push(Changed::Templates);
         let mut templates = Vec::new();
         let mut from_liquid = Vec::new();
         let doc = self.doc(&Document::Area(area.clone()))?;
@@ -184,21 +188,35 @@ impl<S: Store> Workspace<S> {
         if self.table_of_row_page(root)?.is_some() {
             return Ok(vec![root.clone()]);
         }
-        let doc = self.doc(&Document::Area(area.clone()))?;
-        model::live(doc, PAGES, root.as_str()).ok_or(Error::NotFound)?;
-        let entries = model::pages(doc);
+        let document = Document::Area(area.clone());
+        model::live(self.doc(&document)?, PAGES, root.as_str()).ok_or(Error::NotFound)?;
+        let nested = self.nested(&document);
         let mut found = vec![root.clone()];
         let mut at = 0;
         while let Some(parent) = found.get(at).cloned() {
             at += 1;
-            found.extend(
-                entries
-                    .iter()
-                    .filter(|entry| entry.parent.as_ref() == Some(&parent))
-                    .map(|entry| entry.id.clone()),
-            );
+            found.extend(nested.get(&parent).into_iter().flatten().cloned());
         }
         Ok(found)
+    }
+
+    fn nested(&mut self, area: &Document) -> Arc<Nested> {
+        let loaded = self.docs.get_mut(area).expect("loaded by the caller");
+        let heads = (loaded.doc.pending_ops() == 0).then(|| loaded.doc.get_heads());
+        if let Some((at, held)) = &loaded.nested
+            && heads.as_ref() == Some(at)
+        {
+            return held.clone();
+        }
+        let mut nested = Nested::new();
+        for page in model::pages(&loaded.doc) {
+            if let Some(parent) = page.parent {
+                nested.entry(parent).or_default().push(page.id);
+            }
+        }
+        let nested = Arc::new(nested);
+        loaded.nested = heads.map(|heads| (heads, nested.clone()));
+        nested
     }
 
     fn table_view_removed(

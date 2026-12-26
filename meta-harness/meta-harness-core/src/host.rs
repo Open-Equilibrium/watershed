@@ -27,7 +27,7 @@ pub(crate) mod workflows;
 use crate::ToolChanges;
 use crate::git::text;
 use crate::host_settings::{HostSettings, HostSettingsPatch};
-use crate::t3::{Client, SHELL, Server, Using};
+use crate::t3::{Client, Server, Using};
 use crate::thread::Thread;
 use crate::thread_placement::{self, Placement};
 use crate::thread_signals::{self, Signals};
@@ -112,7 +112,7 @@ impl Host {
         };
         let mut existing = known(&*shell_snapshot(&self.client).await?);
         if existing.is_none() {
-            existing = known(&fresh_shell(&self.client).await?);
+            existing = known(&*fresh_shell(&self.client).await?);
         }
         let id = match existing {
             Some(id) => id,
@@ -624,6 +624,7 @@ pub(crate) fn thread_summary(t: &Value, children: Option<Asks>) -> ThreadSummary
             .map(str::to_owned)
             .collect(),
         provider,
+        reaches_lost: false,
     }
 }
 
@@ -719,7 +720,7 @@ pub(crate) async fn existing_threads(
 }
 
 async fn listed_threads(client: &Client) -> Result<Vec<HostThread>, String> {
-    Ok(threads_of(&fresh_shell(client).await?))
+    Ok(threads_of(&*fresh_shell(client).await?))
 }
 
 pub(crate) async fn threads_with_terminals(client: &Client) -> Result<Vec<HostThread>, String> {
@@ -780,11 +781,8 @@ pub(crate) async fn shell_snapshot(client: &Client) -> Result<Arc<Value>, String
     client.shell().await
 }
 
-pub(crate) async fn fresh_shell(client: &Client) -> Result<Value, String> {
-    client
-        .first(SHELL)
-        .await?
-        .ok_or_else(|| "T3 sent no threads".to_owned())
+pub(crate) async fn fresh_shell(client: &Client) -> Result<Arc<Value>, String> {
+    client.shell_from_now().await
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -797,26 +795,18 @@ pub struct ThreadSummary {
     pub running: bool,
     pub archived: bool,
     pub visited_ms: Option<u64>,
-    #[serde(default)]
     pub state: Option<ThreadState>,
-    #[serde(default)]
     pub placement: Placement,
-    #[serde(default)]
     pub regenerating_title: bool,
-    #[serde(default)]
     pub pull_request: Option<crate::ThreadPullRequest>,
-    #[serde(default)]
     pub links: Vec<crate::LinkedPullRequest>,
-    #[serde(default)]
     pub issues: Vec<crate::LinkedIssue>,
-    #[serde(default)]
     pub signals: Signals,
-    #[serde(default)]
     pub provider: Option<String>,
-    #[serde(default)]
     pub model: Option<String>,
-    #[serde(default)]
     pub earlier_providers: Vec<String>,
+    #[serde(default)]
+    pub reaches_lost: bool,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -875,7 +865,6 @@ pub enum ThreadChange {
 pub struct ThreadMatch {
     pub thread_id: String,
     pub snippet: String,
-    #[serde(default)]
     pub from_person: bool,
 }
 
@@ -884,7 +873,6 @@ pub enum Workspace {
     Checkout,
     NewWorktree {
         base: String,
-        #[serde(default)]
         branch: Option<String>,
     },
     Worktree {
@@ -934,15 +922,10 @@ pub struct StartThread {
     pub workspace: Workspace,
     pub permissions: Permissions,
     pub message_id: Option<String>,
-    #[serde(default)]
     pub thread: Option<String>,
-    #[serde(default)]
     pub device_calls: bool,
-    #[serde(default)]
     pub title: Option<String>,
-    #[serde(default)]
     pub set: crate::SetChoice,
-    #[serde(default)]
     pub changes: crate::ToolChanges,
     #[serde(flatten)]
     pub outgoing: crate::Outgoing,
@@ -999,6 +982,15 @@ async fn worktree_users(client: &Client, path: &Path) -> Result<Option<Vec<Strin
     }))
 }
 
+pub(crate) struct Launch {
+    pub(crate) existing: bool,
+    pub(crate) created: bool,
+    title: String,
+    text: String,
+    context: Option<Value>,
+    start: StartThread,
+}
+
 #[derive(Clone)]
 pub struct Project {
     pub(crate) client: Client,
@@ -1010,8 +1002,12 @@ impl Project {
     pub async fn start(&self, start: StartThread) -> Result<Thread, String> {
         let (thread, left) = self.place(start.thread.as_deref()).await?;
         let using = self.client.using(&start.model.instance).await?;
-        self.launch(using, &thread, left, start, &ToolChanges::default())
-            .await?;
+        let tools = ToolChanges::default();
+        let launch = self.prepare(&using, &thread, left, start, &tools).await?;
+        if launch.existing {
+            crate::thread_sets::push(&self.client, &thread, &tools).await?;
+        }
+        self.launch(using, &thread, launch).await?;
         self.open_started(&thread).await
     }
 
@@ -1036,24 +1032,35 @@ impl Project {
         }
     }
 
-    async fn prepare(
+    pub(crate) async fn prepare(
         &self,
         using: &Using,
         thread: &str,
         left: Option<Thread>,
-        title: &str,
-        start: &StartThread,
+        start: StartThread,
         tools: &ToolChanges,
-    ) -> Result<bool, String> {
+    ) -> Result<Launch, String> {
+        let title = start
+            .title
+            .clone()
+            .unwrap_or_else(|| start.text.lines().next().unwrap_or_default().to_owned());
+        let (text, context) = crate::composer::message(&start.text, &start.outgoing)?;
+        let launch = Launch {
+            existing: left.is_some(),
+            created: left.is_none() && !tools.is_empty(),
+            title,
+            text,
+            context,
+            start,
+        };
+        let (title, start) = (&launch.title, &launch.start);
         if let Some(left) = left {
             left.set_title(title).await?;
             left.select(using, &start.model).await?;
             left.set_permissions(start.permissions).await?;
-            crate::thread_sets::push(&self.client, thread, tools).await?;
-            return Ok(true);
         }
-        if tools.is_empty() {
-            return Ok(false);
+        if !launch.created {
+            return Ok(launch);
         }
         self.client
             .dispatch(json!({
@@ -1071,7 +1078,7 @@ impl Project {
                 "toolOverrides": crate::thread_sets::to_t3(tools),
             }))
             .await?;
-        Ok(true)
+        Ok(launch)
     }
 
     pub(crate) async fn open_started(&self, thread: &str) -> Result<Thread, String> {
@@ -1084,15 +1091,16 @@ impl Project {
         &self,
         using: Using,
         thread: &str,
-        left: Option<Thread>,
-        start: StartThread,
-        tools: &ToolChanges,
+        launch: Launch,
     ) -> Result<(), String> {
-        let title = start
-            .title
-            .clone()
-            .unwrap_or_else(|| start.text.lines().next().unwrap_or_default().to_owned());
-        let (text, context) = crate::composer::message(&start.text, &start.outgoing)?;
+        let Launch {
+            existing,
+            created,
+            title,
+            text,
+            context,
+            start,
+        } = launch;
         let strategy = match &start.workspace {
             Workspace::Checkout => json!({"type": "root"}),
             Workspace::NewWorktree { base, branch } => {
@@ -1112,15 +1120,12 @@ impl Project {
                 "startFromOrigin": true,
             }),
         };
-        let created = self
-            .prepare(&using, thread, left, &title, &start, tools)
-            .await?;
         using
             .command(
                 "orchestration.launchThread",
                 json!({
                     "threadId": thread,
-                    "reuseExistingThread": created,
+                    "reuseExistingThread": existing || created,
                     "projectId": self.id,
                     "title": title,
                     "modelSelection": start.model.to_t3(),

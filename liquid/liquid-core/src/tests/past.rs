@@ -10,7 +10,7 @@ use crate::{
     Actor, BlockId, Cell, Chart, ChartEdge, ChartKind, ChartMoves, ChartRead, ChartSetup,
     ChartSource, ChartValue, Created, Document, Error, FieldId, FieldKind, Filter, Match,
     MemoryStore, MovedRow, Mutation, OptionId, OverTime, PageId, Permission, PersonId, Place,
-    Purge, RowId, Used, Value, Workspace, Zone, database,
+    Purge, RowId, Used, Value, Workspace, database,
 };
 
 const HOUR: i64 = 3_600;
@@ -580,6 +580,7 @@ fn one_action_over_many_rows_moves_a_day_by_all_of_them() {
     let set = Mutation::SetRows {
         block: b.table.clone(),
         sets: vec![(rows.clone(), done)],
+        placed: None,
     };
     apply(&mut b.w, set).unwrap();
     clock("2026-01-07", 9);
@@ -750,10 +751,9 @@ fn a_zone_with_the_same_midnight_today_but_other_days_before_tells_another_pictu
     b.ticket(1.0);
     let chart = b.chart(b.left()).unwrap();
     clock("2026-01-07", 9);
-    let summer = Zone::new(vec![(0, HOUR), (at("2026-01-06", 0), 0)]);
     let read = b.read(&chart).drawn_at;
     assert_eq!(b.moves(&chart, "2026-01-05").drawn_at, read);
-    b.w.set_zone(summer);
+    b.w.stand_in("WINTER0SUMMER-1,J1/0,J6/1");
     let moves = b.moves(&chart, "2026-01-05").drawn_at;
     assert_ne!(moves, read);
     assert_eq!(b.read(&chart).drawn_at, moves);
@@ -820,8 +820,6 @@ fn weeks_and_months_show_their_last_evening_and_an_average_skips_what_is_empty()
 fn a_day_ends_at_midnight_where_the_reader_is_also_when_the_clocks_change() {
     fixed::set(at("2026-03-27", 12));
     let mut b = Board::new();
-    let summer = at("2026-03-29", 1);
-    let vienna = Zone::new(vec![(0, HOUR), (summer, 2 * HOUR)]);
     let chart = b.chart(b.left()).unwrap();
     for (day, points) in [
         ("2026-03-27", 1.0),
@@ -834,7 +832,7 @@ fn a_day_ends_at_midnight_where_the_reader_is_also_when_the_clocks_change() {
     clock("2026-03-30", 12);
     let days = |chart: &Chart| -> Vec<f64> { chart.points.iter().map(|p| p.value).collect() };
     assert_eq!(days(&b.read(&chart)), [1.0, 11.0, 111.0, 111.0]);
-    b.w.set_zone(vienna);
+    b.w.stand_in("Europe/Vienna");
     assert_eq!(days(&b.read(&chart)), [1.0, 11.0, 11.0, 111.0]);
 }
 
@@ -1508,6 +1506,7 @@ fn the_same_holds_for_what_a_person_does_with_undo_and_deleted_versions() {
                     let set = Mutation::SetRows {
                         block: b.table.clone(),
                         sets: vec![(rows.clone(), vec![(b.points.clone(), points)])],
+                        placed: None,
                     };
                     undoable += usize::from(apply(&mut b.w, set).is_ok());
                 }

@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path, PurePosixPath
 
 NOT_CHECKED = re.compile(
-    r"^\.(?:codex|agents)/|(?:^|/)(?:frb_generated|GeneratedPluginRegistrant)[^/]*$"
+    r"^\.(?:codex|agents)/|^liquid/third-party/|(?:^|/)(?:frb_generated|GeneratedPluginRegistrant)[^/]*$"
     r"|(?:^|/)lib/src/rust/|\.g\.dart$"
 )
 

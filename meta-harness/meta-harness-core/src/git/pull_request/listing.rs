@@ -21,9 +21,7 @@ pub struct PullRequestQuery {
     pub review: Option<String>,
     pub checks: Option<String>,
     pub query: Option<String>,
-    #[serde(default)]
     pub projects: Vec<String>,
-    #[serde(default)]
     pub cursors: BTreeMap<String, String>,
 }
 
@@ -40,17 +38,13 @@ pub struct PullRequestSummary {
     pub updated: String,
     pub checks_state: Option<String>,
     pub review_decision: Option<String>,
-    #[serde(default)]
     pub project: Option<String>,
     pub repository: String,
     pub created: String,
     pub labels: Vec<String>,
     pub review_requested: bool,
-    #[serde(default)]
     pub conflicting: bool,
-    #[serde(default)]
     pub authored: bool,
-    #[serde(default)]
     pub lines: Option<LineCount>,
 }
 

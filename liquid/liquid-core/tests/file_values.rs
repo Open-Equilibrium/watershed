@@ -1,6 +1,4 @@
-#![allow(clippy::unwrap_used)]
-
-mod common;
+use crate::common;
 
 use std::path::PathBuf;
 
@@ -389,7 +387,13 @@ fn liq_says_why_a_page_holds_no_result_yet() {
     ledger.value(&mut w);
     let answer = read(&mut w);
     assert_eq!(answer["problem"], NOT_COMPUTED);
-    assert_eq!(answer["markdown"], "# Budget\n\n–\n\n---\n\n900\n");
+    let markdown = answer["markdown"].as_str().unwrap();
+    let values: Vec<&str> = markdown.split("](liquid://value/").collect();
+    assert_eq!(values.len(), 3);
+    assert!(
+        values[0].ends_with("[–") && values[1].ends_with("[900"),
+        "{markdown}"
+    );
     ledger.write("900");
     w.source_changed(&ledger.source).unwrap();
     assert_eq!(read(&mut w).get("problem"), None);

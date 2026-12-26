@@ -1,26 +1,30 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use automerge::marks::{ExpandMark, Mark};
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc, ScalarValue, Span, Value, hydrate};
+use automerge::{
+    AutoCommit, ObjId, ObjType, ROOT, ReadDoc, ScalarValue, Span, Value, hydrate, iter::Spans,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::model::{self, BLOCK, BLOCKS, KIND, STYLE, TEXT, VIEWS};
 use crate::template::Names;
-use crate::{BlockId, Error, ParagraphId, TextStyle, section_value};
+use crate::{BlockId, Error, ParagraphId, TextStyle, section_value, value_link};
 
-const ID: &str = "id";
-const INDENT: &str = "indent";
+pub(crate) const ID: &str = "id";
+pub(crate) const INDENT: &str = "indent";
 pub(crate) const MAX_INDENT: u8 = 6;
 const MARKS: [&str; 5] = ["bold", "italic", "strike", "code", "link"];
 pub(crate) const VALUE: &str = "\u{fffc}";
 pub(crate) const VALUE_MARK: &str = "value";
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct Stored {
     f: String,
     v: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    i: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,11 +34,16 @@ pub enum TextMark {
     Strike,
     Code,
     Link(String),
-    Value { formula: String, shown: String },
+    Value {
+        formula: String,
+        shown: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+    },
 }
 
 impl TextMark {
-    fn name(&self) -> &'static str {
+    pub(crate) fn name(&self) -> &'static str {
         match self {
             Self::Bold => "bold",
             Self::Italic => "italic",
@@ -48,25 +57,31 @@ impl TextMark {
     fn renamed(self, names: &Names) -> Self {
         match self {
             Self::Link(url) => Self::Link(names.within(&url)),
-            Self::Value { formula, shown } => Self::Value {
+            Self::Value { formula, shown, .. } => Self::Value {
                 formula: names.within(&formula),
                 shown,
+                id: None,
             },
             mark => mark,
         }
     }
 
-    fn value(&self) -> ScalarValue {
+    pub(crate) fn value(&self) -> ScalarValue {
         match self {
             Self::Link(url) => ScalarValue::Str(url.as_str().into()),
-            Self::Value { formula, shown } => {
-                ScalarValue::Str(json!({"f": formula, "v": shown}).to_string().into())
+            Self::Value { formula, shown, id } => {
+                let stored = Stored {
+                    f: formula.clone(),
+                    v: shown.clone(),
+                    i: id.clone(),
+                };
+                ScalarValue::Str(json!(stored).to_string().into())
             }
             _ => ScalarValue::Boolean(true),
         }
     }
 
-    fn of(name: &str, value: &ScalarValue) -> Option<Self> {
+    pub(crate) fn of(name: &str, value: &ScalarValue) -> Option<Self> {
         match (name, value) {
             ("bold", ScalarValue::Boolean(true)) => Some(Self::Bold),
             ("italic", ScalarValue::Boolean(true)) => Some(Self::Italic),
@@ -78,6 +93,7 @@ impl TextMark {
                 .map(|stored| Self::Value {
                     formula: stored.f,
                     shown: stored.v,
+                    id: stored.i,
                 }),
             _ => None,
         }
@@ -177,6 +193,17 @@ pub(crate) fn shown_text(text: &str, marks: &[TextMark]) -> String {
     }
 }
 
+pub(crate) fn show_values(paragraphs: &mut [Paragraph], instead: impl Fn(&str) -> Option<String>) {
+    let runs = paragraphs.iter_mut().flat_map(|known| &mut known.runs);
+    for mark in runs.flat_map(|run| &mut run.marks) {
+        if let TextMark::Value { formula, shown, .. } = mark
+            && let Some(other) = instead(formula)
+        {
+            *shown = other;
+        }
+    }
+}
+
 fn width(text: &str) -> usize {
     text.encode_utf16().count()
 }
@@ -210,7 +237,7 @@ pub(crate) fn fill(doc: &mut AutoCommit, text: &ObjId, lines: &str) -> Result<()
     Ok(())
 }
 
-fn marker(doc: &AutoCommit, text: &ObjId, at: usize) -> Option<ObjId> {
+pub(crate) fn marker(doc: &AutoCommit, text: &ObjId, at: usize) -> Option<ObjId> {
     match doc.get(text, at).ok().flatten() {
         Some((Value::Object(ObjType::Map), id)) => Some(id),
         _ => None,
@@ -249,8 +276,12 @@ fn indent_at(doc: &AutoCommit, text: &ObjId, at: usize) -> Result<u64, Error> {
 }
 
 pub(crate) fn paragraphs(doc: &AutoCommit, text: &ObjId) -> Result<Vec<Paragraph>, Error> {
+    Ok(paragraphs_in(doc.spans(text)?))
+}
+
+pub(crate) fn paragraphs_in(spans: Spans) -> Vec<Paragraph> {
     let mut paragraphs: Vec<Paragraph> = Vec::new();
-    for span in doc.spans(text)? {
+    for span in spans {
         match span {
             Span::Block(map) => paragraphs.push(Paragraph {
                 id: scalar(&map, ID)
@@ -270,7 +301,7 @@ pub(crate) fn paragraphs(doc: &AutoCommit, text: &ObjId) -> Result<Vec<Paragraph
             }
         }
     }
-    Ok(paragraphs)
+    paragraphs
 }
 
 fn inside(doc: &AutoCommit, text: &ObjId, at: usize) -> bool {
@@ -437,6 +468,7 @@ pub(crate) struct ValueRun {
     pub(crate) end: usize,
     pub(crate) formula: String,
     pub(crate) stored: String,
+    pub(crate) id: Option<String>,
 }
 
 pub(crate) fn value_runs(doc: &AutoCommit, text: &ObjId) -> Result<Vec<ValueRun>, Error> {
@@ -444,11 +476,12 @@ pub(crate) fn value_runs(doc: &AutoCommit, text: &ObjId) -> Result<Vec<ValueRun>
         .marks(text)?
         .iter()
         .filter_map(|found| match TextMark::of(found.name(), found.value()) {
-            Some(TextMark::Value { formula, shown }) => Some(ValueRun {
+            Some(TextMark::Value { formula, shown, id }) => Some(ValueRun {
                 start: found.start,
                 end: found.end,
                 formula,
                 stored: shown,
+                id,
             }),
             _ => None,
         })
@@ -467,6 +500,7 @@ pub(crate) fn set_value(
     let value = TextMark::Value {
         formula: run.formula.clone(),
         shown: shown.into(),
+        id: run.id.clone(),
     };
     mark(doc, text, run.start, run.end, &value)
 }
@@ -503,7 +537,11 @@ pub(crate) fn migrate_values(doc: &mut AutoCommit, text: &ObjId) -> Result<bool,
             text,
             start,
             start + 1,
-            &TextMark::Value { formula, shown },
+            &TextMark::Value {
+                formula,
+                shown,
+                id: None,
+            },
         )?;
     }
     Ok(true)
@@ -809,8 +847,9 @@ pub(crate) fn copy(
     range: (usize, usize),
     to: &ObjId,
 ) -> Result<(), Error> {
+    value_link::carry(doc, from, range.0)?;
     let spans: Vec<Span> = doc.spans(from)?.collect();
-    write_spans(doc, spans, range, to, &Names::default())
+    write_spans(doc, spans, range, to, None)
 }
 
 pub(crate) fn copy_between(
@@ -821,7 +860,53 @@ pub(crate) fn copy_between(
     names: &Names,
 ) -> Result<(), Error> {
     let spans: Vec<Span> = source.spans(from)?.collect();
-    write_spans(target, spans, (0, source.length(from)), to, names)
+    write_spans(target, spans, (0, source.length(from)), to, Some(names))
+}
+
+pub(crate) fn letters(spans: &[Span]) -> String {
+    let texts = spans.iter().map(|span| match span {
+        Span::Text { text, .. } => text.as_str(),
+        Span::Block(_) => "",
+    });
+    texts.collect()
+}
+
+pub(crate) fn lay(
+    doc: &mut AutoCommit,
+    text: &ObjId,
+    spans: Vec<Span>,
+    names: &Names,
+) -> Result<(), Error> {
+    let mut at = 0;
+    let mut marked = Vec::new();
+    for span in spans {
+        match span {
+            Span::Block(held) => {
+                let kept = [ID, STYLE].into_iter();
+                let mut marker: HashMap<&str, hydrate::Value> = kept
+                    .filter_map(|key| Some((key, ScalarValue::from(scalar(&held, key)?).into())))
+                    .collect();
+                let level = u64::from(level(&held));
+                marker.insert(INDENT, ScalarValue::from(level).into());
+                let marker = hydrate::Value::Map(marker.into());
+                doc.batch_create_object(text, at, &marker, true)?;
+                at += 1;
+            }
+            Span::Text { text, marks } => {
+                let end = at + width(&text);
+                marked.extend(
+                    found(marks.as_deref())
+                        .into_iter()
+                        .map(|mark| (at, end, mark)),
+                );
+                at = end;
+            }
+        }
+    }
+    for (start, end, held) in marked {
+        mark(doc, text, start, end, &held.renamed(names))?;
+    }
+    Ok(())
 }
 
 pub(crate) fn write_spans(
@@ -829,9 +914,10 @@ pub(crate) fn write_spans(
     spans: Vec<Span>,
     (start, end): (usize, usize),
     to: &ObjId,
-    names: &Names,
+    names: Option<&Names>,
 ) -> Result<(), Error> {
     let mut index = 0;
+    let mut inherits = doc.length(to) > 0;
     for span in spans {
         match span {
             Span::Block(map) => {
@@ -861,9 +947,15 @@ pub(crate) fn write_spans(
                 let stop = at + (to_unit - from_unit);
                 let marks: Vec<TextMark> = found(marks.as_deref())
                     .into_iter()
-                    .map(|mark| mark.renamed(names))
+                    .map(|mark| match names {
+                        Some(names) => mark.renamed(names),
+                        None => mark,
+                    })
                     .collect();
-                exact(doc, to, (at, stop), &marks)?;
+                if inherits || !marks.is_empty() {
+                    exact(doc, to, (at, stop), &marks)?;
+                }
+                inherits |= !marks.is_empty();
             }
         }
     }

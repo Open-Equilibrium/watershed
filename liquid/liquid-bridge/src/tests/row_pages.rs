@@ -1,11 +1,14 @@
 use super::automation::{step, when};
-use super::space::{Space, cell, every_entry, mutation, query, written};
+use super::space::{Space, all_of, cell, every_entry, mutation, query, written};
+use super::workspace::{section_edit, typed};
 use crate::api::automation::{BridgeStep, BridgeStepKind, BridgeTriggerKind};
+use crate::api::chart::{BridgeChartKind, BridgeChartSetup, BridgeChartValue};
 use crate::api::database::{
     BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeFilter, BridgeLinkedRow, BridgeMatch,
 };
 use crate::api::history::{BridgeEntryQuery, BridgeRowVersion};
-use crate::api::workspace::{BridgeFound, BridgeRowPage};
+use crate::api::section::{BridgeSectionEdit, BridgeSectionEditKind};
+use crate::api::workspace::{BridgeFound, BridgeResource, BridgeResourceKind, BridgeRowPage};
 
 struct Epics {
     space: Space,
@@ -45,6 +48,154 @@ fn epics(name: &str) -> Epics {
 }
 
 #[test]
+fn an_open_page_of_a_row_hears_what_changes_on_the_page_template_it_shows() {
+    let e = epics("page-template");
+    let saved = mutation!(DuplicatePage, page = &e.space.page, on = true);
+    let template = e.space.make(saved).page.unwrap();
+    let shown = || e.space.find(query!(Views, page = &e.page)).views;
+    let heard = e.space.hear(
+        1,
+        BridgeResource {
+            page: Some(e.page.clone()),
+            ..all_of(BridgeResourceKind::Views)
+        },
+    );
+    let count = || heard.lock().unwrap().len();
+    let set = |template: Option<String>| {
+        e.space.make(mutation!(
+            SetPageTemplate,
+            block = &e.epics,
+            template = template
+        ))
+    };
+
+    let before = count();
+    set(Some(template.clone()));
+    assert!(count() > before);
+    let database = e.space.find(query!(Database, block = &e.epics)).database;
+    assert_eq!(database.unwrap().page_template.as_ref(), Some(&template));
+    assert_eq!(shown().len(), 1);
+    assert_eq!(
+        e.space.tables_showing(template.clone()).unwrap(),
+        std::slice::from_ref(&e.epics)
+    );
+    let block = shown().remove(0).block;
+    let section = BridgeResource {
+        page: Some(e.page.clone()),
+        block: Some(block),
+        ..all_of(BridgeResourceKind::Block)
+    };
+    let words = e.space.hear(2, section);
+
+    let views = e.space.find(query!(Views, page = &template)).views;
+    let (texts, blocks) = (words.lock().unwrap().len(), count());
+    e.space.make(typed(&template, &views[0].block, 1, "Plan "));
+    assert_eq!(words.lock().unwrap().len(), texts + 1);
+    e.space
+        .make(mutation!(AddSection, page = &template, text = "Next steps"));
+    assert!(count() > blocks);
+    assert_eq!(shown().len(), 2);
+
+    let before = count();
+    set(None);
+    assert!(count() > before);
+    assert!(shown().is_empty());
+}
+
+#[test]
+fn an_open_page_of_a_row_hears_a_cell_that_turns_a_number_in_its_text() {
+    let e = epics("page-template-values");
+    let saved = mutation!(DuplicatePage, page = &e.space.page, on = true);
+    let template = e.space.make(saved).page.unwrap();
+    let chart = e
+        .space
+        .make(mutation!(AddChartBlock, page = &template))
+        .block;
+    let chart = chart.unwrap();
+    let on_this_row = BridgeFilter {
+        field: e.epic.clone(),
+        matches: BridgeMatch::ThisRow,
+        value: None,
+        until: None,
+        moving: None,
+    };
+    let setup = BridgeChartSetup {
+        kind: BridgeChartKind::Bar,
+        table: Some(e.tickets.clone()),
+        page: None,
+        block: None,
+        source: None,
+        group: None,
+        value: BridgeChartValue::Count,
+        field: None,
+        filters: vec![on_this_row],
+        unit: None,
+        from: None,
+        to: None,
+        over_time: false,
+        even: false,
+    };
+    let set = mutation!(SetChart, page = &template, block = &chart, chart = setup);
+    e.space.make(set);
+    let first = e
+        .space
+        .find(query!(Views, page = &template))
+        .views
+        .remove(1);
+    let value = BridgeSectionEdit {
+        text: format!("SUM({{{template}.{chart}}})"),
+        ..section_edit(BridgeSectionEditKind::Value, 1, 1)
+    };
+    let edits = vec![value];
+    e.space.make(mutation!(
+        EditSection,
+        page = &template,
+        block = &first.block,
+        edits = edits
+    ));
+    e.space.make(mutation!(
+        SetPageTemplate,
+        block = &e.epics,
+        template = Some(template)
+    ));
+    let block = e
+        .space
+        .find(query!(Views, page = &e.page))
+        .views
+        .remove(1)
+        .block;
+    let text = || {
+        let read = query!(Section, page = &e.page, block = &block);
+        format!("{:?}", e.space.find(read).section)
+    };
+    let shown = text();
+    let words = e.space.hear(
+        1,
+        BridgeResource {
+            page: Some(e.page.clone()),
+            block: Some(block.clone()),
+            ..all_of(BridgeResourceKind::Block)
+        },
+    );
+    let ticket = e.space.row(&e.tickets);
+    let before = words.lock().unwrap().len();
+    let of = BridgeCell {
+        links: vec![BridgeLinkedRow {
+            id: e.exports.clone(),
+            name: String::new(),
+            page: false,
+            shown_id: None,
+            table: None,
+            moved: None,
+        }],
+        ..cell(BridgeCellKind::Links)
+    };
+    e.space.fill(&e.tickets, &ticket, &e.epic, of);
+    assert_ne!(text(), shown);
+    assert_eq!(words.lock().unwrap().len(), before + 1);
+}
+
+#[test]
 fn a_row_names_its_page_and_shows_that_it_is_written() {
     let e = epics("row-page");
     let place = |written| BridgeRowPage {
@@ -55,6 +206,7 @@ fn a_row_names_its_page_and_shows_that_it_is_written() {
         title: "Reliable exports".into(),
         written,
         moved_to: None,
+        starts_again: false,
     };
     let asked = || e.space.find(query!(RowPage, page = &e.page));
     assert_eq!((asked().row_page, asked().text), (Some(place(false)), None));
@@ -97,6 +249,7 @@ fn a_row_names_its_page_and_shows_that_it_is_written() {
         matches: BridgeMatch::ThisRow,
         value: None,
         until: None,
+        moving: None,
     };
     let related = query!(
         Rows,

@@ -99,11 +99,7 @@ class const HeadingButton({
               color: hovered ? ws.hover : null,
               shape: .circle,
             ),
-            child: Icon(
-              LucideIcons.plus,
-              size: WsMetrics.iconSm,
-              color: ws.textMuted,
-            ),
+            child: SmallIcon(LucideIcons.plus, ws.textMuted),
           ),
         ),
       ),

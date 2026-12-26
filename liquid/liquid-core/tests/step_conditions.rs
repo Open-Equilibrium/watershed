@@ -1,6 +1,4 @@
-#![allow(clippy::unwrap_used)]
-
-mod common;
+use crate::common;
 
 use common::*;
 use liquid_core::{
@@ -223,6 +221,7 @@ impl Desk {
                 permissions: ThreadPermissions::Supervised,
                 access: None,
                 ask_access: false,
+                together: false,
             })),
             task: "Fix it.".into(),
             field: None,

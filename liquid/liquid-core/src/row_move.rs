@@ -604,7 +604,7 @@ impl<S: Store> Workspace<S> {
     fn add_like(&mut self, table: &BlockId, field: &Field) -> Result<Field, Error> {
         let doc = self.table_doc(table)?;
         let added = database::add_field(doc, table, Place::Last, &field.name, field.kind)?;
-        if field.kind == FieldKind::Number {
+        if field.kind == FieldKind::Number || field.format.address().is_some() {
             database::set_format(doc, table, &added, &field.format)?;
         }
         if values::holds_values(field.kind) {
@@ -678,6 +678,7 @@ impl<S: Store> Workspace<S> {
         let mut after: Option<ViewId> = None;
         self.write_lines(page, &mut after, &mut lines, written)?;
         written.touched.push(Document::Page(page.clone()));
+        written.changed.push(Changed::Views(page.clone()));
         for file in files {
             let made = self.write_add_media_block(
                 page,
@@ -789,6 +790,9 @@ impl<S: Store> Workspace<S> {
             fields: &fields,
             apart,
         };
+        if self.table_shows(from)?.is_some() || self.table_shows(to)?.is_some() {
+            written.changed.push(Changed::Templates);
+        }
         let mut made = Vec::new();
         let mut pointed = BTreeMap::new();
         for row in rows {
@@ -809,6 +813,7 @@ impl<S: Store> Workspace<S> {
                 .is_some_and(|row| row.written)
             {
                 written.index.extend(self.page_text(&page)?);
+                written.changed.extend(self.reckoned(&page)?);
             }
         }
         self.relink_table(to)?;
@@ -826,6 +831,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<PageId, Error> {
         let now = self.row_page(table, row)?;
         if had_text {
+            self.hold_as_stored(&now)?;
             let parts = self.read_page(page, &now)?;
             let within = Spot::Within {
                 page: &now,
@@ -990,6 +996,7 @@ impl<S: Store> Workspace<S> {
             true => self.leave_page_closed(&page, had_text, (to, &made), written)?,
             false => page,
         };
+        self.follow_anew(&now);
         if !left.is_empty() {
             self.write_left(&now, &left, written)?;
         }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../agent/session_card_rows.dart' show CardChoice;
 import '../controls.dart';
 import '../text.dart';
 import '../rust/api/automation.dart';
@@ -30,7 +31,7 @@ const capabilities = [
 const otherAgents = 'other-agents';
 
 const sensitiveNames = {
-  BridgeSensitive.deletion: 'Deleting',
+  BridgeSensitive.deletion: 'Deleting and losing values',
   BridgeSensitive.permission: 'Permissions',
   BridgeSensitive.grant: 'Grants',
   BridgeSensitive.automation: 'Automations',
@@ -500,6 +501,35 @@ class _RolesPaneState() extends State<RolesPane> {
 String canEditRole(WorkspaceState state) =>
     state.roles.value.firstWhere((role) => role.template == .canEdit).id;
 
+int? _level(BridgeRole role) => switch (role.setup.grants) {
+  [BridgeGrant(kind: .workspace, :final allows)] =>
+    allows.manage
+        ? 4
+        : allows.apply
+        ? 3
+        : allows.propose
+        ? 2
+        : allows.comment
+        ? 1
+        : 0,
+  _ => null,
+};
+
+int? _levelOf(WorkspaceState state, String id) {
+  final role = state.roles.value.where((role) => role.id == id).firstOrNull;
+  return role == null ? null : _level(role);
+}
+
+String? roleSays(WorkspaceState state, String role) =>
+    switch (_levelOf(state, role)) {
+      4 => 'Also permissions and Roles.',
+      3 => 'Changes apply at once. You see them as changes to review.',
+      2 => 'Every change to text and Tables waits for your Allow.',
+      1 => 'Reads and comments, changes nothing else.',
+      0 => 'Reads, changes nothing.',
+      _ => null,
+    };
+
 class const _AgentRow({
   required final WorkspaceState state,
   required final String agent,
@@ -510,26 +540,18 @@ class const _AgentRow({
     listenable: .merge([state.agentRoles, state.roles]),
     builder: (context, _) {
       final current = agentRoleOf(state, agent);
-      return Row(
-        children: [
-          Expanded(child: Text(name, maxLines: 1, overflow: .ellipsis)),
-          Token(
-            name: 'agent role',
-            label: state.roleName(current),
-            choices: [
-              for (final listed in state.roles.value)
-                (
-                  listed.setup.name,
-                  listed.id == current,
-                  () => state
-                      .apply(
-                        mutation(.setAgentRole, agent: agent, role: listed.id),
-                      )
-                      .ignore(),
-                ),
-            ],
-          ),
+      return CardChoice<String>(
+        key: const Key('token agent role'),
+        label: name,
+        value: state.roleName(current),
+        options: [
+          for (final listed in state.roles.value)
+            (listed.id, listed.setup.name),
         ],
+        describe: (role) => roleSays(state, role),
+        onSelect: (role) => state
+            .apply(mutation(.setAgentRole, agent: agent, role: role))
+            .ignore(),
       );
     },
   );
@@ -558,13 +580,7 @@ class const _RoleRow({
         decoration: roundedBox(chosen ? ws.selected : null),
         child: Row(
           children: [
-            Expanded(
-              child: Text(
-                titled(role.setup.name),
-                maxLines: 1,
-                overflow: .ellipsis,
-              ),
-            ),
+            Expanded(child: OneLine(titled(role.setup.name), null)),
             Text(detail, style: smallStyle(ws.textFaint)),
           ],
         ),

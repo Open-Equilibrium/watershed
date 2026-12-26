@@ -159,10 +159,10 @@ class _AreaHeadingState() extends State<AreaHeading> {
           submenu: adds.sources(context, choose),
         ),
         MenuRow(
-          key: const Key('import markdown'),
-          icon: LucideIcons.fileText,
-          label: 'Import Markdown…',
-          onTap: () => choose(adds.markdown),
+          key: const Key('import files'),
+          icon: LucideIcons.upload,
+          label: 'Import…',
+          onTap: () => choose(() => adds.import(context)),
         ),
         const MenuDivider(),
         MenuRow(
@@ -271,12 +271,7 @@ class _AreaHeadingState() extends State<AreaHeading> {
                       child: Align(
                         widthFactor: 1,
                         alignment: .centerStart,
-                        child: Text(
-                          _shown,
-                          maxLines: 1,
-                          overflow: .ellipsis,
-                          style: _style(ws.textMuted),
-                        ),
+                        child: OneLine(_shown, _style(ws.textMuted)),
                       ),
                     ),
                   ),

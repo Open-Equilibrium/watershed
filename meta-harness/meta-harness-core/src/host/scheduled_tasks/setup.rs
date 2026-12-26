@@ -89,16 +89,12 @@ pub(super) fn setup(task: &Value) -> Option<TaskSetup> {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct NewTask {
-    #[serde(default)]
     pub id: Option<String>,
     pub title: String,
     pub prompt: String,
     pub schedule: Schedule,
-    #[serde(default)]
     pub delivery: Delivery,
-    #[serde(default)]
     pub filters: Vec<WebhookFilter>,
-    #[serde(default)]
     pub signature: Option<SignatureEdit>,
     pub setup: TaskSetup,
 }
@@ -134,7 +130,6 @@ pub struct TaskProject {
     pub id: String,
     pub root: String,
     pub title: String,
-    #[serde(default)]
     pub switched_off: Vec<String>,
 }
 
@@ -162,11 +157,7 @@ pub(crate) fn projects(shell: &Value, settings: &Value) -> Vec<TaskProject> {
 
 impl Host {
     pub async fn task_projects(&self) -> Result<Vec<TaskProject>, String> {
-        let shell = self
-            .client
-            .first("orchestration.subscribeShell")
-            .await?
-            .ok_or("T3 sent no projects")?;
+        let shell = crate::host::fresh_shell(&self.client).await?;
         Ok(projects(&shell, &self.config().await?["settings"]))
     }
 }

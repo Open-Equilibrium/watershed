@@ -66,7 +66,9 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         Mutation::DeleteTable { block: table }
         | Mutation::RenameDatabase { block: table, .. }
         | Mutation::SetTableIcon { block: table, .. }
+        | Mutation::SetPageTemplate { block: table, .. }
         | Mutation::AddField { block: table, .. }
+        | Mutation::AddFields { block: table, .. }
         | Mutation::AddIdField { block: table, .. }
         | Mutation::SetPrefix { block: table, .. }
         | Mutation::RenameField { block: table, .. }
@@ -77,12 +79,14 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::SetOption { block: table, .. }
         | Mutation::RemoveOption { block: table, .. }
         | Mutation::SetFieldKind { block: table, .. }
+        | Mutation::SetFieldAddress { block: table, .. }
         | Mutation::SetFieldFormat { block: table, .. }
         | Mutation::AddRow { block: table, .. }
         | Mutation::AddRows { block: table, .. }
         | Mutation::RemoveRow { block: table, .. }
         | Mutation::MoveRows { from: table, .. }
         | Mutation::RemoveRows { block: table, .. }
+        | Mutation::StartPagesAgain { block: table, .. }
         | Mutation::SetRows { block: table, .. }
         | Mutation::MoveRow { block: table, .. }
         | Mutation::SetCell { block: table, .. }
@@ -93,7 +97,16 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::SetOutsideRow { block: table, .. }
         | Mutation::ProtectTable { table, .. }
         | Mutation::UnprotectTable { table } => Scope::Table(table.clone()),
-        Mutation::ChangeTables { tables } => Scope::Table(tables.first()?.table.clone()),
+        Mutation::ImportTables {
+            place: Some(crate::ImportPlace::Area { area, .. }),
+            ..
+        } => Scope::Area(area.clone()),
+        Mutation::ChangeTables { tables }
+        | Mutation::ImportTables {
+            place: None,
+            tables,
+            ..
+        } => Scope::Table(tables.first()?.table.clone()),
         Mutation::CreateApp { .. }
         | Mutation::SetAppDraftFile { .. }
         | Mutation::SetAppDraftAsset { .. }
@@ -135,6 +148,7 @@ pub fn sensitive_kind(mutation: &Mutation) -> Option<Sensitive> {
         | Mutation::RemoveRow { .. }
         | Mutation::MoveRows { .. }
         | Mutation::RemoveRows { .. }
+        | Mutation::StartPagesAgain { .. }
         | Mutation::RemoveSource { .. }
         | Mutation::SetTemplateRemoved { .. }
         | Mutation::RemoveSourceTab { .. } => Sensitive::Deletion,
@@ -185,6 +199,16 @@ struct Walk {
     pending: Vec<Root>,
     seen: HashSet<String>,
     found: Vec<Scope>,
+    gone: Vec<String>,
+}
+
+impl Walk {
+    fn of(found: Vec<Scope>) -> Self {
+        Self {
+            found,
+            ..Self::default()
+        }
+    }
 }
 
 impl<S: Store> Workspace<S> {
@@ -204,22 +228,74 @@ impl<S: Store> Workspace<S> {
             .iter()
             .filter(|field| matches!(field.kind, FieldKind::Formula | FieldKind::Link))
         {
-            for scope in self.reads(Root::Field(table.clone(), field.id.clone()))? {
-                if matches!(&scope, Scope::Table(known) if readable.contains(known)) {
-                    continue;
-                }
-                if !self.reads_scope(permission, &scope)? {
-                    hidden.push(field.id.clone());
-                    break;
-                }
+            let root = Root::Field(table.clone(), field.id.clone());
+            if self.hides(permission, root, readable)? {
+                hidden.push(field.id.clone());
             }
         }
         Ok(hidden)
     }
 
-    pub(crate) fn derived_reads(&mut self, mutation: &Mutation) -> Result<Vec<Scope>, Error> {
+    pub(crate) fn hidden_values(
+        &mut self,
+        permission: &Permission,
+        page: &PageId,
+        block: &BlockId,
+    ) -> Result<Vec<String>, Error> {
+        if matches!(permission, Permission::Owner) {
+            return Ok(Vec::new());
+        }
+        let mut hidden = Vec::new();
+        for formula in self.value_formulas(page, block)? {
+            let context = Context::Line(page.clone(), block.clone());
+            if self.hides(permission, Root::Formula(context, formula.clone()), &[])? {
+                hidden.push(formula);
+            }
+        }
+        Ok(hidden)
+    }
+
+    fn hides(
+        &mut self,
+        permission: &Permission,
+        root: Root,
+        readable: &[BlockId],
+    ) -> Result<bool, Error> {
+        let walk = self.walk(vec![root])?;
+        self.withholds(permission, walk, readable)
+    }
+
+    fn withholds(
+        &mut self,
+        permission: &Permission,
+        walk: Walk,
+        readable: &[BlockId],
+    ) -> Result<bool, Error> {
+        for scope in walk.found {
+            let given = matches!(&scope, Scope::Table(known) if readable.contains(known));
+            if !given && !self.reads_scope(permission, &scope)? {
+                return Ok(true);
+            }
+        }
+        for gone in walk.gone {
+            if !self.could_read(permission, &gone)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn derived_reads(&mut self, mutation: &Mutation) -> Result<Walk, Error> {
         let root = match mutation {
             Mutation::ChangeTables { tables } => return self.change_reads(tables),
+            Mutation::ImportTables { made, tables, .. } => {
+                let is_made = |id: &str| made.iter().any(|(made, _)| made.as_str() == id);
+                let mut walk = self.change_reads(tables)?;
+                walk.found
+                    .retain(|scope| !matches!(scope, Scope::Table(it) if is_made(it.as_str())));
+                walk.gone.retain(|id| !is_made(id));
+                return Ok(walk);
+            }
             Mutation::PasteTable { change, .. } => {
                 return self.change_reads(std::slice::from_ref(change));
             }
@@ -227,21 +303,62 @@ impl<S: Store> Workspace<S> {
                 let known = self
                     .view(page, view)?
                     .map_or_else(Vec::new, |view| view.tables().to_vec());
-                let mut scopes = Vec::new();
-                for table in known.iter().chain(tables) {
-                    if known.contains(table) != tables.contains(table)
-                        && self.table_name(table)?.is_some()
-                    {
-                        scopes.push(Scope::Table(table.clone()));
-                    }
-                }
-                return Ok(scopes);
+                let changed = known.iter().chain(tables);
+                let changed =
+                    changed.filter(|table| known.contains(table) != tables.contains(table));
+                return self.walk(changed.cloned().map(Root::Table).collect());
             }
             Mutation::JoinField { table, .. } | Mutation::JoinValue { table, .. } => {
                 Root::Table(table.clone())
             }
-            Mutation::SetFieldFormula { block, formula, .. } => {
-                Root::Formula(Context::Row(block.clone()), formula.clone())
+            Mutation::SetPageTemplate {
+                template: Some(template),
+                ..
+            } => return Ok(Walk::of(vec![Scope::Page(template.clone())])),
+            Mutation::StartPagesAgain { block, .. } => {
+                let shown = self.table_shows(block)?;
+                return Ok(Walk::of(shown.into_iter().map(Scope::Page).collect()));
+            }
+            Mutation::SetFieldFormula {
+                block,
+                field,
+                formula,
+            } => {
+                let known = Root::Field(block.clone(), field.clone());
+                let given = Root::Formula(Context::Row(block.clone()), formula.clone());
+                return self.walk(vec![known, given]);
+            }
+            Mutation::SetFieldLink {
+                block,
+                field,
+                table,
+            } => {
+                let known = Root::Field(block.clone(), field.clone());
+                let given = table.iter().cloned().map(Root::Table);
+                return self.walk(given.chain([known]).collect());
+            }
+            Mutation::SetPrefix { block, field, .. }
+            | Mutation::RenameField { block, field, .. }
+            | Mutation::RemoveField { block, field }
+            | Mutation::AddOption { block, field, .. }
+            | Mutation::SetOption { block, field, .. }
+            | Mutation::RemoveOption { block, field, .. }
+            | Mutation::SetFieldKind { block, field, .. }
+            | Mutation::SetFieldAddress { block, field, .. }
+            | Mutation::SetFieldSeveral { block, field, .. }
+            | Mutation::SetFieldFormat { block, field, .. } => {
+                Root::Field(block.clone(), field.clone())
+            }
+            Mutation::AddTableBlock { fields, .. } => {
+                let targets = fields.iter().filter_map(|field| field.table.clone());
+                return self.walk(targets.map(Root::Table).collect());
+            }
+            Mutation::AddFields { block, fields } => {
+                let targets = fields.iter().filter_map(|field| field.table.clone());
+                let formulas = fields.iter().filter_map(|field| field.formula.clone());
+                let row = |formula| Root::Formula(Context::Row(block.clone()), formula);
+                let roots = targets.map(Root::Table).chain(formulas.map(row));
+                return self.walk(roots.collect());
             }
             Mutation::AddLine {
                 page, block, line, ..
@@ -257,49 +374,55 @@ impl<S: Store> Workspace<S> {
             ),
             Mutation::SetChart { page, setup, .. } => Root::Chart(page.clone(), setup.clone()),
             Mutation::BindAppConnection { table, .. }
-            | Mutation::SetAppDraftConnection { table, .. }
-            | Mutation::SetFieldLink {
-                table: Some(table), ..
-            } => Root::Table(table.clone()),
+            | Mutation::SetAppDraftConnection { table, .. } => Root::Table(table.clone()),
             Mutation::CreateAutomation { setup } | Mutation::SetAutomation { setup, .. } => {
                 let Some(trigger) = &setup.trigger else {
-                    return Ok(Vec::new());
+                    return Ok(Walk::default());
                 };
-                let mut found = Vec::new();
-                for condition in setup.filters() {
-                    let field = condition.field.clone();
-                    found.extend(self.reads(Root::Field(trigger.table().clone(), field))?);
+                let of_row = |field: &FieldId| Root::Field(trigger.table().clone(), field.clone());
+                let mut roots: Vec<Root> = setup
+                    .filters()
+                    .map(|condition| of_row(&condition.field))
+                    .collect();
+                for step in &setup.steps {
+                    match &step.act {
+                        crate::Step::Fill(fill) => roots.extend(fill.read.iter().map(of_row)),
+                        crate::Step::ChangeRows(change) => {
+                            let table = &change.table;
+                            let filters = change.filters.iter();
+                            let filters = filters
+                                .map(|filter| Root::Field(table.clone(), filter.field.clone()));
+                            roots.push(Root::Table(table.clone()));
+                            roots.extend(filters.chain(change.reads().map(of_row)));
+                        }
+                        _ => {}
+                    }
                 }
-                for field in setup.steps.iter().flat_map(|step| match &step.act {
-                    crate::Step::Fill(fill) => fill.read.clone(),
-                    _ => Vec::new(),
-                }) {
-                    found.extend(self.reads(Root::Field(trigger.table().clone(), field))?);
-                }
-                return Ok(found);
+                return self.walk(roots);
             }
-            _ => return Ok(Vec::new()),
+            _ => return Ok(Walk::default()),
         };
-        self.reads(root)
+        self.walk(vec![root])
     }
 
-    fn change_reads(&mut self, tables: &[TableChange]) -> Result<Vec<Scope>, Error> {
-        let mut found = Vec::new();
+    fn change_reads(&mut self, tables: &[TableChange]) -> Result<Walk, Error> {
+        let mut roots = Vec::new();
         for change in tables {
             for field in &change.fields {
-                if let Some(target) = &field.link {
-                    found.push(Scope::Table(target.clone()));
+                if !field.added {
+                    roots.push(Root::Field(change.table.clone(), field.field.clone()));
                 }
+                roots.extend(field.link.clone().map(Root::Table));
                 let context = Context::Row(change.table.clone());
-                found.extend(self.reads(Root::Formula(context, field.formula.clone()))?);
+                roots.push(Root::Formula(context, field.formula.clone()));
             }
         }
-        Ok(found)
+        self.walk(roots)
     }
 
-    fn reads(&mut self, root: Root) -> Result<Vec<Scope>, Error> {
+    fn walk(&mut self, pending: Vec<Root>) -> Result<Walk, Error> {
         let mut walk = Walk {
-            pending: vec![root],
+            pending,
             ..Walk::default()
         };
         while let Some(root) = walk.pending.pop() {
@@ -311,19 +434,21 @@ impl<S: Store> Workspace<S> {
                 Root::Calculation(page, block) => self.calculation_reads(page, block, &mut walk)?,
             }
         }
-        Ok(walk.found)
+        Ok(walk)
     }
 
     fn table_scope(&mut self, table: BlockId, walk: &mut Walk) -> Result<(), Error> {
-        if self.table_name(&table)?.is_some() {
-            walk.found.push(Scope::Table(table));
+        match self.table_name(&table)? {
+            Some(_) => walk.found.push(Scope::Table(table)),
+            None => walk.gone.push(table.to_string()),
         }
         Ok(())
     }
 
     fn source_scope(&mut self, source: SourceId, walk: &mut Walk) -> Result<(), Error> {
-        if known(self.area_of_source(&source))?.is_some() {
-            walk.found.push(Scope::Source(source));
+        match known(self.area_of_source(&source))? {
+            Some(_) => walk.found.push(Scope::Source(source)),
+            None => walk.gone.push(source.to_string()),
         }
         Ok(())
     }
@@ -338,6 +463,7 @@ impl<S: Store> Workspace<S> {
             return Ok(());
         }
         let Some(database) = self.database(&table)? else {
+            walk.gone.push(table.to_string());
             return Ok(());
         };
         walk.found.push(Scope::Table(table.clone()));
@@ -453,14 +579,13 @@ impl<S: Store> Workspace<S> {
         self.page_lives(page)
     }
 
-    pub(crate) fn chart_scopes(
+    pub(crate) fn hides_chart(
         &mut self,
+        permission: &Permission,
         page: &PageId,
-        chart: &BlockId,
-    ) -> Result<Vec<Scope>, Error> {
-        let (doc, _) = self.page(page)?;
-        let setup = chart::stored(doc, chart).ok_or(Error::NotFound)?;
-        self.reads(Root::Chart(page.clone(), setup))
+        setup: ChartSetup,
+    ) -> Result<bool, Error> {
+        self.hides(permission, Root::Chart(page.clone(), setup), &[])
     }
 
     fn chart_reads(
@@ -508,6 +633,7 @@ impl<S: Store> Workspace<S> {
             return Ok(());
         }
         let Some((doc, _)) = known(self.page(&page))? else {
+            walk.gone.push(page.to_string());
             return Ok(());
         };
         let formulas = calculation::formulas(doc, &block);
@@ -596,6 +722,11 @@ impl<S: Store> Workspace<S> {
         permission: &Permission,
         scope: &Scope,
     ) -> Result<Allows, Error> {
+        if let Scope::Page(page) = scope
+            && self.hidden_template(permission, page)?.is_some()
+        {
+            return Ok(Allows::default());
+        }
         match permission {
             Permission::Owner => Ok(Allows::ALL),
             Permission::Role(role) => self.scope_allows(role, scope),
@@ -648,6 +779,20 @@ impl<S: Store> Workspace<S> {
         }
     }
 
+    pub(crate) fn holds_back(
+        &mut self,
+        permission: &Permission,
+        mutation: &Mutation,
+    ) -> Result<bool, Error> {
+        match sensitive_kind(mutation) {
+            Some(kind) => self.sensitive_in(permission, kind),
+            None if crate::loss::may_lose(mutation) => {
+                Ok(self.sensitive_in(permission, Sensitive::Deletion)? && self.loses(mutation)?)
+            }
+            None => Ok(false),
+        }
+    }
+
     pub(crate) fn gate(
         &mut self,
         permission: &Permission,
@@ -655,6 +800,9 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Gate, Error> {
         if let (true, Some(page)) = (mutation.comments(), mutation.page()) {
             return self.comment_gate(permission, mutation, page);
+        }
+        if let Some(page) = mutation.page() {
+            self.check_shown(permission, page)?;
         }
         let scopes = self.scopes_of(mutation)?;
         if scopes.is_empty() {
@@ -677,8 +825,9 @@ impl<S: Store> Workspace<S> {
                 gate = Gate::Propose;
             }
         }
-        if let Mutation::MoveRows { .. } = mutation {
+        if let Mutation::MoveRows { to, .. } = mutation {
             self.check_named(permission, mutation)?;
+            self.check_moved(permission, mutation, to)?;
             gate = Gate::Propose;
         }
         if let Some(copied) = copied_scope(mutation)
@@ -694,10 +843,7 @@ impl<S: Store> Workspace<S> {
                 None => false,
             },
         };
-        let sensitive = match sensitive_kind(mutation) {
-            Some(kind) => self.sensitive_in(permission, kind)?,
-            None => false,
-        };
+        let sensitive = self.holds_back(permission, mutation)?;
         let needs_person = self.needs_person(mutation)?;
         if needs_person && matches!(mutation, Mutation::SetAutomationOn { on: true, .. }) {
             return Err(Error::NotAllowed);
@@ -715,7 +861,7 @@ impl<S: Store> Workspace<S> {
         mutation: &Mutation,
         page: &PageId,
     ) -> Result<Gate, Error> {
-        let scope = Scope::Page(page.clone());
+        let scope = self.place_scope(page)?;
         let allows = self.permission_allows(permission, &scope)?;
         if !allows.read || !allows.comment {
             return Err(Error::Denied {
@@ -774,12 +920,11 @@ impl<S: Store> Workspace<S> {
         permission: &Permission,
         mutation: &Mutation,
     ) -> Result<(), Error> {
-        for scope in self.derived_reads(mutation)? {
-            if !self.reads_scope(permission, &scope)? {
-                return Err(unreadable());
-            }
+        let walk = self.derived_reads(mutation)?;
+        match self.withholds(permission, walk, &[])? {
+            true => Err(unreadable()),
+            false => Ok(()),
         }
-        Ok(())
     }
 
     pub(crate) fn reads_scope(
@@ -830,7 +975,11 @@ impl<S: Store> Workspace<S> {
         let named = named.flat_map(crate::AutomationSetup::templates);
         let named = named.map(PageId::to_string).collect::<Vec<_>>();
         for id in parts.outside.iter().chain(&parts.sources).chain(&named) {
-            scopes.extend(self.scope_named(id)?);
+            match self.scope_named(id)? {
+                Some(scope) => scopes.push(scope),
+                None if self.lies_withheld(permission, id)? => return Err(unreadable()),
+                None => {}
+            }
         }
         for scope in scopes {
             if !self.permission_allows(permission, &scope)?.read {

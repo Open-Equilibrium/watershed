@@ -78,8 +78,16 @@ pub struct TemplateChoice {
 
 impl<S: Store> Workspace<S> {
     pub fn template_preview(&mut self, template: &PageId) -> Result<TemplatePreview, Error> {
-        let about = self.template_about(template)?;
-        let copying = self.copies_of(template, None, false)?;
+        let origin = self.template_origin(template)?;
+        self.preview_of(origin)
+    }
+
+    pub(crate) fn preview_of(&mut self, origin: Shipped) -> Result<TemplatePreview, Error> {
+        let about = match &origin {
+            Shipped::File(file) => file.about.clone(),
+            Shipped::Page(_) => String::new(),
+        };
+        let copying = self.copying(origin, None, false)?;
         let parts = self.template_definition(copying, PageId::new()?)?;
         let own = own_pages(&parts.pages);
         let titles = |pages: Vec<&PagePart>| -> Vec<String> {
@@ -250,6 +258,7 @@ impl<S: Store> Workspace<S> {
                 Database {
                     name: view.title.clone(),
                     fields: columns.into_iter().map(|column| column.field).collect(),
+                    page_template: None,
                 }
             }
         };

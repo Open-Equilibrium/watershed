@@ -7,7 +7,7 @@ use liquid_core::{
 };
 
 use crate::common::*;
-use crate::moved_rows::{give_ids, *};
+use crate::workspace::moved_rows::{give_ids, *};
 
 fn first_field(w: &mut Workspace, table: &BlockId, name: &str, kind: FieldKind) -> FieldId {
     let first = Mutation::AddField {

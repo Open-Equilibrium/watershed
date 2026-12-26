@@ -8,8 +8,10 @@ import '../after_build.dart';
 import '../controls.dart';
 import '../editing/line_field.dart' show inTextField;
 import '../menu.dart';
+import '../rust/api/files.dart' show BridgeTextSpan;
 import '../rust/api/history.dart';
 import '../rust/api/moving.dart';
+import '../rust/api/section.dart' show BridgeMark;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -21,7 +23,9 @@ import 'lookup.dart';
 import 'moved_rows.dart';
 import 'page_icon.dart';
 import 'roles.dart' show otherAgents;
+import 'section/section_paragraph.dart' show markedStyle;
 import 'test_plan.dart' show skippedSteps;
+import 'revert_work.dart' show workedOnText;
 import 'workspace_state.dart';
 import '../format.dart';
 
@@ -219,6 +223,7 @@ class _HistoryDialogState() extends State<HistoryDialog> {
         state: _state,
         entry: entry,
         changes: changes,
+        by: agentName(_state, entry.actor, widget.agents),
         onDone: () {
           if (mounted) unawaited(_read(fresh: true));
         },
@@ -736,6 +741,32 @@ class const UndoIntent() extends Intent;
 
 class const RedoIntent() extends Intent;
 
+TextSpan _told(BuildContext context, String text, List<BridgeTextSpan> values) {
+  const value = BridgeMark(kind: .value);
+  final style = markedStyle(
+    const TextStyle(),
+    const {.value: value},
+    context.ws,
+    context.look,
+  );
+  final spans = <TextSpan>[];
+  var from = 0;
+  for (final BridgeTextSpan(:start, :end) in values) {
+    final shown = text.substring(start, end);
+    spans.addAll([
+      TextSpan(text: text.substring(from, start)),
+      TextSpan(text: shown, style: style, semanticsLabel: '$shown, calculated'),
+    ]);
+    from = end;
+  }
+  return TextSpan(
+    children: [
+      ...spans,
+      TextSpan(text: text.substring(from)),
+    ],
+  );
+}
+
 Widget changeRow(
   BuildContext context,
   BridgeObjectChange change, {
@@ -749,13 +780,23 @@ Widget changeRow(
       crossAxisAlignment: .start,
       children: [
         Text(change.kind, style: smallStyle(ws.textMuted)),
-        if (!back) Text(change.after ?? 'Deleted'),
-        Text(
-          before == null
-              ? (back ? 'Goes away: it did not exist before' : 'New')
-              : back
-              ? 'Comes back: $before'
-              : 'Was: $before',
+        if (!back)
+          Text.rich(
+            _told(context, change.after ?? 'Deleted', change.valuesAfter),
+          ),
+        Text.rich(
+          TextSpan(
+            children: before == null
+                ? [
+                    TextSpan(
+                      text: back ? 'Goes away: it did not exist before' : 'New',
+                    ),
+                  ]
+                : [
+                    TextSpan(text: back ? 'Comes back: ' : 'Was: '),
+                    _told(context, before, change.valuesBefore),
+                  ],
+          ),
           style: smallStyle(ws.textFaint),
         ),
       ],
@@ -769,6 +810,7 @@ class const _RevertDialog({
   required final WorkspaceState state,
   required final BridgeEntry entry,
   required final List<BridgeObjectChange> changes,
+  required final String by,
   required final VoidCallback onDone,
 }) extends StatefulWidget {
   @override
@@ -777,10 +819,31 @@ class const _RevertDialog({
 
 class _RevertDialogState() extends State<_RevertDialog> {
   Future<BridgeReverted?>? _reverting;
+  late ({BridgeWorkTaken? taken})? _read = widget.entry.actor.kind == .agent
+      ? null
+      : (taken: null);
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_readWork());
+  }
+
+  Future<void> _readWork() async {
+    if (_read != null) return;
+    final read = await widget.state.workRevertedWith(widget.entry.actions);
+    if (!mounted) return;
+    if (read == null) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() => _read = read);
+    }
+  }
 
   void _revert() {
     final reverting = widget.state.revertChanges(
       widget.entry.actions,
+      told: _read?.taken?.mark,
       explain: false,
     );
     setState(() {
@@ -788,6 +851,14 @@ class _RevertDialogState() extends State<_RevertDialog> {
     });
     unawaited(
       reverting.then((reverted) {
+        if (reverted?.work case final taken?) {
+          if (!mounted) return;
+          setState(() {
+            _read = (taken: taken);
+            _reverting = null;
+          });
+          return;
+        }
         if (reverted != null && !reverted.refused) widget.onDone();
         if (!mounted) {
           if (reverted case final refused? when refused.refused) {
@@ -830,12 +901,23 @@ class _RevertDialogState() extends State<_RevertDialog> {
       final changes = widget.changes;
       return ActionDialog(
         title: title,
-        actions: [PrimaryButton(label: 'Revert', onPressed: _revert)],
+        actions: [
+          PrimaryButton(
+            label: 'Revert',
+            onPressed: _read == null ? null : _revert,
+            disabledReason: 'Still checking what people worked on.',
+          ),
+        ],
         children: [
           for (final change in changes.take(8))
             changeRow(context, change, back: true),
           if (changes.length > 8)
             Text('and ${changes.length - 8} more changes'),
+          for (final work in _read?.taken?.work ?? const <BridgeWork>[])
+            Text(
+              workedOnText(widget.state, work, widget.by),
+              style: DangerDialog.text(context),
+            ),
           Text(
             'This adds a new Action that undoes it. The original stays in '
             'History.',

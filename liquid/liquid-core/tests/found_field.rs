@@ -1,10 +1,8 @@
-#![allow(clippy::unwrap_used)]
-
-mod common;
+use crate::common;
 
 use common::*;
 use liquid_core::{
-    BlockId, Cell, Error, Field, FieldChange, FieldId, FieldKind, Mutation, NewOption,
+    AddressKind, BlockId, Cell, Error, Field, FieldChange, FieldId, FieldKind, Mutation, NewOption,
     NumberFormat, NumberStyle, OptionId, Origin, Region, RowChange, RowId, TableChange, Typed,
     TypedCell,
 };
@@ -131,6 +129,88 @@ fn a_lone_value_can_give_another_kind_until_there_is_a_second_one() {
 }
 
 #[test]
+fn a_typed_address_gives_its_kind_until_a_value_is_none() {
+    let mut s = sheet();
+    let turned = s.typed(0, "https://adler.example").unwrap().turned;
+    let (kind, format) = turned.unwrap();
+    assert_eq!(
+        (kind, format.address()),
+        (FieldKind::Text, Some(AddressKind::Url))
+    );
+    assert_eq!(s.typed(1, "www.haas.example").unwrap().turned, None);
+    let turned = s.typed(2, "ask Ben").unwrap().turned.unwrap();
+    assert_eq!((turned.0, turned.1.address()), (FieldKind::Text, None));
+    assert_eq!(s.read().format.address(), None);
+    let held = ["https://adler.example", "www.haas.example", "ask Ben"];
+    assert_eq!([0, 1, 2].map(|row| s.shown(row)), held);
+    s.w.undo(&owner()).unwrap();
+    assert_eq!(s.read().format.address(), Some(AddressKind::Url));
+}
+
+#[test]
+fn a_kind_chosen_for_a_found_field_can_be_an_address() {
+    let (url, phone) = (AddressKind::Url, AddressKind::Phone);
+    for (typed, kind, address, wanted) in [
+        ("015550117", FieldKind::Text, Some(phone), "015550117"),
+        ("ask Ben", FieldKind::Text, Some(phone), "ask Ben"),
+        (
+            "https://a.example",
+            FieldKind::Text,
+            None,
+            "https://a.example",
+        ),
+        (
+            "https://a.example",
+            FieldKind::Text,
+            Some(phone),
+            "https://a.example",
+        ),
+        (
+            "https://a.example",
+            FieldKind::Select,
+            None,
+            "https://a.example",
+        ),
+        (
+            "https://a.example",
+            FieldKind::Number,
+            None,
+            "https://a.example",
+        ),
+    ] {
+        let mut s = sheet();
+        s.typed(0, typed).unwrap();
+        let (table, field) = (s.table.clone(), s.field.clone());
+        s.w.choose_found_kind(
+            owner(),
+            Origin::Ui,
+            &table,
+            &field,
+            (kind, address),
+            &region(),
+        )
+        .unwrap();
+        let read = s.read();
+        assert_eq!(
+            (read.kind, read.format.address()),
+            (kind, address),
+            "{typed}"
+        );
+        assert_eq!(
+            (s.shown(0), read.found),
+            (wanted.to_owned(), false),
+            "{typed}"
+        );
+    }
+    let mut s = sheet();
+    let (table, field) = (s.table.clone(), s.field.clone());
+    let wrong = (FieldKind::Number, Some(url));
+    let chosen =
+        s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, wrong, &region());
+    assert_eq!(chosen.unwrap_err(), Error::WrongKind);
+}
+
+#[test]
 fn a_number_of_another_currency_does_not_fit() {
     let mut s = sheet();
     s.typed(0, "$5").unwrap();
@@ -229,7 +309,7 @@ fn a_person_may_choose_any_kind_and_then_it_stays() {
         let mut s = sheet();
         s.typed(0, "Aster").unwrap();
         let (table, field) = (s.table.clone(), s.field.clone());
-        s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, kind, &region())
+        s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, (kind, None), &region())
             .unwrap();
         assert_eq!((s.read().kind, s.read().found), (kind, false));
         let kept = matches!(kind, FieldKind::Text | FieldKind::Select);
@@ -240,7 +320,7 @@ fn a_person_may_choose_any_kind_and_then_it_stays() {
             Origin::Ui,
             &table,
             &field,
-            FieldKind::Text,
+            (FieldKind::Text, None),
             &region(),
         );
         assert_eq!(again, Err(Error::WrongKind));
@@ -297,7 +377,7 @@ fn a_chosen_kind_keeps_what_each_cell_says_as_the_region_writes_it() {
             s.w.type_found(owner(), Origin::Ui, &cell, &german).unwrap();
         }
         let before = (s.read(), s.cells());
-        s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, kind, &german)
+        s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, (kind, None), &german)
             .unwrap();
         let told = format!("{typed:?} as {kind:?}");
         let shown: Vec<String> = (0..typed.len()).map(|row| s.shown(row)).collect();
@@ -394,7 +474,7 @@ fn every_found_kind_turns_into_every_kind_a_person_chooses() {
             let before = (s.read(), s.cells());
             let (table, field) = (s.table.clone(), s.field.clone());
             let told = format!("{from:?} {several} to {to:?}");
-            s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, to, &region())
+            s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, (to, None), &region())
                 .unwrap_or_else(|error| panic!("{told}: {error:?}"));
             let now = s.read();
             if from == to {

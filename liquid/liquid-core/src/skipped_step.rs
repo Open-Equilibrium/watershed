@@ -11,6 +11,7 @@ pub enum StepKind {
     Set(FieldId),
     Change(FieldId),
     AddRow(BlockId),
+    ChangeRows(BlockId),
     CreatePage,
     Notify,
     AssignThread,
@@ -24,6 +25,7 @@ impl StepKind {
             Step::Set { field, .. } => Self::Set(field.clone()),
             Step::Change { field, .. } => Self::Change(field.clone()),
             Step::AddRow { table, .. } => Self::AddRow(table.clone()),
+            Step::ChangeRows(change) => Self::ChangeRows(change.table.clone()),
             Step::CreatePage { .. } => Self::CreatePage,
             Step::Notify { .. } => Self::Notify,
             Step::Assign(assign) => match &assign.to {
@@ -107,6 +109,10 @@ impl<S: Store> Workspace<S> {
             StepKind::AddRow(to) => match self.any_table_name(to) {
                 Some(name) if !name.is_empty() => format!("add a row to {}", quoted(&name)),
                 _ => "add a row to a deleted Table".into(),
+            },
+            StepKind::ChangeRows(to) => match self.any_table_name(to) {
+                Some(name) if !name.is_empty() => format!("change rows in {}", quoted(&name)),
+                _ => "change rows in a deleted Table".into(),
             },
             StepKind::CreatePage => "create a Page".into(),
             StepKind::Notify => "show a notification".into(),
