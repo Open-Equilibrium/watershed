@@ -9,7 +9,7 @@ use crate::chart::{self, ChartSetup};
 use crate::database::Named;
 use crate::model::{self, BLOCKS};
 use crate::store::Store;
-use crate::text_diff::changed_lines;
+use crate::text_diff::differing_lines;
 use crate::version_changes::{PageThen, PartChange, VersionBlock, label};
 use crate::version_table::{FIRST_ROWS, RowChanged, SHOWN_ROWS, counts};
 use crate::{
@@ -136,12 +136,13 @@ impl<S: Store> Workspace<S> {
                 };
                 let ((was, language), (now, language_now)) = (text(old, was), text(new, now));
                 notes.extend(turned("Language", &language, &language_now));
-                if was != now {
+                let lines = differing_lines(&was, &now);
+                if !lines.is_empty() {
                     differs = true;
                     block.files.push(DraftChange {
                         path: String::new(),
                         kind: ChangeKind::Changed,
-                        lines: changed_lines(&was, &now, 3),
+                        lines,
                     });
                 }
             }

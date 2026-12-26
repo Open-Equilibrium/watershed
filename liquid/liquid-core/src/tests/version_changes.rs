@@ -437,6 +437,44 @@ fn a_chart_says_which_settings_differ() {
 }
 
 #[test]
+fn a_line_put_at_the_end_of_code_leaves_the_line_above_unchanged() {
+    let mut trip = Trip::new();
+    let (_, view) = trip.text(None, "fn main() {");
+    let turn = Mutation::TurnIntoCode {
+        page: trip.page.clone(),
+        view,
+        at: 0,
+        id: None,
+    };
+    let Created::Block { block: code, .. } = created(&mut trip.w, turn) else {
+        panic!("Code")
+    };
+    trip.later();
+    let write = Mutation::EditText {
+        page: trip.page.clone(),
+        block: code,
+        at: 11,
+        delete: 0,
+        insert: "\n}".into(),
+    };
+    apply(&mut trip.w, write).unwrap();
+    let changes = trip.changes();
+    let files = changes.parts.iter().filter_map(|part| match &part.shown {
+        PartShown::Block(block) => Some(&block.files),
+        PartShown::Paragraph(_) => None,
+    });
+    let lines = files.flatten().flat_map(|file| &file.lines);
+    let numbered = lines.filter(|line| line.before.is_some() || line.after.is_some());
+    let told: Vec<_> = numbered
+        .map(|line| (line.before, line.after, line.text.as_str()))
+        .collect();
+    assert_eq!(
+        told,
+        [(Some(1), Some(1), "fn main() {"), (None, Some(2), "}")]
+    );
+}
+
+#[test]
 fn what_the_reader_may_not_see_leaves_no_trace() {
     let mut trip = Trip::new();
     let (guests, guest) = trip.table("Secret guests");
