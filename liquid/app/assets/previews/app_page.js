@@ -66,6 +66,11 @@ body { margin: 0; --liquid-vh: ${view.height / 100}px; } liquid-edge { display: 
     });
   }
 
+  const asked = text => {
+    const answers = { 'color-scheme': around.dark ? 'dark' : 'light', 'reduced-motion': around.reduced ? 'reduce' : 'no-preference', contrast: around.contrast ? 'more' : 'no-preference' };
+    return text.replace(/\(\s*prefers-(color-scheme|reduced-motion|contrast)\s*(?::\s*([\w-]+)\s*)?\)/g, (_, what, wanted) =>
+      (wanted ? wanted === answers[what] : answers[what] !== 'no-preference') ? '(min-width: 0px)' : '(max-width: -1px)');
+  };
   const high_ = text => text.split(/(@(?:media|container|supports)[^{]*\{)/).map((part, at) => at % 2 ? part
     : part.replace(/(?<![\w#.-])([\d.]+)[sld]?vh\b/g, 'calc($1 * var(--liquid-vh))').replace(/(?<![\w#.-])([\d.]+)[sld]?(vmin|vmax)\b/g, (_, count, side) => `calc(${count} * ${side.slice(1)}(1vw, var(--liquid-vh)))`)).join('');
 
@@ -73,7 +78,7 @@ body { margin: 0; --liquid-vh: ${view.height / 100}px; } liquid-edge { display: 
     if (given) sheets = given;
     const made = sheets.map(text => {
       const sheet = new CSSStyleSheet();
-      sheet.replaceSync(high_(linked(text)));
+      sheet.replaceSync(high_(asked(linked(text))));
       return sheet;
     });
     document.adoptedStyleSheets = [base, controls, ...made];
@@ -648,7 +653,7 @@ body { margin: 0; --liquid-vh: ${view.height / 100}px; } liquid-edge { display: 
   return {
     take,
     keep, settle,
-    around({ next }) { around = next; surround(); },
+    around({ next }) { around = next; surround(); if (sheets) dress(); },
     asset({ name, text: base64, kind }) {
       const bytes = Uint8Array.fromBase64 ? Uint8Array.fromBase64(base64) : Uint8Array.from(atob(base64), letter => letter.charCodeAt(0));
       pictures.set(name, URL.createObjectURL(new Blob([bytes], { type: kind })));
