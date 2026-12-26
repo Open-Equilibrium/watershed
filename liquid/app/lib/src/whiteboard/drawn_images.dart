@@ -12,6 +12,10 @@ class DrawnImages<K>({
   final _inView = <K>{};
   var _closed = false;
 
+  var _count = 0;
+
+  int get drawn => _count;
+
   int get bytes => _drawn.values.fold(
     0,
     (sum, drawn) => sum + drawn.$2.width * drawn.$2.height * 4,
@@ -46,6 +50,7 @@ class DrawnImages<K>({
         _drawn.remove(key)?.$2.dispose();
         _asked.remove(key);
       }
+      _count++;
       _onDrawn();
     }, onError: (Object _) {});
   }

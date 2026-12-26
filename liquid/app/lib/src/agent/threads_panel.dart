@@ -41,6 +41,7 @@ class _ThreadsPanelState() extends State<ThreadsPanel> with Listening {
   final _focus = FocusNode();
   late final _messages = MessageSearch(widget.state);
   Object? _marked;
+  var _shown = true;
 
   SessionState get _state => widget.state;
 
@@ -57,6 +58,12 @@ class _ThreadsPanelState() extends State<ThreadsPanel> with Listening {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _shown = Visibility.of(context);
+  }
+
+  @override
   void dispose() {
     super.dispose();
     _field.dispose();
@@ -64,7 +71,9 @@ class _ThreadsPanelState() extends State<ThreadsPanel> with Listening {
     _messages.dispose();
   }
 
-  void _rebuild() => setState(() {});
+  void _rebuild() {
+    if (_shown) setState(() {});
+  }
 
   void _widen() {
     final sidebar = _state.sidebar;

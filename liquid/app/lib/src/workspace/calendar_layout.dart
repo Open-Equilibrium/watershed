@@ -65,7 +65,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
   ({int shown, int count}) _dated = (shown: 0, count: 0);
   int _reads = 0;
   String? _listed;
-  String? _hovered;
+  final _hovered = ValueNotifier<String?>(null);
   DateTime? _first;
   int _weeks = 5;
   String? _entering;
@@ -272,6 +272,12 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
     );
   }
 
+  @override
+  void dispose() {
+    _hovered.dispose();
+    super.dispose();
+  }
+
   Widget _withPopover(List<BridgeRow> rows, Widget child, {Key? key}) {
     final open = rows.where((row) => rowKey(row) == openRow).firstOrNull;
     if (open == null) return child;
@@ -302,7 +308,6 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
     final inMonth = widget.tab.week || day.month == widget.month.month;
     final today = key == isoDay(.now());
     final more = rows.length - _shownPerDay;
-    final hovered = _hovered == key || touchFirst;
     Widget moreLabel = GestureDetector(
       onTap: () => _openList(key),
       child: Padding(
@@ -317,9 +322,9 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
       moreLabel = _list(DateFormat.MMMd().format(day), rows, moreLabel);
     }
     return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = key),
+      onEnter: (_) => _hovered.value = key,
       onExit: (_) {
-        if (_hovered == key) setState(() => _hovered = null);
+        if (_hovered.value == key) _hovered.value = null;
       },
       child: DragTarget<BridgeRow>(
         onWillAcceptWithDetails: (offered) =>
@@ -365,8 +370,13 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
                         ),
                       ),
                       const Spacer(),
-                      if (hovered)
-                        Semantics(
+                      ValueListenableBuilder(
+                        valueListenable: _hovered,
+                        builder: (context, hovered, add) =>
+                            hovered == key || touchFirst
+                            ? add!
+                            : const SizedBox.shrink(),
+                        child: Semantics(
                           button: true,
                           label:
                               'Add a row on ${DateFormat.MMMd().format(day)}',
@@ -384,6 +394,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
                             ),
                           ),
                         ),
+                      ),
                     ],
                   ),
                 ),

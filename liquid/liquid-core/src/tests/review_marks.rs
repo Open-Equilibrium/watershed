@@ -6,7 +6,7 @@ use crate::database::{CELLS, ROWS};
 use crate::model::{self, APP, BLOCK, BLOCKS, DELETED, PAGES, TABLE, VIEWS};
 use crate::review::CHANGES_COMPARED;
 use crate::review_text::{TEXTS_READ, Touched, read_twice};
-use crate::revision_changes::{object, paths};
+use crate::revision_changes::{object, paths_of};
 use crate::values::field_of;
 use crate::{FieldId, Paragraph, ReviewMarks, RowId, SectionEdit, TextMark};
 
@@ -31,7 +31,8 @@ fn computed(w: &mut Workspace<Flaky>, page: &PageId) -> Result<ReviewMarks, Erro
                 continue;
             }
             let doc = w.doc(document)?;
-            let (_, paths) = paths(doc, hash);
+            let change = doc.get_change_by_hash(hash).unwrap();
+            let paths = paths_of(&crate::patch::of_change(doc, &change));
             let id = &action.id;
             let added: HashSet<(&str, &str)> = paths
                 .iter()

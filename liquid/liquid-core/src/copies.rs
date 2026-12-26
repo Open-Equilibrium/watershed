@@ -8,7 +8,7 @@ use automerge::{
     ValueRef,
 };
 
-use crate::{CopiedRun, Document, Error, inverse_shown};
+use crate::{CopiedRun, Document, Error, inverse_shown, marks};
 
 pub(crate) type Heads<'a> = Option<&'a [ChangeHash]>;
 
@@ -100,11 +100,7 @@ impl Units {
                 push(id.clone(), Held::of(item.value, || id), 1);
             }
         }
-        let mut marks = match heads {
-            _ if !text => Vec::new(),
-            Some(heads) => doc.marks_at(sequence, heads)?,
-            None => doc.marks(sequence)?,
-        };
+        let mut marks = marks::of(doc, sequence, heads)?;
         marks.sort_by(|one, other| (one.start, one.name()).cmp(&(other.start, other.name())));
         Ok(Self { text, items, marks })
     }
