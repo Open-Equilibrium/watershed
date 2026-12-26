@@ -4,7 +4,7 @@ use common::*;
 use liquid_core::{
     BlockId, Cell, CellFill, CellRange, CellsFilled, Error, FieldId, FieldKind, GroupUnit, Match,
     Mutation, NumberFormat, NumberStyle, Origin, PasteMisfit, PasteReport, Pasted, RangeRow,
-    RangeTable, Region, RowId, RowQuery, Sort,
+    RangeTable, RowId, RowQuery, Sort,
 };
 
 struct Sheet {
@@ -12,17 +12,6 @@ struct Sheet {
     table: BlockId,
     field: FieldId,
     rows: Vec<RowId>,
-}
-
-fn region() -> Region {
-    Region {
-        decimal: '.',
-        group: ',',
-        day_first: false,
-        currency: "USD".into(),
-        language: "en".into(),
-        months: Vec::new(),
-    }
 }
 
 fn sheet(kind: FieldKind, cells: &[Cell], more: usize) -> Sheet {

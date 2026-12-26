@@ -11,7 +11,7 @@ use liquid_core::{
     KeptKind, MAX_FAILURES, MarkState, Match, MemoryStore, ModelPick,
     Mutation::{self, *},
     NewThread, Operation, OptionId, Origin, PageId, Paste, PasteReport, PasteTarget, Pasted, Place,
-    Purge, Ran, RangeRow, RangeTable, Region, Regroup, RoleSetup, Row, RowChange, RowId, RowQuery,
+    Purge, Ran, RangeRow, RangeTable, Regroup, RoleSetup, Row, RowChange, RowId, RowQuery,
     RowsWaiting, Sort,
     Step::{self, Notify, Set},
     Store, TableChange, Target, Template, ThreadPermissions, Trial, Trigger, TypedCell, Unsure,
@@ -511,17 +511,6 @@ impl Desk {
                 matches: Match::Is(Select(self.high.clone())),
             }],
         }
-    }
-}
-
-fn region() -> Region {
-    Region {
-        decimal: '.',
-        group: ',',
-        day_first: false,
-        currency: "USD".into(),
-        language: "en".into(),
-        months: Vec::new(),
     }
 }
 

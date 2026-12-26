@@ -15,17 +15,6 @@ const INVOICES: &str = "No.;Customer;Amount;Due;Paid\n\
     INV-203;Aster;1.380,50 €;21.04.2026;yes\n";
 const CUSTOMERS: &str = "Name,City\nLopez,Lisbon\nNordwind,Kiel\nAster,Wien\n";
 
-fn region() -> Region {
-    Region {
-        decimal: '.',
-        group: ',',
-        day_first: false,
-        currency: "USD".into(),
-        language: "en".into(),
-        months: Vec::new(),
-    }
-}
-
 struct Desk {
     w: Workspace,
     area: AreaId,

@@ -64,12 +64,7 @@ pub(crate) fn give_ids(w: &mut Workspace, table: &BlockId, prefix: &str) -> Fiel
 
 pub(crate) fn linking(w: &mut Workspace, table: &BlockId, name: &str, to: &BlockId) -> FieldId {
     let link = field(w, table, name, FieldKind::Link);
-    let target = Mutation::SetFieldLink {
-        block: table.clone(),
-        field: link.clone(),
-        table: Some(to.clone()),
-    };
-    apply(w, target).unwrap();
+    set_field_link(w, table, &link, to);
     link
 }
 
@@ -222,12 +217,7 @@ fn an_open_page_hears_that_a_chart_on_it_counts_for_another_table() {
     let mut s = support();
     let deals = table_in_area(&mut s.w, &s.area, "Deals");
     let request = field(&mut s.w, &deals, "Request", FieldKind::Link);
-    let link = Mutation::SetFieldLink {
-        block: deals.clone(),
-        field: request.clone(),
-        table: Some(s.requests.clone()),
-    };
-    apply(&mut s.w, link).unwrap();
+    set_field_link(&mut s.w, &deals, &request, &s.requests);
     let row = named(&mut s.w, &s.tickets, "Export");
     let page = s.w.row_page(&s.tickets, &row).unwrap();
     let block = chart_block(&mut s.w, &page);

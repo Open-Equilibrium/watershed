@@ -3,8 +3,8 @@ use crate::common;
 use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
-    Actor, AgentProfileId, BlockId, Cell, FieldKind, Grant, ImportedFile, Mutation, TableImport,
-    Target, Template,
+    Actor, AgentProfileId, BlockId, Cell, FieldKind, Grant, ImportedFile, TableImport, Target,
+    Template,
 };
 use serde_json::{Value, json};
 
@@ -216,12 +216,7 @@ fn an_agent_neither_imports_nor_exports_what_its_role_does_not_let_it_read() {
         Cell::Text("Board".into()),
     );
     let paid = field(&mut desk.w, &costs, "Paid from", FieldKind::Link);
-    let link = Mutation::SetFieldLink {
-        block: costs.clone(),
-        field: paid.clone(),
-        table: Some(salaries.clone()),
-    };
-    apply(&mut desk.w, link).unwrap();
+    set_field_link(&mut desk.w, &costs, &paid, &salaries);
     let owned = desk.w.rows(&costs, &all()).unwrap().rows[0].id.clone();
     set_cell(
         &mut desk.w,

@@ -277,12 +277,7 @@ fn a_linked_row_says_that_it_has_a_page() {
     let epics = table_in_area(&mut t.w, &t.area, "Epics");
     let epic = row(&mut t.w, &epics);
     let link = field(&mut t.w, &t.table, "Epic", FieldKind::Link);
-    let to = Mutation::SetFieldLink {
-        block: t.table.clone(),
-        field: link.clone(),
-        table: Some(epics.clone()),
-    };
-    apply(&mut t.w, to).unwrap();
+    set_field_link(&mut t.w, &t.table, &link, &epics);
     let linked = Cell::Links(vec![epic.clone()]);
     set_cell(&mut t.w, &t.table, &t.row, &link, linked);
     let shown = |w: &mut Workspace| {
@@ -368,12 +363,7 @@ fn an_earlier_version_still_shows_the_rows_its_tables_link_to() {
     let named = Cell::Text("Reliable exports".into());
     set_cell(&mut t.w, &epics, &exports, &title, named);
     let epic = field(&mut t.w, &t.table, "Epic", FieldKind::Link);
-    let to = Mutation::SetFieldLink {
-        block: t.table.clone(),
-        field: epic.clone(),
-        table: Some(epics.clone()),
-    };
-    apply(&mut t.w, to).unwrap();
+    set_field_link(&mut t.w, &t.table, &epic, &epics);
     let link = Cell::Links(vec![exports.clone()]);
     set_cell(&mut t.w, &t.table, &t.row, &epic, link);
     let then = entries(&mut t.w)[0].actions[0].clone();
@@ -595,12 +585,7 @@ fn a_view_on_a_row_page_shows_the_rows_that_link_to_this_row() {
     let mut t = tickets();
     let epics = table_in_area(&mut t.w, &t.area, "Epics");
     let link = field(&mut t.w, &t.table, "Epic", FieldKind::Link);
-    let to = Mutation::SetFieldLink {
-        block: t.table.clone(),
-        field: link.clone(),
-        table: Some(epics.clone()),
-    };
-    apply(&mut t.w, to).unwrap();
+    set_field_link(&mut t.w, &t.table, &link, &epics);
     let [billing, export] = [(); 2].map(|()| row(&mut t.w, &epics));
     let both = Cell::Links(vec![billing.clone(), export.clone()]);
     set_cell(&mut t.w, &t.table, &t.row, &link, both);
@@ -830,12 +815,7 @@ fn a_link_to_a_deleted_row_does_not_keep_the_other_fields_from_coming_back() {
     let mut t = tickets();
     let epics = table_in_area(&mut t.w, &t.area, "Epics");
     let link = field(&mut t.w, &t.table, "Epic", FieldKind::Link);
-    let to = Mutation::SetFieldLink {
-        block: t.table.clone(),
-        field: link.clone(),
-        table: Some(epics.clone()),
-    };
-    apply(&mut t.w, to).unwrap();
+    set_field_link(&mut t.w, &t.table, &link, &epics);
     let [billing, export] = [(); 2].map(|()| row(&mut t.w, &epics));
     let to_row = |row: &RowId| Cell::Links(vec![row.clone()]);
     set_cell(&mut t.w, &t.table, &t.row, &link, to_row(&billing));

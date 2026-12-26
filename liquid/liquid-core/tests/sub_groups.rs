@@ -71,12 +71,7 @@ fn board() -> Board {
     let themes = ["Import and export", "Sign-in", "Unused"];
     let themes = themes.map(|title| titled(&mut w, &epics, title)).to_vec();
     let epic = field(&mut w, &table, "Epic", FieldKind::Link);
-    let link = Mutation::SetFieldLink {
-        block: table.clone(),
-        field: epic.clone(),
-        table: Some(epics.clone()),
-    };
-    apply(&mut w, link).unwrap();
+    set_field_link(&mut w, &table, &epic, &epics);
     let tab = w.views(&page, 0, 9).unwrap()[0].tabs[0].id.clone();
     let mut b = Board {
         w,
@@ -1225,12 +1220,7 @@ fn a_view_over_several_tables_splits_its_columns_too() {
     let status = field(&mut b.w, &requests, "Status", FieldKind::Select);
     let doing = option(&mut b.w, &requests, &status, "In progress");
     let epic = field(&mut b.w, &requests, "Epic", FieldKind::Link);
-    let link = Mutation::SetFieldLink {
-        block: requests.clone(),
-        field: epic.clone(),
-        table: Some(b.epics.clone()),
-    };
-    apply(&mut b.w, link).unwrap();
+    set_field_link(&mut b.w, &requests, &epic, &b.epics);
     let request = row(&mut b.w, &requests);
     set_cell(&mut b.w, &requests, &request, &status, Select(doing));
     let themes = Links(vec![b.themes[0].clone(), b.themes[1].clone()]);
