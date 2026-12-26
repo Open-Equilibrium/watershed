@@ -4,6 +4,7 @@ Accepted constraints grouped by subject and decision date range. Acceptance alon
 
 - **ADR-0001** (2026-06-05–2026-11-15) — Keep Node in development and CI to avoid shipping a second runtime alongside pinned T3. [Toolchain](../../TESTING.md#development-toolchain)
 - **ADR-0365** (2026-12-20) — Keep Flow Agent code, documentation and decisions in [its own repository](https://github.com/Open-Equilibrium/flow-agent) to avoid stale guidance. Meta-Harness has no Flow-specific code. [Scope](../../README.md)
+- **ADR-0418** (2026-12-25) — The merge gate also accepts jobs that passed on the same Git tree in another run of our own workflow, at most 24 hours old: 34 of 55 pull request runs repeated a green one. Same tree means same checks, workflow included. Pull requests always run Checks and macOS; forks, edited checks and doubt run everything. The lookup gets the job's read-only token, now in our own pull requests too; the repository is public and their steps already had it. Check names, ruleset and permissions stay. [Rules](../../TESTING.md#ci-reuse)
 
 ## Meta-Harness and agents
 

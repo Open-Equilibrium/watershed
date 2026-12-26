@@ -1,6 +1,4 @@
-#![allow(clippy::unwrap_used)]
-
-mod common;
+use crate::common;
 
 use automerge::AutoCommit;
 use common::*;
@@ -718,8 +716,15 @@ fn a_found_field_that_turns_still_knows_whose_values_it_holds() {
     assert_eq!(types(&mut d, "maybe"), Some(Kind::Text));
     let later = d.row.clone();
     let kind = Kind::Select;
-    d.w.choose_found_kind(owner(), Origin::Ui, &d.table, &found, kind, &region())
-        .unwrap();
+    d.w.choose_found_kind(
+        owner(),
+        Origin::Ui,
+        &d.table,
+        &found,
+        (kind, None),
+        &region(),
+    )
+    .unwrap();
     for (row, persons) in [(person, true), (ai, false), (later, true)] {
         d.row = row;
         assert_ne!(d.cell(&found), Empty);

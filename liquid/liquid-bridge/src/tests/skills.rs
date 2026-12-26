@@ -73,7 +73,7 @@ fn liquids_skills_on_a_linked_host_name_the_liq_of_that_host() {
     let folders = [&home, &remote.home];
     for (host, folder) in [&here, &there].into_iter().zip(folders) {
         let to = (follows.clone(), desired.clone());
-        host.capabilities_apply_in(&folder.0, to.0, to.1, [Vec::new(), Vec::new()])
+        host.capabilities_apply_in(&folder.0, to.0, to.1, (Vec::new(), Vec::new()))
             .unwrap();
         assert_eq!(host.capabilities_current().unwrap().skills, ours);
     }

@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use meta_harness_core::{
-    Access, Blocks, CapabilitySet, ClientKind, Delivery, Follows, McpServer, NewAgent, NewTask,
-    Permissions, Schedule, ScheduleKind, Service, ServiceConfig, SetChoice, Sets, StartThread,
-    TaskChange, TaskDestination, TaskSetup, TaskWorkspace, ToolChoice, TurnStatus, ValueKind,
-    Workspace, remote,
+    Access, Blocks, CapabilitySet, Choices, ClientKind, Delivery, Follows, McpServer, NewAgent,
+    NewTask, Permissions, Schedule, ScheduleKind, Service, ServiceConfig, SetChoice, Sets,
+    StartThread, TaskChange, TaskDestination, TaskSetup, TaskWorkspace, ToolChoice, TurnStatus,
+    ValueKind, Workspace, remote,
 };
 use meta_harness_launcher::{Installation, Launcher, Limits};
 use serde_json::{Value, json};
@@ -98,13 +98,9 @@ impl Contract {
             workspace: "w1".to_owned(),
             name: "North".to_owned(),
         };
-        let applied = self.host.apply(
-            north,
-            self.blocks.clone(),
-            Some(sets),
-            Vec::new(),
-            Vec::new(),
-        );
+        let applied = self
+            .host
+            .apply(north, self.blocks.clone(), Some(sets), Choices::default());
         applied.await.unwrap();
     }
 
@@ -490,7 +486,7 @@ async fn a_thread_from_before_the_sets_keeps_no_server_its_first_set_leaves_out(
             workspace: "w1".to_owned(),
             name: "North".to_owned(),
         };
-        let applied = host.apply(north, blocks.clone(), sets, Vec::new(), Vec::new());
+        let applied = host.apply(north, blocks.clone(), sets, Choices::default());
         applied.await.unwrap();
     };
     follow(None).await;

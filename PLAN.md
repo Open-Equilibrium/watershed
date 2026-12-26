@@ -49,6 +49,18 @@ Build the [target](docs/concept/V-Spec_MetaHarness.html#updates) of ADR-0406 wit
 
 From the first public release, keep the previous API version working for one release, with tests. Once some releases went well, offer automatic updates per host, off by default.
 
+## Order of work
+
+Core features before platforms and sync (maintainer, 2026-12-25):
+
+1. Finish the optimization round and what has been started.
+2. **Everyday writing:** `@` for Pages and dates in text, “Linked from”, favorites, spelling, callouts and a table of contents.
+3. **Inbox** with reminders and Tide's tab, after the maintainer's discussion of both.
+4. **The rest of daily use:** PDF export, web embeds, dates with a time of day, Created and Last edited, the Person field, what is left of T3's interface, and the decision how Apps are drawn. Everything missing except dictation, sync and the phone comes before other platforms.
+5. **Stability:** the maintainer uses Liquid daily for one to two weeks; only what disturbs is fixed.
+6. **Linux**, the maintainer's main system. Until then judge every engine and dependency by Linux, Windows and Android first.
+7. **Sync**, then Windows and Android.
+
 ## Milestones
 
 ### M2 — Meta-Harness MVP
@@ -91,7 +103,7 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 - Localize Liquid text. Remove pre-release Block/database migration and its tests before release.
 - Automations, after Fill (ADR-0387): choose the Local model, its runtime and the least memory, then add its process without network, its download with the file check, and a trial on at least 100 real rows; until then the app hides the feature. Then rows from an incoming webhook, after its own security review and with a decision on who checks rows where no Local model runs.
 - Add Automation notifications using Source column formulas. Decide cross-Page storage for synchronized Chart and Calculation Views.
-- Left from the Tables concept (ADR-0244), next: .xlsx import and export, formulas translated where Excel has the function; more field kinds (person, URL, email, phone, status, created and edited time and by whom) and layouts (list, gallery, timeline).
+- Left from the Tables concept (ADR-0244), next: .xlsx import and export, formulas translated where Excel has the function; URL, Email and Phone cells clickable in .xlsx; more field kinds (person, status, created and edited time and by whom) and layouts (list, gallery, timeline).
 
 - **Left from assigning rows (ADR-0375, [mockup](docs/design/mockups/liquid-rows-and-agents.html)).** A row’s Page going along in the message.
 - **Left from “Move to…” (ADR-0404).** Selecting several rows in a Table or Board; core, dialog and `liq row move` already take several.

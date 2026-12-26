@@ -10,7 +10,9 @@ import 'chart.dart';
 import 'comment.dart';
 import 'conversation.dart';
 import 'database.dart';
+import 'diff_lines.dart';
 import 'drawing.dart';
+import 'events.dart';
 import 'history.dart';
 import 'joined.dart';
 import 'media.dart';
@@ -24,7 +26,7 @@ import 'session.dart';
 import 'source.dart';
 import 'templates.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
 
 class BridgeAgentGrant {
   final String host;
@@ -317,32 +319,6 @@ class BridgeAppAction {
           description == other.description;
 }
 
-class BridgeAppChange {
-  final String path;
-  final BridgeAppChangeKind kind;
-  final String patch;
-
-  const BridgeAppChange({
-    required this.path,
-    required this.kind,
-    required this.patch,
-  });
-
-  @override
-  int get hashCode => path.hashCode ^ kind.hashCode ^ patch.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeAppChange &&
-          runtimeType == other.runtimeType &&
-          path == other.path &&
-          kind == other.kind &&
-          patch == other.patch;
-}
-
-enum BridgeAppChangeKind { added, changed, removed }
-
 class BridgeAppConnection {
   final String alias;
   final String? table;
@@ -367,7 +343,7 @@ class BridgeAppDraft {
   final BridgeActor? author;
   final String? host;
   final String? thread;
-  final List<BridgeAppChange> changes;
+  final List<BridgeFileLines> changes;
   final List<BridgeDraftConnection> connections;
 
   const BridgeAppDraft({
@@ -907,6 +883,7 @@ class BridgeMutation {
   final BridgeGroupUnit? groupUnit;
   final List<String>? cardFields;
   final BridgeNumberFormat? format;
+  final BridgeAddressKind? address;
   final String? link;
   final PlatformInt64 color;
   final String? option;
@@ -976,6 +953,7 @@ class BridgeMutation {
     this.groupUnit,
     this.cardFields,
     this.format,
+    this.address,
     this.link,
     required this.color,
     this.option,
@@ -1047,6 +1025,7 @@ class BridgeMutation {
       groupUnit.hashCode ^
       cardFields.hashCode ^
       format.hashCode ^
+      address.hashCode ^
       link.hashCode ^
       color.hashCode ^
       option.hashCode ^
@@ -1120,6 +1099,7 @@ class BridgeMutation {
           groupUnit == other.groupUnit &&
           cardFields == other.cardFields &&
           format == other.format &&
+          address == other.address &&
           link == other.link &&
           color == other.color &&
           option == other.option &&
@@ -1251,6 +1231,7 @@ enum BridgeMutationKind {
   renameField,
   setFieldFormula,
   setFieldKind,
+  setFieldAddress,
   setFieldSeveral,
   setFieldFormat,
   removeField,

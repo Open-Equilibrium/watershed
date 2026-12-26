@@ -30,7 +30,6 @@ void main(List<String> args) async {
         'CARGO_TARGET_DIR': input.packageRoot
             .resolve('../../target')
             .toFilePath(),
-        if (mode == .debug) 'CARGO_PROFILE_DEV_DEBUG': '0',
       },
     ).run(input: input, output: output, logger: buildLog(stdout));
     output.dependencies.addAll([

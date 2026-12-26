@@ -4,7 +4,7 @@ use liquid_core::{
 };
 
 use crate::common::*;
-use crate::joined::Desk;
+use crate::workspace::joined::Desk;
 
 pub(crate) fn at(table: &BlockId, row: &RowId) -> ViewRow {
     ViewRow {

@@ -32,14 +32,12 @@ pub(crate) mod versions;
 
 pub(crate) use check::Checker;
 pub use check::{Diagnostic, SyntaxCheck};
-pub use desired::{ApplyReport, Block, BlockKind, BlockReport, BlockState, Follows};
+pub use desired::{ApplyReport, Block, BlockKind, BlockReport, BlockState, Choices, Follows};
 pub(crate) use homes::{Homes, provider_instances, sign_out_codex};
 pub(crate) use instance_homes::Person;
 pub use instance_homes::UnusedHome;
 pub use server_tools::{ServerTool, ServerTools};
-pub use sets::{
-    CapabilitySet, HostSets, Sent, SentBlock, SetChoice, Sets, TakenBlock, ToolChanges,
-};
+pub use sets::{CapabilitySet, HostSets, Sent, SentBlock, SetChoice, Sets, ToolChanges};
 pub(crate) use tools::{Catalog, Managed};
 pub(crate) use values::HostValues;
 pub use values::{ValueKeys, ValueKind};
@@ -96,6 +94,28 @@ pub enum Change {
     },
 }
 
+impl Change {
+    pub(crate) fn block(&self) -> Block {
+        let (kind, name) = match self {
+            Self::Instruction { name, .. } => (BlockKind::Instruction, name),
+            Self::Skill { name, .. } => (BlockKind::Skill, name),
+            Self::McpServer { name, .. } => (BlockKind::McpServer, name),
+        };
+        Block {
+            kind,
+            name: name.clone(),
+        }
+    }
+
+    pub(crate) fn stands_in(&self, blocks: &Blocks) -> bool {
+        match self {
+            Self::Instruction { name, text } => blocks.instructions.get(name) == text.as_ref(),
+            Self::Skill { name, files } => blocks.skills.get(name) == files.as_ref(),
+            Self::McpServer { name, server } => blocks.mcp_servers.get(name) == server.as_ref(),
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Proposed {
@@ -134,7 +154,6 @@ pub struct LogEntry {
 pub struct Current {
     pub revision: u64,
     pub blocks: Blocks,
-    #[serde(default)]
     pub values: BTreeMap<String, ValueKeys>,
     pub sets: Option<Sets>,
 }

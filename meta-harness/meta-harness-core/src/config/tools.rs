@@ -6,8 +6,8 @@ use rusqlite::{Connection, params};
 use serde_json::{Map, Value, json};
 
 use super::{Blocks, HostValues, McpServer, ValueKind};
+use crate::database::Database;
 use crate::relay::Relay;
-use crate::store::failed;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS managed_tool (
@@ -209,12 +209,11 @@ pub(crate) fn filled(
 
 pub(crate) fn load(db: &Connection) -> Result<Managed, String> {
     let names = |kind: &str| -> Result<BTreeSet<String>, String> {
-        db.prepare("SELECT name FROM managed_tool WHERE kind = ?1")
-            .map_err(failed)?
-            .query_map([kind], |row| row.get(0))
-            .map_err(failed)?
-            .collect::<Result<_, _>>()
-            .map_err(failed)
+        db.all(
+            "SELECT name FROM managed_tool WHERE kind = ?1",
+            [kind],
+            |row| row.get(0),
+        )
     };
     Ok(Managed {
         servers: names("mcp_server")?,
@@ -224,18 +223,17 @@ pub(crate) fn load(db: &Connection) -> Result<Managed, String> {
 }
 
 pub(crate) fn save(db: &Connection, managed: &Managed) -> Result<(), String> {
-    db.execute("DELETE FROM managed_tool", []).map_err(failed)?;
+    db.run("DELETE FROM managed_tool", [])?;
     for (kind, names) in [
         ("mcp_server", &managed.servers),
         ("skill", &managed.skills),
         ("relayed", &managed.relayed),
     ] {
         for name in names {
-            db.execute(
+            db.run(
                 "INSERT INTO managed_tool (kind, name) VALUES (?1, ?2)",
                 params![kind, name],
-            )
-            .map_err(failed)?;
+            )?;
         }
     }
     Ok(())

@@ -1,13 +1,11 @@
-#![allow(clippy::unwrap_used)]
-
-mod common;
+use crate::common;
 
 use common::*;
 use liquid_core::{
-    Applied, AutomationSetup, BlockId, Cell, CellRange, Clipboard, Document, Error, Field,
-    FieldChange, FieldId, FieldKind, MemoryStore, Mutation, NewOption, NumberFormat, NumberStyle,
-    OptionId, Origin, Paste, PasteMisfit, PasteTarget, Pasted, RangeRow, RangeTable, Region,
-    RowChange, RowId, Step, TableChange, Trigger, Typed, TypedCell,
+    AddressKind, Applied, AutomationSetup, BlockId, Cell, CellRange, Clipboard, Document, Error,
+    Field, FieldChange, FieldId, FieldKind, MemoryStore, Mutation, NewOption, NumberFormat,
+    NumberStyle, OptionId, Origin, Paste, PasteMisfit, PasteTarget, Pasted, RangeRow, RangeTable,
+    Region, RowChange, RowId, Step, TableChange, Trigger, Typed, TypedCell,
 };
 
 struct Sheet {
@@ -129,6 +127,88 @@ fn a_lone_value_can_give_another_kind_until_there_is_a_second_one() {
     assert_eq!(s.cells(), [None, None, None]);
     assert_eq!(s.kind(1, "$5"), Some(FieldKind::Number));
     assert_eq!(s.read().format.style, NumberStyle::Currency("USD".into()));
+}
+
+#[test]
+fn a_typed_address_gives_its_kind_until_a_value_is_none() {
+    let mut s = sheet();
+    let turned = s.typed(0, "https://adler.example").unwrap().turned;
+    let (kind, format) = turned.unwrap();
+    assert_eq!(
+        (kind, format.address()),
+        (FieldKind::Text, Some(AddressKind::Url))
+    );
+    assert_eq!(s.typed(1, "www.haas.example").unwrap().turned, None);
+    let turned = s.typed(2, "ask Ben").unwrap().turned.unwrap();
+    assert_eq!((turned.0, turned.1.address()), (FieldKind::Text, None));
+    assert_eq!(s.read().format.address(), None);
+    let held = ["https://adler.example", "www.haas.example", "ask Ben"];
+    assert_eq!([0, 1, 2].map(|row| s.shown(row)), held);
+    s.w.undo(&owner()).unwrap();
+    assert_eq!(s.read().format.address(), Some(AddressKind::Url));
+}
+
+#[test]
+fn a_kind_chosen_for_a_found_field_can_be_an_address() {
+    let (url, phone) = (AddressKind::Url, AddressKind::Phone);
+    for (typed, kind, address, wanted) in [
+        ("015550117", FieldKind::Text, Some(phone), "015550117"),
+        ("ask Ben", FieldKind::Text, Some(phone), "ask Ben"),
+        (
+            "https://a.example",
+            FieldKind::Text,
+            None,
+            "https://a.example",
+        ),
+        (
+            "https://a.example",
+            FieldKind::Text,
+            Some(phone),
+            "https://a.example",
+        ),
+        (
+            "https://a.example",
+            FieldKind::Select,
+            None,
+            "https://a.example",
+        ),
+        (
+            "https://a.example",
+            FieldKind::Number,
+            None,
+            "https://a.example",
+        ),
+    ] {
+        let mut s = sheet();
+        s.typed(0, typed).unwrap();
+        let (table, field) = (s.table.clone(), s.field.clone());
+        s.w.choose_found_kind(
+            owner(),
+            Origin::Ui,
+            &table,
+            &field,
+            (kind, address),
+            &region(),
+        )
+        .unwrap();
+        let read = s.read();
+        assert_eq!(
+            (read.kind, read.format.address()),
+            (kind, address),
+            "{typed}"
+        );
+        assert_eq!(
+            (s.shown(0), read.found),
+            (wanted.to_owned(), false),
+            "{typed}"
+        );
+    }
+    let mut s = sheet();
+    let (table, field) = (s.table.clone(), s.field.clone());
+    let wrong = (FieldKind::Number, Some(url));
+    let chosen =
+        s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, wrong, &region());
+    assert_eq!(chosen.unwrap_err(), Error::WrongKind);
 }
 
 #[test]
@@ -300,7 +380,7 @@ fn a_person_may_choose_any_kind_and_then_it_stays() {
         let mut s = sheet();
         s.typed(0, "Aster").unwrap();
         let (table, field) = (s.table.clone(), s.field.clone());
-        s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, kind, &region())
+        s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, (kind, None), &region())
             .unwrap();
         assert_eq!((s.read().kind, s.read().found), (kind, false));
         let kept = matches!(kind, FieldKind::Text | FieldKind::Select);
@@ -311,7 +391,7 @@ fn a_person_may_choose_any_kind_and_then_it_stays() {
             Origin::Ui,
             &table,
             &field,
-            FieldKind::Text,
+            (FieldKind::Text, None),
             &region(),
         );
         assert_eq!(again, Err(Error::WrongKind));
@@ -368,7 +448,7 @@ fn a_chosen_kind_keeps_what_each_cell_says_as_the_region_writes_it() {
             s.w.type_found(owner(), Origin::Ui, &cell, &german).unwrap();
         }
         let before = (s.read(), s.cells());
-        s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, kind, &german)
+        s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, (kind, None), &german)
             .unwrap();
         let told = format!("{typed:?} as {kind:?}");
         let shown: Vec<String> = (0..typed.len()).map(|row| s.shown(row)).collect();
@@ -465,7 +545,7 @@ fn every_found_kind_turns_into_every_kind_a_person_chooses() {
             let before = (s.read(), s.cells());
             let (table, field) = (s.table.clone(), s.field.clone());
             let told = format!("{from:?} {several} to {to:?}");
-            s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, to, &region())
+            s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, (to, None), &region())
                 .unwrap_or_else(|error| panic!("{told}: {error:?}"));
             let now = s.read();
             if from == to {
@@ -556,9 +636,17 @@ fn said(texts: &[&str]) -> Vec<Cell> {
 
 impl Sheet {
     fn turn(&mut self, to: (FieldKind, bool), region: &Region) -> Applied {
+        self.turn_shown(to, None, region).unwrap()
+    }
+
+    fn turn_shown(
+        &mut self,
+        to: (FieldKind, bool),
+        address: Option<AddressKind>,
+        region: &Region,
+    ) -> Result<Applied, Error> {
         let (table, field) = (&self.table, &self.field);
-        let turned = (self.w).convert_field(owner(), Origin::Ui, table, field, to, region);
-        turned.unwrap()
+        (self.w).convert_field(owner(), Origin::Ui, table, field, (to, address), region)
     }
 
     fn problems(&mut self, clipboard: Clipboard) -> Vec<(PasteMisfit, usize)> {
@@ -597,6 +685,25 @@ impl Sheet {
         let held = self.cells().into_iter().take(self.rows.len());
         held.map(|cell| cell.unwrap_or(Cell::Empty)).collect()
     }
+}
+
+#[test]
+fn a_number_becomes_an_address_as_the_region_writes_it_and_changes_to_another_or_to_text() {
+    let mut s = holding(FieldKind::Number, &[Cell::Number(0.5), Cell::Empty]);
+    let (text, german) = ((FieldKind::Text, false), german());
+    let wrong = s.turn_shown((FieldKind::Date, false), Some(AddressKind::Phone), &german);
+    assert_eq!(wrong, Err(Error::WrongKind));
+    for address in [Some(AddressKind::Phone), Some(AddressKind::Email), None] {
+        s.turn_shown(text, address, &german).unwrap();
+        let field = s.read();
+        assert_eq!((field.kind, field.format.address()), (text.0, address));
+        assert_eq!(s.held(), [Cell::Text("0,5".into()), Cell::Empty]);
+        assert_eq!(s.turn_shown(text, address, &german), Err(Error::NoChange));
+    }
+    s.turn_shown(text, Some(AddressKind::Url), &german).unwrap();
+    s.turn((FieldKind::Number, false), &german);
+    assert_eq!(s.read().format.address(), None);
+    assert_eq!(s.held(), [Cell::Number(0.5), Cell::Empty]);
 }
 
 #[test]

@@ -5,7 +5,7 @@ use liquid_core::{
     SentCapabilities, SetId,
 };
 
-use super::capabilities::{BridgeBlock, BridgeSent, BridgeSentBlock, BridgeTakenBlock};
+use super::capabilities::{BridgeBlock, BridgeSent, BridgeSentBlock};
 use super::capabilities_area::{BridgeCapabilityEdit, created};
 use super::replica::LiquidWorkspace;
 use super::thread_tools::BridgeToolSwitch;
@@ -107,25 +107,6 @@ pub(super) fn sent_blocks(items: Items) -> Vec<BridgeSentBlock> {
         .collect()
 }
 
-type Taken = BTreeMap<String, CapabilityName>;
-
-fn taken(blocks: Vec<BridgeTakenBlock>) -> Taken {
-    let blocks = blocks.into_iter();
-    blocks
-        .map(|taken| (taken.take_over, named(taken.block)))
-        .collect()
-}
-
-fn taken_blocks(taken: Taken) -> Vec<BridgeTakenBlock> {
-    let taken = taken.into_iter();
-    taken
-        .map(|(take_over, name)| BridgeTakenBlock {
-            take_over,
-            block: block(name),
-        })
-        .collect()
-}
-
 pub(super) fn exported(export: &CapabilityExport, workspace: String) -> BridgeSent {
     let ids = [
         (CapabilityKind::Instruction, &export.instruction_ids),
@@ -143,7 +124,6 @@ pub(super) fn exported(export: &CapabilityExport, workspace: String) -> BridgeSe
         workspace,
         blocks: sent_blocks(ids.chain(shipped.map(|name| (name, None))).collect()),
         own: Vec::new(),
-        taken: taken_blocks(export.taken.clone()),
     }
 }
 
@@ -164,7 +144,6 @@ impl LiquidWorkspace {
         let read = |sent: BridgeSent| SentCapabilities {
             items: items(sent.blocks),
             own: sent.own.into_iter().collect(),
-            taken: taken(sent.taken),
         };
         let sent = sent.map(read).unwrap_or_default();
         let sending = read(sending);
@@ -178,7 +157,6 @@ impl LiquidWorkspace {
                 workspace,
                 blocks: sent_blocks(plan.sent.items),
                 own: plan.sent.own.into_iter().collect(),
-                taken: taken_blocks(plan.sent.taken),
             },
         })
     }

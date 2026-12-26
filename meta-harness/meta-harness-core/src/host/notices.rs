@@ -48,9 +48,7 @@ pub struct HostPressure {
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct HostNotices {
     pub pressure: Option<HostPressure>,
-    #[serde(default)]
     pub updates: Vec<ProviderUpdate>,
-    #[serde(default)]
     pub providers: Vec<ProviderLabel>,
 }
 

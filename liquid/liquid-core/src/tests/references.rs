@@ -174,6 +174,7 @@ const PLAIN: &[&str] = &[
     "SetConversationHeight",
     "SetDefaultSet",
     "SetDrawingStyle",
+    "SetFieldAddress",
     "SetFieldFormat",
     "SetFieldKind",
     "SetFieldSeveral",

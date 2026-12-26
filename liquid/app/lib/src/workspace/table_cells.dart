@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../controls.dart';
 import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'address_view.dart';
 import 'file_cells.dart';
 import 'cell_values.dart';
 import 'link_cells.dart';
@@ -118,8 +120,7 @@ String intlLocale(Locale locale, bool Function(String) exists) {
       'en_US';
 }
 
-Widget cellText(String text, {TextStyle? style}) =>
-    Text(text, maxLines: 1, overflow: .ellipsis, style: style);
+Widget cellText(String text, {TextStyle? style}) => OneLine(text, style);
 
 class const CellButton({
   super.key,
@@ -164,6 +165,7 @@ class const CellView({
   required final DateFormat days,
   final List<PendingUpload> uploading = const [],
   final BridgeNumberFormat? format,
+  final BridgeAddressKind? address,
   final ValueChanged<String>? onLink,
   final MovedLinks? moved,
   final bool wrap = false,
@@ -179,7 +181,10 @@ class const CellView({
         uploading: uploading,
       ),
       null || .empty => const SizedBox.shrink(),
-      .text => cellText(cell!.text ?? ''),
+      .text => switch (addressOf(address, cell!.text)) {
+        final opened? => AddressView(text: cell.text!, address: opened),
+        null => cellText(cell.text ?? ''),
+      },
       .links => LinkChips(links: cell!.links, onOpen: onLink, moved: moved),
       .number => cellText(
         fieldNumberText(format, numbers, cell!.number),
@@ -224,11 +229,9 @@ class const OptionTag(final BridgeOption option, {super.key})
     return Container(
       padding: const .symmetric(horizontal: WsMetrics.space2),
       decoration: roundedBox(colors[option.color % colors.length]),
-      child: Text(
+      child: OneLine(
         option.name,
-        maxLines: 1,
-        overflow: .ellipsis,
-        style: TextStyle(
+        TextStyle(
           fontSize: WsMetrics.fsCompact,
           height: WsMetrics.lhCompact / WsMetrics.fsCompact,
           color: ws.tagText,

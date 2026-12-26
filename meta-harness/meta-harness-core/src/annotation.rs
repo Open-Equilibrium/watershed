@@ -12,13 +12,9 @@ pub struct PreviewAnnotation {
     pub page_title: Option<String>,
     pub comment: String,
     pub elements: Vec<PreviewElement>,
-    #[serde(default)]
     pub region_count: u32,
-    #[serde(default)]
     pub stroke_count: u32,
-    #[serde(default)]
     pub screenshot: Option<String>,
-    #[serde(default)]
     pub style_changes: Vec<PreviewStyleChange>,
 }
 

@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'diff_lines.dart';
 import 'events.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -2006,38 +2007,27 @@ class BridgePullRequestEdit {
 }
 
 class BridgePullRequestFile {
-  final String key;
-  final String path;
-  final PlatformInt64 added;
-  final PlatformInt64 removed;
-  final String patch;
+  final BridgeFileChange file;
+  final BridgeDiffLines lines;
+  final BridgeDiffLines withoutSpaces;
 
   const BridgePullRequestFile({
-    required this.key,
-    required this.path,
-    required this.added,
-    required this.removed,
-    required this.patch,
+    required this.file,
+    required this.lines,
+    required this.withoutSpaces,
   });
 
   @override
-  int get hashCode =>
-      key.hashCode ^
-      path.hashCode ^
-      added.hashCode ^
-      removed.hashCode ^
-      patch.hashCode;
+  int get hashCode => file.hashCode ^ lines.hashCode ^ withoutSpaces.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is BridgePullRequestFile &&
           runtimeType == other.runtimeType &&
-          key == other.key &&
-          path == other.path &&
-          added == other.added &&
-          removed == other.removed &&
-          patch == other.patch;
+          file == other.file &&
+          lines == other.lines &&
+          withoutSpaces == other.withoutSpaces;
 }
 
 class BridgePullRequestFilter {

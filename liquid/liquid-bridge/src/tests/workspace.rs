@@ -48,6 +48,7 @@ pub(super) fn mutation(kind: BridgeMutationKind) -> BridgeMutation {
     BridgeMutation {
         id: None,
         kind,
+        address: None,
         agent: None,
         prefix: None,
         sub: None,

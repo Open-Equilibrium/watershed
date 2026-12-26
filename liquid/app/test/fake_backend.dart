@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:intl/intl.dart';
+import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/browser.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
@@ -39,9 +40,9 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/live.dart';
 import 'package:liquid/src/session/chat_items.dart' show idleActivity;
-import 'package:liquid/src/settings/host_settings_pane.dart';
 import 'package:liquid/src/settings/snooze_options.dart';
 
+import 'core_library.dart';
 import 'usage_kit.dart';
 
 const fakeEnvironment = 'env-fake';
@@ -813,7 +814,10 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     calls.add('host settings');
     await hook('updateHostSettings');
     if (hostSettingsError case final error?) throw error;
-    hostSettingsValue = applyHostSettingsPatch(hostSettingsValue, patch);
+    hostSettingsValue = patchedHostSettings(
+      settings: hostSettingsValue,
+      patch: patch,
+    );
   }
 
   BridgeProjectSettings projectSettingsOf(String root) =>
@@ -1213,15 +1217,15 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   Future<BridgeApplyReport> capabilitiesApply(
     BridgeFollows follows,
     BridgeCapabilities desired,
-    List<BridgeBlock> overwrite,
+    List<BridgeBlockReport> seen,
     List<BridgeBlock> leave,
-  ) async => const BridgeApplyReport(blocks: [], values: []);
+  ) async => _applied;
 
   @override
   Future<BridgeApplyReport> capabilitiesCompare(
     String workspace,
     BridgeCapabilities desired,
-  ) async => const BridgeApplyReport(blocks: [], values: []);
+  ) async => _applied;
 
   @override
   Future<BridgeCapabilities> capabilitiesCurrent() async =>
@@ -1712,7 +1716,7 @@ class FakeSession({@override var String id = 'thread-1'})
     int to,
     String path, {
     required bool hideWhitespace,
-  }) async => .new(text: patches[path] ?? '', cut: cut.contains(path));
+  }) async => _patchOf(patches[path], cut: cut.contains(path));
 
   @override
   Future<String> revert(int turn, {required bool restoreFiles}) async {
@@ -2625,7 +2629,7 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
     required bool hideWhitespace,
   }) async {
     calls.add('patch of ${file.path} since ${source.mergeBase}');
-    return .new(text: patches[file.path] ?? '', cut: cut.contains(file.path));
+    return _patchOf(patches[file.path], cut: cut.contains(file.path));
   }
 
   @override
@@ -3659,18 +3663,27 @@ BridgePullRequestAbilities abilitiesOf({
   artifacts: artifacts,
 );
 
-BridgePullRequestFile pullFileOf(String path) => BridgePullRequestFile(
-  key: path,
-  path: path,
-  added: 1,
-  removed: 0,
-  patch:
-      'diff --git a/$path b/$path\n'
-      '--- a/$path\n'
-      '+++ b/$path\n'
-      '@@ -0,0 +1 @@\n'
-      '+line of $path\n',
-);
+BridgeFilePatch _patchOf(String? patch, {required bool cut}) =>
+    .new(lines: CoreLibrary.instance.linesOf(patch ?? '').lines, cut: cut);
+
+BridgePullRequestFile pullFileOf(String path, [String? patch]) {
+  final (:lines, :withoutSpaces) = CoreLibrary.instance.linesOf(
+    patch ?? '@@ -0,0 +1 @@\n+line of $path\n',
+  );
+  int count(DiffKind kind) =>
+      DiffLines(lines).where((line) => line.kind == kind).length;
+  return .new(
+    file: .new(
+      path: path,
+      shown: path,
+      status: .modified,
+      added: count(.added),
+      removed: count(.removed),
+    ),
+    lines: lines,
+    withoutSpaces: withoutSpaces,
+  );
+}
 
 BridgePullRequestDetail pullRequestDetailOf({
   int number = 7,
@@ -4013,3 +4026,10 @@ class FakeDatabase(
   @override
   bool get isDisposed => disposed;
 }
+
+const _applied = BridgeApplyReport(
+  revision: 1,
+  blocks: [],
+  newer: [],
+  values: [],
+);

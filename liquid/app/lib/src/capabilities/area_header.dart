@@ -33,6 +33,7 @@ class const AreaHeader({
   final String? ask,
   final EntryMenu? menu,
   final Widget? slot,
+  final Widget? line,
 }) extends StatelessWidget {
   factory AreaHeader.item(
     BuildContext context,
@@ -52,6 +53,14 @@ class const AreaHeader({
 
   @override
   Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
+      children: [_head(context), ?line ?? caps.seams.hostLine()],
+    );
+  }
+
+  Widget _head(BuildContext context) {
     final ws = context.ws;
     final askLiquid = caps.workspace.askLiquid;
     return Container(
@@ -105,11 +114,9 @@ class const AreaHeader({
         if (index > 0) Text('›', style: TextStyle(color: ws.textMuted)),
         if (index == shown.length - 1)
           Flexible(
-            child: Text(
+            child: OneLine(
               crumb,
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: TextStyle(color: ws.text, fontWeight: WsMetrics.fwMedium),
+              TextStyle(color: ws.text, fontWeight: WsMetrics.fwMedium),
             ),
           )
         else

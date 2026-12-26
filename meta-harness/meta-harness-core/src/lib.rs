@@ -8,6 +8,7 @@ mod composer;
 mod config;
 mod context;
 mod context_record;
+mod database;
 mod device_threads;
 mod diff;
 mod event;
@@ -21,6 +22,7 @@ mod host_settings;
 mod hosts;
 mod instruction_sources;
 mod platform;
+mod providers;
 pub mod relay;
 pub mod release;
 pub mod remote;
@@ -49,10 +51,10 @@ pub use attachments::{Attachment, AttachmentKind};
 pub use composer::Outgoing;
 pub use config::{
     Action, ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, CapabilitySet, Change,
-    Current, Diagnostic, Difference, Direction, Follows, HostSets, LogEntry, McpServer, Proposal,
-    Proposed, Sent, SentBlock, ServerTool, ServerTools, ServerVersion, SetChoice, Sets,
-    SyntaxCheck, TakenBlock, ToolChanges, ToolChoice, UnusedHome, ValueKeys, ValueKind, Versions,
-    diff_blocks, fixed_version,
+    Choices, Current, Diagnostic, Difference, Direction, Follows, HostSets, LogEntry, McpServer,
+    Proposal, Proposed, Sent, SentBlock, ServerTool, ServerTools, ServerVersion, SetChoice, Sets,
+    SyntaxCheck, ToolChanges, ToolChoice, UnusedHome, ValueKeys, ValueKind, Versions, diff_blocks,
+    fixed_version,
 };
 pub use context::Context;
 pub use diff::{DiffFile, DiffFiles, DiffSection, DiffSource, FileChange, FilePatch, TurnDiff};
@@ -137,6 +139,7 @@ pub use host_settings::{
 pub use hosts::{Access, ClientInfo, ClientKind, DEFAULT_REMOTE_PORT, HostList, LinkedHostInfo};
 pub use instruction_sources::{InstructionOrigin, InstructionSource};
 pub use platform::{owner_only, write_atomic};
+pub use providers::{NAMED_WINDOWS, PROVIDERS, plan_capacity};
 pub use remote::{DeviceLine, DeviceReader, DeviceWriter, LineageChanges};
 pub use review::ReviewComment;
 pub use service::undo::{settle, undo};

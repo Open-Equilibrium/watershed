@@ -401,14 +401,7 @@ class const BlockPlaceholder({
         children: [
           Icon(icon, size: 16, color: ws.textFaint),
           const SizedBox(width: 10),
-          Flexible(
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: TextStyle(color: ws.textMuted),
-            ),
-          ),
+          Flexible(child: OneLine(text, TextStyle(color: ws.textMuted))),
         ],
       ),
     );

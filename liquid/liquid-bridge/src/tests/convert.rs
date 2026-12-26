@@ -1,3 +1,4 @@
+use liquid_core::DiffLine;
 use meta_harness_core::{
     AgentEvent, ApprovalOption, Attached, Attachment, AttachmentKind, BranchChanges,
     BranchPullRequest, ChangedFile, ChatEvent, ChatEventKind, CompactFirst, Context, DiffFile,
@@ -12,6 +13,7 @@ use meta_harness_core::{
     ToolCalls, ToolUse, TurnDiff, TurnId, TurnStatistics, Usage, WorktreeSetup,
 };
 
+use crate::api::diff_lines::BridgeDiffLines;
 use crate::api::events::{
     BridgeChangeStatus, BridgeEvent, BridgeEventKind, BridgeFileChange, BridgeHtmlRender,
     BridgeItemKind, BridgeRenderHeight, BridgeSecretField, BridgeSecretRequest, BridgeStepStatus,
@@ -40,6 +42,7 @@ fn what_a_turn_can_bring_back_stays_open_when_the_host_does_not_say_it() {
     let mut told = serde_json::json!({
         "number": 2, "status": "Completed", "prompt": "hello", "started_ms": null,
         "ended_ms": null, "files": 0, "added": 0, "removed": 0, "checkpoint": true,
+        "repositories_changed": false, "retryable": false,
     });
     let mut shown = |said: Option<&str>| {
         if let Some(said) = said {
@@ -435,16 +438,29 @@ fn a_pull_request_file_and_timeline_event_cross_with_hidden_characters_written_o
         path: "src/\u{202e}a.rs".to_owned(),
         added: 2,
         removed: 1,
-        patch: "+new\u{202e}\n".to_owned(),
+        patch: "\nnew file mode 100644\n@@ -0,0 +1,2 @@\n+new\u{202e}\n+ö\n".to_owned(),
     });
+    let lines = BridgeDiffLines {
+        text: "@@ -0,0 +1,2 @@new<U+202E>ö".to_owned(),
+        ends: vec![15, 26, 27],
+        before: vec![0, 0, 0],
+        after: vec![0, 1, 2],
+        widest: vec![0, 1, 2],
+        columns: 15,
+    };
     assert_eq!(
         file,
         BridgePullRequestFile {
-            key: "src/\u{202e}a.rs".to_owned(),
-            path: "src/<U+202E>a.rs".to_owned(),
-            added: 2,
-            removed: 1,
-            patch: "+new<U+202E>\n".to_owned(),
+            file: BridgeFileChange {
+                path: "src/\u{202e}a.rs".to_owned(),
+                previous_path: None,
+                shown: "src/<U+202E>a.rs".to_owned(),
+                status: BridgeChangeStatus::Added,
+                added: 2,
+                removed: 1,
+            },
+            lines: lines.clone(),
+            without_spaces: lines,
         }
     );
     let event = convert::timeline_event(TimelineEvent {
@@ -1160,4 +1176,18 @@ fn a_linked_thread_crosses_with_its_names_and_failures_made_visible() {
         crossed(LinkedThreadFrame::Failure(None)),
         BridgeLinkedThreadFrame::default()
     );
+}
+
+#[test]
+fn a_long_line_is_measured_as_it_is_shown_and_the_widest_lines_are_named() {
+    let line = |text: String| DiffLine {
+        before: None,
+        after: Some(1),
+        text,
+    };
+    let mut lines: Vec<DiffLine> = (0..20).map(|n| line("\u{200b}".repeat(n))).collect();
+    lines.push(line("x".repeat(2000)));
+    let packed = BridgeDiffLines::from(&*lines);
+    assert_eq!(packed.columns, 1002);
+    assert_eq!(packed.widest, (13..=20).collect::<Vec<u32>>());
 }

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../format.dart';
 import '../nice_scale.dart';
 import '../theme/theme.dart';
@@ -216,14 +217,7 @@ class const _Tip({
             Row(
               spacing: WsMetrics.space2,
               children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: series.color,
-                    shape: .circle,
-                  ),
-                ),
+                ColourDot(series.color),
                 Expanded(child: Text(series.name, style: small)),
                 Text(format(value), style: small),
               ],

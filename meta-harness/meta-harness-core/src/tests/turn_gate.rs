@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
 
 use super::fake_t3::{Fake, chunk, fail, ok};
+use super::host::start;
 use super::thread::{follow_answering, projection};
 use super::thread_sets::{
     BUSY, COMMAND, Following, MADE, SHELL, apply, bring, changes, listed, none, north, opened,
@@ -703,14 +704,9 @@ async fn a_start_launches_with_the_tools_of_the_moment_or_not_at_all() {
             root: "/repo".to_owned(),
         };
         let using = project.client.using("scripted").await.unwrap();
-        let start = serde_json::from_value(json!({
-            "text": "Go", "workspace": "Checkout", "permissions": "Auto", "message_id": null,
-            "model": {"instance": "scripted", "model": "scripted", "options": []},
-        }))
-        .unwrap();
         let threads = ThreadSets::default();
         let left = left.then_some(thread);
-        let launch = threads.begin(&store, &project, using, "thread-1", left, start);
+        let launch = threads.begin(&store, &project, using, "thread-1", left, start());
         let launched = within("the launch", launch).await;
         let launches = fake.payloads(LAUNCH).len();
         if busy {

@@ -186,10 +186,9 @@ class _PullRequestArtifactsState() extends State<PullRequestArtifacts> {
                 child: Row(
                   spacing: WsMetrics.space2,
                   children: [
-                    Icon(
+                    SmallIcon(
                       html == null ? LucideIcons.fileText : LucideIcons.code,
-                      size: WsMetrics.iconSm,
-                      color: ws.textMuted,
+                      ws.textMuted,
                     ),
                     Expanded(
                       child: Column(
@@ -204,14 +203,7 @@ class _PullRequestArtifactsState() extends State<PullRequestArtifacts> {
                               spacing: WsMetrics.space2,
                               children: [
                                 if (item.author case final author?)
-                                  Flexible(
-                                    child: Text(
-                                      '@$author',
-                                      maxLines: 1,
-                                      overflow: .ellipsis,
-                                      style: muted,
-                                    ),
-                                  ),
+                                  Flexible(child: OneLine('@$author', muted)),
                                 if (item.commit case final commit?)
                                   Text(
                                     commit.substring(0, min(7, commit.length)),
@@ -225,14 +217,13 @@ class _PullRequestArtifactsState() extends State<PullRequestArtifacts> {
                         ],
                       ),
                     ),
-                    Icon(
+                    SmallIcon(
                       !folds
                           ? LucideIcons.externalLink
                           : open
                           ? LucideIcons.chevronDown
                           : LucideIcons.chevronRight,
-                      size: WsMetrics.iconSm,
-                      color: ws.textMuted,
+                      ws.textMuted,
                     ),
                   ],
                 ),

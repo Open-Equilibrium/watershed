@@ -74,14 +74,7 @@ class const _ModelDialog({
               Row(
                 spacing: WsMetrics.space2,
                 children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: providerColor(context, model.provider),
-                      shape: .circle,
-                    ),
-                  ),
+                  ColourDot(providerColor(context, model.provider)),
                   Expanded(
                     child: Text(
                       model.model,
@@ -136,23 +129,10 @@ class const _ModelDialog({
                         reference: period.untilTime,
                       ),
                       if (!model.costUnknown)
-                        UsageShareBar(
-                          label: 'Cost by type',
-                          shares: costTypeShares(usage.categoryCost),
-                          format: formatUsd,
-                        ),
-                      UsageShareBar(
-                        label: 'Tokens by type',
-                        shares: tokenTypeShares(model),
-                        format: (value) => formatTokens(value.round()),
-                      ),
+                        UsageShareBar.costTypes(usage.categoryCost),
+                      UsageShareBar.tokenTypes(model),
                       if (usage.speed.fast + usage.speed.ultrafast > 0)
-                        UsageShareBar(
-                          label: 'Cost by speed',
-                          shares: speedShares(usage.speed),
-                          format: formatUsd,
-                          premium: usage.speed.premium,
-                        ),
+                        UsageShareBar.speeds(usage.speed),
                     ],
                   ),
                 ),

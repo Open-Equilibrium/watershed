@@ -68,7 +68,6 @@ pub enum GuideRun {
     Failed {
         head_sha: String,
         failed_at: String,
-        #[serde(default)]
         detail: Option<String>,
     },
 }

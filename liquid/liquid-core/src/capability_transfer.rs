@@ -7,7 +7,6 @@ use capability_rules::{
 
 use crate::capability::{CapabilityRef, FRONT_MATTER, Held, Kind};
 use crate::capability_checks::{check_instruction, refuse_own, refused, shared};
-use crate::capability_sent::CapabilityName;
 use crate::capability_set::{ExportedSet, default_set, exported_sets};
 use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
@@ -26,7 +25,6 @@ pub struct CapabilityExport {
     pub instruction_ids: BTreeMap<String, String>,
     pub skill_ids: BTreeMap<String, String>,
     pub server_ids: BTreeMap<String, String>,
-    pub taken: BTreeMap<String, CapabilityName>,
 }
 
 fn given<T>(items: &BTreeMap<String, Option<T>>) -> impl Iterator<Item = (&str, &T)> + Clone {
@@ -145,7 +143,6 @@ impl<S: Store> Workspace<S> {
             let name = held.kind.shown_name(&held.name).to_owned();
             export.server_ids.insert(name, id(held));
         }
-        export.taken = self.take_overs(&content)?;
         let doc = self.doc(&Document::Area(content.area.clone()))?;
         export.sets = exported_sets(doc, &content);
         shared(export.sets.iter().try_for_each(|set| weigh(set, &mut room)))?;
@@ -171,10 +168,7 @@ impl<S: Store> Workspace<S> {
         self.write_removed(Kind::Instruction, instructions, &mut written)?;
         for (name, text) in given(instructions) {
             let item = match self.content()?.named(Kind::Instruction, name) {
-                Some(item) => {
-                    written.replace(item);
-                    item.clone()
-                }
+                Some(item) => item.clone(),
                 None => {
                     let made = self.write_new_instruction(Some(name), None)?;
                     self.keep_new(made, &mut written)?
@@ -188,7 +182,6 @@ impl<S: Store> Workspace<S> {
             let item = match self.content()?.named(Kind::Skill, name) {
                 Some(item) => {
                     written.absorb(self.write_skill_description(item.page()?, &md.description)?);
-                    written.replace(item);
                     item.clone()
                 }
                 None => {
@@ -222,7 +215,6 @@ impl<S: Store> Workspace<S> {
             let text = mcp_value::without_values(text)?;
             match self.content()?.named(Kind::McpServer, name) {
                 Some(item) => {
-                    written.replace(item);
                     written.absorb(self.write_text(item, &text)?);
                 }
                 None => {
@@ -252,7 +244,6 @@ impl<S: Store> Workspace<S> {
     ) -> Result<(), Error> {
         for (name, _) in items.iter().filter(|(_, item)| item.is_none()) {
             if let Some(item) = self.content()?.named(kind, name) {
-                written.replace(item);
                 written.absorb(self.write_delete_capability(item)?);
             }
         }

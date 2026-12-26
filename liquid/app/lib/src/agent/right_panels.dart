@@ -10,7 +10,7 @@ import '../browser/browser_history.dart';
 import '../browser/browser_pages.dart';
 import '../browser/browser_profiles.dart';
 import '../browser/server_tabs.dart';
-import '../diff/diff_model.dart';
+import '../controls.dart';
 import '../diff/diff_view.dart';
 import '../diff/diff_settings.dart';
 import '../rust/api/conversation.dart';
@@ -23,7 +23,6 @@ import '../terminal/thread_terminal.dart' show terminalLabel;
 import '../terminal/thread_terminals.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
 import 'agent_cards.dart';
 import '../workspace/section/section_links.dart' show Links;
 import 'browser_mini_player.dart';
@@ -869,7 +868,6 @@ class const ThreadRightPanel({
   required final RightPanels panels,
   required final DiffSettingsController diffSettings,
   required final SessionCardSettingsController cardSettings,
-  required final PatchParser parseDiff,
   required final ValueChanged<List<String>> onClose,
   required final ValueChanged<String> onCloseTerminal,
   required final ValueChanged<String> onAddToChat,
@@ -1015,20 +1013,13 @@ class const ThreadRightPanel({
           subagent: subagent,
           color: color,
         ),
-        BrowserPanelTab(:final page) when panels._browsers.asks(page) => Icon(
-          LucideIcons.bell,
-          size: WsMetrics.iconSm,
-          color: context.ws.warning,
-        ),
-        _ => Icon(
-          switch (tab) {
-            FilePanelTab() => LucideIcons.file,
-            LinkedThreadPanelTab() => LucideIcons.bot,
-            _ => tab.kind.icon,
-          },
-          size: WsMetrics.iconSm,
-          color: color,
-        ),
+        BrowserPanelTab(:final page) when panels._browsers.asks(page) =>
+          SmallIcon(LucideIcons.bell, context.ws.warning),
+        _ => SmallIcon(switch (tab) {
+          FilePanelTab() => LucideIcons.file,
+          LinkedThreadPanelTab() => LucideIcons.bot,
+          _ => tab.kind.icon,
+        }, color),
       };
     },
   );
@@ -1233,7 +1224,6 @@ class const ThreadRightPanel({
           settings: diffSettings,
           onOpenUrl: (url) => unawaited(openInBrowser(state, url)),
           onOpenFile: panels.openFile,
-          parse: parseDiff,
         );
       case SinglePanelTab():
         return SubagentsPanel(state: state);

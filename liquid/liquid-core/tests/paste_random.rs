@@ -1,6 +1,4 @@
-#![allow(clippy::unwrap_used)]
-
-mod common;
+use crate::common;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1298,7 +1296,7 @@ fn a_found_field_of_any_kind_keeps_or_reads_what_each_cell_says() {
             s.w.type_found(owner(), Origin::Ui, &cell, &region).unwrap();
             wanted[0] = Cell::Text("perhaps so".into());
         } else {
-            s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, to, &region)
+            s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, (to, None), &region)
                 .unwrap();
         }
         let database = s.w.database(&table).unwrap().unwrap();

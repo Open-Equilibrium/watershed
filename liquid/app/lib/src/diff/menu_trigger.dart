@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -20,11 +21,9 @@ class const MenuTrigger(
         mainAxisSize: .min,
         children: [
           Flexible(
-            child: Text(
+            child: OneLine(
               label,
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: Theme.of(context).textTheme.labelMedium
+              Theme.of(context).textTheme.labelMedium
                   ?.copyWith(fontWeight: weight),
             ),
           ),

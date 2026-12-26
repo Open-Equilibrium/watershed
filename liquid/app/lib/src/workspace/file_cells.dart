@@ -49,14 +49,7 @@ class const FileChips(
                 Icon(icon, size: _chipIcon, color: ws.textMuted),
                 const SizedBox(width: 4),
               ],
-              Flexible(
-                child: Text(
-                  name,
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: style,
-                ),
-              ),
+              Flexible(child: OneLine(name, style)),
               if (upload != null) ...[
                 const SizedBox(width: 4),
                 UploadBar(upload, width: 40),
@@ -214,17 +207,11 @@ class _FilesPickerState() extends State<FilesPicker> {
                   child: Row(
                     spacing: WsMetrics.space2,
                     children: [
-                      Icon(
-                        _iconOf(files[index]),
-                        size: WsMetrics.iconSm,
-                        color: ws.textMuted,
-                      ),
+                      SmallIcon(_iconOf(files[index]), ws.textMuted),
                       Expanded(
-                        child: Text(
+                        child: OneLine(
                           '${files[index].name} · ${sizeLabel(files[index].size)}',
-                          maxLines: 1,
-                          overflow: .ellipsis,
-                          style: uiStyle(ws.text),
+                          uiStyle(ws.text),
                         ),
                       ),
                     ],

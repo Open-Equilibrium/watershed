@@ -237,7 +237,7 @@ impl Region {
 
     fn spelled(&self, number: f64, digits: &str, format: &NumberFormat) -> String {
         let (sign, percent, least) = match &format.style {
-            NumberStyle::Plain => (String::new(), false, 0),
+            NumberStyle::Plain | NumberStyle::Address(_) => (String::new(), false, 0),
             NumberStyle::Percent => (String::new(), true, 0),
             NumberStyle::Currency(code) => (self.sign_of(code), false, 2),
         };

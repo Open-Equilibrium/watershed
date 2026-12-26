@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/session.dart';
@@ -147,11 +146,7 @@ Future<SessionState> showThread(
   addTearDown(state.dispose);
   await state.loadStart();
   if (open != null) await state.openThread(open, root: acmeRoot);
-  await pumpApp(
-    tester,
-    AgentShell(state: state, parseDiff: parsePatch),
-    size: size,
-  );
+  await pumpApp(tester, AgentShell(state: state), size: size);
   return state;
 }
 

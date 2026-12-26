@@ -1,6 +1,4 @@
-#![allow(clippy::unwrap_used)]
-
-mod common;
+use crate::common;
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjType, ROOT, ReadDoc};
@@ -8,9 +6,9 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use common::*;
 use liquid_core::{
-    Actor, Allows, AppAsset, AppFiles, BlockId, ChangeKind, Document, Error, Grant, Mutation,
-    Origin, PART, PageId, Permission, Purge, Request, Sensitive, Store, Target, Template, ViewId,
-    Write,
+    Actor, Allows, AppAsset, AppFiles, BlockId, ChangeKind, DiffLine, Document, Error, Grant,
+    Mutation, Origin, PART, PageId, Permission, Purge, Request, Sensitive, Store, Target, Template,
+    ViewId, Write,
 };
 use serde_json::{Value, json};
 
@@ -251,13 +249,13 @@ fn versions_undo_and_the_comparison_name_the_picture_of_their_time() {
         panic!("{changes:?}");
     };
     assert_eq!(change.kind, ChangeKind::Changed);
-    for part in [
-        "-Picture, 4 × 3, 29 bytes",
-        "+Picture, 8 × 6, 1.2 KB",
-        second.attachment.as_str(),
-    ] {
-        assert!(change.patch.contains(part), "{}", change.patch);
-    }
+    let of = |number: fn(&DiffLine) -> bool| {
+        let lines = change.lines.iter().filter(move |line| number(line));
+        lines.map(|line| line.text.as_str()).collect::<String>()
+    };
+    assert!(of(DiffLine::is_removed).contains("Picture, 4 × 3, 29 bytes"));
+    let added = of(DiffLine::is_added);
+    assert!(added.contains("Picture, 8 × 6, 1.2 KB") && added.contains(second.attachment.as_str()));
     shop.applied(3);
     assert_eq!(shop.held("logo.png"), Some(second));
     shop.w.undo(&owner()).unwrap().unwrap();

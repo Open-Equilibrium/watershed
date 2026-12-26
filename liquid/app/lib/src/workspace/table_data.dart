@@ -5,6 +5,7 @@ import '../rust/api/database.dart';
 import '../rust/api/joined.dart';
 import '../rust/api/workspace.dart';
 import 'cell_values.dart';
+import 'field_panel.dart' show ShownKind;
 import 'lookup.dart';
 import 'page_views.dart';
 import 'pending_setup.dart';
@@ -259,14 +260,15 @@ class TableData(
 
   Future<BridgeApplied> convert(
     String field,
-    BridgeFieldKind kind, {
+    ShownKind to, {
     bool several = false,
   }) => views.state.direct(
     (workspace) => workspace.convertField(
       table: block,
       field: field,
-      kind: kind,
+      kind: to.kind,
       several: several,
+      address: to.address,
       region: regionOf(numbers, days),
     ),
     (applied) => applied,

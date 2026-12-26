@@ -1,6 +1,4 @@
-#![allow(clippy::unwrap_used)]
-
-mod common;
+use crate::common;
 #[path = "../../../shared/capability-rules/tests/cases.rs"]
 mod shared_cases;
 

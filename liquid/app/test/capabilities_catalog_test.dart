@@ -2,7 +2,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/capabilities/area_state.dart';
 import 'package:liquid/src/capabilities/sidebar_row.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
@@ -144,28 +143,6 @@ void main() {
       expectNone(find.text('Delete folder…'));
       expectOne(inSidebar('calendar'));
     }
-  });
-
-  testWidgets('a closed folder says that an entry in it differs', (
-    tester,
-  ) async {
-    late final String calendar;
-    await kit.show(
-      tester,
-      seams: CapabilitySeams(
-        rowMark: (id) => id == calendar ? 'Differs' : null,
-      ),
-      arrange: (core) {
-        calendar = core.idOf('calendar.json');
-        _office(core);
-      },
-    );
-    double markTop() => tester.getCenter(inSidebar('Differs')).dy;
-    double rowTop(String row) => tester.getCenter(inSidebar(row)).dy;
-    expect(markTop(), rowTop('calendar'));
-    await tap(tester, inSidebar('Office'));
-    expect(markTop(), rowTop('Office'));
-    expectOne(find.bySemanticsLabel('Office, folder, collapsed, differs'));
   });
 
   testWidgets('Liquid’s own entries offer no edits', (tester) async {

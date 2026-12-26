@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use capability_rules::MAX_SERVER_NAME;
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use super::desired::{Plan, Verdict};
@@ -9,7 +9,7 @@ use super::server_tools::digest;
 use super::{
     Block, Blocks, Follows, MAX_ENTRIES, MAX_NAME, ToolChoice, check_name, json, room_beside,
 };
-use crate::store::failed;
+use crate::database::Database;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS capability_sets (
@@ -35,20 +35,12 @@ pub struct Sent {
     pub workspace: String,
     pub blocks: Vec<SentBlock>,
     pub own: Vec<String>,
-    #[serde(default)]
-    pub taken: Vec<TakenBlock>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct SentBlock {
     pub block: Block,
     pub id: Option<String>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct TakenBlock {
-    pub take_over: String,
-    pub block: Block,
 }
 
 impl Sent {
@@ -61,12 +53,6 @@ impl Sent {
         let differing: Vec<String> = differing.filter_map(|sent| sent.id.clone()).collect();
         let had = |id: &String| before.is_some_and(|before| before.own.contains(id));
         self.own.retain(|id| had(id) || !differing.contains(id));
-        let had = |take_over: &String| {
-            let mut taken = before.iter().flat_map(|before| &before.taken);
-            taken.any(|had| had.take_over == *take_over)
-        };
-        self.taken
-            .retain(|taken| had(&taken.take_over) || plan.own.contains(&taken.block));
         self.blocks
             .retain(|sent| plan.target.holds(&sent.block) && !kept(&sent.block));
         self
@@ -205,11 +191,9 @@ fn check_label(what: &str, text: &str) -> Result<(), String> {
 }
 
 pub(crate) fn load(db: &Connection) -> Result<Option<Sets>, String> {
-    db.query_row("SELECT sets FROM capability_sets", [], |row| {
+    db.found("SELECT sets FROM capability_sets", [], |row| {
         row.get::<_, String>(0)
-    })
-    .optional()
-    .map_err(failed)?
+    })?
     .map(|text| {
         serde_json::from_str(&text).map_err(|e| format!("The Meta-Harness store is damaged: {e}"))
     })
@@ -217,10 +201,8 @@ pub(crate) fn load(db: &Connection) -> Result<Option<Sets>, String> {
 }
 
 pub(crate) fn save(db: &Connection, sets: &Sets) -> Result<(), String> {
-    db.execute(
+    db.run(
         "INSERT OR REPLACE INTO capability_sets (only, sets) VALUES (0, ?1)",
         [json(sets)],
     )
-    .map(drop)
-    .map_err(failed)
 }

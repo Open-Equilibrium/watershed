@@ -649,6 +649,44 @@ void main() {
     expectNone(find.text('Change to Number'));
   });
 
+  testWidgets('a clash with a Phone makes the other field a Phone too', (
+    tester,
+  ) async {
+    await showBoth(tester);
+    kit
+      ..change(
+        mutation(
+          .setFieldAddress,
+          block: tickets,
+          field: kit.id('points'),
+          address: .phone,
+        ),
+      )
+      ..change(
+        mutation(
+          .setFieldKind,
+          block: requests,
+          field: kit.id('size'),
+          fieldKind: .number,
+        ),
+      );
+    await tester.pumpAndSettle();
+    await openFields(tester);
+    expectOne(find.text('Phone in Tickets, number in Requests'));
+    await tap(tester, find.byKey(Key('open field ${columnId('Size')}')));
+    expectOne(find.text('Make “Size” a phone number in Requests?'));
+    await tap(tester, find.text('Change to Phone'));
+    final size = kit.core
+        .database(requests)
+        .fields
+        .singleWhere((field) => field.id == kit.id('size'));
+    expect(
+      (size.kind, size.address),
+      (BridgeFieldKind.text, BridgeAddressKind.phone),
+    );
+    expectNone(find.text('Change to Phone'));
+  });
+
   testWidgets('a column takes a name of its own in the View and '
       'hides', (tester) async {
     await showBoth(tester);

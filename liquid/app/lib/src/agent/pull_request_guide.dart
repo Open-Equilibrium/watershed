@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../diff/diff_lines.dart';
 import '../diff/diff_model.dart';
+import '../highlight.dart';
 import '../rust/api/git.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -194,7 +196,7 @@ class _PullRequestGuideState() extends State<PullRequestGuide> {
               _Excerpt(
                 excerpt: excerpt,
                 file: files
-                    .where((file) => file.key == excerpt.key)
+                    .where((file) => file.file.path == excerpt.key)
                     .firstOrNull,
                 onOpenCode: widget.onOpenCode,
               ),
@@ -288,13 +290,16 @@ class const _Excerpt({
     final muted = smallStyle(ws.textMuted);
     final mono = monoStyle(context).copyWith(fontSize: WsMetrics.fsSmall);
     final old = excerpt.side == 'old';
-    final lines = [
-      for (final line in parsePatch(file?.patch ?? ''))
-        if (line.kind != .hunk)
-          if ((old ? line.oldNumber : line.newNumber) case final number?)
-            if (number >= excerpt.start && number <= excerpt.end) line,
+    final lines = switch (file) {
+      final file? => DiffLines(file.lines),
+      null => DiffLines.empty,
+    };
+    final picked = [
+      for (final (index, number) in (old ? lines.before : lines.after).indexed)
+        if (number > 0 && number >= excerpt.start && number <= excerpt.end)
+          index,
     ];
-    final shown = lines.take(_excerptMax).toList();
+    final shown = [for (final index in picked.take(_excerptMax)) lines[index]];
     return Container(
       decoration: roundedBox(null, border: ws.border),
       padding: const .all(WsMetrics.space2),
@@ -317,17 +322,15 @@ class const _Excerpt({
             Text('This file is not in the loaded diff.', style: muted)
           else ...[
             for (final line in shown)
-              Container(
-                color: switch (line.kind) {
-                  .added => ws.diffAdd,
-                  .removed => ws.diffDel,
-                  _ => null,
-                },
-                child: Text(line.text, style: mono),
+              UnifiedLineRow(
+                line: line,
+                language: languageOf(excerpt.path),
+                numbers: false,
+                wrap: true,
               ),
-            if (lines.length > shown.length)
+            if (picked.length > shown.length)
               Text(
-                'showing ${shown.length} of ${lines.length} diff lines',
+                'showing ${shown.length} of ${picked.length} diff lines',
                 style: muted,
               ),
           ],

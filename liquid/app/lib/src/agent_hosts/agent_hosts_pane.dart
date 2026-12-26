@@ -87,10 +87,9 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
     final changes = _versionChanges;
     final environment = widget.hosts.links.environmentOf(address);
     try {
-      final versions = await widget.hosts.links.versions(
-        address,
-        environment: environment,
-      );
+      final versions = await widget.hosts.links
+          .host(address, environment)
+          .capabilitiesVersions();
       if (!mounted || changes != _versionChanges) return;
       setState(
         () => _versionChecks[address] = (
@@ -111,11 +110,9 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
     });
     show(on);
     try {
-      await widget.hosts.links.setVersionCheck(
-        address,
-        on: on,
-        environment: environment,
-      );
+      await widget.hosts.links
+          .host(address, environment)
+          .capabilitiesSetVersionCheck(on);
       _versionChanges++;
       if (mounted) widget.saveOutcome(null);
     } on Object catch (error) {
@@ -450,11 +447,21 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
     final result = widget.hosts.capabilitiesResults.value[address];
     final apply = result?.apply;
     final retry = result?.retry;
-    if (result?.addSets != null || (apply ?? retry) == null) return null;
+    final review = result?.review;
+    if (result?.addSets != null || (apply ?? retry ?? review) == null) {
+      return null;
+    }
     return Padding(
       padding: const .only(right: WsMetrics.space3),
       child: apply != null
           ? _apply(context, name, apply)
+          : review != null
+          ? SecondaryButton(
+              label: 'Review',
+              semanticsLabel: 'Review what changed on $name',
+              color: context.ws.text,
+              onPressed: review,
+            )
           : SecondaryButton(
               label: 'Retry',
               icon: LucideIcons.rotateCcw,

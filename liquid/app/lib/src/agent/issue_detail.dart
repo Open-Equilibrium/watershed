@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../choice_rows.dart';
+import '../comment_field.dart';
 import '../controls.dart';
 import '../listening.dart';
 import '../menu.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
@@ -16,6 +18,7 @@ import '../workspace/markdown_view.dart';
 import 'failures.dart';
 import 'git_list.dart';
 import 'reactions.dart';
+import 'remote_comment.dart';
 
 final _drafts = <String, ({String body, String audience})>{};
 final _draftsChanged = ValueNotifier<int>(0);
@@ -183,9 +186,12 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
     if (mounted) setState(() => _loadingOlder = false);
   }
 
-  Future<void> _send() async {
-    final body = _comment.text;
-    if (body.trim().isEmpty) return;
+  bool _send(String _) {
+    unawaited(_post(_comment.text));
+    return true;
+  }
+
+  Future<void> _post(String body) async {
     final audience = _detail.commentAudiences ? _audience : null;
     final issue = _draftKey;
     _comment.clear();
@@ -257,10 +263,14 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
             spacing: WsMetrics.space2,
             children: [
               Expanded(
-                child: TextField(
-                  key: const Key('issue title'),
-                  controller: _title,
-                  autofocus: true,
+                child: WithoutKeys(
+                  builder: (keys) => TextField(
+                    key: const Key('issue title'),
+                    controller: _title,
+                    autofocus: true,
+                    inputFormatters: [keys],
+                    contextMenuBuilder: keys.menu,
+                  ),
                 ),
               ),
               GhostButton(
@@ -367,11 +377,15 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
         ),
         const SizedBox(height: WsMetrics.space4),
         if (_editingBody) ...[
-          TextField(
-            key: const Key('issue body'),
-            controller: _body,
-            minLines: 3,
-            maxLines: 12,
+          WithoutKeys(
+            builder: (keys) => TextField(
+              key: const Key('issue body'),
+              controller: _body,
+              minLines: 3,
+              maxLines: 12,
+              inputFormatters: [keys],
+              contextMenuBuilder: keys.menu,
+            ),
           ),
           Row(
             mainAxisAlignment: .end,
@@ -474,32 +488,16 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
           if (item.comment case final comment?)
             Padding(
               padding: const .only(top: WsMetrics.space3),
-              child: Column(
-                crossAxisAlignment: .stretch,
-                children: [
-                  Row(
-                    spacing: WsMetrics.space2,
-                    children: [
-                      Text(
-                        '${comment.author ?? 'Someone'} · ${activityTime(comment.at)}',
-                        style: muted.copyWith(fontWeight: WsMetrics.fwMedium),
-                      ),
-                      if (comment.internal)
-                        Text(
-                          'Internal note',
-                          style: muted.copyWith(color: ws.warning),
-                        ),
-                    ],
-                  ),
-                  MarkdownView(text: comment.body, chat: true),
-                  ReactionBar(
-                    key: ValueKey(comment.id),
-                    reactions: comment.reactions,
-                    canReact: _detail.canReact,
-                    onReact: (content, reacted) =>
-                        _react(comment.id, content, reacted),
-                  ),
-                ],
+              child: RemoteComment(
+                id: comment.id,
+                author: comment.author,
+                at: comment.at,
+                body: comment.body,
+                internal: comment.internal,
+                reactions: comment.reactions,
+                onReact: _detail.canReact
+                    ? (content, reacted) => _react(comment.id, content, reacted)
+                    : null,
               ),
             )
           else if (item.event case final event?)
@@ -513,61 +511,38 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
             ),
         const SizedBox(height: WsMetrics.space4),
         if (_detail.canComment)
-          CallbackShortcuts(
-            bindings: {
-              const SingleActivator(.enter, meta: true): () =>
-                  unawaited(_send()),
-              const SingleActivator(.enter, control: true): () =>
-                  unawaited(_send()),
-            },
-            child: Column(
-              crossAxisAlignment: .stretch,
-              spacing: WsMetrics.space2,
-              children: [
-                Semantics(
-                  label: 'Add a comment',
-                  child: TextField(
-                    key: const Key('issue comment'),
-                    controller: _comment,
-                    minLines: 2,
-                    maxLines: 8,
-                    decoration: InputDecoration(
-                      hintText: 'Leave a comment',
-                      filled:
-                          _detail.commentAudiences && _audience == 'internal',
-                      fillColor: ws.warning.withValues(alpha: 0.08),
-                    ),
-                  ),
-                ),
-                Row(
-                  mainAxisAlignment: .end,
-                  spacing: WsMetrics.space2,
-                  children: [
-                    if (_detail.commentAudiences)
-                      MenuButton<String>(
-                        key: const Key('issue comment audience'),
-                        tooltip: 'Comment audience',
-                        trigger: (open) => GhostButton(
-                          label: _audiences
-                              .firstWhere((a) => a.$1 == _audience)
-                              .$2,
-                          onPressed: () => open?.call(),
-                        ),
-                        onSelected: (audience) {
-                          setState(() => _audience = audience);
-                          _keepDraft();
-                        },
-                        entries: (choose) =>
-                            choiceRows(_audiences, _audience, choose),
-                      ),
-                    PrimaryButton(
-                      label: _busy ? 'Posting comment' : 'Comment',
-                      onPressed: () => unawaited(_send()),
-                    ),
-                  ],
-                ),
-              ],
+          CommentField(
+            fieldKey: const Key('issue comment'),
+            text: _comment,
+            hint: 'Leave a comment',
+            label: 'Add a comment',
+            send: _busy ? 'Posting comment' : 'Comment',
+            onSend: _send,
+            minLines: 2,
+            maxLines: 8,
+            style: Theme.of(context).textTheme.bodyLarge,
+            decoration: InputDecoration(
+              hintText: 'Leave a comment',
+              filled: _detail.commentAudiences && _audience == 'internal',
+              fillColor: ws.warning.withValues(alpha: 0.08),
             ),
+            extras: [
+              if (_detail.commentAudiences)
+                MenuButton<String>(
+                  key: const Key('issue comment audience'),
+                  tooltip: 'Comment audience',
+                  trigger: (open) => GhostButton(
+                    label: _audiences.firstWhere((a) => a.$1 == _audience).$2,
+                    onPressed: () => open?.call(),
+                  ),
+                  onSelected: (audience) {
+                    setState(() => _audience = audience);
+                    _keepDraft();
+                  },
+                  entries: (choose) =>
+                      choiceRows(_audiences, _audience, choose),
+                ),
+            ],
           )
         else
           Text('You cannot comment here.', style: muted),

@@ -1,6 +1,4 @@
-#![allow(clippy::unwrap_used)]
-
-mod common;
+use crate::common;
 
 use Cell::{Checkbox, Date, Empty, Number, Select, Text};
 use FieldKind as Kind;
@@ -240,7 +238,7 @@ fn a_person_changes_a_field_to_what_its_texts_say_in_their_region() {
             set_cell(&mut w, &t, &added, &f, value.clone());
         }
         let told = w.conversion(&t, &f, (to, false), &german()).unwrap();
-        w.convert_field(owner(), Origin::Ui, &t, &f, (to, false), &german())
+        w.convert_field(owner(), Origin::Ui, &t, &f, ((to, false), None), &german())
             .unwrap();
         let made = cells(&mut w, &t, &f, vec![]);
         assert_eq!(made, wanted, "{given:?} to {to:?}");

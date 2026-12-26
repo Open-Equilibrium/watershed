@@ -138,11 +138,7 @@ class _LanguagePickerState() extends State<LanguagePicker> {
                 isDense: true,
                 hintText: 'Search languages',
                 hintStyle: TextStyle(color: ws.textFaint),
-                prefixIcon: Icon(
-                  LucideIcons.search,
-                  size: WsMetrics.iconSm,
-                  color: ws.textFaint,
-                ),
+                prefixIcon: SmallIcon(LucideIcons.search, ws.textFaint),
                 contentPadding: const .symmetric(
                   horizontal: WsMetrics.space3,
                   vertical: WsMetrics.space2,

@@ -111,12 +111,7 @@ class _MoveThreadDialogState() extends State<_MoveThreadDialog> {
                       children: [
                         Text(title, style: TextStyle(color: ws.text)),
                         if (detail != null)
-                          Text(
-                            detail,
-                            maxLines: 1,
-                            overflow: .ellipsis,
-                            style: smallStyle(ws.textFaint),
-                          ),
+                          OneLine(detail, smallStyle(ws.textFaint)),
                       ],
                     ),
                   ),

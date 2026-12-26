@@ -3,13 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../rust/api/capabilities.dart';
-import '../rust/api/github.dart';
 import '../rust/api/hosts.dart';
-import '../rust/api/thread_tools.dart';
 import '../settings_file.dart';
 import '../text.dart';
 import '../workspace/workspace_switcher.dart' show unnamedWorkspace;
 import '../workspace/workspaces.dart';
+import 'host_capabilities.dart';
 
 export '../text.dart' show messageOf;
 
@@ -204,6 +203,7 @@ class const CapabilitiesResult(
   final VoidCallback? retry,
   final VoidCallback? apply,
   final VoidCallback? addSets,
+  final VoidCallback? review,
 });
 
 abstract interface class AgentHostLinks() {
@@ -215,70 +215,7 @@ abstract interface class AgentHostLinks() {
 
   String? environmentOf(String? address);
 
-  Future<BridgeFollows?> follows(String? address, {String? environment});
-
-  Future<void> follow(
-    String? address,
-    BridgeFollows follows, {
-    String? environment,
-  });
-
-  Future<BridgeApplyReport> apply(
-    String? address,
-    BridgeFollows follows,
-    BridgeCapabilities desired,
-    List<BridgeBlock> overwrite,
-    List<BridgeBlock> leave, {
-    String? environment,
-  });
-
-  Future<BridgeApplyReport> compare(
-    String? address,
-    String workspace,
-    BridgeCapabilities desired, {
-    String? environment,
-  });
-
-  Future<BridgeCapabilities> current(String? address, {String? environment});
-
-  Future<BridgeGitHubStatus> githubStatus(String? address);
-
-  Future<BridgeCheck> check(
-    String? address,
-    String file,
-    String text, {
-    required bool mcpServer,
-    String? environment,
-  });
-
-  Future<BridgeVersions> versions(String? address, {String? environment});
-
-  Future<void> setVersionCheck(
-    String? address, {
-    required bool on,
-    String? environment,
-  });
-
-  Future<List<String>> fixVersion(
-    String? address,
-    String server, {
-    String? environment,
-  });
-
-  Future<List<BridgeServerTools>> serverTools(
-    String? address, {
-    String? environment,
-  });
-
-  Future<BridgeServerTools> lookUpTools(
-    String? address,
-    String server, {
-    String? environment,
-  });
-
-  Future<BridgeFollowedSets> sets(String? address, {String? environment});
-
-  Future<Map<String, int>> setThreads(String? address, {String? environment});
+  HostCapabilities host(String? address, [String? environment]);
 
   void disconnect(String address);
 
@@ -424,11 +361,13 @@ class AgentHostsController({
   Future<void> refreshFollows(String? address) async {
     final choices = _followChoices;
     final environment = links.environmentOf(address);
-    final reported = await links.follows(address, environment: environment);
+    final reported = await links
+        .host(address, environment)
+        .capabilitiesFollows();
     if (choices != _followChoices) return;
     if (reported != null) return _remember(address, reported);
     final fallback = followsOf(address) ?? workspaces().current;
-    await links.follow(address, fallback, environment: environment);
+    await links.host(address, environment).capabilitiesFollow(fallback);
     await _remember(address, fallback);
   }
 
@@ -441,7 +380,7 @@ class AgentHostsController({
     final name = _nameOf(address, value);
     await _step(
       'Could not make $name follow ${follows.name}; nothing changed.',
-      () => links.follow(address, follows, environment: environment),
+      () => links.host(address, environment).capabilitiesFollow(follows),
     );
     await _step(
       '$name follows ${follows.name} now, but this device could not keep that.',

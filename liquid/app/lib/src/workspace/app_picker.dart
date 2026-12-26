@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
 import 'chooser.dart';
 import 'explorer.dart' show untitled;
 import 'section/section_links.dart' show pageLink;
@@ -27,10 +27,9 @@ Future<BridgeAppEntry?> pickApp(
         : app.name.isEmpty
         ? untitled
         : app.name,
-    icon: (app) => Icon(
+    icon: (app) => SmallIcon(
       app == null ? LucideIcons.plus : LucideIcons.appWindow,
-      size: WsMetrics.iconSm,
-      color: context.ws.textFaint,
+      context.ws.textFaint,
     ),
     rowKey: (app) => app == null ? const Key('new app') : Key('app ${app.id}'),
   );

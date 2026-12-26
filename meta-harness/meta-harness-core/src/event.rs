@@ -158,7 +158,6 @@ pub enum ChatEventState {
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
-#[serde(default)]
 pub struct ChatEvent {
     pub kind: ChatEventKind,
     pub state: ChatEventState,
@@ -247,7 +246,6 @@ pub struct SecretField {
     pub label: String,
     pub placeholder: Option<String>,
     pub secret: bool,
-    #[serde(default)]
     pub optional: bool,
 }
 

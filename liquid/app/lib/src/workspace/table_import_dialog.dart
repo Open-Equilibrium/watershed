@@ -14,7 +14,7 @@ import '../rust/api/database.dart';
 import '../rust/api/table_files.dart';
 import '../rust/api/workspace.dart';
 import '../rust/api/cells.dart' show BridgePasteQuestion;
-import 'field_panel.dart' show fieldKindIcon, fieldKindName;
+import 'field_panel.dart' show ShownField, ShownKind;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -24,6 +24,7 @@ import 'page_icon.dart';
 import 'paste_questions.dart';
 import 'region.dart';
 import 'table_import_model.dart';
+import 'value_change.dart';
 import 'workspace_state.dart';
 
 part 'table_import_columns.dart';
@@ -319,7 +320,7 @@ class _TableImportDialogState() extends State<TableImportDialog> {
             entries: (choose) => [
               for (final column in naming)
                 MenuRow(
-                  icon: fieldKindIcon(column.kind),
+                  icon: column.shown.icon,
                   label: '${titled(column.field)} is the same',
                   checked: column.into == sheet.sameBy,
                   onTap: () => choose(column.into!),
@@ -327,7 +328,7 @@ class _TableImportDialogState() extends State<TableImportDialog> {
             ],
             child: _PickFace(
               label: '${titled(by.field)} is the same',
-              icon: fieldKindIcon(by.kind),
+              icon: by.shown.icon,
             ),
           ),
         ),
@@ -409,7 +410,6 @@ class _TableImportDialogState() extends State<TableImportDialog> {
 
   Widget _changes(BuildContext context, BridgeSheetCheck sheet) {
     final ws = context.ws;
-    final faint = compactStyle(ws.textFaint);
     final more = sheet.changed - sheet.changes.length;
     return Column(
       crossAxisAlignment: .stretch,
@@ -438,15 +438,10 @@ class _TableImportDialogState() extends State<TableImportDialog> {
                             '${index > 0 ? ' · ' : ''}${titled(cell.field)}: ',
                         style: TextStyle(color: ws.textMuted),
                       ),
-                      if (cell.old.isNotEmpty)
-                        TextSpan(
-                          text: _shown(context, cell.kind, cell.old),
-                          style: faint.copyWith(decoration: .lineThrough),
-                        ),
-                      TextSpan(
-                        text:
-                            '${cell.old.isEmpty ? '' : ' → '}'
-                            '${_shown(context, cell.kind, cell.newValue)}',
+                      ...valueChange(
+                        ws,
+                        _shown(context, cell.kind, cell.old),
+                        _shown(context, cell.kind, cell.newValue),
                       ),
                     ],
                   ],

@@ -4,8 +4,9 @@ import '../format.dart';
 import '../rust/api/workspace.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/field_panel.dart' show fieldKindName;
+import '../workspace/field_panel.dart' show ShownKind;
 import '../workspace/lookup.dart' show titled;
+import '../workspace/value_change.dart';
 
 class const ValueLoss(final BridgeLoss loss, {super.key})
     extends StatelessWidget {
@@ -15,7 +16,7 @@ class const ValueLoss(final BridgeLoss loss, {super.key})
     final one = rows == 1;
     return switch (field.kind) {
       final kind? =>
-        '“${titled(field.name)}” becomes ${fieldKindName(kind)}. '
+        '“${titled(field.name)}” becomes ${ShownKind.of(kind).label}. '
             '$counted ${one ? 'value changes' : 'values change'}:',
       null when field.links =>
         '“${titled(field.name)}” no longer links to its Table. '
@@ -52,8 +53,9 @@ class const ValueLoss(final BridgeLoss loss, {super.key})
                   ),
                 Expanded(
                   flex: 3,
-                  child: Text(
-                    '${lost.from} → ${lost.to.isEmpty ? 'empty' : lost.to}',
+                  child: ValueChange(
+                    before: lost.from,
+                    after: lost.to.isEmpty ? 'empty' : lost.to,
                     style: compactStyle(ws.text),
                   ),
                 ),

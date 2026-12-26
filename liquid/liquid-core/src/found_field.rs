@@ -1,3 +1,4 @@
+use crate::address_kind::AddressKind;
 use crate::database::{self, convertible};
 use crate::database_query::search_rows;
 use crate::paste_fit::{Column, Fit, Orders};
@@ -63,7 +64,11 @@ pub(crate) fn read_as(
     region: &Region,
 ) -> Option<Cell> {
     match kind {
-        FieldKind::Text => Some(Cell::Text(given.text.clone())),
+        FieldKind::Text => {
+            let address = format.address();
+            let fits = address.is_none() || AddressKind::guessed(&given.text) == address;
+            fits.then(|| Cell::Text(given.text.clone()))
+        }
         FieldKind::Number => {
             let read = region.number(given, orders.number);
             let fits = read.filter(|read| !orders.other_currency(&read.style, &format.style));
@@ -195,12 +200,12 @@ impl<S: Store> Workspace<S> {
         origin: Origin,
         table: &BlockId,
         field: &FieldId,
-        kind: FieldKind,
+        (kind, address): (FieldKind, Option<AddressKind>),
         region: &Region,
     ) -> Result<Applied, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let field = database.field(field)?;
-        if !field.found {
+        if !field.found || address.is_some() && kind != FieldKind::Text {
             return Err(Error::WrongKind);
         }
         let same = kind == field.kind;
@@ -228,7 +233,11 @@ impl<S: Store> Workspace<S> {
             found: false,
             field: field.id.clone(),
             name: field.name.clone(),
-            format,
+            format: match (address, kind) {
+                (Some(address), _) => NumberFormat::of_address(address),
+                (None, FieldKind::Text) => NumberFormat::default(),
+                (None, _) => format.fitting(kind),
+            },
             link: field.link.clone().filter(|_| same),
             formula: match same {
                 true => field.formula.clone(),
@@ -250,17 +259,20 @@ impl<S: Store> Workspace<S> {
         origin: Origin,
         table: &BlockId,
         field: &FieldId,
-        to: (FieldKind, bool),
+        (to, address): ((FieldKind, bool), Option<AddressKind>),
         region: &Region,
     ) -> Result<Applied, Error> {
         let field = self.converting(table, field, to)?;
+        if address.is_some() && to.0 != FieldKind::Text {
+            return Err(Error::WrongKind);
+        }
         if field.kind == to.0 {
-            return Err(Error::NoChange);
+            return self.show_address(actor, origin, table, &field, address);
         }
         let read = self.read_found(table, &field, to, region)?;
         let found = FoundKind {
             several: to.1,
-            format: read.format,
+            format: address.map_or(read.format, NumberFormat::of_address),
             ..to.0.into()
         };
         let change = FieldChange {
@@ -275,6 +287,38 @@ impl<S: Store> Workspace<S> {
             ..TableChange::of(table.clone())
         }];
         self.change_tables(actor, origin, tables)
+    }
+
+    fn show_address(
+        &mut self,
+        actor: Actor,
+        origin: Origin,
+        table: &BlockId,
+        field: &Field,
+        address: Option<AddressKind>,
+    ) -> Result<Applied, Error> {
+        if field.format.address() == address {
+            return Err(Error::NoChange);
+        }
+        let (block, field) = (table.clone(), field.id.clone());
+        let mutation = match address {
+            Some(address) => Mutation::SetFieldAddress {
+                block,
+                field,
+                address,
+            },
+            None => Mutation::SetFieldKind {
+                block,
+                field,
+                kind: FieldKind::Text,
+                several: false,
+            },
+        };
+        self.apply(Request {
+            actor,
+            origin,
+            mutation,
+        })
     }
 
     pub fn conversion(
@@ -373,7 +417,7 @@ impl<S: Store> Workspace<S> {
         let found = find_kind(&numbers.cloned().collect::<Vec<_>>(), region, &[]);
         let format = match to == FieldKind::Number && found.kind == to {
             true if field.kind != FieldKind::Formula => found.format,
-            _ => field.format.clone(),
+            _ => field.format.clone().fitting(to),
         };
         let cells = said.into_iter().zip(&texts).map(|((row, given), text)| {
             let own = match (&given.own, to) {

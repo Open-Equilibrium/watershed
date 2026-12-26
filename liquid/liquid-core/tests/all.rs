@@ -1,0 +1,78 @@
+#![allow(clippy::unwrap_used)]
+
+mod agent_grants;
+mod agent_paste;
+mod agent_review;
+mod agent_tables;
+mod agents;
+mod app_cli;
+mod app_files;
+mod apps;
+#[path = "assign/main.rs"]
+mod assign;
+mod automations;
+#[path = "common/before.rs"]
+mod before;
+mod calculation;
+mod capabilities;
+mod capability_sets;
+mod change_rows;
+mod cli;
+mod cli_files;
+mod clipboard_cells;
+mod common;
+mod csv_file;
+mod database;
+mod file_values;
+mod file_values_model;
+mod fill_step;
+mod formula;
+mod found_field;
+mod found_kind;
+mod held_rows;
+mod hidden_rows;
+mod moved_text;
+mod page_edits;
+mod page_hidden;
+mod paste_random;
+mod people_review;
+mod private_text;
+mod purge_model;
+mod repository_sources;
+mod several_values;
+mod sources;
+mod step_conditions;
+mod sub_groups;
+mod table_changes;
+mod table_export;
+mod table_fill;
+mod table_import;
+mod table_paste;
+mod table_round_trip;
+#[path = "templates/main.rs"]
+mod templates;
+mod value_loss;
+mod whiteboard;
+#[path = "workspace/main.rs"]
+mod workspace;
+
+#[test]
+fn this_program_names_every_test_file() {
+    let named = include_str!("all.rs");
+    let tests = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let missing: Vec<String> = std::fs::read_dir(tests)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            path.extension().is_some_and(|kind| kind == "rs") || path.join("main.rs").exists()
+        })
+        .map(|path| path.file_stem().unwrap().to_str().unwrap().to_owned())
+        .filter(|name| !["all", "memory"].contains(&name.as_str()))
+        .filter(|name| !named.lines().any(|line| line == format!("mod {name};")))
+        .collect();
+    assert_eq!(
+        missing,
+        Vec::<String>::new(),
+        "tests/all.rs does not name them, so they never run"
+    );
+}

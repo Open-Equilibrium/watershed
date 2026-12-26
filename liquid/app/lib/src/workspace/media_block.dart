@@ -59,13 +59,7 @@ abstract final class MediaPlatform() {
       (await getSaveLocation(suggestedName: name))?.path;
 }
 
-const _shownImages = {
-  'image/png',
-  'image/jpeg',
-  'image/gif',
-  'image/webp',
-  'image/bmp',
-};
+const _shownImages = {...pictureTypes, 'image/bmp'};
 
 String sizeLabel(int bytes) {
   const units = ['bytes', 'KB', 'MB', 'GB', 'TB'];
@@ -298,14 +292,7 @@ class const _FileLine({
             child: Icon(LucideIcons.file, size: 14, color: ws.textMuted),
           ),
           const SizedBox(width: WsMetrics.space3),
-          Expanded(
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: uiStyle(ws.text),
-            ),
-          ),
+          Expanded(child: OneLine(name, uiStyle(ws.text))),
           const SizedBox(width: WsMetrics.space3),
           trailing,
         ],

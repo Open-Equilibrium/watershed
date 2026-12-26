@@ -497,18 +497,15 @@ class _DrawingFullScreenState() extends State<DrawingFullScreen> {
               decoration: ruledBox(ws, ws.card),
               child: Row(
                 children: [
-                  Icon(
+                  SmallIcon(
                     paged ? LucideIcons.file : LucideIcons.presentation,
-                    size: WsMetrics.iconSm,
-                    color: ws.textMuted,
+                    ws.textMuted,
                   ),
                   const SizedBox(width: WsMetrics.space2),
                   Flexible(
-                    child: Text(
+                    child: OneLine(
                       _board.title,
-                      maxLines: 1,
-                      overflow: .ellipsis,
-                      style: compactStyle(ws.text, WsMetrics.fwMedium),
+                      compactStyle(ws.text, WsMetrics.fwMedium),
                     ),
                   ),
                   const Spacer(),

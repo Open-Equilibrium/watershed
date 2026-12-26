@@ -239,12 +239,7 @@ class _CodeBlockState() extends TextBlockState<CodeBlock> {
             onClosed: focus.requestFocus,
           ),
           Expanded(
-            child: Text(
-              '· snippet, never runs',
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: compactStyle(ws.textFaint),
-            ),
+            child: OneLine('· snippet, never runs', compactStyle(ws.textFaint)),
           ),
           MenuButton<VoidCallback>(
             key: const Key('code options'),

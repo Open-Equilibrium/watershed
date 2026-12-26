@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../addressed_text.dart';
 import '../controls.dart';
@@ -11,11 +10,9 @@ import '../theme/light_seam.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'app_view.dart';
-import 'table_cells.dart';
 import '../session/agents_state.dart' show HostAgent;
-import 'history_dialog.dart' show actorName;
+import 'history_dialog.dart' show actorName, whenOf;
 import 'workspace_state.dart';
-import '../format.dart';
 
 String draftWriter(
   WorkspaceState state,
@@ -317,10 +314,6 @@ class _AppVersionsViewState() extends State<AppVersionsView> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final locale = intlLocale(
-      Localizations.localeOf(context),
-      DateFormat.localeExists,
-    );
     final muted = appType(
       WsMetrics.fsCompact,
       WsMetrics.lhCompact,
@@ -376,9 +369,7 @@ class _AppVersionsViewState() extends State<AppVersionsView> {
                     SizedBox(
                       width: WsMetrics.widthTime,
                       child: Text(
-                        version.at == 0
-                            ? ''
-                            : '${DateFormat.MMMd(locale).format(DateTime.fromMillisecondsSinceEpoch(version.at))} ${formatClockMs(version.at)}',
+                        version.at == 0 ? '' : whenOf(version.at),
                         style: muted,
                       ),
                     ),
@@ -396,13 +387,7 @@ class _AppVersionsViewState() extends State<AppVersionsView> {
                         overflow: .ellipsis,
                       ),
                     ),
-                    Expanded(
-                      child: Text(
-                        version.summary,
-                        maxLines: 1,
-                        overflow: .ellipsis,
-                      ),
-                    ),
+                    Expanded(child: OneLine(version.summary, null)),
                     if (version.inUse)
                       Container(
                         padding: const .symmetric(horizontal: WsMetrics.space2),

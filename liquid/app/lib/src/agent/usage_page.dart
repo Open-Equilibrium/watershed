@@ -222,15 +222,13 @@ class _UsagePageState() extends State<UsagePage> with Listening {
               Expanded(
                 child: _onLimits || period == null
                     ? const SizedBox.shrink()
-                    : Text(
+                    : OneLine(
                         period.sinceTime != null && period.untilTime != null
                             ? '${formatUsageMoment(period.sinceTime!)} to '
                                   '${formatUsageMoment(period.untilTime!)}'
                             : '${formatDayShort(period.sinceDay)} to '
                                   '${formatDayShort(period.untilDay)}',
-                        maxLines: 1,
-                        overflow: .ellipsis,
-                        style: smallStyle(ws.textMuted),
+                        smallStyle(ws.textMuted),
                       ),
               ),
               LiquidIconButton(
@@ -455,11 +453,7 @@ class _UsagePageState() extends State<UsagePage> with Listening {
         if (failed)
           Tooltip(
             message: 'Some agent hosts could not report usage',
-            child: Icon(
-              LucideIcons.triangleAlert,
-              size: WsMetrics.iconSm,
-              color: ws.warning,
-            ),
+            child: SmallIcon(LucideIcons.triangleAlert, ws.warning),
           ),
       ],
     );

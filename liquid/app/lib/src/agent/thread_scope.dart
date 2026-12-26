@@ -129,13 +129,7 @@ class _ThreadScopeButtonState() extends State<ThreadScopeButton> {
               onPressed: open,
             ),
             if (settings.hiddenHosts.isNotEmpty)
-              IgnorePointer(
-                child: Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(color: ws.warning, shape: .circle),
-                ),
-              ),
+              IgnorePointer(child: ColourDot(ws.warning, size: 6)),
           ],
         ),
         entries: _entries,

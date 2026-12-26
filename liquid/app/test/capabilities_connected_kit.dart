@@ -70,6 +70,7 @@ class ConnectedKit() {
       workspace: workspace,
       hosts: hosts,
       folder: folder,
+      openAgentHosts: () {},
     );
     addTearDown(() {
       connected.dispose();
