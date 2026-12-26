@@ -113,6 +113,10 @@ pub(crate) fn key(host: &str, thread: &str) -> String {
     serde_json::json!([host, thread]).to_string()
 }
 
+fn time_or_past(text: &str) -> i64 {
+    text.parse().unwrap_or(0)
+}
+
 fn read(entry: &Entry) -> Option<AgentGrant> {
     let text = |key| entry.get(key).filter(|text| !text.is_empty());
     Some(AgentGrant {
@@ -123,8 +127,8 @@ fn read(entry: &Entry) -> Option<AgentGrant> {
         profile: AgentProfileId::new(entry.get(PROFILE)?),
         role: text(ROLE).map(RoleId::stored),
         area: text(AREA).map(AreaId::stored),
-        expires: text(EXPIRES).and_then(|text| text.parse().ok()),
-        allowed: text(ALLOWED).and_then(|text| text.parse().ok()),
+        expires: text(EXPIRES).map(time_or_past),
+        allowed: text(ALLOWED).map(time_or_past),
         state: GrantState::of(entry.get(STATE)?)?,
     })
 }

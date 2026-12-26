@@ -93,6 +93,7 @@ mod loss;
 mod markdown;
 mod markdown_escape;
 mod markdown_growing;
+mod marks;
 mod mcp_value;
 mod mention;
 mod model;
@@ -243,7 +244,7 @@ pub use capability::{
 pub use capability_folder::{CapabilityFolder, CliEntry, FolderItem, FolderKind};
 pub use capability_sent::{CapabilityKind, CapabilityName, ForHost, SentCapabilities};
 pub use capability_set::{CapabilitySet, ExportedSet};
-pub use capability_taken::{TakenOver, TakenSet, TakenSets, cut_name, unlike};
+pub use capability_taken::{CapabilityVersions, TakenOver, TakenSet, TakenSets, cut_name, unlike};
 pub use capability_tools::{MAX_TOOLS, ToolChoice};
 pub use capability_transfer::CapabilityExport;
 pub use change_rows::{CellChange, ChangeRows, MAX_CHANGED_ROWS, PlannedRow};
@@ -267,8 +268,8 @@ pub use conversation::{
 };
 pub use csv_file::{CsvFile, MAX_IMPORTED_CELLS, MAX_IMPORTED_ROWS, read_csv};
 pub use database::{
-    Conversion, Database, Field, LinkedRow, MAX_FIELDS, MAX_FILES, MAX_OPTIONS, NumberFormat,
-    NumberStyle, Row, SelectOption, Surplus,
+    Database, Field, LinkedRow, MAX_FIELDS, MAX_FILES, MAX_OPTIONS, NumberFormat, NumberStyle, Row,
+    SelectOption, Surplus,
 };
 pub use database_query::{Filter, GroupUnit, MAX_FILTER_TEXT, Match, RowQuery, Rows, Sort};
 pub use drawing::{
@@ -284,7 +285,7 @@ pub use formula::{
     Failure, Formula, MAX_FORMULA, MAX_NESTING, MAX_TEXT, Operand, Reference, Resolve, Syntax,
     Value,
 };
-pub use found_field::{NewField, Typed, TypedCell};
+pub use found_field::{Conversion, NewField, Typed, TypedCell};
 pub use found_kind::{FoundKind, RowNames, find_kind};
 pub use grouping::{Group, Groups, SubCell, SubGroup, SubGrouping, SubGroups};
 pub use history::{Action, CopiedRun, Document, Operation, Permission, Purge, RevertKind};
@@ -348,6 +349,7 @@ pub use search::{
     search_words,
 };
 pub use section::{Paragraph, Run, SectionEdit, TextMark};
+pub use section_value::NOT_COMPUTED;
 pub use shown_id::{MAX_PREFIX, NumberedId};
 pub use skipped_step::{SkipReason, Skipped, SkippedStep, StepKind};
 pub use source::{SourceEntry, SourceKind, SourceUser};
@@ -377,6 +379,7 @@ pub use table_paste::{
 };
 pub use table_range::{CellRange, RangeRow, RangeSummary, RangeTable};
 pub use template::{Copied, CopiedPart};
+pub use text_diff::{DiffLine, differing_lines, ignoring_spaces, patch_lines};
 pub use tidy::{BIG_LOOSE_CHUNKS, LooseDocument, PackedDocument};
 pub use told_name::quoted;
 pub use total::{FieldTotal, Total};

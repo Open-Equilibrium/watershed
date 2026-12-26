@@ -10,6 +10,7 @@ import '../session/agents_state.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../while_shown.dart';
 import '../workspace/explorer.dart';
 import '../workspace/open_aside.dart';
 import '../workspace/page_icon.dart';
@@ -36,7 +37,7 @@ class _AgentsSectionState() extends State<AgentsSection> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return WhileShown(
       listenable: .merge([
         agents.list,
         agents.open,
@@ -45,7 +46,7 @@ class _AgentsSectionState() extends State<AgentsSection> {
         widget.state.recent,
         widget.state.thread.status,
       ]),
-      builder: (context, _) => Column(
+      builder: (context) => Column(
         crossAxisAlignment: .stretch,
         children: [
           MouseRegion(

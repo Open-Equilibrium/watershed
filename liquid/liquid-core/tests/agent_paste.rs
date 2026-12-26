@@ -225,7 +225,7 @@ fn a_pasted_table_goes_with_its_revert_unless_a_person_worked_in_it() {
 
     let (worked, table) = pasted(&mut desk);
     desk.person(Mutation::AddRow {
-        block: table.clone(),
+        block: table,
         place: Place::Last,
         cells: Vec::new(),
     });

@@ -95,85 +95,83 @@ class _ProjectPickerState() extends State<_ProjectPicker> {
               crossAxisAlignment: .stretch,
               children: [
                 Flexible(
-                  child: SingleChildScrollView(
-                    child: ChoiceList(
-                      count: count,
-                      initial: typed.isEmpty ? 0 : 1,
-                      resetOn: typed,
-                      headings: {if (found.isNotEmpty) 1: 'Projects'},
-                      header: Padding(
-                        padding: const .only(bottom: WsMetrics.space2),
-                        child: TextField(
-                          key: const Key('project search'),
-                          autofocus: true,
-                          onChanged: (text) => setState(() => _query = text),
-                          style: const TextStyle(fontSize: WsMetrics.fsCompact),
-                          decoration: InputDecoration(
-                            isDense: true,
-                            hintText: 'Search projects',
-                            prefixIcon: Icon(
-                              LucideIcons.search,
-                              size: WsMetrics.iconSm,
-                              color: ws.textFaint,
-                            ),
-                            prefixIconConstraints: const BoxConstraints(
-                              minWidth: 28,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: .circular(WsMetrics.radius),
-                            ),
+                  child: ChoiceList(
+                    count: count,
+                    initial: typed.isEmpty ? 0 : 1,
+                    resetOn: typed,
+                    headings: {if (found.isNotEmpty) 1: 'Projects'},
+                    header: Padding(
+                      padding: const .only(bottom: WsMetrics.space2),
+                      child: TextField(
+                        key: const Key('project search'),
+                        autofocus: true,
+                        onChanged: (text) => setState(() => _query = text),
+                        style: const TextStyle(fontSize: WsMetrics.fsCompact),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          hintText: 'Search projects',
+                          prefixIcon: Icon(
+                            LucideIcons.search,
+                            size: WsMetrics.iconSm,
+                            color: ws.textFaint,
+                          ),
+                          prefixIconConstraints: const BoxConstraints(
+                            minWidth: 28,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: .circular(WsMetrics.radius),
                           ),
                         ),
                       ),
-                      onChoose: (index) => widget.choose((
-                        add: index == count - 1,
-                        root: index == 0 || index == count - 1
-                            ? null
-                            : found[index - 1],
-                      )),
-                      itemBuilder: (context, index, _) {
-                        if (index == 0) {
-                          return _Row(
-                            key: const Key('project no project'),
-                            icon: LucideIcons.folderOpen,
-                            label: 'No project',
-                            current: current == null,
-                          );
-                        }
-                        if (index == count - 1) {
-                          return _Row(
-                            key: const Key('project add'),
-                            icon: LucideIcons.plus,
-                            label: 'Add project…',
-                          );
-                        }
-                        final root = found[index - 1];
-                        Widget row(Widget? trailing) => _Row(
-                          key: Key('project $root'),
-                          icon: LucideIcons.folder,
-                          label: projectName(root),
-                          detail: root,
-                          current: root == current,
-                          trailing: trailing,
-                        );
-                        if (!widget.state.projects.canRemove(root)) {
-                          return row(null);
-                        }
-                        return RowMenu(
-                          actions: [
-                            RowAction(
-                              'Remove project',
-                              () => unawaited(
-                                widget.state.removeProject(root).then((_) {
-                                  if (mounted) setState(() {});
-                                }),
-                              ),
-                            ),
-                          ],
-                          builder: (context, menu, _) => row(menu),
-                        );
-                      },
                     ),
+                    onChoose: (index) => widget.choose((
+                      add: index == count - 1,
+                      root: index == 0 || index == count - 1
+                          ? null
+                          : found[index - 1],
+                    )),
+                    itemBuilder: (context, index) {
+                      if (index == 0) {
+                        return _Row(
+                          key: const Key('project no project'),
+                          icon: LucideIcons.folderOpen,
+                          label: 'No project',
+                          current: current == null,
+                        );
+                      }
+                      if (index == count - 1) {
+                        return _Row(
+                          key: const Key('project add'),
+                          icon: LucideIcons.plus,
+                          label: 'Add project…',
+                        );
+                      }
+                      final root = found[index - 1];
+                      Widget row(Widget? trailing) => _Row(
+                        key: Key('project $root'),
+                        icon: LucideIcons.folder,
+                        label: projectName(root),
+                        detail: root,
+                        current: root == current,
+                        trailing: trailing,
+                      );
+                      if (!widget.state.projects.canRemove(root)) {
+                        return row(null);
+                      }
+                      return RowMenu(
+                        actions: [
+                          RowAction(
+                            'Remove project',
+                            () => unawaited(
+                              widget.state.removeProject(root).then((_) {
+                                if (mounted) setState(() {});
+                              }),
+                            ),
+                          ),
+                        ],
+                        builder: (context, menu, _) => row(menu),
+                      );
+                    },
                   ),
                 ),
                 if (typed.isNotEmpty && found.isEmpty)

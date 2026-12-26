@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 
 import '../rust/api/cells.dart';
 import '../rust/api/database.dart';
+import '../rust/api/joined.dart';
 import '../rust/api/workspace.dart';
 import 'cell_values.dart';
 import 'field_panel.dart' show ShownKind;
@@ -18,20 +19,6 @@ typedef RowGroup = ({BridgeCell group, BridgeCell? sub});
 class const TableWriter(final PageViews views, final String block) {
   String? get onPage => views.page.isEmpty ? null : views.page;
 
-  BridgeMutation changeKind(
-    String field,
-    ShownKind to, {
-    bool several = false,
-  }) => switch (to.address) {
-    final address? => change(.setFieldAddress, field: field, address: address),
-    null => change(
-      .setFieldKind,
-      field: field,
-      fieldKind: to.kind,
-      on: several,
-    ),
-  };
-
   BridgeMutation change(
     BridgeMutationKind kind, {
     String? row,
@@ -44,7 +31,6 @@ class const TableWriter(final PageViews views, final String block) {
     int color = 0,
     BridgeFieldKind? fieldKind,
     BridgeNumberFormat? format,
-    BridgeAddressKind? address,
     String? option,
     String? link,
     String? prefix,
@@ -65,7 +51,6 @@ class const TableWriter(final PageViews views, final String block) {
     color: color,
     fieldKind: fieldKind,
     format: format,
-    address: address,
     option: option,
     link: link,
     prefix: prefix,
@@ -271,6 +256,34 @@ class TableData(
     'cell/$block/${row.id}/$field',
     cellOf(row, field),
     row,
+  );
+
+  Future<BridgeApplied> convert(
+    String field,
+    ShownKind to, {
+    bool several = false,
+  }) => views.state.direct(
+    (workspace) => workspace.convertField(
+      table: block,
+      field: field,
+      kind: to.kind,
+      several: several,
+      address: to.address,
+      region: regionOf(numbers, days),
+    ),
+    (applied) => applied,
+  );
+
+  Future<BridgeConversion> conversion(
+    String field,
+    BridgeFieldKind kind, {
+    bool several = false,
+  }) => views.state.workspace.conversion(
+    table: block,
+    field: field,
+    kind: kind,
+    several: several,
+    region: regionOf(numbers, days),
   );
 
   Future<BridgeTyped> typeFound(String row, String field, String text) =>

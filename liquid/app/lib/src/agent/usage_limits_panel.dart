@@ -114,7 +114,7 @@ class UsageLimitsPanel(final SessionState state) extends ChangeNotifier {
   }
 
   Future<HostLimits?> _fetch(HostBackend host) async {
-    final address = thread.draft ? thread.startHostAddress : thread.address;
+    final address = thread.viewAddress;
     final environment = state.environmentOf(address);
     final turn = ++_turn;
     final started = credits.mark();

@@ -60,7 +60,7 @@ class const PullRequestTab({
             environment: state.thread.key.environment,
             pr: pr,
             detail: detail,
-            onRefresh: git.readPullRequest,
+            onRefresh: git.refreshPullRequest,
             diffSettings: diffSettings,
           ),
         );

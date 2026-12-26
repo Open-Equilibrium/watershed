@@ -63,11 +63,9 @@ fn main() {
         .collect();
     let ids: Vec<RowId> = (0..rows).map(|_| RowId::new().unwrap()).collect();
     let change = |added: bool, round: usize| {
-        let rows = ids.iter().enumerate().map(|(row, id)| RowChange {
-            row: id.clone(),
-            added,
-            kept: false,
-            cells: fields
+        let made = if added { RowChange::new } else { RowChange::of };
+        let rows = ids.iter().enumerate().map(|(row, id)| {
+            let cells = fields
                 .iter()
                 .enumerate()
                 .map(|(at, field)| {
@@ -77,7 +75,8 @@ fn main() {
                     };
                     (field.field.clone(), value)
                 })
-                .collect(),
+                .collect();
+            made(id.clone(), cells)
         });
         TableChange {
             fields: if added { fields.clone() } else { Vec::new() },

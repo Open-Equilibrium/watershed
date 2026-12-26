@@ -76,7 +76,7 @@ void main() {
     expectOne(find.text('0 of 0'));
     await tap(tester, find.text('Empty (0 rows)'));
     await tap(tester, find.text('Broken (0 rows)'));
-    expectOne(find.text('Could not preview this file.'));
+    expectOne(find.text('This table is unavailable.'));
 
     files.browse();
     await tester.pumpAndSettle();

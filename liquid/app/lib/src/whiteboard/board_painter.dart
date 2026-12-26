@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -6,6 +7,7 @@ import '../rust/api/drawing.dart';
 import '../theme/tokens.g.dart';
 import 'board.dart';
 import 'board_controller.dart';
+import 'board_picture.dart';
 import 'ink_geometry.dart';
 
 class const Draft({
@@ -29,8 +31,11 @@ class BoardPainter({
   required final String? editing,
   final bool dots = false,
   final double pixelRatio = 1,
+  final BoardPicture? kept,
+  final Offset? Function()? place,
+  Listenable? moved,
 }) extends CustomPainter {
-  this : super(repaint: board);
+  this : super(repaint: .merge([board, moved]));
 
   bool get paper => board.paged;
 
@@ -47,12 +52,72 @@ class BoardPainter({
       size.width / zoom,
       size.height / zoom,
     );
-    board.pictures.beginFrame();
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     if (dots) _dots(canvas, size);
-    canvas.scale(zoom);
-    canvas.translate(-board.origin.dx, -board.origin.dy);
+    if (_kept(size, view) case (final image, final within)?) {
+      canvas
+        ..save()
+        ..scale(1 / pixelRatio)
+        ..drawImage(image, -within, Paint())
+        ..restore();
+      _place(canvas);
+    } else {
+      _place(canvas);
+      _stored(canvas, view);
+    }
+    _draft(canvas);
+    canvas.restore();
+    _selection(canvas);
+  }
+
+  void _place(Canvas canvas) => canvas
+    ..scale(board.zoom)
+    ..translate(-board.origin.dx, -board.origin.dy);
+
+  static double _pastPixel(double at) =>
+      ((at - at.floorToDouble()) * 65536).roundToDouble() / 65536;
+
+  (ui.Image, Offset)? _kept(Size size, Rect view) {
+    final kept = this.kept;
+    if (kept == null || board.paged) return null;
+    final at = place?.call();
+    if (at == null) {
+      kept.drop();
+      return null;
+    }
+    final within = Offset(
+      _pastPixel(at.dx * pixelRatio),
+      _pastPixel(at.dy * pixelRatio),
+    );
+    final look = (
+      board.elements,
+      board.origin,
+      board.zoom,
+      board.handDrawn,
+      board.pictures.drawn,
+      size,
+      pixelRatio,
+      within,
+      ws,
+      hidden,
+      editing,
+    );
+    if (identical(draft, Draft.none)) {
+      kept
+        ..drop()
+        ..see(look);
+      return null;
+    }
+    final image = kept.of(look, size, pixelRatio, within, (canvas) {
+      _place(canvas);
+      _stored(canvas, view);
+    });
+    return image == null ? null : (image, within);
+  }
+
+  void _stored(Canvas canvas, Rect view) {
+    board.pictures.beginFrame();
     board.pages?.paint(canvas, view, board.zoom * pixelRatio);
     for (final beneath in [true, false]) {
       for (final element in board.elements) {
@@ -62,9 +127,6 @@ class BoardPainter({
         paintElement(canvas, element);
       }
     }
-    _draft(canvas);
-    canvas.restore();
-    _selection(canvas);
   }
 
   void _dots(Canvas canvas, Size size) {

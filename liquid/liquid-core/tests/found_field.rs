@@ -2,9 +2,10 @@ use crate::common;
 
 use common::*;
 use liquid_core::{
-    AddressKind, BlockId, Cell, Error, Field, FieldChange, FieldId, FieldKind, Mutation, NewOption,
-    NumberFormat, NumberStyle, OptionId, Origin, Region, RowChange, RowId, TableChange, Typed,
-    TypedCell,
+    AddressKind, Applied, AutomationSetup, BlockId, Cell, CellRange, Clipboard, Document, Error,
+    Field, FieldChange, FieldId, FieldKind, MemoryStore, Mutation, NewOption, NumberFormat,
+    NumberStyle, OptionId, Origin, Paste, PasteMisfit, PasteTarget, Pasted, RangeRow, RangeTable,
+    Region, RowChange, RowId, Step, TableChange, Trigger, Typed, TypedCell,
 };
 
 struct Sheet {
@@ -148,6 +149,24 @@ fn a_typed_address_gives_its_kind_until_a_value_is_none() {
 }
 
 #[test]
+fn an_address_no_browser_can_read_stays_as_typed() {
+    for typed in [
+        "https://haas.example:99999",
+        "https://[::1",
+        "https://haas%20.example",
+    ] {
+        let mut s = sheet();
+        s.typed(0, "https://adler.example").unwrap();
+        let turned = s.typed(1, typed).unwrap().turned.unwrap();
+        assert_eq!((turned.0, turned.1.address()), (FieldKind::Text, None));
+        assert_eq!(
+            [0, 1].map(|row| s.shown(row)),
+            ["https://adler.example", typed]
+        );
+    }
+}
+
+#[test]
 fn a_kind_chosen_for_a_found_field_can_be_an_address() {
     let (url, phone) = (AddressKind::Url, AddressKind::Phone);
     for (typed, kind, address, wanted) in [
@@ -217,6 +236,76 @@ fn a_number_of_another_currency_does_not_fit() {
     assert_eq!(s.kind(1, "7"), None);
     assert_eq!(s.cells()[1], Some(Cell::Number(7.0)));
     assert_eq!(s.kind(2, "€8"), Some(FieldKind::Text));
+}
+
+#[test]
+fn a_number_with_a_currency_fits_a_plain_number_as_it_does_pasted() {
+    let mut s = sheet();
+    s.typed(0, "7").unwrap();
+    assert_eq!(s.kind(1, "€5"), None);
+    assert_eq!(s.cells()[1], Some(Cell::Number(5.0)));
+    assert_eq!(s.read().format.style, NumberStyle::Plain);
+}
+
+#[test]
+fn options_made_from_text_ignore_case_and_never_join_two_there_are() {
+    let mut s = sheet();
+    for (row, text) in ["Open", "open", "OPEN"].into_iter().enumerate() {
+        s.typed(row, text).unwrap();
+    }
+    let (table, field) = (s.table.clone(), s.field.clone());
+    let choose = |s: &mut Sheet| {
+        let select = (FieldKind::Select, None);
+        s.w.choose_found_kind(owner(), Origin::Ui, &table, &field, select, &region())
+            .unwrap();
+        let options = s.read().options.into_iter();
+        let shown: Vec<String> = (0..3).map(|row| s.shown(row)).collect();
+        (options.map(|it| it.name).collect::<Vec<_>>(), shown)
+    };
+    let (options, shown) = choose(&mut s);
+    assert_eq!(
+        (options, shown),
+        (vec!["Open".into()], vec!["Open".to_owned(); 3])
+    );
+
+    s.w.undo(&owner()).unwrap();
+    let texts = ["Open", "open", "OPEN"].into_iter().zip(s.rows.clone());
+    let texts = texts.map(|(text, row)| {
+        let text = Cell::Text(text.into());
+        RowChange::of(row, vec![(field.clone(), text)])
+    });
+    let options = ["OPEN", "open"].map(|name| NewOption {
+        field: field.clone(),
+        option: OptionId::new().unwrap(),
+        name: name.into(),
+        color: 0,
+    });
+    for (kind, options, rows) in [
+        (FieldKind::Select, options.to_vec(), Vec::new()),
+        (FieldKind::Text, Vec::new(), texts.collect()),
+    ] {
+        let turned = FieldChange {
+            field: field.clone(),
+            added: false,
+            name: "Status".into(),
+            kind,
+            several: false,
+            format: NumberFormat::default(),
+            link: None,
+            formula: String::new(),
+            found: true,
+        };
+        let tables = vec![TableChange {
+            fields: vec![turned],
+            options,
+            rows,
+            ..TableChange::of(table.clone())
+        }];
+        apply(&mut s.w, Mutation::ChangeTables { tables }).unwrap();
+    }
+    let (options, shown) = choose(&mut s);
+    assert_eq!(options, ["OPEN", "open"]);
+    assert_eq!(shown, ["OPEN", "open", "OPEN"]);
 }
 
 #[test]
@@ -530,4 +619,362 @@ fn a_found_field_takes_one_linked_row_when_only_one_is_asked_for() {
         apply(&mut s.w, Mutation::ChangeTables { tables }).unwrap();
         assert_eq!(s.read().several, several);
     }
+}
+
+fn place(decimal: char, group: char, language: &str) -> Region {
+    Region {
+        decimal,
+        group,
+        day_first: true,
+        currency: "EUR".into(),
+        language: language.into(),
+        months: Vec::new(),
+    }
+}
+
+fn german() -> Region {
+    place(',', '.', "de")
+}
+
+fn holding(kind: FieldKind, values: &[Cell]) -> Sheet {
+    let mut s = sheet();
+    s.field = field(&mut s.w, &s.table, "Value", kind);
+    s.rows.truncate(values.len());
+    for (row, value) in s.rows.iter().zip(values) {
+        if *value != Cell::Empty {
+            set_cell(&mut s.w, &s.table, row, &s.field, value.clone());
+        }
+    }
+    s
+}
+
+fn said(texts: &[&str]) -> Vec<Cell> {
+    texts.iter().map(|it| Cell::Text((*it).into())).collect()
+}
+
+impl Sheet {
+    fn turn(&mut self, to: (FieldKind, bool), region: &Region) -> Applied {
+        self.turn_shown(to, None, region).unwrap()
+    }
+
+    fn turn_shown(
+        &mut self,
+        to: (FieldKind, bool),
+        address: Option<AddressKind>,
+        region: &Region,
+    ) -> Result<Applied, Error> {
+        let (table, field) = (&self.table, &self.field);
+        (self.w).convert_field(owner(), Origin::Ui, table, field, (to, address), region)
+    }
+
+    fn problems(&mut self, clipboard: Clipboard) -> Vec<(PasteMisfit, usize)> {
+        let rows = self.rows.iter().map(|row| RangeRow {
+            table: 0,
+            row: row.clone(),
+        });
+        let paste = Paste {
+            clipboard,
+            target: PasteTarget {
+                range: CellRange {
+                    tables: vec![RangeTable {
+                        table: self.table.clone(),
+                        fields: vec![Some(self.field.clone())],
+                    }],
+                    rows: rows.collect(),
+                },
+                height: self.rows.len(),
+                width: 1,
+                grows: false,
+                fill: Vec::new(),
+            },
+            region: region(),
+            answers: None,
+        };
+        match self.w.paste_cells(owner(), Origin::Ui, &paste).unwrap() {
+            Pasted::Asked { questions, .. } => {
+                let asked = questions.into_iter();
+                asked.map(|asked| (asked.problem, asked.count)).collect()
+            }
+            Pasted::Written(_) => Vec::new(),
+        }
+    }
+
+    fn held(&mut self) -> Vec<Cell> {
+        let held = self.cells().into_iter().take(self.rows.len());
+        held.map(|cell| cell.unwrap_or(Cell::Empty)).collect()
+    }
+}
+
+#[test]
+fn a_number_becomes_an_address_as_the_region_writes_it_and_changes_to_another_or_to_text() {
+    let mut s = holding(FieldKind::Number, &[Cell::Number(0.5), Cell::Empty]);
+    let (text, german) = ((FieldKind::Text, false), german());
+    let wrong = s.turn_shown((FieldKind::Date, false), Some(AddressKind::Phone), &german);
+    assert_eq!(wrong, Err(Error::WrongKind));
+    for address in [Some(AddressKind::Phone), Some(AddressKind::Email), None] {
+        s.turn_shown(text, address, &german).unwrap();
+        let field = s.read();
+        assert_eq!((field.kind, field.format.address()), (text.0, address));
+        assert_eq!(s.held(), [Cell::Text("0,5".into()), Cell::Empty]);
+        assert_eq!(s.turn_shown(text, address, &german), Err(Error::NoChange));
+    }
+    s.turn_shown(text, Some(AddressKind::Url), &german).unwrap();
+    s.turn((FieldKind::Number, false), &german);
+    assert_eq!(s.read().format.address(), None);
+    assert_eq!(s.held(), [Cell::Number(0.5), Cell::Empty]);
+}
+
+#[test]
+fn a_change_of_kind_reads_numbers_in_the_order_of_the_region_and_never_guesses_another() {
+    let number = Cell::Number;
+    let text = |text: &str| Cell::Text(text.into());
+    for region in [
+        german(),
+        place(',', '\u{a0}', "de"),
+        place(',', '\u{202f}', "fr"),
+        place(',', '\u{a0}', "pt"),
+    ] {
+        for (given, wanted) in [
+            (["1.234,5", "1.234"], [number(1234.5), number(1234.0)]),
+            (["1.234", "2.500"], [number(1234.0), number(2500.0)]),
+            (["1.234", "1.5"], [number(1234.0), text("1.5")]),
+            (["1,234.5", "1.5"], [number(1234.5), number(1.5)]),
+            (["1.2345", "12.34,5"], [number(1.2345), text("12.34,5")]),
+        ] {
+            let mut s = holding(FieldKind::Text, &said(&given));
+            let to = (FieldKind::Number, false);
+            let fitting = s.w.conversion(&s.table, &s.field, to, &region).unwrap();
+            s.turn(to, &region);
+            assert_eq!(s.held(), wanted, "{given:?} in {region:?}");
+            let fits = wanted.iter().filter(|it| matches!(it, Cell::Number(_)));
+            assert_eq!(fitting.fitting, fits.count(), "{given:?} in {region:?}");
+        }
+    }
+    let swiss = place('.', '’', "de");
+    let english = place('.', ',', "en");
+    for (region, given, wanted) in [
+        (
+            &swiss,
+            ["1’234.5", "1.234"],
+            [number(1234.5), number(1.234)],
+        ),
+        (&swiss, ["1.234,5", "2,5"], [number(1234.5), number(2.5)]),
+        (
+            &english,
+            ["1,234.5", "1,234"],
+            [number(1234.5), number(1234.0)],
+        ),
+        (&english, ["1,234", "2,5"], [number(1234.0), text("2,5")]),
+        (&english, ["1.234,5", "2,5"], [number(1234.5), number(2.5)]),
+    ] {
+        let mut s = holding(FieldKind::Text, &said(&given));
+        s.turn((FieldKind::Number, false), region);
+        assert_eq!(s.held(), wanted, "{given:?} in {region:?}");
+    }
+}
+
+#[test]
+fn a_number_comes_back_whole_from_a_text_and_from_a_select() {
+    let numbers = [
+        1.0 / 3.0,
+        0.1 + 0.2,
+        1234.5,
+        1234.0,
+        -0.000_012_345_678_901_234_567,
+        98_765.432_109_876_54,
+    ];
+    let styles = [NumberStyle::Plain, NumberStyle::Percent];
+    for region in [region(), german(), place(',', '\u{a0}', "de")] {
+        for (through, style) in [
+            (FieldKind::Text, false),
+            (FieldKind::Select, false),
+            (FieldKind::Select, true),
+        ]
+        .into_iter()
+        .flat_map(|through| styles.clone().map(|style| (through, style)))
+        {
+            for pair in numbers.chunks(3) {
+                let values: Vec<Cell> = pair.iter().copied().map(Cell::Number).collect();
+                let mut s = holding(FieldKind::Number, &values);
+                let format = Mutation::SetFieldFormat {
+                    block: s.table.clone(),
+                    field: s.field.clone(),
+                    format: NumberFormat {
+                        style: style.clone(),
+                        ..NumberFormat::default()
+                    },
+                };
+                let _ = apply(&mut s.w, format);
+                s.turn(through, &region);
+                assert_ne!(s.held(), values);
+                s.turn((FieldKind::Number, false), &region);
+                assert_eq!(s.held(), values, "{through:?} {style:?} {region:?}");
+                assert_eq!(s.read().format.style, style);
+            }
+        }
+    }
+    let mut s = holding(FieldKind::Number, &[Cell::Number(1.0 / 3.0)]);
+    s.turn((FieldKind::Text, false), &german());
+    assert_eq!(s.held(), said(&["0,3333333333333333"]));
+}
+
+#[test]
+fn amounts_in_two_currencies_do_not_fit_a_plain_number_changed_or_pasted() {
+    let number = Cell::Number;
+    let text = |text: &str| Cell::Text(text.into());
+    for (given, wanted) in [
+        (["€5", "7", "€6"], [number(5.0), number(7.0), number(6.0)]),
+        (["€5", "$4", "7"], [text("€5"), text("$4"), number(7.0)]),
+        (
+            ["€5", "none", "7"],
+            [number(5.0), text("none"), number(7.0)],
+        ),
+    ] {
+        let mut s = holding(FieldKind::Text, &said(&given));
+        let to = (FieldKind::Number, false);
+        let told = s.w.conversion(&s.table, &s.field, to, &region()).unwrap();
+        s.turn(to, &region());
+        assert_eq!(s.held(), wanted, "{given:?}");
+        assert_eq!(s.read().format.style, NumberStyle::Plain);
+        let fits = wanted.iter().filter(|it| matches!(it, Cell::Number(_)));
+        assert_eq!(told.fitting, fits.count(), "{given:?}");
+
+        let empty = [Cell::Empty, Cell::Empty, Cell::Empty];
+        let mut s = holding(FieldKind::Number, &empty);
+        let refused = wanted.iter().any(|it| *it == text("€5"));
+        let problems = s.problems(Clipboard {
+            text: Some(given.join("\n")),
+            ..Clipboard::default()
+        });
+        let expected = match (refused, given.contains(&"none")) {
+            (true, _) => vec![(PasteMisfit::OtherCurrency, 2)],
+            (_, true) => vec![(PasteMisfit::NoNumber, 1)],
+            _ => Vec::new(),
+        };
+        assert_eq!(problems, expected, "{given:?}");
+    }
+}
+
+#[test]
+fn a_change_of_kind_starts_no_automation_nor_does_taking_it_back() {
+    let mut s = holding(FieldKind::Text, &said(&["5", "none"]));
+    let setup = AutomationSetup {
+        name: "Tell".into(),
+        trigger: Some(Trigger::FieldChanged(s.table.clone(), s.field.clone())),
+        conditions: Vec::new(),
+        steps: vec![
+            Step::Notify {
+                message: "Changed".into(),
+            }
+            .into(),
+        ],
+        outside: false,
+    };
+    let setup = Box::new(setup);
+    apply(&mut s.w, Mutation::CreateAutomation { setup }).unwrap();
+    let set = |s: &Sheet, text: &str| Mutation::SetCell {
+        block: s.table.clone(),
+        row: s.rows[0].clone(),
+        field: s.field.clone(),
+        value: Cell::Text(text.into()),
+    };
+    let one = set(&s, "7");
+    assert_eq!(apply(&mut s.w, one).unwrap().ran.len(), 1);
+    for kind in [FieldKind::Number, FieldKind::Text, FieldKind::Select] {
+        assert_eq!(s.turn((kind, false), &region()).ran, [], "{kind:?}");
+        let undone = s.w.undo(&owner()).unwrap().unwrap();
+        let redone = s.w.redo(&owner()).unwrap().unwrap();
+        assert_eq!((undone.ran, redone.ran), (vec![], vec![]), "{kind:?}");
+    }
+}
+
+#[test]
+fn a_change_of_kind_leaves_what_another_device_wrote_where_it_changes_no_value() {
+    for (from, values, to, new) in [
+        (
+            FieldKind::Date,
+            [
+                Cell::Date("2026-04-03".into()),
+                Cell::Date("2026-04-04".into()),
+            ],
+            FieldKind::Text,
+            (
+                Cell::Date("2026-12-24".into()),
+                Cell::Text("2026-12-24".into()),
+            ),
+        ),
+        (
+            FieldKind::Text,
+            [Cell::Text("2026-04-03".into()), Cell::Text("soon".into())],
+            FieldKind::Date,
+            (Cell::Text("later".into()), Cell::Text("later".into())),
+        ),
+        (
+            FieldKind::Text,
+            [Cell::Text("about 5".into()), Cell::Text("none".into())],
+            FieldKind::Number,
+            (Cell::Text("about 6".into()), Cell::Text("about 6".into())),
+        ),
+    ] {
+        for (at, both) in [(0, false), (1, false), (0, true), (1, true)] {
+            let mut here = holding(from, &values);
+            let store = here.w.replace_store(MemoryStore::default());
+            here.w = Workspace::open(store.clone()).unwrap();
+            let mut there = Workspace::open(store).unwrap();
+            let (table, field, row) = (
+                &here.table.clone(),
+                &here.field.clone(),
+                &here.rows[at].clone(),
+            );
+            if both {
+                let odd = match from {
+                    FieldKind::Date => Cell::Date("2026-01-01".into()),
+                    _ => Cell::Text("odd".into()),
+                };
+                let document = Document::Table(table.clone());
+                set_cell(&mut here.w, table, row, field, odd);
+                set_cell(&mut there, table, row, field, values[1 - at].clone());
+                receive(&mut there, &mut here.w, &document);
+                receive(&mut here.w, &mut there, &document);
+            }
+            set_cell(&mut there, table, row, field, new.0.clone());
+            here.turn((to, false), &region());
+            receive(&mut here.w, &mut there, &Document::Table(table.clone()));
+            let mut wanted = here.w.rows(table, &all()).unwrap().rows;
+            let read = wanted.remove(at).cell(field).cloned();
+            assert_eq!(
+                read,
+                Some(new.1.clone()),
+                "{from:?} to {to:?}, row {at}, {both}"
+            );
+        }
+    }
+}
+
+#[test]
+fn copied_amounts_in_two_currencies_do_not_fit_a_plain_number_either() {
+    for (other, wanted) in [
+        ("EUR", vec![]),
+        ("USD", vec![(PasteMisfit::OtherCurrency, 2)]),
+    ] {
+        let mut s = holding(FieldKind::Number, &[Cell::Empty, Cell::Empty]);
+        let amount = |code: &str| {
+            format!(r#"[{{"text":"5.00","cell":{{"Number":5.0}},"currency":"{code}"}}]"#)
+        };
+        let own = format!(r#"{{"rows":[{},{}]}}"#, amount("EUR"), amount(other));
+        let clipboard = Clipboard {
+            own: Some(own),
+            ..Clipboard::default()
+        };
+        assert_eq!(s.problems(clipboard), wanted, "{other}");
+    }
+}
+
+#[test]
+fn a_text_whose_number_loses_digits_stays() {
+    let texts = said(&["4111111111111111", "0.12345678901234567890", "7"]);
+    let mut s = holding(FieldKind::Text, &texts);
+    s.turn((FieldKind::Number, false), &region());
+    let wanted = [texts[0].clone(), texts[1].clone(), Cell::Number(7.0)];
+    assert_eq!(s.held(), wanted);
 }

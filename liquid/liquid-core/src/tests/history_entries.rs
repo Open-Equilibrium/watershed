@@ -184,7 +184,7 @@ fn who_edited_an_old_page_last_is_told_without_the_changes_since() {
     }
     workspace.store.actions_read = 0;
     let query = EntryQuery {
-        page: Some(page.clone()),
+        page: Some(page),
         actor: None,
         origin: None,
         before: None,
@@ -267,9 +267,9 @@ fn a_change_the_document_does_not_have_is_refused_also_beside_the_newest() {
     add_text(&mut workspace, &page, None, "Five days");
     let doc = workspace.doc(&Document::Page(page)).unwrap();
     let mut heads = crate::root_map::heads(doc);
-    assert!(crate::model::as_of(doc, &heads).is_ok());
+    assert!(crate::model::earlier(doc, &heads).is_ok());
     heads.push(automerge::ChangeHash([7; 32]));
-    assert!(crate::model::as_of(doc, &heads).is_err());
+    assert!(crate::model::earlier(doc, &heads).is_err());
 }
 
 #[test]
@@ -298,7 +298,7 @@ fn a_version_is_shown_without_reading_what_changed_before_it() {
 #[test]
 fn the_versions_of_a_page_are_the_same_whatever_a_step_reads() {
     let owner = PersonId::new("benni");
-    let mut workspace = Workspace::create(owner.clone(), Flaky::default()).unwrap();
+    let mut workspace = Workspace::create(owner, Flaky::default()).unwrap();
     let (_, page) = new_page(&mut workspace);
     let (_, other) = new_page(&mut workspace);
     for number in 0..12 {
@@ -451,7 +451,7 @@ impl OnTwoDevices {
                     },
                     7 => Mutation::RemoveRow { block, row },
                     8 => {
-                        w.undo(&owner).ok();
+                        let _ = w.undo(&owner);
                         continue;
                     }
                     9 => Mutation::RenamePage {
@@ -465,12 +465,11 @@ impl OnTwoDevices {
                         text: format!("{step}"),
                     },
                 };
-                w.apply(Request {
+                let _ = w.apply(Request {
                     actor: owner,
                     origin: Origin::Ui,
                     mutation: change,
-                })
-                .ok();
+                });
             }
             w.into_store()
         });

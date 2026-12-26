@@ -680,6 +680,40 @@ void main() {
       expect(changes, 2);
     });
 
+    testWidgets('that could not be checked once switched on say so until a '
+        'later check succeeds', (tester) async {
+      await show(tester, [
+        _status(_signedOut, enabled: false),
+      ], setup: _signs(_idleSignIn));
+      final failed = find.text('Could not refresh Codex: timed out');
+      host.failures['refreshProvider'] = 'timed out';
+      await tap(tester, find.bySemanticsLabel('Enable Codex'));
+      expect(host.calls, contains('enable provider codex'));
+      expectOne(failed);
+      expect(changes, 1);
+
+      host.providerStatusList = [_status(_signedIn)];
+      await now(tester, _waits(_browser()));
+      await now(tester, _signs(.succeeded));
+      expect(host.refreshedProviders, ['codex', 'codex']);
+      expectNone(failed);
+    });
+
+    testWidgets('switched on twice show the answer of the last check', (
+      tester,
+    ) async {
+      await show(tester, [_status(null, enabled: false)]);
+      final gate = host.gates['refreshProvider'] = Completer<void>();
+      host.failures['refreshProvider'] = 'timed out';
+      final toggle = find.bySemanticsLabel('Enable Codex');
+      await tap(tester, toggle);
+      await tap(tester, toggle);
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(host.refreshedProviders, ['codex', 'codex']);
+      expectNone(find.textContaining('timed out'));
+    });
+
     testWidgets('are removed after a question, the built-in ones never', (
       tester,
     ) async {

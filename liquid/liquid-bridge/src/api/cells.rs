@@ -4,6 +4,7 @@ use liquid_core::{Applied, Error, Origin};
 use super::database::{
     BridgeAddressKind, BridgeCell, BridgeFieldCell, BridgeFieldKind, BridgeNumberFormat,
 };
+use super::joined::BridgeConversion;
 use super::replica::LiquidWorkspace;
 use super::workspace::{BridgeApplied, BridgeDependent, BridgeQuery};
 use crate::answers::Asked;
@@ -367,6 +368,39 @@ impl LiquidWorkspace {
         })
         .map(Mirror::mirror)
         .map_err(message)
+    }
+
+    pub fn convert_field(
+        &self,
+        table: String,
+        field: String,
+        kind: BridgeFieldKind,
+        several: bool,
+        address: Option<BridgeAddressKind>,
+        region: BridgeRegion,
+    ) -> Result<BridgeApplied, String> {
+        let (table, field) = (given(&table, "table")?, given(&field, "field")?);
+        let to = ((kind.mirror(), several), address.mirror());
+        let region = region.mirror();
+        self.change(|workspace, owner| {
+            workspace.convert_field(owner.clone(), Origin::Ui, &table, &field, to, &region)
+        })
+        .map(Mirror::mirror)
+        .map_err(message)
+    }
+
+    pub fn conversion(
+        &self,
+        table: String,
+        field: String,
+        kind: BridgeFieldKind,
+        several: bool,
+        region: BridgeRegion,
+    ) -> Result<BridgeConversion, String> {
+        let (table, field) = (given(&table, "table")?, given(&field, "field")?);
+        let (to, region) = ((kind.mirror(), several), region.mirror());
+        self.ask(|workspace| workspace.conversion(&table, &field, to, &region))
+            .map(Mirror::mirror)
     }
 
     pub fn type_found(

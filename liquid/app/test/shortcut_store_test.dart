@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 
@@ -12,13 +13,15 @@ void main() {
   late Directory temp;
   late File file;
   late ShortcutStore store;
+  final told = <String>[];
 
   final denied = PlatformException(code: 'approval', message: 'denied');
 
   setUp(() {
     temp = .systemTemp.createTempSync('shortcuts');
     file = File('${temp.path}/settings/shortcuts.json');
-    store = ShortcutStore(file);
+    told.clear();
+    store = ShortcutStore(SettingsFile(file, told.add));
   });
   tearDown(() => temp.deleteSync(recursive: true));
 
@@ -27,6 +30,16 @@ void main() {
       settingsDirectory({'HOME': '/Users/b'}, .macOS),
       '/Users/b/Library/Application Support/Liquid',
     );
+  });
+
+  test('shortcuts of a newer version are told and kept', () async {
+    await file.parent.create(recursive: true);
+    await file.writeAsString('{"version":2}');
+    expect(await store.load(), isNull);
+    expect(told.single, startsWith('Could not read shortcuts.json: '));
+    await store.save(.liquidKey());
+    expect(await store.load(), isNotNull);
+    expect(await File('${file.path}.unread').readAsString(), '{"version":2}');
   });
 
   test('a queued change leaves a failed Liquid key off', () async {

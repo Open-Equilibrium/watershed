@@ -20,7 +20,7 @@ class const ProviderSetupLines({
   required final BridgeProviderStatus status,
   required final BridgeSetupOffer offer,
   required final String place,
-  required final Future<void> Function() onChanged,
+  required final Future<void> Function() onFinished,
 }) extends StatefulWidget {
   @override
   State<ProviderSetupLines> createState() => _ProviderSetupLinesState();
@@ -103,14 +103,7 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
 
   Future<void> _finished() async {
     _finishing = true;
-    try {
-      await widget.host.refreshProvider(_instance);
-    } on Object catch (error) {
-      if (mounted) {
-        setState(() => _problem = 'Could not refresh $_name: $error');
-      }
-    }
-    if (mounted) await widget.onChanged();
+    await widget.onFinished();
     if (mounted) setState(() => _finishing = false);
   }
 
@@ -312,6 +305,7 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
       _ => false,
     };
     final flow = signIn?.flow;
+    final elsewhere = flow == null ? signIn?.message : null;
     final step = active ? signIn?.step : null;
     final signedIn =
         _offer.signedIn || (phase == .succeeded && _offer.missing != .signIn);
@@ -324,8 +318,7 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
         text: switch (phase) {
           .starting => signIn?.message ?? 'Starting sign-in…',
           .verifying => 'Checking your account…',
-          .waiting when flow == null =>
-            signIn?.message ?? 'Sign-in is in progress in another client.',
+          .waiting when elsewhere != null => elsewhere,
           .waiting => switch (step?.kind) {
             .typed || .unsafeLink => 'This sign-in cannot finish in Liquid.',
             _ => 'Finish signing in in your browser.',

@@ -3,8 +3,8 @@ use std::sync::{Arc, Mutex};
 
 use liquid_app_runtime::SentTree;
 use liquid_core::{
-    AgentProfileId, AppCall, Applied, BlockId, Changed, Error, LocalModel, Mutation, Origin,
-    PageId, Permission, ProposalId,
+    AgentProfileId, Applied, BlockId, Changed, Error, LocalModel, Mutation, PageId, Permission,
+    ProposalId,
 };
 use serde_json::{Value, json};
 
@@ -15,7 +15,7 @@ use crate::frb_generated::StreamSink;
 use crate::given::given;
 use crate::keys::REPLICA_KEYS;
 use crate::message::message;
-use crate::mirror::Mirror;
+use crate::mirror::{Mirror, applied};
 use crate::pieces::Pieces;
 use crate::state::Inner;
 use crate::stream::attach_results;
@@ -94,7 +94,11 @@ impl LiquidWorkspace {
         if mutation.kind == BridgeMutationKind::LinkRow {
             return self.link_row(&mutation).map(Mirror::mirror);
         }
-        self.done(mutation.to_core()?).map(Mirror::mirror)
+        let edits = mutation.kind == BridgeMutationKind::EditSection;
+        match self.mutate(mutation.to_core()?) {
+            Err(Error::NoChange) if edits => Ok(applied(String::new())),
+            done => done.map(Mirror::mirror).map_err(message),
+        }
     }
 
     pub fn press(
@@ -200,7 +204,9 @@ impl LiquidWorkspace {
         let mut inner = self.state()?;
         let mut answer = asked.answer(&mut inner.workspace, self.registry.as_deref());
         if let (BridgeQueryKind::Workspace, Ok(answer)) = (query.kind, &mut answer) {
-            answer.unsaved = inner.workspace.tell_held().map(message);
+            let held = inner.workspace.tell_held();
+            let unsaved = held.or_else(|| inner.workspace.tell_not_cleaned());
+            answer.unsaved = unsaved.map(message);
         }
         inner.release_unfollowed();
         answer
@@ -226,19 +232,6 @@ impl LiquidWorkspace {
         if let Ok(mut inner) = self.state() {
             inner.close(subscription);
         }
-    }
-
-    pub fn subscribe_app_query(
-        &self,
-        subscription: i64,
-        page: String,
-        block: String,
-        query: String,
-        sink: StreamSink<String>,
-    ) -> Result<(), String> {
-        attach_results(sink, |deliver| {
-            self.watch_app_query(subscription, page, block, query, deliver)
-        })
     }
 
     pub fn open_app_view(
@@ -352,35 +345,6 @@ impl LiquidWorkspace {
             .transpose()
             .map_err(|_| "no such version".to_owned())?;
         self.ask(|workspace| workspace.app_drops(&page, &block, version))
-    }
-
-    pub fn confirm_app_query(&self, subscription: i64, applied: i64) {
-        if let Ok(mut inner) = self.state() {
-            inner.confirm_query(subscription, applied);
-        }
-    }
-
-    pub fn run_app_action(
-        &self,
-        page: String,
-        block: String,
-        action: String,
-        args: String,
-    ) -> Result<String, String> {
-        let (page, block) = app_at(&page, &block)?;
-        let args: Value = serde_json::from_str(&args).map_err(|error| error.to_string())?;
-        let mut value = None;
-        self.change_maybe(|workspace, owner| {
-            let call = AppCall {
-                actor: owner.clone(),
-                permission: Permission::Owner,
-                origin: Origin::Ui,
-            };
-            let run = workspace.run_action(&page, &block, &call, &action, args)?;
-            value = Some(run.value.to_string());
-            Ok(run.applied)
-        })?;
-        value.ok_or_else(|| "the App action did not run".to_owned())
     }
 }
 

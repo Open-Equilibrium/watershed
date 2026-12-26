@@ -1,14 +1,17 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/armed_action.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/pull_request_actions.dart';
 import 'package:liquid/src/agent/pull_request_guide.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
+import 'package:liquid/src/agent/pull_request_thread.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
+import 'package:liquid/src/diff/file_tile.dart';
 import 'package:liquid/src/diff/review_comments.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -27,20 +30,9 @@ const _pr = BridgeBranchPullRequest(
   base: 'main',
 );
 
-const aFile = BridgePullRequestFile(
-  key: 'src/a.rs',
-  path: 'src/a.rs',
-  added: 2,
-  removed: 1,
-  patch:
-      'diff --git a/src/a.rs b/src/a.rs\n'
-      '--- a/src/a.rs\n'
-      '+++ b/src/a.rs\n'
-      '@@ -1,2 +1,3 @@\n'
-      '-old\n'
-      '+new\n'
-      '+more\n'
-      ' keep\n',
+final aFile = pullFileOf(
+  'src/a.rs',
+  '@@ -1,2 +1,3 @@\n-old\n+new\n+more\n keep\n',
 );
 
 BridgeThreadComment commentOf(String id, String body, {bool canEdit = false}) =>
@@ -60,6 +52,7 @@ BridgeReviewThread threadOf(
   String? more,
   bool resolved = false,
   bool canEdit = false,
+  List<BridgeThreadComment> others = const [],
 }) => BridgeReviewThread(
   id: id,
   key: path,
@@ -68,10 +61,18 @@ BridgeReviewThread threadOf(
   side: 'right',
   resolved: resolved,
   outdated: false,
-  comments: [commentOf('$id-1', body, canEdit: canEdit)],
+  comments: [
+    commentOf('$id-1', body, canEdit: canEdit),
+    ...others,
+  ],
   commentCount: more == null ? 1 : 2,
   more: more,
   canResolve: true,
+);
+
+final sendReply = inside(
+  find.byKey(const ValueKey('t1')),
+  find.widgetWithText(PrimaryButton, 'Reply'),
 );
 
 void main() {
@@ -141,30 +142,63 @@ void main() {
     expectOne(find.text('+2 −1'));
     expectOne(find.text('new'));
     expectOne(find.text('old'));
+    expect(find.text('−'), findsWidgets);
     expectNone(find.text('a.rs'));
     await tap(tester, find.text('Show file tree'));
     expectOne(find.text('a.rs'));
     expectOne(find.text('src'));
-    expectOne(find.text('Hide file tree'));
+    await tap(tester, find.text('Hide file tree'));
+    expectNone(find.text('a.rs'));
+  });
+
+  testWidgets('↑ and ↓ choose a file of the Code tab, ← and → fold its folder, '
+      'and a reply keeps the keys typed in it', (tester) async {
+    await pump(
+      tester,
+      files: [aFile, pullFileOf('README.md')],
+      threads: [threadOf('t1', path: 'src/a.rs', line: 2)],
+    );
+    await tap(tester, find.text('Show file tree'));
+    for (
+      var tabs = 0;
+      tabs < 40 && FocusManager.instance.primaryFocus?.debugLabel != 'files';
+      tabs++
+    ) {
+      await key(tester, .tab);
+    }
+    final folded = inside(find.byType(FileTile), find.text('a.rs'));
+    for (final (step, name) in <(LogicalKeyboardKey, String)>[
+      (.arrowDown, 'a.rs'),
+      (.arrowDown, 'README.md'),
+      (.arrowUp, 'a.rs'),
+    ]) {
+      await key(tester, step);
+      expect(
+        tester.getSemantics(inside(find.byType(FileTile), find.text(name))),
+        isSemantics(isSelected: true, isLiveRegion: true),
+      );
+      final ring = inside(find.byType(FileTile), find.byType(FocusRing));
+      expect(tester.widget<FocusRing>(ring).shown, isTrue);
+    }
+    await key(tester, .arrowLeft);
+    expectNone(folded);
+    await key(tester, .arrowRight);
+    expectOne(folded);
+
+    final reply = find.byKey(const Key('thread reply t1'));
+    await typeInto(tester, reply, 'Done');
+    await key(tester, .arrowLeft);
+    expectOne(folded);
+    expect(textIn(tester, reply).controller.selection.baseOffset, 3);
+    await tap(tester, find.text('Hide file tree'));
   });
 
   testWidgets('the Code tab hides whitespace changes and test files, folds '
       'every file and shows one commit at a time, with the conversations '
       'listed apart', (tester) async {
-    const spaced = BridgePullRequestFile(
-      key: 'src/b.rs',
-      path: 'src/b.rs',
-      added: 2,
-      removed: 2,
-      patch:
-          'diff --git a/src/b.rs b/src/b.rs\n'
-          '--- a/src/b.rs\n'
-          '+++ b/src/b.rs\n'
-          '@@ -1,2 +1,2 @@\n'
-          '-  indented\n'
-          '-before\n'
-          '+indented\n'
-          '+after\n',
+    final spaced = pullFileOf(
+      'src/b.rs',
+      '@@ -1,2 +1,2 @@\n-  indented\n-before\n+indented\n+after\n',
     );
     final git = await pump(
       tester,
@@ -200,18 +234,9 @@ void main() {
     expectNone(find.text('Conversations not on the current diff'));
     git.pullRequestCommitFiles = {
       'c1': [
-        const BridgePullRequestFile(
-          key: 'src/b.rs',
-          path: 'src/b.rs',
-          added: 2,
-          removed: 0,
-          patch:
-              'diff --git a/src/b.rs b/src/b.rs\n'
-              '--- a/src/b.rs\n'
-              '+++ b/src/b.rs\n'
-              '@@ -0,0 +1,2 @@\n'
-              '+line of src/b.rs\n'
-              '+second line\n',
+        pullFileOf(
+          'src/b.rs',
+          '@@ -0,0 +1,2 @@\n+line of src/b.rs\n+second line\n',
         ),
       ],
     };
@@ -279,8 +304,8 @@ void main() {
     await tap(tester, find.text('Load more comments'));
     expect(git.calls, contains('pr 7 thread t1 more next'));
     expectOne(find.text('Second'));
-    await tester.enterText(find.byKey(const Key('thread reply t1')), 'Done');
-    await tap(tester, find.byKey(const Key('thread send t1')));
+    await typeInto(tester, find.byKey(const Key('thread reply t1')), 'Done');
+    await tap(tester, sendReply);
     expect(git.calls, contains('pr 7 thread t1 reply Done'));
     await tap(tester, find.byKey(const Key('thread resolve t1')));
     expect(git.calls, contains('pr 7 thread t1 resolved=true'));
@@ -336,7 +361,10 @@ void main() {
       detail: pullRequestDetailOf(editComment: true),
     );
     await tap(tester, find.byTooltip('Edit comment'));
-    await tester.enterText(find.byKey(const Key('edit t1-1')), 'Renamed');
+    final edit = find.byKey(const Key('edit t1-1'));
+    await typeInto(tester, edit, 'a' * (commentMaxLength + 1));
+    expect(textIn(tester, edit).controller.text, hasLength(commentMaxLength));
+    await typeInto(tester, edit, 'Renamed');
     await tap(tester, find.text('Save'));
     expect(git.calls, ['pr 7 comment t1-1 edit Renamed']);
     expectOne(find.text('Renamed'));
@@ -449,6 +477,7 @@ void main() {
     expectOne(find.text('A risk to judge'));
     expectOne(find.text('The new call'));
     expectOne(find.text('new'));
+    expect(find.text('+'), findsWidgets);
     expectOne(find.text('Is the old path still reached?'));
     expectOne(find.text('Written before the latest push.'));
     await tap(tester, find.text('Next: Saving'));
@@ -623,13 +652,16 @@ void main() {
     final git = await pump(tester, files: [aFile]);
     await tester.tap(find.bySemanticsLabel('Comment on line 2'));
     await tester.pumpAndSettle();
-    await tester.enterText(
+    await typeInto(
+      tester,
       find.byKey(const Key('diff-comment-field')),
       'Rename',
     );
     await tap(tester, find.text('Add to review'));
+    expectNone(find.byKey(const Key('diff-comment-field')));
     expectOne(find.text('Pending. Sent when you submit the review'));
-    await tester.enterText(
+    await typeInto(
+      tester,
       find.byKey(const Key('pull request composer')),
       'Two notes',
     );
@@ -688,12 +720,12 @@ void main() {
     (tester) async {
       final git = await pump(tester);
       await tap(tester, find.text('Timeline'));
-      await tester.enterText(find.byType(TextField), 'Looks good');
+      await typeInto(tester, find.byType(TextField), 'Looks good');
       await tap(tester, find.text('Send'));
       expect(git.calls, contains('pr 7 comment Looks good'));
 
       await tap(tester, find.text('Approve'));
-      await tester.enterText(find.byType(TextField), 'Ship it');
+      await typeInto(tester, find.byType(TextField), 'Ship it');
       await tap(tester, find.text('Send'));
       expect(git.calls, contains('pr 7 review approve Ship it'));
     },
@@ -932,7 +964,7 @@ void main() {
   Future<void> writeComment(WidgetTester tester, String text) async {
     await tester.tap(find.bySemanticsLabel('Comment on line 2'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('diff-comment-field')), text);
+    await typeInto(tester, find.byKey(const Key('diff-comment-field')), text);
     await tap(tester, find.text('Add to review'));
   }
 
@@ -1024,26 +1056,18 @@ void main() {
     await writeComment(tester, 'Rename');
     final pending = find.text('Pending. Sent when you submit the review');
 
-    BridgePullRequestFile patched(String hunk) => BridgePullRequestFile(
-      key: 'src/a.rs',
-      path: 'src/a.rs',
-      added: 1,
-      removed: 0,
-      patch:
-          'diff --git a/src/a.rs b/src/a.rs\n'
-          '--- a/src/a.rs\n'
-          '+++ b/src/a.rs\n'
-          '$hunk',
-    );
     git.changedFiles = [
-      patched('@@ -0,0 +1,4 @@\n+first\n+second\n+third\n+fourth\n'),
+      pullFileOf(
+        'src/a.rs',
+        '@@ -0,0 +1,4 @@\n+first\n+second\n+third\n+fourth\n',
+      ),
     ];
     await chooseMore(tester, 'Refresh');
     final at = tester.getTopLeft(pending).dy;
     expect(at, greaterThan(tester.getTopLeft(find.text('second')).dy));
     expect(at, lessThan(tester.getTopLeft(find.text('third')).dy));
 
-    git.changedFiles = [patched('@@ -0,0 +9 @@\n+ninth\n')];
+    git.changedFiles = [pullFileOf('src/a.rs', '@@ -0,0 +9 @@\n+ninth\n')];
     await chooseMore(tester, 'Refresh');
     expectOne(find.text('Pending comments not on the current diff'));
     expectOne(find.text('src/a.rs:2'));
@@ -1077,8 +1101,8 @@ void main() {
     await tester.pumpAndSettle();
     final reply = git.gates['replyToPullRequestThread'] = Completer<void>();
     final action = git.gates['runPullRequestAction'] = Completer<void>();
-    await tester.enterText(find.byKey(const Key('thread reply t1')), 'Done');
-    await tester.tap(find.byKey(const Key('thread send t1')));
+    await typeInto(tester, find.byKey(const Key('thread reply t1')), 'Done');
+    await tester.tap(sendReply);
     await tester.tap(find.text('Ready for review'));
     await tester.pump();
     await pumpApp(tester, const SizedBox());
@@ -1115,7 +1139,8 @@ void main() {
     );
     expectOne(find.text('Rename it'));
     git.failures['pullRequestThreads'] = StateError('offline');
-    await tester.enterText(
+    await typeInto(
+      tester,
       find.byKey(const Key('pull request composer')),
       'Looks good',
     );
@@ -1138,8 +1163,8 @@ void main() {
     await tester.pumpAndSettle();
     final comment = find.byKey(const Key('diff-comment-field'));
     final reply = find.byKey(const Key('thread reply t1'));
-    await tester.enterText(comment, 'Rename it here');
-    await tester.enterText(reply, 'Done in the next push');
+    await typeInto(tester, comment, 'Rename it here');
+    await typeInto(tester, reply, 'Done in the next push');
     git.changedFiles = [aFile];
     await chooseMore(tester, 'Refresh');
     expectOne(find.text('Rename it here'));
@@ -1149,8 +1174,34 @@ void main() {
     await tap(tester, find.text('src/a.rs'));
     expectOne(find.text('Rename it here'));
     expectOne(find.text('Done in the next push'));
-    await tap(tester, find.byKey(const Key('thread send t1')));
+    await tap(tester, sendReply);
     expectNone(find.text('Done in the next push'));
+  });
+
+  testWidgets('a reply never takes over the text of an edited comment that is '
+      'gone', (tester) async {
+    final git = await pump(
+      tester,
+      detail: pullRequestDetailOf(editComment: true),
+      files: [aFile],
+      threads: [
+        threadOf(
+          't1',
+          path: 'src/a.rs',
+          line: 2,
+          others: [commentOf('t1-2', 'Or drop it', canEdit: true)],
+        ),
+      ],
+    );
+    await tap(tester, find.byTooltip('Edit comment'));
+    expect(textIn(tester, find.byKey(const Key('edit t1-2'))), isNotNull);
+    git.threads = [threadOf('t1', path: 'src/a.rs', line: 2)];
+    await chooseMore(tester, 'Refresh');
+    expectNone(find.text('Or drop it'));
+    expect(
+      textIn(tester, find.byKey(const Key('thread reply t1'))).controller.text,
+      isEmpty,
+    );
   });
 
   testWidgets('a Viewed tick stays when the marks cannot be read again or were '
@@ -1182,7 +1233,8 @@ void main() {
     final (state, git) = await pumpTab(tester, detail: pullRequestDetailOf());
     await tester.tap(find.bySemanticsLabel('Comment on line 2'));
     await tester.pumpAndSettle();
-    await tester.enterText(
+    await typeInto(
+      tester,
       find.byKey(const Key('diff-comment-field')),
       'Rename it here',
     );
@@ -1195,25 +1247,17 @@ void main() {
     );
   });
 
-  testWidgets('a range of lines stays within one hunk', (tester) async {
+  testWidgets('a range of lines stays within one hunk of one file', (
+    tester,
+  ) async {
     final git = await pump(
       tester,
-      files: const [
-        BridgePullRequestFile(
-          key: 'src/a.rs',
-          path: 'src/a.rs',
-          added: 3,
-          removed: 0,
-          patch:
-              'diff --git a/src/a.rs b/src/a.rs\n'
-              '--- a/src/a.rs\n'
-              '+++ b/src/a.rs\n'
-              '@@ -0,0 +1,2 @@\n'
-              '+one\n'
-              '+two\n'
-              '@@ -9,0 +20 @@\n'
-              '+twenty\n',
+      files: [
+        pullFileOf(
+          'src/a.rs',
+          '@@ -0,0 +1,2 @@\n+one\n+two\n@@ -9,0 +20 @@\n+twenty\n',
         ),
+        pullFileOf('src/b.rs', '@@ -0,0 +30 @@\n+thirty\n'),
       ],
     );
     Future<void> comment(int line, String? extendTo, String text) async {
@@ -1225,16 +1269,18 @@ void main() {
         await tester.sendKeyUpEvent(.shiftLeft);
         await tester.pumpAndSettle();
       }
-      await tester.enterText(find.byKey(const Key('diff-comment-field')), text);
+      await typeInto(tester, find.byKey(const Key('diff-comment-field')), text);
       await tap(tester, find.text('Add to review'));
     }
 
     await comment(1, '2', 'Both');
     await comment(1, '20', 'Only the last');
-    await tap(tester, find.text('Submit review (2)'));
-    final [both, last] = git.reviewed.single;
+    await comment(20, '30', 'Only the other file');
+    await tap(tester, find.text('Submit review (3)'));
+    final [both, last, other] = git.reviewed.single;
     expect((both.start?.newLine, both.position.newLine), (1, 2));
     expect((last.start, last.position.newLine), (null, 20));
+    expect((other.start, other.position.newLine), (null, 30));
   });
 
   testWidgets('what is typed while a reply is being sent stays', (
@@ -1247,8 +1293,8 @@ void main() {
     );
     final reply = find.byKey(const Key('thread reply t1'));
     final sending = git.gates['replyToPullRequestThread'] = Completer<void>();
-    await tester.enterText(reply, 'Done');
-    await tap(tester, find.byKey(const Key('thread send t1')));
+    await typeInto(tester, reply, 'Done');
+    await tap(tester, sendReply);
     await tester.enterText(reply, 'One more thing');
     sending.complete();
     await tester.pumpAndSettle();
@@ -1261,7 +1307,7 @@ void main() {
     final git = await pump(tester);
     final composer = find.byKey(const Key('pull request composer'));
     final sending = git.gates['commentOnPullRequest'] = Completer<void>();
-    await tester.enterText(composer, 'Looks good');
+    await typeInto(tester, composer, 'Looks good');
     await tap(tester, find.text('Send'));
     await tester.enterText(composer, 'One more thing');
     sending.complete();
@@ -1297,14 +1343,15 @@ void main() {
       size: const Size(800, 900),
     );
     await writeComment(tester, 'Drop it');
-    await tester.enterText(find.byKey(const Key('thread reply t1')), 'Done');
+    await typeInto(tester, find.byKey(const Key('thread reply t1')), 'Done');
     expectOne(find.text('Submit review (1)'));
 
     await state.openThread('thread-1', address: 'remote', root: acmeRoot);
     await tester.pumpAndSettle();
     expectNone(find.text('Done'));
     expectNone(find.text('Submit review (1)'));
-    await tester.enterText(
+    await typeInto(
+      tester,
       find.byKey(const Key('pull request composer')),
       'Fine',
     );

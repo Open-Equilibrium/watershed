@@ -650,10 +650,7 @@ fn a_thread_t3_made_names_the_thread_it_came_from() {
     let later = message("agent", "2026-01-02T00:00:00Z", "other");
     let parent = Maker::Thread("parent".to_owned());
     assert_eq!(made("agent", json!("parent"), &[]), parent);
-    assert_eq!(
-        made("agent", Value::Null, &[later.clone(), first.clone()]),
-        parent
-    );
+    assert_eq!(made("agent", Value::Null, &[later, first.clone()]), parent);
     assert_eq!(made("agent", Value::Null, &[]), Maker::Person);
     let one = [first];
     assert_eq!(made("user", Value::Null, &one), Maker::Person);

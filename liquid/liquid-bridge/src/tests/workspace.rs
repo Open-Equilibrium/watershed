@@ -135,8 +135,6 @@ pub(super) fn query(kind: BridgeQueryKind) -> BridgeQuery {
         totals: Vec::new(),
         view: None,
         tables: Vec::new(),
-        field_kind: None,
-        several: false,
         step: None,
         sub: None,
         empty_groups: None,
@@ -290,6 +288,73 @@ fn pages_take_icons_move_copy_and_go_with_their_subpages() {
 }
 
 #[test]
+fn an_edit_of_a_section_that_changes_nothing_succeeds_and_leaves_no_action() {
+    use BridgeSectionEditKind::{Clear, Indent, Mark, Splice, Style, Unmark};
+    let space = Space::new("same-again");
+    let (page, block) = (&space.page, &space.block);
+    let marks = |kind, url: Option<&str>| BridgeSectionEdit {
+        marks: vec![BridgeMark {
+            kind,
+            url: url.map(Into::into),
+            formula: None,
+            shown: None,
+            problem: None,
+        }],
+        ..section_edit(Mark, 1, 5)
+    };
+    let bold = marks(BridgeMarkKind::Bold, None);
+    let link = marks(BridgeMarkKind::Link, Some("https://a.example"));
+    let edit = |edit: &BridgeSectionEdit| {
+        let edits = vec![edit.clone()];
+        space.apply(change!(
+            EditSection,
+            page = page,
+            block = block,
+            edits = edits
+        ))
+    };
+    let stored = || {
+        let answer = space.find(asked!(Section, page = page, block = block));
+        let actions = space.with_core(|core| core.history(None, 50).unwrap());
+        (answer.section, actions.unwrap().len())
+    };
+    let unmark = BridgeSectionEdit {
+        kind: Unmark,
+        ..bold.clone()
+    };
+    let clear = section_edit(Clear, 1, 5);
+    let splice = section_edit(Splice, 2, 2);
+    let rest = [section_edit(Style, 0, 0), section_edit(Indent, 0, 0)];
+    let on_plain = [vec![clear.clone(), unmark, splice], rest.to_vec()].concat();
+    for (made, again) in [
+        (None, on_plain),
+        (Some(&bold), vec![bold.clone()]),
+        (Some(&link), vec![link.clone(), bold.clone()]),
+        (Some(&clear), vec![clear.clone()]),
+    ] {
+        if let Some(made) = made {
+            assert_ne!(edit(made).unwrap().action, "");
+        }
+        let before = stored();
+        for same in again.iter().chain(&again) {
+            let done = edit(same).map(|done| done.action);
+            assert_eq!(done, Ok(String::new()), "{same:?}");
+        }
+        assert_eq!(stored(), before);
+    }
+    assert!(
+        space
+            .apply(change!(
+                EditText,
+                page = page,
+                block = block,
+                text = "Five days"
+            ))
+            .is_err()
+    );
+}
+
+#[test]
 fn a_section_keeps_its_styles_and_marks_and_breaks_and_joins() {
     use BridgeSectionEditKind::{Append, Indent, Insert, Mark, Split, Style, Unmark, Value};
     let space = Space::new("text");
@@ -299,6 +364,7 @@ fn a_section_keeps_its_styles_and_marks_and_breaks_and_joins() {
         url: (kind == BridgeMarkKind::Link).then(|| "https://a.example".into()),
         formula: None,
         shown: None,
+        problem: None,
     };
     let marked = |kind, at, end, mark| BridgeSectionEdit {
         marks: vec![mark],

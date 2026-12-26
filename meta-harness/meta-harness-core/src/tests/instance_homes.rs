@@ -963,7 +963,7 @@ async fn a_sweep_follows_no_link_out_of_the_home_and_names_it() {
     host.drop_entry("work");
     host.drop_entry("mine");
     for name in ["skills", "cache", "state_5.sqlite"] {
-        std::fs::remove_dir_all(work.join(name)).ok();
+        let _ = std::fs::remove_dir_all(work.join(name));
         lead(work.join(name));
     }
     for name in ["plugins", "backups", "debug", "history.jsonl"] {

@@ -237,7 +237,7 @@ fn letters_built_from_themselves_or_from_too_many_parts_are_refused() {
         .chain((0..3).map(|level| composite(&[level; 200])))
         .collect();
     refused(&drawn(&doubled), "points");
-    let chain = std::iter::once(point.clone()).chain((0..12).map(|level| composite(&[level])));
+    let chain = std::iter::once(point).chain((0..12).map(|level| composite(&[level])));
     refused(&drawn(&chain.collect::<Vec<_>>()), "nested too deeply");
     let empty = std::iter::once(Vec::new()).chain((0..4).map(|level| composite(&[level; 200])));
     refused(&drawn(&empty.collect::<Vec<_>>()), "parts");

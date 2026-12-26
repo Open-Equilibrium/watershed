@@ -186,62 +186,60 @@ class _BaseRefDialogState() extends State<_BaseRefDialog> {
               crossAxisAlignment: .stretch,
               children: [
                 Flexible(
-                  child: SingleChildScrollView(
-                    child: ChoiceList(
-                      count: choices.length + (automatic ? 1 : 0),
-                      headings: const {},
-                      header: Padding(
-                        padding: const .only(bottom: WsMetrics.space2),
-                        child: TextField(
-                          autofocus: true,
-                          onChanged: (text) {
-                            setState(() => _query = text);
-                            unawaited(_read());
-                          },
-                          style: const TextStyle(fontSize: WsMetrics.fsCompact),
-                          decoration: const InputDecoration(
-                            isDense: true,
-                            hintText: 'Search refs…',
-                          ),
+                  child: ChoiceList(
+                    count: choices.length + (automatic ? 1 : 0),
+                    headings: const {},
+                    header: Padding(
+                      padding: const .only(bottom: WsMetrics.space2),
+                      child: TextField(
+                        autofocus: true,
+                        onChanged: (text) {
+                          setState(() => _query = text);
+                          unawaited(_read());
+                        },
+                        style: const TextStyle(fontSize: WsMetrics.fsCompact),
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          hintText: 'Search refs…',
                         ),
                       ),
-                      onChoose: (index) {
-                        final at = automatic ? index - 1 : index;
-                        at < 0 ? _choose(null) : _chooseRow(choices[at]);
-                      },
-                      itemBuilder: (context, index, _) {
-                        final at = automatic ? index - 1 : index;
-                        final choice = at < 0 ? null : choices[at];
-                        final held = choice == null
-                            ? widget.chosen == null
-                            : widget.chosen != null &&
-                                  (choice.local?.name == widget.chosen ||
-                                      choice.remote?.name == widget.chosen);
-                        return Padding(
-                          padding: const .symmetric(
-                            horizontal: WsMetrics.space3,
-                            vertical: WsMetrics.space2,
-                          ),
-                          child: Row(
-                            spacing: WsMetrics.space3,
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  choice?.label ?? 'Automatic',
-                                  maxLines: 1,
-                                  overflow: .ellipsis,
-                                  style: compactStyle(
-                                    ws.text,
-                                    held ? WsMetrics.fwSemibold : null,
-                                  ),
+                    ),
+                    onChoose: (index) {
+                      final at = automatic ? index - 1 : index;
+                      at < 0 ? _choose(null) : _chooseRow(choices[at]);
+                    },
+                    itemBuilder: (context, index) {
+                      final at = automatic ? index - 1 : index;
+                      final choice = at < 0 ? null : choices[at];
+                      final held = choice == null
+                          ? widget.chosen == null
+                          : widget.chosen != null &&
+                                (choice.local?.name == widget.chosen ||
+                                    choice.remote?.name == widget.chosen);
+                      return Padding(
+                        padding: const .symmetric(
+                          horizontal: WsMetrics.space3,
+                          vertical: WsMetrics.space2,
+                        ),
+                        child: Row(
+                          spacing: WsMetrics.space3,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                choice?.label ?? 'Automatic',
+                                maxLines: 1,
+                                overflow: .ellipsis,
+                                style: compactStyle(
+                                  ws.text,
+                                  held ? WsMetrics.fwSemibold : null,
                                 ),
                               ),
-                              if (choice != null) ?_side(context, choice),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
+                            ),
+                            if (choice != null) ?_side(context, choice),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                 ),
                 if (note != null)

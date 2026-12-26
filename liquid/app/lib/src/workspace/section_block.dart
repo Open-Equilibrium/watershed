@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -73,8 +72,6 @@ class SectionBlockState()
   var _chain = EditChain();
   final _loads = ValueNotifier<int>(0);
   int _reads = 0;
-  int _announced = 0;
-  int? _shown;
   Timer? _pause;
 
   BlockWatch? _changes;
@@ -131,8 +128,6 @@ class SectionBlockState()
       _state.workspace.sectionReader(page: _page, block: block),
       (part) => part.paragraphs,
     );
-    _announced = 0;
-    _shown = null;
     _values = '';
     _changes = BlockWatch(
       widget.views,
@@ -144,8 +139,7 @@ class SectionBlockState()
     unawaited(_read());
   }
 
-  void _changed(BridgeChange change) {
-    _announced = change.seq;
+  void _changed() {
     if (!_current) unawaited(_read());
   }
 
@@ -154,10 +148,7 @@ class SectionBlockState()
     await _read();
   }
 
-  bool get _current => switch (_shown) {
-    final shown? => _announced <= shown,
-    null => false,
-  };
+  bool get _current => _changes?.seen.current ?? false;
 
   @override
   void dispose() {
@@ -209,7 +200,8 @@ class SectionBlockState()
     if (block == null || _writing != null) return;
     _pause?.cancel();
     final read = ++_reads;
-    final announced = _announced;
+    final seen = _changes!.seen;
+    final announced = seen.announced;
     final sent = widget.views.sent(block);
     final List<BridgeParagraph> stored;
     try {
@@ -223,7 +215,7 @@ class SectionBlockState()
     if (sent != widget.views.sent(block)) return;
     if (stored.isEmpty) return;
     _chain = EditChain();
-    _shown = math.max(_shown ?? 0, announced);
+    seen.shows(announced);
     model.load(stored);
     unawaited(_computeValues(block, stored));
     if (!_loaded) setState(() => _loaded = true);
@@ -278,6 +270,11 @@ class SectionBlockState()
     }
   }
 
+  bool _keepsText(BridgeSectionEdit edit) => switch (edit.kind) {
+    .style || .mark || .unmark || .clear || .indent => true,
+    .splice || .insert || .split || .value || .append => false,
+  };
+
   Future<void> _pump() async {
     if (_writing != null) return;
     _pause?.cancel();
@@ -314,13 +311,20 @@ class SectionBlockState()
         while (_queue.isNotEmpty && _queue.first is List<BridgeSectionEdit>) {
           edits.addAll(_queue.removeAt(0) as List<BridgeSectionEdit>);
         }
-        await views.write(
-          mutation(.editSection, page: _page, block: block, edits: edits),
-          [block],
-          chain: _chain,
-        );
+        try {
+          await views.write(
+            mutation(.editSection, page: _page, block: block, edits: edits),
+            [block],
+            chain: _chain,
+            shownIn: _changes?.seen,
+          );
+        } on Object {
+          if (!edits.every(_keepsText)) rethrow;
+          typed = false;
+          _chain = EditChain();
+          continue;
+        }
         typed &= edits.every((edit) => edit.kind != .value);
-        if (_shown case final shown?) _shown = shown + 1;
       }
     } on Object {
       typed = false;

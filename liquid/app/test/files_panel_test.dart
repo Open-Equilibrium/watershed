@@ -1045,7 +1045,8 @@ void main() {
 
     await select(0, 3);
     await tap(tester, find.text('Comment'));
-    await tester.enterText(
+    await typeInto(
+      tester,
       find.byKey(const Key('diff-comment-field')),
       'Rename this.',
     );
@@ -1441,7 +1442,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tap(tester, find.text('Comment'));
-      await tester.enterText(
+      await typeInto(
+        tester,
         find.byKey(const Key('diff-comment-field')),
         'Why?',
       );

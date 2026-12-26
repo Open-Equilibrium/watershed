@@ -109,7 +109,7 @@ class _PullRequestRowState() extends State<_PullRequestRow> {
       mergeMethod: mergeMethod,
       refresh: () async {
         if (mounted) setState(() => _busy = false);
-        await widget.git.readPullRequest();
+        await widget.git.refreshPullRequest();
       },
     );
   }

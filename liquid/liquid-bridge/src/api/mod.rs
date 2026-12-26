@@ -13,6 +13,7 @@ pub mod comment;
 pub mod conversation;
 pub mod database;
 pub mod details;
+pub mod diff_lines;
 pub mod drawing;
 pub mod events;
 pub mod file_database;

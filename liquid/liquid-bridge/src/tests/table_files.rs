@@ -2,24 +2,12 @@ use liquid_channel::MAX_TABLE_FILE_BYTES;
 use liquid_core::Actor;
 use serde_json::{Value, json};
 
-use super::space::{Space, query};
-use crate::api::cells::BridgeRegion;
+use super::space::{Space, query, region};
 use crate::api::database::BridgeFieldKind;
 use crate::api::table_files::{
     BridgeColumnChoice, BridgeColumnTo, BridgeImportChoices, BridgeImportPlace, BridgeSheetChoices,
     read_table_files,
 };
-
-fn region() -> BridgeRegion {
-    BridgeRegion {
-        decimal: ",".into(),
-        group: ".".into(),
-        day_first: true,
-        currency: "EUR".into(),
-        language: "de".into(),
-        months: Vec::new(),
-    }
-}
 
 fn sheet() -> BridgeSheetChoices {
     BridgeSheetChoices {

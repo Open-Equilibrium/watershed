@@ -10,6 +10,7 @@ import 'package:liquid/src/rust/api/joined.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/joined_data.dart';
+import 'package:liquid/src/workspace/lookup.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_kit.dart';
@@ -643,11 +644,8 @@ void main() {
       ),
     );
     await tap(tester, find.text('Change to Number'));
-    final changed = kit.applied(.setFieldKind).single;
-    expect(
-      (changed.block, changed.field, changed.fieldKind),
-      (requests, kit.id('size'), BridgeFieldKind.number),
-    );
+    final fields = kit.core.database(requests).fields;
+    expect(fields.byId(kit.id('size'))?.kind, BridgeFieldKind.number);
     expectNone(find.text('Change to Number'));
   });
 

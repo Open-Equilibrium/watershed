@@ -5,8 +5,8 @@ use super::capabilities::{approve, keys, ok};
 use super::config::{Fixture, skill};
 use crate::ToolChoice;
 use crate::config::{
-    ApplyReport, Block, BlockKind, BlockState, Blocks, CapabilitySet, Catalog, Change, Follows,
-    McpServer, Sent, SentBlock, Sets, TakenBlock, ValueKind,
+    ApplyReport, Block, BlockKind, BlockState, Blocks, CapabilitySet, Catalog, Change, Choices,
+    Follows, McpServer, Sent, SentBlock, Sets, ValueKeys, ValueKind,
 };
 use crate::store::Store;
 
@@ -20,7 +20,13 @@ impl Store {
         write: impl Fn(&Blocks) -> Result<(), String>,
     ) -> Result<ApplyReport, String> {
         let kept = |catalog: &Catalog| catalog.managed.clone();
-        self.apply_placed(workspace, wanted, sets, choices, write, kept)
+        let [overwrite, leave] = choices.map(<[Block]>::to_vec);
+        let choices = Choices {
+            overwrite,
+            leave,
+            ..Choices::default()
+        };
+        self.apply_placed(workspace, wanted, sets, &choices, write, kept)
     }
 }
 
@@ -123,6 +129,125 @@ fn a_host_follows_one_workspace_and_a_failed_write_leaves_it_as_it_was() {
 }
 
 #[test]
+fn what_a_person_saw_is_replaced_only_while_all_of_it_still_stands() {
+    let fixture = Fixture::new();
+    let store = &fixture.store;
+    let instruction = |name: &str, text: Option<&str>| Change::Instruction {
+        name: name.to_owned(),
+        text: text.map(str::to_owned),
+    };
+    store
+        .apply(&north(), &rules("x"), None, [&[], &[]], ok)
+        .unwrap();
+    approve(
+        store,
+        vec![instruction("rules", None), instruction("tone", Some("dry"))],
+    );
+    let replace = |seen: Vec<Change>| {
+        let choices = Choices {
+            seen,
+            ..Choices::default()
+        };
+        let kept = |catalog: &Catalog| catalog.managed.clone();
+        store.apply_placed(&north(), &rules("y"), None, &choices, ok, kept)
+    };
+    let seen = vec![instruction("rules", None), instruction("tone", Some("dry"))];
+
+    approve(store, vec![instruction("tone", Some("warm"))]);
+    let before = store.current().unwrap();
+    assert_eq!(
+        replace(seen).unwrap_err(),
+        "Changed on this agent host since it was shown: tone. Nothing was replaced."
+    );
+    assert_eq!(store.current().unwrap(), before);
+
+    replace(vec![
+        instruction("rules", None),
+        instruction("tone", Some("warm")),
+    ])
+    .unwrap();
+    assert_eq!(store.current().unwrap().blocks, rules("y"));
+}
+
+#[test]
+fn the_values_a_replace_deletes_are_named_and_part_of_what_was_seen() {
+    let server = |args: &[&str]| McpServer::Command {
+        command: "npx".to_owned(),
+        args: args.iter().map(|arg| (*arg).to_owned()).collect(),
+        env: keys(&["A", "B"]),
+    };
+    let change = |args: &[&str]| Change::McpServer {
+        name: "docs".to_owned(),
+        server: Some(server(args)),
+    };
+    let mut wanted = Blocks::default();
+    wanted
+        .mcp_servers
+        .insert("docs".to_owned(), server(&["docs-mcp@1.0.0"]));
+    let named = |env: &[&str]| {
+        let env = keys(env);
+        BTreeMap::from([(
+            "docs".to_owned(),
+            ValueKeys {
+                env,
+                ..Default::default()
+            },
+        )])
+    };
+    let cases: [[&[&str]; 2]; 2] = [
+        [&["docs-mcp@1.0.0", "--all"], &["A", "B"]],
+        [&["docs-mcp@1.1.0"], &[]],
+    ];
+    for [edited, lost] in cases {
+        let fixture = Fixture::new();
+        let store = &fixture.store;
+        let set = |key: &str| store.set_value("docs", ValueKind::Env, key, "own").unwrap();
+        let ask = || {
+            store
+                .apply(&north(), &wanted, None, [&[], &[]], ok)
+                .unwrap()
+        };
+        ask();
+        approve(store, vec![change(edited)]);
+        set("A");
+        let shown = ask().deletes;
+        assert_eq!(shown, named(&lost[..lost.len() / 2]));
+        set("B");
+        assert_eq!(ask().deletes, named(lost));
+        let compared = store.compare(&north().workspace, &wanted).unwrap();
+        assert_eq!(compared.deletes, named(lost));
+
+        let replace = |deletes: BTreeMap<String, ValueKeys>| {
+            let choices = Choices {
+                seen: vec![change(edited)],
+                deletes,
+                ..Choices::default()
+            };
+            let kept = |catalog: &Catalog| catalog.managed.clone();
+            store.apply_placed(&north(), &wanted, None, &choices, ok, kept)
+        };
+        let before = store.current().unwrap();
+        if !lost.is_empty() {
+            assert_eq!(
+                replace(shown).unwrap_err(),
+                "Changed on this agent host since it was shown: docs. Nothing was replaced."
+            );
+            assert_eq!(store.current().unwrap(), before);
+        }
+        let report = replace(named(lost)).unwrap();
+        assert!(report.deletes.is_empty());
+        let now = store.current().unwrap();
+        assert_eq!(now.blocks, wanted);
+        let stay = if lost.is_empty() {
+            before.values
+        } else {
+            BTreeMap::new()
+        };
+        assert_eq!(now.values, stay);
+    }
+}
+
+#[test]
 fn a_block_left_alone_is_neither_removed_nor_taken_as_the_workspaces() {
     let fixture = Fixture::new();
     let store = &fixture.store;
@@ -138,7 +263,6 @@ fn a_block_left_alone_is_neither_removed_nor_taken_as_the_workspaces() {
                 id: Some("p1".to_owned()),
             }],
             own: vec!["p1".to_owned(), "p2".to_owned()],
-            taken: Vec::new(),
         }),
         sets: vec![CapabilitySet {
             tools: [("docs".to_owned(), ToolChoice::ReadOnly)].into(),
@@ -175,87 +299,50 @@ fn a_block_left_alone_is_neither_removed_nor_taken_as_the_workspaces() {
 }
 
 #[test]
-fn a_host_records_only_take_overs_of_what_it_had_or_lacked_by_itself() {
+fn a_block_the_workspace_deleted_is_told_so_until_the_question_is_answered() {
     let fixture = Fixture::new();
     let store = &fixture.store;
-    let rule = Block {
+    let rule = [Block {
         kind: BlockKind::Instruction,
         name: "rules".to_owned(),
-    };
-    let apply = |blocks: &Blocks, take_overs: &[&str], leave: &[Block]| {
-        let taken = take_overs.iter().map(|take_over| TakenBlock {
-            take_over: (*take_over).to_owned(),
-            block: rule.clone(),
-        });
-        let sent = Sent {
-            workspace: north().workspace,
-            blocks: Vec::new(),
-            own: Vec::new(),
-            taken: taken.collect(),
-        };
-        let sets = Sets {
-            sent: Some(sent),
-            ..Sets::default()
-        };
-        let report = store.apply(&north(), blocks, Some(&sets), [&[], leave], ok);
-        let taken = store.current().unwrap().sets.unwrap().sent.unwrap().taken;
-        let taken: Vec<_> = taken.into_iter().map(|taken| taken.take_over).collect();
-        (report.unwrap().blocks.pop().map(|block| block.state), taken)
-    };
-    let text = |text: Option<&str>| Change::Instruction {
+    }];
+    let own = |text: &str| Change::Instruction {
         name: "rules".to_owned(),
-        text: text.map(str::to_owned),
+        text: Some(text.to_owned()),
     };
-    let differs = |held: Option<&str>| Some(BlockState::Differs(text(held)));
-    let applied = Some(BlockState::Applied);
-    apply(&rules("x"), &[], &[]);
-    assert_eq!(apply(&rules("y"), &["t1"], &[]), (applied.clone(), vec![]));
-    approve(store, vec![text(Some("own"))]);
-    assert_eq!(
-        apply(&rules("y"), &["t1"], &[]),
-        (differs(Some("own")), vec![])
-    );
-    for _ in 0..2 {
-        let kept = apply(&rules("own"), &["t2"], &[]);
-        assert_eq!(kept, (applied.clone(), vec!["t2".to_owned()]));
-    }
-    let left = std::slice::from_ref(&rule);
-    assert_eq!(
-        apply(&rules("y"), &[], left),
-        (differs(Some("own")), vec![])
-    );
-
-    apply(&rules("own"), &[], &[]);
-    approve(store, vec![text(None)]);
     let none = Blocks::default();
-    assert_eq!(apply(&none, &["t3"], &[]), (None, vec!["t3".to_owned()]));
-    assert_eq!(apply(&rules("own"), &[], left), (differs(None), vec![]));
-    assert_eq!(apply(&rules("z"), &[], &[]), (differs(None), vec![]));
+    let apply = |blocks: &Blocks, choices: [&[Block]; 2]| {
+        let report = store.apply(&north(), blocks, None, choices, ok).unwrap();
+        report.newer
+    };
+    apply(&rules("x"), [&[], &[]]);
+    approve(store, vec![own("host")]);
+    assert_eq!(apply(&rules("x"), [&[], &[]]), []);
+    for _ in 0..3 {
+        assert_eq!(apply(&none, [&[], &rule]), rule);
+        let compared = store.compare(&north().workspace, &none).unwrap();
+        assert_eq!(compared.newer, rule);
+    }
+
+    assert_eq!(apply(&none, [&rule, &[]]), []);
+    approve(store, vec![own("again")]);
+    assert_eq!(apply(&none, [&[], &rule]), [], "never the Workspace's");
 }
 
 #[test]
 fn a_host_keeps_what_each_workspace_sent_until_it_follows_that_one_again() {
     let fixture = Fixture::new();
     let store = &fixture.store;
-    let rule = Block {
-        kind: BlockKind::Instruction,
-        name: "rules".to_owned(),
-    };
     let south = Follows {
         workspace: "w2".to_owned(),
         name: "South".to_owned(),
     };
     let sent = |store: &crate::store::Store| store.current().unwrap().sets.unwrap().sent;
-    let apply = |follows: &Follows, taken: &[&str]| {
-        let taken = taken.iter().map(|take_over| TakenBlock {
-            take_over: (*take_over).to_owned(),
-            block: rule.clone(),
-        });
+    let apply = |follows: &Follows, own: &str| {
         let record = Sent {
             workspace: follows.workspace.clone(),
             blocks: Vec::new(),
-            own: Vec::new(),
-            taken: taken.collect(),
+            own: vec![own.to_owned()],
         };
         let sets = Sets {
             sent: Some(record.clone()),
@@ -272,11 +359,11 @@ fn a_host_keeps_what_each_workspace_sent_until_it_follows_that_one_again() {
         text: Some("own".to_owned()),
     };
     approve(store, vec![own]);
-    let north_sent = apply(&north(), &["t1"]);
+    let north_sent = apply(&north(), "one");
     let reopened = fixture.reopen();
     reopened.follow(&south).unwrap();
     assert_eq!(sent(&reopened), None);
-    let south_sent = apply(&south, &["t2"]);
+    let south_sent = apply(&south, "two");
     for (follows, record) in [(north(), north_sent), (south, south_sent)] {
         let reopened = fixture.reopen();
         reopened.follow(&follows).unwrap();
@@ -307,7 +394,7 @@ fn an_mcp_value_is_dropped_when_the_workspace_changes_its_servers_target() {
         (header, url("https://a"), url("https://a"), true),
         (header, url("https://a"), url("https://b"), false),
         (env, stdio.clone(), command("other", &["--stdio"]), false),
-        (env, stdio.clone(), command("gh", &["--proxy"]), false),
+        (env, stdio, command("gh", &["--proxy"]), false),
     ] {
         let fixture = Fixture::new();
         let store = &fixture.store;

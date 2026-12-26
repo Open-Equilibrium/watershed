@@ -66,7 +66,7 @@ pub(crate) fn cell_json(field: &Field, cell: &Cell) -> Value {
 pub(crate) fn value_json(value: &crate::Value) -> Value {
     match value {
         crate::Value::Blank => Value::Null,
-        crate::Value::Number(number) => json!(number),
+        crate::Value::Number(number) => json!(crate::formula::round15(*number)),
         crate::Value::Text(text) => json!(text),
         crate::Value::Bool(checked) => json!(checked),
         crate::Value::Error(_) => json!(value.to_string()),

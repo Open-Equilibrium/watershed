@@ -5,6 +5,7 @@ use liquid_core::{Actor, AgentProfileId, Mutation, Origin, PageId, PersonId, Req
 
 use super::opening::Memory;
 use super::workspace::{Folder, open_keyed};
+use crate::api::cells::BridgeRegion;
 use crate::api::database::{BridgeCell, BridgeCellKind, BridgeFieldKind};
 use crate::api::history::{BridgeEntry, BridgeEntryQuery, BridgeVersion};
 use crate::api::replica::LiquidWorkspace;
@@ -12,6 +13,17 @@ use crate::api::workspace::{
     BridgeAnswer, BridgeApplied, BridgeChange, BridgeMutation, BridgePage, BridgeQuery,
     BridgeResource, BridgeResourceKind, BridgeView,
 };
+
+pub(super) fn region() -> BridgeRegion {
+    BridgeRegion {
+        decimal: ",".into(),
+        group: ".".into(),
+        day_first: true,
+        currency: "EUR".into(),
+        language: "de".into(),
+        months: Vec::new(),
+    }
+}
 
 pub(super) trait Sets<T> {
     fn set(self) -> T;

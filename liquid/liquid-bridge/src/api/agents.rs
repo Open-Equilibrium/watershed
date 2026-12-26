@@ -191,10 +191,6 @@ impl AgentHost {
         .map(Mirror::mirror)
     }
 
-    pub fn agent_routine_remove(&self, name: String, id: String) -> Result<(), String> {
-        run(self.host.agent_routine_remove(&name, &id))
-    }
-
     pub fn agent_mention(
         &self,
         name: String,

@@ -177,7 +177,7 @@ class CellSelection({
 
   void put(int row, int field) {
     _place(row, field);
-    _changed();
+    _moved();
   }
 
   void refuse(String problem) {
@@ -199,7 +199,7 @@ class CellSelection({
     final again = selected == (row, field);
     _place(row, field);
     cellsFocus.requestFocus();
-    _changed();
+    _moved();
     final target = this.target;
     if (target == null) {
       _explain();
@@ -833,7 +833,7 @@ class CellSelection({
 
   void _select(int row, int field) {
     _place(row, field);
-    _changed();
+    _moved();
     reveal(row, field);
   }
 
@@ -851,7 +851,17 @@ class CellSelection({
     ),
   );
 
+  bool get movedOnly => _movedOnly;
+  var _movedOnly = false;
+
+  void _moved() {
+    _movedOnly = true;
+    if (!_disposed) notifyListeners();
+    _movedOnly = false;
+  }
+
   void _changed() {
+    _movedOnly = false;
     if (!_disposed) notifyListeners();
   }
 

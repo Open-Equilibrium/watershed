@@ -147,8 +147,9 @@ class ThreadSession._(
 
   String? get environment => draft ? startEnvironment : key.environment;
 
-  HostBackend? get viewHost =>
-      _state.hostOf(draft ? startHostAddress : address, environment);
+  String? get viewAddress => draft ? startHostAddress : address;
+
+  HostBackend? get viewHost => _state.hostOf(viewAddress, environment);
 
   void leave() {
     _left = true;

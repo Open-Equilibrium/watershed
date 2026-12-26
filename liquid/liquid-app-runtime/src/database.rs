@@ -56,7 +56,7 @@ impl DatabaseReader {
         file: &[u8],
     ) -> Result<(Self, DatabaseContents), AppError> {
         if file.len() > MAX_DATABASE_BYTES {
-            return Err(limit("This file is too large to preview."));
+            return Err(limit("document-too-large"));
         }
         let process = Process::start(
             program,
@@ -92,18 +92,16 @@ impl DatabaseReader {
             Ok(Err(refusal)) => Err(AppError::new(
                 AppErrorKind::Run,
                 match refusal {
-                    Refusal::Unreadable => "Could not preview this file.",
-                    Refusal::TooManyTables => "Database previews are limited to 100 tables.",
-                    Refusal::NoSuchTable => "This table is unavailable.",
+                    Refusal::Unreadable => "preview-failed",
+                    Refusal::TooManyTables => "database-too-many-tables",
+                    Refusal::NoSuchTable => "database-table-missing",
                 },
             )),
             Err(error) => {
                 self.process = None;
                 Err(match error.kind() {
-                    AppErrorKind::Limit => {
-                        limit("This file took too long to preview. Close it and try again.")
-                    }
-                    _ => worker("Could not preview this file."),
+                    AppErrorKind::Limit => limit("preview-too-slow"),
+                    _ => worker("preview-failed"),
                 })
             }
         }

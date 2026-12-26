@@ -67,16 +67,17 @@ class const PullRequestSummary({
           ),
           ReactionBar(
             reactions: activity?.reactions ?? const [],
-            canReact: may.react && activity != null,
-            onReact: (content, reacted) => reactToPullRequest(
-              state,
-              git,
-              detail.number,
-              null,
-              content,
-              reacted,
-              onReacted,
-            ),
+            onReact: may.react && activity != null
+                ? (content, reacted) => reactToPullRequest(
+                    state,
+                    git,
+                    detail.number,
+                    null,
+                    content,
+                    reacted,
+                    onReacted,
+                  )
+                : null,
           ),
           if (detail.checksState != 'none')
             Text(

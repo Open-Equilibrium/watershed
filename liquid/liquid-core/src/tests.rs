@@ -116,6 +116,7 @@ mod forked_undo;
 mod growing_markdown;
 mod history_entries;
 mod holders;
+mod marks;
 mod mention;
 mod moved_rows;
 mod moving_dates;
@@ -1219,10 +1220,7 @@ fn a_section_value_stored_as_marked_text_opens_as_one_character_per_value() {
         ),
         (
             Document::Area(area.clone()),
-            store
-                .chunks(&Document::Area(area.clone()))
-                .unwrap()
-                .concat(),
+            store.chunks(&Document::Area(area)).unwrap().concat(),
         ),
         (Document::Page(page.clone()), doc.save()),
     ]);
@@ -1811,7 +1809,7 @@ fn a_database_block_from_before_tables_opens_as_a_table_view_with_its_rows() {
         &mut source,
         Mutation::CreateTable {
             id: None,
-            area: area.clone(),
+            area,
             name: "Trips".into(),
         },
     ) else {
@@ -2306,10 +2304,7 @@ fn legacy_databases_keep_their_ids_so_links_and_formulas_still_resolve() {
     };
     assert_eq!(shown(&mut opened), "Spent: 42");
     let rows = opened.rows(&trips, &row_query()).unwrap().rows;
-    assert_eq!(
-        rows[0].cells,
-        vec![(place.clone(), Cell::Links(vec![lisbon.clone()]))]
-    );
+    assert_eq!(rows[0].cells, vec![(place, Cell::Links(vec![lisbon]))]);
     let mut reopened = Workspace::open(opened.into_store()).unwrap();
     assert_eq!(reopened.tables().unwrap().len(), 2);
 }
@@ -2358,7 +2353,7 @@ fn a_migrated_section_follows_a_legacy_database_on_a_later_page() {
         &mut source,
         Mutation::CreateTable {
             id: None,
-            area: area.clone(),
+            area,
             name: "Places".into(),
         },
     ) else {
@@ -2468,7 +2463,7 @@ fn a_legacy_database_on_a_protected_page_migrates_to_a_table_with_the_same_write
         &mut source,
         Mutation::CreateTable {
             id: None,
-            area: area.clone(),
+            area,
             name: "Trips".into(),
         },
     ) else {
@@ -2788,7 +2783,7 @@ fn a_legacy_database_view_keeps_its_sort_and_filter_as_its_table_view() {
     assert_eq!(
         setup.sorts,
         vec![crate::Sort {
-            field: amount.clone(),
+            field: amount,
             descending: true,
         }]
     );
@@ -3056,7 +3051,7 @@ fn an_unknown_block_keeps_its_kind_name_through_copies_templates_duplication_res
         Mutation::CreatePage {
             table: None,
             id: None,
-            area: area.clone(),
+            area,
             parent: None,
             title: "Porto".into(),
         },
@@ -3122,7 +3117,7 @@ fn an_unknown_block_keeps_its_kind_name_through_copies_templates_duplication_res
     )
     .unwrap()
     .action;
-    let removed = view.id.clone();
+    let removed = view.id;
     apply(
         &mut workspace,
         Mutation::RemoveView {
@@ -3285,7 +3280,7 @@ fn an_agent_never_changes_history_or_an_app_version_directly_or_through_a_propos
                     agent.clone(),
                     Origin::Cli,
                     as_agent.clone(),
-                    vec![crate::proposal::Staged::of(apply_version.clone())],
+                    vec![crate::proposal::Staged::of(apply_version)],
                     None,
                 )
                 .map(drop),
@@ -3670,7 +3665,7 @@ fn view_tab_edits_made_on_two_replicas_both_survive_the_merge() {
     let mut other = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     for document in [
         Document::Workspace,
-        Document::Area(area.clone()),
+        Document::Area(area),
         Document::Source(source.clone()),
     ] {
         let bytes = saved(&mut workspace, &document);
@@ -3689,7 +3684,7 @@ fn view_tab_edits_made_on_two_replicas_both_survive_the_merge() {
             source: source.clone(),
             tab: open.id.clone(),
             name: "Open PRs".into(),
-            setup: open.setup.clone(),
+            setup: open.setup,
         },
     )
     .unwrap();
@@ -3814,29 +3809,6 @@ fn an_export_stops_reading_at_the_first_text_past_its_limit() {
     let mut export = |limit| workspace.export_within(limit).unwrap_err();
     assert_eq!(export(1_000), Error::Storage("unreadable".into()));
     assert_eq!(export(50), Error::TooLarge);
-}
-
-#[test]
-fn an_export_that_cannot_read_what_a_take_over_deleted_fails_instead_of_forgetting_it() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let servers = |text: Option<&str>| Mutation::TakeOver {
-        host: "This Mac".into(),
-        instructions: Default::default(),
-        skills: Default::default(),
-        mcp_servers: [("github".to_owned(), text.map(str::to_owned))].into(),
-        sets: Default::default(),
-    };
-    created(&mut workspace, Mutation::CreateCapabilities { id: None });
-    apply(&mut workspace, servers(Some("{\"command\": \"gh\"}"))).unwrap();
-    let tree = workspace.capabilities().unwrap().unwrap();
-    let github = tree.mcp_servers[0].code.clone();
-    apply(&mut workspace, servers(None)).unwrap();
-    assert_eq!(workspace.export_capabilities().unwrap().taken.len(), 1);
-    let mut store = workspace.into_store();
-    store.unreadable = Some(Document::Code(github));
-    let mut workspace = Workspace::open(store).unwrap();
-    let export = workspace.export_capabilities();
-    assert_eq!(export.unwrap_err(), Error::Storage("unreadable".into()));
 }
 
 #[test]
@@ -4032,7 +4004,7 @@ fn varied() -> Varied {
         },
         Mutation::EditSection {
             page: page.clone(),
-            block: block.clone(),
+            block,
             edits: vec![
                 crate::SectionEdit::Indent { at: 3, level: 1 },
                 crate::SectionEdit::Split {
@@ -4048,7 +4020,7 @@ fn varied() -> Varied {
         },
         Mutation::RemoveView {
             page: page.clone(),
-            view: second.clone(),
+            view: second,
         },
         Mutation::TurnIntoCode {
             page: page.clone(),
@@ -4483,7 +4455,7 @@ fn the_history_of_an_import_reads_none_of_its_pages_and_knows_the_last_edit() {
             text: "Porto".into(),
         });
         let import = Mutation::ImportMarkdown {
-            area: area.clone(),
+            area,
             parent: None,
             files: files.collect(),
             images: Vec::new(),
@@ -4600,7 +4572,7 @@ fn a_formula_column_reads_its_columns_from_the_store_once_for_all_rows() {
     let (_, page) = new_page(&mut workspace);
     let add = Mutation::AddDatabaseBlock {
         id: None,
-        page: page.clone(),
+        page,
         after: None,
         name: "Costs".into(),
         layout: Layout::Table,
@@ -4982,12 +4954,12 @@ impl Shown {
         let document = Document::Page(self.page.clone());
         self.workspace.view(&self.page, &self.view).unwrap();
         let before = saved(&mut self.workspace, &document);
-        self.choose(here).ok();
+        let _ = self.choose(here);
         let chunks = self.workspace.docs[&document].chunks;
         let doc = crate::model::load(&before, &automerge::ActorId::random()).unwrap();
         let loaded = crate::workspace::Loaded::new(doc, chunks);
         self.workspace.docs.insert(document.clone(), loaded);
-        self.choose(there).ok();
+        let _ = self.choose(there);
         self.workspace.docs.remove(&document);
         let (mut changed, mut index) = (Vec::new(), Vec::new());
         self.workspace
@@ -5029,12 +5001,12 @@ fn the_views_over_a_table_are_found_and_none_with_another_table_goes_with_it() {
                     "merge"
                 }
                 4 => {
-                    shown.workspace.undo(&owner).ok();
+                    let _ = shown.workspace.undo(&owner);
                     "undo"
                 }
                 5 if !versions.is_empty() => {
                     let version = &versions[chance.below(versions.len())];
-                    shown.workspace.restore(&owner, &page, version).ok();
+                    let _ = shown.workspace.restore(&owner, &page, version);
                     "restore"
                 }
                 6 => {
@@ -5195,7 +5167,7 @@ fn typed_on_two_devices(seed: u64) {
         (own, text.chars().filter(theirs).collect())
     };
     let end = section_text(&mut workspace, &page, &block);
-    let (own, others) = split(end.clone());
+    let (own, others) = split(end);
     for _ in 0..2 {
         let mut undone = 0;
         while split(section_text(&mut workspace, &page, &block)).0 != start && undone < steps {

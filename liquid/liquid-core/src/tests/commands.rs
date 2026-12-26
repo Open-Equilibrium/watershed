@@ -120,7 +120,7 @@ fn describing_a_table_reads_only_the_pages_that_show_it() {
 
     let only = role(
         &mut workspace,
-        vec![Target::Table(table.clone()), Target::Page(page.clone())],
+        vec![Target::Table(table), Target::Page(page.clone())],
     );
     apply(&mut workspace, Mutation::DeletePage { page }).unwrap();
     let (_, answer) = reads(&mut workspace, &scribe, "table read", named.clone());
@@ -199,7 +199,7 @@ fn reading_a_page_by_its_id_reads_neither_other_areas_nor_tables() {
     assert_eq!(read(&mut workspace, &page), 3);
     assert_eq!(read(&mut workspace, &hidden), 4);
 
-    let narrow = role(&mut workspace, vec![Target::Area(area.clone())]);
+    let narrow = role(&mut workspace, vec![Target::Area(area)]);
     let set = Mutation::SetAgentRole {
         agent: AgentProfileId::new("scribe"),
         role: narrow,

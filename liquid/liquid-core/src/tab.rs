@@ -788,7 +788,7 @@ mod tests {
         .unwrap();
         let read = super::read(&doc, &view, "v");
         let legacy = TabSetup {
-            sorts: vec![sort.clone()],
+            sorts: vec![sort],
             filters: vec![filter],
             ..TabSetup::of(Layout::Table)
         };

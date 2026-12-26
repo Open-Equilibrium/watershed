@@ -6,6 +6,7 @@ import '../highlight.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'change_look.dart';
 import 'diff_model.dart';
 import 'review_comments.dart';
 
@@ -15,17 +16,13 @@ import 'review_comments.dart';
   int? value,
 ) {
   final ws = context.ws;
-  final (background, gutter, sign) = switch (line.kind) {
-    .added => (ws.diffAdd, ws.diffAddStrong, '+'),
-    .removed => (ws.diffDel, ws.diffDelStrong, '−'),
-    .hunk => (ws.subtle, ws.subtle, ''),
-    .context => (null, null, ''),
-  };
+  final ChangeLook(:fill, :strong, :sign) = changeLook(ws, line.kind);
+  final plain = line.kind == .hunk ? ws.subtle : null;
   return (
-    background: background,
+    background: fill ?? plain,
     number: Container(
       width: 44,
-      color: gutter,
+      color: strong ?? plain,
       padding: const .only(right: WsMetrics.space4),
       alignment: .centerRight,
       child: Text(
@@ -33,12 +30,14 @@ import 'review_comments.dart';
         style: smallStyle(ws.textMuted).tabular,
       ),
     ),
-    sign: SizedBox(
-      width: 20,
-      child: Text(
-        sign,
-        textAlign: .center,
-        style: TextStyle(color: line.kind == .added ? ws.success : ws.danger),
+    sign: ExcludeSemantics(
+      child: SizedBox(
+        width: 20,
+        child: Text(
+          sign,
+          textAlign: .center,
+          style: TextStyle(color: line.kind == .added ? ws.success : ws.danger),
+        ),
       ),
     ),
   );
@@ -85,6 +84,7 @@ Widget _code(
               ),
             ],
           ),
+    semanticsLabel: spokenChange(changeLook(context.ws, line.kind), text),
     maxLines: wrap ? null : 1,
     overflow: .clip,
     softWrap: wrap,
@@ -96,6 +96,7 @@ class const UnifiedLineRow({
   required final DiffLine line,
   final String language = '',
   final bool wrap = false,
+  final bool numbers = true,
   final bool selected = false,
   final VoidCallback? onComment,
 }) extends StatelessWidget {
@@ -117,12 +118,16 @@ class const UnifiedLineRow({
   Widget build(BuildContext context) {
     final old = _lineParts(context, line, line.oldNumber);
     final now = _lineParts(context, line, line.newNumber);
-    final numbers = Row(children: [old.number, now.number]);
     return Container(
       color: selected ? context.ws.accentSubtle : old.background,
       child: Row(
         children: [
-          _commentTarget(line, numbers, onComment),
+          if (numbers)
+            _commentTarget(
+              line,
+              Row(children: [old.number, now.number]),
+              onComment,
+            ),
           old.sign,
           Expanded(
             child: _code(context, line, language: language, wrap: wrap),
@@ -147,7 +152,8 @@ Widget _commentTarget(DiffLine line, Widget numbers, VoidCallback? onComment) {
 
 class const SplitLineRow({
   super.key,
-  required final SplitRow row,
+  required final DiffLine? left,
+  required final DiffLine? right,
   final String language = '',
   final bool wrap = false,
   final bool Function(DiffLine line)? selected,
@@ -156,7 +162,7 @@ class const SplitLineRow({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    if (row.hunk case final hunk?) {
+    if (left case final hunk? when hunk.kind == .hunk) {
       return Container(
         color: ws.subtle,
         padding: const .only(left: UnifiedLineRow.side),
@@ -197,9 +203,9 @@ class const SplitLineRow({
     final sides = Row(
       crossAxisAlignment: .stretch,
       children: [
-        side(row.left, before: true),
+        side(left, before: true),
         VerticalDivider(width: 1, color: ws.border),
-        side(row.right, before: false),
+        side(right, before: false),
       ],
     );
     return wrap ? IntrinsicHeight(child: sides) : sides;

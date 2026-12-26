@@ -347,7 +347,7 @@ fn an_agent_that_can_comment_reads_answers_and_resolves_and_changes_nothing_else
     }
 
     let on_trip = Grant {
-        target: Target::Page(page.clone()),
+        target: Target::Page(page),
         allows: READ,
     };
     let narrow = role(&mut w, vec![on_trip], Vec::new());
@@ -571,7 +571,7 @@ fn history_names_a_row_that_went_out_of_reach_like_a_deleted_one() {
     set_cell(&mut w, &deals, &now, &name, Cell::Text("Exports".into()));
     apply(&mut w, moving(&deals, &now, &requests)).unwrap();
     assert_eq!(mine(&mut w), known);
-    let block = requests.clone();
+    let block = requests;
     apply(&mut w, Mutation::RemoveRow { block, row: there }).unwrap();
     assert!(!hidden.contains("Secret"), "{hidden}");
     assert_eq!(hidden, mine(&mut w));

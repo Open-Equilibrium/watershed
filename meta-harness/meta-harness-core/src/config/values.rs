@@ -28,12 +28,28 @@ impl ValueKind {
             Self::Header => "header",
         }
     }
+
+    fn of(column: &str) -> Self {
+        match column {
+            "env" => Self::Env,
+            _ => Self::Header,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct ValueKeys {
     pub env: BTreeSet<String>,
     pub headers: BTreeSet<String>,
+}
+
+impl ValueKeys {
+    fn add(&mut self, kind: ValueKind, key: String) {
+        match kind {
+            ValueKind::Env => self.env.insert(key),
+            ValueKind::Header => self.headers.insert(key),
+        };
+    }
 }
 
 const LONG: usize = 8;
@@ -97,10 +113,7 @@ impl HostValues {
                 continue;
             }
             let entry = keys.entry(server.clone()).or_default();
-            match kind {
-                ValueKind::Env => entry.env.insert(key.clone()),
-                ValueKind::Header => entry.headers.insert(key.clone()),
-            };
+            entry.add(*kind, key.clone());
         }
         keys
     }
@@ -135,11 +148,7 @@ pub(crate) fn load(db: &Connection) -> Result<HostValues, String> {
     })?;
     let mut values = HostValues::default();
     for (server, kind, key, value) in rows {
-        let kind = match kind.as_str() {
-            "env" => ValueKind::Env,
-            _ => ValueKind::Header,
-        };
-        values.insert(&server, kind, &key, &value);
+        values.insert(&server, ValueKind::of(&kind), &key, &value);
     }
     Ok(values)
 }
@@ -175,34 +184,56 @@ pub(crate) fn set(
     )
 }
 
-pub(crate) fn prune(db: &Connection, blocks: &Blocks) -> Result<(), String> {
-    let before = latest(db)?.mcp_servers;
-    for (server, to) in &blocks.mcp_servers {
-        if let Some(from) = before.get(server)
-            && super::versions::only_the_version_moves(from, to)
-        {
-            db.run(
-                "UPDATE mcp_value SET target = ?1 WHERE server = ?2 AND target = ?3",
-                params![target(to), server, target(from)],
-            )?;
+type Row = (String, ValueKind, String);
+
+fn dropped(db: &Connection, [from, to]: [&Blocks; 2]) -> Result<Vec<Row>, String> {
+    let sql = "SELECT server, kind, key, target FROM mcp_value";
+    let rows: Vec<(Row, Option<String>)> = db.all(sql, [], |row| {
+        let kind: String = row.get(1)?;
+        let key: Row = (row.get(0)?, ValueKind::of(&kind), row.get(2)?);
+        Ok((key, row.get(3)?))
+    })?;
+    let mut dropped = Vec::new();
+    for ((server, kind, key), set_for) in rows {
+        let for_target = |mcp: &McpServer| set_for.as_ref() == Some(&target(mcp));
+        let moves = |to: &McpServer| {
+            let from = from.mcp_servers.get(&server);
+            from.is_some_and(|from| {
+                for_target(from) && super::versions::only_the_version_moves(from, to)
+            })
+        };
+        let stays = to.mcp_servers.get(&server);
+        let stays = stays.is_some_and(|to| for_target(to) || moves(to));
+        if !stays || !named(to, &server, kind, &key) {
+            dropped.push((server, kind, key));
         }
     }
-    for (server, kind, key) in load(db)?.0.into_keys() {
-        if !named(blocks, &server, kind, &key) {
-            db.run(
-                "DELETE FROM mcp_value WHERE server = ?1 AND kind = ?2 AND key = ?3",
-                params![server, kind.column(), key],
-            )?;
-        }
-    }
-    retarget(db, blocks)
+    Ok(dropped)
 }
 
-fn retarget(db: &Connection, blocks: &Blocks) -> Result<(), String> {
-    for (server, mcp) in &blocks.mcp_servers {
+pub(crate) fn deletes(
+    db: &Connection,
+    change: [&Blocks; 2],
+) -> Result<BTreeMap<String, ValueKeys>, String> {
+    let mut keys: BTreeMap<String, ValueKeys> = BTreeMap::new();
+    for (server, kind, key) in dropped(db, change)? {
+        keys.entry(server).or_default().add(kind, key);
+    }
+    Ok(keys)
+}
+
+pub(crate) fn prune(db: &Connection, blocks: &Blocks) -> Result<(), String> {
+    let before = latest(db)?;
+    for (server, kind, key) in dropped(db, [&before, blocks])? {
         db.run(
-            "DELETE FROM mcp_value WHERE server = ?1 AND target IS NOT ?2",
-            params![server, target(mcp)],
+            "DELETE FROM mcp_value WHERE server = ?1 AND kind = ?2 AND key = ?3",
+            params![server, kind.column(), key],
+        )?;
+    }
+    for (server, to) in &blocks.mcp_servers {
+        db.run(
+            "UPDATE mcp_value SET target = ?1 WHERE server = ?2",
+            params![target(to), server],
         )?;
     }
     Ok(())
@@ -211,7 +242,13 @@ fn retarget(db: &Connection, blocks: &Blocks) -> Result<(), String> {
 pub(crate) fn bind(db: &Connection) -> Result<(), String> {
     crate::store::add_columns(db, "mcp_value", &[("target", "TEXT")])?;
     db.run("DELETE FROM mcp_value WHERE target IS NULL", [])?;
-    retarget(db, &latest(db)?)
+    for (server, mcp) in &latest(db)?.mcp_servers {
+        db.run(
+            "DELETE FROM mcp_value WHERE server = ?1 AND target IS NOT ?2",
+            params![server, target(mcp)],
+        )?;
+    }
+    Ok(())
 }
 
 fn latest(db: &Connection) -> Result<Blocks, String> {

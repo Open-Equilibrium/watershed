@@ -220,8 +220,8 @@ impl LiquidWorkspace {
         let mut workspace = opened?;
         workspace.set_app_runtime_source(runtime);
         let opened = Self::around(Inner::new(workspace, Some(lock)), false);
-        crate::tidy::start(&opened.inner).ok();
-        crate::typing::start(&opened.inner).ok();
+        let _ = crate::tidy::start(&opened.inner);
+        let _ = crate::typing::start(&opened.inner);
         Ok(opened)
     }
 

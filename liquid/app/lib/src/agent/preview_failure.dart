@@ -1,10 +1,15 @@
-const previewTooSlow =
-    'This file took too long to preview. Close it and try again.';
+const previewFailed = 'Could not preview this file.';
 
-String previewFailure(String code) =>
-    _failures[code] ?? 'Could not preview this file.';
+String previewFailure(String code) => _failures[code] ?? previewFailed;
+
+Object previewProblem(Object error) => _failures[error] ?? error;
 
 const _failures = {
+  'preview-failed': previewFailed,
+  'preview-too-slow':
+      'This file took too long to preview. Close it and try again.',
+  'database-too-many-tables': 'Database previews are limited to 100 tables.',
+  'database-table-missing': 'This table is unavailable.',
   'preview-too-large': 'This file has too much content to preview.',
   'image-too-large':
       'Image previews are limited to 32 megapixels and 16,384 pixels per side.',

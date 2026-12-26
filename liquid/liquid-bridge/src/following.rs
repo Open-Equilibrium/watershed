@@ -4,7 +4,6 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use liquid_core::{AppCall, BlockId, Changed, Document, Permission};
-use serde_json::Value;
 
 use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::{BridgeChange, BridgeResource, BridgeResourceKind};
@@ -24,26 +23,6 @@ impl LiquidWorkspace {
         inner
             .subscriptions
             .follow(subscription, resource.normalized(), Box::new(deliver))
-    }
-
-    pub(crate) fn watch_app_query(
-        &self,
-        subscription: i64,
-        page: String,
-        block: String,
-        query: String,
-        deliver: impl FnMut(Result<String, String>) -> bool + Send + 'static,
-    ) -> Result<(), String> {
-        let page = given(&page, "page")?;
-        let block = given(&block, "block")?;
-        let mut inner = self.state()?;
-        let call = inner.owner_call();
-        inner.follow_query(
-            subscription,
-            AppQuery::new(page, block, query, Value::Null, call, Box::new(deliver)),
-        )?;
-        inner.release_unfollowed();
-        Ok(())
     }
 
     pub(crate) fn watch_app_view(

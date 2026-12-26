@@ -319,7 +319,7 @@ fn liq_says_that_a_template_was_deleted_only_to_those_who_could_read_it() {
         read.unwrap()["page_template"].clone()
     };
     let here = (Target::Table(table.clone()), READ);
-    let there = (Target::Area(secret.id.clone()), READ);
+    let there = (Target::Area(secret.id), READ);
     let whole = vec![here.clone(), there];
     let shown = read(&mut c, &owner());
     let agent = c.agent(whole.clone());

@@ -157,7 +157,7 @@ fn a_comment_needs_a_text_a_page_and_something_to_answer() {
     let before = entries(&mut b.w).len();
     let mut taken = comment(&b.page, "Again", None);
     if let Mutation::AddComment { id, .. } = &mut taken {
-        *id = Some(first.clone());
+        *id = Some(first);
     }
     for (change, blank) in [
         (comment(&b.page, " \n", None), true),

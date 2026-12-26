@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/theme/families.dart';
 import 'package:liquid/src/workspace/app_view.dart';
 import 'package:liquid/src/workspace/css/css_assets.dart';
 import 'package:liquid/src/workspace/css/css_fonts.dart';
@@ -42,6 +43,11 @@ List<Object?> _in(int index) => [
     'line-height': 1,
   },
 ];
+
+final class _Without(final String gone) implements Families {
+  @override
+  bool holds(String family) => family != gone;
+}
 
 extension on CssKit {
   String shown(int index) =>
@@ -119,6 +125,27 @@ void main() {
     expect(shown('ヒラギノ角ゴ ProN'), 'ヒラギノ角ゴ ProN');
     expect(shown('gill sans'), 'Gill Sans');
   }, skip: !Platform.isMacOS);
+
+  test('Liquid names no font that is missing, not even one of its own', () {
+    final before = Families.system;
+    addTearDown(() => Families.system = before);
+    List<String> shown(String family, String sign) => const CssFonts()
+        .pick([family], sign.runes.first, emoji: sign == '😀')
+        .families;
+    for (final (family, sign, font) in [
+      ('cursive', 'a', 'Apple Chancery'),
+      ('fantasy', 'a', 'Papyrus'),
+      ('sans-serif', '✂', 'Zapf Dingbats'),
+      ('system-ui', '☀', 'Hiragino Sans'),
+      ('system-ui', '😀', emojiFont),
+      ('serif', 'a', CssFonts.last),
+    ]) {
+      Families.system = before;
+      expect(shown(family, sign), contains(font));
+      Families.system = _Without(font);
+      expect(shown(family, sign), allOf(isNotEmpty, isNot(contains(font))));
+    }
+  });
 
   test('a letter and its vowel sign keep one space between them', () {
     final style = CssStyle(const {

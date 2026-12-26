@@ -41,7 +41,7 @@ mixin SealedPreview<W extends StatefulWidget> on State<W> {
 
   void within(Duration limit) {
     arrived();
-    _limit = Timer(limit, () => fail(previewTooSlow));
+    _limit = Timer(limit, () => fail(previewFailure('preview-too-slow')));
   }
 
   void arrived() => _limit?.cancel();

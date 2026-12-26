@@ -1768,7 +1768,7 @@ impl Model {
                     id: None,
                     area,
                     parent: parent.filter(|_| choice > 0),
-                    title: title.clone(),
+                    title,
                     table: None,
                 };
                 let applied = self.act("create page", &by, create);

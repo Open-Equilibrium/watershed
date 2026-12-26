@@ -18,6 +18,9 @@ final class TestHost: NSObject {
       fatalError(
         "These tests would use the data of this account's Liquid. Run the scheme Runner with LIQUID_TEST_IDENTITY=.tests.")
     }
+    guard SecKeychainSetUserInteractionAllowed(false) == errSecSuccess else {
+      fatalError("These tests could ask the person for the keychain.")
+    }
     Self.checked = true
   }
 }

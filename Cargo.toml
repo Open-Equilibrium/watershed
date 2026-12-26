@@ -44,6 +44,7 @@ liquid-storage = { path = "liquid/liquid-storage", version = "0.0.0" }
 meta-harness-core = { path = "meta-harness/meta-harness-core", version = "0.0.0" }
 meta-harness-launcher = { path = "meta-harness/meta-harness-launcher", version = "0.0.0" }
 unicode-segmentation = "=1.13.3"
+url = { version = "=2.5.9", default-features = false, features = ["std"] }
 visible-text = { path = "shared/visible-text", version = "0.0.0" }
 oxc_allocator = "=0.163.0"
 oxc_ast = "=0.163.0"
@@ -106,3 +107,5 @@ write-fonts.overflow-checks = true
 [workspace.lints.clippy]
 # Test code may unwrap (clippy.toml); production code states why a value is present.
 unwrap_used = "deny"
+redundant_clone = "deny"
+unused_result_ok = "deny"

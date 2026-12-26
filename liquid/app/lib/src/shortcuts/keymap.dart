@@ -154,8 +154,11 @@ class const Keys(
   String toString() => label;
 }
 
-class const _KeysActivator(final Keys keys, {final bool repeats = false})
-    extends ShortcutActivator {
+class const _KeysActivator(
+  final Keys keys, {
+  final bool repeats = false,
+  final bool whileTyping = true,
+}) extends ShortcutActivator {
   @override
   Iterable<LogicalKeyboardKey> get triggers => [keys.key];
 
@@ -167,7 +170,14 @@ class const _KeysActivator(final Keys keys, {final bool repeats = false})
       state.isMetaPressed == keys.meta &&
       state.isAltPressed == keys.alt &&
       state.isShiftPressed == keys.shift &&
-      state.isControlPressed == keys.control;
+      state.isControlPressed == keys.control &&
+      (whileTyping || !_typing);
+
+  static bool get _typing =>
+      primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<EditableText>()
+          ?.readOnly ==
+      false;
 
   @override
   String debugDescribeKeys() => keys.label;
@@ -306,7 +316,8 @@ enum Fixed(
     assert(actions.length == keys.length, '$name binds ${keys.length} keys');
     return {
       for (final (index, keys) in this.keys.indexed)
-        repeats ? keys.repeating : keys.activator: actions[index],
+        _KeysActivator(keys, repeats: repeats, whileTyping: area != .diff):
+            actions[index],
     };
   }
 }

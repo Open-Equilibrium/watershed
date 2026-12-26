@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/frb_generated.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -16,12 +15,14 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import '../test/mac_input.dart';
 import 'measuring.dart';
+import 'own_home.dart';
 
 const _keystrokes = 300;
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   binding.framePolicy = .fullyLive;
+  useOwnHome();
 
   testWidgets('typing in a long Page and in a long Section', (tester) async {
     preventAppNap();
@@ -60,8 +61,7 @@ Future<Map<String, Object>> _typed(
   int sections,
   int paragraphs,
 ) async {
-  final dir = Directory.systemTemp.createTempSync('liquid-typing-');
-  final workspace = await LiquidWorkspace.open(dir: dir.path, weekBegins: 0);
+  final workspace = await openInOwnHome();
   final state = WorkspaceState(workspace);
   final open = (await state.start())!;
   state.open.value = open;
@@ -144,6 +144,5 @@ Future<Map<String, Object>> _typed(
   await state.settled;
   await state.dispose();
   workspace.dispose();
-  dir.deleteSync(recursive: true);
   return report;
 }

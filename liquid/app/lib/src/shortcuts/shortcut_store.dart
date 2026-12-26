@@ -22,19 +22,15 @@ String settingsDirectory(
     '${_xdg(environment, 'XDG_CONFIG_HOME') ?? '${environment['HOME']}/.config'}/liquid',
 };
 
-class ShortcutStore(File file) {
-  this : _file = SettingsFile(file);
-
-  final SettingsFile _file;
-
+class ShortcutStore(final SettingsFile _file) {
   Future<ShortcutSettings?> load() async {
     final json = await _file.load();
     if (json == null) return null;
-    try {
-      return ShortcutSettings.fromJson(json);
-    } on FormatException {
-      return null;
+    final settings = ShortcutSettings.fromJson(json);
+    if (settings == null) {
+      await _file.cannotRead('this version does not know what it holds');
     }
+    return settings;
   }
 
   Future<void> save(ShortcutSettings settings) => _file.save(settings.toJson());

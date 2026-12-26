@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -11,6 +12,7 @@ import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/workspace/host_names.dart';
 import 'package:liquid/src/workspace/field_panel.dart' show ShownKind;
 import 'package:liquid/src/workspace/section/section_model.dart';
+import 'package:liquid/src/workspace/value_change.dart';
 
 import 'automations_test.dart' show addAutomation;
 import 'core_kit.dart';
@@ -330,6 +332,20 @@ void main() {
     expectOne(inHistory(find.textContaining('It started none.')));
   });
 
+  testWidgets('a value that is gone or new stands alone', (tester) async {
+    await pumpApp(
+      tester,
+      const Column(
+        children: [
+          ValueChange(before: 'Rent', after: ''),
+          ValueChange(before: '', after: 'Food'),
+        ],
+      ),
+    );
+    expectOne(find.text('removed: Rent'));
+    expectOne(find.text('added: Food'));
+  });
+
   testWidgets('an entry lists what it changed, Revert lists what comes back, '
       'and a refused revert names the later change', (tester) async {
     final kit = CoreKit();
@@ -338,8 +354,7 @@ void main() {
     kit.write(edit(.insert, at: 5, text: ' due'));
     await tap(tester, find.byKey(const Key('sidebar history')));
     await tap(tester, inHistory(find.text(textEdited)).first);
-    expectOne(inHistory(find.text('Was: Rent')));
-    expect(inHistory(find.text('Rent due')), findsWidgets);
+    expectOne(inHistory(find.text('removed: Rent → added: Rent due')));
 
     await tap(tester, find.text('Revert…'));
     expectOne(find.text('Comes back: Rent'));
@@ -357,6 +372,34 @@ void main() {
       kit.core.called('entry_changes').last['actions'],
       kit.core.entries()[1].actions,
     );
+  });
+
+  testWidgets('an entry says how many of its changes it leaves out', (
+    tester,
+  ) async {
+    final kit = CoreKit();
+    await kit.budget(tester, const [TextPart('Rent')]);
+    kit.core.answers['entry_changes'] = [
+      for (var n = 1; n <= 60; n++)
+        BridgeObjectChange(
+          kind: 'Row',
+          name: 'Row $n',
+          after: 'Row $n',
+          valuesBefore: const [],
+          valuesAfter: const [],
+        ),
+    ];
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    final left = inHistory(find.text('and 10 more changes'));
+    await tester.scrollUntilVisible(
+      left,
+      600,
+      scrollable: inside(
+        find.byKey(const Key('history detail')),
+        find.byType(Scrollable),
+      ).first,
+    );
+    expectOne(left);
   });
 
   testWidgets('a refused revert fills its dialog when the answer arrives and '
