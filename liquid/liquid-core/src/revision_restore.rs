@@ -8,7 +8,7 @@ use crate::database::Waiting;
 use crate::entry_map;
 use crate::inverse::Gone;
 use crate::joined;
-use crate::model;
+use crate::model::{self, Earlier};
 use crate::order::Order;
 use crate::page_begun;
 use crate::revision::{HISTORY_BATCH, Parts, RowPage, SAVE_POINT_GAP_MS, Version};
@@ -275,13 +275,13 @@ impl<S: Store> Workspace<S> {
         &mut self,
         page: &PageId,
         to: &Action,
-    ) -> Result<Option<AutoCommit>, Error> {
+    ) -> Result<Option<Earlier>, Error> {
         let shown = Document::Page(page.clone());
         let heads = self.heads_at(std::slice::from_ref(&shown), to)?.pop();
         let doc = self.doc(&shown)?;
         heads
             .filter(|(_, heads)| model::has_all(doc, heads))
-            .map(|(_, heads)| model::as_of(doc, &heads))
+            .map(|(_, heads)| model::earlier(doc, &heads))
             .transpose()
     }
 
@@ -505,11 +505,7 @@ impl<S: Store> Workspace<S> {
         Ok(told.collect())
     }
 
-    fn row_then(
-        &mut self,
-        page: &PageId,
-        to: &Action,
-    ) -> Result<Option<(RowAt, AutoCommit)>, Error> {
+    fn row_then(&mut self, page: &PageId, to: &Action) -> Result<Option<(RowAt, Earlier)>, Error> {
         let Some((table, row)) = self.row_of(page)? else {
             return Ok(None);
         };
@@ -525,7 +521,7 @@ impl<S: Store> Workspace<S> {
                 purged = true;
                 continue;
             }
-            let then = model::as_of(doc, &heads)?;
+            let then = model::earlier(doc, &heads)?;
             match database::row_exists(&then, &table, &row) {
                 Err(Error::NotFound) => {}
                 found => return found.map(|()| Some(((table, row), then))),
@@ -706,7 +702,7 @@ impl<S: Store> Workspace<S> {
         let documents = if self.row_of(page)?.is_some() {
             vec![shown.clone()]
         } else {
-            self.page_documents_at(page, then.as_ref())?
+            self.page_documents_at(page, then.as_deref())?
         };
         let heads = self.heads_at(&documents, &action)?;
         if !heads.iter().any(|(document, _)| *document == shown) {
@@ -721,7 +717,7 @@ impl<S: Store> Workspace<S> {
                 return Err(Error::Purged);
             }
         }
-        let gone = self.gone_at(then.as_ref())?;
+        let gone = self.gone_at(then.as_deref())?;
         let shown: Vec<Document> = targets
             .iter()
             .map(|(document, _)| document.clone())
@@ -954,8 +950,8 @@ impl<S: Store> Workspace<S> {
             documents.push(area);
         }
         let action = self.target(to)?;
-        let mut shown = self.page_then(page, &action)?;
-        documents.extend(self.page_documents_at(page, shown.as_ref())?);
+        let shown = self.page_then(page, &action)?;
+        documents.extend(self.page_documents_at(page, shown.as_deref())?);
         if let Some((table, row)) = self.row_of(page)? {
             for (table, _) in self.places_of(&table, &row)? {
                 let table = Document::Table(table);
@@ -966,9 +962,9 @@ impl<S: Store> Workspace<S> {
         }
         let mut targets: HashMap<Document, Vec<ChangeHash>> =
             self.heads_at(&documents, &action)?.into_iter().collect();
-        let gone = self.gone_at(shown.as_ref())?;
+        let gone = self.gone_at(shown.as_deref())?;
         let hidden = self.hidden_blocks()?;
-        for table in shown.iter().flat_map(shown_tables) {
+        for table in shown.iter().flat_map(|then| shown_tables(then)) {
             let table = Document::Table(table);
             if !documents.contains(&table) {
                 documents.push(table);
@@ -983,8 +979,10 @@ impl<S: Store> Workspace<S> {
                     doc => doc?,
                 };
                 let mut then = match (&document, targets.get(&document)) {
-                    (Document::Page(_), Some(_)) => shown.take().ok_or(Error::Purged)?,
-                    (_, Some(heads)) if model::has_all(doc, heads) => model::as_of(doc, heads)?,
+                    (_, Some(heads)) if model::has_all(doc, heads) => {
+                        model::only_until(doc, heads)?
+                    }
+                    (Document::Page(_), Some(_)) => return Err(Error::Purged),
                     _ => doc.fork(),
                 };
                 match &document {

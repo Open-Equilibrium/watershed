@@ -29,6 +29,8 @@ mod timeline;
 mod visible;
 mod workspace;
 
+pub(crate) use workspace::applied;
+
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 

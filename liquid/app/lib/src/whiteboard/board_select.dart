@@ -35,15 +35,8 @@ extension _BoardSelect on BoardSurfaceState {
     return length;
   }
 
-  void _show(Map<String, BridgeElement> moved) {
-    board.elements = settled([
-      for (final element in board.elements) moved[element.id] ?? element,
-    ]);
-    board.notifyListeners();
-  }
-
-  void _transform(BridgeElement Function(BridgeElement) change) =>
-      _show(_before.map((id, element) => MapEntry(id, change(element))));
+  void _transform(BridgeElement Function(BridgeElement) change) => board
+      .preview(_before.map((id, element) => MapEntry(id, change(element))));
 
   void _moveSelection(Offset from, Offset to) {
     final by = to - from;
@@ -66,7 +59,7 @@ extension _BoardSelect on BoardSurfaceState {
       final middle = _rotateAround(next.center, center, rotation);
       final w = next.width * (element.w < 0 ? -1 : 1);
       final h = next.height * (element.h < 0 ? -1 : 1);
-      _show({
+      board.preview({
         element.id!: _with(
           element,
           .fromLTWH(middle.dx - w / 2, middle.dy - h / 2, w, h),
@@ -161,6 +154,7 @@ extension _BoardSelect on BoardSurfaceState {
     _before = const {};
     _snapshot = const {};
     _boxBefore = null;
+    board.preview(const {});
     unawaited(board.edit(change: changes));
   }
 

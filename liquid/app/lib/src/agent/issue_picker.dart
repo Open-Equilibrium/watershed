@@ -186,55 +186,53 @@ class _IssueMenuState() extends State<IssueMenu> {
         crossAxisAlignment: .stretch,
         children: [
           Flexible(
-            child: SingleChildScrollView(
-              child: ChoiceList(
-                count: shown.length,
-                headings: {
-                  if (open.isNotEmpty) _assigned.length: 'Open',
-                  if (_assigned.isNotEmpty) 0: 'Assigned to you',
-                },
-                header: Padding(
-                  padding: const .only(bottom: WsMetrics.space2),
-                  child: TextField(
-                    key: const Key('issue search'),
-                    controller: _search,
-                    autofocus: true,
-                    onChanged: _typed,
-                    style: const TextStyle(fontSize: WsMetrics.fsCompact),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      hintText: 'Search issues',
-                      prefixIcon: Icon(
-                        LucideIcons.search,
-                        size: WsMetrics.iconSm,
-                        color: ws.textFaint,
-                      ),
-                      prefixIconConstraints: const BoxConstraints(minWidth: 28),
-                      border: OutlineInputBorder(
-                        borderRadius: .circular(WsMetrics.radius),
-                      ),
+            child: ChoiceList(
+              count: shown.length,
+              headings: {
+                if (open.isNotEmpty) _assigned.length: 'Open',
+                if (_assigned.isNotEmpty) 0: 'Assigned to you',
+              },
+              header: Padding(
+                padding: const .only(bottom: WsMetrics.space2),
+                child: TextField(
+                  key: const Key('issue search'),
+                  controller: _search,
+                  autofocus: true,
+                  onChanged: _typed,
+                  style: const TextStyle(fontSize: WsMetrics.fsCompact),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: 'Search issues',
+                    prefixIcon: Icon(
+                      LucideIcons.search,
+                      size: WsMetrics.iconSm,
+                      color: ws.textFaint,
+                    ),
+                    prefixIconConstraints: const BoxConstraints(minWidth: 28),
+                    border: OutlineInputBorder(
+                      borderRadius: .circular(WsMetrics.radius),
                     ),
                   ),
                 ),
-                onChoose: (index) => _pick(shown[index]),
-                itemBuilder: (context, index, _) => Row(
-                  spacing: WsMetrics.space2,
-                  children: [
-                    Icon(
-                      LucideIcons.circleDot,
-                      size: WsMetrics.iconSm,
-                      color: ws.textMuted,
+              ),
+              onChoose: (index) => _pick(shown[index]),
+              itemBuilder: (context, index) => Row(
+                spacing: WsMetrics.space2,
+                children: [
+                  Icon(
+                    LucideIcons.circleDot,
+                    size: WsMetrics.iconSm,
+                    color: ws.textMuted,
+                  ),
+                  Expanded(
+                    child: Text(
+                      '${shown[index].displayKey} ${shown[index].title}',
+                      maxLines: 1,
+                      overflow: .ellipsis,
+                      style: uiStyle(ws.text),
                     ),
-                    Expanded(
-                      child: Text(
-                        '${shown[index].displayKey} ${shown[index].title}',
-                        maxLines: 1,
-                        overflow: .ellipsis,
-                        style: uiStyle(ws.text),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
