@@ -11,7 +11,6 @@ import '../browser/browser_pages.dart';
 import '../browser/browser_profiles.dart';
 import '../browser/server_tabs.dart';
 import '../controls.dart';
-import '../diff/diff_model.dart';
 import '../diff/diff_view.dart';
 import '../diff/diff_settings.dart';
 import '../rust/api/conversation.dart';
@@ -869,7 +868,6 @@ class const ThreadRightPanel({
   required final RightPanels panels,
   required final DiffSettingsController diffSettings,
   required final SessionCardSettingsController cardSettings,
-  required final PatchParser parseDiff,
   required final ValueChanged<List<String>> onClose,
   required final ValueChanged<String> onCloseTerminal,
   required final ValueChanged<String> onAddToChat,
@@ -1226,7 +1224,6 @@ class const ThreadRightPanel({
           settings: diffSettings,
           onOpenUrl: (url) => unawaited(openInBrowser(state, url)),
           onOpenFile: panels.openFile,
-          parse: parseDiff,
         );
       case SinglePanelTab():
         return SubagentsPanel(state: state);

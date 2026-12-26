@@ -7,7 +7,6 @@ use automerge::transaction::Transactable;
 use automerge::{ActorId, AutoCommit, Change, ChangeHash, Patch, ROOT, ReadDoc};
 
 use crate::app::{AppRuntime, AppRuntimeSource, Hosted};
-use crate::capability::CapabilityRef;
 use crate::history::Header;
 use crate::id::{random_bytes, taken};
 use crate::link_index;
@@ -71,6 +70,7 @@ pub struct Workspace<S: Store> {
     pub(crate) failed_checks: HashMap<(BlockId, RowId), u32>,
     pub(crate) typing: Option<Typing>,
     pub(crate) held: Option<Held>,
+    pub(crate) not_cleaned: Option<Error>,
     pub(crate) ended: Vec<Changed>,
     pub(crate) reviewed: Reviewed,
     resting_bytes: usize,
@@ -91,6 +91,16 @@ pub struct Workspace<S: Store> {
 }
 
 pub(crate) type Nested = HashMap<PageId, Vec<PageId>>;
+
+fn not_cleaned(error: Error) -> Option<Error> {
+    match error {
+        Error::NotAllowed => None,
+        Error::Storage(why) => Some(Error::Storage(format!(
+            "access of agents that names no agent host is still stored, though never used; Liquid removes it at its next start: {why}"
+        ))),
+        other => Some(other),
+    }
+}
 
 pub(crate) struct Loaded {
     pub doc: AutoCommit,
@@ -183,7 +193,6 @@ pub(crate) struct Written {
     pub(crate) touched: Vec<Document>,
     pub(crate) new: Vec<(Document, AutoCommit)>,
     pub(crate) index: Vec<IndexWrite>,
-    pub(crate) taken: Vec<String>,
 }
 
 impl Written {
@@ -192,11 +201,6 @@ impl Written {
         self.changed.extend(other.changed);
         self.index.extend(other.index);
         self.new.extend(other.new);
-        self.taken.extend(other.taken);
-    }
-
-    pub(crate) fn replace(&mut self, item: &CapabilityRef) {
-        self.taken.push(item.as_str().to_owned());
     }
 
     pub(crate) fn new(touched: Document, changed: Changed) -> Self {
@@ -206,7 +210,6 @@ impl Written {
             touched: vec![touched],
             new: Vec::new(),
             index: Vec::new(),
-            taken: Vec::new(),
         }
     }
 
@@ -293,7 +296,7 @@ impl<S: Store> Workspace<S> {
             Vec::new(),
             &mut Vec::new(),
         )?;
-        this.store.index(&[], Some(INDEX_VERSION)).ok();
+        let _ = this.store.index(&[], Some(INDEX_VERSION));
         Ok(this)
     }
 
@@ -325,6 +328,7 @@ impl<S: Store> Workspace<S> {
             typing: None,
             importing: None,
             held: None,
+            not_cleaned: None,
             ended: Vec::new(),
             reviewed: Reviewed::default(),
             resting_bytes: RESTING_BYTES,
@@ -363,8 +367,9 @@ impl<S: Store> Workspace<S> {
             .ok_or_else(|| Error::Document("the Workspace document names no owner".into()))?;
         this.owner = PersonId::new(owner);
         this.resume_typing(prepare);
-        this.drop_hostless_agent_grants().ok();
-        this.deny_hostless_proposals().ok();
+        let dropped = this.drop_hostless_agent_grants();
+        let denied = this.deny_hostless_proposals();
+        this.not_cleaned = dropped.and(denied).err().and_then(not_cleaned);
         Ok(this)
     }
 

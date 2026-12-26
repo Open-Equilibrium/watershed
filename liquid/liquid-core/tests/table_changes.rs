@@ -96,10 +96,7 @@ impl Sheet {
                         (&note, Cell::Number(0.5)),
                     ],
                 ),
-                RowChange {
-                    added: true,
-                    ..cells(&third, vec![(&self.name, text("Nordwind"))])
-                },
+                RowChange::new(third.clone(), vec![(self.name.clone(), text("Nordwind"))]),
             ],
             ..self.change()
         };
@@ -171,10 +168,7 @@ fn a_change_with_one_wrong_part_writes_nothing() {
         ),
         (cells(&gone, vec![(&s.name, text("a"))]), Error::NotFound),
         (
-            RowChange {
-                added: true,
-                ..cells(&known, vec![])
-            },
+            RowChange::new(known, Vec::new()),
             Error::Refused("That id is already in use.".into()),
         ),
     ];
@@ -356,7 +350,7 @@ fn a_change_is_approved_only_with_the_right_on_every_table_it_writes() {
     let own = [Target::Table(s.table.clone()), Target::Page(page)];
     let own: Vec<_> = own.map(approves).into();
     let mut both = own.clone();
-    both.push(approves(Target::Table(other.clone())));
+    both.push(approves(Target::Table(other)));
     let [own, both] = [own, both]
         .map(|grants| Permission::Role(role(&mut s.w, grants, vec![Sensitive::Deletion])));
     for mutation in changes {

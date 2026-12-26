@@ -12,7 +12,7 @@ abstract interface class HostCapabilities() {
   Future<BridgeApplyReport> capabilitiesApply(
     BridgeFollows follows,
     BridgeCapabilities desired,
-    List<BridgeBlock> overwrite,
+    List<BridgeBlockReport> seen,
     List<BridgeBlock> leave,
   );
 

@@ -282,7 +282,7 @@ fn restoring_a_version_hides_a_view_that_showed_a_deleted_table_as_its_preview_d
         Mutation::SetViewTable {
             page: page.clone(),
             view: shown.clone(),
-            table: income.clone(),
+            table: income,
         },
     )
     .unwrap();
@@ -462,7 +462,7 @@ fn an_agents_changes_wait_for_review_until_the_person_keeps_them() {
         place: Place::Last,
         cells: Vec::new(),
     };
-    let added = budget.act(&scribe, add.clone());
+    let added = budget.act(&scribe, add);
     for told in [&changed, &added] {
         assert!(told.changed.contains(&Changed::Reviews));
     }

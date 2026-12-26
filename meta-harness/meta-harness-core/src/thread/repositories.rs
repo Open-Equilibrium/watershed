@@ -190,26 +190,26 @@ mod tests {
         let defaults = json!([{"id": "default"}]);
         let chosen = json!([{"id": "chosen"}]);
         let overridden = json!({
-            "defaultProjectScripts": defaults.clone(),
-            "projectSettingsOverrides": {"p": {"defaultProjectScripts": chosen.clone()}},
+            "defaultProjectScripts": defaults,
+            "projectSettingsOverrides": {"p": {"defaultProjectScripts": chosen}},
         });
         assert_eq!(resolved(&overridden, "p", &own), chosen);
         let folded = json!({
-            "defaultProjectScripts": defaults.clone(),
+            "defaultProjectScripts": defaults,
             "projectSettingsFolded": true,
         });
         assert_eq!(resolved(&folded, "p", &own), defaults);
         let cleared = json!({
-            "defaultProjectScripts": defaults.clone(),
+            "defaultProjectScripts": defaults,
             "projectScriptOverrides": {"p": null},
         });
         assert_eq!(resolved(&cleared, "p", &own), defaults);
         let legacy = json!({
-            "defaultProjectScripts": defaults.clone(),
+            "defaultProjectScripts": defaults,
             "projectScriptOverrides": {"p": [{"id": "legacy"}]},
         });
         assert_eq!(resolved(&legacy, "p", &own), json!([{"id": "legacy"}]));
-        let plain = json!({"defaultProjectScripts": defaults.clone()});
+        let plain = json!({"defaultProjectScripts": defaults});
         assert_eq!(resolved(&plain, "p", &own), own);
         assert_eq!(resolved(&plain, "p", &json!([])), defaults);
     }

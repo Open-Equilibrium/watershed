@@ -751,7 +751,7 @@ fn main() {
     let budget = page(&mut workspace);
     let add = Mutation::AddDatabaseBlock {
         id: None,
-        page: budget.clone(),
+        page: budget,
         after: None,
         name: "Expenses".into(),
         layout: liquid_core::Layout::Table,

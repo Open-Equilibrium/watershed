@@ -12,7 +12,7 @@ use super::fake_t3::{Fake, chunk, fail, ok};
 use super::thread::{SUBSCRIBE, event, follow_answering, projection};
 use super::{Dir, until};
 use crate::config::sets::{load as load_sets, save as save_sets};
-use crate::config::{Catalog, Homes, Managed};
+use crate::config::{Catalog, Choices, Homes, Managed};
 use crate::host::{HostThread, thread_summary};
 use crate::service::config::Tools;
 use crate::service::sets::ThreadSets;
@@ -193,7 +193,7 @@ fn a_thread_gets_its_set_with_its_own_changes_and_an_unknown_set_gives_nothing()
     assert_eq!(chosen(SetChoice::Default), Some(to("everyday")));
     assert_eq!(chosen(SetChoice::None), Some(Binding::default()));
     let before = offered(None);
-    assert_eq!(before.chosen(&SetChoice::Default, nothing.clone()), None);
+    assert_eq!(before.chosen(&SetChoice::Default, nothing), None);
     assert_eq!(before.shown(None, &tools), None);
 }
 
@@ -269,7 +269,7 @@ fn a_limited_server_is_on_only_behind_the_relay_and_its_mark_changes_with_the_ch
     let offers = Offered::of(
         Some(sets.clone()),
         &Blocks::default(),
-        signs_in.clone(),
+        signs_in,
         Ceilings::default(),
     );
     assert_eq!(offers.tools(&hiring), changes(&[], &[("wiki", true)]));
@@ -311,7 +311,14 @@ pub(super) fn apply(store: &Store, sets: &Sets) {
     let (north, blocks) = (north(), Blocks::default());
     let (written, placed) = (|_: &Blocks| Ok(()), |_: &Catalog| managed(sets));
     store
-        .apply_placed(&north, &blocks, Some(sets), [&[], &[]], written, placed)
+        .apply_placed(
+            &north,
+            &blocks,
+            Some(sets),
+            &Choices::default(),
+            written,
+            placed,
+        )
         .unwrap();
 }
 
@@ -1093,7 +1100,6 @@ fn a_host_that_changes_its_workspace_keeps_a_threads_own_change_to_what_stays_on
                 workspace: workspace.to_owned(),
                 blocks: Vec::new(),
                 own: Vec::new(),
-                taken: Vec::new(),
             }),
             ..Sets::default()
         };
@@ -1180,7 +1186,6 @@ impl Studio {
                 workspace: self.name.to_owned(),
                 blocks: Vec::new(),
                 own: Vec::new(),
-                taken: Vec::new(),
             }),
             ..Sets::default()
         };
@@ -1279,7 +1284,7 @@ fn a_thread_never_gets_more_of_a_limited_server_when_its_limit_is_lost() {
     let limited = north.clone().set("s1", &[("mail", reads.clone())]);
     let south = Studio::of("south", &[("wiki", "w1", "wiki")]);
     let without = north.clone().set("s1", &[]);
-    let whole = north.clone().set("s1", &[("mail", ToolChoice::All)]);
+    let whole = north.set("s1", &[("mail", ToolChoice::All)]);
     let renamed = Studio::of("south", &[("post", "m1", "mail")]);
     let wider = renamed.clone().set("s1", &[("post", ToolChoice::All)]);
     let same = renamed.clone().set("s1", &[("post", reads.clone())]);
@@ -2330,7 +2335,14 @@ async fn a_set_brings_its_new_servers_along_before_t3_has_taken_them() {
     let (tools, threads, north) = (Tools::default(), ThreadSets::default(), north());
     let applying = tools.apply(&store, &homes, &client, |placed| {
         let written = |_: &Blocks| Ok(());
-        store.apply_placed(&north, &blocks, Some(&next), [&[], &[]], written, placed)
+        store.apply_placed(
+            &north,
+            &blocks,
+            Some(&next),
+            &Choices::default(),
+            written,
+            placed,
+        )
     });
     let between = async {
         fake.received("server.getSettings", 2).await;

@@ -300,6 +300,70 @@ void main() {
     expect(bench.host.session.calls.last, 'stop');
   });
 
+  testWidgets('turns that could not be read are read again', (tester) async {
+    final bench = await _bench(tester, agent: true);
+    final worker = bench.table.accept('r1', 'home');
+    bench.host
+      ..threadList = [threadOf('home', running: true)]
+      ..session.failures['turns'] = 'timed out'
+      ..session.turnList = [_turn(1, .running, worker.assignment)];
+    await bench.session.loadThreads();
+    bench.of('r1', worker);
+    await tester.pumpAndSettle();
+    expect(bench.of('r1', worker)!.stage, RowStage.unknown);
+    await tester.pumpAndSettle();
+    expect(bench.host.session.reads['turns'], 1);
+
+    bench.agents.addListener(() => bench.of('r1', worker));
+    await tester.pump(RowAgents.again);
+    await tester.pumpAndSettle();
+    expect(bench.of('r1', worker)!.stage, RowStage.working);
+    expect(bench.host.session.reads['turns'], 2);
+  });
+
+  testWidgets('a failed read of turns is not put off by later failures and '
+      'ends once its thread changes', (tester) async {
+    final bench = await _bench(tester, agent: true);
+    final [first, second] = [
+      bench.table.accept('r1', 'home'),
+      bench.table.accept('r2', 'other'),
+    ];
+    final session = bench.host.session;
+    final half = RowAgents.again ~/ 2;
+    Future<void> fails(String row, BridgeWorker worker) async {
+      session.failures['turns'] = 'timed out';
+      bench.of(row, worker);
+      await tester.pumpAndSettle();
+      expect(session.failures, isEmpty);
+    }
+
+    bench.host.threadList = [
+      threadOf('home', running: true),
+      threadOf('other'),
+    ];
+    await bench.session.loadThreads();
+    await fails('r1', first);
+    await tester.pump(half);
+    await fails('r2', second);
+    void ask() => bench.of('r1', first);
+    bench.agents.addListener(ask);
+    await tester.pump(half);
+    await tester.pumpAndSettle();
+    expect(session.reads['turns'], 3);
+    bench.agents.removeListener(ask);
+
+    await fails('r2', second);
+    bench.of('r2', second);
+    await tester.pumpAndSettle();
+    expect(session.reads['turns'], 4);
+    bench.host.threadList = [threadOf('other', running: true)];
+    await bench.session.loadThreads();
+    bench.of('r2', second);
+    await tester.pumpAndSettle();
+    expect(session.reads['turns'], 5);
+    await tester.pump(RowAgents.again);
+  });
+
   testWidgets('stopping a row never touches the turn of the next one', (
     tester,
   ) async {

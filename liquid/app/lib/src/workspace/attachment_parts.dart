@@ -36,11 +36,7 @@ class AttachmentParts({
     if (known != null) return _parts[index] = known;
     final first = index * attachmentPart;
     final expected = math.min(attachmentPart, size - first);
-    final part = await read(first, expected);
-    if (part.length != expected) {
-      throw StateError('the file changed while it was read');
-    }
-    _parts[index] = part;
+    final part = _parts[index] = await read(first, expected);
     while (_parts.length > _kept) {
       _parts.remove(_parts.keys.first);
     }

@@ -16,6 +16,7 @@ pub struct BridgeMark {
     pub url: Option<String>,
     pub formula: Option<String>,
     pub shown: Option<String>,
+    pub problem: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

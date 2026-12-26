@@ -135,8 +135,6 @@ pub(super) fn query(kind: BridgeQueryKind) -> BridgeQuery {
         totals: Vec::new(),
         view: None,
         tables: Vec::new(),
-        field_kind: None,
-        several: false,
         step: None,
         sub: None,
         empty_groups: None,
@@ -300,6 +298,7 @@ fn an_edit_of_a_section_that_changes_nothing_succeeds_and_leaves_no_action() {
             url: url.map(Into::into),
             formula: None,
             shown: None,
+            problem: None,
         }],
         ..section_edit(Mark, 1, 5)
     };
@@ -365,6 +364,7 @@ fn a_section_keeps_its_styles_and_marks_and_breaks_and_joins() {
         url: (kind == BridgeMarkKind::Link).then(|| "https://a.example".into()),
         formula: None,
         shown: None,
+        problem: None,
     };
     let marked = |kind, at, end, mark| BridgeSectionEdit {
         marks: vec![mark],

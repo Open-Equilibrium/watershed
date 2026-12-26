@@ -232,7 +232,7 @@ impl World {
                 field,
                 table,
             };
-            apply(&mut self.w, link).ok();
+            let _ = apply(&mut self.w, link);
         }
     }
 
@@ -362,7 +362,7 @@ impl World {
         let fields = self.matching(from, to);
         let apart = self.chance.below(3) == 0;
         let known = self.w.database(from).unwrap().unwrap().fields;
-        let mut stays = known.clone();
+        let mut stays = known;
         stays.retain(|field| {
             let mut told = fields.iter().filter(|(from, _)| *from == field.id);
             !told.any(|(_, how)| *how == FieldMove::LeaveOut)
@@ -409,7 +409,7 @@ impl World {
             field: title.id,
             value,
         };
-        apply(&mut self.w, change).ok();
+        let _ = apply(&mut self.w, change);
         self.move_over(&there, vec![now], &table);
         Some("changed there and returned")
     }
@@ -610,7 +610,7 @@ impl World {
                     field: field.id.clone(),
                     value: self.some_value(field),
                 };
-                apply(&mut self.w, set).ok();
+                let _ = apply(&mut self.w, set);
                 "set"
             }
             11 => {
@@ -627,7 +627,7 @@ impl World {
                     field: link,
                     value: Cell::Links(vec![to]),
                 };
-                apply(&mut self.w, set).ok();
+                let _ = apply(&mut self.w, set);
                 "link"
             }
             12 => {

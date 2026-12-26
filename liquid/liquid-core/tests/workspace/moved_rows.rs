@@ -475,7 +475,7 @@ fn undo_takes_a_move_back_whole_and_redo_moves_again() {
     assert_eq!(rows[0].cell(&points), Some(&Cell::Number(5.0)));
     assert!(rows[0].page);
     assert_eq!(texts(&mut s.w, &page), [["Steps"]]);
-    let place = (s.tickets.clone(), row.clone());
+    let place = (s.tickets.clone(), row);
     assert_eq!(s.w.row_of(&page).unwrap(), Some(place.clone()));
     assert_eq!(s.w.rows_with_id("APP-1").unwrap(), [place]);
 
@@ -978,7 +978,7 @@ fn a_closed_page_outlives_the_undone_move_that_first_took_it_there() {
     move_apart(&mut s.w, &s.requests, &there[0], &plans);
 
     let requests = liquid_core::Purge::Table(s.requests.clone());
-    s.w.purge(&owner(), &requests).ok();
+    let _ = s.w.purge(&owner(), &requests);
     let mut w = Workspace::open(s.w.into_store()).unwrap();
     assert_eq!(texts(&mut w, &old), [["Steps"]]);
     assert_eq!(w.comments(&old).unwrap().len(), 1);

@@ -500,7 +500,7 @@ async fn t3_holds_the_catalogs_servers_and_skills_next_to_the_persons_own() {
     };
     let apply = async |blocks: &Blocks, sets: Option<Sets>| {
         let report = host
-            .apply(north.clone(), blocks.clone(), sets, Vec::new(), Vec::new())
+            .apply(north.clone(), blocks.clone(), sets, Choices::default())
             .await
             .unwrap();
         let failed = |state: &BlockState| matches!(state, BlockState::Failed(_));

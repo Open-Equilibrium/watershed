@@ -14,7 +14,9 @@ import 'chart.dart';
 import 'comment.dart';
 import 'conversation.dart';
 import 'database.dart';
+import 'diff_lines.dart';
 import 'drawing.dart';
+import 'events.dart';
 import 'files.dart';
 import 'handoff.dart';
 import 'history.dart';
@@ -252,9 +254,10 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required bool enabled,
   });
 
-  Future<String?> capabilitiesTakeOver({
+  Future<void> capabilitiesTakeOver({
     required String host,
-    required BridgeBlockReport block,
+    required BridgeCapabilities shown,
+    required List<BridgeBlockReport> found,
   });
 
   Future<List<String>> capabilitiesUnknownSets({required List<String> setIds});
@@ -295,11 +298,6 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> closeModel();
 
-  Future<void> confirmAppQuery({
-    required PlatformInt64 subscription,
-    required PlatformInt64 applied,
-  });
-
   Future<void> confirmAppView({
     required PlatformInt64 view,
     required PlatformInt64 applied,
@@ -313,6 +311,23 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<void> confirmStarts({
     required List<String> confirmed,
     required List<String> declined,
+  });
+
+  Future<BridgeConversion> conversion({
+    required String table,
+    required String field,
+    required BridgeFieldKind kind,
+    required bool several,
+    required BridgeRegion region,
+  });
+
+  Future<BridgeApplied> convertField({
+    required String table,
+    required String field,
+    required BridgeFieldKind kind,
+    required bool several,
+    BridgeAddressKind? address,
+    required BridgeRegion region,
   });
 
   Future<BridgeClipboard> copyCells({
@@ -560,16 +575,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required BridgeCellRange range,
   });
 
-  Future<PlatformInt64> rowsToFill({required String automation});
-
   Future<List<BridgeRowsWaiting>> rowsWaiting({required String table});
-
-  Future<String> runAppAction({
-    required String page,
-    required String block,
-    required String action,
-    required String args,
-  });
 
   Future<void> saveAttachment({
     required String attachment,
@@ -623,13 +629,6 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Stream<BridgeChange> subscribe({
     required PlatformInt64 subscription,
     required BridgeResource resource,
-  });
-
-  Stream<String> subscribeAppQuery({
-    required PlatformInt64 subscription,
-    required String page,
-    required String block,
-    required String query,
   });
 
   Future<List<String>> tablesShowing({required String template});

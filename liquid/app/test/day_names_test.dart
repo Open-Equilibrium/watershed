@@ -22,8 +22,18 @@ void main() {
         for (final away in [0, -1, -2, 1]) dayOf(day(away), now),
       ];
       expect(said.take(2), ['Today', 'Yesterday'], reason: '$now');
-      expect(said.skip(2), everyElement(contains(', 202')), reason: '$now');
+      expect(
+        said.skip(2),
+        everyElement(isNot(anyOf('Today', 'Yesterday'))),
+        reason: '$now',
+      );
     });
+  });
+
+  test('a day of another year names its year', () {
+    String said(DateTime at) => dayOf(at, .new(2026, 5, 1));
+    expect(said(.new(2026, 1, 1)), 'Jan 1');
+    expect(said(.new(2025, 12, 31)), 'Dec 31, 2025');
   });
 
   test('an agent\'s next run says tomorrow on every day of the year, also '

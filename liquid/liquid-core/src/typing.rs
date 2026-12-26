@@ -319,7 +319,7 @@ impl<S: Store> Workspace<S> {
     }
 
     fn apply_apart(&mut self, request: Request) -> Result<Applied, Error> {
-        self.end_typing(None).ok();
+        let _ = self.end_typing(None);
         self.apply(request)
     }
 
@@ -389,6 +389,10 @@ impl<S: Store> Workspace<S> {
         (!std::mem::replace(&mut held.told, true)).then(|| held.why.clone())
     }
 
+    pub fn tell_not_cleaned(&mut self) -> Option<Error> {
+        self.not_cleaned.take()
+    }
+
     pub(crate) fn not_held(&self) -> Result<(), Error> {
         self.typing_held().map_or(Ok(()), |why| Err(why.clone()))
     }
@@ -411,7 +415,7 @@ impl<S: Store> Workspace<S> {
         if let Some(open) = &open {
             self.close_page(&open.page);
         }
-        self.scanning(prepare).ok();
+        let _ = self.scanning(prepare);
         if let Some(open) = &open {
             self.close_page(&open.page);
         }

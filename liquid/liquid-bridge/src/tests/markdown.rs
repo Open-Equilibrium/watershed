@@ -236,6 +236,7 @@ fn copied_text_comes_back_as_markdown_and_pasted_text_as_its_kinds() {
         url: None,
         formula: Some("SUM(x)".into()),
         shown: Some("1284.5".into()),
+        problem: None,
     };
     let spent = BridgeParagraph {
         id: "budget".into(),

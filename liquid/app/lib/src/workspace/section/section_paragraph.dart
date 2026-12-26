@@ -16,8 +16,6 @@ import '../inline_math.dart';
 import 'section_links.dart';
 import 'section_model.dart';
 
-const notComputed = 'Not computed yet: Liquid cannot read a Source it uses.';
-
 const delimiters = {
   BridgeMarkKind.bold: '**',
   BridgeMarkKind.italic: '*',
@@ -260,9 +258,9 @@ class SectionLook(
     final shown = value.shown ?? '';
     return _chips[(shown, style)] ??= shown.isEmpty
         ? Tooltip(
-            message: notComputed,
+            message: value.problem ?? '',
             excludeFromSemantics: true,
-            child: Text('–', semanticsLabel: notComputed, style: style),
+            child: Text('–', semanticsLabel: value.problem, style: style),
           )
         : Text(shown, style: style);
   }

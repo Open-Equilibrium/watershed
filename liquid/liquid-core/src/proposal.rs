@@ -594,6 +594,11 @@ impl<S: Store> Workspace<S> {
         told: Option<&str>,
     ) -> Result<Applied, Error> {
         let stored = self.stored_proposal(proposal)?;
+        if hostless(&stored.actor) {
+            return Err(Error::Refused(
+                "This proposal names no agent host, so it can only be denied.".into(),
+            ));
+        }
         let missing = missing(&stored.steps);
         for step in &stored.steps {
             self.authorize(approver, by, &step.mutation)

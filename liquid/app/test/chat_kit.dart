@@ -2,7 +2,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
@@ -182,7 +181,6 @@ class ChatBench(
     tester,
     AgentShell(
       state: state,
-      parseDiff: parsePatch,
       chatSettings: chat,
       shortcuts: switch (shortcuts) {
         final shortcuts? => .memory(shortcuts),

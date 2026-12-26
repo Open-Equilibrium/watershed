@@ -217,7 +217,7 @@ impl Board {
             &mut w,
             EditSection {
                 page: page.clone(),
-                block: text.clone(),
+                block: text,
                 edits,
             },
         )

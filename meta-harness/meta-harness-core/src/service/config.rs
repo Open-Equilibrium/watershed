@@ -368,13 +368,12 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
             workspace,
             blocks,
             sets,
-            overwrite,
-            leave,
+            choices,
         } => {
-            let (taken, choices) = (sets.as_deref(), [&overwrite[..], &leave]);
+            let taken = sets.as_deref();
             let (report, outcome) = shared
                 .apply_tools(|placed| {
-                    store.apply_placed(&workspace, &blocks, taken, choices, write, placed)
+                    store.apply_placed(&workspace, &blocks, taken, &choices, write, placed)
                 })
                 .await?;
             if sets.is_some() {

@@ -325,7 +325,8 @@ void main() {
     );
     await tap(tester, find.text('Site header'));
     expectOne(find.text('Fix the site header'));
-    await tester.enterText(
+    await typeInto(
+      tester,
       find.byKey(const Key('pull request composer')),
       'Looks good',
     );

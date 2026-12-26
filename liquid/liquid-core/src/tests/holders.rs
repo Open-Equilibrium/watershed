@@ -174,7 +174,7 @@ fn an_object_is_found_when_it_was_deleted_overwritten_lost_a_conflict_or_is_in_a
     }
     doc.merge(&mut other).unwrap();
     for object in &held {
-        doc.put(object, "seen", true).ok();
+        let _ = doc.put(object, "seen", true);
     }
     doc.commit();
     doc.delete(&rows, "row 7").unwrap();
@@ -182,7 +182,7 @@ fn an_object_is_found_when_it_was_deleted_overwritten_lost_a_conflict_or_is_in_a
     doc.delete(&lines, 3).unwrap();
     doc.commit();
     for object in &held {
-        doc.splice_text(object, 0, 0, "a").ok();
+        let _ = doc.splice_text(object, 0, 0, "a");
     }
     doc.commit();
     let mut seen = Seen::default();

@@ -10,7 +10,9 @@ import 'chart.dart';
 import 'comment.dart';
 import 'conversation.dart';
 import 'database.dart';
+import 'diff_lines.dart';
 import 'drawing.dart';
+import 'events.dart';
 import 'history.dart';
 import 'joined.dart';
 import 'media.dart';
@@ -24,7 +26,7 @@ import 'session.dart';
 import 'source.dart';
 import 'templates.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
 
 class BridgeAgentGrant {
   final String host;
@@ -317,32 +319,6 @@ class BridgeAppAction {
           description == other.description;
 }
 
-class BridgeAppChange {
-  final String path;
-  final BridgeAppChangeKind kind;
-  final String patch;
-
-  const BridgeAppChange({
-    required this.path,
-    required this.kind,
-    required this.patch,
-  });
-
-  @override
-  int get hashCode => path.hashCode ^ kind.hashCode ^ patch.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeAppChange &&
-          runtimeType == other.runtimeType &&
-          path == other.path &&
-          kind == other.kind &&
-          patch == other.patch;
-}
-
-enum BridgeAppChangeKind { added, changed, removed }
-
 class BridgeAppConnection {
   final String alias;
   final String? table;
@@ -367,7 +343,7 @@ class BridgeAppDraft {
   final BridgeActor? author;
   final String? host;
   final String? thread;
-  final List<BridgeAppChange> changes;
+  final List<BridgeFileLines> changes;
   final List<BridgeDraftConnection> connections;
 
   const BridgeAppDraft({
@@ -1441,8 +1417,6 @@ class BridgeQuery {
   final List<BridgeFieldTotal> totals;
   final String? view;
   final List<String> tables;
-  final BridgeFieldKind? fieldKind;
-  final bool several;
   final String? step;
   final BridgeSubGrouping? sub;
   final bool? emptyGroups;
@@ -1464,8 +1438,6 @@ class BridgeQuery {
     required this.totals,
     this.view,
     this.tables = const [],
-    this.fieldKind,
-    this.several = false,
     this.step,
     this.sub,
     this.emptyGroups,
@@ -1489,8 +1461,6 @@ class BridgeQuery {
       totals.hashCode ^
       view.hashCode ^
       tables.hashCode ^
-      fieldKind.hashCode ^
-      several.hashCode ^
       step.hashCode ^
       sub.hashCode ^
       emptyGroups.hashCode;
@@ -1516,8 +1486,6 @@ class BridgeQuery {
           totals == other.totals &&
           view == other.view &&
           tables == other.tables &&
-          fieldKind == other.fieldKind &&
-          several == other.several &&
           step == other.step &&
           sub == other.sub &&
           emptyGroups == other.emptyGroups;
@@ -1538,7 +1506,6 @@ enum BridgeQueryKind {
   conversation,
   database,
   joinedTables,
-  conversion,
   surplus,
   rows,
   groups,

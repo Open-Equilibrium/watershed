@@ -139,8 +139,7 @@ class _McpSignInDialogState() extends State<_McpSignInDialog> {
       _page = page;
       return false;
     }
-    if (page.signedInMs == null) throw 'T3 did not confirm the sign-in.';
-    return true;
+    return page.signedInMs != null;
   });
 
   Future<void> _open(String url) async {

@@ -92,7 +92,7 @@ fn values_are_written_the_same_way_in_every_language() {
     let double = desk.field("Double", FieldKind::Formula);
     let formula = Mutation::SetFieldFormula {
         block: desk.table.clone(),
-        field: double.clone(),
+        field: double,
         formula: format!("{{{euro}}} * 3"),
     };
     apply(&mut desk.w, formula).unwrap();

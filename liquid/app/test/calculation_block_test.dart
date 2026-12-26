@@ -134,6 +134,19 @@ void main() {
     ]);
   });
 
+  testWidgets('names a formula could use that cannot be read are told', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      CalculationPart([setup('Salary', '3200')]),
+    ]);
+    kit.core.refuseQueries = 'the disk is gone';
+    await tap(tester, find.byKey(ValueKey('value ${kit.id('line 0')}')));
+    kit.core.refuseQueries = null;
+    expect(kit.workspace.problem.value, contains('the disk is gone'));
+    expectOne(value());
+  });
+
   testWidgets('a label typed back while its save waits ends as it was', (
     tester,
   ) async {

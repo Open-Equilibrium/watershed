@@ -449,6 +449,8 @@ class SessionState {
   late final _threadLists = HostAnswers<List<HostThread>>(
     (address) => _agents[address],
   );
+  late final HostAnswers<List<BridgeProviderStatus>> providerStatuses =
+      main?.providerStatuses ?? HostAnswers((address) => _agents[address]);
 
   Notice notify(
     NoticeLevel level,

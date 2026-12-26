@@ -141,7 +141,6 @@ void main() {
     session.mcpSignInPage = const BridgeMcpSignInPage(providerThread: 'now');
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
-    expectOne(find.text('T3 did not confirm the sign-in.'));
     expectNone(find.text('Signed in to linear'));
 
     session.mcpSignInPage = const BridgeMcpSignInPage(

@@ -66,8 +66,8 @@ impl Order {
         let blocks: HashMap<String, BlockKind> = model::sorted(doc, BLOCKS)
             .into_iter()
             .map(|entry| match BlockKind::of(entry.get(KIND)) {
-                BlockKind::Database => (entry.id.clone(), BlockKind::Unknown("database".into())),
-                kind => (entry.id.clone(), kind),
+                BlockKind::Database => (entry.id, BlockKind::Unknown("database".into())),
+                kind => (entry.id, kind),
             })
             .collect();
         let Siblings { living, mut gone } = Siblings::of(doc, VIEWS);

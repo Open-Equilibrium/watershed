@@ -5,7 +5,7 @@ use rusqlite::Connection;
 use std::{io::ErrorKind, path::Path, path::PathBuf, process::Command, time::Instant};
 
 const WORKER: &str = env!("CARGO_BIN_EXE_liquid-app-worker");
-const UNREADABLE: &str = "Could not preview this file.";
+const UNREADABLE: &str = "preview-failed";
 
 fn confinement() -> Confinement {
     if cfg!(target_os = "macos") {
@@ -96,7 +96,7 @@ fn a_database_is_read_table_by_table_and_page_by_page() {
     );
     for (table, page) in [(2, 0), (0, u64::MAX), (0, i64::MAX as u64 / 50 + 1)] {
         let missing = reader.page(table, page).unwrap_err();
-        assert_eq!(missing.message(), "This table is unavailable.");
+        assert_eq!(missing.message(), "database-table-missing");
     }
     assert_eq!(reader.page(0, 0).unwrap(), first);
 }
@@ -232,13 +232,10 @@ fn what_is_no_database_or_too_large_is_refused() {
     assert_eq!(open(&tables(100)).unwrap().1.tables.len(), 100);
     assert!(open(b"").unwrap().1.tables.is_empty());
     for (file, message) in [
-        (tables(101), "Database previews are limited to 100 tables."),
+        (tables(101), "database-too-many-tables"),
         (b"PK\x03\x04 not a database".to_vec(), UNREADABLE),
         (b"SQLite format 3\0".to_vec(), UNREADABLE),
-        (
-            vec![0; MAX_DATABASE_BYTES + 1],
-            "This file is too large to preview.",
-        ),
+        (vec![0; MAX_DATABASE_BYTES + 1], "document-too-large"),
     ] {
         assert_eq!(open(&file).err().as_deref(), Some(message));
     }

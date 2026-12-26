@@ -443,7 +443,7 @@ fn what_the_template_changed_stays_when_another_table_joins_it() {
     )
     .unwrap();
     let with = world.part(1, true);
-    world.change(&template, with.clone());
+    world.change(&template, with);
     let own = world.b.shown(&template, BlockKind::Database);
     assert!(world.b.cells(&own, &title).contains(&text));
     let epics = world.b.linked(&own).unwrap();

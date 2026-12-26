@@ -241,7 +241,7 @@ fn an_id_an_ordinary_page_holds_is_never_a_row_page() {
     let page = t.w.row_page(&t.table, &t.row).unwrap();
     let take = Mutation::CreatePage {
         table: None,
-        id: Some(page.clone()),
+        id: Some(page),
         area: t.area.clone(),
         parent: None,
         title: "Mine".into(),
@@ -969,7 +969,7 @@ fn reading_across_tables_leaves_nothing_loaded() {
     w.export_markdown(&t.board, true).unwrap();
     assert!(nothing(&w));
     w.cli(
-        scribe.clone(),
+        scribe,
         "table read",
         serde_json::json!({"table": "Tickets"}),
     )

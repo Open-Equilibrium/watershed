@@ -204,14 +204,14 @@ fn replacing_a_found_kind_counts_the_cells_it_empties() {
         formula: String::new(),
         found: true,
     };
-    database::change_field(&mut doc, &mut index, &block, &change).unwrap();
+    database::change_field(&mut doc, &mut index, &block, (&change, &[])).unwrap();
     let row = database::add_row(&mut doc, &mut index, &block, crate::Place::Last).unwrap();
     let text = Cell::Text("twelve".into());
     let (field, written) = (change.field.clone(), (true, &[][..]));
     database::set_cell(&mut doc, &mut index, &block, &row, &field, &text, written).unwrap();
     assert_eq!(index.values, "twelve".len());
     (change.added, change.kind) = (false, FieldKind::Number);
-    database::change_field(&mut doc, &mut index, &block, &change).unwrap();
+    database::change_field(&mut doc, &mut index, &block, (&change, &[])).unwrap();
     assert_eq!(index.values, 0);
 }
 

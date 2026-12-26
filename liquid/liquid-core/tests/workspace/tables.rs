@@ -1,6 +1,7 @@
 use liquid_core::{
-    Cell, FieldKind, FieldTotal, Filter, Match, Mutation, RowQuery, Sort, Total, Value,
+    Cell, FieldKind, FieldTotal, Filter, Match, Mutation, RowQuery, Sort, Template, Total, Value,
 };
+use serde_json::json;
 
 use crate::common::*;
 
@@ -101,4 +102,44 @@ fn rows_sort_filter_group_and_total_by_a_formula_like_by_a_stored_field() {
             [100.0, 200.0, 300.0].map(|amount| (1, vec![(cost.clone(), Value::Number(amount))]))
         );
     }
+}
+
+#[test]
+fn a_formula_counts_as_the_number_it_shows() {
+    let (mut w, _, page) = private_page("Trips");
+    let (table, _) = table(&mut w, &page, "Costs");
+    let cost = field(&mut w, &table, "Cost", FieldKind::Number);
+    let more = field(&mut w, &table, "More", FieldKind::Formula);
+    let formula = Mutation::SetFieldFormula {
+        block: table.clone(),
+        field: more.clone(),
+        formula: format!("{{{cost}}} + 0.1"),
+    };
+    apply(&mut w, formula).unwrap();
+    for amount in [0.2, 0.2, 0.7] {
+        let row = row(&mut w, &table);
+        set_cell(&mut w, &table, &row, &cost, Cell::Number(amount));
+    }
+    let export = w.export_markdown(&page, false).unwrap().files.remove(0);
+    let mut count = |matches: Match| {
+        let filters = vec![Filter {
+            field: more.clone(),
+            matches,
+        }];
+        let query = RowQuery { filters, ..all() };
+        w.rows(&table, &query).unwrap().count
+    };
+    let is = count(Match::Is(Cell::Number(0.3)));
+    let above = count(Match::Above(Cell::Number(0.3)));
+    let actor = scribe(&mut w, Template::CanView);
+    let asked = json!({"table": table.to_string()});
+    let (read, _) = w.cli(actor, "table rows", asked).unwrap();
+    let markdown = export.text.contains("| 0.2 | 0.3 |");
+    let told = &read["rows"][0]["cells"]["More"];
+    assert_eq!(
+        (markdown, is, above, told),
+        (true, 2, 1, &json!(0.3)),
+        "{}",
+        export.text
+    );
 }

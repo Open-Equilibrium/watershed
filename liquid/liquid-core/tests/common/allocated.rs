@@ -9,9 +9,9 @@ thread_local! {
 }
 
 fn count(bytes: isize) {
-    LIVE.try_with(|live| live.set(live.get() + bytes)).ok();
+    let _ = LIVE.try_with(|live| live.set(live.get() + bytes));
     let asked = usize::try_from(bytes).unwrap_or(0);
-    ASKED.try_with(|all| all.set(all.get() + asked)).ok();
+    let _ = ASKED.try_with(|all| all.set(all.get() + asked));
 }
 
 unsafe impl GlobalAlloc for Counting {

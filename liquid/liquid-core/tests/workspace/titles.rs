@@ -192,10 +192,10 @@ fn each_change_is_recorded_under_a_title_naming_what_it_changed() {
             group: Some(due.clone()),
             group_unit: GroupUnit::Week,
             cards: Some(vec![paid.clone()]),
-            date: Some(due.clone()),
+            date: Some(due),
             week: true,
             totals: vec![FieldTotal {
-                field: paid.clone(),
+                field: paid,
                 total: Total::Filled,
             }],
             folded: vec![Cell::Empty],
@@ -260,7 +260,7 @@ fn each_change_is_recorded_under_a_title_naming_what_it_changed() {
     step(
         &mut workspace,
         Mutation::CopyBlock {
-            page: copy.clone(),
+            page: copy,
             after: None,
             source: page.clone(),
             view: notes.clone(),
@@ -271,7 +271,7 @@ fn each_change_is_recorded_under_a_title_naming_what_it_changed() {
         &mut workspace,
         Mutation::RemoveViews {
             page: page.clone(),
-            first: plans.clone(),
+            first: plans,
             last: notes.clone(),
         },
         "Removed Blocks from “Budget”",

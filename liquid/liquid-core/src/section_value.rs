@@ -23,7 +23,7 @@ use crate::{
 pub(crate) const REGISTRY: &str = "section-values";
 pub(crate) const EMPTY: &str = "–";
 pub(crate) const HIDDEN: &str = "hidden";
-pub(crate) const NOT_COMPUTED: &str = "Not computed yet: Liquid cannot read a Source it uses.";
+pub const NOT_COMPUTED: &str = "Not computed yet: Liquid cannot read a Source it uses.";
 pub(crate) const MAX_VALUES: usize = 200;
 
 #[cfg(test)]

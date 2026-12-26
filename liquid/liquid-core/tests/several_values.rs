@@ -601,7 +601,7 @@ fn liq_sets_adds_and_removes_values_and_links() {
     let sprint = field(&mut t.w, &t.table.clone(), "Sprint", FieldKind::Link);
     let target = Mutation::SetFieldLink {
         block: t.table.clone(),
-        field: sprint.clone(),
+        field: sprint,
         table: Some(t.table.clone()),
     };
     apply(&mut t.w, target).unwrap();

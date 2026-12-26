@@ -1,3 +1,4 @@
+use liquid_core::{ignoring_spaces, patch_lines};
 use meta_harness_core::{
     AgentEvent, Attached, Automation, ChatItem, ChecksState, Context, DiffFile, DiffSource,
     EarlierItems, FileAsset, FilePatch, GitStatus, Group, GuideRun, GuideStop, HostResources,
@@ -17,6 +18,7 @@ use crate::api::details::{
     BridgeRepository, BridgeRunStatus, BridgeSchedule, BridgeScheduleKind, BridgeSubagent,
     BridgeSubagentAsk, BridgeSubagentState, BridgeUsageLimits, BridgeUsageWindow,
 };
+use crate::api::diff_lines::{BridgeDiffLines, status_of};
 use crate::api::events::{
     BridgeApproval, BridgeApprovalOption, BridgeChangeStatus, BridgeDiffKind, BridgeDiffSection,
     BridgeDiffSource, BridgeEvent, BridgeEventKind, BridgeFileChange, BridgeFilePatch,
@@ -1041,12 +1043,18 @@ pub(crate) fn file_asset(asset: FileAsset) -> BridgeFileAsset {
 }
 
 pub(crate) fn pull_request_file(file: PullRequestFile) -> BridgePullRequestFile {
+    let lines = patch_lines(&visible_lines(&file.patch));
     BridgePullRequestFile {
-        path: visible_name(&file.path),
-        key: file.path,
-        added: int(file.added),
-        removed: int(file.removed),
-        patch: visible_lines(&file.patch),
+        lines: BridgeDiffLines::of(&lines),
+        without_spaces: BridgeDiffLines::of(&ignoring_spaces(&lines)),
+        file: BridgeFileChange {
+            shown: visible_name(&file.path),
+            path: file.path,
+            previous_path: None,
+            status: status_of(&file.patch),
+            added: int(file.added),
+            removed: int(file.removed),
+        },
     }
 }
 
@@ -1157,7 +1165,7 @@ pub(crate) fn turn_diff(diff: TurnDiff) -> BridgeTurnDiff {
 
 pub(crate) fn file_patch(patch: FilePatch) -> BridgeFilePatch {
     BridgeFilePatch {
-        text: visible_lines(&patch.text),
+        lines: BridgeDiffLines::of(&patch_lines(&visible_lines(&patch.text))),
         cut: patch.cut,
     }
 }

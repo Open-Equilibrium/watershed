@@ -94,7 +94,7 @@ fn closing_a_workspace_does_not_wait_for_a_document_being_packed() {
     };
     let between = move || {
         packing.send(()).unwrap();
-        held.recv().ok();
+        let _ = held.recv();
     };
     start_with(&space.inner, pace, between).unwrap();
     let most = Duration::from_secs(30);

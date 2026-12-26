@@ -282,7 +282,7 @@ impl Known {
             };
             done += usize::from(workspace.apply(request).is_ok());
             if dice.below(6) == 0 {
-                workspace.undo(&person()).ok();
+                let _ = workspace.undo(&person());
             }
         }
         done
