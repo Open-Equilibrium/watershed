@@ -53,23 +53,20 @@ Future<void> main(List<String> args) async {
     Platform.environment,
     defaultTargetPlatform,
   );
-  final agentHostsFile = SettingsFile(File('$settings/agent_hosts.json'));
+  final unread = SavedSettings<void>(null, null, 'the settings');
+  SettingsFile kept(String name) =>
+      SettingsFile(File('$settings/$name.json'), unread.problem);
+  final agentHostsFile = kept('agent_hosts');
   final agentHosts = await AgentHostsSettings.load(agentHostsFile);
   final projects = await ProjectList.load(
-    SettingsFile(File('$settings/projects.json')),
+    kept('projects'),
     first: launchProject(Platform.environment),
   );
-  final chatSettings = await ChatSettingsController.load(
-    SettingsFile(File('$settings/chat.json')),
-  );
-  final otherGitHosts = await OtherGitHosts.load(
-    SettingsFile(File('$settings/git_hosts.json')),
-  );
-  final sidebar = await SidebarSettingsController.load(
-    SettingsFile(File('$settings/sidebar.json')),
-  );
+  final chatSettings = await ChatSettingsController.load(kept('chat'));
+  final otherGitHosts = await OtherGitHosts.load(kept('git_hosts'));
+  final sidebar = await SidebarSettingsController.load(kept('sidebar'));
   final notifications = await NotificationSettingsController.load(
-    SettingsFile(File('$settings/notifications.json')),
+    kept('notifications'),
     ChannelNotifications(),
   );
   final privateText = PrivateText(
@@ -98,9 +95,9 @@ Future<void> main(List<String> args) async {
   final workspaces = await Workspaces.load(
     settings,
     (dir) => openWorkspace(dir, show: false),
-    file: SettingsFile(File('$settings/workspaces.json')),
+    file: kept('workspaces'),
   );
-  final inkFile = SettingsFile(File('$settings/whiteboard.json'));
+  final inkFile = kept('whiteboard');
   final inks = SavedSettings<Map<String, Object?>>(
     await inkFile.load() ?? const {},
     inkFile.save,
@@ -109,7 +106,7 @@ Future<void> main(List<String> args) async {
   boardTools
     ..restore(inks.value)
     ..saveTo = inks.change;
-  final issueViewsFile = SettingsFile(File('$settings/issue_views.json'));
+  final issueViewsFile = kept('issue_views');
   final issueViewsSaved = SavedSettings<Map<String, Object?>>(
     await issueViewsFile.load() ?? const {},
     issueViewsFile.save,
@@ -118,7 +115,7 @@ Future<void> main(List<String> args) async {
   issueViews
     ..restore(issueViewsSaved.value)
     ..saveTo = issueViewsSaved.change;
-  final usageFile = SettingsFile(File('$settings/usage.json'));
+  final usageFile = kept('usage');
   final usageSaved = SavedSettings<Map<String, Object?>>(
     await usageFile.load() ?? const {},
     usageFile.save,
@@ -127,7 +124,7 @@ Future<void> main(List<String> args) async {
   usagePreferences
     ..restore(usageSaved.value)
     ..saveTo = usageSaved.change;
-  final movedRowsFile = SettingsFile(File('$settings/moved_rows.json'));
+  final movedRowsFile = kept('moved_rows');
   final movedRowsSaved = SavedSettings<Map<String, Object?>>(
     await movedRowsFile.load() ?? const {},
     movedRowsFile.save,
@@ -136,7 +133,7 @@ Future<void> main(List<String> args) async {
   movedRowsNotice
     ..restore(movedRowsSaved.value)
     ..saveTo = movedRowsSaved.change;
-  final browserFile = SettingsFile(File('$settings/browser_history.json'));
+  final browserFile = kept('browser_history');
   final browserSaved = SavedSettings<Map<String, Object?>>(
     await browserFile.load() ?? const {},
     browserFile.save,
@@ -172,24 +169,19 @@ Future<void> main(List<String> args) async {
       launch: surface,
       workspaces: workspaces,
       shortcuts: await ShortcutController.load(
-        ShortcutStore(File('$settings/shortcuts.json')),
+        ShortcutStore(kept('shortcuts')),
         const ChannelLiquidKeyHost(),
       ),
       chatSettings: chatSettings,
       notifications: notifications,
-      diffSettings: await DiffSettingsController.load(
-        SettingsFile(File('$settings/diff.json')),
-      ),
+      diffSettings: await DiffSettingsController.load(kept('diff')),
       cardSettings: await SessionCardSettingsController.load(
-        SettingsFile(File('$settings/session_card.json')),
+        kept('session_card'),
       ),
-      layout: await LayoutSettingsController.load(
-        SettingsFile(File('$settings/layout.json')),
-      ),
-      appearance: await AppearanceController.load(
-        SettingsFile(File('$settings/appearance.json')),
-      ),
+      layout: await LayoutSettingsController.load(kept('layout')),
+      appearance: await AppearanceController.load(kept('appearance')),
       otherSettings: [
+        unread,
         inks,
         issueViewsSaved,
         usageSaved,

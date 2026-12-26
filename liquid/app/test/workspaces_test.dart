@@ -16,11 +16,13 @@ void main() {
   late Map<String, CoreWorkspace> opened;
   final loaded = <Workspaces>[];
   Map<String, Object?>? model;
+  final told = <String>[];
 
   setUp(() async {
     dir = await .systemTemp.createTemp('liquid-workspaces');
     opened = {};
     model = null;
+    told.clear();
   });
   tearDown(() async {
     for (final workspaces in loaded) {
@@ -30,7 +32,8 @@ void main() {
     await dir.delete(recursive: true);
   });
 
-  SettingsFile file() => SettingsFile(File('${dir.path}/workspaces.json'));
+  SettingsFile file() =>
+      SettingsFile(File('${dir.path}/workspaces.json'), told.add);
 
   Future<WorkspaceOpened> open(String path) async {
     final core = opened.putIfAbsent(path.split('/').last, CoreWorkspace.new)
@@ -38,6 +41,7 @@ void main() {
     if (core.bridge.isDisposed) core.reopen();
     final state = WorkspaceState(core.bridge);
     state.open.value = await state.start();
+    await pumpEventQueue();
     return (state: state, problem: null, unopened: null);
   }
 
@@ -46,6 +50,45 @@ void main() {
     loaded.add(workspaces);
     return workspaces;
   }
+
+  test('every Workspace stays when their list cannot be read', () async {
+    var workspaces = await load();
+    await workspaces.create();
+    await workspaces.current!.setWorkspaceIcon('🏡');
+    await pumpEventQueue();
+    await workspaces.saved;
+    final made = workspaces.entries.last.dir;
+    for (final name in ['Workspace', made, 'browser-artifacts']) {
+      await Directory('${dir.path}/$name').create();
+    }
+    await workspaces.switchTo(0);
+    await workspaces.saved;
+    await workspaces.current!.dispose();
+    workspaces.current!.workspace.dispose();
+    final list = File('${dir.path}/workspaces.json');
+    await list.writeAsString('{"open":');
+
+    workspaces = await load();
+    expect(workspaces.entries.map((entry) => entry.dir), ['Workspace', made]);
+    expect(told.single, startsWith('Could not read workspaces.json: '));
+    await workspaces.switchTo(1);
+    await workspaces.saved;
+    expect(workspaces.entries.last.icon, '🏡');
+    expect(await File('${list.path}.unread').readAsString(), '{"open":');
+  });
+
+  test('a list of Workspaces that is not saved is told', () async {
+    final workspaces = await load();
+    await workspaces.saved;
+    await File('${dir.path}/workspaces.json').delete();
+    await Directory('${dir.path}/workspaces.json').create();
+    await workspaces.create();
+    await workspaces.saved;
+    expect(
+      told.toSet().single,
+      startsWith('Could not save the list of Workspaces: '),
+    );
+  });
 
   test('switching opens the other, and a restart opens the last one', () async {
     var workspaces = await load();
