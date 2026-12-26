@@ -17,6 +17,7 @@ class _ThirtyState() extends State<_Thirty> {
   @override
   Widget build(BuildContext context) {
     final picker = Picker(
+      field: null,
       count: 30,
       chosen: _chosen,
       onChoose: (index) => setState(() => _chosen = index),

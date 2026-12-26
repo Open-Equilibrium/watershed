@@ -91,7 +91,11 @@ void main() {
   testWidgets('the language picker filters and sets it', (tester) async {
     await kit.show(tester, [const CodePart('let x = 1;')]);
     await tap(tester, find.text('Plain text'));
-    await typeInto(tester, find.byKey(const Key('language search')), 'type');
+    await confirmComposed(
+      tester,
+      find.byKey(const Key('language search')),
+      'type',
+    );
     expectOne(find.text('TypeScript'));
     expectNone(find.text('Rust'));
     await key(tester, .enter);

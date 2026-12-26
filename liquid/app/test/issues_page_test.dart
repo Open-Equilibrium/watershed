@@ -842,11 +842,15 @@ void main() {
     );
     await tester.pumpAndSettle();
     expectOne(find.textContaining('No matching active threads on'));
-    await tester.enterText(find.byKey(const Key('issue thread search')), 'fix');
-    await tester.pumpAndSettle();
+    final host = state.hostOf(null)! as FakeAgentHost;
+    await confirmComposed(
+      tester,
+      find.byKey(const Key('issue thread search')),
+      'fix',
+    );
+    expect(host.calls.where((call) => call.startsWith('link ')), isEmpty);
     await key(tester, .arrowDown);
     await key(tester, .enter);
-    final host = state.hostOf(null)! as FakeAgentHost;
     expect(host.calls, contains('link thread-1 7 #7 Crash on start'));
   });
 

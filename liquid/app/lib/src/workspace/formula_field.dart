@@ -129,7 +129,7 @@ class _FormulaFieldState() extends State<FormulaField> {
   }
 
   KeyEventResult _key(KeyEvent event) {
-    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+    if (event is KeyUpEvent || !_text.value.composing.isCollapsed) {
       return .ignored;
     }
     final key = event.logicalKey;
@@ -183,6 +183,7 @@ class _FormulaFieldState() extends State<FormulaField> {
   }
 
   Picker get _choices => Picker(
+    field: _text,
     count: _suggestions.length,
     chosen: _chosen,
     onChoose: (index) => setState(() => _chosen = index),

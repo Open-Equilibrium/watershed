@@ -191,8 +191,14 @@ class const _ThreadChooser({
 }
 
 class _ThreadChooserState() extends State<_ThreadChooser> {
-  var _query = '';
+  final _query = TextEditingController();
   var _chosen = 0;
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
 
   static String _project(HostThread listed) =>
       listed.root
@@ -213,7 +219,7 @@ class _ThreadChooserState() extends State<_ThreadChooser> {
       for (final listed in active)
         if (identical(listed.host, widget.host)) listed,
     ];
-    final query = _query.trim().toLowerCase();
+    final query = _query.text.trim().toLowerCase();
     final shown = [
       for (final listed in here)
         if (query.isEmpty ||
@@ -240,6 +246,7 @@ class _ThreadChooserState() extends State<_ThreadChooser> {
       }
     }
     final picker = Picker(
+      field: _query,
       count: free.length,
       chosen: _chosen,
       onChoose: (index) => setState(() => _chosen = index),
@@ -272,11 +279,9 @@ class _ThreadChooserState() extends State<_ThreadChooser> {
             label: 'Choose a thread',
             child: TextField(
               key: const Key('issue thread search'),
+              controller: _query,
               autofocus: true,
-              onChanged: (text) => setState(() {
-                _query = text;
-                _chosen = 0;
-              }),
+              onChanged: (_) => setState(() => _chosen = 0),
               decoration: const InputDecoration(
                 hintText: 'Search threads or projects...',
               ),

@@ -297,6 +297,7 @@ class MentionOffers(
       return .handled;
     }
     return Picker(
+      field: _draft,
       count: choices.length,
       chosen: chosen,
       onChoose: choose,

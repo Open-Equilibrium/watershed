@@ -11,6 +11,7 @@ import 'package:liquid/src/theme/icons.dart';
 
 import 'comments_kit.dart';
 import 'fake_backend.dart';
+import 'focus_kit.dart' show confirmComposed;
 import 'row_agents_kit.dart' show desk;
 
 final _box = find.descendant(
@@ -108,8 +109,7 @@ void main() {
     final menu = find.byType(MentionMenu);
     expect(menu, findsOneWidget);
     expect(find.text('unnamed'), findsNothing);
-    await tester.enterText(_box, '@bui');
-    await tester.pumpAndSettle();
+    await confirmComposed(tester, _box, '@bui');
     expect(find.text('reviewer'), findsNothing);
     await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();

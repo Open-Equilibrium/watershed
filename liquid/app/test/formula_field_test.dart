@@ -77,8 +77,7 @@ void main() {
     final editor = inMenu(
       inside(find.byType(FormulaField), find.byType(TextField)),
     );
-    await tester.tap(editor);
-    await tester.pump();
+    await confirmComposed(tester, editor, 'Am');
     tester.testTextInput.updateEditingValue(
       const TextEditingValue(text: '=Am', selection: .collapsed(offset: 3)),
     );

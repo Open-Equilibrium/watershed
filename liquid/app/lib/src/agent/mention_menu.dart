@@ -52,6 +52,7 @@ class const MentionMenu({
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Picker(
+      field: null,
       count: choices.length,
       chosen: chosen,
       onChoose: onHover,

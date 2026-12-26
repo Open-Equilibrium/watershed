@@ -730,6 +730,7 @@ class SectionBlockState()
       return .handled;
     }
     return Picker(
+      field: model.field,
       count: _choices.length,
       chosen: _chosen,
       onChoose: (index) => setState(() => _chosen = index),

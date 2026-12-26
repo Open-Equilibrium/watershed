@@ -101,6 +101,7 @@ class _LanguagePickerState() extends State<LanguagePicker> {
   Picker get _keys {
     final choices = _choices;
     return Picker(
+      field: _search,
       count: choices.length,
       chosen: _chosen,
       onChoose: (index) => setState(() => _chosen = index),

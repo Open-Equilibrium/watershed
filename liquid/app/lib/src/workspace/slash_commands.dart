@@ -178,6 +178,7 @@ class const SlashCommands({
       key: const Key('slash commands'),
       child:
           Picker(
+            field: null,
             count: choices.length,
             chosen: chosen,
             onChoose: onHover,

@@ -80,6 +80,7 @@ final class Suggestions({
       builder: (context, _) {
         final all = offered();
         return Picker(
+          field: null,
           count: all.length,
           chosen: chosen.value,
           onChoose: (at) => chosen.value = at,

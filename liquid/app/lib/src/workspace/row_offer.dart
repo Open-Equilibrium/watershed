@@ -138,6 +138,7 @@ class RowOfferState() extends State<RowOffer> {
   }
 
   Picker _picker({bool byKey = false}) => Picker(
+    field: widget.model.field,
     count: _hits.length + 1,
     chosen: byKey && !_entered ? null : _at,
     onChoose: (index) => setState(() {

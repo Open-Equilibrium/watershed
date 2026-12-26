@@ -92,7 +92,11 @@ class _MentionFieldState() extends State<MentionField> {
   }
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
-    if (!_menu.isShowing || event is KeyUpEvent) return .ignored;
+    if (!_menu.isShowing ||
+        event is KeyUpEvent ||
+        !widget.text.value.composing.isCollapsed) {
+      return .ignored;
+    }
     if (event.logicalKey == .tab) {
       _take(_choices[_chosen]);
       return .handled;
@@ -103,6 +107,7 @@ class _MentionFieldState() extends State<MentionField> {
       return .handled;
     }
     return Picker(
+      field: widget.text,
       count: _choices.length,
       chosen: _chosen,
       onChoose: (index) => setState(() => _chosen = index),

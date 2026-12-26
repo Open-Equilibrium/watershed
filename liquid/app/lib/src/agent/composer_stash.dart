@@ -102,6 +102,7 @@ class ComposerStash(
   }
 
   Picker get picker => Picker(
+    field: _state.composerDrafts.composer,
     count: entries.length,
     chosen: chosen,
     onChoose: choose,

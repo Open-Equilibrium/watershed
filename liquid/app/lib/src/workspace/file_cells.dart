@@ -156,6 +156,7 @@ class _FilesPickerState() extends State<FilesPicker> {
   }
 
   Picker get _keys => Picker(
+    field: null,
     count: _count,
     chosen: _chosen,
     onChoose: _choose,

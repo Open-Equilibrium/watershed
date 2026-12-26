@@ -934,9 +934,9 @@ final class const Picker({
   required final int? chosen,
   required final ValueChanged<int> onChoose,
   required final ValueChanged<int> onTake,
+  required final TextEditingController? field,
   final Map<int, MenuEntry> before = const {},
   final double? width,
-  final TextEditingController? field,
   final VoidCallback? onEscape,
 }) {
   int? get _at => chosen?.clamp(0, count == 0 ? 0 : count - 1);
@@ -1051,6 +1051,7 @@ class _ChoiceListState() extends State<ChoiceList> {
   }
 
   Picker get _picker => Picker(
+    field: null,
     count: widget.count,
     chosen: _chosen,
     onChoose: (index) => setState(() => _chosen = index),
