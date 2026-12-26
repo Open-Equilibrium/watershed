@@ -14,7 +14,9 @@ import 'chart.dart';
 import 'comment.dart';
 import 'conversation.dart';
 import 'database.dart';
+import 'diff_lines.dart';
 import 'drawing.dart';
+import 'events.dart';
 import 'files.dart';
 import 'handoff.dart';
 import 'history.dart';
@@ -252,9 +254,10 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required bool enabled,
   });
 
-  Future<String?> capabilitiesTakeOver({
+  Future<void> capabilitiesTakeOver({
     required String host,
-    required BridgeBlockReport block,
+    required BridgeCapabilities shown,
+    required List<BridgeBlockReport> found,
   });
 
   Future<List<String>> capabilitiesUnknownSets({required List<String> setIds});

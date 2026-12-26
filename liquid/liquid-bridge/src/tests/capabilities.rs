@@ -1,7 +1,7 @@
-use meta_harness_core::Change;
+use meta_harness_core::{Change, McpServer, ValueKind};
 
 use crate::api::capabilities::{
-    BridgeBlock, BridgeBlockState, BridgeCapabilities, BridgeCapabilityText, BridgeFollows,
+    BridgeBlockReport, BridgeBlockState, BridgeCapabilities, BridgeCapabilityText, BridgeFollows,
     BridgeSkill,
 };
 use crate::api::handoff::{BridgeConfigKind, BridgeDirection};
@@ -40,11 +40,15 @@ fn desired(rules: &str) -> BridgeCapabilities {
 }
 
 fn edit(host: &AgentHost, name: &str, written: &str) {
-    let edited = vec![Change::Instruction {
+    let edited = Change::Instruction {
         name: name.to_owned(),
         text: Some(written.to_owned()),
-    }];
-    let number = run(host.host.propose("Edited on the host", edited)).unwrap();
+    };
+    change(host, edited);
+}
+
+fn change(host: &AgentHost, edited: Change) {
+    let number = run(host.host.propose("Edited on the host", vec![edited])).unwrap();
     run(host.host.approve(number)).unwrap();
 }
 
@@ -141,22 +145,64 @@ fn a_workspace_applies_its_capabilities_and_sees_what_changed_on_the_host() {
         .unwrap();
     assert_eq!(rules.state, BridgeBlockState::Differs);
     assert_eq!(rules.host_text.as_deref(), Some("Run all tests."));
+    let newer = |rules: &str| {
+        let wanted = desired(rules);
+        let report = host.capabilities_compare("ws-north".to_owned(), wanted);
+        report.unwrap().newer.len()
+    };
+    assert_eq!(
+        (newer("Run the tests."), newer("Run the tests first.")),
+        (0, 1)
+    );
 
-    let overwrite = vec![BridgeBlock {
-        kind: BridgeConfigKind::Instruction,
-        name: "rules".to_owned(),
-    }];
-    host.capabilities_apply(
-        north(),
-        desired("Run the tests first."),
-        overwrite,
-        Vec::new(),
-    )
-    .unwrap();
+    let replace = |seen: &BridgeBlockReport| {
+        let wanted = desired("Run the tests first.");
+        host.capabilities_apply(north(), wanted, vec![seen.clone()], Vec::new())
+    };
+    edit(&host, "rules", "Run no tests.");
+    assert!(replace(rules).unwrap_err().contains("since it was shown"));
+    assert_eq!(
+        run(host.host.config()).unwrap().blocks.instructions["rules"],
+        "Run no tests."
+    );
+    edit(&host, "rules", "Run all tests.");
+    replace(rules).unwrap();
     assert_eq!(
         run(host.host.config()).unwrap().blocks.instructions["rules"],
         "Run the tests first."
     );
+
+    let server = McpServer::Command {
+        command: "gh-mcp".to_owned(),
+        args: vec!["--all".to_owned()],
+        env: ["GITHUB_TOKEN".to_owned()].into(),
+    };
+    let edited = Change::McpServer {
+        name: "github".to_owned(),
+        server: Some(server),
+    };
+    change(&host, edited);
+    let wanted = || desired("Run the tests first.");
+    let github = || {
+        let report = host.capabilities_compare("ws-north".to_owned(), wanted());
+        let mut blocks = report.unwrap().blocks.into_iter();
+        blocks.find(|block| block.name == "github").unwrap()
+    };
+    let replace = |seen: BridgeBlockReport| {
+        host.capabilities_apply(north(), wanted(), vec![seen], Vec::new())
+    };
+    let before = github();
+    assert_eq!(before.deletes.as_ref().unwrap().env.len(), 0);
+    let value = "ghp-456".to_owned().into();
+    run(host
+        .host
+        .set_value("github", ValueKind::Env, "GITHUB_TOKEN", value))
+    .unwrap();
+    let after = github();
+    assert_eq!(after.deletes.as_ref().unwrap().env, ["GITHUB_TOKEN"]);
+    assert!(!format!("{after:?}").contains("ghp-456"));
+    assert!(replace(before).unwrap_err().contains("since it was shown"));
+    assert!(replace(after).unwrap().values.is_empty());
 
     let mut leaked = desired("x");
     leaked.mcp_servers = vec![text(

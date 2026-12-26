@@ -12,23 +12,33 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'thread_tools.dart';
 
 // These functions are ignored because they are not marked as `pub`: `capabilities_apply_in`, `keep_built_in_threads_without_a_set`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeApplyReport {
+  final int revision;
   final List<BridgeBlockReport> blocks;
+  final List<BridgeBlock> newer;
   final List<BridgeValueKeys> values;
 
-  const BridgeApplyReport({required this.blocks, required this.values});
+  const BridgeApplyReport({
+    required this.revision,
+    required this.blocks,
+    required this.newer,
+    required this.values,
+  });
 
   @override
-  int get hashCode => blocks.hashCode ^ values.hashCode;
+  int get hashCode =>
+      revision.hashCode ^ blocks.hashCode ^ newer.hashCode ^ values.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is BridgeApplyReport &&
           runtimeType == other.runtimeType &&
+          revision == other.revision &&
           blocks == other.blocks &&
+          newer == other.newer &&
           values == other.values;
 }
 
@@ -57,6 +67,7 @@ class BridgeBlockReport {
   final String? error;
   final String? hostText;
   final List<BridgeCapabilityText>? hostFiles;
+  final BridgeValueKeys? deletes;
 
   const BridgeBlockReport({
     required this.kind,
@@ -65,6 +76,7 @@ class BridgeBlockReport {
     this.error,
     this.hostText,
     this.hostFiles,
+    this.deletes,
   });
 
   @override
@@ -74,7 +86,8 @@ class BridgeBlockReport {
       state.hashCode ^
       error.hashCode ^
       hostText.hashCode ^
-      hostFiles.hashCode;
+      hostFiles.hashCode ^
+      deletes.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -86,7 +99,8 @@ class BridgeBlockReport {
           state == other.state &&
           error == other.error &&
           hostText == other.hostText &&
-          hostFiles == other.hostFiles;
+          hostFiles == other.hostFiles &&
+          deletes == other.deletes;
 }
 
 enum BridgeBlockState { applied, pending, differs, failed }
@@ -214,18 +228,15 @@ class BridgeSent {
   final String workspace;
   final List<BridgeSentBlock> blocks;
   final List<String> own;
-  final List<BridgeTakenBlock> taken;
 
   const BridgeSent({
     required this.workspace,
     required this.blocks,
     required this.own,
-    required this.taken,
   });
 
   @override
-  int get hashCode =>
-      workspace.hashCode ^ blocks.hashCode ^ own.hashCode ^ taken.hashCode;
+  int get hashCode => workspace.hashCode ^ blocks.hashCode ^ own.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -234,8 +245,7 @@ class BridgeSent {
           runtimeType == other.runtimeType &&
           workspace == other.workspace &&
           blocks == other.blocks &&
-          own == other.own &&
-          taken == other.taken;
+          own == other.own;
 }
 
 class BridgeSentBlock {
@@ -272,24 +282,6 @@ class BridgeSkill {
           runtimeType == other.runtimeType &&
           name == other.name &&
           files == other.files;
-}
-
-class BridgeTakenBlock {
-  final String takeOver;
-  final BridgeBlock block;
-
-  const BridgeTakenBlock({required this.takeOver, required this.block});
-
-  @override
-  int get hashCode => takeOver.hashCode ^ block.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeTakenBlock &&
-          runtimeType == other.runtimeType &&
-          takeOver == other.takeOver &&
-          block == other.block;
 }
 
 class BridgeValueKeys {

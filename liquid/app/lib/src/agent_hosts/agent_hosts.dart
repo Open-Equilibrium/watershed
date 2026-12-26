@@ -203,6 +203,7 @@ class const CapabilitiesResult(
   final VoidCallback? retry,
   final VoidCallback? apply,
   final VoidCallback? addSets,
+  final VoidCallback? review,
 });
 
 abstract interface class AgentHostLinks() {

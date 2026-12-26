@@ -447,11 +447,21 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
     final result = widget.hosts.capabilitiesResults.value[address];
     final apply = result?.apply;
     final retry = result?.retry;
-    if (result?.addSets != null || (apply ?? retry) == null) return null;
+    final review = result?.review;
+    if (result?.addSets != null || (apply ?? retry ?? review) == null) {
+      return null;
+    }
     return Padding(
       padding: const .only(right: WsMetrics.space3),
       child: apply != null
           ? _apply(context, name, apply)
+          : review != null
+          ? SecondaryButton(
+              label: 'Review',
+              semanticsLabel: 'Review what changed on $name',
+              color: context.ws.text,
+              onPressed: review,
+            )
           : SecondaryButton(
               label: 'Retry',
               icon: LucideIcons.rotateCcw,

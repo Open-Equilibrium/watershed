@@ -51,10 +51,10 @@ pub use attachments::{Attachment, AttachmentKind};
 pub use composer::Outgoing;
 pub use config::{
     Action, ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, CapabilitySet, Change,
-    Current, Diagnostic, Difference, Direction, Follows, HostSets, LogEntry, McpServer, Proposal,
-    Proposed, Sent, SentBlock, ServerTool, ServerTools, ServerVersion, SetChoice, Sets,
-    SyntaxCheck, TakenBlock, ToolChanges, ToolChoice, UnusedHome, ValueKeys, ValueKind, Versions,
-    diff_blocks, fixed_version,
+    Choices, Current, Diagnostic, Difference, Direction, Follows, HostSets, LogEntry, McpServer,
+    Proposal, Proposed, Sent, SentBlock, ServerTool, ServerTools, ServerVersion, SetChoice, Sets,
+    SyntaxCheck, ToolChanges, ToolChoice, UnusedHome, ValueKeys, ValueKind, Versions, diff_blocks,
+    fixed_version,
 };
 pub use context::Context;
 pub use diff::{DiffFile, DiffFiles, DiffSection, DiffSource, FileChange, FilePatch, TurnDiff};

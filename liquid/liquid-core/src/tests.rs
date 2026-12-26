@@ -3812,29 +3812,6 @@ fn an_export_stops_reading_at_the_first_text_past_its_limit() {
 }
 
 #[test]
-fn an_export_that_cannot_read_what_a_take_over_deleted_fails_instead_of_forgetting_it() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let servers = |text: Option<&str>| Mutation::TakeOver {
-        host: "This Mac".into(),
-        instructions: Default::default(),
-        skills: Default::default(),
-        mcp_servers: [("github".to_owned(), text.map(str::to_owned))].into(),
-        sets: Default::default(),
-    };
-    created(&mut workspace, Mutation::CreateCapabilities { id: None });
-    apply(&mut workspace, servers(Some("{\"command\": \"gh\"}"))).unwrap();
-    let tree = workspace.capabilities().unwrap().unwrap();
-    let github = tree.mcp_servers[0].code.clone();
-    apply(&mut workspace, servers(None)).unwrap();
-    assert_eq!(workspace.export_capabilities().unwrap().taken.len(), 1);
-    let mut store = workspace.into_store();
-    store.unreadable = Some(Document::Code(github));
-    let mut workspace = Workspace::open(store).unwrap();
-    let export = workspace.export_capabilities();
-    assert_eq!(export.unwrap_err(), Error::Storage("unreadable".into()));
-}
-
-#[test]
 fn a_table_that_cannot_be_read_is_never_taken_for_a_page_or_row_that_is_gone() {
     let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
     let (area, board) = new_page(&mut workspace);

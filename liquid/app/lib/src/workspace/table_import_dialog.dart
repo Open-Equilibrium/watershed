@@ -24,6 +24,7 @@ import 'page_icon.dart';
 import 'paste_questions.dart';
 import 'region.dart';
 import 'table_import_model.dart';
+import 'value_change.dart';
 import 'workspace_state.dart';
 
 part 'table_import_columns.dart';
@@ -409,7 +410,6 @@ class _TableImportDialogState() extends State<TableImportDialog> {
 
   Widget _changes(BuildContext context, BridgeSheetCheck sheet) {
     final ws = context.ws;
-    final faint = compactStyle(ws.textFaint);
     final more = sheet.changed - sheet.changes.length;
     return Column(
       crossAxisAlignment: .stretch,
@@ -438,15 +438,10 @@ class _TableImportDialogState() extends State<TableImportDialog> {
                             '${index > 0 ? ' · ' : ''}${titled(cell.field)}: ',
                         style: TextStyle(color: ws.textMuted),
                       ),
-                      if (cell.old.isNotEmpty)
-                        TextSpan(
-                          text: _shown(context, cell.kind, cell.old),
-                          style: faint.copyWith(decoration: .lineThrough),
-                        ),
-                      TextSpan(
-                        text:
-                            '${cell.old.isEmpty ? '' : ' → '}'
-                            '${_shown(context, cell.kind, cell.newValue)}',
+                      ...valueChange(
+                        ws,
+                        _shown(context, cell.kind, cell.old),
+                        _shown(context, cell.kind, cell.newValue),
                       ),
                     ],
                   ],

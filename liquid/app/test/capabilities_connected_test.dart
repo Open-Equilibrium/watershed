@@ -2,9 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/capabilities/sidebar.dart';
 import 'package:liquid/src/rust/api/github.dart';
-import 'package:liquid/src/theme/theme.dart';
 
 import 'capabilities_connected_kit.dart';
 import 'capabilities_host_fake.dart';
@@ -33,7 +31,7 @@ void main() {
   }
 
   testWidgets('an MCP server goes to the following host once its check '
-      'passes, and a host-side change can be taken over', (tester) async {
+      'passes, and what changed on the host can be imported', (tester) async {
     await show(tester);
     final github = server('github');
     await tester.tap(inSidebar('github'));
@@ -63,25 +61,17 @@ void main() {
     kit.connected.sync.edited();
     await settle(tester);
     expect(metaOf(tester), startsWith('MCP server'));
-    expect(find.text('Differs on This Mac'), findsOneWidget);
-    await tester.tap(inSidebar('calendar'));
+    expect(find.text('Changed on This Mac'), findsOneWidget);
+    await tester.tap(find.text('Changed on This Mac'));
     await settle(tester);
-    expect(
-      find.descendant(
-        of: find.byType(CapabilitiesSidebar),
-        matching: find.text('Differs'),
-      ),
-      findsOneWidget,
-    );
-
-    await tester.tap(inSidebar('github'));
-    await settle(tester);
-    await tester.tap(find.text('Differs on This Mac'));
-    await settle(tester);
-    await tester.tap(find.text('Take over'));
+    await tester.tap(find.text('Import 1 change'));
     await settle(tester);
     expect(jsonDecode(kit.core.codeOf('github.json')), {'command': 'gh3'});
-    expect(find.text('Differs on This Mac'), findsNothing);
+    expect(find.text('Changed on This Mac'), findsNothing);
+    await tester.tap(inSidebar('calendar'));
+    await settle(tester);
+    await tester.tap(inSidebar('github'));
+    await settle(tester);
     expect(
       tester
           .widget<TextField>(find.byKey(const Key('server target')))
@@ -89,35 +79,6 @@ void main() {
           .text,
       'gh3',
     );
-  });
-
-  testWidgets('a server only on a host shows as a pale row that offers '
-      'Take over', (tester) async {
-    await show(tester);
-    kit.links.hosts[null]!.blocks[server('deploy')] = '{"url":"x"}';
-    kit.connected.sync.edited();
-    await settle(tester);
-
-    final row = inSidebar('deploy');
-    expect(row, findsOneWidget);
-    expect(
-      tester.widget<Text>(row).style?.color,
-      tester.element(row).ws.textFaint,
-    );
-    expect(
-      find.bySemanticsLabel('deploy, differs, only on an agent host'),
-      findsOneWidget,
-    );
-
-    await tester.tap(row);
-    await settle(tester);
-    expect(metaOf(tester), 'MCP server');
-    await tester.tap(find.text('Differs on This Mac'));
-    await settle(tester);
-    expect(find.text('deploy.json is only on This Mac'), findsOneWidget);
-    await tester.tap(find.text('Take over'));
-    await settle(tester);
-    expect(jsonDecode(kit.core.codeOf('deploy.json')), {'url': 'x'});
   });
 
   testWidgets('a first open whose hosts agree is taken over once, and the '
@@ -166,7 +127,8 @@ void main() {
     expect(find.text('Start empty'), findsNothing);
     expect(kit.core.tree.mcpServers, isEmpty);
     expect(kit.links.hosts[null]!.blocks[github], before);
-    expect(inSidebar('github'), findsOneWidget);
+    expect(find.text('Review'), findsOneWidget);
+    expect(find.textContaining('They keep their versions'), findsOneWidget);
   });
 
   testWidgets('a skill’s Page and other files say why the skill waits, '

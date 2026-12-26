@@ -13,13 +13,12 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'automations.dart' show DialogHeader;
-import 'history_dialog.dart' show actorName, dayOf;
+import 'history_dialog.dart' show actorName, whenOf;
 import 'lookup.dart';
 import 'page_view.dart';
 import 'row_page.dart';
 import 'table_view_parts.dart' show MoreMenu;
 import 'workspace_state.dart';
-import '../format.dart';
 
 class const PageHistoryDialog({
   super.key,
@@ -352,7 +351,7 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
                       : current
                       ? 'The current version · read-only'
                       : [
-                          'Version from ${_when(chosen)} · read-only',
+                          'Version from ${whenOf(chosen.at.toInt())} · read-only',
                           if ((_marks?.leaving ?? 0) > 0)
                             'restoring removes ${_marks!.leaving} '
                                 '${_marks!.leaving == 1 ? 'Block' : 'Blocks'} '
@@ -405,11 +404,6 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
     );
   }
 
-  String _when(BridgeVersion version) {
-    final at = DateTime.fromMillisecondsSinceEpoch(version.at.toInt());
-    return '${dayOf(at, .now())} ${formatClock(at)}';
-  }
-
   Widget _list(BuildContext context) {
     final ws = context.ws;
     final read = _read;
@@ -447,7 +441,7 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
             child: Column(
               crossAxisAlignment: .start,
               children: [
-                Text(_when(version)),
+                Text(whenOf(version.at.toInt())),
                 AddressedText(
                   version.savePoint
                       ? 'Save point'

@@ -11,11 +11,13 @@ use super::access::{EDIT, every_kind, setup};
 use super::app_view::{TODO_UI, todo_fixture};
 use super::space::{Space, all_of, every_entry, mutation, query};
 use super::t3::until;
+use crate::api::diff_lines::BridgeFileLines;
+use crate::api::events::BridgeChangeStatus;
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{BridgeGrant, BridgeTargetKind};
 use crate::api::workspace::{
-    BridgeApp, BridgeAppAction, BridgeAppChangeKind, BridgeAppConnection, BridgeDraftConnection,
-    BridgeMutation, BridgeResource, BridgeResourceKind,
+    BridgeApp, BridgeAppAction, BridgeAppConnection, BridgeDraftConnection, BridgeMutation,
+    BridgeResource, BridgeResourceKind,
 };
 use crate::app_query;
 use crate::given::given;
@@ -291,11 +293,11 @@ fn a_draft_shows_its_changes_and_becomes_a_version_that_can_be_restored() {
         (shown.check, shown.thread, shown.changes.len()),
         (None, None, 1)
     );
-    let change = &shown.changes[0];
-    assert_eq!(change.path, "app.ts");
-    assert_eq!(change.kind, BridgeAppChangeKind::Changed);
-    let mut lines = change.patch.lines();
-    assert!(lines.any(|line| line.starts_with('+') && line.contains("one habit")));
+    let BridgeFileLines { file, lines } = &shown.changes[0];
+    assert_eq!(file.path, "app.ts");
+    assert_eq!(file.status, BridgeChangeStatus::Modified);
+    assert_eq!((file.added, file.removed), (1, 1));
+    assert!(lines.text.contains("Adds one habit"));
 
     let connection = |table: Option<&str>| BridgeDraftConnection {
         alias: "tasks".into(),

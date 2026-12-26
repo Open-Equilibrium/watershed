@@ -17,14 +17,13 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'base_ref_picker.dart';
+import 'diff_files.dart';
 import 'diff_model.dart';
 import 'diff_settings.dart';
-import 'file_tile.dart';
 import 'menu_trigger.dart';
 import 'review_comments.dart';
 import 'revert_dialog.dart';
 import 'stacked_diff.dart';
-import 'test_files.dart';
 import 'turn_header.dart';
 import '../session/turn_scope.dart';
 
@@ -39,18 +38,17 @@ class const DiffView({
   required final DiffSettingsController settings,
   required final ValueChanged<String> onOpenUrl,
   required final ValueChanged<String> onOpenFile,
-  final PatchParser parse = parsePatchInBackground,
 }) extends StatefulWidget {
   @override
   State<DiffView> createState() => _DiffViewState();
 }
 
-class _DiffViewState() extends State<DiffView> with Listening {
+class _DiffViewState() extends State<DiffView> with Listening, DiffFiles {
   late final _thread = widget.state.thread;
-  List<BridgeFileChange> _changes = const [];
-  BridgeFileChange? _selected;
-
-  int _generation = 0;
+  @override
+  List<BridgeFileChange> changes = const [];
+  var _line = -1;
+  final _stack = GlobalKey<StackedDiffState>();
 
   static const _textless =
       'No text changes to show, as for a binary file or a new file mode.';
@@ -58,19 +56,8 @@ class _DiffViewState() extends State<DiffView> with Listening {
   static const _incomplete =
       'This diff exceeds the size limit. Some changes may be missing here.';
   bool _loaded = false;
-  final _focus = FocusNode(debugLabel: 'diff');
-
-  final _folded = <String>{};
-  final _collapsed = <String>{};
-
-  var _opened = false;
-  final _keys = <String, GlobalKey>{};
-
-  final _scroll = ScrollController();
 
   final _turnMenu = GlobalKey<MenuButtonState<DiffScope>>();
-
-  ReviewDraft? _draft;
 
   DiffComments _comments(List<BridgeReviewComment> saved) {
     final section = diffSection(
@@ -78,32 +65,19 @@ class _DiffViewState() extends State<DiffView> with Listening {
       turn: _thread.diff.shown.value?.to.number,
       repository: _thread.diff.shownRepository,
     );
-    return DiffComments(
+    return commentsOn(
       comments: saved,
-      draft: _draft,
       section: section,
-      onSelect: (path, index, {required extend}) => setState(() {
-        final draft = _draft;
-        final from =
-            extend &&
-                draft != null &&
-                draft.section == section.id &&
-                draft.path == path
-            ? draft.anchor
-            : index;
-        _draft = (section: section.id, path: path, anchor: from, end: index);
-      }),
-      onCancel: () => setState(() => _draft = null),
-      onSubmit: (comment) {
-        _thread.diff.comments.value = [...saved, comment];
-        setState(() => _draft = null);
-      },
+      onSubmit: (comment) => _thread.diff.comments.value = [...saved, comment],
       onDelete: (comment) => _thread.diff.comments.value = [
         for (final kept in saved)
           if (!identical(kept, comment)) kept,
       ],
     );
   }
+
+  @override
+  DiffSettingsController get diffSettings => widget.settings;
 
   @override
   void initState() {
@@ -113,43 +87,41 @@ class _DiffViewState() extends State<DiffView> with Listening {
     listen(_thread.diff.shownScope, _rebuild);
     afterBuild(() {
       unawaited(_thread.readChanges());
-      _focus.requestFocus();
+      filesFocus.requestFocus();
       _show();
     });
   }
 
-  @override
-  void dispose() {
-    _focus.dispose();
-    _scroll.dispose();
-    super.dispose();
+  void _rebuild() => setState(_anew);
+
+  void _anew() {
+    generation++;
+    _line = -1;
   }
 
-  void _rebuild() => setState(() => _generation++);
-
   void _show() {
-    final changes = _thread.diff.changed.value;
-    if (changes == null) return;
+    final read = _thread.diff.changed.value;
+    if (read == null) return;
     setState(() {
-      _changes = changes;
-      _loaded = true;
-      _generation++;
-      if (!_opened && widget.settings.value.filesCollapsed) {
-        _collapsed.addAll(changes.map((change) => change.path));
+      changes = read;
+      _anew();
+      if (!_loaded && widget.settings.value.filesCollapsed) {
+        collapsed.addAll(changes.map((change) => change.path));
       }
-      _opened = true;
-      _selected =
+      _loaded = true;
+      selectedFile =
           changes
-              .where((change) => change.path == _selected?.path)
-              .firstOrNull ??
-          changes.firstOrNull;
+              .where((change) => change.path == selectedFile)
+              .firstOrNull
+              ?.path ??
+          changes.firstOrNull?.path;
     });
   }
 
   Future<FilePatch> _load(BridgeFileChange change) async {
     try {
       final patch = await _thread.patch(change);
-      final lines = await widget.parse(patch.text);
+      final lines = DiffLines(patch.lines);
       final path = patch.cut ? _thread.openablePath(change) : null;
       return (
         lines: lines,
@@ -162,134 +134,104 @@ class _DiffViewState() extends State<DiffView> with Listening {
       );
     } on Object catch (error) {
       return (
-        lines: const <DiffLine>[],
+        lines: DiffLines.empty,
         note: 'Could not show the changes: $error',
         open: null,
       );
     }
   }
 
-  bool _folderFolded(String path) =>
-      _folded.any((folder) => path.startsWith('$folder/'));
-
-  bool _testHidden(String path) =>
-      widget.settings.value.hideTestFiles && isTestFile(path);
-
-  List<BridgeFileChange> get _visible => [
-    for (final change in _changes)
-      if (!_folderFolded(change.path) && !_testHidden(change.path)) change,
+  @override
+  List<BridgeFileChange> get stackedFiles => [
+    for (final change in withoutHiddenTests)
+      if (!folded.any((folder) => change.path.startsWith('$folder/'))) change,
   ];
 
-  int get _testCount => _changes.where((c) => isTestFile(c.path)).length;
-
-  void _reveal(BridgeFileChange change) {
-    setState(() => _selected = change);
-    if (_visible.contains(change)) _scrollToFile(change);
+  @override
+  void reveal(String path) {
+    _line = -1;
+    super.reveal(path);
   }
 
-  void _scrollToFile(BridgeFileChange change) =>
-      scrollToFile(this, _scroll, _keys, change.path);
+  DiffPlace? get _place => switch (selectedFile) {
+    final path? => (path: path, line: _line),
+    null => null,
+  };
 
-  void _move(int step) {
-    final files = _visible;
-    if (files.isEmpty) return;
-    final index = files.indexWhere((file) => file.path == _selected?.path);
-    final next = (index < 0 ? (step > 0 ? -1 : files.length) : index) + step;
-    if (next >= 0 && next < files.length) _reveal(files[next]);
-  }
-
-  void _toggleFile(String path) => setState(() {
-    if (!_collapsed.remove(path)) _collapsed.add(path);
-  });
-
-  void _collapseAll(bool collapse) => setState(() {
-    _collapsed.clear();
-    if (collapse) _collapsed.addAll(_changes.map((change) => change.path));
-  });
-
-  void _toggleFolder(String folder) => setState(() {
-    if (!_folded.remove(folder)) _folded.add(folder);
-  });
-
-  String get _selectedFolder {
-    final path = _selected?.path;
-    if (path == null || !path.contains('/')) return '';
-    return path.substring(0, path.lastIndexOf('/'));
-  }
-
-  void _fold() {
-    if (_selectedFolder.isNotEmpty) {
-      setState(() => _folded.add(_selectedFolder));
-    }
-  }
-
-  void _unfold() {
-    final folder = _selectedFolder;
-    setState(
-      () => _folded.removeWhere(
-        (folded) => folder == folded || folder.startsWith('$folded/'),
-      ),
+  Future<void> _moveChange(int by) async {
+    final (from, asked) = (_place, generation);
+    final next = from == null
+        ? null
+        : await _stack.currentState?.nextChange(from, by);
+    if (!mounted || next == null) return;
+    if (_place != from || generation != asked) return;
+    setState(() {
+      selectedFile = next.path;
+      _line = next.line;
+    });
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _stack.currentState?.showPlace(by),
     );
   }
 
-  void _change(DiffSettings settings) {
-    final whitespace =
-        settings.hideWhitespace != widget.settings.value.hideWhitespace;
-    unawaited(widget.settings.change(settings));
+  @override
+  void changeDiff(DiffSettings settings) {
     setState(() {
-      if (whitespace) _generation++;
+      if (settings.hideWhitespace != diffSettings.value.hideWhitespace) {
+        _anew();
+      }
     });
+    super.changeDiff(settings);
   }
 
-  void _showLayout(DiffLayout layout) =>
-      _change(widget.settings.value.copyWith(layout: layout));
-
-  void _switchLayout() => _showLayout(_layout == .stacked ? .split : .stacked);
+  void _switchLayout() => changeDiff(
+    diffSettings.value.copyWith(
+      layout: _layout == .stacked ? .split : .stacked,
+    ),
+  );
 
   DiffLayout get _layout => widget.settings.value.layout;
 
-  void _switchWhitespace() => _change(
+  void _switchWhitespace() => changeDiff(
     widget.settings.value.copyWith(
       hideWhitespace: !widget.settings.value.hideWhitespace,
     ),
   );
 
   @override
-  Widget build(BuildContext context) => CallbackShortcuts(
-    bindings: {
-      ...Fixed.previousOrNextFile.bind([() => _move(-1), () => _move(1)]),
-      ...Fixed.foldFolder.bind([_fold, _unfold]),
-      ...Fixed.previousOrNextHunk.bind([() => _move(-1), () => _move(1)]),
+  Widget build(BuildContext context) => withFileKeys(
+    more: {
+      ...Fixed.previousOrNextHunk.bind([
+        () => unawaited(_moveChange(-1)),
+        () => unawaited(_moveChange(1)),
+      ]),
       ...Fixed.unifiedOrSplit.bind([_switchLayout]),
       ...Fixed.hideWhitespace.bind([_switchWhitespace]),
       ...Fixed.turnMenu.bind([() => _turnMenu.currentState?.show()]),
     },
-    child: Focus(
-      focusNode: _focus,
-      child: ValueListenableBuilder(
-        valueListenable: _thread.git,
-        builder: (context, git, _) => ListenableBuilder(
-          listenable: .merge([
-            git.status,
-            _thread.diff.changesProblem,
-            _thread.diff.baseRef,
-            _thread.diff.repository,
-            _thread.diff.sections,
-            _thread.diff.section,
-            _thread.diff.incomplete,
-            _thread.diff.commitsAt,
-            _thread.repositories,
-          ]),
-          builder: (context, _) {
-            final repository =
-                (git.status.value?.repository ?? false) ||
-                _thread.diffRepository != null;
-            final problem = _thread.diff.changesProblem.value;
-            return problem == null
-                ? _content(context, repository)
-                : _empty(context, repository, problem.title, problem.text);
-          },
-        ),
+    child: ValueListenableBuilder(
+      valueListenable: _thread.git,
+      builder: (context, git, _) => ListenableBuilder(
+        listenable: .merge([
+          git.status,
+          _thread.diff.changesProblem,
+          _thread.diff.baseRef,
+          _thread.diff.repository,
+          _thread.diff.sections,
+          _thread.diff.section,
+          _thread.diff.incomplete,
+          _thread.diff.commitsAt,
+          _thread.repositories,
+        ]),
+        builder: (context, _) {
+          final repository =
+              (git.status.value?.repository ?? false) ||
+              _thread.diffRepository != null;
+          final problem = _thread.diff.changesProblem.value;
+          return problem == null
+              ? _content(context, repository)
+              : _empty(context, repository, problem.title, problem.text);
+        },
       ),
     ),
   );
@@ -481,8 +423,6 @@ class _DiffViewState() extends State<DiffView> with Listening {
 
   Widget _toolbar(BuildContext context) {
     final settings = widget.settings.value;
-    final allCollapsed =
-        _changes.isNotEmpty && _collapsed.length == _changes.length;
     return Wrap(
       crossAxisAlignment: .center,
       alignment: .end,
@@ -490,26 +430,15 @@ class _DiffViewState() extends State<DiffView> with Listening {
       runSpacing: WsMetrics.space2,
       children: [
         if (_ofGit(_thread.diff.shownScope.value)) _refresh(),
-        DiffToggle(
-          label: allCollapsed ? 'Expand all files' : 'Collapse all files',
-          on: false,
-          action: true,
-          onTap: () => _collapseAll(!allCollapsed),
-        ),
-        Segments(
-          options: const [
-            (DiffLayout.stacked, 'Stacked'),
-            (DiffLayout.split, 'Split'),
-          ],
-          selected: settings.layout,
-          onSelect: _showLayout,
-        ),
+        collapseToggle(changes),
+        layoutChoice(),
         DiffToggle(
           label: settings.wordWrap
               ? 'Disable line wrapping'
               : 'Enable line wrapping',
           on: settings.wordWrap,
-          onTap: () => _change(settings.copyWith(wordWrap: !settings.wordWrap)),
+          onTap: () =>
+              changeDiff(settings.copyWith(wordWrap: !settings.wordWrap)),
         ),
         DiffToggle(
           label: settings.hideWhitespace
@@ -518,20 +447,15 @@ class _DiffViewState() extends State<DiffView> with Listening {
           on: settings.hideWhitespace,
           onTap: _switchWhitespace,
         ),
-        if (_testCount > 0)
-          DiffToggle(
-            label: settings.hideTestFiles
-                ? 'Show $_testCount hidden test ${_testCount == 1 ? 'file' : 'files'}'
-                : 'Hide test files',
-            on: settings.hideTestFiles,
-            onTap: () => _change(
-              settings.copyWith(hideTestFiles: !settings.hideTestFiles),
-            ),
-          ),
+        ?testsToggle(
+          shown:
+              'Show $testCount hidden test ${testCount == 1 ? 'file' : 'files'}',
+        ),
         DiffToggle(
           label: settings.fileTree ? 'Hide file tree' : 'Show file tree',
           on: settings.fileTree,
-          onTap: () => _change(settings.copyWith(fileTree: !settings.fileTree)),
+          onTap: () =>
+              changeDiff(settings.copyWith(fileTree: !settings.fileTree)),
         ),
       ],
     );
@@ -541,7 +465,7 @@ class _DiffViewState() extends State<DiffView> with Listening {
     if (!_loaded) {
       return const SizedBox.expand();
     }
-    if (_changes.isEmpty) {
+    if (changes.isEmpty) {
       final scope = _thread.diff.shownScope.value;
       final title = switch (scope) {
         UncommittedChanges() => 'No uncommitted changes',
@@ -565,10 +489,9 @@ class _DiffViewState() extends State<DiffView> with Listening {
               _ => 'The project was the same at its end as at its start.',
             });
     }
-    final added = _changes.fold(0, (sum, change) => sum + change.added);
-    final removed = _changes.fold(0, (sum, change) => sum + change.removed);
+    final added = changes.fold(0, (sum, change) => sum + change.added);
+    final removed = changes.fold(0, (sum, change) => sum + change.removed);
     final settings = widget.settings.value;
-    final visible = _visible;
     return Column(
       crossAxisAlignment: .stretch,
       children: [
@@ -587,7 +510,7 @@ class _DiffViewState() extends State<DiffView> with Listening {
               _toolbar(context),
               const SizedBox(height: WsMetrics.space3),
               Text(
-                '${_changes.length} file${_changes.length == 1 ? '' : 's'} · '
+                '${changes.length} file${changes.length == 1 ? '' : 's'} · '
                 '+$added −$removed',
                 style: smallStyle(context.ws.textFaint),
               ),
@@ -599,27 +522,23 @@ class _DiffViewState() extends State<DiffView> with Listening {
           ),
         ),
         Expanded(
-          child: diffWithTree(
-            showTree: settings.fileTree,
-            files: () => [
-              for (final change in _changes)
-                if (!_testHidden(change.path)) change,
-            ],
-            folded: _folded,
-            selected: _selected?.path,
-            onTap: _reveal,
-            onFold: _toggleFolder,
+          child: withTree(
+            show: settings.fileTree,
+            files: withoutHiddenTests,
+            marksFocus: false,
             stack: ValueListenableBuilder(
               valueListenable: _thread.diff.comments,
               builder: (context, saved, _) => StackedDiff(
-                files: visible,
-                generation: _generation,
+                key: _stack,
+                place: _place,
+                files: stackedFiles,
+                generation: generation,
                 load: _load,
                 settings: settings,
-                collapsed: _collapsed,
-                onToggle: _toggleFile,
-                keys: _keys,
-                controller: _scroll,
+                collapsed: collapsed,
+                onToggle: toggleFile,
+                keys: fileKeys,
+                controller: diffScroll,
                 comments: _comments(saved),
               ),
             ),

@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../comment_field.dart';
 import '../controls.dart';
 import '../listening.dart';
 import '../rust/api/git.dart';
@@ -49,7 +52,6 @@ class _PullRequestComposerState()
   void initState() {
     super.initState();
     listen(_drafts, () => setState(() {}));
-    listen(widget.text, () => setState(() {}));
   }
 
   List<PendingLineComment> get _pending =>
@@ -67,39 +69,37 @@ class _PullRequestComposerState()
     ];
   }
 
-  Future<void> _send(BridgeReviewVerdict verdict) async {
-    final body = widget.text.text.trim();
+  Future<bool> _send(BridgeReviewVerdict verdict, String body) async {
     final pending = _pending;
     final review = pending.isNotEmpty || verdict != .comment;
-    if (_busy || (body.isEmpty && !review)) return;
+    if (_busy) return false;
     final PullRequestComposer(:state, :git, :number, :place, :onSent) = widget;
     final head = widget.head;
     setState(() => _busy = true);
-    await state.reported('Could not send this to #$number', () async {
-      if (!review) {
-        await git.commentOnPullRequest(number, body);
-      } else {
-        await git.submitPullRequestReview(
-          number,
-          verdict,
-          body,
-          comments: [for (final entry in pending) entry.sent],
-          expectedHeadSha: head,
-        );
-        state.reviewDrafts.set(place, [
-          for (final entry in _drafts.value[place] ?? const [])
-            if (!pending.any((sent) => identical(sent, entry))) entry,
-        ]);
-      }
-      _sent(body);
-      onSent();
-      state.notify(.info, review ? 'Review submitted.' : 'Comment added.');
-    });
+    final sent = await state.reported(
+      'Could not send this to #$number',
+      () async {
+        if (!review) {
+          await git.commentOnPullRequest(number, body);
+        } else {
+          await git.submitPullRequestReview(
+            number,
+            verdict,
+            body,
+            comments: [for (final entry in pending) entry.sent],
+            expectedHeadSha: head,
+          );
+          state.reviewDrafts.set(place, [
+            for (final entry in _drafts.value[place] ?? const [])
+              if (!pending.any((sent) => identical(sent, entry))) entry,
+          ]);
+        }
+        onSent();
+        state.notify(.info, review ? 'Review submitted.' : 'Comment added.');
+      },
+    );
     if (mounted) setState(() => _busy = false);
-  }
-
-  void _sent(String body) {
-    if (mounted && widget.text.text.trim() == body) widget.text.clear();
+    return sent;
   }
 
   Future<void> _commentAnd(
@@ -115,7 +115,7 @@ class _PullRequestComposerState()
       () => git.commentOnPullRequest(number, body),
     );
     if (posted) {
-      _sent(body);
+      if (mounted && widget.text.text.trim() == body) widget.text.clear();
       await runPullRequestActionFor(
         state,
         git,
@@ -154,63 +154,54 @@ class _PullRequestComposerState()
     final verdict = offered.any((option) => option.$1 == _chosen)
         ? _chosen
         : offered.first.$1;
-    final plain =
-        pending.isEmpty &&
-        verdict == BridgeReviewVerdict.comment &&
-        widget.text.text.trim().isNotEmpty;
+    final review = pending.isNotEmpty || verdict != .comment;
     return Container(
       padding: const .all(WsMetrics.space3),
       decoration: BoxDecoration(color: ws.subtle),
-      child: Column(
-        crossAxisAlignment: .stretch,
-        spacing: WsMetrics.space2,
-        children: [
-          TextField(
-            key: const Key('pull request composer'),
-            controller: widget.text,
-            focusNode: widget.focus,
-            minLines: 1,
-            maxLines: 4,
-            style: compactStyle(ws.text),
-            decoration: .collapsed(
-              hintText: pending.isEmpty
-                  ? 'Leave a comment…'
-                  : 'Summarize your review or add line comments',
-              hintStyle: TextStyle(color: ws.textMuted),
-            ),
-          ),
-          Row(
-            spacing: WsMetrics.space2,
-            children: [
-              Expanded(
-                child: offered.length < 2
-                    ? const SizedBox.shrink()
-                    : Segments<BridgeReviewVerdict>(
-                        dense: true,
-                        wrap: true,
-                        options: offered,
-                        selected: verdict,
-                        onSelect: (verdict) =>
-                            setState(() => _chosen = verdict),
-                      ),
-              ),
-              if (pending.isNotEmpty)
-                LiquidIconButton(
-                  icon: LucideIcons.trash,
-                  tooltip: 'Discard pending line comments',
-                  onPressed: () =>
-                      widget.state.reviewDrafts.set(widget.place, const []),
+      child: CommentField(
+        fieldKey: const Key('pull request composer'),
+        text: widget.text,
+        focusNode: widget.focus,
+        hint: pending.isEmpty
+            ? 'Leave a comment…'
+            : 'Summarize your review or add line comments',
+        send: pending.isEmpty ? 'Send' : 'Submit review (${pending.length})',
+        sendsEmpty: review,
+        onSend: (body) => _send(verdict, body),
+        layout: (text, field, send) => Column(
+          crossAxisAlignment: .stretch,
+          spacing: WsMetrics.space2,
+          children: [
+            field,
+            Row(
+              spacing: WsMetrics.space2,
+              children: [
+                Expanded(
+                  child: offered.length < 2
+                      ? const SizedBox.shrink()
+                      : Segments<BridgeReviewVerdict>(
+                          dense: true,
+                          wrap: true,
+                          options: offered,
+                          selected: verdict,
+                          onSelect: (verdict) =>
+                              setState(() => _chosen = verdict),
+                        ),
                 ),
-              if (plain) ?_withComment(widget.detail),
-              PrimaryButton(
-                label: pending.isEmpty
-                    ? 'Send'
-                    : 'Submit review (${pending.length})',
-                onPressed: () => _send(verdict),
-              ),
-            ],
-          ),
-        ],
+                if (pending.isNotEmpty)
+                  LiquidIconButton(
+                    icon: LucideIcons.trash,
+                    tooltip: 'Discard pending line comments',
+                    onPressed: () =>
+                        widget.state.reviewDrafts.set(widget.place, const []),
+                  ),
+                if (!review && text.text.trim().isNotEmpty)
+                  ?_withComment(widget.detail),
+                send,
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

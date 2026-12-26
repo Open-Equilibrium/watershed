@@ -11,7 +11,6 @@ class const AreaPage({
   required final AreaHeader header,
   required final String title,
   required final List<Widget> children,
-  final bool muted = false,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
@@ -33,11 +32,7 @@ class const AreaPage({
               child: Column(
                 crossAxisAlignment: .stretch,
                 children: [
-                  Text(
-                    title,
-                    style: Theme.of(context).textTheme.displaySmall
-                        ?.copyWith(color: muted ? context.ws.textMuted : null),
-                  ),
+                  Text(title, style: Theme.of(context).textTheme.displaySmall),
                   ...children,
                 ],
               ),
@@ -54,6 +49,8 @@ class const AreaBar({
   required final Widget leading,
   required final List<(String, bool)> line,
   final Widget? action,
+  final Color? fill,
+  final Color? color,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -67,7 +64,7 @@ class const AreaBar({
         top: WsMetrics.space1,
         bottom: WsMetrics.space1,
       ),
-      decoration: roundedBox(ws.hoverCard),
+      decoration: roundedBox(fill ?? ws.hoverCard),
       child: Row(
         crossAxisAlignment: .start,
         spacing: 10 - buttonPadding,
@@ -114,7 +111,10 @@ class const AreaBar({
           TextSpan(
             text: text,
             style: strong
-                ? TextStyle(color: ws.text, fontWeight: WsMetrics.fwSemibold)
+                ? TextStyle(
+                    color: color ?? ws.text,
+                    fontWeight: WsMetrics.fwSemibold,
+                  )
                 : null,
           ),
       ],
@@ -122,7 +122,7 @@ class const AreaBar({
     style: TextStyle(
       fontSize: WsMetrics.fsUi,
       height: WsMetrics.lhUi / WsMetrics.fsUi,
-      color: ws.textMuted,
+      color: color ?? ws.textMuted,
     ),
   );
 }

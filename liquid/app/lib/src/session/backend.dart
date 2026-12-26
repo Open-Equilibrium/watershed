@@ -158,12 +158,12 @@ class HostBackend(AgentHost host) implements HostCapabilities {
   Future<BridgeApplyReport> capabilitiesApply(
     BridgeFollows follows,
     BridgeCapabilities desired,
-    List<BridgeBlock> overwrite,
+    List<BridgeBlockReport> seen,
     List<BridgeBlock> leave,
   ) => _host.capabilitiesApply(
     follows: follows,
     desired: desired,
-    overwrite: overwrite,
+    seen: seen,
     leave: leave,
   );
 
