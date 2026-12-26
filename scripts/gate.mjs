@@ -126,7 +126,7 @@ function flutterTest(paths, runElsewhere, ...args) {
   if (missing.length) throw new Error(`tests that run on no host:\n${missing.map(({ path, name }) => `${path}: ${name}`).join("\n")}`);
 }
 
-const appWorker = ["cargo", "build", "--locked", "-p", "liquid-app-runtime", "--features", "worker,unconfined-for-tests"];
+const appWorker = ["cargo", "build", "--locked", "--workspace", "--all-features", "--bin", "liquid-app-worker"];
 
 function dartShard() {
   const part = shard();
@@ -165,7 +165,6 @@ async function main([mode, arg, extra]) {
       eval "$flags"`;
     const tests = `${environment}
       cargo llvm-cov clean --workspace
-      cargo build -p liquid-app-runtime --features worker,unconfined-for-tests --locked
       "$@"`;
     const report = 'cargo llvm-cov report --failure-mode all --fail-under-lines 85 --ignore-filename-regex "$COVERAGE_EXCLUSIONS" --show-missing-lines';
     const suiteTests = [...nextest, "--workspace", "--all-features"];
@@ -212,7 +211,7 @@ async function main([mode, arg, extra]) {
   let packages = suitePackages(plan.rust);
   if ((windows || suite === "rust") && !packages.length) packages = suitePackages(select(["Cargo.toml"]).rust);
   const rust = (!ci || suite === "rust" || windows) && packages.length;
-  if (rust && packages.some(name => name.startsWith("liquid"))) {
+  if (rust && packages.some(name => name.startsWith("liquid")) && !packages.includes("liquid-app-runtime")) {
     run(...appWorker);
   }
   if (windows) run("cargo", "build", "--locked", "-p", "liquid-cli");

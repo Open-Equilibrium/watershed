@@ -1,8 +1,5 @@
-#![allow(clippy::unwrap_used)]
-
-#[path = "common/before.rs"]
-mod before;
-mod common;
+use crate::before;
+use crate::common;
 
 use std::collections::{BTreeMap, BTreeSet};
 
