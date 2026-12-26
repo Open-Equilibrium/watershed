@@ -348,8 +348,8 @@ fn a_session_streams_diffs_reverts_and_exports_through_the_bridge() {
     let patch = session
         .turn_patch(1, 2, "contract.txt".to_owned(), false)
         .expect("patch")
-        .text;
-    assert!(patch.contains("+first") && patch.contains("+second"));
+        .lines;
+    assert!(patch.text.ends_with("firstsecond") && patch.before.ends_with(&[0, 0]));
     let statistics = session.statistics().expect("statistics");
     assert_eq!(statistics.turns.len(), 2);
     assert!(statistics.tools.iter().any(|t| t.succeeded >= 1));
@@ -1066,7 +1066,7 @@ fn git_switches_commits_pulls_pushes_and_initializes_through_the_bridge() {
     let patch = git
         .file_patch(listed.source, changed.clone(), false)
         .expect("patch");
-    assert!(patch.text.contains("+changed") && !patch.cut);
+    assert!(patch.lines.text.ends_with("changed") && !patch.cut);
     assert_eq!(git.pull().expect("pulled").len(), 2);
 
     let (sender, receiver) = mpsc::channel();
@@ -1436,9 +1436,6 @@ fn a_session_reads_searches_attaches_and_drives_a_terminal_through_the_bridge() 
     thread
         .terminal_resize("main".to_owned(), 100, 30)
         .expect("the terminal resizes");
-    thread
-        .terminal_clear("main".to_owned())
-        .expect("the terminal clears");
     thread
         .terminal_close("main".to_owned())
         .expect("the terminal closes");

@@ -408,7 +408,7 @@ fn a_person_whose_only_link_an_agent_replaced_uses_nothing() {
     let mut desk = Desk::new();
     let page = desk.page.clone();
     let add = Mutation::AddTableBlock {
-        page: page.clone(),
+        page,
         name: "Clients".into(),
         fields: Vec::new(),
     };
@@ -586,7 +586,7 @@ fn what_uses_a_table_is_no_use_of_its_copy() {
         used_by_a_person(&mut desk, used);
     }
     desk.person(on_price(&desk.table));
-    desk.person(to_first.clone());
+    desk.person(to_first);
     let first = desk.rows[0].clone();
     desk.person(link_new_tickets(&tickets, &customer, &first));
     assert_eq!(desk.work(&made), None);

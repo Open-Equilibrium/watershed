@@ -1,6 +1,7 @@
 use super::{Flaky, Store, apply};
 use crate::{
-    AgentProfileId, Error, GrantState, HeldLink, KeptKind, Mutation, PersonId, Template, Workspace,
+    Actor, AgentProfileId, Error, GrantState, HeldLink, KeptKind, Lister, Mutation, Origin,
+    Permission, PersonId, Template, Workspace,
 };
 
 fn held() -> HeldLink {
@@ -114,4 +115,96 @@ fn a_link_ends_with_all_its_grants_or_not_at_all() {
         }
         assert!(whole);
     }
+}
+
+fn allowed_with(field: &str, stored: &str) -> Workspace<Flaky> {
+    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let allow = Mutation::AllowAgentGrant {
+        host: "desk".into(),
+        thread: "t".into(),
+        profile: AgentProfileId::new("other-agents"),
+        role: Template::CanEdit.id(),
+        area: None,
+        expires: None,
+    };
+    apply(&mut w, allow).unwrap();
+    w.write_agent_grant("desk", "t", false, &[(field, stored)])
+        .unwrap();
+    w
+}
+
+#[test]
+fn a_grant_whose_expiry_cannot_be_read_has_ended() {
+    let ask = |w: &mut Workspace<Flaky>| {
+        w.agent_actor("desk", "t", None, &mut vec![])
+            .map(drop)
+            .map_err(|refused| refused.code)
+    };
+    let mut w = allowed_with("expires", "4102444800000");
+    assert_eq!(ask(&mut w), Ok(()));
+    let mut w = allowed_with("expires", "2099-12-31");
+    assert_eq!(ask(&mut w), Err("no_grant".into()));
+}
+
+#[test]
+fn a_grant_ends_with_its_thread_though_its_date_cannot_be_read() {
+    let mut w = allowed_with("allowed", "2026-12-25");
+    let listed = |w: &mut Workspace<Flaky>, live: &[String]| {
+        w.end_ended_agent_grants(1, Lister::Here("desk"), live)
+            .unwrap()
+    };
+    assert!(listed(&mut w, &["t".into()]).is_empty());
+    assert_eq!(listed(&mut w, &[]), ["t"]);
+}
+
+fn opened_on_a_full_disk() -> Workspace<Flaky> {
+    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let nowhere = Actor::Agent {
+        profile: AgentProfileId::new("scribe"),
+        for_person: PersonId::new("benni"),
+        host: String::new(),
+        host_name: String::new(),
+        thread: "t".into(),
+    };
+    let rename = Mutation::RenameWorkspace {
+        name: "Renamed".into(),
+    };
+    w.propose(nowhere, Origin::Cli, Permission::Owner, rename)
+        .unwrap();
+    let inner = std::mem::take(&mut w.store.inner);
+    let mut w = Workspace::open(Flaky {
+        inner,
+        writes_left: Some(0),
+        ..Flaky::default()
+    })
+    .unwrap();
+    w.store.writes_left = None;
+    w
+}
+
+#[test]
+fn a_proposal_that_names_no_agent_host_is_never_approved() {
+    let mut w = opened_on_a_full_disk();
+    let left = w.proposals().unwrap().remove(0).id;
+    let owner = Actor::Person(PersonId::new("benni"));
+    let approved = w.approve(&owner, &Permission::Owner, &left);
+    assert!(matches!(approved, Err(Error::Refused(_))));
+    w.deny(&owner, &Permission::Owner, &left).unwrap();
+    assert!(w.proposals().unwrap().is_empty());
+}
+
+#[test]
+fn a_cleanup_on_open_that_failed_is_told_once() {
+    let mut w = opened_on_a_full_disk();
+    let told = w.tell_not_cleaned().map(|why| format!("{why:?}"));
+    assert!(told.is_some_and(|why| why.contains("disk full")));
+    assert_eq!(w.tell_not_cleaned(), None);
+    let inner = std::mem::take(&mut w.store.inner);
+    let mut w = Workspace::open(Flaky {
+        inner,
+        ..Flaky::default()
+    })
+    .unwrap();
+    assert_eq!(w.tell_not_cleaned(), None);
+    assert!(w.proposals().unwrap().is_empty());
 }

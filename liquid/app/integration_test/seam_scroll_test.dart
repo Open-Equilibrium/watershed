@@ -11,7 +11,6 @@ import 'package:integration_test/integration_test.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/rust/api/history.dart';
-import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/frb_generated.dart';
 import 'package:liquid/src/theme/light_seam.dart';
@@ -22,6 +21,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import '../test/page_kit.dart' show expenseFields;
 import 'measuring.dart';
+import 'own_home.dart';
 
 const things = 500;
 const wheelEvents = 400;
@@ -45,6 +45,7 @@ void main() {
   final marking = _Marking();
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   binding.framePolicy = .fullyLive;
+  useOwnHome();
   final reports = <String, Object>{};
   final afterFrame = <double>[];
   setUpAll(() async {
@@ -68,10 +69,7 @@ void main() {
     required bool marked,
   }) async {
     marking.marks = const [];
-    final folder = Directory.systemTemp.createTempSync('liquid-seams-');
-    final workspace = WorkspaceState(
-      await LiquidWorkspace.open(dir: folder.path, weekBegins: 0),
-    );
+    final workspace = WorkspaceState(await openInOwnHome());
     final open = (await workspace.start())!;
     final places = <BridgeReviewMark>[];
     Future<BridgeApplied> write(BridgeMutation change) =>

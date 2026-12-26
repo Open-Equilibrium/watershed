@@ -4,7 +4,6 @@ import 'package:liquid/src/agent/agent_chat.dart';
 import 'package:liquid/src/agent/mention_menu.dart';
 import 'package:liquid/src/agent/session_card_rows.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -154,14 +153,7 @@ void main() {
     final workspace = WorkspaceState(CoreWorkspace().bridge);
     addTearDown(workspace.dispose);
     workspace.open.value = await workspace.start(show: true);
-    await pumpApp(
-      tester,
-      AgentShell(
-        state: chat.state,
-        workspace: workspace,
-        parseDiff: parsePatch,
-      ),
-    );
+    await pumpApp(tester, AgentShell(state: chat.state, workspace: workspace));
     await tap(tester, find.bySemanticsLabel('Messages'));
     final space = _rect(
       tester,

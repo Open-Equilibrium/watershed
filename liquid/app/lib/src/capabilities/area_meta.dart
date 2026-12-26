@@ -38,7 +38,6 @@ List<String> metaParts(CapabilitiesState caps, CapabilityItem item) {
   }
   final tree = caps.tree.value;
   return switch (item.kind) {
-    .instruction when item.hostOnly => ['Instruction'],
     .instruction => [
       'Instruction',
       '${ordinal((tree?.instructions.indexWhere((entry) => entry.id == item.id) ?? 0) + 1)} '
@@ -68,18 +67,14 @@ class const MetaLine(final TextSpan line, {super.key}) extends StatelessWidget {
   );
 }
 
-(String, Color) _by(
+String editorName(
   CapabilitiesState caps,
   BridgeActor actor,
   List<HostAgent> agents,
-  WsPalette ws,
 ) => switch (actor.kind) {
-  .person => (actor.person ?? 'you', ws.person),
-  .agent => (
-    agentName(caps.workspace, actor, agents),
-    actor.id == caps.workspace.builtInAgent ? ws.tide : ws.text,
-  ),
-  .automation => (actorName(caps.workspace, actor, agents), ws.text),
+  .person => actor.person ?? 'you',
+  .agent => agentName(caps.workspace, actor, agents),
+  .automation => actorName(caps.workspace, actor, agents),
 };
 
 List<TextSpan> editedBy(
@@ -90,11 +85,17 @@ List<TextSpan> editedBy(
   WsPalette ws,
 ) {
   if (edited == null) return const [];
-  final (name, color) = _by(caps, edited.actor, agents, ws);
+  final color = switch (edited.actor) {
+    BridgeActor(kind: .person) => ws.person,
+    BridgeActor(kind: .agent, :final id)
+        when id == caps.workspace.builtInAgent =>
+      ws.tide,
+    _ => ws.text,
+  };
   return [
     TextSpan(text: ' · edited ${editedWhen(edited.at)} by '),
     TextSpan(
-      children: addressedSpans(context, name),
+      children: addressedSpans(context, editorName(caps, edited.actor, agents)),
       style: TextStyle(color: color, fontWeight: WsMetrics.fwSemibold),
     ),
   ];
@@ -119,7 +120,7 @@ class const AreaMeta({
           TextSpan(text: parts.join(dot)),
           if (changes > 0)
             TextSpan(text: '$dot${changesToReview(changes)}')
-          else if (item.liquid == null && !item.hostOnly)
+          else if (item.liquid == null)
             if (item.edited == null)
               const TextSpan(text: '${dot}new')
             else

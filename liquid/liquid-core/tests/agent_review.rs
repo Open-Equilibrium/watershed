@@ -729,7 +729,7 @@ fn pages_people_keep_inside_an_added_page_or_area_are_told_before_its_revert() {
     let of = |on, name: &str| Some((on, name.to_owned(), true));
     let one = [added.clone()];
     assert_eq!(told(&mut desk, &one), of(WorkedOn::Page, "Trips"));
-    assert_eq!(told(&mut desk, &[added.clone(), moved.clone()]), None);
+    assert_eq!(told(&mut desk, &[added, moved.clone()]), None);
     desk.w.revert(&owner(), &[moved]).unwrap();
     assert_eq!(told(&mut desk, &one), None);
     desk.person(new(&area, Some(&trips), "Hut"));

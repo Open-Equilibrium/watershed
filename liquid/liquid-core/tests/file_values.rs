@@ -511,7 +511,7 @@ fn what_ai_fills_in_reaches_a_value_and_stays_what_ai_filled_in() {
         (one.cell(&level).cloned(), mark)
     };
     let by_ai = MarkState::Filled(Choice::Option(high.clone()));
-    let as_filled = (Some(Cell::Select(high.clone())), Some(by_ai));
+    let as_filled = (Some(Cell::Select(high)), Some(by_ai));
     assert_eq!(filled(&mut w), as_filled);
     ledger.write("950");
     w.source_changed(&ledger.source).unwrap();

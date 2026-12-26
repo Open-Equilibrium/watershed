@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
@@ -82,6 +83,16 @@ class Workspaces._(
         }
       }
     }
+    if (file?.unread ?? false) {
+      final found = [
+        await for (final entry in Directory(root).list())
+          if (entry is Directory) entry.uri.pathSegments.reversed.elementAt(1),
+      ]..sort();
+      entries.addAll([
+        for (final dir in found)
+          if (_folder.hasMatch(dir)) (dir: dir, name: '', icon: ''),
+      ]);
+    }
     if (entries.isEmpty) entries.add((dir: 'Workspace', name: '', icon: ''));
     final opened = json?['open'];
     final at = entries.indexWhere((entry) => entry.dir == opened);
@@ -126,6 +137,10 @@ class Workspaces._(
     _current?.named.addListener(_named);
     notifyListeners();
     _save();
+    if (_current?.named.value case (:final name, :final icon)
+        when name.isNotEmpty || icon.isNotEmpty) {
+      _named();
+    }
   }
 
   Future<void> tryAgain() => _queued(() async {
@@ -196,6 +211,10 @@ class Workspaces._(
     };
     _saving = _saving
         .then((_) => file.save(json))
-        .then<void>((_) {}, onError: (Object _) {});
+        .then<void>(
+          (_) {},
+          onError: (Object error) =>
+              file.told?.call(notSaved('the list of Workspaces', error)),
+        );
   }
 }

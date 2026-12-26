@@ -33,6 +33,7 @@ class const AreaHeader({
   final String? ask,
   final EntryMenu? menu,
   final Widget? slot,
+  final Widget? line,
 }) extends StatelessWidget {
   factory AreaHeader.item(
     BuildContext context,
@@ -52,6 +53,14 @@ class const AreaHeader({
 
   @override
   Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
+      children: [_head(context), ?line ?? caps.seams.hostLine()],
+    );
+  }
+
+  Widget _head(BuildContext context) {
     final ws = context.ws;
     final askLiquid = caps.workspace.askLiquid;
     return Container(

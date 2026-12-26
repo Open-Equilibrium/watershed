@@ -670,7 +670,7 @@ impl Model {
             self.key(2, dice);
             self.w().store.writes_left = Some(0);
         }
-        self.w().finish_typing().ok();
+        let _ = self.w().finish_typing();
         let held = self.w().typing_held().is_some();
         let (to, apart) = (dice.below(2), dice.below(2) == 0);
         if held && dice.below(2) == 0 {
@@ -690,7 +690,7 @@ impl Model {
     }
 
     fn say(&mut self) {
-        self.w().finish_typing().ok();
+        let _ = self.w().finish_typing();
         let w = self.w.as_mut().unwrap();
         if let Err(error) = self.mover.say(w) {
             self.refuse(&error);
@@ -703,7 +703,7 @@ impl Model {
     }
 
     fn rename(&mut self, to: usize) {
-        self.w().finish_typing().ok();
+        let _ = self.w().finish_typing();
         match apply(self.w(), name(&to.to_string())) {
             Ok(_) => self.name = to.to_string(),
             Err(Error::NoChange) => {}
@@ -754,7 +754,7 @@ impl Model {
 
     fn check(&mut self, step: &str) {
         self.w().store.read_fails_in = None;
-        self.w().finish_typing().ok();
+        let _ = self.w().finish_typing();
         let held = self.w().typing_held().is_some();
         assert!(
             !held || self.full || self.unreadable,
@@ -877,7 +877,7 @@ fn no_order_of_failures_loses_doubles_or_hides_what_was_acknowledged() {
                 0 => model.rename(at),
                 1 => model.reopen(false),
                 2 => {
-                    model.w().finish_typing().ok();
+                    let _ = model.w().finish_typing();
                     model.reopen(false);
                 }
                 3 => {

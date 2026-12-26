@@ -1,4 +1,4 @@
-use liquid_core::{Paragraph, Run, SectionEdit, TextMark};
+use liquid_core::{NOT_COMPUTED, Paragraph, Run, SectionEdit, TextMark};
 
 use super::{Mirror, mirrors};
 use crate::api::section::{
@@ -19,6 +19,7 @@ impl Mirror<BridgeMark> for TextMark {
             url: None,
             formula: None,
             shown: None,
+            problem: None,
         };
         match self {
             Self::Bold => plain(BridgeMarkKind::Bold),
@@ -31,6 +32,7 @@ impl Mirror<BridgeMark> for TextMark {
             },
             Self::Value { formula, shown, .. } => BridgeMark {
                 formula: Some(formula),
+                problem: shown.is_empty().then(|| NOT_COMPUTED.into()),
                 shown: Some(shown),
                 ..plain(BridgeMarkKind::Value)
             },

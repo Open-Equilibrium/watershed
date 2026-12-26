@@ -1104,7 +1104,7 @@ fn the_address_of_a_value_in_a_link_a_title_or_a_cell_never_makes_a_value() {
     let page = desk.page.clone();
     let block = desk.sections().remove(0);
     let at = 1 + "Total \u{fffc} euros.".encode_utf16().count() + 1;
-    let mark = TextMark::Link(address.clone());
+    let mark = TextMark::Link(address);
     let marked = SectionEdit::Mark {
         start: at,
         end: at + 3,
@@ -1147,7 +1147,7 @@ fn the_address_of_a_value_in_a_link_a_title_or_a_cell_never_makes_a_value() {
     assert_eq!(formulas(&mut desk).len(), 1);
     let version = desk.read().0;
     let a_link = line.replace("\\[", "[").replace("\\]", "]");
-    for new in [a_link, total.clone()] {
+    for new in [a_link, total] {
         let failure = desk.edit(&version, &[("Sum", &*new)]).unwrap_err();
         assert_eq!(failure.code, "refused");
     }

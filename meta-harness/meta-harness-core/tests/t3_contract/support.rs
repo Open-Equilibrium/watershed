@@ -306,7 +306,7 @@ pub(crate) async fn apply_sets(host: &remote::Host, workspace: &str, sets: Vec<C
         sets,
         ..Sets::default()
     };
-    host.apply(follows, blocks, Some(sets), Vec::new(), Vec::new())
+    host.apply(follows, blocks, Some(sets), Choices::default())
         .await
         .unwrap();
 }

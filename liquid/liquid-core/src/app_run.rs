@@ -693,7 +693,7 @@ impl<'a, S: Store> Access<'a, S> {
 
     fn insert(&mut self, table: &BlockId, request: &Value) -> Result<Value, Error> {
         let database = self.database(table)?;
-        let cells = cells_of(&database, request.get("values"))?;
+        let cells = self.given(table, &database, request)?;
         let row = match self.mutate(Mutation::AddRow {
             block: table.clone(),
             place: Place::Last,
@@ -709,7 +709,7 @@ impl<'a, S: Store> Access<'a, S> {
     fn update(&mut self, table: &BlockId, request: &Value) -> Result<Value, Error> {
         let database = self.database(table)?;
         let row = RowId::stored(text_of(request, "id")?);
-        let cells = cells_of(&database, request.get("values"))?;
+        let cells = self.given(table, &database, request)?;
         self.set_cells(table, &row, cells)?;
         Ok(json!({}))
     }
@@ -721,6 +721,26 @@ impl<'a, S: Store> Access<'a, S> {
             row,
         })?;
         Ok(json!({}))
+    }
+
+    fn given(
+        &mut self,
+        table: &BlockId,
+        database: &Database,
+        request: &Value,
+    ) -> Result<Vec<(FieldId, Cell)>, Error> {
+        let cells = cells_of(database, request.get("values"))?;
+        let hidden = self.hidden(table, database)?;
+        let unread = |field: &&Field| {
+            hidden.contains(&field.id) && cells.iter().any(|(given, _)| *given == field.id)
+        };
+        match database.fields.iter().find(unread) {
+            Some(field) => Err(Error::App(format!(
+                "the caller's Role does not allow read on what {} links to",
+                field.name
+            ))),
+            None => Ok(cells),
+        }
     }
 
     fn set_cells(

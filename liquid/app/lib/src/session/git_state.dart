@@ -148,7 +148,13 @@ class GitState(
     }
   }
 
-  Future<void> readPullRequest() async {
+  Future<void> readPullRequest() => _readPullRequest((_) {});
+
+  Future<void> refreshPullRequest() => _readPullRequest(
+    (error) => onError('Could not read this pull request', '$error'),
+  );
+
+  Future<void> _readPullRequest(void Function(Object error) failed) async {
     final number = _followed?.number;
     if (number == null) return;
     _pullTimer?.cancel();
@@ -156,13 +162,15 @@ class GitState(
     try {
       final detail = await _git.pullRequest(number);
       if (attempt == _pullAttempt) pullRequest.value = detail;
-    } on Object catch (_) {}
+    } on Object catch (error) {
+      if (attempt == _pullAttempt) failed(error);
+    }
     if (attempt == _pullAttempt) _schedulePullRequest();
   }
 
   void _schedulePullRequest() {
     _pullTimer?.cancel();
-    if (_followed?.state != 'open') return;
+    if (_followed?.state != 'open' && pullRequest.value != null) return;
     _pullTimer = Timer(
       pullRequestInterval(pullRequest.value?.checks ?? const []),
       () => unawaited(readPullRequest()),

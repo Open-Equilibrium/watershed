@@ -4,11 +4,14 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../diff/diff_lines.dart';
+import '../diff/diff_files.dart';
 import '../diff/diff_model.dart';
+import '../diff/diff_settings.dart';
+import '../diff/stacked_diff.dart';
+import '../rust/api/diff_lines.dart';
+import '../rust/api/events.dart';
 import '../rust/api/workspace.dart';
 import '../session/agents_state.dart' show HostAgent;
-import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'app_draft.dart';
@@ -226,141 +229,116 @@ class const _CodeView({
   State<_CodeView> createState() => _CodeViewState();
 }
 
-class _CodeViewState() extends State<_CodeView> {
-  late final Future<(String, Map<String, String>)> _listing = _read();
-  String? _chosen;
+class _CodeViewState() extends State<_CodeView> with DiffFiles {
+  late final Future<void> _listing = _read();
+  Map<String, String> _files = const {};
+  String? _entry;
 
-  Future<(String, Map<String, String>)> _read() async {
+  @override
+  final diffSettings = DiffSettingsController();
+
+  @override
+  List<BridgeFileChange> get changes => [
+    for (final change in widget.draft?.changes ?? const <BridgeFileLines>[])
+      change.file,
+  ];
+
+  Set<String> get _changed => {for (final change in changes) change.path};
+
+  @override
+  Iterable<String> get unchangedFiles =>
+      _files.keys.where((path) => !_changed.contains(path));
+
+  @override
+  Iterable<String> get walkedFiles =>
+      treeOf(changes).map((row) => row.path).nonNulls;
+
+  @override
+  String? get shownFile {
+    if (selectedFile case final chosen?) return chosen;
+    final first = _files.containsKey(_entry)
+        ? _entry
+        : _files.keys.followedBy(_changed).firstOrNull;
+    return widget.review || _changed.contains(first)
+        ? _changed.firstOrNull ?? first
+        : first;
+  }
+
+  @override
+  void didUpdateWidget(_CodeView old) {
+    super.didUpdateWidget(old);
+    if (old.draft != widget.draft) generation++;
+  }
+
+  @override
+  void showFile(String path) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) super.showFile(path);
+      });
+
+  Future<void> _read() async {
     final listed = jsonDecode(
       await widget.state.workspace.appFiles(
         page: widget.page,
         block: widget.block,
       ),
     ) as Map<String, Object?>;
-    return (
-      listed['entry']! as String,
-      (listed['files']! as Map).cast<String, String>(),
-    );
+    _entry = listed['entry']! as String;
+    _files = (listed['files']! as Map).cast<String, String>();
   }
 
   @override
-  Widget build(BuildContext context) =>
-      FutureBuilder<(String, Map<String, String>)>(
-        future: _listing,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Padding(
-              padding: const .all(WsMetrics.space5),
-              child: WarningNotice('${snapshot.error}', danger: true),
-            );
-          }
-          if (!snapshot.hasData) return const LoadingRow();
-          final (entry, files) = snapshot.data!;
-          final changes = {
-            for (final change in widget.draft?.changes ?? <BridgeAppChange>[])
-              change.path: change,
-          };
-          final names = {...files.keys, ...changes.keys}.toList()..sort();
-          final firstChange = changes.keys.firstOrNull;
-          final shown =
-              _chosen ??
-              (widget.review && firstChange != null
-                  ? firstChange
-                  : files.containsKey(entry)
-                  ? entry
-                  : names.first);
-          final change = changes[shown];
-          return Row(
-            crossAxisAlignment: .stretch,
-            children: [
-              SizedBox(
-                width: WsMetrics.widthSide * 0.6,
-                child: Column(
-                  crossAxisAlignment: .stretch,
-                  children: [
-                    for (final connection
-                        in widget.draft?.connections ??
-                            const <BridgeDraftConnection>[])
-                      Padding(
-                        key: Key('review connection ${connection.alias}'),
-                        padding: const .symmetric(
-                          horizontal: WsMetrics.space3,
-                          vertical: WsMetrics.space2,
-                        ),
-                        child: OneLine(
-                          connectionLine(connection),
-                          appType(
-                            WsMetrics.fsSmall,
-                            WsMetrics.lhSmall,
-                            color: context.ws.textMuted,
-                          ),
-                        ),
-                      ),
-                    for (final name in names)
-                      _FileRow(
-                        name: name,
-                        selected: name == shown,
-                        status: changes[name]?.kind,
-                        onTap: () => setState(() => _chosen = name),
-                      ),
-                  ],
+  Widget build(BuildContext context) => FutureBuilder<void>(
+    future: _listing,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return Padding(
+          padding: const .all(WsMetrics.space5),
+          child: WarningNotice('${snapshot.error}', danger: true),
+        );
+      }
+      if (snapshot.connectionState != .done) return const LoadingRow();
+      final lines = {
+        for (final change in widget.draft?.changes ?? const <BridgeFileLines>[])
+          change.file.path: DiffLines(change.lines),
+      };
+      final shown = shownFile;
+      final source = _changed.contains(shown) ? null : _files[shown];
+      return withFileKeys(
+        child: withTree(
+          files: changes,
+          above: [
+            for (final connection
+                in widget.draft?.connections ?? const <BridgeDraftConnection>[])
+              Padding(
+                key: Key('review connection ${connection.alias}'),
+                padding: const .symmetric(
+                  horizontal: WsMetrics.space3,
+                  vertical: WsMetrics.space2,
                 ),
-              ),
-              Expanded(
-                child: change == null
-                    ? _Source(name: shown, text: files[shown]!)
-                    : _Diff(name: shown, patch: change.patch),
-              ),
-            ],
-          );
-        },
-      );
-}
-
-class const _FileRow({
-  required final String name,
-  required final bool selected,
-  required final BridgeAppChangeKind? status,
-  required final VoidCallback onTap,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final color = selected ? ws.accent : ws.text;
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        height: WsMetrics.rowNav,
-        padding: const .symmetric(horizontal: WsMetrics.space3),
-        color: selected ? ws.accentSubtle : null,
-        child: Row(
-          spacing: WsMetrics.space2,
-          children: [
-            Icon(LucideIcons.file, size: WsMetrics.iconMd, color: ws.textMuted),
-            Expanded(
-              child: OneLine(
-                name,
-                appType(WsMetrics.fsSide, WsMetrics.lhSide, color: color),
-              ),
-            ),
-            if (status case final status?)
-              Text(
-                switch (status) {
-                  .added => 'added',
-                  .changed => 'changed',
-                  .removed => 'removed',
-                },
-                style: appType(
-                  WsMetrics.fsSmall,
-                  WsMetrics.lhSmall,
-                  color: ws.textMuted,
+                child: OneLine(
+                  connectionLine(connection),
+                  smallStyle(context.ws.textMuted),
                 ),
               ),
           ],
+          stack: source != null
+              ? _Source(name: shown!, text: source)
+              : StackedDiff(
+                  files: changes,
+                  generation: generation,
+                  load: (change) async =>
+                      (lines: lines[change.path]!, note: null, open: null),
+                  settings: diffSettings.value,
+                  collapsed: collapsed,
+                  onToggle: toggleFile,
+                  keys: fileKeys,
+                  controller: diffScroll,
+                ),
         ),
-      ),
-    );
-  }
+      );
+    },
+  );
 }
 
 class const _Source({required final String name, required final String text})
@@ -416,46 +394,6 @@ class const _Source({required final String name, required final String text})
                     ),
               ),
             ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class const _Diff({required final String name, required final String patch})
-    extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Column(
-      crossAxisAlignment: .stretch,
-      children: [
-        Container(
-          height: WsMetrics.rowHeader,
-          padding: const .symmetric(horizontal: WsMetrics.space4),
-          alignment: .centerLeft,
-          child: Text(
-            name,
-            style: appType(
-              WsMetrics.fsCompact,
-              WsMetrics.lhCompact,
-              color: ws.text,
-              weight: WsMetrics.fwMedium,
-            ),
-          ),
-        ),
-        Expanded(
-          child: FutureBuilder<List<DiffLine>>(
-            future: parsePatchInBackground(patch),
-            builder: (context, snapshot) {
-              if (!snapshot.hasData) return const LoadingRow();
-              final lines = snapshot.data!;
-              return ListView.builder(
-                itemCount: lines.length,
-                itemBuilder: (context, at) => UnifiedLineRow(line: lines[at]),
-              );
-            },
           ),
         ),
       ],

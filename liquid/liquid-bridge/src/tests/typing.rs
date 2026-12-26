@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use liquid_core::{
-    Action, BlockId, Document, ModelState, Mutation, Operation, Origin, PageId, PersonId, Request,
-    Store, Workspace,
+    Action, Actor, AgentProfileId, BlockId, Document, ModelState, Mutation, Operation, Origin,
+    PageId, PersonId, Request, Store, Template, Workspace,
 };
 
 use super::local_model::Desk;
@@ -311,9 +311,6 @@ fn every_call_for_the_local_model_ends_typing_first() {
                 assert_eq!(tried.unwrap().kind, BridgeModelTurnKind::Done);
             }),
             ("undo of a fill", &revert),
-            ("rows to fill", &|| {
-                assert_eq!(d.space.rows_to_fill(automation.clone()), Ok(1));
-            }),
             ("fill empty rows", &|| {
                 assert_eq!(d.space.fill_empty_rows(automation.clone()), Ok(1));
             }),
@@ -398,6 +395,41 @@ pub(super) struct Failing {
     pub(super) block: String,
     pub(super) other: String,
     _folder: Folder,
+}
+
+#[test]
+fn a_cleanup_on_open_that_failed_is_told_after_other_writes_and_only_once() {
+    let folder = Folder::new("not-cleaned");
+    std::fs::create_dir_all(&folder.0).unwrap();
+    let file = folder.0.join("liquid.db");
+    let owner = PersonId::new("owner");
+    let store = liquid_storage::Sqlite::open(&file, &[7; 32]).unwrap();
+    let mut core = Workspace::create(owner.clone(), Replica::Disk(store)).unwrap();
+    let mutation = Mutation::AllowAgentGrant {
+        host: String::new(),
+        thread: "t".into(),
+        profile: AgentProfileId::new("scribe"),
+        role: Template::CanEdit.id(),
+        area: None,
+        expires: None,
+    };
+    let request = Request {
+        actor: Actor::Person(owner),
+        origin: Origin::Ui,
+        mutation,
+    };
+    core.apply(request).unwrap();
+    drop(core);
+
+    let store = liquid_storage::Sqlite::open(&file, &[7; 32]).unwrap();
+    let fails = Arc::new(Mutex::new(Fails::EveryWrite));
+    let core = Workspace::open(Replica::Failing(store, fails.clone())).unwrap();
+    *fails.lock().unwrap() = Fails::Nothing;
+    let workspace = LiquidWorkspace::around(Inner::new(core, None), false);
+    workspace.make(mutation!(CreateArea, text = "Trips"));
+    let told = || workspace.find(query!(Workspace)).unsaved;
+    assert!(told().is_some_and(|why| why.contains("the disk is full")));
+    assert_eq!(told(), None);
 }
 
 impl Failing {

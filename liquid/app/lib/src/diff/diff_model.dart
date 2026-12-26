@@ -1,20 +1,27 @@
-import 'dart:async';
-import 'dart:isolate';
+import 'dart:collection';
 import 'dart:math' as math;
 
+import '../rust/api/diff_lines.dart';
 import '../rust/api/events.dart';
 
 class const FileRow({
   required final String name,
   required final int depth,
   required final String folder,
+  final String? path,
   final BridgeFileChange? change,
 });
 
-List<FileRow> fileTree(List<BridgeFileChange> changes) {
+List<FileRow> fileTree(
+  List<BridgeFileChange> changes, {
+  Iterable<String> unchanged = const [],
+}) {
   final root = _Folder('');
-  for (final change in changes) {
-    final parts = change.shown.split('/');
+  for (final (path, shown, change) in [
+    for (final change in changes) (change.path, change.shown, change),
+    for (final path in unchanged) (path, path, null),
+  ]) {
+    final parts = shown.split('/');
     var folder = root;
     for (final part in parts.take(parts.length - 1)) {
       folder = folder.folders.putIfAbsent(
@@ -22,7 +29,7 @@ List<FileRow> fileTree(List<BridgeFileChange> changes) {
         () => _Folder(folder.path.isEmpty ? part : '${folder.path}/$part'),
       );
     }
-    folder.files[parts.last] = change;
+    folder.files[parts.last] = (path: path, change: change);
   }
   final rows = <FileRow>[];
   void visit(_Folder folder, int depth) {
@@ -37,7 +44,8 @@ List<FileRow> fileTree(List<BridgeFileChange> changes) {
           name: name,
           depth: depth,
           folder: folder.path,
-          change: folder.files[name],
+          path: folder.files[name]!.path,
+          change: folder.files[name]!.change,
         ),
       );
     }
@@ -49,7 +57,7 @@ List<FileRow> fileTree(List<BridgeFileChange> changes) {
 
 class _Folder(final String path) {
   final folders = <String, _Folder>{};
-  final files = <String, BridgeFileChange>{};
+  final files = <String, ({String path, BridgeFileChange? change})>{};
 }
 
 enum DiffKind() {
@@ -62,9 +70,63 @@ enum DiffKind() {
 class const DiffLine(
   final DiffKind kind,
   final String text, {
+  final int index = 0,
   final int? oldNumber,
   final int? newNumber,
 });
+
+class DiffLines(final BridgeDiffLines _packed) extends ListBase<DiffLine> {
+  static final empty = DiffLines(
+    .new(
+      text: '',
+      ends: .new(0),
+      before: .new(0),
+      after: .new(0),
+      widest: .new(0),
+      columns: 0,
+    ),
+  );
+
+  List<int> get before => _packed.before;
+
+  List<int> get after => _packed.after;
+
+  Iterable<String> get widest =>
+      _packed.widest.map((index) => this[index].text);
+
+  int get columns => _packed.columns;
+
+  @override
+  int get length => _packed.ends.length;
+
+  @override
+  set length(int length) => throw UnsupportedError('Diff lines stay as read.');
+
+  DiffKind kindAt(int index) => switch ((before[index], after[index])) {
+    (0, 0) => .hunk,
+    (0, _) => .added,
+    (_, 0) => .removed,
+    _ => .context,
+  };
+
+  bool changedAt(int index) => (before[index] == 0) != (after[index] == 0);
+
+  @override
+  DiffLine operator [](int index) {
+    int? number(int stored) => stored == 0 ? null : stored;
+    final ends = _packed.ends;
+    return DiffLine(
+      kindAt(index),
+      _packed.text.substring(index == 0 ? 0 : ends[index - 1], ends[index]),
+      index: index,
+      oldNumber: number(before[index]),
+      newNumber: number(after[index]),
+    );
+  }
+
+  @override
+  void operator []=(int index, DiffLine line) => length = 0;
+}
 
 const shownChars = 1000;
 
@@ -76,129 +138,32 @@ const shownChars = 1000;
   return (text: text.substring(0, end), cut: true);
 }
 
-int columnsOf(String text) {
-  var sum = 0;
-  for (var index = 0; index < text.length; index++) {
-    sum += text.codeUnitAt(index) < 0x80 ? 1 : 2;
-  }
-  return sum;
-}
+typedef SplitRow = ({int? left, int? right});
 
-({List<String> texts, int columns}) widestLines(
-  List<DiffLine> lines, {
-  int count = 8,
-}) {
-  String shownLine(String raw) {
-    final shown = shownText(raw);
-    return shown.cut ? '${shown.text}…' : shown.text;
-  }
-
-  List<String> longest(int Function(String text) measure) {
-    final widest = <({String text, int columns})>[];
-    for (final line in lines) {
-      final text = shownLine(line.text);
-      final width = measure(text);
-      if (widest.length == count && width <= widest.last.columns) continue;
-      final at = widest.indexWhere((wide) => wide.columns < width);
-      widest.insert(at < 0 ? widest.length : at, (text: text, columns: width));
-      if (widest.length > count) widest.removeLast();
-    }
-    return [for (final wide in widest) wide.text];
-  }
-
-  var columns = 0;
-  for (final line in lines) {
-    columns = math.max(columns, columnsOf(shownLine(line.text)));
-  }
-  return (
-    texts: {...longest((text) => text.length), ...longest(columnsOf)}.toList(),
-    columns: columns,
-  );
-}
-
-final _hunk = RegExp(r'^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@');
-
-List<DiffLine> parsePatch(String patch) {
-  final lines = <DiffLine>[];
-  var oldNumber = 0;
-  var newNumber = 0;
-  var inHunk = false;
-  for (final line in patch.split('\n')) {
-    if (line.startsWith('diff --git ')) {
-      inHunk = false;
-      continue;
-    }
-    final hunk = _hunk.firstMatch(line);
-    if (hunk != null) {
-      inHunk = true;
-      oldNumber = int.parse(hunk.group(1)!);
-      newNumber = int.parse(hunk.group(2)!);
-      lines.add(DiffLine(.hunk, line));
-    } else if (!inHunk || line.isEmpty || line.startsWith(r'\')) {
-      continue;
-    } else if (line.startsWith('+')) {
-      lines.add(DiffLine(.added, line.substring(1), newNumber: newNumber++));
-    } else if (line.startsWith('-')) {
-      lines.add(DiffLine(.removed, line.substring(1), oldNumber: oldNumber++));
-    } else {
-      lines.add(
-        DiffLine(
-          .context,
-          line.substring(1),
-          oldNumber: oldNumber++,
-          newNumber: newNumber++,
-        ),
-      );
-    }
-  }
-  return lines;
-}
-
-typedef PatchParser = FutureOr<List<DiffLine>> Function(String patch);
-
-Future<List<DiffLine>> parsePatchInBackground(String patch) =>
-    Isolate.run(() => parsePatch(patch));
-
-class const SplitRow({
-  final DiffLine? hunk,
-  final DiffLine? left,
-  final DiffLine? right,
-});
-
-List<SplitRow> splitRows(List<DiffLine> lines) {
+List<SplitRow> splitRows(DiffLines lines) {
   final rows = <SplitRow>[];
-  final removed = <DiffLine>[];
-  final added = <DiffLine>[];
+  var (removed, added, at) = (0, 0, 0);
   void pair() {
-    for (
-      var index = 0;
-      index < math.max(removed.length, added.length);
-      index++
-    ) {
-      rows.add(
-        SplitRow(
-          left: index < removed.length ? removed[index] : null,
-          right: index < added.length ? added[index] : null,
-        ),
-      );
+    final (left, right) = (at - added - removed, at - added);
+    for (var row = 0; row < math.max(removed, added); row++) {
+      rows.add((
+        left: row < removed ? left + row : null,
+        right: row < added ? right + row : null,
+      ));
     }
-    removed.clear();
-    added.clear();
+    removed = added = 0;
   }
 
-  for (final line in lines) {
-    switch (line.kind) {
+  for (; at < lines.length; at++) {
+    switch (lines.kindAt(at)) {
       case .removed:
-        if (added.isNotEmpty) pair();
-        removed.add(line);
+        if (added > 0) pair();
+        removed++;
       case .added:
-        added.add(line);
-      case .hunk:
+        added++;
+      case .hunk || .context:
         pair();
-        rows.add(SplitRow(hunk: line));
-      case .context:
-        pair();
-        rows.add(SplitRow(left: line, right: line));
+        rows.add((left: at, right: at));
     }
   }
   pair();

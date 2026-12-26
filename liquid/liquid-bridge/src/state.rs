@@ -77,7 +77,7 @@ impl Inner {
 
     pub(crate) fn try_finish_typing(&mut self) {
         if self.workspace.typing_may_end() {
-            self.finish_typing().ok();
+            let _ = self.finish_typing();
         }
     }
 
@@ -270,7 +270,7 @@ impl LiquidWorkspace {
             return Err(Error::Refused(READ_ONLY.into()));
         }
         let mut state = open_state(&self.inner).map_err(Error::Storage)?;
-        state.finish_typing().ok();
+        let _ = state.finish_typing();
         Ok(state)
     }
 

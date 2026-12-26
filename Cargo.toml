@@ -107,3 +107,5 @@ write-fonts.overflow-checks = true
 [workspace.lints.clippy]
 # Test code may unwrap (clippy.toml); production code states why a value is present.
 unwrap_used = "deny"
+redundant_clone = "deny"
+unused_result_ok = "deny"

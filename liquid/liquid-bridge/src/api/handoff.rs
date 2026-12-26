@@ -120,10 +120,6 @@ impl AgentSession {
     pub fn handoff_cancel(&self) -> Result<(), String> {
         run(self.thread.handoff_cancel())
     }
-
-    pub fn handoff_adopt(&self) -> Result<(), String> {
-        run(self.thread.handoff_adopt())
-    }
 }
 
 impl AgentHost {

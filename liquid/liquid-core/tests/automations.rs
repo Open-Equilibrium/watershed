@@ -823,7 +823,7 @@ fn a_template_step_fills_the_page_of_the_row_and_never_a_written_one() {
     let marked: Vec<bool> = rows.iter().map(|row| row.page).collect();
     assert_eq!(marked, [true, false]);
     let stored = serde_json::to_value(&step).unwrap();
-    let mut old = stored.clone();
+    let mut old = stored;
     old["CreatePage"].as_object_mut().unwrap().remove("row");
     let Step::CreatePage { row, .. } = serde_json::from_value(old).unwrap() else {
         panic!()

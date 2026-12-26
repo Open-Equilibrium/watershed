@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 
@@ -20,7 +21,7 @@ class FakeHost({@override final bool available = true})
 }
 
 class MemoryStore([var ShortcutSettings? saved]) extends ShortcutStore {
-  this : super(File('unused'));
+  this : super(SettingsFile(File('unused')));
 
   @override
   Future<ShortcutSettings?> load() async => saved;

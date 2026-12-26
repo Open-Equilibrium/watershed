@@ -11,20 +11,13 @@ typedef _Configuration = ({
   Map<CapabilityBlock, Object> config,
   Map<CapabilityBlock, String> ids,
   Set<String> removed,
-  Map<String, String> takeOvers,
   bool started,
 });
 
-typedef _Held = ({
-  Object version,
-  String? id,
-  Set<String> equal,
-  bool own,
-  Set<String> taken,
-});
+typedef _Held = ({Object version, String? id, Set<String> equal, bool own});
 
 _Held _itsOwn(Object version) =>
-    (version: version, id: null, equal: const {}, own: true, taken: const {});
+    (version: version, id: null, equal: const {}, own: true);
 
 class _OnHost(Map<CapabilityBlock, Object> blocks) {
   this
@@ -35,10 +28,8 @@ class _OnHost(Map<CapabilityBlock, Object> blocks) {
 
   final Map<CapabilityBlock, _Held> items;
   final own = <String>{};
-  final recorded = <String>{};
-  final deleted = <CapabilityBlock, Set<String>?>{};
+  final deleted = <CapabilityBlock>{};
   final chosen = <CapabilityBlock, String?>{};
-  final overwritten = <CapabilityBlock>{};
   String? refuses;
   int applied = 0;
 }
@@ -91,7 +82,6 @@ class _World(final WidgetTester tester, int seed) {
     config: {...model.config},
     ids: {for (final block in model.config.keys) block: model.idAt(block)},
     removed: {...model.removed},
-    takeOvers: {...model.takeOvers},
     started: model.started,
   );
 
@@ -102,9 +92,7 @@ class _World(final WidgetTester tester, int seed) {
       ..ids.clear()
       ..ids.addAll(to.ids)
       ..removed.clear()
-      ..removed.addAll(to.removed)
-      ..takeOvers.clear()
-      ..takeOvers.addAll(to.takeOvers);
+      ..removed.addAll(to.removed);
   }
 
   Future<void> settle() async {
@@ -206,25 +194,29 @@ class _World(final WidgetTester tester, int seed) {
       return;
     }
     final address = pick(addresses);
-    final differing = [
-      for (final block in blocks)
-        if (sync.stateOf(address, block) is Differs) block,
-    ];
-    if (differing.isEmpty) return;
-    final block = pick(differing);
+    final question = sync.questionOn(address);
+    if (question == null) return;
+    final on = held[address]!;
+    final found = [...question.found.map(blockOf)];
+    final names = found.map((block) => block.name).join(', ');
     if (random.nextBool()) {
-      steps.add('take over ${block.name} from $address');
-      await changing(() => sync.takeOver(address, block));
-      held[address]!
-        ..chosen[block] = idAt(block)
-        ..overwritten.remove(block);
-    } else {
-      steps.add('overwrite ${block.name} on $address');
-      held[address]!
-        ..chosen[block] = idAt(block)
-        ..overwritten.add(block);
-      await sync.overwriter(address, block)();
+      steps.add('import $names from $address');
+      await changing(() => sync.import(question));
+      for (final block in found) {
+        on.chosen[block] = idAt(block);
+      }
+      return;
     }
+    steps.add('replace $names on $address');
+    for (final block in found) {
+      on.chosen[block] = idAt(block);
+    }
+    final refused = question.offline || on.refuses == 'throws';
+    await expectLater(
+      sync.replace(question),
+      refused ? throwsA(isA<AgentHostsError>()) : completes,
+    );
+    if (refused || on.refuses != null) on.chosen.clear();
   }
 
   Future<void> disturb() async {
@@ -252,14 +244,11 @@ class _World(final WidgetTester tester, int seed) {
         sync.dispose();
         for (final host in held.values) {
           host.chosen.clear();
-          host.overwritten.clear();
         }
         await start();
       case 5 || 6 when settledOn(address) && host.blocks.isNotEmpty:
         final block = pick(host.blocks.keys.toList());
-        held[address]!
-          ..chosen.remove(block)
-          ..overwritten.remove(block);
+        held[address]!.chosen.remove(block);
         if (random.nextBool()) {
           steps.add('$address edits ${block.name}');
           final own = host.blocks[block] = '{"command":"own${edits++}"}';
@@ -268,7 +257,7 @@ class _World(final WidgetTester tester, int seed) {
           steps.add('$address deletes ${block.name}');
           host.blocks.remove(block);
           final had = held[address]!.items.remove(block);
-          if (had?.id != null) held[address]!.deleted[block] = null;
+          if (had?.id != null) held[address]!.deleted.add(block);
         }
         await sync.retry(address);
       case 7 when settledOn(address):
@@ -280,9 +269,7 @@ class _World(final WidgetTester tester, int seed) {
     steps.add('$address follows another Workspace');
     final sending = now;
     final before = {...host.blocks};
-    held[address]!
-      ..chosen.clear()
-      ..overwritten.clear();
+    held[address]!.chosen.clear();
     links.following[address] = other;
     await hosts.refreshFollows(address);
     for (var i = random.nextInt(3); i >= 0; i--) {
@@ -291,7 +278,6 @@ class _World(final WidgetTester tester, int seed) {
           for (final block in blocks)
             if (random.nextBool()) block: version(),
         },
-        {},
         workspace: other.workspace,
         write: true,
       );
@@ -310,7 +296,6 @@ class _World(final WidgetTester tester, int seed) {
         id: null,
         equal: {if (sameVersion(version, known)) ?sending.ids[block]},
         own: true,
-        taken: const {},
       );
     }
     links.following[address] = studio;
@@ -374,47 +359,7 @@ class _World(final WidgetTester tester, int seed) {
         now,
       ].any((at) => at.removed.contains(id) || at.ids.containsValue(id));
 
-  bool liveTakeOver(String takeOver) =>
-      [seen!, now].any((at) => at.takeOvers.containsKey(takeOver));
-
-  bool known(_Held held) =>
-      {held.id, ...held.equal}.any(live) && held.taken.every(liveTakeOver);
-
-  Set<String> takeOversOf(String? id) => {
-    for (final MapEntry(:key, :value) in seen!.takeOvers.entries)
-      if (value == id) key,
-  };
-
-  void checkDeleted(
-    _OnHost host,
-    CapabilityBlock block, {
-    required bool chosen,
-    required bool applied,
-    required Object? version,
-    required String why,
-  }) {
-    if (!host.deleted.containsKey(block)) return;
-    final taken = host.deleted[block];
-    final undone = taken == null || !taken.every(liveTakeOver);
-    if (version != null) {
-      expect(chosen || !undone, isTrue, reason: 'came back: $why');
-      host.deleted.remove(block);
-    } else if (applied && seen!.config[block] == null) {
-      final by = {
-        for (final MapEntry(:key, :value) in seen!.takeOvers.entries)
-          if (!seen!.ids.containsValue(value) && model.labels[value] == block)
-            key,
-      };
-      final next = taken == null ? by : {...taken.where(liveTakeOver)};
-      if (next.isEmpty) {
-        host.deleted.remove(block);
-      } else {
-        host.deleted[block] = next;
-      }
-    } else if (applied && undone) {
-      host.deleted[block] = null;
-    }
-  }
+  bool known(_Held held) => {held.id, ...held.equal}.any(live);
 
   void check(String? address, _OnHost host) {
     final now = links.hosts[address]!.blocks;
@@ -432,30 +377,13 @@ class _World(final WidgetTester tester, int seed) {
           !sameVersion(before.version, version)) {
         expect(chosen || known(before), isTrue, reason: 'lost $why');
       }
-      checkDeleted(
-        host,
-        block,
-        chosen: chosen,
-        applied: applied,
-        version: version,
-        why: why,
-      );
-      final overwritten = chosen && host.overwritten.contains(block);
-      if (!chosen || applied && block != heldBack) {
-        host.chosen.remove(block);
-        host.overwritten.remove(block);
+      if (host.deleted.contains(block)) {
+        if (version != null) expect(chosen, isTrue, reason: 'came back: $why');
+        if (version != null || applied && seen!.config[block] == null) {
+          host.deleted.remove(block);
+        }
       }
-      final unsynced =
-          before != null && before.id == null && before.equal.isEmpty;
-      final taken = overwritten
-          ? const <String>{}
-          : {
-              ...?before?.taken.where(liveTakeOver),
-              if (unsynced)
-                ...takeOversOf(id)
-              else if (before == null)
-                ...takeOversOf(id).where(host.recorded.contains),
-            };
+      if (!chosen || applied && block != heldBack) host.chosen.remove(block);
       if (version == null) {
         host.items.remove(block);
         continue;
@@ -473,11 +401,7 @@ class _World(final WidgetTester tester, int seed) {
           id: id,
           equal: const {},
           own: own,
-          taken: taken,
         );
-        host.recorded
-          ..removeAll(takeOversOf(id))
-          ..addAll(taken);
         continue;
       }
       final from = before?.id;
@@ -487,10 +411,6 @@ class _World(final WidgetTester tester, int seed) {
       final moved = seen!.ids.entries.any(
         (at) => at.key != block && at.value == from,
       );
-      if (applied && before != null && !before.taken.every(liveTakeOver)) {
-        host.items[block] = _itsOwn(version);
-        continue;
-      }
       final equal =
           block == heldBack && sameVersion(version, seen!.config[block]);
       host.items[block] = (
@@ -498,12 +418,10 @@ class _World(final WidgetTester tester, int seed) {
         id: applied && !live(from) ? null : from,
         equal: {...?before?.equal, if (equal) id!},
         own: (before?.own ?? false) && !(applied && moved),
-        taken: equal ? taken : before?.taken ?? const {},
       );
     }
     if (applied) {
       host.own.removeWhere((id) => !live(id));
-      host.recorded.removeWhere((takeOver) => !liveTakeOver(takeOver));
     }
   }
 }

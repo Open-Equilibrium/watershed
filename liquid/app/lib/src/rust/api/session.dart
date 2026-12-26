@@ -11,6 +11,7 @@ import 'capabilities.dart';
 import 'capability_sets.dart';
 import 'command_output.dart';
 import 'details.dart';
+import 'diff_lines.dart';
 import 'events.dart';
 import 'file_database.dart';
 import 'files.dart';
@@ -101,8 +102,6 @@ abstract class AgentHost implements RustOpaqueInterface {
     required BridgeDelivery delivery,
   });
 
-  Future<void> agentRoutineRemove({required String name, required String id});
-
   Future<void> agentSetInstructions({
     required String name,
     required String text,
@@ -159,7 +158,7 @@ abstract class AgentHost implements RustOpaqueInterface {
   Future<BridgeApplyReport> capabilitiesApply({
     required BridgeFollows follows,
     required BridgeCapabilities desired,
-    required List<BridgeBlock> overwrite,
+    required List<BridgeBlockReport> seen,
     required List<BridgeBlock> leave,
   });
 
@@ -706,8 +705,6 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<GitCheckout> git();
 
-  Future<void> handoffAdopt();
-
   Future<void> handoffCancel();
 
   Future<void> handoffDecline({required String request});
@@ -864,8 +861,6 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<void> stopSubagent({required String id});
 
   Future<BridgeSubscription> subscribe();
-
-  Future<void> terminalClear({required String terminal});
 
   Future<void> terminalClose({required String terminal});
 

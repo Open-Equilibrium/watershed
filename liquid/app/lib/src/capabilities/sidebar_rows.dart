@@ -3,7 +3,6 @@ import 'package:flutter/widgets.dart';
 import '../rust/api/capabilities.dart';
 import '../rust/api/capabilities_area.dart';
 import '../rust/api/capability_sets.dart';
-import '../rust/api/handoff.dart' show BridgeConfigKind;
 import '../theme/icons.dart';
 import 'area_meta.dart' show changesToReview;
 import 'area_state.dart';
@@ -20,9 +19,7 @@ class const CapabilityRow({
   final bool open = false,
   final String? parent,
   final String? note,
-  final String? mark,
   final int changes = 0,
-  final bool pale = false,
 });
 
 String? cliNote(BridgeCliEntry cli, SkillNotes notes) =>
@@ -60,7 +57,6 @@ class CapabilityRows(
   late final List<CapabilityRow> instructions = [
     for (final entry in tree.instructions)
       _entry(entry, LucideIcons.fileText, 0, null),
-    ..._hostOnly(.instruction, LucideIcons.fileText),
   ];
 
   late final List<CapabilityRow> skills = [
@@ -76,7 +72,6 @@ class CapabilityRows(
       _skill,
       (skill) => skill.id,
     ),
-    ..._hostOnly(.skill, null),
   ];
 
   late final List<CapabilityRow> servers = [
@@ -89,7 +84,6 @@ class CapabilityRows(
       ],
       (entry) => entry.id,
     ),
-    ..._hostOnly(.mcpServer, LucideIcons.plug),
   ];
 
   late final List<CapabilityRow> clis = [
@@ -105,11 +99,8 @@ class CapabilityRows(
     ...clis,
   ];
 
-  String _marked(String id, String label) => [
-    label,
-    ?caps.seams.rowMark(id)?.toLowerCase(),
-    ?_toReview(caps.seams.changeCount(id)),
-  ].join(', ');
+  String _marked(String id, String label) =>
+      [label, ?_toReview(caps.seams.changeCount(id))].join(', ');
 
   String? _toReview(int changes) =>
       changes == 0 ? null : changesToReview(changes);
@@ -123,19 +114,13 @@ class CapabilityRows(
   ]) {
     final open = caps.isOpen(id, folder: true);
     final hidden = open ? const <String>[] : held;
-    final mark = hidden.map(caps.seams.rowMark).nonNulls.firstOrNull;
     final changes = hidden
         .map(caps.seams.changeCount)
         .fold(0, (sum, count) => sum + count);
     return CapabilityRow(
       id: id,
       name: name,
-      label: [
-        '$name, folder, ${_state(open)}',
-        ?mark?.toLowerCase(),
-        ?_toReview(changes),
-      ].join(', '),
-      mark: mark,
+      label: ['$name, folder, ${_state(open)}', ?_toReview(changes)].join(', '),
       changes: changes,
       unfolds: true,
       folder: true,
@@ -247,18 +232,4 @@ class CapabilityRows(
       ),
     ];
   }
-
-  List<CapabilityRow> _hostOnly(BridgeConfigKind kind, IconData? icon) => [
-    for (final item in caps.seams.hostOnly())
-      if (item.block.kind == kind)
-        CapabilityRow(
-          id: item.id,
-          name: hostOnlyItem(item).title,
-          label:
-              '${_marked(item.id, hostOnlyItem(item).title)}, only on an '
-              'agent host',
-          icon: icon,
-          pale: true,
-        ),
-  ];
 }

@@ -8,7 +8,6 @@ import 'package:liquid/src/agent/status_bar.dart';
 import 'package:liquid/src/agent/tabs/tab_strip.dart';
 import 'package:liquid/src/agent/thread_link_opener.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
-import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/links/incoming_links.dart';
 import 'package:liquid/src/links/thread_link.dart';
 import 'package:liquid/src/rust/api/thread.dart';
@@ -142,7 +141,7 @@ void main() {
     );
     await pumpApp(
       tester,
-      AgentShell(state: state, parseDiff: parsePatch),
+      AgentShell(state: state),
       size: const Size(1200, 900),
     );
     askedLink.value = linkTo('env-late', 'late');
@@ -180,7 +179,7 @@ void main() {
     askedLink.value = linkTo('env-late', 'late');
     await pumpApp(
       tester,
-      AgentShell(state: state, parseDiff: parsePatch),
+      AgentShell(state: state),
       size: const Size(1200, 900),
     );
     expect(state.notice.value!.text, contains('Waiting for the agent host'));

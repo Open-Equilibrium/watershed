@@ -1869,10 +1869,6 @@ impl AgentSession {
         run(self.thread.terminal_resize(&terminal, cols, rows))
     }
 
-    pub fn terminal_clear(&self, terminal: String) -> Result<(), String> {
-        run(self.thread.terminal_clear(&terminal))
-    }
-
     pub fn terminal_close(&self, terminal: String) -> Result<(), String> {
         run(self.thread.terminal_close(&terminal))
     }

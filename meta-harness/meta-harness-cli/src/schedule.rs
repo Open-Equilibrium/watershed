@@ -158,8 +158,8 @@ fn when(schedule: &Schedule) -> String {
         ScheduleKind::Interval => format!("every {}", span(schedule.every_ms.unwrap_or_default())),
         ScheduleKind::FixedTime => {
             let days = schedule.weekdays.iter();
-            let days: Vec<_> = days.filter_map(|day| DAYS.get(usize::from(*day))).collect();
-            let days = days.into_iter().copied().collect::<Vec<_>>().join(",");
+            let days = days.filter_map(|day| DAYS.get(usize::from(*day)).copied());
+            let days = days.collect::<Vec<_>>().join(",");
             format!("at {} {days}", given(&schedule.time_of_day))
                 .trim_end()
                 .to_owned()
@@ -389,7 +389,7 @@ mod tests {
         let read = |args: &[&str]| edit(&edited("meta schedule edit", args)?, None);
         let title = Some("Feeds".to_owned());
         let edit = TaskEdit {
-            title: title.clone(),
+            title,
             ..TaskEdit::default()
         };
         assert_eq!(read(&["t1", "--title", "Feeds"]), Ok(edit));

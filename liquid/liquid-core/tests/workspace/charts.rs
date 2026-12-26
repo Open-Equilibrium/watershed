@@ -236,7 +236,7 @@ fn a_date_field_makes_a_time_axis_without_holes() {
             ("2026-02-01", 2.0)
         ]
     );
-    let axis = months.axis.clone().unwrap();
+    let axis = months.axis.unwrap();
     assert_eq!(
         (axis.unit, axis.undated, axis.cut),
         (GroupUnit::Month, 1, false)

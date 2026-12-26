@@ -826,7 +826,7 @@ fn only_a_person_on_this_device_switches_it_on() {
     setup.name = "Agent's".into();
     let change = SetAutomation {
         automation,
-        setup: Box::new(setup.clone()),
+        setup: Box::new(setup),
     };
     let Some(Created::Proposal(held)) = by_agent(&mut t.w, change).unwrap().created else {
         panic!("a Proposal")
@@ -918,7 +918,7 @@ fn the_agent_field_that_counts_is_the_same_on_two_devices_that_each_added_one() 
             panic!("an Automation")
         };
         let on = SetAutomationOn {
-            automation: automation.clone(),
+            automation,
             on: true,
         };
         apply(&mut w, on).unwrap();

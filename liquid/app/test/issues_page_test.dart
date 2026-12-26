@@ -257,7 +257,7 @@ void main() {
     await tap(tester, find.byTooltip('Refresh issues'));
     await tap(tester, find.text('Crash on start'));
     expect(typed(), isEmpty);
-    await tester.enterText(field, 'For B');
+    await typeInto(tester, field, 'For B');
     await tap(tester, find.text('Comment'));
     expect(other.gitBackend.calls, contains('issue 7 comment For B'));
   });
@@ -267,7 +267,7 @@ void main() {
     final git = await pumpPage(tester, listing: listingOf([crash]));
     git.issueDetail = detailOf();
     await tap(tester, find.text('Crash on start'));
-    await tester.enterText(find.byKey(const Key('issue comment')), 'Seen');
+    await typeInto(tester, find.byKey(const Key('issue comment')), 'Seen');
     final again = FakeAgentHost();
     again.gitBackend
       ..issueListing = listingOf([crash])
@@ -295,7 +295,7 @@ void main() {
       ];
     await tap(tester, find.text('Crash on start'));
     expect(git.calls, contains('issue 7 threads'));
-    await tester.enterText(find.byKey(const Key('issue comment')), 'On it.');
+    await typeInto(tester, find.byKey(const Key('issue comment')), 'On it.');
     await tap(tester, find.text('Comment'));
     expect(git.calls, contains('issue 7 comment On it.'));
   });
@@ -402,7 +402,7 @@ void main() {
     expect(git.calls.last, 'issue 7 older older');
     expectOne(find.text('First report.'));
 
-    await tester.enterText(find.byKey(const Key('issue comment')), 'On it.');
+    await typeInto(tester, find.byKey(const Key('issue comment')), 'On it.');
     await tap(tester, find.text('Comment'));
     expect(git.calls, contains('issue 7 comment On it.'));
 
@@ -667,11 +667,32 @@ void main() {
     );
   });
 
+  testWidgets('a comment says when it is internal, and offers no reaction '
+      'where the tracker takes none', (tester) async {
+    await openCrash(
+      tester,
+      detail: detailOf(
+        comments: const [
+          BridgeIssueComment(
+            id: 'c1',
+            author: 'bo',
+            body: 'Same here.',
+            at: '2026-11-15T10:00:00.000Z',
+            internal: true,
+            reactions: [],
+          ),
+        ],
+      ),
+    );
+    expectOne(find.text('Internal note'));
+    expectNone(find.byTooltip('Add a reaction'));
+  });
+
   testWidgets('a comment goes as an internal note or a reply to the customer '
       'where the tracker has both, and its draft waits while the issue is '
       'closed', (tester) async {
     final git = await openCrash(tester, detail: detailOf(audiences: true));
-    await tester.enterText(find.byKey(const Key('issue comment')), 'Fixed.');
+    await typeInto(tester, find.byKey(const Key('issue comment')), 'Fixed.');
     await pick(tester, 'issue comment audience', ['Reply to customer']);
     await tap(tester, find.byTooltip('Back to the list'));
     await tap(tester, find.text('Crash on start'));
@@ -869,7 +890,7 @@ void main() {
     final git = await openCrash(tester);
     final posting = Completer<void>();
     git.gates['commentOnIssue'] = posting;
-    await tester.enterText(find.byKey(const Key('issue comment')), 'On it.');
+    await typeInto(tester, find.byKey(const Key('issue comment')), 'On it.');
     await tester.tap(find.text('Comment'));
     await tester.pump();
     await tap(tester, find.byTooltip('Edit title'));
@@ -932,7 +953,7 @@ void main() {
 
     final posting = Completer<void>();
     git.gates['commentOnIssue'] = posting;
-    await tester.enterText(find.byKey(const Key('issue comment')), 'On it.');
+    await typeInto(tester, find.byKey(const Key('issue comment')), 'On it.');
     await tester.tap(find.text('Comment'));
     await tester.pump();
     await tester.tap(find.textContaining('omment').last);
@@ -1095,14 +1116,14 @@ void main() {
     Future<Completer<void>> post(String text) async {
       final posting = git.gates['commentOnIssue'] = Completer<void>();
       git.failures['commentOnIssue'] = StateError('offline');
-      await tester.enterText(comment, text);
+      await typeInto(tester, comment, text);
       await tester.tap(find.text('Comment'));
       await tester.pump();
       return posting;
     }
 
     final first = await post('On it.');
-    await tester.enterText(comment, 'One more thing');
+    await typeInto(tester, comment, 'One more thing');
     first.complete();
     await tester.pumpAndSettle();
     expectOne(find.text('On it.\n\nOne more thing'));
@@ -1130,7 +1151,7 @@ void main() {
     await tap(tester, find.text('Crash on start'));
     final posting = git.gates['commentOnIssue'] = Completer<void>();
     git.failures['commentOnIssue'] = StateError('offline');
-    await tester.enterText(find.byKey(const Key('issue comment')), 'On it.');
+    await typeInto(tester, find.byKey(const Key('issue comment')), 'On it.');
     await tester.tap(find.text('Comment'));
     await tester.pump();
     await tap(tester, find.byTooltip('Back to the list'));
@@ -1161,7 +1182,7 @@ void main() {
     );
     final posting = Completer<void>();
     git.gates['commentOnIssue'] = posting;
-    await tester.enterText(find.byKey(const Key('issue comment')), 'On it.');
+    await typeInto(tester, find.byKey(const Key('issue comment')), 'On it.');
     await tester.tap(find.text('Comment'));
     await tester.pump();
     await tap(tester, find.text('Load older comments'));
@@ -1192,7 +1213,7 @@ void main() {
       cursor: 'newer-cursor',
       comments: [comment('2', 'On it.')],
     );
-    await tester.enterText(find.byKey(const Key('issue comment')), 'On it.');
+    await typeInto(tester, find.byKey(const Key('issue comment')), 'On it.');
     await tap(tester, find.text('Comment'));
     expectOne(find.text('Zero.'));
     expectOne(find.text('Same here.'));

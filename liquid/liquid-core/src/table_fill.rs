@@ -3,6 +3,7 @@ use std::collections::HashSet;
 use crate::clipboard_cells::{Copied, one_change};
 use crate::database::valid_date;
 use crate::database_query::{civil, civil_from_days, days_from_civil};
+use crate::paste_fit::Orders;
 use crate::store::Store;
 use crate::table_range::{OwnColumn, Shown, own_given, writable};
 use crate::{
@@ -280,6 +281,11 @@ impl<S: Store> Workspace<S> {
             };
             writes.push(fields.iter().map(write).collect());
         }
+        let orders = sources.iter().map(|source| {
+            let cells: Vec<&Given> = source.cells.iter().collect();
+            Orders::of(&cells, region)
+        });
+        let orders: Vec<Orders> = orders.collect();
         let onto = fill.distinct();
         let mut shown = Vec::with_capacity(end.saturating_sub(start));
         for at in start..end {
@@ -287,13 +293,13 @@ impl<S: Store> Workspace<S> {
             let table = onto.get(at).map_or(0, |row| row.table);
             let writes = writes.get(table).ok_or(Error::OutOfRange)?;
             let mut row = Vec::with_capacity(sources.len());
-            for (source, field) in sources.iter().zip(writes) {
+            for ((source, orders), field) in sources.iter().zip(&orders).zip(writes) {
                 let Some(field) = field else {
                     row.push(None);
                     continue;
                 };
                 let given = source.given(place, fill.repeat, region);
-                let cell = self.own_fits(field, &given)?;
+                let cell = self.own_fits(field, &given, orders)?;
                 row.push(Some(FilledCell {
                     text: given.text,
                     cell: cell.unwrap_or(Cell::Empty),

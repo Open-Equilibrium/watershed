@@ -272,7 +272,6 @@ fn the_rows_that_were_empty_before_are_filled_on_request() {
     let own = written(BridgeCellKind::Select, &d.low);
     d.space.fill(&d.table, &rows[2], &d.priority, own);
     let automation = d.automation();
-    assert_eq!(d.space.rows_to_fill(automation.clone()), Ok(2));
     assert_eq!(d.space.fill_empty_rows(automation), Ok(2));
     let turns = [(); 3].map(|()| d.space.work_on_next().unwrap().kind);
     let done = BridgeModelTurnKind::Done;

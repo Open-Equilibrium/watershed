@@ -831,7 +831,7 @@ fn undoing_the_field_takes_back_the_numbers_it_gave() {
     assert_eq!(listed(&mut t.w, &t.table), ["APP-1", "APP-2"]);
     t.w.undo(&owner()).unwrap().unwrap();
     let from_keys = id_field_from(&t.table, "APP", &t.name);
-    apply(&mut t.w, from_keys.clone()).unwrap();
+    apply(&mut t.w, from_keys).unwrap();
     assert_eq!(listed(&mut t.w, &t.table), ["APP-12", "APP-7"]);
     t.w.undo(&owner()).unwrap().unwrap();
     add(&mut t.w, &t.table, &t.name, "Third");
@@ -1050,7 +1050,7 @@ fn numbers_start_over_only_when_the_field_was_undone() {
         from: None,
         sub: None,
     };
-    apply(&mut t.w, moved.clone()).unwrap();
+    apply(&mut t.w, moved).unwrap();
     give_ids(&mut t.w, &t.table, "APP");
     assert_eq!(listed(&mut t.w, &t.table), ["APP-2", "APP-1"]);
 

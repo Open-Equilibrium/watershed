@@ -51,8 +51,7 @@ String reactionTooltip(BridgeReaction reaction) {
 class const ReactionBar({
   super.key,
   required final List<BridgeReaction> reactions,
-  required final bool canReact,
-  required final Future<bool> Function(String content, bool reacted) onReact,
+  required final Future<bool> Function(String content, bool reacted)? onReact,
 }) extends StatefulWidget {
   @override
   State<ReactionBar> createState() => _ReactionBarState();
@@ -96,7 +95,7 @@ class _ReactionBarState() extends State<ReactionBar> {
 
   Future<void> _toggle(String content, bool reacted) async {
     setState(() => _pending[content] = reacted);
-    final saved = await widget.onReact(content, reacted);
+    final saved = await widget.onReact!(content, reacted);
     if (!saved && mounted && _pending[content] == reacted) {
       setState(() => _pending.remove(content));
     }
@@ -108,7 +107,7 @@ class _ReactionBarState() extends State<ReactionBar> {
     final shown = _shown;
     bool mine(String content) =>
         shown.any((r) => r.content == content && r.mine);
-    if (shown.isEmpty && !widget.canReact) return const SizedBox.shrink();
+    if (shown.isEmpty && widget.onReact == null) return const SizedBox.shrink();
     return Wrap(
       spacing: WsMetrics.space1,
       runSpacing: WsMetrics.space1,
@@ -123,7 +122,7 @@ class _ReactionBarState() extends State<ReactionBar> {
               excludeSemantics: true,
               child: InkWell(
                 borderRadius: .circular(WsMetrics.radiusRound),
-                onTap: widget.canReact
+                onTap: widget.onReact != null
                     ? () => unawaited(_toggle(reaction.content, !reaction.mine))
                     : null,
                 child: Container(
@@ -151,7 +150,7 @@ class _ReactionBarState() extends State<ReactionBar> {
               ),
             ),
           ),
-        if (widget.canReact)
+        if (widget.onReact != null)
           MenuButton<String>(
             tooltip: 'Add a reaction',
             trigger: (open) => LiquidIconButton(

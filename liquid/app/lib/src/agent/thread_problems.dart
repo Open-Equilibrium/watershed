@@ -26,9 +26,7 @@ class const ThreadProblems({super.key, required final SessionState state})
 class _ThreadProblemsState() extends State<ThreadProblems> with Listening {
   late final ThreadSession _thread = widget.state.thread;
   late final _dismissed = widget.state.dismissedProblems;
-  List<BridgeProviderStatus> _statuses = const [];
   late var _run = _thread.status.value;
-  var _reads = 0;
   var _refreshing = false;
 
   @override
@@ -62,13 +60,24 @@ class _ThreadProblemsState() extends State<ThreadProblems> with Listening {
   }
 
   Future<void> _read() async {
-    final read = ++_reads;
-    final host = _thread.viewHost;
-    var statuses = const <BridgeProviderStatus>[];
     try {
-      statuses = await host?.providerStatuses() ?? statuses;
+      await widget.state.providerStatuses.ask(
+        _thread.viewAddress,
+        (host) => host.providerStatuses(),
+        (_) {},
+      );
     } on Object catch (_) {}
-    if (mounted && read == _reads) setState(() => _statuses = statuses);
+    if (mounted) _rebuild();
+  }
+
+  List<BridgeProviderStatus> get _statuses {
+    final address = _thread.viewAddress;
+    final environment = _thread.environment;
+    if (environment != null &&
+        !widget.state.lastAnsweredAt(address, environment)) {
+      return const [];
+    }
+    return widget.state.providerStatuses.last(address) ?? const [];
   }
 
   Future<void> _refresh(BridgeProviderStatus status) async {

@@ -110,7 +110,7 @@ fn a_copied_block_brings_no_template_an_agent_may_not_read() {
     let show = AddAppView {
         page: draft.clone(),
         after: None,
-        app: app.clone(),
+        app,
         title: String::new(),
     };
     apply(&mut w, show).unwrap();

@@ -60,7 +60,7 @@ impl FileDatabase {
     pub fn page(&self, table: u32, page: i64) -> Result<BridgeDatabaseRows, String> {
         let page = page
             .try_into()
-            .map_err(|_| "This table is unavailable.".to_owned())?;
+            .map_err(|_| "database-table-missing".to_owned())?;
         let DatabaseRows { columns, rows } = self
             .reader
             .lock()

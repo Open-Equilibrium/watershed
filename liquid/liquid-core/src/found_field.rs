@@ -1,15 +1,15 @@
 use crate::address_kind::AddressKind;
 use crate::database::{self, convertible};
 use crate::database_query::search_rows;
-use crate::paste_fit::Orders;
+use crate::paste_fit::{Column, Fit, Orders};
 use crate::store::Store;
 use crate::table_paste::numbered_name;
 use crate::table_range::{own_given, unique_name};
-use crate::values::{MAX_VALUES, distinct, holding, holds_values, split_names};
+use crate::values::holds_values;
 use crate::{
     Actor, Applied, BlockId, Cell, Error, Field, FieldChange, FieldId, FieldKind, FoundKind, Given,
-    MAX_OPTIONS, Mutation, NewOption, NumberFormat, NumberStyle, OptionId, Origin, Permission,
-    Region, Request, RowChange, RowId, TableChange, Workspace, find_kind,
+    Mutation, NewOption, NumberFormat, Origin, Permission, Region, Request, RowChange, RowCount,
+    RowId, TableChange, Workspace, find_kind,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,6 +34,15 @@ pub struct TypedCell {
     pub text: String,
 }
 
+const SHOWN_KEPT: usize = 3;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Conversion {
+    pub values: usize,
+    pub fitting: usize,
+    pub kept: Vec<String>,
+}
+
 fn change_of(field: &Field, found: FoundKind, formula: String) -> FieldChange {
     FieldChange {
         field: field.id.clone(),
@@ -48,7 +57,7 @@ fn change_of(field: &Field, found: FoundKind, formula: String) -> FieldChange {
     }
 }
 
-fn read_as(
+pub(crate) fn read_as(
     given: &Given,
     (kind, format): (FieldKind, &NumberFormat),
     orders: &Orders,
@@ -62,10 +71,7 @@ fn read_as(
         }
         FieldKind::Number => {
             let read = region.number(given, orders.number);
-            let fits = read.filter(|read| match &read.style {
-                NumberStyle::Currency(_) => read.style == format.style,
-                _ => true,
-            });
+            let fits = read.filter(|read| !orders.other_currency(&read.style, &format.style));
             fits.map(|read| Cell::Number(read.number))
         }
         FieldKind::Date => region.day(given, orders.day, true).map(Cell::Date),
@@ -247,6 +253,114 @@ impl<S: Store> Workspace<S> {
         self.change_tables(actor, origin, tables)
     }
 
+    pub fn convert_field(
+        &mut self,
+        actor: Actor,
+        origin: Origin,
+        table: &BlockId,
+        field: &FieldId,
+        (to, address): ((FieldKind, bool), Option<AddressKind>),
+        region: &Region,
+    ) -> Result<Applied, Error> {
+        let field = self.converting(table, field, to)?;
+        if address.is_some() && to.0 != FieldKind::Text {
+            return Err(Error::WrongKind);
+        }
+        if field.kind == to.0 {
+            return self.show_address(actor, origin, table, &field, address);
+        }
+        let read = self.read_found(table, &field, to, region)?;
+        let found = FoundKind {
+            several: to.1,
+            format: address.map_or(read.format, NumberFormat::of_address),
+            ..to.0.into()
+        };
+        let change = FieldChange {
+            found: false,
+            ..change_of(&field, found, String::new())
+        };
+        let tables = vec![TableChange {
+            fields: vec![change],
+            options: read.options,
+            rows: rows_of(&field.id, read.cells),
+            count: Some(RowCount::default()),
+            ..TableChange::of(table.clone())
+        }];
+        self.change_tables(actor, origin, tables)
+    }
+
+    fn show_address(
+        &mut self,
+        actor: Actor,
+        origin: Origin,
+        table: &BlockId,
+        field: &Field,
+        address: Option<AddressKind>,
+    ) -> Result<Applied, Error> {
+        if field.format.address() == address {
+            return Err(Error::NoChange);
+        }
+        let (block, field) = (table.clone(), field.id.clone());
+        let mutation = match address {
+            Some(address) => Mutation::SetFieldAddress {
+                block,
+                field,
+                address,
+            },
+            None => Mutation::SetFieldKind {
+                block,
+                field,
+                kind: FieldKind::Text,
+                several: false,
+            },
+        };
+        self.apply(Request {
+            actor,
+            origin,
+            mutation,
+        })
+    }
+
+    pub fn conversion(
+        &mut self,
+        table: &BlockId,
+        field: &FieldId,
+        to: (FieldKind, bool),
+        region: &Region,
+    ) -> Result<Conversion, Error> {
+        let field = self.converting(table, field, to)?;
+        let read = self.read_found(table, &field, to, region)?;
+        let mut told = Conversion::default();
+        for (_, cell) in read.cells {
+            told.values += usize::from(cell != Cell::Empty);
+            match cell {
+                Cell::Empty => {}
+                Cell::Text(text) if to.0 != FieldKind::Text => {
+                    if told.kept.len() < SHOWN_KEPT && !told.kept.contains(&text) {
+                        told.kept.push(text);
+                    }
+                }
+                _ => told.fitting += 1,
+            }
+        }
+        Ok(told)
+    }
+
+    fn converting(
+        &mut self,
+        table: &BlockId,
+        field: &FieldId,
+        (to, several): (FieldKind, bool),
+    ) -> Result<Field, Error> {
+        let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let field = database.field(field)?;
+        let fits = convertible(field.kind) && convertible(to);
+        if !fits || several && to != FieldKind::Select {
+            return Err(Error::WrongKind);
+        }
+        Ok(field.clone())
+    }
+
     fn said_in(
         &mut self,
         table: &BlockId,
@@ -259,8 +373,17 @@ impl<S: Store> Workspace<S> {
             self.fill_rows(&Permission::Owner, table, &mut rows)?;
         }
         let said = rows.into_iter().filter_map(|row| {
-            let given = own_given(field, &row, region);
-            (!given.text.is_empty()).then_some((row.id, given))
+            let mut given = own_given(field, &row, region);
+            if let Some(number) = given.own_number() {
+                let number = match field.kind {
+                    FieldKind::Formula if number.fract() != 0.0 => crate::formula::round15(number),
+                    _ => number,
+                };
+                given.own = Some(Cell::Number(number));
+                given.text = region.whole(number, &field.format);
+            }
+            let held = row.cell(&field.id).is_some() || !given.text.is_empty();
+            held.then_some((row.id, given))
         });
         Ok(said.collect())
     }
@@ -276,11 +399,18 @@ impl<S: Store> Workspace<S> {
         if to == FieldKind::Select {
             return self.said_options(table, field, several, said);
         }
-        let texts = said
-            .iter()
-            .map(|(_, given)| Given::text(given.text.clone()));
-        let texts: Vec<Given> = texts.collect();
-        let orders = Orders::of(&texts.iter().collect::<Vec<_>>(), region);
+        let texts = said.iter().map(|(_, given)| {
+            let alone = match &given.own {
+                Some(Cell::Options(ids)) if ids.len() == 1 => {
+                    field.options.iter().find(|option| option.id == ids[0])
+                }
+                _ => None,
+            };
+            alone.map_or(&given.text, |option| &option.name)
+        });
+        let texts: Vec<Given> = texts.map(Given::text).collect();
+        let known: Vec<&Given> = texts.iter().collect();
+        let orders = Orders::of(&known, region).in_region(&known, region);
         let numbers = texts
             .iter()
             .filter(|it| region.number(it, orders.number).is_some());
@@ -290,10 +420,18 @@ impl<S: Store> Workspace<S> {
             _ => field.format.clone().fitting(to),
         };
         let cells = said.into_iter().zip(&texts).map(|((row, given), text)| {
-            let own = given.own_number().filter(|_| to == FieldKind::Number);
-            let read = own.map(Cell::Number);
-            let read = read.or_else(|| read_as(text, (to, &format), &orders, region));
-            (row, read.unwrap_or(Cell::Text(given.text)))
+            let own = match (&given.own, to) {
+                (Some(Cell::Number(number)), FieldKind::Number) => Some(Cell::Number(*number)),
+                (Some(Cell::Number(number)), FieldKind::Checkbox) if !field.found => {
+                    Some(Cell::Checkbox(*number != 0.0))
+                }
+                (Some(Cell::Checkbox(true)), FieldKind::Number) if !field.found => {
+                    Some(Cell::Number(1.0))
+                }
+                _ if text.filled().is_none() => Some(Cell::Empty),
+                _ => read_as(text, (to, &format), &orders, region),
+            };
+            (row, own.unwrap_or(Cell::Text(given.text)))
         });
         Ok(Read {
             cells: cells.collect(),
@@ -309,41 +447,23 @@ impl<S: Store> Workspace<S> {
         several: bool,
         said: Vec<(RowId, Given)>,
     ) -> Result<Read, Error> {
-        let mut known = database::named_options(self.table_doc(table)?, table, &field.id)?;
-        let mut options = Vec::new();
+        let options = database::options_of(self.table_doc(table)?, table, &field.id)?;
+        let known = Field {
+            several,
+            options,
+            ..field.clone()
+        };
+        let mut column = Column::of(0, known, false);
         let mut cells = Vec::with_capacity(said.len());
         for (row, given) in said {
-            let names = match several {
-                true => split_names(&given.text),
-                false => vec![given.text],
-            };
-            if names.len() > MAX_VALUES {
-                return Err(Error::TooMany);
+            match column.select(&given)? {
+                Fit::Cell(cell) => cells.push((row, cell)),
+                _ => return Err(Error::TooMany),
             }
-            let mut held = Vec::with_capacity(names.len());
-            for name in names {
-                if !known.contains_key(&name) {
-                    if known.len() >= MAX_OPTIONS {
-                        return Err(Error::TooMany);
-                    }
-                    let option = OptionId::new()?;
-                    options.push(NewOption {
-                        field: field.id.clone(),
-                        option: option.clone(),
-                        name: name.clone(),
-                        color: (known.len() % 10) as u8,
-                    });
-                    known.insert(name.clone(), option.to_string());
-                }
-                let option = known[&name].as_str();
-                held.push(option.to_owned());
-            }
-            let held = distinct(held.iter().map(String::as_str));
-            cells.push((row, holding(FieldKind::Select, several, &held)));
         }
         Ok(Read {
-            format: field.format.clone(),
-            options,
+            format: column.field.format,
+            options: column.options,
             cells,
         })
     }
@@ -416,7 +536,7 @@ impl<S: Store> Workspace<S> {
             true => self.said_in(table, field, region)?,
             false => Vec::new(),
         };
-        cells.retain(|(other, _)| other != row);
+        cells.retain(|(other, given)| other != row && !given.text.is_empty());
         let kept = cells
             .into_iter()
             .map(|(row, given)| (row, Cell::Text(given.text)));

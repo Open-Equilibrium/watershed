@@ -26,9 +26,8 @@ class const CapabilityItem({
   final BridgeSkillEntry? skill,
   final BridgeSkill? liquid,
   final String? text,
-  final bool hostOnly = false,
 }) {
-  bool get ours => liquid == null && !hostOnly;
+  bool get ours => liquid == null;
 
   bool get page =>
       ours && (kind == .instruction || kind == .skill || kind == .skillPage);
@@ -158,17 +157,6 @@ CapabilityItem _item(BridgeCapabilityEntry entry, {BridgeSkillEntry? skill}) =>
       edited: entry.edited,
       skill: skill,
     );
-
-CapabilityItem hostOnlyItem(AreaItem item) => CapabilityItem(
-  id: item.id,
-  kind: switch (item.block.kind) {
-    .instruction => .instruction,
-    .skill => .skill,
-    .mcpServer => .mcpServer,
-  },
-  name: item.name,
-  hostOnly: true,
-);
 
 String? skillText(BridgeSkill skill) =>
     skill.files.where((file) => file.name == 'SKILL.md').firstOrNull?.text;

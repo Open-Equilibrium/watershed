@@ -203,6 +203,7 @@ class const CapabilitiesResult(
   final VoidCallback? retry,
   final VoidCallback? apply,
   final VoidCallback? addSets,
+  final VoidCallback? review,
 });
 
 abstract interface class AgentHostLinks() {
@@ -239,7 +240,11 @@ class AgentHostsController({
 
   BridgeFollows? _thisMacFollows;
 
+  static const again = Duration(seconds: 15);
+
   final _online = <String?>{};
+  Timer? _askAgain;
+  bool _disposed = false;
 
   int _followChoices = 0;
 
@@ -337,8 +342,21 @@ class AgentHostsController({
       if (!links.online(address)) {
         _online.remove(address);
       } else if (_online.add(address)) {
-        unawaited(refreshFollows(address).catchError((Object _) {}));
+        unawaited(_learnFollows(address));
       }
+    }
+  }
+
+  Future<void> _learnFollows(String? address) async {
+    try {
+      await refreshFollows(address);
+    } on Object catch (_) {
+      if (_disposed) return;
+      _online.remove(address);
+      _askAgain ??= Timer(again, () {
+        _askAgain = null;
+        _connectionsChanged();
+      });
     }
   }
 
@@ -399,6 +417,8 @@ class AgentHostsController({
 
   @override
   void dispose() {
+    _disposed = true;
+    _askAgain?.cancel();
     links.connections.removeListener(_connectionsChanged);
     capabilitiesResults.dispose();
     super.dispose();

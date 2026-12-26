@@ -9,6 +9,7 @@ import '../controls.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/pdf_pages.dart';
+import 'preview_failure.dart';
 
 Widget unavailableFilePreview(BuildContext context) => Center(
   child: Text(
@@ -46,7 +47,7 @@ class const UnpreviewedFile(final Object reason, {super.key})
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final said = reason is String ? reason : 'Could not preview this file.';
+    final said = reason is String ? reason : previewFailed;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 384),

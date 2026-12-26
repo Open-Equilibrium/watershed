@@ -59,11 +59,9 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
         )
     };
     assert_eq!(add(-1).unwrap_err(), "A weekday is 0 to 6.");
-    let routine = add(1).unwrap();
+    add(1).unwrap();
     let due = || host.agents().unwrap()[0].next_run_ms;
     assert!(due().is_some());
-    host.agent_routine_remove(name(), routine.id).unwrap();
-    assert_eq!(due(), None);
     host.agent_mention(name(), root, agent.thread.clone(), "hi".into())
         .unwrap();
     let mentions = host.agent_mentions(agent.thread.clone()).unwrap();

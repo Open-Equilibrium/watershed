@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/diff/file_tile.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 
 import 'core_kit.dart';
@@ -17,6 +19,9 @@ export default app({
   connections: { workouts: connection() },
 });
 ''';
+
+const _swims = 'export const swims = true;';
+const _sinks = 'export const swims = false;';
 
 class _DraftKit() extends CoreKit {
   late final String block = views.last.block;
@@ -46,7 +51,7 @@ Future<_DraftKit> _openDraft(
   ]);
   kit
     ..draft('app.ts', _code('habits'))
-    ..draft('notes.ts', 'export const swims = true;')
+    ..draft('notes.ts', _swims)
     ..write('SetAppDraftSummary', {'summary': 'Adds a swim filter'})
     ..check()
     ..write('ApplyAppDraft', {'number': 2});
@@ -54,16 +59,15 @@ Future<_DraftKit> _openDraft(
   kit.core.person({
     'AddRow': {'block': habits.id, 'place': 'Last', 'cells': <Object>[]},
   });
-  const change = 'export const swims = false;';
   if (byAgent) {
     kit.core.allowAgent();
     kit.core.agent('app draft write', {
       'app': kit.block,
       'path': 'notes.ts',
-      'text': change,
+      'text': _sinks,
     });
   } else {
-    kit.draft('notes.ts', change);
+    kit.draft('notes.ts', _sinks);
   }
   if (connects) {
     final workouts = kit.core.tables.firstWhere(
@@ -122,6 +126,60 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('Review changes stacks the changed files beside a tree of all, '
+      'and an unchanged file shows its text', (tester) async {
+    await _openDraft(tester);
+    await tap(tester, find.text('Review changes'));
+
+    for (final change in ['removed: $_swims', 'added: $_sinks']) {
+      expect(find.bySemanticsLabel(RegExp(change)), findsOneWidget);
+    }
+    expect(find.text('M'), findsOneWidget);
+    expect(find.text('app.ts'), findsOneWidget);
+    expect(find.text('Tide edits Apps in drafts'), findsNothing);
+
+    await tap(tester, find.text('app.ts'));
+    expect(find.text('Tide edits Apps in drafts'), findsOneWidget);
+    expect(find.text(_code('habits')), findsOneWidget);
+
+    await tap(tester, find.text('notes.ts'));
+    expect(find.text('Tide edits Apps in drafts'), findsNothing);
+  });
+
+  testWidgets(
+    'Tab reaches the files of an App, ↑ and ↓ choose one and a screen '
+    'reader hears it',
+    (tester) async {
+      await _openDraft(tester);
+      await tap(tester, find.text('Review changes'));
+      for (
+        var tabs = 0;
+        tabs < 40 && FocusManager.instance.primaryFocus?.debugLabel != 'files';
+        tabs++
+      ) {
+        await key(tester, .tab);
+      }
+      for (final (step, name, source)
+          in <(LogicalKeyboardKey, String, Matcher)>[
+            (.arrowUp, 'app.ts', findsOneWidget),
+            (.arrowDown, 'notes.ts', findsNothing),
+          ]) {
+        await key(tester, step);
+        expect(find.text('Tide edits Apps in drafts'), source);
+        expect(
+          tester.getSemantics(inside(find.byType(FileTile), find.text(name))),
+          isSemantics(isSelected: true, isLiveRegion: true),
+        );
+      }
+    },
+  );
+
+  testWidgets('versions are dated as those of a Page', (tester) async {
+    await _openDraft(tester);
+    await _openVersions(tester);
+    expect(find.textContaining('Today '), findsNWidgets(2));
   });
 
   testWidgets('a restore that would drop data waits for confirmation', (

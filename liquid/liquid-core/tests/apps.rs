@@ -605,7 +605,7 @@ fn an_old_draft_step_is_not_reverted_over_a_newer_draft() {
         page: page.clone(),
         block: app.clone(),
     };
-    apply(&mut w, discard.clone()).unwrap();
+    apply(&mut w, discard).unwrap();
     w.undo(&owner()).unwrap().unwrap();
     w.redo(&owner()).unwrap().unwrap();
     draft_file(&mut w, &page, &app, "notes.ts", "new");
@@ -1369,6 +1369,72 @@ fn a_formula_of_an_apps_own_table_that_reads_a_table_the_caller_cannot_read_stay
     assert_eq!(rows[0]["fields"]["title"], json!("a"), "{rows}");
     let message = app_error(w.run_query(&page, &app, &reader, "sorted"));
     assert!(message.contains("sorted or filtered"), "{message}");
+}
+
+const TIES: &str = r#"import { app, query, action, table, text, connection } from "liquid:app";
+export default app({tables:{notes:table("Notes",{name:text()})},connections:{orders:connection()},queries:{},
+ actions:{tie:action({description:"Tie",args:{order:text(),buyer:text()}},(db,args)=>{
+    db.table("orders").update(args.order,{Buyer:[args.buyer]});}),
+  add:action({description:"Add",args:{buyer:text()}},(db,args)=>db.table("orders").insert({Buyer:[args.buyer]}))}});"#;
+
+#[test]
+fn an_app_links_no_row_of_a_table_its_caller_may_not_read() {
+    let (mut w, area, page) = app_workspace();
+    let buyers = table_in_area(&mut w, &area, "Secret buyers");
+    let orders = table_in_area(&mut w, &area, "Orders");
+    let buyer = field(&mut w, &orders, "Buyer", FieldKind::Link);
+    apply(
+        &mut w,
+        Mutation::SetFieldLink {
+            block: orders.clone(),
+            field: buyer.clone(),
+            table: Some(buyers.clone()),
+        },
+    )
+    .unwrap();
+    let (ada, order) = (row(&mut w, &buyers), row(&mut w, &orders));
+    let (app, _) = create_app(&mut w, &page, TIES);
+    apply(
+        &mut w,
+        Mutation::BindAppConnection {
+            page: page.clone(),
+            block: app.clone(),
+            alias: "orders".into(),
+            table: orders.clone(),
+        },
+    )
+    .unwrap();
+    let tie = json!({"order": order.as_str(), "buyer": ada.as_str()});
+    let blind = role_call(&mut w, &app, Some((&orders, true)), None);
+    for (action, args) in [
+        ("tie", tie.clone()),
+        ("add", json!({"buyer": ada.as_str()})),
+    ] {
+        let told = app_error(w.run_action(&page, &app, &blind, action, args));
+        assert!(told.contains("read on what Buyer links to"), "{told}");
+        assert!(!told.contains("Secret"), "{told}");
+    }
+    let known = w.rows(&orders, &all()).unwrap().rows;
+    assert!(
+        known.len() == 1 && known[0].cell(&buyer).is_none(),
+        "{known:?}"
+    );
+
+    let Permission::Role(role) = blind.permission.clone() else {
+        panic!("a Role")
+    };
+    let known = w.roles().unwrap().into_iter().find(|it| it.id == role);
+    let mut setup = known.unwrap().setup;
+    setup.grants.push(Grant {
+        target: Target::Table(buyers.clone()),
+        allows: READ,
+    });
+    apply(&mut w, Mutation::SetRole { role, setup }).unwrap();
+    w.run_action(&page, &app, &blind, "tie", tie).unwrap();
+    let linked = w.rows(&orders, &all()).unwrap().rows[0]
+        .cell(&buyer)
+        .cloned();
+    assert_eq!(linked, Some(Cell::Links(vec![ada])));
 }
 
 const ORDERS: &str = r#"import { app, query, action, table, text, date, number, select, link, formula } from "liquid:app";

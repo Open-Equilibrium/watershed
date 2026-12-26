@@ -124,8 +124,7 @@ extension SessionHosts on SessionState {
   bool reconnects(String? address) =>
       !answers(address) && _reconnecting.contains(address);
 
-  String? get viewAddress =>
-      thread.draft ? thread.startHostAddress : thread.address;
+  String? get viewAddress => thread.viewAddress;
 
   HostBackend _connected(String? address) =>
       _agents[address] ?? (throw StateError(_unanswered(address)));
@@ -205,7 +204,7 @@ extension SessionHosts on SessionState {
     final read = ++draft._startReads;
     if (draft.draft) unawaited(draft.tools.read());
     final view = draft.viewHost;
-    final address = draft.draft ? draft.startHostAddress : draft.address;
+    final address = draft.viewAddress;
     try {
       if (view != null) {
         final favorites = view.favorites()..ignore();
@@ -341,6 +340,7 @@ extension SessionHosts on SessionState {
     if (wanted != null && !wanted()) return host.close();
     if (_agents.lastEnvironmentOf(address) != environment) {
       _threadLists.forget(address);
+      providerStatuses.forget(address);
     }
     _agents.put(address, host, kind, environment);
     _setProblem(address, null);
@@ -471,6 +471,7 @@ extension SessionHosts on SessionState {
       }
     }
     _threadLists.forget(address);
+    providerStatuses.forget(address);
     _showThreads();
     _setProblem(address, null);
     unawaited(sidebar.forgetHost(address, hostAddresses));
