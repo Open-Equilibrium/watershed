@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use automerge::marks::{ExpandMark, Mark};
 use automerge::transaction::Transactable;
@@ -8,6 +8,7 @@ use automerge::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::marks;
 use crate::model::{self, BLOCK, BLOCKS, KIND, STYLE, TEXT, VIEWS};
 use crate::template::Names;
 use crate::{BlockId, Error, ParagraphId, TextStyle, section_value, value_link};
@@ -347,6 +348,26 @@ fn unmark(
     Ok(())
 }
 
+fn laid(doc: &AutoCommit, text: &ObjId, (start, end): (usize, usize)) -> Result<Vec<Mark>, Error> {
+    let mut laid = marks::of(doc, text, None)?;
+    laid.retain(|mark| mark.start < end && start < mark.end);
+    Ok(laid)
+}
+
+fn clear(
+    doc: &mut AutoCommit,
+    text: &ObjId,
+    (start, end): (usize, usize),
+    goes: impl Fn(&str) -> bool,
+) -> Result<(), Error> {
+    let laid = laid(doc, text, (start, end))?;
+    let names: BTreeSet<&str> = laid.iter().map(Mark::name).collect();
+    for name in names.into_iter().filter(|name| goes(name)) {
+        unmark(doc, text, start, end, name)?;
+    }
+    Ok(())
+}
+
 fn marks_at(doc: &AutoCommit, text: &ObjId, at: usize) -> Result<Vec<TextMark>, Error> {
     Ok(found(Some(&doc.get_marks(text, at, None)?)))
 }
@@ -432,7 +453,9 @@ pub(crate) fn edit(doc: &mut AutoCommit, text: &ObjId, edit: &SectionEdit) -> Re
                 return Err(Error::OutOfRange);
             }
             let found = marker(doc, text, *at).ok_or(Error::OutOfRange)?;
-            doc.put(&found, INDENT, u64::from(*level))?;
+            if indent_of(doc, &found)? != u64::from(*level) {
+                doc.put(&found, INDENT, u64::from(*level))?;
+            }
         }
         SectionEdit::Append { style } => {
             let end = doc.length(text);
@@ -440,7 +463,10 @@ pub(crate) fn edit(doc: &mut AutoCommit, text: &ObjId, edit: &SectionEdit) -> Re
         }
         SectionEdit::Style { at, style } => {
             let found = marker(doc, text, *at).ok_or(Error::OutOfRange)?;
-            doc.put(&found, STYLE, model::style_name(*style)?)?;
+            let name = model::style_name(*style)?;
+            if model::style(model::string(doc, &found, STYLE).as_deref()) != *style {
+                doc.put(&found, STYLE, name)?;
+            }
         }
         SectionEdit::Mark {
             start,
@@ -448,7 +474,14 @@ pub(crate) fn edit(doc: &mut AutoCommit, text: &ObjId, edit: &SectionEdit) -> Re
             mark: added,
         } => {
             range(doc, text, *start, *end)?;
-            mark(doc, text, *start, *end, added)?;
+            let laid = laid(doc, text, (*start, *end))?;
+            let stands = laid.iter().any(|known| {
+                let known_as = TextMark::of(known.name(), known.value());
+                known.start <= *start && *end <= known.end && known_as.as_ref() == Some(added)
+            });
+            if !stands {
+                mark(doc, text, *start, *end, added)?;
+            }
         }
         SectionEdit::Unmark {
             start,
@@ -456,13 +489,11 @@ pub(crate) fn edit(doc: &mut AutoCommit, text: &ObjId, edit: &SectionEdit) -> Re
             mark: removed,
         } => {
             range(doc, text, *start, *end)?;
-            unmark(doc, text, *start, *end, removed.name())?;
+            clear(doc, text, (*start, *end), |name| name == removed.name())?;
         }
         SectionEdit::Clear { start, end } => {
             range(doc, text, *start, *end)?;
-            for name in MARKS {
-                unmark(doc, text, *start, *end, name)?;
-            }
+            clear(doc, text, (*start, *end), |name| MARKS.contains(&name))?;
         }
         SectionEdit::Value { .. } => return Err(Error::WrongKind),
     }
@@ -479,8 +510,11 @@ pub(crate) struct ValueRun {
 }
 
 pub(crate) fn value_runs(doc: &AutoCommit, text: &ObjId) -> Result<Vec<ValueRun>, Error> {
-    let mut runs: Vec<ValueRun> = doc
-        .marks(text)?
+    Ok(runs_among(&marks::of_text(doc, text)?))
+}
+
+pub(crate) fn runs_among(marks: &[Mark]) -> Vec<ValueRun> {
+    let mut runs: Vec<ValueRun> = marks
         .iter()
         .filter_map(|found| match TextMark::of(found.name(), found.value()) {
             Some(TextMark::Value { formula, shown, id }) => Some(ValueRun {
@@ -494,7 +528,7 @@ pub(crate) fn value_runs(doc: &AutoCommit, text: &ObjId) -> Result<Vec<ValueRun>
         })
         .collect();
     runs.sort_by_key(|run| run.start);
-    Ok(runs)
+    runs
 }
 
 pub(crate) fn set_value(
@@ -518,16 +552,15 @@ fn is_legacy_value(name: &str, value: &ScalarValue) -> bool {
         && TextMark::of(name, value).is_none()
 }
 
-pub(crate) fn has_legacy_values(doc: &AutoCommit, text: &ObjId) -> Result<bool, Error> {
-    let marks = doc.marks(text)?;
-    Ok(marks
+pub(crate) fn has_legacy_value(marks: &[Mark]) -> bool {
+    marks
         .iter()
-        .any(|found| is_legacy_value(found.name(), found.value())))
+        .any(|found| is_legacy_value(found.name(), found.value()))
 }
 
 pub(crate) fn migrate_values(doc: &mut AutoCommit, text: &ObjId) -> Result<bool, Error> {
     let mut legacy = Vec::new();
-    for found in doc.marks(text)?.iter() {
+    for found in marks::of_text(doc, text)?.iter() {
         if let ScalarValue::Str(formula) = found.value()
             && is_legacy_value(found.name(), found.value())
         {
@@ -603,8 +636,7 @@ fn read_legacy_paragraph(doc: &AutoCommit, block: &str) -> Result<LegacyParagrap
             marks: Vec::new(),
         });
     };
-    let marks = doc
-        .marks(&text)?
+    let marks = marks::of(doc, &text, None)?
         .iter()
         .map(|found| {
             (
@@ -771,8 +803,7 @@ pub(crate) fn write_lines(
     }
     if !fresh {
         exact(doc, text, (gap.at, at), &[])?;
-        let around: HashSet<&str> = doc
-            .marks(text)?
+        let around: HashSet<&str> = marks::of(doc, text, None)?
             .iter()
             .filter(|mark| mark.start < at && gap.at < mark.end)
             .filter_map(|mark| TextMark::of(mark.name(), mark.value()))

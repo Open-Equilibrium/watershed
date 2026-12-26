@@ -4,7 +4,7 @@ use automerge::{AutoCommit, ChangeHash, ObjId};
 
 use crate::calculation;
 use crate::database::{self, Named};
-use crate::model;
+use crate::model::{self, Earlier};
 use crate::order::Order;
 use crate::revision::HISTORY_BATCH;
 use crate::revision_restore::{lost_views, views_in};
@@ -91,7 +91,7 @@ pub struct VersionChanges {
 pub(crate) struct PageThen {
     pub(crate) page: PageId,
     pub(crate) action: Action,
-    pub(crate) doc: AutoCommit,
+    pub(crate) doc: Earlier,
     pub(crate) heads: HashMap<Document, Vec<ChangeHash>>,
     pub(crate) views: Vec<View>,
     since: Since,
@@ -377,7 +377,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         document: &Document,
         then: &PageThen,
-    ) -> Result<Option<AutoCommit>, Error> {
+    ) -> Result<Option<Earlier>, Error> {
         let Some(heads) = then.heads.get(document) else {
             return Ok(None);
         };
@@ -385,7 +385,7 @@ impl<S: Store> Workspace<S> {
         if !model::has_all(doc, heads) {
             return Ok(None);
         }
-        model::show_at(doc, heads, crate::root_map::names(document)).map(Some)
+        model::earlier(doc, heads).map(Some)
     }
 
     pub(crate) fn unseen_targets(

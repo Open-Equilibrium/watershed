@@ -141,7 +141,7 @@ impl<S: Store> Workspace<S> {
                     block.files.push(DraftChange {
                         path: String::new(),
                         kind: ChangeKind::Changed,
-                        lines: changed_lines(&was, &now),
+                        lines: changed_lines(&was, &now, 3),
                     });
                 }
             }

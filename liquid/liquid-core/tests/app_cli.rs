@@ -589,7 +589,14 @@ fn the_check_names_links_that_open_nothing() {
     let shown = far["ui"].as_str().unwrap();
     assert!(shown.contains("a -> https://example.com/a"), "{shown}");
     let long = format!("https://a.com/{}", "x".repeat(2048));
-    for dead in ["mailto:a@b.c", "/a", "file:///a", &long] {
+    for dead in [
+        "mailto:a@b.c",
+        "/a",
+        "file:///a",
+        "https://",
+        "https://a.com:99999",
+        &long,
+    ] {
         s.write("ui.tsx", &links(&format!("<a href=\"{dead}\">x</a>")))
             .unwrap();
         let check = s.run("app check", json!({})).unwrap();

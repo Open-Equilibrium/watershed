@@ -8,7 +8,7 @@ use crate::database::Waiting;
 use crate::entry_map;
 use crate::inverse::Gone;
 use crate::joined;
-use crate::model;
+use crate::model::{self, Earlier};
 use crate::order::Order;
 use crate::page_begun;
 use crate::revision::{HISTORY_BATCH, Parts, RowPage, SAVE_POINT_GAP_MS, Version};
@@ -296,13 +296,13 @@ impl<S: Store> Workspace<S> {
         &mut self,
         page: &PageId,
         to: &Action,
-    ) -> Result<Option<AutoCommit>, Error> {
+    ) -> Result<Option<Earlier>, Error> {
         let shown = Document::Page(page.clone());
         let heads = self.heads_at(std::slice::from_ref(&shown), to)?.pop();
         let doc = self.doc(&shown)?;
         heads
             .filter(|(_, heads)| model::has_all(doc, heads))
-            .map(|(_, heads)| model::show_at(doc, &heads, root_map::PAGE))
+            .map(|(_, heads)| model::earlier(doc, &heads))
             .transpose()
     }
 
@@ -531,7 +531,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         page: &PageId,
         to: &Action,
-    ) -> Result<Option<(RowAt, AutoCommit)>, Error> {
+    ) -> Result<Option<(RowAt, Earlier)>, Error> {
         let Some((table, row)) = self.row_of(page)? else {
             return Ok(None);
         };
@@ -547,7 +547,7 @@ impl<S: Store> Workspace<S> {
                 purged = true;
                 continue;
             }
-            let then = model::show_at(doc, &heads, root_map::TABLE)?;
+            let then = model::earlier(doc, &heads)?;
             match database::row_exists(&then, &table, &row) {
                 Err(Error::NotFound) => {}
                 found => return found.map(|()| Some(((table, row), then))),
@@ -724,7 +724,7 @@ impl<S: Store> Workspace<S> {
         let action = self.target(to)?;
         self.hold_as_stored(page)?;
         let shown = Document::Page(page.clone());
-        let views = views_in(self.page_then(page, &action)?.as_ref());
+        let views = views_in(self.page_then(page, &action)?.as_deref());
         let documents = if self.row_of(page)?.is_some() {
             vec![shown.clone()]
         } else {

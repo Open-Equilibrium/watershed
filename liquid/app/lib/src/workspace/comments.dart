@@ -30,10 +30,19 @@ class PageComments(
   final bool closed = false,
 }) extends ChangeNotifier {
   this {
-    _changes = follow(
-      state.workspace,
-      BridgeResource(kind: .comments, page: page),
-    ).skip(1).listen((_) => unawaited(read()), onError: _failed);
+    _changes =
+        follow(
+          state.workspace,
+          BridgeResource(kind: .comments, page: page),
+        ).listen((change) {
+          final standing = _seen.announced == null;
+          _seen.heard(change.seq);
+          if (standing) {
+            _seen.shows(change.seq);
+          } else if (_writes == 0 && !_seen.current) {
+            unawaited(read());
+          }
+        }, onError: _failed);
     unawaited(read());
   }
 
@@ -49,6 +58,8 @@ class PageComments(
   String? answered;
   String? edited;
   late final StreamSubscription<BridgeChange> _changes;
+  final _seen = SeenChanges();
+  var _writes = 0;
   var _reads = 0;
   var _disposed = false;
 
@@ -62,6 +73,7 @@ class PageComments(
 
   Future<void> read() async {
     final read = ++_reads;
+    final announced = _writes == 0 ? _seen.announced : null;
     if (state.unsaved.holds(page)) {
       loaded = true;
       return;
@@ -76,13 +88,16 @@ class PageComments(
         if (_disposed || read != _reads) return;
         all.addAll(part?.comments ?? const []);
       } while (part?.comments.length == _loadedAtOnce);
+      _seen.shows(announced);
       _all = all;
       loaded = true;
       open = part?.open.toInt() ?? 0;
       resolved = part?.resolved.toInt() ?? 0;
       notifyListeners();
     } on Object catch (error) {
-      if (read == _reads) _failed(error);
+      if (read != _reads) return;
+      _seen.forget();
+      _failed(error);
     }
   }
 
@@ -119,15 +134,19 @@ class PageComments(
   Future<bool> write(BridgeMutation change) =>
       _write(() => state.apply(change));
 
-  Future<bool> _write(Future<Object?> Function() change) async {
+  Future<bool> _write(Future<BridgeApplied> Function() change) async {
+    _writes++;
+    var stored = false;
     try {
-      await change();
+      _seen.wrote(await change());
+      stored = true;
     } on Object catch (error) {
       state.report('Liquid did not change the comments: $error');
-      return false;
+    } finally {
+      _writes--;
     }
-    if (!_disposed) await read();
-    return true;
+    if (!_disposed && (stored || !_seen.current)) await read();
+    return stored;
   }
 
   Future<bool> add(String text, {String? to}) => _write(() async {

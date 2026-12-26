@@ -247,9 +247,9 @@ impl Reviewed {
     }
 }
 
-fn code_text(doc: &AutoCommit) -> String {
-    model::child(doc, &ROOT, TEXT)
-        .and_then(|text| doc.text(&text).ok())
+fn code_text(doc: &AutoCommit, heads: &[ChangeHash]) -> String {
+    let text = doc.get_at(ROOT, TEXT, heads).ok().flatten();
+    text.and_then(|(_, text)| doc.text_at(&text, heads).ok())
         .unwrap_or_default()
 }
 
@@ -589,9 +589,7 @@ impl<S: Store> Workspace<S> {
                     Some(line) => line,
                     None => {
                         let deps = change.deps.to_vec();
-                        let before = code_text(&doc.fork_at(&deps)?);
-                        let after = code_text(&doc.fork_at([*hash])?);
-                        changed_line(&before, &after)
+                        changed_line(&code_text(doc, &deps), &code_text(doc, &[*hash]))
                     }
                 };
                 self.reviewed.lines.insert(*hash, line);

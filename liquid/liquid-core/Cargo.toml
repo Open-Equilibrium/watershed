@@ -29,6 +29,7 @@ sha2.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 unicode-segmentation.workspace = true
+url.workspace = true
 visible-text.workspace = true
 
 [[example]]
@@ -46,6 +47,10 @@ path = "tests/all.rs"
 [[test]]
 name = "memory"
 path = "tests/memory.rs"
+
+[[test]]
+name = "same_change"
+path = "tests/same_change/main.rs"
 
 [dev-dependencies]
 liquid-app-runtime = { workspace = true, features = ["unconfined-for-tests"] }

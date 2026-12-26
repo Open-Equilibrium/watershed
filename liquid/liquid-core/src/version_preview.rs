@@ -8,8 +8,8 @@ use crate::store::Store;
 use crate::version_since::Since;
 use crate::workspace::Workspace;
 use crate::{
-    ActionId, BlockKind, Document, Error, MemoryStore, PageId, TextMark, View, database, root_map,
-    section, source,
+    ActionId, BlockKind, Document, Error, MemoryStore, PageId, TextMark, View, database, marks,
+    root_map, section, source,
 };
 
 const HELD_AS_COPY: &[u8] = b"copy";
@@ -58,10 +58,13 @@ pub(crate) fn read_as(
     let heads = heads.filter(|heads| model::has_all(doc, heads));
     match (document, heads) {
         (Document::Page(_) | Document::Table(_), Some(heads)) => {
-            model::show_at(doc, heads, root_map::names(document))
+            let mut then = doc.clone();
+            model::show_at(&mut then, heads)?;
+            root_map::complete_shown(&mut then, root_map::names(document))?;
+            Ok(then)
         }
         (Document::Page(_) | Document::Table(_), None) => Ok(doc.clone()),
-        (_, Some(heads)) => model::as_of(doc, heads),
+        (_, Some(heads)) => model::only_until(doc, heads),
         (_, None) => Ok(doc.fork()),
     }
 }
@@ -90,8 +93,8 @@ impl<S: Store> Workspace<S> {
             documents.push(area);
         }
         let action = self.target(to)?;
-        let mut shown = self.page_then(page, &action)?;
-        let views = views_in(shown.as_ref());
+        let shown = self.page_then(page, &action)?;
+        let views = views_in(shown.as_deref());
         documents.extend(self.page_documents_at(page, &views)?);
         if let Some((table, row)) = self.row_of(page)? {
             for (table, _) in self.places_of(&table, &row)? {
@@ -129,7 +132,7 @@ impl<S: Store> Workspace<S> {
                     _ => None,
                 };
                 let mut then = match (&document, targets.get(&document)) {
-                    (Document::Page(_), Some(_)) => shown.take().ok_or(Error::Purged)?,
+                    (Document::Page(_), Some(_)) if shown.is_none() => return Err(Error::Purged),
                     (_, heads) => read_as(&document, doc, heads)?,
                 };
                 match &document {
@@ -191,9 +194,9 @@ impl<S: Store> Workspace<S> {
             let Some(text) = since.section_object(then, view.block.as_str()) else {
                 continue;
             };
-            let reader = since.reader(then, &text);
-            is_legacy |= section::has_legacy_values(reader, &text)?;
-            let runs = section::value_runs(reader, &text)?;
+            let marks = marks::of_text(since.reader(then, &text), &text)?;
+            is_legacy |= section::has_legacy_value(&marks);
+            let runs = section::runs_among(&marks);
             let marks = runs.iter().map(|run| TextMark::Value {
                 formula: run.formula.clone(),
                 shown: String::new(),

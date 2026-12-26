@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::transaction::Transactable;
@@ -7,7 +7,7 @@ use automerge::{AutoCommit, Change, ChangeHash, ObjId, ObjType, Prop, ROOT, Read
 use super::wander::Wander;
 use super::*;
 use crate::inverse::{Step, touched};
-use crate::patch::{Holders, object};
+use crate::patch::{Holders, may_touch, object, of_change};
 use crate::revision_changes::written;
 
 type Path = Vec<(ObjId, Option<String>)>;
@@ -74,6 +74,16 @@ struct Seen {
     hidden: usize,
 }
 
+fn uncovers(change: &Change) -> bool {
+    let operations = change.decode().operations;
+    operations.iter().any(|operation| {
+        matches!(
+            (&operation.key, &operation.action),
+            (Key::Map(_), OpType::Delete)
+        )
+    })
+}
+
 fn compare_paths(doc: &mut AutoCommit, seen: &mut Seen) {
     let changes = doc.get_changes(&[]);
     let mut all = Holders::default();
@@ -102,6 +112,16 @@ fn compare_paths(doc: &mut AutoCommit, seen: &mut Seen) {
             seen.in_lists += usize::from(known.iter().any(|(_, key)| key.is_none()));
             let found = touched(doc, std::slice::from_ref(change));
             assert!(found[held].path == steps(known, held), "{held}");
+        }
+        let patches = of_change(doc, change);
+        let none = (HashSet::new(), HashSet::new());
+        assert!(!may_touch(doc, change, &none.0, &none.1) || uncovers(change));
+        for key in crate::patch::touched(&patches) {
+            assert!(may_touch(doc, change, &HashSet::from([key]), &none.1));
+        }
+        for (holder, _) in patches.iter().flat_map(|patch| &patch.path) {
+            let holder = HashSet::from([holder.clone()]);
+            assert!(may_touch(doc, change, &none.0, &holder));
         }
         let as_before = written_as_before(doc, change);
         assert_eq!(written(doc, &change.hash()), Some(as_before));

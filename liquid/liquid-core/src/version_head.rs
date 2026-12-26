@@ -10,7 +10,7 @@ use crate::version_table::{VersionCell, is_kept, value};
 use crate::version_text;
 use crate::{
     Action, Actor, BlockId, Cell, Database, Document, Error, Field, FieldId, PageId, RowId, Run,
-    Tile, ViewId, Workspace, root_map,
+    Tile, ViewId, Workspace,
 };
 
 #[derive(Default)]
@@ -100,7 +100,8 @@ impl<S: Store> Workspace<S> {
         let doc = self.doc(&area)?;
         let then = match heads {
             Some((_, heads)) if model::has_all(doc, &heads) => {
-                model::any_page(&model::show_at(doc, &heads, root_map::AREA)?, page)
+                let then = model::earlier(doc, &heads)?;
+                model::any_page(&then, page)
             }
             _ => None,
         };
