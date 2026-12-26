@@ -15,6 +15,7 @@ import 'board_binding.dart';
 import 'board_claim.dart';
 import 'board_controller.dart';
 import 'board_painter.dart';
+import 'board_picture.dart';
 import 'ink_geometry.dart';
 import 'shape_snap.dart';
 
@@ -50,6 +51,7 @@ class BoardSurfaceState() extends State<BoardSurface> {
   BoardController get board => widget.board;
   BoardTools get tools => boardTools;
 
+  final _picture = BoardPicture();
   var _draft = Draft.none;
   var _drag = _Drag.none;
   int? _pointer;
@@ -80,6 +82,34 @@ class BoardSurfaceState() extends State<BoardSurface> {
   final _typing = FocusNode(debugLabel: 'Whiteboard text');
 
   Size _size = .zero;
+
+  final _placed = ValueNotifier<Offset?>(null);
+  var _watched = false;
+
+  Offset? _place() {
+    if (!mounted) return null;
+    return switch (context.findRenderObject()) {
+      final RenderBox box when box.attached => MatrixUtils.getAsTranslation(
+        box.getTransformTo(null),
+      ),
+      _ => null,
+    };
+  }
+
+  Listenable _moves(BuildContext context) {
+    if (!_watched) {
+      _watched = true;
+      _watchPlace();
+    }
+    return .merge([_placed, Scrollable.maybeOf(context)?.position]);
+  }
+
+  void _watchPlace() => afterBuild(() {
+    _watched = !identical(_draft, Draft.none);
+    if (!_watched) return;
+    _placed.value = _place();
+    _watchPlace();
+  });
 
   @override
   void initState() {
@@ -124,6 +154,8 @@ class BoardSurfaceState() extends State<BoardSurface> {
     if (pending != null) _commitText(pending);
     _typed.dispose();
     _typing.dispose();
+    _picture.drop();
+    _placed.dispose();
     super.dispose();
   }
 
@@ -263,7 +295,7 @@ class BoardSurfaceState() extends State<BoardSurface> {
       _held = false;
       board.release();
     }
-    setState(() => _draft = Draft.none);
+    if (mounted) setState(() => _draft = Draft.none);
   }
 
   double _pressure(PointerEvent event) =>
@@ -595,17 +627,24 @@ class BoardSurfaceState() extends State<BoardSurface> {
                         : tools.tool == .selectText
                         ? SystemMouseCursors.text
                         : SystemMouseCursors.precise,
-                    child: CustomPaint(
-                      key: const Key('whiteboard canvas'),
-                      size: .infinite,
-                      painter: BoardPainter(
-                        board: board,
-                        ws: ws,
-                        draft: _draft,
-                        hidden: const {},
-                        editing: text?.id,
-                        dots: widget.focused && !board.paged,
-                        pixelRatio: MediaQuery.devicePixelRatioOf(context),
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        key: const Key('whiteboard canvas'),
+                        size: .infinite,
+                        painter: BoardPainter(
+                          board: board,
+                          ws: ws,
+                          draft: _draft,
+                          hidden: const {},
+                          editing: text?.id,
+                          dots: widget.focused && !board.paged,
+                          pixelRatio: MediaQuery.devicePixelRatioOf(context),
+                          kept: _picture,
+                          place: _place,
+                          moved: board.paged || identical(_draft, Draft.none)
+                              ? null
+                              : _moves(context),
+                        ),
                       ),
                     ),
                   ),

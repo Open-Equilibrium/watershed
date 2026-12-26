@@ -59,6 +59,7 @@ mod workspace;
 #[test]
 fn this_program_names_every_test_file() {
     let named = include_str!("all.rs");
+    let own = include_str!("../Cargo.toml");
     let tests = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
     let missing: Vec<String> = std::fs::read_dir(tests)
         .unwrap()
@@ -67,12 +68,12 @@ fn this_program_names_every_test_file() {
             path.extension().is_some_and(|kind| kind == "rs") || path.join("main.rs").exists()
         })
         .map(|path| path.file_stem().unwrap().to_str().unwrap().to_owned())
-        .filter(|name| !["all", "memory"].contains(&name.as_str()))
         .filter(|name| !named.lines().any(|line| line == format!("mod {name};")))
+        .filter(|name| !own.lines().any(|line| line == format!("name = \"{name}\"")))
         .collect();
     assert_eq!(
         missing,
         Vec::<String>::new(),
-        "tests/all.rs does not name them, so they never run"
+        "neither tests/all.rs nor Cargo.toml names them, so they never run"
     );
 }

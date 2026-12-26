@@ -253,6 +253,60 @@ void main() {
     expect(shown(), 'Our Plan');
   });
 
+  testWidgets('letters typed while a formatting change that changes nothing is '
+      'being written stay, and nothing is told', (tester) async {
+    await kit.show(tester, const [TextPart('Plan')]);
+    await place(tester, 0, (para: 0, offset: 0));
+    final told = <String>[];
+    kit.workspace.notify = (level, text, {undo, open, openLabel}) =>
+        told.add(text);
+    for (var time = 0; time < 2; time++) {
+      final gate = kit.core.gate = Completer<void>();
+      kit.core.gatedKinds = {.editSection};
+      editorOf(tester, 0)
+        ..select((para: 0, offset: 0), (para: 0, offset: 4))
+        ..clearMarks()
+        ..select((para: 0, offset: 4 + time));
+      await typeIn(tester, 's');
+      gate.complete();
+      await tester.pumpAndSettle();
+    }
+    expect(sections(), [
+      ['Planss'],
+    ]);
+    expect(told, isEmpty);
+    elsewhere(edit(.insert, at: 1, text: 'Our '));
+    await tester.pumpAndSettle();
+    expect(editorOf(tester, 0).model.paras.single.text, 'Our Planss');
+  });
+
+  testWidgets('letters typed while a formatting change is refused stay', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Plan')]);
+    await place(tester, 0, (para: 0, offset: 0));
+    final gate = kit.core.gate = Completer<void>();
+    kit.core
+      ..gatedKinds = {.editSection}
+      ..refuseNext = 1;
+    editorOf(tester, 0)
+      ..select((para: 0, offset: 0), (para: 0, offset: 4))
+      ..toggle(.bold)
+      ..select((para: 0, offset: 4));
+    await typeIn(tester, 's');
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(sections(), [
+      ['Plans'],
+    ]);
+    final model = editorOf(tester, 0).model;
+    expect(model.paras.single.text, 'Plans');
+    expect(
+      model.covered((para: 0, offset: 0), (para: 0, offset: 4), .bold),
+      isFalse,
+    );
+  });
+
   testWidgets('a Page keeps the heights of its Blocks as one value and reads '
       'them back at once', (tester) async {
     await kit.show(tester, [

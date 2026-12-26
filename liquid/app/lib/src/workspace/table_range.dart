@@ -29,8 +29,10 @@ class const CellRange(
   int get width => right - left + 1;
   bool get single => height == 1 && width == 1;
 
+  bool meets(int row) => row >= top && row <= bottom;
+
   bool holds(int row, int field) =>
-      row >= top && row <= bottom && field >= left && field <= right;
+      meets(row) && field >= left && field <= right;
 
   @override
   bool operator ==(Object other) =>

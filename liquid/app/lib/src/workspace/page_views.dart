@@ -542,12 +542,15 @@ class PageViews(final WorkspaceState state, final String page)
   final _pending = <String, int>{};
   final _sent = <String, int>{};
   final _settled = StreamController<String>.broadcast();
+  final _refused = StreamController<String>.broadcast(sync: true);
   final _written = StreamController<void>.broadcast();
 
   int pending(String block) => _pending[block] ?? 0;
   int sent(String block) => _sent[block] ?? 0;
 
   Stream<String> get settled => _settled.stream;
+
+  Stream<String> get refused => _refused.stream;
 
   Stream<void> get written => _written.stream;
 
@@ -633,6 +636,7 @@ class PageViews(final WorkspaceState state, final String page)
     BridgeMutation change,
     List<String> blocks, {
     EditChain? chain,
+    SeenChanges? shownIn,
     bool Function(Object error)? shouldReport,
   }) async {
     for (final block in blocks) {
@@ -640,11 +644,16 @@ class PageViews(final WorkspaceState state, final String page)
       _sent[block] = sent(block) + 1;
     }
     try {
-      return await state.apply(
+      final applied = await state.apply(
         change,
         chain: chain,
         shouldReport: shouldReport,
       );
+      shownIn?.wrote(applied);
+      return applied;
+    } on Object {
+      if (!_disposed) blocks.forEach(_refused.add);
+      rethrow;
     } finally {
       for (final block in blocks) {
         final left = _pending[block] = pending(block) - 1;
@@ -736,6 +745,7 @@ class PageViews(final WorkspaceState state, final String page)
     focusBlock.dispose();
     ready.dispose();
     unawaited(_settled.close());
+    unawaited(_refused.close());
     unawaited(_written.close());
     super.dispose();
   }
