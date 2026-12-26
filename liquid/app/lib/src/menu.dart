@@ -33,6 +33,7 @@ final class MenuRow extends MenuEntry {
     this.wrap = false,
     this.pin,
   }) : child = null,
+       onMenu = null,
        submenuLabel = null,
        submenu = null;
 
@@ -53,6 +54,7 @@ final class MenuRow extends MenuEntry {
        danger = false,
        wrap = false,
        pin = null,
+       onMenu = null,
        child = null;
 
   const MenuRow.custom({
@@ -63,6 +65,7 @@ final class MenuRow extends MenuEntry {
     this.trailing,
     this.checked = false,
     this.disabledReason,
+    this.onMenu,
   }) : label = null,
        lead = null,
        icon = null,
@@ -79,6 +82,7 @@ final class MenuRow extends MenuEntry {
   final String? lead;
   final Widget? child;
   final VoidCallback? onTap;
+  final ValueChanged<Offset>? onMenu;
   final MenuPin? pin;
   final IconData? icon;
   final Widget? leading;
@@ -380,6 +384,10 @@ class _MenuState() extends State<Menu> {
       child: GestureDetector(
         behavior: .opaque,
         onTap: row.onTap ?? (submenu == null ? null : () => _toggle(top)),
+        onSecondaryTapUp: switch (row.onMenu) {
+          final open? => (details) => open(details.globalPosition),
+          null => null,
+        },
         child: Opacity(
           opacity: enabled ? 1 : 0.45,
           child: Container(

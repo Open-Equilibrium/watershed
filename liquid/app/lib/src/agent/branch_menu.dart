@@ -429,19 +429,17 @@ class _BranchPickerState() extends State<_BranchPicker> {
               ),
             ),
       onTap: _running ? null : () => _take(pick),
-      child: GestureDetector(
-        onSecondaryTapUp: switch (pick) {
-          _Switch(:final ref) => (details) => unawaited(
-            _copyName(context, widget.state, ref.name, details.globalPosition),
-          ),
-          _ => null,
-        },
-        child: Text(
-          name,
-          style: monoStyle(context, color: ws.text),
-          maxLines: 1,
-          overflow: .ellipsis,
+      onMenu: switch (pick) {
+        _Switch(:final ref) => (at) => unawaited(
+          _copyName(context, widget.state, ref.name, at),
         ),
+        _ => null,
+      },
+      child: Text(
+        name,
+        style: monoStyle(context, color: ws.text),
+        maxLines: 1,
+        overflow: .ellipsis,
       ),
     );
   }

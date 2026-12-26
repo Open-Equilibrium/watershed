@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/branch_menu.dart';
@@ -63,6 +64,11 @@ void main() {
     for (final detail in ['current', 'default', 'worktree', 'remote']) {
       expectOne(find.text(detail));
     }
+    final name = await copied(tester, () async {
+      await tap(tester, find.text('remote'), buttons: kSecondaryButton);
+      await tap(tester, find.text('Copy branch name'));
+    });
+    expect(name, 'origin/fix');
     await search(tester, 'fea');
     expectNone(find.text('main'));
     expectOne(find.text('Create new ref “fea”'));
