@@ -298,6 +298,7 @@ fn an_edit_of_a_section_that_changes_nothing_succeeds_and_leaves_no_action() {
             url: url.map(Into::into),
             formula: None,
             shown: None,
+            problem: None,
         }],
         ..section_edit(Mark, 1, 5)
     };
