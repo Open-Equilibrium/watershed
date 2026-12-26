@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../opened_field.dart';
 import '../shortcuts/keymap.dart';
 import '../terminal/terminal_theme.dart';
 import '../terminal/thread_terminal.dart';
@@ -255,7 +256,10 @@ class _PaneState() extends State<_Pane> {
     final search = terminal.controller.search;
     return CallbackShortcuts(
       bindings: Fixed.findInTerminal.bind([
-        () => terminal.finding.value = true,
+        () {
+          if (!terminal.finding.value) letOpenedFieldFocus();
+          terminal.finding.value = true;
+        },
       ]),
       child: Stack(
         children: [

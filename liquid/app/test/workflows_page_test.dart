@@ -370,8 +370,10 @@ void main() {
         final host = await pumpPage(tester)
           ..workflowFiles = files;
         await tap(tester, find.text('Definitions'));
+        await holdFocus(tester);
         await tap(tester, find.text('New file'));
-        await tester.enterText(
+        await typeAtOnce(
+          tester,
           find.byKey(const ValueKey('workflow file name')),
           'deploy',
         );

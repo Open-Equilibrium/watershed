@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
+import '../opened_field.dart';
 import '../rust/api/provider_setup.dart';
 import '../rust/api/session.dart';
 import '../theme/theme.dart';
@@ -297,7 +298,10 @@ class _CustomModelsState() extends State<CustomModels> {
           child: GhostButton(
             label: 'Add custom model',
             focusable: true,
-            onPressed: () => setState(() => _adding = true),
+            onPressed: () => setState(() {
+              letOpenedFieldFocus();
+              _adding = true;
+            }),
           ),
         ),
     ],

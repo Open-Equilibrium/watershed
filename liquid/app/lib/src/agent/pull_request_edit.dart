@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../opened_field.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
@@ -33,6 +34,7 @@ class PullRequestEdit() extends ChangeNotifier {
   };
 
   void begin(String shown) {
+    letOpenedFieldFocus();
     text.text = _latest(shown);
     _show(editing: true);
   }

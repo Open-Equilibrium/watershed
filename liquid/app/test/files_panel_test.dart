@@ -1013,7 +1013,7 @@ void main() {
 
     await select(0, 3);
     await tap(tester, find.text('Comment'));
-    await typeInto(
+    await typeAtOnce(
       tester,
       find.byKey(const Key('diff-comment-field')),
       'Rename this.',

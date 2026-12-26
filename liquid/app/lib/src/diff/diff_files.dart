@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../opened_field.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
 import '../shortcuts/keymap.dart';
@@ -137,6 +138,7 @@ mixin DiffFiles<T extends StatefulWidget> on State<T> {
     note: note,
     text: text,
     onSelect: (path, index, {required extend}) => setState(() {
+      letOpenedFieldFocus();
       final from = switch (commentDraft) {
         final draft?
             when extend &&

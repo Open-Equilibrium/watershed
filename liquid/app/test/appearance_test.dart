@@ -348,6 +348,7 @@ void main() {
       await tap(tester, button);
     }
 
+    final held = await holdFocus(tester);
     await open('Interface font family: System default');
     expectOne(find.text('default'));
     expect(find.text('.Hidden'), findsNothing);
@@ -355,13 +356,13 @@ void main() {
       tester.widget<Text>(find.text('Zapfino')).style!.fontFamily,
       'Zapfino',
     );
-    await tester.enterText(find.byKey(const Key('font search')), 'zap');
-    await tester.pump();
+    await typeAtOnce(tester, find.byKey(const Key('font search')), 'zap');
     expect(find.text('Monaco'), findsNothing);
     await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(look().interfaceFont, 'Zapfino');
     expect(find.byKey(const Key('font search')), findsNothing);
+    expect(held.hasPrimaryFocus, isTrue);
 
     await open('Interface font family: Zapfino');
     await tester.enterText(find.byKey(const Key('font search')), 'nothing');

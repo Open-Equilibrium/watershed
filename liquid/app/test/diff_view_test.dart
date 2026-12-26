@@ -149,19 +149,36 @@ void main() {
           name: '@@ -0,0 +1 @@\n+$name\n',
       },
     );
+    final header = headerOf('src/b.txt');
     expect(ringedHeaders(tester), isEmpty);
+    await key(tester, .arrowDown);
+    expect(tester.getSemantics(header), isSemantics(hasSelectedState: false));
+    await key(tester, .arrowUp);
     await tap(tester, find.text('Hide file tree'));
     expect(ringedHeaders(tester), ['a.txt']);
+    expectAnnounced(tester, 'a.txt');
     await key(tester, .arrowDown);
     expect(ringedHeaders(tester), ['src/b.txt']);
+    expectAnnounced(tester, 'src/b.txt');
     await key(tester, .arrowLeft);
     expect(ringedHeaders(tester), ['a.txt']);
     await key(tester, .arrowRight);
     expect(ringedHeaders(tester), ['src/b.txt']);
 
+    final field = find.byKey(const Key('diff-comment-field'));
     await tap(tester, find.bySemanticsLabel('Comment on line 1').first);
-    await tap(tester, find.byKey(const Key('diff-comment-field')));
+    await typeAtOnce(tester, field, 'Why');
     expect(ringedHeaders(tester), isEmpty);
+    expect(tester.getSemantics(header), isSemantics(isLiveRegion: false));
+
+    final composer = find.byKey(const Key('composer'));
+    await writeIn(tester, composer, 'Fix');
+    final before = tester.element(field);
+    final state = tester.widget<AgentShell>(find.byType(AgentShell)).state!;
+    state.thread.diff.changed.value = [...project.session.changes];
+    await tester.pumpAndSettle();
+    expect(tester.element(field), isNot(same(before)));
+    expect(textIn(tester, composer).focus.hasPrimaryFocus, isTrue);
   });
 
   testWidgets('⌥↓ and ⌥↑ go to the next change, also in the next file, and ↓ '

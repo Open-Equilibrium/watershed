@@ -163,6 +163,15 @@ void main() {
     expect(ringedHeaders(tester), ['src/a.rs']);
     await key(tester, .arrowDown);
     expect(ringedHeaders(tester), ['README.md']);
+    expectAnnounced(tester, 'README.md');
+
+    await tap(tester, find.bySemanticsLabel('Comment on line 2'));
+    await typeAtOnce(
+      tester,
+      find.byKey(const Key('diff-comment-field')),
+      'Why',
+    );
+    await tap(tester, find.text('Cancel'));
 
     await tap(tester, find.text('Show file tree'));
     expect(ringedHeaders(tester), isEmpty);
@@ -361,8 +370,10 @@ void main() {
       threads: [threadOf('t1', path: 'src/a.rs', line: 2, canEdit: true)],
       detail: pullRequestDetailOf(editComment: true),
     );
+    await holdFocus(tester);
     await tap(tester, find.byTooltip('Edit comment'));
     final edit = find.byKey(const Key('edit t1-1'));
+    expect(textIn(tester, edit).focus.hasPrimaryFocus, isTrue);
     await typeInto(tester, edit, 'a' * (commentMaxLength + 1));
     expect(textIn(tester, edit).controller.text, hasLength(commentMaxLength));
     await typeInto(tester, edit, 'Renamed');

@@ -11,6 +11,7 @@ import '../diff/revert_dialog.dart';
 import '../format.dart';
 import '../found_text.dart';
 import '../listening.dart';
+import '../opened_field.dart';
 import '../rust/api/events.dart';
 import '../rust/api/timeline.dart';
 import '../session/session_state.dart';
@@ -297,9 +298,14 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
     _scrolled();
   }
 
+  void _findToggled() {
+    if (widget.finding!.value) letOpenedFieldFocus();
+  }
+
   @override
   void initState() {
     super.initState();
+    listen(widget.finding, _findToggled);
     listen(widget.state.scrollChatTo, _scrollRequested);
     listen(widget.state.scrollChatToEnd, _scrollToEnd);
     listen(widget.state.stepChat, _stepRequested);

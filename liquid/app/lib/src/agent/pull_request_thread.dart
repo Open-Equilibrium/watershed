@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../comment_field.dart';
 import '../controls.dart';
+import '../opened_field.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/review_drafts.dart';
@@ -117,6 +118,7 @@ class _PullRequestThreadViewState() extends State<PullRequestThreadView> {
   }
 
   void _startEdit(BridgeThreadComment comment) => setState(() {
+    letOpenedFieldFocus();
     _editing = comment.id;
     _edit.text = comment.body;
   });

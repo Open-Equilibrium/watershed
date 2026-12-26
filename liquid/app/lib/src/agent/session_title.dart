@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../listening.dart';
+import '../opened_field.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../session/session_state.dart';
 import '../text.dart';
@@ -43,6 +44,7 @@ class _SessionTitleState()
   }
 
   void _begin() {
+    letOpenedFieldFocus();
     final title = _thread.sessionTitle.value ?? '';
     writeText(_field, textAtEnd(title));
     setState(() => _renaming = true);

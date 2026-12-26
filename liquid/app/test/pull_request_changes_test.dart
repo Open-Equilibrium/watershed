@@ -109,8 +109,9 @@ void main() {
       pullRequestDetailOf(can: abilitiesOf(edit: true)),
     );
     final field = find.byKey(const Key('Pull request title'));
+    await holdFocus(tester);
     await tap(tester, find.byTooltip('Edit title'));
-    await tester.enterText(field, '   ');
+    await typeAtOnce(tester, field, '   ');
     await tap(tester, find.text('Save'));
     expect(git.calls, isEmpty);
     await tap(tester, find.byTooltip('Edit title'));
@@ -278,9 +279,9 @@ void main() {
     ]);
 
     git.calls.clear();
+    final held = await holdFocus(tester);
     await tap(tester, find.byTooltip('Change labels'));
-    await tester.enterText(find.byKey(const Key('candidate search')), 'doc');
-    await tester.pumpAndSettle();
+    await typeAtOnce(tester, find.byKey(const Key('candidate search')), 'doc');
     await tap(tester, find.text('docs'));
     await tester.enterText(find.byKey(const Key('candidate search')), 'x');
     await tester.pumpAndSettle();
@@ -289,6 +290,7 @@ void main() {
     await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expect(shown.notice.value?.text, startsWith('Could not put docs on'));
+    expect(held.hasPrimaryFocus, isTrue);
   });
 
   testWidgets('what is typed before the people are read is searched once '

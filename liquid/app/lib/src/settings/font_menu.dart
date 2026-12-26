@@ -33,15 +33,17 @@ class _FontMenuState() extends State<FontMenu> {
     width: WsMetrics.widthMenu,
     height: _searchHeight + _listHeight,
     onTapOutside: (_) => _menu.hide(),
-    menu: (_) => _FontList(
-      families: widget.families,
-      value: widget.value,
-      standard: widget.standard,
-      onLeave: _menu.hide,
-      onChosen: (family) {
-        _menu.hide();
-        widget.onChanged(family);
-      },
+    menu: (_) => FocusScope(
+      child: _FontList(
+        families: widget.families,
+        value: widget.value,
+        standard: widget.standard,
+        onLeave: _menu.hide,
+        onChosen: (family) {
+          _menu.hide();
+          widget.onChanged(family);
+        },
+      ),
     ),
     child: SecondaryButton(
       label: widget.value.isEmpty ? widget.standard : widget.value,

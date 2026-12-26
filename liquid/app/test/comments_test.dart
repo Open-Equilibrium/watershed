@@ -5,6 +5,7 @@ import 'package:liquid/src/links/thread_link.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'comments_kit.dart';
+import 'focus_kit.dart';
 
 final _write = find.byKey(const Key('write comment'));
 
@@ -73,9 +74,12 @@ void main() {
       final first = kit.comment(page, 'First');
       kit.comment(page, 'Second');
       await kit.openRow(tester, 't1');
+      await holdFocus(tester);
       await tester.tap(find.byKey(ValueKey('answer comment $first')));
       await tester.pumpAndSettle();
       final box = find.byKey(ValueKey('answer $first'));
+      final field = inside(box, find.byType(TextField));
+      expect(textIn(tester, field).focus.hasPrimaryFocus, isTrue);
       expect(
         tester.getTopLeft(box).dy,
         lessThan(tester.getTopLeft(find.text('Second')).dy),
@@ -143,9 +147,10 @@ void main() {
     final mine = kit.comment(page, 'Mine');
     final theirs = kit.byAgent(page, 'Theirs');
     await kit.openRow(tester, 't1');
+    await holdFocus(tester);
     await _choose(tester, mine, 'edit comment');
     final box = find.byKey(ValueKey('edit $mine'));
-    await tester.enterText(_inBox(box), 'Mine, now better');
+    await typeAtOnce(tester, _inBox(box), 'Mine, now better');
     await tester.sendKeyDownEvent(.meta);
     await tester.sendKeyEvent(.enter);
     await tester.sendKeyUpEvent(.meta);

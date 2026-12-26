@@ -878,8 +878,9 @@ void main() {
         _status(null, instance: 'pi', driver: 'pi', name: 'Pi'),
       ]);
       expectOne(find.text('gpt-6-preview'));
+      await holdFocus(tester);
       await tap(tester, find.text('Add custom model'));
-      await typeInto(tester, find.byType(TextField), ' gpt-7 ');
+      await typeAtOnce(tester, find.byType(TextField), ' gpt-7 ');
       await tester.testTextInput.receiveAction(.done);
       await tester.pumpAndSettle();
       expect(host.calls, contains('add model codex gpt-7'));

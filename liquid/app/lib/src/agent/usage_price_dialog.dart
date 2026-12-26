@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../menu.dart';
+import '../opened_field.dart';
 import '../owned_subtree.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
@@ -168,8 +169,10 @@ class _PriceDialogState() extends State<_PriceDialog> {
     _forget();
   });
 
-  void _add() =>
-      _put(PriceDraft(id: 'new:${_added++}', model: '', isNew: true));
+  void _add() {
+    letOpenedFieldFocus();
+    _put(PriceDraft(id: 'new:${_added++}', model: '', isNew: true));
+  }
 
   void _remove(PriceDraft row) {
     if (row.isNew) {

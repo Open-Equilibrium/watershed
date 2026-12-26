@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../opened_field.dart';
 import '../rust/api/workflows.dart';
 import '../session/backend.dart';
 import '../theme/icons.dart';
@@ -234,6 +235,7 @@ class _WorkflowDefinitionsViewState() extends State<WorkflowDefinitionsView> {
                   label: 'New file',
                   icon: LucideIcons.plus,
                   onPressed: () => setState(() {
+                    letOpenedFieldFocus();
                     _name.clear();
                     _naming = true;
                   }),

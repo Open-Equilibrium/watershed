@@ -729,6 +729,10 @@ void main() {
     await tap(tester, find.text('Cost'));
     await tap(tester, find.text('All agent hosts'));
     await tap(tester, find.text('Model prices'));
+    await holdFocus(tester);
+    await tap(tester, find.byTooltip('Add model price'));
+    await typeAtOnce(tester, find.byKey(const Key('New model ID')), 'x');
+    await tap(tester, find.byTooltip('Remove row'));
     host.failures['setUsagePrices'] = StateError('read only');
     await tap(tester, find.byTooltip('Reset to automatic'));
     expectOne(find.text('Automatic pricing after saving'));

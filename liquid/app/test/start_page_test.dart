@@ -239,7 +239,11 @@ void main() {
         'host fails', (tester) async {
       await show(tester, assigned: [csvExport], all: [retryUploads]);
       final git = project.gitBackend;
+      final composer = textIn(tester, find.byKey(const Key('composer'))).focus
+        ..requestFocus();
       await tap(tester, find.text('From issue'));
+      final field = textIn(tester, find.byKey(const Key('issue search')));
+      expect(field.focus.hasPrimaryFocus, isTrue);
       final tops = [
         for (final text in [
           'Assigned to you',
@@ -272,6 +276,8 @@ void main() {
         await tester.pumpAndSettle();
         expectOne(find.text(message));
       }
+      await key(tester, .escape);
+      expect(composer.hasPrimaryFocus, isTrue);
     });
 
     testWidgets('starts a new worktree from the default branch with the issue '

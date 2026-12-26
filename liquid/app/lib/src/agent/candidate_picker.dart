@@ -186,7 +186,7 @@ class _CandidatePickerState() extends State<CandidatePicker> {
     width: _width,
     height: _height,
     onTapOutside: (_) => _close(),
-    menu: _panel,
+    menu: (context) => FocusScope(child: _panel(context)),
     child: LiquidIconButton(
       icon: widget.icon,
       tooltip: widget.words.open,

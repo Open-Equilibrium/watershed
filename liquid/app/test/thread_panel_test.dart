@@ -27,9 +27,11 @@ void main() {
   ) async {
     final chat = await showChat(tester);
     expectOne(chat.inHeader('acme-api'));
+    textIn(tester, chat.composer).focus.requestFocus();
+    await tester.pumpAndSettle();
     await tap(tester, find.byTooltip('Thread menu'));
     await tap(tester, find.text('Rename thread'));
-    expectOne(find.byKey(const Key('rename field')));
+    await typeAtOnce(tester, find.byKey(const Key('rename field')), 'Login');
   });
 
   testWidgets('Initialize Git starts Git once in a project outside Git, and '

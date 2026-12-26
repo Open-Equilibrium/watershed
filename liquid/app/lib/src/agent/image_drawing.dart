@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../opened_field.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -141,6 +142,7 @@ class ImageDrawing(final ui.Image image, {required final Color themeColor})
         if (index >= 0) _commit([..._marks]..removeAt(index));
       case DrawingTool.text:
         finishLabel();
+        letOpenedFieldFocus();
         _labelled = (anchor: at, size: _labelSize * scale);
         notifyListeners();
       case DrawingTool.draw || DrawingTool.arrow:

@@ -125,6 +125,20 @@ Finder _lineFieldIn(Finder field) =>
   );
 }
 
+Future<FocusNode> holdFocus(WidgetTester tester) async {
+  final scope = FocusManager.instance.primaryFocus!.nearestScope!;
+  final held = scope.traversalDescendants.last..requestFocus();
+  await tester.pumpAndSettle();
+  return held;
+}
+
+Future<void> typeAtOnce(WidgetTester tester, Finder field, String text) async {
+  expect(textIn(tester, field).focus.hasPrimaryFocus, isTrue);
+  tester.testTextInput.enterText(text);
+  await tester.pumpAndSettle();
+  expect(textIn(tester, field).controller.text, text);
+}
+
 Future<void> writeIn(WidgetTester tester, Finder field, String text) async {
   if (_lineFieldIn(field).evaluate().isEmpty) {
     return tester.enterText(field, text);

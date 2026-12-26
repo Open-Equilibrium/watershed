@@ -154,7 +154,7 @@ class _IssueMenuState() extends State<IssueMenu> {
     width: _width,
     height: _height,
     onTapOutside: (_) => _hide(),
-    menu: _panel,
+    menu: (context) => FocusScope(child: _panel(context)),
     child: InkWell(
       key: const Key('from issue'),
       borderRadius: .circular(WsMetrics.radius),

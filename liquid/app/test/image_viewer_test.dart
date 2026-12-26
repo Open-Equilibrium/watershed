@@ -239,7 +239,7 @@ void main() {
     final label = find.byKey(const Key('drawing label'));
     await key(tester, .keyD);
     expectOne(label);
-    await tester.enterText(label, 'Here');
+    await typeAtOnce(tester, label, 'Here');
     await key(tester, .escape);
     expectNone(label);
 

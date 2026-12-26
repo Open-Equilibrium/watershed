@@ -15,6 +15,13 @@ Future<void> tabToFiles(WidgetTester tester) async {
   }
 }
 
+Finder headerOf(String path) => find.widgetWithText(DiffHeader, path);
+
+void expectAnnounced(WidgetTester tester, String path) => expect(
+  tester.getSemantics(headerOf(path)),
+  isSemantics(isSelected: true, isLiveRegion: true),
+);
+
 List<String> ringedHeaders(WidgetTester tester) => [
   for (final header in tester.widgetList<DiffHeader>(find.byType(DiffHeader)))
     if (tester

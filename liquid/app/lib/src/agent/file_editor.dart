@@ -13,6 +13,7 @@ import '../editing/lines.dart';
 import '../editing/text_change.dart' show changeBetween;
 import '../highlight.dart';
 import '../line_colours.dart';
+import '../opened_field.dart';
 import '../rust/api/session.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -273,7 +274,10 @@ class _FileEditorState() extends State<FileEditor> {
         child: TextFieldTapRegion(
           child: FileSelectionBar(
             onQuote: () => _comment(range, ''),
-            onComment: () => setState(() => _commenting = range),
+            onComment: () => setState(() {
+              letOpenedFieldFocus();
+              _commenting = range;
+            }),
           ),
         ),
       );

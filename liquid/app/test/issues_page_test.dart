@@ -410,8 +410,10 @@ void main() {
     await tap(tester, find.text('Closed').last);
     expect(git.calls, contains('issue 7 state Closed'));
 
+    await holdFocus(tester);
     await tap(tester, find.byTooltip('Edit title'));
-    await tester.enterText(
+    await typeAtOnce(
+      tester,
       find.byKey(const Key('issue title')),
       'Crash at start',
     );

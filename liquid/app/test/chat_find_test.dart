@@ -109,12 +109,13 @@ void main() {
       ],
       turns: [turnOf(30, status: .running)],
     );
+    await holdFocus(tester);
     await chat.press(.keyF);
-    await tester.enterText(
+    await typeAtOnce(
+      tester,
       find.byKey(const Key('document find field')),
       'needle',
     );
-    await tester.pumpAndSettle();
     final label = tester.widget<DocumentFind>(find.byType(DocumentFind)).label;
     expect(int.parse(label.split('/').first), greaterThan(20));
     expect(label, endsWith('/29'));

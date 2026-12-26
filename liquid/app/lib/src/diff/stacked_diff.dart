@@ -447,63 +447,66 @@ class const DiffHeader({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return Semantics(
-      button: true,
-      expanded: !collapsed,
-      label: collapsed ? 'Expand ${change.shown}' : 'Collapse ${change.shown}',
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          height: 36,
-          decoration: BoxDecoration(
-            color: ws.subtle,
-            border: Border(top: BorderSide(color: ws.border)),
-          ),
-          child: Stack(
-            fit: .expand,
-            children: [
-              if (focus case final focus?)
+    return ListenableBuilder(
+      listenable: .merge([focus]),
+      builder: (context, _) => Semantics(
+        button: true,
+        selected: focus == null ? null : true,
+        liveRegion: focus?.hasPrimaryFocus,
+        expanded: !collapsed,
+        label: collapsed
+            ? 'Expand ${change.shown}'
+            : 'Collapse ${change.shown}',
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            height: 36,
+            decoration: BoxDecoration(
+              color: ws.subtle,
+              border: Border(top: BorderSide(color: ws.border)),
+            ),
+            child: Stack(
+              fit: .expand,
+              children: [
                 Padding(
                   padding: const .all(2 * WsMetrics.focusWidth),
-                  child: ListenableBuilder(
-                    listenable: focus,
-                    builder: (context, _) => FocusRing(
-                      shown: focus.hasPrimaryFocus,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: .circular(WsMetrics.radius),
-                      ),
-                      child: const SizedBox.expand(),
+                  child: FocusRing(
+                    shown: focus?.hasPrimaryFocus ?? false,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: .circular(WsMetrics.radius),
                     ),
+                    child: const SizedBox.expand(),
                   ),
                 ),
-              Padding(
-                padding: const .symmetric(horizontal: WsMetrics.space4),
-                child: Row(
-                  children: [
-                    Icon(
-                      collapsed
-                          ? LucideIcons.chevronRight
-                          : LucideIcons.chevronDown,
-                      size: 14,
-                      color: ws.textFaint,
-                    ),
-                    const SizedBox(width: WsMetrics.space2),
-                    Expanded(
-                      child: Text(
-                        change.shown,
-                        overflow: .ellipsis,
-                        style: monoStyle(context),
+                Padding(
+                  padding: const .symmetric(horizontal: WsMetrics.space4),
+                  child: Row(
+                    children: [
+                      Icon(
+                        collapsed
+                            ? LucideIcons.chevronRight
+                            : LucideIcons.chevronDown,
+                        size: 14,
+                        color: ws.textFaint,
                       ),
-                    ),
-                    Text(
-                      '+${change.added} −${change.removed}',
-                      style: smallStyle(ws.textFaint),
-                    ),
-                    ?trailing,
-                  ],
+                      const SizedBox(width: WsMetrics.space2),
+                      Expanded(
+                        child: Text(
+                          change.shown,
+                          overflow: .ellipsis,
+                          style: monoStyle(context),
+                        ),
+                      ),
+                      Text(
+                        '+${change.added} −${change.removed}',
+                        style: smallStyle(ws.textFaint),
+                      ),
+                      ?trailing,
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

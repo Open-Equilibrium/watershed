@@ -460,8 +460,9 @@ void main() {
       tester.widget<TextField>(field).decoration!.hintText,
       'Find in terminal',
     );
-    await tester.enterText(field, 'ERROR');
-    await tester.pumpAndSettle();
+    await typeAtOnce(tester, field, 'ERROR');
+    await chat.press(.keyF);
+    expect(textIn(tester, field).focus.hasPrimaryFocus, isTrue);
     expectOne(find.text('2/2'));
     await tap(tester, find.byTooltip('Previous match'));
     expectOne(find.text('1/2'));

@@ -7,6 +7,7 @@ import '../comment_field.dart';
 import '../controls.dart';
 import '../listening.dart';
 import '../menu.dart';
+import '../opened_field.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
@@ -307,6 +308,7 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
                   icon: LucideIcons.pencil,
                   tooltip: 'Edit title',
                   onPressed: () => setState(() {
+                    letOpenedFieldFocus();
                     _title.text = _detail.rawTitle;
                     _editingTitle = true;
                   }),

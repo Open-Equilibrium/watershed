@@ -8,6 +8,7 @@ import '../controls.dart';
 import '../format.dart';
 import '../links/thread_link.dart';
 import '../menu.dart';
+import '../opened_field.dart';
 import '../rust/api/comment.dart';
 import '../rust/api/workspace.dart';
 import '../session/agents_state.dart' show HostAgent;
@@ -105,12 +106,14 @@ class PageComments(
   }
 
   void answer(String? comment) {
+    if (comment != null) letOpenedFieldFocus();
     answered = comment;
     edited = null;
     notifyListeners();
   }
 
   void edit(String? comment) {
+    if (comment != null) letOpenedFieldFocus();
     edited = comment;
     answered = null;
     notifyListeners();
