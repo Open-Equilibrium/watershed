@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/files.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -37,27 +39,70 @@ void main() {
         'original.',
       ),
     );
-    expect(buttonEnabled(tester, 'Previous page'), isFalse);
+    expect(whyDisabled(tester, 'Previous page'), 'This is the first page');
     await tap(tester, find.byTooltip('Next page'));
     await tap(tester, find.byTooltip('Increase reading size'));
     expect(page.calls, ['show [1]', 'zoom [1.25]']);
     expectOne(find.text('Page 2 of 2'));
-    expect(buttonEnabled(tester, 'Next page'), isFalse);
+    expect(whyDisabled(tester, 'Next page'), 'This is the last page');
   });
 
-  testWidgets('a locked document opens with its password and then fails in '
-      'words', (tester) async {
+  for (final path in ['notes.docx', 'notes.odt', 'notes.epub']) {
+    testWidgets('$path asks for its password until it fits', (tester) async {
+      final page = await opened(tester, path);
+      await say(tester, page, {'type': 'password', 'incorrect': false});
+      expectOne(find.text('This file requires a password.'));
+      expectNone(find.text('page of $path'));
+      await tester.enterText(find.byType(EditableText).last, 'wrong');
+      await tester.tap(find.text('Unlock'));
+      await tester.pump();
+      expectNone(find.text('Unlock'));
+      await say(tester, page, {'type': 'password', 'incorrect': true});
+      expectOne(find.text('Incorrect password. Try again.'));
+      final box = tester.widget<EditableText>(find.byType(EditableText).last);
+      expect(box.focusNode.hasFocus, isTrue);
+      expect(box.controller.text, isEmpty);
+      await tester.enterText(find.byType(EditableText).last, 'right');
+      await tester.tap(find.text('Unlock'));
+      await tester.pump();
+      expect(page.calls, ['open ["wrong"]', 'open ["right"]']);
+      await tester.pump(const Duration(seconds: 29));
+      expect(page.closed, isFalse);
+      await tester.pump(const Duration(seconds: 1));
+      expect(page.closed, isTrue);
+      expectOne(find.text('No preview for this file'));
+    });
+
+    testWidgets('$path has 30 seconds to open', (tester) async {
+      final page = await opened(tester, path);
+      await tester.pump(const Duration(seconds: 29));
+      expect(page.closed, isFalse);
+      await tester.pump(const Duration(seconds: 1));
+      expect(page.closed, isTrue);
+      expectOne(find.text('No preview for this file'));
+    });
+  }
+
+  testWidgets('a document over its limit is not opened', (tester) async {
+    final pages = fakePages();
+    for (final (path, megabytes) in [
+      ('notes.docx', 50),
+      ('notes.odt', 50),
+      ('notes.rtf', 8),
+    ]) {
+      final session = FakeSession()
+        ..assets[path] = BridgeFileAsset(
+          bytes: Uint8List(megabytes * 1024 * 1024 + 1),
+          mimeType: 'application/octet-stream',
+        );
+      await openFile(tester, session, path);
+      expectOne(find.text('No preview for this file'));
+    }
+    expect(pages, isEmpty);
+  });
+
+  testWidgets('a document that cannot be read says why', (tester) async {
     final page = await opened(tester, 'deck.odp');
-    await say(tester, page, {'type': 'password', 'incorrect': false});
-    await tester.enterText(find.byType(EditableText).last, 'wrong');
-    await tester.tap(find.text('Unlock'));
-    await tester.pump();
-    await say(tester, page, {'type': 'password', 'incorrect': true});
-    expectOne(find.text('Incorrect password. Try again.'));
-    await tester.enterText(find.byType(EditableText).last, 'right');
-    await tester.tap(find.text('Unlock'));
-    await tester.pump();
-    expect(page.calls, ['open ["wrong"]', 'open ["right"]']);
     await say(tester, page, {'type': 'failed', 'code': 'odf-page-count'});
     expectOne(
       find.text(
@@ -102,7 +147,7 @@ void main() {
     await tap(tester, find.text('Costs'));
     await tap(tester, find.text('Sheet 2'));
     expectOne(find.text('This sheet is empty.'));
-    expect(buttonEnabled(tester, 'Next sheet'), isFalse);
+    expect(whyDisabled(tester, 'Next sheet'), 'This is the last sheet');
   });
 
   testWidgets('a workbook runs its engine in the sealed page alone and is '
@@ -190,7 +235,7 @@ void main() {
     await say(tester, page, {'type': 'slide', 'page': 1, 'count': 2});
     expectOne(find.text('2 slides · Fit to width'));
     expectOne(find.text('Slide 2 of 2'));
-    expect(buttonEnabled(tester, 'Next slide'), isFalse);
+    expect(whyDisabled(tester, 'Next slide'), 'This is the last slide');
     await tap(tester, find.byTooltip('Previous slide'));
     expect(page.calls, ['select [0]']);
     await say(tester, page, {'type': 'failed', 'code': 'office-render'});

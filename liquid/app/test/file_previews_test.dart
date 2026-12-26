@@ -350,7 +350,10 @@ void main() {
       expect(page.document, contains("media-src blob:"));
       expectOne(find.text('page of b.epub'));
       expectOne(find.text('Chapter 1 of 3 · 6 B'));
-      expect(buttonEnabled(tester, 'Previous chapter'), isFalse);
+      expect(
+        whyDisabled(tester, 'Previous chapter'),
+        'This is the first chapter',
+      );
       await tap(tester, find.byTooltip('Next chapter'));
       expect(page.calls, ['show [2,null]']);
       await say(tester, page, {
@@ -361,7 +364,7 @@ void main() {
         'narrated': false,
       });
       expectOne(find.text('Chapter 3 of 3 · 6 B'));
-      expect(buttonEnabled(tester, 'Next chapter'), isFalse);
+      expect(whyDisabled(tester, 'Next chapter'), 'This is the last chapter');
 
       await tap(tester, find.text('Third'));
       expectOne(find.text('Chapter 2'));
@@ -425,21 +428,6 @@ void main() {
       expect(page.closed, isFalse);
       await tap(tester, find.byTooltip('Previous chapter'));
       expect(page.calls.last, 'show [0,null]');
-    });
-
-    testWidgets('that is locked opens with its password', (tester) async {
-      final pages = fakePages();
-      final session = FakeSession()..assets['b.epub'] = assetFile('<book>');
-      await openFile(tester, session, 'b.epub');
-      await say(tester, pages.single, {'type': 'password', 'incorrect': false});
-      expectOne(find.text('This file requires a password.'));
-      await tester.enterText(find.byType(EditableText).last, 'right');
-      await tester.tap(find.text('Unlock'));
-      await tester.pump();
-      expect(pages.single.calls, ['open ["right"]']);
-      expectNone(find.text('This file requires a password.'));
-      await tester.pump(const Duration(seconds: 30));
-      expect(pages.single.closed, isTrue);
     });
 
     testWidgets('that cannot open or loses its page says so', (tester) async {

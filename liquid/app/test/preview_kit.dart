@@ -84,3 +84,8 @@ Finder iconButton(String tooltip) => find.byWidgetPredicate(
 
 bool buttonEnabled(WidgetTester tester, String tooltip) =>
     tester.widget<LiquidIconButton>(iconButton(tooltip)).onPressed != null;
+
+String? whyDisabled(WidgetTester tester, String tooltip) =>
+    buttonEnabled(tester, tooltip)
+    ? null
+    : tester.widget<LiquidIconButton>(iconButton(tooltip)).disabledReason;
