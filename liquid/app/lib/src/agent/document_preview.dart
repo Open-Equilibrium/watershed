@@ -3,20 +3,14 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
-import '../session/backend.dart';
-import '../theme/icons.dart';
 import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
 import 'file_find.dart';
-import 'file_password.dart';
 import 'file_preview.dart';
-import 'file_tree.dart' show baseName;
 import 'preview_failure.dart';
 import 'rows_table.dart';
 import 'sealed_engine.dart';
 import 'sealed_preview.dart';
 
-const _openLimit = Duration(seconds: 30);
 const _pageLimit = Duration(seconds: 15);
 const _richTextBytes = 8 * 1024 * 1024;
 const _documentBytes = 50 * 1024 * 1024;
@@ -47,10 +41,10 @@ typedef _Sheet = ({
 
 class const DocumentPreview({
   super.key,
-  required final SessionBackend session,
-  required final String path,
+  required super.session,
+  required super.path,
   required final FileFind find,
-}) extends StatefulWidget {
+}) extends SealedFile {
   @override
   State<DocumentPreview> createState() => _DocumentPreviewState();
 }
@@ -58,46 +52,30 @@ class const DocumentPreview({
 class _DocumentPreviewState()
     extends State<DocumentPreview>
     with SealedPreview, DressedPreview {
-  var _size = 0;
-  bool? _incorrect;
   var _slides = false;
   int? _pages;
   List<_Sheet>? _sheets;
   var _index = 0;
 
   @override
-  Future<void> open() async {
-    try {
-      final file = await widget.session.readAsset(widget.path);
-      _size = file.bytes.length;
-      final kind = _documentName.firstMatch(widget.path)![1]!.toLowerCase();
-      if (_size > (kind == 'rtf' ? _richTextBytes : _documentBytes)) {
-        return fail(previewFailure('document-too-large'));
-      }
-      await begin(
-        sealedEngineDocument(
-          scripts: _scripts,
-          start: 'startDocument',
-          options: {'name': baseName(widget.path), 'kind': kind, 'look': look},
-          bytes: file.bytes,
-          policy: _policy,
-          style: await previewPart('reader.css'),
-        ),
-        within: _openLimit,
-      );
-    } on Object catch (error) {
-      fail(error);
-    }
+  Future<void> open() {
+    final kind = _documentName.firstMatch(widget.path)![1]!.toLowerCase();
+    return openWith(
+      scripts: _scripts,
+      start: 'startDocument',
+      style: 'reader.css',
+      policy: _policy,
+      kind: kind,
+      most: kind == 'rtf' ? _richTextBytes : _documentBytes,
+    );
   }
 
   @override
-  void answered(EngineMessage message) {
+  void told(EngineMessage message) {
     arrived();
     switch (message['type']) {
       case 'failed':
         fail(previewFailure(message['code']! as String));
-      case 'password':
-        setState(() => _incorrect = message['incorrect']! as bool);
       case 'document':
         within(_pageLimit);
         setState(() {
@@ -131,12 +109,6 @@ class _DocumentPreviewState()
       ),
   ];
 
-  void _unlock(String password) {
-    setState(() => _incorrect = null);
-    within(_openLimit);
-    engine?.call('open', [password]);
-  }
-
   void _show(int index) {
     setState(() => _index = index);
     if (_sheets case final sheets?) {
@@ -148,15 +120,7 @@ class _DocumentPreviewState()
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (failure case final failure?) return UnpreviewedFile(failure);
-    if (_incorrect case final incorrect?) {
-      return FilePassword(
-        key: ValueKey(incorrect),
-        incorrect: incorrect,
-        onUnlock: _unlock,
-      );
-    }
+  Widget opened(BuildContext context) {
     if (_sheets case final sheets?) return _workbook(sheets);
     final pages = _pages;
     if (pages == null) return const Center(child: LoadingRow());
@@ -179,32 +143,18 @@ class _DocumentPreviewState()
           'original.',
         ),
         PreviewBar(
-          child: readingBar('${counted(pages, kind)} · ${formatBytes(_size)}'),
+          child: readingBar('${counted(pages, kind)} · ${formatBytes(size)}'),
         ),
         Expanded(child: engine!.view(widget.path)),
       ],
     );
   }
 
-  Widget _turner(String kind, int count, Widget middle) => PreviewBar(
-    child: Row(
-      spacing: WsMetrics.space2,
-      children: [
-        LiquidIconButton(
-          icon: LucideIcons.chevronLeft,
-          tooltip: 'Previous $kind',
-          disabledReason: 'This is the first $kind',
-          onPressed: _index == 0 ? null : () => _show(_index - 1),
-        ),
-        Expanded(child: middle),
-        LiquidIconButton(
-          icon: LucideIcons.chevronRight,
-          tooltip: 'Next $kind',
-          disabledReason: 'This is the last $kind',
-          onPressed: _index + 1 == count ? null : () => _show(_index + 1),
-        ),
-      ],
-    ),
+  Widget _turner(String kind, int count, Widget middle) => StepBar(
+    kind: kind,
+    onBack: _index == 0 ? null : () => _show(_index - 1),
+    onNext: _index + 1 == count ? null : () => _show(_index + 1),
+    child: middle,
   );
 
   Widget _workbook(List<_Sheet> sheets) {
@@ -249,7 +199,7 @@ class _DocumentPreviewState()
               'Sheet ${_index + 1} of ${sheets.length}',
               counted(rows, 'row'),
               counted(sheet.columns, 'column'),
-              formatBytes(_size),
+              formatBytes(size),
             ].join(' · '),
             style: muted,
           ),

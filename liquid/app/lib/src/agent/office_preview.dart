@@ -6,19 +6,14 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../format.dart';
-import '../session/backend.dart';
-import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/section/section_links.dart';
-import 'file_password.dart';
 import 'file_preview.dart';
-import 'file_tree.dart' show baseName;
 import 'preview_failure.dart';
 import 'sealed_engine.dart';
 import 'sealed_preview.dart';
 
-const _openLimit = Duration(seconds: 30);
 const _engineLimit = Duration(seconds: 40);
 const _officeBytes = 50 * 1024 * 1024;
 const _policy =
@@ -45,9 +40,9 @@ bool isOffice(String path) => _officeName.hasMatch(path);
 
 class const OfficePreview({
   super.key,
-  required final SessionBackend session,
-  required final String path,
-}) extends StatefulWidget {
+  required super.session,
+  required super.path,
+}) extends SealedFile {
   @override
   State<OfficePreview> createState() => _OfficePreviewState();
 }
@@ -55,7 +50,6 @@ class const OfficePreview({
 class _OfficePreviewState()
     extends State<OfficePreview>
     with SealedPreview, DressedPreview {
-  bool? _incorrect;
   var _truncated = false;
   List<(int, String)>? _sheets;
   var _notice = '';
@@ -64,32 +58,15 @@ class _OfficePreviewState()
   var _index = 0;
 
   @override
-  Future<void> open() async {
-    try {
-      final file = await widget.session.readAsset(widget.path);
-      if (file.bytes.length > _officeBytes) {
-        return fail(previewFailure('document-too-large'));
-      }
-      await begin(
-        sealedEngineDocument(
-          scripts: _scripts,
-          start: 'startOffice',
-          options: {
-            'name': baseName(widget.path),
-            'kind': _officeName.firstMatch(widget.path)![1]!.toLowerCase(),
-            'look': look,
-          },
-          bytes: file.bytes,
-          scriptSources: " blob: 'wasm-unsafe-eval'",
-          policy: _policy,
-          style: await previewPart('office.css'),
-        ),
-        within: _openLimit,
-      );
-    } on Object catch (error) {
-      fail(error);
-    }
-  }
+  Future<void> open() => openWith(
+    scripts: _scripts,
+    start: 'startOffice',
+    style: 'office.css',
+    scriptSources: " blob: 'wasm-unsafe-eval'",
+    policy: _policy,
+    kind: _officeName.firstMatch(widget.path)![1]!.toLowerCase(),
+    most: _officeBytes,
+  );
 
   Future<void> _answerPart(String path) async {
     final asset = _enginePart.hasMatch(path)
@@ -110,7 +87,7 @@ class _OfficePreviewState()
   }
 
   @override
-  void answered(EngineMessage message) {
+  void told(EngineMessage message) {
     switch (message['type']) {
       case 'part':
         unawaited(_answerPart(message['path']! as String));
@@ -121,9 +98,6 @@ class _OfficePreviewState()
         unawaited(Clipboard.setData(ClipboardData(text: text)));
       case 'failed':
         fail(previewFailure(message['code']! as String));
-      case 'password':
-        arrived();
-        setState(() => _incorrect = message['incorrect']! as bool);
       case 'prepared':
         within(_engineLimit);
         setState(() => _truncated = message['truncated']! as bool);
@@ -154,24 +128,10 @@ class _OfficePreviewState()
     }
   }
 
-  void _unlock(String password) {
-    setState(() => _incorrect = null);
-    within(_openLimit);
-    engine?.call('open', [password]);
-  }
-
   void _select(int index) => engine?.call('select', [index]);
 
   @override
-  Widget build(BuildContext context) {
-    if (failure case final failure?) return UnpreviewedFile(failure);
-    if (_incorrect case final incorrect?) {
-      return FilePassword(
-        key: ValueKey(incorrect),
-        incorrect: incorrect,
-        onUnlock: _unlock,
-      );
-    }
+  Widget opened(BuildContext context) {
     final slides = _slides;
     final sheets = _sheets;
     final details = slides != null ? counted(slides, 'slide') : _pages;
@@ -202,30 +162,14 @@ class _OfficePreviewState()
     );
   }
 
-  Widget _slideBar(int count) => PreviewBar(
-    child: Row(
-      spacing: WsMetrics.space2,
-      children: [
-        LiquidIconButton(
-          icon: LucideIcons.chevronLeft,
-          tooltip: 'Previous slide',
-          disabledReason: 'This is the first slide',
-          onPressed: _index == 0 ? null : () => _select(_index - 1),
-        ),
-        Expanded(
-          child: Text(
-            'Slide ${_index + 1} of $count',
-            textAlign: .center,
-            style: smallStyle(context.ws.text),
-          ),
-        ),
-        LiquidIconButton(
-          icon: LucideIcons.chevronRight,
-          tooltip: 'Next slide',
-          disabledReason: 'This is the last slide',
-          onPressed: _index + 1 == count ? null : () => _select(_index + 1),
-        ),
-      ],
+  Widget _slideBar(int count) => StepBar(
+    kind: 'slide',
+    onBack: _index == 0 ? null : () => _select(_index - 1),
+    onNext: _index + 1 == count ? null : () => _select(_index + 1),
+    child: Text(
+      'Slide ${_index + 1} of $count',
+      textAlign: .center,
+      style: smallStyle(context.ws.text),
     ),
   );
 

@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/pdf_pages.dart';
@@ -79,6 +80,43 @@ class const PreviewBar({super.key, required final Widget child})
     decoration: ruledBox(context.ws),
     child: child,
   );
+}
+
+class const StepBar({
+  super.key,
+  required final String kind,
+  required final VoidCallback? onBack,
+  required final VoidCallback? onNext,
+  required final Widget child,
+  final TextDirection? direction,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final (back, next) = direction == .rtl
+        ? (LucideIcons.chevronRight, LucideIcons.chevronLeft)
+        : (LucideIcons.chevronLeft, LucideIcons.chevronRight);
+    return PreviewBar(
+      child: Row(
+        textDirection: direction,
+        spacing: WsMetrics.space2,
+        children: [
+          LiquidIconButton(
+            icon: back,
+            tooltip: 'Previous $kind',
+            disabledReason: 'This is the first $kind',
+            onPressed: onBack,
+          ),
+          Expanded(child: child),
+          LiquidIconButton(
+            icon: next,
+            tooltip: 'Next $kind',
+            disabledReason: 'This is the last $kind',
+            onPressed: onNext,
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class const PreviewNotice(final String text, {super.key})
