@@ -224,7 +224,7 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
 }
 
 fn lines_told(lines: &[DiffLine]) -> Value {
-    let told = BridgeDiffLines::from(lines);
+    let told = BridgeDiffLines::of(lines);
     json!([
         told.text,
         told.ends,

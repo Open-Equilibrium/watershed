@@ -425,8 +425,9 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
           if (_detail.reactions case final reactions?)
             ReactionBar(
               reactions: reactions,
-              canReact: _detail.canReact,
-              onReact: (content, reacted) => _react(null, content, reacted),
+              onReact: _detail.canReact
+                  ? (content, reacted) => _react(null, content, reacted)
+                  : null,
             ),
           if (_detail.canEdit)
             Align(
@@ -522,7 +523,6 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
             maxLines: 8,
             style: Theme.of(context).textTheme.bodyLarge,
             decoration: InputDecoration(
-              hintText: 'Leave a comment',
               filled: _detail.commentAudiences && _audience == 'internal',
               fillColor: ws.warning.withValues(alpha: 0.08),
             ),

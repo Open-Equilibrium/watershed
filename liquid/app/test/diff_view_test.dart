@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/editing/lines.dart';
@@ -602,6 +603,25 @@ void main() {
       expectOne(containing('new text'));
     },
   );
+
+  testWidgets('a comment on a line keeps the keys typed in it', (tester) async {
+    await show(
+      tester,
+      turns: twoTurns,
+      changes: [fileOf('src/a.txt')],
+      patches: {'src/a.txt': '@@ -1 +1,2 @@\n a\n+b\n'},
+    );
+    await tap(tester, find.bySemanticsLabel('Comment on line 2'));
+    final field = find.byKey(const Key('diff-comment-field'));
+    await typeInto(tester, field, 'two');
+    for (final typed in <LogicalKeyboardKey>[.keyW, .keyU, .keyT, .arrowLeft]) {
+      await key(tester, typed);
+    }
+    expectOne(field);
+    expectNone(find.byType(Menu));
+    expectNone(find.text('Show whitespace changes'));
+    expect(textIn(tester, field).controller.selection.baseOffset, 2);
+  });
 
   testWidgets('a comment on lines goes with the next message to the agent', (
     tester,

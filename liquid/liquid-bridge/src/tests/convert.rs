@@ -1187,7 +1187,7 @@ fn a_long_line_is_measured_as_it_is_shown_and_the_widest_lines_are_named() {
     };
     let mut lines: Vec<DiffLine> = (0..20).map(|n| line("\u{200b}".repeat(n))).collect();
     lines.push(line("x".repeat(2000)));
-    let packed = BridgeDiffLines::from(&*lines);
+    let packed = BridgeDiffLines::of(&lines);
     assert_eq!(packed.columns, 1002);
     assert_eq!(packed.widest, (13..=20).collect::<Vec<u32>>());
 }

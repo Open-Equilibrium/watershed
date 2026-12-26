@@ -666,14 +666,8 @@ class _CommentBoxState() extends State<CommentBox> {
       maxLines: 12,
       style: uiStyle(ws.text).copyWith(height: WsMetrics.lhUi / WsMetrics.fsUi),
       decoration: .collapsed(
-        hintText: widget.hint,
+        hintText: null,
         hintStyle: TextStyle(color: ws.textFaint),
-      ),
-      button: ({required onPressed, required busy}) => SendButton(
-        label: widget.send,
-        busy: busy,
-        onPressed: onPressed,
-        disabledReason: busy ? 'Sending' : 'Write something first',
       ),
       layout: (text, field, send) => Column(
         crossAxisAlignment: .stretch,
