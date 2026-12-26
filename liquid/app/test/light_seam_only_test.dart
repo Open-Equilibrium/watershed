@@ -18,8 +18,7 @@ const _allowed = {
   'capabilities/code_editor.dart': {'tide', 'tideUnder'},
   'capabilities/entry_menus.dart': {'tide'},
   'workspace/agent_review.dart': {'tide'},
-  'workspace/comments.dart': {'tide'},
-  'workspace/page_edited.dart': {'tide'},
+  'workspace/history_dialog.dart': {'tide'},
 };
 
 const _edges = {
