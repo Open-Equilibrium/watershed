@@ -12,6 +12,7 @@ import 'package:liquid/src/shortcuts/shortcut_store.dart';
 import 'fake_backend.dart';
 import 'fake_host.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 const _studio = 'ws://studio.local:3774';
 
@@ -352,7 +353,7 @@ void main() {
       'the notice agrees with the dialog and what was dismissed stays away', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(1400, 1000));
+    await sizeWindow(tester, const Size(1400, 1000));
     final shortcuts = await ShortcutController.load(
       MemoryStore(.standard()),
       FakeHost(),

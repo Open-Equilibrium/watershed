@@ -41,6 +41,7 @@ import 'focus_kit.dart';
 import 'core_kit.dart' show mutation, section, typeIn;
 import 'core_workspace.dart';
 import 'pasted_keys_kit.dart';
+import 'shared_state.dart';
 import 'usage_kit.dart';
 
 BridgeConversationThread conversationAt(
@@ -115,8 +116,7 @@ class _Kit(final WidgetTester tester, {FakeAgentHost? host}) {
   }) async {
     readPlainMarkdown();
     if (read != null) ChatMarkdown.read = read;
-    await tester.binding.setSurfaceSize(const Size(1400, 900));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await sizeWindow(tester, const Size(1400, 900));
     session = SessionState(connected ? host : null)..chooseStartRoot(acmeRoot);
     workspace = WorkspaceState(core.bridge);
     workspace.open.value = await workspace.start();

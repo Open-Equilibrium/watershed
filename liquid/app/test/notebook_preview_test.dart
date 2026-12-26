@@ -8,6 +8,7 @@ import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
+import 'shared_state.dart';
 
 const png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0];
 
@@ -219,13 +220,13 @@ void main() {
 
   testWidgets('an HTML output shows its cleaned page without scripts, and a '
       'notebook over 8 MB is not read', (tester) async {
+    giveBackAfterTest();
     ChatMarkdown.read = (text) => plainMarkdown(text, true);
     final shown = <String, String>{};
     NotebookPreview.htmlView = (document, label) {
       shown[label] = document;
       return const SizedBox(height: 10);
     };
-    addTearDown(() => NotebookPreview.htmlView = (_, _) => const SizedBox());
     Future<void> show(String text, int size) => tester.pumpWidget(
       MaterialApp(
         theme: liquidTheme(.light),

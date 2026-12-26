@@ -12,6 +12,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'repository_kit.dart';
+import 'shared_state.dart';
 
 const _brandRepository = BridgeSourceRepository(
   owner: 'studio-north',
@@ -45,7 +46,7 @@ void main() {
     WidgetTester tester,
     Future<void> Function(BuildContext context) action,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    await sizeWindow(tester, const Size(1200, 800));
     await tester.pumpWidget(
       MaterialApp(
         theme: liquidTheme(.light),

@@ -13,6 +13,7 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'shared_state.dart';
 
 const _delivered =
     'Kept out of chat, in private files this agent’s commands can read for 24 hours';
@@ -99,12 +100,11 @@ void main() {
 
   setUp(() {
     opened.clear();
-    final original = runOpener;
+    giveBackAfterTest();
     runOpener = (program, arguments) async {
       opened.add(arguments.last);
       return ProcessResult(0, 0, '', '');
     };
-    addTearDown(() => runOpener = original);
     ChatMarkdown.read = (text) => plainMarkdown(text, true);
   });
 

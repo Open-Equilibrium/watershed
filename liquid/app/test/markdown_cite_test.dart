@@ -5,11 +5,13 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 void main() {
   late List<String> cited;
 
   setUp(() {
+    giveBackAfterTest();
     ChatMarkdown.read = (text) => plainMarkdown(text, true);
   });
 

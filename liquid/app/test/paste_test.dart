@@ -8,12 +8,16 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
 import 'core_kit.dart';
+import 'shared_state.dart';
 
 void main() {
   final kit = CoreKit();
   var clipboard = const Pasted();
 
-  setUp(() => readClipboard = () async => clipboard);
+  setUp(() {
+    giveBackAfterTest();
+    readClipboard = () async => clipboard;
+  });
 
   List<BridgeBlockKind> kinds() => [for (final view in kit.views) view.kind];
 

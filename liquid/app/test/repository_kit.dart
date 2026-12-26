@@ -16,6 +16,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
 import 'core_workspace.dart';
+import 'shared_state.dart';
 
 const watershedRepository = BridgeSourceRepository(
   owner: 'Open-Equilibrium',
@@ -131,7 +132,7 @@ Future<void> mountRepositoryList(
   VoidCallback? onChangeRepository,
   VoidCallback? onRemoveSource,
 }) async {
-  await tester.binding.setSurfaceSize(const Size(1400, 900));
+  await sizeWindow(tester, const Size(1400, 900));
   await tester.pumpWidget(
     MaterialApp(
       theme: liquidTheme(.light),

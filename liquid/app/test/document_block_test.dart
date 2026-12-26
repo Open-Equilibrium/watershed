@@ -16,6 +16,7 @@ import 'package:liquid/src/workspace/pdf_pages.dart';
 
 import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'shared_state.dart';
 
 void main() {
   final kit = CoreKit(statusBar: true);
@@ -76,6 +77,7 @@ void main() {
       select: selected,
       pageByPage: byRange,
     );
+    giveBackAfterTest();
     PdfPages.opener = (_) async => document();
     PdfPages.rangedOpener = (_, _) async => document(byRange: true);
     await kit.show(tester, [
@@ -160,6 +162,7 @@ void main() {
   testWidgets('a PDF that fails to open is shown as its file, not as loading', (
     tester,
   ) async {
+    giveBackAfterTest();
     PdfPages.opener = (_) async => throw PlatformException(code: 'boom');
     await kit.show(tester, [
       const TextPart('The flat, signed:'),

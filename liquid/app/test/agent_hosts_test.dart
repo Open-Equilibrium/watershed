@@ -24,6 +24,7 @@ import 'package:liquid/src/workspace/workspaces.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'fake_host.dart';
+import 'shared_state.dart';
 
 const remote = 'ws://studio.local:3774';
 const client = 'liquid-studio-s-mac';
@@ -221,7 +222,7 @@ void main() {
   }
 
   Future<void> show(WidgetTester tester, AgentHostsController hosts) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
+    await sizeWindow(tester, const Size(1600, 1000));
     final shortcuts = await ShortcutController.load(
       MemoryStore(.standard()),
       FakeHost(),
@@ -236,8 +237,8 @@ void main() {
   }
 
   Future<void> pumpSessions(WidgetTester tester, SessionState state) async {
-    await tester.binding.setSurfaceSize(const Size(1400, 900));
-    await tester.pumpWidget(LiquidApp(launch: ValueNotifier(Launch(state))));
+    await sizeWindow(tester, const Size(1400, 900));
+    await pumpLiquid(tester, LiquidApp(launch: ValueNotifier(Launch(state))));
     await tester.pumpAndSettle();
   }
 

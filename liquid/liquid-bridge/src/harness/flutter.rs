@@ -1,5 +1,5 @@
 use std::collections::{HashMap, VecDeque};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Condvar, LazyLock, Mutex, PoisonError, Weak};
 use std::time::Duration;
@@ -180,8 +180,11 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
         let link = link.as_str().ok_or("no link")?;
         return linking(&workspace, |known| known.unlink_host(link).map(|()| true));
     }
-    if let Some(Value::String(here)) = asked.remove("here") {
-        crate::threads::set_host(here);
+    if let Some(here) = asked.remove("here") {
+        match here {
+            Value::String(here) => crate::threads::set_host(here),
+            _ => crate::threads::forget_host(),
+        }
         return Ok(Value::Null);
     }
     if let Some(shown) = asked.remove("without_table") {
@@ -303,12 +306,8 @@ pub extern "C" fn liquid_test_passed(millis: u64) {
 }
 
 fn app_runtime() -> Result<AppRuntime, Error> {
-    let target = std::env::var_os("CARGO_TARGET_DIR").map_or_else(
-        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target"),
-        PathBuf::from,
-    );
     Ok(super::app_runtime_at(
-        target.join("debug/liquid-app-worker"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/liquid-app-worker"),
     ))
 }
 

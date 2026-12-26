@@ -5,6 +5,8 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/assistant_citation.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
+import 'shared_state.dart';
+
 const _cite = AssistantCitation(
   environmentId: 'env-1',
   threadId: 'thread-1',
@@ -230,6 +232,7 @@ void main() {
   test(
     'a selection across Markdown formatting is cited by its rendered text',
     () {
+      giveBackAfterTest();
       ChatMarkdown.read = (_) => [
         BridgePasted(
           kind: .paragraph,
@@ -261,6 +264,7 @@ void main() {
 
   test('a selection across two table cells is cited once, as Flutter joins '
       'the cell text', () {
+    giveBackAfterTest();
     ChatMarkdown.read = (_) => [
       BridgePasted(
         kind: .table,
@@ -287,8 +291,7 @@ void main() {
 
   test('a citation source carries list markers as the list draws them, '
       'numbered per nesting level', () {
-    final original = ChatMarkdown.read;
-    addTearDown(() => ChatMarkdown.read = original);
+    giveBackAfterTest();
     BridgePasted line(BridgeTextStyle style, int indent, String text) =>
         BridgePasted(
           kind: .paragraph,

@@ -94,7 +94,8 @@ def reused(cases, **given):
                                      capture_output=True, check=True).stdout)
 
 
-WORKFLOWS = (".github/workflows/ci.yml", ".github/workflows/other.yml", "scripts/ci-main.mjs", "scripts/ci-product-scope.mjs", "scripts/gate.mjs")
+WORKFLOWS = (".github/workflows/ci.yml", ".github/workflows/other.yml", "scripts/ci-main.mjs", "scripts/ci-product-scope.mjs",
+             "scripts/flutter-tests.mjs", "scripts/gate.mjs")
 
 
 class RequestedRunTest(unittest.TestCase):

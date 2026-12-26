@@ -15,6 +15,7 @@ import 'package:liquid/src/workspace/section/section_links.dart';
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 final _png = BridgeFileAsset(
   mimeType: 'image/png',
@@ -158,6 +159,7 @@ void main() {
       text: name,
       source: source,
     );
+    giveBackAfterTest();
     ChatMarkdown.read = (text) => text == 'Done'
         ? [
             picture('//server/hidden.png', 'Hidden'),

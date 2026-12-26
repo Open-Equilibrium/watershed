@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 
 const DAY = 24 * 60 * 60 * 1000;
-const CHECKS = /^\.github\/workflows\/|^scripts\/(ci-main|ci-product-scope|gate)\.mjs$/;
+const CHECKS = /^\.github\/workflows\/|^scripts\/(ci-main|ci-product-scope|flutter-tests|gate)\.mjs$/;
 const shards = (name, total) => Array.from({ length: total }, (_, i) => `${name} (ubuntu-24.04, ${i + 1}/${total})`);
 const GROUPS = {
   tooling: { scopes: ["tooling"], jobs: ["Checks"], caches: [] },

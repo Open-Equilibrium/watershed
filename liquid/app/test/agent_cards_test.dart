@@ -18,6 +18,7 @@ import 'core_workspace.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'row_agents_kit.dart' show workerIn;
+import 'shared_state.dart';
 
 const _here = fakeEnvironment;
 const _thread = 'thread-scribe';
@@ -279,7 +280,10 @@ Future<void> _pick(WidgetTester tester, String option) => tap(
 );
 
 void main() {
-  setUp(() => ChatMarkdown.read = (text) => plainMarkdown(text, true));
+  setUp(() {
+    giveBackAfterTest();
+    ChatMarkdown.read = (text) => plainMarkdown(text, true);
+  });
 
   testWidgets(
     'a grant the thread asked for waits in its Chat, and Allow sends the chosen Role, Area and Duration',

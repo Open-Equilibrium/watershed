@@ -22,6 +22,7 @@ import 'package:liquid/src/session/session_state.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 void main() {
   late FakeAgentHost project;
@@ -36,7 +37,7 @@ void main() {
     PatchParser parse = parsePatch,
     Size size = const Size(1600, 900),
   }) async {
-    await tester.binding.setSurfaceSize(size);
+    await sizeWindow(tester, size);
     project = FakeAgentHost(session: session);
     project.session
       ..turnList = turns

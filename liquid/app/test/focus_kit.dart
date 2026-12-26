@@ -3,9 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/app.dart';
 import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
+
+import 'shared_state.dart';
 
 List<String> heardAnnouncements() {
   final heard = <String>[];
@@ -26,6 +29,11 @@ List<String> heardAnnouncements() {
     () => messenger.setMockMessageHandler('flutter/accessibility', null),
   );
   return heard;
+}
+
+Future<void> pumpLiquid(WidgetTester tester, LiquidApp app) {
+  giveBackAfterTest();
+  return tester.pumpWidget(app);
 }
 
 Future<void> undo(WidgetTester tester) => chord(tester, .metaLeft, .keyZ);
@@ -195,7 +203,7 @@ Future<void> pumpApp(
   Size? size,
   bool motion = false,
 }) async {
-  if (size != null) await tester.binding.setSurfaceSize(size);
+  if (size != null) await sizeWindow(tester, size);
   await tester.pumpWidget(
     MaterialApp(
       theme: liquidTheme(.light),

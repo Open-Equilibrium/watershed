@@ -1,15 +1,14 @@
-import { globSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { join, sep } from "node:path";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { app, testFiles } from "./flutter-tests.mjs";
 import { requireShards } from "./gate.mjs";
 
-const app = join(import.meta.dirname, "../liquid/app");
 const kept = join(app, "coverage/shards");
 const shards = readdirSync(kept).sort();
 requireShards(shards, "");
 
-const expected = globSync("test/**/*_test.dart", { cwd: app }).map(path => path.split(sep).join("/")).sort();
 const ran = shards.flatMap(name => JSON.parse(readFileSync(join(kept, name, "tests.json"), "utf8"))).sort();
-if (JSON.stringify(ran) !== JSON.stringify(expected)) throw new Error("the shards did not run every test file exactly once");
+if (JSON.stringify(ran) !== JSON.stringify(testFiles())) throw new Error("the shards did not run every test file exactly once");
 
 const files = new Map();
 for (const name of shards) {

@@ -19,6 +19,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'shared_state.dart';
 
 void main() {
   final kit = CoreKit(statusBar: true);
@@ -41,6 +42,7 @@ void main() {
       tester.widget<Text>(find.byKey(const Key('status'))).data!;
 
   Future<void> show(WidgetTester tester) async {
+    giveBackAfterTest();
     SourcePlatform.pick = ({bool multiple = false}) async => const [];
     await kit.show(tester, const [TextPart('October')]);
     await kit.workspace.rename(kit.page, 'Trip');
@@ -175,6 +177,7 @@ void main() {
     await typeInto(tester, title, '');
     final tabs = find.byKey(const Key('new tab'));
     expectOne(tabs);
+    giveBackAfterTest();
     SourcePlatform.pick = ({bool multiple = false}) async => [
       kit.core.file('plan.pdf'),
     ];
@@ -199,6 +202,7 @@ void main() {
     expect(kit.core.viewsOf(pages().last.id), hasLength(1));
 
     await tap(tester, find.byKey(const Key('new tab')));
+    giveBackAfterTest();
     SourcePlatform.pick = ({bool multiple = false}) async => [
       kit.core.file('Trip.md'),
     ];

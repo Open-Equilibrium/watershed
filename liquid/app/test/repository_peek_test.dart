@@ -17,6 +17,7 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'issues_page_test.dart' show detailOf, issueOf;
 import 'repository_kit.dart';
+import 'shared_state.dart';
 
 const _root = '/work/watershed';
 
@@ -53,6 +54,7 @@ void main() {
     hostGit = FakeGit();
     reads = FakeReads(git);
     opened.clear();
+    giveBackAfterTest();
     ChatMarkdown.read = (text) => plainMarkdown(text, true);
     runOpener = (program, arguments) async {
       opened.add(arguments.single);
@@ -70,7 +72,7 @@ void main() {
     String? threadRoot,
     String? readThrough,
   }) async {
-    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    await sizeWindow(tester, const Size(1400, 900));
     core = CoreRepository(tabs: tabs, readThrough: readThrough);
     workspace = WorkspaceState(core.bridge);
     addTearDown(workspace.dispose);
@@ -102,7 +104,7 @@ void main() {
       (1100.0, 'Checks', 'Created'),
       (420.0, '#', 'Status'),
     ]) {
-      await tester.binding.setSurfaceSize(Size(width, 900));
+      await sizeWindow(tester, Size(width, 900));
       await tester.pumpAndSettle();
       expect(find.text(last), findsOne, reason: '$width');
       if (left != null) expect(find.text(left), findsNothing, reason: '$width');

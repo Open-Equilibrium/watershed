@@ -24,6 +24,7 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 final _group = find.byKey(const Key('tool group'));
 
@@ -366,6 +367,7 @@ void main() {
       'that opens to the whole thought, and none when it is empty', (
     tester,
   ) async {
+    giveBackAfterTest();
     ChatMarkdown.read = _boldMarkdown;
     await showChat(
       tester,

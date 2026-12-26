@@ -4,7 +4,9 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from test_ci_toolchain_contract import field, step_lines, step_run, workflow_text
@@ -45,6 +47,38 @@ class DocumentationLinks(unittest.TestCase):
                 found, output = self.checked("Check external links", "links", link)
                 self.assertEqual(found, code, output)
         self.assertIsNotNone(re.search(r"env: \*own-links", "\n".join(step_lines(workflow_text(), "Check external links", "links"))))
+
+    def external(self, answers: dict[str, list[int]]) -> tuple[int, list[str], str]:
+        class Site(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                left = answers[self.path]
+                self.send_response(left.pop(0) if len(left) > 1 else left[0])
+                self.end_headers()
+
+            def log_message(self, *_: object) -> None:
+                pass
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), Site) as site, tempfile.TemporaryDirectory() as folder:
+            threading.Thread(target=site.serve_forever, daemon=True).start()
+            root = Path(folder)
+            (root / "page.md").write_text("".join(f"<http://127.0.0.1:{site.server_port}{path}>\n" for path in answers), encoding="utf-8")
+            for name, body in (("node", 'if [ "$1" = -e ]; then cat; else printf page.md; fi'), ("sleep", 'echo "$1" >> waits')):
+                (root / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+                (root / name).chmod(0o755)
+            env = {**os.environ, "PATH": f"{root}{os.pathsep}{os.environ['PATH']}", "OWN_LINKS": "^none$ none", "RUNNER_TEMP": folder}
+            done = subprocess.run(["bash", "-eo", "pipefail", "-c", step_run(workflow_text(), "Check external links", "links")],
+                                  cwd=root, env=env, capture_output=True, text=True, timeout=60)
+            site.shutdown()
+            waits = root / "waits"
+            return done.returncode, waits.read_text().split() if waits.exists() else [], done.stdout + done.stderr
+
+    def test_only_faults_that_pass_are_checked_again_after_real_waits(self) -> None:
+        for answers, code, waits in (({"/": [200]}, 0, []), ({"/": [503, 502, 200]}, 0, ["10", "30"]),
+                                     ({"/": [503]}, 1, ["10", "30", "60", "0"]), ({"/": [404]}, 1, []),
+                                     ({"/down": [503], "/gone": [404]}, 1, [])):
+            with self.subTest(answers=answers):
+                found = self.external({path: list(codes) for path, codes in answers.items()})
+                self.assertEqual(found[:2], (code, waits), found[2])
 
 
 if __name__ == "__main__":

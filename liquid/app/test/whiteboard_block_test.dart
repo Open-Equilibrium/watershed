@@ -22,6 +22,7 @@ import 'package:liquid/src/workspace/whiteboard_block.dart';
 
 import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'shared_state.dart';
 
 List<Offset> across(double y, {double step = 5}) => [
   for (var x = 100.0; x <= 300; x += step) Offset(x, y),
@@ -594,6 +595,7 @@ void main() {
     await pen.up();
     await tester.pumpAndSettle();
     kit.workspace.dropPendingPlacements();
+    giveBackAfterTest();
     boardTools.tool = .eraser;
     kit.core.gate!.complete();
     await answer(

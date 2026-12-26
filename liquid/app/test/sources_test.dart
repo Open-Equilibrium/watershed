@@ -15,6 +15,7 @@ import 'package:liquid/src/agent/sidebar.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 Future<ui.Image> pixel(WidgetTester tester) async => (await tester.runAsync(() {
   final drawn = Completer<ui.Image>();
@@ -67,6 +68,7 @@ void main() {
   setUp(() {
     changed = StreamController<void>.broadcast();
     watched.clear();
+    giveBackAfterTest();
     SourcePlatform.watch = (path) {
       watched.add(path);
       return changed.stream;
@@ -75,7 +77,6 @@ void main() {
 
   tearDown(() async {
     await changed.close();
-    SystemOpener.run = Process.run;
   });
 
   testWidgets('a CSV Source added from the area’s + opens as a table, '
@@ -182,6 +183,7 @@ void main() {
   testWidgets('a missing file offers to choose another or to remove the '
       'Source, and any other file opens in its default app', (tester) async {
     final opened = <List<String>>[];
+    giveBackAfterTest();
     SystemOpener.run = (program, arguments) async {
       opened.add(arguments);
       return ProcessResult(0, 0, '', '');
@@ -268,6 +270,7 @@ void main() {
     await kit.show(tester, const [TextPart('October')]);
     final image = await pixel(tester);
     final rendered = <int>[];
+    giveBackAfterTest();
     PdfPages.opener = (_) async =>
         PdfPages(.filled(100, const Size(595, 842)), (index, width) async {
           rendered.add(index);

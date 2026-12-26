@@ -13,6 +13,7 @@ import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'issues_page_test.dart' show crash, detailOf;
+import 'shared_state.dart';
 
 BridgeLinkedPullRequest linkOf(
   int number, {
@@ -143,6 +144,7 @@ void main() {
   testWidgets('a linked pull request opens in the panel and goes back, and '
       'one without a checkout opens in the browser', (tester) async {
     final opened = <String>[];
+    giveBackAfterTest();
     runOpener = (program, arguments) async {
       opened.add(arguments.single);
       return ProcessResult(0, 0, '', '');

@@ -19,6 +19,7 @@ import 'fake_backend.dart' hide agentOf;
 import 'focus_kit.dart' hide key;
 import 'core_kit.dart';
 import 'repository_kit.dart';
+import 'shared_state.dart';
 import 'subagents_panel_test.dart' show agentOf;
 
 const _control = LogicalKeyboardKey.controlLeft;
@@ -33,7 +34,7 @@ ShortcutSettings _bound(Map<Command, Keys> keys) {
 }
 
 void main() {
-  readPlainMarkdown();
+  setUp(readPlainMarkdown);
   final threads = [
     threadOf('thread-1', title: 'Fix login', updatedMs: 1),
     threadOf('thread-2', title: 'Add tests', updatedMs: 2),
@@ -217,7 +218,7 @@ void main() {
     final session = SessionState(mac);
     addTearDown(session.dispose);
     await kit.show(tester, const [], fresh: true, session: session);
-    await tester.binding.setSurfaceSize(const Size(1600, 900));
+    await sizeWindow(tester, const Size(1600, 900));
     kit.core.now(
       (bridge) => bridge.addRepositories(
         area: kit.core.areas.single.id,

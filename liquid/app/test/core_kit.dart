@@ -31,6 +31,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 import 'core_workspace.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
+import 'shared_state.dart';
 
 export 'package:liquid/src/workspace/workspace_state.dart' show mutation, newId;
 
@@ -65,8 +66,9 @@ class CoreKit({final bool statusBar = false, final int weekBegins = 0}) {
     LayoutSettingsController? layout,
     NotificationSettingsController? notifications,
   }) async {
-    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    await sizeWindow(tester, const Size(1400, 900));
     if (!pdfRenderer) {
+      giveBackAfterTest();
       PdfPages.opener = (_) async => throw const PdfUnreadable();
       PdfPages.rangedOpener = (_, _) async => throw const PdfUnreadable();
     }
@@ -83,23 +85,28 @@ class CoreKit({final bool statusBar = false, final int weekBegins = 0}) {
         workspace.open.value = OpenPage(workspace.open.value!.area, page);
       }
     }
-    await tester.pumpWidget(
-      app
-          ? LiquidApp(
-              launch: ValueNotifier(Launch(SessionState(null), problem: null)),
-              workspace: workspace,
-            )
-          : MaterialApp(
-              theme: liquidTheme(.light),
-              home: AgentShell(
-                state: session ?? (statusBar ? SessionState(null) : null),
-                workspace: workspace,
-                shortcuts: shortcuts,
-                layout: layout,
-                notifications: notifications,
-              ),
-            ),
-    );
+    if (app) {
+      await pumpLiquid(
+        tester,
+        LiquidApp(
+          launch: ValueNotifier(Launch(SessionState(null), problem: null)),
+          workspace: workspace,
+        ),
+      );
+    } else {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: liquidTheme(.light),
+          home: AgentShell(
+            state: session ?? (statusBar ? SessionState(null) : null),
+            workspace: workspace,
+            shortcuts: shortcuts,
+            layout: layout,
+            notifications: notifications,
+          ),
+        ),
+      );
+    }
     if (settle) {
       await tester.pumpAndSettle();
     } else {
@@ -141,6 +148,7 @@ class CoreKit({final bool statusBar = false, final int weekBegins = 0}) {
   }
 
   LiquidWorkspace connect(Map<String, String> device) {
+    giveBackAfterTest();
     SectionMarkdown.read = (text, ours) =>
         pastedMarkdown(text: text, ours: ours);
     SectionMarkdown.write = (paragraphs) => markdownOf(paragraphs: paragraphs);

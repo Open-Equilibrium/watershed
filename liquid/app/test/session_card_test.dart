@@ -10,11 +10,12 @@ import 'package:liquid/src/rust/api/details.dart';
 import 'card_harness.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 void main() {
   testWidgets('a folder that is not a Git repository shows no branch, Git '
       'actions, changes or repositories in the details', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    await sizeWindow(tester, const Size(800, 1400));
     await pumpCard(
       tester,
       session: FakeSession()
@@ -41,7 +42,7 @@ void main() {
 
   testWidgets('the details card shows Initializing… while Git initializes in '
       'a folder that is not a repository', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    await sizeWindow(tester, const Size(800, 1400));
     final init = Completer<void>();
     final git = FakeGit(status: gitStatusOf(repository: false))
       ..gates['init'] = init;
@@ -61,7 +62,7 @@ void main() {
 
   testWidgets('a host error keeps Git unavailable only for a thread with a '
       'branch', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    await sizeWindow(tester, const Size(800, 1400));
     for (final (branch, offered) in [('fix/login', true), (null, false)]) {
       await pumpCard(
         tester,
@@ -80,7 +81,7 @@ void main() {
 
   testWidgets('Choose what to show opens the thread details menu, which esc '
       'closes', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    await sizeWindow(tester, const Size(800, 1400));
     await pumpCard(
       tester,
       session: FakeSession(),

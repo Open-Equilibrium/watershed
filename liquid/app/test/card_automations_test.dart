@@ -4,6 +4,7 @@ import 'package:liquid/src/rust/api/details.dart';
 
 import 'card_harness.dart';
 import 'fake_backend.dart';
+import 'shared_state.dart';
 
 BridgeSchedule scheduleOf(
   BridgeScheduleKind kind, {
@@ -95,7 +96,7 @@ void main() {
   testWidgets('a long automation list that shrinks regains full density', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    await sizeWindow(tester, const Size(800, 1400));
     final state = await pumpCard(
       tester,
       session: FakeSession()

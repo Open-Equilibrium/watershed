@@ -12,6 +12,7 @@ import 'package:liquid/src/workspace/paste.dart';
 
 import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'shared_state.dart';
 
 const fields = [
   BridgeField(id: 'name', name: 'Name', kind: .text, options: [], formula: ''),
@@ -34,6 +35,7 @@ void main() {
   setUp(() {
     picked.clear();
     saveTo = null;
+    giveBackAfterTest();
     MediaPlatform.pickFiles = () async => [...picked];
     MediaPlatform.saveLocation = (_) async => saveTo;
     MediaPlatform.fileSize = (path) async => File(path).lengthSync();
@@ -88,6 +90,7 @@ void main() {
   }
 
   Future<void> paste(WidgetTester tester, String path) async {
+    giveBackAfterTest();
     readClipboard = () async => Pasted(files: [path]);
     await tester.sendKeyDownEvent(.metaLeft);
     await tester.sendKeyEvent(.keyV);

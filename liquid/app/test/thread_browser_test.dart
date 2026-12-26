@@ -27,6 +27,7 @@ import 'package:liquid/src/workspace/section/section_links.dart';
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 const _page = 'https://example.com';
 final _chip = find.text('Make this larger.');
@@ -717,9 +718,8 @@ void main() {
   testWidgets('a link of the chat opens where the setting says, and with ⌘ '
       'always in the default browser', (tester) async {
     final browsed = <String>[];
-    final browse = Links.browse;
+    giveBackAfterTest();
     Links.browse = (url) async => browsed.add(url);
-    addTearDown(() => Links.browse = browse);
     ChatMarkdown.read = (text) => [_linkTo(_page, text)];
     final settings = ChatSettingsController(const ChatSettings());
     final chat = await showChat(

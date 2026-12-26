@@ -10,6 +10,7 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 import 'fake_backend.dart';
 import 'fake_markdown.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 BridgePasted _line(String text, [BridgeTextStyle style = .paragraph]) =>
     BridgePasted(
@@ -40,8 +41,7 @@ void main() {
 
   setUp(() {
     read = 0;
-    final grow = ChatMarkdown.grow;
-    addTearDown(() => ChatMarkdown.grow = grow);
+    giveBackAfterTest();
     ChatMarkdown.read = (text) {
       read += text.length;
       return [
@@ -86,6 +86,7 @@ void main() {
   testWidgets('each piece of a long reply builds and reads only its open end, '
       'and its end reads it whole once', (tester) async {
     late ByParagraph growing;
+    giveBackAfterTest();
     ChatMarkdown.grow = () => growing = ByParagraph();
     var text = [for (var n = 0; n < 200; n++) 'Line $n\n'].join();
     await show(tester, text);
@@ -116,6 +117,7 @@ void main() {
 
   testWidgets('a patch inside a growing reply counts its later numbers and '
       'tasks again', (tester) async {
+    giveBackAfterTest();
     ChatMarkdown.read = (_) => [
       _line('one', .numbered),
       _line('plain'),
@@ -123,6 +125,7 @@ void main() {
     ];
     await show(tester, 'a');
     expect(find.text('1.'), findsNWidgets(2));
+    giveBackAfterTest();
     ChatMarkdown.grow = () => _Scripted([
       [BridgeMarkdownPatch(at: 0, removed: 0, blocks: ChatMarkdown.read(''))],
       [

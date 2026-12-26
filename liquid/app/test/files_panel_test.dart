@@ -33,6 +33,7 @@ import 'package:liquid/src/workspace/pdf_pages.dart';
 import 'fake_backend.dart';
 import 'file_clipboard.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 Future<void> _pump(
   WidgetTester tester,
@@ -117,6 +118,7 @@ class _Reads() extends FileFind {
 
 void main() {
   setUp(() {
+    giveBackAfterTest();
     renderTable.value = true;
     ChatMarkdown.read = (text) => plainMarkdown(text, true);
     ChatMarkdown.tasks = plainMarkdownTasks;
@@ -666,6 +668,7 @@ void main() {
       );
       return drawn.future;
     }))!;
+    giveBackAfterTest();
     PdfPages.opener = (_) async => PdfPages(
       [const Size(595, 842), const Size(595, 842)],
       (index, width) async => page,

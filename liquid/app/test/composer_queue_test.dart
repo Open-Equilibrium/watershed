@@ -16,6 +16,7 @@ import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'scheduled_tasks_kit.dart';
+import 'shared_state.dart';
 
 final _png = BridgeFileAsset(
   mimeType: 'image/png',
@@ -116,7 +117,7 @@ void main() {
       ],
     );
     expectOne(find.widgetWithText(GhostButton, 'Send now').first);
-    await tester.binding.setSurfaceSize(const Size(740, 900));
+    await sizeWindow(tester, const Size(740, 900));
     await tester.pumpAndSettle();
     expect(tester.getSize(find.text(text)).width, greaterThan(120));
     await tap(tester, find.byTooltip('Send now').first);

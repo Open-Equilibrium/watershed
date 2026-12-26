@@ -10,6 +10,7 @@ import 'package:liquid/src/workspace/local_model.dart';
 import 'core_kit.dart';
 import 'fill_kit.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 const _mac = TargetPlatformVariant({.macOS});
 
@@ -19,8 +20,7 @@ Future<(CoreKit, List<String>)> _show(
   double width = 900,
   int rows = 0,
 }) async {
-  await tester.binding.setSurfaceSize(Size(width, 900));
-  addTearDown(() => tester.binding.setSurfaceSize(null));
+  await sizeWindow(tester, Size(width, 900));
   final kit = CoreKit()..model = model;
   await kit.connected(rows: [for (var at = 0; at < rows; at++) namedRow(at)]);
   final automation = kit.automate(sorting(kit));

@@ -8,6 +8,7 @@ import 'package:liquid/src/theme/theme.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 BridgeStatistics statistics() {
   const model = 'anthropic/claude-sonnet-4-5';
@@ -79,7 +80,7 @@ void main() {
   final scrolls = <int?>[];
 
   Future<void> show(WidgetTester tester, {FakeSession? using}) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 900));
+    await sizeWindow(tester, const Size(1600, 900));
     scrolls.clear();
     session = (using ?? FakeSession())..stats = statistics();
     state = SessionState(FakeAgentHost(session: session));

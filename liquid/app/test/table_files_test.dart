@@ -20,6 +20,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 void main() {
   final kit = CoreKit(statusBar: true);
@@ -32,6 +33,7 @@ void main() {
       for (final MapEntry(:key, :value) in files.entries)
         kit.core.file(key, utf8.encode(value)),
     ];
+    giveBackAfterTest();
     SourcePlatform.pick = ({bool multiple = false}) async => paths;
   }
 
@@ -340,8 +342,7 @@ void main() {
   testWidgets('a field picked for one column leaves out the other', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(1200, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await sizeWindow(tester, const Size(1200, 1000));
     await kit.show(tester, [
       TablePart(expenseRows, name: 'Expenses', fields: expenseFields),
     ]);
@@ -387,8 +388,7 @@ void main() {
   testWidgets('files that change the same row say which one counts', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(1200, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await sizeWindow(tester, const Size(1200, 1000));
     await kit.show(tester, [
       TablePart(expenseRows, name: 'Expenses', fields: expenseFields),
     ]);
@@ -493,7 +493,7 @@ void main() {
     );
     addTearDown(model.dispose);
     await model.load();
-    await tester.binding.setSurfaceSize(const Size(390, 800));
+    await sizeWindow(tester, const Size(390, 800));
     await tester.pumpWidget(
       MaterialApp(
         theme: liquidTheme(.light),
@@ -512,12 +512,7 @@ void main() {
       await kit.show(tester, [
         TablePart(expenseRows, name: 'Expenses', fields: expenseFields),
       ]);
-      final move = moveToDownloads;
-      final run = SystemOpener.run;
-      addTearDown(() {
-        moveToDownloads = move;
-        SystemOpener.run = run;
-      });
+      giveBackAfterTest();
       final saved = <String, String>{};
       moveToDownloads = (file, name) async {
         saved[name] = File(file).readAsStringSync();

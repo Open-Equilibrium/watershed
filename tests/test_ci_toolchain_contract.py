@@ -44,22 +44,35 @@ case "$*" in
 esac
 exit 0
 """
-STUB_FLUTTER = """#!/bin/sh
-printf '|%s\\n' "$*" >> "$STUB_LOG"
-mkdir -p coverage
-report=/dev/null
-for arg; do
-  case "$arg" in
-    json:*) report="${arg#json:}"; : > "$report" ;;
-    "$STUB_ABSENT") ;;
-    test/*)
-      id=$((id + 1)); skipped=false; [ "$arg" = "$STUB_SKIPPED" ] && skipped=true
-      printf '{"type":"suite","suite":{"id":%s,"path":"%s/%s"}}\\n' $id "$PWD" "$arg" >> "$report"
-      printf '{"type":"testStart","test":{"id":%s,"suiteID":%s,"name":"loading"}}\\n{"type":"testDone","testID":%s,"hidden":true,"skipped":false}\\n' "1$id" $id "1$id" >> "$report"
-      printf '{"type":"testStart","test":{"id":%s,"suiteID":%s,"name":"works"}}\\n{"type":"testDone","testID":%s,"hidden":false,"skipped":%s}\\n' "2$id" $id "2$id" $skipped >> "$report" ;;
-  esac
-done
-printf 'SF:lib/a.dart\\nDA:1,%s\\nDA:2,%s\\nLF:2\\nLH:0\\nend_of_record\\n' $STUB_HITS > coverage/lcov.info
+STUB_FLUTTER = r"""#!/usr/bin/env node
+const { appendFileSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
+const { STUB_LOG, STUB_ABSENT, STUB_SKIPPED, STUB_FAILED, STUB_HITS } = process.env;
+const args = process.argv.slice(2);
+const merged = {}, events = [];
+for (const arg of args.filter(arg => arg.startsWith("test/.merged-"))) {
+  const source = readFileSync(arg, "utf8");
+  const files = Object.fromEntries([...source.matchAll(/^import '\.\.\/(.*)' as (file\d+);$/gm)].map(([, path, name]) => [name, "test/" + path]));
+  merged[arg] = [...source.matchAll(/^  group\('(.*)', (file\d+)\.main\);$/gm)].map(([, path, name]) => {
+    if (files[name] !== path) throw new Error(path);
+    return path;
+  });
+}
+args.forEach((arg, id) => {
+  if (!arg.startsWith("test/")) return;
+  events.push({ type: "suite", suite: { id, path: `${process.cwd()}/${arg}` } }, { type: "testStart", test: { id: `l${id}`, suiteID: id, name: "loading" } },
+    { type: "testDone", testID: `l${id}`, hidden: true, skipped: false, result: "success" });
+  for (const path of merged[arg] ?? [arg]) {
+    if (path === STUB_ABSENT) continue;
+    events.push({ type: "testStart", test: { id: path, suiteID: id, name: merged[arg] ? `${path} works` : "works" } },
+      { type: "testDone", testID: path, hidden: false, skipped: path === STUB_SKIPPED, result: path === STUB_FAILED ? "failure" : "success" });
+  }
+});
+appendFileSync(STUB_LOG, `|${args.map(arg => merged[arg] ? `[${merged[arg].join(" ")}]` : arg.replace(/^json:.*/, "json")).join(" ")}\n`);
+writeFileSync(args.find(arg => arg.startsWith("json:")).slice(5), events.map(event => JSON.stringify(event) + "\n").join(""));
+const [one, two] = STUB_HITS.split(" ");
+mkdirSync("coverage", { recursive: true });
+writeFileSync("coverage/lcov.info", `SF:lib/a.dart\nDA:1,${one}\nDA:2,${two}\nLF:2\nLH:0\nend_of_record\n`);
+process.exitCode = STUB_FAILED && events.some(({ result }) => result === "failure") ? 1 : 0;
 """
 STUB_ZSTD = '#!/bin/sh\nif [ "$1" = -dc ]; then cat "$2"; else cat > "$4"; fi\n'
 STUB_RUSTC = """#!/bin/sh
@@ -222,7 +235,7 @@ class CiWorkflowContractTest(unittest.TestCase):
     def test_jobs_that_compile_the_bridge_restore_and_save_the_folder_its_hook_builds_into(self) -> None:
         workflow = workflow_text()
         hook = (ROOT / "liquid/app/hook/build.dart").read_text(encoding="utf-8")
-        target = re.search(r"'CARGO_TARGET_DIR': input\.packageRoot\s*\.resolve\('([^']+)'\)", hook)[1]
+        target = re.search(r"target = input\.packageRoot\.resolve\('([^']+)'\);", hook)[1]
         for job, builds in (("liquid", ("Run a shard of the Liquid app tests",)),
                             ("macos-liquid", ("Run the platform-dependent Liquid app tests", "Build the Liquid macOS app"))):
             names = list(all_steps(workflow)[job])
@@ -287,7 +300,7 @@ class CiWorkflowContractTest(unittest.TestCase):
     def test_gate_commands_run_full_suites_and_fail_with_their_tools(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
-            for script in ("gate.mjs", "ci-product-scope.mjs", "ci-main.mjs", "check-dart-coverage.mjs", "merge-dart-coverage.mjs"):
+            for script in ("gate.mjs", "ci-product-scope.mjs", "ci-main.mjs", "flutter-tests.mjs", "check-dart-coverage.mjs", "merge-dart-coverage.mjs"):
                 (root / "scripts").mkdir(exist_ok=True)
                 shutil.copy(ROOT / "scripts" / script, root / "scripts" / script)
             (root / "liquid/app").mkdir(parents=True)
@@ -298,7 +311,7 @@ class CiWorkflowContractTest(unittest.TestCase):
                 (root / "bin" / name).chmod(0o755)
             subprocess.run(["git", "init", "-q", str(root)], check=True)
             (root / ".git/info/exclude").write_text("coverage/\ntarget/\n")
-            log = root / ".git/stub.log"
+            log, said = root / ".git/stub.log", []
 
             def commit(*names: str) -> None:
                 for name in names:
@@ -315,11 +328,12 @@ class CiWorkflowContractTest(unittest.TestCase):
 
             def gate(suite: str, **env: str) -> tuple[int, list[str]]:
                 log.write_text("")
-                result = subprocess.run(["node", str(root / "scripts/gate.mjs"), "--ci", suite], capture_output=True,
+                result = subprocess.run(["node", str(root / "scripts/gate.mjs"), "--ci", suite], capture_output=True, text=True,
                                         env={**os.environ, "PATH": f"{root / 'bin'}:{os.environ['PATH']}", "STUB_LOG": str(log),
                                              "STUB_METADATA": json.dumps({"packages": packages}), "GATE_BASE": "HEAD",
                                              "COVERAGE_EXCLUSIONS": EXCLUSIONS, "STUB_FAIL": "", "STUB_HITS": "1 1",
-                                             "STUB_SKIPPED": "", "STUB_ABSENT": "", **env})
+                                             "STUB_SKIPPED": "", "STUB_ABSENT": "", "STUB_FAILED": "", **env})
+                said.append(result.stderr)
                 return result.returncode, [line for line in log.read_text().splitlines() if "|metadata" not in line]
 
             runner = 'target."cfg(all())".runner = ' + json.dumps(["node", str(root / "scripts/run-isolated-rust-test.mjs")]).replace(", ", ",")
@@ -379,10 +393,9 @@ class CiWorkflowContractTest(unittest.TestCase):
                 self.assertEqual([code for code, _ in runs], [0, 0])
                 return [line for _, log in runs for line in log]
 
-            flutter = f"test --concurrency=3 --file-reporter json:{root / 'liquid/app/coverage/report.json'}"
+            flutter = "test --concurrency=3 --file-reporter json"
             ran = dart_shards("0 2", "3 0")
-            self.assertEqual(ran[::2], [worker, worker])
-            self.assertTrue(all(line.startswith(f"|{flutter} --coverage test/") for line in ran[1::2]))
+            self.assertTrue(all(line.startswith(f"|{flutter} --coverage test/") for line in ran))
             self.assertEqual(sorted(word for line in ran for word in line.split() if "test/" in word),
                              ["test/a_test.dart", "test/b/b_test.dart", "test/core_workspace_test.dart"])
             self.assertEqual(gate("dart-coverage")[0], 0)
@@ -404,23 +417,31 @@ class CiWorkflowContractTest(unittest.TestCase):
             (root / "liquid/app/test/a_test.dart").write_text("import 'fixture.dart';\n")
             commit()
             both = f"|{flutter} test/core_workspace_test.dart test/e_test.dart"
-            self.assertEqual(gate("flutter-platform"), (0, [worker, both]))
+            self.assertEqual(gate("flutter-platform"), (0, [both]))
+            for alone in ("  FontLoader('Menlo');\n", "@Timeout(Duration(minutes: 5))\nlibrary;\n"):
+                (root / "liquid/app/test/d_test.dart").write_text(alone)
+                self.assertEqual(gate("dart-shard", SHARD="1/1"), (0, [f"|{flutter} --coverage [test/e_test.dart] [test/a_test.dart] "
+                                                                      "[test/b/b_test.dart test/core_workspace_test.dart] test/d_test.dart"]))
+            for broken in ("test/a_test.dart", "test/d_test.dart"):
+                self.assertNotEqual(gate("dart-shard", SHARD="1/1", STUB_FAILED=broken)[0], 0)
+                self.assertIn(f"Failed tests:\n{broken}: works\n", said[-1])
+            self.assertEqual(list((root / "liquid/app/test").glob(".merged-*")), [])
             for hidden in ("STUB_SKIPPED", "STUB_ABSENT"):
                 self.assertEqual(gate("dart-shard", SHARD="1/1", **{hidden: "test/e_test.dart"})[0], 0)
                 self.assertNotEqual(gate("dart-shard", SHARD="1/1", **{hidden: "test/a_test.dart"})[0], 0)
                 self.assertNotEqual(gate("flutter-platform", **{hidden: "test/e_test.dart"})[0], 0)
             commit("liquid/app/test/a_test.dart", "liquid/app/test/e_test.dart")
-            self.assertEqual(gate("flutter-platform", GATE_BASE="HEAD~1"), (0, [worker, f"|{flutter} test/e_test.dart"]))
+            self.assertEqual(gate("flutter-platform", GATE_BASE="HEAD~1"), (0, [f"|{flutter} test/e_test.dart"]))
             commit("liquid/app/test/a_test.dart")
-            self.assertEqual(gate("flutter-platform", GATE_BASE="HEAD~1"), (0, [worker, both]))
+            self.assertEqual(gate("flutter-platform", GATE_BASE="HEAD~1"), (0, [both]))
             commit("liquid/app/test/a_test.dart", "scripts/check-new.mjs")
-            self.assertEqual(gate("flutter-platform", GATE_BASE="HEAD~1"), (0, [worker, both]))
+            self.assertEqual(gate("flutter-platform", GATE_BASE="HEAD~1"), (0, [both]))
             self.assertEqual(gate("windows", GATE_BASE="HEAD~1"), (0, [liq, f"|{nextest} -p meta-harness-core"]))
             commit("liquid/app/test/css_glass_test.dart")
             drawn = "test/css_glass_test.dart"
             self.assertEqual(gate("flutter-platform"), (0, [
-                worker, f"|{flutter} test/core_workspace_test.dart {drawn} test/e_test.dart",
-                worker, f"|{flutter} --enable-impeller {drawn}"]))
+                f"|{flutter} test/core_workspace_test.dart {drawn} test/e_test.dart",
+                f"|{flutter} --enable-impeller {drawn}"]))
             self.assertEqual(gate("dart-shard", SHARD="1/1", STUB_SKIPPED=drawn)[0], 0)
             self.assertNotEqual(gate("flutter-platform", STUB_SKIPPED=drawn)[0], 0)
             (root / "liquid/app/test/core_workspace_test.dart").unlink()

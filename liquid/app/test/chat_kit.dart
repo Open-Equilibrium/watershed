@@ -27,6 +27,7 @@ import 'package:liquid/src/shortcuts/keymap.dart';
 import 'fake_backend.dart';
 import 'fake_browser.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 BridgeTurn runningTurn(int number, {String prompt = '', int? startedMs}) =>
     turnOf(number, status: .running, prompt: prompt, startedMs: startedMs);
@@ -60,6 +61,7 @@ BridgeTranscriptItem thought(int id, String text) =>
     chatItem(item(id, .reasoning, ended: true), 1, text);
 
 void readPlainMarkdown() {
+  giveBackAfterTest();
   SectionMarkdown.read = plainMarkdown;
   ChatMarkdown.read = (text) => plainMarkdown(text, true);
   StoredCommandOutput.read = (output) => BridgeCommandOutput(
@@ -100,7 +102,7 @@ Future<ChatBench> showChat(
 }) async {
   await tester.pumpWidget(const SizedBox());
   runIdleTasksAtOnce(tester);
-  await tester.binding.setSurfaceSize(size);
+  await sizeWindow(tester, size);
   tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
     const MethodChannel('liquid/image'),
     (_) async => null,

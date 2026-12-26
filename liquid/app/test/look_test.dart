@@ -11,6 +11,7 @@ import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 
 import 'core_kit.dart';
+import 'shared_state.dart';
 
 void main() {
   final kit = CoreKit();
@@ -93,11 +94,8 @@ void main() {
         channel,
         (call) async => call.method == 'reduceTransparency',
       );
-      addTearDown(() {
-        messenger.setMockMethodCallHandler(channel, null);
-        reduceTransparency.value = false;
-        increaseContrast.value = false;
-      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      giveBackAfterTest();
       await watchAccessibility();
       await tester.pumpWidget(
         MaterialApp(
@@ -140,11 +138,8 @@ void main() {
         channel,
         (call) async => call.method == 'increaseContrast',
       );
-      addTearDown(() {
-        messenger.setMockMethodCallHandler(channel, null);
-        reduceTransparency.value = false;
-        increaseContrast.value = false;
-      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      giveBackAfterTest();
       await watchAccessibility();
       await tester.pumpWidget(
         MaterialApp(

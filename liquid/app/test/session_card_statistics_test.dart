@@ -8,6 +8,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 
 import 'fake_backend.dart';
+import 'shared_state.dart';
 
 BridgeStatistics sessionStatistics({int? toolMs = 261000}) => BridgeStatistics(
   models: [
@@ -72,7 +73,7 @@ void main() {
     FakeSession session, {
     SessionCardSettings settings = const SessionCardSettings(),
   }) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 900));
+    await sizeWindow(tester, const Size(1600, 900));
     state = SessionState(FakeAgentHost(session: session));
     await tester.pumpWidget(
       MaterialApp(

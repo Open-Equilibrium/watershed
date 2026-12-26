@@ -17,6 +17,7 @@ import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'preview_kit.dart';
+import 'shared_state.dart';
 
 const _flow = 'flowchart LR\n  A[Client] --> B[needle]';
 const _dot =
@@ -48,6 +49,7 @@ void main() {
   setUp(() {
     readPlainMarkdown();
     pages = fakePages();
+    giveBackAfterTest();
     renderMermaid.value = true;
     DiagramPage.shared = DiagramPage();
     final messenger =
@@ -291,14 +293,13 @@ void main() {
 
   testDiagrams('a width that changes before the first drawing is ready is the '
       'one that is shown', (tester) async {
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.binding.setSurfaceSize(const Size(900, 600));
+    await sizeWindow(tester, const Size(900, 600));
     final session = FakeSession()..files['plan.mmd'] = _flow;
     await openFile(tester, session, 'plan.mmd');
     final page = pages.single;
     final wide = page.asked.single['room']! as double;
     for (final width in [700.0, 600.0]) {
-      await tester.binding.setSurfaceSize(Size(width, 600));
+      await sizeWindow(tester, Size(width, 600));
       await tester.pump(const Duration(milliseconds: 50));
     }
     await tester.pump(const Duration(milliseconds: 200));

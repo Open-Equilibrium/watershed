@@ -9,6 +9,7 @@ import 'package:liquid/src/rust/api/details.dart';
 
 import 'fake_browser.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 void main() {
   late FakeBrowserEngine engine;
@@ -43,7 +44,7 @@ void main() {
   }
 
   Future<void> show(WidgetTester tester, {bool floating = false}) async {
-    await tester.binding.setSurfaceSize(const Size(900, 600));
+    await sizeWindow(tester, const Size(900, 600));
     answers = [];
     page = BrowserPage((report, _) => engine = FakeBrowserEngine(report));
     page.openWhenShown(Uri.parse('https://shop.dev/'), mayRelay: false);

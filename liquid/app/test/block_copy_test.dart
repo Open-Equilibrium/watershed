@@ -6,6 +6,7 @@ import 'package:liquid/src/workspace/paste.dart';
 
 import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'shared_state.dart';
 
 void main() {
   final kit = CoreKit();
@@ -14,6 +15,7 @@ void main() {
 
   setUp(() {
     copied = null;
+    giveBackAfterTest();
     writeClipboard = (text) async {
       copied = text;
       change++;

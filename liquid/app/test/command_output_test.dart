@@ -8,6 +8,7 @@ import 'package:liquid/src/theme/theme.dart';
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'shared_state.dart';
 
 final _box = find.byKey(const Key('command output'));
 final _handle = find.byKey(const Key('command output height'));
@@ -98,6 +99,7 @@ void main() {
     expect(tester.getSize(_box).height, lessThan(60));
     expectNone(find.text('Earlier output not shown'));
 
+    giveBackAfterTest();
     StoredCommandOutput.read = (output) => BridgeCommandOutput(
       text: 'end of ${output.length}',
       styles: const [],
