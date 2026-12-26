@@ -53,10 +53,12 @@ class RunnerTests: XCTestCase {
       threadNotificationIdentifier(thread), threadNotificationIdentifier(elsewhere))
   }
 
-  private func spin(until done: () -> Bool, line: UInt = #line) {
+  private func spin(
+    until done: () -> Bool, otherwise why: () -> String = { "" }, line: UInt = #line
+  ) {
     let end = Date().addingTimeInterval(20)
     while !done() && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
-    XCTAssertTrue(done(), line: line)
+    XCTAssertTrue(done(), why(), line: line)
   }
 
   private func sealedPage(_ scripts: [String], office: Bool = false, _ check: String) throws
@@ -65,6 +67,8 @@ class RunnerTests: XCTestCase {
     final class Page: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
       var told: [String] = []
       var asked: [String] = []
+      var stage = "never began to load"
+      var ended = false
       let assets = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("../../assets")
       func userContentController(
@@ -78,6 +82,12 @@ class RunnerTests: XCTestCase {
         let content = (try? Data(contentsOf: file))?.base64EncodedString() ?? ""
         message.webView?.evaluateJavaScript("engine.part('\(part)', '\(content)'); 0")
       }
+      func webView(_ webView: WKWebView, didStartProvisionalNavigation _: WKNavigation!) {
+        stage = "began to load"
+      }
+      func webView(_ webView: WKWebView, didCommit _: WKNavigation!) { stage = "is loading" }
+      func webView(_ webView: WKWebView, didFinish _: WKNavigation!) { stage = "has loaded" }
+      func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { ended = true }
       func webView(
         _ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
         decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
@@ -110,9 +120,18 @@ class RunnerTests: XCTestCase {
       sealPage("\(sources)");
       const report = (line) => webkit.messageHandlers.told.postMessage(line);
       const told = [], waiting = [];
+      let doing = 'nothing that waits';
+      const during = (what, step) => {
+        doing = what;
+        return step.finally(() => (doing = `something after ${what}`));
+      };
+      const decode = HTMLImageElement.prototype.decode;
+      HTMLImageElement.prototype.decode = function () {
+        return during(`decoding ${this.src.slice(0, 20)}`, decode.call(this));
+      };
       const tell = (message) => (waiting.length ? waiting.shift()(message) : told.push(message));
-      const next = () => new Promise((resolve) =>
-        told.length ? resolve(told.shift()) : waiting.push(resolve));
+      const next = () => during('an answer of the engine', new Promise((resolve) =>
+        told.length ? resolve(told.shift()) : waiting.push(resolve)));
       const zipped = (files) => {
         const parts = [], names = [];
         let at = 0;
@@ -154,7 +173,18 @@ class RunnerTests: XCTestCase {
       (async () => { \(check) })().catch((cause) => report(`${cause}`)).then(() => report('done'));
       </script>
       """, baseURL: nil)
-    spin(until: { page.told.last == "done" })
+    spin(
+      until: { page.told.last == "done" || page.ended },
+      otherwise: {
+        var doing = "does not answer"
+        webView.evaluateJavaScript("`is at ${doing}`") { said, _ in doing = said as? String ?? doing }
+        let end = Date().addingTimeInterval(3)
+        while doing == "does not answer", Date() < end {
+          RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+        return "The page \(page.stage) and \(doing)."
+      })
+    XCTAssertFalse(page.ended, "The page \(page.stage), then its process ended.")
     return page.told.dropLast() + page.asked
   }
 
