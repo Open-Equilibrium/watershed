@@ -4,7 +4,7 @@ use liquid_core::{
 };
 
 use crate::common::*;
-use crate::undo_steps::{Guest, NOTHING};
+use crate::workspace::undo_steps::{Guest, NOTHING};
 
 fn first_field(w: &mut Workspace, table: &BlockId) -> FieldId {
     w.database(table).unwrap().unwrap().fields[0].id.clone()

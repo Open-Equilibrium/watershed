@@ -255,9 +255,10 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required bool enabled,
   });
 
-  Future<String?> capabilitiesTakeOver({
+  Future<void> capabilitiesTakeOver({
     required String host,
-    required BridgeBlockReport block,
+    required BridgeCapabilities shown,
+    required List<BridgeBlockReport> found,
   });
 
   Future<List<String>> capabilitiesUnknownSets({required List<String> setIds});
@@ -284,6 +285,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String table,
     required String field,
     required BridgeFieldKind kind,
+    BridgeAddressKind? address,
     required BridgeRegion region,
   });
 

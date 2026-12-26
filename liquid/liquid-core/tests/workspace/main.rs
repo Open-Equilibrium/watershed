@@ -1,9 +1,5 @@
-#![allow(clippy::unwrap_used)]
-
 mod charts;
 mod comments;
-#[path = "../common/mod.rs"]
-mod common;
 mod conversations;
 mod history;
 mod joined;
@@ -28,6 +24,7 @@ mod undo_areas;
 mod undo_counts;
 mod undo_steps;
 
+use crate::common;
 use common::*;
 use liquid_core::{BlockKind, Entry, EntryQuery, PageId};
 

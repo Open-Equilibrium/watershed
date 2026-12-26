@@ -137,6 +137,38 @@ void main() {
     await tester.pump(noticeFade);
   });
 
+  testWidgets('a column of addresses is found, and another becomes one', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('October')]);
+    picks({
+      'People.csv':
+          'Name,Site,Mail,Call\n'
+          'Mira,https://mira.at,mira@mira.at,+43 1 234\n'
+          'Jon,www.jon.at,jon@jon.at,ask Mira\n',
+    });
+    await importHere(tester);
+    expectOne(find.text('URL'));
+    await tap(tester, find.byKey(const Key('import kind 2')));
+    await tap(tester, find.text('Text').last);
+    expectNone(find.text('Email'));
+    await tap(tester, find.byKey(const Key('import kind 3')));
+    await tap(tester, find.text('Phone').last);
+    expectOne(find.text('Phone'));
+    await tap(tester, import);
+    final fields = kit.core.database(named('People').id).fields;
+    expect(
+      [for (final field in fields) (field.kind, field.address)],
+      [
+        (BridgeFieldKind.text, null),
+        (BridgeFieldKind.text, BridgeAddressKind.url),
+        (BridgeFieldKind.text, null),
+        (BridgeFieldKind.text, BridgeAddressKind.phone),
+      ],
+    );
+    await tester.pump(noticeFade);
+  });
+
   testWidgets('rows imported into a Table update the ones of the same name and '
       'show what changes', (tester) async {
     await kit.show(tester, [

@@ -86,6 +86,22 @@ fn from_host(name: &str, host: &str) -> String {
     cut_name(name, MAX_NAME - end.len()).to_owned() + &end
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CapabilityVersions {
+    pub instructions: Items,
+    pub skills: Skills,
+    pub mcp_servers: Items,
+}
+
+fn unlike_shown<T: PartialEq>(
+    now: &BTreeMap<String, T>,
+    shown: &BTreeMap<String, Option<T>>,
+    taken: &BTreeMap<String, Option<T>>,
+) -> Vec<String> {
+    let still = |name: &String| now.get(name) == shown.get(name).and_then(Option::as_ref);
+    taken.keys().filter(|name| !still(name)).cloned().collect()
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TakenOver {
     pub applied: Applied,
@@ -125,6 +141,44 @@ impl<S: Store> Workspace<S> {
             sets,
         };
         self.take_new(actor, take_over)
+    }
+
+    pub fn take_changed(
+        &mut self,
+        actor: Actor,
+        host: String,
+        shown: &CapabilityVersions,
+        theirs: CapabilityVersions,
+    ) -> Result<Applied, Error> {
+        let now = self.export_capabilities()?;
+        let changed = [
+            unlike_shown(&now.instructions, &shown.instructions, &theirs.instructions),
+            unlike_shown(&now.skills, &shown.skills, &theirs.skills),
+            unlike_shown(&now.mcp_servers, &shown.mcp_servers, &theirs.mcp_servers),
+        ]
+        .concat();
+        if !changed.is_empty() {
+            return Err(refused(&format!(
+                "Changed in the Workspace since it was shown: {}. Nothing was imported.",
+                changed.join(", ")
+            )));
+        }
+        let CapabilityVersions {
+            instructions,
+            skills,
+            mcp_servers,
+        } = theirs;
+        self.apply(Request {
+            actor,
+            origin: Origin::Ui,
+            mutation: Mutation::TakeOver {
+                host,
+                instructions,
+                skills,
+                mcp_servers,
+                sets: TakenSets::default(),
+            },
+        })
     }
 
     fn take_new(&mut self, actor: Actor, mutation: Mutation) -> Result<TakenOver, Error> {

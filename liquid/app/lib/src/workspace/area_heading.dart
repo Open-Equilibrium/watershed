@@ -271,12 +271,7 @@ class _AreaHeadingState() extends State<AreaHeading> {
                       child: Align(
                         widthFactor: 1,
                         alignment: .centerStart,
-                        child: Text(
-                          _shown,
-                          maxLines: 1,
-                          overflow: .ellipsis,
-                          style: _style(ws.textMuted),
-                        ),
+                        child: OneLine(_shown, _style(ws.textMuted)),
                       ),
                     ),
                   ),

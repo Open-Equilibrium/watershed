@@ -451,20 +451,13 @@ class const _ShownIn({
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        titled(at.title),
-                        maxLines: 1,
-                        overflow: .ellipsis,
-                        style: compactStyle(ws.text),
-                      ),
+                      child: OneLine(titled(at.title), compactStyle(ws.text)),
                     ),
                     const SizedBox(width: WsMetrics.space3),
                     Flexible(
-                      child: Text(
+                      child: OneLine(
                         titled(at.pageTitle),
-                        maxLines: 1,
-                        overflow: .ellipsis,
-                        style: smallStyle(ws.textFaint),
+                        smallStyle(ws.textFaint),
                       ),
                     ),
                   ],

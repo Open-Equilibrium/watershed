@@ -580,13 +580,7 @@ class const _RoleRow({
         decoration: roundedBox(chosen ? ws.selected : null),
         child: Row(
           children: [
-            Expanded(
-              child: Text(
-                titled(role.setup.name),
-                maxLines: 1,
-                overflow: .ellipsis,
-              ),
-            ),
+            Expanded(child: OneLine(titled(role.setup.name), null)),
             Text(detail, style: smallStyle(ws.textFaint)),
           ],
         ),

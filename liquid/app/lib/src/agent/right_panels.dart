@@ -10,6 +10,7 @@ import '../browser/browser_history.dart';
 import '../browser/browser_pages.dart';
 import '../browser/browser_profiles.dart';
 import '../browser/server_tabs.dart';
+import '../controls.dart';
 import '../diff/diff_view.dart';
 import '../diff/diff_settings.dart';
 import '../rust/api/conversation.dart';
@@ -22,7 +23,6 @@ import '../terminal/thread_terminal.dart' show terminalLabel;
 import '../terminal/thread_terminals.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
 import 'agent_cards.dart';
 import '../workspace/section/section_links.dart' show Links;
 import 'browser_mini_player.dart';
@@ -1013,20 +1013,13 @@ class const ThreadRightPanel({
           subagent: subagent,
           color: color,
         ),
-        BrowserPanelTab(:final page) when panels._browsers.asks(page) => Icon(
-          LucideIcons.bell,
-          size: WsMetrics.iconSm,
-          color: context.ws.warning,
-        ),
-        _ => Icon(
-          switch (tab) {
-            FilePanelTab() => LucideIcons.file,
-            LinkedThreadPanelTab() => LucideIcons.bot,
-            _ => tab.kind.icon,
-          },
-          size: WsMetrics.iconSm,
-          color: color,
-        ),
+        BrowserPanelTab(:final page) when panels._browsers.asks(page) =>
+          SmallIcon(LucideIcons.bell, context.ws.warning),
+        _ => SmallIcon(switch (tab) {
+          FilePanelTab() => LucideIcons.file,
+          LinkedThreadPanelTab() => LucideIcons.bot,
+          _ => tab.kind.icon,
+        }, color),
       };
     },
   );

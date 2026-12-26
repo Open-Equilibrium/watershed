@@ -285,7 +285,7 @@ class const _SearchField({
       child: Row(
         spacing: sideInset,
         children: [
-          Icon(LucideIcons.search, size: WsMetrics.iconSm, color: ws.textFaint),
+          SmallIcon(LucideIcons.search, ws.textFaint),
           Expanded(
             child: Semantics(
               label: 'Search threads',
@@ -340,14 +340,8 @@ class const _RecentSearches({
                 child: SideLine(
                   onTap: () => onUse(search),
                   children: [
-                    Expanded(
-                      child: Text(search, maxLines: 1, overflow: .ellipsis),
-                    ),
-                    Icon(
-                      LucideIcons.arrowUpLeft,
-                      size: WsMetrics.iconSm,
-                      color: ws.textFaint,
-                    ),
+                    Expanded(child: OneLine(search, null)),
+                    SmallIcon(LucideIcons.arrowUpLeft, ws.textFaint),
                   ],
                 ),
               ),
@@ -357,11 +351,9 @@ class const _RecentSearches({
                 onTap: onForget,
                 children: [
                   Expanded(
-                    child: Text(
+                    child: OneLine(
                       'Clear search history',
-                      maxLines: 1,
-                      overflow: .ellipsis,
-                      style: smallStyle(ws.textMuted),
+                      smallStyle(ws.textMuted),
                     ),
                   ),
                 ],

@@ -179,12 +179,11 @@ class _TemplateDialogState() extends State<TemplateDialog> {
                 crossAxisAlignment: .stretch,
                 children: [
                   DialogHeader(
-                    title: Text(
+                    title: OneLine(
                       widget.change
                           ? 'Change the template “${widget.title}”'
                           : 'Save “${widget.title}” as a template',
-                      maxLines: 1,
-                      overflow: .ellipsis,
+                      null,
                     ),
                     actions: const [],
                     onClose: _close,
@@ -305,11 +304,9 @@ class _TemplateDialogState() extends State<TemplateDialog> {
                     child: Column(
                       crossAxisAlignment: .start,
                       children: [
-                        Text(
+                        OneLine(
                           titled(part.name),
-                          maxLines: 1,
-                          overflow: .ellipsis,
-                          style: uiStyle(ws.text, WsMetrics.fwMedium),
+                          uiStyle(ws.text, WsMetrics.fwMedium),
                         ),
                         Text(_why(part), style: smallStyle(ws.textMuted)),
                       ],

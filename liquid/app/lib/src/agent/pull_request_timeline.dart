@@ -82,9 +82,9 @@ class const _EventRow({
                   ReactionBar(
                     key: ValueKey(id),
                     reactions: event.reactions ?? const [],
-                    canReact: onReact != null,
-                    onReact: (content, reacted) async =>
-                        await onReact?.call(id, content, reacted) ?? false,
+                    onReact: onReact == null
+                        ? null
+                        : (content, reacted) => onReact!(id, content, reacted),
                   ),
               ],
             ),

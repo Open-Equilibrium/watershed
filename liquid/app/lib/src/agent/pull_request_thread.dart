@@ -310,7 +310,6 @@ class _PullRequestThreadViewState() extends State<PullRequestThreadView> {
               CommentField(
                 key: const ValueKey(#reply),
                 fieldKey: Key('thread reply ${thread.id}'),
-                sendKey: Key('thread send ${thread.id}'),
                 draft: (widget.state.replyDrafts, _draft),
                 hint: 'Reply',
                 send: 'Reply',

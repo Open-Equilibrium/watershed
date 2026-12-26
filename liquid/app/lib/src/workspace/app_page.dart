@@ -105,11 +105,9 @@ class _AppPageState() extends State<AppPage> {
                           child: Text('›', style: muted),
                         ),
                       Flexible(
-                        child: Text(
+                        child: OneLine(
                           label,
-                          maxLines: 1,
-                          overflow: .ellipsis,
-                          style: at == crumbs.length - 1
+                          at == crumbs.length - 1
                               ? TextStyle(
                                   color: ws.text,
                                   fontWeight: WsMetrics.fwMedium,
@@ -238,7 +236,6 @@ class _CodeViewState() extends State<_CodeView> with DiffFiles {
 
   @override
   final diffSettings = DiffSettingsController();
-  var _generation = 0;
 
   @override
   List<BridgeFileChange> get changes => [
@@ -270,7 +267,7 @@ class _CodeViewState() extends State<_CodeView> with DiffFiles {
   @override
   void didUpdateWidget(_CodeView old) {
     super.didUpdateWidget(old);
-    if (old.draft != widget.draft) _generation++;
+    if (old.draft != widget.draft) generation++;
   }
 
   @override
@@ -309,9 +306,7 @@ class _CodeViewState() extends State<_CodeView> with DiffFiles {
       final source = _changed.contains(shown) ? null : _files[shown];
       return withFileKeys(
         child: withTree(
-          show: true,
-          files: () => changes,
-          marksFocus: true,
+          files: changes,
           above: [
             for (final connection
                 in widget.draft?.connections ?? const <BridgeDraftConnection>[])
@@ -321,11 +316,9 @@ class _CodeViewState() extends State<_CodeView> with DiffFiles {
                   horizontal: WsMetrics.space3,
                   vertical: WsMetrics.space2,
                 ),
-                child: Text(
+                child: OneLine(
                   connectionLine(connection),
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: smallStyle(context.ws.textMuted),
+                  smallStyle(context.ws.textMuted),
                 ),
               ),
           ],
@@ -333,7 +326,7 @@ class _CodeViewState() extends State<_CodeView> with DiffFiles {
               ? _Source(name: shown!, text: source)
               : StackedDiff(
                   files: changes,
-                  generation: _generation,
+                  generation: generation,
                   load: (change) async =>
                       (lines: lines[change.path]!, note: null, open: null),
                   settings: diffSettings.value,

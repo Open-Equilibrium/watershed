@@ -160,7 +160,7 @@ abstract class AgentHost implements RustOpaqueInterface {
   Future<BridgeApplyReport> capabilitiesApply({
     required BridgeFollows follows,
     required BridgeCapabilities desired,
-    required List<BridgeBlock> overwrite,
+    required List<BridgeBlockReport> seen,
     required List<BridgeBlock> leave,
   });
 

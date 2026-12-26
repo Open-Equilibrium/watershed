@@ -1,5 +1,3 @@
-#![allow(clippy::unwrap_used)]
-
 use liquid_core::{
     Cell, Clipboard, Error, Given, Limit, MAX_PASTED_BYTES, MAX_PASTED_CELLS, MAX_PASTED_ROWS,
     read_cells,

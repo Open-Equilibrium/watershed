@@ -133,7 +133,7 @@ pub(crate) fn changes(current: &AppFiles, draft: &AppFiles) -> Vec<DraftChange> 
             Some(DraftChange {
                 path: path.clone(),
                 kind,
-                lines: changed_lines(old, new),
+                lines: changed_lines(old, new, 3),
             })
         })
         .collect()

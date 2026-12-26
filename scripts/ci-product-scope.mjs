@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
+import { groups, reuse } from "./ci-main.mjs";
 
 const JOBS = ["rust", "meta_harness", "flutter", "macos_app", "installer"];
 const LIQUID = ["rust", "flutter", "macos_app"];
@@ -56,7 +57,20 @@ function base(eventName) {
   return sha === git("rev-parse", "HEAD").stdout.trim() ? "" : sha;
 }
 
-async function main() {
+function reusable(event, sha) {
+  const env = process.env;
+  if (event !== "push" && event !== "pull_request") return false;
+  const [head, ...parents] = git("show", "-s", "--format=%H %P", "HEAD").stdout.trim().split(" ");
+  const fork = event === "pull_request" &&
+    JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8")).pull_request?.head?.repo?.full_name !== env.GITHUB_REPOSITORY;
+  const checkedOut = env.GITHUB_SHA === head && parents[0] === sha &&
+    (event === "push" ? env.GITHUB_REF === "refs/heads/main" && parents.length === 1 : parents.length === 2);
+  if (!fork && checkedOut) return true;
+  console.error("Keeping all selected jobs: expected a push to main or the merge of a pull request from this repository");
+  return false;
+}
+
+function main() {
   const sha = process.argv[2] ?? base(process.env.GITHUB_EVENT_NAME);
   if (typeof sha !== "string" || !/^([a-f0-9]{40})?$/i.test(sha)) {
     throw new Error("CI comparison requires a commit SHA");
@@ -69,25 +83,20 @@ async function main() {
   }
   let scope = classify(paths);
   const env = process.env;
-  if (env.GITHUB_EVENT_NAME === "push" && scope.tooling) {
-    const [head, parent, tree] = git("show", "-s", "--format=%H%n%P%n%T", "HEAD").stdout.trim().split("\n");
-    if (env.GITHUB_REF !== "refs/heads/main" || env.GITHUB_SHA !== head || sha !== parent) {
-      console.error("Keeping all selected jobs: expected a single checked-out push to main");
-    } else {
-      const { reuse } = await import("./ci-main.mjs");
-      scope = reuse({ repo: env.GITHUB_REPOSITORY, base: sha, sha: head, tree, paths, scope,
-        rust: env.RUST_HASH, native: env.NATIVE_HASH });
-    }
+  const event = env.GITHUB_EVENT_NAME;
+  if (event === "workflow_dispatch") scope = { ...scope, macos_app: false, installer: false };
+  let selected = groups(scope);
+  if (event === "workflow_dispatch") selected = { ...selected, macos_rust: false, macos_liquid: false };
+  if (scope.tooling && reusable(event, sha)) {
+    const [head, tree] = git("show", "-s", "--format=%H%n%T", "HEAD").stdout.trim().split("\n");
+    selected = reuse({ event, repo: env.GITHUB_REPOSITORY, base: sha, sha: head, tree, paths, selected,
+      rust: env.RUST_HASH, native: env.NATIVE_HASH });
   }
-  const macos = env.GITHUB_EVENT_NAME !== "workflow_dispatch";
-  if (!macos) scope = { ...scope, macos_app: false, installer: false };
-  const outputs = { base: sha, ...scope, macos_rust: macos && (scope.rust || scope.installer),
-    macos_liquid: macos && (scope.flutter || scope.macos_app) };
-  outputs.product = JOBS.some((job) => outputs[job]);
+  const outputs = { base: sha, ...scope, ...selected, product: JOBS.some((job) => scope[job]) };
   appendFileSync(
     process.env.GITHUB_OUTPUT,
     Object.entries(outputs).map(([key, value]) => `${key}=${value}`).join("\n") + "\n",
   );
 }
 
-if (import.meta.main) await main();
+if (import.meta.main) main();

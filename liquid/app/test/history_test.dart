@@ -10,8 +10,9 @@ import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/workspace/host_names.dart';
-import 'package:liquid/src/workspace/field_panel.dart' show fieldKindName;
+import 'package:liquid/src/workspace/field_panel.dart' show ShownKind;
 import 'package:liquid/src/workspace/section/section_model.dart';
+import 'package:liquid/src/workspace/value_change.dart';
 
 import 'automations_test.dart' show addAutomation;
 import 'core_kit.dart';
@@ -331,6 +332,20 @@ void main() {
     expectOne(inHistory(find.textContaining('It started none.')));
   });
 
+  testWidgets('a value that is gone or new stands alone', (tester) async {
+    await pumpApp(
+      tester,
+      const Column(
+        children: [
+          ValueChange(before: 'Rent', after: ''),
+          ValueChange(before: '', after: 'Food'),
+        ],
+      ),
+    );
+    expectOne(find.text('removed: Rent'));
+    expectOne(find.text('added: Food'));
+  });
+
   testWidgets('an entry lists what it changed, Revert lists what comes back, '
       'and a refused revert names the later change', (tester) async {
     final kit = CoreKit();
@@ -476,7 +491,7 @@ void main() {
       final change = await kit.workspace.workspace.entryChanges(
         actions: [made.action],
       );
-      expect(change.single.after, 'New (${fieldKindName(kind)})');
+      expect(change.single.after, 'New (${ShownKind.of(kind).label})');
     }
   });
 

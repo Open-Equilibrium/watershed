@@ -358,7 +358,13 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     }
     _lifecycle;
     mergeMethodPicks.kept = _chatSettings;
-    if (widget.capabilities case final caps?) unawaited(caps.load());
+    if (widget.capabilities case final caps?) {
+      caps.show = () {
+        _settings.value = null;
+        _follow(.capabilities);
+      };
+      unawaited(caps.load());
+    }
     listen(_diffSettings, _hideWhitespace);
     _hideWhitespace();
     widget.workspace?.showAutomation = _showAutomations;

@@ -12,7 +12,7 @@ use super::fake_t3::{Fake, chunk, fail, ok};
 use super::thread::{SUBSCRIBE, event, follow_answering, projection};
 use super::{Dir, until};
 use crate::config::sets::{load as load_sets, save as save_sets};
-use crate::config::{Catalog, Homes, Managed};
+use crate::config::{Catalog, Choices, Homes, Managed};
 use crate::host::{HostThread, thread_summary};
 use crate::service::config::Tools;
 use crate::service::sets::ThreadSets;
@@ -124,6 +124,27 @@ fn offered(sets: Option<Sets>) -> Offered {
         ..Default::default()
     };
     Offered::of(sets, &blocks, managed, Ceilings::default())
+}
+
+#[test]
+fn a_host_that_does_not_tell_yet_who_reaches_lost_tools_is_still_read() {
+    fn without<T: serde::Serialize + serde::de::DeserializeOwned>(told: &T) -> T {
+        let mut told = serde_json::to_value(told).unwrap();
+        told.as_object_mut()
+            .unwrap()
+            .remove("reaches_lost")
+            .unwrap();
+        serde_json::from_value(told).unwrap()
+    }
+    let summary = thread_summary(&row("t", json!({}), Value::Null), None);
+    assert_eq!(without(&summary), summary);
+    let tools = ThreadTools {
+        set: ThreadSet::None,
+        changes: ToolChanges::default(),
+        pending: false,
+        reaches_lost: false,
+    };
+    assert_eq!(without(&tools), tools);
 }
 
 #[test]
@@ -290,7 +311,14 @@ pub(super) fn apply(store: &Store, sets: &Sets) {
     let (north, blocks) = (north(), Blocks::default());
     let (written, placed) = (|_: &Blocks| Ok(()), |_: &Catalog| managed(sets));
     store
-        .apply_placed(&north, &blocks, Some(sets), [&[], &[]], written, placed)
+        .apply_placed(
+            &north,
+            &blocks,
+            Some(sets),
+            &Choices::default(),
+            written,
+            placed,
+        )
         .unwrap();
 }
 
@@ -1072,7 +1100,6 @@ fn a_host_that_changes_its_workspace_keeps_a_threads_own_change_to_what_stays_on
                 workspace: workspace.to_owned(),
                 blocks: Vec::new(),
                 own: Vec::new(),
-                taken: Vec::new(),
             }),
             ..Sets::default()
         };
@@ -1159,7 +1186,6 @@ impl Studio {
                 workspace: self.name.to_owned(),
                 blocks: Vec::new(),
                 own: Vec::new(),
-                taken: Vec::new(),
             }),
             ..Sets::default()
         };
@@ -2309,7 +2335,14 @@ async fn a_set_brings_its_new_servers_along_before_t3_has_taken_them() {
     let (tools, threads, north) = (Tools::default(), ThreadSets::default(), north());
     let applying = tools.apply(&store, &homes, &client, |placed| {
         let written = |_: &Blocks| Ok(());
-        store.apply_placed(&north, &blocks, Some(&next), [&[], &[]], written, placed)
+        store.apply_placed(
+            &north,
+            &blocks,
+            Some(&next),
+            &Choices::default(),
+            written,
+            placed,
+        )
     });
     let between = async {
         fake.received("server.getSettings", 2).await;

@@ -1,10 +1,6 @@
 use std::collections::HashMap;
 use std::hash::Hash;
 
-const CONTEXT: usize = 3;
-
-const CLOSE_CONTEXT: usize = 1;
-
 const TABLE_CELLS: usize = 1 << 22;
 
 const SPLITS: usize = 8;
@@ -45,19 +41,15 @@ impl DiffLine {
     }
 }
 
-pub(crate) fn changed_lines(before: &str, after: &str) -> Vec<DiffLine> {
-    lines(before, after, CONTEXT)
-}
-
 pub fn differing_lines(before: &str, after: &str) -> Vec<DiffLine> {
     let ended = |text: &str| match text {
         "" => String::new(),
         text => format!("{}\n", text.strip_suffix('\n').unwrap_or(text)),
     };
-    lines(&ended(before), &ended(after), CLOSE_CONTEXT)
+    changed_lines(&ended(before), &ended(after), 1)
 }
 
-fn lines(before: &str, after: &str, context: usize) -> Vec<DiffLine> {
+pub(crate) fn changed_lines(before: &str, after: &str, context: usize) -> Vec<DiffLine> {
     let before: Vec<&str> = before.split_inclusive('\n').collect();
     let after: Vec<&str> = after.split_inclusive('\n').collect();
     hunks(&ops(&before, &after), context)
@@ -342,7 +334,7 @@ mod tests {
             ("", "x\n", "@@ -0,0 +1,1 @@\n+1 x"),
             ("x\n", "", "@@ -1,1 +0,0 @@\n-1 x"),
         ] {
-            assert_eq!(written(&changed_lines(before, after)), expected);
+            assert_eq!(written(&changed_lines(before, after, 3)), expected);
         }
     }
 

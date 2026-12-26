@@ -1,6 +1,6 @@
 use std::cmp::Reverse;
 
-use liquid_core::{DiffLine, patch_lines};
+use liquid_core::DiffLine;
 
 use crate::api::events::{BridgeChangeStatus, BridgeFileChange};
 
@@ -26,17 +26,11 @@ pub struct BridgeFileLines {
 
 #[flutter_rust_bridge::frb(sync)]
 pub fn differing_lines(before: String, after: String) -> BridgeDiffLines {
-    (&*liquid_core::differing_lines(&before, &after)).into()
+    BridgeDiffLines::of(&liquid_core::differing_lines(&before, &after))
 }
 
 impl BridgeDiffLines {
-    pub(crate) fn of_patch(patch: &str) -> Self {
-        (&*patch_lines(patch)).into()
-    }
-}
-
-impl From<&[DiffLine]> for BridgeDiffLines {
-    fn from(lines: &[DiffLine]) -> Self {
+    pub(crate) fn of(lines: &[DiffLine]) -> Self {
         let mut packed = Self::default();
         let mut end = 0;
         let mut widths = Vec::with_capacity(lines.len());

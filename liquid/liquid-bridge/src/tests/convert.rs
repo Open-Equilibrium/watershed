@@ -42,6 +42,7 @@ fn what_a_turn_can_bring_back_stays_open_when_the_host_does_not_say_it() {
     let mut told = serde_json::json!({
         "number": 2, "status": "Completed", "prompt": "hello", "started_ms": null,
         "ended_ms": null, "files": 0, "added": 0, "removed": 0, "checkpoint": true,
+        "repositories_changed": false, "retryable": false,
     });
     let mut shown = |said: Option<&str>| {
         if let Some(said) = said {
@@ -1186,7 +1187,7 @@ fn a_long_line_is_measured_as_it_is_shown_and_the_widest_lines_are_named() {
     };
     let mut lines: Vec<DiffLine> = (0..20).map(|n| line("\u{200b}".repeat(n))).collect();
     lines.push(line("x".repeat(2000)));
-    let packed = BridgeDiffLines::from(&*lines);
+    let packed = BridgeDiffLines::of(&lines);
     assert_eq!(packed.columns, 1002);
     assert_eq!(packed.widest, (13..=20).collect::<Vec<u32>>());
 }

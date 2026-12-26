@@ -41,6 +41,9 @@ class const CapabilitiesContent({
       final tree = caps.tree.value;
       if (tree == null) return const SizedBox.shrink();
       final open = caps.selected.value;
+      if (open == changedOnHosts) {
+        return caps.seams.question?.call(agents) ?? const SizedBox.shrink();
+      }
       if (tree.setOf(open) case final set?) {
         return SetPage(
           key: ValueKey(open),
@@ -58,7 +61,12 @@ class const CapabilitiesContent({
         );
       }
       final item = caps.find(open ?? '');
-      if (item == null) return const SizedBox.shrink();
+      if (item == null) {
+        return Column(
+          crossAxisAlignment: .stretch,
+          children: [?caps.seams.hostLine()],
+        );
+      }
       if (!item.page) {
         return _CodeSurface(caps: caps, item: item, agents: agents);
       }
@@ -238,7 +246,6 @@ class const _CodeSurface({
   Widget build(BuildContext context) {
     final ws = context.ws;
     final body = switch ((item.liquid, caps.seams.codeEditor)) {
-      _ when item.hostOnly => const SizedBox.shrink(),
       (final _?, _) => SelectableText(
         item.text ?? '',
         style: codeStyle(context).copyWith(color: ws.text),
@@ -253,7 +260,6 @@ class const _CodeSurface({
     return AreaPage(
       header: .item(context, caps, item),
       title: item.title,
-      muted: item.hostOnly,
       children: [
         AreaMeta(caps: caps, item: item, agents: agents),
         if (item.inSets || (item.liquid != null && item.kind == .skill))

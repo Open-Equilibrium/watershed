@@ -282,11 +282,9 @@ class _SourcePageState() extends State<SourcePage> with NamedState<SourcePage> {
                     ),
                   Flexible(
                     child: target == null
-                        ? Text(
+                        ? OneLine(
                             label,
-                            maxLines: 1,
-                            overflow: .ellipsis,
-                            style: at == crumbs.length - 1
+                            at == crumbs.length - 1
                                 ? TextStyle(
                                     color: ws.text,
                                     fontWeight: WsMetrics.fwMedium,

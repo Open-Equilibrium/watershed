@@ -665,6 +665,13 @@ private func openFilesOrFolders(_ call: FlutterMethodCall, _ result: @escaping F
     else { return result(false) }
     return result(NSWorkspace.shared.open(url))
   }
+  if call.method == "dial" {
+    let address = (call.arguments as? [String: Any])?["url"] as? String
+    guard let address, let url = URL(string: address),
+      address.range(of: #"^tel:\+?[0-9]{3,15}\z"#, options: .regularExpression) != nil
+    else { return result(false) }
+    return result(NSWorkspace.shared.open(url))
+  }
   guard call.method == "pick" else { return result(FlutterMethodNotImplemented) }
   let arguments = call.arguments as? [String: Any]
   let panel = NSOpenPanel()

@@ -94,14 +94,7 @@ class const SubagentHeader({
           const SizedBox(width: WsMetrics.space1),
           Icon(LucideIcons.bot, size: WsMetrics.iconMd, color: ws.textFaint),
           const SizedBox(width: WsMetrics.space1),
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: compactStyle(ws.text),
-            ),
-          ),
+          Expanded(child: OneLine(title, compactStyle(ws.text))),
           ...trailing,
           if (onOpenInMain case final open?)
             LiquidIconButton(

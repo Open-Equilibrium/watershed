@@ -190,7 +190,7 @@ mod tests {
             let mut tries = tries.borrow_mut();
             tries.push((started.elapsed().as_secs(), departed.len()));
             std::future::ready(if tries.len() < 12 || departed.is_empty() {
-                Err("Meta-Harness speaks API version 53.".to_owned())
+                Err("Meta-Harness speaks API version 54.".to_owned())
             } else {
                 Ok(())
             })

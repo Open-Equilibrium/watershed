@@ -12,13 +12,7 @@ import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
 import '../format.dart';
 
-const defaultSnoozePresets = [
-  BridgeSnoozePreset(kind: .after, minutes: 60, day: .today, time: ''),
-  BridgeSnoozePreset(kind: .after, minutes: 180, day: .today, time: ''),
-  BridgeSnoozePreset(kind: .at, minutes: 0, day: .today, time: '18:00'),
-  BridgeSnoozePreset(kind: .at, minutes: 0, day: .tomorrow, time: '09:00'),
-  BridgeSnoozePreset(kind: .at, minutes: 0, day: .monday, time: '09:00'),
-];
+final defaultSnoozePresets = snoozeDefaults();
 
 BridgeSnoozePreset _after(int minutes) =>
     BridgeSnoozePreset(kind: .after, minutes: minutes, day: .today, time: '');

@@ -40,7 +40,6 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/live.dart';
 import 'package:liquid/src/session/chat_items.dart' show idleActivity;
-import 'package:liquid/src/settings/host_settings_pane.dart';
 import 'package:liquid/src/settings/snooze_options.dart';
 
 import 'core_library.dart';
@@ -815,7 +814,10 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     calls.add('host settings');
     await hook('updateHostSettings');
     if (hostSettingsError case final error?) throw error;
-    hostSettingsValue = applyHostSettingsPatch(hostSettingsValue, patch);
+    hostSettingsValue = patchedHostSettings(
+      settings: hostSettingsValue,
+      patch: patch,
+    );
   }
 
   BridgeProjectSettings projectSettingsOf(String root) =>
@@ -1215,15 +1217,15 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   Future<BridgeApplyReport> capabilitiesApply(
     BridgeFollows follows,
     BridgeCapabilities desired,
-    List<BridgeBlock> overwrite,
+    List<BridgeBlockReport> seen,
     List<BridgeBlock> leave,
-  ) async => const BridgeApplyReport(blocks: [], values: []);
+  ) async => _applied;
 
   @override
   Future<BridgeApplyReport> capabilitiesCompare(
     String workspace,
     BridgeCapabilities desired,
-  ) async => const BridgeApplyReport(blocks: [], values: []);
+  ) async => _applied;
 
   @override
   Future<BridgeCapabilities> capabilitiesCurrent() async =>
@@ -4024,3 +4026,10 @@ class FakeDatabase(
   @override
   bool get isDisposed => disposed;
 }
+
+const _applied = BridgeApplyReport(
+  revision: 1,
+  blocks: [],
+  newer: [],
+  values: [],
+);
