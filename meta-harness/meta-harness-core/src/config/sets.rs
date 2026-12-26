@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+pub use capability_rules::CapabilitySet;
 use capability_rules::MAX_SERVER_NAME;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -7,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::desired::{Plan, Verdict};
 use super::server_tools::digest;
 use super::{
-    Block, Blocks, Follows, MAX_ENTRIES, MAX_NAME, ToolChoice, check_name, json, room_beside,
+    Block, Blocks, Follows, MAX_ENTRIES, MAX_NAME, Room, ToolChoice, check_name, json, room_beside,
 };
 use crate::database::Database;
 
@@ -90,26 +91,6 @@ pub struct HostSets {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
-pub struct CapabilitySet {
-    pub id: String,
-    pub name: String,
-    pub skills: BTreeSet<String>,
-    pub servers: BTreeSet<String>,
-    #[serde(default)]
-    pub tools: BTreeMap<String, ToolChoice>,
-}
-
-impl CapabilitySet {
-    pub(crate) fn limit(&self, server: &str) -> Option<&ToolChoice> {
-        let choice = self
-            .tools
-            .get(server)
-            .filter(|_| self.servers.contains(server));
-        choice.filter(|choice| choice.is_limited())
-    }
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum SetChoice {
     #[default]
@@ -133,18 +114,25 @@ impl ToolChanges {
 }
 
 pub(crate) fn check(sets: &Sets, blocks: &Blocks) -> Result<(), String> {
+    let Sets {
+        default,
+        sets,
+        skill_ids,
+        server_ids,
+        sent,
+    } = sets;
     let full = |set: &CapabilitySet| {
         let entries = [set.skills.len(), set.servers.len(), set.tools.len()];
         entries.into_iter().any(|entries| entries > MAX_ENTRIES)
     };
-    if sets.sets.len() > MAX_SETS || sets.sets.iter().any(full) {
+    if sets.len() > MAX_SETS || sets.iter().any(full) {
         return Err(format!(
             "A Workspace has at most {MAX_SETS} capability sets, each with at most {MAX_ENTRIES} \
              Skills and {MAX_ENTRIES} MCP servers."
         ));
     }
     let (mut ids, mut names) = (BTreeSet::new(), BTreeSet::new());
-    for set in &sets.sets {
+    for set in sets {
         check_label("id", &set.id)?;
         check_label("name", &set.name)?;
         set.skills
@@ -160,19 +148,14 @@ pub(crate) fn check(sets: &Sets, blocks: &Blocks) -> Result<(), String> {
             ));
         }
     }
-    if let Some(default) = &sets.default
+    if let Some(default) = default
         && !ids.contains(default)
     {
         return Err("The default capability set is not one of the sets.".to_owned());
     }
+    Room::for_ids().take(&(default, skill_ids, server_ids, sent))?;
     let mut room = room_beside(blocks)?;
-    for set in &sets.sets {
-        let tools = set.tools.values().flat_map(ToolChoice::names);
-        let names = [&set.id, &set.name].into_iter().chain(&set.skills);
-        let names = names.chain(&set.servers).chain(set.tools.keys());
-        names.chain(tools).try_for_each(|name| room.take(name))?;
-    }
-    Ok(())
+    sets.iter().try_for_each(|set| room.take(set))
 }
 
 fn check_label(what: &str, text: &str) -> Result<(), String> {

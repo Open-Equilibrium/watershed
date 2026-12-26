@@ -63,11 +63,11 @@ impl TakenSets {
     }
 }
 
-pub fn cut_name(name: &str, most: usize) -> &str {
+pub(crate) fn cut_name(name: &str, most: usize) -> &str {
     name[..name.floor_char_boundary(most)].trim()
 }
 
-pub fn unlike(name: &str, most: usize, taken: impl Fn(&str) -> bool) -> String {
+pub(crate) fn unlike(name: &str, most: usize, taken: impl Fn(&str) -> bool) -> String {
     let numbered = (2..).map(|number| {
         let end = format!(" {number}");
         cut_name(name, most - end.len()).to_owned() + &end
@@ -95,11 +95,14 @@ pub struct CapabilityVersions {
 }
 
 fn unlike_shown<T: PartialEq>(
-    now: &BTreeMap<String, T>,
+    now: &BTreeMap<String, Option<T>>,
     shown: &BTreeMap<String, Option<T>>,
     taken: &BTreeMap<String, Option<T>>,
 ) -> Vec<String> {
-    let still = |name: &String| now.get(name) == shown.get(name).and_then(Option::as_ref);
+    let still = |name: &String| {
+        let (now, shown) = (now.get(name), shown.get(name));
+        now.and_then(Option::as_ref) == shown.and_then(Option::as_ref)
+    };
     taken.keys().filter(|name| !still(name)).cloned().collect()
 }
 
@@ -151,7 +154,7 @@ impl<S: Store> Workspace<S> {
         shown: &CapabilityVersions,
         theirs: CapabilityVersions,
     ) -> Result<Applied, Error> {
-        let now = self.export_capabilities()?;
+        let now = self.versions_like(&theirs)?;
         let changed = [
             unlike_shown(&now.instructions, &shown.instructions, &theirs.instructions),
             unlike_shown(&now.skills, &shown.skills, &theirs.skills),

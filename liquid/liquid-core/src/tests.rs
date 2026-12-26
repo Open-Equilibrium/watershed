@@ -129,6 +129,7 @@ mod review_marks;
 mod review_reads;
 mod root_map;
 mod search;
+mod sent_sets;
 mod sorted_reads;
 mod start;
 mod table_index;
@@ -3814,11 +3815,13 @@ fn an_export_stops_reading_at_the_first_text_past_its_limit() {
     let mut workspace = Workspace::open(store).unwrap();
     let mut export = |limit| {
         workspace
-            .export_within(capability_rules::Room::of(limit))
+            .export_within(capability_rules::Room::of("All texts", limit))
             .unwrap_err()
     };
     assert_eq!(export(1_000), Error::Storage("unreadable".into()));
-    assert!(matches!(export(50), Error::Refused(reason) if reason.contains("8 MiB")));
+    assert!(
+        matches!(export(50), Error::Refused(reason) if reason.contains("All texts hold at most"))
+    );
 
     let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
     created(&mut workspace, Mutation::CreateCapabilities { id: None });
@@ -3827,8 +3830,8 @@ fn an_export_stops_reading_at_the_first_text_past_its_limit() {
         id: crate::SetId::parse(&"a".repeat(32)).unwrap(),
     };
     apply(&mut workspace, set).unwrap();
-    let mut export = |limit| workspace.export_within(capability_rules::Room::of(limit));
-    assert!(export(37).is_err() && export(38).is_ok());
+    let mut export = |limit| workspace.export_within(capability_rules::Room::of("Sets", limit));
+    assert!(export(92).is_err() && export(93).is_ok());
 }
 
 #[test]

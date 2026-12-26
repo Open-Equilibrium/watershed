@@ -543,6 +543,34 @@ void main() {
       expect(s.questions, isEmpty);
     });
 
+    testWidgets('is imported while a clash elsewhere keeps the Workspace from '
+        'being sent, and goes to the other hosts once that is mended', (
+      tester,
+    ) async {
+      final s = await changed(tester);
+      model.exportError = 'Two skills have the name review.';
+      await s.importFrom(laptop);
+      await settle(tester);
+      expect(model.config[github], theirs);
+      expect(s.questions, isEmpty);
+      expect(notices.single, 'Imported 1 change from “Laptop”.');
+      expect(failures, everyElement(model.exportError));
+      expect(failures, isNotEmpty);
+      expect(links.hosts[null]!.blocks[github], ours);
+
+      final sent = links.applied.length;
+      await s.retry(laptop);
+      links.reach(null, online: false);
+      links.reach(null, online: true);
+      await settle(tester);
+      expect(links.applied, hasLength(sent));
+
+      model.exportError = null;
+      await edited(tester);
+      expect(links.hosts[null]!.blocks[github], theirs);
+      expect(s.questions, isEmpty);
+    });
+
     testWidgets('that deleted an item deletes it everywhere once imported, '
         'and its undo brings it back', (tester) async {
       final s = await changed(tester, to: null);
@@ -609,6 +637,25 @@ void main() {
       expect(s.questions.single.newer, {github});
       await s.importFrom(laptop);
       expect(model.config[github], theirs);
+    });
+
+    testWidgets('cannot be replaced while a clash keeps the Workspace from '
+        'being sent, and the reason is said', (tester) async {
+      final s = await changed(tester);
+      model.exportError = 'Two skills have the name review.';
+      await edited(tester);
+      await expectLater(
+        s.replaceOn(laptop),
+        throwsA(
+          isA<AgentHostsError>().having(
+            (error) => messageOf(error),
+            'message',
+            model.exportError,
+          ),
+        ),
+      );
+      expect(links.hosts[laptop]!.blocks[github], theirs);
+      expect(s.foundOn(laptop), {github});
     });
 
     testWidgets('cannot be replaced while its host is away, and nothing is '
@@ -1108,6 +1155,32 @@ void main() {
       expect(_idsOn(links.hosts[laptop]!), ['s1', 't1']);
       expect(links.hosts[laptop]!.blocks[deploy], own);
       expect(s.stateOf(laptop, deploy), isA<Differs>());
+    });
+
+    testWidgets('keeps its sets and stops asking when they are added while a '
+        'clash keeps the Workspace from being sent', (tester) async {
+      model.sets = _sets(servers: []);
+      links.hosts[laptop]!.sets = _theirs;
+      final s = start(saved: [saved('Laptop', laptop)]);
+      await s.start();
+      await settle(tester);
+      expect(asked(laptop), isNotNull);
+
+      model.exportError = 'Two skills have the name review.';
+      hosts.capabilitiesResults.value[laptop]!.addSets!();
+      await settle(tester);
+      expect(asked(laptop), isNull);
+      links.reach(laptop, online: false);
+      links.reach(laptop, online: true);
+      await settle(tester);
+      expect(_idsOn(links.hosts[laptop]!), ['t1']);
+      expect(_idsOn(links.hosts[null]!), ['s1']);
+
+      model.exportError = null;
+      await edited(tester);
+      for (final address in [null, laptop]) {
+        expect(_idsOn(links.hosts[address]!), ['s1', 't1']);
+      }
     });
 
     testWidgets('keeps asking when its sets could not be added, and says why', (

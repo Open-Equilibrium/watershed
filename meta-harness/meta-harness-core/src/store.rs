@@ -8,9 +8,9 @@ use serde::Deserialize;
 
 use crate::config::{
     Action, ApplyReport, BlockState, Blocks, Catalog, Choices, Current, Follows, HostSets,
-    LogEntry, MAX_ENTRIES, MAX_SUMMARY, Managed, Proposal, Proposed, ServerTools, Sets, ValueKind,
-    Versions, apply, check_blocks, check_change, check_size, check_text, desired, diff_blocks,
-    instance_homes, json, server_tools, sets, shared, tools, values, versions,
+    LogEntry, MAX_ENTRIES, MAX_SUMMARY, Managed, Proposal, Proposed, Room, ServerTools, Sets,
+    ValueKind, Versions, apply, check_blocks, check_change, check_size, check_text, desired,
+    diff_blocks, instance_homes, json, server_tools, sets, shared, tools, values, versions,
 };
 use crate::database::{Database, failed};
 use crate::thread_sets::{self, Binding, Offered};
@@ -274,6 +274,7 @@ impl Store {
                     return Err(format!("A proposal holds at most {MAX_ENTRIES} changes."));
                 }
                 changes.iter().try_for_each(check_change)?;
+                Room::for_proposal().take(changes)?;
                 let mut blocks = base.blocks.clone();
                 changes
                     .iter()

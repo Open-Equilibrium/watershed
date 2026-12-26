@@ -70,19 +70,19 @@ pub fn check_together<'a>(
     room: &mut Room,
 ) -> Result<(), String> {
     let mut names = SkillNames::default();
+    let mut liquids = Room::for_liquids_skills();
     let counted = skills.clone().filter(|(name, _)| !is_liquid_skill(name));
     check_count("skills", counted.count())?;
     for (name, files) in skills {
         let named = files.get(SKILL_FILE).and_then(|text| parse(text).name);
         names.add(name, named.as_deref())?;
-        if is_liquid_skill(name) {
-            continue;
-        }
-        room.take(name)?;
-        for (path, text) in files {
-            room.take(path)?;
-            room.take(text)?;
-        }
+        let room = if is_liquid_skill(name) {
+            &mut liquids
+        } else {
+            &mut *room
+        };
+        room.take(&name)?;
+        files.iter().try_for_each(|file| room.take(&file))?;
     }
     Ok(())
 }

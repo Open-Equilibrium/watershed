@@ -1,10 +1,13 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc};
+pub use capability_rules::CapabilitySet as ExportedSet;
+use capability_rules::{MAX_NAME, MAX_TOOLS, is_tool_name};
 
 use crate::capability::{CapabilityEdit, CapabilityRef, Content, Kind};
 use crate::capability_named::Named;
+use crate::capability_taken::{cut_name, unlike};
 use crate::capability_tools::{choice, choose};
 use crate::model::{self, NAME};
 use crate::root_map;
@@ -32,15 +35,6 @@ pub struct CapabilitySet {
     pub servers: Vec<BlockId>,
     pub tools: BTreeMap<BlockId, ToolChoice>,
     pub edited: Option<CapabilityEdit>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ExportedSet {
-    pub id: String,
-    pub name: String,
-    pub skills: BTreeSet<String>,
-    pub servers: BTreeSet<String>,
-    pub tools: BTreeMap<String, ToolChoice>,
 }
 
 pub(crate) fn members(kind: Kind) -> Result<&'static str, Error> {
@@ -156,26 +150,61 @@ pub(crate) fn started(doc: &AutoCommit) -> bool {
     matches!(doc.get(ROOT, STARTED), Ok(Some(_)))
 }
 
+fn sent_name(name: &str) -> String {
+    let shown = |c: &char| !visible_text::hides_in_name(*c);
+    let plain: String = name.chars().filter(shown).collect();
+    match cut_name(plain.trim(), MAX_NAME) {
+        "" => "Set".to_owned(),
+        name => name.to_owned(),
+    }
+}
+
+fn sent_choice(choice: ToolChoice) -> ToolChoice {
+    let ToolChoice::Selected(tools) = choice else {
+        return choice;
+    };
+    let mut tools: Vec<_> = tools.into_iter().collect();
+    tools.retain(|(tool, _)| is_tool_name(tool));
+    tools.sort_by_key(|(_, on)| !on);
+    tools.truncate(MAX_TOOLS);
+    ToolChoice::Selected(tools.into_iter().collect())
+}
+
+pub(crate) fn as_sent(sets: impl Iterator<Item = ExportedSet>) -> Vec<ExportedSet> {
+    let mut sent: Vec<ExportedSet> = Vec::new();
+    for mut set in sets {
+        let taken = |name: &str| sent.iter().any(|set| set.name.to_lowercase() == name);
+        set.name = unlike(&sent_name(&set.name), MAX_NAME, taken);
+        let tools = set.tools.into_iter();
+        set.tools = tools
+            .map(|(server, choice)| (server, sent_choice(choice)))
+            .collect();
+        sent.push(set);
+    }
+    sent
+}
+
 pub(crate) fn exported_sets(doc: &AutoCommit, content: &Content) -> Vec<ExportedSet> {
     let named = |id: &CapabilityRef| {
         let held = content.items.iter().find(|held| held.id == *id);
         held.map(|held| held.kind.shown_name(&held.name).to_owned())
     };
     let sets = sets(doc, content).into_iter();
-    sets.map(|set| ExportedSet {
-        id: set.id.to_string(),
-        name: set.name,
-        skills: (set.skills.into_iter())
-            .filter_map(|page| named(&CapabilityRef::Page(page)))
-            .collect(),
-        servers: (set.servers.into_iter())
-            .filter_map(|code| named(&CapabilityRef::Code(code)))
-            .collect(),
-        tools: (set.tools.into_iter())
-            .filter_map(|(code, choice)| Some((named(&CapabilityRef::Code(code))?, choice)))
-            .collect(),
-    })
-    .collect()
+    as_sent(sets.map(|set| {
+        ExportedSet {
+            id: set.id.to_string(),
+            name: set.name,
+            skills: (set.skills.into_iter())
+                .filter_map(|page| named(&CapabilityRef::Page(page)))
+                .collect(),
+            servers: (set.servers.into_iter())
+                .filter_map(|code| named(&CapabilityRef::Code(code)))
+                .collect(),
+            tools: (set.tools.into_iter())
+                .filter_map(|(code, choice)| Some((named(&CapabilityRef::Code(code))?, choice)))
+                .collect(),
+        }
+    }))
 }
 
 fn known_sets(doc: &AutoCommit) -> impl Iterator<Item = String> {

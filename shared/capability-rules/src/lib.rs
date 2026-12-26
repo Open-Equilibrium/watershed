@@ -1,10 +1,14 @@
 mod paths;
+mod room;
+mod sets;
 mod skills;
 mod tools;
 
 pub mod skill_file;
 
 pub use paths::Paths;
+pub use room::Room;
+pub use sets::CapabilitySet;
 pub use skills::{LIQUID_SKILLS, SkillNames, check_skill, check_together, is_liquid_skill};
 pub use tools::{MAX_TOOLS, ToolChoice, is_tool_name};
 
@@ -16,8 +20,6 @@ pub const MAX_TEXT: usize = 256 * 1024;
 
 const T3_SERVERS: [&str; 2] = ["t3-code", "t3-code-direct"];
 const MAX_DESCRIPTION: usize = 1024;
-const MIB: usize = 1024 * 1024;
-const MAX_TOTAL: usize = 8 * MIB;
 
 pub fn check_name(name: &str) -> Result<(), String> {
     let fine = (1..=MAX_NAME).contains(&name.len())
@@ -80,30 +82,6 @@ pub fn check_count(words: &str, count: usize) -> Result<(), String> {
     if count > MAX_ENTRIES {
         Err(format!("There can be at most {MAX_ENTRIES} {words}."))
     } else {
-        Ok(())
-    }
-}
-
-pub struct Room(usize);
-
-impl Default for Room {
-    fn default() -> Self {
-        Self(MAX_TOTAL)
-    }
-}
-
-impl Room {
-    pub fn of(bytes: usize) -> Self {
-        Self(bytes)
-    }
-
-    pub fn take(&mut self, text: &str) -> Result<(), String> {
-        self.0 = self.0.checked_sub(text.len()).ok_or_else(|| {
-            format!(
-                "All instructions, skills, MCP servers and capability sets hold at most {} MiB together.",
-                MAX_TOTAL / MIB
-            )
-        })?;
         Ok(())
     }
 }

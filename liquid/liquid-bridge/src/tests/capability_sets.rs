@@ -1,5 +1,3 @@
-use liquid_core::{CapabilityExport, ExportedSet, MAX_TOOLS, ToolChoice};
-
 use super::space::{Space, all_of};
 use super::t3::{Home, scripted, start, stop, until};
 use crate::api::capabilities::{
@@ -14,7 +12,6 @@ use crate::api::thread_tools::{
     BridgeToolChanges, BridgeToolSwitch,
 };
 use crate::api::workspace::BridgeResourceKind;
-use crate::host_sets::host_sets;
 
 const FULL: BridgePermissions = BridgePermissions::FullAccess;
 
@@ -761,52 +758,4 @@ fn choosing_what_is_already_so_succeeds_and_records_nothing() {
     let opened = changes.lock().unwrap().len();
     assert_eq!(choose(), [const { Ok(()) }; 10]);
     assert_eq!(changes.lock().unwrap().len(), opened);
-}
-
-#[test]
-fn a_set_name_a_host_would_refuse_never_keeps_the_other_capabilities_from_it() {
-    let long = "é".repeat(40);
-    let names = [
-        "Hiring",
-        "hiring",
-        "Dev\u{200b}\u{202e}",
-        "\u{200b}",
-        &long,
-        &long,
-    ];
-    let sets = names.iter().enumerate().map(|(at, name)| ExportedSet {
-        id: format!("s{at}"),
-        name: (*name).to_owned(),
-        ..ExportedSet::default()
-    });
-    let export = CapabilityExport {
-        sets: sets.collect(),
-        ..CapabilityExport::default()
-    };
-    let sent = host_sets(&export).sets;
-    let sent: Vec<_> = sent.iter().map(|set| set.name.as_str()).collect();
-    let (cut, second) = ("é".repeat(32), "é".repeat(31) + " 2");
-    assert_eq!(sent, ["Hiring", "hiring 2", "Dev", "Set", &cut, &second]);
-}
-
-#[test]
-fn tool_names_a_host_would_refuse_never_keep_the_other_capabilities_from_it() {
-    let many = (0..MAX_TOOLS).map(|at| (format!("a{at}"), false));
-    let odd = ["\u{200b}", "se\u{202e}nd", " read"].map(|name| (name.to_owned(), true));
-    let tools = many.chain(odd).chain([("read".to_owned(), true)]);
-    let set = ExportedSet {
-        id: "s".into(),
-        name: "Hiring".into(),
-        tools: [("mail".into(), ToolChoice::Selected(tools.collect()))].into(),
-        ..ExportedSet::default()
-    };
-    let export = CapabilityExport {
-        sets: vec![set],
-        ..CapabilityExport::default()
-    };
-    let sent = host_sets(&export).sets.remove(0).tools.remove(0);
-    assert_eq!(sent.tools.len(), MAX_TOOLS);
-    let on: Vec<_> = sent.tools.iter().filter(|tool| tool.enabled).collect();
-    assert_eq!(on.len(), 1);
-    assert_eq!(on[0].name, "read");
 }

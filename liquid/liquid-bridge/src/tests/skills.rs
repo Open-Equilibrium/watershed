@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use meta_harness_core::{Blocks, Change, ClientKind};
 
 use super::hosts::{Memory, Remote};
@@ -22,6 +24,13 @@ fn liquids_skills_name_the_liq_command_where_it_is_installed() {
         assert!(file.text.contains(LIQ));
         assert!(!file.text.contains("{{LIQ}}"));
     }
+    let grown: BTreeMap<String, _> = (found.into_iter())
+        .map(|skill| (skill.name, skill.files[0].text.repeat(8)))
+        .map(|(name, text)| (name, [("SKILL.md".to_owned(), text)].into()))
+        .collect();
+    let grown = grown.iter().map(|(name, files)| (name.as_str(), files));
+    let fits = capability_rules::check_together(grown, &mut capability_rules::Room::for_content());
+    assert_eq!(fits, Ok(()), "a host still takes them eight times as long");
 }
 
 #[test]

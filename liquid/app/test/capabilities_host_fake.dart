@@ -452,6 +452,7 @@ class FakeArea([Map<CapabilityBlock, Object>? config])
   Completer<void>? stallImport;
   Object? readError;
   Object? importError;
+  Object? exportError;
 
   static String idOf(CapabilityBlock block) => 'id-${block.name}';
 
@@ -484,6 +485,7 @@ class FakeArea([Map<CapabilityBlock, Object>? config])
 
   @override
   Future<BridgeCapabilities> export() async {
+    if (exportError case final error?) throw error;
     final read = capabilitiesOf(
       {...config, ...versionsOf(_liquid)},
       sets: sets,

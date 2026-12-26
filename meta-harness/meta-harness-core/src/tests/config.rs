@@ -10,6 +10,8 @@ use crate::store::Store;
 
 #[path = "../../../../shared/capability-rules/tests/cases.rs"]
 pub(super) mod shared_cases;
+#[path = "../../../../shared/capability-rules/tests/weight.rs"]
+mod weight;
 
 pub(super) struct Fixture {
     pub(super) store: Store,
@@ -532,4 +534,48 @@ fn a_host_accepts_and_refuses_the_skills_liquid_does_and_says_why() {
         (name.to_owned(), files)
     });
     assert_eq!(checked(full.into_iter().chain(own).collect()), Ok(()));
+}
+
+#[test]
+fn a_host_counts_exactly_what_a_workspace_weighs() {
+    let (instructions, skills, servers) = weight::weighed();
+    let servers = servers.into_iter();
+    let servers = servers.map(|(name, text)| (name, serde_json::from_str(&text).unwrap()));
+    let blocks = Blocks {
+        instructions,
+        skills,
+        mcp_servers: servers.collect(),
+    };
+    let within =
+        |limit| crate::config::weigh(&blocks, &mut capability_rules::Room::of("All texts", limit));
+    assert_eq!(within(weight::WEIGHT), Ok(()));
+    assert!(within(weight::WEIGHT - 1).is_err());
+}
+
+#[test]
+fn the_texts_of_liquids_own_skills_and_of_a_proposal_have_their_limit_too() {
+    let full = "x".repeat(256 * 1024);
+    let large = |name: &str, count: usize| {
+        let files = (0..count).map(|at| (format!("{at}.txt"), full.clone()));
+        let own = ("SKILL.md".to_owned(), "Look.\n".to_owned());
+        (name.to_owned(), files.chain([own]).collect())
+    };
+    for (name, count) in [("liquid-apps", 255), ("Liquid-Tables", 1)] {
+        let blocks = Blocks {
+            skills: [large(name, count)].into(),
+            ..Blocks::default()
+        };
+        let refused = crate::config::check_blocks(&blocks).unwrap_err();
+        assert!(refused.contains("Liquid's own skills"), "{refused}");
+    }
+    let fixture = Fixture::new();
+    let change = |(name, files)| Change::Skill {
+        name,
+        files: Some(files),
+    };
+    let changes = ["one", "two"].map(|name| change(large(name, 17)));
+    let proposed = Proposed::Changes(changes.into());
+    let refused = fixture.store.propose("cli", "large", proposed).unwrap_err();
+    assert!(refused.contains("8 MiB"), "{refused}");
+    assert!(fixture.store.pending().unwrap().is_empty());
 }

@@ -148,10 +148,12 @@ impl AgentHost {
         let seen = seen.into_iter();
         let seen = seen.map(|found| Ok(liq.sent_change(found.on_host()?)));
         let seen = seen.collect::<Result<Vec<_>, String>>()?;
-        let ours = super::skills::names().map(|name| Block {
-            kind: BlockKind::Skill,
-            name: name.to_owned(),
-        });
+        let ours = capability_rules::LIQUID_SKILLS
+            .into_iter()
+            .map(|name| Block {
+                kind: BlockKind::Skill,
+                name: name.to_owned(),
+            });
         if !invalid.is_empty() {
             let compared = run(self.host.compare(&follows.workspace, blocks.clone()))?;
             let mut current = run(self.host.config())?.blocks.mcp_servers;

@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use capability_rules::LIQUID_SKILLS;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
@@ -11,6 +12,8 @@ CREATE TABLE IF NOT EXISTS follows (
     only INTEGER PRIMARY KEY CHECK (only = 0), workspace TEXT NOT NULL, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS baseline (workspace TEXT PRIMARY KEY, blocks TEXT NOT NULL);
 ";
+
+const MAX_BLOCKS: usize = 3 * MAX_ENTRIES + LIQUID_SKILLS.len();
 
 pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
     let added =
@@ -244,10 +247,9 @@ pub(crate) fn check(follows: &Follows, choices: &Choices) -> Result<(), String> 
         deletes,
     } = choices;
     let most = [overwrite.len(), seen.len(), leave.len(), deletes.len()];
-    if most.into_iter().any(|count| count > 3 * MAX_ENTRIES) {
+    if most.into_iter().any(|count| count > MAX_BLOCKS) {
         return Err(format!(
-            "At most {} blocks can be overwritten or left alone at once.",
-            3 * MAX_ENTRIES
+            "At most {MAX_BLOCKS} blocks can be overwritten or left alone at once."
         ));
     }
     Ok(())

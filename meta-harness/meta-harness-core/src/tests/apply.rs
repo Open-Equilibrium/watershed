@@ -548,7 +548,122 @@ fn sets_that_pass_the_limit_of_all_texts_are_refused() {
         ..Sets::default()
     };
     let checked = |count| crate::config::sets::check(&sets(count), &Blocks::default());
-    assert_eq!(checked(42), Ok(()));
-    let refused = checked(43).unwrap_err();
+    assert_eq!(checked(40), Ok(()));
+    let refused = checked(41).unwrap_err();
     assert!(refused.contains("8 MiB"), "{refused}");
+}
+
+#[test]
+fn everything_a_host_stores_of_a_set_list_has_a_limit() {
+    let long = "x".repeat(1024 * 1024);
+    let checked = |sets: &Sets| crate::config::sets::check(sets, &Blocks::default());
+    let ids = |name: &str, id: &str| BTreeMap::from([(name.to_owned(), id.to_owned())]);
+    let sent = |workspace: &str, own: &str, name: &str, id: &str| {
+        let block = Block {
+            kind: BlockKind::Skill,
+            name: name.to_owned(),
+        };
+        Some(Sent {
+            workspace: workspace.to_owned(),
+            blocks: vec![SentBlock {
+                block,
+                id: Some(id.to_owned()),
+            }],
+            own: vec![own.to_owned()],
+        })
+    };
+    let none = Sets::default;
+    for sets in [
+        Sets {
+            skill_ids: ids(&long, "a"),
+            ..none()
+        },
+        Sets {
+            skill_ids: ids("a", &long),
+            ..none()
+        },
+        Sets {
+            server_ids: ids(&long, "a"),
+            ..none()
+        },
+        Sets {
+            server_ids: ids("a", &long),
+            ..none()
+        },
+        Sets {
+            sent: sent(&long, "a", "a", "a"),
+            ..none()
+        },
+        Sets {
+            sent: sent("a", &long, "a", "a"),
+            ..none()
+        },
+        Sets {
+            sent: sent("a", "a", &long, "a"),
+            ..none()
+        },
+        Sets {
+            sent: sent("a", "a", "a", &long),
+            ..none()
+        },
+    ] {
+        let refused = checked(&sets).unwrap_err();
+        assert!(refused.contains("512 KiB"), "{refused}");
+    }
+
+    let named = |kind: BlockKind| {
+        (0..256).map(move |at| SentBlock {
+            block: Block {
+                kind,
+                name: format!("{at:0>64}"),
+            },
+            id: Some(format!("{at:0>32}")),
+        })
+    };
+    let kinds = [
+        BlockKind::Instruction,
+        BlockKind::Skill,
+        BlockKind::McpServer,
+    ];
+    let blocks: Vec<SentBlock> = kinds.into_iter().flat_map(named).collect();
+    let ids: BTreeMap<String, String> = (blocks.iter().take(256))
+        .map(|sent| (sent.block.name.clone(), sent.id.clone().unwrap()))
+        .collect();
+    let full = Sets {
+        skill_ids: ids.clone(),
+        server_ids: ids,
+        sent: Some(Sent {
+            workspace: "a".repeat(32),
+            own: blocks.iter().filter_map(|sent| sent.id.clone()).collect(),
+            blocks,
+        }),
+        ..none()
+    };
+    assert_eq!(checked(&full), Ok(()));
+}
+
+#[test]
+fn as_many_blocks_can_be_answered_at_once_as_a_workspace_can_send() {
+    let kinds = [
+        BlockKind::Instruction,
+        BlockKind::Skill,
+        BlockKind::McpServer,
+    ];
+    let block = |kind, name: String| Block { kind, name };
+    let full = kinds
+        .into_iter()
+        .flat_map(|kind| (0..256).map(move |at| block(kind, format!("a{at}"))));
+    let own = ["liquid-apps", "liquid-tables", "liquid-workspace"];
+    let own = own.map(|name| block(BlockKind::Skill, name.to_owned()));
+    let mut overwrite: Vec<Block> = full.chain(own).collect();
+    let checked = |overwrite: &[Block]| {
+        let choices = Choices {
+            overwrite: overwrite.to_vec(),
+            ..Choices::default()
+        };
+        crate::config::desired::check(&north(), &choices)
+    };
+    assert_eq!(checked(&overwrite), Ok(()));
+    overwrite.push(block(BlockKind::Skill, "one-more".to_owned()));
+    assert!(checked(&overwrite).unwrap_err().contains("771"));
 }

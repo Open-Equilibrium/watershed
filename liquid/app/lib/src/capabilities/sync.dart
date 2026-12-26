@@ -217,6 +217,7 @@ class CapabilitiesSync({
   Timer? _edit;
   Future<void>? _reading;
   bool _readAgain = false;
+  Object? _unread;
   bool _fresh = false;
   FirstOpen? _firstOpen;
   bool _undecided = false;
@@ -307,6 +308,7 @@ class CapabilitiesSync({
   }
 
   Future<void> retry([String? address]) async {
+    if (_unread != null) await _read().catchError(failed);
     if (address == null || _items?.undecided != false) return _round();
     await _apply(address);
   }
@@ -323,7 +325,13 @@ class CapabilitiesSync({
   Future<void> _readUntilCurrent() async {
     do {
       _readAgain = false;
-      await _readOnce();
+      try {
+        await _readOnce();
+        _unread = null;
+      } on Object catch (error) {
+        _unread = error;
+        rethrow;
+      }
     } while (_readAgain && !_disposed);
   }
 
@@ -408,6 +416,10 @@ class CapabilitiesSync({
   Future<void> _round() async {
     if (_items == null) return;
     if (_items!.undecided) return _checkFirstOpen();
+    if (_unread != null) {
+      notifyListeners();
+      return _publish();
+    }
     await Future.wait([for (final address in followers) _apply(address)]);
   }
 
@@ -525,7 +537,7 @@ class CapabilitiesSync({
 
   Future<void> _apply(String? address, {_Host? compared}) async {
     final follows = _follows;
-    if (follows == null || _firstOpen != null) return;
+    if (follows == null || _firstOpen != null || _unread != null) return;
     if (_items!.undecided && compared == null) return;
     if (!following(address) || !online(address)) return;
     final host = _hostAt(address);
@@ -559,7 +571,7 @@ class CapabilitiesSync({
       }
       await _send(address, host, follows);
       decided = false;
-    } while (host.again && !_disposed);
+    } while (host.again && _unread == null && !_disposed);
   }
 
   Future<bool> _onArea(
@@ -764,7 +776,8 @@ class CapabilitiesSync({
       name,
       capabilitiesOf(theirs, sets: sets),
     );
-    await _read(fresh: true);
+    await _read(fresh: true).catchError(failed);
+    host.lost = await _unknown(host.lost);
     final config = {
       for (final BridgeSentBlock(:block) in created)
         (kind: block.kind, name: block.name):
@@ -926,6 +939,7 @@ class CapabilitiesSync({
     if (!online(question.address)) {
       throw AgentHostsError(wentOffline(question.name));
     }
+    if (_unread case final error?) throw AgentHostsError(messageOf(error));
     final host = _stillAsking(question)..refusal = null;
     for (final report in question.found) {
       host.seen[blockOf(report)] = (report: report, id: null, replace: true);
@@ -957,7 +971,7 @@ class CapabilitiesSync({
         question.found,
       );
     } finally {
-      await _read(fresh: true);
+      await _read(fresh: true).catchError(failed);
     }
     for (final report in question.found) {
       final block = blockOf(report);
@@ -974,7 +988,7 @@ class CapabilitiesSync({
     notice?.call(
       [
         'Imported ${plural(question.found.length, 'change')} from “${question.name}”.',
-        if (waiting.isNotEmpty)
+        if (_unread == null && waiting.isNotEmpty)
           '${listed(waiting)} ${waiting.length == 1 ? 'gets' : 'get'} ${question.found.length == 1 ? 'it' : 'them'} when ${waiting.length == 1 ? 'it is' : 'they are'} back.',
       ].join(' '),
     );

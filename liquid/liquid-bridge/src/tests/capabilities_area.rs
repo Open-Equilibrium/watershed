@@ -177,3 +177,40 @@ fn simultaneous_first_opens_all_read_the_one_capabilities_area() {
         assert!(same, "{areas:?}");
     }
 }
+
+#[test]
+fn a_host_version_is_imported_while_two_of_one_name_keep_all_from_being_sent() {
+    let space = Space::new("capabilities-import-in-a-clash");
+    space.capabilities().unwrap();
+    space.capabilities_new_instruction(None).unwrap();
+    let shown = space.capabilities_export().unwrap();
+    let new_skill = || space.capabilities_new_skill("review".into(), "Checks.".into(), false, None);
+    space.capabilities_delete(new_skill().unwrap()).unwrap();
+    let deletion = space.entries(every_entry()).remove(0).actions;
+    let twin = new_skill().unwrap();
+    space.revert(deletion, None).unwrap();
+    assert!(space.capabilities_export().unwrap_err().contains("review"));
+
+    let differs = |kind, name: &str| BridgeBlockReport {
+        kind,
+        name: name.into(),
+        state: BridgeBlockState::Differs,
+        error: None,
+        host_text: (kind == BridgeConfigKind::Instruction).then(|| "Be brief.\n".into()),
+        host_files: (kind == BridgeConfigKind::Skill).then(|| vec![text("SKILL.md", "Look.\n")]),
+        deletes: None,
+    };
+    let import = |found: BridgeBlockReport| {
+        space.capabilities_take_over("Build server".into(), shown.clone(), vec![found])
+    };
+    import(differs(BridgeConfigKind::Instruction, "Untitled")).unwrap();
+    let changed = import(differs(BridgeConfigKind::Instruction, "Untitled"));
+    assert!(changed.unwrap_err().contains("since it was shown"));
+    for (name, why) in [("review", "Two skills"), ("liquid-apps", "Liquid's own")] {
+        let refused = import(differs(BridgeConfigKind::Skill, name)).unwrap_err();
+        assert!(refused.contains(why) && refused.contains(name), "{refused}");
+    }
+    space.capabilities_delete(twin).unwrap();
+    let sent = space.capabilities_export().unwrap();
+    assert_eq!(sent.instructions, [text("Untitled", "Be brief.\n")]);
+}

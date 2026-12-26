@@ -1,62 +1,16 @@
 use std::collections::BTreeMap;
 
-use capability_rules::{
-    LIQUID_SKILLS, MAX_NAME, MAX_TOOLS, ToolChoice, is_liquid_skill, is_tool_name,
-};
-use liquid_core::{
-    BlockId, CapabilityExport, ExportedSet, PageId, SetId, TakenSet, TakenSets, cut_name, unlike,
-};
-use meta_harness_core::visible_name;
+use capability_rules::{LIQUID_SKILLS, is_liquid_skill};
+use liquid_core::{BlockId, CapabilityExport, PageId, SetId, TakenSet, TakenSets};
 
 use crate::api::capability_sets::BridgeSetLeft;
 use crate::api::thread_tools::{BridgeHostSet, BridgeHostSets, BridgeSetEntry};
 use crate::mirror::Mirror;
 
-fn taken_name(name: &str) -> String {
-    let shown = |c: &char| visible_name(c.encode_utf8(&mut [0; 4])) == c.to_string();
-    let plain: String = name.chars().filter(shown).collect();
-    match cut_name(plain.trim(), MAX_NAME) {
-        "" => "Set".to_owned(),
-        name => name.to_owned(),
-    }
-}
-
-fn taken_choice(choice: ToolChoice) -> ToolChoice {
-    let ToolChoice::Selected(tools) = choice else {
-        return choice;
-    };
-    let mut tools: Vec<_> = tools.into_iter().collect();
-    tools.retain(|(tool, _)| is_tool_name(tool));
-    tools.sort_by_key(|(_, on)| !on);
-    tools.truncate(MAX_TOOLS);
-    ToolChoice::Selected(tools.into_iter().collect())
-}
-
 pub(crate) fn host_sets(export: &CapabilityExport) -> BridgeHostSets {
-    let mut sets: Vec<BridgeHostSet> = Vec::new();
-    for ExportedSet {
-        id,
-        name,
-        skills,
-        servers,
-        tools,
-    } in export.sets.clone()
-    {
-        let taken = |name: &str| sets.iter().any(|set| set.name.to_lowercase() == name);
-        let name = unlike(&taken_name(&name), MAX_NAME, taken);
-        sets.push(BridgeHostSet {
-            id,
-            name,
-            skills: skills.into_iter().collect(),
-            servers: servers.into_iter().collect(),
-            tools: (tools.into_iter())
-                .map(|(server, choice)| (server, taken_choice(choice)).mirror())
-                .collect(),
-        });
-    }
     BridgeHostSets {
         default_set: export.default_set.clone(),
-        sets,
+        sets: export.sets.clone().mirror(),
         skills: export.skill_ids.clone().mirror(),
         servers: export.server_ids.clone().mirror(),
         liquid_skills: LIQUID_SKILLS.map(str::to_owned).into(),

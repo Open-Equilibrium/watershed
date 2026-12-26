@@ -354,23 +354,26 @@ pub(crate) fn check_size(blocks: &Blocks) -> Result<(), String> {
 }
 
 pub(crate) fn room_beside(blocks: &Blocks) -> Result<Room, String> {
-    let mut room = Room::default();
-    check_count("instructions", blocks.instructions.len())?;
-    check_count("MCP servers", blocks.mcp_servers.len())?;
-    let skills = blocks.skills.iter();
-    check_together(
-        skills.map(|(name, files)| (name.as_str(), files)),
-        &mut room,
-    )?;
-    for (name, text) in &blocks.instructions {
-        room.take(name)?;
-        room.take(text)?;
-    }
-    for (name, server) in &blocks.mcp_servers {
-        room.take(name)?;
-        room.take(&json(server))?;
-    }
+    let mut room = Room::for_content();
+    weigh(blocks, &mut room)?;
     Ok(room)
+}
+
+pub(crate) fn weigh(blocks: &Blocks, room: &mut Room) -> Result<(), String> {
+    let Blocks {
+        instructions,
+        skills,
+        mcp_servers,
+    } = blocks;
+    check_count("instructions", instructions.len())?;
+    check_count("MCP servers", mcp_servers.len())?;
+    let skills = skills.iter().map(|(name, files)| (name.as_str(), files));
+    check_together(skills, room)?;
+    instructions.iter().try_for_each(|text| room.take(&text))?;
+    for (name, server) in mcp_servers {
+        room.take_server(name, &json(server))?;
+    }
+    Ok(())
 }
 
 pub(crate) fn json(value: &impl Serialize) -> String {
