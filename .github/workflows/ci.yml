@@ -67,7 +67,7 @@ jobs:
         env:
           GH_TOKEN: ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && github.token || '' }}
           RUST_HASH: ${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml') }}
-          NATIVE_HASH: ${{ env.ZIG_VERSION }}-${{ env.GHOSTTY_COMMIT }}-${{ hashFiles('liquid/app/pubspec.yaml', 'liquid/app/pubspec.lock') }}
+          NATIVE_HASH: ${{ env.ZIG_VERSION }}-${{ env.GHOSTTY_COMMIT }}-${{ hashFiles('.node-version', 'liquid/app/pubspec.yaml', 'liquid/app/pubspec.lock') }}
         run: node scripts/ci-product-scope.mjs
 
   checks:
@@ -329,7 +329,7 @@ jobs:
           path: &native-paths |
             ~/.cache/zig
             liquid/app/.dart_tool/hooks_runner
-          key: native-v3-${{ runner.os }}-${{ env.ZIG_VERSION }}-${{ env.GHOSTTY_COMMIT }}-${{ hashFiles('liquid/app/pubspec.yaml', 'liquid/app/pubspec.lock') }}
+          key: native-v3-${{ runner.os }}-${{ env.ZIG_VERSION }}-${{ env.GHOSTTY_COMMIT }}-${{ hashFiles('.node-version', 'liquid/app/pubspec.yaml', 'liquid/app/pubspec.lock') }}
           restore-keys: native-v3-${{ runner.os }}-${{ env.ZIG_VERSION }}-${{ env.GHOSTTY_COMMIT }}-
 
       # Packages, Ghostty sources and their archives are downloaded and verified every run, never cached.
