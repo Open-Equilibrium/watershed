@@ -1,0 +1,55 @@
+{
+ "name": "Run",
+ "on": {
+  "push": {
+   "branches": [
+    "run/**"
+   ]
+  }
+ },
+ "permissions": {
+  "contents": "read"
+ },
+ "jobs": {
+  "run": {
+   "name": "Shard ${{ matrix.shard }}",
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 170,
+   "strategy": {
+    "fail-fast": false,
+    "matrix": {
+     "shard": [
+      0
+     ]
+    }
+   },
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version"
+     }
+    },
+    {
+     "name": "Command",
+     "shell": "bash",
+     "env": {
+      "SHARD": "${{ matrix.shard }}",
+      "SHARDS": "1",
+      "SEEDS": "0",
+      "COMMAND": "echo aW1wb3J0IHN1YnByb2Nlc3Msc3lzLHJlLG9zLGdsb2IKQz0nbGlxdWlkL2xpcXVpZC1jb3JlL3NyYy8nCmJyZWFrcz1bXQpkZWYgZXZlcnkocGF0dGVybix0byxmaWxlcyk6CiAgICBmb3IgZiBpbiBmaWxlczoKICAgICAgICB0PW9wZW4oQytmKS5yZWFkKCkKICAgICAgICBmb3IgbSBpbiByZS5maW5kaXRlcihwYXR0ZXJuLHQpOgogICAgICAgICAgICBicmVha3MuYXBwZW5kKChmJ3tmfTp7dFs6bS5zdGFydCgpXS5jb3VudChjaHIoMTApKSsxfSB7bS5ncm91cCgwKS5zdHJpcCgpWzo2MF0hcn0nLGYsbS5zdGFydCgpLG0uZW5kKCksdG8pKQpldmVyeShyJ1xzKlwuaW5zcGVjdF9lcnJcKFx8X1x8IHNlbGZcLnJvbGxiYWNrXChcKVwpJywnJyxbJ3dvcmtzcGFjZV9jb21taXQucnMnLCdhcHBfcnVuLnJzJywncHJvcG9zYWwucnMnLCdhZ2VudF9saW5rLnJzJywncmV2aXNpb25fcmVzdG9yZS5ycyddKQpldmVyeShyJ3dyaXR0ZW5cLmFic29yYlwoKD86dGFibGVfY2hhbmdlZFwoJj9cdyssIE5vbmVcKXxXcml0dGVuOjooPzp2aWV3c3xhcHApXCgmP1x3K1wpKVwpOycsJycsWydhcHAucnMnLCd0ZW1wbGF0ZV93cml0ZS5ycycsJ3dvcmtzcGFjZV9wYWdlX3RyZWUucnMnLCd3b3Jrc3BhY2Vfdmlldy5ycycsJ3dvcmtzcGFjZV9qb2luaW5nLnJzJywncm93X21vdmUucnMnLCd3b3Jrc3BhY2VfdGFibGUucnMnXSkKZGVmIG9uZShmLGEsYik6CiAgICB0PW9wZW4oQytmKS5yZWFkKCk7IGk9dC5pbmRleChhKTsgYnJlYWtzLmFwcGVuZCgoZid7Zn0ge2FbOjUwXX0gLT4ge2JbOjQwXX0nLGYsaSxpK2xlbihhKSxiKSkKb25lKCdkYXRhYmFzZV9xdWVyeS5ycycsJ2xpbWl0OiB1c2l6ZTo6TUFYJywnbGltaXQ6IDAnKQpvbmUoJ2hpc3RvcnkucnMnLCdxdWlldDogZmFsc2UnLCdxdWlldDogdHJ1ZScpCm9uZSgnd29ya3NwYWNlX3ZpZXcucnMnLCdpZiBmcm9tID4gdG8geycsJ2lmIGZhbHNlICYmIGZyb20gPiB0byB7JykKb25lKCd3b3Jrc3BhY2Vfdmlldy5ycycsJ3BsYWNlKGxhc3QpJywncGxhY2UoZmlyc3QpJykKb25lKCdtYXJrZG93bi5ycycsJ1RleHRNYXJrOjpMaW5rKHVybCkgPT4gU29tZSh1cmwuYXNfc3RyKCkpLFxuICAgICAgICBfID0+IE5vbmUnLCdUZXh0TWFyazo6TGluayh1cmwpIGlmIHVybC5pc19lbXB0eSgpID0+IFNvbWUodXJsLmFzX3N0cigpKSxcbiAgICAgICAgXyA9PiBOb25lJykKZGVmIHJ1bigpOgogICAgcD1zdWJwcm9jZXNzLnJ1bigiY2FyZ28gdGVzdCAtLWxvY2tlZCAtcCBsaXF1aWQtY29yZSIsc2hlbGw9VHJ1ZSxjYXB0dXJlX291dHB1dD1UcnVlLHRleHQ9VHJ1ZSk7IG89cC5zdGRvdXQrcC5zdGRlcnIKICAgIGZhaWxlZD1yZS5maW5kYWxsKHInXnRlc3QgKFxTKykgLipGQUlMRUQnLG8scmUuTSk7IHJhbj1sZW4ocmUuZmluZGFsbChyJ150ZXN0IHJlc3VsdCcsbyxyZS5NKSkKICAgIGlmIHAucmV0dXJuY29kZT09MCBhbmQgcmFuOiByZXR1cm4gJ2dyZWVuJwogICAgaWYgZmFpbGVkOiByZXR1cm4gJ1JFRCAnKycgJy5qb2luKGZhaWxlZFs6NF0pCiAgICByZXR1cm4gJ0lOVkFMSUQgJysnIHwgJy5qb2luKHJlLmZpbmRhbGwocideZXJyb3IuKicsbyxyZS5NKVs6M10pK29bLTIwMDpdCmlmIF9fbmFtZV9fPT0nX19tYWluX18nOgogICAgcyxuPWludChvcy5lbnZpcm9uLmdldCgnU0hBUkQnLDApKSxpbnQob3MuZW52aXJvbi5nZXQoJ1NIQVJEUycsMSkpCiAgICBpZiBzPT0wOiBwcmludCgndW5icm9rZW46JyxydW4oKSxmbHVzaD1UcnVlKQogICAgZm9yIGssKG5hbWUsZixhLGIsdG8pIGluIGVudW1lcmF0ZShicmVha3MpOgogICAgICAgIGlmIGslbiE9czogY29udGludWUKICAgICAgICB0PW9wZW4oQytmKS5yZWFkKCk7IG9wZW4oQytmLCd3Jykud3JpdGUodFs6YV0rdG8rdFtiOl0pCiAgICAgICAgcHJpbnQobmFtZSwnPT4nLHJ1bigpLGZsdXNoPVRydWUpCiAgICAgICAgb3BlbihDK2YsJ3cnKS53cml0ZSh0KQo= | base64 -d > $RUNNER_TEMP/b.py; SHARD=0 SHARDS=3 python3 $RUNNER_TEMP/b.py",
+      "CARGO_TERM_COLOR": "never",
+      "CARGO_PROFILE_DEV_DEBUG": "0"
+     },
+     "run": "if [ \"$SEEDS\" != 0 ]; then export FROM=$((SEEDS * SHARD / SHARDS)) TO=$((SEEDS * (SHARD + 1) / SHARDS)); echo \"seeds $FROM..$TO\"; fi\nset -o pipefail\nif grep -q liquid <<< \"$COMMAND\"; then cargo build --locked -q -p liquid-app-runtime --features worker,unconfined-for-tests; fi\nbash -o pipefail -c \"$COMMAND\" 2>&1 | tee \"$RUNNER_TEMP/out\""
+    }
+   ]
+  }
+ }
+}
