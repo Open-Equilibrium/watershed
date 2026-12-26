@@ -55,6 +55,7 @@ Future<FilesController> openFile(
   FakeSession session,
   String path, {
   FocusNode? focus,
+  TextDirection direction = .ltr,
 }) async {
   final files = FilesController()..open(path);
   addTearDown(files.dispose);
@@ -63,13 +64,16 @@ Future<FilesController> openFile(
   await tester.pumpWidget(
     MaterialApp(
       theme: liquidTheme(.light),
-      home: Scaffold(
-        body: FilesPanel(
-          session: session,
-          files: files,
-          contentFocus: focus,
-          onSaved: (_) {},
-          onError: (_) {},
+      home: Directionality(
+        textDirection: direction,
+        child: Scaffold(
+          body: FilesPanel(
+            session: session,
+            files: files,
+            contentFocus: focus,
+            onSaved: (_) {},
+            onError: (_) {},
+          ),
         ),
       ),
     ),
@@ -84,6 +88,13 @@ Finder iconButton(String tooltip) => find.byWidgetPredicate(
 
 bool buttonEnabled(WidgetTester tester, String tooltip) =>
     tester.widget<LiquidIconButton>(iconButton(tooltip)).onPressed != null;
+
+IconData stepIcon(WidgetTester tester, String tooltip) =>
+    tester.widget<LiquidIconButton>(iconButton(tooltip)).icon;
+
+bool stepsLeft(WidgetTester tester, String kind) =>
+    tester.getCenter(iconButton('Next $kind')).dx <
+    tester.getCenter(iconButton('Previous $kind')).dx;
 
 String? whyDisabled(WidgetTester tester, String tooltip) =>
     buttonEnabled(tester, tooltip)

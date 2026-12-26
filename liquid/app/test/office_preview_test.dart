@@ -4,17 +4,34 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/sealed_engine.dart';
 import 'package:liquid/src/rust/api/files.dart';
+import 'package:liquid/src/theme/icons.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'preview_kit.dart';
 
+final twoChapters = {
+  'type': 'book',
+  'first': 0,
+  'rightToLeft': false,
+  'chapters': [
+    {'title': 'First', 'linear': true},
+    {'title': 'Second', 'linear': true},
+  ],
+  'contents': <Object?>[],
+};
+
 void main() {
-  Future<FakePage> opened(WidgetTester tester, String path) async {
+  Future<FakePage> opened(
+    WidgetTester tester,
+    String path, {
+    TextDirection direction = .ltr,
+  }) async {
     final pages = fakePages();
     final session = FakeSession()..assets[path] = assetFile('<file>');
-    await openFile(tester, session, path);
+    await openFile(tester, session, path, direction: direction);
     return pages.single;
   }
 
@@ -53,6 +70,8 @@ void main() {
       await say(tester, page, {'type': 'password', 'incorrect': false});
       expectOne(find.text('This file requires a password.'));
       expectNone(find.text('page of $path'));
+      await tester.pump(const Duration(minutes: 1));
+      expect(page.closed, isFalse);
       await tester.enterText(find.byType(EditableText).last, 'wrong');
       await tester.tap(find.text('Unlock'));
       await tester.pump();
@@ -75,11 +94,36 @@ void main() {
 
     testWidgets('$path has 30 seconds to open', (tester) async {
       final page = await opened(tester, path);
+      expect(page.document, contains('"look":{"dark":false,"surface":"#'));
+      final style = path.endsWith('.docx') ? 'office.css' : 'reader.css';
+      expect(page.document, contains(await previewPart(style)));
       await tester.pump(const Duration(seconds: 29));
       expect(page.closed, isFalse);
       await tester.pump(const Duration(seconds: 1));
       expect(page.closed, isTrue);
       expectOne(find.text('No preview for this file'));
+    });
+  }
+
+  for (final (path, kind, said) in [
+    (
+      'notes.odt',
+      'page',
+      {
+        'type': 'document',
+        'navigation': 'page',
+        'titles': [null, null],
+      },
+    ),
+    ('deck.pptx', 'slide', {'type': 'slide', 'page': 0, 'count': 2}),
+    ('notes.epub', 'chapter', twoChapters),
+  ]) {
+    testWidgets('the $kind bar of $path in a mirrored window', (tester) async {
+      final page = await opened(tester, path, direction: .rtl);
+      await say(tester, page, said);
+      expect(stepsLeft(tester, kind), kind != 'chapter');
+      expect(stepIcon(tester, 'Next $kind'), LucideIcons.chevronRight);
+      expect(stepIcon(tester, 'Previous $kind'), LucideIcons.chevronLeft);
     });
   }
 

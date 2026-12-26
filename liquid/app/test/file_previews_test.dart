@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/archive_preview.dart';
 import 'package:liquid/src/agent/file_find.dart';
 import 'package:liquid/src/agent/sealed_engine.dart';
+import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
 
 import 'fake_backend.dart';
@@ -395,10 +396,9 @@ void main() {
       final browsed = <String>[];
       Links.browse = (url) async => browsed.add(url);
       final page = await opened(tester, rightToLeft: true);
-      expect(
-        tester.getCenter(iconButton('Next chapter')).dx,
-        lessThan(tester.getCenter(iconButton('Previous chapter')).dx),
-      );
+      expect(stepsLeft(tester, 'chapter'), isTrue);
+      expect(stepIcon(tester, 'Next chapter'), LucideIcons.chevronLeft);
+      expect(stepIcon(tester, 'Previous chapter'), LucideIcons.chevronRight);
       await tap(tester, find.text('Read aloud'));
       expect(page.calls, ['narrate []']);
       await say(tester, page, {
