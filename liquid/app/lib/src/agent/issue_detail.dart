@@ -408,7 +408,7 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
                     spacing: WsMetrics.space2,
                     children: [
                       Text(
-                        '${comment.author ?? 'Someone'} · ${activityTime(context, comment.at)}',
+                        '${comment.author ?? 'Someone'} · ${activityTime(comment.at)}',
                         style: muted.copyWith(fontWeight: WsMetrics.fwMedium),
                       ),
                       if (comment.internal)
@@ -434,7 +434,7 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
               padding: const .only(top: WsMetrics.space2),
               child: Text(
                 '${event.actor ?? 'Someone'} ${issueEventSentence(event)} · '
-                '${activityTime(context, event.at)}',
+                '${activityTime(event.at)}',
                 style: muted,
               ),
             ),

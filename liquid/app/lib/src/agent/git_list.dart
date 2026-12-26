@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../controls.dart';
 import '../format.dart';
@@ -9,18 +8,12 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/region.dart' show daysIn;
 import 'page_notice.dart';
 
-String activityTime(BuildContext context, String at) {
-  final time = DateTime.tryParse(at)?.toLocal();
-  if (time == null) return at;
-  final locale = daysIn(context);
-  final days = time.year == DateTime.now().year
-      ? DateFormat.MMMd(locale)
-      : DateFormat.yMMMd(locale);
-  return '${days.format(time)}, ${formatClock(time)}';
-}
+String activityTime(String at) => switch (DateTime.tryParse(at)?.toLocal()) {
+  final time? => formatDayAware(time, .now()),
+  null => at,
+};
 
 abstract class GitListState<W extends StatefulWidget>() extends State<W> {
   SessionState get session;
