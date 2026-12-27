@@ -16,6 +16,7 @@ Follow ADR-0350 for Liquid's agent surface.
 
 - **Browser.** For screen recording, choose between WebKit snapshots and ScreenCaptureKit with macOS Screen Recording permission.
 - **Right panel.** The Devices tab.
+- **Only Liquid's own scheduled tasks (ADR-0425).** Limit and label Scheduled tasks, thread routines, their Run now and an agent's next run, and add the text for a task Liquid cannot open. Decide separately what the Chat's review of an agent's changes shows and offers for tasks from elsewhere, and how tasks that agents schedule themselves are treated.
 - **Voice and files.** Add T3's microphone and speech models to composer and annotation editor. Database previews off macOS wait for that system's [Confinement](GLOSSARY.md#apps-and-extensions).
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
 - **Scheduled tasks.** Filters and a signature while adding a routine, an existing thread as destination, and T3's age limit, duplicate and coalescing keys, gate script and task templates.
@@ -108,6 +109,7 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 - **Left from assigning rows (ADR-0375, [mockup](docs/design/mockups/liquid-rows-and-agents.html)).** A row’s Page going along in the message.
 - **Left from “Move to…” (ADR-0404).** Selecting several rows in a Table or Board; core, dialog and `liq row move` already take several.
 - **Left from comments (ADR-0385).** Naming agents on other agent hosts, once their threads have Workspace access.
+- **Decided on 2026-12-27, to build.** Select options stored by themselves from the first write (ADR-0388), [imports in doubt](docs/concept/V-Spec_Liquid.html#import-doubt) (ADR-0426; the .xlsx parts with .xlsx import) and [versions Liquid no longer reads](docs/concept/V-Spec_Liquid.html#history) (ADR-0427).
 - **From the first public release on.** Meta-Harness then also accepts the API version before its own (ADR-0406): decide whether a tied thread may move to such a host ([Moves](SECURITY.md#device-calls)).
 
 #### M3b — Apps and agent actions
