@@ -21,8 +21,21 @@ final class TextFlow(
   final Box box,
   final TextShaper shaper,
   final HostAt hostAt,
-  final double basis,
-) {
+  final double basis, {
+  TextFlow? previous,
+  double? knownWidth,
+}) {
+  this {
+    if (knownWidth != null &&
+        knownWidth >= 0 &&
+        box.lines == null &&
+        box.children.isEmpty) {
+      if (previous?._placed[knownWidth] case final lines?) {
+        _placed[knownWidth] = lines;
+      }
+    }
+  }
+
   late final _units = unitsOf(box.pieces!, shaper, _base);
   late final _count = box.pieces!.length;
   late final _leads = [

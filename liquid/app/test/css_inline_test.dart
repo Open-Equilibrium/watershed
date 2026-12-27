@@ -1,10 +1,112 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/workspace/css/css_fonts.dart';
+import 'package:liquid/src/workspace/css/css_ink.dart';
+import 'package:liquid/src/workspace/css/css_layout_native.dart'
+    show maxContent;
+import 'package:liquid/src/workspace/css/css_lines.dart';
 import 'package:liquid/src/workspace/css/css_marker.dart';
+import 'package:liquid/src/workspace/css/css_measure.dart';
+import 'package:liquid/src/workspace/css/css_scene.dart';
 
 import 'css_conformance/live.dart';
+import 'css_kit.dart';
 
 void main() {
   final apps = LiveApps()..start();
+
+  Scene paragraph([String? embedded]) {
+    final scene = Scene(AppInk(fonts: CssFonts(), images: (_) => null));
+    addTearDown(scene.dispose);
+    return scene..update({
+      ...el('p', 0, 0, [
+        'first second third',
+        if (embedded != null) el('i', 0, 1),
+      ]),
+      'css': {
+        'styles': [
+          {'display': 'block', 'font-size': 10},
+          {
+            'display': 'inline-block',
+            if (embedded == 'float') 'float': 'left',
+            'width': 10,
+            'height': [0, 50],
+          },
+        ],
+      },
+    });
+  }
+
+  InlineLines measure(
+    Scene scene,
+    double width,
+    double basis, {
+    BoxMeasure? using,
+  }) {
+    final text = scene.root!.children.single;
+    (using ?? scene.measure).measure(
+      text,
+      width,
+      -1,
+      width,
+      maxContent,
+      basis,
+      null,
+    );
+    return text.flow!.latest!;
+  }
+
+  test('a resolved row height reuses the lines at the same width', () {
+    final scene = paragraph();
+    final first = measure(scene, 300, -1);
+    expect(first.rows, hasLength(1));
+    expect(measure(scene, 300, first.height), same(first));
+    final narrow = measure(scene, 65, 80);
+    expect(narrow.rows.length, greaterThan(1));
+    scene.forget();
+    final fresh = measure(scene, 65, 80);
+    expect(fresh, isNot(same(narrow)));
+    expect(fresh.rows, narrow.rows);
+    expect(fresh.first, narrow.first);
+  });
+
+  void expectIndependent(InlineLines original, InlineLines next) {
+    final before = original.parts.first.rect;
+    expect(next.rows, original.rows);
+    expect(next.parts.first.rect, before);
+    next.parts.first.lower(1);
+    expect(next.parts.first.rect.top, before.top + 1);
+    expect(original.parts.first.rect, before);
+  }
+
+  for (final basis in [100.0, 200.0]) {
+    test('a different shaper places its own lines at height basis $basis', () {
+      final scene = paragraph();
+      final first = measure(scene, 300, 100);
+      final next = measure(scene, 300, basis, using: BoxMeasure(scene.ink));
+      expectIndependent(first, next);
+    });
+  }
+
+  test('remeasuring at a new height leaves settled text in place', () {
+    final scene = paragraph()..layout(300);
+    final text = scene.root!.children.single;
+    final settled = text.lines!;
+    final next = measure(scene, text.size.width, text.flow!.basis + 100);
+    expectIndependent(settled, next);
+  });
+
+  for (final kind in ['inline-block', 'float']) {
+    test('a percentage-height $kind resizes at the same width', () {
+      final scene = paragraph(kind);
+      double height(double basis) => measure(
+        scene,
+        300,
+        basis,
+      ).parts.whereType<AtomicPart>().single.rect.height;
+      expect(height(100), 50);
+      expect(height(200), 100);
+    });
+  }
 
   testWidgets('a list counts in the digits of its script', (tester) async {
     final app = await apps.open(
