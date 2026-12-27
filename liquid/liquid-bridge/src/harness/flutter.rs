@@ -70,18 +70,27 @@ fn hand_over(bytes: &[u8]) -> *mut u8 {
     Box::into_raw(parcel.into_boxed_slice()).cast()
 }
 
-static MODELS: LazyLock<Mutex<HashMap<i64, Arc<FakeModel>>>> = LazyLock::new(Mutex::default);
+struct Opened {
+    state: Weak<Mutex<Inner>>,
+    model: Weak<FakeModel>,
+}
 
-static OPENED: LazyLock<Mutex<HashMap<i64, Weak<Mutex<Inner>>>>> = LazyLock::new(Mutex::default);
+#[derive(Default)]
+struct Workspaces {
+    pending: HashMap<i64, Arc<FakeModel>>,
+    opened: HashMap<i64, Opened>,
+}
 
-#[unsafe(no_mangle)]
+static WORKSPACES: LazyLock<Mutex<Workspaces>> = LazyLock::new(Mutex::default);
+
+#[cfg_attr(not(test), unsafe(no_mangle))]
 pub extern "C" fn liquid_test_port() -> i64 {
     static PORTS: AtomicI64 = AtomicI64::new(-1);
     unsafe { store_dart_post_cobject(keep) };
     PORTS.fetch_sub(1, Ordering::Relaxed)
 }
 
-#[unsafe(no_mangle)]
+#[cfg_attr(not(test), unsafe(no_mangle))]
 pub extern "C" fn liquid_test_take(port: i64, millis: u64) -> *mut u8 {
     let empty = |boxes: &mut HashMap<i64, VecDeque<Vec<u8>>>| !boxes.contains_key(&port);
     let (mut boxes, _) = MAIL
@@ -104,7 +113,7 @@ pub extern "C" fn liquid_test_arrived() -> i64 {
     boxes.keys().copied().find(|port| *port > 0).unwrap_or(0)
 }
 
-#[unsafe(no_mangle)]
+#[cfg_attr(not(test), unsafe(no_mangle))]
 pub unsafe extern "C" fn liquid_test_free(parcel: *mut u8) {
     unsafe {
         let length = parcel.cast::<u64>().read_unaligned() as usize + size_of::<u64>();
@@ -114,7 +123,7 @@ pub unsafe extern "C" fn liquid_test_free(parcel: *mut u8) {
     }
 }
 
-#[unsafe(no_mangle)]
+#[cfg_attr(not(test), unsafe(no_mangle))]
 pub unsafe extern "C" fn liquid_test_ask(port: i64, asked: *const u8, length: usize) {
     let answer = match ask(port, unsafe { std::slice::from_raw_parts(asked, length) }) {
         Ok(answer) => json!({ "answer": answer }),
@@ -127,13 +136,17 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
     let mut asked: Map<String, Value> =
         serde_json::from_slice(asked).map_err(|error| error.to_string())?;
     if let Some(told) = asked.remove("model") {
-        let mut models = locked(&MODELS);
-        if !models.contains_key(&port) && locked(&OPENED).contains_key(&port) {
-            return Err("the Workspace opened without a model".into());
-        }
-        let new = || FakeModel::new(ModelState::Missing);
-        let model = Arc::clone(models.entry(port).or_insert_with(new));
-        drop(models);
+        let mut workspaces = locked(&WORKSPACES);
+        let model = if let Some(opened) = workspaces.opened.get(&port) {
+            opened
+                .model
+                .upgrade()
+                .ok_or("the Workspace opened without a model")?
+        } else {
+            let new = || FakeModel::new(ModelState::Missing);
+            Arc::clone(workspaces.pending.entry(port).or_insert_with(new))
+        };
+        drop(workspaces);
         tell(&model, &told)?;
         return Ok(Value::Null);
     }
@@ -144,7 +157,11 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
             lines_told(&ignoring_spaces(&lines))
         ]));
     }
-    let state = locked(&OPENED).get(&port).and_then(Weak::upgrade);
+    let state = locked(&WORKSPACES)
+        .opened
+        .get(&port)
+        .and_then(|opened| opened.state.upgrade());
+    let state = state.filter(|inner| !locked(inner).closing);
     let workspace = LiquidWorkspace::shared(state.ok_or("the Workspace is closed")?);
     if let Some(day) = asked.remove("week") {
         let day = day.as_i64().ok_or("no day")?;
@@ -346,7 +363,7 @@ pub unsafe extern "C" fn liquid_test_newer(folder: *const u8, length: usize, key
         .expect("a closed Workspace file");
 }
 
-#[unsafe(no_mangle)]
+#[cfg_attr(not(test), unsafe(no_mangle))]
 pub unsafe extern "C" fn liquid_test_open(
     port: i64,
     folder: *const u8,
@@ -365,27 +382,24 @@ pub unsafe extern "C" fn liquid_test_open(
         });
     match opened {
         Ok(mut workspace) => {
-            let mut models = locked(&MODELS);
-            let open = locked(&OPENED);
-            let closed =
-                |kept: &i64| (open.get(kept)).is_some_and(|state| state.strong_count() == 0);
-            models.retain(|kept, _| *kept == port || !closed(kept));
-            drop(open);
-            if let Some(model) = models.get(&port) {
-                workspace.attach_model(model.clone(), COMPUTER);
+            let mut workspaces = locked(&WORKSPACES);
+            let mut model = Weak::new();
+            if let Some(pending) = workspaces.pending.remove(&port) {
+                model = Arc::downgrade(&pending);
+                workspace.attach_model(pending, COMPUTER);
             }
-            drop(models);
             let state = Arc::downgrade(&workspace.inner);
-            let opened = rust_auto_opaque_encode::<_, MoiArc<_>>(workspace)
+            workspaces
+                .opened
+                .retain(|_, opened| opened.state.strong_count() > 0);
+            workspaces.opened.insert(port, Opened { state, model });
+            drop(workspaces);
+            rust_auto_opaque_encode::<_, MoiArc<_>>(workspace)
                 .sse_encode_raw()
-                .0;
-            let mut open = locked(&OPENED);
-            open.retain(|_, state| state.strong_count() > 0);
-            open.insert(port, state);
-            opened
+                .0
         }
         Err(error) => {
-            locked(&MODELS).remove(&port);
+            locked(&WORKSPACES).pending.remove(&port);
             let mut told = SseSerializer::new();
             BridgeUnopened::from(error).sse_encode(&mut told);
             keep_for(port, told.cursor.into_inner());

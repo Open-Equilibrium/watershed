@@ -102,7 +102,7 @@ fn floated(given: &[f32; FLOATED]) -> Floated {
     }
 }
 
-#[unsafe(no_mangle)]
+#[cfg_attr(not(test), unsafe(no_mangle))]
 pub unsafe extern "C" fn liquid_app_layout_new(json: *const u8, len: usize) -> *mut Handle {
     guarded(std::ptr::null_mut(), || {
         let tree = LayoutTree::new(&unsafe { read(json, len) }?)?;
@@ -110,7 +110,7 @@ pub unsafe extern "C" fn liquid_app_layout_new(json: *const u8, len: usize) -> *
     })
 }
 
-#[unsafe(no_mangle)]
+#[cfg_attr(not(test), unsafe(no_mangle))]
 pub unsafe extern "C" fn liquid_app_layout_style(
     tree: *const Handle,
     node: u32,
@@ -125,7 +125,7 @@ pub unsafe extern "C" fn liquid_app_layout_style(
     })
 }
 
-#[unsafe(no_mangle)]
+#[cfg_attr(not(test), unsafe(no_mangle))]
 pub unsafe extern "C" fn liquid_app_layout_dirty(tree: *const Handle, node: u32) -> bool {
     guarded(false, || {
         let mut tree = unsafe { tree.as_ref() }?.0.try_borrow_mut().ok()?;
@@ -134,7 +134,7 @@ pub unsafe extern "C" fn liquid_app_layout_dirty(tree: *const Handle, node: u32)
     })
 }
 
-#[unsafe(no_mangle)]
+#[cfg_attr(not(test), unsafe(no_mangle))]
 pub unsafe extern "C" fn liquid_app_layout_compute(
     tree: *const Handle,
     width: f32,
@@ -157,7 +157,7 @@ pub unsafe extern "C" fn liquid_app_layout_compute(
     })
 }
 
-#[unsafe(no_mangle)]
+#[cfg_attr(not(test), unsafe(no_mangle))]
 pub unsafe extern "C" fn liquid_app_layout_free(tree: *mut Handle) {
     guarded((), || {
         if !tree.is_null() {
