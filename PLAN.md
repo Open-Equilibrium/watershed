@@ -16,7 +16,8 @@ Follow ADR-0350 for Liquid's agent surface.
 
 - **Browser.** For screen recording, choose between WebKit snapshots and ScreenCaptureKit with macOS Screen Recording permission.
 - **Right panel.** The Devices tab.
-- **Only Liquid's own scheduled tasks (ADR-0425).** Limit and label Scheduled tasks, thread routines, their Run now and an agent's next run, and add the text for a task Liquid cannot open. When an agent is removed in Liquid, delete only its tasks that Liquid manages. Decide separately how an agent gets a task into Liquid ([D-137](docs/decisions/open-decisions.html#d-137)).
+- **Only Liquid's own scheduled tasks (ADR-0425).** Limit and label Scheduled tasks, thread routines, their Run now and an agent's next run, and add the text for a task Liquid cannot open. Leave tasks created directly in T3 alone when an agent is removed, with the approved dialog text, and when it [gets another thread](docs/concept/V-Spec_MetaHarness.html#outside-tasks). The warning before Liquid deletes a thread or an agent switches automatically at a full context needs an approved mockup first. Not decided: whether a host move leaves them behind too.
+- **Agents ask Liquid for their own routines (ADR-0429).** Build the [rule](docs/concept/V-Spec_MetaHarness.html#self-scheduling) after an approved mockup of a waiting request, and add it with its accepted risk to SECURITY.md.
 - **Neutral Chat notices for outside tasks (ADR-0428).** Detect changes to tasks Liquid does not manage for every agent, keep the existing holds and rollback, and show the changes as the [rule](docs/design/guidelines.md#patterns) says.
 - **Voice and files.** Add T3's microphone and speech models to composer and annotation editor. Database previews off macOS wait for that system's [Confinement](GLOSSARY.md#apps-and-extensions).
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
