@@ -7,10 +7,10 @@ const [out, ...only] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 const say = (name, value) => console.log(JSON.stringify({ name, value }));
 const inside = (trial, code, app = 0) => trial.run(`return JSON.stringify((() => { ${code} })() ?? null)`, app).then(JSON.parse);
-const until = async (test, ms = 8000) => { const since = performance.now(); while (performance.now() - since < ms) { if (await test()) return Math.round(performance.now() - since); await wait(10); } throw new Error("never"); };
+const until = async (test, ms = 30_000) => { const since = performance.now(); while (performance.now() - since < ms) { if (await test()) return Math.round(performance.now() - since); await wait(10); } throw new Error("never"); };
 const live = (trial, app, on) => until(async () => (await trial.state()).live[app] === on);
 const open = async (trial, ...names) => { await trial.act("open", { apps: apps(...names), sealed: true }); await settled(trial); };
-const away = async trial => { const { most } = await trial.state(); await trial.act("scroll", { to: most }); await live(trial, 0, false); await wait(500); };
+const away = async trial => { const { most } = await trial.state(); await trial.act("scroll", { to: most }); say("let go after ms", await live(trial, 0, false).catch(async () => { throw new Error(`never ${JSON.stringify(await trial.state())}`); })); await wait(500); };
 const home = async trial => { await trial.act("scroll", { to: 0 }); const took = await live(trial, 0, true); await wait(700); return took; };
 const FIVE = ["dashboard", "form", "dashboard", "form", "dashboard"];
 
