@@ -178,6 +178,26 @@ void main() {
     }
   });
 
+  test('the least width is that of the widest word on its line', () {
+    for (final (words, style, width)
+        in <(String, Map<String, Object?>, double)>[
+          ('aa bbb c', const {}, 30),
+          ('aa bbb c', const {'letter-spacing': -2}, 24),
+          ('aa bbb c', const {'word-spacing': -15}, 30),
+          ('aa bbb c', const {'text-indent': 25}, 45),
+          ('aa bbb  c', const {'white-space': 'pre-wrap'}, 30),
+          ('a\tbbb', const {'white-space': 'pre-wrap'}, 80),
+          ('a\nbbbb c', const {'white-space': 'pre-line'}, 40),
+          ('aaa\u00adbb', const {}, 40),
+          ('aaa bbb', const {'overflow-wrap': 'anywhere'}, 10),
+        ]) {
+      final scene = _scene(el('p', 0, 0, [words]), [
+        {'display': 'block', 'font-size': 10, ...style},
+      ]);
+      expect(_least(scene).width, width, reason: '$words $style');
+    }
+  });
+
   test('a ruby below text hears of lines placed late', () {
     double tall({required bool least, bool widthOnly = false}) {
       final scene = _scene(

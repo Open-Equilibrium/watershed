@@ -97,8 +97,8 @@ final class TextFlow(
     final indent = resolve(_base.map['text-indent'], 0);
     final breaker = _opener(host) ?? _breaker(host);
     if (_whole) (room, least) = (.infinity, false);
-    final lines = breaker.lines(room, least: least, indent: indent);
-    if (least) return LineBreaker.widest(lines);
+    if (least) return breaker.least(indent: indent);
+    final lines = breaker.lines(room, indent: indent);
     return lines.fold(
       0,
       (most, line) => math.max(most, line.width + line.hung),

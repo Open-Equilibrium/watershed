@@ -157,21 +157,20 @@ void main() {
         expect(begins, whole.between(from, begun));
       }
       var (opened, kept) = (0, 0);
-      for (final least in [false, true]) {
-        for (var room = 8.0; room < 420; room += 5.5) {
-          List<Line> broken(List<Unit> units, TextShaper shaper) => LineBreaker(
-            pieces,
-            shaper,
-            (piece) => pieces[piece].fills ? 9 : 3,
-            units,
-            base,
-          ).lines(room, least: least, indent: 2);
-          final lines = broken(units, shaper);
-          expect(_seen(lines), _seen(broken(again, _shaper())));
-          final first = [for (final line in lines.skip(1)) line.units.first];
-          opened += first.where((unit) => unit.from > 0).length;
-          if (!least) kept += first.where((unit) => unit.begun > 0).length;
-        }
+      LineBreaker breaker(List<Unit> units, TextShaper shaper) => LineBreaker(
+        pieces,
+        shaper,
+        (piece) => pieces[piece].fills ? 9 : 3,
+        units,
+        base,
+      );
+      for (var room = 8.0; room < 420; room += 5.5) {
+        final lines = breaker(units, shaper).lines(room, indent: 2);
+        final reread = breaker(again, _shaper()).lines(room, indent: 2);
+        expect(_seen(lines), _seen(reread));
+        final first = [for (final line in lines.skip(1)) line.units.first];
+        opened += first.where((unit) => unit.from > 0).length;
+        kept += first.where((unit) => unit.begun > 0).length;
       }
       expect(opened, greaterThan(20));
       expect(kept, greaterThan(20));

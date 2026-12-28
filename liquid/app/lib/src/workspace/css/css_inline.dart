@@ -526,11 +526,10 @@ final class LineBreaker(
       : null;
   int _tight = -1;
 
+  late final _rubied = pieces.any((piece) => isRuby(piece.host));
+
   Lapping? _lapping() => switch (laps) {
-    final laps? when pieces.any((piece) => isRuby(piece.host)) => Lapping(
-      pieces,
-      laps,
-    ),
+    final laps? when _rubied => Lapping(pieces, laps),
     _ => null,
   };
 
@@ -602,7 +601,6 @@ final class LineBreaker(
 
   List<Line> lines(
     double room, {
-    bool least = false,
     double indent = 0,
     int from = 0,
     double Function(int line)? rooms,
@@ -612,11 +610,36 @@ final class LineBreaker(
     while (start < _count) {
       final before = start == 0 ? indent : 0.0;
       final own = rooms?.call(made.length) ?? room;
-      final end = _lineEnd(start, own, least: least, before: before);
-      made.add(line(start, end, before, least: least));
+      final end = _lineEnd(start, own, least: false, before: before);
+      made.add(line(start, end, before));
       start = end;
     }
     return made;
+  }
+
+  double least({double indent = 0}) {
+    var most = 0.0;
+    for (var start = 0; start < _count;) {
+      final before = start == 0 ? indent : 0.0;
+      final end = _lineEnd(start, 0, least: true, before: before);
+      final width =
+          _alone(start, end, before) ??
+          line(start, end, before, least: true).width;
+      most = math.max(most, width);
+      start = end;
+    }
+    return most;
+  }
+
+  double? _alone(int start, int end, double before) {
+    final unit = this.unit(start);
+    final Piece(:kind, :style) = pieces[unit.piece];
+    if (end - start != 1 || kind != .text || _clones != null || _rubied) {
+      return null;
+    }
+    if (unit.tab || unit.forced || unit.dash > 0) return null;
+    return before +
+        shaper.raised(unit.width + math.min(0.0, unit.space), style);
   }
 
   int past(Unit unit, int piece) {
