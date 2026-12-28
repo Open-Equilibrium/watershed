@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en" class="theme-light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Liquid: tasks created outside Liquid</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+.theme-light{color-scheme:light}.theme-dark{color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+body{padding:var(--ws-space-5);background:var(--ws-card);color:var(--ws-text);font:var(--ws-fs-ui)/var(--ws-lh-ui) var(--ws-font-ui)}
+main{max-width:760px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--ws-space-8)}
+main>h1{font-size:var(--ws-fs-h1);line-height:var(--ws-lh-h1)}
+.intro{color:var(--ws-text-muted);font-size:var(--ws-fs-compact);line-height:var(--ws-lh-compact)}.intro a{color:var(--ws-accent)}
+.frame{padding:0;background:none}.frame>h2{font-size:var(--ws-fs-h3);line-height:var(--ws-lh-h3);margin-bottom:var(--ws-space-2)}
+:where(.look-4,.look-5,.look-8){.col{max-width:var(--ws-width-reading);margin:auto;display:grid;gap:var(--ws-space-3)}}
+:where(.look-4,.look-5,.look-8){svg{flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}}
+.faint{color:var(--ws-text-faint)}
+.notice{display:flex;gap:var(--ws-space-3);background:var(--ws-subtle);border-radius:var(--ws-radius);padding:var(--ws-space-3);align-items:flex-start}
+.notice>div{flex:1;min-width:0}
+.notice b{display:block;font-size:var(--ws-fs-compact);line-height:var(--ws-lh-compact);font-weight:600}
+:where(.look-4,.look-5){.notice p,.small{font-size:var(--ws-fs-small);line-height:var(--ws-lh-small);color:var(--ws-text-muted)}}
+.composer{background:var(--ws-glass-composer);border:1px solid var(--ws-glass-rim);border-radius:var(--ws-radius);padding:10px var(--ws-space-3) var(--ws-space-3) var(--ws-space-4);color:var(--ws-text-placeholder);line-height:var(--ws-lh-composer);box-shadow:inset 0 1px var(--ws-glass-spec)}
+.composer.old{display:flex;align-items:center;flex-wrap:wrap;gap:var(--ws-space-1) var(--ws-space-3);color:var(--ws-text-muted)}
+.composer.old span{flex:1 1 260px}
+.composer.old button{margin-left:auto}
+.line{display:flex;align-items:center;gap:var(--ws-space-3);background:var(--ws-subtle);border-radius:var(--ws-radius);padding:var(--ws-space-2) var(--ws-space-4);font-size:var(--ws-fs-compact);line-height:var(--ws-lh-compact)}
+.line .t{flex:1;min-width:0}
+:where(.look-5){.link{height:auto;padding:0;font-size:var(--ws-fs-small);font-weight:400;color:var(--ws-accent)}}
+:where(.look-3){.stage{background:linear-gradient(rgba(0,0,0,.54),rgba(0,0,0,.54)),var(--ws-card);border-radius:var(--ws-radius);padding:24px 40px;display:grid;justify-items:center}}
+:where(.look-3){.dialog{position:relative;width:100%;max-width:520px;padding:var(--ws-space-5);display:flex;flex-direction:column;gap:var(--ws-space-4);background:var(--ws-glass);border:1px solid var(--ws-glass-rim);border-radius:var(--ws-radius);box-shadow:inset 0 1px var(--ws-glass-spec),var(--ws-shadow);backdrop-filter:blur(var(--ws-glass-blur)) saturate(var(--ws-glass-saturation))}}
+:where(.look-3){h1{font-size:14px;line-height:20px;font-weight:var(--ws-fw-semibold);overflow-wrap:anywhere}}
+:where(.look-3){p{font-size:var(--ws-fs-compact);line-height:var(--ws-lh-compact);color:var(--ws-text-muted)}}
+.actions{display:flex;justify-content:flex-end;flex-wrap:wrap-reverse;gap:var(--ws-space-3)}
+:where(.look-4,.look-5,.look-6,.look-7){@media(max-width:480px){section{padding:var(--ws-space-3) var(--ws-space-4) var(--ws-space-4)}.stage{padding:16px 24px 20px}}}
+:where(.look-8){.when{font-size:var(--ws-fs-small);line-height:var(--ws-lh-small);color:var(--ws-text-muted)}}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:var(--ws-space-4)}
+.two>div,.stack>div{display:grid;gap:var(--ws-space-1);align-content:start}
+.stack{display:grid;gap:var(--ws-space-4)}
+.dlg{padding:var(--ws-space-5);display:grid;gap:var(--ws-space-3);background:var(--ws-glass-opaque);border:1px solid var(--ws-glass-rim);border-radius:var(--ws-radius)}
+.dlg b{font-size:var(--ws-fs-ui);line-height:var(--ws-lh-ui);font-weight:600}
+.dlg p{font-size:var(--ws-fs-compact);line-height:var(--ws-lh-compact);color:var(--ws-text-muted)}
+.end{font-size:var(--ws-fs-small);color:var(--ws-text-faint);white-space:nowrap}
+.host{display:flex;gap:var(--ws-space-3);padding:var(--ws-space-2) 0;font-size:var(--ws-fs-compact);line-height:var(--ws-lh-compact)}
+.host b{display:block;font-weight:600}
+.host small{font-size:var(--ws-fs-small);line-height:var(--ws-lh-small)}
+.host svg{color:var(--ws-accent);margin-top:2px}
+.host.no,.host.no svg{color:var(--ws-text-faint)}
+.dialog p.small{font-size:var(--ws-fs-small);line-height:var(--ws-lh-small);color:var(--ws-text-faint)}
+:where(.look-4,.look-6){.dialog h1{overflow-wrap:anywhere}}
+:where(.look-4){.notice{flex-wrap:wrap}}
+:where(.look-4){.notice>div{flex:1 1 240px}}
+:where(.look-4){.notice button{margin-left:auto}}
+:where(.look-3,.look-4,.look-5,.look-6,.look-7,.look-8){button{height:var(--ws-size-button);padding:0 10px;border:0;border-radius:var(--ws-radius-round);font:var(--ws-fw-medium) var(--ws-fs-compact) var(--ws-font-ui);color:var(--ws-text-muted);background:none;white-space:nowrap}}
+button.link{height:auto;padding:0;font:400 var(--ws-fs-small)/var(--ws-lh-small) var(--ws-font-ui);color:var(--ws-accent)}
+button.icon{width:28px;padding:6px;margin:-4px 0}
+:where(.look-5,.look-6,.look-7,.look-8){button.danger{background:var(--ws-danger);color:var(--ws-on-accent)}}
+button.key{background:var(--ws-key);color:var(--ws-on-key);font-weight:600}
+:where(.look-3){button:not(.danger):hover{background:var(--ws-hover-card)}}
+:where(.look-3,.look-4,.look-5,.look-6,.look-7,.look-8){button:focus-visible{outline:var(--ws-focus-width) solid var(--ws-focus);outline-offset:2px}}
+:where(.look-4,.look-5,.look-6,.look-7){.stage{background:linear-gradient(rgba(0,0,0,.54),rgba(0,0,0,.54)),var(--ws-card);border-radius:var(--ws-radius);padding:20px 40px 24px;display:grid;justify-items:center}}
+.stage h2{color:#fff;justify-self:start}
+:where(.look-4,.look-5,.look-6,.look-7){.dialog{width:100%;max-width:520px;padding:var(--ws-space-5);display:grid;gap:var(--ws-space-4);background:var(--ws-glass);border:1px solid var(--ws-glass-rim);border-radius:var(--ws-radius);box-shadow:inset 0 1px var(--ws-glass-spec),var(--ws-shadow)}}
+:where(.look-4,.look-5,.look-6,.look-7){.dialog h1{font-size:14px;line-height:20px;font-weight:600}}
+:where(.look-4,.look-5,.look-6,.look-7){.dialog p{font-size:var(--ws-fs-compact);line-height:var(--ws-lh-compact);color:var(--ws-text-muted)}}
+:where(.look-3){.danger{background:var(--ws-danger);color:var(--ws-on-accent)}}
+:where(.look-2){.chat{background:var(--ws-card);border-radius:var(--ws-radius);padding:var(--ws-space-5) var(--ws-space-7)}}
+:where(.look-2){.col{max-width:var(--ws-width-reading);margin:auto;display:flex;flex-direction:column;gap:var(--ws-space-4);font-size:var(--ws-fs-prose);line-height:var(--ws-lh-prose)}}
+.you{align-self:flex-end;max-width:80%;background:var(--ws-hover);border-radius:var(--ws-radius);padding:var(--ws-space-4) var(--ws-space-5)}
+.change{display:flex;align-items:center;gap:var(--ws-space-3);background:var(--ws-subtle);border-radius:var(--ws-radius);padding:var(--ws-space-2) var(--ws-space-4);font-size:var(--ws-fs-compact);line-height:var(--ws-lh-compact)}
+.change svg{width:14px;height:14px;flex:none;fill:none;stroke:var(--ws-text-faint);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+:where(.look-2){.t{flex:1;min-width:0}}
+.change button{border:0;background:none;padding:0;font:inherit;font-size:var(--ws-fs-small);color:var(--ws-accent);cursor:pointer;border-radius:var(--ws-radius)}
+.change button:focus-visible{outline:var(--ws-focus-width) solid var(--ws-focus);outline-offset:2px}
+.done:focus{outline:none}
+.done{font-size:var(--ws-fs-small);color:var(--ws-text-faint);white-space:nowrap}
+:where(.look-2){@media(max-width:480px){.chat{padding:var(--ws-space-4)}}}
+:where(.look-1){:focus-visible{outline:2px solid var(--ws-focus);outline-offset:2px}}
+h3{font-size:16px;line-height:24px;font-weight:600;margin:0 0 8px}
+:where(.look-1){p{margin:0}}
+.card{background:var(--ws-card);border-radius:6px;border:1px solid var(--ws-border)}
+.pane{padding:16px 20px}
+.pane p{padding:4px 0;font-size:13px}
+.muted{color:var(--ws-text-muted)}
+:where(.look-1){.small{font-size:12px;line-height:18px}}
+.caption{font-size:11px;line-height:14px}
+.note{color:var(--ws-text-muted);font-size:13px;margin-top:8px}
+.btn{font:500 13px/20px var(--ws-font-ui);height:28px;padding:0 10px;margin:8px 0;border-radius:6px;border:1px solid var(--ws-border-strong);background:var(--ws-card);color:var(--ws-text)}
+.task{display:flex;gap:8px;align-items:flex-start;padding:8px 0}
+.task.tight{align-items:center;padding:6px 0 0}
+.grow{flex:1;min-width:0}
+.name{font-weight:500}
+.ok{color:var(--ws-success)}
+:where(.look-1){.link{color:var(--ws-accent)}}
+.switch{width:32px;height:18px;border-radius:9px;background:var(--ws-accent);position:relative;flex:none}
+.switch::after{content:"";position:absolute;right:2px;top:2px;width:14px;height:14px;border-radius:7px;background:var(--ws-on-accent)}
+.dots{color:var(--ws-text-muted);width:24px;text-align:center}
+.details{width:320px;max-width:100%;padding:12px 16px}
+.heading{display:flex;justify-content:space-between;font-size:12px;font-weight:500}
+.side{width:240px;padding:8px;background:var(--ws-chrome)}
+.sidehead{font-size:12px;color:var(--ws-text-faint);padding:4px 8px}
+.row{display:flex;align-items:center;gap:8px;height:32px;padding:0 8px}
+:where(.look-1){.icon{width:20px;height:20px;border-radius:10px;background:var(--ws-accent);color:var(--ws-on-accent);font:600 11px/20px var(--ws-font-ui);text-align:center;flex:none}}
+.who{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:where(.look-1){.when{position:relative;font-size:12px;color:var(--ws-text-faint);white-space:nowrap}}
+.tip{display:none;position:absolute;left:0;top:22px;z-index:1;padding:6px 8px;border-radius:6px;background:var(--ws-glass-opaque);color:var(--ws-text);border:1px solid var(--ws-border);box-shadow:var(--ws-shadow)}
+.when:hover .tip,.when:focus .tip{display:block}
+:where(.look-1){.chat{padding:16px 20px;display:flex;flex-direction:column;align-items:flex-end;gap:6px}}
+.routine{font-size:12px;color:var(--ws-text-faint)}
+.routine.link{color:var(--ws-accent)}
+.bubble{background:var(--ws-hover);border-radius:6px;padding:12px 16px}
+:where(.look-1){@media(max-width:480px){body{padding:16px}.tip{left:auto;right:0;white-space:normal;width:200px}}}
+</style></head>
+<body><main>
+<h1>Tasks created outside Liquid</h1>
+<p class="intro">Approved 2026-12-27. Open work: <a href="../../../PLAN.md#t3-code-parity-follow-ups">scheduled tasks and outside tasks</a>. Rules and texts: <a href="../guidelines.md#patterns">guidelines</a>. Names and numbers are examples.</p>
+<section class="frame look-1"><h2>Settings › Scheduled tasks</h2>
+<div class="card pane">
+    <h3>Scheduled tasks</h3>
+    <p class="muted new">Only tasks managed by Liquid. Others stay in T3 Code.</p>
+    <p class="muted new">This task is unavailable in Liquid.</p>
+    <button class="btn">New task</button>
+    <div class="task">
+      <div class="grow">
+        <div class="name">Morning</div>
+        <div class="muted small">Read the feeds and list what is new.</div>
+        <div class="small muted">Daily at 07:30 · next in 9h &nbsp; <span class="ok">Succeeded</span> &nbsp; <span class="link">News bot</span></div>
+      </div>
+      <span class="switch" role="img" aria-label="On"></span>
+      <span class="dots" aria-hidden="true">…</span>
+    </div>
+  </div>
+  <p class="note">The second line shows only after “Open automation” in a Chat finds no listed task. It replaces “Task unavailable. This task was deleted.”</p></section>
+<section class="frame look-1"><h2>Settings › Scheduled tasks, none listed</h2>
+<div class="card pane">
+    <h3>Scheduled tasks</h3>
+    <p class="muted new">Only tasks managed by Liquid. Others stay in T3 Code.</p>
+    <button class="btn">New task</button>
+    <p class="muted new">No scheduled tasks yet. A task runs a prompt on a schedule.</p>
+  </div>
+  <p class="note">Drops “or ask an agent in a thread for one”: a task an agent creates in T3 Code is not listed here.</p></section>
+<section class="frame look-1"><h2>Agent details</h2>
+<div class="card details">
+    <div class="heading"><span>Automations</span><span class="link">Add routine…</span></div>
+    <p class="muted caption new">Only routines managed by Liquid</p>
+    <div class="task tight">
+      <div class="grow">
+        <div>Morning</div>
+        <div class="caption muted">Daily at 07:30 · next in 9h</div>
+      </div>
+      <span class="switch" role="img" aria-label="On"></span>
+    </div>
+  </div></section>
+<section class="frame look-1"><h2>Messages › Agents</h2>
+<div class="card side">
+    <div class="sidehead">Agents</div>
+    <div class="row"><span class="icon">N</span><span class="who">News bot</span>
+      <span class="when new" tabindex="0"><span class="a">Liquid 07:30</span><span class="tip" role="tooltip">Next task created in Liquid. Others may run sooner.</span></span></div>
+    <div class="row"><span class="icon">R</span><span class="who">Release notes</span>
+      <span class="when new" tabindex="0"><span class="a">Liquid tomorrow 09:00</span><span class="tip" role="tooltip">Next task created in Liquid. Others may run sooner.</span></span></div>
+  </div>
+  <p class="note">Hover or focus a time for the tooltip. Screen readers read the same sentence. The label fits beside short names; long ones shorten first, as today.</p></section>
+<section class="frame look-1"><h2>Chat, a run of a task from outside Liquid</h2>
+<div class="card chat">
+    <div class="routine">Routine · 06:10</div>
+    <div class="bubble">Check the build and report failures.</div>
+    <div class="routine link">Open automation</div>
+  </div>
+  <p class="note">Unchanged. The message and its link stay; the link leads to the line above.</p></section>
+<section class="frame look-2"><h2>Chat, a change to a task from outside Liquid</h2>
+<div class="chat"><div class="col"><p class="you">Can you shorten the introduction in the README?</p><p class="reply">Done. The introduction is now two sentences and links to the setup guide.</p><div class="change" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 14v2.2l1.6 1M16 2v4M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5M3 10h5M8 2v4"></path><circle cx="16" cy="16" r="6"></circle></svg><span class="t">Change detected for a scheduled task managed outside Liquid</span></div></div></div></section>
+<section class="frame look-2"><h2>Chat, a held change</h2>
+<div class="chat"><div class="col"><p class="you">Do the tests still pass?</p><p class="reply">Yes, all tests pass after the edit.</p><div class="change" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 14v2.2l1.6 1M16 2v4M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5M3 10h5M8 2v4"></path><circle cx="16" cy="16" r="6"></circle></svg><span class="t">Change detected for a scheduled task managed outside Liquid</span><span class="done">Held</span><button>Dismiss</button></div></div></div></section>
+<section class="frame look-2"><h2>Chat, after Dismiss</h2>
+<div class="chat"><div class="col"><p class="you">Thanks. Anything left to do?</p><p class="reply">No, the README is ready for review.</p><div class="change" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 14v2.2l1.6 1M16 2v4M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5M3 10h5M8 2v4"></path><circle cx="16" cy="16" r="6"></circle></svg><span class="t">Change detected for a scheduled task managed outside Liquid</span><span class="done">Dismissed</span></div></div></div></section>
+<section class="frame look-3"><h2>Remove an agent</h2>
+<div class="stage"><div class="dialog" role="dialog" aria-labelledby="t" aria-describedby="d"><h1 id="t">Remove agent “news-bot”?</h1><p>Only its scheduled tasks managed by Liquid end. Tasks created directly in T3 Code may continue. Its memory folder stays on the agent host, and its threads stay in the list of threads.</p><div class="actions"><button type="button">Cancel</button><button type="button" class="danger">Remove agent</button></div></div></div></section>
+<section class="frame look-4"><h2>Before a move to another host</h2>
+<div class="stage"><div class="dialog" role="dialog" aria-label="Continue on another agent host"><h1>Continue on another agent host</h1><p>The thread moves with its conversation and its code, including commits you have not pushed and uncommitted changes. This copy becomes read-only.</p><p>news-bot’s scheduled tasks managed by Liquid move with it. Tasks created directly in T3 Code stay on Mac Mini and may continue there.</p><div role="radiogroup" aria-label="Agent host"><div class="host" role="radio" aria-checked="true"><svg class="" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="1"></circle></svg><div><b>Studio</b></div></div><div class="host no" role="radio" aria-checked="false" aria-disabled="true"><svg class="" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle></svg><div><b>Laptop</b><small>Not connected</small></div></div><p class="small">Studio’s configuration matches Mac Mini’s</p></div><div class="actions"><button type="button" class="">Cancel</button><button type="button" class="key">Move to Studio</button></div></div></div></section>
+<section class="frame look-4"><h2>After the move, on the old host</h2>
+<div class="col"><div class="notice" role="status"><svg class="faint" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"></rect><path d="M8 21h8M12 17v4"></path></svg><div><b>This thread continues on Studio</b><p>This copy is read-only. Tasks created directly in T3 Code may still run here.</p></div><button type="button" class="">Open on Studio</button></div></div></section>
+<section class="frame look-5"><h2>Delete an agent’s current thread</h2>
+<div class="stage"><div class="dialog" role="dialog" aria-label="Delete thread “Daily news”?"><h1>Delete thread “Daily news”?</h1><p>This permanently clears conversation history for this thread.</p><p>news-bot continues in a new thread with its scheduled tasks managed by Liquid. Liquid does not move or recreate tasks created directly in T3 Code.</p><div class="actions"><button type="button" class="">Cancel</button><button type="button" class="danger">Delete thread</button></div></div></div></section>
+<section class="frame look-5"><h2>Delete an earlier thread</h2>
+<div class="stage"><div class="dialog" role="dialog" aria-label="Delete thread “Daily news, November”?"><h1>Delete thread “Daily news, November”?</h1><p>This permanently clears conversation history for this thread.</p><p>Tasks created directly in T3 Code may still belong to this thread. Liquid does not move or recreate them.</p><div class="actions"><button type="button" class="">Cancel</button><button type="button" class="danger">Delete thread</button></div></div></div></section>
+<section class="frame look-6"><h2>Delete several, with one agent’s current thread</h2>
+<div class="stage"><div class="dialog" role="dialog" aria-label="Delete 4 threads?"><h1>Delete 4 threads?</h1><p>This permanently clears conversation history for these threads.</p><p>This includes the current thread of news-bot. It continues in a new thread with its scheduled tasks managed by Liquid. Liquid does not move or recreate tasks created directly in T3 Code.</p><div class="actions"><button type="button" class="">Cancel</button><button type="button" class="danger">Delete</button></div></div></div></section>
+<section class="frame look-6"><h2>Delete several, with current threads of several agents</h2>
+<div class="stage"><div class="dialog" role="dialog" aria-label="Delete 6 threads?"><h1>Delete 6 threads?</h1><p>This permanently clears conversation history for these threads.</p><p>This includes the current threads of news-bot, release-bot and 2 more agents. They continue in new threads with their scheduled tasks managed by Liquid. Liquid does not move or recreate tasks created directly in T3 Code.</p><div class="actions"><button type="button" class="">Cancel</button><button type="button" class="danger">Delete</button></div></div></div></section>
+<section class="frame look-6"><h2>Delete several, only earlier threads</h2>
+<div class="stage"><div class="dialog" role="dialog" aria-label="Delete 3 threads?"><h1>Delete 3 threads?</h1><p>This permanently clears conversation history for these threads.</p><p>This includes earlier threads of news-bot. Tasks created directly in T3 Code may still belong to them. Liquid does not move or recreate them.</p><div class="actions"><button type="button" class="">Cancel</button><button type="button" class="danger">Delete</button></div></div></div></section>
+<section class="frame look-7"><h2>Delete current and earlier threads of one agent</h2>
+<div class="stage"><div class="dialog" role="dialog" aria-label="Delete 5 threads?"><h1>Delete 5 threads?</h1><p>This permanently clears conversation history for these threads.</p><p>This includes the current thread and earlier threads of news-bot. news-bot continues in a new thread with its scheduled tasks managed by Liquid. Liquid does not move or recreate tasks created directly in T3 Code.</p><div class="actions"><button type="button" class="">Cancel</button><button type="button" class="danger">Delete</button></div></div></div></section>
+<section class="frame look-7"><h2>Delete threads of different agents</h2>
+<div class="stage"><div class="dialog" role="dialog" aria-label="Delete 5 threads?"><h1>Delete 5 threads?</h1><p>This permanently clears conversation history for these threads.</p><p>This includes the current thread of news-bot and earlier threads of release-bot. news-bot continues in a new thread with its scheduled tasks managed by Liquid. Liquid does not move or recreate tasks created directly in T3 Code.</p><div class="actions"><button type="button" class="">Cancel</button><button type="button" class="danger">Delete</button></div></div></div></section>
+<section class="frame look-8"><h2>Delete current and earlier threads, names told apart</h2>
+<div class="col"><div class="two"><div><span class="when">Different names, several current</span><div class="dlg"><b>Delete 5 threads?</b><p>This permanently clears conversation history for these threads.</p><p>This includes the current threads of news-bot and release-bot and earlier threads of docs-bot. news-bot and release-bot continue in new threads with their scheduled tasks managed by Liquid. Liquid does not move or recreate tasks created directly in T3 Code.</p><div class="actions"><button type="button">Cancel</button><button type="button" class="danger">Delete</button></div></div></div><div><span class="when">Same name, different hosts</span><div class="dlg"><b>Delete 3 threads?</b><p>This permanently clears conversation history for these threads.</p><p>This includes the current thread of news-bot on Mac Mini and earlier threads of news-bot on Studio. news-bot on Mac Mini continues in a new thread with its scheduled tasks managed by Liquid. Liquid does not move or recreate tasks created directly in T3 Code.</p><div class="actions"><button type="button">Cancel</button><button type="button" class="danger">Delete</button></div></div></div><div><span class="when">Same name and host, different projects</span><div class="dlg"><b>Delete 3 threads?</b><p>This permanently clears conversation history for these threads.</p><p>This includes the current thread of news-bot in acme-api and earlier threads of news-bot in website. news-bot in acme-api continues in a new thread with its scheduled tasks managed by Liquid. Liquid does not move or recreate tasks created directly in T3 Code.</p><div class="actions"><button type="button">Cancel</button><button type="button" class="danger">Delete</button></div></div></div><div><span class="when">Same name, host and project</span><div class="dlg"><b>Delete 3 threads?</b><p>This permanently clears conversation history for these threads.</p><p>This includes the current thread of one agent named news-bot and earlier threads of another agent named news-bot. The agent whose current thread is deleted continues in a new thread with its scheduled tasks managed by Liquid. Liquid does not move or recreate tasks created directly in T3 Code.</p><div class="actions"><button type="button">Cancel</button><button type="button" class="danger">Delete</button></div></div></div><div><span class="when">Same name, host and project, both current</span><div class="dlg"><b>Delete 2 threads?</b><p>This permanently clears conversation history for these threads.</p><p>This includes the current threads of 2 agents named news-bot. They continue in new threads with their scheduled tasks managed by Liquid. Liquid does not move or recreate tasks created directly in T3 Code.</p><div class="actions"><button type="button">Cancel</button><button type="button" class="danger">Delete</button></div></div></div></div></div></section>
+<section class="frame look-5"><h2>Automatic switch, from 70% context</h2>
+<div class="col"><div class="notice" role="status"><svg class="faint" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4"></path></svg><div><b>news-bot will continue in a new thread soon</b><p>This happens when a turn ends with the context at least 80% full. Its memory and its scheduled tasks managed by Liquid come along. Any tasks created directly in T3 Code stay with this thread and may keep running there.</p></div><button type="button" class="icon" aria-label="Dismiss notice" title="Dismiss notice"><svg class="" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg></button></div><div class="composer">Message news-bot</div></div></section>
+<section class="frame look-5"><h2>Automatic switch, from 80%</h2>
+<div class="col"><div class="notice" role="status"><svg class="faint" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4"></path></svg><div><b>Continuing in a new thread when this turn ends</b><p>Any tasks created directly in T3 Code stay with this thread and may keep running there.</p></div></div><div class="composer">Message news-bot</div></div></section>
+<section class="frame look-5"><h2>In the new thread</h2>
+<div class="col"><p class="small faint">Continued from the earlier thread, with news-bot’s memory</p><div class="line"><svg class="faint" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 14v2.2l1.6 1M16 2v4M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5M3 10h5M8 2v4"></path><circle cx="16" cy="16" r="6"></circle></svg><span class="t">Any tasks created directly in T3 Code stay with the earlier thread</span><button type="button" class="link">Open earlier thread</button></div></div></section>
+<section class="frame look-5"><h2>In the earlier thread</h2>
+<div class="col"><div class="composer old"><span>An earlier thread of news-bot. Tasks created directly in T3 Code may still run here.</span><button type="button" class="">Open current thread</button></div></div></section>
+<section class="frame look-8"><h2>Closed reviews in the Chat</h2>
+<div class="col"><div class="stack"><div><span class="when">Discard was recorded</span><div class="line faint"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 14v2.2l1.6 1M16 2v4M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5M3 10h5M8 2v4"></path><circle cx="16" cy="16" r="6"></circle></svg><span class="t" style="color:var(--ws-text)">Routine changed: Morning news · Weekdays at 07:30</span><span class="end">Discarded</span></div></div><div><span class="when">Dismiss was recorded</span><div class="line faint"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 14v2.2l1.6 1M16 2v4M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5M3 10h5M8 2v4"></path><circle cx="16" cy="16" r="6"></circle></svg><span class="t" style="color:var(--ws-text)">Routine changed: Morning news · Weekdays at 07:30</span><span class="end">Dismissed</span></div><div class="line faint"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 14v2.2l1.6 1M16 2v4M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5M3 10h5M8 2v4"></path><circle cx="16" cy="16" r="6"></circle></svg><span class="t" style="color:var(--ws-text)">Change detected for a scheduled task managed outside Liquid</span><span class="end">Dismissed</span></div></div><div><span class="when">Closed, but the choice was not recorded</span><div class="line faint"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 14v2.2l1.6 1M16 2v4M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5M3 10h5M8 2v4"></path><circle cx="16" cy="16" r="6"></circle></svg><span class="t" style="color:var(--ws-text)">Routine changed: Morning news · Weekdays at 07:30</span><span class="end">No longer waiting</span></div><div class="line faint"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 14v2.2l1.6 1M16 2v4M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5M3 10h5M8 2v4"></path><circle cx="16" cy="16" r="6"></circle></svg><span class="t" style="color:var(--ws-text)">Change detected for a scheduled task managed outside Liquid</span><span class="end">No longer waiting</span></div></div></div></div></section>
+</main>
+<script>const dark=matchMedia('(prefers-color-scheme: dark)'),paint=()=>{document.documentElement.className=dark.matches?'theme-dark':'theme-light'};paint();dark.onchange=paint;</script>
+</body></html>
