@@ -186,6 +186,7 @@ final class LinePlacer(
   double _own = 0;
   double _begun = 0;
   double _y = 0;
+  int _row = 0;
 
   InlineLines place(
     List<Line> lines, {
@@ -312,7 +313,7 @@ final class LinePlacer(
     required double indent,
   }) {
     final room = line.room ?? this.room;
-    final (part, top) = (_parts.length, _y);
+    final (part, top) = (_row = _parts.length, _y);
     final hung = line.forced ? line.hung : 0;
     final slack = math.max(0.0, room - line.width - hung);
     final spare = room.isFinite ? slack : 0.0;
@@ -605,7 +606,7 @@ final class LinePlacer(
     final wide = unit.tab
         ? _tabbed(piece.style)
         : unit.width + unit.space + spread * (_spaces(unit) + unit.lead);
-    final last = _parts.lastOrNull;
+    final last = _parts.length > _row ? _parts.last : null;
     if (last is TextPart &&
         last.piece == unit.piece &&
         (unit.gaps == null ||

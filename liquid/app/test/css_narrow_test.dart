@@ -81,6 +81,14 @@ void main() {
       null,
       [('漢字漢字漢字', 0, 0), ('漢字漢字漢字', 0, 10), ('漢字漢字漢字', 0, 20), ('漢字', 0, 30)],
     ),
+    (
+      'a row that starts where the last one ended',
+      ['abcdef'],
+      {'text-align': 'right'},
+      60.0,
+      [(y: 0.0, left: 0.0, right: 30.0), (y: 10.0, left: 0.0, right: 60.0)],
+      [('abc', 0, 0), ('def', 30, 10)],
+    ),
   ]) {
     test('rows keep their own text: $name', () {
       final (box, scene) = paragraph(children, style);
