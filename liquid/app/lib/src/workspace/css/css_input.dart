@@ -49,6 +49,7 @@ final class CssInput({
   required final void Function() restyle,
   required final void Function(String href) visit,
   required final void Function(Box box) pressed,
+  required final void Function(Box box) land,
 }) {
   this {
     FocusManager.instance.addListener(_refocused);
@@ -516,6 +517,7 @@ final class CssInput({
 
   void leave(Box given, {required bool back}) {
     final box = now(given);
+    if (!focusOf(box).hasFocus) return;
     final modal = box.layer;
     final id = box.id ?? 0;
     final stops = [

@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/css/css_box.dart';
 
@@ -18,12 +19,21 @@ final class LiveApps() {
     WidgetTester tester,
     String view, {
     String css = '',
+    Widget Function(Widget app)? around,
   }) async {
     final item = Case('live', 'live\n$css\n---\n$view');
     final files = filesOf(item);
     final loaded = await tester.runAsync(() => _worker.load(files));
     expect(loaded!['status'], 'loaded', reason: '$loaded');
-    final page = CasePage(tester, _worker, item, 600, dark: false, scale: 1);
+    final page = CasePage(
+      tester,
+      _worker,
+      item,
+      600,
+      dark: false,
+      scale: 1,
+      around: around,
+    );
     await page.open(files);
     addTearDown(page.close);
     expect(page.refusal, isNull);

@@ -64,7 +64,7 @@ class RenderScene(final Scene scene, final CssInput input, final Guard guard)
     with
         ContainerRenderObjectMixin<RenderBox, _PartData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _PartData>
-    implements MouseTrackerAnnotation {
+    implements MouseTrackerAnnotation, RenderAbstractViewport {
   late final _pan = PanGestureRecognizer(supportedDevices: {.trackpad})
     ..onUpdate = (details) {
       _panned(-details.delta);
@@ -195,6 +195,26 @@ class RenderScene(final Scene scene, final CssInput input, final Guard guard)
     );
   }
 
+  RenderObject? _partOf(RenderObject? part) {
+    while (part != null && !identical(part.parent, this)) {
+      part = part.parent;
+    }
+    return part;
+  }
+
+  @override
+  RevealedOffset getOffsetToReveal(
+    RenderObject target,
+    double alignment, {
+    Rect? rect,
+    Axis? axis,
+  }) {
+    if (_partOf(target)?.parentData case _PartData(:final box?)) {
+      input.land(input.now(box));
+    }
+    return RevealedOffset(offset: input.scrolls.page!.pixels, rect: .zero);
+  }
+
   @override
   void showOnScreen({
     RenderObject? descendant,
@@ -202,25 +222,20 @@ class RenderScene(final Scene scene, final CssInput input, final Guard guard)
     Duration duration = .zero,
     Curve curve = Curves.ease,
   }) {
-    var child = descendant;
-    while (child != null && !identical(child.parent, this)) {
-      child = child.parent;
-    }
+    final child = _partOf(descendant);
     final data = child?.parentData;
     var (from, area) = (descendant, rect);
     if (data case _PartData(:final box?, :final content)
         when !scene.relayout && scene.root != null) {
       input.scrolls.reveal(box, 'nearest', 'nearest', smooth: false);
-      final inner = MatrixUtils.transformRect(
+      final asked = MatrixUtils.transformRect(
         descendant!.getTransformTo(child),
         rect ?? descendant.paintBounds,
       );
+      final held = content ? asked.shift(box.childPlace) : asked;
+      final inner = held.overlaps(box.rect) ? held.intersect(box.rect) : held;
       from = this;
-      area = placed(
-        scene.root!,
-        box,
-        content ? inner.shift(box.childPlace) : inner,
-      );
+      area = placed(scene.root!, box, inner);
     }
     super.showOnScreen(
       descendant: from,

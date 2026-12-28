@@ -141,4 +141,19 @@ final class CssElements(
     final (held, line) = _shape(box);
     return _global(held, line);
   }
+
+  Rect? cut(Box box) {
+    final (held, line) = _shape(box);
+    var Rect(:left, :top, :right, :bottom) = _global(held, line);
+    for (Box? up = held; up != null; up = up.anchor) {
+      if (keepsUp(up)) return null;
+      if (!up.clips || identical(up, held)) continue;
+      final area = _global(up, up.inner);
+      left = left.clamp(area.left, area.right);
+      right = right.clamp(area.left, area.right);
+      top = top.clamp(area.top, area.bottom);
+      bottom = bottom.clamp(area.top, area.bottom);
+    }
+    return .fromLTRB(left, top, right, bottom);
+  }
 }

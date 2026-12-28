@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:ui';
 
+import 'package:flutter/scheduler.dart';
+
 import '../app_address.dart';
 import '../app_view.dart';
 import 'css_bitmap.dart';
+import 'css_box.dart';
 import 'css_elements.dart';
 import 'css_files.dart';
 import 'css_input.dart';
@@ -98,16 +101,7 @@ final class CssAsks({
         [final String block, final String inline, final bool? smooth],
       ):
         scrolls.reveal(box, block, inline, smooth: smooth);
-        if (input.used) {
-          final page = elements.window ?? .zero;
-          final place = pagedArea(
-            box,
-            elements.place(box).shift(-page.topLeft),
-            elements.scene.root!,
-            page.size,
-          );
-          scrolls.revealPage(place, block, smooth: smooth);
-        }
+        if (input.used) _page(box, elements.place(box), block, smooth);
       case ('focus', _):
         input.focus(box);
       case ('select', [final int from, final int to]):
@@ -123,6 +117,22 @@ final class CssAsks({
       case ('release', _):
         input.release(box);
     }
+  }
+
+  void land(Box box) {
+    if (elements.scene.relayout) {
+      return SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (input.focusOf(box).hasFocus) land(input.now(box));
+      });
+    }
+    if (elements.cut(box) case final seen?) _page(box, seen, 'focus', false);
+  }
+
+  void _page(Box box, Rect place, String block, bool? smooth) {
+    final page = elements.window ?? .zero;
+    final at = place.shift(-page.topLeft);
+    final area = pagedArea(box, at, elements.scene.root!, page.size);
+    scrolls.revealPage(area, block, smooth: smooth);
   }
 
   void _failed(String message) => app.refused(
