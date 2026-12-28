@@ -172,6 +172,17 @@ void main() {
       null,
       [('\u0600', 0, 0), ('\u05d0\u05d1', 10, 0), ('ab', 30, 0)],
     ),
+    (
+      'flags alone in right-to-left text',
+      [
+        '🇦🇹',
+        el('b', 1, 2, ['🇩🇪']),
+      ],
+      {'direction': 'rtl'},
+      60.0,
+      null,
+      [('🇦🇹', 20, 0), ('🇩🇪', 40, 0)],
+    ),
   ]) {
     test('rows keep their own text: $name', () {
       final (box, scene) = paragraph(children, style);

@@ -90,6 +90,7 @@ _Kind _kindOf(int code) {
     >= 0xfb50 && < 0xfe00 || >= 0xfe70 && < 0xff00 => .al,
     >= 0x10800 && < 0x11000 || >= 0x1e800 && < 0x1ee00 => .r,
     >= 0x1ee00 && < 0x1ef00 => .al,
+    >= 0x1f1e6 && < 0x1f200 => .l,
     _ => _letter.hasMatch(char) ? .l : .on,
   };
 }
