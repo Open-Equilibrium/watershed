@@ -94,13 +94,20 @@ final class _Transition(
   final Object? to,
   final double start,
   final double length,
-  final Object? curve,
-) {
+  final Object? curve, {
+  required final Object? origin,
+  required final double share,
+}) {
   bool over(double now) => now >= start + length;
 
   Object? at(double now) => now < start
       ? from
       : _mixed(name, from, to, eased(curve, (now - start) / length));
+
+  double back(double now) {
+    final done = now < start ? 0.0 : eased(curve, (now - start) / length);
+    return (done * share + 1 - share).abs().clamp(0, 1);
+  }
 }
 
 final class Glide(
@@ -172,10 +179,11 @@ final class Motion() {
   void retarget(CssStyle old, CssStyle next, double now) {
     if (identical(old, next)) return;
     final names = next.list('transition-property');
-    if (names.isEmpty) {
-      _transitions.clear();
-      return;
-    }
+    int listed(String name) => names.lastIndexWhere(
+      (entry) => entry == 'all' || entry is List && entry.contains(name),
+    );
+    _transitions.removeWhere((name, _) => listed(name) < 0);
+    if (names.isEmpty) return;
     final shown = _shown ?? old;
     for (final name in {...old.map.keys, ...next.map.keys}) {
       final to = next.map[name] ?? _startOf(next, name);
@@ -184,13 +192,17 @@ final class Motion() {
         continue;
       }
       _transitions.remove(name);
-      final index = names.lastIndexWhere(
-        (entry) => entry == 'all' || entry is List && entry.contains(name),
-      );
+      final index = listed(name);
       if (index < 0) continue;
-      final length = number(next.cycled('transition-duration', index));
-      final delay = number(next.cycled('transition-delay', index));
-      final from = shown.map[name] ?? _startOf(shown, name);
+      final from = running == null
+          ? shown.map[name] ?? _startOf(shown, name)
+          : running.at(now);
+      if (running != null && same(from, to)) continue;
+      final turned = running != null && same(running.origin, to);
+      final share = turned ? running.back(now) : 1.0;
+      final wait = number(next.cycled('transition-delay', index));
+      final length = share * number(next.cycled('transition-duration', index));
+      final delay = wait < 0 ? share * wait : wait;
       if (length + delay <= 0 || from == null || to == null) continue;
       if (!glides(name, from, to)) continue;
       _transitions[name] = _Transition(
@@ -200,6 +212,8 @@ final class Motion() {
         now + delay,
         math.max(length, 1e-6),
         next.cycled('transition-timing-function', index),
+        origin: turned ? running.to : from,
+        share: share,
       );
     }
   }
