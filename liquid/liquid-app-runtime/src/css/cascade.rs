@@ -9,7 +9,7 @@ use super::media::Screen;
 use super::open::Open;
 use super::opening::Opening;
 use super::parts::is_part;
-use super::property::{INHERITED, longhands};
+use super::property::{is_inherited, longhands};
 use super::selector::{Element, Generated, closest};
 use super::sheet::Declarations;
 use super::styles::{Match, Origin, Styles};
@@ -704,5 +704,5 @@ fn may_cost(held: &Match) -> bool {
 fn descends(name: &str) -> bool {
     name.starts_with("--")
         || name == "zoom"
-        || longhands(name).is_some_and(|names| names.iter().any(|name| INHERITED.contains(name)))
+        || longhands(name).is_some_and(|names| names.iter().any(|name| is_inherited(name)))
 }

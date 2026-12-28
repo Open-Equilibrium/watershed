@@ -2,8 +2,7 @@ use super::arrangement::{four, two};
 use super::border_image;
 use super::names::{SIDES, known};
 use super::{
-    Outcome, Props, declare_known, expression, keywords, length, misplaced, once, paint_colour,
-    whole_dots,
+    Outcome, Props, expression, keywords, length, misplaced, once, paint_colour, whole_dots,
 };
 use crate::css::colour;
 use crate::css::tokens::{Token, print, split, words};
@@ -19,25 +18,6 @@ const CORNERS: [&str; 4] = [
 
 pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     match name {
-        "border-width" | "border-style" | "border-color" => {
-            let what = name.trim_start_matches("border-");
-            for (side, part) in SIDES.iter().zip(four(value)?) {
-                declare_known(&format!("border-{side}-{what}"), &part, context, out)?;
-            }
-            Ok(())
-        }
-        "border-block-width"
-        | "border-block-style"
-        | "border-block-color"
-        | "border-inline-width"
-        | "border-inline-style"
-        | "border-inline-color" => {
-            let what = name.rsplit('-').next().unwrap_or("");
-            for (side, part) in ends(name).into_iter().zip(two(value)?) {
-                declare_known(&format!("border-{side}-{what}"), &part, context, out)?;
-            }
-            Ok(())
-        }
         "border-radius" => {
             out.extend(CORNERS.into_iter().zip(corners(value, context)?));
             Ok(())

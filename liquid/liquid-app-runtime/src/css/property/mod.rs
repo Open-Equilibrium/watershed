@@ -7,7 +7,6 @@ mod counter;
 mod effect;
 mod gradient;
 mod grid;
-mod idle;
 mod invalid;
 mod motion;
 mod names;
@@ -24,15 +23,14 @@ use super::tokens::{Token, print, split, trimmed, words};
 use super::value::{Context, Expr, Quantity, UNWRITTEN, evaluate, unbounded};
 use crate::{MAX_CSS_LAYERS, MAX_CSS_LIST};
 use aliases::canonical;
-use idle::{is_ignored, only};
-use names::{NEGATIVE, PERCENT};
+use names::{NEGATIVE, PERCENT, Row, built, row};
 use serde_json::{Value as Json, json};
 
 pub use aliases::{is_flow, is_inline_flow, mirrored, standing};
-pub use counter::STYLES;
+pub use counter::styles;
 pub use invalid::is_invalid;
 pub use motion::ease;
-pub use names::{INHERITED, unknown};
+pub use names::{is_inherited, unknown};
 pub use shorthand::{is_shorthand, longhands};
 
 pub type Props = Vec<(&'static str, Json)>;
@@ -82,14 +80,11 @@ pub fn declare(name: &str, value: &[Token], context: &Context, out: &mut Props) 
     }
     let value = &broken(name, value);
     let name = canonical(name);
-    if is_ignored(name) {
-        return Ok(());
-    }
-    if let Some((words, hint)) = only(name) {
+    if let Some(row) = row(name).filter(|row| row.is_idle()) {
         let given = print(value).to_ascii_lowercase();
-        return match words.split(' ').any(|word| word == given) {
+        return match row.kind == "ignored" || row.words().split(' ').any(|word| word == given) {
             true => Ok(()),
-            false => Err(format!("{name}: {given} is not supported; {hint}")),
+            false => Err(format!("{name}: {given} is not supported; {}", row.more)),
         };
     }
     let found = declare_known(name, value, context, out);
@@ -114,77 +109,84 @@ fn declare_known(name: &str, value: &[Token], context: &Context, out: &mut Props
         out.push(("list-style-type", json!({"text": text})));
         return Ok(());
     }
-    if let Some((name, allowed)) = names::KEYWORDS.iter().find(|(known, _)| *known == name) {
-        let given = keywords(name, value, allowed)?;
-        let as_named = *name == "appearance" && given != "none";
-        let given = if as_named { "auto" } else { &given };
-        out.push((name, json!(given)));
-        return Ok(());
-    }
-    if let Some((name, flags, allowed)) = names::LENGTHS.iter().find(|(known, ..)| *known == name) {
-        let mut json = match *name == "column-gap" && is(value, "normal") {
-            true => json!("normal"),
-            false => length(value, *flags, allowed, context)?,
-        };
-        if name.starts_with("border-")
-            || name.starts_with("outline-w")
-            || *name == "column-rule-width"
-        {
-            json = whole_dots(json);
+    let row = built(name).ok_or_else(|| unknown(name))?;
+    let name = row.name;
+    let declare = match row.kind {
+        "word" => {
+            let given = keywords(name, value, row.words())?;
+            let as_named = name == "appearance" && given != "none";
+            out.push((name, json!(if as_named { "auto" } else { &given })));
+            return Ok(());
         }
-        out.push((name, json));
-        return Ok(());
-    }
-    if let Some(name) = names::COLOURS.iter().find(|known| **known == name) {
-        out.push((name, paint_colour(name, value, context)?));
-        return Ok(());
-    }
-    if let Some((name, low, high)) = names::NUMBERS.iter().find(|(known, ..)| *known == name) {
-        let auto = matches!(value, [Token::Ident(word)] if word == "auto" || word == "none");
-        let json = match unbounded(value, context) {
-            _ if auto
-                && (matches!(*name, "z-index" | "column-count")
-                    || name.ends_with("line-clamp")) =>
-            {
-                json!("auto")
-            }
-            Ok(Quantity::Number(number)) => json!(number.clamp(*low, *high)),
-            Ok(Quantity::Percent(share)) => json!((share / 100.0).clamp(*low, *high)),
-            Ok(_) => return Err("it takes a plain number".into()),
-            Err(error) => return Err(error),
-        };
-        out.push((name, json));
-        return Ok(());
-    }
-    let Some(name) = names::OTHERS.iter().find(|known| **known == name) else {
-        return Err(unknown(name));
-    };
-    let family = name.split_once('-').map_or(*name, |(family, _)| family);
-    let declare = match family {
+        "colour" => {
+            out.push((name, paint_colour(name, value, context)?));
+            return Ok(());
+        }
+        "number" => {
+            out.push((name, number(row, value, context)?));
+            return Ok(());
+        }
+        kind if kind.starts_with("length") => {
+            out.push((name, sized(row, value, context)?));
+            return Ok(());
+        }
+        "sides" => return sides(row, value, context, out),
+        "each" => {
+            let names: Vec<&str> = row.more.split(' ').collect();
+            return text::each(value, &names, context, out);
+        }
         "grid" => grid::declare,
-        "border" if name.starts_with("border-image") => border_image::declare,
-        "border" | "outline" => border::declare,
-        "column" | "columns" => border::declare,
-        "background" | "mask" => background::declare,
-        "transition" | "animation" => motion::declare,
+        "border-image" => border_image::declare,
+        "border" => border::declare,
+        "background" => background::declare,
+        "motion" => motion::declare,
         "scrollbar" => scrollbar,
         "scroll" => scroll::declare,
-        "content" if *name != "content" => shape::declare,
-        "content" | "counter" | "quotes" => counter::declare,
-        "font" | "line" | "list" | "vertical" | "white" => text::declare,
-        "text" if matches!(*name, "text-decoration" | "text-wrap") => text::declare,
-        "stroke" | "marker" => stroke::declare,
-        "" => text::stroke,
-        "clip" if *name == "clip" => shape::declare,
-        "box" | "text" | "filter" | "backdrop" | "clip" => effect::declare,
-        "transform" | "perspective" | "object" | "translate" | "rotate" | "scale" => {
-            transform::declare
-        }
-        "container" | "will" | "contain" | "zoom" | "tab" | "rx" | "ry" | "r" | "x" | "y"
-        | "cx" | "cy" | "d" | "paint" => shape::declare,
+        "shape" => shape::declare,
+        "counter" => counter::declare,
+        "text" => text::declare,
+        "stroke" => stroke::declare,
+        "effect" => effect::declare,
+        "transform" => transform::declare,
         _ => arrangement::declare,
     };
     declare(name, value, context, out)
+}
+
+fn sides(row: &Row, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
+    let names: Vec<&str> = row.more.split(' ').collect();
+    let parts = match names.len() {
+        2 => arrangement::two(value)?.to_vec(),
+        _ => arrangement::four(value)?.to_vec(),
+    };
+    for (name, part) in names.into_iter().zip(parts) {
+        declare_known(name, &part, context, out)?;
+    }
+    Ok(())
+}
+
+fn sized(row: &Row, value: &[Token], context: &Context) -> Outcome<Json> {
+    if row.name == "column-gap" && is(value, "normal") {
+        return Ok(json!("normal"));
+    }
+    let size = length(value, row.sizes(), row.words(), context)?;
+    let is_line = row.name.starts_with("border-")
+        || matches!(row.name, "outline-width" | "column-rule-width");
+    Ok(if is_line { whole_dots(size) } else { size })
+}
+
+fn number(row: &Row, value: &[Token], context: &Context) -> Outcome<Json> {
+    let (low, high) = row.range();
+    let has_auto =
+        matches!(row.name, "z-index" | "column-count") || row.name.ends_with("line-clamp");
+    if has_auto && matches!(value, [Token::Ident(word)] if word == "auto" || word == "none") {
+        return Ok(json!("auto"));
+    }
+    match unbounded(value, context)? {
+        Quantity::Number(number) => Ok(json!(number.clamp(low, high))),
+        Quantity::Percent(share) => Ok(json!((share / 100.0).clamp(low, high))),
+        _ => Err("it takes a plain number".into()),
+    }
 }
 
 fn scrollbar(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {

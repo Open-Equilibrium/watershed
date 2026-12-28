@@ -1,4 +1,4 @@
-use super::names::KEYWORDS;
+use super::names::{Row, built};
 use super::{
     MISSING, Outcome, Props, apart, bounded, choice, declare_known, expression, is, keywords,
     misplaced, once,
@@ -26,9 +26,6 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
         "font-synthesis" => return synthesis(value, out),
         "line-height" => line_height(value, context)?,
         "font-size-kind" => return Err("set font-size".into()),
-        "text-wrap" => {
-            return each(value, &["text-wrap-mode", "text-wrap-style"], context, out);
-        }
         "white-space" => return white_space(value, out),
         "vertical-align" => vertical_align(value, context)?,
         _ => settings(value)?,
@@ -138,8 +135,7 @@ fn settings(value: &[Token]) -> Outcome<Json> {
 
 fn decoration(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     const LINE: &str = "text-decoration-line";
-    let allowed = KEYWORDS.iter().find(|(name, _)| *name == LINE);
-    let allowed = allowed.map_or("", |entry| entry.1);
+    let allowed = built(LINE).map_or("", Row::words);
     let is_line = |word: &&Token| keywords(LINE, std::slice::from_ref(*word), allowed).is_ok();
     let (lines, rest): (Vec<_>, Vec<_>) = words(value).into_iter().partition(is_line);
     apart(&lines)?;
@@ -254,15 +250,6 @@ fn white_space(value: &[Token], out: &mut Props) -> Outcome {
     ));
     out.push(("text-wrap-mode", json!(wrap.unwrap_or("wrap"))));
     Ok(())
-}
-
-pub fn stroke(_: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
-    each(
-        value,
-        &["-webkit-text-stroke-width", "-webkit-text-stroke-color"],
-        context,
-        out,
-    )
 }
 
 const NAMED: [&str; 6] = [

@@ -1,6 +1,4 @@
-use super::arrangement::{four, two};
-use super::names::SIDES;
-use super::{Outcome, Props, declare_known};
+use super::{Outcome, Props};
 use crate::css::tokens::{Token, words};
 use crate::css::value::Context;
 use serde_json::json;
@@ -18,7 +16,7 @@ fn idents(value: &[Token]) -> Vec<&str> {
         .collect()
 }
 
-pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
+pub fn declare(name: &'static str, value: &[Token], _: &Context, out: &mut Props) -> Outcome {
     match name {
         "scroll-snap-type" => {
             let text = match idents(value).as_slice() {
@@ -47,20 +45,7 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
             }
             out.push((name, json!(format!("{block} {inline}"))));
         }
-        _ => {
-            let pair = |prefix, sides: [&'static str; 2]| {
-                Ok::<_, String>((prefix, sides.to_vec(), two(value)?.to_vec()))
-            };
-            let (prefix, sides, parts) =
-                match (name.strip_suffix("-inline"), name.strip_suffix("-block")) {
-                    (Some(prefix), _) => pair(prefix, ["left", "right"])?,
-                    (_, Some(prefix)) => pair(prefix, ["top", "bottom"])?,
-                    _ => (name, SIDES.to_vec(), four(value)?.to_vec()),
-                };
-            for (side, part) in sides.into_iter().zip(parts) {
-                declare_known(&format!("{prefix}-{side}"), &part, context, out)?;
-            }
-        }
+        _ => {}
     }
     Ok(())
 }
