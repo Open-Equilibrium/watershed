@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -66,6 +67,16 @@ final class CssWorkspace() implements LiquidWorkspace {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class Counted<T>(super.source) extends UnmodifiableListView<T> {
+  int reads = 0;
+
+  @override
+  T operator [](int index) {
+    reads++;
+    return super[index];
+  }
 }
 
 Map<String, Object?> el(

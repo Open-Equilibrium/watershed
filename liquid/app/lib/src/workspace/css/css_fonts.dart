@@ -401,8 +401,10 @@ final class const CssFonts([
 
   static final _missed = <(String, int), bool>{};
 
+  static bool _everywhere(int code) => code < 0x370 || isCommon(code);
+
   bool misses(List<String> families, int code) {
-    if (code < 0x370 || isCommon(code)) return false;
+    if (_everywhere(code)) return false;
     if (_missed.length > maxShapes) _missed.clear();
     final first = families.first;
     return _missed[(first, code)] ??=
@@ -541,7 +543,10 @@ final class const CssFonts([
       text.runes.any(isSymbol) ||
       ranged(faces) ||
       _defers(faces, text) ||
-      text.runes.any((code) => misses(pick(faces, code).families, code));
+      text.runes.any(
+        (code) =>
+            !_everywhere(code) && misses(pick(faces, code).families, code),
+      );
 
   bool _defers(List<Object?> faces, String text) {
     final first = pick(faces, 0x20).families.first;
