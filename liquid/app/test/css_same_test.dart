@@ -512,39 +512,6 @@ void main() {
     );
   });
 
-  testWidgets('a reopened App keeps its parts by their place', (tester) async {
-    final kit = CssKit(tester);
-    Json tree(List<int> keys) => el('main', 0, 0, [
-      for (final (at, key) in keys.indexed)
-        el('p', at + 1, 0, ['$key'], {'key': key}),
-    ]);
-    await kit.show({
-      ...tree([7, 2]),
-      'sent': 1,
-    }, _styles);
-    List<Object> tokens() => [
-      for (final box in kit.state.scene.root!.children) box.token,
-    ];
-    final before = tokens();
-    kit.reopen({
-      ...tree([2, 3]),
-      'sent': 2,
-    }, _styles);
-    await tester.pump();
-    kit.answer({
-      ...tree([2, 3]),
-      'sent': 3,
-    }, _styles);
-    await tester.pump();
-    expect(tokens(), before);
-    kit.answer({
-      ...tree([3, 2]),
-      'sent': 4,
-    }, _styles);
-    await tester.pump();
-    expect(tokens(), before.reversed);
-  });
-
   testWidgets('parts that claim one key never share a box', (tester) async {
     final kit = CssKit(tester);
     Json tree(List<int> counts) => el('main', 0, 0, [
@@ -705,6 +672,7 @@ void main() {
       final asked = kit.asked('style').length;
       if (reopens) {
         kit.reopen({...tree(1), 'sent': 3}, styles);
+        await tester.pump();
         expect(held(), isEmpty);
         kit.answer({...tree(1), 'sent': 4}, styles);
       } else {

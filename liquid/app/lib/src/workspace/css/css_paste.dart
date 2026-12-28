@@ -36,7 +36,9 @@ final class CssPaste(final CssInput input, final Box Function() field) {
 
   Future<void> paste(EditableTextState editor, SelectionChangedCause cause) {
     void usual() {
-      if (editor.mounted) unawaited(editor.pasteText(cause));
+      if (!editor.mounted) return;
+      final pasted = editor.pasteText(cause);
+      unawaited(pasted.catchError((_) {}, test: (_) => !editor.mounted));
     }
 
     if (heard && !editor.widget.readOnly) return _heard(input, field(), usual);

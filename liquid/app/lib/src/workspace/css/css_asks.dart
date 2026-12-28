@@ -21,25 +21,25 @@ final _place = RegExp(r'^[\w./-]+\.tsx?:\d+:\d+: ');
 const _taking = {'focus', 'blur', 'select', 'picker', 'report', 'choose'};
 
 final class CssAsks({
-  required final AppView app,
+  required final AppOpening opening,
   required final CssElements elements,
   required final CssInput input,
   required final CssScroll scrolls,
   required final CssFiles files,
   required final CanvasDraws draws,
 }) {
-  bool get told => _told == (app.ran, app.drew);
+  bool get told => _told == (opening.ran, opening.drew);
   (int, int) _told = (0, 0);
 
-  void tell() => _told = (app.ran, app.drew);
+  void tell() => _told = (opening.ran, opening.drew);
 
   void draw(List<Object?> asked) {
     elements.scene.ink.renew();
     var (count, bytes) = (0, 0);
     for (final draw in asked.cast<List<Object?>>()) {
       final [turn as int, id as int, width, height, commands as List] = draw;
-      if (turn <= app.drew) continue;
-      app.drew = turn;
+      if (turn <= opening.drew) continue;
+      opening.drew = turn;
       final size = Size(number(width), number(height));
       final parts = draws.add(id, size, commands);
       count += parts.count;
@@ -71,8 +71,8 @@ final class CssAsks({
   void run(List<Object?> asks) {
     for (final ask in asks.cast<List<Object?>>()) {
       final [turn as int, id, what as String, ...rest] = ask;
-      if (turn <= app.ran) continue;
-      app.ran = turn;
+      if (turn <= opening.ran) continue;
+      opening.ran = turn;
       _run(id, what, rest);
     }
   }
@@ -123,7 +123,7 @@ final class CssAsks({
   void land(Box box) {
     if (elements.scene.relayout) {
       return SchedulerBinding.instance.addPostFrameCallback((_) {
-        if (input.focusOf(box).hasFocus) land(input.now(box));
+        if (input.focusOf(box).hasFocus) input.land(input.now(box));
       });
     }
     var (from, seen) = elements.shape(box);
@@ -148,7 +148,7 @@ final class CssAsks({
     scrolls.revealPage(area, block, smooth: smooth);
   }
 
-  void _failed(String message) => app.refused(
+  void _failed(String message) => opening.app.refused(
     _place.hasMatch(message) ? 'This App had a problem. “$message”' : message,
   );
 }

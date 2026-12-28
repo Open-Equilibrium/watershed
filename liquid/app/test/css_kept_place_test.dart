@@ -148,7 +148,7 @@ final _states = <String, _State>{
 };
 
 Box? _named(WidgetTester tester, String id) => tester
-    .state<CssViewState>(find.byType(CssView))
+    .state<CssViewState>(find.byType(CssOpening))
     .scene
     .root!
     .all
@@ -185,7 +185,7 @@ void main() {
             [
               for (final box
                   in tester
-                      .state<CssViewState>(find.byType(CssView))
+                      .state<CssViewState>(find.byType(CssOpening))
                       .scene
                       .root!
                       .all)

@@ -117,6 +117,7 @@ Map<String, Object?> relative(Map<String, Object?> tree) {
 final class CssKit(final WidgetTester tester) {
   final workspace = CssWorkspace();
   final reported = <String>[];
+  int _opened = 0;
   late final app = AppView(
     workspace,
     page: 'p',
@@ -124,7 +125,7 @@ final class CssKit(final WidgetTester tester) {
     refused: reported.add,
   )..open();
 
-  CssViewState get state => tester.state(find.byType(CssView));
+  CssViewState get state => tester.state(find.byType(CssOpening));
 
   List<Map<String, Object?>> asked(String op) => [
     for (final (handler, value) in workspace.sent)
@@ -142,6 +143,7 @@ final class CssKit(final WidgetTester tester) {
   }) {
     final question = asked('style').last;
     final around = question['around']! as Map<String, Object?>;
+    if (state case {'turn': null}) _opened++;
     arrive(
       jsonEncode({
         ...tree['since'] == null ? relative(tree) : tree,
@@ -150,6 +152,7 @@ final class CssKit(final WidgetTester tester) {
           'fonts': fonts,
           'version': 1,
           'turn': question['turn'],
+          'opened': _opened,
           'timers': timers,
           'containers': around['containers'],
           ...state,

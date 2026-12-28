@@ -62,7 +62,7 @@ String _rows(int count) => [
 void main() {
   final apps = LiveApps()..start();
   Scene scene(WidgetTester tester) =>
-      tester.state<CssViewState>(find.byType(CssView)).scene;
+      tester.state<CssViewState>(find.byType(CssOpening)).scene;
 
   Future<Uint8List> drawn(WidgetTester tester, {required bool full}) async {
     scene(tester)

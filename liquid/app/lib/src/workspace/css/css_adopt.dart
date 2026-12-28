@@ -8,10 +8,10 @@ import 'css_value.dart';
 
 typedef Matches = List<(Box, Box)>;
 
-Matches matchesOf(Box old, Box next, {required bool reopened}) {
+Matches matchesOf(Box old, Box next) {
   final made = <(Box, Box)>[];
   final taken = Set<Box>.identity();
-  Object? number(Box box) => reopened ? null : box.props['key'];
+  Object? number(Box box) => box.props['key'];
   late final elsewhere = {
     for (final box in old.all)
       if (number(box) case final number?) (box.tag, number): box,

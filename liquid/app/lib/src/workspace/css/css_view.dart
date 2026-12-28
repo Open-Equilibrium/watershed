@@ -37,13 +37,49 @@ class const CssView({
   required final AppView app,
   final double? height,
   final bool full = false,
-}) extends StatefulWidget {
+}) extends StatelessWidget {
   @override
-  State<CssView> createState() => CssViewState();
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: app,
+    builder: (_, _) {
+      final now = app.opening;
+      if (now.shown) app.pictured = now;
+      final before = now.shown ? null : app.pictured;
+      return Stack(
+        fit: .passthrough,
+        children: [
+          for (final opening in [?before, now])
+            Offstage(
+              key: ObjectKey(opening),
+              offstage: opening == now && before != null,
+              child: IgnorePointer(
+                ignoring: opening != now,
+                child: ExcludeFocus(
+                  excluding: opening != now,
+                  child: CssOpening(opening, height: height, full: full),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}
+
+class const CssOpening(
+  final AppOpening opening, {
+  super.key,
+  required final double? height,
+  required final bool full,
+}) extends StatefulWidget {
+  AppView get app => opening.app;
+
+  @override
+  State<CssOpening> createState() => CssViewState();
 }
 
 class CssViewState()
-    extends State<CssView>
+    extends State<CssOpening>
     with SingleTickerProviderStateMixin {
   late final _assets = CssAssets(widget.app, _loaded);
   late final scene = Scene(
@@ -67,7 +103,7 @@ class CssViewState()
   );
   late final CssEvents _events = CssEvents(
     scene: scene,
-    app: widget.app,
+    opening: widget.opening,
     fresh: elements.fresh,
     now: (box) => input.now(box),
   );
@@ -77,7 +113,7 @@ class CssViewState()
     moved: _settle,
     scrolled: (box) => _events.later(box, 'onScroll'),
   );
-  late final _files = CssFiles(app: widget.app, events: _events);
+  late final _files = CssFiles(opening: widget.opening, events: _events);
   late final input = CssInput(
     scene: scene,
     events: _events,
@@ -88,17 +124,17 @@ class CssViewState()
       unawaited(AppLinks.visit(context, href, refused: widget.app.refused));
     },
     pressed: _files.pressed,
-    land: (box) => _asks.land(box),
+    land: (box) => _listened(() => _asks.land(box)),
   );
   late final CssAsks _asks = CssAsks(
-    app: widget.app,
+    opening: widget.opening,
     elements: elements,
     input: input,
     scrolls: _scrolls,
     files: _files,
     draws: _draws,
   );
-  late final _timers = CssTimers((id) => widget.app.send(id, null));
+  late final _timers = CssTimers((id) => widget.opening.send(id, const {}));
   late final _parts = SceneParts(scene, input);
   late final Ticker _ticker = createTicker((elapsed) {
     _guarded(() => _tick(elapsed));
@@ -138,8 +174,8 @@ class CssViewState()
     super.initState();
     scene.full = widget.full;
     widget.app
-      ..onFrame = ((frame) => _guarded(() => _framed(frame)))
-      ..addListener(_listened);
+      ..onFrame = _frame
+      ..addListener(_told);
     scene.happened = (box, moment) {
       final (:on, :name, :time) = moment;
       final kind = on == 'onTransitionEnd' ? 'propertyName' : 'animationName';
@@ -198,14 +234,13 @@ class CssViewState()
 
   @override
   void dispose() {
-    widget.app
-      ..onFrame = null
-      ..removeListener(_listened);
+    widget.app.removeListener(_told);
+    if (widget.app.onFrame == _frame) widget.app.onFrame = null;
     HardwareKeyboard.instance.removeHandler(input.pressedKey);
     _page?.removeListener(_look);
     _ticker.dispose();
     _timers.clear();
-    _files.release();
+    _files.closed = true;
     _scrolls.dispose();
     input.dispose();
     _assets.dispose();
@@ -222,7 +257,7 @@ class CssViewState()
     } on Object catch (error) {
       _broken = true;
       scheduleMicrotask(() {
-        if (!mounted) return;
+        if (!mounted || !widget.opening.current) return;
         widget.app.fail(
           error is AppRefused
               ? 'Liquid does not draw this App. ${error.message}'
@@ -254,7 +289,13 @@ class CssViewState()
 
   Json get _css => _tree!['css']! as Json;
 
-  void _listened() => _guarded(_arrived);
+  void _told() => _listened(_arrived);
+
+  void _frame(Json frame) => _listened(() => _framed(frame));
+
+  void _listened(void Function() act) {
+    if (mounted && widget.opening.current) _guarded(act);
+  }
 
   void _arrived() {
     final tree = widget.app.tree;
@@ -262,12 +303,12 @@ class CssViewState()
     admit(tree);
     _tree = tree;
     final css = _css;
-    if (css['turn'] == null && _shown) return _reopened();
     if (css['turn'] == _asked) _awaiting = false;
     _framing = false;
     if (!_shown) {
       if (css['turn'] == null) return _waited();
       _shown = true;
+      widget.opening.shown = true;
     }
     _assets.declare(css['fonts']! as List);
     final version = number(css['version']).toInt();
@@ -320,22 +361,6 @@ class CssViewState()
     return (view: window.shift(-rect.topLeft), seen: rect.overlaps(window));
   }
 
-  void _reopened() {
-    scene.reopened = true;
-    _shown = false;
-    _awaiting = false;
-    _framing = false;
-    _beating = false;
-    _measured = _passes = 0;
-    _notices.clear();
-    _timers.clear();
-    elements.reset();
-    _draws.clear();
-    _files.release();
-    _events.release();
-    _restyle();
-  }
-
   void _accept(Json css) {
     _timers.want((css['timers'] as List?) ?? const []);
     _events.heard(css);
@@ -358,7 +383,7 @@ class CssViewState()
     SchedulerBinding.instance
       ..addPostFrameCallback((_) {
         _settling = false;
-        if (mounted) _guarded(_settled);
+        _listened(_settled);
       })
       ..ensureVisualUpdate();
   }
@@ -393,7 +418,7 @@ class CssViewState()
 
   void _control(Json message) {
     _asks.tell();
-    widget.app.send(0, {...message, ...widget.app.done});
+    widget.opening.send(0, {...message, ...widget.opening.done});
   }
 
   void _restyle() {

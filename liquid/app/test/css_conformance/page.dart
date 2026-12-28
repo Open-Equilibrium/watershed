@@ -106,7 +106,7 @@ final class CasePage(
     refused: (message) => refusal = message,
   );
 
-  CssViewState get _state => tester.state(find.byType(CssView));
+  CssViewState get _state => tester.state(find.byType(CssOpening));
 
   Iterable<Box> get _boxes => _state.scene.root!.all;
 

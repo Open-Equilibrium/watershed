@@ -56,7 +56,7 @@ void main() {
       '<g className="none"><rect className="erase" tabIndex={0} y="20" width="60" height="20" /></g></svg></main>',
       css: _css,
     );
-    final CssViewState(:scene, :input) = tester.state(find.byType(CssView));
+    final CssViewState(:scene, :input) = tester.state(find.byType(CssOpening));
     final (back, top) = (app.box('back'), app.box('top'));
     final corner = app.rect(app.box('frame')).topLeft;
     expect(
@@ -104,7 +104,7 @@ void main() {
       '<button className="fades" style={{visibility: said ? "hidden" : "visible"}} onClick={() => say("pressed")}>x</button></main>',
       css: '$_css .fades { transition: visibility 1s linear; }',
     );
-    final state = tester.state<CssViewState>(find.byType(CssView));
+    final state = tester.state<CssViewState>(find.byType(CssOpening));
     final focus = state.input.focusOf(app.box('fades'));
     await app.press('go');
     focus.requestFocus();
@@ -131,7 +131,7 @@ void main() {
             '$_css main { height: 80px; } .keep, .erase { position: absolute; top: 40px; left: 0; width: 120px; height: 40px; background: none; border: 0; font: inherit; color: green; }'
             ' .erase { color: red; transition: visibility 1s linear; } .on .erase { visibility: hidden; } .led::before { content: "Erase"; }',
       );
-      final scene = tester.state<CssViewState>(find.byType(CssView)).scene;
+      final scene = tester.state<CssViewState>(find.byType(CssOpening)).scene;
       await app.press('go');
       final seen = ['on'];
       for (final time in const [0.25, 0.85]) {

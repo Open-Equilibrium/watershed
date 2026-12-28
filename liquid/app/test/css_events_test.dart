@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/css/css_limits.dart';
+import 'package:liquid/src/workspace/css/css_value.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 
 import 'css_kit.dart';
@@ -18,6 +21,53 @@ Offset _at(WidgetTester tester, double x, double y) =>
 
 Map<String, Object?> _sent(Map<String, Object?> event) =>
     event['sent']! as Map<String, Object?>;
+
+const _draft = {'text': 'draft'};
+
+typedef _Ends = Future<void> Function();
+
+typedef _Begins = Future<_Ends?> Function(CssKit kit, _Ends answers);
+
+final _begun = <String, ({bool waits, _Begins begins})>{
+  'a held press': (
+    waits: true,
+    begins: (kit, _) async {
+      final at = _at(kit.tester, 150, 30);
+      return (await kit.tester.startGesture(at, kind: .mouse)).up;
+    },
+  ),
+  'a scroll before the answer': (
+    waits: true,
+    begins: (kit, _) async {
+      final at = _at(kit.tester, 5, 80);
+      final finger = await kit.tester.startGesture(at);
+      await finger.moveBy(const Offset(0, -30));
+      await finger.moveBy(const Offset(0, -10));
+      return finger.up;
+    },
+  ),
+  'a paste that waits for the clipboard': (waits: false, begins: _pasted),
+  'a paste the App let pass': (waits: false, begins: _pasted),
+  'a running glide': (
+    waits: false,
+    begins: (kit, _) async {
+      final box = kit.state.scene.root!.children[2];
+      kit.state.input.scrolls.to(box, null, 300, smooth: true);
+      await kit.tester.pump();
+      await kit.tester.pump(const Duration(milliseconds: 50));
+      return null;
+    },
+  ),
+};
+
+Future<_Ends?> _pasted(CssKit kit, _Ends answers) async {
+  Actions.invoke(
+    kit.tester.element(find.byType(EditableText)),
+    const PasteTextIntent(SelectionChangedCause.keyboard),
+  );
+  await kit.tester.pump();
+  return answers;
+}
 
 void main() {
   testWidgets('a press climbs to every listener with its place in each', (
@@ -262,6 +312,97 @@ void main() {
     expect(find.text('abc'), findsOneWidget);
   });
 
+  for (final MapEntry(key: name, value: (:waits, :begins)) in _begun.entries) {
+    testWidgets('$name in an App never reaches the one that took its place', (
+      tester,
+    ) async {
+      final copied = Completer<Object?>();
+      final defaults = name == 'a paste the App let pass';
+      var reads = 0;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async => switch (call.method) {
+          'Clipboard.getData' when defaults && reads++ == 0 => _draft,
+          'Clipboard.getData' => await copied.future,
+          _ => null,
+        },
+      );
+      final kit = CssKit(tester);
+      Json page(int handler) => el('html', 0, 0, [
+        el('input', 1, 1, [], {
+          'value': '',
+          ..._on({'onInput': handler, if (defaults) 'onPaste': handler}),
+        }),
+        el('button', 2, 1, ['Go'], _on({'onClick': handler})),
+        el('div', 3, 2, [el('p', 4, 3)], _on({'onScroll': handler})),
+      ]);
+      const styles = [
+        _block,
+        {..._block, 'width': 200, 'height': 20},
+        {..._block, 'height': 50, 'overflow-y': 'auto'},
+        {..._block, 'height': 400},
+      ];
+      List<int> heard() => [
+        for (final (handler, value) in kit.workspace.sent)
+          if (value case {'sent': _, 'opened': 1}) handler,
+      ];
+      await kit.show(page(6), styles);
+      await tester.tap(find.byType(TextField));
+      await tester.pump();
+      Future<_Ends?> begun() => begins(kit, () async {
+        copied.complete(_draft);
+        await tester.pump();
+      });
+      var ends = waits ? null : await begun();
+      kit.reopen(page(8), styles);
+      await tester.pump();
+      if (waits) ends = await begun();
+      kit.answer(page(8), styles);
+      await tester.pump();
+      await ends?.call();
+      await tester.pump(const Duration(seconds: 1));
+      expect(heard(), isEmpty);
+      final typed = tester.widget<TextField>(find.byType(TextField));
+      expect(typed.controller!.text, '');
+      await tester.enterText(find.byType(TextField), 'Run');
+      expect(heard(), [8]);
+    });
+  }
+
+  testWidgets('an App stays as it was last seen until its next picture', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    List<Object?> tall(double height) => [
+      {..._block, 'height': height},
+    ];
+    double height() => tester.getSize(find.byType(CssView)).height;
+    await kit.show(el('html', 0, 0), tall(30));
+    kit.reopen(el('html', 0, 0), tall(170));
+    await tester.pump();
+    kit.answer(el('html', 0, 0), tall(170));
+    kit.reopen(el('html', 0, 0), tall(90));
+    await tester.pump();
+    expect(height(), 30);
+    kit.answer(el('html', 0, 0), tall(90));
+    await tester.pump();
+    expect(height(), 90);
+  });
+
+  testWidgets('an App that opens again before its first picture is asked '
+      'for it again', (tester) async {
+    final kit = CssKit(tester);
+    await kit.place(.light);
+    await tester.pump();
+    final asked = kit.asked('style').length;
+    for (final more in [0, 1]) {
+      kit.reopen(el('html', 0, 0), const [_block]);
+      await tester.pump();
+      expect(kit.asked('style'), hasLength(asked + more));
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('focus stays with its element when another comes before it', (
     tester,
   ) async {
@@ -462,8 +603,8 @@ void main() {
     const styles = [_block];
     await kit.show(el('p', 0, 0), styles);
     List<int> fired() => [
-      for (final (id, value) in kit.workspace.sent)
-        if (id != 0 && value == null) id,
+      for (final (id, _) in kit.workspace.sent)
+        if (id != 0) id,
     ];
     kit.tell({
       'timers': [

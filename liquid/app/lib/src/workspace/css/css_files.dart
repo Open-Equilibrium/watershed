@@ -30,7 +30,7 @@ final class GivenFile(super.path, final Uint8List bytes) extends XFile {
 typedef _Held = ({XFile file, int size, DateTime changed});
 
 final class CssFiles({
-  required final AppView app,
+  required final AppOpening opening,
   required final CssEvents events,
 }) {
   final _held = <int, _Held>{};
@@ -38,7 +38,7 @@ final class CssFiles({
   static var _asking = false;
   DateTime? _pressed;
   Object? _reading;
-  var _life = 0;
+  var closed = false;
   var _next = 0;
 
   static bool get asking => _asking;
@@ -46,14 +46,6 @@ final class CssFiles({
   void pressed(Box box) {
     final opens = box.chain.any((up) => up.isFile || up.tag == 'label');
     _pressed = opens && !box.chain.any((up) => up.inert) ? .now() : null;
-  }
-
-  void release() {
-    _life++;
-    _held.clear();
-    _sources.clear();
-    _pressed = null;
-    _reading = null;
   }
 
   Future<void> choose(
@@ -65,20 +57,19 @@ final class CssFiles({
     _pressed = null;
     if (pressed == null || _asking) return;
     if (DateTime.now().difference(pressed) > pressLife) return;
-    final life = _life;
     _asking = true;
     final List<XFile> chosen;
     try {
       chosen = await fileDialog(typesOf(accept), many: many);
     } on Object {
-      if (life == _life) app.refused('Liquid cannot open the file dialog.');
+      if (!closed) opening.app.refused('Liquid cannot open the file dialog.');
       return;
     } finally {
       _asking = false;
     }
     final files = await _checked(chosen);
-    if (life != _life) return;
-    if (files case (:final notice?, files: _)) app.refused(notice);
+    if (closed) return;
+    if (files case (:final notice?, files: _)) opening.app.refused(notice);
     events.send([
       CssStep(
         'onFiles',
@@ -145,17 +136,16 @@ final class CssFiles({
     _reading = wanted;
     if (wanted is! List) return;
     final [_, id as int, from as int] = wanted;
-    final life = _life;
     final part = await _part(_held[id], from);
-    if (life != _life) return;
-    app.send(0, {
+    if (closed) return;
+    opening.send(0, {
       'op': 'read',
       'read': wanted,
       if (part != null) ...{
         'data': base64Encode(part.bytes),
         'more': part.more,
       },
-      ...app.done,
+      ...opening.done,
     });
   }
 

@@ -3,8 +3,9 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, Weak};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
-use liquid_app_runtime::{AppError, AppErrorKind, AppWorker, Host, ViewRequest};
+use liquid_app_runtime::{AppError, AppErrorKind, AppSource, AppWorker, Host, ViewRequest};
 use liquid_core::{AppBlock, AppCall, AppRuntime, BlockId, PageId};
 use serde_json::{Value, json};
 
@@ -12,7 +13,9 @@ use crate::message::message;
 use crate::state::{Inner, STOPPED, State, open_state, state_of};
 use crate::subscriptions::{AppQuery, Delivery, Latest, Results, ViewOutcome};
 
-const REOPEN_ATTEMPTS: u8 = 2;
+const MOST_ENDS: usize = 3;
+const LOST: &str = "the App worker stopped";
+const ENDS_COUNT_FOR: Duration = Duration::from_secs(60);
 
 static NEXT_WATCH: AtomicI64 = AtomicI64::new(-1);
 
@@ -43,6 +46,7 @@ pub(crate) enum ViewMsg {
         view: i64,
     },
     Changed,
+    Retry,
     Shutdown,
     #[cfg(test)]
     Crash {
@@ -60,6 +64,9 @@ pub(crate) fn spawn(shared: Weak<Mutex<Inner>>) -> std::io::Result<ViewThread> {
     let driver = Driver {
         shared,
         sender: sender.clone(),
+        files: None,
+        losses: 0,
+        retries: false,
         worker: None,
         views: HashMap::new(),
         #[cfg(test)]
@@ -74,6 +81,9 @@ pub(crate) fn spawn(shared: Weak<Mutex<Inner>>) -> std::io::Result<ViewThread> {
 struct Driver {
     shared: Weak<Mutex<Inner>>,
     sender: Sender<ViewMsg>,
+    files: Option<(String, AppSource)>,
+    losses: usize,
+    retries: bool,
     worker: Option<AppWorker>,
     views: HashMap<i64, ViewState>,
     #[cfg(test)]
@@ -91,9 +101,17 @@ struct ViewState {
     done: usize,
     failed: Option<(AppError, ViewOutcome)>,
     stopped: Option<String>,
+    waits: bool,
+    opened: u64,
+    since: Instant,
+    ends: usize,
 }
 
 impl ViewState {
+    fn over(&self) -> bool {
+        self.ends >= MOST_ENDS
+    }
+
     fn failure(&mut self, error: AppError) -> ViewOutcome {
         let failure = match (self.failed.take(), self.refused.take(), self.done) {
             (Some((first, told)), _, 0) if first == error => told,
@@ -110,6 +128,7 @@ impl ViewState {
 
 enum Turn {
     Answered(Result<Value, ViewOutcome>),
+    Ended(ViewOutcome),
     Reloaded,
 }
 
@@ -120,6 +139,9 @@ impl Driver {
             self.handle(message);
             if stop {
                 break;
+            }
+            if !self.retries && self.waiting().is_some() {
+                self.retries = self.sender.send(ViewMsg::Retry).is_ok();
             }
         }
         let views: Vec<i64> = self.views.keys().copied().collect();
@@ -137,6 +159,7 @@ impl Driver {
                 call,
                 deliver,
             } => {
+                self.losses = 0;
                 self.views.insert(
                     view,
                     ViewState {
@@ -150,23 +173,35 @@ impl Driver {
                         done: 0,
                         failed: None,
                         stopped: None,
+                        waits: true,
+                        opened: 0,
+                        since: Instant::now(),
+                        ends: 0,
                     },
                 );
-                self.act(view, |worker, host| worker.open_view(view as u64, host));
             }
             ViewMsg::Event {
                 view,
                 handler,
-                value,
+                mut value,
             } => {
-                if let Some(state) = self.views.get_mut(&view)
-                    && value["ran"].as_u64() > Some(0)
-                {
+                let opened = value.as_object_mut().and_then(|held| held.remove("opened"));
+                let heard = |state: &&mut ViewState| {
+                    !state.waits && !state.over() && opened == Some(json!(state.opened))
+                };
+                let Some(state) = self.views.get_mut(&view).filter(heard) else {
+                    return;
+                };
+                if value["ran"].as_u64() > Some(0) {
                     state.stopped = None;
                 }
-                self.act(view, |worker, host| {
+                let turn = self.session(view, None, false, |worker, host| {
                     worker.view_event(view as u64, handler, value, host)
                 });
+                if matches!(turn, Turn::Answered(_)) {
+                    self.losses = 0;
+                }
+                self.follow(view, turn);
             }
             ViewMsg::Push {
                 view,
@@ -186,13 +221,13 @@ impl Driver {
                 match outcome {
                     Ok(text) => {
                         let value = serde_json::from_str(&text).unwrap_or(Value::Null);
-                        self.act(view, |worker, host| {
+                        self.act(view, None, |worker, host| {
                             worker.view_push(view as u64, slot, value, host)
                         });
                     }
                     Err(error) => {
                         let text = error.clone();
-                        self.act_with(view, Some(error), |worker, host| {
+                        self.act(view, Some(error), |worker, host| {
                             worker.view_fail(view as u64, slot, &text, host)
                         });
                     }
@@ -208,6 +243,10 @@ impl Driver {
                 }
             }
             ViewMsg::Changed => self.refresh(),
+            ViewMsg::Retry => {
+                self.retries = false;
+                self.reopen();
+            }
             ViewMsg::Close { view } => self.close(view),
             ViewMsg::Shutdown => {}
             #[cfg(test)]
@@ -226,78 +265,102 @@ impl Driver {
     fn act(
         &mut self,
         view: i64,
-        run: impl FnOnce(&mut AppWorker, &mut dyn Host) -> Result<Value, AppError>,
-    ) {
-        self.act_with(view, None, run);
-    }
-
-    fn act_with(
-        &mut self,
-        view: i64,
         refused: Option<String>,
         run: impl FnOnce(&mut AppWorker, &mut dyn Host) -> Result<Value, AppError>,
     ) {
-        match self.session(view, refused, run) {
-            Turn::Answered(outcome) => {
-                let failure = match &outcome {
-                    Err(ViewOutcome::Crashed(message)) => Some(message.clone()),
-                    _ => None,
-                };
-                self.emit(view, outcome);
-                if self.worker.as_mut().is_some_and(AppWorker::lost_views) {
-                    if let Some(state) = self.views.get_mut(&view) {
-                        state.stopped = failure.or(state.stopped.take());
-                    }
-                    self.reopen_all();
+        let turn = self.session(view, refused, false, run);
+        self.follow(view, turn);
+    }
+
+    fn follow(&mut self, view: i64, turn: Turn) {
+        match turn {
+            Turn::Answered(outcome) => return self.emit(view, outcome),
+            Turn::Ended(failure) => self.ended(view, failure),
+            Turn::Reloaded if self.losses >= MOST_ENDS => {
+                for view in self.views.keys().copied().collect::<Vec<_>>() {
+                    self.stop(view, LOST);
                 }
             }
-            Turn::Reloaded => self.reopen_all(),
+            Turn::Reloaded => {}
         }
+        self.reopen_all();
+    }
+
+    fn ended(&mut self, view: i64, failure: ViewOutcome) {
+        let (Some(state), ViewOutcome::Crashed(told)) = (self.views.get_mut(&view), failure) else {
+            return;
+        };
+        let counts = state.since.elapsed() <= ENDS_COUNT_FOR;
+        state.ends = if counts { state.ends + 1 } else { 0 };
+        if state.over() {
+            return self.stop(view, &told);
+        }
+        state.stopped = Some(told);
+    }
+
+    fn stop(&mut self, view: i64, told: &str) {
+        let Some(state) = self.views.get_mut(&view) else {
+            return;
+        };
+        (state.ends, state.waits) = (MOST_ENDS, false);
+        self.release_watches(view);
+        let over = format!(
+            "{told}. This view stopped {MOST_ENDS} times in a row and stays closed; open its Page again to try once more"
+        );
+        self.emit(view, Err(ViewOutcome::Crashed(over)));
     }
 
     fn refresh(&mut self) {
         let views: Vec<i64> = self.views.keys().copied().collect();
         for view in views {
-            match self.session(view, None, |_, _| Ok(Value::Null)) {
+            match self.session(view, None, false, |_, _| Ok(Value::Null)) {
                 Turn::Answered(Ok(_)) => {}
-                Turn::Answered(Err(failure)) => {
+                turn => {
                     self.release_watches(view);
-                    self.emit(view, Err(failure));
-                }
-                Turn::Reloaded => {
-                    self.reopen_all();
-                    return;
+                    self.follow(view, turn);
                 }
             }
         }
     }
 
     fn reopen_all(&mut self) {
-        self.reopen(REOPEN_ATTEMPTS);
-    }
-
-    fn reopen(&mut self, attempts: u8) {
         let views: Vec<i64> = self.views.keys().copied().collect();
         for view in views {
             self.release_watches(view);
-            let stopped = self
-                .views
-                .get(&view)
-                .and_then(|state| state.stopped.clone());
-            match self.session(view, None, |worker, host| {
-                worker.reopen_view(view as u64, stopped, host)
-            }) {
-                Turn::Answered(outcome) => self.emit(view, outcome),
-                Turn::Reloaded if attempts > 0 => return self.reopen(attempts - 1),
-                Turn::Reloaded => {}
+            if let Some(state) = self.views.get_mut(&view)
+                && !state.over()
+            {
+                state.waits = true;
+                state.opened += 1;
             }
         }
+    }
+
+    fn waiting(&self) -> Option<i64> {
+        let waiting = self.views.iter().filter(|(_, state)| state.waits);
+        let next = waiting.min_by_key(|(view, state)| (state.ends, **view));
+        next.map(|(view, _)| *view)
+    }
+
+    fn reopen(&mut self) {
+        let Some(view) = self.waiting() else {
+            return;
+        };
+        let state = self.views.get_mut(&view).expect("a waiting view is open");
+        state.waits = false;
+        state.since = Instant::now();
+        let stopped = state.stopped.clone();
+        let turn = self.session(view, None, true, |worker, host| {
+            worker.reopen_view(view as u64, stopped, host)
+        });
+        self.follow(view, turn);
     }
 
     fn session(
         &mut self,
         view: i64,
         refused: Option<String>,
+        opens: bool,
         run: impl FnOnce(&mut AppWorker, &mut dyn Host) -> Result<Value, AppError>,
     ) -> Turn {
         let Some(shared) = self.shared.upgrade() else {
@@ -308,40 +371,73 @@ impl Driver {
         };
         state.refused = refused;
         state.done = 0;
-        let turn = match checked_app(&shared, &state) {
-            Err(failure) => Turn::Answered(Err(failure)),
-            Ok((app, runtime)) => {
-                let worker = self
-                    .worker
-                    .take()
-                    .and_then(|mut worker| (!worker.lost_views()).then_some(worker));
-                match worker_for(app, runtime, worker) {
-                    Err(failure) => Turn::Answered(Err(failure)),
-                    Ok((worker, true)) => {
-                        self.worker = Some(worker);
-                        Turn::Reloaded
-                    }
-                    Ok((mut worker, false)) => {
-                        let outcome = {
-                            let mut host = ViewHost {
-                                shared: &shared,
-                                sender: &self.sender,
-                                view,
-                                state: &mut state,
-                                queries: None,
-                                #[cfg(test)]
-                                crash: self.crash_after.zip(worker.pid()),
-                            };
-                            run(&mut worker, &mut host)
-                        };
-                        self.worker = Some(worker);
-                        Turn::Answered(outcome.map_err(|error| state.failure(error)))
-                    }
-                }
-            }
-        };
+        let turn = self.turn(&shared, view, &mut state, opens, run);
         self.views.insert(view, state);
         turn
+    }
+
+    fn turn(
+        &mut self,
+        shared: &Arc<Mutex<Inner>>,
+        view: i64,
+        state: &mut ViewState,
+        opens: bool,
+        run: impl FnOnce(&mut AppWorker, &mut dyn Host) -> Result<Value, AppError>,
+    ) -> Turn {
+        let (app, runtime) = match checked_app(shared, state) {
+            Err(failure) => return Turn::Answered(Err(failure)),
+            Ok(checked) => checked,
+        };
+        let files = (app.entry, app.files.source());
+        let changed = self.files.as_ref() != Some(&files);
+        if changed {
+            self.losses = 0;
+            let others = self.views.values_mut();
+            others.chain([&mut *state]).for_each(|state| state.ends = 0);
+        }
+        if state.over() {
+            return Turn::Answered(Ok(Value::Null));
+        }
+        let lost = |worker: &mut AppWorker| worker.pid().is_some() && worker.lost_views();
+        if !changed && self.worker.as_mut().is_some_and(lost) {
+            self.losses += 1;
+            if self.losses >= MOST_ENDS {
+                return Turn::Reloaded;
+            }
+        }
+        let files = self.files.insert(files);
+        let (worker, loaded) = match worker_for(files, changed, runtime, &mut self.worker) {
+            Ok((_, true)) if !opens => return Turn::Reloaded,
+            Ok(ready) => ready,
+            Err(error) => {
+                let failure = ViewOutcome::Crashed(error.message().to_owned());
+                let held = self.worker.as_ref();
+                return match held.is_some_and(|held| held.pid().is_none()) {
+                    true => Turn::Ended(failure),
+                    false => Turn::Answered(Err(failure)),
+                };
+            }
+        };
+        let mut host = ViewHost {
+            shared,
+            sender: &self.sender,
+            view,
+            state,
+            queries: None,
+            #[cfg(test)]
+            crash: self.crash_after.zip(worker.pid()),
+        };
+        let outcome = run(worker, &mut host);
+        drop(host);
+        let (gone, lost) = (worker.pid().is_none(), worker.lost_views());
+        if loaded {
+            self.reopen_all();
+        }
+        match outcome {
+            Err(error) if gone => Turn::Ended(state.failure(error)),
+            Err(_) if lost => Turn::Reloaded,
+            outcome => Turn::Answered(outcome.map_err(|error| state.failure(error))),
+        }
     }
 
     fn acknowledge(&mut self, view: i64, slot: u64) {
@@ -368,7 +464,7 @@ impl Driver {
         if outcome.is_ok() {
             state.failed = None;
         }
-        let outcome = match outcome {
+        let outcome = match outcome.map(|answer| marked(answer, state.opened)) {
             Ok(tree) if tree["type"] == "same" => return,
             Ok(frame) if frame["type"] == "frame" => joined(frame, state.latest.waiting()),
             Ok(tree) => ViewOutcome::Tree(Arc::new(tree)),
@@ -414,6 +510,15 @@ impl Driver {
     }
 }
 
+fn marked(mut answer: Value, opened: u64) -> Value {
+    for at in ["/css", "/tree/css"] {
+        if let Some(Value::Object(css)) = answer.pointer_mut(at) {
+            css.insert("opened".into(), json!(opened));
+        }
+    }
+    answer
+}
+
 pub(crate) fn joined(frame: Value, waiting: Option<ViewOutcome>) -> ViewOutcome {
     match waiting {
         Some(ViewOutcome::Tree(held)) => {
@@ -457,24 +562,21 @@ fn checked_app(
     Ok((app, runtime))
 }
 
-fn worker_for(
-    app: AppBlock,
+fn worker_for<'a>(
+    (entry, source): &(String, AppSource),
+    changed: bool,
     runtime: AppRuntime,
-    worker: Option<AppWorker>,
-) -> Result<(AppWorker, bool), ViewOutcome> {
-    let mut worker = match worker {
+    held: &'a mut Option<AppWorker>,
+) -> Result<(&'a mut AppWorker, bool), AppError> {
+    let worker = match held {
         Some(worker) => worker,
-        None => AppWorker::spawn(&runtime.program, runtime.confinement)
-            .map_err(|error| ViewOutcome::Crashed(error.message().to_owned()))?,
+        None => held.insert(AppWorker::spawn(&runtime.program, runtime.confinement)?),
     };
-    let source = app.files.source();
-    if worker.loads(&app.entry, &source) {
-        return Ok((worker, false));
+    let loads = changed || !worker.alive();
+    if loads {
+        worker.load(entry, source.clone())?;
     }
-    worker
-        .load(&app.entry, source)
-        .map_err(|error| ViewOutcome::Crashed(error.message().to_owned()))?;
-    Ok((worker, true))
+    Ok((worker, loads))
 }
 
 struct HeldQueries<'a> {
@@ -567,7 +669,11 @@ impl ViewHost<'_, '_> {
 
 #[cfg(test)]
 fn kill(pid: u32) {
-    let _ = unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
+    unsafe {
+        libc::kill(pid as libc::pid_t, libc::SIGKILL);
+        let mut ended = std::mem::zeroed();
+        libc::waitid(libc::P_PID, pid, &mut ended, libc::WEXITED | libc::WNOWAIT);
+    }
 }
 
 fn run_view_action(

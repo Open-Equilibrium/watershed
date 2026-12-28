@@ -37,11 +37,6 @@ final class CssElements(
     _areas.removeWhere((token, _) => !tokens.contains(token));
   }
 
-  void reset() {
-    _sent.clear();
-    _page = .zero;
-  }
-
   List<Object> fresh() {
     if (scene.relayout) return const [];
     final away = Offset(

@@ -54,7 +54,7 @@ void main() {
 
     Future<void> focus(String id) async {
       final all = tester
-          .state<CssViewState>(find.byType(CssView))
+          .state<CssViewState>(find.byType(CssOpening))
           .scene
           .root!
           .all;
