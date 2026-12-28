@@ -3,6 +3,9 @@ import 'package:liquid/src/workspace/css/css_box.dart';
 import 'package:liquid/src/workspace/css/css_fonts.dart';
 import 'package:liquid/src/workspace/css/css_ink.dart';
 import 'package:liquid/src/workspace/css/css_inline.dart';
+import 'package:liquid/src/workspace/css/css_layout_native.dart'
+    show maxContent;
+import 'package:liquid/src/workspace/css/css_lines.dart';
 import 'package:liquid/src/workspace/css/css_scene.dart';
 import 'package:liquid/src/workspace/css/css_shape.dart';
 
@@ -58,4 +61,42 @@ void main() {
       ], letters);
     }
   });
+
+  const justify = {'text-align': 'justify'};
+  final float = el('i', 1, 1);
+  for (final (name, children, style, width, bands, rows) in [
+    (
+      'justified text after a float',
+      ['漢字漢字漢字漢', float, '漢字漢字'],
+      justify,
+      60.0,
+      null,
+      [('漢字漢字漢字', 0, 0), ('漢', 30, 10), ('漢字', 40, 10), ('漢字', 0, 20)],
+    ),
+    (
+      'justified text after a line break',
+      ['漢字漢字漢字漢字漢字漢字', el('br', 1, 2), '漢字漢字漢字漢字'],
+      justify,
+      60.0,
+      null,
+      [('漢字漢字漢字', 0, 0), ('漢字漢字漢字', 0, 10), ('漢字漢字漢字', 0, 20), ('漢字', 0, 30)],
+    ),
+  ]) {
+    test('rows keep their own text: $name', () {
+      final (box, scene) = paragraph(children, style);
+      scene.measure.measure(box, width, -1, width, maxContent, -1, bands);
+      final parts = [...box.flow!.latest!.parts.whereType<TextPart>()]
+        ..sort(
+          (a, b) => a.piece == b.piece ? a.from - b.from : a.piece - b.piece,
+        );
+      expect([
+        for (final part in parts)
+          (
+            part.text(box.pieces!),
+            part.rect.left,
+            part.rect.center.dy ~/ 10 * 10,
+          ),
+      ], rows);
+    });
+  }
 }

@@ -607,10 +607,10 @@ final class LinePlacer(
         : unit.width + unit.space + spread * (_spaces(unit) + unit.lead);
     final last = _parts.lastOrNull;
     if (last is TextPart &&
+        last.piece == unit.piece &&
         (unit.gaps == null ||
             stretches(piece.text.substring(unit.from, unit.to)) ==
                 stretches(piece.text.substring(last.from, last.to))) &&
-        last.piece == unit.piece &&
         last.rtl == unit.level.isOdd &&
         (last.rtl ? last.from == unit.to : last.to == unit.from) &&
         !unit.tab &&
