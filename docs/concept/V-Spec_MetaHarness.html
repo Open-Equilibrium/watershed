@@ -264,7 +264,7 @@ meta metrics ...</code></pre>
             <li>Both hosts are signed in to the Liquid account (ADR-0285).</li>
             <li>Meta-Harness on the receiving host has its T3 issue a pairing code, as that T3's owner, at the access level it sets for that host (ADR-0300).</li>
             <li>The receiving Meta-Harness gives the linking Meta-Harness its T3's tailnet address and the code over its host pairing, which carries persistent agents later (ADR-0350).</li>
-            <li>That Meta-Harness runs <code>t3 environment link --from -</code> with the address and the code on stdin, never on the command line (ADR-0325), and the access level its policy sets.</li>
+            <li>That Meta-Harness runs <code>t3 environment link --from -</code> with the address and the code on stdin, never on the command line (<a href="../../SECURITY.md#pairing-and-revocation">pairing</a>), and the access level its policy sets.</li>
             <li>The linking T3 signs in to the other T3's <code>/mcp</code> as an OAuth client and keeps the token in its secret store; the receiving T3 lists it under Settings → Connections, where it can be revoked.</li>
           </ol>
           <p class="muted">Linked work cannot use the receiving host's own links, so every pair of hosts gets its own link, six for three hosts; Meta-Harness adds and removes them.</p>

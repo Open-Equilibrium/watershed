@@ -16,7 +16,7 @@ Use the [milestone criteria](PLAN.md) plus these checks.
 
 ## Development toolchain
 
-Use [Node](.node-version) and [pnpm](package.json) pins for development and CI. Watershed ships no Node runtime of its own (ADR-0001). T3 supplies its own runtime. Ubuntu also tests tooling and HTML rendering at the declared Node minimum. [The Python launcher](scripts/run-python.mjs) checks for Python ≥3.11 (TOML) without installing it.
+Use [Node](.node-version) and [pnpm](package.json) pins for development and CI. Watershed ships no Node runtime of its own, since pinned T3 already brings one. Ubuntu also tests tooling and HTML rendering at the declared Node minimum. [The Python launcher](scripts/run-python.mjs) checks for Python ≥3.11 (TOML) without installing it.
 
 Run from the root with a private target directory. Stop if any prerequisite fails. [The runner](scripts/run-isolated-rust-test.mjs) gives each executable a temporary private `WATERSHED_TEST_USER_HOME`, preserves the parent environment and cleans up. For Cargo tests pass `--config .cargo/test-isolation.toml`. Nextest needs the runner inline; it [ends a test](.config/nextest.toml) that runs far longer than the longest, and the runner ends what that test started. A workspace test build also makes the App worker; before tests of single packages and Flutter tests build it into the same target with `cargo build --locked --workspace --all-features --bin liquid-app-worker`.
 
@@ -35,7 +35,7 @@ Flutter builds including tests compile the bridge via native_toolchain_rust and 
 
 ### App tests on the real core
 
-`flutter test` builds the bridge library with its [test entry](GLOSSARY.md) through [the hook](liquid/app/hook/build.dart), once per checkout and again when Rust sources change, so no test runs on an old library. Test replicas never wait for the disk.
+`flutter test` builds the bridge library with its [test entry](GLOSSARY.md) through [the hook](liquid/app/hook/build.dart), once per checkout and again when Rust sources change, so no test runs on an old library. App tests run on the real Rust core, because a Dart copy of it could drift unseen. Rejected: scenario files shared with a fake check only what they cover; integration tests on the built app are slow and keep the fake. Test replicas never wait for the disk.
 
 - `CoreKit` in [core_kit.dart](liquid/app/test/core_kit.dart) shows a Page made of parts. `kit.id('amount')` gives the real ID of a named field, row or option, `kit.change` writes as from elsewhere and `kit.core` reads the core.
 - [CoreWorkspace](liquid/app/test/core_workspace.dart) opens a fresh Workspace and forces only what the core cannot produce on demand: held (`gate`, `holds`), late (`deferReads`), refused (`refuse…`) and replaced (`answers`) answers. It never computes one. `agent` runs a `liq` command as the built-in agent and `pass` lets time pass for the core.
@@ -72,7 +72,7 @@ LIQUID_APP=<built Liquid.app> META="$CARGO_TARGET_DIR/release/meta" \
 
 ### CI reuse
 
-[CI reuse](scripts/ci-main.mjs) does not repeat a group of jobs that passed on the same Git tree in our own workflow and repository (ADR-0418). The groups are Checks, Linux Rust, Linux Liquid, Windows, macOS Rust and macOS Liquid.
+[CI reuse](scripts/ci-main.mjs) does not repeat a group of jobs that passed on the same Git tree in our own workflow and repository, because 34 of 55 pull request runs repeated a green one. The groups are Checks, Linux Rust, Linux Liquid, Windows, macOS Rust and macOS Liquid.
 
 | Run | Counts as proof | Can skip |
 |---|---|---|
@@ -82,4 +82,4 @@ LIQUID_APP=<built Liquid.app> META="$CARGO_TARGET_DIR/release/meta" \
 - A run counts only if it ended, began at most 24 hours ago and has every job of the group green in its last attempt. Of several runs on request for a tree only the one whose last attempt began latest counts.
 - The tree covers the workflow, the selector, the gate, the lockfiles and the tests, so the same tree means the same checks. A skipped job proves nothing for a later run.
 - Every selected job runs for a pull request from a fork, for a change of a workflow, `ci-main.mjs`, `ci-product-scope.mjs` or `gate.mjs`, and whenever a lookup fails or a result is in doubt.
-- Only the step that looks up runs gets the job's read-only token, never for a fork.
+- Only the step that looks up runs gets the job's read-only token, never for a fork. The repository is public and the steps of our own pull requests already had that token. Check names, ruleset and permissions stay as they were.
