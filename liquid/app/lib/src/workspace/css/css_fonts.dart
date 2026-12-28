@@ -2,6 +2,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/widgets.dart' show StringCharacters;
+
 import '../../theme/families.dart';
 import 'css_limits.dart';
 import 'css_symbols.dart';
@@ -409,6 +411,50 @@ final class const CssFonts([
     final first = families.first;
     return _missed[(first, code)] ??=
         _boxed(first, .fromCharCode(code)) == _boxed(first, '\uffff');
+  }
+
+  static final _composed = <(String, String), bool>{};
+
+  static bool _composes(String family, Iterable<int> codes) {
+    if (codes.length < 2 || codes.length > 16) return false;
+    if (_composed.length > maxShapes) _composed.clear();
+    final letter = String.fromCharCodes(codes);
+    return _composed[(family, letter)] ??= () {
+      final apart = codes.fold(
+        0.0,
+        (sum, code) => sum + _boxed(family, .fromCharCode(code)).$1,
+      );
+      return (_boxed(family, letter).$1 - apart).abs() > 0.01;
+    }();
+  }
+
+  Set<int> lacking(List<Object?> faces, String text) {
+    final found = <int>{};
+    var start = 0;
+    for (final letter in text.characters) {
+      final codes = letter.runes.toList();
+      final picks = [
+        for (final (at, code) in codes.indexed)
+          pick(
+            faces,
+            code,
+            emoji: at + 1 < codes.length && codes[at + 1] == 0xfe0f,
+          ).families,
+      ];
+      final missed = [
+        for (final (at, code) in codes.indexed)
+          if (misses(picks[at], code)) start + at,
+      ];
+      final marks = missed.where((at) => isMark(codes[at - start]));
+      final family = picks.first.first;
+      final whole =
+          marks.length < missed.length &&
+          picks.every((families) => families.first == family) &&
+          _composes(family, codes.where((code) => !isMark(code)));
+      found.addAll(whole ? marks : missed);
+      start += codes.length;
+    }
+    return found;
   }
 
   static const _lenders = [

@@ -233,7 +233,7 @@ final class TextShaper(final AppInk ink) {
   static String _sample(int code) => switch (code) {
     0x23 || 0x2a || >= 0x30 && < 0x3a => '1\ufe0f\u20e3',
     >= 0x3400 && < 0xa000 => '水',
-    >= 0xac00 && < 0xd7a4 => '한',
+    >= 0x1100 && < 0x1200 || >= 0xac00 && < 0xd7a4 => '한',
     >= 0x3040 && < 0x3100 => 'か',
     >= 0x1f1e6 && < 0x1f200 => '🇦🇹',
     _ => .fromCharCode(code),
@@ -251,6 +251,7 @@ final class TextShaper(final AppInk ink) {
     final own = _metricsOf(style);
     final home = fonts.pick(style.faces, 0x20).families.first;
     final codes = text.runes.toList();
+    late final lacking = fonts.lacking(style.faces, text);
     for (final (index, code) in codes.indexed) {
       final emoji = index + 1 < codes.length && codes[index + 1] == 0xfe0f;
       if (code < 0x300 && !emoji && !ranged || CssStyle.attached(code)) {
@@ -258,7 +259,9 @@ final class TextShaper(final AppInk ink) {
       }
       if (found.containsKey(code)) continue;
       final pick = fonts.pick(style.faces, code, emoji: emoji);
-      if (fonts.misses(pick.families, code)) continue;
+      if (fonts.misses(pick.families, code) && lacking.contains(index)) {
+        continue;
+      }
       final metrics = _metricsOf(
         style,
         lent: fonts,
