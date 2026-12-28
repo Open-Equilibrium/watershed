@@ -138,7 +138,8 @@ bool keepLayout(Box old, Box next) {
       ..columns = a.columns
       ..lines = a.lines
       ..basis = a.basis
-      ..node = a.node;
+      ..node = a.node
+      ..window = a.window;
     if (a.layout case final layout?) {
       b.layout = layout;
       layout.boxes[a.node] = b;

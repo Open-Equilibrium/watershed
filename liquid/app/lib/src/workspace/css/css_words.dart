@@ -1,5 +1,6 @@
 import 'css_box.dart';
 import 'css_kinds.dart';
+import 'css_svg_shape.dart';
 
 String labelOf(Box box) {
   for (final name in ['aria-label', 'alt', 'title', 'placeholder']) {
@@ -19,23 +20,27 @@ String? titleOf(Box box) {
 
 String wordsOf(Box box) {
   if (box.isText) {
-    return [
-      for (final piece in box.pieces!)
-        piece.holds ? wordsOf(piece.host) : piece.text,
-    ].join().trim();
+    return [for (final piece in box.pieces!) spokenOf(piece, box.parent)]
+        .join()
+        .trim();
   }
   return [
     for (final child in box.children)
-      if (!child.shape && child.props['aria-hidden'] == null) wordsOf(child),
+      if (!child.shape && !unspoken(child, box)) wordsOf(child),
   ].where((part) => part.isNotEmpty).join(' ');
 }
 
-bool unspoken(Box box) {
-  for (Box? up = box; up != null; up = up.parent) {
-    final hidden = up.props['aria-hidden'];
-    if (hidden == true || hidden == 'true' || !up.style.visible) return true;
-  }
-  return false;
+String spokenOf(Piece piece, [Box? within]) {
+  if (unspoken(piece.host, within)) return ' ';
+  if (piece.holds) return wordsOf(piece.host);
+  return piece.text.isEmpty || piece.host.style.visible ? piece.text : ' ';
 }
+
+bool unspoken(Box box, [Box? within]) => box.chain
+    .takeWhile((up) => !identical(up, within))
+    .any(
+      (up) =>
+          undrawn(up) || const {true, 'true'}.contains(up.props['aria-hidden']),
+    );
 
 bool isRegion(Box box) => !box.acts && box.handler('onClick') == null;

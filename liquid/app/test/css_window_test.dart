@@ -373,6 +373,44 @@ void main() {
     expect(motion.sample(look(0), 5).n('opacity'), 0.75);
   });
 
+  test('a transition is cancelled and reversed as CSS says', () {
+    CssStyle look(Map<String, Object?> more, [String over = 'visibility']) =>
+        CssStyle({
+          ...more,
+          'transition-property': [
+            [over],
+          ],
+          'transition-duration': const [1],
+          'transition-delay': const [0],
+        });
+    const seen = {'visibility': 'visible'};
+    const gone = {'visibility': 'hidden'};
+    const dim = {'opacity': 0};
+    final (plain, hidden) = (look(seen), look(gone));
+    final motion = Motion()..retarget(plain, hidden, 0);
+    expect(motion.sample(hidden, 0.75).visible, isTrue);
+    motion.retarget(hidden, look(gone, 'opacity'), 0.75);
+    expect(motion.sample(look(gone, 'opacity'), 0.75).visible, isFalse);
+    expect(motion.happened, isEmpty);
+
+    final back = Motion()..retarget(hidden, plain, 0);
+    expect(back.sample(plain, 0.25).visible, isTrue);
+    back.retarget(plain, hidden, 0.25);
+    expect(back.sample(hidden, 0.45).visible, isTrue);
+    expect(back.sample(hidden, 0.55).visible, isFalse);
+    expect(back.happened.single.time, 0.25);
+
+    final (clear, faded) = (look(const {}, 'opacity'), look(dim, 'opacity'));
+    final fade = Motion()..retarget(clear, faded, 0);
+    fade.sample(faded, 0.6);
+    fade.retarget(faded, clear, 0.6);
+    fade.sample(clear, 0.9);
+    fade.retarget(clear, faded, 0.9);
+    expect(fade.sample(faded, 0.9).opacity, closeTo(0.7, 1e-9));
+    expect(fade.sample(faded, 1.59).opacity, greaterThan(0));
+    expect(fade.sample(faded, 1.61).opacity, 0);
+  });
+
   testWidgets('scrolling and the end of a transition are heard', (
     tester,
   ) async {

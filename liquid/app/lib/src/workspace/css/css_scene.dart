@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' show Picture;
@@ -40,6 +41,8 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
   double now = 0;
   bool still = false;
   void Function(Box box, Milestone moment)? happened;
+  void Function()? hid;
+  var _hiding = false;
   List<Box> movers = [];
   List<Box> canvases = [];
   List<Box> widgetBoxes = [];
@@ -233,7 +236,13 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
         happened?.call(box, moment);
       }
     }
+    _tell();
     notifyListeners();
+  }
+
+  void _tell() {
+    if (_hiding) hid?.call();
+    _hiding = false;
   }
 
   void _sample(List<Box> movers) {
@@ -248,6 +257,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
         along: _along(box),
       );
       if (identical(before, next)) continue;
+      _hiding |= before.visible != next.visible;
       box.style = next;
       for (final child in box.children) {
         if (child.isText) child.style = next;
@@ -352,6 +362,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
   Size layout(double width) {
     _place(width);
     if (_followers.isNotEmpty) _sample(_followers);
+    if (_hiding) scheduleMicrotask(_tell);
     if (relayout) _place(width);
     for (final box in root!.all) {
       if (box.base.snaps != null) _snap(box);

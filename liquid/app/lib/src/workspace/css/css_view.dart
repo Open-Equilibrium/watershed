@@ -88,8 +88,9 @@ class CssViewState()
       unawaited(AppLinks.visit(context, href, refused: widget.app.refused));
     },
     pressed: _files.pressed,
+    land: (box) => _asks.land(box),
   );
-  late final _asks = CssAsks(
+  late final CssAsks _asks = CssAsks(
     app: widget.app,
     elements: elements,
     input: input,
@@ -145,6 +146,9 @@ class CssViewState()
       _events.send([
         CssStep(on, box, value: {kind: name, 'elapsedTime': tidy(time)}),
       ]);
+    };
+    scene.hid = () {
+      if (mounted) setState(() {});
     };
     HardwareKeyboard.instance.addHandler(input.pressedKey);
     WidgetsBinding.instance.addPostFrameCallback(_follow);

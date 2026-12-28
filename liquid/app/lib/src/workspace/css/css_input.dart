@@ -19,6 +19,7 @@ import 'css_notes.dart';
 import 'css_presses.dart';
 import 'css_scene.dart';
 import 'css_scroll.dart';
+import 'css_svg_shape.dart';
 import 'css_touch.dart';
 import 'css_value.dart';
 
@@ -49,6 +50,7 @@ final class CssInput({
   required final void Function() restyle,
   required final void Function(String href) visit,
   required final void Function(Box box) pressed,
+  required final void Function(Box box) land,
 }) {
   this {
     FocusManager.instance.addListener(_refocused);
@@ -486,7 +488,8 @@ final class CssInput({
           box.isLayer ||
           box.props['tabIndex'] != null ||
           box.handler('onClick') != null ||
-          box.handler('onKeyDown') != null);
+          box.handler('onKeyDown') != null) &&
+      !box.chain.any(undrawn);
 
   void focus(Box box) {
     if (used && focusable(box)) focusOf(box).requestFocus();
@@ -516,6 +519,7 @@ final class CssInput({
 
   void leave(Box given, {required bool back}) {
     final box = now(given);
+    if (!focusOf(box).hasFocus) return;
     final modal = box.layer;
     final id = box.id ?? 0;
     final stops = [

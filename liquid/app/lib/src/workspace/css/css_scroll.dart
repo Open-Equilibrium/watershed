@@ -217,6 +217,17 @@ final class CssScroll(
     }
   }
 
+  void show(Box scroller, Box box, Rect seen) {
+    final Rect(:topLeft, :size) = scroller.inner;
+    final at = pagedArea(box, seen.shift(-topLeft), scroller, size);
+    to(
+      scroller,
+      scroller.scroll.dx + _far('focus', at.left, at.right, size.width),
+      scroller.scroll.dy + _far('focus', at.top, at.bottom, size.height),
+      smooth: false,
+    );
+  }
+
   void revealPage(Rect place, String block, {bool? smooth}) {
     final page = this.page;
     if (page == null || !page.hasPixels) return;
@@ -240,6 +251,9 @@ final class CssScroll(
         'start' => from,
         'end' => to - room,
         'center' => (from + to - room) / 2,
+        'focus' when to <= 0 || from >= room => (from + to - room) / 2,
+        'focus' when from <= 0 && to >= room => 0,
+        'focus' when to - from > room => from > 0 ? from : to - room,
         _ when from < 0 => from,
         _ when to > room => to - room,
         _ => 0,

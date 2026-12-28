@@ -21,7 +21,7 @@ Box? hitSvg(Box svg, Offset at, Rect rect) {
 
 Box? _hit(List<Box> shapes, Offset at, Rect view) {
   for (final box in shapes.reversed) {
-    if (undrawnShapes.contains(box.tag) || !box.style.touchable) continue;
+    if (undrawn(box) || !box.style.touchable) continue;
     var local = at;
     if (shapeMatrix(box, view) case final matrix?) {
       final inverse = Matrix4.tryInvert(matrix);
@@ -52,7 +52,7 @@ Box? _hit(List<Box> shapes, Offset at, Rect view) {
       if (found != null) return found;
       continue;
     }
-    if (!outlinedShapes.contains(box.tag)) continue;
+    if (!outlinedShapes.contains(box.tag) || !box.style.visible) continue;
     final path = pathOf(box, view.size);
     if (fills(box) && path.contains(local)) return box;
     final reach = math.max(3, strokeOf(box, view.size) / 2 + 1);

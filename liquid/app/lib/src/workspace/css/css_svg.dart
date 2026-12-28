@@ -66,7 +66,7 @@ final class SvgPainter(
 
   void _shape(Canvas canvas, Box box) {
     final style = box.style;
-    if (undrawnShapes.contains(box.tag) || style.display == 'none') return;
+    if (undrawn(box)) return;
     _grown = math.max(_density(canvas), 1e-3);
     final matrix = shapeMatrix(box, view, worded: _worded);
     final dressed = SvgEffects.on(box);

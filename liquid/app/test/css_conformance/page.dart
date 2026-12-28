@@ -92,6 +92,7 @@ final class CasePage(
   final double width, {
   required final bool dark,
   required final double scale,
+  final Widget Function(Widget app)? around,
 }) {
   final _workspace = CssWorkspace();
   String? refusal;
@@ -159,7 +160,9 @@ final class CasePage(
                   alignment: .topLeft,
                   child: SizedBox(
                     width: width,
-                    child: CssView(app: _app),
+                    height: around == null ? null : _screen,
+                    child:
+                        around?.call(CssView(app: _app)) ?? CssView(app: _app),
                   ),
                 ),
               ),

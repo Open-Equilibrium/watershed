@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/painting.dart';
+import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import 'css_area_lines.dart';
 import 'css_box.dart';
@@ -70,8 +71,8 @@ final class CssElements(
   }
 
   List<double> _measure(Box box) {
-    final (held, line) = _shape(box);
-    final outer = _global(held, line);
+    final (held, line) = shape(box);
+    final outer = global(held, line);
     final (inner, content) = (box.inner, box.contentRect);
     final (area, whole) = (_area(box), line.size);
     final range = area?.range ?? textOf(box)?.range ?? box.scrollRange;
@@ -98,7 +99,7 @@ final class CssElements(
     return _areas[box.token] = AreaSize(box, scene.measure.shaper, words);
   }
 
-  (Box, Rect) _shape(Box box) {
+  (Box, Rect) shape(Box box) {
     if (box.node >= 0 || box.anchor != null || identical(box, scene.root)) {
       return (box, box.rect);
     }
@@ -115,7 +116,7 @@ final class CssElements(
     return (box, .zero);
   }
 
-  Rect _global(Box box, Rect rect) => placed(scene.root!, box, rect);
+  Rect global(Box box, Rect rect) => placed(scene.root!, box, rect);
 
   Offset _offset(Box box) {
     var at = box.pos;
@@ -130,7 +131,7 @@ final class CssElements(
     var seen = outer.intersect(scene.whole);
     if (window case final window?) seen = seen.intersect(window);
     for (var up = box.anchor; up != null; up = up.anchor) {
-      if (up.clips) seen = seen.intersect(_global(up, up.inner));
+      if (up.clips) seen = seen.intersect(global(up, up.inner));
     }
     return seen.width < 0 || seen.height < 0
         ? const .fromLTWH(0, 0, -1, -1)
@@ -138,7 +139,12 @@ final class CssElements(
   }
 
   Rect place(Box box) {
-    final (held, line) = _shape(box);
-    return _global(held, line);
+    final (held, line) = shape(box);
+    return global(held, line);
   }
+
+  Rect within(Box scroller, Box box, Rect part) => MatrixUtils.transformRect(
+    Matrix4.tryInvert(placeOf(scene.root!, scroller)) ?? .identity(),
+    global(box, part),
+  );
 }

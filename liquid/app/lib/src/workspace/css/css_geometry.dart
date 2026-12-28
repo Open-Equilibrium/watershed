@@ -13,6 +13,9 @@ import 'css_value.dart';
 bool pinned(Box box) =>
     box.style.position == 'fixed' && box.anchor?.window != null;
 
+bool keepsUp(Box box) =>
+    pinned(box) && _following(box).dy == box.anchor!.window!.from;
+
 Offset _following(Box box) {
   if (!pinned(box)) return .zero;
   final (:from, view: _, :tall) = box.anchor!.window!;

@@ -38,7 +38,7 @@ Rect _held(Box box, Rect view, Rect? Function() bounds) =>
     : Offset.zero & view.size;
 
 Rect? boundsOf(Box box, Rect view, [WordBounds? worded]) {
-  if (undrawnShapes.contains(box.tag) || box.style.display == 'none') {
+  if (undrawn(box)) {
     return null;
   }
   switch (box.tag) {

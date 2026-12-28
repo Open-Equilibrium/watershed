@@ -1,11 +1,15 @@
 import 'dart:async';
 import 'dart:ui';
 
+import 'package:flutter/scheduler.dart';
+
 import '../app_address.dart';
 import '../app_view.dart';
 import 'css_bitmap.dart';
+import 'css_box.dart';
 import 'css_elements.dart';
 import 'css_files.dart';
+import 'css_geometry.dart';
 import 'css_input.dart';
 import 'css_limits.dart';
 import 'css_scroll.dart';
@@ -98,16 +102,7 @@ final class CssAsks({
         [final String block, final String inline, final bool? smooth],
       ):
         scrolls.reveal(box, block, inline, smooth: smooth);
-        if (input.used) {
-          final page = elements.window ?? .zero;
-          final place = pagedArea(
-            box,
-            elements.place(box).shift(-page.topLeft),
-            elements.scene.root!,
-            page.size,
-          );
-          scrolls.revealPage(place, block, smooth: smooth);
-        }
+        if (input.used) _page(box, elements.place(box), block, smooth);
       case ('focus', _):
         input.focus(box);
       case ('select', [final int from, final int to]):
@@ -123,6 +118,34 @@ final class CssAsks({
       case ('release', _):
         input.release(box);
     }
+  }
+
+  void land(Box box) {
+    if (elements.scene.relayout) {
+      return SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (input.focusOf(box).hasFocus) land(input.now(box));
+      });
+    }
+    var (from, seen) = elements.shape(box);
+    for (Box? up = from; up != null; up = up.anchor) {
+      if (keepsUp(up)) return;
+      if (!up.clips || identical(up, from)) continue;
+      var at = elements.within(up, from, seen);
+      if (up.style.scrolls) {
+        scrolls.show(up, box, at);
+        at = elements.within(up, from, seen);
+      }
+      seen = at.overlaps(up.inner) ? at.intersect(up.inner) : at;
+      from = up;
+    }
+    _page(box, elements.global(from, seen), 'focus', false);
+  }
+
+  void _page(Box box, Rect place, String block, bool? smooth) {
+    final page = elements.window ?? .zero;
+    final at = place.shift(-page.topLeft);
+    final area = pagedArea(box, at, elements.scene.root!, page.size);
+    scrolls.revealPage(area, block, smooth: smooth);
   }
 
   void _failed(String message) => app.refused(
