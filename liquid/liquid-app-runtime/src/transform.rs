@@ -2,10 +2,10 @@ use crate::{AppError, AppSource, css, error::build as build_error, is_asset, nam
 use oxc_allocator::Allocator;
 use oxc_codegen::{Codegen, CodegenOptions};
 use oxc_diagnostics::Diagnostic;
-use oxc_parser::Parser;
+use oxc_parser::{ParseOptions, Parser, ParserReturn};
 use oxc_semantic::{Scoping, SemanticBuilder};
 use oxc_span::{SourceType, Span};
-use oxc_syntax::module_record::{ExportExportName, ImportImportName};
+use oxc_syntax::module_record::{ExportExportName, ImportImportName, ModuleRecord};
 use oxc_transformer::{JsxOptions, JsxRuntime, TransformOptions, Transformer};
 use std::{
     borrow::Cow,
@@ -107,12 +107,26 @@ fn literal(given: &str) -> Option<String> {
     (!inner.contains('\\') && !inner.contains("${")).then(|| inner.to_owned())
 }
 
+fn parse<'a>(allocator: &'a Allocator, source: &'a str, kind: SourceType) -> ParserReturn<'a> {
+    Parser::new(allocator, source, kind)
+        .with_options(ParseOptions {
+            build_module_record: true,
+            ..ParseOptions::default()
+        })
+        .parse()
+}
+
+fn record<'p, 'a>(parsed: &'p ParserReturn<'a>) -> &'p ModuleRecord<'a> {
+    let record = parsed.module_record.as_ref();
+    record.expect("the parser is told to build the module record")
+}
+
 fn sdk_exports() -> &'static BTreeSet<String> {
     static EXPORTS: OnceLock<BTreeSet<String>> = OnceLock::new();
     EXPORTS.get_or_init(|| {
         let allocator = Allocator::default();
-        let parsed = Parser::new(&allocator, SDK_SOURCE, SourceType::mjs()).parse();
-        let entries = parsed.module_record.local_export_entries.iter();
+        let parsed = parse(&allocator, SDK_SOURCE, SourceType::mjs());
+        let entries = record(&parsed).local_export_entries.iter();
         entries
             .filter_map(|entry| match &entry.export_name {
                 ExportExportName::Name(name) => Some(name.name.to_string()),
@@ -153,8 +167,8 @@ pub fn build(path: &str, source: &str) -> Result<Built, AppError> {
     };
     let source_type = SourceType::from_path(path).unwrap_or_default();
     let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, source, source_type).parse();
-    let record = &parsed.module_record;
+    let parsed = parse(&allocator, source, source_type);
+    let record = record(&parsed);
     if let Some(diagnostic) = parsed.diagnostics.first() {
         return Err(located(path, source, diagnostic));
     }

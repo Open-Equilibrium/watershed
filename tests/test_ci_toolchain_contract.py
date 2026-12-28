@@ -21,7 +21,7 @@ ACTION_PINS = {
     "actions/cache/save": CACHE,
     "actions/upload-artifact": "cf430e030ddbb5b0abf93d22962f4752f3646cd9",
     "actions/download-artifact": "9000827ccba6bdab643e8b6fd33ac0654aef8333",
-    "taiki-e/install-action": "501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c",
+    "taiki-e/install-action": "f3a5dec8ce3745cc672898b7480dc5425573cb87",
 }
 RUST = "needs.scope.outputs.rust == 'true'"
 MAC_RUST, MAC_FLUTTER, MAC_APP, MAC_INSTALLER = (
