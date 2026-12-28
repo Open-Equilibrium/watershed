@@ -4,6 +4,9 @@ pub(crate) fn mean(numbers: impl Iterator<Item = f64>) -> f64 {
     let mut digits = [0_i128; 67];
     let mut count = 0;
     for number in numbers {
+        if !number.is_finite() {
+            return number;
+        }
         let bits = number.to_bits();
         let exponent = (bits >> 52 & 0x7ff) as usize;
         let hidden = i64::from(exponent != 0) << 52;

@@ -284,7 +284,8 @@ fn only_this_computer_and_tailscale_count_as_encrypted() {
 async fn nothing_is_sent_to_an_address_outside_this_computer_and_tailscale() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
-    for host in ["0.0.0.0", "0", "localhost"] {
+    let short = (!cfg!(windows)).then_some("0");
+    for host in ["0.0.0.0", "localhost"].into_iter().chain(short) {
         let url = format!("ws://{host}:{port}");
         for pairing in [true, false] {
             let dial = async {

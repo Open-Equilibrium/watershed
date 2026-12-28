@@ -137,6 +137,7 @@ fn excel_functions_read_references_and_ranges() {
         ("SUM(1e308, 1e308)", "#NUM!"),
         ("PRODUCT(1e200, 1e200)", "#NUM!"),
         ("1e309", "#NUM!"),
+        ("AVERAGE(\"1e309\", 0)", "#NUM!"),
         ("IF(SUM(1e308, 1e308) > 0, 1, 2)", "#NUM!"),
         ("MEDIAN(1e308, 1e308)", "1E+308"),
         (

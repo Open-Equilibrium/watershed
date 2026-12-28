@@ -1181,7 +1181,7 @@ fn joined_typing_reads_and_undoes_like_one_action_per_key() {
 }
 
 #[test]
-fn many_edits_at_once_take_work_in_proportion_to_their_text() {
+fn many_insertions_at_once_take_work_in_proportion_to_their_text() {
     let mut desk = Desk::with("");
     desk.key(letters(1, 0, "x")).unwrap();
     let edits = (0..256).map(|n| letters(2 + 2 * n, 0, "🦀")).collect();
