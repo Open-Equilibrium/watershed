@@ -186,24 +186,24 @@ importers:
   .:
     devDependencies:
       clawpatch:
-        specifier: 0.8.5
-        version: 0.8.5
+        specifier: 0.8.7
+        version: 0.8.7
       playwright:
         specifier: 1.66.1
         version: 1.66.1
 
 packages:
 
-  clawpatch@0.8.5:
-    resolution: {integrity: sha512-uQ10jP62mElkiKhVPP4U/0RmSTafrDOcQaTsWV6olS4E7eqNY+3s/HS5/afIZ+nste45u+0iBxSKkH44CV+KjA==}
+  clawpatch@0.8.7:
+    resolution: {integrity: sha512-WbYDiad5E952IC0q/qtq4uCh+tyYkvpYUtBb/WyHI5wubEFAGeCiAvmZrxaH+7IwnFgI4f1J7pjwo85XisBjUw==}
     engines: {node: '>=22'}
     hasBin: true
 
   graceful-fs@4.2.11:
     resolution: {integrity: sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==}
 
-  js-tokens@10.0.2:
-    resolution: {integrity: sha512-DXL98F5NsFBwDz7kcb4UUlrg9ePDgBCPjK4inUYi5gahxsTrKNW8Oh6F3WAuh7hntbP41EL/DkUYccRsDfLQLQ==}
+  js-tokens@10.0.3:
+    resolution: {integrity: sha512-hnxC4JqFGFv1VxK/R5b7j+0IrrwQlaGkMk/QDe6Ft3J58/5EPrsIMuvjwoxGwtemG98IKH0XtgE1nBOxfImggA==}
 
   playwright-core@1.66.1:
     resolution: {integrity: sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg==}
@@ -230,15 +230,15 @@ packages:
 
 snapshots:
 
-  clawpatch@0.8.5:
+  clawpatch@0.8.7:
     dependencies:
-      js-tokens: 10.0.2
+      js-tokens: 10.0.3
       proper-lockfile: 4.1.2
       zod: 4.6.7
 
   graceful-fs@4.2.11: {}
 
-  js-tokens@10.0.2: {}
+  js-tokens@10.0.3: {}
 
   playwright-core@1.66.1: {}
 
