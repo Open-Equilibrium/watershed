@@ -1140,12 +1140,7 @@ fn a_draft_leaves_every_column_a_person_added_whatever_its_kind() {
     let goals = table(&mut w, &page, "Goals").0;
     let goal = row(&mut w, &goals);
     let title = w.database(&goals).unwrap().unwrap().fields[0].id.clone();
-    let link = Mutation::SetFieldLink {
-        block: habits.clone(),
-        field: own[8].clone(),
-        table: Some(goals.clone()),
-    };
-    apply(&mut w, link).unwrap();
+    set_field_link(&mut w, &habits, &own[8], &goals);
     for (at, cell) in [
         (0, Cell::Text("kept".into())),
         (1, Cell::Number(7.0)),
@@ -1383,15 +1378,7 @@ fn an_app_links_no_row_of_a_table_its_caller_may_not_read() {
     let buyers = table_in_area(&mut w, &area, "Secret buyers");
     let orders = table_in_area(&mut w, &area, "Orders");
     let buyer = field(&mut w, &orders, "Buyer", FieldKind::Link);
-    apply(
-        &mut w,
-        Mutation::SetFieldLink {
-            block: orders.clone(),
-            field: buyer.clone(),
-            table: Some(buyers.clone()),
-        },
-    )
-    .unwrap();
+    set_field_link(&mut w, &orders, &buyer, &buyers);
     let (ada, order) = (row(&mut w, &buyers), row(&mut w, &orders));
     let (app, _) = create_app(&mut w, &page, TIES);
     apply(

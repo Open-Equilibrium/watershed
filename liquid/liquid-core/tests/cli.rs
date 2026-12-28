@@ -400,12 +400,7 @@ fn an_agent_proposes_a_move_and_learns_nothing_of_a_table_it_may_not_open() {
     section(&mut w, &own, None, "Steps");
     let (epics, _) = table(&mut w, &page, "Epics");
     let link = field(&mut w, &epics, "Ticket", FieldKind::Link);
-    let target = Mutation::SetFieldLink {
-        block: epics.clone(),
-        field: link.clone(),
-        table: Some(tickets.clone()),
-    };
-    apply(&mut w, target).unwrap();
+    set_field_link(&mut w, &epics, &link, &tickets);
     let epic = row(&mut w, &epics);
     set_cell(&mut w, &epics, &epic, &link, Cell::Links(vec![id.clone()]));
     let actor = scribe(&mut w, Template::CanEdit);
@@ -602,12 +597,7 @@ fn a_proposed_move_stores_no_name_and_tells_it_only_to_who_may_read_it() {
         let Created::Field(field) = created(&mut w, first) else {
             panic!("a field")
         };
-        let target = Mutation::SetFieldLink {
-            block: table.clone(),
-            field: field.clone(),
-            table: Some(secrets.clone()),
-        };
-        apply(&mut w, target).unwrap();
+        set_field_link(&mut w, table, &field, &secrets);
         field
     });
     let ticket = row(&mut w, &tickets);
@@ -675,12 +665,7 @@ fn history_never_tells_a_title_that_reads_a_table_out_of_reach() {
         };
         let ticket = row(&mut w, &block);
         if kind == FieldKind::Link {
-            let target = Mutation::SetFieldLink {
-                block: block.clone(),
-                field: first.clone(),
-                table: Some(secrets.clone()),
-            };
-            apply(&mut w, target).unwrap();
+            set_field_link(&mut w, &block, &first, &secrets);
             let linked = Cell::Links(vec![secret.clone()]);
             set_cell(&mut w, &block, &ticket, &first, linked);
         } else {
@@ -984,12 +969,7 @@ fn liq_reads_no_chart_that_counts_a_row_in_a_table_its_role_may_not_read() {
     let [epics, tickets, private] =
         ["Epics", "Tickets", "Private"].map(|name| table_in_area(&mut w, &area, name));
     let link = field(&mut w, &epics, "Ticket", FieldKind::Link);
-    let target = Mutation::SetFieldLink {
-        block: epics.clone(),
-        field: link.clone(),
-        table: Some(tickets.clone()),
-    };
-    apply(&mut w, target).unwrap();
+    set_field_link(&mut w, &epics, &link, &tickets);
     let [linked, loose] = [(); 2].map(|()| row(&mut w, &tickets));
     let epic = row(&mut w, &epics);
     let links = Cell::Links(vec![linked.clone()]);
@@ -1626,12 +1606,7 @@ fn a_batch_of_new_names_and_removals_reaches_the_rows_that_link_to_them() {
     for name in ["Tickets", "Bugs"] {
         let table = table_in_area(&mut w, &area, name);
         let link = field(&mut w, &table, "Epic", FieldKind::Link);
-        let to = Mutation::SetFieldLink {
-            block: table.clone(),
-            field: link.clone(),
-            table: Some(epics.clone()),
-        };
-        apply(&mut w, to).unwrap();
+        set_field_link(&mut w, &table, &link, &epics);
         let both = row(&mut w, &table);
         let two = Cell::Links(named[..2].to_vec());
         set_cell(&mut w, &table, &both, &link, two);

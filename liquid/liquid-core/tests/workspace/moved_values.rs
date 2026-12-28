@@ -22,15 +22,6 @@ fn first_field(w: &mut Workspace, table: &BlockId, name: &str, kind: FieldKind) 
     field
 }
 
-fn link_to(w: &mut Workspace, table: &BlockId, field: &FieldId, to: &BlockId) {
-    let target = Mutation::SetFieldLink {
-        block: table.clone(),
-        field: field.clone(),
-        table: Some(to.clone()),
-    };
-    apply(w, target).unwrap();
-}
-
 fn cell(w: &mut Workspace, table: &BlockId, row: &RowId, field: &FieldId) -> Option<Cell> {
     let rows = w.rows(table, &all()).unwrap().rows;
     let row = rows.iter().find(|known| known.id == *row).unwrap();
@@ -104,8 +95,8 @@ fn a_first_field_that_links_elsewhere_there_goes_into_the_page() {
     let acme = named(&mut s.w, &clients, "Acme");
     let client = first_field(&mut s.w, &s.tickets, "Client", FieldKind::Link);
     let vendor = first_field(&mut s.w, &s.requests, "Vendor", FieldKind::Link);
-    link_to(&mut s.w, &s.tickets, &client, &clients);
-    link_to(&mut s.w, &s.requests, &vendor, &vendors);
+    set_field_link(&mut s.w, &s.tickets, &client, &clients);
+    set_field_link(&mut s.w, &s.requests, &vendor, &vendors);
     let ticket = row(&mut s.w, &s.tickets);
     set_cell(
         &mut s.w,
@@ -532,7 +523,7 @@ fn told(first: bool) -> Told {
         true => first_field(&mut s.w, &s.tickets, "Client", FieldKind::Link),
         false => field(&mut s.w, &s.tickets, "Client", FieldKind::Link),
     };
-    link_to(&mut s.w, &s.tickets, &client, &clients);
+    set_field_link(&mut s.w, &s.tickets, &client, &clients);
     let text = field(&mut s.w, &s.requests, "Who", FieldKind::Text);
     let ticket = row(&mut s.w, &s.tickets);
     let held = Cell::Links(vec![acme.clone()]);

@@ -16,17 +16,6 @@ struct Sheet {
     rows: Vec<RowId>,
 }
 
-fn region() -> Region {
-    Region {
-        decimal: '.',
-        group: ',',
-        day_first: false,
-        currency: "USD".into(),
-        language: "en".into(),
-        months: Vec::new(),
-    }
-}
-
 fn copied(text: &str) -> Clipboard {
     Clipboard {
         text: Some(text.into()),
@@ -127,12 +116,7 @@ impl Sheet {
     }
 
     fn link(&mut self, field: usize, target: &BlockId) {
-        let link = Mutation::SetFieldLink {
-            block: self.table.clone(),
-            field: self.fields[field].clone(),
-            table: Some(target.clone()),
-        };
-        apply(&mut self.w, link).unwrap();
+        set_field_link(&mut self.w, &self.table, &self.fields[field], target);
     }
 
     fn customers(&mut self, names: &[&str]) -> (BlockId, FieldId, Vec<RowId>) {

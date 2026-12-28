@@ -412,12 +412,7 @@ fn an_agent_builds_nothing_on_a_table_its_role_cannot_read() {
     let page = desk.page.clone();
     let (tasks, _) = table(&mut desk.w, &page, "Tasks");
     let boss = field(&mut desk.w, &tasks, "Boss", FieldKind::Link);
-    let link = Mutation::SetFieldLink {
-        block: tasks.clone(),
-        field: boss.clone(),
-        table: Some(pay.clone()),
-    };
-    apply(&mut desk.w, link).unwrap();
+    set_field_link(&mut desk.w, &tasks, &boss, &pay);
     let cost = field(&mut desk.w, &tasks, "Cost", FieldKind::Formula);
     let formula = Mutation::SetFieldFormula {
         block: tasks,
@@ -505,12 +500,7 @@ fn no_change_tells_an_agent_that_a_table_it_cannot_read_was_deleted() {
     let page = desk.page.clone();
     let (tasks, view) = table(&mut desk.w, &page, "Tasks");
     let boss = field(&mut desk.w, &tasks, "Boss", FieldKind::Link);
-    let link = Mutation::SetFieldLink {
-        block: tasks.clone(),
-        field: boss.clone(),
-        table: Some(pay.clone()),
-    };
-    apply(&mut desk.w, link).unwrap();
+    set_field_link(&mut desk.w, &tasks, &boss, &pay);
     let area = desk.area.clone();
     let copied = common::page(&mut desk.w, &area, "Sums");
     let (sum, _) = section(&mut desk.w, &copied, None, "Paid");
