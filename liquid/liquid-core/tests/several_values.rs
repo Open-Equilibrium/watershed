@@ -240,12 +240,7 @@ fn a_value_added_again_stays_when_another_device_removes_it_at_once() {
 fn linked_rows_two_people_add_at_once_are_both_kept_in_the_order_they_were_added() {
     let mut t = tickets(&[&[], &[], &[]]);
     let link = field(&mut t.w, &t.table.clone(), "Epic", FieldKind::Link);
-    let target = Mutation::SetFieldLink {
-        block: t.table.clone(),
-        field: link.clone(),
-        table: Some(t.table.clone()),
-    };
-    apply(&mut t.w, target).unwrap();
+    set_field_link(&mut t.w, &t.table, &link, &t.table);
     let rows = t.rows.clone();
     let add = |t: &mut Tickets, to: usize, on: bool| {
         let at = (t.table.clone(), rows[0].clone(), link.clone());
@@ -774,12 +769,7 @@ fn links_stored_as_a_list_before_read_change_and_merge_like_new_ones() {
     let mut t = tickets(&[&[], &[], &[]]);
     let table = t.table.clone();
     let link = field(&mut t.w, &table, "Epic", FieldKind::Link);
-    let target = Mutation::SetFieldLink {
-        block: table.clone(),
-        field: link.clone(),
-        table: Some(table.clone()),
-    };
-    apply(&mut t.w, target).unwrap();
+    set_field_link(&mut t.w, &table, &link, &table);
     let rows = t.rows.clone();
     let t = t.edited(|doc| {
         let path = ["blocks", table.as_str(), "rows", rows[0].as_str(), "cells"];
@@ -1239,12 +1229,7 @@ impl Device {
         let epics = table_in_area(&mut t.w, &home, "Epics");
         let rows: Vec<RowId> = (0..VALUES).map(|_| row(&mut t.w, &epics)).collect();
         t.labels = field(&mut t.w, &t.table.clone(), "Epic", FieldKind::Link);
-        let target = Mutation::SetFieldLink {
-            block: t.table.clone(),
-            field: t.labels.clone(),
-            table: Some(epics.clone()),
-        };
-        apply(&mut t.w, target).unwrap();
+        set_field_link(&mut t.w, &t.table, &t.labels, &epics);
         let (table, row, link) = (t.table.clone(), t.rows[0].clone(), t.labels.clone());
         let t = t.edited(|doc| {
             let path = ["blocks", table.as_str(), "rows", row.as_str(), "cells"];
@@ -1537,12 +1522,7 @@ fn values_behave_like_a_plain_list_through_edits_merges_undo_and_the_limit() {
 
 fn linked(t: &mut Tickets, name: &str, target: &BlockId) -> FieldId {
     let link = field(&mut t.w, &t.table.clone(), name, FieldKind::Link);
-    let to = Mutation::SetFieldLink {
-        block: t.table.clone(),
-        field: link.clone(),
-        table: Some(target.clone()),
-    };
-    apply(&mut t.w, to).unwrap();
+    set_field_link(&mut t.w, &t.table, &link, target);
     link
 }
 

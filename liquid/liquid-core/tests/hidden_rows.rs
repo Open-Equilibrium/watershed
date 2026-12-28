@@ -29,12 +29,7 @@ fn titled(w: &mut Workspace, table: &BlockId, title: &str) -> RowId {
 
 fn linked(w: &mut Workspace, table: &BlockId, to: &BlockId) -> FieldId {
     let link = field(w, table, "Ticket", FieldKind::Link);
-    let target = Mutation::SetFieldLink {
-        block: table.clone(),
-        field: link.clone(),
-        table: Some(to.clone()),
-    };
-    apply(w, target).unwrap();
+    set_field_link(w, table, &link, to);
     link
 }
 

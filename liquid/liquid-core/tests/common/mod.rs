@@ -9,8 +9,8 @@ use liquid_core::{
     Actor, AgentProfileId, Allows, AppAsset, AppRuntime, Applied, AreaId, BlockId, Cell,
     ChartSetup, ChartSource, ChartValue, Created, Document, Entry, EntryQuery, Error, FieldId,
     FieldKind, Grant, GroupUnit, Layout, LineId, MemoryStore, Mutation, OptionId, Origin, PageId,
-    PersonId, Place, Request, RoleId, RoleSetup, RowId, RowQuery, SectionEdit, Sensitive, Store,
-    Template, ViewId, Write,
+    PersonId, Place, Region, Request, RoleId, RoleSetup, RowId, RowQuery, SectionEdit, Sensitive,
+    Store, Template, ViewId, Write,
 };
 
 pub use worker::{confinement, worker_program};
@@ -19,6 +19,17 @@ pub type Workspace = liquid_core::Workspace<MemoryStore>;
 
 pub fn owner() -> Actor {
     Actor::Person(PersonId::new("benni"))
+}
+
+pub fn region() -> Region {
+    Region {
+        decimal: '.',
+        group: ',',
+        day_first: false,
+        currency: "USD".into(),
+        language: "en".into(),
+        months: Vec::new(),
+    }
 }
 
 pub fn workspace() -> Workspace {
@@ -230,6 +241,16 @@ pub fn row(workspace: &mut Workspace, table: &BlockId) -> RowId {
         panic!("a row")
     };
     row
+}
+
+#[track_caller]
+pub fn set_field_link(w: &mut Workspace, block: &BlockId, field: &FieldId, table: &BlockId) {
+    let link = Mutation::SetFieldLink {
+        block: block.clone(),
+        field: field.clone(),
+        table: Some(table.clone()),
+    };
+    apply(w, link).unwrap();
 }
 
 pub fn set_cell(
