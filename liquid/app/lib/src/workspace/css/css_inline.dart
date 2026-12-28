@@ -502,7 +502,7 @@ final class LineBreaker(
       if (!fits && (at > unit.from || !some)) break;
       at = next;
     }
-    return at;
+    return some && at == unit.from ? unit.to : at;
   }
 
   void _tear(int index, int at) {
