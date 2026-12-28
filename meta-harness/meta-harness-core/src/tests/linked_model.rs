@@ -7,7 +7,6 @@ use tokio::time::timeout;
 use super::fake_t3::{Fake, ok};
 use super::linked::{HISTORY, LINKED, parent, row};
 use super::thread::event;
-use super::within;
 use crate::event::{AgentEvent, ItemStatus};
 use crate::thread::Thread;
 use crate::thread::linked::{Limits, LinkedThreadFrames};
@@ -452,12 +451,26 @@ impl Model {
         }
     }
 
+    async fn loaded(&mut self) {
+        let viewer = &mut self.viewers[0];
+        let loaded = async {
+            while viewer.shown.loading()
+                && !viewer.shown.too_large()
+                && self.fake.payloads(HISTORY).len() == self.pages
+            {
+                let next = timeout(Duration::from_millis(5), viewer.frames.recv()).await;
+                if let Ok(Some(frame)) = next {
+                    viewer.shown.take(frame);
+                }
+            }
+        };
+        let loaded = timeout(SOON, loaded).await;
+        loaded.expect("a viewer stays on loading without a page on its way");
+    }
+
     async fn requested(&mut self) {
-        let shown = &self.viewers[0].shown;
-        if self.page.is_none() && shown.loading() && !shown.too_large() {
-            let request = self.fake.received(HISTORY, self.pages + 1);
-            let request = timeout(SOON, request).await;
-            request.expect("a viewer stays on loading without a page on its way");
+        if self.page.is_none() {
+            self.loaded().await;
         }
         let payloads = self.fake.payloads(HISTORY);
         if payloads.len() > self.pages {
@@ -483,22 +496,10 @@ impl Model {
         let rows = page["items"].as_array().unwrap().iter();
         let rows = rows.map(|row| row["item"]["text"].as_str().unwrap().to_owned());
         let rows: HashMap<_, _> = rows.map(|text| (place(&text), text)).collect();
-        let viewer = &mut self.viewers[0];
-        let held = viewer.shown.transcript.iter();
+        let held = self.viewers[0].shown.transcript.iter();
         let held: Vec<_> = held.map(|(_, text, _)| place(text)).collect();
         self.fake.answer(ok(&request, page));
-        within("what comes of the page", async {
-            while viewer.shown.loading()
-                && !viewer.shown.too_large()
-                && self.fake.payloads(HISTORY).len() == self.pages
-            {
-                let next = timeout(Duration::from_millis(5), viewer.frames.recv()).await;
-                if let Ok(Some(frame)) = next {
-                    viewer.shown.take(frame);
-                }
-            }
-        })
-        .await;
+        self.loaded().await;
         self.meet().await;
         let shown = &self.viewers[0].shown;
         if shown.earlier != Some(EarlierTurns::Failed) {
