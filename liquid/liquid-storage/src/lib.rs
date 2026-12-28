@@ -12,6 +12,8 @@ use rusqlite::{
     types::FromSql,
 };
 
+#[cfg(test)]
+mod power_cut;
 mod records;
 mod search;
 use records::{Changing, Records, index_documents, newest_first, pack_next, seq_of};
@@ -161,13 +163,10 @@ impl Sqlite {
         })
     }
 
-    fn flushed_later<T>(
+    fn merged_later<T>(
         &mut self,
         step: impl FnOnce(&mut Connection) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        self.connection
-            .execute_batch("PRAGMA synchronous = NORMAL")
-            .map_err(failed)?;
         let done = step(&mut self.connection);
         self.connection.execute_batch(FLUSHED).map_err(failed)?;
         done
@@ -586,7 +585,7 @@ impl Store for Sqlite {
             let _: i64 = scalar(&self.connection, merge, []).map_err(failed)?;
             return Ok(true);
         }
-        self.logged = self.flushed_later(|db| {
+        self.logged = self.merged_later(|db| {
             db.execute_batch("PRAGMA wal_autocheckpoint = 0")
                 .map_err(failed)?;
             let tx = db.transaction().map_err(failed)?;
@@ -603,7 +602,7 @@ impl Store for Sqlite {
         chunks: &[Vec<u8>],
         snapshot: Vec<u8>,
     ) -> Result<Option<usize>, Error> {
-        self.flushed_later(|db| {
+        self.merged_later(|db| {
             let tx = db.transaction().map_err(failed)?;
             let Some(from) = held(&tx, document, chunks)? else {
                 return Ok(None);
