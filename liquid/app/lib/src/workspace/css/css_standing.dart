@@ -165,9 +165,17 @@ final class Standing(final Shaped whole, final List<StandingRun> runs)
 
   @override
   double between(int from, int to) {
-    var wide = 0.0;
-    for (final run in runs) {
-      if (run.to <= from || run.from >= to) continue;
+    var (wide, first, last) = (0.0, 0, runs.length);
+    while (first < last) {
+      final middle = (first + last) >> 1;
+      if (runs[middle].to <= from) {
+        first = middle + 1;
+      } else {
+        last = middle;
+      }
+    }
+    for (var at = first; at < runs.length && runs[at].from < to; at++) {
+      final run = runs[at];
       wide += run.upright || from <= run.from && to >= run.to
           ? run.wide
           : run.shaped.between(

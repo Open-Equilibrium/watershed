@@ -38,6 +38,8 @@ final class const Unit(
   final double lapped = 0,
   final int lead = 0,
   final int? gaps,
+  final double begins = 0,
+  final int begun = 0,
 }) {
   Unit _but({
     int? from,
@@ -71,6 +73,8 @@ final class const Unit(
     hangs: hangs,
     torn: torn || this.torn,
     lapped: lapped ?? this.lapped,
+    begins: begins,
+    begun: from == null ? begun : 0,
   );
 
   Unit piecemeal(
@@ -203,6 +207,29 @@ void _keepLastWord(List<Unit> units) {
   }
 }
 
+int _ahead(String text, int from, int count) {
+  final range = CharacterRange.at(text, from)..moveNext(count);
+  return range.stringBeforeLength + range.current.length;
+}
+
+int _begun(String text, int from, int to) =>
+    to - from <= _ligature ? to : math.min(_ahead(text, from, _ligature), to);
+
+final class _Clusters(final String text) {
+  late final _at = text.characters.iterator;
+
+  int _end(CharacterRange range) => text.length - range.stringAfterLength;
+
+  int begun(int from, int to) {
+    if (to - from <= _ligature) return to;
+    while (_end(_at) < from) {
+      _at.moveNext();
+    }
+    if (_end(_at) >= to) return to;
+    return math.min(_end(_at.copy()..moveNext(_ligature)), to);
+  }
+}
+
 double _split(
   _Text text,
   int index,
@@ -217,6 +244,7 @@ double _split(
   final piece = pieces[index];
   final kept = piece.style.preserves(0x20);
   final shaped = shaper.shape(piece.text, piece.style);
+  final clusters = _Clusters(piece.text);
   var start = first;
   int offset(int at) => at < last ? chars[at].$2 : piece.text.length;
   int level(int at) => levels?.at(index, offset(at)) ?? 0;
@@ -229,20 +257,26 @@ double _split(
         solid--;
       }
     }
+    final (from, to, end) = (offset(start), offset(at), offset(solid));
+    final width = shaped.between(from, end);
+    final opens = from > 0 && (units.last.ends || units.last.forced);
+    final begun = opens ? clusters.begun(from, to) : 0;
     units.add(
       Unit(
         index,
-        from: offset(start),
-        to: offset(at),
-        width: shaped.between(offset(start), offset(solid)),
+        from: from,
+        to: to,
+        width: width,
         space:
-            shaped.between(offset(solid), offset(at)) +
+            shaped.between(end, to) +
             (start == first && solid == first ? led : 0),
         ends: ends,
         dash: dash,
         guessed: guessed,
         level: level(start),
         back: back(start),
+        begins: begun == end ? width : shaped.between(from, begun),
+        begun: begun,
       ),
     );
     start = at;
@@ -738,18 +772,18 @@ final class LineBreaker(
     if (kind != .text || unit.from == 0 || unit.from >= unit.to) {
       return 0;
     }
-    int ahead(int count) {
-      final range = CharacterRange.at(text, unit.from)..moveNext(count);
-      return range.stringBeforeLength + range.current.length;
-    }
-
-    final first = math.min(ahead(_ligature), unit.to) - unit.from;
+    final begun = _begun(text, unit.from, unit.to);
     final own = text.substring(
       unit.from,
-      math.min(ahead(_context), math.max(unit.to, ahead(_ligature * 2))),
+      math.min(
+        _ahead(text, unit.from, _context),
+        math.max(unit.to, _ahead(text, unit.from, _ligature * 2)),
+      ),
     );
-    return shaper.shape(own, style).between(0, first) -
-        shaper.shape(text, style).between(unit.from, unit.from + first);
+    final among = unit.begun == begun
+        ? unit.begins
+        : shaper.shape(text, style).between(unit.from, begun);
+    return shaper.shape(own, style).between(0, begun - unit.from) - among;
   }
 
   double _pinched(Unit unit) {
