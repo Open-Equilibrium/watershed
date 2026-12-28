@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use liquid_core::{Document, KeptKind, Store, Write};
+use liquid_core::{AttachmentId, Document, KeptKind, Store, Write};
 use liquid_storage::Sqlite;
 
 use super::space::{mutation, query};
@@ -274,6 +274,65 @@ fn every_new_workspace_is_marked_as_converted_and_opening_marks_no_other() {
         store().migrate(&[unmark]).unwrap();
         assert_eq!(reopen(&folder, &keys), Ok(0));
         assert!(!is_marked(), "{name}: not converted");
+    }
+}
+
+#[test]
+fn a_good_copy_replaces_a_damaged_file_moved_aside_and_no_old_log_reaches_it() {
+    for (moved, emptied) in [
+        (&["", "-wal", "-shm"][..], false),
+        (&[""], false),
+        (&[""], true),
+    ] {
+        let (folder, keys) = seeded("replace-damaged");
+        let session = LiquidWorkspace::open_with(&folder.0, &keys).unwrap();
+        let picture = session.add_bytes(b"tram".to_vec()).unwrap();
+        drop(session);
+        let file = folder.0.join("replica.db");
+        let at = |dir: &Path, end| dir.join(format!("replica.db{end}"));
+        let apart = Folder::new("replace-damaged-apart");
+        std::fs::create_dir_all(&apart.0).unwrap();
+        let copy = apart.0.join("good copy");
+        std::fs::copy(&file, &copy).unwrap();
+
+        let mut store = Sqlite::open(&file, &keys.only().unwrap()).unwrap();
+        store
+            .forget(&AttachmentId::parse(&picture).unwrap())
+            .unwrap();
+        let document = Document::Workspace;
+        store.migrate(&[Write::Remove { document }]).unwrap();
+        let mut log = std::fs::read(at(&folder.0, "-wal")).unwrap();
+        assert!(!log.is_empty());
+        if emptied {
+            log.clear();
+        }
+        drop(store);
+        std::fs::write(at(&folder.0, "-wal"), &log).unwrap();
+        std::fs::write(at(&folder.0, "-shm"), b"left").unwrap();
+        std::fs::write(folder.0.join("replica.creating"), "").unwrap();
+        let refused = reopen(&folder, &keys).unwrap_err();
+        let path = file.display().to_string();
+        assert_eq!(
+            (refused.why, refused.text),
+            (BridgeUnopenedWhy::WrongKey, path)
+        );
+
+        for end in moved {
+            std::fs::rename(at(&folder.0, end), at(&apart.0, end)).unwrap();
+        }
+        assert!(is_missing(&folder, &keys));
+        LiquidWorkspace::adopt_with(&folder.0, &copy, &keys).unwrap();
+        let session = LiquidWorkspace::open_with(&folder.0, &keys).unwrap();
+        assert_eq!(session.find(query!(Areas)).count, 1);
+        assert_eq!(session.read_attachment(picture).unwrap(), b"tram");
+
+        let entries = std::fs::read_dir(&folder.0).unwrap();
+        let mut aside = entries.map(|entry| entry.unwrap().path());
+        let aside = aside.find(|path| path.is_dir());
+        let kept = aside.as_ref().unwrap_or(&apart.0);
+        assert_eq!(aside.is_some(), moved.len() == 1);
+        assert!(std::fs::read(at(kept, "-wal")).unwrap() == log);
+        assert_eq!(std::fs::read(at(kept, "-shm")).unwrap(), b"left");
     }
 }
 

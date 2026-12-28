@@ -44,24 +44,35 @@ class const UnopenedWorkspace({
                       'then try again.',
                 .wrongKey =>
                   'The key in the keychain does not open its file, or the file '
-                      'is damaged. Put the right key or a good copy of the '
-                      'file back, then try again.',
+                      'is damaged. The file is here:',
                 .other => unopened.text,
               }, style: compactStyle(ws.text)),
-              if (missing) ...[
+              if (missing || unopened.why == .wrongKey)
                 SelectableText(
                   unopened.text,
                   style: monoStyle(context, color: ws.textMuted),
                 ),
+              if (unopened.why == .wrongKey)
+                Text(
+                  'If the key is wrong, put the right one back, then try '
+                  'again. If the file is damaged, move it to another folder, '
+                  'together with the files beside it that begin with the same '
+                  'name, and keep them all. Then try again and choose a good '
+                  'copy.',
+                  style: body,
+                ),
+              if (missing)
                 Text(
                   'If the file was moved, choose it. Starting a new, empty '
                   'Workspace keeps this file and its key as they are, in case '
                   'the file comes back.',
                   style: body,
                 ),
-              ],
               if (unopened.untouched)
-                Text('The file was not changed.', style: body),
+                Text(
+                  'Liquid deleted nothing from this Workspace.',
+                  style: body,
+                ),
               if (problem case final problem?)
                 WarningNotice(problem, danger: true),
               if (unopened.why != .newer)
