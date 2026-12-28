@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::database::Database;
 use crate::database_query::{QueryRow, is_formula};
+use crate::mean::mean;
 use crate::{
     Cell, Failure, Field, FieldId, FieldKind, Formula, Operand, Reference, Resolve, Value,
     calculation,
@@ -102,10 +103,7 @@ fn summary<R: QueryRow>(rows: &[R], field: Option<&Field>, total: &Total) -> Val
             .count() as f64,
         _ if numbers.clone().next().is_none() => return Value::Blank,
         Total::Sum => numbers.sum(),
-        Total::Average => {
-            let count = numbers.clone().count() as f64;
-            numbers.map(|n| n / count).sum()
-        }
+        Total::Average => mean(numbers),
         Total::Min => numbers.fold(f64::INFINITY, f64::min),
         Total::Max => numbers.fold(f64::NEG_INFINITY, f64::max),
         Total::Formula(_) => return Value::Blank,

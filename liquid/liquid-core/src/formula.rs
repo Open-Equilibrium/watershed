@@ -5,6 +5,7 @@ use std::fmt;
 use std::rc::Rc;
 
 use crate::FieldKind;
+use crate::mean::mean;
 
 pub const MAX_FORMULA: usize = 8_192;
 pub const MAX_NESTING: usize = 64;
@@ -992,8 +993,7 @@ fn average(numbers: &[f64]) -> Outcome<Value> {
     if numbers.is_empty() {
         return Err(Failure::Div0);
     }
-    let len = numbers.len() as f64;
-    finite(numbers.iter().map(|number| number / len).sum())
+    finite(mean(numbers.iter().copied()))
 }
 
 fn power(base: f64, exponent: f64) -> Outcome<Value> {
