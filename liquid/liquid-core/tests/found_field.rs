@@ -15,17 +15,6 @@ struct Sheet {
     rows: Vec<RowId>,
 }
 
-fn region() -> Region {
-    Region {
-        decimal: '.',
-        group: ',',
-        day_first: false,
-        currency: "USD".into(),
-        language: "en".into(),
-        months: Vec::new(),
-    }
-}
-
 fn sheet() -> Sheet {
     let mut w = workspace();
     let area = area(&mut w, "Private");
