@@ -19,6 +19,7 @@ import 'css_notes.dart';
 import 'css_presses.dart';
 import 'css_scene.dart';
 import 'css_scroll.dart';
+import 'css_svg_shape.dart';
 import 'css_touch.dart';
 import 'css_value.dart';
 
@@ -487,7 +488,8 @@ final class CssInput({
           box.isLayer ||
           box.props['tabIndex'] != null ||
           box.handler('onClick') != null ||
-          box.handler('onKeyDown') != null);
+          box.handler('onKeyDown') != null) &&
+      !box.chain.any(undrawn);
 
   void focus(Box box) {
     if (used && focusable(box)) focusOf(box).requestFocus();

@@ -147,6 +147,9 @@ class CssViewState()
         CssStep(on, box, value: {kind: name, 'elapsedTime': tidy(time)}),
       ]);
     };
+    scene.hid = () {
+      if (mounted) setState(() {});
+    };
     HardwareKeyboard.instance.addHandler(input.pressedKey);
     WidgetsBinding.instance.addPostFrameCallback(_follow);
     if (!CssShaders.ready) CssShaders.load().then((_) => _inked());

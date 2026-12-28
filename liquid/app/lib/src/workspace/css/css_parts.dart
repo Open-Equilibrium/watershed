@@ -56,7 +56,7 @@ final class SceneParts(final Scene scene, final CssInput input) {
     return ExcludeFocus(
       excluding: !input.focusable(box),
       child: ExcludeSemantics(
-        excluding: !scene.open(box) || !box.style.visible,
+        excluding: !scene.open(box) || !box.style.visible || unspoken(box),
         child: _inTurn(box, _inOrder(box, child)),
       ),
     );
@@ -85,13 +85,16 @@ final class SceneParts(final Scene scene, final CssInput input) {
     bool acts(Box box) => box.isField || input.focusable(box) && !isRegion(box);
     void visit(Box box) {
       if (unspoken(box)) return;
-      final named = box.props['aria-label'] ?? box.props['alt'] ?? titleOf(box);
+      final seen = box.style.visible;
+      final named = seen
+          ? box.props['aria-label'] ?? box.props['alt'] ?? titleOf(box)
+          : null;
       if (input.focusable(box) && isRegion(box)) {
         box.children.forEach(visit);
         return;
       }
       if (acts(box)) return;
-      if (tableWords(box) case final words?) {
+      if (tableWords(box) case final words? when seen) {
         say(box, Semantics(container: true, label: words));
         box.children.forEach(visit);
         return;
@@ -122,10 +125,10 @@ final class SceneParts(final Scene scene, final CssInput input) {
         final live = box.parent!.props['aria-live'] != null;
         final plain = [
           for (final piece in box.pieces!)
-            if (piece.holds)
-              piece.host.all.any(acts) ? ' ' : wordsOf(piece.host)
+            if (piece.holds && piece.host.all.any(acts))
+              ' '
             else
-              piece.text,
+              spokenOf(piece),
         ].join().trim();
         if (plain.isNotEmpty) {
           final cell = cellOf(box);

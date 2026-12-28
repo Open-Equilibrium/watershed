@@ -209,7 +209,9 @@ final class SvgText(
 
   Box? reached(Offset at) {
     for (final run in _runs.reversed) {
-      if (_rectOf(run).contains(at)) return run.owner;
+      if (run.owner.style.visible && _rectOf(run).contains(at)) {
+        return run.owner;
+      }
     }
     return null;
   }

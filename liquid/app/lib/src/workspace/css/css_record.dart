@@ -168,7 +168,7 @@ final class _Recorder(
   void _front(Offset at, Box box) => _sliced(box, () => _fronted(at, box));
 
   void _fronted(Offset at, Box box) {
-    if (!box.isText && !box.style.visible) return;
+    if (!box.isText && box.tag != 'svg' && !box.style.visible) return;
     if (_separate(box)) {
       _cut();
       _entries.add(Live(box, at, [..._clips], front: true));
