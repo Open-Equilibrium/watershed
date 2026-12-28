@@ -98,6 +98,18 @@ void main() {
       [(y: 0.0, left: 0.0, right: 40.0), (y: 20.0, left: 0.0, right: 90.0)],
       [('office a', 0, 20), ('b c d e f', 0, 30)],
     ),
+    (
+      'pretty letters moved below a float',
+      ['abcdefghijklmnop'],
+      pretty,
+      60.0,
+      [
+        (y: 0.0, left: 0.0, right: 60.0),
+        (y: 10.0, left: 0.0, right: 1.0),
+        (y: 30.0, left: 0.0, right: 60.0),
+      ],
+      [('abcdef', 0, 0), ('ghijkl', 0, 30), ('mnop', 0, 40)],
+    ),
   ]) {
     test('rows keep their own text: $name', () {
       final (box, scene) = paragraph(children, style);

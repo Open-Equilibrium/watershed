@@ -320,7 +320,7 @@ final class _Wrapped(
 
   InlineLines? lines(bool settled) {
     final base = flow._base;
-    final breaker = flow._breaker(host);
+    var breaker = flow._breaker(host);
     final opener = flow._opener(host);
     final placer = LinePlacer(
       base,
@@ -355,13 +355,25 @@ final class _Wrapped(
       var (end, line) = eased != null && eased.moveNext()
           ? (start + eased.current.units.length, eased.current)
           : usual!;
+      final planned = eased != null;
       while (line.width > _room(top, tall) + 0.01) {
         final below = beside.below(top);
         if (below == null || !beside.narrow(top, tall)) break;
         top = below;
-        final planned = (end, breaker.count);
-        (end, line) = next(top);
-        if ((end, breaker.count) != planned) eased = null;
+        if (!planned) {
+          (end, line) = next(top);
+          continue;
+        }
+        final whole = flow._breaker(host);
+        final last = start == 0 ? null : breaker.unit(start - 1);
+        final from = last == null ? 0 : whole.past(last, last.piece);
+        final (to, moved) = _next(whole, from, top, tall);
+        line = moved;
+        final (was, now) = (breaker.unit(end - 1), whole.unit(to - 1));
+        if (eased != null && (was.piece, was.to) == (now.piece, now.to)) {
+          continue;
+        }
+        (breaker, start, end, eased) = (whole, from, to, null);
       }
       final (left, right) = beside.room(top, tall);
       final (baseline, reach) = placer.add(
