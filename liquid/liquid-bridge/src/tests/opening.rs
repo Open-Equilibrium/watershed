@@ -2,6 +2,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use liquid_core::{Document, Store, Write};
+use liquid_storage::Sqlite;
+
 use super::space::{mutation, query};
 use super::workspace::Folder;
 use crate::api::replica::{BridgeUnopened, BridgeUnopenedWhy, LiquidWorkspace};
@@ -224,6 +227,28 @@ fn a_creation_cut_off_before_the_workspace_file_existed_is_finished_by_the_next_
 
     std::fs::remove_file(folder.0.join("replica.db")).unwrap();
     assert!(is_missing(&folder, &keys));
+}
+
+#[test]
+fn no_new_workspace_is_made_beside_what_is_left_of_a_damaged_one() {
+    let folder = Folder::new("lost-root");
+    std::fs::create_dir_all(&folder.0).unwrap();
+    let keys = Memory::default();
+    let key = replica_key(&folder.0, &keys, false).unwrap();
+    let file = folder.0.join("replica.db");
+    let store = || Sqlite::open(&file, &key).unwrap();
+    drop(store());
+    assert_eq!(reopen(&folder, &keys), Ok(0), "cut off after the tables");
+
+    let document = Document::Workspace;
+    store().migrate(&[Write::Remove { document }]).unwrap();
+    let before = std::fs::read(&file).unwrap();
+    let refused = reopen(&folder, &keys).unwrap_err();
+    assert_eq!(
+        (refused.why, refused.untouched),
+        (BridgeUnopenedWhy::WrongKey, true)
+    );
+    assert!(std::fs::read(&file).unwrap() == before);
 }
 
 #[test]

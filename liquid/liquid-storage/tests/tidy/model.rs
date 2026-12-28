@@ -271,7 +271,11 @@ fn a_tidied_store_answers_as_one_that_never_packs() {
         document: drawing.clone(),
         chunk: vec![7; 400_000],
     };
-    let drawn: Vec<Write> = (0..3).map(drawn).collect();
+    let mut drawn: Vec<Write> = (0..3).map(drawn).collect();
+    drawn.push(Write::Append {
+        document: Document::Workspace,
+        chunk: vec![7],
+    });
     twins.both(|store| store.migrate(&drawn)).unwrap();
     for _ in 0..500 {
         twins.write(Vec::new());
