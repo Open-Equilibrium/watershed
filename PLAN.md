@@ -16,9 +16,10 @@ Follow ADR-0350 for Liquid's agent surface.
 
 - **Browser.** For screen recording, choose between WebKit snapshots and ScreenCaptureKit with macOS Screen Recording permission.
 - **Right panel.** The Devices tab.
-- **Only Liquid's own scheduled tasks (ADR-0425).** Limit and label Scheduled tasks, thread routines, their Run now and an agent's next run, and add the text for a task Liquid cannot open. Leave tasks created directly in T3 alone when an agent is removed, with the approved dialog text, and when it [moves or gets another thread](docs/concept/V-Spec_MetaHarness.html#outside-tasks), with the [warning](docs/design/guidelines.md#patterns) before it and the deletion that always asks. Change their model never and their permissions only downwards.
+- **Only Liquid's own scheduled tasks (ADR-0425).** Limit and label Scheduled tasks, thread routines, their Run now and an agent's next run, and add the text for a task Liquid cannot open. Leave tasks created directly in T3 alone when an agent is removed, with the approved dialog text, and when it [moves or gets another thread](docs/concept/V-Spec_MetaHarness.html#outside-tasks), with the [warning](docs/design/guidelines.md#patterns) before it. A change to the agent then reaches them only to cut their permissions.
 - **Agents ask Liquid for their own routines (ADR-0429).** Build the [rule](docs/concept/V-Spec_MetaHarness.html#self-scheduling) and its [card](docs/design/guidelines.md#patterns), and add the rule with its accepted risk to SECURITY.md.
-- **Neutral Chat notices for outside tasks (ADR-0428).** Detect changes to tasks Liquid does not manage for every agent, keep the existing holds and rollback, and show the changes as the [rule](docs/design/guidelines.md#patterns) says. Move [open reviews](docs/concept/V-Spec_MetaHarness.html#open-reviews) with the agent and record how each was closed. Build the confirmation on the new host and add its limits and accepted risk to SECURITY.md.
+- **Neutral Chat notices for outside tasks (ADR-0428).** Detect changes to tasks Liquid does not manage for every agent, and show them as the [rule](docs/design/guidelines.md#patterns) says. Move [open reviews](docs/concept/V-Spec_MetaHarness.html#open-reviews) with the agent and record how each was closed. Build the confirmation on the new host and add its limits and accepted risk to SECURITY.md.
+- **Routines across threads and hosts (ADR-0430).** Keep the Destination, check ID and creation time (API version 56), limit [routines without Full access](docs/concept/V-Spec_MetaHarness.html#restricted-routines) and report [missing ones](docs/concept/V-Spec_MetaHarness.html#missing-routines). Add the gap between T3's check and change to SECURITY.md.
 - **Voice and files.** Add T3's microphone and speech models to composer and annotation editor. Database previews off macOS wait for that system's [Confinement](GLOSSARY.md#apps-and-extensions).
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
 - **Scheduled tasks.** Filters and a signature while adding a routine, an existing thread as destination, and T3's age limit, duplicate and coalescing keys, gate script and task templates.
@@ -56,12 +57,12 @@ From the first public release, keep the previous API version working for one rel
 
 Core features before platforms and sync (maintainer, 2026-12-25):
 
-1. Finish the optimization round and what has been started.
+1. Finish the optimization round and what has been started. Deleting tests may lower coverage, but it stays above 85% (2026-12-28); that pull request also changes the baseline rule in [TESTING.md](TESTING.md).
 2. **Everyday writing:** `@` for Pages, dates and agents in text (naming an agent opens a comment to it; closing that sends nothing), “Linked from”, favorites, spelling, callouts and an outline. Then **one tree in the Library:** Tables stand under their Page or in their Area beside Pages and Sources, and the sidebar's Tables section goes. Deleting a Page deletes the Tables under it, named in the question; removing a View never deletes a Table (changes ADR-0309).
 3. **Inbox** with reminders and Tide's tab, after the maintainer's discussion of both.
-4. **The rest of daily use:** PDF export, web embeds, dates with a time of day, Created and Last edited, what is left of T3's interface, and the decision how Apps are drawn. Everything missing except dictation, sync and the phone comes before other platforms.
+4. **The rest of daily use:** PDF export, web embeds, dates with a time of day, Created and Last edited, what is left of T3's interface, and the decision how Apps are drawn. Everything missing except dictation, Excel, sync and the phone comes before other platforms.
 5. **Stability:** the maintainer uses Liquid daily for one to two weeks; only what disturbs is fixed.
-6. **Linux**, the maintainer's main system. Until then judge every engine and dependency by Linux, Windows and Android first.
+6. **Linux**, the maintainer's main system. Until then judge every engine and dependency by Linux, Windows and Android first. Its stabilization phase includes [Excel](#after-m3a).
 7. **Sync** with the Person field, then Windows and Android.
 
 ## Milestones
@@ -106,12 +107,13 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 - Localize Liquid text. Remove pre-release Block/database migration and its tests before release.
 - Automations, after Fill (ADR-0387): choose the Local model, its runtime and the least memory, then add its process without network, its download with the file check, and a trial on at least 100 real rows; until then the app hides the feature. Then rows from an incoming webhook, after its own security review and with a decision on who checks rows where no Local model runs.
 - Add Automation notifications using Source column formulas. Decide cross-Page storage for synchronized Chart and Calculation Views.
-- Left from the Tables concept (ADR-0244), next: .xlsx import and export, formulas translated where Excel has the function; URL, Email and Phone cells clickable in .xlsx; more field kinds (person, status, created and edited time and by whom) and layouts (list, gallery, timeline).
+- Left from the Tables concept (ADR-0244), next: more field kinds (person, status, created and edited time and by whom) and layouts (list, gallery, timeline).
+- **Excel, in the Linux stabilization phase:** .xlsx import and export, formulas translated where Excel has the function, and URL, Email and Phone cells clickable. The decided rules and what is built stay.
 
 - **Left from assigning rows (ADR-0375, [mockup](docs/design/mockups/liquid-rows-and-agents.html)).** A row’s Page going along in the message.
 - **Left from “Move to…” (ADR-0404).** Selecting several rows in a Table or Board; core, dialog and `liq row move` already take several.
 - **Left from comments (ADR-0385).** Naming agents on other agent hosts, once their threads have Workspace access.
-- **Decided on 2026-12-27, to build.** Select options stored by themselves from the first write (ADR-0388), [imports in doubt](docs/concept/V-Spec_Liquid.html#import-doubt) (ADR-0426; the .xlsx parts with .xlsx import) and [versions Liquid no longer reads](docs/concept/V-Spec_Liquid.html#history) (ADR-0427).
+- **Decided, to build.** Select options stored by themselves from the first write, older values readable (ADR-0388), [imports in doubt](docs/concept/V-Spec_Liquid.html#import-doubt) (ADR-0426; the .xlsx parts with Excel) and [versions Liquid no longer reads](docs/concept/V-Spec_Liquid.html#history) (ADR-0427).
 - **From the first public release on.** Meta-Harness then also accepts the API version before its own (ADR-0406): decide whether a tied thread may move to such a host ([Moves](SECURITY.md#device-calls)).
 
 #### M3b — Apps and agent actions
@@ -122,6 +124,8 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 **Done when** Liquid AI builds an interactive App over connected data without user build or deployment work. Users can inspect and restore versions, permit selected CLI/API actions and share within a Workspace once M3c adds human Roles. All paths share permission, mutation and History checks.
 
 Before an App can show a picture a person chose in its file field, decide how to isolate the image decoder, which today runs in Liquid's own process.
+
+Build Korean line breaks and Tab scrolling as in Chromium. Take over the prototype of structural animations only once its stability and performance checks pass (ADR-0431).
 
 App CSS leaves out, until Apps ask for it: `background`, `text-decoration` and `vertical-align` in `::first-line`, insets in `animation-timeline: view()`, custom properties that change in `@keyframes`, `@media` and `@font-face` in the `<style>` of an SVG file, movement of an SVG file in `url()`, breaking one long `<ruby>` between two lines, `<bdo>` and `bidi-override`, vertical tables, columns and text fields, `vertical-lr` and `sideways-*` text, `list-style-image`, `shape-outside`, `text-emphasis`, `text-combine-upright`, MathML, conditions on `@import`, splitting a table, flex or grid box between columns, dates in time zones other than the person's and UTC, `aspect-ratio: auto <ratio>`, `%` next to lengths inside `abs()`, `mod()`, `round()` and `hypot()`, and in fonts default variation sequences and own left side bearings. App render waits on Linux and Windows for their clients.
 

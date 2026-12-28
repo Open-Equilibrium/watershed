@@ -17,7 +17,7 @@ Open a PR only after the `closeout` skill's pre-PR steps. DCO: [CONTRIBUTING.md]
 
 ## Branches
 
-- `main` is protected by ruleset `protect-main` (PR-only, green CI, maintainer approval). If protection is missing, stop; never push to `main`.
+- `main` is protected by ruleset `protect-main` (PR-only, green CI, a second approval). If protection is missing, stop; never push to `main`.
 - Reuse the current branch when it fits; otherwise fetch `origin`, fast-forward local `main` and branch from it.
 - A topic branch never tracks `origin/main`: unset or repoint that upstream. Stay current by merging `origin/main`; never rewrite published history.
 - Subagents never create, switch, merge or push branches or open PRs; they may commit stable fixes in their assigned scope.
@@ -34,4 +34,4 @@ Open a PR only after the `closeout` skill's pre-PR steps. DCO: [CONTRIBUTING.md]
 3. `git push -u origin HEAD:refs/heads/<branch>`, then `gh pr create --base main --head <branch> --body-file .codex-logs/pr-body.md`.
 4. After `doc_sync`, check `gh pr view --json mergeStateStatus,mergeable,statusCheckRollup,headRefOid,baseRefOid` and `gh pr checks --watch` (plus `--required` when GitHub exposes required checks). Every relevant check must pass, required or not.
 
-If the branch falls behind, merge `origin/main` when clean; stop if that conflicts or needs rewriting published history. Never merge your own PR.
+If the branch falls behind, merge `origin/main` when clean; stop if that conflicts or needs rewriting published history. Merge only by the [merge rule](../../../CONTRIBUTING.md#merging).

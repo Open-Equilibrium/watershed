@@ -17,7 +17,7 @@ The visual V-Specs under `docs/concept/` favor information quality and implement
 
 1. **English only** in code, comments, docs and identifiers.
 2. **Never assume.** Ask the maintainer or record an open decision ([Decision flow](#decision-flow)); never fill a gap with a guess.
-3. **Never decide for the maintainer.** Architecture, product, naming, dependency, licensing and design choices are the maintainer's unless the maintainer has explicitly decided them in the current task. ADRs need prior approval.
+3. **Never decide for the maintainer.** Architecture, product, naming, dependency, licensing and design choices are the maintainer's unless the maintainer has explicitly decided them in the current task. The agent that coordinates the work for the maintainer decides alone while vision and architecture stay the same and the risk is low. ADRs always need prior approval.
 4. **Blocked = stop and report.** In autonomous runs, do not work around a blocking question: stop and return the exact decisions needed, with realistic options, pros/cons and a recommendation.
 5. **No secrets.** Never read, print or commit credentials, tokens, keys, cookies or `.env` files; name CI secrets only.
 6. **Watershed tests are sacred.** Write a failing test before new Watershed behavior; never weaken, skip, delete or lower coverage thresholds to make a run pass. Tests are meaningful, behavior-focused and proportionate, per `TESTING.md`; implementation-symptom tests do not count.
