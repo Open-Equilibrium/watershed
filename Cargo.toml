@@ -29,7 +29,7 @@ automerge = { version = "=0.13.0", default-features = false }
 # Attachment bytes in Meta-Harness's JSON socket messages and App files.
 base64 = "=0.23.1"
 # WOFF fonts in the App worker, with the decoder Automerge already locks.
-flate2 = { version = "=1.1.10", default-features = false, features = ["zlib-rs"] }
+flate2 = { version = "=1.1.11", default-features = false, features = ["zlib-rs"] }
 flutter_rust_bridge = "=2.13.0"
 getrandom = { version = "=0.4.4", default-features = false, features = ["std"] }
 jiff = "=1.1.1"
@@ -43,19 +43,19 @@ liquid-core = { path = "liquid/liquid-core", version = "0.0.0" }
 liquid-storage = { path = "liquid/liquid-storage", version = "0.0.0" }
 meta-harness-core = { path = "meta-harness/meta-harness-core", version = "0.0.0" }
 meta-harness-launcher = { path = "meta-harness/meta-harness-launcher", version = "0.0.0" }
-unicode-segmentation = "=1.13.3"
+unicode-segmentation = "=1.14.0"
 url = { version = "=2.5.9", default-features = false, features = ["std"] }
 visible-text = { path = "shared/visible-text", version = "0.0.0" }
-oxc_allocator = "=0.163.0"
-oxc_ast = "=0.163.0"
-oxc_codegen = "=0.163.0"
-oxc_diagnostics = "=0.163.0"
-oxc_parser = "=0.163.0"
-oxc_semantic = "=0.163.0"
+oxc_allocator = "=0.164.0"
+oxc_ast = "=0.164.0"
+oxc_codegen = "=0.164.0"
+oxc_diagnostics = "=0.164.0"
+oxc_parser = "=0.164.0"
+oxc_semantic = "=0.164.0"
 oxc_sourcemap = "=11.0.0"
-oxc_span = "=0.163.0"
-oxc_syntax = "=0.163.0"
-oxc_transformer = "=0.163.0"
+oxc_span = "=0.164.0"
+oxc_syntax = "=0.164.0"
+oxc_transformer = "=0.164.0"
 read-fonts = { version = "=0.47.0", default-features = false, features = ["std"] }
 rquickjs = { version = "=0.15.0", default-features = false, features = ["loader", "std"] }
 # Markdown import and export (ADR-0328); wiki links stay off (RUSTSEC-2026-0414, RUSTSEC-2026-0433).
@@ -73,7 +73,7 @@ rustix = { version = "=1.1.7", default-features = false, features = ["fs", "proc
 windows-sys = { version = "=0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Threading"] }
 write-fonts = { version = "=0.56.0", default-features = false, features = ["tables"] }
 wuff = { version = "=0.2.10", default-features = false, features = ["brotli"] }
-tokio = { version = "=1.54.2", features = ["rt-multi-thread", "sync", "time"] }
+tokio = { version = "=1.55.0", features = ["rt-multi-thread", "sync", "time"] }
 # Meta-Harness's client for T3 Code's WebSocket protocol (ADR-0292).
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["connect", "handshake"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["sink", "std"] }
