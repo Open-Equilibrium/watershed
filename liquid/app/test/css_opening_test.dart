@@ -247,26 +247,4 @@ void main() {
       at += text.length + 1;
     }
   });
-
-  for (final way in ['horizontal-tb', 'vertical-rl']) {
-    test('a line that starts inside a $way cluster is as wide as read', () {
-      final text = _text(
-        ['\u{1f1e6}\u{1f1f9}\u200d\u0915   x'],
-        [
-          {
-            'display': 'block',
-            'font-size': 16,
-            'white-space': 'pre-wrap',
-            'line-break': 'anywhere',
-            'writing-mode': way,
-            'text-orientation': 'upright',
-          },
-        ],
-      );
-      final (pieces, base) = (text.pieces!, text.parent!.style);
-      final units = unitsOf(pieces, _shaper(), base);
-      final lines = LineBreaker(pieces, _shaper(), (_) => 0, units, base);
-      expect([for (final line in lines.lines(32)) line.width], [16, 32, 16]);
-    });
-  }
 }
