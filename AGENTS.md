@@ -53,6 +53,8 @@ For Watershed changes only. Role names are task mandates for the `worker` subage
 2. For code changes, write the failing behavior test, make the smallest green fix, refactor only while green.
 3. Close out through the [closeout skill](.agents/skills/closeout/SKILL.md): gate, reviews, PR and `doc_sync`.
 
+In Claude Code, never wait in the foreground: start every command that waits for something (a job, CI, another agent), a polling loop too, with `run_in_background: true`. It wakes you when it ends, as a sub-agent too.
+
 Silence alone does not make a subagent stale: message it first. An editing subagent silent for 30 minutes with no new commits is stale; close it and continue from the latest branch state.
 
 ## Codex setup
