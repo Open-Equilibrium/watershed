@@ -126,6 +126,17 @@ void main() {
     expect(shown('gill sans'), 'Gill Sans');
   }, skip: !Platform.isMacOS);
 
+  test('plain letters choose no font one by one', () {
+    int chosen(String text) {
+      final faces = Counted<Object?>(['Helvetica']);
+      expect(const CssFonts().varies(faces, text), isFalse);
+      return faces.reads;
+    }
+
+    expect(chosen('a'), greaterThan(0));
+    expect(chosen('Ordinary words, 98.4 % café' * 20), chosen('a'));
+  });
+
   test('Liquid names no font that is missing, not even one of its own', () {
     final before = Families.system;
     addTearDown(() => Families.system = before);
