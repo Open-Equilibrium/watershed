@@ -1,5 +1,6 @@
 use std::cell::OnceCell;
 use std::ffi::OsStr;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
@@ -71,15 +72,13 @@ impl Moment {
 
 impl<S: Store> Workspace<S> {
     pub fn on_one_day<T>(&mut self, read: impl FnOnce(&mut Self) -> T) -> T {
-        let within = self.read_at.is_some();
-        if !within {
-            self.read_at = Some(OnceCell::new());
+        if self.read_at.is_some() {
+            return read(self);
         }
-        let done = read(self);
-        if !within {
-            self.read_at = None;
-        }
-        done
+        self.read_at = Some(OnceCell::new());
+        let done = catch_unwind(AssertUnwindSafe(|| read(self)));
+        self.read_at = None;
+        done.unwrap_or_else(|panic| resume_unwind(panic))
     }
 
     pub(crate) fn moment(&self) -> Moment {
@@ -136,6 +135,24 @@ mod tests {
 
     fn named(name: &str) -> Zone {
         Zone(TimeZone::get(name).unwrap())
+    }
+
+    #[test]
+    fn a_read_that_fails_does_not_keep_its_moment() {
+        let person = crate::PersonId::new("benni");
+        let mut w = Workspace::create(person, crate::MemoryStore::default()).unwrap();
+        w.stand_in("UTC");
+        let failed = catch_unwind(AssertUnwindSafe(|| {
+            w.on_one_day(|w| {
+                w.moment();
+                w.stand_in("America/New_York");
+                w.on_one_day(|w| assert_eq!(w.moment().zone, named("UTC")));
+                assert_eq!(w.moment().zone, named("UTC"));
+                resume_unwind(Box::new("failed"));
+            });
+        }));
+        assert_eq!(failed.unwrap_err().downcast_ref(), Some(&"failed"));
+        assert_eq!(w.moment().zone, named("America/New_York"));
     }
 
     #[test]
