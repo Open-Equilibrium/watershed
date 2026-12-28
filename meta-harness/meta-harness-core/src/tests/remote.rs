@@ -256,6 +256,59 @@ async fn pairing_refuses_an_address_that_is_not_ws_before_connecting() {
     );
 }
 
+#[test]
+fn only_this_computer_and_tailscale_count_as_encrypted() {
+    for (ip, expected) in [
+        ("127.0.0.1", true),
+        ("::1", true),
+        ("100.64.0.1", true),
+        ("::ffff:100.64.0.1", true),
+        ("fd7a:115c:a1e0::1", true),
+        ("100.63.255.255", false),
+        ("100.128.0.0", false),
+        ("192.168.1.5", false),
+        ("::ffff:192.168.1.5", false),
+        ("203.0.113.7", false),
+        ("fd7a:115c:a1e1::1", false),
+        ("::", false),
+    ] {
+        assert_eq!(
+            crate::remote::encrypted(ip.parse().unwrap()),
+            expected,
+            "{ip}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn nothing_is_sent_to_an_address_outside_this_computer_and_tailscale() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    for host in ["0.0.0.0", "0", "localhost"] {
+        let url = format!("ws://{host}:{port}");
+        for pairing in [true, false] {
+            let dial = async {
+                if pairing {
+                    crate::remote::pair(&url, "CODE", "test").await.err()
+                } else {
+                    Host::connect_to(&url, "token", "test").await.err()
+                }
+            };
+            let refused = tokio::select! {
+                _ = listener.accept() => None,
+                error = dial => Some(error.expect("nobody answers")),
+            };
+            if host == "localhost" {
+                assert_eq!(refused, None);
+                continue;
+            }
+            let error = refused.expect("the peer was reached");
+            assert!(error.contains("would not be encrypted"), "{error}");
+            assert!(connection_lost(&error), "it is tried again: {error}");
+        }
+    }
+}
+
 async fn preview_service(listener: TcpListener, ended: mpsc::UnboundedSender<u64>) {
     let (socket, _) = listener.accept().await.unwrap();
     let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
