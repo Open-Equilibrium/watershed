@@ -129,16 +129,25 @@ final class BoxLayout(
       _out = _tree.compute(
         width,
         height,
-        (node, knownWidth, knownHeight, width, height, basis, around) =>
-            host.measure(
-              boxes[node],
-              knownWidth,
-              knownHeight,
-              width,
-              height,
-              basis,
-              around,
-            ),
+        (
+          node,
+          knownWidth,
+          knownHeight,
+          width,
+          height,
+          basis,
+          around, {
+          required widthOnly,
+        }) => host.measure(
+          boxes[node],
+          knownWidth,
+          knownHeight,
+          width,
+          height,
+          basis,
+          around,
+          widthOnly: widthOnly,
+        ),
         fit: fit,
       );
       _apply();
@@ -204,8 +213,9 @@ abstract interface class LayoutHost() {
     double width,
     double height,
     double basis,
-    List<Band>? around,
-  );
+    List<Band>? around, {
+    bool widthOnly = false,
+  });
 
   Natural? natural(Box box);
 

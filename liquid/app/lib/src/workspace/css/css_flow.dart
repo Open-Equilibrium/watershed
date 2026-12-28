@@ -157,11 +157,36 @@ final class TextFlow(
     },
   );
 
-  InlineLines? latest;
+  InlineLines? _latest;
+  double? _due;
+
+  InlineLines? get latest => switch (_due) {
+    null => _latest,
+    final width => at(width),
+  };
+
   double _before = 0;
   late final _rubies = box.pieces!.any((piece) => isRuby(piece.host));
 
-  InlineLines at(double width) => latest = _at(width);
+  late final _plain =
+      box.leads.isEmpty &&
+      box.children.isEmpty &&
+      box.pieces!.every(
+        (piece) => const {
+          PieceKind.text,
+          PieceKind.open,
+          PieceKind.close,
+        }.contains(piece.kind),
+      );
+
+  bool get postpones => _plain && around == null;
+
+  double postponed() => _due = narrowest;
+
+  InlineLines at(double width) {
+    _due = null;
+    return _latest = _at(width);
+  }
 
   InlineLines _at(double width) {
     if (_rubies) {

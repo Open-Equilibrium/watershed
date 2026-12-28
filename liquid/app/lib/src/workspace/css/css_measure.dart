@@ -54,8 +54,9 @@ final class BoxMeasure(final AppInk ink) implements LayoutHost {
     double width,
     double height,
     double basis,
-    List<Band>? around,
-  ) {
+    List<Band>? around, {
+    bool widthOnly = false,
+  }) {
     if (box.crosses) {
       return measureCrossed(
         box,
@@ -92,6 +93,21 @@ final class BoxMeasure(final AppInk ink) implements LayoutHost {
     }
     if (!box.isText) return _widget(box, knownWidth, knownHeight, width);
     final flow = _flow(box, basis, knownWidth);
+    if (widthOnly &&
+        knownWidth < 0 &&
+        width == minContent &&
+        around == null &&
+        !(box.layout?.standing ?? false) &&
+        flow.postpones) {
+      return (
+        width: flow.postponed(),
+        height: -1,
+        baseline: -1,
+        reach: 0,
+        deep: 0,
+        floats: const [],
+      );
+    }
     final made = knownWidth >= 0
         ? knownWidth
         : width == minContent
