@@ -43,6 +43,10 @@ ignore = true
 multiple-versions = "warn"
 wildcards = "deny"
 highlight = "all"
+deny = [
+    { name = "zbus", version = "<5.19.1", reason = "RUSTSEC-2026-0724; remove with its ignore above" },
+    { name = "zbus", version = ">=6.0.0, <6.9.0", reason = "RUSTSEC-2026-0724; remove with its ignore above" },
+]
 
 [sources]
 unknown-registry = "deny"
