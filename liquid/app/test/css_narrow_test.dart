@@ -12,7 +12,11 @@ import 'package:liquid/src/workspace/css/css_shape.dart';
 import 'css_kit.dart';
 
 void main() {
-  (Box, Scene) paragraph(List<Object> children, Map<String, Object?> style) {
+  (Box, Scene) paragraph(
+    List<Object> children,
+    Map<String, Object?> style, {
+    int? first,
+  }) {
     final own = {
       'font-size': 10,
       'line-height': 1,
@@ -24,6 +28,7 @@ void main() {
     addTearDown(scene.dispose);
     scene.update({
       ...el('p', 0, 0, children),
+      'f': ?first,
       'css': {
         'styles': [
           {'display': 'block', ...own},
@@ -122,6 +127,14 @@ void main() {
       [('abcdef', 0, 0), ('ghijkl', 0, 30), ('mnop', 0, 40)],
     ),
     (
+      'pretty words that end where they were planned to',
+      ['office a b c'],
+      {...pretty, 'overflow-wrap': 'normal'},
+      60.0,
+      [(y: 0.0, left: 0.0, right: 10.0), (y: 30.0, left: 0.0, right: 60.0)],
+      [('office', 0, 30), ('a b c', 0, 40)],
+    ),
+    (
       'pretty words after a split word and a line break',
       ['abcdefg', el('br', 1, 2), 'a b c d'],
       pretty,
@@ -136,4 +149,25 @@ void main() {
       expect(rows(box), wanted);
     });
   }
+
+  for (final first in [null, 2]) {
+    test('letters moved below a float fill their row, first line $first', () {
+      final (box, scene) = paragraph(['abcdefghijkl'], const {}, first: first);
+      scene.measure.measure(box, 60, -1, 60, maxContent, -1, [
+        (y: 0, left: 0, right: 1),
+        (y: 30, left: 0, right: 60),
+      ]);
+      expect(rows(box), [('abcdef', 0, 30), ('ghijkl', 0, 40)]);
+    });
+  }
+
+  test('a balanced width too large to halve ends', () {
+    const width = 1000000000000000128.0;
+    final (box, scene) = paragraph(
+      ['ab'],
+      {'text-wrap-style': 'balance', 'text-indent': 1.1e18},
+    );
+    scene.measure.measure(box, width, -1, width, maxContent, -1, null);
+    expect(box.flow!.latest!.rows, hasLength(2));
+  });
 }

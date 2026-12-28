@@ -124,6 +124,7 @@ final class TextFlow(
     var (least, most, best) = (whole / count * 0.8, width, usual);
     while (least + _base.zoom < most) {
       final middle = (least + most) / 2;
+      if (middle <= least || middle >= most) break;
       final tried = at(middle);
       if (tried.length > count ||
           tried.any(torn) ||
@@ -325,7 +326,7 @@ final class _Wrapped(
   InlineLines? lines(bool settled) {
     final base = flow._base;
     var breaker = flow._breaker(host);
-    final opener = flow._opener(host);
+    var opener = flow._opener(host);
     final placer = LinePlacer(
       base,
       flow.box.drawn,
@@ -346,11 +347,11 @@ final class _Wrapped(
       }
       final tall = heights[index];
       var top = placer.bottom;
-      final leads = start == 0 ? opener : null;
+      final leads = start == 0 && opener != null;
       (int, Line) next(double top) {
-        final found = _next(leads ?? breaker, start, top, tall);
-        if (leads == null) return found;
-        final last = leads.unit(found.$1 - 1);
+        final found = _next(leads ? opener! : breaker, start, top, tall);
+        if (!leads) return found;
+        final last = opener!.unit(found.$1 - 1);
         return (flow._past(breaker, last), found.$2);
       }
 
@@ -359,25 +360,15 @@ final class _Wrapped(
       var (end, line) = eased != null && eased.moveNext()
           ? (start + eased.current.units.length, eased.current)
           : usual!;
-      final planned = eased != null;
       while (line.width > _room(top, tall) + 0.01) {
         final below = beside.below(top);
         if (below == null || !beside.narrow(top, tall)) break;
         top = below;
-        if (!planned) {
-          (end, line) = next(top);
-          continue;
-        }
-        final whole = flow._breaker(host);
         final last = start == 0 ? null : breaker.unit(start - 1);
-        final from = last == null ? 0 : whole.past(last, last.piece);
-        final (to, moved) = _next(whole, from, top, tall);
-        line = moved;
-        final (was, now) = (breaker.unit(end - 1), whole.unit(to - 1));
-        if (eased != null && (was.piece, was.to) == (now.piece, now.to)) {
-          continue;
-        }
-        (breaker, start, end, eased) = (whole, from, to, null);
+        breaker = flow._breaker(host);
+        start = last == null ? 0 : breaker.past(last, last.piece);
+        (opener, eased) = (flow._opener(host), null);
+        (end, line) = next(top);
       }
       final (left, right) = beside.room(top, tall);
       final (baseline, reach) = placer.add(
@@ -387,7 +378,7 @@ final class _Wrapped(
         last: base.str('text-align-last', 'auto'),
         indent: start == 0 ? indent : 0,
         cut: cut,
-        leading: leads == null ? null : flow._leading,
+        leading: leads ? flow._leading : null,
       );
       final actual = placer.bottom - top;
       if (!settled &&
