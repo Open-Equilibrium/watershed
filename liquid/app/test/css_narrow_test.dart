@@ -161,15 +161,40 @@ void main() {
     });
   }
 
-  for (final first in [null, 2]) {
-    test('letters moved below a float fill their row, first line $first', () {
-      final (box, scene) = paragraph(['abcdefghijkl'], const {}, first: first);
-      scene.measure.measure(box, 60, -1, 60, maxContent, -1, [
-        (y: 0, left: 0, right: 1),
-        (y: 30, left: 0, right: 60),
-      ]);
-      expect(rows(box), [('abcdef', 0, 30), ('ghijkl', 0, 40)]);
-    });
+  for (final (children, style, width, bands, wanted) in [
+    (
+      ['abcdefghijkl'],
+      const <String, Object?>{},
+      60.0,
+      [(y: 0.0, left: 0.0, right: 1.0), (y: 30.0, left: 0.0, right: 60.0)],
+      [('abcdef', 0, 30), ('ghijkl', 0, 40)],
+    ),
+    (
+      [
+        'abcd',
+        el('b', 1, 2, ['efgh']),
+      ],
+      const {'box-decoration-break': 'clone', 'padding-right': 5},
+      100.0,
+      [
+        (y: 0.0, left: 0.0, right: 60.0),
+        (y: 10.0, left: 0.0, right: 25.0),
+        (y: 20.0, left: 0.0, right: 100.0),
+      ],
+      [('ab', 0, 10), ('cd', 0, 20), ('efgh', 20, 20)],
+    ),
+  ]) {
+    for (final wrap in ['auto', 'balance', 'pretty']) {
+      for (final first in [null, 2]) {
+        test('$wrap text below ${bands.length - 1} gaps fills its rows, '
+            'first line $first', () {
+          final own = {...style, 'text-wrap-style': wrap};
+          final (box, scene) = paragraph(children, own, first: first);
+          scene.measure.measure(box, width, -1, width, maxContent, -1, bands);
+          expect(rows(box), wanted);
+        });
+      }
+    }
   }
 
   test('a balanced width too large to halve ends', () {

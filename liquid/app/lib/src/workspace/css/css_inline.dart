@@ -453,7 +453,7 @@ final class LineBreaker(
   final _made = <Unit>[];
   int _next = 0;
   Unit? _rest;
-  (int, Unit?)? _cut;
+  (int, int, int, Unit?)? _cut;
 
   int get _count => _made.length + _source.length - _next;
 
@@ -464,9 +464,12 @@ final class LineBreaker(
   }
 
   void uncut(int start) {
-    if (_cut case (final at, final rest) when at >= start) {
-      _made.length = at;
-      _rest = rest;
+    if (_cut case (final at, final made, final next, final rest)
+        when at >= start) {
+      final kept = math.max(start, made);
+      _made.length = kept;
+      _next = next + kept - made;
+      _rest = kept == made ? rest : null;
       _cut = null;
     }
   }
@@ -522,6 +525,7 @@ final class LineBreaker(
   }
 
   void _tear(int index, int at) {
+    _cut = (index, _made.length, _next, _rest);
     while (_made.length < index) {
       _made.add(unit(_made.length));
       _next++;
@@ -531,7 +535,6 @@ final class LineBreaker(
     final piece = pieces[whole.piece];
     final shaped = shaper.shape(piece.text, piece.style);
     final head = shaped.between(whole.from, at);
-    _cut = (index, _rest);
     _made.add(
       whole._but(
         to: at,
