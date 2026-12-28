@@ -305,7 +305,7 @@ double _split(
   for (var at = first; at < last; at++) {
     final char = chars[at].$3;
     if (levels != null && at > start && level(at) != level(at - 1)) end(at);
-    if (piece.joints.contains(offset(at))) end(at);
+    if (piece.joints.contains(offset(at)) && text.starts(at)) end(at);
     if (hyphens != 'none' && char == 0xad && at + 1 < last) {
       end(at + 1, ends: true, dash: dashAt(at + 1));
       continue;
@@ -402,9 +402,12 @@ Set<int> _syllables(Piece piece) {
 final class _Text(final List<Piece> pieces, final List<(int, int, int)> chars) {
   late final _codes = [for (final (_, _, code) in chars) code];
   late final _words = wordsIn(_codes);
+  late final _inside = insideLetters(_codes);
+
+  bool starts(int at) => !_inside.contains(at);
 
   bool opens(int at) {
-    if (at <= 0 || at >= chars.length) return false;
+    if (at <= 0 || at >= chars.length || !starts(at)) return false;
     final (piece, _, before) = chars[at - 1];
     final (other, _, _) = chars[at];
     if (pieces[piece].style.nowrap &&

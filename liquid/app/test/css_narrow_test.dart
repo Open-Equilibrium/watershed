@@ -45,30 +45,41 @@ void main() {
     return (scene.root!.all.firstWhere((box) => box.pieces != null), scene);
   }
 
-  for (final (letters, whole) in const [
-    (['\u0600', 'a'], false),
-    (['\ua960', '\ua960'], false),
-    (['e\u0301', '👩‍👩‍👧', '🇦🇹'], true),
+  for (final style in const [
+    <String, Object?>{},
+    {'word-break': 'break-all'},
+    {'line-break': 'anywhere'},
   ]) {
-    test('lines narrower than a letter end and keep the order: $letters', () {
-      final (box, scene) = paragraph([letters.join()], const {});
+    test('rows narrower than a letter end and keep it whole: $style', () {
+      const england =
+          '🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}';
+      final letters =
+          'e\u0301 \u1112\u1161\u11ab \ua960\ua960\ud7b0 \uac00 \u0600\u0661 '
+                  '\u0e01\u0e31 👩‍👩‍👧 $england 🇦🇹 🇩🇪'
+              .split(' ');
+      final text = letters.join();
+      final cut = text.length - 2;
+      final (box, scene) = paragraph([
+        text.substring(0, cut),
+        text.substring(cut),
+      ], style);
       final (pieces, base) = (box.pieces!, box.parent!.style);
       final shaper = TextShaper(scene.ink);
       final units = unitsOf(pieces, shaper, base);
-      final lines = LineBreaker(pieces, shaper, (_) => 0, units, base).lines(
-        1,
-        rooms: (made) => made > letters.length ? fail('No end: $letters') : 1,
-      );
-      final texts = [
+      final lines = LineBreaker(
+        pieces,
+        shaper,
+        (_) => 0,
+        units,
+        base,
+      ).lines(1, rooms: (made) => made > text.length ? fail('No end') : 1);
+      expect([
         for (final line in lines)
           [
             for (final unit in line.units)
               pieces[unit.piece].text.substring(unit.from, unit.to),
           ].join(),
-      ];
-      expect(texts, everyElement(isNotEmpty));
-      expect(texts.join(), letters.join());
-      if (whole) expect(texts, letters);
+      ], letters);
     });
   }
 
@@ -152,6 +163,14 @@ void main() {
       60.0,
       null,
       [('abcdef', 0, 0), ('g', 0, 10), ('a b', 0, 20), ('c d', 0, 30)],
+    ),
+    (
+      'an Arabic number sign between Hebrew and Latin letters',
+      ['\u05d0\u05d1\u0600ab'],
+      const <String, Object?>{},
+      140.0,
+      null,
+      [('\u0600', 0, 0), ('\u05d0\u05d1', 10, 0), ('ab', 30, 0)],
     ),
   ]) {
     test('rows keep their own text: $name', () {

@@ -147,7 +147,7 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 
 Before an App can show a picture a person chose in its file field, decide how to isolate the image decoder, which today runs in Liquid's own process.
 
-Build Korean line breaks and Tab scrolling as in Chromium. Take over the prototype of structural animations only once its stability and performance checks pass (ADR-0431).
+Build Tab scrolling as in Chromium, and keep a Korean syllable whole when its parts stand in two elements. Take over the prototype of structural animations only once its stability and performance checks pass (ADR-0431).
 
 App CSS leaves out, until Apps ask for it: `background`, `text-decoration` and `vertical-align` in `::first-line`, insets in `animation-timeline: view()`, custom properties that change in `@keyframes`, `@media` and `@font-face` in the `<style>` of an SVG file, movement of an SVG file in `url()`, breaking one long `<ruby>` between two lines, `<bdo>` and `bidi-override`, vertical tables, columns and text fields, `vertical-lr` and `sideways-*` text, `list-style-image`, `shape-outside`, `text-emphasis`, `text-combine-upright`, MathML, conditions on `@import`, splitting a table, flex or grid box between columns, dates in time zones other than the person's and UTC, `aspect-ratio: auto <ratio>`, `%` next to lengths inside `abs()`, `mod()`, `round()` and `hypot()`, and in fonts default variation sequences and own left side bearings. App render waits on Linux and Windows for their clients.
 
