@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use liquid_core::{Document, Store, Write};
+use liquid_core::{Document, KeptKind, Store, Write};
 use liquid_storage::Sqlite;
 
 use super::space::{mutation, query};
@@ -249,6 +249,32 @@ fn no_new_workspace_is_made_beside_what_is_left_of_a_damaged_one() {
         (BridgeUnopenedWhy::WrongKey, true)
     );
     assert!(std::fs::read(&file).unwrap() == before);
+}
+
+#[test]
+fn every_new_workspace_is_marked_as_converted_and_opening_marks_no_other() {
+    let keys = Memory::default();
+    for name in ["marked-first", "marked-further"] {
+        let folder = Folder::new(name);
+        let store = || {
+            let named = std::fs::read_to_string(folder.0.join(KEY_NAME_FILE)).unwrap();
+            let key = keys.read(&named).unwrap().unwrap();
+            Sqlite::open(&folder.0.join("replica.db"), &key).unwrap()
+        };
+        let is_marked = || store().kept(KeptKind::Converted, "all").unwrap().is_some();
+        for time in ["created", "opened again"] {
+            assert_eq!(reopen(&folder, &keys), Ok(0));
+            assert!(is_marked(), "{name}: {time}");
+        }
+        let unmark = Write::Keep {
+            kind: KeptKind::Converted,
+            id: "all".into(),
+            value: None,
+        };
+        store().migrate(&[unmark]).unwrap();
+        assert_eq!(reopen(&folder, &keys), Ok(0));
+        assert!(!is_marked(), "{name}: not converted");
+    }
 }
 
 #[test]

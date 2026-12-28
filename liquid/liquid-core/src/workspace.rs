@@ -16,7 +16,7 @@ use crate::page_template::Follows;
 use crate::past::Followed;
 use crate::review::Reviewed;
 use crate::root_map;
-use crate::store::{Store, Write};
+use crate::store::{KeptKind, Store, Write};
 use crate::typing::{Held, Typing};
 use crate::workspace_commit::holds_large_change;
 use crate::zone::Moment;
@@ -289,6 +289,11 @@ impl<S: Store> Workspace<S> {
             approver: None,
             quiet: false,
         };
+        this.pending.push(Write::Keep {
+            kind: KeptKind::Converted,
+            id: "all".into(),
+            value: Some(String::new()),
+        });
         this.record(
             action,
             &[Document::Workspace],
