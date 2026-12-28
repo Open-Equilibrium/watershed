@@ -242,7 +242,7 @@ impl Region {
             NumberStyle::Currency(code) => (self.sign_of(code), false, 2),
         };
         let least = format.decimals.map_or(least, usize::from);
-        let (whole, decimals) = placed(digits, if percent { 2 } else { 0 });
+        let (whole, decimals) = placed(digits, if percent && number != 0.0 { 2 } else { 0 });
         let mut told = String::new();
         if number < 0.0 {
             told.push('-');
