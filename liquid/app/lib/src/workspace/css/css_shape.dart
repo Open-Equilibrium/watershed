@@ -123,6 +123,64 @@ class const Shaped._(
     }
     return width;
   }
+
+  Ruler ruler(CssStyle style) => Ruler(
+    this,
+    style.narrows ? const [] : paragraph.getBoxesForRange(0, text.length),
+  );
+}
+
+final class Ruler(final Shaped _shaped, List<ui.TextBox> boxes) {
+  this
+    : _whole = boxes.length == 1 && boxes.single.direction == .ltr
+          ? boxes.single
+          : null;
+
+  ui.TextBox? _whole;
+  late double _x = _whole!.left;
+  int _at = 0;
+
+  (double, double) next(int from, int solid, int to) =>
+      _known(from, solid, to) ??
+      (_shaped.between(from, solid), _shaped.between(solid, to));
+
+  (double, double)? _known(int from, int solid, int to) {
+    final whole = _whole;
+    if (whole == null || from >= to) return null;
+    final left = from == _at && _parts(from) ? _x : null;
+    final right = to == _shaped.text.length ? whole.right : null;
+    final one = solid == from || solid == to;
+    final tail = _edges(one ? from : solid, to, one ? left : null, right);
+    if (tail == null) return null;
+    final (near, far) = tail;
+    _at = to;
+    _x = far;
+    if (solid == from) return (0, far - near);
+    if (solid == to) return (far - near, 0);
+    final head = _edges(from, solid, left, _parts(solid) ? near : null);
+    if (head == null) return null;
+    return (head.$2 - head.$1, far - near);
+  }
+
+  (double, double)? _edges(int from, int to, double? left, double? right) {
+    if (left != null && right != null) return (left, right);
+    final boxes = _shaped.paragraph.getBoxesForRange(from, to);
+    if (boxes.length == 1) return (boxes.single.left, boxes.single.right);
+    _whole = null;
+    return null;
+  }
+
+  bool _parts(int at) {
+    if (at == 0) return true;
+    final text = _shaped.text;
+    if (at >= text.length) return false;
+    final (before, after) = (text.codeUnitAt(at - 1), text.codeUnitAt(at));
+    return before < 0x300 &&
+        after < 0x300 &&
+        before != 0xad &&
+        after != 0xad &&
+        (before == 0x20 || after == 0x20);
+  }
 }
 
 final class TextShaper(final AppInk ink) {

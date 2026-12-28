@@ -244,6 +244,7 @@ double _split(
   final piece = pieces[index];
   final kept = piece.style.preserves(0x20);
   final shaped = shaper.shape(piece.text, piece.style);
+  final ruler = shaped.ruler(piece.style);
   final clusters = _Clusters(piece.text);
   var start = first;
   int offset(int at) => at < last ? chars[at].$2 : piece.text.length;
@@ -258,7 +259,7 @@ double _split(
       }
     }
     final (from, to, end) = (offset(start), offset(at), offset(solid));
-    final width = shaped.between(from, end);
+    final (width, space) = ruler.next(from, end, to);
     final opens = from > 0 && (units.last.ends || units.last.forced);
     final begun = opens ? clusters.begun(from, to) : 0;
     units.add(
@@ -267,9 +268,7 @@ double _split(
         from: from,
         to: to,
         width: width,
-        space:
-            shaped.between(end, to) +
-            (start == first && solid == first ? led : 0),
+        space: space + (start == first && solid == first ? led : 0),
         ends: ends,
         dash: dash,
         guessed: guessed,
@@ -414,8 +413,18 @@ final class _Text(final List<Piece> pieces, final List<(int, int, int)> chars) {
         (isBlank(before) || !_frees(pieces[piece], pieces[other]))) {
       return false;
     }
-    return breaksAt(_codes, at, words: _words, by: _by[piece] ??= _byOf(piece));
+    final after = chars[at].$3;
+    final by = _by[piece] ??= _byOf(piece);
+    if (_plain(before) && _plain(after) && !by.all && !by.any) return false;
+    if (before == 0x20 && _plain(after)) return true;
+    if (_plain(before) && after == 0x20) return false;
+    return breaksAt(_codes, at, words: _words, by: by);
   }
+
+  static bool _plain(int code) =>
+      code >= 0x30 && code <= 0x39 ||
+      code >= 0x61 && code <= 0x7a ||
+      code >= 0x41 && code <= 0x5a;
 
   static bool _frees(Piece piece, Piece next) {
     final around = {

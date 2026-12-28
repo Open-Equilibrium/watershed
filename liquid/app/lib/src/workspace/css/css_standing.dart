@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/widgets.dart' show StringCharacters;
 
 import 'css_shape.dart';
+import 'css_style.dart';
 
 const _upright = [
   (0xa7, 0xa7),
@@ -185,6 +186,9 @@ final class Standing(final Shaped whole, final List<StandingRun> runs)
     }
     return wide;
   }
+
+  @override
+  Ruler ruler(CssStyle style) => Ruler(this, const []);
 
   @override
   Iterable<Glyph> glyphs(String words) sync* {
