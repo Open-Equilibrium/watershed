@@ -56,16 +56,27 @@ void main() {
       );
       expect([
         for (final line in lines)
-          for (final unit in line.units)
-            pieces[unit.piece].text.substring(unit.from, unit.to),
+          [
+            for (final unit in line.units)
+              pieces[unit.piece].text.substring(unit.from, unit.to),
+          ].join(),
       ], letters);
     }
   });
 
+  List<(String, double, double)> rows(Box box) {
+    final lines = box.flow!.latest!;
+    return [
+      for (final row in lines.rows)
+        for (final part in lines.beside(row.part).whereType<TextPart>())
+          (part.text(box.drawn), part.rect.left, row.top),
+    ];
+  }
+
   const pretty = {'text-wrap-style': 'pretty'};
   const justify = {'text-align': 'justify'};
   final float = el('i', 1, 1);
-  for (final (name, children, style, width, bands, rows) in [
+  for (final (name, children, style, width, bands, wanted) in [
     (
       'justified text after a float',
       ['漢字漢字漢字漢', float, '漢字漢字'],
@@ -110,22 +121,19 @@ void main() {
       ],
       [('abcdef', 0, 0), ('ghijkl', 0, 30), ('mnop', 0, 40)],
     ),
+    (
+      'pretty words after a split word and a line break',
+      ['abcdefg', el('br', 1, 2), 'a b c d'],
+      pretty,
+      60.0,
+      null,
+      [('abcdef', 0, 0), ('g', 0, 10), ('a b', 0, 20), ('c d', 0, 30)],
+    ),
   ]) {
     test('rows keep their own text: $name', () {
       final (box, scene) = paragraph(children, style);
       scene.measure.measure(box, width, -1, width, maxContent, -1, bands);
-      final parts = [...box.flow!.latest!.parts.whereType<TextPart>()]
-        ..sort(
-          (a, b) => a.piece == b.piece ? a.from - b.from : a.piece - b.piece,
-        );
-      expect([
-        for (final part in parts)
-          (
-            part.text(box.pieces!),
-            part.rect.left,
-            part.rect.center.dy ~/ 10 * 10,
-          ),
-      ], rows);
+      expect(rows(box), wanted);
     });
   }
 }

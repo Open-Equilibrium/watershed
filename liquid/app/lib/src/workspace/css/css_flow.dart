@@ -63,8 +63,12 @@ final class TextFlow(
   int _past(LineBreaker plain, Unit last) =>
       plain.past(last, last.piece - _count);
 
-  List<Line> _lines(InlineHost host, double room, double indent) {
-    final breaker = _breaker(host);
+  List<Line> _lines(
+    LineBreaker breaker,
+    InlineHost host,
+    double room,
+    double indent,
+  ) {
     final opener = _opener(host);
     if (_whole) return breaker.lines(.infinity, indent: indent);
     if (opener == null || _leads.isEmpty) {
@@ -100,7 +104,7 @@ final class TextFlow(
 
   List<Line> _broken(InlineHost host, double width, double indent) {
     final breaker = _breaker(host);
-    final usual = _lines(host, width, indent);
+    final usual = _lines(breaker, host, width, indent);
     final count = usual.length;
     if (_base.nowrap || count < 2 || _leading != null) return usual;
     final wrapping = Wrapping(breaker, _base, width);
