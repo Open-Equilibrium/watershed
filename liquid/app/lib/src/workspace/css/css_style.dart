@@ -771,10 +771,11 @@ final class CssStyle(final Json map) {
     var (first, shown, half) = (0x20, false, false);
     var offset = 0;
     final codes = text.runes.toList();
+    late final lacking = fonts.lacking(faces, text);
     for (final (index, code) in codes.indexed) {
       final emoji = index + 1 < codes.length && codes[index + 1] == 0xfe0f;
       final pick = fonts.pick(faces, code, emoji: emoji);
-      if (fonts.misses(pick.families, code)) {
+      if (fonts.misses(pick.families, code) && lacking.contains(index)) {
         if (run.isNotEmpty) {
           yield* cased('$run', first, emoji: shown, half: half);
         }

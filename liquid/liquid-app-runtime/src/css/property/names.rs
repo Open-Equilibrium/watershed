@@ -575,6 +575,23 @@ const HINTS: &[(&str, &str)] = &[
     ("size", "it belongs in @page"),
 ];
 
+pub const fn listed<const COUNT: usize>(text: &'static str) -> [&'static str; COUNT] {
+    let (mut words, mut rest) = ([""; COUNT], text);
+    let (mut word, mut end) = (0, 0);
+    while end < rest.len() {
+        if rest.as_bytes()[end] == b' ' {
+            (words[word], rest) = rest.split_at(end);
+            rest = rest.split_at(1).1;
+            (word, end) = (word + 1, 0);
+        } else {
+            end += 1;
+        }
+    }
+    words[word] = rest;
+    assert!(word + 1 == COUNT);
+    words
+}
+
 pub fn all_names() -> impl Iterator<Item = &'static str> {
     let listed = OTHERS.iter().chain(COLOURS).copied();
     listed

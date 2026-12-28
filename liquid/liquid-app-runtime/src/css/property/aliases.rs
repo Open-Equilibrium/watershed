@@ -1,4 +1,8 @@
-const PREFIXED: &str = "align-content align-items align-self animation animation-delay animation-direction animation-duration animation-fill-mode animation-iteration-count animation-name animation-play-state animation-timing-function appearance backface-visibility background-clip background-origin background-size border-bottom-left-radius border-bottom-right-radius border-image border-radius border-top-left-radius border-top-right-radius box-decoration-break box-shadow box-sizing clip-path column-count column-gap column-rule column-rule-color column-rule-style column-rule-width column-span column-width columns filter flex flex-basis flex-direction flex-flow flex-grow flex-shrink flex-wrap font-feature-settings hyphenate-character justify-content line-break mask mask-clip mask-composite mask-image mask-origin mask-position mask-position-x mask-position-y mask-repeat mask-size opacity order perspective perspective-origin print-color-adjust ruby-position shape-image-threshold shape-margin shape-outside text-emphasis text-emphasis-color text-emphasis-position text-emphasis-style text-orientation text-size-adjust transform transform-origin transform-style transition transition-delay transition-duration transition-property transition-timing-function user-select writing-mode";
+use super::names::listed;
+
+static PREFIXED: [&str; 83] = listed(
+    "align-content align-items align-self animation animation-delay animation-direction animation-duration animation-fill-mode animation-iteration-count animation-name animation-play-state animation-timing-function appearance backface-visibility background-clip background-origin background-size border-bottom-left-radius border-bottom-right-radius border-image border-radius border-top-left-radius border-top-right-radius box-decoration-break box-shadow box-sizing clip-path column-count column-gap column-rule column-rule-color column-rule-style column-rule-width column-span column-width columns filter flex flex-basis flex-direction flex-flow flex-grow flex-shrink flex-wrap font-feature-settings hyphenate-character justify-content line-break mask mask-clip mask-composite mask-image mask-origin mask-position mask-position-x mask-position-y mask-repeat mask-size opacity order perspective perspective-origin print-color-adjust ruby-position shape-image-threshold shape-margin shape-outside text-emphasis text-emphasis-color text-emphasis-position text-emphasis-style text-orientation text-size-adjust transform transform-origin transform-style transition transition-delay transition-duration transition-property transition-timing-function user-select writing-mode",
+);
 
 const ALIASES: &[(&str, &str)] = &[
     ("word-wrap", "overflow-wrap"),
@@ -62,21 +66,31 @@ fn flowing(name: &str) -> Option<&'static str> {
                 })
         });
     }
-    FLOWS.iter().find_map(|(flow, side)| {
-        let (before, rest) = name.split_once(flow)?;
-        match before {
-            "inset-" if rest.is_empty() => sided("", side, ""),
-            "margin-" | "padding-" | "border-" | "scroll-margin-" | "scroll-padding-" => {
-                sided(before, side, rest)
-            }
-            _ => None,
-        }
-    })
+    let prefixes = [
+        "inset-",
+        "margin-",
+        "padding-",
+        "border-",
+        "scroll-margin-",
+        "scroll-padding-",
+    ];
+    let prefix = prefixes
+        .into_iter()
+        .find(|prefix| name.starts_with(prefix))?;
+    let (flow, side) = FLOWS
+        .iter()
+        .find(|(flow, _)| name[prefix.len()..].starts_with(flow))?;
+    let rest = &name[prefix.len() + flow.len()..];
+    match prefix {
+        "inset-" if rest.is_empty() => sided("", side, ""),
+        "inset-" => None,
+        _ => sided(prefix, side, rest),
+    }
 }
 
 pub fn canonical(name: &str) -> &str {
     let name = match name.strip_prefix("-webkit-") {
-        Some(rest) if PREFIXED.split(' ').any(|known| known == rest) => rest,
+        Some(rest) if PREFIXED.contains(&rest) => rest,
         _ => name,
     };
     let known = ALIASES.iter().find(|(alias, _)| *alias == name);

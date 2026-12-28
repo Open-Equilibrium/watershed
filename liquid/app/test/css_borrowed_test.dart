@@ -69,4 +69,36 @@ void main() {
     expect(line('X'), 16);
     expect(line('X‥'), 25);
   });
+
+  test('a font with whole syllables shows them from their letters', () async {
+    final font = File('test/css_conformance/Ahem.ttf').readAsBytesSync();
+    final data = ByteData.sublistView(font);
+    var record = 12;
+    while (data.getUint32(record) != 0x636d6170) {
+      record += 16;
+    }
+    data
+      ..setUint32(record + 8, font.length)
+      ..setUint32(record + 12, 52);
+    final table = ByteData(52);
+    for (final (at, half) in const [
+      ...[0, 1, 3, 10, 0, 12, 12, 0, 0, 40, 0, 0, 0, 2],
+      ...[0, 0x20, 0, 0x20, 0, 3, 0, 0xac00, 0, 0xac00, 0, 36],
+    ].indexed) {
+      table.setUint16(at * 2, half);
+    }
+    final whole = [...font, ...table.buffer.asUint8List()];
+    const family = 'app-font-syllables';
+    await load({family: .fromList(whole)});
+    const fonts = CssFonts();
+    final shaper = TextShaper(AppInk(fonts: fonts, images: (_) => null));
+    final style = CssStyle(const {
+      'font-size': 10,
+      'font-faces': [family],
+    });
+    double wide(String text) => shaper.shape(text, style).width;
+    expect(wide('\u1100\u1161\u1100\u1161'), wide('가가'));
+    expect(fonts.lacking([family], '\u1100\u1161\u1102\u1161'), {2, 3});
+    expect(fonts.lacking([family], '가👩‍👩'), {1, 3});
+  });
 }

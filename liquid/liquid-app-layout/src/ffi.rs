@@ -3,7 +3,7 @@
     reason = "one contract for all: `json` is null or `len` readable bytes; `tree` is null or a \
               handle from `new` that no `free` has taken; `out` is null or `out_len` initialised \
               floats nobody else uses during the call; `measure` reads the bands it is given, writes at most as many floats as `slot` \
-              holds and returns"
+              holds and returns; only where the height in `slot` is negative before the call may it stay so"
 )]
 
 use crate::floats::{Band, Floated};
@@ -23,6 +23,7 @@ const LONGEST: f32 = 1e6;
 const UNKNOWN: f32 = -1.0;
 const MIN_CONTENT: f32 = -2.0;
 const MAX_CONTENT: f32 = -3.0;
+const UNWANTED: f32 = -1.0;
 
 fn guarded<T>(fallback: T, body: impl FnOnce() -> Option<T>) -> T {
     catch_unwind(AssertUnwindSafe(body))
@@ -61,6 +62,9 @@ fn answered(measure: MeasureFn, node: usize, asked: Asked) -> Measured {
     let bands: Vec<f32> = asked.around.iter().flatten().flat_map(edges).collect();
     let count = asked.around.as_ref().map_or(-1, |bands| bands.len() as i32);
     let mut answer = vec![0.0; ANSWER + asked.floats * FLOATED];
+    if asked.width_only {
+        answer[1] = UNWANTED;
+    }
     answer[2] = UNKNOWN;
     measure(
         node as u32,

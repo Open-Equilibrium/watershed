@@ -1,5 +1,7 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/widgets.dart' show StringCharacters;
+
 import 'css_break_kind.dart';
 
 const _space = 0x20;
@@ -188,6 +190,19 @@ bool breaksAt(
     word: words.contains(at),
     by: by,
   );
+}
+
+Set<int> insideLetters(List<int> codes) {
+  if (!codes.any((code) => code >= 0x300)) return const {};
+  final inside = <int>{};
+  var at = 0;
+  for (final letter in String.fromCharCodes(codes).characters) {
+    final end = at + letter.runes.length;
+    while (++at < end) {
+      if (!isBlank(codes[at - 1])) inside.add(at);
+    }
+  }
+  return inside;
 }
 
 Set<int> wordsIn(List<int> codes) {
