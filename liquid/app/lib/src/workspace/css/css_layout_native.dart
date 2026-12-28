@@ -22,8 +22,9 @@ typedef Measure = Measured Function(
   double width,
   double height,
   double basis,
-  List<Band>? around,
-);
+  List<Band>? around, {
+  required bool widthOnly,
+});
 
 const layoutFields = 17;
 const minContent = -2.0;
@@ -129,6 +130,7 @@ void _measure(
                   right: bands[at + 1] + bands[at + 2],
                 ),
             ],
+      widthOnly: out[1] < 0,
     );
     out[0] = made.width;
     out[1] = made.height;

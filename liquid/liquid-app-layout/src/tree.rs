@@ -70,6 +70,7 @@ pub struct Asked {
     pub basis: Option<f32>,
     pub around: Option<Vec<Band>>,
     pub floats: usize,
+    pub width_only: bool,
 }
 
 type Measure<'m> = dyn FnMut(usize, Asked) -> Measured + 'm;
@@ -628,6 +629,13 @@ impl Pass<'_, '_, '_> {
                 ..inputs.known_dimensions
             },
         };
+        let width_only = inputs.run_mode == RunMode::ComputeSize
+            && inputs.axis == RequestedAxis::Horizontal
+            && around.is_none()
+            && node.floats == 0
+            && !node.crosses
+            && !node.keeps();
+        let mut open = false;
         let mut output = compute_leaf_layout(
             inputs,
             &node.style,
@@ -651,6 +659,7 @@ impl Pass<'_, '_, '_> {
                         held(fixed.height, available.height),
                     ];
                 }
+                let width_only = width_only && available.width == AvailableSpace::MinContent;
                 let measured = measure(
                     usize::from(id),
                     Asked {
@@ -659,8 +668,10 @@ impl Pass<'_, '_, '_> {
                         basis: inputs.parent_size.height,
                         around: around.clone(),
                         floats: node.floats,
+                        width_only,
                     },
                 );
+                open = width_only && measured.height < 0.0;
                 baseline = measured.baseline.map(extent);
                 tall = extent(measured.height);
                 (reach, hidden) = (extent(measured.reach), extent(measured.deep));
@@ -675,6 +686,9 @@ impl Pass<'_, '_, '_> {
                 }
             },
         );
+        if open {
+            output.margins_can_collapse_through = false;
+        }
         if let Some(baseline) = baseline {
             let from = if node.centers {
                 let calc = |handle, basis| self.tree.resolve(handle, basis);
