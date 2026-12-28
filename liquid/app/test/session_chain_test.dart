@@ -213,7 +213,8 @@ void main() {
         ..tell('send', some: 9);
       await _until(
         'The new message',
-        () => _shown(thread).any((row) => (row! as List)[2] == 'ask 7'),
+        () => _shown(thread)
+            .any((row) => equals([7, null, 'ask 7', true]).matches(row, {})),
       );
       final shown = [
         for (final [place as int, ...row] in stage.now['shown']! as List)
