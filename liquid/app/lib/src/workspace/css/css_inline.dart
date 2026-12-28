@@ -561,6 +561,8 @@ final class LineBreaker(
 
   bool ends(int at) => at >= _units.length;
 
+  int get count => _units.length;
+
   (int, Line) next(int start, double room, double before, Floating floated) {
     final end = _lineEnd(
       start,

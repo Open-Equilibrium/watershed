@@ -62,6 +62,7 @@ void main() {
     }
   });
 
+  const pretty = {'text-wrap-style': 'pretty'};
   const justify = {'text-align': 'justify'};
   final float = el('i', 1, 1);
   for (final (name, children, style, width, bands, rows) in [
@@ -88,6 +89,14 @@ void main() {
       60.0,
       [(y: 0.0, left: 0.0, right: 30.0), (y: 10.0, left: 0.0, right: 60.0)],
       [('abc', 0, 0), ('def', 30, 10)],
+    ),
+    (
+      'pretty words moved below a float',
+      ['office a b c d e f'],
+      {...pretty, 'overflow-wrap': 'normal'},
+      90.0,
+      [(y: 0.0, left: 0.0, right: 40.0), (y: 20.0, left: 0.0, right: 90.0)],
+      [('office a', 0, 20), ('b c d e f', 0, 30)],
     ),
   ]) {
     test('rows keep their own text: $name', () {

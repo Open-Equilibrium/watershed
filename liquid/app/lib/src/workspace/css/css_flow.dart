@@ -359,7 +359,9 @@ final class _Wrapped(
         final below = beside.below(top);
         if (below == null || !beside.narrow(top, tall)) break;
         top = below;
+        final planned = (end, breaker.count);
         (end, line) = next(top);
+        if ((end, breaker.count) != planned) eased = null;
       }
       final (left, right) = beside.room(top, tall);
       final (baseline, reach) = placer.add(
