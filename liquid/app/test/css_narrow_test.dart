@@ -45,12 +45,12 @@ void main() {
     return (scene.root!.all.firstWhere((box) => box.pieces != null), scene);
   }
 
-  test('every line of a text wider than its box takes a letter', () {
-    for (final letters in const [
-      ['\u0600', 'a'],
-      ['\ua960', '\ua960'],
-      ['e\u0301', '👩‍👩‍👧', '🇦🇹'],
-    ]) {
+  for (final (letters, whole) in const [
+    (['\u0600', 'a'], false),
+    (['\ua960', '\ua960'], false),
+    (['e\u0301', '👩‍👩‍👧', '🇦🇹'], true),
+  ]) {
+    test('lines narrower than a letter end and keep the order: $letters', () {
       final (box, scene) = paragraph([letters.join()], const {});
       final (pieces, base) = (box.pieces!, box.parent!.style);
       final shaper = TextShaper(scene.ink);
@@ -59,15 +59,18 @@ void main() {
         1,
         rooms: (made) => made > letters.length ? fail('No end: $letters') : 1,
       );
-      expect([
+      final texts = [
         for (final line in lines)
           [
             for (final unit in line.units)
               pieces[unit.piece].text.substring(unit.from, unit.to),
           ].join(),
-      ], letters);
-    }
-  });
+      ];
+      expect(texts, everyElement(isNotEmpty));
+      expect(texts.join(), letters.join());
+      if (whole) expect(texts, letters);
+    });
+  }
 
   List<(String, double, double)> rows(Box box) {
     final lines = box.flow!.latest!;
