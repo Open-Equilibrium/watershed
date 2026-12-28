@@ -227,12 +227,7 @@ fn search_finds_added_rows_and_rows_that_link_to_a_renamed_one() {
     let mut s = sheet();
     let orders = table_in_area(&mut s.w, &s.area.clone(), "Orders");
     let customer = field(&mut s.w, &orders, "Customer", FieldKind::Link);
-    let link = Mutation::SetFieldLink {
-        block: orders.clone(),
-        field: customer.clone(),
-        table: Some(s.table.clone()),
-    };
-    apply(&mut s.w, link).unwrap();
+    set_field_link(&mut s.w, &orders, &customer, &s.table);
     let order = row(&mut s.w, &orders);
     let linked = Cell::Links(vec![s.rows[0].clone()]);
     set_cell(&mut s.w, &orders, &order, &customer, linked);

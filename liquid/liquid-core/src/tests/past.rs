@@ -188,11 +188,9 @@ impl Board {
         self.w.chart_moves(&plan, plan.moves(day)).unwrap()
     }
 
-    fn adds_up(&mut self, chart: &BlockId, stood: &[(String, Stood)], step: usize) {
+    fn adds_up(of: &ChartValue, plan: &OverTime, stood: &[(String, Stood)], step: usize) {
         let (day, now) = &stood[step];
         let was = &stood[step - 1].1;
-        let of = self.read(chart).setup.value;
-        let plan = self.plan(chart);
         let all = plan.largest_moves(day, usize::MAX);
         let few = plan.moves(day);
         assert_eq!(few.rows, all.rows[..all.rows.len().min(3)], "{day}");
@@ -256,9 +254,14 @@ impl Board {
             assert_eq!(owned(self.read(chart)), *expected, "seed {seed}");
         }
         assert_eq!(owned(self.rebuilt(&charts[0])), expected[0], "seed {seed}");
-        for step in 1..stood.len() {
-            for chart in charts {
-                self.adds_up(chart, &stood, step);
+        if stood.len() > 1 {
+            let plans = charts
+                .each_ref()
+                .map(|chart| (self.read(chart).setup.value, self.plan(chart)));
+            for step in 1..stood.len() {
+                for (of, plan) in &plans {
+                    Self::adds_up(of, plan, &stood, step);
+                }
             }
         }
     }

@@ -26,12 +26,7 @@ fn sprint() -> Sprint {
     let done = option(&mut w, &tickets, &status, "Done");
     let points = field(&mut w, &tickets, "Points", FieldKind::Number);
     let sprint = field(&mut w, &tickets, "Sprint", FieldKind::Link);
-    let link = Mutation::SetFieldLink {
-        block: tickets.clone(),
-        field: sprint.clone(),
-        table: Some(sprints.clone()),
-    };
-    apply(&mut w, link).unwrap();
+    set_field_link(&mut w, &tickets, &sprint, &sprints);
     let [first, second] = [(); 2].map(|()| row(&mut w, &sprints));
     for (state, size, at) in [
         (&open, 3.0, &first),

@@ -1113,12 +1113,7 @@ fn linked_ticket() -> (Workspace, BlockId) {
     let epic = named(&mut workspace, &epics, "Launch");
     let untitled = row(&mut workspace, &epics);
     let link = field(&mut workspace, &tickets, "Epic", FieldKind::Link);
-    let to = Mutation::SetFieldLink {
-        block: tickets.clone(),
-        field: link.clone(),
-        table: Some(epics.clone()),
-    };
-    apply(&mut workspace, to).unwrap();
+    set_field_link(&mut workspace, &tickets, &link, &epics);
     let both = Cell::Links(vec![epic, untitled]);
     set_cell(&mut workspace, &tickets, &ticket, &link, both);
     (workspace, tickets)
