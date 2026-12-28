@@ -861,3 +861,21 @@ fn date_groups_cross_calendar_years_and_search_uses_option_names() {
         (Select(done), 0)
     );
 }
+
+#[test]
+fn an_average_adds_no_error_of_its_own() {
+    use liquid_core::{FieldTotal, Total, Value};
+    let (mut w, t) = sheet();
+    let amount = field(&mut w, &t, "Amount", Kind::Number);
+    for number in [0.1, 0.1, 10.0] {
+        let id = row(&mut w, &t);
+        set_cell(&mut w, &t, &id, &amount, Number(number));
+    }
+    let mut query = all();
+    query.totals.push(FieldTotal {
+        field: amount.clone(),
+        total: Total::Average,
+    });
+    let page = w.rows(&t, &query).unwrap();
+    assert_eq!(page.totals, [(amount, Value::Number(3.4))]);
+}

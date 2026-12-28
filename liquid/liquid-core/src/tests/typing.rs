@@ -1179,3 +1179,16 @@ fn joined_typing_reads_and_undoes_like_one_action_per_key() {
         "{undone} {redone} {fewer}"
     );
 }
+
+#[test]
+fn many_insertions_at_once_take_work_in_proportion_to_their_text() {
+    let mut desk = Desk::with("");
+    desk.key(letters(1, 0, "x")).unwrap();
+    let edits = (0..256).map(|n| letters(2 + 2 * n, 0, "🦀")).collect();
+    let (done, scanned) = work_of(|| desk.edits(edits));
+    done.unwrap();
+    let text = format!("x{}", "🦀".repeat(256));
+    assert_eq!(desk.text(), text);
+    assert!(desk.draft().is_some());
+    assert!(scanned <= 8 * text.len(), "{scanned} bytes");
+}

@@ -967,3 +967,24 @@ fn a_text_whose_number_loses_digits_stays() {
     let wanted = [texts[0].clone(), texts[1].clone(), Cell::Number(7.0)];
     assert_eq!(s.held(), wanted);
 }
+
+#[test]
+fn a_share_of_zero_is_written_with_one_zero_before_the_decimals() {
+    for (decimals, written) in [(None, "0%"), (Some(2), "0,00%")] {
+        let mut s = holding(FieldKind::Number, &[Cell::Number(0.0)]);
+        let format = Mutation::SetFieldFormat {
+            block: s.table.clone(),
+            field: s.field.clone(),
+            format: NumberFormat {
+                style: NumberStyle::Percent,
+                decimals,
+                ..NumberFormat::default()
+            },
+        };
+        apply(&mut s.w, format).unwrap();
+        s.turn((FieldKind::Text, false), &german());
+        assert_eq!(s.held(), said(&[written]));
+        s.turn((FieldKind::Number, false), &german());
+        assert_eq!(s.held(), [Cell::Number(0.0)]);
+    }
+}

@@ -95,6 +95,7 @@ mod markdown_escape;
 mod markdown_growing;
 mod marks;
 mod mcp_value;
+mod mean;
 mod mention;
 mod model;
 mod moving_date;

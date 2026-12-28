@@ -84,6 +84,10 @@ fn excel_functions_read_references_and_ranges() {
         ("2000 − SUM($A)", "715.5"),
         ("$L * 2", "1431"),
         ("AVERAGE($A)", "428.166666666667"),
+        (
+            "AVERAGE(100000000000000000, 1, -100000000000000000)",
+            "0.333333333333333",
+        ),
         ("MIN($A, 50)", "50"),
         ("MAX($A)", "900"),
         ("COUNT($A)", "3"),
@@ -133,6 +137,7 @@ fn excel_functions_read_references_and_ranges() {
         ("SUM(1e308, 1e308)", "#NUM!"),
         ("PRODUCT(1e200, 1e200)", "#NUM!"),
         ("1e309", "#NUM!"),
+        ("AVERAGE(\"1e309\", 0)", "#NUM!"),
         ("IF(SUM(1e308, 1e308) > 0, 1, 2)", "#NUM!"),
         ("MEDIAN(1e308, 1e308)", "1E+308"),
         (

@@ -243,7 +243,7 @@ pub(crate) fn parse_addresses(text: &str) -> Vec<IpAddr> {
         .collect()
 }
 
-fn in_tailscale(ip: &IpAddr) -> bool {
+pub(crate) fn in_tailscale(ip: &IpAddr) -> bool {
     match ip {
         IpAddr::V4(ip) => {
             let [first, second, ..] = ip.octets();

@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -14,10 +15,11 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::error::UrlError;
 use tokio_tungstenite::tungstenite::handshake::client::Request;
-use tokio_tungstenite::tungstenite::http::{HeaderValue, Response, StatusCode};
+use tokio_tungstenite::tungstenite::http::{HeaderValue, Response, StatusCode, Uri};
 
 use crate::api::{self, Call, Reply};
 use crate::backlog::{self, MOST_BYTES, backlog};
+use crate::service::listener::in_tailscale;
 use crate::util::{TIMEOUT, json_size, lock};
 
 pub(crate) mod account;
@@ -53,6 +55,11 @@ const LOST_CALL: &str =
 const LOST_STREAM: &str = "Meta-Harness closed the connection before the stream ended";
 const BEHIND: &str =
     "The stream fell behind and was cancelled, so some of its items were not delivered";
+
+const LATE: &str = "it did not answer in time.";
+const UNENCRYPTED: &str = "the address leads neither to this computer nor into Tailscale, so the \
+     connection would not be encrypted. No code or token was sent. Check that Tailscale is on, and use an \
+     address that meta invite prints.";
 
 const CONNECTION_ERRORS: [&str; 3] = [
     "Meta-Harness closed the connection",
@@ -326,7 +333,7 @@ impl Host {
                 (api::CLIENT_HEADER, self.inner.client.as_str()),
             ],
         )?;
-        let socket = dial(request).await.map_err(|_|format!("Could not reach Meta-Harness at {url}: it did not answer in time."))?.map_err(|e| match e {
+        let socket = dial(&url, request).await?.map_err(|e| match e {
             tokio_tungstenite::tungstenite::Error::Io(io)
                 if io.kind() == std::io::ErrorKind::ConnectionRefused =>
             {
@@ -488,22 +495,42 @@ async fn upgrade<S: AsyncRead + AsyncWrite + Unpin>(
     Ok(socket)
 }
 
-async fn dial(
+pub(crate) fn encrypted(ip: IpAddr) -> bool {
+    let ip = ip.to_canonical();
+    ip.is_loopback() || in_tailscale(&ip)
+}
+
+async fn encrypted_peers(uri: &Uri) -> tokio_tungstenite::tungstenite::Result<Vec<SocketAddr>> {
+    let host = uri.host().filter(|_| uri.scheme_str() == Some("ws"));
+    let host = host.ok_or(UrlError::UnsupportedUrlScheme)?;
+    let address = format!("{host}:{}", uri.port_u16().unwrap_or(80));
+    let found = tokio::net::lookup_host(address).await?;
+    Ok(found.filter(|peer| encrypted(peer.ip())).collect())
+}
+
+async fn open(
     request: Request,
-) -> Result<
-    tokio_tungstenite::tungstenite::Result<WebSocketStream<Counted<TcpStream>>>,
-    tokio::time::error::Elapsed,
-> {
+    peers: &[SocketAddr],
+) -> tokio_tungstenite::tungstenite::Result<WebSocketStream<Counted<TcpStream>>> {
+    let stream = TcpStream::connect(peers).await?;
+    stream.set_nodelay(true)?;
+    upgrade(request, stream).await
+}
+
+async fn dial(
+    url: &str,
+    request: Request,
+) -> Result<tokio_tungstenite::tungstenite::Result<WebSocketStream<Counted<TcpStream>>>, String> {
     tokio::time::timeout(TIMEOUT, async {
-        let uri = request.uri();
-        let host = uri.host().filter(|_| uri.scheme_str() == Some("ws"));
-        let host = host.ok_or(UrlError::UnsupportedUrlScheme)?;
-        let address = format!("{host}:{}", uri.port_u16().unwrap_or(80));
-        let stream = TcpStream::connect(address).await?;
-        stream.set_nodelay(true)?;
-        upgrade(request, stream).await
+        match encrypted_peers(request.uri()).await {
+            Ok(peers) if peers.is_empty() => Err(UNENCRYPTED),
+            Ok(peers) => Ok(open(request, &peers).await),
+            Err(error) => Ok(Err(error)),
+        }
     })
     .await
+    .unwrap_or(Err(LATE))
+    .map_err(|reason| format!("Could not reach Meta-Harness at {url}: {reason}"))
 }
 
 pub async fn pair(address: &str, code: &str, client: &str) -> Result<api::Pairing, String> {
@@ -512,13 +539,10 @@ pub async fn pair(address: &str, code: &str, client: &str) -> Result<api::Pairin
         address,
         &[(api::PAIRING_HEADER, code), (api::CLIENT_HEADER, client)],
     )?;
-    let mut socket = dial(request)
-        .await
-        .map_err(|_| format!("Meta-Harness at {address} did not answer in time."))?
-        .map_err(|e| match e {
-            tokio_tungstenite::tungstenite::Error::Http(response) => refusal(&response),
-            e => format!("Could not reach Meta-Harness at {address}: {e}"),
-        })?;
+    let mut socket = dial(address, request).await?.map_err(|e| match e {
+        tokio_tungstenite::tungstenite::Error::Http(response) => refusal(&response),
+        e => format!("Could not reach Meta-Harness at {address}: {e}"),
+    })?;
     let answer = tokio::time::timeout(TIMEOUT, async {
         loop {
             match socket.next().await {

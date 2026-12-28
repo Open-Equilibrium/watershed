@@ -50,6 +50,8 @@ pub(crate) struct Held {
 }
 
 fn units(text: &str) -> usize {
+    #[cfg(test)]
+    crate::tests::worked(text.len());
     text.encode_utf16().count()
 }
 
@@ -82,9 +84,8 @@ fn touches(edit: &SectionEdit, caret: usize) -> bool {
     }
 }
 
-fn merge(last: &mut SectionEdit, next: &SectionEdit) -> bool {
+fn merge(last: &mut SectionEdit, end: Option<usize>, next: &SectionEdit) -> bool {
     use SectionEdit::{Insert, Splice};
-    let end = caret(last);
     match (last, next) {
         (
             Splice { insert: text, .. },
@@ -158,9 +159,7 @@ impl Typing {
             last: now,
             told: true,
         };
-        for edit in edits {
-            typing.add(edit);
-        }
+        typing.add(edits);
         Ok(typing.fits().then_some(typing))
     }
 
@@ -182,9 +181,14 @@ impl Typing {
         })
     }
 
-    fn add(&mut self, edit: &SectionEdit) {
-        if !self.edits.last_mut().is_some_and(|last| merge(last, edit)) {
-            self.edits.push(edit.clone());
+    fn add(&mut self, edits: &[SectionEdit]) {
+        let mut end = self.edits.last().and_then(caret);
+        for edit in edits {
+            let last = self.edits.last_mut();
+            if !last.is_some_and(|last| merge(last, end, edit)) {
+                self.edits.push(edit.clone());
+            }
+            end = caret(edit);
         }
     }
 
@@ -206,13 +210,14 @@ impl Typing {
         }
         let mut joined = self.clone();
         joined.last = next.last;
+        let mut end = joined.edits.last().and_then(caret);
         for edit in edits {
-            let end = joined.edits.last().and_then(caret)?;
-            if !touches(edit, end) {
+            if !touches(edit, end?) {
                 return None;
             }
-            joined.add(edit);
+            end = caret(edit);
         }
+        joined.add(edits);
         joined.fits().then_some(joined)
     }
 
