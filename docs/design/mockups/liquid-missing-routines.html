@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en" class="theme-light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Liquid: lists that may miss routines</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+.theme-light{color-scheme:light}.theme-dark{color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+body{padding:var(--ws-space-5);background:var(--ws-card);color:var(--ws-text);font:var(--ws-fs-ui)/var(--ws-lh-ui) var(--ws-font-ui)}
+main{max-width:760px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--ws-space-8)}
+main>h1{font-size:var(--ws-fs-h1);line-height:var(--ws-lh-h1)}
+.intro{color:var(--ws-text-muted);font-size:var(--ws-fs-compact);line-height:var(--ws-lh-compact)}.intro a{color:var(--ws-accent)}
+.frame{padding:0;background:none}.frame>h2{font-size:var(--ws-fs-h3);line-height:var(--ws-lh-h3);margin-bottom:var(--ws-space-2)}
+section{background:var(--ws-card);border-radius:var(--ws-radius);padding:var(--ws-space-4) var(--ws-space-5) var(--ws-space-5)}
+h2{font-size:var(--ws-fs-small);line-height:var(--ws-lh-small);font-weight:600;color:var(--ws-text-muted);margin-bottom:var(--ws-space-3)}
+.col{max-width:var(--ws-width-reading);margin:auto;display:grid;gap:var(--ws-space-3)}
+svg{flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.link{height:auto;padding:0;font-size:var(--ws-fs-small);font-weight:400;color:var(--ws-accent)}
+button{height:var(--ws-size-button);padding:0 10px;border:0;border-radius:var(--ws-radius-round);font:var(--ws-fw-medium) var(--ws-fs-compact) var(--ws-font-ui);color:var(--ws-text-muted);background:none;white-space:nowrap}
+button.link{height:auto;padding:0;font:400 var(--ws-fs-small)/var(--ws-lh-small) var(--ws-font-ui);color:var(--ws-accent)}
+button.icon{width:28px;padding:6px;margin:-4px 0}
+button:focus-visible{outline:var(--ws-focus-width) solid var(--ws-focus);outline-offset:2px}
+.when{font-size:var(--ws-fs-small);line-height:var(--ws-lh-small);color:var(--ws-text-muted)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:var(--ws-space-4)}
+.two>div,.stack>div{display:grid;gap:var(--ws-space-1);align-content:start}
+.panel{max-width:320px;background:var(--ws-subtle);border-radius:var(--ws-radius);padding:var(--ws-space-3)}
+.panel .h{display:flex;justify-content:space-between;font-size:var(--ws-fs-small);line-height:var(--ws-lh-small);font-weight:600;color:var(--ws-text-muted)}
+.panel .cap{font-size:var(--ws-fs-caption);line-height:var(--ws-lh-caption);color:var(--ws-text-muted);margin:var(--ws-space-1) 0 var(--ws-space-2)}
+.row{display:flex;align-items:center;gap:var(--ws-space-3);min-height:34px;font-size:var(--ws-fs-compact)}
+.row>div{flex:1;min-width:0}
+.row small{display:block;font-size:var(--ws-fs-caption);line-height:var(--ws-lh-caption);color:var(--ws-text-muted)}
+.pane{max-width:640px;background:var(--ws-surface);border:1px solid var(--ws-border);border-radius:var(--ws-radius);padding:var(--ws-space-4)}
+.pane h3{font-size:var(--ws-fs-ui);line-height:var(--ws-lh-ui);font-weight:600;margin:0}
+.task{display:flex;gap:var(--ws-space-3);align-items:flex-start;padding:var(--ws-space-3) 0}
+.task>div{flex:1;min-width:0;font-size:var(--ws-fs-compact);line-height:var(--ws-lh-compact)}
+.task b{font-weight:500;font-size:var(--ws-fs-ui);line-height:var(--ws-lh-ui)}
+.task small{display:block;font-size:var(--ws-fs-small);line-height:var(--ws-lh-small);color:var(--ws-text-muted)}
+.sw{appearance:none;flex:none;width:32px;height:18px;margin:2px 0 0;border:1px solid var(--ws-text-muted);border-radius:9px;background:var(--ws-surface);position:relative}
+.sw::after{content:'';position:absolute;top:3px;left:3px;width:10px;height:10px;border-radius:50%;background:var(--ws-text-muted)}
+.sw:checked{background:var(--ws-accent);border-color:var(--ws-accent)}
+.sw:checked::after{left:17px;background:var(--ws-surface)}
+.icon{background:none;border:0;padding:2px;font-size:14px;line-height:18px;color:var(--ws-text)}
+table{border-collapse:collapse;font-size:var(--ws-fs-compact);line-height:var(--ws-lh-compact);max-width:640px}
+td,th{text-align:left;vertical-align:top;padding:var(--ws-space-2) var(--ws-space-3) var(--ws-space-2) 0;border-bottom:1px solid var(--ws-border)}
+.gap{font-size:var(--ws-fs-compact);line-height:var(--ws-lh-compact);color:var(--ws-text-muted);margin:0;padding:var(--ws-space-3) 0}
+.host{font-size:var(--ws-fs-small);line-height:var(--ws-lh-small);font-weight:600;color:var(--ws-text-muted);padding-top:var(--ws-space-3)}
+.top{display:flex;justify-content:space-between;align-items:center}
+</style></head>
+<body><main>
+<h1>Lists that may miss routines</h1>
+<p class="intro">Approved 2026-12-27. Open work: <a href="../../../PLAN.md#t3-code-parity-follow-ups">routines across threads and hosts</a>. Rules and texts: <a href="../guidelines.md#patterns">guidelines</a>. Names and numbers are examples.</p>
+<section class="frame"><h2>Scheduled tasks: nothing listed</h2>
+<p>The line replaces “No scheduled tasks yet”, which would be wrong here.</p><div class="col"><div><span class="when">Before the host has started the change</span><div class="pane"><div class="top"><h3>Scheduled tasks</h3><button type="button">New task</button></div><small class="when">Only tasks managed by Liquid. Others stay in T3 Code.</small><p class="gap" role="status">Routines of news-bot may be missing from this list.</p></div></div><div><span class="when">While the change is recorded as unfinished, however long that takes</span><div class="pane"><div class="top"><h3>Scheduled tasks</h3><button type="button">New task</button></div><small class="when">Only tasks managed by Liquid. Others stay in T3 Code.</small><p class="gap" role="status">Routines of news-bot may be missing from this list. Its change to a new thread is not finished.</p></div></div></div></section>
+<section class="frame"><h2>Scheduled tasks: some are back</h2>
+<p>The line stands below the rows. Listed tasks keep every action they normally have.</p><div class="col"><div class="pane"><div class="top"><h3>Scheduled tasks</h3><button type="button">New task</button></div><small class="when">Only tasks managed by Liquid. Others stay in T3 Code.</small><div class="task"><div><b>Morning news</b><small>Collect today’s news from our feeds and post a summary in this thread.</small><small>Weekdays at 07:30 · next in 9h · Never run · news-bot</small></div><input class="sw" type="checkbox" role="switch" aria-label="Pause Morning news" checked=""><button type="button" class="link" aria-label="Actions for Morning news">⋯</button></div><p class="gap" role="status">Routines of news-bot may be missing from this list. Its change to a new thread is not finished.</p></div></div></section>
+<section class="frame"><h2>Other agents and hosts</h2>
+<p>Their tasks do not change. The line stays with the host it is about.</p><div class="col"><div class="pane"><div class="top"><h3>Scheduled tasks</h3><button type="button">New task</button></div><small class="when">Only tasks managed by Liquid. Others stay in T3 Code.</small><div class="host">Mac Mini</div><div class="task"><div><b>Review pull requests</b><small>Review every open pull request.</small><small>Every 60 min · next in 20m · Never run · Reviewer</small></div><input class="sw" type="checkbox" role="switch" aria-label="Pause Review pull requests" checked=""><button type="button" class="link" aria-label="Actions for Review pull requests">⋯</button></div><p class="gap" role="status">Routines of news-bot may be missing from this list. Its change to a new thread is not finished.</p><div class="host">Studio</div><div class="task"><div><b>Back up notes</b><small>Copy the notes folder to the archive.</small><small>Daily at 22:00 · next in 4h · Never run · notes</small></div><input class="sw" type="checkbox" role="switch" aria-label="Pause Back up notes" checked=""><button type="button" class="link" aria-label="Actions for Back up notes">⋯</button></div></div><div><span class="when">Two agents at once</span><p class="gap" role="status">Routines of news-bot and Reviewer may be missing from this list.</p></div><div><span class="when">More than two</span><p class="gap" role="status">Routines of 3 agents may be missing from this list.</p></div></div></section>
+<section class="frame"><h2>Agent details</h2>
+<p>The same information as a caption. Add routine… stays available.</p><div class="col"><div class="two"><div><span class="when">Nothing listed, before the change</span><div class="panel"><div class="h"><span>Automations</span><button type="button" class="link">Add routine…</button></div><div class="cap">Only routines managed by Liquid</div><div class="cap">Some routines may be missing here.</div></div></div><div><span class="when">Nothing listed, change unfinished</span><div class="panel"><div class="h"><span>Automations</span><button type="button" class="link">Add routine…</button></div><div class="cap">Only routines managed by Liquid</div><div class="cap">Some routines may be missing here. The change to a new thread is not finished.</div></div></div><div><span class="when">Some are back</span><div class="panel"><div class="h"><span>Automations</span><button type="button" class="link">Add routine…</button></div><div class="cap">Only routines managed by Liquid</div><div class="row"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 14v2.2l1.6 1M16 2v4M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5M3 10h5M8 2v4"></path><circle cx="16" cy="16" r="6"></circle></svg><div>Morning news<small>Weekdays at 07:30 · next in 9h</small></div><button type="button" class="icon" aria-label="Run Morning news now">▷</button><input class="sw" type="checkbox" role="switch" aria-label="Pause Morning news" checked=""></div><div class="cap">Some routines may be missing here. The change to a new thread is not finished.</div></div></div></div></div></section>
+<section class="frame"><h2>Afterwards</h2>
+<p>The line goes away once the change is recorded as finished. The normal lists return, without a success message.</p><div class="col"><div><span class="when">Routines are listed</span><div class="pane"><div class="top"><h3>Scheduled tasks</h3><button type="button">New task</button></div><small class="when">Only tasks managed by Liquid. Others stay in T3 Code.</small><div class="task"><div><b>Morning news</b><small>Collect today’s news from our feeds and post a summary in this thread.</small><small>Weekdays at 07:30 · next in 9h · Never run · news-bot</small></div><input class="sw" type="checkbox" role="switch" aria-label="Pause Morning news" checked=""><button type="button" class="link" aria-label="Actions for Morning news">⋯</button></div><div class="task"><div><b>Check links</b><small>Open every link in docs/ and list the broken ones.</small><small>Every 60 min · next in 20m · Never run · news-bot</small></div><input class="sw" type="checkbox" role="switch" aria-label="Pause Check links" checked=""><button type="button" class="link" aria-label="Actions for Check links">⋯</button></div></div></div><div><span class="when">There really are none</span><div class="pane"><div class="top"><h3>Scheduled tasks</h3><button type="button">New task</button></div><small class="when">Only tasks managed by Liquid. Others stay in T3 Code.</small><p class="gap" role="status">No scheduled tasks yet. A task runs a prompt on a schedule.</p></div></div></div></section>
+<section class="frame"><h2>When the line shows</h2>
+<p>Only when a routine that Liquid manages and last saw on this agent is not in the current list, and one of these holds:</p><div class="col"><table><tbody><tr><th>What the host knows</th><th>What Liquid shows</th></tr><tr><td>The agent’s change to a new thread is unfinished</td><td>The line, with “Its change to a new thread is not finished.”</td></tr><tr><td>The agent’s thread no longer exists</td><td>The line alone</td></tr><tr><td>The host has not checked the thread yet, or could not</td><td>The line alone</td></tr><tr><td>The thread exists and no change is unfinished</td><td>No line. The routine was deleted</td></tr><tr><td>The agent never had a managed routine</td><td>No line</td></tr><tr><td>A routine is only moving to the new thread and stays listed</td><td>No line</td></tr></tbody></table></div></section>
+</main>
+<script>const dark=matchMedia('(prefers-color-scheme: dark)'),paint=()=>{document.documentElement.className=dark.matches?'theme-dark':'theme-light'};paint();dark.onchange=paint;</script>
+</body></html>

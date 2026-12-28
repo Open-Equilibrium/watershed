@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en" class="theme-light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Liquid: Script Block</title>
+<link rel="stylesheet" href="mockup.css">
+<style>
+*{box-sizing:border-box}
+body.chrome{background:var(--ws-chrome);padding:var(--ws-space-5);font:var(--ws-fs-ui)/var(--ws-lh-ui) var(--ws-font-ui)}
+main{max-width:var(--ws-width-reading);margin:auto}
+header,section{padding:var(--ws-space-5);margin-bottom:var(--ws-space-4)}
+header{padding-block:var(--ws-space-2)}
+h1{font-family:var(--ws-font-heading)}
+h2{font:var(--ws-fw-semibold) var(--ws-fs-h2)/var(--ws-lh-h2) var(--ws-font-ui);margin:0}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--ws-space-3)}
+.end{margin-left:auto}
+small,label,.note{font-size:var(--ws-fs-compact);color:var(--ws-text-muted)}
+.box,select,code{background:var(--ws-recess);border-radius:var(--ws-radius)}
+.box{margin-block:var(--ws-space-4);overflow:hidden;box-shadow:inset 0 0 0 1px var(--ws-border)}
+.bar{padding:var(--ws-space-2) var(--ws-space-4);border-bottom:1px solid var(--ws-border)}
+textarea{display:block;width:100%;resize:vertical;padding:var(--ws-space-4);background:transparent;border:0;color:inherit;font:var(--ws-fs-code)/var(--ws-lh-code) var(--ws-font-mono)}
+button,select{font:inherit;color:inherit;border:0;height:var(--ws-size-button);padding-inline:var(--ws-space-4);cursor:pointer}
+button{border-radius:var(--ws-radius-round);background:transparent}
+button:hover{background:var(--ws-hover-card)}
+button.primary{background:var(--ws-key);color:var(--ws-on-key);font-weight:var(--ws-fw-semibold)}
+button:disabled{background:transparent;color:var(--ws-text-disabled);cursor:default}
+:focus-visible{outline:2px solid var(--ws-focus);outline-offset:2px}
+textarea:focus-visible{outline-offset:-3px}
+code{padding:var(--ws-space-1) var(--ws-space-2);white-space:pre-wrap}
+.line{padding-top:var(--ws-space-4)}
+.good{color:var(--ws-success)}
+.bad{color:var(--ws-danger)}
+.tag{color:var(--ws-accent);font-weight:var(--ws-fw-semibold)}
+.field{min-width:var(--ws-width-version);color:var(--ws-text-muted)}
+[hidden]{display:none}
+.rules{padding:0 var(--ws-space-5);color:var(--ws-text-muted);font-size:var(--ws-fs-compact);line-height:var(--ws-lh-compact)}.note a{color:var(--ws-accent)}
+</style></head>
+<body class="chrome"><main>
+<header><div class="row"><h1>Script Block</h1><label class="end">Theme <select id="theme"><option>System</option><option>Light</option><option>Dark</option></select></label></div>
+<div class="note">Approved 2026-12-26. Open work: <a href="../../../PLAN.md#order-of-work">Script Block</a>. Liquid supplies the controls. The Capabilities Script View stays a synced code document. This mockup uses sample results only. It never executes code or saves changes.</div></header>
+<section class="win">
+<div class="row"><h2>Clean customer name</h2><small>Script Block</small><button class="primary end" id="run">Run</button></div>
+<div class="row line"><span class="field">Input</span><code>name</code> ← Customers › Row 18 › Name <small>Text</small></div>
+<div class="box"><div class="bar row"><b>Draft</b><select aria-label="Draft language" id="lang"><option>TypeScript</option><option>JavaScript</option></select><small class="end">Manual run only</small></div>
+<textarea id="draft" rows="3" aria-label="Script draft" spellcheck="false">function clean(name: string) {
+  return name.trim().replace(/\s+/g, " ");
+}</textarea></div>
+<div aria-live="polite">
+<div id="msg">Opening this Page does not run the script.</div>
+<div id="result" hidden><div class="row line"><span class="field">Result</span><code>North Star</code><small>Text · Temporary</small></div>
+<div class="row line"><span class="field">Replace</span>Customers › Row 18 › Name <code>" North   Star "</code><button class="end primary" id="apply">Apply</button></div>
+<small id="rights">Apply checks your Role and validates the change before saving.</small></div></div>
+</section>
+<div class="row" style="margin:var(--ws-space-4)"><label>Review state <select id="state"><option>Page opened</option><option>Run succeeded</option><option>Run failed</option><option>Apply denied</option><option>Applied</option></select></label><small>Choose a sample or press Run.</small></div>
+<section class="win">
+<div class="row"><h2>Automation</h2><small>New step</small></div>
+<div class="row line"><span class="field">When</span>a row is added to <b>Customers</b></div>
+<div class="row line"><span class="field">Then</span><b class="tag">Run script</b> Clean customer name <code>v2</code><span class="good">Approved</span></div>
+<div class="row line"><span class="field">Input</span><code>name</code> ← Added row › Name</div>
+<div class="row line"><span class="field">Runs as</span><b>Can edit</b><small>Automation Role</small></div>
+<div class="line note">The draft is excluded. If a step fails, Liquid rolls back the entire run.</div>
+</section>
+<section class="rules"><h2>Decided</h2><ul>
+<li>A Block of its own that runs in the isolated runtime of Apps and reuses their drafts, versions and restore. It reads only what is linked to it.</li>
+<li>A person runs it by hand. The result is temporary until Apply, which checks the Role, saves one entry in History and can be undone.</li>
+<li>The Automation step “Run script” uses an approved version, never the draft, and runs with the Automation’s Role.</li>
+</ul></section>
+</main>
+<script>
+const el=id=>document.getElementById(id), state=el('state'), theme=el('theme'), draft=el('draft');
+const system=matchMedia('(prefers-color-scheme: dark)');
+function paint(){document.documentElement.className='theme-'+(theme.selectedIndex?theme.value.toLowerCase():system.matches?'dark':'light')}
+theme.onchange=system.onchange=paint;paint();
+const ready=el('rights').textContent;
+function show(i){
+ state.selectedIndex=i;
+ el('msg').textContent=['Opening this Page does not run the script.','Run complete · No changes saved.','Run failed. The bound field is unavailable. Check the bound field and run again. No changes saved.','Run complete · No changes saved.','Applied “North Star” to Customers › Row 18 › Name.'][i];
+ el('msg').className=i===2?'bad':i?'good':'note';
+ el('result').hidden=i!==1&&i!==3;
+ el('apply').disabled=i===3;
+ el('rights').className=i===3?'bad':'';
+ el('rights').textContent=i===3?'Your Role cannot apply changes to Customers.':ready;
+}
+state.onchange=()=>show(state.selectedIndex);
+el('run').onclick=()=>show(1);
+el('apply').onclick=()=>show(4);
+draft.oninput=()=>{show(0);el('msg').textContent='Draft changed. Run to preview the result.'};
+el('lang').onchange=e=>{if(draft.value===draft.defaultValue||draft.value===draft.defaultValue.replace(': string',''))draft.value=e.target.selectedIndex?draft.defaultValue.replace(': string',''):draft.defaultValue;draft.oninput()};
+</script>
+</body></html>

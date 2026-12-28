@@ -16,6 +16,10 @@ Follow ADR-0350 for Liquid's agent surface.
 
 - **Browser.** For screen recording, choose between WebKit snapshots and ScreenCaptureKit with macOS Screen Recording permission.
 - **Right panel.** The Devices tab.
+- **Only Liquid's own scheduled tasks (ADR-0425).** Limit and label Scheduled tasks, thread routines, their Run now and an agent's next run, and add the text for a task Liquid cannot open. Leave tasks created directly in T3 alone when an agent is removed, with the approved dialog text, and when it [moves or gets another thread](docs/concept/V-Spec_MetaHarness.html#outside-tasks), with the [warning](docs/design/guidelines.md#patterns) before it ([mockup](docs/design/mockups/liquid-outside-tasks.html)). A change to the agent then reaches them only to cut their permissions.
+- **Agents ask Liquid for their own routines (ADR-0429).** Build the [rule](docs/concept/V-Spec_MetaHarness.html#self-scheduling) and its [card](docs/design/guidelines.md#patterns), [mockup](docs/design/mockups/liquid-routine-requests.html), and add the rule with its accepted risk to SECURITY.md.
+- **Neutral Chat notices for outside tasks (ADR-0428).** Detect changes to tasks Liquid does not manage for every agent, and show them as the [rule](docs/design/guidelines.md#patterns) says ([mockup](docs/design/mockups/liquid-outside-tasks.html)). Move [open reviews](docs/concept/V-Spec_MetaHarness.html#open-reviews) with the agent and record how each was closed. Build the confirmation of [routines that came with a move](docs/design/mockups/liquid-moved-routines.html) on the new host and add its limits and accepted risk to SECURITY.md.
+- **Routines across threads and hosts (ADR-0430).** Keep the Destination, check ID and creation time (API version 56), limit [routines without Full access](docs/concept/V-Spec_MetaHarness.html#restricted-routines) ([mockup](docs/design/mockups/liquid-moved-routines.html)) and report [missing ones](docs/concept/V-Spec_MetaHarness.html#missing-routines) ([mockup](docs/design/mockups/liquid-missing-routines.html)). Add the gap between T3's check and change to SECURITY.md.
 - **Voice and files.** Add T3's microphone and speech models to composer and annotation editor. Database previews off macOS wait for that system's [Confinement](GLOSSARY.md#apps-and-extensions).
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
 - **Scheduled tasks.** Filters and a signature while adding a routine, an existing thread as destination, and T3's age limit, duplicate and coalescing keys, gate script and task templates.
@@ -29,7 +33,7 @@ Follow ADR-0350 for Liquid's agent surface.
 ## Review follow-ups
 
 - **Turns T3 starts itself while a home moves.** A home moves only while no thread works on its instance, and calls through Meta-Harness wait for it. A turn T3 or another client of it starts within those milliseconds can still fail.
-- **Pages that start again at once.** Raise the limit of 2,000 Blocks once writing many Blocks, whose parts are one change each, and its Undo are faster and a long change no longer holds the Workspace.
+- **Pages that start again at once.** Raise the limit of 2,000 Blocks once writing many Blocks, whose parts are one change each, and its Undo are faster and a long change no longer holds the Workspace. Approved for that on 2026-12-25: prepare the change beside the data, catch up, then switch; decide on the need after the storage check.
 
 ## Releases and updates
 
@@ -51,15 +55,30 @@ From the first public release, keep the previous API version working for one rel
 
 ## Order of work
 
-Core features before platforms and sync (maintainer, 2026-12-25):
+Core features before platforms and sync (maintainer, 2026-12-25). Approval dates in this plan and its mockups are in the maintainer's time zone.
 
-1. Finish the optimization round and what has been started.
-2. **Everyday writing:** `@` for Pages, dates and agents in text (naming an agent opens a comment to it; closing that sends nothing), “Linked from”, favorites, spelling, callouts and an outline. Then **one tree in the Library:** Tables stand under their Page or in their Area beside Pages and Sources, and the sidebar's Tables section goes. Deleting a Page deletes the Tables under it, named in the question; removing a View never deletes a Table (changes ADR-0309).
-3. **Inbox** with reminders and Tide's tab, after the maintainer's discussion of both.
-4. **The rest of daily use:** PDF export, web embeds, dates with a time of day, Created and Last edited, what is left of T3's interface, and the decision how Apps are drawn. Everything missing except dictation, sync and the phone comes before other platforms.
+1. Finish the optimization round and what has been started. Deleting tests may lower coverage, but it stays above 85% (2026-12-28); that pull request also changes the baseline rule in [TESTING.md](TESTING.md).
+2. **Everyday writing** (approved 2026-12-26), then **one tree in the Library**. Each mockup lists its decisions:
+   - [`@` in Page text](docs/design/mockups/liquid-mentions.html) for Pages, dates and agents, then in comments. Approved on 2026-12-28.
+   - [Linked from](docs/design/mockups/liquid-linked-from.html), after `@`.
+   - [Favorites](docs/design/mockups/liquid-favorites.html).
+   - [Spelling](docs/design/mockups/liquid-spelling.html) on macOS, then one PR per system.
+   - [Callouts](docs/design/mockups/liquid-callouts.html), with “Turn into” for Blocks (approved 2026-12-15).
+   - [Outline](docs/design/mockups/liquid-outline.html).
+   - [One tree in the Library](docs/design/mockups/liquid-library-tree.html): Tables stand under their Page or in their Area, and the Tables section goes. Approved on 2026-12-28.
+   - Open the last used Page at the start (approved 2026-12-25).
+3. **Inbox** with reminders and Tide's tab, after the maintainer's discussion of both. The Inbox has a count in the rail (approved 2026-12-25).
+4. **The rest of daily use** (approved 2026-12-26), what is left of T3's interface, and the decision how Apps are drawn. Everything missing except dictation, Excel, sync and the phone comes before other platforms.
+   - [Created and Last edited](docs/design/mockups/liquid-created-and-edited.html).
+   - [Dates with a time of day](docs/design/mockups/liquid-time-of-day.html), date formulas and Automations at a time.
+   - [PDF export](docs/design/mockups/liquid-pdf-export.html), after the one-day trial of Typst and a new decision on that dependency.
+   - [Web embeds](docs/design/mockups/liquid-web-embeds.html), after the decision how Apps are drawn.
+   - Hide a View tab's groups by a condition on the linked row, such as finished Sprints (approved 2026-12-24).
 5. **Stability:** the maintainer uses Liquid daily for one to two weeks; only what disturbs is fixed.
-6. **Linux**, the maintainer's main system. Until then judge every engine and dependency by Linux, Windows and Android first.
+6. **Linux**, the maintainer's main system. Until then judge every engine and dependency by Linux, Windows and Android first. Its stabilization phase includes [Excel](#after-m3a).
 7. **Sync** with the Person field, then Windows and Android.
+
+**Before the Linux phase, position open:** [Script Block](docs/design/mockups/liquid-script-block.html) (approved 2026-12-26) and the Automation step “Run script”: bind the Block to App drafts, versions and restore; check linked inputs and results in the confined worker; editor, manual run and temporary result; Apply through the host's rights with Undo; then the Automation step.
 
 ## Milestones
 
@@ -80,13 +99,19 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 
 #### Liquid agent surface — early slice
 
+- **Full Access only (approved 2026-12-26, [mockup](docs/design/mockups/liquid-agent-host-isolation.html)).** Remove the mode selectors, tell the operator once to isolate the agent host, say in Assign who can provide text to the agent, and leave threads with restricted access unchanged and blocked in Liquid.
+- **Stop local tracking (approved 2026-12-26, [mockup](docs/design/mockups/liquid-stop-local-tracking.html)).** Offer it only after a pairing was removed for good. It cancels nothing and sends nothing again.
+- **MCP credentials (approved 2026-12-26).** Only T3's secret tool takes and keeps them; `meta config mcp set-env` and `set-header` stop storing values.
+- **Tide (approved 2026-12-15).** A first conversation that sets up the app, a memory, a name the person can change, Ask Tide beside the Page (⌘L), in object menus and on a selection, and the icon “Phase”. Draw it anew first; whether it opens as a panel or a tab is open.
+- **Harness manager (approved 2026-12-16, ADR-0360).** An agent that changes other agents' configuration, except what applies to itself or widens a capability. Security review first.
 - Clarify Diff coverage using T3 wording. Show remote stream end reasons (ADR-0327). Android follows host links.
 - Finish the [Liquid look](docs/design/mockups/liquid-look.html). Collapse review into the Page end margin. Supply old values for strikethrough and Page-wide notifications for review counts and Edited after Automation or remote edits. Allow window dragging during dialogs and overlays.
 - [Git](docs/design/mockups/liquid-git-where-it-applies.html) review requests and assignments need the Inbox. Branch display after git init awaits T3 (0.1.17 contract). Scope threads and profiles by Workspace (ADR-0366).
 - **Left from GitHub Sources (ADR-0363).** Ask T3 for what its 0.1.17 lists lack: PR assignees, reviewers, milestone, comments, changed files, merge time, sort and head repository (to skip fork PRs in Branches); issue milestones and linked PRs; branch date, author and ahead/behind (Updated, By, Behind | Ahead; Yours, Active, Stale tabs); rate-limit reset time; repository visibility. Then: clone-folder browsing on the host, column-header keys (⏎ sorts, ⌥↓ menu), “Refreshing…” without a spinner under Reduce motion, Charts and formulas over Source lists, `@` in Page text listing Pages and View tabs, and keeping View tab links live when a host edit of the instruction or skill is taken over (today they become GitHub addresses).
 - **Capabilities.** Show scripts and MCP servers on Pages only through synced Views. Add memory Pages, `{{name}}` parameters (with GitHub Sources' `repository` and `default_branch` values), MCP secrets, held agent Page edits as for code, non-ASCII instructions once titles allow and per-host live requests for offscreen and cross-device status.
-- **Left from Capability sets.** Say beside a host without sets how many of its threads lose their own changes at its first Apply; its answer about sets does not tell yet. Import prompts from Codex and Claude Code, showing “from Codex” or “from Claude Code” on the skill. CLIs and environment in a set, single tools of servers that sign in with OAuth (T3 would have to filter them), and catalog entries for providers beyond Claude Code and Codex; T3 has no thread override for CLIs, environment or a scheduled task without a thread. List unused CLIs linking to Sources or Files. Check Claude Code's user-level AGENTS.md support before replacing CLAUDE.md. Override system instructions only where supported.
-- **Left from the Conversation Block.** Conversations among people; a template that brings a Conversation ([mockup](docs/design/mockups/liquid-app-concept.html)).
+- **Left from Capability sets.** Say beside a host without sets how many of its threads lose their own changes at its first Apply; its answer about sets does not tell yet. Take Skills from a folder or repository, read-only and with updates (approved 2026-12-26). Import prompts from Codex and Claude Code, showing “from Codex” or “from Claude Code” on the skill. CLIs and environment in a set, single tools of servers that sign in with OAuth (T3 would have to filter them), and catalog entries for providers beyond Claude Code and Codex; T3 has no thread override for CLIs, environment or a scheduled task without a thread. List unused CLIs linking to Sources or Files. Check Claude Code's user-level AGENTS.md support before replacing CLAUDE.md. Override system instructions only where supported.
+- **Left from the Conversation Block.** Conversations among people; whether a Page's Conversation is listed with all others; a template that brings a Conversation ([mockup](docs/design/mockups/liquid-app-concept.html)).
+- **Left from the Workspace Blocks (approved 2026-11-01).** On a Block shown on several Pages, a marker “Synced · on 2 Pages” that names the others. In the Block menu: Add to Page…, Copy link to Block, Move to, Protect, and Remove from this Page apart from Delete everywhere, which never deletes a Table. A dialog that lists dependents before a Block with some is deleted.
 - Measure typing to settle in a 256 KiB Capabilities Code Block, SetCodeText, tree reload, host check and apply per following host ([report only](PERFORMANCE.md#liquid)).
 
 #### M3a — Local Workspace foundation
@@ -98,26 +123,31 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 - Bring Linux, Windows and Android clients with native keystores, Windows and Android Automerge CI, desktop folder selection, link clipboard readers, the `liquid` link scheme and native PDF rendering (Windows.Data.Pdf, Android PdfRenderer, Linux choice pending).
 - Before Linux, Windows or Android builds, name the serif face that draws Chinese in slides and sheets there; macOS uses its own Songti.
 - Before Linux or Windows Liquid clients ship, handle compositions started over a selection: their Flutter engines report a plain insertion, so the selected text would stay.
-- **Left from tabs (ADR-0368).** Mock up and sequence side-by-side splits, Tide's tab and the Inbox rail entry. Until Inbox, offscreen agent questions show Waiting. Decide wall time versus zoned instant for tasks. Calls and meetings follow core functionality.
+- **Left from tabs (ADR-0368).** Mock up and sequence side-by-side splits, Tide's tab and the Inbox rail entry. Until Inbox, offscreen agent questions show Waiting. Calls and meetings follow core functionality.
 - Consider `MallocLargeCache=0` for the Mac app: macOS keeps large freed blocks, so opening and packing big Tables can leave over 1 GB in use. It is not in Apple's manual. Check drawing first, and that it holds at a start by link, as login item and after an update, but does not reach child processes.
 - Localize Liquid text. Remove pre-release Block/database migration and its tests before release.
 - Automations, after Fill (ADR-0387): choose the Local model, its runtime and the least memory, then add its process without network, its download with the file check, and a trial on at least 100 real rows; until then the app hides the feature. Then rows from an incoming webhook, after its own security review and with a decision on who checks rows where no Local model runs.
 - Add Automation notifications using Source column formulas. Decide cross-Page storage for synchronized Chart and Calculation Views.
-- Left from the Tables concept (ADR-0244), next: .xlsx import and export, formulas translated where Excel has the function; URL, Email and Phone cells clickable in .xlsx; more field kinds (person, status, created and edited time and by whom) and layouts (list, gallery, timeline).
+- Left from the Tables concept (ADR-0244), next: more field kinds (person with sync, created and edited time and by whom) and layouts (list, gallery, timeline).
+- **Excel, in the Linux stabilization phase:** .xlsx import and export, formulas translated where Excel has the function, and URL, Email and Phone cells clickable. The decided rules and what is built stay.
 
 - **Left from assigning rows (ADR-0375, [mockup](docs/design/mockups/liquid-rows-and-agents.html)).** A row’s Page going along in the message.
 - **Left from “Move to…” (ADR-0404).** Selecting several rows in a Table or Board; core, dialog and `liq row move` already take several.
 - **Left from comments (ADR-0385).** Naming agents on other agent hosts, once their threads have Workspace access.
+- **Decided, to build.** Select options stored by themselves from the first write, older values readable (ADR-0388), [imports in doubt](docs/concept/V-Spec_Liquid.html#import-doubt) (ADR-0426, [mockup](docs/design/mockups/liquid-import-in-doubt.html); the .xlsx parts with Excel) and [versions Liquid no longer reads](docs/concept/V-Spec_Liquid.html#history) (ADR-0427, [mockup](docs/design/mockups/liquid-history-old-versions.html)).
+- **Later.** Mail in Messages and cloud storage in the Library (names chosen for them 2026-12-16), and uploaded pictures as Page icons.
 - **From the first public release on.** Meta-Harness then also accepts the API version before its own (ADR-0406): decide whether a tied thread may move to such a host ([Moves](SECURITY.md#device-calls)).
 
 #### M3b — Apps and agent actions
 
 1. Confine workers with Linux and Windows clients.
-2. Load read-only web Sources and pasted embeds on demand in the built-in browser.
+2. Load [pasted embeds](docs/design/mockups/liquid-web-embeds.html) on demand in the built-in browser.
 
 **Done when** Liquid AI builds an interactive App over connected data without user build or deployment work. Users can inspect and restore versions, permit selected CLI/API actions and share within a Workspace once M3c adds human Roles. All paths share permission, mutation and History checks.
 
 Before an App can show a picture a person chose in its file field, decide how to isolate the image decoder, which today runs in Liquid's own process.
+
+Build Korean line breaks and Tab scrolling as in Chromium. Take over the prototype of structural animations only once its stability and performance checks pass (ADR-0431).
 
 App CSS leaves out, until Apps ask for it: `background`, `text-decoration` and `vertical-align` in `::first-line`, insets in `animation-timeline: view()`, custom properties that change in `@keyframes`, `@media` and `@font-face` in the `<style>` of an SVG file, movement of an SVG file in `url()`, breaking one long `<ruby>` between two lines, `<bdo>` and `bidi-override`, vertical tables, columns and text fields, `vertical-lr` and `sideways-*` text, `list-style-image`, `shape-outside`, `text-emphasis`, `text-combine-upright`, MathML, conditions on `@import`, splitting a table, flex or grid box between columns, dates in time zones other than the person's and UTC, `aspect-ratio: auto <ratio>`, `%` next to lengths inside `abs()`, `mod()`, `round()` and `hypot()`, and in fonts default variation sequences and own left side bearings. App render waits on Linux and Windows for their clients.
 
@@ -140,7 +170,7 @@ After M3b add agent annotations and image versions as Media Blocks without chang
   - Test with the random model in `moved_rows`, on two replicas that merge.
 - With Area keys, a move into another Area stores the Page anew under that Area's key (ADR-0404).
 - After a merge, two Capabilities with the same name must not silently drop one from the export to hosts or let a set switch on the wrong one. Proposal: send neither, apply the rest and show it on both.
-- Add phone annotation, Phone preview, long-press handles, focused editing, and touch selection handles, magnifier and iOS cursor dragging in the [line field](GLOSSARY.md#pages-and-navigation).
+- Add the [Page on a phone](docs/design/mockups/liquid-workspace-pages.html), phone annotation, Phone preview, long-press handles, focused editing, and touch selection handles, magnifier and iOS cursor dragging in the [line field](GLOSSARY.md#pages-and-navigation).
 
 **Done when** full laptop, phone and explicitly opted-in headless replicas converge through the Sync Server, work independently offline and resume without silent loss. Server agents stay within Workspace and Role. Co-location preserves the [separate responsibilities](VISION.md#topology-and-ownership-invariants).
 

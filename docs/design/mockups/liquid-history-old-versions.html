@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en" class="theme-light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Liquid: History with changes in an old format</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--ws-chrome);color:var(--ws-text);font:var(--ws-fs-ui)/var(--ws-lh-ui) var(--ws-font-ui);-webkit-font-smoothing:antialiased}
+main{max-width:1112px;margin:0 auto;padding:24px 16px 48px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--ws-focus);outline-offset:2px}
+h1{font-size:var(--ws-fs-h1);line-height:var(--ws-lh-h1);margin:0;font-weight:600}
+h2{font-size:var(--ws-fs-h2);line-height:var(--ws-lh-h2);margin:0;font-weight:600}
+.about{margin:4px 0 0;max-width:720px;color:var(--ws-text-muted)}.about a{color:var(--ws-accent)}
+.top,.sec{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.sec{margin:40px 0 12px}
+.pick{display:flex;flex-wrap:wrap;gap:2px;background:var(--ws-field);border-radius:999px;padding:2px}
+.pick button{height:26px;padding:0 12px;border-radius:999px;font-size:var(--ws-fs-compact);color:var(--ws-text-muted)}
+.theme-dark .pick button[aria-pressed=true]{background:var(--ws-selected)}
+.pick button[aria-pressed=true]{background:var(--ws-card);color:var(--ws-text)}
+.panel{background:var(--ws-card);border:1px solid var(--ws-border);border-radius:12px;overflow:hidden;box-shadow:var(--ws-shadow);display:flex;flex-direction:column}
+.dh{height:56px;flex:none;padding:0 12px 0 16px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--ws-border)}
+.dh b{flex:1;min-width:0;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dh b span{font-weight:400;color:var(--ws-text-muted)}
+.glyph{width:28px;height:28px;display:grid;place-items:center;color:var(--ws-text-muted);flex:none}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.cols{flex:1;display:flex;min-height:0}
+.faint{font-size:12px;line-height:18px;color:var(--ws-text-faint)}
+.btn{height:28px;padding:0 10px;border-radius:999px;display:inline-flex;align-items:center;gap:6px;font-weight:500;color:var(--ws-text-muted);white-space:nowrap}
+.btn.key{background:var(--ws-key);color:var(--ws-on-key);font-weight:600}
+.btn[aria-disabled=true]{color:var(--ws-text-disabled);cursor:default}
+.btn.key[aria-disabled=true]{background:var(--ws-hover-card)}
+.tip{position:relative;display:inline-flex;flex:none}
+.tip>i{display:none;position:absolute;right:0;top:34px;z-index:3;width:max-content;max-width:260px;font-style:normal;font-size:12px;line-height:18px;padding:4px 8px;border-radius:6px;background:var(--ws-surface);color:var(--ws-text);border:1px solid var(--ws-border);box-shadow:var(--ws-shadow)}
+.tip:hover>i:not(:empty),.tip:focus-within>i:not(:empty){display:block}
+
+.ph{height:680px}
+.shown{flex:1;min-width:0;display:flex;flex-direction:column}
+.bar{min-height:44px;flex:none;padding:8px 16px;display:flex;align-items:center;gap:12px;background:var(--ws-subtle);font-size:13px;color:var(--ws-text-muted)}
+.bar span:first-child{flex:1}
+.vlist{width:300px;flex:none;border-left:1px solid var(--ws-border);padding:8px;overflow:auto}
+.vlist>.faint{padding:0 6px 6px}
+.v{display:block;width:100%;padding:6px 8px;border-radius:6px}
+.v[aria-current=true],.e[aria-current=true]{background:var(--ws-selected)}
+.v .faint,.e .faint{display:block}
+.doc{flex:1;overflow:auto;padding:32px 24px}
+.doc>div{max-width:708px;margin:0 auto;font-size:16px;line-height:24px}
+.doc h3{font-family:var(--ws-font-heading);font-size:30px;line-height:36px;margin:0 0 16px}
+.doc p{margin:0 0 8px;padding:3px 0}
+.none{flex:1;display:grid;place-content:center;justify-items:center;text-align:center;padding:24px}
+.none b{font-weight:600}
+.none p{margin:4px 0 0;max-width:400px;color:var(--ws-text-muted)}
+
+.hi{height:640px;max-width:1060px;margin:0 auto}
+.elist{width:430px;flex:none;border-right:1px solid var(--ws-border);display:flex;flex-direction:column}
+.filters{display:flex;flex-wrap:wrap;gap:6px;padding:8px;border-bottom:1px solid var(--ws-border);font-size:13px}
+.filters span{padding:4px 6px;display:inline-flex;gap:4px;align-items:center}
+.filters svg{width:12px;height:12px}
+.entries{overflow:auto;flex:1}
+.day{padding:12px 12px 4px}
+.e{display:flex;width:100%;padding:6px 8px 6px 12px;border-bottom:1px solid var(--ws-border)}
+.e>.faint{width:48px;flex:none}
+.detail{flex:1;min-width:0;padding:20px;overflow:auto}
+.dt{display:flex;gap:8px;align-items:flex-start;margin-bottom:16px}
+.dt b{flex:1;font-size:16px;line-height:24px;font-weight:600}
+dl{margin:0}
+dl div{display:flex;margin-bottom:6px}
+dt{width:120px;flex:none;color:var(--ws-text-muted)}dd{margin:0}
+.chg{margin-top:12px}
+.chg p{margin:0}
+.chg .k{font-size:12px;line-height:18px;color:var(--ws-text-muted)}
+.why{margin:12px 0 0;max-width:460px}
+
+.pg{height:380px}
+.pg .doc{padding-top:40px}
+.status{min-height:30px;padding:0 16px;display:flex;align-items:center;gap:6px;font-size:12px;line-height:18px;color:var(--ws-text-muted);border-top:1px solid var(--ws-border)}
+.status.err{color:var(--ws-danger)}
+.status svg{width:13px;height:13px}
+.status span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+@media (max-width:760px){
+  .ph,.hi{height:auto}
+  .cols{flex-direction:column}
+  .vlist,.elist{width:auto;border:0;border-bottom:1px solid var(--ws-border);order:-1;max-height:260px}
+  .shown,.detail{min-height:340px}
+  .bar{flex-wrap:wrap}
+  .pg{height:420px}
+  .status{padding:6px 16px}
+  .status span{white-space:normal}
+}
+</style></head>
+<body class="theme-light">
+<main>
+<div class="top"><h1>History with changes in an old format</h1>
+<div class="pick" id="theme" role="group" aria-label="Theme"><button data-v="auto">System</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
+<p class="about">Approved 2026-12-27. Open work: <a href="../../../PLAN.md#after-m3a">versions Liquid no longer reads</a>. Rule: <a href="../../concept/V-Spec_Liquid.html#history">History</a>. Lists look as they do today; Liquid finds out that something is in an old format only when it is selected. Select any row, or use the switches.</p>
+
+<div class="sec"><h2>Page history</h2><div class="pick" id="pv" role="group" aria-label="Version"><button data-v="1">Supported version</button><button data-v="3">Old format</button></div></div>
+<section class="panel ph" aria-label="Page history">
+  <div class="dh"><b>Page history <span>· Autumn trip</span></b><span class="glyph"><svg><circle cx="8" cy="8" r=".6"/><circle cx="3" cy="8" r=".6"/><circle cx="13" cy="8" r=".6"/></svg></span><span class="glyph"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></span></div>
+  <div class="cols"><div class="shown"><div class="bar"><span id="cap"></span><span class="tip"><button class="btn key" id="restore">Restore version</button><i id="rtip" role="tooltip"></i></span></div><div id="prev" style="flex:1;display:flex;min-height:0" aria-live="polite"></div></div>
+  <div class="vlist" id="vlist"></div></div>
+</section>
+
+<div class="sec"><h2>History</h2><div class="pick" id="hv" role="group" aria-label="Entry"><button data-v="1">Supported change</button><button data-v="3">Old format</button></div></div>
+<section class="panel hi" aria-label="History">
+  <div class="dh"><b>History</b><span class="glyph"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></span></div>
+  <div class="cols"><div class="elist"><div class="filters" id="filters"></div><div class="entries" id="entries"></div></div><div class="detail" id="detail" aria-live="polite"></div></div>
+</section>
+
+<div class="sec"><h2>Undo</h2><div class="pick" id="uv" role="group" aria-label="Undo steps"><button data-v="0">Before</button><button data-v="1">⌘Z</button><button data-v="2">⌘Z again: stops</button><button data-v="3">And again: same</button></div></div>
+<section class="panel pg" aria-label="Page">
+  <div class="doc" id="page"></div><div class="status" id="status" role="status"></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const doc=l=>`<div><h3>Autumn trip</h3>${l.map(t=>`<p>${t}</p>`).join('')}</div>`;
+const L=['Train to Lisbon on the 4th, back on the 11th.','Hotel near Alfama, breakfast included.','Pack rain jackets.','Ask Mara about the ferry.'];
+const versions=[
+ {when:'Today 14:20',by:'You',body:L},
+ {when:'Yesterday 17:48',by:'Save point',body:L.slice(0,2)},
+ {when:'Dec 20 09:05',by:'You',body:L.slice(0,1)},
+ {when:'Nov 12 16:32',by:'Save point',old:true},
+ {when:'Nov 12 16:10',by:'You',old:true}];
+const entries=[
+ {day:'Today',at:'14:20',title:'Edited text on Autumn trip',after:L[3]},
+ {day:'Yesterday',at:'17:48',title:'Added a Block to Autumn trip',after:L[1]},
+ {day:'Dec 20',at:'09:05',title:'Edited text on Autumn trip',after:L[0]},
+ {day:'Nov 12',at:'16:32',title:'Edited text on Autumn trip',old:true},
+ {day:'Nov 12',at:'16:10',title:'Added a Block to Autumn trip',old:true}];
+const reveal=id=>{const l=$(id),s=l.querySelector('[aria-current=true]'),a=l.getBoundingClientRect(),b=s.getBoundingClientRect();if(b.top<a.top||b.bottom>a.bottom)l.scrollTop+=b.bottom-a.bottom+8};
+const press=(id,v)=>$(id).querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===String(v)));
+function disable(b,why){b.setAttribute('aria-disabled',!!why);b.nextElementSibling.textContent=why||''}
+function version(i){
+ const v=versions[i];press('pv',i);
+ $('vlist').innerHTML='<div class="faint">Versions of Autumn trip</div>'+versions.map((v,n)=>`<button class="v" data-n="${n}" aria-current="${n===i}">${v.when}<span class="faint">${v.by}</span></button>`).join('');
+ reveal('vlist');
+ $('cap').textContent=i?`Version from ${v.when}${v.old?'':' · read-only'}`:'The current version · read-only';
+ disable($('restore'),v.old?'This version is in a format Liquid no longer supports':i?'':'This is the current version');
+ $('prev').innerHTML=v.old?'<div class="none"><b>This version can’t be shown</b><p>It is from an earlier Liquid, in a format that is no longer supported. It stays in the list but can’t be compared or restored.</p></div>':`<div class="doc">${doc(v.body)}</div>`;
+}
+function entry(i){
+ const e=entries[i];press('hv',i);let day;
+ $('entries').innerHTML=entries.map((e,n)=>(e.day!==day?`<div class="faint day">${day=e.day}</div>`:'')+`<button class="e" data-n="${n}" aria-current="${n===i}"><span class="faint">${e.at}</span><span>${e.title}<span class="faint">You · App</span></span></button>`).join('');
+ reveal('entries');
+ $('detail').innerHTML=`<div class="dt"><b>${e.title}</b><span class="tip"><button class="btn" id="revert"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Revert…</button><i role="tooltip"></i></span></div>
+ <dl><div><dt>By</dt><dd>You, in the app</dd></div><div><dt>When</dt><dd>${e.day} ${e.at}</dd></div><div><dt>Allowed by</dt><dd>Can manage</dd></div><div><dt>On</dt><dd>Autumn trip</dd></div></dl>`+
+ (e.old?'<p class="why">What changed can’t be shown. This change is from an earlier Liquid, in a format that is no longer supported. It stays in History but can’t be reverted.</p>':`<div class="chg"><p class="k">Text</p><p>${e.after}</p><p class="faint">New</p></div>`);
+ disable($('revert'),e.old?'This change is in a format Liquid no longer supports':'');
+}
+const warn='<svg viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.46 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></svg>';
+function undo(n){
+ press('uv',n);const stop=n>1;
+ $('page').innerHTML=doc(n?L.slice(0,3):L);
+ $('status').className='status'+(stop?' err':'');
+ $('status').innerHTML=stop?warn+'<span>Liquid did not undo this: the change is in a format that is no longer supported. Nothing was changed.</span>':'<span>● Ready</span>';
+}
+function theme(v){press('theme',v);theme.v=v;const d=v==='dark'||v==='auto'&&matchMedia('(prefers-color-scheme:dark)').matches;document.body.className=d?'theme-dark':'theme-light'}
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>theme(theme.v));
+$('filters').innerHTML=['All Pages','Anyone','To review','Any origin'].map(t=>`<span>${t}${t==='To review'?'':'<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>'}</span>`).join('');
+const on=(id,f,k='v')=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const n=b.dataset[k];f(n);if(k==='n')$(id).querySelector(`[data-n="${n}"]`).focus()});
+on('theme',theme);on('pv',v=>version(+v));on('hv',v=>entry(+v));on('uv',v=>undo(+v));on('vlist',v=>version(+v),'n');on('entries',v=>entry(+v),'n');
+const q=new URLSearchParams(location.search);
+theme(q.get('theme')||'auto');version(+(q.get('v')||3));entry(+(q.get('v')||3));undo(+(q.get('u')||2));
+</script>
+</body></html>

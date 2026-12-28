@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><title>Liquid: Workspace Pages mockups</title>
+<html lang="en"><head><title>Liquid: Page on a phone</title>
 <link rel="stylesheet" href="mockup.css"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 </head><body class="theme-light chrome">
 <div class="page">
@@ -8,40 +8,13 @@
     <div>Size <span class="seg" id="size"><button data-v="fit" class="on">Fit</button><button data-v="full">100 %</button></span></div>
   </div>
   <section>
-    <h1>Liquid Workspace: Pages</h1>
-    <p class="sub">Mockups for the M3a slice in <a href="../../../PLAN.md#m3a--local-workspace-foundation">PLAN.md</a>, approved by the maintainer on 2026-11-01. The built parts (the Explorer, a blank Page, the first action, slash commands and the Command Center) are removed here; their rules are in the <a href="../../concept/V-Spec_Liquid.html#experience">V-Spec</a>. What remains follows the V-Spec and <a href="../guidelines.md">guidelines.md</a>. Views and the deletion cascade are in the <a href="liquid-workspace-blocks.html">Blocks mockups</a>, Workspace settings in the <a href="../../concept/V-Spec_Liquid.html#settings">V-Spec</a>.</p>
-    <p class="sub"><b>Revised by ADR-0239 and ADR-0241:</b> the rail (Library, Messages, Settings; Inbox later), the Workspace switcher in the sidebar's top row, tabs side by side, Chats in place of agent sessions and Notion's scale are in <a href="liquid-app-concept.html">the app's structure</a>; this file keeps its slice's content, and the shell is redrawn as each slice is built.</p>
+    <h1>Page on a phone</h1>
+    <p class="sub">Approved 2026-11-01. Open work: <a href="../../../PLAN.md#m3c--central-sync-mobile-and-headless-execution">mobile</a>. The rest of this mockup is built; its rules are in the <a href="../../concept/V-Spec_Liquid.html#experience">V-Spec</a>.</p>
   </section>
   <section>
-    <h3 class="sec">7 · Embed</h3>
-    <p class="sub">Embeds come with the built-in browser (M3b) and load remote content only after a click. A pasted link stays a link in its line (ADR-0305).</p>
-    <div class="gal" id="gal"></div>
-  </section>
-  <section>
-    <h3 class="sec">8 · The same Page on a phone</h3>
+    <h3 class="sec">Every Block in Page order</h3>
     <p class="sub">The order of Blocks is the same on every device. On a phone every Block stacks in Page order and stays visible; a Database, a Whiteboard and Code show a preview that opens a focused full-screen surface. Arrange mode on a phone starts with a long press. Arrange mode itself is built (ADR-0312).</p>
     <div class="stage"><div class="scaler"><div class="win bare" id="w-resp" data-w="1240"></div></div></div>
-  </section>
-  <section>
-    <h3 class="sec">Decisions</h3>
-    <h4 class="qh">Decided</h4>
-    <ol class="qs">
-      <li>Each area has its own heading in the Explorer, with nested Pages; Sources are peers in the same tree.</li>
-      <li>A pasted URL is a link that fetches nothing; an embed loads only after a click.</li>
-    </ol>
-    <h4 class="qh">Approved with these mockups (2026-11-01)</h4>
-    <ol class="qs">
-      <li>The deterministic first-action mapping (its table is built and removed here), including a dropped CSV becoming a Database copy and ``` starting a Code Block.</li>
-      <li>Database Views are Table, Board and Calendar; the Code Block shows code and never runs it.</li>
-      <li>Phones stack every Block in Page order.</li>
-      <li>⇧⌘N creates a new Page in the current area; ⌘N stays with agent sessions.</li>
-    </ol>
-    <h4 class="qh">Added on request, approved the same day</h4>
-    <ol class="qs">
-      <li>Page icons beside the title, with Emoji and Icons tabs; uploaded images come later.</li>
-      <li>Automations, History and Settings sit together at the Explorer's foot and open as dialogs; Roles live in Settings.</li>
-      <li>The Command Center searches without a prefix and understands <code>/</code> and <code>&gt;</code>; <code>@</code> stays reserved for people; "Add Block" is gone from its list.</li>
-    </ol>
   </section>
 </div>
 <script>
@@ -51,20 +24,12 @@ const I={
 more:sv('<circle cx="3.5" cy="8" r=".8"/><circle cx="8" cy="8" r=".8"/><circle cx="12.5" cy="8" r=".8"/>'),
 db:sv('<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M2 6h12M6 6v7.5"/>'),
 chart:sv('<path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V4M11.5 11V6.5"/>'),
-link:sv('<path d="M6.5 9.5l3-3"/><path d="M7 4.5l1-1a2.5 2.5 0 013.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 014.5 9l1-1"/>'),
 };
 const rows=[['1 Nov','Groceries','Food','t1','84.20'],['30 Oct','Electricity','Home','t2','96.00'],['28 Oct','Train to Porto','Travel','t3','42.50'],['27 Oct','Rent','Home','t2','950.00'],['25 Oct','Cinema','Leisure','t4','111.80']];
 const chart=(h=120)=>`<div class="bars" style="height:${h}px">${[['Home',1046],['Leisure',112],['Food',84],['Travel',43]].map(([k,v])=>`<div><span>€ ${v}</span><i style="height:${Math.max(4,v/1046*(h-30))}px"></i></div>`).join('')}</div><div class="blab"><span>Home</span><span>Leisure</span><span>Food</span><span>Travel</span></div>`;
 const chartBlk=`<div class="bh"><span class="ico">${I.chart}</span><b>Spending by category</b><span class="chip">Bar ⌄</span><span class="end"><span class="cap">from Expenses</span></span></div>${chart()}`;
 const fxBlk=(o={})=>`<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px"><b>Left this month</b><span style="font-weight:600;font-variant-numeric:tabular-nums">€ 715.50</span></div>${o.f!==false?`<div class="fx" style="margin-top:4px">= 2000 − SUM(<span class="ref">${I.db} Expenses › Amount</span>)</div>`:''}</div>`;
 
-// 6 · Gallery
-const G=[
-['link','Embed','loads after a click',`<div class="emb">${I.link}<span>Embed from youtube.com</span><span class="btn">Load content</span><span class="cap">Loading sends your address to youtube.com.</span></div>`,'A pasted link stays a link in its line; embeds load after a click.'],
-];
-document.getElementById('gal').innerHTML=G.map(([i,n,k,b,c])=>`<div class="win gcell"><h4>${I[i]} ${n} <span>${k}</span></h4>${b}<div class="cap">${c}</div></div>`).join('');
-
-// 8 · Responsive
 const phone=`<div class="phone" style="flex:none"><div class="sb"><span>9:41</span><span>●●●</span></div><div class="ph"><span>‹</span><span>Private › <b style="color:var(--ws-text);font-weight:500">Household budget</b></span><span style="margin-left:auto">${I.more}</span></div>
 <div class="st" style="height:520px;overflow:hidden;-webkit-mask-image:linear-gradient(to top,transparent 0,#000 40px);mask-image:linear-gradient(to top,transparent 0,#000 40px)"><div class="ttl" style="font-size:24px;line-height:32px;margin:0">Household budget</div>
 <div class="prose" style="font-size:15px;line-height:22px">October is almost done. Rent is the largest share, as every month.</div>
