@@ -117,6 +117,28 @@ pub(crate) fn app_runtime_beside(executable: &Path) -> Result<AppRuntime, Error>
     })
 }
 
+fn set_aside(path: &Path) -> std::io::Result<()> {
+    let mut left = Vec::new();
+    for suffix in ["-wal", "-shm", "-journal"] {
+        match std::fs::symlink_metadata(sidecar(path, suffix)) {
+            Ok(_) => left.push(suffix),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    if left.is_empty() {
+        return Ok(());
+    }
+    let unique = random_hex().map_err(std::io::Error::other)?;
+    let aside = sidecar(path, &format!(".set-aside-{unique}"));
+    std::fs::create_dir(&aside)?;
+    for suffix in left {
+        let name = format!("{DATABASE_FILE}{suffix}");
+        std::fs::rename(sidecar(path, suffix), aside.join(name))?;
+    }
+    Ok(())
+}
+
 fn stage(staging: &Path, file: &Path, key: &[u8; 32], path: &Path) -> Result<(), String> {
     let staged = staging.join(DATABASE_FILE);
     Sqlite::snapshot(file, key, &staged)
@@ -129,8 +151,7 @@ fn stage(staging: &Path, file: &Path, key: &[u8; 32], path: &Path) -> Result<(),
                 message(error)
             )
         })?;
-    let _ = std::fs::remove_file(sidecar(path, "-wal"));
-    let _ = std::fs::remove_file(sidecar(path, "-shm"));
+    set_aside(path).map_err(|error| format!("a file beside {}: {error}", path.display()))?;
     std::fs::rename(&staged, path).map_err(|error| error.to_string())
 }
 
@@ -182,9 +203,14 @@ impl LiquidWorkspace {
         dir: &Path,
         keys: &dyn Keys,
     ) -> Result<LiquidWorkspace, BridgeUnopened> {
+        let file = dir.join(DATABASE_FILE);
         Self::open_at(dir, keys, installed_app_runtime).map_err(|unopened| BridgeUnopened {
-            untouched: unopened.untouched && has_data(&dir.join(DATABASE_FILE)),
-            ..unopened
+            untouched: unopened.untouched && has_data(&file),
+            text: match unopened.why {
+                BridgeUnopenedWhy::WrongKey => file.display().to_string(),
+                _ => unopened.text,
+            },
+            why: unopened.why,
         })
     }
 
@@ -199,9 +225,11 @@ impl LiquidWorkspace {
         sweep_staging(dir, None);
         let path = dir.join(DATABASE_FILE);
         let key = replica_key(dir, keys, has_data(&path))?;
-        let opened = Self::open_replica(|| Sqlite::open(&path, &key), lock, runtime)?;
-        end_creation(dir).map_err(Error::Storage)?;
-        Ok(opened)
+        let opened = Self::open_replica(|| Sqlite::open(&path, &key), lock, runtime);
+        if matches!(opened, Ok(_) | Err(Error::Unopened(Unopened::WrongKey))) {
+            end_creation(dir).map_err(Error::Storage)?;
+        }
+        Ok(opened?)
     }
 
     pub(crate) fn open_replica(

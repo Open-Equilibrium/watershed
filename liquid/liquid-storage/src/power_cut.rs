@@ -86,6 +86,11 @@ fn a_flush_that_fails_after_tidying_loses_no_later_commit_in_a_power_cut() {
     let (path, cut) = (home.join("power.db"), home.join("cut.db"));
     let page = Document::Page(PageId::parse(&"7".repeat(32)).unwrap());
     let mut store = Sqlite::open(&path, &KEY).unwrap();
+    let root = Write::Append {
+        document: Document::Workspace,
+        chunk: vec![1],
+    };
+    store.write_indexed(&[root], &[]).unwrap();
     for _ in 0..60 {
         let (document, chunk) = (page.clone(), vec![1; 1000]);
         let write = Write::Append { document, chunk };

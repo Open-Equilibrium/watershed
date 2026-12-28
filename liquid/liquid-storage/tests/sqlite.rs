@@ -158,6 +158,40 @@ fn copy_of_the_files(name: &str) -> Sqlite {
 }
 
 #[test]
+fn a_file_that_lost_its_workspace_is_refused_and_stays_as_it_was() {
+    let mut db = create(&path());
+    page(&mut db);
+    let mut sql = db.into_store();
+    let document = Document::Workspace;
+    sql.migrate(&[Write::Remove { document }]).unwrap();
+    let named = |file: &Path, end| PathBuf::from(format!("{}{end}", file.display()));
+    let logged = path().with_extension("logged");
+    for end in ["", "-wal"] {
+        fs::copy(named(&path(), end), named(&logged, end)).unwrap();
+    }
+    drop(sql);
+    let one_value = path().with_extension("one-value");
+    let mut sql = Sqlite::open(&one_value, &KEY).unwrap();
+    sql.remember("recent", Some("p"), 1).unwrap();
+    drop(sql);
+    for file in [path(), logged, one_value] {
+        let bytes = || ["", "-wal"].map(|end| fs::read(named(&file, end)).unwrap_or_default());
+        let before = bytes();
+        let refused = Sqlite::open(&file, &KEY).err();
+        assert_eq!(refused, Some(Error::Unopened(Unopened::WrongKey)));
+        assert!(bytes() == before, "{} changed", file.display());
+    }
+}
+
+#[test]
+fn a_file_made_without_its_workspace_yet_still_takes_one() {
+    keyed().execute_batch("PRAGMA journal_mode = WAL").unwrap();
+    drop(store());
+    drop(create(&path()));
+    assert!(reopen().areas().unwrap().is_empty());
+}
+
+#[test]
 fn a_very_large_change_is_saved_whole_and_loses_no_edit() {
     let mut db = create(&path());
     let p = page(&mut db);
@@ -291,6 +325,7 @@ fn what_is_kept_is_refused_at_the_limit_and_never_dropped(store: &mut impl Store
 
 #[test]
 fn both_stores_refuse_to_keep_more_than_the_limit_and_drop_nothing() {
+    drop(create(&path()));
     what_is_kept_is_refused_at_the_limit_and_never_dropped(&mut MemoryStore::default());
     what_is_kept_is_refused_at_the_limit_and_never_dropped(&mut store());
     assert_eq!(store().kept_under(KeptKind::Start, "").unwrap().len(), 1);
@@ -338,7 +373,7 @@ fn text_typed_before_a_crash_is_one_action_after_it_and_an_older_liquid_stays_ou
 
 #[test]
 fn upgrades_deduplicate_parts_and_reclaim_unfinished_uploads() {
-    drop(store());
+    drop(create(&path()));
     keyed().execute_batch("DROP TABLE parts; DROP TABLE attachments; DROP TABLE action_documents; DROP TABLE reviews; PRAGMA user_version=1").unwrap();
     let mut db = store();
     let id = AttachmentId::parse(&"a".repeat(64)).unwrap();
@@ -618,6 +653,7 @@ fn the_history_tells_what_was_undone_and_kept_after_a_reopen_and_an_upgrade() {
 
 #[test]
 fn a_read_through_host_survives_a_reopen_until_it_is_cleared_or_its_source_is_removed() {
+    drop(create(&path()));
     let source = SourceId::parse(&"c".repeat(32)).unwrap();
     assert_eq!(store().read_through(&source).unwrap(), None);
     store()

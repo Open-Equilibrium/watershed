@@ -129,6 +129,9 @@ impl Sqlite {
         }
         db.execute_batch("BEGIN EXCLUSIVE; COMMIT;")
             .map_err(open_error)?;
+        if lost_its_workspace(db)? {
+            return Err(Error::Unopened(Unopened::WrongKey));
+        }
         keep_log(db, false)?;
         let mode: String = scalar(db, "PRAGMA journal_mode = WAL", []).map_err(failed)?;
         if mode != "wal" {
@@ -198,6 +201,24 @@ impl Sqlite {
             .map(drop)
             .map_err(open_error)
     }
+}
+
+fn lost_its_workspace(db: &Connection) -> Result<bool, Error> {
+    let tables = "SELECT name FROM sqlite_schema WHERE type = 'table'
+                  AND name NOT IN ('search_data', 'search_config')";
+    let tables: Vec<String> = collect(db, tables, [], |row| row.get(0))?;
+    let root = "SELECT EXISTS (SELECT 1 FROM chunks WHERE document = ?1)";
+    let chunks = tables.iter().any(|table| table == "chunks");
+    if chunks && scalar(db, root, [Document::Workspace.key()]).map_err(failed)? {
+        return Ok(false);
+    }
+    for table in tables {
+        let held = format!("SELECT EXISTS (SELECT 1 FROM \"{table}\")");
+        if scalar(db, &held, []).map_err(failed)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 const FLUSHED: &str = "PRAGMA synchronous = FULL; PRAGMA wal_autocheckpoint = 1000;";

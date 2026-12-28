@@ -16,7 +16,7 @@ import 'core_library.dart';
 import 'focus_kit.dart';
 
 const title = 'This Workspace did not open';
-const unchanged = 'The file was not changed.';
+const kept = 'Liquid deleted nothing from this Workspace.';
 
 class _Told() extends Fake implements Stdout {
   final lines = <String>[];
@@ -106,7 +106,7 @@ void main() {
         'It was last saved by a newer Liquid. Update Liquid to open it.',
       ),
     );
-    expectOne(find.text(unchanged));
+    expectOne(find.text(kept));
     expectNone(find.text('Try again'));
     expect(file.readAsBytesSync(), before);
     expect(told.lines.single, contains('newer than this Liquid'));
@@ -129,7 +129,7 @@ void main() {
         'It is open in another Liquid. Close it there, then try again.',
       ),
     );
-    expectNone(find.text(unchanged));
+    expectNone(find.text(kept));
 
     await tester.tap(retry);
     await tester.pumpAndSettle();
@@ -145,7 +145,7 @@ void main() {
     core.keychain = Uint8List(32)..fillRange(0, 32, 9);
     final workspaces = await show(tester);
     expectOne(find.textContaining('The key in the keychain does not open'));
-    expectOne(find.text(unchanged));
+    expectOne(find.text(kept));
 
     core.keychain = rightKey;
     await tryAgain(tester, workspaces);
@@ -183,7 +183,18 @@ void main() {
       const .new(why: .other, text: 'disk I/O error', untouched: false),
     );
     expectOne(find.text('disk I/O error'));
-    expectNone(find.text(unchanged));
+    expectNone(find.text(kept));
+    expectOne(retry);
+  });
+
+  testWidgets('a wrong key or a damaged file shows its place and how to put a '
+      'good copy in it', (tester) async {
+    const path = '/Liquid/Workspace/replica.db';
+    await card(tester, const .new(why: .wrongKey, text: path, untouched: true));
+    expectOne(find.text(path));
+    expectOne(find.textContaining('move it to another folder, together with'));
+    expectOne(find.textContaining('try again and choose a good copy'));
+    expectOne(find.text(kept));
     expectOne(retry);
   });
 

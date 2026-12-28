@@ -69,6 +69,7 @@ pub enum KeptKind {
     Known,
     Value,
     Typing,
+    Converted,
 }
 
 impl KeptKind {
@@ -84,6 +85,7 @@ impl KeptKind {
             Self::Known => "known",
             Self::Value => "value",
             Self::Typing => "typing",
+            Self::Converted => "converted",
         }
     }
 
@@ -128,6 +130,11 @@ impl KeptKind {
                 kinds: &[Self::Typing],
                 most: 1,
                 of: "text in typing",
+            },
+            Self::Converted => Room {
+                kinds: &[Self::Converted],
+                most: 1,
+                of: "conversions",
             },
         }
     }

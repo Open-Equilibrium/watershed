@@ -1426,6 +1426,19 @@ fn with_links_from_before(mut store: MemoryStore, target: &BlockId) -> MemorySto
 }
 
 #[test]
+fn a_new_workspace_is_marked_as_converted_in_the_write_that_creates_it() {
+    let one_write = Flaky {
+        writes_left: Some(1),
+        ..Flaky::default()
+    };
+    let made = Workspace::create(PersonId::new("benni"), one_write).unwrap();
+    let mut store = made.into_store().inner;
+    let mark = store.kept(crate::KeptKind::Converted, "all").unwrap();
+    assert_eq!(mark.as_deref(), Some(""));
+    assert_eq!(crate::KeptKind::Converted.key(), "converted");
+}
+
+#[test]
 fn a_workspace_from_before_the_link_list_gets_it_when_migrated() {
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (area, _) = new_page(&mut workspace);
