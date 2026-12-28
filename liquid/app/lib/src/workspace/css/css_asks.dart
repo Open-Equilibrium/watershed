@@ -9,6 +9,7 @@ import 'css_bitmap.dart';
 import 'css_box.dart';
 import 'css_elements.dart';
 import 'css_files.dart';
+import 'css_geometry.dart';
 import 'css_input.dart';
 import 'css_limits.dart';
 import 'css_scroll.dart';
@@ -125,7 +126,19 @@ final class CssAsks({
         if (input.focusOf(box).hasFocus) land(input.now(box));
       });
     }
-    if (elements.cut(box) case final seen?) _page(box, seen, 'focus', false);
+    var (from, seen) = elements.shape(box);
+    for (Box? up = from; up != null; up = up.anchor) {
+      if (keepsUp(up)) return;
+      if (!up.clips || identical(up, from)) continue;
+      var at = elements.within(up, from, seen);
+      if (up.style.scrolls) {
+        scrolls.show(up, box, at);
+        at = elements.within(up, from, seen);
+      }
+      seen = at.overlaps(up.inner) ? at.intersect(up.inner) : at;
+      from = up;
+    }
+    _page(box, elements.global(from, seen), 'focus', false);
   }
 
   void _page(Box box, Rect place, String block, bool? smooth) {
