@@ -110,6 +110,8 @@ final class InlineLines(
 
   Iterable<Part> get placed => parts.followedBy(gone);
 
+  bool get led => placed.any((part) => part._led != .zero);
+
   int get flowing => parts.length - floats.length;
 
   Iterable<Part> beside(int index) {

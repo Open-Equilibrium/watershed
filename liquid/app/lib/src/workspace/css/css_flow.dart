@@ -21,21 +21,8 @@ final class TextFlow(
   final Box box,
   final TextShaper shaper,
   final HostAt hostAt,
-  final double basis, {
-  TextFlow? previous,
-  double? knownWidth,
-}) {
-  this {
-    if (knownWidth != null &&
-        knownWidth >= 0 &&
-        box.lines == null &&
-        box.children.isEmpty) {
-      if (previous?._placed[knownWidth] case final lines?) {
-        _placed[knownWidth] = lines;
-      }
-    }
-  }
-
+  var double _basis,
+) {
   late final _units = unitsOf(box.pieces!, shaper, _base);
   late final _count = box.pieces!.length;
   late final _leads = [
@@ -52,6 +39,19 @@ final class TextFlow(
   ];
 
   late final bool _whole = isWhole(box.parent!, shaper);
+  late final bool _holds = box.pieces!.any((piece) => piece.holds);
+
+  double get basis => _basis;
+
+  set basis(double basis) {
+    if (basis == _basis) return;
+    _basis = basis;
+    around = null;
+    bool stale(InlineLines lines) => _holds || lines.led;
+    _placed.removeWhere((_, lines) => stale(lines));
+    if (_around case (_, _, final lines) when stale(lines)) _around = null;
+    if (_holds) _widest = _narrowest = null;
+  }
 
   CssStyle get _base => box.parent!.style;
 
@@ -79,12 +79,15 @@ final class TextFlow(
     return [first, ...breaker.lines(room, from: from)];
   }
 
-  late final double widest = _floats.fold(
+  double? _widest;
+  double? _narrowest;
+
+  double get widest => _widest ??= _floats.fold<double>(
     _wide(.infinity),
     (sum, box) => sum + hostAt(maxContent).atomic(box).size.width,
   );
 
-  late final double narrowest = _floats.fold(
+  double get narrowest => _narrowest ??= _floats.fold<double>(
     _wide(0, least: true),
     (most, box) => math.max(most, hostAt(minContent).atomic(box).size.width),
   );
