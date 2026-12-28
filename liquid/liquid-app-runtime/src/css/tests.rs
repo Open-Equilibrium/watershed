@@ -1215,3 +1215,29 @@ fn the_short_form_of_an_animation_takes_its_scroll_timeline_back() {
     assert!(refused(".a { animation-range: middle }").contains("use one of cover"));
     assert!(refused(".a { animation-timeline: view(block 10px) }").contains("animation-range"));
 }
+
+#[test]
+fn a_property_name_sets_what_it_stands_for_and_an_idle_one_sets_nothing() {
+    let css = ".a {
+        margin-block-start: 1px; scroll-padding-inline-end: 2px; inset-block-end: 3px;
+        border-inline-start: 4px solid; -webkit-margin-after: 5px; -webkit-flex-grow: 6;
+        inline-size: 7px; speak: whatever; rule: none;
+    }";
+    let made = styled(css, &node("div", "a", json!([])), &Surroundings::default()).unwrap();
+    for (name, value) in [
+        ("margin-top", 1.0),
+        ("scroll-padding-right", 2.0),
+        ("bottom", 3.0),
+        ("border-left-width", 4.0),
+        ("margin-bottom", 5.0),
+        ("flex-grow", 6.0),
+        ("width", 7.0),
+    ] {
+        assert_eq!(at(&made, &[])[name], json!(value), "{name}");
+    }
+    let notes = |css: &str| Styles::new(&[("a.css", css)]).unwrap().notes;
+    assert_eq!(notes(css), [""; 0]);
+    let css = ".a { inset-block-end-x: 3px; -webkit--webkit-order: 3 }";
+    assert_eq!(notes(css).len(), 2);
+    assert!(refused(".a { rule: 3px }").contains("use borders on the elements"));
+}
