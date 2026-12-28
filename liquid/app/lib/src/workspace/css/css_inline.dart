@@ -446,13 +446,31 @@ final class LineBreaker(
   final List<Piece> pieces,
   final TextShaper shaper,
   final Sizes sizes,
-  List<Unit> units,
+  final List<Unit> _source,
   final CssStyle base, {
   final (double, double) Function(int piece)? laps,
 }) {
-  this : _units = [...units];
+  final _made = <Unit>[];
+  int _next = 0;
+  Unit? _rest;
+  (int, Unit?)? _cut;
 
-  final List<Unit> _units;
+  int get _count => _made.length + _source.length - _next;
+
+  Unit unit(int at) {
+    final ahead = at - _made.length;
+    if (ahead < 0) return _made[at];
+    return (ahead == 0 ? _rest : null) ?? _source[_next + ahead];
+  }
+
+  void uncut(int start) {
+    if (_cut case (final at, final rest) when at >= start) {
+      _made.length = at;
+      _rest = rest;
+      _cut = null;
+    }
+  }
+
   late final _clones =
       pieces.any((piece) => piece.kind == .open && piece.host.clones)
       ? _Clones(pieces, sizes)
@@ -467,11 +485,9 @@ final class LineBreaker(
     _ => null,
   };
 
-  double _led(int start) => start == 0 || start >= _units.length
+  double _led(int start) => start == 0 || start >= _count
       ? 0
-      : _clones?.leads(_units[start].piece) ?? 0;
-
-  Unit unit(int at) => _units[at];
+      : _clones?.leads(unit(start).piece) ?? 0;
 
   double wide(Unit unit, double x) {
     if (unit.tab) return tabAt(shaper, pieces[unit.piece].style, x);
@@ -506,12 +522,18 @@ final class LineBreaker(
   }
 
   void _tear(int index, int at) {
-    final unit = _units[index];
-    final piece = pieces[unit.piece];
+    while (_made.length < index) {
+      _made.add(unit(_made.length));
+      _next++;
+      _rest = null;
+    }
+    final whole = unit(index);
+    final piece = pieces[whole.piece];
     final shaped = shaper.shape(piece.text, piece.style);
-    final head = shaped.between(unit.from, at);
-    _units
-      ..[index] = unit._but(
+    final head = shaped.between(whole.from, at);
+    _cut = (index, _rest);
+    _made.add(
+      whole._but(
         to: at,
         width: head,
         space: 0,
@@ -519,13 +541,14 @@ final class LineBreaker(
         kern: 0,
         dash: 0,
         torn: true,
-      )
-      ..insert(index + 1, unit._but(from: at, width: unit.width - head));
+      ),
+    );
+    _rest = whole._but(from: at, width: whole.width - head);
   }
 
   (Line, Unit) opening(double room, double indent) {
     final end = _lineEnd(0, room, least: false, before: indent);
-    return (line(0, end, indent), _units[end - 1]);
+    return (line(0, end, indent), unit(end - 1));
   }
 
   List<Line> lines(
@@ -537,7 +560,7 @@ final class LineBreaker(
   }) {
     final made = <Line>[];
     var start = from;
-    while (start < _units.length) {
+    while (start < _count) {
       final before = start == 0 ? indent : 0.0;
       final own = rooms?.call(made.length) ?? room;
       final end = _lineEnd(start, own, least: least, before: before);
@@ -548,18 +571,19 @@ final class LineBreaker(
   }
 
   int past(Unit unit, int piece) {
-    for (var at = 0; at < _units.length; at++) {
-      final held = _units[at];
+    for (var at = 0; at < _count; at++) {
+      final held = this.unit(at);
       if (held.piece != piece || held.to < unit.to) continue;
       if (held.to > unit.to) _tear(at, unit.to);
       return at + 1;
     }
-    return _units.length;
+    return _count;
   }
 
-  Iterable<Unit> after(int at) => _units.skip(at);
+  Iterable<Unit> after(int at) =>
+      Iterable.generate(_count - at, (ahead) => unit(at + ahead));
 
-  bool ends(int at) => at >= _units.length;
+  bool ends(int at) => at >= _count;
 
   (int, Line) next(int start, double room, double before, Floating floated) {
     final end = _lineEnd(
@@ -581,16 +605,14 @@ final class LineBreaker(
   }) {
     _tight = -1;
     var wide = room;
-    final opening = least || start >= _units.length
-        ? 0.0
-        : _opening(_units[start]);
+    final opening = least || start >= _count ? 0.0 : _opening(unit(start));
     var x = before + opening + _led(start);
     final lapping = _lapping();
     var filled = false;
     int? fit;
     var whole = false;
-    for (var at = start; at < _units.length; at++) {
-      final unit = _units[at];
+    for (var at = start; at < _count; at++) {
+      final unit = this.unit(at);
       final kind = pieces[unit.piece].kind;
       if (kind == .float) {
         if (fit == at) fit = at + 1;
@@ -628,19 +650,19 @@ final class LineBreaker(
         fit = at + 1;
       }
     }
-    return _units.length;
+    return _count;
   }
 
   int _closed(int at) {
     var end = at;
-    while (end < _units.length && pieces[_units[end].piece].kind == .close) {
+    while (end < _count && pieces[unit(end).piece].kind == .close) {
       end++;
     }
     return end;
   }
 
   Line line(int start, int end, double before, {bool least = false}) {
-    final units = _units.sublist(start, end);
+    final units = [for (var at = start; at < end; at++) unit(at)];
     final opened = units.isNotEmpty && !least;
     if (opened) {
       final wider = _opening(units.first);
@@ -678,10 +700,10 @@ final class LineBreaker(
           alone = false;
           continue;
         }
-      } else if (alone && end < _units.length && !unit.tab && !least) {
+      } else if (alone && end < _count && !unit.tab && !least) {
         units[at] = closing(unit, opened: opened && at == 0);
       }
-      if (unit.dash > 0 && end < _units.length) {
+      if (unit.dash > 0 && end < _count) {
         units[at] = unit.withDash(shaper.hyphen(piece.style));
       }
       break;
@@ -699,11 +721,11 @@ final class LineBreaker(
       final worded = pieces[unit.piece].kind == .text;
       x = from + (worded ? shaper.raised(own, pieces[unit.piece].style) : own);
     }
-    if (end < _units.length) x += _clones?.closes(_units[end].piece) ?? 0;
+    if (end < _count) x += _clones?.closes(unit(end).piece) ?? 0;
     return Line(
       units,
       x,
-      forced: units.any((unit) => unit.forced) || end == _units.length,
+      forced: units.any((unit) => unit.forced) || end == _count,
       back: back,
     );
   }

@@ -135,6 +135,14 @@ void main() {
       [('office', 0, 30), ('a b c', 0, 40)],
     ),
     (
+      'pretty words that start below a float',
+      ['a b c d'],
+      pretty,
+      60.0,
+      [(y: 0.0, left: 0.0, right: 1.0), (y: 30.0, left: 0.0, right: 60.0)],
+      [('a b', 0, 30), ('c d', 0, 40)],
+    ),
+    (
       'pretty words after a split word and a line break',
       ['abcdefg', el('br', 1, 2), 'a b c d'],
       pretty,

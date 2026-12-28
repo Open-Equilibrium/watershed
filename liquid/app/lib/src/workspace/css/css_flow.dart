@@ -326,7 +326,7 @@ final class _Wrapped(
   InlineLines? lines(bool settled) {
     final base = flow._base;
     var breaker = flow._breaker(host);
-    var opener = flow._opener(host);
+    final opener = flow._opener(host);
     final placer = LinePlacer(
       base,
       flow.box.drawn,
@@ -349,26 +349,33 @@ final class _Wrapped(
       var top = placer.bottom;
       final leads = start == 0 && opener != null;
       (int, Line) next(double top) {
-        final found = _next(leads ? opener! : breaker, start, top, tall);
+        final found = _next(leads ? opener : breaker, start, top, tall);
         if (!leads) return found;
-        final last = opener!.unit(found.$1 - 1);
+        final last = opener.unit(found.$1 - 1);
         return (flow._past(breaker, last), found.$2);
       }
 
-      final usual = eased == null ? next(top) : null;
-      if (opener == null) eased ??= _eased(breaker, start, top)?.iterator;
-      var (end, line) = eased != null && eased.moveNext()
-          ? (start + eased.current.units.length, eased.current)
-          : usual!;
-      while (line.width > _room(top, tall) + 0.01) {
+      late int end;
+      late Line line;
+      while (true) {
+        final usual = eased == null ? next(top) : null;
+        if (opener == null) eased ??= _eased(breaker, start, top)?.iterator;
+        (end, line) = eased != null && eased.moveNext()
+            ? (start + eased.current.units.length, eased.current)
+            : usual!;
+        if (line.width <= _room(top, tall) + 0.01) break;
         final below = beside.below(top);
         if (below == null || !beside.narrow(top, tall)) break;
         top = below;
+        if (eased == null) {
+          breaker.uncut(start);
+          opener?.uncut(start);
+          continue;
+        }
         final last = start == 0 ? null : breaker.unit(start - 1);
         breaker = flow._breaker(host);
         start = last == null ? 0 : breaker.past(last, last.piece);
-        (opener, eased) = (flow._opener(host), null);
-        (end, line) = next(top);
+        eased = null;
       }
       final (left, right) = beside.room(top, tall);
       final (baseline, reach) = placer.add(
