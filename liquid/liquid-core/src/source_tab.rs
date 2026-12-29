@@ -185,10 +185,7 @@ fn tab_of(entry: &Entry) -> Result<SourceTab, Error> {
         id: SourceTabId::stored(&entry.id),
         list: list_of(entry.get(LIST))?,
         name: entry.get(NAME).unwrap_or_default().to_string(),
-        setup: entry
-            .get(SETUP)
-            .ok_or_else(|| unreadable("a View tab without a setup"))
-            .and_then(|setup| serde_json::from_str(setup).map_err(unreadable))?,
+        setup: serde_json::from_str(entry.get(SETUP).unwrap_or_default()).map_err(unreadable)?,
     })
 }
 

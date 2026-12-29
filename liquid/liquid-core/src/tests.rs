@@ -1272,7 +1272,11 @@ fn unreadable_grants<S: Store>(workspace: &mut Workspace<S>, role: &RoleId, name
         doc,
         &roles,
         role.as_str(),
-        &[("name", name), ("grants", "not a list")],
+        &[
+            ("name", name),
+            ("grants", "not a list"),
+            ("sensitive", "not a list"),
+        ],
     )
     .unwrap();
 }
@@ -1322,6 +1326,7 @@ fn a_role_whose_grants_cannot_be_decoded_grants_nothing() {
             .find(|found| found.id == role)
             .expect("the Role is still listed");
         assert!(found.setup.grants.is_empty());
+        assert_eq!(found.setup.sensitive, Sensitive::ALL);
         assert_eq!(
             workspace.allows_area(&role, &area).unwrap(),
             Allows::default()
@@ -2245,6 +2250,13 @@ fn varied() -> Varied {
         row
     };
     let text = |text: &str| crate::Cell::Text(text.into());
+    let source = Mutation::AddSource {
+        area: area.clone(),
+        parent: None,
+        name: "Bank".into(),
+        kind: crate::SourceKind::File,
+    };
+    apply(&mut workspace, source).unwrap();
     let (costs, name) = table(&mut workspace, "Costs");
     let rent = row(&mut workspace, &costs, vec![(name.clone(), text("Rent"))]);
     let food = row(&mut workspace, &costs, vec![(name.clone(), text("Food"))]);
