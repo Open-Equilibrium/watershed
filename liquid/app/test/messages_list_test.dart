@@ -105,6 +105,42 @@ void main() {
     expectOne(find.text('Can’t reach This Mac'));
   });
 
+  testWidgets('Read through and Refresh show nothing of a project that has '
+      'another remote by then', (tester) async {
+    final (state, _, _) = opened();
+    final there = FakeGit(status: gitStatusOf(provider: 'github'))
+      ..listed = [summaryOf(number: 8, title: 'Read there')];
+    BridgeHostProject at(String remote) =>
+        BridgeHostProject(root: '/srv/api', title: 'api', remoteUrl: remote);
+    const same = 'https://github.com/acme/api';
+    const other = 'https://github.com/other/api';
+    final studio = FakeAgentHost()
+      ..environment = 'env-studio'
+      ..gitProjectList = [at(same)]
+      ..projectGits['/srv/api'] = there;
+    await state.addHost('studio', studio);
+    await state.loadStart();
+    await mountMessagesList(tester, state, pullRequestViews, size: _wide);
+    state.failHost(null, 'gone');
+    await tester.pumpAndSettle();
+    final offer = find.text('Read through ${state.hostNameOf('studio')}');
+    studio.gitProjectList = [at(other)];
+    await tap(tester, offer);
+    expect(there.calls, isEmpty);
+    expectOne(find.text('Add a feature'));
+
+    studio.gitProjectList = [at(same)];
+    await tap(tester, find.byKey(const Key('refresh')));
+    await tap(tester, offer);
+    expectOne(find.text('Read there'));
+    studio.gitProjectList = [at(other)];
+    there.calls.clear();
+    await tap(tester, find.byKey(const Key('refresh')));
+    expect(there.calls, isEmpty);
+    expectNone(find.text('Read there'));
+    expect(state.notices.value.last.text, contains('another Git remote'));
+  });
+
   testWidgets('a View on this device marks changed filters until it is '
       'updated, and comes back with the search last used', (tester) async {
     final (state, _, git) = opened();

@@ -101,7 +101,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
   OpenCheckout? _peekCheckout;
   var _expanded = false;
   final _peekFocus = FocusNode(debugLabel: 'repository peek');
-  final _menu = GlobalKey<MenuButtonState<VoidCallback>>();
+  final _menus = <RowTarget, GlobalKey<MenuButtonState<VoidCallback>>>{};
   final _hover = ValueNotifier<RowTarget?>(null);
   final _sizes = PullRequestSizes();
 
@@ -704,7 +704,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     }
   }
 
-  void _openMenu() => _menu.currentState?.show();
+  void _openMenu() => _menus[_focused]?.currentState?.show();
 
   KeyEventResult _gridKey(KeyEvent event) {
     final list = _list;
@@ -734,7 +734,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     ListScope scope,
     double size,
   ) => MenuButton<VoidCallback>(
-    key: row.target == _focused ? _menu : null,
+    key: _menus.putIfAbsent(row.target, GlobalKey.new),
     trigger: (open) => LiquidIconButton(
       icon: LucideIcons.ellipsis,
       tooltip: 'More',
@@ -769,18 +769,13 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
               hovered != row.target &&
               row.target != _focused
           ? const SizedBox.shrink()
-          : KeyedSubtree(
-              key: Key('row menu ${row.key}'),
-              child: _rowMenu(context, row, scope, _menuWidth(tall)),
-            ),
+          : _rowMenu(context, row, scope, _menuWidth(tall)),
     ),
   );
 
   void _showMenu(RepositoryRow row) {
     _focus(row.target);
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _menu.currentState?.show(),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openMenu());
   }
 
   Widget _missing(WsPalette ws) => ColoredBox(
@@ -1399,7 +1394,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
         onEnter: (_) => _hover.value = row.target,
         onExit: (_) => _hover.value = null,
         child: InkWell(
-          key: Key('row ${row.key}'),
+          key: ValueKey(row.target),
           onTap: () => _tap(row),
           onSecondaryTap: () => _showMenu(row),
           onLongPress: () => _showMenu(row),

@@ -142,7 +142,7 @@ void main() {
       'above them, without moving the focused row', (h) async {
     await h.mount();
     await h.tap(find.text('Fix login timeout'));
-    final before = h.tester.getTopLeft(find.byKey(const Key('row 212')));
+    final before = h.tester.getTopLeft(rowOf(212));
     git.listed = [
       prOf(215, 'Add CSV export'),
       prOf(212, 'Fix login timeout'),
@@ -151,7 +151,7 @@ void main() {
     await h.refresh();
     expectNone(find.text('Add CSV export'));
     expectOne(find.text('1 new pull request'));
-    expect(h.tester.getTopLeft(find.byKey(const Key('row 212'))), before);
+    expect(h.tester.getTopLeft(rowOf(212)), before);
     await h.tap(find.text('1 new pull request'));
     expectOne(find.text('Add CSV export'));
     expectNone(find.text('1 new pull request'));
@@ -336,7 +336,7 @@ void main() {
     await h.mount();
     await h.tap(find.text('Load more pull requests'));
     expectOne(find.text('Older work'));
-    expectOne(find.byKey(const Key('row 212')));
+    expectOne(rowOf(212));
   });
 
   listTest('a refresh after Load more keeps the loaded rows and their '
@@ -380,7 +380,7 @@ void main() {
   }
 
   List<String> keysOf(RepositoryList list) => [
-    for (final row in list.rows) row.key,
+    for (final row in list.rows) row.target.item,
   ];
 
   test('a checkout that answers after the host changed is dropped with its '
@@ -397,6 +397,28 @@ void main() {
     late.complete();
     await old;
     expect(list.checkout?.environment, 'env-build');
+  });
+
+  test('rows keep the checkout they were read from, and nothing opens in '
+      'another one', () async {
+    git
+      ..listNext = [const BridgeListCursor(key: 'page', cursor: 'next')]
+      ..listedNext = [prOf(190, 'Older work')];
+    final list = boundList();
+    await list.refresh(query);
+    final read = list.checkout!.root;
+    reads.root = '/work/clone';
+    await list.loadMore();
+    expect({for (final row in list.rows) row.target.project}, {read});
+    git.listProblems = ['GitHub is down'];
+    await list.refresh(query);
+    expect(list.rows, hasLength(3));
+    expect(list.checkout?.root, read);
+
+    final scope = RepositoryScope(reads, watershedRepository, 'env-mac');
+    final elsewhere = await scope.checkout();
+    expect((await scope.opening(list.rows.first, list.checkout)())?.root, read);
+    expect(await scope.opening(list.rows.first, elsewhere)(), isNull);
   });
 
   test('a refresh shows the rows in the order they were read', () async {
@@ -462,6 +484,27 @@ void main() {
     expect(git.calls.last, 'list closed all');
     expect(h.core.tabsOf(.pullRequests).first.setup.filters, hasLength(3));
   });
+
+  listTest(
+    'a read of the View tabs that waited for one save does not take back '
+    'the next one',
+    (h) async {
+      await h.mount();
+      final first = h.core.holds['update_source_tab'] = Completer<void>();
+      await pickIn(h.tester, 'filter', ['Review', 'Approved']);
+      h.workspace.reread(h.core.source);
+      await h.tester.pumpAndSettle();
+      await pickIn(h.tester, 'filter', ['Checks', 'Failing']);
+      final second = h.core.holds['update_source_tab'] = Completer<void>();
+      first.complete();
+      await h.tester.pumpAndSettle();
+      await pickIn(h.tester, 'filter', ['State', 'Closed']);
+      h.core.holds.clear();
+      second.complete();
+      await h.tester.pumpAndSettle();
+      expect(h.core.tabsOf(.pullRequests).first.setup.filters, hasLength(3));
+    },
+  );
 
   test('a row closed while a new one arrives leaves the list', () async {
     git.listed = [prOf(1, 'A'), prOf(2, 'B'), prOf(3, 'C')];
@@ -850,8 +893,7 @@ void main() {
     expect(h.core.savedSetups.single.sort, 'ready');
     expect(git.measured, [1, 2, 3]);
     final tops = [
-      for (final number in [3, 1, 2])
-        h.tester.getTopLeft(find.byKey(Key('row $number'))).dy,
+      for (final number in [3, 1, 2]) h.tester.getTopLeft(rowOf(number)).dy,
     ];
     expect(tops, [...tops]..sort());
     expectOne(find.text('Checks failing'));
@@ -862,7 +904,7 @@ void main() {
     final rows = [
       for (final number in [100, 9, 10]) IssueRow(_issue(number, 'Issue')),
     ]..sort((a, b) => compareRows('number', a, b));
-    expect([for (final row in rows) row.key], ['9', '10', '100']);
+    expect([for (final row in rows) row.target.item], ['9', '10', '100']);
   });
 
   listTest('a column hidden on a View tab is saved on that tab', (h) async {
@@ -1131,7 +1173,7 @@ void main() {
     git.listed = [prOf(230, 'Slow tests', checksState: 'pending')];
     await h.mount();
     final (icon, _) = rollupIcon('pending', .light);
-    final row = find.byKey(const Key('row 230'));
+    final row = rowOf(230);
     expect(
       inside(row, find.byIcon(icon)),
       findsNWidgets(2),
@@ -1189,7 +1231,7 @@ void main() {
       await h.tester.pump();
       final focus = FocusManager.instance.primaryFocus?.context;
       final stop = focus?.findAncestorWidgetOfExactType<InkWell>()?.key;
-      if (stop == const Key('new rows') || stop == const Key('row 212')) {
+      if (stop == const Key('new rows') || stop is ValueKey<RowTarget>) {
         reached.add(stop);
       }
     }

@@ -74,7 +74,7 @@ void main() {
     final open = workspace.open.value;
     expect(open?.source, core.source);
     expect(open?.list, BridgeSourceList.pullRequests);
-    expect(open?.peek?.key, isNotNull);
+    expect(open?.peek?.target.item, isNotNull);
     expect(open?.peek?.title, 'Rate limit headers');
     expect(listed(), ['list all all 218']);
   });

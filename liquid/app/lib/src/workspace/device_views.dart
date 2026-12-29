@@ -63,6 +63,14 @@ BridgeSourceTab tabHeard(BridgeSourceTab tab) =>
         setup: setupWith(tab.setup, hidden: [...tab.setup.hidden, _chosen]),
       );
 
+List<BridgeSourceTab> tabsHeard(
+  BridgeSourceList kind,
+  List<BridgeSourceTab> tabs,
+) => [
+  for (final tab in tabs)
+    if (tab.list == kind) tabHeard(tab),
+];
+
 BridgeSourceTabSetup setupTold(
   BridgeSourceList kind,
   BridgeSourceTabSetup setup,

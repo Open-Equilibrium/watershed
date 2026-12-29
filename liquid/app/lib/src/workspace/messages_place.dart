@@ -178,17 +178,25 @@ class MessagesPlace({
   Future<ListScope?> scope() async {
     final asked = ++_asked;
     final opened = (session.viewAddress, session.composerRoot);
-    if (_through case final through?) return _scope = through;
+    var through = _through;
     GitScope? found;
     Object? failure;
     try {
-      found = await _pages.scope();
+      if (through != null && await _moved(through)) through = null;
+      if (through == null) found = await _pages.scope();
     } on Object catch (error) {
       failure = error;
     }
     if (asked != _asked) return _scope;
+    if (through == null && _through != null) {
+      report(
+        '${_through!.name} on ${_through!.host} has another Git remote now.',
+      );
+      _through = null;
+    }
     _failure = failure;
     if (failure != null) return _scope = null;
+    if (through != null) return _scope = through;
     final kept = found == null
         ? session.answers(opened.$1)
               ? null
@@ -200,6 +208,13 @@ class MessagesPlace({
     return _scope = kept == null
         ? null
         : MessagesScope(session, _pages, kept.git, kept.host);
+  }
+
+  Future<bool> _moved(MessagesScope through) async {
+    final MessagesScope(:git, :root) = through;
+    if (!through.connected) return false;
+    return !(await session.gitProjectsOf(git.address))
+        .any((now) => now.root == root && now.remoteUrl == git.remotes[root]);
   }
 
   @override
@@ -214,12 +229,10 @@ class MessagesPlace({
         return [
           (
             from: 'From ${repository.owner}/${repository.name}',
-            views: [
-              for (final tab in await workspace.workspace.sourceTabs(
-                sourceId: source.id,
-              ))
-                if (tab.list == kind) tabHeard(tab),
-            ],
+            views: tabsHeard(
+              kind,
+              await workspace.workspace.sourceTabs(sourceId: source.id),
+            ),
           ),
         ];
       }

@@ -35,7 +35,6 @@ class SourcePlace({
   BridgeSource? _source;
   var _gone = false;
   Future<void> _writes = .value();
-  var _written = 0;
 
   String get _id => open.source!;
 
@@ -124,19 +123,14 @@ class SourcePlace({
   @override
   Future<List<BridgeSourceTab>> views() async {
     while (true) {
-      await _writes;
-      final written = _written;
+      final waited = _writes;
+      await waited;
       final tabs = await state.workspace.sourceTabs(sourceId: _id);
-      if (written != _written) continue;
-      return [
-        for (final tab in tabs)
-          if (tab.list == kind) tabHeard(tab),
-      ];
+      if (identical(waited, _writes)) return tabsHeard(kind, tabs);
     }
   }
 
   Future<T> _write<T>(Future<T> Function() write) {
-    _written++;
     final done = _writes.then((_) => write());
     _writes = done.then((_) {}, onError: (_) {});
     return done;

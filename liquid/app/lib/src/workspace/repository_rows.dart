@@ -32,9 +32,7 @@ sealed class RepositoryRow({
   required final RowTarget target,
   required final String title,
   required final String url,
-}) {
-  String get key => target.item;
-}
+});
 
 final class PullRequestRow(
   final PullRequestSummary summary, {
@@ -306,7 +304,7 @@ class RepositoryList({
     loadingMore = part;
     moreFailed.remove(part);
     notifyListeners();
-    final read = await _readFrom(query, _asked(part));
+    final read = await _readFrom(query, _asked(part), checkout);
     if (_disposed || generation != _generation) return;
     loading = false;
     loadingMore = null;
@@ -363,7 +361,7 @@ class RepositoryList({
       for (var page = 0; page < pages; page++) {
         final asked = _asked(part, next);
         if (asked.isEmpty) break;
-        final read = await _readFrom(query, asked);
+        final read = await _readFrom(query, asked, first.checkout);
         if (_disposed || generation != _generation) return first;
         if (read.problem != null) return read;
         rows.addAll(read.rows);
@@ -380,13 +378,17 @@ class RepositoryList({
     );
   }
 
-  Future<_Read> _readFrom(RepositoryQuery query, List<_Cursor> cursors) async {
+  Future<_Read> _readFrom(
+    RepositoryQuery query,
+    List<_Cursor> cursors, [
+    RepositoryCheckout? known,
+  ]) async {
     final scope = _scope!;
     if (!scope.connected) {
       return const _Read(problem: .unreachable);
     }
     try {
-      final checkout = await scope.checkout();
+      final checkout = known ?? await scope.checkout();
       if (checkout == null) {
         return const _Read(problem: .noCheckout);
       }
@@ -530,17 +532,9 @@ class RepositoryList({
     required List<_Cursor> next,
     BridgeIssueListing? issues,
   }) {
-    if (scope.mixed && (rows.isNotEmpty || reason == null)) {
-      return _Read(
-        checkout: checkout,
-        rows: rows,
-        next: next,
-        notes: problems,
-        issues: issues,
-      );
-    }
     final text = problems.isEmpty ? null : problems.join('\n');
     final problem = switch (reason) {
+      _ when scope.mixed && (rows.isNotEmpty || reason == null) => null,
       null => text == null ? null : RepositoryProblem.other,
       .signedOut => RepositoryProblem.signedOut,
       .cliMissing => RepositoryProblem.cliMissing,
@@ -553,6 +547,7 @@ class RepositoryList({
       checkout: checkout,
       rows: rows,
       next: next,
+      notes: problems,
       problem: problem,
       text: text,
       issues: issues,
@@ -572,7 +567,6 @@ class RepositoryList({
   void _apply(_Read read) {
     problem = read.problem;
     problemText = read.text;
-    checkout = read.checkout ?? checkout;
     issues = read.issues ?? issues;
     if (read.problem == .rateLimited) _startLimit();
     switch (read.problem) {
@@ -588,6 +582,7 @@ class RepositoryList({
       default:
         return;
     }
+    checkout = read.checkout;
     final all = {for (final row in read.rows) row.target: row}.values.toList();
     final known = {
       if (asked == _shown)

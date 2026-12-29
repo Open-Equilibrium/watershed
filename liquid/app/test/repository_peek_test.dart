@@ -162,7 +162,7 @@ void main() {
       'a row menu',
       (WidgetTester tester) async {
         await _hover(tester, 'Rate limit headers');
-        await tap(tester, find.byKey(const Key('row menu 218')));
+        await tap(tester, rowMenuOf(218));
         await tap(tester, find.text('Fix findings'));
       },
     ),
@@ -197,6 +197,22 @@ void main() {
     });
   }
 
+  testWidgets('an open row menu stays with its row when another repository’s '
+      'row with the same number takes its place', (tester) async {
+    PullRequestSummary seventh(String repository) =>
+        prOf(7, repository, repository: 'acme/$repository');
+    git.listed = [seventh('api'), seventh('web')];
+    await pump(tester);
+    await tester.binding.setSurfaceSize(const Size(400, 900));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('More').first);
+    git.listed = [seventh('web'), seventh('api')];
+    workspace.reread(core.source);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Open in browser'));
+    expect(opened, ['https://github.com/acme/api/pull/7']);
+  });
+
   testWidgets('a prompt from a row menu goes to the thread it was asked in, '
       'although another one was opened meanwhile', (tester) async {
     await pump(tester);
@@ -205,7 +221,7 @@ void main() {
     await tester.pumpAndSettle();
     final gate = git.gates['pullRequest'] = Completer<void>();
     await _hover(tester, 'Fix login timeout');
-    await tap(tester, find.byKey(const Key('row menu 212')));
+    await tap(tester, rowMenuOf(212));
     await tap(tester, find.text('Explain this PR'));
 
     await session.openThread('thread-2', root: _root);
@@ -248,10 +264,10 @@ void main() {
     final mouse = await tester.createGesture(kind: .mouse);
     addTearDown(mouse.removePointer);
     await mouse.addPointer(location: .zero);
-    Future<double> fixIn(String title, String number) async {
+    Future<double> fixIn(String title, int number) async {
       await mouse.moveTo(tester.getCenter(find.text(title)));
       await tester.pumpAndSettle();
-      await tap(tester, find.byKey(Key('row menu $number')));
+      await tap(tester, rowMenuOf(number));
       final opacity = tester
           .widget<Opacity>(
             find
@@ -266,8 +282,8 @@ void main() {
       return opacity;
     }
 
-    expect(await fixIn('Fix login timeout', '212'), lessThan(1));
-    expect(await fixIn('Rate limit headers', '218'), 1);
+    expect(await fixIn('Fix login timeout', 212), lessThan(1));
+    expect(await fixIn('Rate limit headers', 218), 1);
   });
 
   testWidgets(
@@ -453,7 +469,7 @@ void main() {
     hostGit.issueDetails['97'] = detailOf(summary: csv);
     await pump(tester, list: .issues, tabs: [sourceTabOf(.issues, 'All')]);
     await _hover(tester, 'CSV export breaks on commas');
-    await tap(tester, find.byKey(const Key('row menu 97')));
+    await tap(tester, rowMenuOf(97));
     await tap(tester, find.text('Start thread from this issue'));
     expect(session.thread.draft, isTrue);
     expect(session.thread.startRoot.value, _root);
@@ -484,7 +500,7 @@ void main() {
   ) async {
     await pump(tester);
     await _hover(tester, 'Fix login timeout');
-    await tap(tester, find.byKey(const Key('row menu 212')));
+    await tap(tester, rowMenuOf(212));
     await tester.tap(find.text('Checkout…'));
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();

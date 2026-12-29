@@ -34,8 +34,14 @@ abstract class const ListScope() {
       : 'This was listed from another agent host. Refresh the list and open it again.';
 
   OpenCheckout opening(RepositoryRow row, RepositoryCheckout? known) {
-    final once = known == null ? checkout() : Future.value(known);
-    return () => once;
+    final root = row is IssueRow ? known?.root : row.target.project;
+    final once = known == null || known.root != root
+        ? checkout()
+        : Future.value(known);
+    return () async {
+      final found = await once;
+      return root == null || found?.root == root ? found : null;
+    };
   }
 
   @override
