@@ -65,15 +65,7 @@ fn text_a_person_typed_in_a_section_that_an_agent_broke_off_and_joined_again_sta
     let (broke, Some(Created::Block { block, view })) = desk.act(broke) else {
         panic!("a section")
     };
-    desk.person(Mutation::EditSection {
-        page: page.clone(),
-        block,
-        edits: vec![SectionEdit::Splice {
-            at: 1,
-            delete: 0,
-            insert: "At ".into(),
-        }],
-    });
+    desk.person(splice(&page, &block, 1, 0, "At "));
     let (joined, _) = desk.act(Mutation::JoinSection { page, view });
     assert_eq!(desk.work(&joined), None);
     let both = [joined, broke];

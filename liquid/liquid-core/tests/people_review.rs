@@ -612,12 +612,7 @@ fn a_reference_a_person_removed_and_an_agent_wrote_again_is_the_agents() {
     let (tickets, customer) = customer(&mut desk);
     let (added, mara) = agents_row(&mut desk);
     let ticket = row(&mut desk.w, &tickets);
-    let to = |value: Cell| Mutation::SetCell {
-        block: tickets.clone(),
-        row: ticket.clone(),
-        field: customer.clone(),
-        value,
-    };
+    let to = |value: Cell| cell_change(&tickets, &ticket, &customer, value);
     let mara = Cell::Links(vec![mara]);
     desk.person(to(mara.clone()));
     assert_eq!(desk.work(&added).unwrap().work[0].uses, 1);
@@ -637,12 +632,7 @@ fn a_link_that_a_revert_brings_back_after_everyone_removed_it_is_told() {
     let (tickets, customer) = customer(&mut desk);
     let (added, mara) = agents_row(&mut desk);
     let ticket = row(&mut desk.w, &tickets);
-    let to = |value: Cell| Mutation::SetCell {
-        block: tickets.clone(),
-        row: ticket.clone(),
-        field: customer.clone(),
-        value,
-    };
+    let to = |value: Cell| cell_change(&tickets, &ticket, &customer, value);
     let mara = Cell::Links(vec![mara]);
     desk.person(to(mara.clone()));
     let (removed, _) = desk.act(to(Cell::Empty));
@@ -674,12 +664,7 @@ fn a_reference_an_agent_moves_away_and_back_stays_the_persons() {
     let (tickets, customer) = customer(&mut desk);
     let (added, mara) = agents_row(&mut desk);
     let rows = [row(&mut desk.w, &tickets), row(&mut desk.w, &tickets)];
-    let set = |at: usize, value: Cell| Mutation::SetCell {
-        block: tickets.clone(),
-        row: rows[at].clone(),
-        field: customer.clone(),
-        value,
-    };
+    let set = |at: usize, value: Cell| cell_change(&tickets, &rows[at], &customer, value);
     let mara = Cell::Links(vec![mara]);
     desk.person(set(0, mara.clone()));
     for (at, value, uses) in [

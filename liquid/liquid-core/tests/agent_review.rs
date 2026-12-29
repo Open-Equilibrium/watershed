@@ -436,15 +436,7 @@ fn a_text_that_was_deleted_since_names_no_heading_of_another() {
             style: TextStyle::Heading(1),
         }],
     });
-    desk.act(Mutation::EditSection {
-        page: page.clone(),
-        block: gone,
-        edits: vec![SectionEdit::Splice {
-            at: 1,
-            delete: 0,
-            insert: "About ".into(),
-        }],
-    });
+    desk.act(splice(&page, &gone, 1, 0, "About "));
     desk.person(Mutation::RemoveView { page, view });
     assert_eq!(lines(&mut desk)[0].0, "Changed a paragraph");
 }

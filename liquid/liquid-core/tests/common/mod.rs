@@ -279,16 +279,16 @@ pub fn set_cell(
     field: &FieldId,
     value: Cell,
 ) {
-    apply(
-        workspace,
-        Mutation::SetCell {
-            block: table.clone(),
-            row: row.clone(),
-            field: field.clone(),
-            value,
-        },
-    )
-    .unwrap();
+    apply(workspace, cell_change(table, row, field, value)).unwrap();
+}
+
+pub fn cell_change(table: &BlockId, row: &RowId, field: &FieldId, value: Cell) -> Mutation {
+    Mutation::SetCell {
+        block: table.clone(),
+        row: row.clone(),
+        field: field.clone(),
+        value,
+    }
 }
 
 pub fn create_app(w: &mut Workspace, page: &PageId, source: &str) -> (BlockId, ViewId) {
