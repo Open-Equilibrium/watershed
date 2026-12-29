@@ -29,7 +29,7 @@ MAC_RUST, MAC_FLUTTER, MAC_APP, MAC_INSTALLER = (
 FIRST_ON_MAIN = "github.ref == 'refs/heads/main' && strategy.job-index == 0"
 CLIPPY = "cargo clippy --locked --workspace --all-targets --all-features -- -D warnings"
 EXCLUSIONS = (r"((^|[\\/])(tests?|src[\\/]tests\.rs)([\\/]|$)|liquid[\\/]liquid-bridge[\\/]src[\\/]frb_generated\.rs$"
-              r"|meta-harness[\\/]meta-harness-cli[\\/]src[\\/]main\.rs$|liquid[\\/]third-party[\\/])")
+              r"|meta-harness[\\/]meta-harness-cli[\\/]src[\\/]main\.rs$)")
 STUB_CARGO = """#!/bin/sh
 printf '%s|%s\\n' "${SHOW_ENV:-}" "$*" >> "$STUB_LOG"
 case "$*" in
@@ -72,7 +72,7 @@ GATES = {
     "Check lints": ("checks", RUST, CLIPPY),
     "Check lints on macOS": ("macos-rust", MAC_RUST, CLIPPY),
     "Check formatting": ("checks", RUST, "cargo fmt --all --check"),
-    "Check RustSec advisories": ("checks", RUST, "cargo audit && cargo audit --file liquid/third-party/Cargo.lock"),
+    "Check RustSec advisories": ("checks", RUST, "cargo audit"),
     "Check dependency policy": ("checks", RUST, "cargo deny check"),
     "Check Node advisories": ("checks", "needs.scope.outputs.product == 'true'", "pnpm audit"),
     "Render HTML docs": ("checks", None, "node scripts/check-html-render.mjs"),
@@ -335,7 +335,7 @@ class CiWorkflowContractTest(unittest.TestCase):
                                 "-q", "--allow-empty", "-m", "Gate"], check=True)
 
             commit()
-            packages = [{"name": name, "manifest_path": str(root / folder / name / "Cargo.toml"), "dependencies": []}
+            packages = [{"name": name, "version": "0.0.0", "manifest_path": str(root / folder / name / "Cargo.toml"), "dependencies": []}
                         for folder, name in (("meta-harness", "meta-harness-core"), ("liquid", "liquid_bridge"))]
 
             def gate(suite: str, **env: str) -> tuple[int, list[str]]:
@@ -355,11 +355,11 @@ class CiWorkflowContractTest(unittest.TestCase):
                 f"1|llvm-cov report --failure-mode all --fail-under-lines 85 --ignore-filename-regex {EXCLUSIONS} --show-missing-lines"]))
             worker = "|build --locked --workspace --all-features --bin liquid-app-worker"
             liq = "|build --locked -p liquid-cli"
-            self.assertEqual(gate("windows"), (0, [liq, f"|{nextest} -p meta-harness-core"]))
-            self.assertEqual(gate("rust"), (0, [worker, f"|{nextest} -p liquid_bridge -p meta-harness-core --all-features"]))
-            runtime = {"name": "liquid-app-runtime", "manifest_path": str(root / "liquid/liquid-app-runtime/Cargo.toml"), "dependencies": []}
+            self.assertEqual(gate("windows"), (0, [liq, f"|{nextest} -p meta-harness-core@0.0.0"]))
+            self.assertEqual(gate("rust"), (0, [worker, f"|{nextest} -p meta-harness-core@0.0.0 -p liquid_bridge@0.0.0 --all-features"]))
+            runtime = {"name": "liquid-app-runtime", "version": "0.0.0", "manifest_path": str(root / "liquid/liquid-app-runtime/Cargo.toml"), "dependencies": []}
             self.assertEqual(gate("rust", STUB_METADATA=json.dumps({"packages": [*packages, runtime]})),
-                             (0, [f"|{nextest} -p liquid-app-runtime -p liquid_bridge -p meta-harness-core --all-features"]))
+                             (0, [f"|{nextest} -p meta-harness-core@0.0.0 -p liquid_bridge@0.0.0 -p liquid-app-runtime@0.0.0 --all-features"]))
             for suite in ("coverage", "windows", "rust"):
                 self.assertNotEqual(gate(suite, STUB_FAIL="nextest")[0], 0)
             shards = root / "target/shards"
@@ -440,7 +440,7 @@ class CiWorkflowContractTest(unittest.TestCase):
             self.assertEqual(gate("flutter-platform", GATE_BASE="HEAD~1"), (0, [worker, both]))
             commit("liquid/app/test/a_test.dart", "scripts/check-new.mjs")
             self.assertEqual(gate("flutter-platform", GATE_BASE="HEAD~1"), (0, [worker, both]))
-            self.assertEqual(gate("windows", GATE_BASE="HEAD~1"), (0, [liq, f"|{nextest} -p meta-harness-core"]))
+            self.assertEqual(gate("windows", GATE_BASE="HEAD~1"), (0, [liq, f"|{nextest} -p meta-harness-core@0.0.0"]))
             commit("liquid/app/test/css_glass_test.dart")
             drawn = "test/css_glass_test.dart"
             self.assertEqual(gate("flutter-platform"), (0, [
