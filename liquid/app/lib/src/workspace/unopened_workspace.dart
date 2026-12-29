@@ -36,6 +36,10 @@ class const UnopenedWorkspace({
                 .newer =>
                   'It was last saved by a newer Liquid. Update Liquid to open '
                       'it.',
+                .older =>
+                  'It comes from an older version of Liquid, which this one '
+                      'cannot open. Start a new, empty Workspace; this one '
+                      'stays as it is.',
                 .held =>
                   'It is open in another Liquid. Close it there, then try '
                       'again.',
@@ -86,6 +90,11 @@ class const UnopenedWorkspace({
                         PrimaryButton(
                           label: 'Choose the file…',
                           onPressed: onChoose,
+                        )
+                      else if (unopened.why == .older)
+                        PrimaryButton(
+                          label: 'Start a new, empty Workspace',
+                          onPressed: onStartNew,
                         )
                       else
                         PrimaryButton(

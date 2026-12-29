@@ -356,10 +356,15 @@ unsafe fn folder_at<'a>(folder: *const u8, length: usize) -> &'a Path {
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn liquid_test_newer(folder: *const u8, length: usize, key: *const [u8; 32]) {
+pub unsafe extern "C" fn liquid_test_saved_by_another(
+    folder: *const u8,
+    length: usize,
+    key: *const [u8; 32],
+    newer: bool,
+) {
     let (folder, key) = unsafe { (folder_at(folder, length), *key) };
     Sqlite::open(&folder.join(DATABASE_FILE), &key)
-        .and_then(Sqlite::saved_by_a_newer_liquid)
+        .and_then(|store| store.saved_by_another_liquid(newer))
         .expect("a closed Workspace file");
 }
 

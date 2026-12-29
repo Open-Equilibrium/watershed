@@ -769,4 +769,4 @@ class BridgeUnopened implements FrbException {
           untouched == other.untouched;
 }
 
-enum BridgeUnopenedWhy { missing, newer, held, noKey, wrongKey, other }
+enum BridgeUnopenedWhy { missing, newer, older, held, noKey, wrongKey, other }
