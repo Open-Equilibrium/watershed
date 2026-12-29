@@ -14,7 +14,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 List<BridgeNewValue> valuesThatStay({
   required List<BridgeFilter> filters,
-  required PlatformInt64 weekBegins,
+  required int weekBegins,
 }) => RustLib.instance.api.crateApiDatabaseValuesThatStay(
   filters: filters,
   weekBegins: weekBegins,
@@ -25,7 +25,7 @@ enum BridgeAddressKind { url, email, phone }
 class BridgeAiMark {
   final String id;
   final String field;
-  final PlatformInt64 at;
+  final int at;
   final String automation;
   final BridgeMarkState state;
   final String? computer;
@@ -384,9 +384,9 @@ class BridgeFilter {
 
 class BridgeGroup {
   final BridgeCell value;
-  final PlatformInt64 count;
-  final PlatformInt64 again;
-  final PlatformInt64 spread;
+  final int count;
+  final int again;
+  final int spread;
   final List<BridgeRow> rows;
   final List<BridgeComputed> totals;
 
@@ -424,7 +424,7 @@ class BridgeGroup {
 class BridgeGroupLimit {
   final String field;
   final BridgeCell value;
-  final PlatformInt64 rows;
+  final int rows;
 
   const BridgeGroupLimit({
     required this.field,
@@ -587,7 +587,7 @@ enum BridgeNumberStyle { plain, percent, currency }
 class BridgeOption {
   final String id;
   final String name;
-  final PlatformInt64 color;
+  final int color;
 
   const BridgeOption({
     required this.id,
@@ -637,7 +637,7 @@ class BridgeRow {
   final List<BridgeAiMark> marks;
   final BridgeOutside? outside;
   final bool page;
-  final PlatformInt64 comments;
+  final int comments;
   final String? table;
 
   const BridgeRow({
@@ -696,8 +696,8 @@ class BridgeSort {
 }
 
 class BridgeSubCell {
-  final PlatformInt64 at;
-  final PlatformInt64 count;
+  final int at;
+  final int count;
   final List<BridgeRow> rows;
 
   const BridgeSubCell({
@@ -741,7 +741,7 @@ class BridgeSubGrouping {
   final String field;
   final List<BridgeCell> folded;
   final List<BridgeCell> hidden;
-  final PlatformInt64 most;
+  final int most;
 
   const BridgeSubGrouping({
     required this.field,

@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
-import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/github_remote.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -363,11 +363,7 @@ class _RepositoryAddDialogState() extends State<RepositoryAddDialog> {
     }
   }
 
-  String _problemOf(
-    BridgeReadProblem reason,
-    String? detail,
-    RepositoryHost? host,
-  ) {
+  String _problemOf(ReadProblem reason, String? detail, RepositoryHost? host) {
     final name = host?.name ?? 'this host';
     return switch (reason) {
       .notFound || .noAccess =>

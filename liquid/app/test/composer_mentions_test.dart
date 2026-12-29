@@ -5,8 +5,8 @@ import 'package:liquid/src/agent/file_mentions.dart';
 import 'package:liquid/src/agent/rich_text/prompt_chips.dart';
 import 'package:liquid/src/agent/composer_trigger.dart';
 import 'package:liquid/src/agent/mention_menu.dart';
-import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -129,12 +129,8 @@ void main() {
     turns: [turnOf(1)],
     prepare: (host) => host
       ..session.gitBackend.pathList = const [
-        BridgePathEntry(path: 'README.md', directory: false, ignored: false),
-        BridgePathEntry(
-          path: 'docs/My notes.md',
-          directory: false,
-          ignored: false,
-        ),
+        FileEntry(path: 'README.md', directory: false, ignored: false),
+        FileEntry(path: 'docs/My notes.md', directory: false, ignored: false),
       ]
       ..catalogValue = const BridgeCatalog(
         commands: [

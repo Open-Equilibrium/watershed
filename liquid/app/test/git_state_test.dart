@@ -2,16 +2,17 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/git_state.dart';
 
 import 'fake_backend.dart';
 
-const commit = BridgeGitAction.commit;
-const commitPush = BridgeGitAction.commitPush;
-const push = BridgeGitAction.push;
-const createPr = BridgeGitAction.createPullRequest;
-const commitPushPr = BridgeGitAction.commitPushPullRequest;
+const commit = GitAction.commit;
+const commitPush = GitAction.commitPush;
+const push = GitAction.push;
+const createPr = GitAction.createPullRequest;
+const commitPushPr = GitAction.commitPushPullRequest;
 
 BridgeGitStatus checkout({
   String? branch = 'feature/x',
@@ -23,7 +24,7 @@ BridgeGitStatus checkout({
   int ahead = 0,
   int behind = 0,
   int? aheadOfDefault,
-  BridgeBranchPullRequest? pullRequest,
+  BranchPullRequest? pullRequest,
 }) => gitStatusOf(
   branch: branch,
   defaultBranch: defaultBranch,
@@ -37,7 +38,7 @@ BridgeGitStatus checkout({
   pullRequest: pullRequest,
 );
 
-const _merged = BridgeBranchPullRequest(
+const _merged = BranchPullRequest(
   number: 7,
   title: 'Add a feature',
   url: 'https://github.com/o/r/pull/7',
@@ -51,7 +52,7 @@ class SteppedGit() extends FakeGit {
 
   @override
   Stream<BridgeGitProgress> run(
-    BridgeGitAction action, {
+    GitAction action, {
     String? message,
     List<String>? files,
     bool featureBranch = false,

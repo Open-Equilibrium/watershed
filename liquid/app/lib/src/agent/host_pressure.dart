@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/host_notices.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -184,8 +185,7 @@ class _HostPressureRowState() extends State<HostPressureRow> {
       spacing: WsMetrics.space3,
       children: strained.length == 1
           ? [
-              for (final BridgePressureWarning(:kind)
-                  in strained.single.warnings)
+              for (final PressureWarning(:kind) in strained.single.warnings)
                 _explained(
                   ws,
                   kind,
@@ -200,7 +200,7 @@ class _HostPressureRowState() extends State<HostPressureRow> {
 
   List<Widget> _machines(WsPalette ws, List<StrainedHost> strained) {
     final kinds = [
-      for (final kind in BridgePressureKind.values)
+      for (final kind in PressureKind.values)
         if (strained.any(
           (host) => host.warnings.any((warning) => warning.kind == kind),
         ))
@@ -234,7 +234,7 @@ class _HostPressureRowState() extends State<HostPressureRow> {
 
   Widget _explained(
     WsPalette ws,
-    BridgePressureKind kind,
+    PressureKind kind,
     String? name,
     BridgeHostPressure? pressure,
   ) => Column(

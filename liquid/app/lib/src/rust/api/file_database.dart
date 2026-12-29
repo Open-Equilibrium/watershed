@@ -14,16 +14,13 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 abstract class FileDatabase implements RustOpaqueInterface {
   BridgeDatabaseContents contents();
 
-  Future<BridgeDatabaseRows> page({
-    required int table,
-    required PlatformInt64 page,
-  });
+  Future<BridgeDatabaseRows> page({required int table, required int page});
 }
 
 class BridgeDatabaseContents {
   final List<BridgeDatabaseTable> tables;
   final bool separateLog;
-  final PlatformInt64 size;
+  final int size;
 
   const BridgeDatabaseContents({
     required this.tables,
@@ -64,7 +61,7 @@ class BridgeDatabaseRows {
 
 class BridgeDatabaseTable {
   final String name;
-  final PlatformInt64 rows;
+  final int rows;
 
   const BridgeDatabaseTable({required this.name, required this.rows});
 

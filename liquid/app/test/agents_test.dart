@@ -1,7 +1,5 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
-    show Int64List;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/format.dart';
 import 'package:liquid/src/agent/agent_chat.dart';
@@ -44,7 +42,7 @@ final _routine = BridgeAutomation(
   schedule: BridgeSchedule(
     kind: .interval,
     everyMs: 3600000,
-    weekdays: Int64List(0),
+    weekdays: const [],
   ),
   enabled: true,
   lastRun: .never,

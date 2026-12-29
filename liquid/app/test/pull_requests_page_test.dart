@@ -6,15 +6,15 @@ import 'package:liquid/src/agent/git_list.dart';
 import 'package:liquid/src/agent/pull_request_order.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/agent/pull_requests_page.dart';
-import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-BridgePullRequestSummary summaryOf({
+PullRequestSummary summaryOf({
   required int number,
   required String title,
   String state = 'open',
@@ -22,13 +22,14 @@ BridgePullRequestSummary summaryOf({
   String? checksState = 'passing',
   String? reviewDecision = 'approved',
   String? updated,
-  String? created,
+  String created = '',
   bool draft = false,
-  bool? reviewRequested,
-  bool? conflicting,
-  bool? authored,
-  String? repository,
-}) => BridgePullRequestSummary(
+  bool reviewRequested = false,
+  bool conflicting = false,
+  bool authored = false,
+  String repository = 'owner/repo',
+}) => PullRequestSummary(
+  labels: const [],
   number: number,
   title: title,
   url: 'https://github.com/o/r/pull/$number',
@@ -73,7 +74,7 @@ void main() {
 
   Future<FakeGit> pumpPage(
     WidgetTester tester, {
-    List<BridgePullRequestSummary> listed = const [],
+    List<PullRequestSummary> listed = const [],
     List<String> problems = const [],
     bool repository = true,
     String? provider,
@@ -86,8 +87,8 @@ void main() {
           )
           ..listed = [...listed]
           ..listProblems = [...problems]
-          ..sizes[2] = const BridgeLineCount(added: 90, removed: 10)
-          ..sizes[3] = const BridgeLineCount(added: 3, removed: 1);
+          ..sizes[2] = const LineCount(added: 90, removed: 10)
+          ..sizes[3] = const LineCount(added: 3, removed: 1);
     final host = FakeAgentHost(git: git)
       ..gitProjectList = gitProjects
       ..projectGits.addAll(projectGits);
@@ -210,7 +211,7 @@ void main() {
       ))
         row.title,
     ];
-    expect(git.measured, [1, 2, 3]);
+    expect(git.measured, [1, 2, 3, 4, 5, 6]);
     expect(titles(), [
       'mine ready',
       'mine failing',
@@ -342,7 +343,7 @@ void main() {
     final site = FakeGit()
       ..detail = pullRequestDetailOf(
         number: 9,
-        checks: const [BridgePullRequestCheck(name: 'lint', status: 'failure')],
+        checks: const [PullRequestCheck(name: 'lint', status: 'failure')],
       );
     await pumpPage(
       tester,

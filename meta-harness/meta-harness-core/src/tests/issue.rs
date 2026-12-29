@@ -233,7 +233,7 @@ async fn each_issue_command_names_its_issue_and_sends_only_what_was_given() {
     .await;
     let issue = &reference();
     let (older, next) = git.issue_comments(issue, "older").await.unwrap();
-    assert_eq!((older[0].body.as_str(), next), ("First.", None));
+    assert_eq!((&*older[0].body, next), ("First.", None));
     git.comment_on_issue(issue, "On it.", None).await.unwrap();
     git.comment_on_issue(issue, "Seen.", Some("internal"))
         .await

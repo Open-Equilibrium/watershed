@@ -6,7 +6,7 @@ import '../after_build.dart';
 import '../agent/secret_box.dart';
 import '../controls.dart';
 import '../owned_subtree.dart';
-import '../rust/api/usage.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../text.dart';
 import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
@@ -18,7 +18,7 @@ class const LimitSourcesSection({super.key, required super.host})
 }
 
 class _LimitSourcesSectionState() extends HostPaneState<LimitSourcesSection> {
-  List<BridgeSavedLimitSource>? _sources;
+  List<SavedLimitSource>? _sources;
   String? _problem;
   var _reads = 0;
 
@@ -38,7 +38,7 @@ class _LimitSourcesSectionState() extends HostPaneState<LimitSourcesSection> {
     }
   }
 
-  Future<void> _add(BridgeLimitSourceKind kind) async {
+  Future<void> _add(LimitSourceKind kind) async {
     final added = await showOwnedDialog<bool>(
       context: context,
       builder: (_) => AddLimitSourceDialog(
@@ -52,7 +52,7 @@ class _LimitSourcesSectionState() extends HostPaneState<LimitSourcesSection> {
     if (added == true && mounted) await read();
   }
 
-  Future<void> _remove(BridgeSavedLimitSource source) async {
+  Future<void> _remove(SavedLimitSource source) async {
     final name = _name(source);
     final confirmed = await showOwnedDialog<bool>(
       context: context,
@@ -77,10 +77,9 @@ class _LimitSourcesSectionState() extends HostPaneState<LimitSourcesSection> {
     }
   }
 
-  static String _name(BridgeSavedLimitSource source) =>
-      source.label ?? source.url;
+  static String _name(SavedLimitSource source) => source.label ?? source.url;
 
-  static String _detail(BridgeSavedLimitSource source) => [
+  static String _detail(SavedLimitSource source) => [
     switch (source.kind) {
       .cliProxy => 'CLI Proxy',
       .http => 'HTTP quota source',
@@ -111,7 +110,7 @@ class _LimitSourcesSectionState() extends HostPaneState<LimitSourcesSection> {
           ],
         ),
       ),
-      for (final source in _sources ?? const <BridgeSavedLimitSource>[])
+      for (final source in _sources ?? const <SavedLimitSource>[])
         SettingRow(
           key: ValueKey(source.id),
           title: _name(source),
@@ -129,7 +128,7 @@ class _LimitSourcesSectionState() extends HostPaneState<LimitSourcesSection> {
 
 class const AddLimitSourceDialog({
   super.key,
-  required final BridgeLimitSourceKind kind,
+  required final LimitSourceKind kind,
   required final Future<void> Function({
     required String? label,
     required String url,

@@ -6,7 +6,7 @@ use super::{
 };
 use crate::git::project::projects_of;
 use crate::git::reaction::reactions_of;
-use crate::git::read::{count, cursors, list, names, number, optional, problem_of, text};
+use crate::git::read::{count, cursors, list, names, number, optional, problem_of, shown, text};
 use crate::host::each;
 
 impl IssueScope {
@@ -30,15 +30,15 @@ impl IssueSummary {
                 scope: text(&entry["scope"]),
                 key: text(&entry["key"]),
             },
-            project_title: text(&entry["projectTitle"]),
-            display_key: text(&entry["displayKey"]),
-            title: text(&entry["title"]),
-            url: text(&entry["url"]),
-            state: text(&entry["state"]["category"]),
-            state_name: text(&entry["state"]["name"]),
+            project_title: shown(&entry["projectTitle"]),
+            display_key: shown(&entry["displayKey"]),
+            title: shown(&entry["title"]),
+            url: shown(&entry["url"]),
+            state: shown(&entry["state"]["category"]),
+            state_name: shown(&entry["state"]["name"]),
             author: optional(&entry["author"]["login"]),
-            created: text(&entry["createdAt"]),
-            updated: text(&entry["updatedAt"]),
+            created: shown(&entry["createdAt"]),
+            updated: shown(&entry["updatedAt"]),
             closed: optional(&entry["closedAt"]),
             labels: names(&entry["labels"], "name"),
             assignees: names(&entry["assignees"], "login"),
@@ -78,7 +78,7 @@ impl IssueComment {
         Self {
             id: text(&comment["id"]),
             author: optional(&comment["author"]["login"]),
-            body: text(&comment["body"]),
+            body: shown(&comment["body"]),
             at: text(&comment["createdAt"]),
             internal: comment["internal"] == true,
             reactions: reactions_of(&comment["reactions"]),
@@ -114,9 +114,9 @@ impl IssueDetail {
             }),
             linked: list(&issue["linkedPullRequests"], |pull| {
                 IssueLinkedPullRequest {
-                    repository: text(&pull["repository"]),
+                    repository: shown(&pull["repository"]),
                     number: number(&pull["number"]),
-                    title: text(&pull["title"]),
+                    title: shown(&pull["title"]),
                     url: text(&pull["url"]),
                     state: text(&pull["state"]),
                     draft: pull["isDraft"] == true,

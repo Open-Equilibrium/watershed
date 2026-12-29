@@ -63,7 +63,7 @@ class BridgeBrowserViewItem {
   final BridgeBrowserViewKind kind;
   final Uint8List frame;
   final String message;
-  final PlatformInt64 code;
+  final int code;
 
   const BridgeBrowserViewItem({
     required this.kind,
@@ -91,8 +91,8 @@ enum BridgeBrowserViewKind { frame, message, closed }
 
 class BridgeBrowserViewport {
   final BridgeBrowserViewportKind kind;
-  final PlatformInt64 width;
-  final PlatformInt64 height;
+  final int width;
+  final int height;
   final String? preset;
 
   const BridgeBrowserViewport({
@@ -124,7 +124,7 @@ class BridgeServerBrowserTab {
   final String? url;
   final String? title;
   final BridgeServerBrowserTabState state;
-  final PlatformInt64? failureCode;
+  final int? failureCode;
   final String? failure;
   final BridgeBrowserDownload? download;
   final String? opener;

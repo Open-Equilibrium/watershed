@@ -5,12 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/workflows_page.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/rust/api/workflows.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-BridgeWorkflowRun runOf(String id, String status) => BridgeWorkflowRun(
+WorkflowRunSummary runOf(String id, String status) => WorkflowRunSummary(
   runId: id,
   workflow: 'triage',
   title: 'Triage $id',
@@ -21,12 +22,12 @@ BridgeWorkflowRun runOf(String id, String status) => BridgeWorkflowRun(
   ended: status == 'completed' ? '2026-12-06T10:00:00.000Z' : null,
 );
 
-BridgeWorkflowStep stepOf(
+WorkflowStepEntry stepOf(
   String name,
   String status, {
   int attempts = 1,
   int? ahead,
-}) => BridgeWorkflowStep(
+}) => WorkflowStepEntry(
   name: name,
   kind: 'step',
   status: status,
@@ -36,8 +37,8 @@ BridgeWorkflowStep stepOf(
 );
 
 BridgeWorkflowDetail detailOf(
-  BridgeWorkflowRun run, {
-  List<BridgeWorkflowStep> steps = const [],
+  WorkflowRunSummary run, {
+  List<WorkflowStepEntry> steps = const [],
   List<BridgeWorkflowQuestion> questions = const [],
   String? resumesAt,
   bool retired = false,
@@ -76,7 +77,7 @@ void main() {
 
   Future<FakeAgentHost> pumpPage(
     WidgetTester tester, {
-    List<BridgeWorkflowRun> runs = const [],
+    List<WorkflowRunSummary> runs = const [],
     List<BridgeWorkflowQuestion> questions = const [],
     bool on = true,
   }) async {
@@ -121,7 +122,7 @@ void main() {
       host.workflowDetail = detailOf(
         runOf('run-2', 'completed'),
         steps: [
-          const BridgeWorkflowStep(
+          const WorkflowStepEntry(
             name: 'review',
             kind: 'ask',
             status: 'completed',
@@ -335,9 +336,7 @@ void main() {
           shownName: 'broken.ts',
           source: 'export {\n',
           workflows: [],
-          problems: [
-            BridgeWorkflowProblem(message: 'Unexpected token', line: 3),
-          ],
+          problems: [WorkflowProblem(message: 'Unexpected token', line: 3)],
         ),
       ],
       problems: [],
@@ -383,19 +382,16 @@ void main() {
         );
         await tester.pumpAndSettle();
         expectOne(find.text('Unsaved changes'));
-        host.workflowWrite = const BridgeWorkflowWrite(
+        host.workflowWrite = const WorkflowWrite(
           changed: false,
-          problems: [BridgeWorkflowProblem(message: 'Bad', line: 1)],
+          problems: [WorkflowProblem(message: 'Bad', line: 1)],
         );
         await tap(tester, find.text('Save'));
         expect(host.calls.last, 'save workflow deploy.ts');
         expectOne(find.text('Not saved. Nothing changed on the server.'));
         expectOne(find.text('Line 1: Bad'));
         expectOne(find.text('Unsaved changes'));
-        host.workflowWrite = const BridgeWorkflowWrite(
-          changed: true,
-          problems: [],
-        );
+        host.workflowWrite = const WorkflowWrite(changed: true, problems: []);
         await tap(tester, find.text('Save'));
         expect(host.calls.sublist(host.calls.length - 2), [
           'save workflow deploy.ts',
@@ -409,9 +405,9 @@ void main() {
         'says so on the list', (tester) async {
       final host = await pumpPage(tester)
         ..workflowFiles = files
-        ..workflowWrite = const BridgeWorkflowWrite(
+        ..workflowWrite = const WorkflowWrite(
           changed: true,
-          problems: [BridgeWorkflowProblem(message: 'Still loading')],
+          problems: [WorkflowProblem(message: 'Still loading')],
         );
       await tap(tester, find.text('Definitions'));
       await tap(tester, find.text('ship.ts'));

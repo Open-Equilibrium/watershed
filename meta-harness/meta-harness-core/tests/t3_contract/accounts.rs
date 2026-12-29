@@ -86,7 +86,7 @@ async fn approve_rules(host: &remote::Host, text: &str) -> Result<(), String> {
         name: "ship".to_owned(),
         files: Some(files.into()),
     };
-    let proposal = host.propose(text, vec![rules, skill]).await.unwrap();
+    let proposal = host.propose(text, &[rules, skill]).await.unwrap();
     host.approve(proposal).await.map(drop)
 }
 

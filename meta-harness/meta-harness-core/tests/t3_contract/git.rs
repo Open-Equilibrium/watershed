@@ -113,7 +113,7 @@ async fn a_project_commits_pushes_clones_and_compares_its_branches() {
     assert!(status.changes.is_empty() && status.upstream);
     assert_eq!(status.ahead, 0);
     assert_eq!(pushed_subject(&origin, "feature"), "Change the readme");
-    let listed = checkout.remote_branches("", 0, 50).await.unwrap();
+    let listed = checkout.remote_branch_page("", 0, 50).await.unwrap();
     let named =
         |b: &meta_harness_core::RemoteBranch| format!("{}/{} {}", b.remote, b.name, b.default);
     let mut branches: Vec<String> = listed.branches.iter().map(named).collect();
@@ -307,7 +307,7 @@ exec "$META_HARNESS_T3" "$@"
         refused,
     );
     assert_refused(checkout.pull_request_viewed(42).await, refused);
-    assert_refused(checkout.set_pull_request_viewed(42, marks).await, refused);
+    assert_refused(checkout.set_pull_request_viewed(42, &marks).await, refused);
     assert_refused(
         checkout.pull_request_thread_comments(42, "t", "c").await,
         refused,

@@ -1,4 +1,6 @@
-rust_input: crate::api
+rust_input: crate::api,meta-harness-core::shared_types
 rust_root: ../liquid-bridge/
 dart_output: lib/src/rust
 web: false
+type_64bit_int: true
+rust_preamble: "use meta_harness_core::{ShownLines, ShownName, ShownText};"

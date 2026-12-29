@@ -3,9 +3,8 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
-use super::lineage::{
-    agent_title, display_title, later_run, status_of, stoppable, str_of, work_active,
-};
+use super::lineage::{agent_title, display_title, later_run, status_of, stoppable, work_active};
+use crate::git::optional;
 use crate::t3::{Projection, millis};
 use crate::util::{collapse, truncated};
 
@@ -272,9 +271,9 @@ impl<'a> Tree<'a> {
             workflow: !workflow.is_null(),
             phase: None,
             cached: false,
-            place: str_of(&record["remoteChild"]["label"]),
-            place_environment: str_of(&record["remoteChild"]["environmentId"]),
-            place_thread: str_of(&record["remoteChild"]["threadId"]),
+            place: optional(&record["remoteChild"]["label"]),
+            place_environment: optional(&record["remoteChild"]["environmentId"]),
+            place_thread: optional(&record["remoteChild"]["threadId"]),
             model: model_of(record, shell),
             branch: self.branch_of(shell),
             detail: match &later {
@@ -292,7 +291,7 @@ impl<'a> Tree<'a> {
             } else {
                 active
             })
-            .then(|| str_of(&record["id"]))
+            .then(|| optional(&record["id"]))
             .flatten(),
         };
         Some(node(row, active, members))
@@ -326,7 +325,7 @@ impl<'a> Tree<'a> {
             place: None,
             place_environment: None,
             place_thread: None,
-            model: str_of(&shell["modelSelection"]["model"]),
+            model: optional(&shell["modelSelection"]["model"]),
             branch: self.branch_of(Some(shell)),
             detail: spoken(shell),
             started_ms: started,
@@ -410,7 +409,7 @@ impl<'a> Tree<'a> {
                     place: None,
                     place_environment: None,
                     place_thread: None,
-                    model: str_of(&agent["model"]),
+                    model: optional(&agent["model"]),
                     branch: None,
                     detail: brief(if active {
                         agent["prompt"].as_str()
@@ -431,7 +430,7 @@ impl<'a> Tree<'a> {
 
     fn branch_of(&self, shell: Option<&Value>) -> Option<String> {
         let branch = &shell?["branch"];
-        (branch != self.branch).then(|| str_of(branch)).flatten()
+        (branch != self.branch).then(|| optional(branch)).flatten()
     }
 }
 
@@ -470,9 +469,9 @@ fn named(title: &str) -> String {
 
 fn model_of(record: &Value, shell: Option<&Value>) -> Option<String> {
     let child = shell.map(|shell| &shell["modelSelection"]["model"]);
-    str_of(&record["model"])
-        .or_else(|| child.and_then(str_of))
-        .or_else(|| str_of(&record["modelSelection"]["model"]))
+    optional(&record["model"])
+        .or_else(|| child.and_then(optional))
+        .or_else(|| optional(&record["modelSelection"]["model"]))
 }
 
 fn ask_of(shell: &Value) -> Option<SubagentAsk> {

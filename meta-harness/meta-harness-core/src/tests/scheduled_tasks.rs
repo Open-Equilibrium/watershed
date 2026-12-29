@@ -64,7 +64,7 @@ fn filter(path: &str, test: FilterTest, values: &[&str]) -> WebhookFilter {
     WebhookFilter {
         path: path.into(),
         test,
-        values: values.iter().map(|value| (*value).to_owned()).collect(),
+        values: values.iter().map(|value| (*value).into()).collect(),
     }
 }
 

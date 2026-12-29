@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use super::automation::{new_thread, step, when};
 use super::hosts::{Memory, Remote};
 use super::space::{Space, every_entry, mutation, query};
-use super::t3::{scripted, stop, until};
+use super::t3::{new_session, scripted, stop, until};
 use super::workspace::Folder;
 use crate::api::automation::{
     BridgeAssign, BridgeNewThread, BridgeStep, BridgeStepKind, BridgeTriggerKind,
@@ -22,8 +22,7 @@ use crate::api::automation::{
 use crate::api::database::BridgeFieldKind;
 use crate::api::history::BridgeActorKind;
 use crate::api::hosts::{BridgeHostAccess, pair_with};
-use crate::api::session::{AgentHost, BridgePermissions, RUNTIME};
-use crate::api::thread_tools::{BridgeSetChoice, BridgeToolChanges};
+use crate::api::session::{AgentHost, BridgeNewSession, RUNTIME};
 use crate::api::workspace::BridgeGrantState;
 use crate::channel::{Client, SIGN_OF_LIFE, answered, answered_with};
 use crate::keys::Tokens;
@@ -112,23 +111,10 @@ impl Device {
     fn begun(&self, root: &str, number: u32, text: String) -> String {
         let thread = format!("thread-{number:024x}");
         let project = self.host.project(root.to_owned()).unwrap();
-        let begun = project.start(
-            thread.clone(),
-            text,
-            None,
-            scripted(),
-            None,
-            None,
-            None,
-            BridgePermissions::FullAccess,
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            BridgeSetChoice::no_set(),
-            BridgeToolChanges::default(),
-            true,
-        );
+        let begun = project.start(BridgeNewSession {
+            passes_calls: true,
+            ..new_session(thread.clone(), text)
+        });
         begun.unwrap();
         thread
     }

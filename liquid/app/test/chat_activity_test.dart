@@ -182,7 +182,7 @@ void main() {
         schedulable: reset != null,
         resumesMs: resumes?.millisecondsSinceEpoch,
         snoozed: snoozed,
-        items: .fromList([20]),
+        items: [20],
       ),
     );
     final chat = await showChat(

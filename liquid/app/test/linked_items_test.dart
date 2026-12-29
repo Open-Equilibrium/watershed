@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/linked_pull_request_order.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
-import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/system_open.dart';
 
 import 'chat_kit.dart';
@@ -14,7 +14,7 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'issues_page_test.dart' show crash, detailOf;
 
-BridgeLinkedPullRequest linkOf(
+LinkedPullRequest linkOf(
   int number, {
   String repository = 'acme/api',
   String head = 'feature',
@@ -25,16 +25,22 @@ BridgeLinkedPullRequest linkOf(
   String? review,
   bool read = true,
   bool watching = false,
-}) => BridgeLinkedPullRequest(
+}) => LinkedPullRequest(
   watching: watching,
-  key: BridgePullRequestKey(
+  key: PullRequestKey(
     host: 'github.com',
     repository: repository,
     number: number,
   ),
   source: source,
   read: read,
-  pullRequest: BridgePullRequestSummary(
+  pullRequest: PullRequestSummary(
+    authored: false,
+    conflicting: false,
+    created: '',
+    labels: const [],
+    repository: 'owner/repo',
+    reviewRequested: false,
     number: number,
     title: read ? 'Change $number' : '',
     url: 'https://github.com/$repository/pull/$number',
@@ -55,8 +61,8 @@ void main() {
 
   Future<ChatBench> showLinked(
     WidgetTester tester, {
-    List<BridgeLinkedPullRequest>? links,
-    List<BridgeLinkedIssue>? issues,
+    List<LinkedPullRequest>? links,
+    List<LinkedIssue>? issues,
   }) async {
     final chat = await showChat(
       tester,
@@ -111,7 +117,7 @@ void main() {
     await showLinked(
       tester,
       issues: [
-        BridgeLinkedIssue(
+        LinkedIssue(
           reference: crash.reference,
           source: 'agent',
           url: crash.url,
@@ -189,7 +195,7 @@ void main() {
     final chat = await showLinked(
       tester,
       issues: [
-        BridgeLinkedIssue(
+        LinkedIssue(
           reference: crash.reference,
           source: 'manual',
           url: crash.url,

@@ -1,7 +1,8 @@
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/usage.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
-BridgeUsageBucket bucketOf({
+UsageBucket bucketOf({
   String day = '2026-12-08',
   String? hourStart,
   String provider = 'claude',
@@ -14,20 +15,20 @@ BridgeUsageBucket bucketOf({
   int reasoning = 0,
   double cost = 0,
   double saved = 0,
-  BridgeCategoryCost? parts,
+  CategoryCost? parts,
   double fast = 0,
   double ultrafast = 0,
   double premium = 0,
   int records = 1,
   int unpriced = 0,
   int? unpricedTokens,
-}) => BridgeUsageBucket(
+}) => UsageBucket(
   day: day,
   hourStart: hourStart,
   provider: provider,
   model: model,
   sourcePath: path,
-  split: BridgeTokenSplit(
+  split: TokenSplit(
     uncached: uncached,
     cached: cached,
     cacheCreation: cacheCreation,
@@ -72,7 +73,7 @@ BridgeUsageSource sourceOf({
 );
 
 BridgeUsageSummary summaryOf({
-  List<BridgeUsageBucket> buckets = const [],
+  List<UsageBucket> buckets = const [],
   List<BridgeUsageSource>? sources,
   int readAt = 1000,
   String? pricing,
@@ -106,12 +107,12 @@ BridgeUsageAccessRequest accessOf(
   name: name,
 );
 
-BridgeResetCredits creditsOf({
+ResetCredits creditsOf({
   required int available,
   int? expiresAt,
-  List<BridgeResetCreditOption>? options,
+  List<ResetCreditOption>? options,
   String? next,
-}) => BridgeResetCredits(
+}) => ResetCredits(
   available: available,
   nextCreditId: next,
   nextExpiresAtMs: expiresAt,
@@ -128,11 +129,11 @@ BridgeProviderLimits limitsOf({
   List<BridgeUsageWindow> windows = const [],
   String? notice,
   bool quiet = false,
-  BridgeExternalUsage? external,
-  BridgeResetCredits? credits,
+  ExternalUsage? external,
+  ResetCredits? credits,
   String? workspace,
   String? endpoint,
-  BridgeLimitSource? source,
+  LimitSource? source,
 }) => BridgeProviderLimits(
   source: source,
   provider: name ?? instance,
@@ -141,7 +142,7 @@ BridgeProviderLimits limitsOf({
     needsAccess: false,
     windows: windows,
   ),
-  account: BridgeLimitsAccount(
+  account: LimitsAccount(
     instance: instance,
     driver: driver,
     name: name,
@@ -157,14 +158,14 @@ BridgeProviderLimits limitsOf({
   ),
 );
 
-BridgeLimitSource hubOf({
+LimitSource hubOf({
   String id = 'team',
   String label = 'Team hub',
   String? origin = 'https://hub.example.com',
   String? account = 'one',
   bool failed = false,
   List<String>? models,
-}) => BridgeLimitSource(
+}) => LimitSource(
   id: id,
   kind: .cliProxy,
   label: label,
@@ -175,12 +176,12 @@ BridgeLimitSource hubOf({
   models: models,
 );
 
-BridgeLimitSource quotaOf({
+LimitSource quotaOf({
   String id = 'quota',
   String label = 'Quota page',
   String? endpoint = 'https://quota.example.com/v1',
   String? instance,
-}) => BridgeLimitSource(
+}) => LimitSource(
   id: id,
   kind: .http,
   label: label,

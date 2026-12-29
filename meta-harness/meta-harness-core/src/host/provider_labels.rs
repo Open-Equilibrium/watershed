@@ -2,12 +2,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{each, text};
+use crate::ShownName;
+use crate::git::shown;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ProviderLabel {
     pub instance: String,
     pub driver: String,
-    pub name: String,
+    pub name: ShownName,
     pub told_apart: bool,
     pub models: Vec<ModelLabel>,
 }
@@ -15,7 +17,7 @@ pub struct ProviderLabel {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ModelLabel {
     pub id: String,
-    pub name: String,
+    pub name: ShownName,
 }
 
 fn enabled(provider: &Value) -> bool {
@@ -41,7 +43,7 @@ pub(super) fn provider_labels(providers: &Value) -> Vec<ProviderLabel> {
         .map(|provider| ProviderLabel {
             instance: text(&provider["instanceId"]),
             driver: text(&provider["driver"]),
-            name: super::provider_name(provider),
+            name: super::provider_name(provider).into(),
             told_apart: colored(provider)
                 || each(providers)
                     .filter(|other| looks_alike(provider, other))
@@ -51,7 +53,7 @@ pub(super) fn provider_labels(providers: &Value) -> Vec<ProviderLabel> {
                 .map(|model| ModelLabel {
                     id: text(&model["slug"]),
                     name: super::short_model_name(model, provider)
-                        .unwrap_or_else(|| text(&model["name"])),
+                        .map_or_else(|| shown(&model["name"]), ShownName::from),
                 })
                 .collect(),
         })

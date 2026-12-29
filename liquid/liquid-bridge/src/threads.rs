@@ -7,6 +7,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use liquid_channel::MAX_REMEMBERED_THREADS;
 use liquid_core::AgentProfileId;
 
+use crate::state::locked;
+
 const FILE: &str = "threads.json";
 
 static LISTING: Mutex<Option<Listing>> = Mutex::new(None);
@@ -62,9 +64,7 @@ pub(crate) fn forget_thread(folder: &Path, thread: &str) -> Result<(), String> {
 }
 
 fn rewrite(folder: &Path, change: impl FnOnce(&mut Vec<(String, String)>)) -> Result<(), String> {
-    let _writing = REMEMBERING
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _writing = locked(&REMEMBERING);
     let mut known = stored(folder)?;
     change(&mut known);
     std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;

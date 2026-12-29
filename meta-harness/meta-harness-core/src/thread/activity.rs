@@ -8,6 +8,7 @@ use super::record::withdrawn;
 use super::setup::WorktreeSetup;
 use super::tool_use::unwrapped;
 use crate::event::ItemId;
+use crate::git::trimmed;
 use crate::t3::{Projection, millis};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
@@ -62,14 +63,6 @@ fn list(value: &Value) -> &[Value] {
 
 fn is(value: &Value, any: &[&str]) -> bool {
     value.as_str().is_some_and(|text| any.contains(&text))
-}
-
-fn text(value: &Value) -> Option<String> {
-    value
-        .as_str()
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
-        .map(str::to_owned)
 }
 
 fn in_progress(item: &Value) -> bool {
@@ -275,8 +268,8 @@ fn background(projection: &Projection, limited: Option<&Value>) -> Vec<Backgroun
             .is_some_and(|run| skipped.contains(run))
     };
     let native = |item: &Value| {
-        text(&item["nativeItemRef"]["nativeId"])
-            .or_else(|| text(&item["id"]))
+        trimmed(&item["nativeItemRef"]["nativeId"])
+            .or_else(|| trimmed(&item["id"]))
             .unwrap_or_default()
     };
     let working: Vec<&Value> = projection
@@ -304,10 +297,10 @@ fn background(projection: &Projection, limited: Option<&Value>) -> Vec<Backgroun
         .filter(|owner| active.is_null() || owner["id"] == *active)
         .flat_map(|owner| list(&owner["pendingBackgroundTasks"]));
     for task in rostered {
-        let Some(id) = text(&task["taskId"]) else {
+        let Some(id) = trimmed::<String>(&task["taskId"]) else {
             continue;
         };
-        let key = text(&task["nativeItemId"]).unwrap_or_else(|| id.clone());
+        let key = trimmed(&task["nativeItemId"]).unwrap_or_else(|| id.clone());
         if foreground.contains(&id)
             || foreground.contains(&key)
             || tasks.iter().any(|known| known.id == id)
@@ -322,9 +315,9 @@ fn background(projection: &Projection, limited: Option<&Value>) -> Vec<Backgroun
             _ => BackgroundKind::Task,
         };
         tasks.push(BackgroundTask {
-            label: text(&task["description"]).and_then(|label| shown(kind, &label)),
-            progress: item.and_then(|item| text(&item["progress"])),
-            thread: text(&task["childThreadId"]),
+            label: trimmed(&task["description"]).and_then(|label: String| shown(kind, &label)),
+            progress: item.and_then(|item| trimmed(&item["progress"])),
+            thread: trimmed(&task["childThreadId"]),
             awaited: awaited(kind) || task["awaited"] == true,
             needs_you: task["needsUserAction"] == true,
             started_ms: item.and_then(|item| millis(&item["startedAt"])),
@@ -338,7 +331,7 @@ fn background(projection: &Projection, limited: Option<&Value>) -> Vec<Backgroun
             continue;
         }
         let id = if item["origin"] == "app_owned" {
-            text(&item["subagentId"]).unwrap_or_else(|| native(item))
+            trimmed(&item["subagentId"]).unwrap_or_else(|| native(item))
         } else {
             native(item)
         };
@@ -351,15 +344,15 @@ fn background(projection: &Projection, limited: Option<&Value>) -> Vec<Backgroun
             Some("command_execution") => BackgroundKind::Command,
             _ => BackgroundKind::Task,
         };
-        let named = text(&item["title"]).or_else(|| match kind {
-            BackgroundKind::Subagent => text(&item["prompt"]),
-            BackgroundKind::Task => text(&item["toolName"]),
-            _ => text(&item["input"]),
+        let named: Option<String> = trimmed(&item["title"]).or_else(|| match kind {
+            BackgroundKind::Subagent => trimmed(&item["prompt"]),
+            BackgroundKind::Task => trimmed(&item["toolName"]),
+            _ => trimmed(&item["input"]),
         });
         tasks.push(BackgroundTask {
             label: named.and_then(|label| shown(kind, &label)),
-            progress: text(&item["progress"]),
-            thread: text(&item["childThreadId"]),
+            progress: trimmed(&item["progress"]),
+            thread: trimmed(&item["childThreadId"]),
             awaited: awaited(kind),
             needs_you: false,
             started_ms: millis(&item["startedAt"]),

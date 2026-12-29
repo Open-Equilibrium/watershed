@@ -1,7 +1,6 @@
 use meta_harness_core::{
-    AccountCandidate, AccountOverride, AccountProject, AccountRuleKind, BrokenAccount, ForceStop,
-    ForceStopEnd, GitHubAccountHost, HostNotices, HostPressure, ModelLabel, PressureAgent,
-    PressureKind, PressureWarning, ProviderLabel, ProviderUpdate, ToolApproval, UpdateState,
+    AccountCandidate, AccountOverride, AccountProject, AccountRuleKind, BrokenAccount,
+    GitHubAccountHost, HostNotices, HostPressure, PressureAgent, ToolApproval,
 };
 
 use super::visible::Visible;
@@ -10,18 +9,11 @@ use crate::api::github_accounts::{
     BridgeAccountCandidate, BridgeAccountOverride, BridgeAccountProject, BridgeAccountRuleKind,
     BridgeBrokenAccount, BridgeGitHubAccountHost,
 };
-use crate::api::host_notices::{
-    BridgeForceStop, BridgeForceStopEnd, BridgeHostNotices, BridgeHostPressure, BridgeModelLabel,
-    BridgePressureAgent, BridgePressureKind, BridgePressureWarning, BridgeProviderLabel,
-    BridgeProviderUpdate, BridgeUpdateState,
-};
+use crate::api::host_notices::{BridgeHostNotices, BridgeHostPressure, BridgePressureAgent};
 use crate::api::tool_approvals::BridgeToolApproval;
 
 same_kinds! {
     BridgeAccountRuleKind = AccountRuleKind { Owner, Repository }
-    BridgeForceStopEnd = ForceStopEnd { Stopped, ShuttingDown, Shared }
-    BridgePressureKind = PressureKind { Memory, Disk, Cpu, Io }
-    BridgeUpdateState = UpdateState { Idle, Queued, Running, Succeeded, Failed, Unchanged }
 }
 
 mirrors! {
@@ -41,10 +33,6 @@ mirrors! {
         host, active, default_account, logins, broken, environment_variable, overrides, candidates,
         projects, off,
     }
-    (stop: ForceStop) -> BridgeForceStop { end, shared_with }
-    (warning: PressureWarning) -> BridgePressureWarning {
-        kind, since_ms: fitting(warning.since_ms),
-    }
     (agent: PressureAgent) -> BridgePressureAgent {
         thread_id: agent.thread, agent: agent.agent.name(), memory_bytes, cpu_cores,
     }
@@ -56,18 +44,5 @@ mirrors! {
         by_cpu,
         agents,
     }
-    (update: ProviderUpdate) -> BridgeProviderUpdate {
-        instance, driver,
-        name: update.name.name(),
-        version: update.version.name(),
-        latest: update.latest.name(),
-        can_update, state,
-        finished_ms: fitting(update.finished_ms),
-        message: update.message.text(),
-    }
     (notices: HostNotices) -> BridgeHostNotices { pressure, updates, providers }
-    (label: ModelLabel) -> BridgeModelLabel { id, name: label.name.name() }
-    (label: ProviderLabel) -> BridgeProviderLabel {
-        instance, driver, name: label.name.name(), told_apart, models,
-    }
 }

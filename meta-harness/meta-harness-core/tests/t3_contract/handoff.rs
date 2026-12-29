@@ -201,7 +201,7 @@ async fn only_the_paired_origin_can_retry_a_failed_carry_and_introduce_the_renam
     let stranger = carrier(host, &link.url_b).await;
     let mut profile = news_carry();
     assert_refused(
-        stranger.adopt_agent(&id, profile.clone()).await,
+        stranger.adopt_agent(&id, &profile).await,
         "did not arrive from",
     );
     let tools = CarriedTools {
@@ -225,7 +225,7 @@ async fn only_the_paired_origin_can_retry_a_failed_carry_and_introduce_the_renam
     assert!(host.agents().await.unwrap().is_empty());
     profile.icon = "lucide:newspaper".into();
     profile.title = "A".repeat(41);
-    assert!(carrier.adopt_agent(&id, profile.clone()).await.is_err());
+    assert!(carrier.adopt_agent(&id, &profile).await.is_err());
     assert!(host.agents().await.unwrap().is_empty());
 
     profile.title = "Morning Desk".into();
@@ -235,14 +235,14 @@ async fn only_the_paired_origin_can_retry_a_failed_carry_and_introduce_the_renam
              BEGIN SELECT RAISE(ABORT, 'icon refused'); END;",
         )
         .unwrap();
-    assert!(carrier.adopt_agent(&id, profile.clone()).await.is_err());
+    assert!(carrier.adopt_agent(&id, &profile).await.is_err());
     assert!(host.agents().await.unwrap().is_empty());
     store.execute_batch("DROP TRIGGER refuse_icon").unwrap();
     profile.permissions = Permissions::FullAccess;
     let mut routine = routine_copy("Morning");
     routine["runtimeMode"] = json!("full-access");
     profile.routines.push(routine);
-    carrier.adopt_agent(&id, profile.clone()).await.unwrap();
+    carrier.adopt_agent(&id, &profile).await.unwrap();
     let agents = host.agents().await.unwrap();
     assert_eq!(agents.len(), 1);
     assert_eq!(agents[0].permissions, Permissions::Auto);
@@ -252,7 +252,7 @@ async fn only_the_paired_origin_can_retry_a_failed_carry_and_introduce_the_renam
     );
     profile.handoff = "different-move".into();
     assert_refused(
-        carrier.adopt_agent(&id, profile).await,
+        carrier.adopt_agent(&id, &profile).await,
         "already has an agent",
     );
     wait(&thread, |s| {
@@ -277,7 +277,7 @@ async fn only_the_paired_origin_can_retry_a_failed_carry_and_introduce_the_renam
     let listed = host.agents().await.unwrap();
     assert!(listed.iter().all(|agent| agent.thread != next));
     store.execute_batch("DROP TRIGGER keep_arrival").unwrap();
-    carrier.adopt_agent(&next, news_carry()).await.unwrap();
+    carrier.adopt_agent(&next, &news_carry()).await.unwrap();
 }
 
 fn news_carry() -> AgentCarry {
@@ -315,11 +315,11 @@ async fn an_adoption_that_was_cut_off_is_finished_by_the_same_carry() {
              BEGIN SELECT RAISE(ABORT, 'kept'); END;",
         )
         .unwrap();
-    assert!(carrier.adopt_agent(&id, profile.clone()).await.is_err());
+    assert!(carrier.adopt_agent(&id, &profile).await.is_err());
     store
         .execute_batch("DROP TRIGGER refuse_carried; DROP TRIGGER keep_agent;")
         .unwrap();
-    carrier.adopt_agent(&id, profile.clone()).await.unwrap();
+    carrier.adopt_agent(&id, &profile).await.unwrap();
     let first = arrived_whole(host, &thread).await;
     let routines = host.agent_routines("news-bot").await.unwrap();
     assert_eq!(routines.len(), 2);
@@ -330,10 +330,10 @@ async fn an_adoption_that_was_cut_off_is_finished_by_the_same_carry() {
     assert_eq!(thread.permissions().await.unwrap(), Some(Permissions::Auto));
 
     cut_off(host, &store).await;
-    carrier.adopt_agent(&id, profile.clone()).await.unwrap();
+    carrier.adopt_agent(&id, &profile).await.unwrap();
     assert_eq!(arrived_whole(host, &thread).await.id, first.id);
     assert_eq!(routines_of(&thread).await, ["Evening", "Morning"]);
-    carrier.adopt_agent(&id, profile).await.unwrap();
+    carrier.adopt_agent(&id, &profile).await.unwrap();
     assert_eq!(host.agents().await.unwrap().len(), 1);
 }
 
@@ -408,17 +408,17 @@ async fn a_cut_off_adoption_leaves_no_routine_behind_and_takes_the_version_carri
              BEGIN SELECT RAISE(ABORT, 'lost'); END;",
         )
         .unwrap();
-    assert_refused(carrier.adopt_agent(&id, profile.clone()).await, "lost");
+    assert_refused(carrier.adopt_agent(&id, &profile).await, "lost");
     assert!(routines_of(&thread).await.is_empty());
     store.execute_batch("DROP TRIGGER lose_answer").unwrap();
-    carrier.adopt_agent(&id, profile.clone()).await.unwrap();
+    carrier.adopt_agent(&id, &profile).await.unwrap();
 
     cut_off(host, &store).await;
     let mut unsafe_path = profile.clone();
     unsafe_path.files[0].path = "../instructions.md".into();
-    assert!(carrier.adopt_agent(&id, unsafe_path).await.is_err());
+    assert!(carrier.adopt_agent(&id, &unsafe_path).await.is_err());
     assert!(routines_of(&thread).await.is_empty());
-    carrier.adopt_agent(&id, profile.clone()).await.unwrap();
+    carrier.adopt_agent(&id, &profile).await.unwrap();
     assert_eq!(routines_of(&thread).await, ["Evening", "Morning", "Night"]);
 
     cut_off(host, &store).await;
@@ -427,7 +427,7 @@ async fn a_cut_off_adoption_leaves_no_routine_behind_and_takes_the_version_carri
     edited.permissions = Permissions::Supervised;
     edited.routines.remove(1);
     edited.routines[0]["title"] = json!("Dawn");
-    carrier.adopt_agent(&id, edited).await.unwrap();
+    carrier.adopt_agent(&id, &edited).await.unwrap();
     assert_eq!(
         host.agent_instructions("news-bot").await.unwrap(),
         "# news-bot\nKeep it brief."
@@ -453,7 +453,7 @@ async fn an_adoption_refuses_a_copy_that_was_edited_on_this_host_and_keeps_it() 
     keep_arrivals(&store);
     let mut profile = news_carry();
     profile.routines = ["Morning", "Evening"].map(routine_copy).into();
-    carrier.adopt_agent(&id, profile.clone()).await.unwrap();
+    carrier.adopt_agent(&id, &profile).await.unwrap();
     let memory = host.agents().await.unwrap()[0].memory.clone();
     let instructions = memory.join("instructions.md");
     const EDITED: &str = "was changed on this host";
@@ -469,24 +469,24 @@ async fn an_adoption_refuses_a_copy_that_was_edited_on_this_host_and_keeps_it() 
     };
     toggle(false).await;
     for _ in 0..2 {
-        assert_refused(carrier.adopt_agent(&id, profile.clone()).await, EDITED);
+        assert_refused(carrier.adopt_agent(&id, &profile).await, EDITED);
         assert!(host.agents().await.unwrap().is_empty());
         assert_eq!(routines_of(&thread).await, ["Morning"]);
     }
     toggle(true).await;
-    carrier.adopt_agent(&id, profile.clone()).await.unwrap();
+    carrier.adopt_agent(&id, &profile).await.unwrap();
     assert_eq!(routines_of(&thread).await, ["Evening", "Morning"]);
 
     cut_off(host, &store).await;
     let copied = std::fs::read(&instructions).unwrap();
     std::fs::write(&instructions, "# news-bot\nMine.").unwrap();
     for _ in 0..2 {
-        assert_refused(carrier.adopt_agent(&id, profile.clone()).await, EDITED);
+        assert_refused(carrier.adopt_agent(&id, &profile).await, EDITED);
         let kept = std::fs::read_to_string(&instructions).unwrap();
         assert_eq!(kept, "# news-bot\nMine.");
     }
     std::fs::write(&instructions, copied).unwrap();
-    carrier.adopt_agent(&id, profile).await.unwrap();
+    carrier.adopt_agent(&id, &profile).await.unwrap();
     assert_eq!(host.agents().await.unwrap()[0].memory, memory);
 }
 
@@ -506,7 +506,7 @@ async fn a_copy_that_t3_ran_or_moved_with_its_thread_is_no_edit() {
     let mut profile = news_carry();
     profile.routines = ["Morning", "Once"].map(routine_copy).into();
     profile.routines[1]["schedule"] = json!({"type": "once", "runAt": soon});
-    carrier.adopt_agent(&id, profile.clone()).await.unwrap();
+    carrier.adopt_agent(&id, &profile).await.unwrap();
     assert_eq!(routines_of(&thread).await, ["Morning", "Once"]);
 
     cut_off(host, &store).await;
@@ -516,9 +516,9 @@ async fn a_copy_that_t3_ran_or_moved_with_its_thread_is_no_edit() {
     .await;
     let mut unsafe_path = profile.clone();
     unsafe_path.files[0].path = "../instructions.md".into();
-    assert!(carrier.adopt_agent(&id, unsafe_path).await.is_err());
+    assert!(carrier.adopt_agent(&id, &unsafe_path).await.is_err());
     assert!(routines_of(&thread).await.is_empty());
-    carrier.adopt_agent(&id, profile.clone()).await.unwrap();
+    carrier.adopt_agent(&id, &profile).await.unwrap();
     assert_eq!(routines_of(&thread).await, ["Morning"]);
 
     cut_off(host, &store).await;
@@ -530,7 +530,7 @@ async fn a_copy_that_t3_ran_or_moved_with_its_thread_is_no_edit() {
         project.move_thread(&id, root.to_str()).await.ok()
     })
     .await;
-    carrier.adopt_agent(&id, profile).await.unwrap();
+    carrier.adopt_agent(&id, &profile).await.unwrap();
     let agents = host.agents().await.unwrap();
     assert_eq!(Path::new(&agents[0].root), root);
     assert_eq!(agents[0].thread, id);
@@ -566,7 +566,7 @@ async fn a_refused_adoption_leaves_no_capability_set_and_the_next_one_brings_its
              BEGIN SELECT RAISE(ABORT, 'refused'); END;",
         )
         .unwrap();
-    assert!(carrier.adopt_agent(&id, profile.clone()).await.is_err());
+    assert!(carrier.adopt_agent(&id, &profile).await.is_err());
     let left = overrides(&thread).await;
     assert!(
         left == json!({}) || left == json!({"#none": true}),
@@ -575,7 +575,7 @@ async fn a_refused_adoption_leaves_no_capability_set_and_the_next_one_brings_its
     on_set(&thread, ThreadSet::None, &[]).await;
     store.execute_batch("DROP TRIGGER refuse_agent").unwrap();
     profile.set = on("everyday");
-    carrier.adopt_agent(&id, profile).await.unwrap();
+    carrier.adopt_agent(&id, &profile).await.unwrap();
     assert_eq!(overrides(&thread).await, json!({"alpha": true}));
     on_set(&thread, ThreadSet::Id("everyday".to_owned()), &["alpha"]).await;
     let agents = host.agents().await.unwrap();
@@ -621,7 +621,7 @@ async fn an_agent_that_arrived_starts_with_its_tools_although_the_link_drops() {
     assert_eq!(agent.set.as_deref(), Some("everyday"));
     assert_eq!(overrides(&thread).await, json!({"alpha": true}));
     let carrier = linked_as(&dir.path().join("a")).await;
-    carrier.adopt_agent(&id, profile.clone()).await.unwrap();
+    carrier.adopt_agent(&id, &profile).await.unwrap();
     assert_eq!(arrived_whole(host, &thread).await.id, agent.id);
 
     let keep = "CREATE TABLE kept AS SELECT * FROM agent_profile;
@@ -633,7 +633,7 @@ async fn an_agent_that_arrived_starts_with_its_tools_although_the_link_drops() {
          INSERT OR IGNORE INTO agent_thread SELECT * FROM kept_thread;
          INSERT INTO agent_arrival (agent, thread) SELECT id, thread FROM kept;";
     store.execute_batch(unwatched).unwrap();
-    carrier.adopt_agent(&id, profile).await.unwrap();
+    carrier.adopt_agent(&id, &profile).await.unwrap();
     settle("the repeated request starts the agent", async || {
         let open = count("SELECT count(*) FROM agent_arrival");
         (open == 0).then_some(())
@@ -644,7 +644,7 @@ async fn an_agent_that_arrived_starts_with_its_tools_although_the_link_drops() {
 fn drop_link_once_the_set_is_recorded(dir: &Path, thread: String, carried: AgentCarry) {
     let link = tokio::runtime::Runtime::new().unwrap();
     let carrier = link.block_on(linked_as(&dir.join("a")));
-    let adopting = link.spawn(async move { carrier.adopt_agent(&thread, carried).await });
+    let adopting = link.spawn(async move { carrier.adopt_agent(&thread, &carried).await });
     let store = store(dir, "b");
     let count = |sql: &str| -> i64 { store.query_row(sql, [], |row| row.get(0)).unwrap() };
     while count("SELECT count(*) FROM thread_set WHERE copied") == 0 {
@@ -747,7 +747,7 @@ async fn refuse_second_routine(carrier: &remote::Host, thread: &remote::Thread) 
     refused["schedule"] = json!({"type":"unknown"});
     let mut profile = news_carry();
     profile.routines = vec![routine_copy("Morning"), refused];
-    assert!(carrier.adopt_agent(thread.id(), profile).await.is_err());
+    assert!(carrier.adopt_agent(thread.id(), &profile).await.is_err());
     assert!(thread.automations().await.unwrap().current().is_empty());
 }
 
@@ -1188,16 +1188,9 @@ async fn a_failed_carry_whose_one_try_was_cut_short_is_still_tried_once() {
     let b = refused_then_stopped(dir.path()).await;
     let (service, a) = start_service(&dir.path().join("a")).await;
     settle("the retried carry fails again", async || {
-        a.agent_update(
-            "news-bot",
-            None,
-            Some("lucide:newspaper".to_owned()),
-            None,
-            None,
-            None,
-        )
-        .await
-        .ok()
+        a.agent_update("news-bot", None, Some("lucide:newspaper"), None, None, None)
+            .await
+            .ok()
     })
     .await;
     assert!(b.1.agents().await.unwrap().is_empty());
@@ -1266,7 +1259,7 @@ async fn second_host(dir: &Path, link: &Hosts) -> (Service, remote::Host) {
 async fn refuse_alike(dir: &Path, link: &Hosts, id: &str) {
     let alike = linked_as(&dir.join("second")).await;
     assert_refused(
-        alike.adopt_agent(id, news_carry()).await,
+        alike.adopt_agent(id, &news_carry()).await,
         "did not arrive through",
     );
     assert!(link.b.1.agents().await.unwrap().is_empty());

@@ -139,7 +139,7 @@ extension SessionActions on SessionState {
 
   Future<bool> watchPullRequest(
     HostThread listed,
-    BridgeLinkedPullRequest link, {
+    LinkedPullRequest link, {
     required bool watching,
   }) => act(() async {
     await listed.host.watchPullRequest(
@@ -344,7 +344,7 @@ extension SessionActions on SessionState {
   Future<List<BridgeHostThread>> hostThreadsOf(String? address) =>
       _connected(address).threads();
 
-  Future<BridgeGitHubRepositoryLookup> lookupRepositoryOf(
+  Future<GitHubRepositoryLookup> lookupRepositoryOf(
     String? address,
     String repository,
   ) => _connected(address).lookupGithubRepository(repository);
@@ -368,7 +368,7 @@ extension SessionActions on SessionState {
     String environment,
     String thread,
   ) async {
-    final BridgeForceStop stop;
+    final ForceStop stop;
     try {
       stop = await liveHost(address, environment).forceStop(thread);
     } on Object catch (error) {
@@ -756,7 +756,7 @@ extension ThreadActions on ThreadSession {
 
   bool get _picking => draft && !starting.value;
 
-  Future<void> pickIssue(BridgeIssueSummary picked) async {
+  Future<void> pickIssue(IssueSummary picked) async {
     final root = startRoot.value;
     if (!_picking || root == null) return;
     final pick = ++_issuePicks;
@@ -796,7 +796,7 @@ extension ThreadActions on ThreadSession {
   Future<void> _linkIssue(
     HostBackend host,
     String root,
-    BridgeIssueSummary picked, {
+    IssueSummary picked, {
     String? thread,
   }) => _state.act(
     () => host.linkIssue(

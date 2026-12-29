@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../rust/api/git.dart';
 import '../rust/api/session.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import 'backend.dart';
 
 typedef Terminology = ({String singular, String short});
@@ -24,7 +25,7 @@ enum QuickKind() {
 class QuickAction {
   const QuickAction(this.label, this.kind) : action = null, hint = null;
 
-  const QuickAction.run(this.label, BridgeGitAction this.action)
+  const QuickAction.run(this.label, GitAction this.action)
     : kind = .runAction,
       hint = null;
 
@@ -34,7 +35,7 @@ class QuickAction {
 
   final String label;
   final QuickKind kind;
-  final BridgeGitAction? action;
+  final GitAction? action;
   final String? hint;
 }
 
@@ -92,7 +93,7 @@ Future<String?> defaultRef(GitBackend git) async => (await git.refs(
   limit: 200,
 )).refs.where((ref) => ref.default_).firstOrNull?.name;
 
-Duration pullRequestInterval(List<BridgePullRequestCheck> checks) => Duration(
+Duration pullRequestInterval(List<PullRequestCheck> checks) => Duration(
   seconds:
       checks.isEmpty ||
           checks.any(
@@ -130,9 +131,9 @@ class GitState(
   Timer? _resultTimer;
   Timer? _pullTimer;
   int _pullAttempt = 0;
-  BridgeBranchPullRequest? _followed;
+  BranchPullRequest? _followed;
 
-  void _follow(BridgeBranchPullRequest? pr) {
+  void _follow(BranchPullRequest? pr) {
     final followed = _followed;
     if (pr?.number == followed?.number &&
         pr?.state == followed?.state &&
@@ -190,7 +191,7 @@ class GitState(
       buildMenuItems(status.value, busy: busy);
 
   Future<void> run(
-    BridgeGitAction action, {
+    GitAction action, {
     String? message,
     List<String>? files,
     bool featureBranch = false,
@@ -360,7 +361,7 @@ List<(MenuItem, String?)> buildMenuItems(
 }
 
 ({String title, String description, String continueLabel}) defaultBranchCopy(
-  BridgeGitAction action,
+  GitAction action,
   String branch, {
   required bool includesCommit,
   required Terminology terms,
@@ -385,7 +386,7 @@ List<(MenuItem, String?)> buildMenuItems(
 }
 
 String? featureBranchUnavailable(
-  BridgeGitAction action,
+  GitAction action,
   String branch, {
   required bool changes,
 }) {

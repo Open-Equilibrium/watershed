@@ -3,6 +3,7 @@ import 'package:liquid/src/agent/usage_limits.dart';
 import 'package:liquid/src/agent/usage_quotas.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/usage.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 import 'usage_kit.dart';
 
@@ -159,7 +160,7 @@ void main() {
 
   test('a bare unsupported account is quiet, any other notice names it, and an '
       'external usage link is listed once with its accounts', () {
-    const link = BridgeExternalUsage(label: 'ChatGPT', url: 'https://x.test');
+    const link = ExternalUsage(label: 'ChatGPT', url: 'https://x.test');
     final hosts = [
       (
         host: null as String?,
@@ -202,7 +203,7 @@ void main() {
       creditsOf(
         available: 1,
         options: const [
-          BridgeResetCreditOption(
+          ResetCreditOption(
             creditId: 'weekly',
             label: 'Weekly reset',
             description: 'Clears the weekly window.',

@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../menu.dart';
-import '../rust/api/scheduled_tasks.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/task_setup.dart';
 import '../settings/setting_menu.dart';
 import '../theme/tokens.g.dart';
@@ -14,13 +14,13 @@ import 'permissions_menu.dart';
 
 const _destinations = [
   (
-    BridgeTaskDestination.newThread,
+    TaskDestination.newThread,
     'New thread each run',
     'Each run starts a new thread with the workspace and model below.',
     '',
   ),
   (
-    BridgeTaskDestination.continue_,
+    TaskDestination.continue_,
     'One thread, continuing the conversation',
     'The first run starts a thread with the workspace and model below. Later '
         'runs continue that conversation.',
@@ -28,7 +28,7 @@ const _destinations = [
         'current model and permissions.',
   ),
   (
-    BridgeTaskDestination.freshSession,
+    TaskDestination.freshSession,
     'One thread, fresh session each run',
     'The first run starts a thread with the workspace and model below. Later '
         'runs post there, each in a fresh session without earlier runs’ '

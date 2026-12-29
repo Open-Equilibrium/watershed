@@ -16,9 +16,9 @@ import 'timeline.dart';
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeContext {
-  final PlatformInt64? tokens;
-  final PlatformInt64 window;
-  final PlatformInt64? compactsAt;
+  final int? tokens;
+  final int window;
+  final int? compactsAt;
 
   const BridgeContext({this.tokens, required this.window, this.compactsAt});
 
@@ -38,8 +38,8 @@ class BridgeContext {
 class BridgeEarlierItems {
   final List<BridgeTranscriptItem> transcript;
   final String? earlier;
-  final PlatformInt64? start;
-  final PlatformInt64 sequence;
+  final int? start;
+  final int sequence;
 
   const BridgeEarlierItems({
     required this.transcript,
@@ -69,7 +69,7 @@ class BridgeEarlierItems {
 class BridgeModelUsage {
   final String model;
   final BridgeUsage usage;
-  final PlatformInt64 responses;
+  final int responses;
 
   const BridgeModelUsage({
     required this.model,
@@ -138,7 +138,7 @@ enum BridgeQueuedSource { user, routine, agent, host, completion }
 enum BridgeRevertible { no, chat, sharedFolder, files }
 
 class BridgeSnapshot {
-  final PlatformInt64 sequence;
+  final int sequence;
   final List<BridgeTurn> turns;
   final List<BridgeTranscriptItem> transcript;
   final List<BridgeRequest> requests;
@@ -147,7 +147,7 @@ class BridgeSnapshot {
   final List<BridgeInstructionSource> instructions;
   final BridgeThreadActivity activity;
   final String? earlier;
-  final PlatformInt64? start;
+  final int? start;
 
   const BridgeSnapshot({
     required this.sequence,
@@ -196,8 +196,8 @@ class BridgeStatistics {
   final List<BridgeModelUsage> models;
   final List<BridgeToolCalls> tools;
   final List<BridgeTurnStatistics> turns;
-  final PlatformInt64? startedMs;
-  final PlatformInt64? endedMs;
+  final int? startedMs;
+  final int? endedMs;
 
   const BridgeStatistics({
     required this.models,
@@ -229,11 +229,11 @@ class BridgeStatistics {
 
 class BridgeToolCalls {
   final String name;
-  final PlatformInt64 succeeded;
-  final PlatformInt64 failed;
-  final PlatformInt64 cancelled;
-  final PlatformInt64 open;
-  final PlatformInt64? durationMs;
+  final int succeeded;
+  final int failed;
+  final int cancelled;
+  final int open;
+  final int? durationMs;
 
   const BridgeToolCalls({
     required this.name,
@@ -268,8 +268,8 @@ class BridgeToolCalls {
 
 class BridgeTranscriptItem {
   final BridgeItem item;
-  final PlatformInt64 turn;
-  final PlatformInt64? place;
+  final int turn;
+  final int? place;
   final String text;
 
   const BridgeTranscriptItem({
@@ -295,14 +295,14 @@ class BridgeTranscriptItem {
 }
 
 class BridgeTurn {
-  final PlatformInt64 number;
+  final int number;
   final BridgeTurnStatus status;
   final String prompt;
-  final PlatformInt64? startedMs;
-  final PlatformInt64? endedMs;
-  final PlatformInt64 files;
-  final PlatformInt64 added;
-  final PlatformInt64 removed;
+  final int? startedMs;
+  final int? endedMs;
+  final int files;
+  final int added;
+  final int removed;
   final bool checkpoint;
   final BridgeRevertible? revertible;
   final bool repositoriesChanged;
@@ -362,13 +362,13 @@ class BridgeTurn {
 }
 
 class BridgeTurnStatistics {
-  final PlatformInt64 number;
+  final int number;
   final String prompt;
-  final PlatformInt64? startedMs;
-  final PlatformInt64? endedMs;
+  final int? startedMs;
+  final int? endedMs;
   final List<BridgeModelUsage> models;
-  final PlatformInt64? toolMs;
-  final PlatformInt64 failed;
+  final int? toolMs;
+  final int failed;
 
   const BridgeTurnStatistics({
     required this.number,

@@ -17,7 +17,7 @@ import 'thread_tools.dart';
 
 class BridgeCapabilityEdit {
   final BridgeActor actor;
-  final PlatformInt64 at;
+  final int at;
 
   const BridgeCapabilityEdit({required this.actor, required this.at});
 

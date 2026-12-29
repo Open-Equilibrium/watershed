@@ -59,7 +59,10 @@ async fn a_fresh_session_waits_for_a_running_turn_and_never_steers_or_compacts()
         ..Outgoing::default()
     };
     let (fake, thread) = follow(projection(json!({})), 0).await;
-    thread.send_with("Start over", true, fresh()).await.unwrap();
+    thread
+        .send_with("Start over", true, &fresh())
+        .await
+        .unwrap();
     assert_eq!(
         sent(&fake),
         [
@@ -69,7 +72,10 @@ async fn a_fresh_session_waits_for_a_running_turn_and_never_steers_or_compacts()
     );
     let running = projection(json!({"runs": [run("r", 1, "running", "m")]}));
     let (fake, thread) = follow(running, 0).await;
-    thread.send_with("Start over", true, fresh()).await.unwrap();
+    thread
+        .send_with("Start over", true, &fresh())
+        .await
+        .unwrap();
     assert_eq!(
         sent(&fake),
         [
@@ -104,12 +110,12 @@ async fn compact_and_send_compacts_the_history_once_and_queues_the_messages_behi
     let (fake, thread) = compacting(large(|_| {}), config("claudeAgent", "onReturn")).await;
     shows(&thread, "the compaction", offers).await;
     thread
-        .send_with("/Compact keep the plan", false, compact())
+        .send_with("/Compact keep the plan", false, &compact())
         .await
         .unwrap();
-    thread.send_with("Go on", false, compact()).await.unwrap();
+    thread.send_with("Go on", false, &compact()).await.unwrap();
     assert!(!offers(&thread.snapshot().activity));
-    thread.send_with("And on", false, compact()).await.unwrap();
+    thread.send_with("And on", false, &compact()).await.unwrap();
     assert_eq!(
         sent(&fake),
         [
@@ -126,7 +132,7 @@ async fn compact_and_send_compacts_the_history_once_and_queues_the_messages_behi
 async fn a_message_sent_while_a_turn_runs_compacts_nothing() {
     let running = projection(json!({"runs": [run("r", 1, "running", "m")]}));
     let (fake, thread) = follow(running, 0).await;
-    thread.send_with("Go on", false, compact()).await.unwrap();
+    thread.send_with("Go on", false, &compact()).await.unwrap();
     assert_eq!(sent(&fake), [queued("Go on")]);
 }
 
@@ -149,12 +155,12 @@ async fn a_message_that_fails_after_its_compaction_is_sent_again_without_a_secon
         .await;
         shows(&thread, "the compaction", offers).await;
         let error = thread
-            .send_with("Go on", false, compact())
+            .send_with("Go on", false, &compact())
             .await
             .unwrap_err();
         assert_eq!(error.contains("being compacted"), first == 2, "{error}");
         assert_eq!(offers(&thread.snapshot().activity), first == 1);
-        thread.send_with("Go on", false, compact()).await.unwrap();
+        thread.send_with("Go on", false, &compact()).await.unwrap();
         let mut expected = vec![compaction(); 2];
         expected.truncate(3 - first);
         expected.extend(vec![queued("Go on"); first]);

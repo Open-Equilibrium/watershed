@@ -7,6 +7,7 @@ import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings/client_pages.dart';
 import 'package:liquid/src/settings/host_pages.dart';
@@ -98,17 +99,14 @@ void main() {
     expect(host.hostSettingsValue.gitFetchSeconds, 30);
     await enter('0');
     final saved = host.hostSettingsValue;
-    expect(saved.mergeMethod, BridgeDefaultMergeMethod.squash);
+    expect(saved.mergeMethod, DefaultMergeMethod.squash);
     expect(saved.removeAgentCredits, isTrue);
     expect(saved.gitFetchSeconds, 0);
     await tap(tester, find.byTooltip('Reset Git fetch interval to default'));
     await tap(tester, find.byTooltip('Reset default merge method to default'));
     expect(host.hostSettingsValue.gitFetchSeconds, 30);
     expect(tester.widget<TextField>(field).controller!.text, '30');
-    expect(
-      host.hostSettingsValue.mergeMethod,
-      BridgeDefaultMergeMethod.lastSelected,
-    );
+    expect(host.hostSettingsValue.mergeMethod, DefaultMergeMethod.lastSelected);
   });
 
   testWidgets('Threads sets the fallback model, continuing after restarts and '
@@ -301,10 +299,7 @@ void main() {
         tester,
         find.byTooltip('Reset commit and pull request writing to default'),
       );
-      expect(
-        host.hostSettingsValue.writingMode,
-        BridgeWritingMode.repoConventions,
-      );
+      expect(host.hostSettingsValue.writingMode, WritingMode.repoConventions);
       await tap(tester, find.text('Custom instructions'));
       expectOne(find.text('Use short titles.'));
       await tap(tester, find.byKey(const Key('follow-templates')));

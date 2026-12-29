@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/usage_prices.dart';
-import 'package:liquid/src/rust/api/usage.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 PriceTarget target(
   String label, {
-  Map<String, BridgeModelPrice>? prices = const {},
+  Map<String, ModelPrice>? prices = const {},
   Map<String, String>? aliases = const {},
   String? unavailable,
 }) => PriceTarget(
@@ -15,12 +15,12 @@ PriceTarget target(
   unavailable: unavailable,
 );
 
-BridgeModelPrice price(
+ModelPrice price(
   String model, {
   double input = 1,
   double output = 10,
   double? cacheRead,
-}) => BridgeModelPrice(
+}) => ModelPrice(
   model: model,
   input: input,
   output: output,

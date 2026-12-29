@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../menu.dart';
-import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -24,7 +24,7 @@ class const FilePicker({
 
 class _FilePickerState() extends State<FilePicker> {
   final _text = TextEditingController();
-  List<BridgePathEntry> _found = const [];
+  List<FileEntry> _found = const [];
   bool _searching = true;
   int _chosen = 0;
   int _request = 0;
@@ -44,7 +44,7 @@ class _FilePickerState() extends State<FilePicker> {
   Future<void> _search(String query) async {
     final request = ++_request;
     setState(() => _searching = true);
-    final List<BridgePathEntry> found;
+    final List<FileEntry> found;
     try {
       found = await widget.git.searchEntries(query.trim(), _limit);
     } on Object {

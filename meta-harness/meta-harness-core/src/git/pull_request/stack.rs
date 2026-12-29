@@ -1,20 +1,21 @@
+use crate::shown::ShownName;
 use serde_json::{Value, json};
 
 use crate::git::Git;
-use crate::git::read::{list, number, optional, text};
+use crate::git::read::{list, number, optional, shown, text};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct PullRequestStack {
     pub number: u64,
-    pub base: String,
+    pub base: ShownName,
     pub layers: Vec<StackLayer>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct StackLayer {
     pub number: u64,
-    pub title: Option<String>,
-    pub head: String,
+    pub title: Option<ShownName>,
+    pub head: ShownName,
     pub head_sha: Option<String>,
     pub state: String,
     pub draft: bool,
@@ -45,11 +46,11 @@ impl Git {
             .await?;
         Ok(stack.is_object().then(|| PullRequestStack {
             number: number(&stack["number"]),
-            base: text(&stack["base"]),
+            base: shown(&stack["base"]),
             layers: list(&stack["layers"], |layer| StackLayer {
                 number: number(&layer["number"]),
                 title: optional(&layer["title"]),
-                head: text(&layer["headBranch"]),
+                head: shown(&layer["headBranch"]),
                 head_sha: optional(&layer["headSha"]),
                 state: text(&layer["state"]),
                 draft: layer["isDraft"] == true,

@@ -14,7 +14,7 @@ class BridgeMedia {
   final String name;
   final String mediaType;
   final String attachment;
-  final PlatformInt64 size;
+  final int size;
 
   const BridgeMedia({
     required this.name,
@@ -39,8 +39,8 @@ class BridgeMedia {
 }
 
 class BridgeUpload {
-  final PlatformInt64 written;
-  final PlatformInt64 size;
+  final int written;
+  final int size;
   final String? attachment;
 
   const BridgeUpload({

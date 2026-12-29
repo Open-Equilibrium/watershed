@@ -1,6 +1,7 @@
+use crate::shown::{ShownName, ShownText};
 use serde_json::{Value, json};
 
-use super::read::{failure_of, filled, text};
+use super::read::{failure_of, filled, shown, text};
 use crate::host::{Host, each};
 use crate::t3::Client;
 
@@ -53,9 +54,9 @@ pub enum GitHubStatus {
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct GitHubRepository {
-    pub name_with_owner: String,
-    pub url: String,
-    pub ssh_url: String,
+    pub name_with_owner: ShownName,
+    pub url: ShownName,
+    pub ssh_url: ShownName,
     pub renamed: bool,
 }
 
@@ -63,7 +64,7 @@ pub struct GitHubRepository {
 pub struct GitHubRepositoryLookup {
     pub repository: Option<GitHubRepository>,
     pub reason: Option<ReadProblem>,
-    pub detail: Option<String>,
+    pub detail: Option<ShownText>,
 }
 
 impl Host {
@@ -116,9 +117,9 @@ pub(crate) async fn repository_lookup(
             let name = text(&found["nameWithOwner"]);
             let repository = GitHubRepository {
                 renamed: !name.eq_ignore_ascii_case(requested),
-                url: text(&found["url"]),
-                ssh_url: text(&found["sshUrl"]),
-                name_with_owner: name,
+                url: shown(&found["url"]),
+                ssh_url: shown(&found["sshUrl"]),
+                name_with_owner: name.into(),
             };
             (Some(repository), Value::Null)
         }
@@ -134,7 +135,7 @@ pub(crate) async fn repository_lookup(
         reason: repository
             .is_none()
             .then(|| ReadProblem::of_lookup(&failure["cause"])),
-        detail: filled(&failure["detail"]),
+        detail: filled(&failure["detail"]).map(Into::into),
         repository,
     })
 }

@@ -9,6 +9,7 @@ import '../format.dart';
 import '../hidden_characters.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -78,14 +79,14 @@ class _IssuesPageState() extends GitListState<IssuesPage> with Listening {
   late final _searchText = TextEditingController(text: _filters.query);
   late Future<BridgeIssueListing?> _listing = _read();
   BridgeIssueListing? _last;
-  var _issues = const <BridgeIssueSummary>[];
+  var _issues = const <IssueSummary>[];
   var _cursors = const <String, String>{};
   final _depth = <String, int>{};
   final _moreFailed = <String, String>{};
   final _moreProblems = <String>[];
   String? _loadingMore;
   final _choices = ValueNotifier<BridgeIssueCandidates?>(null);
-  BridgeIssueRef? _open;
+  IssueRef? _open;
   Future<BridgeIssueDetail?>? _detail;
 
   @override
@@ -158,7 +159,7 @@ class _IssuesPageState() extends GitListState<IssuesPage> with Listening {
   }
 
   Future<void> _readChoices() async {
-    final scopes = _last?.scopes ?? const <BridgeIssueScope>[];
+    final scopes = _last?.scopes ?? const <IssueScope>[];
     if (scopes.isEmpty) return;
     final backend = _git;
     Object? failed;
@@ -270,7 +271,7 @@ class _IssuesPageState() extends GitListState<IssuesPage> with Listening {
     });
   }
 
-  void _openIssue(BridgeIssueRef reference) {
+  void _openIssue(IssueRef reference) {
     _detailReads++;
     setState(() {
       _open = reference;
@@ -282,7 +283,7 @@ class _IssuesPageState() extends GitListState<IssuesPage> with Listening {
   var _reads = 0;
   var _detailReads = 0;
 
-  Future<BridgeIssueDetail?> _readDetail(BridgeIssueRef reference) =>
+  Future<BridgeIssueDetail?> _readDetail(IssueRef reference) =>
       session.tryRead(_git.issue(reference), 'Could not read this issue');
 
   Future<void> _refreshDetail() async {
@@ -395,8 +396,8 @@ class _IssuesPageState() extends GitListState<IssuesPage> with Listening {
     final count = _filters.count;
     final active = _activeView;
     final modified = active != null && active.filters != _filters;
-    final trackers = <String, BridgeIssueTracker>{};
-    for (final tracker in _last?.trackers ?? const <BridgeIssueTracker>[]) {
+    final trackers = <String, IssueTracker>{};
+    for (final tracker in _last?.trackers ?? const <IssueTracker>[]) {
       final held = trackers[tracker.host];
       if (held == null || (!held.configured && tracker.configured)) {
         trackers[tracker.host] = tracker;
@@ -618,7 +619,7 @@ class _IssuesPageState() extends GitListState<IssuesPage> with Listening {
     final allHidden =
         listed.projects.isNotEmpty &&
         listed.projects.every((p) => _filters.hidden.contains(p.id));
-    final trackers = <String, BridgeIssueTracker?>{
+    final trackers = <String, IssueTracker?>{
       for (final tracker in listed.trackers)
         if (_filters.host == null || tracker.host == _filters.host)
           tracker.host: tracker,
@@ -654,7 +655,7 @@ class _IssuesPageState() extends GitListState<IssuesPage> with Listening {
   List<Widget> _section(
     BuildContext context,
     String host,
-    BridgeIssueTracker? tracker, {
+    IssueTracker? tracker, {
     required int sections,
   }) {
     final ws = context.ws;
@@ -736,14 +737,14 @@ class _IssuesPageState() extends GitListState<IssuesPage> with Listening {
   );
 }
 
-String _trackerLabel(BridgeIssueTracker? tracker, String host, int count) {
+String _trackerLabel(IssueTracker? tracker, String host, int count) {
   final shown = escapeHidden(host);
   if (tracker == null) return shown;
   final provider = _provider(tracker.tracker);
   return count > 1 && provider == host ? shown : '$provider ($shown)';
 }
 
-List<String> _meta(BridgeIssueSummary issue) => [
+List<String> _meta(IssueSummary issue) => [
   issue.displayKey,
   issue.projectTitle,
   issue.stateName,

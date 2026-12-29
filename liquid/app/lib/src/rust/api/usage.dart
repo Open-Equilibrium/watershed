@@ -4,12 +4,13 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/meta_harness_core.dart';
 import 'details.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `changes`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 List<BridgeUsageProvider> providersWithUsage() =>
     RustLib.instance.api.crateApiUsageProvidersWithUsage();
@@ -26,238 +27,6 @@ int? planCapacity({
 
 List<BridgeNamedWindow> namedWindows({required String driver}) =>
     RustLib.instance.api.crateApiUsageNamedWindows(driver: driver);
-
-class BridgeCategoryCost {
-  final double input;
-  final double cacheRead;
-  final double cacheWrite;
-  final double output;
-
-  const BridgeCategoryCost({
-    required this.input,
-    required this.cacheRead,
-    required this.cacheWrite,
-    required this.output,
-  });
-
-  @override
-  int get hashCode =>
-      input.hashCode ^
-      cacheRead.hashCode ^
-      cacheWrite.hashCode ^
-      output.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeCategoryCost &&
-          runtimeType == other.runtimeType &&
-          input == other.input &&
-          cacheRead == other.cacheRead &&
-          cacheWrite == other.cacheWrite &&
-          output == other.output;
-}
-
-class BridgeExternalUsage {
-  final String label;
-  final String url;
-  final String? message;
-
-  const BridgeExternalUsage({
-    required this.label,
-    required this.url,
-    this.message,
-  });
-
-  @override
-  int get hashCode => label.hashCode ^ url.hashCode ^ message.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeExternalUsage &&
-          runtimeType == other.runtimeType &&
-          label == other.label &&
-          url == other.url &&
-          message == other.message;
-}
-
-class BridgeLimitSource {
-  final String id;
-  final BridgeLimitSourceKind kind;
-  final String label;
-  final String? origin;
-  final String? endpoint;
-  final bool failed;
-  final String? account;
-  final String? instance;
-  final List<String>? models;
-
-  const BridgeLimitSource({
-    required this.id,
-    required this.kind,
-    required this.label,
-    this.origin,
-    this.endpoint,
-    required this.failed,
-    this.account,
-    this.instance,
-    this.models,
-  });
-
-  @override
-  int get hashCode =>
-      id.hashCode ^
-      kind.hashCode ^
-      label.hashCode ^
-      origin.hashCode ^
-      endpoint.hashCode ^
-      failed.hashCode ^
-      account.hashCode ^
-      instance.hashCode ^
-      models.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeLimitSource &&
-          runtimeType == other.runtimeType &&
-          id == other.id &&
-          kind == other.kind &&
-          label == other.label &&
-          origin == other.origin &&
-          endpoint == other.endpoint &&
-          failed == other.failed &&
-          account == other.account &&
-          instance == other.instance &&
-          models == other.models;
-}
-
-enum BridgeLimitSourceKind { cliProxy, http }
-
-class BridgeLimitsAccount {
-  final String instance;
-  final String driver;
-  final String? name;
-  final String? email;
-  final String? plan;
-  final String? workspaceId;
-  final String? accentColor;
-  final String? credentialFingerprint;
-  final String? endpoint;
-  final PlatformInt64? checkedAtMs;
-  final bool quiet;
-  final bool zeroSpendCap;
-  final BridgeExternalUsage? external_;
-  final BridgeResetCredits? resetCredits;
-
-  const BridgeLimitsAccount({
-    required this.instance,
-    required this.driver,
-    this.name,
-    this.email,
-    this.plan,
-    this.workspaceId,
-    this.accentColor,
-    this.credentialFingerprint,
-    this.endpoint,
-    this.checkedAtMs,
-    required this.quiet,
-    required this.zeroSpendCap,
-    this.external_,
-    this.resetCredits,
-  });
-
-  @override
-  int get hashCode =>
-      instance.hashCode ^
-      driver.hashCode ^
-      name.hashCode ^
-      email.hashCode ^
-      plan.hashCode ^
-      workspaceId.hashCode ^
-      accentColor.hashCode ^
-      credentialFingerprint.hashCode ^
-      endpoint.hashCode ^
-      checkedAtMs.hashCode ^
-      quiet.hashCode ^
-      zeroSpendCap.hashCode ^
-      external_.hashCode ^
-      resetCredits.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeLimitsAccount &&
-          runtimeType == other.runtimeType &&
-          instance == other.instance &&
-          driver == other.driver &&
-          name == other.name &&
-          email == other.email &&
-          plan == other.plan &&
-          workspaceId == other.workspaceId &&
-          accentColor == other.accentColor &&
-          credentialFingerprint == other.credentialFingerprint &&
-          endpoint == other.endpoint &&
-          checkedAtMs == other.checkedAtMs &&
-          quiet == other.quiet &&
-          zeroSpendCap == other.zeroSpendCap &&
-          external_ == other.external_ &&
-          resetCredits == other.resetCredits;
-}
-
-class BridgeModelAlias {
-  final String model;
-  final String countedAs;
-
-  const BridgeModelAlias({required this.model, required this.countedAs});
-
-  @override
-  int get hashCode => model.hashCode ^ countedAs.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeModelAlias &&
-          runtimeType == other.runtimeType &&
-          model == other.model &&
-          countedAs == other.countedAs;
-}
-
-class BridgeModelPrice {
-  final String model;
-  final double input;
-  final double output;
-  final double? cacheRead;
-  final double? cacheWrite;
-
-  const BridgeModelPrice({
-    required this.model,
-    required this.input,
-    required this.output,
-    this.cacheRead,
-    this.cacheWrite,
-  });
-
-  @override
-  int get hashCode =>
-      model.hashCode ^
-      input.hashCode ^
-      output.hashCode ^
-      cacheRead.hashCode ^
-      cacheWrite.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeModelPrice &&
-          runtimeType == other.runtimeType &&
-          model == other.model &&
-          input == other.input &&
-          output == other.output &&
-          cacheRead == other.cacheRead &&
-          cacheWrite == other.cacheWrite;
-}
 
 class BridgeNamedWindow {
   final String id;
@@ -286,8 +55,8 @@ class BridgeNamedWindow {
 class BridgeProviderLimits {
   final String provider;
   final BridgeUsageLimits limits;
-  final BridgeLimitsAccount? account;
-  final BridgeLimitSource? source;
+  final LimitsAccount? account;
+  final LimitSource? source;
 
   const BridgeProviderLimits({
     required this.provider,
@@ -309,156 +78,6 @@ class BridgeProviderLimits {
           limits == other.limits &&
           account == other.account &&
           source == other.source;
-}
-
-class BridgeResetCreditOption {
-  final String creditId;
-  final String label;
-  final String description;
-  final PlatformInt64 available;
-  final PlatformInt64? expiresAtMs;
-
-  const BridgeResetCreditOption({
-    required this.creditId,
-    required this.label,
-    required this.description,
-    required this.available,
-    this.expiresAtMs,
-  });
-
-  @override
-  int get hashCode =>
-      creditId.hashCode ^
-      label.hashCode ^
-      description.hashCode ^
-      available.hashCode ^
-      expiresAtMs.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeResetCreditOption &&
-          runtimeType == other.runtimeType &&
-          creditId == other.creditId &&
-          label == other.label &&
-          description == other.description &&
-          available == other.available &&
-          expiresAtMs == other.expiresAtMs;
-}
-
-class BridgeResetCreditUse {
-  final String outcome;
-  final String? warning;
-
-  const BridgeResetCreditUse({required this.outcome, this.warning});
-
-  @override
-  int get hashCode => outcome.hashCode ^ warning.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeResetCreditUse &&
-          runtimeType == other.runtimeType &&
-          outcome == other.outcome &&
-          warning == other.warning;
-}
-
-class BridgeResetCredits {
-  final PlatformInt64 available;
-  final PlatformInt64? nextExpiresAtMs;
-  final String? nextCreditId;
-  final List<BridgeResetCreditOption>? options;
-
-  const BridgeResetCredits({
-    required this.available,
-    this.nextExpiresAtMs,
-    this.nextCreditId,
-    this.options,
-  });
-
-  @override
-  int get hashCode =>
-      available.hashCode ^
-      nextExpiresAtMs.hashCode ^
-      nextCreditId.hashCode ^
-      options.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeResetCredits &&
-          runtimeType == other.runtimeType &&
-          available == other.available &&
-          nextExpiresAtMs == other.nextExpiresAtMs &&
-          nextCreditId == other.nextCreditId &&
-          options == other.options;
-}
-
-class BridgeSavedLimitSource {
-  final String id;
-  final BridgeLimitSourceKind kind;
-  final String? label;
-  final String url;
-  final bool enabled;
-
-  const BridgeSavedLimitSource({
-    required this.id,
-    required this.kind,
-    this.label,
-    required this.url,
-    required this.enabled,
-  });
-
-  @override
-  int get hashCode =>
-      id.hashCode ^
-      kind.hashCode ^
-      label.hashCode ^
-      url.hashCode ^
-      enabled.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeSavedLimitSource &&
-          runtimeType == other.runtimeType &&
-          id == other.id &&
-          kind == other.kind &&
-          label == other.label &&
-          url == other.url &&
-          enabled == other.enabled;
-}
-
-class BridgeTokenSplit {
-  final PlatformInt64 uncached;
-  final PlatformInt64 cached;
-  final PlatformInt64 cacheCreation;
-  final PlatformInt64 output;
-
-  const BridgeTokenSplit({
-    required this.uncached,
-    required this.cached,
-    required this.cacheCreation,
-    required this.output,
-  });
-
-  @override
-  int get hashCode =>
-      uncached.hashCode ^
-      cached.hashCode ^
-      cacheCreation.hashCode ^
-      output.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeTokenSplit &&
-          runtimeType == other.runtimeType &&
-          uncached == other.uncached &&
-          cached == other.cached &&
-          cacheCreation == other.cacheCreation &&
-          output == other.output;
 }
 
 class BridgeUsageAccessRequest {
@@ -485,124 +104,10 @@ class BridgeUsageAccessRequest {
           name == other.name;
 }
 
-class BridgeUsageBucket {
-  final String day;
-  final String? hourStart;
-  final String provider;
-  final String model;
-  final String? sourcePath;
-  final BridgeTokenSplit split;
-  final PlatformInt64 reasoning;
-  final double costUsd;
-  final double cacheSavingsUsd;
-  final BridgeCategoryCost? categoryCost;
-  final double fastCostUsd;
-  final double ultrafastCostUsd;
-  final double speedPremiumUsd;
-  final PlatformInt64 records;
-  final PlatformInt64 unpricedRecords;
-  final PlatformInt64? unpricedTokens;
-
-  const BridgeUsageBucket({
-    required this.day,
-    this.hourStart,
-    required this.provider,
-    required this.model,
-    this.sourcePath,
-    required this.split,
-    required this.reasoning,
-    required this.costUsd,
-    required this.cacheSavingsUsd,
-    this.categoryCost,
-    required this.fastCostUsd,
-    required this.ultrafastCostUsd,
-    required this.speedPremiumUsd,
-    required this.records,
-    required this.unpricedRecords,
-    this.unpricedTokens,
-  });
-
-  @override
-  int get hashCode =>
-      day.hashCode ^
-      hourStart.hashCode ^
-      provider.hashCode ^
-      model.hashCode ^
-      sourcePath.hashCode ^
-      split.hashCode ^
-      reasoning.hashCode ^
-      costUsd.hashCode ^
-      cacheSavingsUsd.hashCode ^
-      categoryCost.hashCode ^
-      fastCostUsd.hashCode ^
-      ultrafastCostUsd.hashCode ^
-      speedPremiumUsd.hashCode ^
-      records.hashCode ^
-      unpricedRecords.hashCode ^
-      unpricedTokens.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeUsageBucket &&
-          runtimeType == other.runtimeType &&
-          day == other.day &&
-          hourStart == other.hourStart &&
-          provider == other.provider &&
-          model == other.model &&
-          sourcePath == other.sourcePath &&
-          split == other.split &&
-          reasoning == other.reasoning &&
-          costUsd == other.costUsd &&
-          cacheSavingsUsd == other.cacheSavingsUsd &&
-          categoryCost == other.categoryCost &&
-          fastCostUsd == other.fastCostUsd &&
-          ultrafastCostUsd == other.ultrafastCostUsd &&
-          speedPremiumUsd == other.speedPremiumUsd &&
-          records == other.records &&
-          unpricedRecords == other.unpricedRecords &&
-          unpricedTokens == other.unpricedTokens;
-}
-
-class BridgeUsagePeriod {
-  final String sinceDay;
-  final String untilDay;
-  final String timeZone;
-  final String? sinceTime;
-  final String? untilTime;
-
-  const BridgeUsagePeriod({
-    required this.sinceDay,
-    required this.untilDay,
-    required this.timeZone,
-    this.sinceTime,
-    this.untilTime,
-  });
-
-  @override
-  int get hashCode =>
-      sinceDay.hashCode ^
-      untilDay.hashCode ^
-      timeZone.hashCode ^
-      sinceTime.hashCode ^
-      untilTime.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeUsagePeriod &&
-          runtimeType == other.runtimeType &&
-          sinceDay == other.sinceDay &&
-          untilDay == other.untilDay &&
-          timeZone == other.timeZone &&
-          sinceTime == other.sinceTime &&
-          untilTime == other.untilTime;
-}
-
 class BridgeUsagePriceChanges {
-  final List<BridgeModelPrice> prices;
+  final List<ModelPrice> prices;
   final List<String> removedPrices;
-  final List<BridgeModelAlias> aliases;
+  final List<ModelAlias> aliases;
   final List<String> removedAliases;
 
   const BridgeUsagePriceChanges({
@@ -630,24 +135,6 @@ class BridgeUsagePriceChanges {
           removedAliases == other.removedAliases;
 }
 
-class BridgeUsagePrices {
-  final List<BridgeModelPrice> models;
-  final List<BridgeModelAlias> aliases;
-
-  const BridgeUsagePrices({required this.models, required this.aliases});
-
-  @override
-  int get hashCode => models.hashCode ^ aliases.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeUsagePrices &&
-          runtimeType == other.runtimeType &&
-          models == other.models &&
-          aliases == other.aliases;
-}
-
 class BridgeUsageProvider {
   final String key;
   final String driver;
@@ -672,8 +159,6 @@ class BridgeUsageProvider {
           name == other.name;
 }
 
-enum BridgeUsageRead { provisional, complete, refresh }
-
 class BridgeUsageSource {
   final String hostId;
   final String provider;
@@ -682,8 +167,8 @@ class BridgeUsageSource {
   final String volumeId;
   final String? physicalSourceId;
   final String status;
-  final PlatformInt64 malformedRecords;
-  final PlatformInt64 distinctSessions;
+  final int malformedRecords;
+  final int distinctSessions;
   final String? message;
   final bool refreshing;
 
@@ -734,11 +219,11 @@ class BridgeUsageSource {
 }
 
 class BridgeUsageSummary {
-  final PlatformInt64 readAtMs;
-  final List<BridgeUsageBucket> buckets;
+  final int readAtMs;
+  final List<UsageBucket> buckets;
   final List<BridgeUsageSource> sources;
   final String? pricingSource;
-  final PlatformInt64? pricedAtMs;
+  final int? pricedAtMs;
   final bool chatgptSharing;
   final List<BridgeUsageAccessRequest> accessRequests;
   final String? accessProblem;

@@ -4,7 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
-import 'git.dart';
+import '../third_party/meta_harness_core.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -13,7 +13,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 class BridgeContentMatch {
   final String path;
-  final PlatformInt64 line;
+  final int line;
   final String text;
   final List<BridgeTextSpan> spans;
 
@@ -111,7 +111,7 @@ class BridgeFileContents {
 }
 
 class BridgeFileListing {
-  final List<BridgePathEntry> entries;
+  final List<FileEntry> entries;
   final bool truncated;
 
   const BridgeFileListing({required this.entries, required this.truncated});
@@ -129,7 +129,7 @@ class BridgeFileListing {
 }
 
 class BridgeFilePart {
-  final PlatformInt64 size;
+  final int size;
   final Uint8List bytes;
 
   const BridgeFilePart({required this.size, required this.bytes});
@@ -196,8 +196,8 @@ class BridgeRemoteOpenTarget {
 }
 
 class BridgeTextSpan {
-  final PlatformInt64 start;
-  final PlatformInt64 end;
+  final int start;
+  final int end;
 
   const BridgeTextSpan({required this.start, required this.end});
 

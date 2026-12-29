@@ -6,6 +6,7 @@ import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -27,15 +28,15 @@ class const IssueThreadLinks({
 
 class _IssueThreadLinksState() extends State<IssueThreadLinks> {
   late final _host = _state.hostOf(widget.address, widget.environment);
-  late Future<List<BridgeIssueThread>?> _threads = _read();
+  late Future<List<IssueThread>?> _threads = _read();
   var _busy = false;
 
   SessionState get _state => widget.state;
-  BridgeIssueSummary get _issue => widget.detail.summary;
+  IssueSummary get _issue => widget.detail.summary;
 
-  Future<List<BridgeIssueThread>?> _read() => widget.git
+  Future<List<IssueThread>?> _read() => widget.git
       .issueThreads(_issue.reference)
-      .then<List<BridgeIssueThread>?>(
+      .then<List<IssueThread>?>(
         (threads) => threads,
         onError: (Object _) => null,
       );
@@ -71,7 +72,7 @@ class _IssueThreadLinksState() extends State<IssueThreadLinks> {
     });
   }
 
-  Future<void> _choose(List<BridgeIssueThread> linked) async {
+  Future<void> _choose(List<IssueThread> linked) async {
     final picked = await showDialog<HostThread>(
       context: context,
       builder: (context) => _ThreadChooser(
@@ -104,7 +105,7 @@ class _IssueThreadLinksState() extends State<IssueThreadLinks> {
 
   Widget _links(
     ThreadSession thread,
-    AsyncSnapshot<List<BridgeIssueThread>?> snapshot,
+    AsyncSnapshot<List<IssueThread>?> snapshot,
   ) {
     {
       final done = snapshot.connectionState == .done;

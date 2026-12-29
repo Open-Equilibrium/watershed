@@ -1,8 +1,9 @@
+use crate::shown::{ShownLines, ShownName, ShownText};
 use serde_json::{Value, json};
 
 use crate::git::Git;
 use crate::git::reaction::{Reaction, reactions_of};
-use crate::git::read::{list, optional, optional_count, text, with};
+use crate::git::read::{list, optional, optional_count, shown, text, with};
 use crate::git::review_guide::ReviewGuideState;
 use crate::host::each;
 
@@ -17,8 +18,8 @@ pub struct FileViewed {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ThreadComment {
     pub id: String,
-    pub author: Option<String>,
-    pub body: String,
+    pub author: Option<ShownName>,
+    pub body: ShownLines,
     pub at: String,
     pub can_edit: bool,
     pub reactions: Vec<Reaction>,
@@ -66,8 +67,8 @@ pub struct TimelineEvent {
     pub oid: Option<String>,
     pub at: String,
     pub kind: String,
-    pub author: Option<String>,
-    pub text: String,
+    pub author: Option<ShownName>,
+    pub text: ShownText,
     pub state: Option<String>,
     pub id: Option<String>,
     pub reactions: Vec<Reaction>,
@@ -118,7 +119,7 @@ impl ThreadComment {
         Self {
             id: text(&comment["id"]),
             author: optional(&comment["author"]["login"]),
-            body: text(&comment["body"]),
+            body: shown(&comment["body"]),
             at: text(&comment["createdAt"]),
             can_edit: comment["canEdit"] == true,
             reactions: reactions_of(&comment["reactions"]),
@@ -151,7 +152,7 @@ pub(crate) fn timeline_of(activity: &Value) -> Vec<TimelineEvent> {
         at: text(&commit["committedDate"]),
         kind: "commit".to_owned(),
         author: optional(&commit["authors"][0]["login"]),
-        text: text(&commit["messageHeadline"]),
+        text: shown(&commit["messageHeadline"]),
         state: None,
         id: None,
         reactions: Vec::new(),
@@ -164,7 +165,7 @@ pub(crate) fn timeline_of(activity: &Value) -> Vec<TimelineEvent> {
             _ => "comment".to_owned(),
         },
         author: optional(&comment["author"]["login"]),
-        text: text(&comment["body"]),
+        text: shown(&comment["body"]),
         state: optional(&comment["reviewState"]),
         id: optional(&comment["id"]),
         reactions: reactions_of(&comment["reactions"]),
@@ -241,7 +242,7 @@ impl Git {
     pub async fn set_pull_request_viewed(
         &self,
         number: u64,
-        files: Vec<(String, bool)>,
+        files: &[(String, bool)],
     ) -> Result<(), String> {
         let reference = self.pull_request_reference(number).await?;
         for batch in files.chunks(VIEWED_BATCH) {

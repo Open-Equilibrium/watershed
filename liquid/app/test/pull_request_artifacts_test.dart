@@ -4,6 +4,7 @@ import 'package:liquid/src/agent/artifact_webkit.dart';
 import 'package:liquid/src/agent/pull_request_artifacts.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart' as core;
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -11,12 +12,12 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-BridgePullRequestArtifact artifactOf(
+core.PullRequestArtifact artifactOf(
   int number,
   String name, {
   String? markdown,
   String? htmlUpdated,
-}) => BridgePullRequestArtifact(
+}) => core.PullRequestArtifact(
   number: number,
   name: name,
   author: 'ann',
@@ -41,7 +42,7 @@ void main() {
 
   Future<FakeGit> show(
     WidgetTester tester,
-    List<BridgePullRequestArtifacts> pages, {
+    List<core.PullRequestArtifacts> pages, {
     bool offered = true,
   }) async {
     final git = FakeGit()..artifacts = pages;
@@ -77,7 +78,7 @@ void main() {
 
   testWidgets('a revision without artifacts says so', (tester) async {
     await show(tester, const [
-      BridgePullRequestArtifacts(items: [], more: false),
+      core.PullRequestArtifacts(items: [], more: false),
     ]);
     await tap(tester, find.text('Artifacts'));
     expectOne(find.text('No artifacts for this revision'));
@@ -88,11 +89,11 @@ void main() {
     tester,
   ) async {
     final git = await show(tester, [
-      BridgePullRequestArtifacts(
+      core.PullRequestArtifacts(
         items: [artifactOf(1, 'Coverage', markdown: 'Covered 91 %')],
         more: true,
       ),
-      BridgePullRequestArtifacts(items: [artifactOf(9, 'Build')], more: false),
+      core.PullRequestArtifacts(items: [artifactOf(9, 'Build')], more: false),
     ]);
     git.calls.clear();
     await tap(tester, find.text('Artifacts'));
@@ -118,7 +119,7 @@ void main() {
   testWidgets('a page shows as source until the person asks for its preview, '
       'and again after leaving the tab', (tester) async {
     final git = await show(tester, [
-      BridgePullRequestArtifacts(
+      core.PullRequestArtifacts(
         items: [artifactOf(2, 'Visual diff', htmlUpdated: 'today')],
         more: false,
       ),
@@ -146,10 +147,7 @@ void main() {
     git
       ..calls.clear()
       ..artifacts = [
-        BridgePullRequestArtifacts(
-          items: [artifactOf(3, 'Newer')],
-          more: false,
-        ),
+        core.PullRequestArtifacts(items: [artifactOf(3, 'Newer')], more: false),
       ];
     await tap(tester, find.byKey(const Key('pull request menu')));
     await tap(tester, find.text('Refresh'));
@@ -159,7 +157,7 @@ void main() {
   testWidgets('a page too large to show says that, and a failed read can be '
       'tried again', (tester) async {
     final git = await show(tester, [
-      BridgePullRequestArtifacts(
+      core.PullRequestArtifacts(
         items: [artifactOf(2, 'Visual diff', htmlUpdated: 'today')],
         more: false,
       ),

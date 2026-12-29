@@ -2,6 +2,7 @@ use super::{Thread, record::turn_of};
 use crate::event::{
     ApprovalOption, PendingRequest, Question, Request, RequestId, SecretField, SecretRequest,
 };
+use crate::git::{optional, text};
 use crate::t3::Projection;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -26,7 +27,6 @@ pub(super) fn pending(projection: &Projection, item: &Value) -> Option<PendingRe
     if !waiting {
         return None;
     }
-    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
     let request = if kind == "approval_request" {
         let options = if item["options"].as_array().is_none_or(Vec::is_empty) {
             [
@@ -82,8 +82,6 @@ pub(super) fn pending(projection: &Projection, item: &Value) -> Option<PendingRe
 }
 
 fn secret(item: &Value) -> SecretRequest {
-    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
-    let optional = |value: &Value| value.as_str().map(str::to_owned);
     let fields = match item["fields"].as_array() {
         Some(fields) => fields
             .iter()
@@ -164,7 +162,7 @@ impl Thread {
     pub async fn answer_secret(
         &self,
         request: &RequestId,
-        values: Vec<(String, crate::Secret)>,
+        values: &[(String, crate::Secret)],
     ) -> Result<(), String> {
         let fields = self
             .state()

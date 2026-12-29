@@ -8,6 +8,7 @@ import 'package:liquid/src/agent/pull_request_checks.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/source.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/repository_columns.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
@@ -23,13 +24,14 @@ List<BridgeSourceTab> _pullTabs() => [
   sourceTabOf(.pullRequests, 'Closed', [('state', 'closed')]),
 ];
 
-BridgeIssueSummary _issue(
+IssueSummary _issue(
   int number,
   String title, {
   List<String> labels = const [],
   List<String> assignees = const [],
-}) => BridgeIssueSummary(
-  reference: BridgeIssueRef(
+}) => IssueSummary(
+  created: '',
+  reference: IssueRef(
     projectId: '/work/watershed',
     tracker: 'github',
     host: 'github.com',
@@ -156,7 +158,7 @@ void main() {
 
   for (final (reason, state, problem, notice, actions, keepsRows) in const [
     (
-      BridgeReadProblem.signedOut,
+      ReadProblem.signedOut,
       null,
       null,
       'GitHub is not signed in on This Mac. Sign in from a terminal there:',
@@ -164,7 +166,7 @@ void main() {
       true,
     ),
     (
-      BridgeReadProblem.cliMissing,
+      ReadProblem.cliMissing,
       BridgeGitHubState.cliMissing,
       null,
       'Install the GitHub CLI (gh) on This Mac',
@@ -172,7 +174,7 @@ void main() {
       true,
     ),
     (
-      BridgeReadProblem.other,
+      ReadProblem.other,
       BridgeGitHubState.unknown,
       'GitHub answered in a form Meta-Harness does not know',
       'Can’t tell if GitHub is signed in on This Mac.',
@@ -180,7 +182,7 @@ void main() {
       true,
     ),
     (
-      BridgeReadProblem.notFound,
+      ReadProblem.notFound,
       null,
       null,
       'Not found or no access',
@@ -188,7 +190,7 @@ void main() {
       false,
     ),
     (
-      BridgeReadProblem.unreachable,
+      ReadProblem.unreachable,
       null,
       null,
       'Can’t reach This Mac.',
@@ -196,7 +198,7 @@ void main() {
       true,
     ),
     (
-      BridgeReadProblem.other,
+      ReadProblem.other,
       null,
       'HTTP 502 from api.github.com',
       'HTTP 502 from api.github.com',
@@ -410,7 +412,7 @@ void main() {
         ('2 moved down unseen', [a], [b, c, e], ['1', '2', '3', '5'], 0),
         (
           'the first page has no match',
-          <BridgePullRequestSummary>[],
+          <PullRequestSummary>[],
           [c, e],
           ['3', '5'],
           0,
@@ -637,15 +639,14 @@ void main() {
   listTest('a repository renamed on GitHub is followed once, on open', (
     h,
   ) async {
-    reads.lookups['Open-Equilibrium/watershed'] =
-        const BridgeGitHubRepositoryLookup(
-          repository: BridgeGitHubRepository(
-            nameWithOwner: 'Open-Equilibrium/watershed-tools',
-            url: 'https://github.com/Open-Equilibrium/watershed-tools',
-            sshUrl: 'git@github.com:Open-Equilibrium/watershed-tools.git',
-            renamed: true,
-          ),
-        );
+    reads.lookups['Open-Equilibrium/watershed'] = const GitHubRepositoryLookup(
+      repository: GitHubRepository(
+        nameWithOwner: 'Open-Equilibrium/watershed-tools',
+        url: 'https://github.com/Open-Equilibrium/watershed-tools',
+        sshUrl: 'git@github.com:Open-Equilibrium/watershed-tools.git',
+        renamed: true,
+      ),
+    );
     await h.mount();
     expect(h.core.called('follow_repository_rename'), hasLength(1));
     final [followed] = h.core.sourcesOf(h.core.area);
@@ -706,15 +707,14 @@ void main() {
   });
 
   listTest('a repository GitHub did not rename is not followed', (h) async {
-    reads.lookups['Open-Equilibrium/watershed'] =
-        const BridgeGitHubRepositoryLookup(
-          repository: BridgeGitHubRepository(
-            nameWithOwner: 'Open-Equilibrium/watershed',
-            url: 'https://github.com/Open-Equilibrium/watershed',
-            sshUrl: 'git@github.com:Open-Equilibrium/watershed.git',
-            renamed: false,
-          ),
-        );
+    reads.lookups['Open-Equilibrium/watershed'] = const GitHubRepositoryLookup(
+      repository: GitHubRepository(
+        nameWithOwner: 'Open-Equilibrium/watershed',
+        url: 'https://github.com/Open-Equilibrium/watershed',
+        sshUrl: 'git@github.com:Open-Equilibrium/watershed.git',
+        renamed: false,
+      ),
+    );
     await h.mount();
     expect(h.core.called('follow_repository_rename'), isEmpty);
   });
@@ -752,8 +752,8 @@ void main() {
         prOf(2, 'Broken', checksState: 'failing', repository: 'o/r'),
         prOf(3, 'Small', repository: 'o/r'),
       ]
-      ..sizes[1] = const BridgeLineCount(added: 90, removed: 10)
-      ..sizes[3] = const BridgeLineCount(added: 1, removed: 0);
+      ..sizes[1] = const LineCount(added: 90, removed: 10)
+      ..sizes[3] = const LineCount(added: 1, removed: 0);
     await h.mount();
     expect(git.measured, isEmpty);
     await h.tap(find.byKey(const Key('sort')));
@@ -859,7 +859,7 @@ void main() {
   ) async {
     git.issueListing = issuesOf([_issue(97, 'Export breaks on commas')]);
     git.issueThreadList = const [
-      BridgeIssueThread(
+      IssueThread(
         id: 'thread-1',
         projectId: '/work/watershed',
         title: 'Fix the CSV export',
@@ -925,7 +925,13 @@ void main() {
         shown: 'feat/rate-limit-headers',
         remote: 'origin',
         default_: false,
-        pullRequest: BridgePullRequestSummary(
+        pullRequest: PullRequestSummary(
+          authored: false,
+          conflicting: false,
+          created: '',
+          labels: [],
+          repository: 'owner/repo',
+          reviewRequested: false,
           number: 218,
           title: 'Rate limit headers',
           url: 'https://github.com/Open-Equilibrium/watershed/pull/218',

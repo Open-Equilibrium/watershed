@@ -9,6 +9,7 @@ use super::State;
 use super::activity::{root_failure, session_error};
 use super::setup::{HeldSetup, WorktreeSetup};
 use super::stream::refresh;
+use crate::git::text;
 use crate::t3::{Client, Pause, Projection, millis};
 use crate::util::lock;
 
@@ -84,10 +85,7 @@ impl Around {
             .max_by_key(|run| run["ordinal"].as_u64())?;
         (latest["id"] == run && latest["status"] == "completed").then(|| PromptSuggestion {
             run: run.to_owned(),
-            text: self.suggestion["text"]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned(),
+            text: text(&self.suggestion["text"]),
         })
     }
 

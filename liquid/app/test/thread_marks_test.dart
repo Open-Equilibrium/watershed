@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'chat_kit.dart';
@@ -11,8 +11,8 @@ import 'focus_kit.dart';
 final _now = DateTime(2026, 3, 2, 12);
 final _nowMs = _now.millisecondsSinceEpoch;
 
-BridgeLinkedIssue _issue(String key, String title) => BridgeLinkedIssue(
-  reference: BridgeIssueRef(
+LinkedIssue _issue(String key, String title) => LinkedIssue(
+  reference: IssueRef(
     projectId: 'p',
     tracker: 'github',
     host: 'github.com',

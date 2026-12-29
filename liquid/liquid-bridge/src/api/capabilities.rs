@@ -172,7 +172,9 @@ impl AgentHost {
             leave,
             deletes,
         };
-        let report = run(self.host.apply(follows.mirror(), blocks, sets, choices))?;
+        let report = run(self
+            .host
+            .apply(follows.mirror(), blocks, sets.as_ref(), choices))?;
         BridgeApplyReport::of(liq.read_report(report), invalid)
     }
 

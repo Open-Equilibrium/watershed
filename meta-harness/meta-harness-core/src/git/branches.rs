@@ -52,7 +52,7 @@ impl BranchPullRequests {
     pub fn attach(&self, page: &mut RemoteBranches) {
         for branch in &mut page.branches {
             let mut pulls = self.pull_requests.iter();
-            branch.pull_request = pulls.find(|pull| pull.head == branch.name).cloned();
+            branch.pull_request = pulls.find(|pull| pull.head == *branch.name).cloned();
         }
         page.problems.clone_from(&self.problems);
         page.reason = self.reason;
@@ -72,7 +72,7 @@ impl Git {
         self.list_refs(query, cursor, limit, json!({})).await
     }
 
-    pub async fn remote_branches(
+    pub async fn remote_branch_page(
         &self,
         query: &str,
         cursor: u64,

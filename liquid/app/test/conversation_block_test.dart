@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/conversation_block.dart';
@@ -977,7 +976,7 @@ void main() {
                   resetMs: DateTime(2100).millisecondsSinceEpoch,
                   schedulable: true,
                   snoozed: false,
-                  items: Int64List(0),
+                  items: const [],
                 ),
               ),
             );

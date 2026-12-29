@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../rust/api/usage.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import 'usage_access.dart';
 import 'usage_credits.dart';
@@ -18,7 +19,7 @@ enum UsageScan() {
 }
 
 class UsageData(final SessionState state) extends ChangeNotifier {
-  final _periods = <int, BridgeUsagePeriod>{};
+  final _periods = <int, UsagePeriod>{};
   final _summaries = <(String?, int), BridgeUsageSummary>{};
   final _errors = <(String?, int), String>{};
   final _loading = <(String?, int)>{};
@@ -41,7 +42,7 @@ class UsageData(final SessionState state) extends ChangeNotifier {
 
   String label(String? address) => state.hostNameOf(address);
 
-  BridgeUsagePeriod? period(int days) => _periods[days];
+  UsagePeriod? period(int days) => _periods[days];
 
   BridgeUsageSummary? summary(String? address, int days) =>
       _summaries[(address, days)];
@@ -178,17 +179,17 @@ class UsageData(final SessionState state) extends ChangeNotifier {
 
     try {
       var how = refresh
-          ? BridgeUsageRead.refresh
+          ? UsageRead.refresh
           : _summaries.containsKey(key)
-          ? BridgeUsageRead.complete
-          : BridgeUsageRead.provisional;
+          ? UsageRead.complete
+          : UsageRead.provisional;
       var summary = await host.usage(period, how);
       if (stale()) return;
       keep(summary);
       _changed();
-      if (how == BridgeUsageRead.provisional &&
+      if (how == UsageRead.provisional &&
           summary.sources.any((source) => source.refreshing)) {
-        how = BridgeUsageRead.complete;
+        how = UsageRead.complete;
         summary = await host.usage(period, how);
         if (stale()) return;
         keep(summary);
