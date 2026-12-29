@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import json
 import os
+import pathlib
 import re
 import subprocess
 import sys
@@ -104,6 +105,12 @@ def ask_secret(sid, arguments):
 
 def prompt(mid, sid, script):
     reason = "end_turn"
+    if script == "detach":
+        script = "print 1"
+        group = pathlib.Path("/proc/self/cgroup")
+        if group.exists() and "/app-t3code-agents-" in group.read_text():
+            subprocess.Popen(["tail", "-f", "/dev/null"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
     if script.startswith("beside "):
         script = script[len("beside "):]
         steps = threading.Timer(1, step, (mid, sid, 700))
@@ -253,7 +260,7 @@ for raw in sys.stdin:
             instructions[sid] = named.group(1)
         lines = [line.split("<")[0].strip() for line in text.splitlines()]
         handoff = "Imported conversation history from the previous host" in text
-        script = "" if handoff else next((line for line in reversed(lines) if line.startswith(("append ", "beside ", "steps ", "stream ", "paragraphs ", "print ", "link ", "delegate ", "delegate-to ")) or line in ("ask", "secret", "secrets", "wait", "say-wait", "plan", "fill", "instruct", "reinstruct", "rename", "rewrite-wait", "rewrite-task-wait", "redirect", "servers", "offered", "tools", "tools-unnamed", "spawn", "spawn-silent", "delegate")), "")
+        script = "" if handoff else next((line for line in reversed(lines) if line.startswith(("append ", "beside ", "steps ", "stream ", "paragraphs ", "print ", "link ", "delegate ", "delegate-to ")) or line in ("ask", "detach", "secret", "secrets", "wait", "say-wait", "plan", "fill", "instruct", "reinstruct", "rename", "rewrite-wait", "rewrite-task-wait", "redirect", "servers", "offered", "tools", "tools-unnamed", "spawn", "spawn-silent", "delegate")), "")
         threading.Thread(target=prompt, args=(mid, sid, script)).start()
     elif method == "session/cancel":
         cancelled[params["sessionId"]].set()

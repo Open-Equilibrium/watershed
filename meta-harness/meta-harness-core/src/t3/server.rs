@@ -7,7 +7,7 @@ use futures_util::future::BoxFuture;
 use tokio::sync::watch;
 
 use super::left_behind::{
-    HOME, home_variable, note_started, runtime_file, starting, stop_left_behind,
+    HOME, end_agents, note_started, runtime_file, starting, stop_left_behind,
 };
 use crate::util::lock;
 
@@ -131,7 +131,7 @@ impl Server {
 }
 
 const STOP_LIMIT: Duration = Duration::from_secs(5);
-const CLEAR_LIMIT: Duration = Duration::from_secs(10);
+const CLEAR_LIMIT: Duration = Duration::from_secs(16);
 
 #[derive(Clone, Copy, PartialEq, PartialOrd)]
 enum Stage {
@@ -161,7 +161,7 @@ impl Keeper {
         let (give, given) = std::sync::mpsc::channel::<Started>();
         let (reach, stage) = watch::channel(Stage::Running);
         let held = Arc::new(Mutex::new(true));
-        let (variable, holds) = (home_variable(home), held.clone());
+        let (home, holds) = (home.to_owned(), held.clone());
         let keep = move || {
             let Ok((mut child, tree)) = given.recv() else {
                 return;
@@ -171,7 +171,7 @@ impl Keeper {
                 crate::platform::wait_unreaped(&mut child);
             }
             let _ = reach.send(Stage::Ended);
-            crate::platform::end_leftovers(&variable, Some(child.id()));
+            end_agents(&home, Some(child.id()));
             {
                 let mut holds = lock(&holds);
                 *holds = false;

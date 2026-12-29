@@ -537,3 +537,13 @@ fn t3_stays_on_loopback_and_publishes_itself_through_tailscale_serve() {
         .map(|at| args[at + 1]);
     assert_eq!(host, Some("127.0.0.1"), "{args:?}");
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn only_the_slice_t3_names_after_its_own_data_is_stopped() {
+    let named = |home: &str| crate::t3::agent_slice::name(std::path::Path::new(home));
+    let slice = "app-t3code-agents-492775dc483d.slice";
+    assert_eq!(named("/home/person/.meta-harness/t3"), slice);
+    assert_eq!(named("/home//person/x/../.meta-harness/./t3"), slice);
+    assert_ne!(named("/home/person/.t3"), slice);
+}

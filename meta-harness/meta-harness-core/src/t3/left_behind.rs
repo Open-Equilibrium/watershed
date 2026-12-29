@@ -9,7 +9,7 @@ pub(super) const HOME: &str = "T3CODE_HOME";
 const STARTED: &str = "t3-process.json";
 const STARTING: &str = "t3-starting";
 
-pub(super) fn home_variable(home: &Path) -> OsString {
+fn home_variable(home: &Path) -> OsString {
     let mut variable = OsString::from(HOME);
     variable.push("=");
     variable.push(home);
@@ -95,8 +95,14 @@ pub(crate) fn stop_left_behind(home: &Path) -> Result<(), String> {
             home.display()
         ));
     }
-    crate::platform::end_leftovers(&home_variable(home), t3);
+    end_agents(home, t3);
     forget(&record)
+}
+
+pub(super) fn end_agents(home: &Path, t3: Option<u32>) {
+    crate::platform::end_leftovers(&home_variable(home), t3);
+    #[cfg(target_os = "linux")]
+    super::agent_slice::stop(home);
 }
 
 fn forget(file: &Path) -> Result<(), String> {

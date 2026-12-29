@@ -1,3 +1,5 @@
+#[cfg(target_os = "linux")]
+pub(crate) mod agent_slice;
 mod cli;
 mod client;
 mod http;
