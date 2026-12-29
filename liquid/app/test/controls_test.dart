@@ -63,7 +63,6 @@ void main() {
     (tester) async {
       await tester.pumpWidget(
         ShortcutReveal(
-          liquid: false,
           child: MaterialApp(
             theme: liquidTheme(.light),
             home: Builder(

@@ -43,7 +43,7 @@ class MacCheckTest(unittest.TestCase):
                 self.assertTrue(mac_check.job_selected(WORKFLOW, job, EVERYTHING))
 
     def test_a_step_added_to_a_mac_job_runs_without_a_change_here(self) -> None:
-        old = "      - name: Check the Liquid key helper\n"
+        old = "      - name: Check the Liquid app worker\n"
         workflow = changed(old, f"      - name: New check\n        working-directory: liquid\n        run: |\n          one\n          two\n\n{old}")
         steps = mac_check.plan(workflow, "macos-liquid", EVERYTHING)
         self.assertIn({"name": "New check", "kind": "run", "command": "one\ntwo", "folder": "liquid"}, steps)
@@ -56,7 +56,7 @@ class MacCheckTest(unittest.TestCase):
             mac_check.job_environment(workflow, job, "abc")
 
     def test_a_step_it_cannot_run_as_github_does_is_refused(self) -> None:
-        old = "        run: sh liquid/app/macos/LiquidKey/test.sh\n"
+        old = "        run: node scripts/run-python.mjs -m unittest discover -s tests -p test_macos_app_worker.py\n"
         for new in ("        uses: some/action@1\n", f"        shell: pwsh\n{old}", f"        env:\n          A: b\n{old}",
                     f"        continue-on-error: true\n{old}", "        run: echo ${{ github.sha }}\n",
                     "        run: xcodebuild test -scheme Runner\n", "        run: |\n          true\n          xcodebuild test-without-building\n",
@@ -79,7 +79,7 @@ class MacCheckTest(unittest.TestCase):
             self.refused(condition, new)
         self.refused("\njobs:\n", "\ndefaults:\n  run:\n    shell: sh\n\njobs:\n")
         self.refused("    name: Liquid (xcode-27)\n    needs: scope\n", "    name: Liquid (xcode-27)\n    needs: [scope, test]\n")
-        key = "      - name: Check the Liquid key helper\n        if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'\n"
+        key = "      - name: Check the Liquid app worker\n        if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'\n"
         self.refused(key, key.replace("macos_app", "other"))
         self.refused(key, key.replace("push", "pull_request"))
         for name in ("Run the Liquid macOS app tests", "Start the Liquid macOS app"):
@@ -88,7 +88,7 @@ class MacCheckTest(unittest.TestCase):
         self.assertFalse(mac_check.job_selected(WORKFLOW, "macos-liquid", {**EVERYTHING, "macos_liquid": "false"}))
 
     def test_yaml_is_read_as_github_reads_it_or_refused(self) -> None:
-        old = "        run: sh liquid/app/macos/LiquidKey/test.sh\n"
+        old = "        run: node scripts/run-python.mjs -m unittest discover -s tests -p test_macos_app_worker.py\n"
         for new in (">-\n          echo ok\n\n          exit 1", ">-\n          echo ok\n            exit 1", ">\n          exit 1", "|-\n          exit 1",
                     '"exit 1"', "'exit 1'", "*other", "&name exit 1", "echo ok # exit 1", "echo ok\n          exit 1"):
             self.refused(old, f"        run: {new}\n")
@@ -144,7 +144,7 @@ class MacCheckTest(unittest.TestCase):
         ran, result = self.check("macos-liquid", EVERYTHING, wait="not shown to be harmless")
         self.assertEqual((result["result"], result["missing"][0]["why"]), ("incomplete", "not shown to be harmless"))
         with self.assertRaises(subprocess.CalledProcessError):
-            self.check("macos-liquid", EVERYTHING, fails="LiquidKey")
+            self.check("macos-liquid", EVERYTHING, fails="app_worker")
         self.assertEqual(dict(os.environ), before)
 
     def test_what_github_runs_after_a_failure_runs_only_then(self) -> None:
@@ -153,8 +153,8 @@ class MacCheckTest(unittest.TestCase):
         self.assertNotIn("Say why the Liquid macOS app tests failed", json.dumps(result))
         ran = []
         with self.assertRaises(subprocess.CalledProcessError):
-            self.check("macos-liquid", EVERYTHING, fails="LiquidKey", ran=ran)
-        self.assertEqual(["LiquidKey" in ran[-2], "native_test_failures.py" in ran[-1]], [True, True])
+            self.check("macos-liquid", EVERYTHING, fails="app_worker", ran=ran)
+        self.assertEqual(["app_worker" in ran[-2], "native_test_failures.py" in ran[-1]], [True, True])
 
     def test_questions_of_macos_a_run_leaves_on_the_screen_are_counted_even_after_a_failure(self) -> None:
         windows = ("SecurityAgent 7", "SecurityAgent 7\nFontRegistryUIAgent 9\nSecurityAgent 11\nFontRegistryUIAgent 12")
@@ -164,7 +164,7 @@ class MacCheckTest(unittest.TestCase):
         self.assertEqual((result["questions"], said in output.getvalue()), (["FontRegistryUIAgent"] * 2 + ["SecurityAgent"], True))
         output = io.StringIO()
         with self.assertRaises(subprocess.CalledProcessError):
-            self.check("macos-liquid", EVERYTHING, fails="LiquidKey", windows=windows, output=output)
+            self.check("macos-liquid", EVERYTHING, fails="app_worker", windows=windows, output=output)
         self.assertIn(said, output.getvalue())
         output = io.StringIO()
         _, result = self.check("macos-rust", EVERYTHING, windows=("SecurityAgent 7", ""), output=output)

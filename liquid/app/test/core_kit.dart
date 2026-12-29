@@ -8,7 +8,6 @@ import 'package:liquid/src/app.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/notifications/notification_settings.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/shortcuts/shortcut_store.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
 import 'package:liquid/src/workspace/page_views.dart';
@@ -57,7 +56,6 @@ class CoreKit({final bool statusBar = false, final int weekBegins = 0}) {
     bool app = false,
     bool fresh = false,
     SessionState? session,
-    ShortcutController? shortcuts,
     void Function()? before,
     bool settle = true,
     bool pdfRenderer = false,
@@ -94,7 +92,6 @@ class CoreKit({final bool statusBar = false, final int weekBegins = 0}) {
               home: AgentShell(
                 state: session ?? (statusBar ? SessionState(null) : null),
                 workspace: workspace,
-                shortcuts: shortcuts,
                 layout: layout,
                 notifications: notifications,
               ),

@@ -22,6 +22,7 @@ import 'package:liquid/src/rust/api/timeline.dart';
 import 'package:liquid/src/session/private_text.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
+import 'package:liquid/src/shortcuts/shortcut_store.dart';
 
 import 'fake_backend.dart';
 import 'fake_browser.dart';
@@ -183,7 +184,7 @@ class ChatBench(
       state: state,
       chatSettings: chat,
       shortcuts: switch (shortcuts) {
-        final shortcuts? => .memory(shortcuts),
+        final shortcuts? => ShortcutController(shortcuts),
         null => null,
       },
       notifications: notifications,
