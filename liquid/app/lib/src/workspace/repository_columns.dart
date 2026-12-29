@@ -25,12 +25,18 @@ RepositoryColumn _column(
   bool sortable = false,
 }) => (id: id, label: label, width: width, sortable: sortable);
 
-List<RepositoryColumn> columnsOf(BridgeSourceList list) => switch (list) {
+List<RepositoryColumn> columnsOf(
+  BridgeSourceList list, {
+  bool several = false,
+  bool mixed = false,
+}) => switch (list) {
   .pullRequests => [
     _column('title', 'Title', 0, sortable: true),
     _column('number', '#', 64, sortable: true),
     _column('status', 'Status', 160),
     _column('author', 'Author', 120, sortable: true),
+    if (several) _column('project', 'Project', 140),
+    _column('changes', 'Changes', 110),
     _column('review', 'Review', 150),
     _column('checks', 'Checks', 120),
     _column('updated', 'Updated', 96),
@@ -42,6 +48,8 @@ List<RepositoryColumn> columnsOf(BridgeSourceList list) => switch (list) {
   .issues => [
     _column('title', 'Title', 0, sortable: true),
     _column('number', '#', 72, sortable: true),
+    if (mixed) _column('status', 'Status', 110),
+    if (several) _column('project', 'Project', 140),
     _column('labels', 'Labels', 160),
     _column('assignees', 'Assignees', 140),
     _column('author', 'Author', 120, sortable: true),
@@ -59,9 +67,14 @@ List<RepositoryColumn> columnsOf(BridgeSourceList list) => switch (list) {
   ],
 };
 
+int _latestFirst(String at) =>
+    -(DateTime.tryParse(at)?.millisecondsSinceEpoch ?? 0);
+
 int compareRows(String column, RepositoryRow a, RepositoryRow b) {
   Comparable<dynamic> value(RepositoryRow row) => switch ((row, column)) {
     (_, 'number') => numberOf(row) ?? 0,
+    (IssueRow(:final summary), 'updated') => _latestFirst(summary.updated),
+    (IssueRow(:final summary), 'created') => _latestFirst(summary.created),
     (PullRequestRow pr, 'author') => pr.summary.author ?? '',
     (IssueRow issue, 'author') => issue.summary.author ?? '',
     (_, _) => row.title.toLowerCase(),
@@ -69,8 +82,13 @@ int compareRows(String column, RepositoryRow a, RepositoryRow b) {
   return value(a).compareTo(value(b));
 }
 
-String? threadTitleOf(RepositoryRow row, List<BridgeHostThread> threads) {
+String? threadTitleOf(
+  RepositoryRow row,
+  List<BridgeHostThread> threads, {
+  required bool several,
+}) {
   for (final listed in threads) {
+    if (several && listed.root != row.target.project) continue;
     final thread = listed.thread;
     final matches = switch (row) {
       PullRequestRow pr =>
@@ -89,8 +107,11 @@ Widget repositoryCell(
   RepositoryRow row,
   String column, {
   required List<BridgeHostThread> threads,
+  required bool several,
   required List<IssueThread> Function(IssueRow issue) issueThreads,
   required DateTime now,
+  LineCount? lines,
+  bool tagged = false,
 }) {
   final ws = context.ws;
   final muted = compactStyle(ws.textMuted);
@@ -110,17 +131,28 @@ Widget repositoryCell(
     (_, 'title') => Row(
       spacing: WsMetrics.space2,
       children: [
+        _mark(ws, row),
         Flexible(child: text(row.title, uiStyle(ws.text))),
+        if (tagged)
+          for (final label in _labelsOf(row).take(1)) _tag(ws, label),
         if (row case RemoteBranchRow(:final branch) when branch.default_)
-          Container(
-            padding: const .symmetric(horizontal: WsMetrics.space2),
-            decoration: roundedBox(ws.subtle),
-            child: text('Default'),
-          ),
+          _tag(ws, 'Default'),
       ],
     ),
     (PullRequestRow pr, 'number') => text('#${pr.summary.number}'),
     (PullRequestRow pr, 'author') => text(pr.summary.author ?? '—'),
+    (_, 'project') => text(projectNameOf(row)),
+    (PullRequestRow(), 'changes') =>
+      lines == null
+          ? text('—', compactStyle(faint))
+          : Row(
+              mainAxisSize: .min,
+              spacing: WsMetrics.space1,
+              children: [
+                Text('+${lines.added}', style: compactStyle(ws.success)),
+                Text('−${lines.removed}', style: compactStyle(ws.danger)),
+              ],
+            ),
     (PullRequestRow pr, 'status') => switch (pullRequestStatus(
       pr.summary,
       ws,
@@ -151,10 +183,11 @@ Widget repositoryCell(
     (PullRequestRow pr, 'created') => text(_age(pr.summary.created, now)),
     (PullRequestRow pr, 'updated') => text(_age(pr.summary.updated, now)),
     (PullRequestRow pr, 'thread') => text(
-      threadTitleOf(pr, threads) ?? '—',
+      threadTitleOf(pr, threads, several: several) ?? '—',
       compactStyle(faint),
     ),
     (IssueRow issue, 'number') => text(issue.summary.displayKey),
+    (IssueRow issue, 'status') => text(issue.summary.stateName),
     (IssueRow issue, 'labels') => text(issue.summary.labels.join(', ')),
     (IssueRow issue, 'assignees') => text(issue.summary.assignees.join(', ')),
     (IssueRow issue, 'author') => text(issue.summary.author ?? '—'),
@@ -177,11 +210,49 @@ Widget repositoryCell(
       },
     ),
     (RemoteBranchRow branch, 'thread') => text(
-      threadTitleOf(branch, threads) ?? '—',
+      threadTitleOf(branch, threads, several: several) ?? '—',
       compactStyle(faint),
     ),
     _ => const SizedBox.shrink(),
   };
+}
+
+String projectNameOf(RepositoryRow row) => switch (row) {
+  PullRequestRow(:final summary) =>
+    summary.project?.split(RegExp(r'[/\\]')).last ?? summary.repository,
+  IssueRow(:final summary) => summary.projectTitle,
+  RemoteBranchRow() => '—',
+};
+
+List<String> _labelsOf(RepositoryRow row) => switch (row) {
+  PullRequestRow(:final summary) => summary.labels,
+  IssueRow(:final summary) => summary.labels,
+  RemoteBranchRow() => const [],
+};
+
+Widget _tag(WsPalette ws, String label) => Container(
+  constraints: const BoxConstraints(maxWidth: 96),
+  padding: const .symmetric(horizontal: WsMetrics.space2),
+  decoration: roundedBox(ws.subtle),
+  child: OneLine(label, smallStyle(ws.textMuted)),
+);
+
+Widget _mark(WsPalette ws, RepositoryRow row) {
+  final (icon, tone) = switch (row) {
+    PullRequestRow(:final summary) => switch (pullRequestPresentation(
+      summary.state,
+      summary.draft,
+      ws,
+    )) {
+      final shown => (shown.icon, shown.tone),
+    },
+    IssueRow(:final summary) => (
+      LucideIcons.circleDot,
+      summary.state == 'open' ? ws.success : ws.textMuted,
+    ),
+    RemoteBranchRow() => (LucideIcons.gitBranch, ws.textMuted),
+  };
+  return ExcludeSemantics(child: SmallIcon(icon, tone));
 }
 
 Widget _checks(WsPalette ws, String? state) {
@@ -248,7 +319,7 @@ String spokenRow(RepositoryRow row, DateTime now) => switch (row) {
   IssueRow(:final summary) => [
     'Issue ${summary.displayKey}',
     summary.title,
-    summary.state,
+    summary.stateName,
     ?(summary.author == null ? null : 'by ${summary.author}'),
     ?_spokenUpdate(summary.updated, now),
   ].join(', '),

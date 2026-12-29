@@ -564,13 +564,17 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   final projectGits = <String, FakeGit>{};
+  final listedRemotes = <String, String?>{};
 
   @override
   GitBackend git(String root) =>
       (projectGits[root] ?? gitBackend)._openIn(this);
 
   @override
-  GitBackend listedGit(String root) => git(root);
+  GitBackend listedGit(String root, {String? remote}) {
+    listedRemotes[root] = remote;
+    return git(root);
+  }
 
   @override
   Future<List<BridgeProvider>> providers() async {
@@ -2720,6 +2724,8 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
     return issuePage;
   }
 
+  final commentedOn = <IssueRef>[];
+
   @override
   Future<void> commentOnIssue(
     IssueRef reference,
@@ -2727,6 +2733,7 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
     String? audience,
   }) async {
     await hook('commentOnIssue');
+    commentedOn.add(reference);
     calls.add(
       'issue ${reference.key} comment $body${audience == null ? '' : ' to $audience'}',
     );
@@ -3490,8 +3497,13 @@ BridgeQuestion questionOf(
   custom: true,
 );
 
-BridgeStatistics statisticsOf({List<BridgeTurnStatistics> turns = const []}) =>
-    BridgeStatistics(models: const [], tools: const [], turns: turns);
+BridgeStatistics statisticsOf({int turns = 0}) => BridgeStatistics(
+  turns: turns,
+  input: 0,
+  output: 0,
+  workingMs: 0,
+  failed: 0,
+);
 
 BridgeFileChange fileOf(
   String path, {
@@ -3606,8 +3618,10 @@ PullRequestAbilities abilitiesOf({
   bool stackAutoMerge = false,
   bool stackRebase = false,
   bool artifacts = false,
+  List<String> denied = const [],
 }) => PullRequestAbilities(
   actions: const [],
+  denied: denied,
   editComment: false,
   inlineComment: false,
   rangeComment: false,

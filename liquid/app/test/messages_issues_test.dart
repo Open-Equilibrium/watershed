@@ -2,16 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/issue_views.dart';
-import 'package:liquid/src/agent/issues_page.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/device_views.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'messages_kit.dart';
 
 const _problem =
     'Meta-Harness speaks API version 1; this client needs 2. Restart Meta-Harness, or update whichever side is older.';
@@ -22,6 +22,7 @@ IssueSummary issueOf({
   required int number,
   required String title,
   String state = 'open',
+  String? stateName,
   String? host,
   String project = 'project-1',
   String projectTitle = 'acme-api',
@@ -40,7 +41,7 @@ IssueSummary issueOf({
   url:
       'https://github.com/owner/repo/issues/$number${host == null ? '' : '?$host'}',
   state: state,
-  stateName: state == 'open' ? 'Open' : 'Closed',
+  stateName: stateName ?? (state == 'open' ? 'Open' : 'Closed'),
   author: 'octo',
   updated: '2026-11-16T10:00:00.000Z',
   labels: const ['bug'],
@@ -151,12 +152,13 @@ BridgeIssueCandidates labelChoices(List<String> labels) =>
 void main() {
   setUp(() {
     ChatMarkdown.read = (text) => plainMarkdown(text, true);
-    issueViews
-      ..value = const []
-      ..remembered = const IssueFilters();
+    issueViews.restore(null);
   });
 
   late SessionState state;
+
+  Future<void> show(WidgetTester tester, SessionState state) =>
+      mountMessagesList(tester, state, issueViews, size: const Size(800, 1200));
 
   Future<FakeGit> pumpPage(
     WidgetTester tester, {
@@ -177,13 +179,7 @@ void main() {
         ..gitProjectsError = gitProjectsError,
     )..chooseStartRoot(root);
     addTearDown(state.dispose);
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: IssuesPage(state: state, onClose: () {}),
-      ),
-      size: const Size(1000, 1200),
-    );
+    await show(tester, state);
     return git;
   }
 
@@ -213,13 +209,6 @@ void main() {
       ..issuePage = older ?? git.issuePage;
     await tap(tester, find.text('Crash on start'));
     return git;
-  }
-
-  Future<void> pick(WidgetTester tester, String menu, List<String> path) async {
-    await tap(tester, find.byKey(Key(menu)));
-    for (final label in path) {
-      await tap(tester, find.text(label).last);
-    }
   }
 
   testWidgets('the list asks for the open thread\'s project in a Git thread '
@@ -314,18 +303,22 @@ void main() {
       truncated: false,
     );
     expect(git.calls.first, 'issues open all');
-    expectOne(find.textContaining('acme-api'));
-    await pick(tester, 'issue filters', ['State', 'Closed']);
+    expectOne(find.text('acme-api · read through This Mac'));
+    await pickIn(tester, 'filter', ['State', 'Closed']);
     expect(git.calls.last, 'issues closed all');
-    await pick(tester, 'issue filters', ['Involvement', 'Assigned to me']);
+    await pickIn(tester, 'filter', ['Involvement', 'Assigned to me']);
     expect(git.calls.last, 'issues closed assigned');
-    await pick(tester, 'issue filters', ['Labels', 'perf']);
+    await pickIn(tester, 'filter', ['Labels', 'perf']);
+    await tap(tester, inMenu('bug'));
+    expect(git.calls.last, 'issues closed assigned labels=perf,bug');
+    await tap(tester, inMenu('bug'));
     expect(git.calls.last, 'issues closed assigned labels=perf');
-    await pick(tester, 'issue filters', ['Assignee', 'ana']);
+    await closeMenu(tester);
+    await pickIn(tester, 'filter', ['Assignee', 'ana']);
     expect(git.calls.last, endsWith('assignee=ana'));
-    await pick(tester, 'issue sort', ['Newest']);
+    await pickIn(tester, 'sort', ['Newest']);
     expect(git.calls.last, endsWith('sort=created'));
-    await pick(tester, 'issue projects', ['web']);
+    await pickIn(tester, 'filter', ['Projects', 'web']);
     expect(git.calls.last, endsWith('hidden=project-2'));
   });
 
@@ -342,45 +335,105 @@ void main() {
         nextCursors: const [],
       ),
     );
-    expectOne(find.text('No issues under these filters.'));
+    expectOne(find.text('No issues yet.'));
     expectOne(find.text('No token.'));
-    await tester.enterText(find.byKey(const Key('issues search')), 'crash');
+    await tester.enterText(find.byKey(const Key('repository search')), 'crash');
     await tester.pumpAndSettle();
     expect(git.calls.last, 'issues open all crash');
-    expectOne(find.text('Nothing matches that.'));
+    expectOne(find.text('No results'));
   });
 
-  testWidgets('a host without a Git project says it has no trackers to read', (
+  testWidgets('one number in two trackers of a project is two issues, and a '
+      'comment goes to the one that is open', (tester) async {
+    final there = issueOf(number: 7, title: 'Crash there', host: 'gitlab.com');
+    final git = await pumpPage(tester, listing: listingOf([crash, there]));
+    await tester.binding.setSurfaceSize(const Size(1240, 900));
+    await tester.pumpAndSettle();
+    git.issueDetail = detailOf();
+    await tap(tester, find.text('Crash on start'));
+    git.issueDetail = detailOf(summary: there);
+    await tap(tester, find.text('Crash there'));
+    final comment = find.byKey(const Key('issue comment'));
+    await typeInto(tester, comment, 'Only there');
+    await tap(tester, find.text('Comment'));
+    expect(git.commentedOn, [there.reference]);
+  });
+
+  testWidgets('two labels picked while the first is still being saved both '
+      'stay', (tester) async {
+    final git = await pumpPage(tester, listing: listingOf([crash]));
+    git.issueChoices = labelChoices(['bug', 'perf']);
+    final slow = Completer<void>();
+    issueViews.saveTo = (_) => slow.future;
+    addTearDown(() => issueViews.saveTo = null);
+    await pickIn(tester, 'filter', ['Labels', 'bug']);
+    await tap(tester, inMenu('perf'));
+    await closeMenu(tester);
+    await tap(tester, find.text('Assigned to me'));
+    slow.complete();
+    await tester.pumpAndSettle();
+    expect(git.calls, contains('issues open all labels=bug,perf'));
+    expect(git.calls.last, 'issues open assigned');
+    expect(issueViews.chosen, 'Assigned to me');
+  });
+
+  testWidgets('a tracker held from last time can be removed although no '
+      'tracker answers', (tester) async {
+    issueViews.restore({
+      'filters': {'host': 'gitlab.com'},
+    });
+    final git = await pumpPage(tester);
+    expect(git.calls.last, 'issues open all host=gitlab.com');
+    await tap(tester, find.text('Tracker: gitlab.com'));
+    expect(git.calls.last, 'issues open all');
+  });
+
+  testWidgets('many hidden projects leave the rows their place on a phone', (
     tester,
   ) async {
+    issueViews.restore({
+      'filters': {
+        'hidden': [for (var at = 0; at < 40; at++) 'project-long-name-$at'],
+      },
+    });
+    await pumpPage(tester, listing: listingOf([crash]));
+    await tester.binding.setSurfaceSize(const Size(420, 800));
+    await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(find.text('Crash on start')).dy, lessThan(500));
+    expectOne(find.byTooltip('More'));
+  });
+
+  testWidgets('a host without a Git project says so', (tester) async {
     await pumpPage(tester, repository: false, gitProjects: const []);
-    expectOne(find.text('No trackers to read'));
+    expectOne(find.text('No Git projects in this workspace'));
     expectOne(
-      find.text('Add a project whose remote is on a supported tracker.'),
+      find.text(
+        'Add a project, and the issues from its repository appear here.',
+      ),
     );
-    expectNone(find.text('No issues under these filters.'));
+    expectNone(find.text('No issues yet.'));
   });
 
   testWidgets('a failed read of the host’s Git projects says the issues could '
-      'not be listed, not that no trackers are set up', (tester) async {
+      'not be listed, not that there are no projects', (tester) async {
     await pumpPage(
       tester,
       repository: false,
       gitProjectsError: StateError('offline'),
     );
     expectOne(find.text('Could not list issues.'));
-    expectNone(find.text('No trackers to read'));
+    expectNone(find.text('No Git projects in this workspace'));
   });
 
-  testWidgets('a host that goes offline is named with its problem once the '
-      'list reads again', (tester) async {
+  testWidgets('a host that goes offline is named with its problem', (
+    tester,
+  ) async {
     await pumpPage(tester, repository: false, gitProjects: const []);
     state.failHost(null, _problem);
-    await tester.enterText(find.byKey(const Key('issues search')), 'crash');
     await tester.pumpAndSettle();
     expectOne(find.text("Can’t reach This Mac"));
     expectOne(find.text(_problem));
-    expectNone(find.text('No trackers to read'));
+    expectNone(find.text('No Git projects in this workspace'));
   });
 
   testWidgets('an issue shows its activity, linked pull requests and older '
@@ -419,27 +472,12 @@ void main() {
     await tap(tester, find.text('Save'));
     expect(git.calls, contains('issue 7 update title=Crash at start'));
 
-    await pick(tester, 'issue labels', ['perf']);
+    await pickIn(tester, 'issue labels', ['perf']);
     expect(
       git.calls,
       contains('issue 7 update labels=good\u200dfirst,perf'),
       reason: 'labels go back to the tracker raw, not as shown',
     );
-  });
-
-  testWidgets('a saved view keeps the filters on this device and brings them '
-      'back', (tester) async {
-    final git = await pumpPage(tester);
-    await pick(tester, 'issue filters', ['Involvement', 'Assigned to me']);
-    await pick(tester, 'issue views', ['Save current view…']);
-    expectOne(find.text('Save issue view'));
-    await tester.enterText(find.byKey(const Key('issue view name')), 'Mine');
-    await tap(tester, find.text('Save'));
-    expect(issueViews.value.single.name, 'Mine');
-    await pick(tester, 'issue filters', ['Involvement', 'Everyone']);
-    expect(git.calls.last, 'issues open all');
-    await pick(tester, 'issue views', ['Mine']);
-    expect(git.calls.last, 'issues open assigned');
   });
 
   BridgeIssueListing pagedOf(
@@ -485,13 +523,23 @@ void main() {
       'again', (tester) async {
     Map<String, Object?>? saved;
     issueViews
-      ..remembered = const IssueFilters(state: 'closed')
+      ..restore({
+        'filters': {'state': 'closed'},
+      })
       ..saveTo = (json) async => saved = json;
     addTearDown(() => issueViews.saveTo = null);
     final git = await pumpPage(
       tester,
       listing: pagedOf(
-        [first, issueOf(number: 8, title: 'Slow merge', host: 'gitlab.com')],
+        [
+          first,
+          issueOf(
+            number: 8,
+            title: 'Slow merge',
+            host: 'gitlab.com',
+            stateName: 'In review',
+          ),
+        ],
         next: {'github.com project-1': 'g2'},
       ),
     );
@@ -499,22 +547,23 @@ void main() {
     expect(git.calls.first, 'issues closed all');
     expectOne(find.text('GitHub · github.com · 1 project'));
     expectOne(find.text('GitLab · gitlab.com · 2 projects'));
+    expectOne(find.text('In review'));
     git.failures['issuesMore'] = StateError('rate limited');
-    await tap(tester, find.text('Load more'));
-    expectOne(find.textContaining('rate limited'));
+    await tap(tester, find.text('Load more issues'));
+    expectOne(find.text('The next page did not load.'));
     git.failures.remove('issuesMore');
     await tap(tester, find.text('Retry'));
     expect(git.calls.last, 'issues closed all cursors=g2');
     expectOne(find.text('Lost draft'));
-    expectNone(find.text('Load more'));
+    expectNone(find.text('Load more issues'));
     git.calls.clear();
     await tap(tester, find.byTooltip('Refresh issues'));
     expect(git.calls, ['issues closed all', 'issues closed all cursors=g2']);
     expectOne(find.text('Lost draft'));
 
-    await pick(tester, 'issue filters', ['State', 'Open']);
+    await pickIn(tester, 'filter', ['State', 'Open']);
     expect(git.calls.last, 'issues open all');
-    expect((saved?['filters'] as Map?)?['state'], 'open');
+    expect(saved?['filters'], isNot(contains('state')));
     expectNone(find.text('Lost draft'));
   });
 
@@ -529,14 +578,14 @@ void main() {
     git.issuePages['g2'] = pagedOf([lost]);
     final slow = Completer<void>();
     git.gates['issuesMore'] = slow;
-    await tap(tester, find.text('Load more'));
+    await tap(tester, find.text('Load more issues'));
     expectOne(find.text('Loading…'));
-    await pick(tester, 'issue filters', ['State', 'Closed']);
+    await pickIn(tester, 'filter', ['State', 'Closed']);
     slow.complete();
     await tester.pumpAndSettle();
     git.gates.remove('issuesMore');
     expectNone(find.text('Loading…'));
-    await tap(tester, find.text('Load more'));
+    await tap(tester, find.text('Load more issues'));
     expect(git.calls.last, 'issues closed all cursors=g2');
     expectOne(find.text('Lost draft'));
 
@@ -550,77 +599,19 @@ void main() {
     expectOne(find.text('Lost draft'));
   });
 
-  test('saved views from before the name rules stay, and only a repeated or '
-      'empty name is dropped', () {
-    final long = 'L' * 90;
-    issueViews.restore({
-      'views': [
-        for (final name in [long, 'Mine', 'mine', 'Mine', ' '])
-          {'name': name, 'filters': const <String, Object?>{}},
-      ],
-    });
-    expect(
-      [for (final view in issueViews.value) view.name],
-      [long, 'Mine', 'mine'],
-    );
-  });
-
   testWidgets('the tracker filter lists each tracker host, keeps one that is '
       'not set up out of reach, and asks T3 for that host alone', (
     tester,
   ) async {
     final git = await pumpPage(tester, listing: pagedOf([first]));
-    await tap(tester, find.byKey(const Key('issue trackers')));
+    await pickIn(tester, 'filter', ['Tracker']);
     expectOne(find.text('GitHub (github.com)'));
     await tap(tester, find.text('Linear (linear.app)'));
     expect(git.calls.last, 'issues open all');
     await tap(tester, find.text('GitLab (gitlab.com)'));
     expect(git.calls.last, 'issues open all host=gitlab.com');
-    expect(issueViews.remembered.host, 'gitlab.com');
-    expectOne(find.text('GitLab (gitlab.com)'));
-  });
-
-  testWidgets('a saved view shows when the filters drift from it, takes the '
-      'new filters on Update, and is renamed under T3\'s name rules', (
-    tester,
-  ) async {
-    issueViews.value = [
-      (name: 'Team', filters: const IssueFilters(state: 'all')),
-    ];
-    await pumpPage(tester);
-    await pick(tester, 'issue filters', ['Involvement', 'Assigned to me']);
-    await pick(tester, 'issue views', ['Save current view…']);
-    expect(
-      tester
-          .widget<TextField>(find.byKey(const Key('issue view name')))
-          .controller!
-          .text,
-      'Issues Assigned to Me',
-    );
-    await tester.enterText(find.byKey(const Key('issue view name')), 'team ');
-    await tap(tester, find.text('Save'));
-    expectOne(find.text('A view with this name already exists.'));
-    await tester.enterText(find.byKey(const Key('issue view name')), 'Mine');
-    await tap(tester, find.text('Save'));
-    await pick(tester, 'issue filters', ['State', 'Closed']);
-    expectOne(find.text('Mine *'));
-    await pick(tester, 'issue views', ['Update saved view']);
-    expect(issueViews.value.last.filters.state, 'closed');
-    expectOne(find.text('Mine'));
-    await pick(tester, 'issue views', ['Rename view…']);
-    await tester.enterText(find.byKey(const Key('issue view name')), '');
-    await tap(tester, find.text('Save'));
-    expectOne(find.text('Enter a name for this view.'));
-    await tester.enterText(
-      find.byKey(const Key('issue view name')),
-      'Assigned',
-    );
-    await tap(tester, find.text('Save'));
-    expect(
-      [for (final view in issueViews.value) view.name],
-      ['Team', 'Assigned'],
-    );
-    expectOne(find.text('Assigned'));
+    await tap(tester, find.text('Tracker: GitLab (gitlab.com)'));
+    expect(git.calls.last, 'issues open all');
   });
 
   testWidgets('reactions on an issue and its comments change at once, name '
@@ -689,7 +680,7 @@ void main() {
       'closed', (tester) async {
     final git = await openCrash(tester, detail: detailOf(audiences: true));
     await typeInto(tester, find.byKey(const Key('issue comment')), 'Fixed.');
-    await pick(tester, 'issue comment audience', ['Reply to customer']);
+    await pickIn(tester, 'issue comment audience', ['Reply to customer']);
     await tap(tester, find.byTooltip('Back to the list'));
     await tap(tester, find.text('Crash on start'));
     expect(
@@ -727,13 +718,7 @@ void main() {
     addTearDown(state.dispose);
     await state.loadStart();
     await state.openThread('thread-1', root: acmeRoot);
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: IssuesPage(state: state, onClose: () {}),
-      ),
-      size: const Size(1000, 1200),
-    );
+    await show(tester, state);
     await tap(tester, find.text('Crash on start'));
     expectNone(find.byKey(const Key('issue linked threads')));
     git.issueThreadList = [
@@ -774,7 +759,11 @@ void main() {
               settled: false,
             ),
         ];
-      return FakeAgentHost(git: git)
+      return FakeAgentHost(
+          session: FakeSession()
+            ..gitBackend = FakeGit(status: gitStatusOf(repository: false)),
+          git: git,
+        )
         ..environment = environment
         ..gitProjectList = [acmeGitLabProject]
         ..threadList = [
@@ -789,13 +778,7 @@ void main() {
     addTearDown(state.dispose);
     await state.addHost('remote', there);
     await state.openThread('thread-1', root: acmeRoot);
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: IssuesPage(state: state, onClose: () {}),
-      ),
-      size: const Size(1000, 1200),
-    );
+    await show(tester, state);
     await tap(tester, find.text('Crash on start'));
     expectOne(find.byTooltip('Unlink from this thread'));
 
@@ -924,8 +907,7 @@ void main() {
     git
       ..issueChoices = labelChoices(['perf'])
       ..failures['issueCandidates'] = StateError('no token');
-    await tap(tester, find.byKey(const Key('issue filters')));
-    await tap(tester, find.text('Labels'));
+    await pickIn(tester, 'filter', ['Labels']);
     expectOne(find.text('perf'));
   });
 
@@ -938,8 +920,8 @@ void main() {
     final updating = Completer<void>();
     git.gates['updateIssue'] = updating;
     await tap(tester, find.text('Crash on start'));
-    await pick(tester, 'issue labels', ['perf']);
-    await pick(tester, 'issue labels', ['docs']);
+    await pickIn(tester, 'issue labels', ['perf']);
+    await pickIn(tester, 'issue labels', ['docs']);
     updating.complete();
     await tester.pumpAndSettle();
     expect(
@@ -963,7 +945,7 @@ void main() {
       'picker shows what the tracker holds', (tester) async {
     final git = await openCrash(tester, labels: const ['perf']);
     git.failures['updateIssue'] = StateError('refused');
-    await pick(tester, 'issue labels', ['perf']);
+    await pickIn(tester, 'issue labels', ['perf']);
     expectOne(find.text('good<U+200D>first'));
     expect(git.calls.where((call) => call == 'issue 7').length, 2);
   });
@@ -999,7 +981,7 @@ void main() {
     final git = await pumpPage(tester);
     final slow = Completer<void>();
     git.gates['issues'] = slow;
-    await pick(tester, 'issue filters', ['State', 'Closed']);
+    await pickIn(tester, 'filter', ['State', 'Closed']);
     final newer = listingOf(const []);
     git.issueListing = BridgeIssueListing(
       issues: const [],
@@ -1012,10 +994,10 @@ void main() {
       trackers: const [],
       nextCursors: const [],
     );
-    await pick(tester, 'issue filters', ['State', 'All']);
+    await pickIn(tester, 'filter', ['Involvement', 'Assigned to me']);
     slow.complete();
     await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const Key('issue projects')));
+    await pickIn(tester, 'filter', ['Projects']);
     expectOne(find.text('mobile'));
   });
 
@@ -1025,8 +1007,8 @@ void main() {
     await pumpPage(tester, gate: first);
     first.complete();
     await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const Key('issue projects')));
-    expectOne(find.text('acme-api'));
+    await pickIn(tester, 'filter', ['Projects']);
+    expect(find.text('acme-api'), findsNWidgets(2));
     expectOne(find.text('web'));
   });
 
@@ -1162,9 +1144,9 @@ void main() {
 
   testWidgets('the list is read again after an issue changed', (tester) async {
     final git = await openCrash(tester);
+    git.issueListing = listingOf(const []);
     await tap(tester, find.byKey(const Key('issue state')));
     await tap(tester, find.text('Closed').last);
-    git.issueListing = listingOf(const []);
     await tap(tester, find.byTooltip('Back to the list'));
     expectNone(find.text('Crash on start'));
   });
@@ -1216,11 +1198,8 @@ void main() {
     expectOne(find.text('On it.'));
 
     await tap(tester, find.byTooltip('Back to the list'));
-    issueViews.value = const [
-      (name: 'Closed ones', filters: IssueFilters(state: 'closed')),
-    ];
-    await tester.enterText(find.byKey(const Key('issues search')), 'crash');
-    await pick(tester, 'issue views', ['Closed ones']);
+    await tester.enterText(find.byKey(const Key('repository search')), 'crash');
+    await tap(tester, find.text('Closed'));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(git.calls.last, 'issues closed all');

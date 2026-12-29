@@ -6,6 +6,7 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/list_place.dart';
 import 'package:liquid/src/workspace/repository_reads.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
 
@@ -121,9 +122,11 @@ void main() {
     );
     final list = kit.workspace.repositoryLists.of('$source/pullRequests/open')
       ..bind(
-        reads: SessionRepositoryReads(session),
-        repository: watershedRepository,
-        environment: mac.environment,
+        RepositoryScope(
+          SessionRepositoryReads(session),
+          watershedRepository,
+          mac.environment,
+        ),
         onNotFound: () {},
       );
     await tester.runAsync(

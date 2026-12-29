@@ -4,20 +4,23 @@ import 'package:flutter/semantics.dart';
 import '../controls.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'list_place.dart';
 import 'repository_rows.dart';
 import 'repository_source_actions.dart';
 
 Widget? repositoryNoticeOf(
   WsPalette ws,
   RepositoryList list, {
-  required String host,
+  required ListScope scope,
   required String nouns,
   required CheckoutHost? other,
   required VoidCallback onRetry,
   required ValueChanged<CheckoutHost> onReadThrough,
-  required VoidCallback onChangeRepository,
-  required VoidCallback onRemoveSource,
+  required List<Widget> gone,
+  required VoidCallback? onSettings,
 }) {
+  final host = scope.host;
+  final forge = scope.forge ?? 'The forge';
   Widget notice(String text, [List<Widget> actions = const []]) => Semantics(
     key: const Key('repository notice'),
     liveRegion: true,
@@ -34,8 +37,18 @@ Widget? repositoryNoticeOf(
     retry,
   ];
   final checkAgain = SecondaryButton(label: 'Check again', onPressed: onRetry);
+  final kept = list.rows.isEmpty ? '' : ' Showing the last $nouns loaded.';
   return switch (list.problem) {
-    null => null,
+    null when list.notes.isEmpty => null,
+    null => notice(list.notes.join('\n'), [retry]),
+    .signedOut || .cliMissing when forge != 'GitHub' => notice(
+      ['$forge is not set up on $host.', ?list.problemText].join(' '),
+      [
+        if (onSettings != null)
+          SecondaryButton(label: 'Open Settings', onPressed: onSettings),
+        checkAgain,
+      ],
+    ),
     .signedOut => notice(
       'GitHub is not signed in on $host. Sign in from a terminal there:',
       [
@@ -55,21 +68,15 @@ Widget? repositoryNoticeOf(
     ]),
     .cliMissing => notice('Install the GitHub CLI (gh) on $host', [checkAgain]),
     .rateLimited => notice(
-      'GitHub’s rate limit is reached on $host. Refresh is available again in a minute.',
+      '$forge’s rate limit is reached on $host. Refresh is available again in a minute.',
     ),
-    .notFound => notice('Not found or no access', [
-      SecondaryButton(
-        label: 'Change repository…',
-        onPressed: onChangeRepository,
-      ),
-      SecondaryButton(label: 'Remove Source…', onPressed: onRemoveSource),
-    ]),
-    .unreachable => notice('Can’t reach $host.', elsewhere),
+    .notFound => notice('Not found or no access', gone),
+    .unreachable => notice('Can’t reach $host.$kept', elsewhere),
     .noCheckout => notice(
       'No checkout here. No project on $host has this repository as a remote.',
       elsewhere,
     ),
-    .other => notice(list.problemText ?? 'GitHub could not list the $nouns.', [
+    .other => notice(list.problemText ?? '$forge could not list the $nouns.', [
       retry,
     ]),
   };

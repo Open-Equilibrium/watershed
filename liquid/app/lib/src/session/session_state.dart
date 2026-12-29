@@ -42,7 +42,7 @@ import 'host_pins.dart';
 import 'issue_branch.dart';
 import 'model_favorites.dart';
 import 'model_names.dart';
-import 'other_git_hosts.dart';
+import 'git_hosts.dart';
 import 'panel_memory.dart';
 import 'private_text.dart';
 import 'projects.dart';
@@ -153,14 +153,14 @@ class SessionState {
     this.folders,
     PrivateText? privateText,
     this.chatSettings,
-    OtherGitHosts? otherGitHosts,
+    GitHosts? gitHosts,
     SidebarSettingsController? sidebar,
   }) : projects = projects ?? ProjectList(),
        reviewDrafts = privateText?.comments ?? ReviewDrafts(),
        stash = privateText?.stash ?? PromptStash(),
        recentSearches = privateText?.searches ?? RecentSearches(),
        panelMemory = privateText?.panels ?? PanelMemory(),
-       otherGitHosts = otherGitHosts ?? OtherGitHosts(),
+       gitHosts = gitHosts ?? GitHosts(),
        sidebar = sidebar ?? SidebarSettingsController(),
        main = null {
     _current = _newDraft(address: startsOn, environment: null, root: null);
@@ -179,7 +179,7 @@ class SessionState {
       recentSearches = shown.recentSearches,
       panelMemory = shown.panelMemory,
       chatSettings = shown.chatSettings,
-      otherGitHosts = shown.otherGitHosts,
+      gitHosts = shown.gitHosts,
       sidebar = shown.sidebar,
       openHost = shown.openHost,
       hostLabel = shown.hostLabel,
@@ -254,14 +254,13 @@ class SessionState {
 
   final ChatSettingsController? chatSettings;
 
-  final OtherGitHosts otherGitHosts;
+  final GitHosts gitHosts;
 
   final SidebarSettingsController sidebar;
 
-  late final ValueNotifier<bool> githubProjects =
-      main?.githubProjects ?? ValueNotifier(false);
-
   late final Map<String?, List<String>> _gitProjects = main?._gitProjects ?? {};
+  late final Map<String?, Map<String, String>> _gitRemotes =
+      main?._gitRemotes ?? {};
   late final repositoryPages = GitPages(this);
   late final Map<String?, int> _gitProjectReads = main?._gitProjectReads ?? {};
 
@@ -413,7 +412,6 @@ class SessionState {
       main?.toolsChanged ?? ValueNotifier(0);
   final composerMenu = ValueNotifier<ComposerMenu?>(null);
   final attachPaths = ValueNotifier<List<String>>(const []);
-  final statisticsOpen = ValueNotifier(false);
   final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);
   final _pending = <ThreadKey, List<BridgePreviewAnnotation>>{};
   final _sending = <ThreadKey, Object>{};
@@ -422,7 +420,6 @@ class SessionState {
   Uint8List? screenshotOf(BridgePreviewAnnotation annotation) =>
       _shots[annotation];
 
-  final scrollChatTo = ValueNotifier<int?>(null);
   final findAsked = ValueNotifier<FindAsked?>(null);
   final messageAsked = ValueNotifier<MessageAsked?>(null);
   late final ValueNotifier<TaskAsked?> taskAsked =
@@ -443,6 +440,8 @@ class SessionState {
   void tellUsageAccess(UsageAccessChange change) => _usageAccess.add(change);
   late final ValueNotifier<List<BridgeSnoozePreset>?> snoozePresets =
       main?.snoozePresets ?? ValueNotifier(null);
+  late final ValueNotifier<int> sourceControlSaved =
+      main?.sourceControlSaved ?? ValueNotifier(0);
 
   late final ValueNotifier<Map<(ThreadKey, String), int>> mcpSignedIn =
       main?.mcpSignedIn ?? ValueNotifier(const {});

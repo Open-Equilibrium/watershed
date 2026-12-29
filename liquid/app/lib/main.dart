@@ -5,14 +5,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import 'src/agent/issue_views.dart';
 import 'src/agent/layout_settings.dart';
 import 'src/agent/usage_preferences.dart';
 import 'src/browser/browser_capture.dart';
 import 'src/browser/browser_history.dart';
 import 'src/browser/browser_profiles.dart';
 import 'src/whiteboard/board_controller.dart';
-import 'src/workspace/moved_rows_notice.dart';
+import 'src/workspace/device_views.dart';
 import 'src/workspace/render/render_app.dart';
 import 'src/workspace/workspaces.dart';
 import 'src/agent_hosts/agent_hosts.dart';
@@ -25,7 +24,7 @@ import 'src/launch.dart';
 import 'src/links/incoming_links.dart';
 import 'src/notifications/notification_settings.dart';
 import 'src/notifications/system_notifications.dart';
-import 'src/session/other_git_hosts.dart';
+import 'src/session/git_hosts.dart';
 import 'src/session/private_text.dart';
 import 'src/session/projects.dart';
 import 'src/session/sidebar_settings.dart';
@@ -61,7 +60,7 @@ Future<void> main(List<String> args) async {
     first: launchProject(Platform.environment),
   );
   final chatSettings = await ChatSettingsController.load(kept('chat'));
-  final otherGitHosts = await OtherGitHosts.load(kept('git_hosts'));
+  final gitHosts = await GitHosts.load(kept('git_hosts'));
   final sidebar = await SidebarSettingsController.load(kept('sidebar'));
   final notifications = await NotificationSettingsController.load(
     kept('notifications'),
@@ -76,7 +75,7 @@ Future<void> main(List<String> args) async {
     startAddress: agentHosts.activeAddress,
     projects: projects,
     chatSettings: chatSettings,
-    otherGitHosts: otherGitHosts,
+    gitHosts: gitHosts,
     sidebar: sidebar,
     privateText: privateText,
   );
@@ -95,46 +94,38 @@ Future<void> main(List<String> args) async {
     (dir) => openWorkspace(dir, show: false),
     file: kept('workspaces'),
   );
-  final inkFile = kept('whiteboard');
-  final inks = SavedSettings<Map<String, Object?>>(
-    await inkFile.load() ?? const {},
-    inkFile.save,
-    'the Whiteboard colors',
-  );
+  Future<SavedSettings<Map<String, Object?>>> savedMap(
+    String name,
+    String what,
+  ) async {
+    final file = kept(name);
+    return SavedSettings(await file.load() ?? const {}, file.save, what);
+  }
+
+  final inks = await savedMap('whiteboard', 'the Whiteboard colors');
   boardTools
     ..restore(inks.value)
     ..saveTo = inks.change;
-  final issueViewsFile = kept('issue_views');
-  final issueViewsSaved = SavedSettings<Map<String, Object?>>(
-    await issueViewsFile.load() ?? const {},
-    issueViewsFile.save,
+  final issueViewsSaved = await savedMap(
+    'issue_views',
     'the saved issue views',
   );
   issueViews
     ..restore(issueViewsSaved.value)
     ..saveTo = issueViewsSaved.change;
-  final usageFile = kept('usage');
-  final usageSaved = SavedSettings<Map<String, Object?>>(
-    await usageFile.load() ?? const {},
-    usageFile.save,
-    'the Usage page choices',
+  final pullRequestViewsSaved = await savedMap(
+    'pull_request_views',
+    'the saved pull request views',
   );
+  pullRequestViews
+    ..restore(pullRequestViewsSaved.value)
+    ..saveTo = pullRequestViewsSaved.change;
+  final usageSaved = await savedMap('usage', 'the Usage page choices');
   usagePreferences
     ..restore(usageSaved.value)
     ..saveTo = usageSaved.change;
-  final movedRowsFile = kept('moved_rows');
-  final movedRowsSaved = SavedSettings<Map<String, Object?>>(
-    await movedRowsFile.load() ?? const {},
-    movedRowsFile.save,
-    'the repository notice',
-  );
-  movedRowsNotice
-    ..restore(movedRowsSaved.value)
-    ..saveTo = movedRowsSaved.change;
-  final browserFile = kept('browser_history');
-  final browserSaved = SavedSettings<Map<String, Object?>>(
-    await browserFile.load() ?? const {},
-    browserFile.save,
+  final browserSaved = await savedMap(
+    'browser_history',
     'the recently used pages',
   );
   chatSettings.keepBrowserPermissions();
@@ -181,11 +172,11 @@ Future<void> main(List<String> args) async {
         unread,
         inks,
         issueViewsSaved,
+        pullRequestViewsSaved,
         usageSaved,
         browserSaved,
         ...privateText.settings,
-        movedRowsSaved,
-        otherGitHosts,
+        gitHosts,
         sidebar,
       ],
       agentHosts: hosts,

@@ -841,6 +841,10 @@ impl AgentHost {
         Ok(GitCheckout::new(self.host.git(Path::new(&root))?))
     }
 
+    pub fn listed_git(&self, root: String, remote: String) -> GitCheckout {
+        GitCheckout::new(self.host.listed_git(root, remote))
+    }
+
     pub fn project(&self, root: String) -> Result<AgentProject, String> {
         let project = run(self.host.project(Path::new(&root)))?;
         Ok(AgentProject {
@@ -1526,7 +1530,7 @@ impl AgentSession {
     }
 
     pub fn statistics(&self) -> Result<BridgeStatistics, String> {
-        run(self.thread.statistics()).map(convert::statistics)
+        run(self.thread.statistics()).map(|read| convert::statistics(&read))
     }
 
     pub fn context(&self) -> Result<Option<BridgeContext>, String> {

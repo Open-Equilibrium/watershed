@@ -241,7 +241,7 @@ impl Git {
 
     fn pull_request_project<'a>(&self, shell: &'a Value) -> Result<(&'a Value, String), String> {
         let project = self
-            .project_in(shell)
+            .project_in(shell)?
             .ok_or("T3 has no project for this checkout")?;
         let repository =
             repository_of(project).ok_or("T3 knows no repository for this checkout's project")?;

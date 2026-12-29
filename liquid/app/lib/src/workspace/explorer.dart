@@ -16,6 +16,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../while_shown.dart';
 import '../rust/api/source.dart';
+import '../session/github_remote.dart';
 import '../session/session_state.dart';
 import 'agent_review.dart' show ReviewCount;
 import 'area_heading.dart';

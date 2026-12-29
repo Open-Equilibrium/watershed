@@ -2,12 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../agent/failures.dart';
 import '../agent/issue_detail.dart';
+import '../agent/issue_links.dart';
 import '../agent/pull_request_actions.dart' show openLabel;
 import '../agent/pull_request_checks.dart';
 import '../agent/pull_request_tab.dart';
 import '../agent/session_menus.dart';
 import '../controls.dart';
+import '../diff/diff_settings.dart';
 import '../editing/line_field.dart' show textFieldFocused;
 import '../rust/api/git.dart';
 import '../rust/third_party/meta_harness_core.dart';
@@ -16,13 +19,18 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'list_place.dart' show OpenCheckout;
 import 'repository_reads.dart';
 import 'repository_rows.dart';
 
 RepositoryRow? peekRowOf(RepositoryRow row) => switch (row) {
   PullRequestRow() || IssueRow() => row,
   RemoteBranchRow(:final branch) => switch (branch.pullRequest) {
-    final pr? => PullRequestRow(pr),
+    final pr? => PullRequestRow(
+      pr,
+      environment: row.target.environment,
+      project: row.target.project,
+    ),
     null => null,
   },
 };
@@ -34,10 +42,13 @@ class const RepositoryPeek({
   required final FocusNode focusNode,
   required final SessionState state,
   required final RepositoryRow row,
-  required final Future<RepositoryCheckout?> checkout,
+  required final OpenCheckout checkout,
   final bool expanded = false,
   final VoidCallback? onExpand,
   final String closeLabel = 'Close',
+  final bool over = false,
+  final DiffSettingsController? diffSettings,
+  final VoidCallback? onChanged,
   required final VoidCallback onClose,
 }) extends StatefulWidget {
   @override
@@ -49,8 +60,16 @@ class _RepositoryPeekState() extends State<RepositoryPeek> {
   var _reads = 0;
   var _asked = 0;
 
+  String get _what => widget.row is IssueRow ? 'issue' : 'pull request';
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(widget.state.tryRead(_opened, 'Could not read this $_what'));
+  }
+
   Future<_Opened?> _open() async {
-    final checkout = await widget.checkout;
+    final checkout = await widget.checkout();
     if (checkout == null) return null;
     final Object detail = switch (widget.row) {
       PullRequestRow(:final summary) => await checkout.git.pullRequest(
@@ -69,8 +88,7 @@ class _RepositoryPeekState() extends State<RepositoryPeek> {
       await next;
     } on Object catch (error) {
       if (!mounted || asked != _asked) return;
-      final what = widget.row is IssueRow ? 'issue' : 'pull request';
-      widget.state.notify(.error, 'Could not read this $what. $error');
+      widget.state.failed('Could not read this $_what', error);
       return;
     }
     if (!mounted || asked != _asked) return;
@@ -78,6 +96,11 @@ class _RepositoryPeekState() extends State<RepositoryPeek> {
       _opened = next;
       _reads++;
     });
+  }
+
+  Future<void> _changed() {
+    widget.onChanged?.call();
+    return _refresh();
   }
 
   KeyEventResult _key(KeyEvent event) {
@@ -112,7 +135,9 @@ class _RepositoryPeekState() extends State<RepositoryPeek> {
             child: FutureBuilder<_Opened?>(
               future: _opened,
               builder: (context, snapshot) {
-                if (snapshot.hasError) return _notice(ws, 'Could not read it.');
+                if (snapshot.hasError) {
+                  return _notice(ws, 'Could not read this $_what.');
+                }
                 if (!snapshot.hasData && snapshot.connectionState != .done) {
                   return _notice(ws, 'Loading…');
                 }
@@ -139,7 +164,8 @@ class _RepositoryPeekState() extends State<RepositoryPeek> {
                         base: summary.base,
                       ),
                       detail: detail,
-                      onRefresh: _refresh,
+                      onRefresh: _changed,
+                      diffSettings: widget.diffSettings,
                     ),
                   (IssueRow(), BridgeIssueDetail detail) => IssueDetailView(
                     state: widget.state,
@@ -147,9 +173,9 @@ class _RepositoryPeekState() extends State<RepositoryPeek> {
                     environment: opened.checkout.environment,
                     detail: detail,
                     reads: _reads,
-                    onChanged: () => unawaited(_refresh()),
+                    onChanged: () => unawaited(_changed()),
                   ),
-                  _ => _notice(ws, 'Could not read it.'),
+                  _ => _notice(ws, 'Could not read this $_what.'),
                 };
               },
             ),
@@ -175,10 +201,38 @@ class _RepositoryPeekState() extends State<RepositoryPeek> {
       child: Row(
         spacing: WsMetrics.space2,
         children: [
+          if (widget.over)
+            LiquidIconButton(
+              icon: LucideIcons.arrowLeft,
+              tooltip: 'Back to the list',
+              onPressed: widget.onClose,
+            ),
           SmallIcon(icon, ws.textMuted),
           Text(label, style: compactStyle(ws.textMuted)),
           _state(ws),
           const Spacer(),
+          if (widget.row is IssueRow) ...[
+            FutureBuilder<_Opened?>(
+              future: _opened,
+              builder: (context, snapshot) => switch (snapshot.data) {
+                (:final checkout, detail: final BridgeIssueDetail detail) =>
+                  IssueThreadLinks(
+                    key: ValueKey((checkout.git, detail.summary.reference)),
+                    state: widget.state,
+                    git: checkout.git,
+                    address: checkout.address,
+                    environment: checkout.environment,
+                    detail: detail,
+                  ),
+                _ => const SizedBox.shrink(),
+              },
+            ),
+            LiquidIconButton(
+              icon: LucideIcons.refreshCw,
+              tooltip: 'Refresh issue',
+              onPressed: () => unawaited(_refresh()),
+            ),
+          ],
           LiquidIconButton(
             icon: LucideIcons.externalLink,
             tooltip: openLabel(widget.row.url),
@@ -192,11 +246,12 @@ class _RepositoryPeekState() extends State<RepositoryPeek> {
               tooltip: widget.expanded ? 'Collapse' : 'Expand',
               onPressed: onExpand,
             ),
-          LiquidIconButton(
-            icon: LucideIcons.x,
-            tooltip: widget.closeLabel,
-            onPressed: widget.onClose,
-          ),
+          if (!widget.over)
+            LiquidIconButton(
+              icon: LucideIcons.x,
+              tooltip: widget.closeLabel,
+              onPressed: widget.onClose,
+            ),
         ],
       ),
     );

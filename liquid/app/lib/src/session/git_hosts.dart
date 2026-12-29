@@ -1,17 +1,17 @@
 import '../settings_file.dart';
 
-class OtherGitHosts([Set<String> value = const {}, SettingsFile? file])
+class GitHosts([Set<String> value = const {}, SettingsFile? file])
     extends SavedSettings<Set<String>> {
   this
     : super(
         value,
         file == null ? null : (hosts) => file.save({'hosts': hosts.toList()}),
-        'the agent hosts with Git projects outside GitHub',
+        'the agent hosts with Git projects',
       );
 
-  static Future<OtherGitHosts> load(SettingsFile file) async {
+  static Future<GitHosts> load(SettingsFile file) async {
     final hosts = (await file.load())?['hosts'];
-    return OtherGitHosts({
+    return GitHosts({
       if (hosts is List)
         for (final host in hosts)
           if (host is String) host,

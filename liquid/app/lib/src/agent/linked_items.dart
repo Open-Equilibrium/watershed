@@ -14,6 +14,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/list_place.dart' show OpenCheckout;
 import '../workspace/repository_peek.dart';
 import '../workspace/repository_rows.dart';
 import 'git_list.dart';
@@ -33,7 +34,7 @@ const _sources = {
 
 final _sort = ValueNotifier(LinkedSort.updated);
 
-typedef _Open = ({RepositoryRow row, Future<RepositoryCheckout?> checkout});
+typedef _Open = ({RepositoryRow row, OpenCheckout checkout});
 
 class const LinkedItemsTab({super.key, required final SessionState state})
     extends StatefulWidget {
@@ -86,7 +87,14 @@ class _LinkedItemsTabState() extends State<LinkedItemsTab> {
     }
     if (!mounted || opening != _opening) return;
     if (checkout == null) return openLink(_state, url);
-    _show(PullRequestRow(link.pullRequest), checkout);
+    _show(
+      PullRequestRow(
+        link.pullRequest,
+        environment: checkout.environment,
+        project: checkout.root,
+      ),
+      checkout,
+    );
   }
 
   void _openIssue(LinkedIssue link) {
@@ -113,6 +121,7 @@ class _LinkedItemsTabState() extends State<LinkedItemsTab> {
           assignees: const [],
           comments: 0,
         ),
+        environment: _thread.environment,
       ),
       (
         git: _thread.git.value.backend,
@@ -124,7 +133,7 @@ class _LinkedItemsTabState() extends State<LinkedItemsTab> {
   }
 
   void _show(RepositoryRow row, RepositoryCheckout checkout) =>
-      setState(() => _open = (row: row, checkout: Future.value(checkout)));
+      setState(() => _open = (row: row, checkout: () async => checkout));
 
   Future<void> _unlink(HostThread listed, LinkedPullRequest link) async {
     final HostThread(:host, :root, :thread) = listed;
@@ -147,7 +156,7 @@ class _LinkedItemsTabState() extends State<LinkedItemsTab> {
   Widget build(BuildContext context) {
     if (_open case final open?) {
       return RepositoryPeek(
-        key: ValueKey(open.row.url),
+        key: ValueKey(open.row.target),
         focusNode: _focus,
         state: _state,
         row: open.row,

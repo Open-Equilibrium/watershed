@@ -24,7 +24,6 @@ Future<void> showRepositoryAddDialog(
   required String area,
   String? parent,
   bool Function()? here,
-  bool checkGitHub = false,
 }) async {
   final model = RepositoryAddModel(
     sessions: sessions,
@@ -32,7 +31,6 @@ Future<void> showRepositoryAddDialog(
     area: area,
     parent: parent,
     here: here,
-    checkGitHub: checkGitHub,
   );
   unawaited(model.load());
   await showDialog<void>(

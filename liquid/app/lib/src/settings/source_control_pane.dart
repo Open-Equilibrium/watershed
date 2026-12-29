@@ -17,12 +17,16 @@ import 'number_field.dart';
 const _defaultGitFetchSeconds = 30;
 const _mostGitFetchSeconds = 86400;
 
-class const SourceControlPane({super.key, required final HostBackend host})
-    extends StatelessWidget {
+class const SourceControlPane({
+  super.key,
+  required final HostBackend host,
+  final VoidCallback? onSaved,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => HostSettingsPane(
     host: host,
     title: 'Source control & issues',
+    onSaved: onSaved,
     builder: (context, settings, save) => Column(
       crossAxisAlignment: .start,
       children: [
@@ -73,6 +77,14 @@ class const SourceControlPane({super.key, required final HostBackend host})
               ),
             ),
           ),
+        switchSetting(
+          reviewGuidesText,
+          key: const Key('review-guides'),
+          value: settings.reviewGuides,
+          onChanged: (on) => save(
+            BridgeHostSettingsPatch(reviewGuides: on, settleAfterOff: false),
+          ),
+        ),
         switchSetting(
           followPullRequestTemplatesText,
           key: const Key('follow-templates'),
@@ -247,7 +259,13 @@ const sourceControlWriterModelText = SettingText(
   'Model for commit messages, pull request text, and branch or bookmark names. When disabled, use the text generation model.',
 );
 
+const reviewGuidesText = SettingText(
+  'Review guides (beta)',
+  'Add a Guide tab to pull requests. An agent explains the changes and points out decisions that need review. The source control writer model reads the pull request, or Codex or Claude if that model cannot.',
+);
+
 const sourceControlTexts = [
+  reviewGuidesText,
   followPullRequestTemplatesText,
   sourceControlWriterModelText,
   githubAccountsText,

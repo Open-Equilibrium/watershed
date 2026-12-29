@@ -266,6 +266,8 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<List<SavedLimitSource>> limitSources();
 
+  Future<GitCheckout> listedGit({required String root, required String remote});
+
   Future<GitHubRepositoryLookup> lookupGithubRepository({
     required String repository,
   });

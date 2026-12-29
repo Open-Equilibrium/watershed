@@ -2,55 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/session_card_settings.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 
 import 'fake_backend.dart';
-
-BridgeStatistics sessionStatistics({int? toolMs = 261000}) => BridgeStatistics(
-  models: [
-    BridgeModelUsage(
-      model: 'anthropic/claude-sonnet-4-5',
-      usage: BridgeUsage(
-        input: 212000,
-        output: 18300,
-        cacheRead: 1580000,
-        cacheWrite: 41000,
-        reasoning: 0,
-      ),
-      responses: 41,
-    ),
-  ],
-  tools: const [
-    BridgeToolCalls(
-      name: 'bash',
-      succeeded: 16,
-      failed: 5,
-      cancelled: 0,
-      open: 0,
-    ),
-    BridgeToolCalls(
-      name: 'edit',
-      succeeded: 63,
-      failed: 1,
-      cancelled: 1,
-      open: 0,
-    ),
-  ],
-  turns: [
-    BridgeTurnStatistics(
-      number: 1,
-      prompt: 'Add a rate limit',
-      startedMs: 0,
-      endedMs: 872000,
-      models: const [],
-      toolMs: toolMs,
-      failed: 6,
-    ),
-  ],
-);
 
 const contextShown = SessionCardSettings(shown: {.context});
 
@@ -60,9 +16,14 @@ FakeSession sessionWith({
     window: 200000,
     compactsAt: 180000,
   ),
-  int? toolMs = 261000,
 }) => FakeSession()
-  ..stats = sessionStatistics(toolMs: toolMs)
+  ..stats = const BridgeStatistics(
+    turns: 12,
+    input: 1833000,
+    output: 18300,
+    workingMs: 872000,
+    failed: 1,
+  )
   ..contextWindow = window;
 
 void main() {
@@ -92,19 +53,41 @@ void main() {
     matching: finder,
   );
 
-  testWidgets('the card shows context and one Statistics row, which opens the '
-      'statistics view', (tester) async {
+  testWidgets('the card shows context and one Statistics row, whose tip opens '
+      'with a tap or the keyboard', (tester) async {
     await show(tester, sessionWith(), settings: contextShown);
 
     expect(inCard(find.text('Context')), findsOneWidget);
     expect(inCard(find.text('68.2 k / 200 k')), findsOneWidget);
-    expect(inCard(find.text('1.85 M')), findsNothing);
-    expect(inCard(find.text('14m 32s')), findsNothing);
-    expect(inCard(find.textContaining('6 failed · 86')), findsNothing);
-    expect(inCard(find.text('Statistics')), findsOneWidget);
+    expect(inCard(find.text('12 turns')), findsOneWidget);
+    final tip = find.textContaining(
+      '12 turns\n'
+      '1.83 M tokens in · 18.3 k out\n'
+      '14m 32s working time\n'
+      '1 failed tool',
+      findRichText: true,
+    );
+    expect(tip, findsNothing);
 
     await tester.tap(inCard(find.text('Statistics')));
     await tester.pumpAndSettle();
-    expect(state.statisticsOpen.value, isTrue);
+    expect(tip, findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(tip, findsNothing);
+
+    Focus.of(tester.element(inCard(find.text('Statistics')))).requestFocus();
+    await tester.pumpAndSettle();
+    expect(tip, findsOneWidget);
+  });
+
+  testWidgets('tokens nobody reported are not told as zero', (tester) async {
+    await show(tester, sessionWith()..stats = statisticsOf(turns: 1));
+    await tester.tap(inCard(find.text('Statistics')));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('1 turn\nNo tokens reported', findRichText: true),
+      findsOneWidget,
+    );
   });
 }

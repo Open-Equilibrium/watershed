@@ -44,6 +44,8 @@ pub struct BridgeHostSettings {
     pub keep_awake: bool,
     #[frb(default = false)]
     pub suggest_prompts: bool,
+    #[frb(default = false)]
+    pub review_guides: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,6 +105,7 @@ pub struct BridgeHostSettingsPatch {
     pub continue_after_restarts: Option<bool>,
     pub keep_awake: Option<bool>,
     pub suggest_prompts: Option<bool>,
+    pub review_guides: Option<bool>,
 }
 
 macro_rules! patched {
@@ -131,7 +134,7 @@ pub fn patched_host_settings(
         branch_name_instructions, worktree_keep_when, worktree_after, worktree_settled_after,
         worktree_on_delete, worktree_on_merge, worktree_unchanged, workflows,
         auto_update_providers, merge_method, remove_agent_credits, git_fetch_seconds,
-        continue_after_restarts, keep_awake, suggest_prompts
+        continue_after_restarts, keep_awake, suggest_prompts, review_guides
     )
 }
 

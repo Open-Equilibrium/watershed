@@ -35,6 +35,10 @@ impl Host {
     pub fn git(&self, root: &Path) -> Result<Git, String> {
         Ok(Git::new(self.clone(), Checkout::Project(text_path(root)?)))
     }
+
+    pub fn listed_git(&self, root: String, remote: String) -> Git {
+        Git::new(self.clone(), Checkout::Listed { root, remote })
+    }
 }
 
 fn started_as(requested: Option<&str>, id: String) -> Result<String, String> {

@@ -170,13 +170,13 @@ macro_rules! settings {
         $settings:ident, $patch:ident
         $(, part $part:ident: $part_settings:ident, $part_patch:ident)*
         $(, only_read $shown:ident: $shown_kind:ty = $shown_usual:expr, $shown_path:literal)*;
-        $($field:ident: $kind:ty = $usual:expr, $path:literal;)*
+        $($(#[$added:meta])? $field:ident: $kind:ty = $usual:expr, $path:literal;)*
     ) => {
         #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
         pub struct $settings {
             $(pub $part: $part_settings,)*
             $(pub $shown: $shown_kind,)*
-            $(pub $field: $kind,)*
+            $($(#[$added])? pub $field: $kind,)*
         }
 
         #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -246,6 +246,7 @@ settings! {
     continue_after_restarts: bool = true, "continueThreadsAfterServerUpdate";
     keep_awake: bool = true, "keepAwakeWhileAgentsWork";
     suggest_prompts: bool = false, "promptSuggestionsEnabled";
+    #[serde(default)] review_guides: bool = false, "reviewGuidesEnabled";
 }
 
 impl HostSettings {

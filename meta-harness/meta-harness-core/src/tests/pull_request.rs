@@ -92,7 +92,7 @@ async fn the_card_reads_the_pull_request_its_checks_and_what_the_viewer_may_do()
     let build = json!({"name": "build", "status": "failure", "description": "exit 1", "url": "ci"});
     listed["checks"][0] = build.clone();
     let (fake, pull) = read(detail(json!({})), listed).await;
-    let can = json!({"actions": ["merge", "ready"], "edit_comment": true, "update_methods": [],
+    let can = json!({"actions": ["merge", "ready"], "denied": ["close"], "edit_comment": true, "update_methods": [],
         "behind_by": null, "viewed_files": "host", "inline_comment": true,
         "range_comment": false, "reply": true, "resolve": true, "edit": false,
         "maintainer_edits": null, "label": null, "request_reviewers": null,
@@ -194,6 +194,10 @@ async fn the_card_offers_the_action_its_state_checks_and_permissions_allow() {
             "{pull}"
         );
     }
+    let silent = json!({"viewerPermissions": {"actions": null}});
+    let abilities = read(detail(silent), checks(&[])).await.1.abilities;
+    assert!(abilities.actions.contains(&"close".to_owned()));
+    assert!(abilities.denied.is_empty());
 }
 
 fn entry(number: u64, extra: Value) -> Value {
@@ -477,6 +481,38 @@ async fn the_prompts_bound_what_the_pull_request_says_and_count_the_checks_they_
     let prompt = pull.fix_prompt();
     assert!(prompt.starts_with("Fix the actionable findings on MR #42"));
     assert!(prompt.contains("\nNo unresolved review findings were returned"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pull_request_of_a_project_with_another_remote_is_neither_read_nor_changed() {
+    let nothing = || Reply::Value(json!({}));
+    let answers = vec![
+        (SHELL, shell()),
+        ("pullRequests.comment", nothing()),
+        ("pullRequests.detail", nothing()),
+        ("pullRequests.checks", nothing()),
+        ("git.preparePullRequestThread", nothing()),
+    ];
+    let (fake, git) = checkout(answers).await;
+    let same = git
+        .clone()
+        .listed("https://github.com/owner/repo.git".to_owned());
+    same.comment_on_pull_request(42, "Thanks").await.unwrap();
+    let respelled = git.listed("git@github.com:owner/repo.git".to_owned());
+    for refused in [
+        respelled.comment_on_pull_request(42, "Thanks").await,
+        respelled.pull_request(42).await.map(drop),
+        respelled
+            .check_out_pull_request("42", false)
+            .await
+            .map(drop),
+        respelled.pull_request_worktree("42").await.map(drop),
+    ] {
+        assert!(refused.unwrap_err().contains("Refresh the list"));
+    }
+    assert_eq!(fake.payloads("pullRequests.comment").len(), 1);
+    assert!(fake.payloads("pullRequests.detail").is_empty());
+    assert!(fake.payloads("git.preparePullRequestThread").is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -473,12 +473,7 @@ void main() {
       session
         ..calls.clear()
         ..failures['title'] = StateError('the title is locked')
-        ..stats = const BridgeStatistics(
-          models: [],
-          tools: [],
-          turns: [],
-          endedMs: 5,
-        )
+        ..stats = statisticsOf(turns: 5)
         ..turnList = [turnOf(1)];
       project.threadList = [threadOf('thread-1', title: 'Listed')];
       await emit(event(.turnCompleted, 1, turn: 1));
@@ -492,7 +487,7 @@ void main() {
         ],
       );
       expect(session.calls, contains(startsWith('changes ')));
-      expect(state.thread.statistics.value?.endedMs, 5);
+      expect(state.thread.statistics.value?.turns, 5);
       expect(state.recent.value.single.thread.title, 'Listed');
     });
 
