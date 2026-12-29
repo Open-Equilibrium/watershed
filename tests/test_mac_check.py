@@ -31,7 +31,7 @@ def names(steps, *kinds):
 
 class MacCheckTest(unittest.TestCase):
     def test_every_step_of_both_mac_jobs_runs_or_is_named_as_left_out(self) -> None:
-        left_out = {"macos-rust": [], "macos-liquid": ["Run the Liquid macOS app tests", "Start the Liquid macOS app"]}
+        left_out = {"macos-rust": ["Check Rust coverage on macOS"], "macos-liquid": ["Run the Liquid macOS app tests", "Start the Liquid macOS app"]}
         self.assertEqual(mac_check.mac_jobs(WORKFLOW), list(left_out))
         for job, expected in left_out.items():
             with self.subTest(job=job):
@@ -74,7 +74,7 @@ class MacCheckTest(unittest.TestCase):
 
     def test_a_condition_or_job_setting_it_does_not_know_is_refused(self) -> None:
         condition = "    if: needs.scope.outputs.macos_liquid == 'true'\n"
-        for new in ("    if: false\n", "    if: failure()\n", "", condition.replace("macos_liquid", "other"), condition.replace("==", "!="),
+        for new in ("    if: false\n", "    if: github.event_name == 'push'\n", "    if: failure()\n", "", condition.replace("macos_liquid", "other"), condition.replace("==", "!="),
                     f"{condition}    container: image\n", f"{condition}    strategy:\n      matrix:\n        a: [1]\n"):
             self.refused(condition, new)
         self.refused("\njobs:\n", "\ndefaults:\n  run:\n    shell: sh\n\njobs:\n")
@@ -133,7 +133,7 @@ class MacCheckTest(unittest.TestCase):
         ran, result = self.check("macos-rust", {**EVERYTHING, "rust": "false"})
         self.assertEqual([len(ran), result["result"], result["missing"]], [1, "passed", []])
         self.assertEqual([step["seconds"] for step in result["steps"]], [-1000])
-        self.assertEqual(result["unselected"], ["Check lints on macOS", "Check Rust coverage on macOS"])
+        self.assertEqual(result["unselected"], ["Check lints on macOS", "Run the affected Rust tests on macOS", "Check Rust coverage on macOS"])
         self.assertEqual((result["head"], result["base"], result["tree"]), ("h", "abc", "t"))
         ran, result = self.check("macos-rust", {**EVERYTHING, "macos_rust": "false"})
         self.assertEqual((ran, result["result"]), ([], "not selected"))

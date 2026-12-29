@@ -27,7 +27,7 @@ TEST_VARIABLE = "LIQUID_TESTS"
 WORKFLOW_KEYS = {"name", "on", "concurrency", "permissions", "env", "jobs"}
 JOB_KEYS = {"name", "needs", "if", "runs-on", "timeout-minutes", "env", "steps"}
 RUN_KEYS = {"name", "if", "run", "working-directory"}
-SCOPED = re.compile(r"needs\.scope\.outputs\.(\w+) == 'true'( \|\| github\.event_name == 'push')?")
+SCOPED = re.compile(r"needs\.scope\.outputs\.(\w+) == 'true'( \|\| github\.event_name == 'push'| && github\.event_name != 'push')?")
 APP_DATA = ("WebKit/{}", "Caches/{}", "HTTPStorages/{}", "HTTPStorages/{}.binarycookies", "Cookies/{}.binarycookies",
             "Saved Application State/{}.savedState", "Preferences/{}.plist")
 QUESTIONS = """
@@ -168,6 +168,8 @@ def job_environment(workflow, job, base):
 
 
 def selected(condition, scope, also_on_push):
+    if also_on_push and condition == "github.event_name == 'push'":
+        return False
     found = SCOPED.fullmatch(condition or "")
     if not found or bool(found[2]) != also_on_push or scope.get(found[1]) not in ("true", "false"):
         raise Refused(f"this check does not know the condition {condition}")
@@ -280,6 +282,7 @@ SETUP = {
     "Install pinned Zig and Ghostty source": ("3454b3d67129ff48", zig),
     "Finish the setup": ("wait-all", None),
     "Restore Rust build": ("actions/cache/restore key path restore-keys", None),
+    "Remove workspace builds before saving": ("64a21b4fdf5a251d", None),
     "Save Rust build": ("actions/cache/save key path", None),
     "Restore native builds": ("actions/cache/restore key path restore-keys", None),
     "Save native builds": ("actions/cache/save key path", None),

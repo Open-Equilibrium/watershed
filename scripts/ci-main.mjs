@@ -36,17 +36,22 @@ function hit(caches, key) {
   return caches.some(c => c.ref === "refs/heads/main" && c.key === key && c.version === version);
 }
 
+function ended(run, get) {
+  const jobs = complete(get(`actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`), "jobs");
+  return name => {
+    const found = jobs.filter(job => job.name === name);
+    return found.length === 1 ? found[0].conclusion : null;
+  };
+}
+
 function passed(run, { repo, now, event }, get) {
   const age = now - Date.parse(run.created_at);
   if (run.path !== ".github/workflows/ci.yml" || run.event !== event || run.repository.full_name !== repo ||
       run.head_repository.full_name !== repo) throw Error("different CI source");
   if (run.status !== "completed") throw Error(`run ${run.id} has not finished`);
   if (!(age >= 0 && age <= DAY)) throw Error(`run ${run.id} is older than 24 hours`);
-  const ran = complete(get(`actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`), "jobs");
-  const green = name => {
-    const found = ran.filter(job => job.name === name);
-    return found.length === 1 && found[0].conclusion === "success";
-  };
+  const result = ended(run, get);
+  const green = name => result(name) === "success";
   return green("Classify changes") ? Object.keys(GROUPS).filter(name => GROUPS[name].jobs.every(green)) : [];
 }
 
@@ -73,6 +78,18 @@ function merged({ base, sha, ...input }, get) {
   return { id: run.id, proven: passed(run, { ...input, event: "pull_request" }, get) };
 }
 
+function requireProvenBase({ history }, get) {
+  const runs = get("actions/workflows/ci.yml/runs?event=push&branch=main&per_page=100").workflow_runs;
+  for (const sha of history) {
+    const run = only(runs.filter(found => found.head_sha === sha), `run of main at ${sha}`);
+    const result = ended(run, get);
+    const mac = result("Classify changes") === "success" ? result(GROUPS.macos_rust.jobs[0]) : null;
+    if (mac === "success") return;
+    if (mac !== "skipped") throw Error(`main run ${run.id} does not prove macOS Rust`);
+  }
+  throw Error("no main run in reach ran macOS Rust");
+}
+
 export function reuse({ event, paths, selected, rust, native, now = Date.now(), ...input }, get = path => JSON.parse(execFileSync("gh",
   ["api", `repos/${input.repo}/${path}`], { timeout: 15000, maxBuffer: 2 ** 26, stdio: ["ignore", "pipe", "inherit"] }))) {
   const push = event === "push";
@@ -88,6 +105,14 @@ export function reuse({ event, paths, selected, rust, native, now = Date.now(), 
       console.error(`Run ${found.id} proves for tree ${input.tree}: ${found.proven.join(", ") || "nothing"}`);
     } catch (error) {
       console.error(`Not reused: ${error.message}`);
+    }
+  }
+  if (push && proven.has("macos_rust")) {
+    try {
+      requireProvenBase(input, get);
+    } catch (error) {
+      proven.delete("macos_rust");
+      console.error(`Running macos_rust in full: ${error.message}`);
     }
   }
   const pending = { ...selected };

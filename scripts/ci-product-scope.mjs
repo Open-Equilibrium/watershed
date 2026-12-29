@@ -22,6 +22,16 @@ const RULES = [
   [/^scripts\/(app_and_core\.py|code_comments\.py|mac_check\.py|native_test_failures\.py|design_tokens\.py|module_boundaries\.py|module_cycles\.txt|check-html-render\.mjs|check-decision-page\.mjs|list-tracked-files\.mjs|ci-runtime-summary\.mjs)$/, []],
 ];
 
+const READERS = [
+  [/^liquid\/app\/test\/css_conformance\//, ["liquid-app-runtime", "liquid-core", "liquid_bridge"]],
+  [/^liquid\/app\/(assets\/fonts\/excalifont\.ttf|lib\/src\/theme\/tokens\.g\.dart)$/, ["liquid-app-runtime"]],
+  [/^liquid\/liquid-cli\/skills\//, ["liquid_bridge", "meta-harness-core"]],
+  [/^(meta-harness\/t3\.lock|scripts\/package[-_]meta[-_]harness\.(mjs|py)|THIRD_PARTY_NOTICES\.md)$/, ["meta-harness-core"]],
+  [/^tests\/fixtures\/small\.sqlite$/, ["liquid_bridge"]],
+];
+
+export const readers = path => READERS.find(([pattern]) => pattern.test(path))?.[1] ?? [];
+
 function git(...args) {
   const result = spawnSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
   if (result.error) throw result.error;
@@ -36,6 +46,8 @@ export function classify(paths) {
     if (rule?.[1] === null) continue;
     tooling = true;
     for (const job of rule?.[1] ?? JOBS) jobs.add(job);
+    if (readers(path).length) jobs.add("rust");
+    if (readers(path).includes("meta-harness-core")) jobs.add("meta_harness");
   }
   return { tooling, ...Object.fromEntries(JOBS.map((job) => [job, jobs.has(job)])) };
 }
@@ -89,7 +101,8 @@ function main() {
   if (event === "workflow_dispatch") selected = { ...selected, macos_rust: false, macos_liquid: false };
   if (scope.tooling && reusable(event, sha)) {
     const [head, tree] = git("show", "-s", "--format=%H%n%T", "HEAD").stdout.trim().split("\n");
-    selected = reuse({ event, repo: env.GITHUB_REPOSITORY, base: sha, sha: head, tree, paths, selected,
+    const history = git("rev-list", "--first-parent", "--max-count=30", sha).stdout.trim().split("\n");
+    selected = reuse({ event, repo: env.GITHUB_REPOSITORY, base: sha, sha: head, tree, paths, history, selected,
       rust: env.RUST_HASH, native: env.NATIVE_HASH });
   }
   const outputs = { base: sha, ...scope, ...selected, product: JOBS.some((job) => scope[job]) };
