@@ -276,6 +276,7 @@ fn declare_fields(
             .any(|declared| declared.name == field.name)
         {
             database::remove_field(doc, table, &field.id)?;
+            index.forget(&field.id);
         }
     }
     let mut taken: HashSet<String> = current.iter().map(|field| field.name.clone()).collect();

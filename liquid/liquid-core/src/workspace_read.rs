@@ -5,8 +5,9 @@ use automerge::ROOT;
 use automerge::transaction::Transactable;
 
 use crate::database::Database;
-use crate::database_query::{self, Gone};
-use crate::grouping::{Group, Groups, SubGrouping, SubGroups};
+use crate::database_query::{self, Gone, QueryRow};
+use crate::distinct::Distinct;
+use crate::grouping::{self, Groups, Split, SubGrouping, SubGroups};
 use crate::model::{self, ICON, NAME, PAGE, VIEWS};
 use crate::row_move;
 use crate::store::Store;
@@ -20,26 +21,6 @@ use crate::{
 #[cfg(test)]
 thread_local! {
     pub(crate) static SCHEMAS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
-fn fill_groups(
-    groups: &mut [Group],
-    fill: impl FnOnce(&mut Vec<database::Row>) -> Result<(), Error>,
-) -> Result<(), Error> {
-    let counts: Vec<usize> = groups.iter().map(|group| group.rows.len()).collect();
-    let mut rows: Vec<database::Row> = groups
-        .iter_mut()
-        .flat_map(|group| std::mem::take(&mut group.rows))
-        .collect();
-    if rows.is_empty() {
-        return Ok(());
-    }
-    fill(&mut rows)?;
-    let mut rows = rows.into_iter();
-    for (group, count) in groups.iter_mut().zip(counts) {
-        group.rows = rows.by_ref().take(count).collect();
-    }
-    Ok(())
 }
 
 fn also(uses: Vec<Used>, more: impl IntoIterator<Item = Used>) -> Vec<Used> {
@@ -341,8 +322,8 @@ impl<S: Store> Workspace<S> {
                 limit: usize::MAX,
                 ..query.clone()
             };
-            let all = index.order(&database, &every, gone).every(index);
-            rows.totals = total::compute(&all, &database.fields, &query.totals);
+            let mut totals = index.totals(&database, &every, gone, (None, Split::whole()));
+            rows.totals = totals.pop().unwrap_or_default();
         }
         rows.uses = also(uses, self.fill_rows(reader, table, &mut rows.rows)?);
         Ok(rows)
@@ -403,40 +384,52 @@ impl<S: Store> Workspace<S> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let query = &database_query::checked(&database, query, self.today())?;
         let grouped = [database.field(field)?];
+        grouping::groupable(grouped[0])?;
         self.read_linked(&Permission::Owner, table, &grouped)?;
         let by_formula = database_query::computes(&database, query, &grouped);
-        let (mut groups, uses) = if by_formula
+        let (groups, rows, uses) = if by_formula
             || self.totals_filled(&Permission::Owner, table, &database, &query.totals)?
         {
             let mut query = query.clone();
             if !by_formula && query.limit == 0 {
                 query.sorts.clear();
             }
-            let (rows, mut uses) =
+            let (rows, uses) =
                 self.formula_rows(&Permission::Owner, table, &database, &query, &grouped)?;
+            let cells: Distinct = rows.iter().map(|row| row.value(field)).collect();
             let places = self.places(table, grouped[0], query.unit, query.empty_groups)?;
-            let mut groups = database_query::groups(&database, &query, field, places, rows);
-            fill_groups(&mut groups, |rows| {
-                let used =
-                    self.completed(&Permission::Owner, table, &database, query.limit, rows)?;
-                uses = also(std::mem::take(&mut uses), used);
-                Ok(())
-            })?;
-            (groups, uses)
+            let (mut groups, split) =
+                grouping::groups(places, &query, cells.values(), cells.rows());
+            if !query.totals.is_empty() {
+                for (group, members) in groups.iter_mut().zip(split.members(cells.rows())) {
+                    let members: Vec<_> = members.into_iter().map(|at| &rows[at]).collect();
+                    group.totals = total::compute(&members, &database.fields, &query.totals);
+                }
+            }
+            let mut rows = database_query::taken(rows, &grouping::picks(&groups));
+            let used =
+                self.completed(&Permission::Owner, table, &database, query.limit, &mut rows)?;
+            (groups, rows, also(uses, used))
         } else {
             let links = database_query::asked_links(&database, query.asked());
             let gone = self.gone_links(&Permission::Owner, table, links)?;
-            let order = self.database_index(table)?.1.order(&database, query, gone);
-            let rows = order.every(self.held_index(table).ok_or(Error::NotFound)?);
+            let (_, index) = self.database_index(table)?;
+            let order = index.order(&database, query, gone.clone());
+            let cells = index.distinct(field, &order);
             let places = self.places(table, grouped[0], query.unit, query.empty_groups)?;
-            let mut groups = database_query::groups(&database, query, field, places, rows);
-            let mut uses = Vec::new();
-            fill_groups(&mut groups, |rows| {
-                uses = self.fill_rows(&Permission::Owner, table, rows)?;
-                Ok(())
-            })?;
-            (groups, uses)
+            let rows = order.window(0, usize::MAX).map(|at| (cells.at(at), at));
+            let (mut groups, split) = grouping::groups(places, query, cells.values(), rows);
+            let (_, index) = self.database_index(table)?;
+            let split = (Some((field, &*cells)), split);
+            let totals = index.totals(&database, query, gone, split);
+            for (group, totals) in groups.iter_mut().zip(totals) {
+                group.totals = totals;
+            }
+            let mut rows = index.shown(&database, &grouping::picks(&groups));
+            let uses = self.fill_rows(&Permission::Owner, table, &mut rows)?;
+            (groups, rows, uses)
         };
+        let mut groups = grouping::filled(groups, rows);
         self.name_groups(&Permission::Owner, &grouped, groups.iter_mut())?;
         self.was_about(table);
         Ok(Groups {
@@ -455,25 +448,34 @@ impl<S: Store> Workspace<S> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let query = &database_query::checked(&database, query, self.today())?;
         let grouped = [database.field(field)?, database.field(&sub.field)?];
+        grouped.into_iter().try_for_each(grouping::groupable)?;
         self.read_linked(&Permission::Owner, table, &grouped)?;
-        let asked = (field, sub);
+        let limit = query.limit;
         let mut found = if database_query::computes(&database, query, &grouped) {
             let (rows, uses) =
                 self.formula_rows(&Permission::Owner, table, &database, query, &grouped)?;
             let places = self.both_places(table, grouped, query.unit, query.empty_groups)?;
-            let (found, mut rows) =
-                database_query::sub_groups(&database, query.limit, asked, places, &rows);
-            let used =
-                self.completed(&Permission::Owner, table, &database, query.limit, &mut rows)?;
+            let cells = [field, &sub.field]
+                .map(|field| -> Distinct { rows.iter().map(|row| row.value(field)).collect() });
+            let split = (0..rows.len()).map(|at| (cells.each_ref().map(|c| c.at(at)), at));
+            let values = cells.each_ref().map(Distinct::values);
+            let found = grouping::sub_groups(places, limit, sub, values, split);
+            let mut rows = database_query::taken(rows, &found.picks());
+            let used = self.completed(&Permission::Owner, table, &database, limit, &mut rows)?;
             found.filled(rows, also(uses, used))
         } else {
             let links = database_query::asked_links(&database, query.asked());
             let gone = self.gone_links(&Permission::Owner, table, links)?;
-            let order = self.database_index(table)?.1.order(&database, query, gone);
+            let (_, index) = self.database_index(table)?;
+            let order = index.order(&database, query, gone);
+            let cells = [field, &sub.field].map(|field| index.distinct(field, &order));
             let places = self.both_places(table, grouped, query.unit, query.empty_groups)?;
-            let rows = order.every(self.held_index(table).ok_or(Error::NotFound)?);
-            let (found, mut rows) =
-                database_query::sub_groups(&database, query.limit, asked, places, &rows);
+            let rows = order.window(0, usize::MAX);
+            let rows = rows.map(|at| (cells.each_ref().map(|c| c.at(at)), at));
+            let values = cells.each_ref().map(|cells| cells.values());
+            let found = grouping::sub_groups(places, limit, sub, values, rows);
+            let (_, index) = self.database_index(table)?;
+            let mut rows = index.shown(&database, &found.picks());
             let uses = self.fill_rows(&Permission::Owner, table, &mut rows)?;
             found.filled(rows, uses)
         };
@@ -512,6 +514,10 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         rows: &mut [database::Row],
     ) -> Result<Vec<Used>, Error> {
+        if rows.is_empty() {
+            self.was_about(table);
+            return Ok(Vec::new());
+        }
         let uses = calculation::fill(self, table, rows, None)?;
         self.finish_rows(reader, table, rows)?;
         self.count_comments(table, rows)?;
@@ -630,7 +636,7 @@ impl<S: Store> Workspace<S> {
         Ok(named)
     }
 
-    fn totals_filled(
+    pub(crate) fn totals_filled(
         &mut self,
         reader: &Permission,
         table: &BlockId,

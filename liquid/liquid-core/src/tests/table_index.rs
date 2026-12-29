@@ -4,6 +4,7 @@ use automerge::{ActorId, AutoCommit, ObjId, ObjType, ReadDoc};
 use super::wander::Dice;
 use super::*;
 use crate::database::{self, Index, ROWS_SOUGHT};
+use crate::row_order::Order;
 use crate::values::MAX_VALUES;
 use crate::{Cell, RowId};
 
@@ -123,6 +124,19 @@ fn change(doc: &mut AutoCommit, dice: &mut Dice) {
     }
 }
 
+fn stands(index: &mut Index, field: &str) -> (u64, Vec<(String, Option<Cell>)>) {
+    let field = crate::FieldId::stored(field);
+    let all = Order::Stored(index.rows.len());
+    let cells = index.distinct(&field, &all);
+    let values = cells.values();
+    let cells = cells.rows().map(|(value, _)| values[value].cloned());
+    let rows = index.row_ids().into_iter().map(|row| row.to_string());
+    (
+        index.version([&field].into_iter()),
+        rows.zip(cells).collect(),
+    )
+}
+
 type Told = (String, Vec<(String, Cell)>, bool);
 
 fn entries(index: &Index) -> Vec<Told> {
@@ -154,6 +168,7 @@ fn a_table_reads_in_one_walk_what_its_rows_read_one_by_one() {
         let mut there = crate::model::load(&here.save(), &ActorId::random()).unwrap();
         for _ in 0..6 {
             let mut index = Index::read(&here, &block).unwrap();
+            let known = KINDS.map(|field| stands(&mut index, field));
             for _ in 0..60 {
                 change(&mut here, &mut dice);
                 change(&mut there, &mut dice);
@@ -166,6 +181,16 @@ fn a_table_reads_in_one_walk_what_its_rows_read_one_by_one() {
             let walked = entries(&fresh);
             index.reread(&here, &block, &rows).unwrap();
             assert_eq!(walked, entries(&index), "seed {seed}");
+            for (field, (version, stood)) in KINDS.into_iter().zip(known) {
+                let (now, stands) = stands(&mut index, field);
+                let cells = walked.iter().map(|(_, cells, _)| {
+                    let mut cells = cells.iter().filter(|(known, _)| known == field);
+                    cells.next().map(|(_, cell)| cell.clone())
+                });
+                let ids = walked.iter().map(|(row, ..)| row.clone());
+                assert!(ids.zip(cells).eq(stands.iter().cloned()), "seed {seed}");
+                assert!(now > version || stands == stood, "seed {seed}");
+            }
             assert_eq!(index.gone, fresh.gone, "seed {seed}");
             assert_eq!(index.values, fresh.values, "seed {seed}");
             let there = Index::read(&there, &block).unwrap();
