@@ -105,6 +105,10 @@ impl State {
         self.update.as_ref()?.stuck.as_deref()
     }
 
+    pub fn has_way_back(&self) -> bool {
+        self.before.is_some()
+    }
+
     fn check_settled(&self) -> Result<(), String> {
         if self.update.is_none() {
             return Ok(());
@@ -240,6 +244,17 @@ impl Installation {
 
     pub(crate) fn settled(&self) -> Result<State, String> {
         Ok(self.settled_file()?.0)
+    }
+
+    pub(crate) fn removable(&self) -> Result<State, String> {
+        if let Some(state) = self.state()?
+            && let Some(update) = &state.update
+            && update.stuck.is_some()
+            && self.reserved(&update.home)?.is_none()
+        {
+            return Ok(state);
+        }
+        self.settled()
     }
 
     pub(crate) fn settled_file(&self) -> Result<(State, Option<Vec<u8>>), String> {

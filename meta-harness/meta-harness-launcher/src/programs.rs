@@ -46,7 +46,7 @@ impl Installation {
 
 impl Held {
     pub fn check_removal(&self) -> Result<(), String> {
-        self.installation.settled()?;
+        self.installation.removable()?;
         for name in PROGRAMS {
             self.owns(&self.installation.beside_launcher(name))?;
         }
@@ -95,7 +95,7 @@ impl Held {
             stay.push(program);
             Ok(())
         };
-        let current = self.installation.settled()?.current;
+        let current = self.installation.removable()?.current;
         let folders = self
             .placed(true)
             .map_err(|e| could_not_remove(&versions, &e))?;

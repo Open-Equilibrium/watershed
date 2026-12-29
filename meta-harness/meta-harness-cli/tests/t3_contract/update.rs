@@ -171,7 +171,7 @@ impl Host {
         let versions = fs::read_dir(self.installation.versions()).unwrap();
         let folders = versions.filter(|entry| entry.as_ref().unwrap().path().is_dir());
         assert_eq!(folders.count(), 1, "{said}");
-        assert!(!self.path("home/update").exists(), "{said}");
+        assert!(!self.path("home/.meta-update").exists(), "{said}");
     }
 
     async fn runs(&self) {
@@ -292,7 +292,7 @@ async fn a_person_updates_from_a_signed_release_and_goes_back() {
     while host.installation.hold().is_err() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    assert!(!host.path("home/update").exists());
+    assert!(!host.path("home/.meta-update").exists());
 
     let fails = "#!/bin/sh\n[ \"$1\" = serve ] && exit 1\nexec \"$PIN\" \"$@\"\n";
     let fails = fails.replace("$PIN", t3().to_str().unwrap());

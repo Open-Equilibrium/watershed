@@ -33,7 +33,7 @@ struct Downloads(PathBuf);
 
 impl Downloads {
     fn of(home: &Path) -> Self {
-        Self(home.join("update"))
+        Self(home.join(".meta-update"))
     }
 }
 
@@ -323,6 +323,8 @@ fn told(state: &State, goes_back: bool) -> Result<(), String> {
             ));
         }
         println!("{ended}");
+    } else if !state.has_way_back() {
+        return Err(reason);
     } else if !reason.is_empty() {
         return Err(format!(
             "{reason} Its threads may already have begun, so Meta-Harness {version} and its data \

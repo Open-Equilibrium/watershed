@@ -451,17 +451,37 @@ async fn no_other_installation_opens_the_home_before_an_interrupted_trial_has_en
 }
 
 #[tokio::test]
-async fn an_update_whose_home_was_given_away_puts_nothing_back() {
+async fn without_its_record_an_update_never_selects_the_older_version() {
     let root = updating("", "changes the databases\nhangs");
     let stop = root.said("1.5.0 try", "1.5.0 try");
     assert_eq!(root.launch(stop).await, Ok(0));
     fs::remove_file(root.path("home/trial.json")).unwrap();
-    root.does("1.4.0", "ends");
+    root.does("1.5.0", "ends");
     assert_eq!(root.run().await, Ok(7));
     assert_eq!(root.read(DATABASE).as_deref(), Some("after"));
     let copy = root.read("home/before-update/meta-harness.sqlite");
     assert_eq!(copy.as_deref(), Some("before"));
-    assert!(failure(&root).contains("stay as they are"));
+    let state = root.state();
+    assert_eq!(state.current, "1.5.0_1");
+    assert_eq!(state.previous.as_deref(), Some("1.4.0_1"));
+    let refused = state.way_back(&root.path(HOME)).unwrap_err();
+    assert!(refused.contains("no update to go back from"), "{refused}");
+
+    let mixed = updating("", "");
+    mixed.interrupted(Phase::GoingBack, 1);
+    fs::remove_file(mixed.path("home/trial.json")).unwrap();
+    assert!(mixed.held().check_removal().is_err());
+    for _ in 0..2 {
+        let error = mixed.run().await.unwrap_err();
+        assert!(error.contains("`meta uninstall`"), "{error}");
+        assert_eq!(mixed.state().update.unwrap().phase, Phase::GoingBack);
+        assert!(mixed.log().is_empty());
+    }
+    let held = mixed.held();
+    assert_eq!(held.check_removal(), Ok(()));
+    held.remove().unwrap();
+    assert_eq!(mixed.read(DATABASE).as_deref(), Some("before"));
+    mixed.install("1.5.0", "").unwrap();
 }
 
 #[tokio::test]
@@ -670,6 +690,22 @@ async fn a_return_leaves_a_linked_file_that_no_version_made() {
     assert_put_back(&root, "before");
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn a_return_with_linked_copies_is_refused_before_it_begins() {
+    let root = updating("", "changes the databases\nends");
+    assert_eq!(root.run().await, Ok(7));
+    let before = root.state();
+    let copies = root.path("home/before-update");
+    fs::rename(&copies, root.path("elsewhere")).unwrap();
+    std::os::unix::fs::symlink(root.path("elsewhere"), copies).unwrap();
+    let refused = root
+        .installation()
+        .go_back_at_the_next_start(&root.path(HOME));
+    assert!(refused.unwrap_err().contains("put the folder itself back"));
+    assert_eq!(root.state(), before);
+}
+
 #[tokio::test]
 async fn a_return_that_cannot_go_on_says_what_to_do_and_then_starts() {
     let root = updating("", "changes the databases\nends");
@@ -691,8 +727,10 @@ async fn a_return_that_cannot_go_on_says_what_to_do_and_then_starts() {
         "{error}"
     );
     fs::remove_file(record).unwrap();
+    root.does("1.5.0", "ends");
     assert_eq!(root.run().await, Ok(7));
     assert_eq!(root.read(DATABASE).as_deref(), Some("after"));
+    assert_eq!(root.state().version(), "1.5.0");
     let last = root.state().last.unwrap().failed.unwrap();
     assert!(last.contains("the databases stay as they are"), "{last}");
 }

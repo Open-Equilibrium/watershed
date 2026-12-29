@@ -255,27 +255,45 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
         let update = state.update.as_mut().ok_or(INTERRUPTED)?;
         let failed = Some(update.failed.get_or_insert(failed).clone());
         let Some(mut reservation) = self.installation.reserved(&update.home)? else {
-            let failed = failed.map(|failed| match update.phase {
-                Phase::Copying => format!("{failed}{AS_BEFORE}"),
-                _ => format!(
-                    "{failed} {} no longer names this installation, so nothing was put back and \
-                     the databases stay as they are. Copies from before the update may still be \
-                     in {}.",
-                    home::reservation_file(&update.home).display(),
-                    copies::COPIES
-                ),
+            if update.phase == Phase::Copying {
+                let failed = failed.map(|failed| format!("{failed}{AS_BEFORE}"));
+                return end(held, state, None, failed);
+            }
+            let trial = home::reservation_file(&update.home);
+            let (to, before) = (version_of(&update.to), version_of(&state.current));
+            let untouched = update.returning == 0
+                || copies::check_owner(&update.databases, self.installation.prefix())
+                    .and_then(|()| copies::check_whole(&update.copied, 0))
+                    .is_ok();
+            if !untouched {
+                return Err(format!(
+                    "{} no longer names this installation, and some databases may already be those \
+                     from before the update, so nothing was changed or started. Copy {} to a safe \
+                     place, run `meta uninstall`, which keeps the data, and install Meta-Harness \
+                     {to} again, or {before} if {to} refuses the data.",
+                    trial.display(),
+                    update.home.display()
+                ));
+            }
+            let failed = failed.map(|failed| {
+                format!(
+                    "{failed} {} no longer names this installation, so nothing was put back: the \
+                     databases stay as they are, and Meta-Harness {to} stays with them. If it \
+                     refuses them, run `meta uninstall`, which keeps the data, and install \
+                     {before} again.",
+                    trial.display()
+                )
             });
-            return end(held, state, None, failed);
+            return end(held, state, Some(Vec::new()), failed);
         };
         let returned = failed.as_ref().map(|failed| format!("{failed}{AS_BEFORE}"));
         let update = update.clone();
         let trial = home::reservation_file(&update.home);
-        let current = version_of(&state.current).to_owned();
         let advise = |reason| {
             format!(
                 "{reason} Nothing starts until the data is back, and each start tries again. If \
-                 this cannot be solved, delete {}: the databases then stay as they are, and \
-                 Meta-Harness {current} starts if it can read them.",
+                 this cannot be solved, delete {}: then nothing more is put back, and the next \
+                 start goes on with the databases as they are or says what to do.",
                 trial.display()
             )
         };
@@ -396,7 +414,7 @@ fn end(
     });
     if let Some(makes) = kept {
         ended.previous = Some(std::mem::replace(&mut ended.current, update.to));
-        ended.before = Some(Before {
+        ended.before = (!makes.is_empty()).then_some(Before {
             home: update.home,
             databases: update.databases,
             copied: update.copied,

@@ -94,11 +94,12 @@ fn owner(installation: &Path) -> Vec<u8> {
 pub(crate) fn check_owner(folders: &[PathBuf], installation: &Path) -> Result<(), String> {
     for folder in folders {
         let copies = folder.join(COPIES);
-        let theirs = fs::read(copies.join(MARK)).is_ok_and(|mark| mark == owner(installation));
-        if !theirs {
+        let marked = || fs::read(copies.join(MARK)).is_ok_and(|mark| mark == owner(installation));
+        if !is_ours(&copies).unwrap_or(false) || !marked() {
             return Err(format!(
-                "{} no longer holds the copies this installation made. Another update of this \
-                 data, or somebody, replaced them.",
+                "{} is no longer the folder with the copies this installation made. Another update \
+                 of this data, or somebody, replaced it. If you moved it, put the folder itself \
+                 back.",
                 copies.display()
             ));
         }
@@ -190,15 +191,6 @@ pub(crate) fn put_back(
         move |e: io::Error| format!("Could not put back {file}: {e}")
     };
     check_whole(copied, returning)?;
-    for folder in folders {
-        for entry in entries(folder).map_err(failed(folder))? {
-            let file = entry.path();
-            let is_folder = entry.file_type().map_err(failed(&file))?.is_dir();
-            if !is_folder && !copied.contains(&file) && is_made(home, &file, makes) {
-                Step::RemoveFile(&file).take().map_err(failed(&file))?;
-            }
-        }
-    }
     for (index, file) in copied.iter().enumerate() {
         let copy = copy_of(file);
         if !is_file(&copy).map_err(failed(file))? {
@@ -215,6 +207,13 @@ pub(crate) fn put_back(
         .map_err(failed(file))?;
     }
     for folder in folders {
+        for entry in entries(folder).map_err(failed(folder))? {
+            let file = entry.path();
+            let is_folder = entry.file_type().map_err(failed(&file))?.is_dir();
+            if !is_folder && !copied.contains(&file) && is_made(home, &file, makes) {
+                Step::RemoveFile(&file).take().map_err(failed(&file))?;
+            }
+        }
         Step::Flush(folder).take().map_err(failed(folder))?;
         let _ = discard(folder);
     }
