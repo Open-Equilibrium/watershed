@@ -46,7 +46,7 @@ pub use agents::{
     NewRoutine,
 };
 pub use annotation::{PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange};
-pub use api::{DeviceCall, DeviceCallRefusal, RemoteStatus};
+pub use api::{DeviceCall, DeviceCallRefusal, RemoteStatus, UpdateStep, UpdateTo};
 pub use attachments::{Attachment, AttachmentKind};
 pub use composer::Outgoing;
 pub use config::{
@@ -143,7 +143,9 @@ pub use providers::{NAMED_WINDOWS, PROVIDERS, plan_capacity};
 pub use remote::{DeviceLine, DeviceReader, DeviceWriter, LineageChanges};
 pub use review::ReviewComment;
 pub use service::undo::{check_databases, settle, undo};
-pub use service::{CONNECTION_FILE, Service, ServiceConfig, Trial, default_home};
+pub use service::{
+    CONNECTION_FILE, Service, ServiceConfig, Trial, UpdateSteps, Updates, default_home,
+};
 pub use statistics::{ModelUsage, Statistics, ToolCalls, TurnStatistics};
 pub use t3::{Watch, t3_version};
 pub(crate) use thread::Thread;

@@ -8,8 +8,8 @@ use crate::release::{RecoveryNotice, ReleaseKeys, ReleaseStatement, Version};
 use crate::util::hex;
 
 pub(super) struct Keys {
-    release: Ed25519KeyPair,
-    recovery: Ed25519KeyPair,
+    pub release: Ed25519KeyPair,
+    pub recovery: Ed25519KeyPair,
 }
 
 impl Keys {
@@ -20,7 +20,7 @@ impl Keys {
         }
     }
 
-    fn built_in(&self) -> ReleaseKeys {
+    pub(super) fn built_in(&self) -> ReleaseKeys {
         ReleaseKeys {
             release: public(&self.release),
             recovery: public(&self.recovery),
@@ -47,7 +47,7 @@ fn public(key: &Ed25519KeyPair) -> [u8; 32] {
     key.public_key().as_ref().try_into().unwrap()
 }
 
-fn signed(statement: &Value, key: &Ed25519KeyPair) -> Vec<u8> {
+pub(super) fn signed(statement: &Value, key: &Ed25519KeyPair) -> Vec<u8> {
     let statement = statement.to_string();
     let signature = STANDARD.encode(key.sign(statement.as_bytes()));
     json!({"statement": statement, "signature": signature})
@@ -55,7 +55,7 @@ fn signed(statement: &Value, key: &Ed25519KeyPair) -> Vec<u8> {
         .into_bytes()
 }
 
-fn statement(version: &str) -> Value {
+pub(super) fn statement(version: &str) -> Value {
     json!({
         "format": "watershed-release-1",
         "product": "meta-harness",
@@ -70,7 +70,7 @@ fn statement(version: &str) -> Value {
     })
 }
 
-fn recovery(number: u64, release: &Ed25519KeyPair) -> Value {
+pub(super) fn recovery(number: u64, release: &Ed25519KeyPair) -> Value {
     json!({
         "format": "watershed-recovery-1",
         "number": number,
