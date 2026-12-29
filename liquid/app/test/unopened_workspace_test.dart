@@ -218,7 +218,8 @@ void main() {
       tester,
       const .new(why: .noKey, text: 'no key', untouched: true),
     );
-    expectOne(find.textContaining('Its key is missing from the keychain.'));
+    expectOne(find.textContaining('did not find its key in the keychain.'));
+    expectOne(find.textContaining('choose New Workspace in the sidebar'));
     await card(
       tester,
       const .new(why: .other, text: 'disk I/O error', untouched: false),

@@ -44,8 +44,10 @@ class const UnopenedWorkspace({
                   'It is open in another Liquid. Close it there, then try '
                       'again.',
                 .noKey =>
-                  'Its key is missing from the keychain. Put the key back, '
-                      'then try again.',
+                  'Liquid did not find its key in the keychain. If the key '
+                      'was removed, put it back, then try again. A Workspace '
+                      'from an older version of Liquid cannot be opened; '
+                      'choose New Workspace in the sidebar to start a new one.',
                 .wrongKey =>
                   'The key in the keychain does not open its file, or the file '
                       'is damaged. The file is here:',
