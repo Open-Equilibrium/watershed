@@ -281,7 +281,8 @@ class SessionState {
 
   Timer? _recoveryTimer;
 
-  final workflowDrafts = Expando<Map<String, String>>();
+  final workflowDrafts =
+      Expando<Map<String, ({String text, String? baseline})>>();
 
   String Function(String? address)? hostLabel;
 

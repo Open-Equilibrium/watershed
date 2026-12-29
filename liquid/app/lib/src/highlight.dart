@@ -352,6 +352,7 @@ const _extensions = {
   'md': 'markdown',
   'markdown': 'markdown',
   'mjs': 'javascript',
+  'mts': 'typescript',
   'py': 'python',
   'rb': 'ruby',
   'rs': 'rust',
