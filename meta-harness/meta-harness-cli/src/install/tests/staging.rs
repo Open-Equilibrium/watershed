@@ -79,7 +79,7 @@ fn windows_publishes_the_staged_version_only_when_ready_to_change_the_task() {
     for outcome in [
         "success",
         "fresh prefix",
-        "after work",
+        "lost start",
         "concurrent install",
         "missing program",
     ] {
@@ -100,7 +100,7 @@ fn windows_publishes_the_staged_version_only_when_ready_to_change_the_task() {
         let saved = std::fs::read(&manager.file).ok();
         let current = || installation.state().unwrap().unwrap_or_default().current;
         let bundle = download(&root, "2.0.0", "win32-x64");
-        let mut steps = Vec::new();
+        let (mut steps, mut started) = (Vec::new(), Vec::new());
         let result = install_with(
             &bundle,
             &prefix,
@@ -137,9 +137,20 @@ fn windows_publishes_the_staged_version_only_when_ready_to_change_the_task() {
                         &manager,
                         |step| {
                             assert!(installation.hold().is_err());
-                            assert_eq!(installation.program(&current(), "meta").unwrap(), program);
+                            if steps.len() < 3 {
+                                assert_eq!(
+                                    installation.program(&current(), "meta").unwrap(),
+                                    program
+                                );
+                            }
                             steps.push(step.args[0].clone());
-                            if outcome == "after work" && step.args[0] == "/Run" {
+                            if step.args[0] == "/Run" {
+                                let launchers = ["meta", "liq"];
+                                let launchers =
+                                    launchers.map(|name| read(super::program(&prefix, name)));
+                                started.push((current(), launchers));
+                            }
+                            if outcome == "lost start" && step.args[0] == "/Run" {
                                 return Err("lost reply".to_owned());
                             }
                             Ok(())
@@ -174,13 +185,22 @@ fn windows_publishes_the_staged_version_only_when_ready_to_change_the_task() {
                 assert_eq!(current(), "2.0.0_1");
                 assert_eq!(steps, ["/Create", "/Run"]);
             }
-            _ => {
+            "success" => {
                 assert_eq!(current(), "2.0.0_1");
-                assert!(steps.starts_with(&[
-                    "/End".to_owned(),
-                    "/Create".to_owned(),
-                    "/Run".to_owned()
-                ]));
+                assert_eq!(steps, ["/End", "/Create", "/Run"]);
+            }
+            _ => {
+                assert_eq!(current(), "1.0.0_1");
+                assert_eq!(steps[..3], ["/End", "/Create", "/Run"]);
+                assert_eq!(steps[3..], ["/End", "/Delete", "/Create", "/Run"]);
+                let launched = |version: &str| {
+                    let launcher = format!("meta-launcher {version}");
+                    (format!("{version}_1"), [launcher.clone(), launcher])
+                };
+                assert_eq!(started, [launched("2.0.0"), launched("1.0.0")]);
+                assert!(!prefix.join("versions/2.0.0_1").exists());
+                assert_eq!(std::fs::read(&manager.file).ok(), saved);
+                assert!(result.unwrap_err().contains("installed version stays"));
             }
         }
     }
@@ -319,30 +339,47 @@ fn windows_never_stops_or_restarts_a_task_for_another_prefix() {
             },
         );
         assert_eq!(ended.get(), changed);
-        assert!(result.unwrap_err().contains("task"));
+        assert!(result.unwrap_err().contains("another installation"));
         assert_eq!(read(&foreign), "meta-launcher 1.0.0");
     }
 }
 
 #[test]
-fn windows_reinstalls_after_uninstall_removed_the_selection_and_task() {
-    for service in [false, true] {
-        retry_install(service, false);
+fn windows_recovers_a_publication_that_was_cut_before_the_selection() {
+    for (service, replaced) in [(true, 0), (false, 0), (true, 1), (false, 2)] {
+        let root = Dir::new();
+        let prefix = root.join("prefix");
+        let installation = Installation::at(&prefix);
+        let bundle = download(&root, "1.0.0", "win32-x64");
+        let launcher = install_files(&bundle, &prefix, "win32-x64", &[]).unwrap();
+        put_program(prefix.join("versions/launcher.new"), "meta-launcher 2.0.0");
+        for name in &["liq", "meta"][..replaced] {
+            put_program(program(&prefix, name), "meta-launcher 2.0.0");
+        }
+        let mut ran = Vec::new();
+        install_with(
+            &download(&root, "2.0.0", "win32-x64"),
+            &prefix,
+            "win32-x64",
+            service,
+            || Ok(vec![]),
+            || Ok(Some(launcher.clone())),
+            |_, args, _| {
+                ran.push(args[0].to_owned());
+                Ok(true)
+            },
+        )
+        .unwrap();
+        assert_eq!(ran, ["/End", if service { "service" } else { "/Run" }]);
+        assert!(!prefix.join("versions/launcher.new").exists());
+        let current = installation.state().unwrap().unwrap().current;
+        assert_eq!(current, if service { "1.0.0_1" } else { "2.0.0_1" });
     }
 }
 
 #[test]
-fn windows_recovers_an_interrupted_first_publication_with_service() {
-    retry_install(true, true);
-}
-
-#[test]
-fn windows_recovers_an_interrupted_first_publication_without_service() {
-    retry_install(false, true);
-}
-
-fn retry_install(service: bool, publishing: bool) {
-    for registered in [true, false] {
+fn windows_reinstalls_after_an_interrupted_uninstall_or_first_publication() {
+    for (service, publishing, registered) in (0..8).map(|i| (i & 1 > 0, i & 2 > 0, i & 4 > 0)) {
         let root = Dir::new();
         let prefix = root.join("prefix");
         let installation = Installation::at(&prefix);
@@ -416,14 +453,12 @@ fn windows_requires_a_successful_task_query_even_without_a_previous_selection() 
                 || query.clone(),
                 |_, args, _| panic!("unverified task: {args:?}"),
             );
-            assert_eq!(
-                failed.unwrap_err(),
-                if query.is_ok() {
-                    "The login task has no installed program."
-                } else {
-                    "scheduler unavailable"
-                }
-            );
+            let reason = if query.is_ok() {
+                "incomplete"
+            } else {
+                "scheduler"
+            };
+            assert!(failed.unwrap_err().contains(reason));
             assert!(installation.state().unwrap().is_none());
             assert!(!installation.launcher().exists());
         }

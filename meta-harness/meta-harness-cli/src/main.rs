@@ -210,7 +210,7 @@ async fn run(args: &[&str]) -> Result<ExitCode, sessions::Refused> {
             install::install_service(home, None)?;
             Ok(())
         }
-        ["service", "install", "--from", current] if cfg!(windows) => {
+        ["service", "install", "--from", current] => {
             install::install_service(home, Some(current))?;
             Ok(())
         }
@@ -365,7 +365,8 @@ fn service_config(home: PathBuf) -> Result<ServiceConfig, String> {
 }
 
 async fn serve(home: PathBuf) -> Result<(), String> {
-    let service = Service::start_if(service_config(home)?, install::may_serve).await?;
+    let config = service_config(home.clone())?;
+    let service = Service::start_if(config, || install::may_serve(&home)).await?;
     serve_until(service, stopped()).await;
     Ok(())
 }

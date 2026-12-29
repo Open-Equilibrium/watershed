@@ -127,7 +127,7 @@ fn each_login_service_starts_the_installed_program_with_its_data_folder() {
     assert!(task_of(&plan).contains(&action), "{}", task_of(&plan));
 
     let task = Manager::existing_task(&dir, &plan);
-    let xml = task.file.display().to_string();
+    let xml = task.next.as_ref().unwrap().display().to_string();
     let mut ran = Vec::new();
     task.install(&plan, |step| {
         ran.push((step.program, step.args.clone()));
@@ -334,6 +334,56 @@ fn the_registered_task_must_match_the_recorded_action_and_installation() {
             .is_err()
     );
     assert_eq!(std::fs::read(&manager.file).unwrap(), saved);
+}
+
+#[test]
+fn an_interrupted_task_replacement_is_carried_on_from_either_definition() {
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+    use std::sync::{Arc, Mutex};
+    for (registered, removes) in [(false, false), (false, true), (true, false), (true, true)] {
+        let dir = Dir::new();
+        let (old, new) = (plan(&dir, "old"), plan(&dir, "new"));
+        Manager::existing_task(&dir, &old);
+        let live = Arc::new(Mutex::new(Some(task_arguments(&old))));
+        let asked = Arc::clone(&live);
+        let manager = Manager::task_scheduler(&dir, move || Ok(asked.lock().unwrap().clone()));
+        let act = |step: &Step| {
+            let mut live = live.lock().unwrap();
+            match step.args[0].as_str() {
+                "/Create" => {
+                    let xml = std::fs::read(&step.args[4]).unwrap();
+                    let known = [&old, &new].map(task_arguments);
+                    let made = known
+                        .iter()
+                        .find(|args| manager.encode(&task_xml(args)) == xml);
+                    *live = Some(made.unwrap().clone());
+                }
+                "/Delete" => *live = None,
+                _ => {}
+            }
+            Ok(())
+        };
+        let cut = catch_unwind(AssertUnwindSafe(|| {
+            manager.install(&new, |step| {
+                let last = if registered { "/Run" } else { "/Create" };
+                assert_ne!(step.args[0], last, "the power is off");
+                act(step)
+            })
+        }));
+        assert!(cut.is_err());
+        let home = if registered { &new.home } else { &old.home };
+        assert_eq!(manager.recorded_home().unwrap().as_ref(), Some(home));
+        assert_eq!(manager.task_launcher().unwrap(), Some(new.program.clone()));
+        if removes {
+            manager.uninstall(|| Ok(new.program.clone()), act).unwrap();
+            assert_eq!(*live.lock().unwrap(), None);
+        } else {
+            manager.install(&new, act).unwrap();
+            assert_eq!(manager.recorded_home().unwrap(), Some(new.home));
+        }
+        let left = std::fs::read_dir(manager.file.parent().unwrap()).unwrap();
+        assert_eq!(left.count(), usize::from(!removes));
+    }
 }
 
 #[test]

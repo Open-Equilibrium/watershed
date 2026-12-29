@@ -7,6 +7,12 @@ use crate::files::{
 };
 
 pub const COPIES: &str = "before-update";
+pub const DATABASES: [&str; 3] = [
+    "meta-harness.sqlite",
+    "t3/userdata/statev2.sqlite",
+    "t3/userdata/server-owner.sqlite",
+];
+const SIDECARS: [&str; 4] = ["", "-wal", "-shm", "-journal"];
 const MARK: &str = "copied-by-meta-harness";
 const CHECKING: &str = "checking";
 const VERIFIED: &str = "verified";
@@ -27,26 +33,15 @@ pub(crate) fn covered(folder: &Path, copied: &[PathBuf]) -> bool {
     {
         return false;
     }
-    for name in [
-        "meta-harness.sqlite",
-        "statev2.sqlite",
-        "server-owner.sqlite",
-    ] {
-        for suffix in ["", "-wal", "-shm", "-journal"] {
-            let path = folder.join(format!("{name}{suffix}"));
-            match there(&path) {
-                Ok(None) => {}
-                Ok(Some(kind)) if kind.is_file() && is_file(&copy_of(&path)).unwrap_or(false) => {}
-                _ => return false,
-            }
-        }
-    }
     entries(folder).is_ok_and(|entries| {
         entries
             .iter()
             .filter(|entry| database_entry(entry))
             .all(|entry| {
-                entry.file_type().is_ok_and(|kind| kind.is_file()) && copied.contains(&entry.path())
+                let path = entry.path();
+                entry.file_type().is_ok_and(|kind| kind.is_file())
+                    && copied.contains(&path)
+                    && is_file(&copy_of(&path)).unwrap_or(false)
             })
     })
 }
@@ -247,6 +242,16 @@ pub(crate) fn cancel_unverified(home: &Path) -> Result<bool, String> {
     cancel().map_err(|e| format!("Could not check the database backup: {e}"))
 }
 
+pub(crate) fn is_made(home: &Path, file: &Path, makes: &[String]) -> bool {
+    let same = |made: PathBuf| {
+        let mut names = file.file_name().zip(made.file_name()).into_iter();
+        file.parent() == made.parent()
+            && names.any(|(a, b)| a == b || !cfg!(target_os = "linux") && a.eq_ignore_ascii_case(b))
+    };
+    let named = |made: &String| SIDECARS.map(|suffix| home.join(format!("{made}{suffix}")));
+    makes.iter().flat_map(named).any(same)
+}
+
 pub(crate) fn check_whole(copied: &[PathBuf], returning: usize) -> Result<(), String> {
     for (index, file) in copied.iter().enumerate() {
         let failed = |e: io::Error| format!("Could not read {}: {e}", file.display());
@@ -263,8 +268,10 @@ pub(crate) fn check_whole(copied: &[PathBuf], returning: usize) -> Result<(), St
 }
 
 pub(crate) fn put_back(
+    home: &Path,
     folders: &[PathBuf],
     copied: &[PathBuf],
+    makes: &[String],
     returning: usize,
     mut note: impl FnMut(usize) -> Result<(), String>,
 ) -> Result<(), String> {
@@ -275,7 +282,7 @@ pub(crate) fn put_back(
     check_whole(copied, returning)?;
     for folder in folders {
         for file in databases(folder)? {
-            if !copied.contains(&file) {
+            if !copied.contains(&file) && is_made(home, &file, makes) {
                 Step::RemoveFile(&file).take().map_err(failed(&file))?;
             }
         }

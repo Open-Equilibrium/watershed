@@ -8,9 +8,15 @@ use tokio::process::Command;
 use super::fake::{DATABASE, HOME, LOG, NEW_DATABASE, Root, T3_DATABASE, T3_LOG, files};
 use crate::installation::{Phase, Update};
 use crate::launcher::{Running, holding};
-use crate::{FromVersion, Outcome};
+use crate::{DATABASES, FromVersion, Installation, Outcome, open_home};
 
 const HOME_FILES: [&str; 3] = ["meta-harness.sqlite", "meta-harness.sqlite-wal", "t3"];
+
+fn home_files(root: &Root) -> Vec<String> {
+    let mut names = files(&root.path(HOME));
+    names.retain(|name| name != "service.lock");
+    names
+}
 
 fn updating(old: &str, new: &str) -> Root {
     let root = Root::new();
@@ -26,7 +32,7 @@ fn assert_put_back(root: &Root, database: &str) {
         assert_eq!(root.read(file).as_deref(), Some("before"), "{file}");
     }
     assert_eq!(root.read(NEW_DATABASE), None);
-    assert_eq!(files(&root.path(HOME)), HOME_FILES);
+    assert_eq!(home_files(root), HOME_FILES);
     let state = root.state();
     assert_eq!(state.current, "1.4.0_1");
     assert_eq!(state.update, None);
@@ -290,7 +296,7 @@ async fn nothing_is_tried_when_the_databases_cannot_be_copied_safely() {
     let stop = unreadable.said("1.4.0 settle", "1.4.0 serve");
     assert_eq!(unreadable.launch(stop).await, Ok(0));
     assert!(failure(&unreadable).contains("Could not copy the databases"));
-    assert_eq!(files(&unreadable.path(HOME)), HOME_FILES);
+    assert_eq!(home_files(&unreadable), HOME_FILES);
     assert!(!started(&unreadable));
 }
 
@@ -402,6 +408,84 @@ async fn a_stop_during_the_trial_ends_it_and_the_next_start_undoes_it() {
 }
 
 #[tokio::test]
+async fn no_other_installation_opens_the_home_before_an_interrupted_trial_has_ended() {
+    let root = updating("", "changes the databases\nhangs");
+    let home = root.path(HOME);
+    let other = Installation::at(root.path("other"));
+    let stop = root.said("1.5.0 try", "1.5.0 try");
+    assert_eq!(root.launch(stop).await, Ok(0));
+    for refused in [open_home(&home), other.reserve(&home, &DATABASES)] {
+        let refused = refused.unwrap_err();
+        let next = format!("`{} serve`", root.installation().launcher().display());
+        assert!(refused.contains(&next), "{refused}");
+    }
+    let (locked, database) = (home.clone(), root.path(DATABASE));
+    let returned = Arc::new(std::sync::Mutex::new(false));
+    let seen = Arc::clone(&returned);
+    super::disk::fail_once(&root.0, move |step| {
+        if matches!(step, crate::files::Step::Rename { to, .. } if **to == database) {
+            let lock = fs::File::open(locked.join("service.lock")).unwrap();
+            *seen.lock().unwrap() = lock.try_lock().is_err();
+        }
+        false
+    });
+    root.does("1.4.0", "ends");
+    assert_eq!(root.run().await, Ok(7));
+    assert!(
+        *returned.lock().unwrap(),
+        "the home was free during the return"
+    );
+    assert_put_back(&root, "before");
+    assert_eq!(open_home(&home), Ok(()));
+    assert_eq!(other.reserve(&home, &DATABASES), Ok(()));
+    assert!(open_home(&home).unwrap_err().contains("is gone, delete"));
+    assert_eq!(other.reserve(&home, &[]), Ok(()));
+    assert_eq!(open_home(&home), Ok(()));
+}
+
+#[tokio::test]
+async fn an_update_whose_home_was_given_away_puts_nothing_back() {
+    let root = updating("", "changes the databases\nhangs");
+    let stop = root.said("1.5.0 try", "1.5.0 try");
+    assert_eq!(root.launch(stop).await, Ok(0));
+    fs::remove_file(root.path("home/trial.json")).unwrap();
+    root.does("1.4.0", "ends");
+    assert_eq!(root.run().await, Ok(7));
+    assert_eq!(root.read(DATABASE).as_deref(), Some("after"));
+    let copy = root.read("home/before-update/meta-harness.sqlite");
+    assert_eq!(copy.as_deref(), Some("before"));
+    assert!(failure(&root).contains("stay as they are"));
+}
+
+#[tokio::test]
+async fn going_back_leaves_every_file_that_the_trial_does_not_make() {
+    let root = updating("", "changes the databases\nhangs");
+    root.put("home/notes.sqlite", "old");
+    root.put("home/statev2.sqlite", "old");
+    let stop = root.said("1.5.0 try", "1.5.0 try");
+    assert_eq!(root.launch(stop).await, Ok(0));
+    let theirs = [
+        "notes.sqlite",
+        "notes.SQLITE.backup",
+        "statev2.sqlite",
+        "statev2.sqlite.old",
+        "server-owner.sqlite",
+        "t3/userdata/meta-harness.sqlite",
+    ];
+    for name in theirs {
+        root.put(&format!("home/{name}"), "theirs");
+    }
+    root.does("1.4.0", "ends");
+    assert_eq!(root.run().await, Ok(7));
+    for name in theirs {
+        let path = root.path(HOME).join(name);
+        assert_eq!(fs::read_to_string(&path).unwrap(), "theirs", "{name}");
+        fs::remove_file(path).unwrap();
+    }
+    assert_put_back(&root, "before");
+}
+
+#[tokio::test]
 async fn an_update_whose_threads_may_have_begun_is_kept_and_started_again() {
     let root = updating(
         "",
@@ -441,7 +525,7 @@ fn trial_requires_every_copied_file_to_still_match_in_full() {
     let installation = root.installation();
     let target = installation.program("1.5.0_1", "meta").unwrap();
     let home = root.path(HOME);
-    let check = || installation.check_trial(&target, &home, &[&home]);
+    let check = || installation.check_trial(&target, &home, &[&home], &DATABASES);
     let db = root.path(DATABASE);
     let log = root.path(LOG);
     let mut bytes = vec![0_u8; 131_073];
@@ -470,20 +554,29 @@ fn only_the_live_trial_target_can_use_complete_copies_of_its_home() {
     let target = installation.program("1.5.0_1", "meta").unwrap();
     let old = installation.program("1.4.0_1", "meta").unwrap();
     let home = root.path(HOME);
-    let check = || installation.check_trial(&target, &home, &[&home]);
+    let check = || installation.check_trial(&target, &home, &[&home], &DATABASES);
     root.interrupted(Phase::Trying, 0);
     crate::copies::copy(&home, std::slice::from_ref(&home)).unwrap();
     assert!(check().is_err());
     let held = root.held();
-    assert!(installation.check_trial(&old, &home, &[&home]).is_err());
     assert!(
         installation
-            .check_trial(&target, &root.path("other"), &[&home])
+            .check_trial(&old, &home, &[&home], &DATABASES)
             .is_err()
     );
     assert!(
         installation
-            .check_trial(&target, &home, &[&home, &root.path("home/t3/userdata")])
+            .check_trial(&target, &root.path("other"), &[&home], &DATABASES)
+            .is_err()
+    );
+    assert!(
+        installation
+            .check_trial(
+                &target,
+                &home,
+                &[&home, &root.path("home/t3/userdata")],
+                &DATABASES
+            )
             .is_err()
     );
     root.put("home/another.sqlite", "new");
@@ -530,6 +623,8 @@ impl Root {
             failed: None,
         });
         held.record(&state).unwrap();
+        let home = self.path(HOME);
+        self.installation().reserve(&home, &DATABASES).unwrap();
     }
 
     async fn noted(&self, line: &str, times: usize) {
@@ -556,6 +651,7 @@ fn mixed_case_databases_and_sidecars_require_copies_and_roll_back() {
     let data = root.path("other/t3/userdata");
     fs::create_dir_all(&data).unwrap();
     let folders = [data.clone()];
+    let makes = DATABASES.map(str::to_owned);
     for suffix in ["", "-wal", "-shm", "-journal"] {
         let path = data.join(format!("statev2.SQLITE{suffix}"));
         fs::write(&path, "before").unwrap();
@@ -568,7 +664,15 @@ fn mixed_case_databases_and_sidecars_require_copies_and_roll_back() {
         );
         assert!(crate::copies::covered(&data, &copied));
         fs::write(&path, "after").unwrap();
-        crate::copies::put_back(&folders, &copied, 0, |_| Ok(())).unwrap();
+        crate::copies::put_back(
+            &root.path("other"),
+            &folders,
+            &copied,
+            &makes,
+            0,
+            |_| Ok(()),
+        )
+        .unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), "before");
         fs::remove_file(path).unwrap();
     }

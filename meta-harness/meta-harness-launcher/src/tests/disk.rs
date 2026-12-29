@@ -16,6 +16,7 @@ struct Disk {
     cut: Option<Cut>,
     lost: Vec<Undo>,
     unwritten: Vec<PathBuf>,
+    like_windows: bool,
     unreadable: Option<PathBuf>,
 }
 
@@ -30,10 +31,26 @@ enum Undo {
     Moved {
         from: PathBuf,
         to: PathBuf,
-        old: Option<Vec<u8>>,
+        old: Option<Old>,
         old_unwritten: Vec<PathBuf>,
     },
-    Removed(PathBuf, Option<Vec<u8>>),
+    Removed(PathBuf, Option<Old>),
+}
+
+struct Old(Vec<u8>, fs::Permissions);
+
+impl Old {
+    fn read(path: &Path) -> Option<Self> {
+        Some(Self(
+            fs::read(path).ok()?,
+            path.metadata().ok()?.permissions(),
+        ))
+    }
+
+    fn put(self, path: &Path) -> io::Result<()> {
+        fs::write(path, self.0)?;
+        fs::set_permissions(path, self.1)
+    }
 }
 
 fn disks() -> MutexGuard<'static, BTreeMap<PathBuf, Disk>> {
@@ -52,6 +69,10 @@ pub(super) fn fail_once(root: &Path, fault: impl FnMut(&Step) -> bool + Send + '
     disk(root, |disk| disk.fault = Some(Box::new(fault)));
 }
 
+pub(super) fn like_windows(root: &Path) {
+    disk(root, |disk| disk.like_windows = true);
+}
+
 pub(super) fn cannot_copy(root: &Path, file: PathBuf) {
     disk(root, |disk| disk.unreadable = Some(file));
 }
@@ -65,7 +86,14 @@ pub(super) fn forget(root: &Path) {
 }
 
 pub(super) fn lose(root: &Path, mut pick: impl FnMut(usize) -> usize) {
-    let mut lost = disk(root, std::mem::take);
+    let mut lost = disk(root, |disk| {
+        let like_windows = disk.like_windows;
+        let kept = Disk {
+            like_windows,
+            ..Disk::default()
+        };
+        std::mem::replace(disk, kept)
+    });
     let kept = pick(lost.lost.len() + 1);
     for undo in lost.lost.drain(kept..).rev() {
         undo.take(&mut lost.unwritten);
@@ -127,6 +155,10 @@ impl Cut {
 }
 
 impl Disk {
+    fn is_windows(&self) -> bool {
+        cfg!(windows) || self.like_windows
+    }
+
     fn note(&mut self, step: &Step, path: &Path) {
         let place = path.to_owned();
         let empty = |path: &Path| fs::read_dir(path).is_ok_and(|mut all| all.next().is_none());
@@ -142,23 +174,27 @@ impl Disk {
                 let replaced = |file: &mut PathBuf| file.starts_with(path);
                 let old_unwritten = self.unwritten.extract_if(.., replaced).collect();
                 moved(&mut self.unwritten, from, path);
+                if self.is_windows() {
+                    return self.lost.clear();
+                }
                 self.lost.push(Undo::Moved {
                     from: from.to_path_buf(),
                     to: place,
-                    old: fs::read(path).ok(),
+                    old: Old::read(path),
                     old_unwritten,
                 });
             }
             Step::RemoveFile(_) if path.is_file() => {
-                let bytes = fs::read(path).ok();
-                self.lost.push(Undo::Removed(place, bytes));
+                self.lost.push(Undo::Removed(place, Old::read(path)));
             }
             Step::RemoveFolder(_) if empty(path) => {
                 self.lost.push(Undo::Removed(place, None));
             }
             Step::Flush(_) | Step::Commit(_) => {
                 self.unwritten.retain(|file| file != path);
-                self.lost.retain(|undo| undo.path().parent() != Some(path));
+                if !self.is_windows() {
+                    self.lost.retain(|undo| undo.path().parent() != Some(path));
+                }
             }
             _ => {}
         }
@@ -197,55 +233,55 @@ impl Undo {
                 let back = fs::rename(&to, &from);
                 moved(unwritten, &to, &from);
                 unwritten.extend(old_unwritten);
-                old.map_or(back, |old| fs::write(to, old))
+                old.map_or(back, |old| old.put(&to))
             }
-            Self::Removed(path, Some(bytes)) => fs::write(path, bytes),
+            Self::Removed(path, Some(old)) => old.put(&path),
             Self::Removed(path, None) => fs::create_dir(path),
         };
     }
 }
 
 #[test]
-fn what_was_not_flushed_is_lost_under_its_name_of_the_moment() {
-    let root = super::fake::Root::new();
-    cut_after(&root.0, None);
-    let at = |name: &str| root.path(name);
-    let write = |name: &str, bytes: &[u8]| {
-        Step::Write {
-            file: &at(name),
-            bytes,
+fn only_a_folder_flush_or_on_windows_a_rename_keeps_a_name() {
+    for windows in [cfg!(windows), true] {
+        let root = super::fake::Root::new();
+        cut_after(&root.0, None);
+        if windows {
+            like_windows(&root.0);
         }
-        .take()
-        .unwrap()
-    };
-    let rename = |from: &str, to: &str| {
-        let (from, to) = (at(from), at(to));
-        Step::Rename {
-            from: &from,
-            to: &to,
-        }
-        .take()
-        .unwrap();
-    };
-    write("kept", b"old");
-    Step::Commit(&at("kept")).take().unwrap();
-    Step::Commit(&root.0).take().unwrap();
-    write("next", b"new");
-    rename("next", "kept");
-    lose(&root.0, |_| 0);
-    assert_eq!(root.read("kept").as_deref(), Some("old"));
-    assert_eq!(root.read("next"), None);
+        let at = |name: &str| root.path(name);
+        let write = |name: &str, bytes: &[u8]| {
+            let file = &at(name);
+            Step::Write { file, bytes }.take().unwrap();
+        };
+        let commit = |name: &str| Step::Commit(&at(name)).take().unwrap();
+        let rename = |from: &str, to: &str| {
+            let (from, to) = (&at(from), &at(to));
+            Step::Rename { from, to }.take().unwrap();
+        };
+        let left = |name: &str| {
+            lose(&root.0, |_| 0);
+            root.read(name)
+        };
+        let known = |text: &str| Some(text.to_owned());
+        write("next", b"old");
+        commit("next");
+        commit("");
+        assert_eq!(left("next"), known("old").filter(|_| !windows));
 
-    write("next", b"new");
-    rename("next", "kept");
-    Step::Commit(&root.0).take().unwrap();
-    lose(&root.0, |_| 0);
-    assert_eq!(root.read("kept").as_deref(), Some(""));
+        write("next", b"old");
+        commit("next");
+        rename("next", "kept");
+        commit("");
+        write("next", b"new");
+        rename("next", "kept");
+        assert_eq!(left("kept"), known(if windows { "" } else { "old" }));
+        assert_eq!(root.read("next"), None);
 
-    fs::create_dir(at("folder")).unwrap();
-    write("folder/file", b"new");
-    rename("folder", "moved");
-    Step::Commit(&root.0).take().unwrap();
-    lose(&root.0, |_| 0);
-    assert_eq!(root.read("moved/file").as_deref(), Some(""));
+        fs::create_dir(at("folder")).unwrap();
+        write("folder/file", b"new");
+        rename("folder", "moved");
+        commit("");
+        assert_eq!(left("moved/file"), known(""));
+    }
 }

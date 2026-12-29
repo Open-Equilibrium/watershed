@@ -23,7 +23,7 @@ impl Step<'_> {
             Self::CreateFolder(folder) => fs::create_dir(folder),
             Self::Copy { from, to } => fs::copy(from, to).map(drop),
             Self::Write { file, bytes } => fs::write(file, bytes),
-            Self::Rename { from, to } => fs::rename(from, to),
+            Self::Rename { from, to } => rename(from, to),
             Self::RemoveFile(file) => remove_file(file),
             Self::RemoveFolder(folder) => fs::remove_dir(folder),
             Self::Flush(path) => flush(path),
@@ -66,6 +66,47 @@ fn commit(path: &Path) -> io::Result<()> {
 }
 
 #[cfg(not(windows))]
+fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    fs::rename(from, to)
+}
+
+#[cfg(windows)]
+fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    const ACCESS_DENIED: i32 = 5;
+    const SHARING_VIOLATION: i32 = 32;
+    use windows_sys::Win32::Storage::FileSystem::{
+        MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
+    };
+    let wide = |path: &Path| -> io::Result<Vec<u16>> {
+        let folder = path.parent().ok_or(io::ErrorKind::NotFound)?;
+        let path = folder
+            .canonicalize()?
+            .join(path.file_name().unwrap_or_default());
+        Ok(path.as_os_str().encode_wide().chain([0]).collect())
+    };
+    let (from, to) = (wide(from)?, wide(to)?);
+    let flags = MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH;
+    let mut tries = 3000;
+    loop {
+        if unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), flags) } != 0 {
+            return Ok(());
+        }
+        let error = io::Error::last_os_error();
+        tries -= 1;
+        if tries == 0
+            || !matches!(
+                error.raw_os_error(),
+                Some(ACCESS_DENIED | SHARING_VIOLATION)
+            )
+        {
+            return Err(error);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+#[cfg(not(windows))]
 fn remove_file(file: &Path) -> io::Result<()> {
     fs::remove_file(file)
 }
@@ -102,6 +143,10 @@ pub(crate) fn create_folders(folder: &Path) -> io::Result<()> {
     Step::Flush(parent).take()
 }
 
+pub fn write_record(file: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_durably(file, bytes, |_| Ok(()), || {})
+}
+
 pub(crate) fn write_durably(
     file: &Path,
     bytes: &[u8],
@@ -115,7 +160,7 @@ pub(crate) fn write_durably(
     rename_durably(&next, file, renamed)
 }
 
-pub(crate) fn rename_durably(from: &Path, to: &Path, renamed: impl FnOnce()) -> io::Result<()> {
+pub fn rename_durably(from: &Path, to: &Path, renamed: impl FnOnce()) -> io::Result<()> {
     let folder = to.parent().ok_or(io::ErrorKind::NotFound)?;
     Step::Rename { from, to }.take()?;
     renamed();

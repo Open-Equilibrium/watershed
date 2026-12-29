@@ -108,6 +108,9 @@ impl Model {
             root.put(file, "theirs");
         }
         disk::cut_after(&root.0, None);
+        if seed % 8 >= 4 {
+            disk::like_windows(&root.0);
+        }
         Self {
             random: Random(seed),
             story: format!("seed {seed}"),

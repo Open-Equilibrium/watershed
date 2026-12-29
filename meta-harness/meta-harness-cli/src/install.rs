@@ -2,7 +2,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use meta_harness_core::{check_databases, default_home, settle, t3_version};
-use meta_harness_launcher::{Installation, bundle_info, is_program, real_place, this_program};
+use meta_harness_launcher::{
+    Installation, bundle_info, check_home, is_program, open_home, real_place, release_home,
+    this_program,
+};
 
 use crate::USAGE;
 use crate::login;
@@ -55,21 +58,25 @@ fn check_homes(prefix: &Path, homes: &[PathBuf]) -> Result<(), String> {
     if let Some(data) = data_in_installation(prefix, homes) {
         return Err(format!(
             "The data folder {} lies in the installation that an upgrade replaces, so nothing was \
-             changed. Move it outside {}, set META_HARNESS_HOME to its new place and install again.",
+             changed. Run `meta service uninstall`, move the folder outside {}, set \
+             META_HARNESS_HOME to its new place and install again.",
             data.display(),
             prefix.display()
         ));
     }
     for home in homes {
+        check_home(home)?;
         check_databases(home)?;
     }
     Ok(())
 }
 
-pub(crate) fn may_serve() -> Result<(), String> {
+pub(crate) fn may_serve(home: &Path) -> Result<(), String> {
     let program = this_program()?;
-    Installation::of_version(&program)
-        .map_or(Ok(()), |installation| installation.may_serve(&program))
+    if let Ok(installation) = Installation::of_version(&program) {
+        installation.may_serve(&program)?;
+    }
+    open_home(home)
 }
 
 pub(crate) fn lasting_liq(program: &Path) -> PathBuf {
@@ -214,16 +221,12 @@ fn install_with(
     task: impl Fn() -> Result<Option<PathBuf>, String>,
     mut run: impl FnMut(&Path, &[&str], bool) -> std::io::Result<bool>,
 ) -> Result<(), String> {
-    let prepared = prepare(bundle, prefix, platform, &homes)?;
+    let mut prepared = prepare(bundle, prefix, platform, &homes)?;
     let installation = Installation::at(prefix);
     let before = installation.state()?;
     let has_task = || login::task_at(&installation.launcher(), task()?);
     let previous = if platform == "win32-x64" && has_task()? {
-        Some(
-            installation
-                .task_programs()?
-                .ok_or("The login task has no installed program.")?,
-        )
+        Some(prepared.task_programs()?)
     } else {
         None
     };
@@ -234,7 +237,7 @@ fn install_with(
         restart_task(run)
     };
     let check_previous = || {
-        if installation.state()? != before || installation.task_programs()? != previous {
+        if installation.state()? != before || Some(installation.task_programs()?) != previous {
             return Err("The previous installation changed.".to_owned());
         }
         check_homes(prefix, &homes()?)
@@ -242,7 +245,9 @@ fn install_with(
     let schtasks = Path::new("schtasks");
     let ended = previous.is_some()
         && run(schtasks, &["/End", "/TN", "Meta-Harness"], true).unwrap_or(false);
-    let installed = if ended && service {
+    let replaced = before.as_ref().map(|state| state.current.as_str());
+    let staged = replaced.filter(|current| service && !current.is_empty());
+    let installed = if staged.is_some() {
         prepared.stage().map(|(path, lock)| (path, Some(lock)))
     } else {
         prepared.install().map(|path| (path, None))
@@ -264,12 +269,19 @@ fn install_with(
     let (program, _staged) = installed?;
     if service {
         let mut args = vec!["service", "install"];
-        if ended {
-            args.extend(["--from", before.as_ref().map_or("", |state| &state.current)]);
-        }
+        args.extend(staged.iter().flat_map(|from| ["--from", from]));
         drop(prepared);
         match run(&program, &args, false) {
             Ok(true) => {}
+            Ok(false) if staged.is_some() && installation.state()? == before => {
+                return Err(format!(
+                    "Meta-Harness {} did not start as the login service, so the installed version \
+                     stays in {}. Fix what is reported above and install again; --no-service \
+                     installs without starting it",
+                    bundle_info(bundle)?.0,
+                    prefix.display()
+                ));
+            }
             Ok(false) => {
                 return Err(format!(
                     "the files are installed in {}, but the login service did not start; \
@@ -360,7 +372,16 @@ fn install_service_at(
     let plan = login::Plan::new(installation.launcher(), home, |name| {
         std::env::var(name).ok()
     })?;
-    manager.install_with(&plan, || staged.map_or(Ok(()), |activate| activate()), run)
+    manager.install_with(
+        &plan,
+        || staged.as_ref().map_or(Ok(()), |staged| staged.activate()),
+        || staged.as_ref().map_or(Ok(()), |staged| staged.take_back()),
+        run,
+    )?;
+    if let Some(staged) = staged {
+        staged.keep();
+    }
+    Ok(())
 }
 
 fn lingering() -> bool {
@@ -427,8 +448,8 @@ async fn uninstall_at(
     if let Some(data) = data_in_installation(prefix, &homes) {
         return Err(format!(
             "The data folder {} lies in the installation that uninstall removes, so nothing was \
-             removed. Move it outside {}, set META_HARNESS_HOME to its new place, run `meta \
-             service install` and then uninstall again.",
+             removed. Run `meta service uninstall`, move the folder outside {}, set \
+             META_HARNESS_HOME to its new place and then uninstall again.",
             data.display(),
             prefix.display()
         ));
@@ -436,10 +457,21 @@ async fn uninstall_at(
     let installation = Installation::at(prefix);
     let held = installation.hold()?;
     held.check_removal()?;
+    let other = manager
+        .launcher()?
+        .filter(|program| !login::starts(program, &installation.launcher()));
+    let served = served.filter(|_| other.is_none());
     if served.is_none() && held.runs(Duration::ZERO)? {
         return Err(RUNS_BY_HAND.to_owned());
     }
-    remove_service(manager, || Ok(installation.launcher()), run)?;
+    if let Some(other) = other {
+        println!(
+            "The login service stays, because it belongs to another installation, {}.",
+            other.display()
+        );
+    } else {
+        remove_service(manager, || Ok(installation.launcher()), run)?;
+    }
     if held.runs(SERVICE_STOPS)? {
         return Err(RUNS_BY_HAND.to_owned());
     }
@@ -447,6 +479,9 @@ async fn uninstall_at(
         settle(&served).await.map_err(|error| {
             format!("{error} The login service is removed, but its files stay. Uninstall again.")
         })?;
+    }
+    for home in &homes {
+        release_home(home);
     }
     for stays in held.remove()? {
         println!(
@@ -681,15 +716,23 @@ mod tests {
         let plan = |home: PathBuf| login::Plan::new(program.clone(), home, |_| None).unwrap();
         let inside = prefix.join("versions/data");
         manager.install(&plan(inside.clone()), |_| Ok(())).unwrap();
+        std::fs::create_dir_all(&inside).unwrap();
         let outside = root.join("data");
         let refused = uninstall_at(&prefix, &outside, &manager, |_| Ok(()))
             .await
             .unwrap_err();
         assert!(refused.contains("nothing was"), "{refused}");
         assert!(program.exists() && manager.file.exists());
-        manager.install(&plan(outside.clone()), |_| Ok(())).unwrap();
+        assert!(
+            refused.contains("Run `meta service uninstall`"),
+            "{refused}"
+        );
+        remove_service(&manager, || Ok(program.clone()), |_| Ok(())).unwrap();
+        std::fs::rename(&inside, &outside).unwrap();
+        let version = Installation::at(&prefix).program("1.0.0_1", "meta");
+        let version = version.unwrap();
+        install_service_at(&version, None, outside.clone(), &manager, |_| Ok(())).unwrap();
         put(outside.join("meta-harness.sqlite"), "data");
-        std::fs::remove_dir(&inside).unwrap();
         let owner = outside.join("t3/userdata/server-owner.sqlite");
         put(&owner, "");
         let owner = rusqlite::Connection::open(owner).unwrap();
@@ -709,25 +752,38 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn neither_uninstall_command_can_remove_another_installations_task() {
-        let root = Dir::new();
-        let prefix = root.join("prefix");
-        let bundle = download(&root, "1.0.0", "win32-x64");
-        let launcher = install_files(&bundle, &prefix, "win32-x64", &[]).unwrap();
-        let other = install_files(&bundle, &root.join("other"), "win32-x64", &[]).unwrap();
-        let home = root.join("data");
-        let plan = login::Plan::new(other.clone(), home.clone(), |_| None).unwrap();
-        let manager = login::Manager::existing_task(&root, &plan);
-        let saved = std::fs::read(&manager.file).unwrap();
-        let untouched = |_: &login::Step| panic!("the other installation keeps its task");
-        assert!(remove_service(&manager, || Ok(launcher.clone()), untouched).is_err());
-        assert!(
+    async fn neither_uninstall_command_removes_another_installations_service() {
+        for platform in ["darwin-arm64", "linux-x64", "win32-x64"] {
+            let root = Dir::new();
+            let prefix = root.join("prefix");
+            let bundle = download(&root, "1.0.0", platform);
+            let launcher = install_files(&bundle, &prefix, platform, &[]).unwrap();
+            let other = root.join("other 100% & x");
+            let other = install_files(&bundle, &other, platform, &[]).unwrap();
+            let home = root.join("data");
+            let plan = login::Plan::new(other.clone(), home.clone(), |_| None).unwrap();
+            let manager = match platform {
+                "win32-x64" => login::Manager::existing_task(&root, &plan),
+                "darwin-arm64" => login::Manager::launchd(&root, 501),
+                _ => login::Manager::systemd(&root.join("config")),
+            };
+            if platform != "win32-x64" {
+                let installed = manager.install(&plan, |step| match step.args[0].as_str() {
+                    "print" => Err("Could not find service".to_owned()),
+                    _ => Ok(()),
+                });
+                installed.unwrap();
+            }
+            let saved = std::fs::read(&manager.file).unwrap();
+            let untouched = |_: &login::Step| panic!("the other installation keeps its service");
+            let refused = remove_service(&manager, || Ok(launcher.clone()), untouched).unwrap_err();
+            assert!(refused.contains(&other.display().to_string()), "{refused}");
             uninstall_at(&prefix, &home, &manager, untouched)
                 .await
-                .is_err()
-        );
-        assert_eq!(std::fs::read(&manager.file).unwrap(), saved);
-        assert!(launcher.exists() && other.exists());
+                .unwrap();
+            assert_eq!(std::fs::read(&manager.file).unwrap(), saved);
+            assert!(!launcher.exists() && other.exists());
+        }
     }
 
     #[tokio::test]

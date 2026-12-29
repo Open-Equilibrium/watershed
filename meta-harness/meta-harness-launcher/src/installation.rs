@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::files::{BUNDLE_INFO, create_folders, entries, is_missing, write_durably};
+use crate::files::{BUNDLE_INFO, create_folders, entries, is_missing, write_record};
 
 pub const LAUNCH: &str = "launch";
 
@@ -191,6 +191,7 @@ impl Installation {
         program: &Path,
         home: &Path,
         databases: &[&Path],
+        makes: &[&str],
     ) -> Result<(), String> {
         let refused = "A database change needs a backup and trial by the running launcher.";
         let lock = File::open(self.versions().join(LOCK)).map_err(|_| refused)?;
@@ -216,6 +217,7 @@ impl Installation {
                 return Err(refused.to_owned());
             }
         }
+        self.reserve(home, makes)?;
         crate::copies::verify(home, &update.databases, &update.copied)
     }
 
@@ -246,7 +248,7 @@ impl Held {
         let path = self.installation.versions().join(STATE);
         let failed = |e: String| format!("Could not write {}: {e}", path.display());
         let text = serde_json::to_vec(state).map_err(|e| failed(e.to_string()))?;
-        write_durably(&path, &text, |_| Ok(()), || {}).map_err(|e| failed(e.to_string()))
+        write_record(&path, &text).map_err(|e| failed(e.to_string()))
     }
 }
 

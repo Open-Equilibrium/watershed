@@ -103,7 +103,7 @@ fn first_install_can_retry_after_every_interruption() {
             }
             publish(&root, staged)
                 .unwrap_or_else(|error| panic!("staged {staged} step {step}: {error}"));
-            assert!(root.installation().task_programs().unwrap().is_some());
+            assert!(root.installation().task_programs().is_ok());
             assert_eq!(root.held().remove().unwrap().len(), 2);
             for name in ["2.0.0_1", ".installing-2.0.0_1"] {
                 assert_eq!(
@@ -270,13 +270,37 @@ fn publish(root: &Root, staged: bool) -> Result<(), String> {
     let (path, _lock) = prepared.stage()?;
     drop(prepared);
     let held = installation.hold()?;
-    held.staged_install(&path, &before.current)?()
+    let staged = held.staged_install(&path, &before.current)?;
+    staged.activate()?;
+    staged.keep();
+    Ok(())
+}
+
+#[test]
+fn a_replacement_is_taken_back_only_while_it_cannot_have_begun() {
+    for begun in [false, true] {
+        let root = Root::new();
+        root.install("1.0.0", "").unwrap();
+        let installation = root.installation();
+        let bundle = root.download("2.0.0");
+        let prepared = installation.prepare_install(&bundle, || Ok(())).unwrap();
+        let (path, lock) = prepared.stage().unwrap();
+        drop(prepared);
+        let held = installation.hold().unwrap();
+        let staged = held.staged_install(&path, "1.0.0_1").unwrap();
+        staged.activate().unwrap();
+        let _lock = (!begun).then_some(lock);
+        assert_eq!(staged.take_back().is_err(), begun);
+        let version = if begun { "2.0.0" } else { "1.0.0" };
+        assert_eq!(root.state().current, format!("{version}_1"));
+        assert_eq!(beside(&root, "meta"), Some(format!("launcher {version}")));
+    }
 }
 
 fn check_recovery(root: &Root, staged: bool) -> bool {
     let installation = root.installation();
     let before = installation.state().unwrap();
-    let programs = installation.task_programs().unwrap();
+    let programs = installation.task_programs().ok();
     let Err(error) = publish(root, staged) else {
         return false;
     };
@@ -287,7 +311,7 @@ fn check_recovery(root: &Root, staged: bool) -> bool {
         !installation.versions().join("launcher.new").exists(),
         "{error}"
     );
-    assert!(installation.task_programs().unwrap() == programs, "{error}");
+    assert!(installation.task_programs().ok() == programs, "{error}");
     if let Some(state) = recovered {
         let program = installation.program(&state.current, "meta").unwrap();
         assert_eq!(fs::read_to_string(program).unwrap(), "meta 1.0.0");
@@ -301,13 +325,22 @@ fn check_recovery(root: &Root, staged: bool) -> bool {
             root.read("prefix/versions/launcher").unwrap(),
             "launcher 1.0.0"
         );
+    } else {
+        assert!(!installation.versions().join("launcher").exists());
+        assert_eq!([beside(root, "meta"), beside(root, "liq")], [None, None]);
     }
     if !staged {
         assert!(!root.path("prefix/versions/2.0.0_1").exists(), "{error}");
     }
     super::disk::lose(&root.0, |_| 0);
+    if before.is_none() {
+        publish(root, staged).unwrap();
+        return true;
+    }
     assert_eq!(installation.state().unwrap(), before, "{error}");
-    assert!(installation.task_programs().unwrap() == programs, "{error}");
+    let bundle = root.download("2.0.0");
+    let mut retry = installation.prepare_install(&bundle, || Ok(())).unwrap();
+    assert!(retry.task_programs().ok() == programs, "{error}");
     true
 }
 
@@ -346,7 +379,7 @@ fn partial_launcher_copy(staged: bool) {
         );
         assert!(!root.path("prefix/versions/.program").exists());
         assert!(!root.path("prefix/versions/launcher.next").exists());
-        assert!(root.installation().task_programs().unwrap().is_some());
+        assert!(root.installation().task_programs().is_ok());
     }
 }
 
@@ -540,9 +573,9 @@ fn activation_rechecks_the_records_validated_before_preparation() {
                 let (program, _lock) = prepared.stage().unwrap();
                 drop(prepared);
                 let held = installation.hold().unwrap();
-                let activate = held.staged_install(&program, "1.0.0_1").unwrap();
+                let staged = held.staged_install(&program, "1.0.0_1").unwrap();
                 fs::write(&file, edit).unwrap();
-                activate()
+                staged.activate()
             } else {
                 fs::write(&file, edit).unwrap();
                 prepared.install().map(drop)

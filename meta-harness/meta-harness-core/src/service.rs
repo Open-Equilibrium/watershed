@@ -166,11 +166,14 @@ impl Service {
         } else {
             None
         };
-        let store = if trial.is_none() && undo::retained_meta(&home, Some(&lock))? {
-            Store::resume(&path)?
-        } else {
-            Store::open(&path)?
-        };
+        let t3_home = home.join("t3");
+        if trial.is_none() {
+            let meta = undo::retained_meta(&home, Some(&lock))?;
+            if !undo::retained_t3(&home, Some(&lock))? || !meta {
+                undo::note_creation(&home)?;
+            }
+        }
+        let store = Store::open(&path)?;
         let homes = Homes::under(&home);
         let person = Arc::new(Person::of_this_process()?);
         homes.load(&store)?;
@@ -179,14 +182,13 @@ impl Service {
             eprintln!("meta: {error}");
         }
         store.set_reconciled(written.is_ok());
-        let t3_home = home.join("t3");
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
             .map_err(|e| format!("Could not listen on the loopback: {e}"))?;
         let mut started: Box<dyn FnOnce() + Send> = Box::new(|| ());
         let binary = if let Some((trial, binary)) = trial {
             crate::t3::migrate(&binary, &t3_home).await?;
-            if !undo::retained_t3(&t3_home, None)? {
+            if !undo::retained_t3(&home, None)? {
                 return Err("T3 did not create statev2.sqlite during migration.".to_owned());
             }
             trial.prepared.await?;
@@ -207,6 +209,7 @@ impl Service {
             )
             .await?,
         );
+        let _ = std::fs::remove_file(home.join(undo::CREATING));
         let name = host.environment_name().await?.to_lowercase();
         let links = Links::new(name.clone(), &binary, t3_home);
         let device_threads = DeviceThreads::new(&home, config.relay.clone());

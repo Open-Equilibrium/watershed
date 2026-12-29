@@ -98,6 +98,34 @@ async fn an_uninstalled_trial_cannot_open_even_current_t3_data() {
     assert!(reply.contains("backup and trial"), "{reply}");
 }
 
+#[tokio::test]
+async fn an_unfinished_t3_database_is_resumed_only_until_t3_has_served() {
+    let dir = tempdir::Dir::new();
+    let home = dir.path();
+    let created = isolated(&t3(), home)
+        .args(["auth", "session", "list", "--json"])
+        .output()
+        .unwrap();
+    assert!(created.status.success());
+    let marker = home.join("being-created");
+    let unfinished = || {
+        fs::write(&marker, meta_harness_core::t3_version()).unwrap();
+        sqlite(&home.join("t3/userdata/statev2.sqlite"))
+            .execute_batch(
+                "DELETE FROM effect_sql_migrations
+                 WHERE migration_id = (SELECT max(migration_id) FROM effect_sql_migrations)",
+            )
+            .unwrap();
+        meta_harness_core::check_databases(home)
+    };
+    assert_eq!(unfinished(), Ok(()));
+    fs::remove_dir_all(home.join("t3")).unwrap();
+    let started = Service::start(service_config(home)).await.unwrap();
+    started.stop().await;
+    assert!(!marker.exists());
+    assert!(unfinished().unwrap_err().contains("backup and trial"));
+}
+
 async fn direct_trial(home: &Path, binary: &Path) -> String {
     use std::process::Stdio;
     let mut command = isolated(Path::new(env!("CARGO_BIN_EXE_meta")), home);

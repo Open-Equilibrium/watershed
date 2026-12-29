@@ -1,6 +1,5 @@
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use super::{
     LAUNCHER, NEW_LAUNCHER, NEXT_PROGRAM, PROGRAMS, TEMPORARY, could_not_remove, is_free,
@@ -8,9 +7,6 @@ use super::{
 };
 use crate::files::{Step, create_folders, rename_durably, unless_missing, write_durably};
 use crate::installation::{Held, Installation, STATE, State};
-
-const TRIES: u32 = 60;
-const WAIT: Duration = Duration::from_millis(500);
 
 impl Held {
     pub(crate) fn check_programs(&self) -> Result<Checked, String> {
@@ -48,7 +44,7 @@ pub(crate) struct Checked {
     pub(crate) before: State,
     leftovers: Vec<(PathBuf, Vec<u8>)>,
     state: Option<Vec<u8>>,
-    owner: Option<Vec<u8>>,
+    pub(crate) owner: Option<Vec<u8>>,
     pending: Option<Vec<u8>>,
 }
 
@@ -66,12 +62,15 @@ impl Checked {
         self.publication(installation).verify()
     }
 
-    pub(crate) fn place_programs(
-        &self,
-        installation: &Installation,
-        launcher: &Path,
-        selection: &State,
-    ) -> Result<(), String> {
+    pub(crate) fn finish_interrupted(&self, installation: &Installation) -> Result<bool, String> {
+        let interrupted = self.state.is_some() && self.pending.is_some();
+        if interrupted {
+            self.recover(installation)?;
+        }
+        Ok(interrupted)
+    }
+
+    fn recover<'a>(&'a self, installation: &'a Installation) -> Result<Publication<'a>, String> {
         let initial = self.publication(installation);
         initial.verify()?;
         for (path, bytes) in &self.leftovers {
@@ -80,11 +79,19 @@ impl Checked {
             }
             remove(path)?;
         }
-        let before = initial.recover()?;
-        let incoming = std::fs::read(launcher).map_err(|e| could_not_install(launcher, &e))?;
+        initial.recover()
+    }
+
+    pub(crate) fn place_programs(
+        &self,
+        installation: &Installation,
+        incoming: &[u8],
+        selection: &State,
+    ) -> Result<(), String> {
+        let before = self.recover(installation)?;
         let selection = serde_json::to_vec(selection).map_err(|e| e.to_string())?;
         let mut published = None;
-        let Err(error) = before.publish(&incoming, &selection, &mut published) else {
+        let Err(error) = before.publish(incoming, &selection, &mut published) else {
             return Ok(());
         };
         if let Some(current) = published
@@ -320,28 +327,16 @@ impl<'a> Publication<'a> {
         }
         make_program(&next)?;
         Step::Flush(&next).take()?;
-        let mut tries = 1;
-        loop {
-            if !matches_record(&next, Some(bytes)).map_err(io::Error::other)?
-                || !runs_for_all(&next)
-            {
-                return Err(io::Error::other(CHANGED));
-            }
-            self.verify().map_err(io::Error::other)?;
-            self.check_program(program).map_err(io::Error::other)?;
-            let Err(error) = (Step::Rename {
-                from: &next,
-                to: program,
-            })
-            .take() else {
-                break;
-            };
-            if tries == TRIES || !is_in_use(&error) {
-                return Err(error);
-            }
-            tries += 1;
-            std::thread::sleep(WAIT);
+        if !matches_record(&next, Some(bytes)).map_err(io::Error::other)? || !runs_for_all(&next) {
+            return Err(io::Error::other(CHANGED));
         }
+        self.verify().map_err(io::Error::other)?;
+        self.check_program(program).map_err(io::Error::other)?;
+        Step::Rename {
+            from: &next,
+            to: program,
+        }
+        .take()?;
         Step::Flush(folder).take()
     }
 }
@@ -353,14 +348,7 @@ fn matches_record(path: &Path, expected: Option<&[u8]>) -> Result<bool, String> 
     }
 }
 
-fn is_in_use(error: &io::Error) -> bool {
-    const ACCESS_DENIED: i32 = 5;
-    const SHARING_VIOLATION: i32 = 32;
-    let code = error.raw_os_error();
-    cfg!(windows) && matches!(code, Some(ACCESS_DENIED | SHARING_VIOLATION))
-}
-
-fn could_not_install(path: &Path, error: &io::Error) -> String {
+pub(crate) fn could_not_install(path: &Path, error: &io::Error) -> String {
     let held = if cfg!(windows) {
         " Close every program that uses it and install again."
     } else {

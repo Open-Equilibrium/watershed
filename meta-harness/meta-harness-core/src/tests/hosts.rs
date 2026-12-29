@@ -117,6 +117,7 @@ fn a_store_with_duplicate_labels_is_made_unique_once_on_open() {
     let held = hosts::held_t3_labels(&store.db(), "beta").unwrap();
     assert!(!held.contains(&hosts::link_session_label("Work")));
     drop(store);
+    crate::check_databases(&home).unwrap();
     let store = Store::open(&path).unwrap();
     assert_eq!(labels(&store), expected);
     assert_eq!(
@@ -129,6 +130,33 @@ fn a_store_with_duplicate_labels_is_made_unique_once_on_open() {
         hosts::pin_t3_label(&store.db(), "omega", "Work").unwrap(),
         "Work 4"
     );
+}
+
+#[test]
+fn a_store_that_an_earlier_version_made_and_main_completed_is_known() {
+    let columns = |requested: &str| {
+        format!(
+            "CREATE TABLE host_label (client TEXT PRIMARY KEY, label TEXT NOT NULL{requested});
+             CREATE TABLE baseline (workspace TEXT PRIMARY KEY, blocks TEXT NOT NULL);
+             CREATE TABLE thread_set (
+                 thread TEXT PRIMARY KEY, set_id TEXT, changes TEXT NOT NULL, notice INTEGER);
+             CREATE TABLE mcp_value (
+                 server TEXT NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL,
+                 PRIMARY KEY (server, kind, key));"
+        )
+    };
+    for (requested, known) in [
+        ("", true),
+        (", requested TEXT NOT NULL DEFAULT 'Work'", false),
+        (", requested TEXT DEFAULT ''", false),
+    ] {
+        let home = Dir::new();
+        let path = home.join("meta-harness.sqlite");
+        let db = rusqlite::Connection::open(&path).unwrap();
+        db.execute_batch(&columns(requested)).unwrap();
+        assert_eq!(Store::open(&path).is_ok(), known, "{requested}");
+        assert_eq!(crate::check_databases(&home).is_ok(), known, "{requested}");
+    }
 }
 
 #[cfg(unix)]

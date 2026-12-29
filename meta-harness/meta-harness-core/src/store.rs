@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS proposal (
 CREATE TABLE IF NOT EXISTS log (
     number INTEGER PRIMARY KEY AUTOINCREMENT, at_ms INTEGER NOT NULL, client TEXT NOT NULL,
     action TEXT NOT NULL, proposal INTEGER NOT NULL, revision INTEGER);
-INSERT OR IGNORE INTO revision (number, blocks) VALUES (0, '{}');
+INSERT INTO revision (number, blocks)
+    SELECT 0, '{}' WHERE NOT EXISTS (SELECT 1 FROM revision WHERE number = 0);
 ";
 
 const VERSION: i64 = 2;
@@ -106,7 +107,12 @@ impl Store {
             );
         }
         tx.commit().map_err(failed)?;
-        Ok(Self::connected(db))
+        Ok(Self {
+            db: Mutex::new(db),
+            reconciled: AtomicBool::new(true),
+            #[cfg(test)]
+            meanwhile: Mutex::default(),
+        })
     }
 
     fn initialize(db: &mut Connection) -> Result<rusqlite::Transaction<'_>, String> {
@@ -155,21 +161,6 @@ impl Store {
         }
         tx.execute_batch(&triggers).map_err(failed)?;
         Ok(tx)
-    }
-
-    pub(crate) fn resume(path: &Path) -> Result<Self, String> {
-        Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
-            .map(Self::connected)
-            .map_err(failed)
-    }
-
-    fn connected(db: Connection) -> Self {
-        Self {
-            db: Mutex::new(db),
-            reconciled: AtomicBool::new(true),
-            #[cfg(test)]
-            meanwhile: Mutex::default(),
-        }
     }
 
     pub fn reconciled(&self) -> bool {

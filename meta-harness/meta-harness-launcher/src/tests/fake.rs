@@ -124,7 +124,13 @@ impl Root {
         let installation = self.installation();
         let program = installation.program(&std::env::var(FOLDER).unwrap(), "meta")?;
         let home = self.path(HOME);
-        installation.check_trial(&program, &home, &[&home, &home.join("t3/userdata")])
+        let version = std::env::var(VERSION).unwrap();
+        let own = format!(
+            "t3/userdata/new.sqlite-{}",
+            version.split('.').nth(1).unwrap()
+        );
+        let makes = [&crate::DATABASES[..], &["t3/userdata/statev3.sqlite", &own]].concat();
+        installation.check_trial(&program, &home, &[&home, &home.join("t3/userdata")], &makes)
     }
 
     pub fn databases(&self) -> Vec<PathBuf> {

@@ -114,3 +114,82 @@ async fn a_successful_migration_must_leave_the_pinned_database_before_preparatio
         assert!(error.contains("statev2.sqlite"), "{error}");
     }
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_interrupted_first_start_is_resumed_only_by_the_same_pin() {
+    use crate::{Service, ServiceConfig, check_databases};
+
+    let home = super::Dir::new();
+    let partial = home.join("partial");
+    write(
+        &partial,
+        "CREATE TABLE effect_sql_migrations (migration_id INTEGER, name TEXT);
+         INSERT INTO effect_sql_migrations VALUES (1, 'first');",
+    );
+    let t3 = home.join("t3-command");
+    super::executable(
+        &t3,
+        &format!(
+            "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 't3 v{}'; exit 0; fi\n\
+             echo run >> \"$T3CODE_HOME/runs\"\n\
+             mkdir -p \"$T3CODE_HOME/userdata\"\n\
+             cp '{}/statev2.sqlite' \"$T3CODE_HOME/userdata/\"\nexit 1\n",
+            crate::t3_version(),
+            partial.display()
+        ),
+    );
+    let data = home.join("data");
+    let start = || async {
+        let config = ServiceConfig {
+            home: data.clone(),
+            t3: t3.clone(),
+            relay: Default::default(),
+            liq: Default::default(),
+            acp_agents: vec![],
+        };
+        Service::start(config).await.err().unwrap()
+    };
+    let runs = || super::read(&data.join("t3/runs")).lines().count();
+    start().await;
+    let first = runs();
+    let meta = data.join("meta-harness.sqlite");
+    std::fs::write(&meta, "").unwrap();
+    assert_eq!(check_databases(&data), Ok(()));
+    start().await;
+    assert!(runs() > first);
+    assert_ne!(std::fs::read(&meta).unwrap(), b"");
+
+    let marker = data.join("being-created");
+    let before = runs();
+    let served =
+        "CREATE TABLE auth_pairing_links (id TEXT); INSERT INTO auth_pairing_links VALUES ('one')";
+    write(&data.join("t3/userdata"), served);
+    assert!(start().await.contains("backup and trial"));
+    assert!(marker.exists() && check_databases(&data).is_err());
+    assert_eq!(runs(), before);
+    let folder = data.join("t3/userdata");
+    std::fs::write(folder.join("statev2.sqlite"), "damaged").unwrap();
+    assert!(start().await.contains("backup and trial"));
+    std::fs::remove_dir_all(&folder).unwrap();
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(folder.join("server-owner.sqlite"), "").unwrap();
+    let foreign = Connection::open(&meta).unwrap();
+    let hosts = "INSERT INTO host_label (client, requested, label)
+                 VALUES ('one', 'Work', 'Work'), ('two', 'Work', 'Work')";
+    foreign.execute(hosts, []).unwrap();
+    start().await;
+    let labels = "SELECT count(DISTINCT label) FROM host_label";
+    let labels: i64 = foreign.query_row(labels, [], |row| row.get(0)).unwrap();
+    assert_eq!(labels, 2);
+    foreign.pragma_update(None, "user_version", 1).unwrap();
+    assert!(check_databases(&data).is_err());
+    foreign.pragma_update(None, "user_version", 2).unwrap();
+    std::fs::write(&marker, "0.1.17").unwrap();
+    let refused = check_databases(&data).unwrap_err();
+    assert!(refused.contains("T3 0.1.17 did not finish"), "{refused}");
+    std::fs::remove_file(&marker).unwrap();
+    let before = runs();
+    assert!(start().await.contains("backup and trial"));
+    assert_eq!(runs(), before);
+}

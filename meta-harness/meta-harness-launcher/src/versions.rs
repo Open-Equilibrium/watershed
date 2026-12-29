@@ -9,7 +9,7 @@ use crate::files::{
     remove_tree, rename_durably, there,
 };
 use crate::installation::{Held, Installation, Locked, State, program_in, version_of};
-use crate::programs::Checked;
+use crate::programs::{Checked, TaskPrograms, could_not_install};
 
 const INSTALLING: &str = ".installing-";
 const REMOVING: &str = ".removing-";
@@ -70,6 +70,51 @@ impl Prepared<'_> {
 
     pub fn install(&self) -> Result<PathBuf, String> {
         self.held.install_checked(self.bundle, &self.checked)
+    }
+
+    pub fn task_programs(&mut self) -> Result<TaskPrograms, String> {
+        if self.checked.finish_interrupted(&self.held.installation)? {
+            self.checked = self.held.check_install(self.bundle)?;
+        }
+        self.held.installation.task_programs()
+    }
+}
+
+pub struct Staged<'a> {
+    held: &'a Held,
+    folder: &'a str,
+    checked: Checked,
+}
+
+impl Staged<'_> {
+    pub fn activate(&self) -> Result<(), String> {
+        self.held.select(self.folder, &self.checked)
+    }
+
+    pub fn keep(&self) {
+        self.held.clear(&self.checked.before.current);
+    }
+
+    pub fn take_back(&self) -> Result<(), String> {
+        let before = &self.checked.before;
+        let versions = self.held.installation.versions();
+        let failed = |reason: String| {
+            format!(
+                "Meta-Harness {} stays selected: {reason}",
+                version_of(self.folder)
+            )
+        };
+        if !is_staged(&versions.join(self.folder)).map_err(failed)? {
+            return Err(failed("it may have begun to work.".to_owned()));
+        }
+        let owner = self.checked.owner.as_deref();
+        let owner = owner.ok_or_else(|| failed("no earlier launcher is known.".to_owned()))?;
+        self.held
+            .check_programs()
+            .and_then(|now| now.place_programs(&self.held.installation, owner, before))
+            .map_err(failed)?;
+        let _ = self.held.retire(&versions.join(self.folder));
+        Ok(())
     }
 }
 
@@ -144,14 +189,16 @@ impl Held {
 
     fn install_checked(&self, bundle: &Path, checked: &Checked) -> Result<PathBuf, String> {
         let folder = self.place(bundle)?;
-        self.activate(&folder, checked)
+        self.select(&folder, checked)?;
+        self.clear(&checked.before.current);
+        Ok(self.installation.launcher())
     }
 
-    pub fn staged_install(
-        &self,
-        program: &Path,
+    pub fn staged_install<'a>(
+        &'a self,
+        program: &'a Path,
         expected: &str,
-    ) -> Result<impl FnOnce() -> Result<(), String>, String> {
+    ) -> Result<Staged<'a>, String> {
         let bundle = program
             .ancestors()
             .nth(2)
@@ -164,11 +211,7 @@ impl Held {
         if self.installation.program(folder, "meta")? != program {
             return Err("The installation changed before the service started.".to_owned());
         }
-        let info = File::open(bundle.join(BUNDLE_INFO)).map_err(|e| e.to_string())?;
-        if !matches!(
-            info.try_lock_shared().map(|()| Locked(info)),
-            Err(TryLockError::WouldBlock)
-        ) {
+        if !is_staged(bundle)? {
             return Err("The download no longer holds the staged version.".to_owned());
         }
         let checked = self.check_install(bundle)?;
@@ -176,10 +219,14 @@ impl Held {
             return Err("The installation changed before the service started.".to_owned());
         }
         self.check_version(folder)?;
-        Ok(move || self.activate(folder, &checked).map(drop))
+        Ok(Staged {
+            held: self,
+            folder,
+            checked,
+        })
     }
 
-    fn activate(&self, folder: &str, checked: &Checked) -> Result<PathBuf, String> {
+    fn select(&self, folder: &str, checked: &Checked) -> Result<(), String> {
         let launcher = program_in(&self.installation.versions().join(folder), "meta-launcher");
         let before = &checked.before;
         let previous = if version_of(&before.current) == version_of(folder) {
@@ -192,7 +239,10 @@ impl Held {
             previous,
             ..State::default()
         };
-        if let Err(error) = checked.place_programs(&self.installation, &launcher, &selection) {
+        let placed = std::fs::read(&launcher)
+            .map_err(|e| could_not_install(&launcher, &e))
+            .and_then(|new| checked.place_programs(&self.installation, &new, &selection));
+        if let Err(error) = placed {
             let candidate = self.installation.versions().join(folder);
             if folder != before.current
                 && before.previous.as_deref() != Some(folder)
@@ -203,8 +253,7 @@ impl Held {
             }
             return Err(error);
         }
-        self.clear(&before.current);
-        Ok(self.installation.launcher())
+        Ok(())
     }
 
     pub fn place(&self, bundle: &Path) -> Result<String, String> {
@@ -310,6 +359,12 @@ impl Held {
         }
         Ok(placed)
     }
+}
+
+fn is_staged(folder: &Path) -> Result<bool, String> {
+    let info = File::open(folder.join(BUNDLE_INFO)).map_err(|e| e.to_string())?;
+    let shared = info.try_lock_shared().map(|()| Locked(info));
+    Ok(matches!(shared, Err(TryLockError::WouldBlock)))
 }
 
 fn is_running(folder: &Path) -> bool {

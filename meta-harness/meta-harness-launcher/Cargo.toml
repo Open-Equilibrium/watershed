@@ -21,6 +21,7 @@ rustix = { workspace = true, features = ["std"] }
 
 [target.'cfg(windows)'.dependencies]
 getrandom.workspace = true
+windows-sys.workspace = true
 
 [dev-dependencies]
 getrandom.workspace = true

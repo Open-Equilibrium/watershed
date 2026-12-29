@@ -472,7 +472,7 @@ mod windows {
     }
 }
 
-pub fn write_atomic(path: &Path, bytes: &[u8], private: bool) -> std::io::Result<()> {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8], private: bool) -> std::io::Result<()> {
     use std::io::Write;
     let mut random = [0u8; 8];
     getrandom::fill(&mut random).expect("the operating system provides random bytes");

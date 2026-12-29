@@ -7,22 +7,34 @@ use sha2::{Digest, Sha256};
 
 const TRIES: u32 = 300;
 const WAIT: Duration = Duration::from_millis(100);
+pub(super) const CREATING: &str = "being-created";
 const DATABASE: &str = "statev2.sqlite";
 
 const BEGUN: &str = "T3 may have gone on with threads.";
 
 pub fn check_databases(home: &Path) -> Result<(), String> {
-    retained_meta(home, None).map(drop)
+    retained_meta(home, None)?;
+    retained_t3(home, None).map(drop)
+}
+
+pub(super) fn note_creation(home: &Path) -> Result<(), String> {
+    let note = home.join(CREATING);
+    crate::platform::write_atomic(&note, crate::t3_version().as_bytes(), false)
+        .map_err(|e| format!("Could not write {}: {e}", note.display()))
 }
 
 pub(super) fn retained_meta(home: &Path, lock: Option<&File>) -> Result<bool, String> {
-    let retained = check_database(home, "meta-harness.sqlite", lock, crate::store::compatible)?;
-    retained_t3(&home.join("t3"), lock)?;
-    Ok(retained)
+    check_database(
+        home,
+        "",
+        "meta-harness.sqlite",
+        lock,
+        crate::store::compatible,
+    )
 }
 
-pub(super) fn retained_t3(t3_home: &Path, lock: Option<&File>) -> Result<bool, String> {
-    check_database(&t3_home.join("userdata"), DATABASE, lock, |db| {
+pub(super) fn retained_t3(home: &Path, lock: Option<&File>) -> Result<bool, String> {
+    check_database(home, "t3/userdata", DATABASE, lock, |db| {
         let mut query = db.prepare(
             "SELECT migration_id, name FROM effect_sql_migrations ORDER BY migration_id",
         )?;
@@ -42,19 +54,23 @@ pub(super) fn retained_t3(t3_home: &Path, lock: Option<&File>) -> Result<bool, S
 }
 
 fn check_database(
-    folder: &Path,
+    home: &Path,
+    folder: &str,
     name: &str,
     lock: Option<&File>,
     matches: impl FnOnce(&Connection) -> rusqlite::Result<bool>,
 ) -> Result<bool, String> {
+    let folder = home.join(folder);
     let path = folder.join(name);
     let absent = |file: &Path| matches!(file.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound);
+    let creator = std::fs::read_to_string(home.join(CREATING)).ok();
+    let own = creator.as_deref() == Some(crate::t3_version());
     if absent(&path)
         && ["-wal", "-shm", "-journal"]
             .iter()
             .all(|suffix| absent(&folder.join(format!("{name}{suffix}"))))
         && absent(&folder.join("before-update").join(name))
-        && (name != DATABASE || absent(&folder.join("server-owner.sqlite")))
+        && (name != DATABASE || own || absent(&folder.join("server-owner.sqlite")))
     {
         return Ok(false);
     }
@@ -63,8 +79,23 @@ fn check_database(
     } else {
         OpenFlags::SQLITE_OPEN_READ_ONLY
     };
-    if Connection::open_with_flags(&path, flags).and_then(|db| matches(&db)) == Ok(true) {
+    let open = || Connection::open_with_flags(&path, flags);
+    if open().and_then(|db| matches(&db)) == Ok(true) {
         return Ok(true);
+    }
+    if let Some(creator) = creator {
+        if !own {
+            return Err(format!(
+                "The first start of Meta-Harness with T3 {creator} did not finish creating {}, so \
+                 nothing was changed. Start that version once to finish it, or set \
+                 META_HARNESS_HOME to a new folder.",
+                path.display()
+            ));
+        }
+        let unused = open().and_then(|db| is_unused(&db));
+        if unused.unwrap_or(name != DATABASE) {
+            return Ok(false);
+        }
     }
     Err(format!(
         "Cannot verify {} for Meta-Harness with T3 {}. Keep the existing installation. \
@@ -72,6 +103,23 @@ fn check_database(
         path.display(),
         crate::t3_version()
     ))
+}
+
+fn is_unused(db: &Connection) -> rusqlite::Result<bool> {
+    let mut tables = db.prepare(
+        "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+         AND name NOT LIKE 'orchestration_v2_message_%search%'
+         AND name NOT IN ('effect_sql_migrations', 'orchestration_v2_projection_metadata')",
+    )?;
+    let mut tables = tables.query([])?;
+    while let Some(row) = tables.next()? {
+        let name: String = row.get(0)?;
+        let holds_rows = format!("SELECT EXISTS (SELECT 1 FROM \"{name}\")");
+        if db.query_row(&holds_rows, [], |row| row.get(0))? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 pub async fn settle(home: &Path) -> Result<(), String> {

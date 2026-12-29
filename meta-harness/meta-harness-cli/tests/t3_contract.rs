@@ -972,6 +972,9 @@ async fn the_launcher_tries_a_version_keeps_it_and_goes_back_from_one_cut_off() 
     let cut_off = json!({"current": "1.1.0_1", "update": {
         "to": "1.0.0_1", "home": home, "databases": folders, "copied": databases, "phase": "begun"}});
     std::fs::write(&state, cut_off.to_string()).unwrap();
+    let trial = json!({"installation": installation.prefix(),
+        "makes": ["meta-harness.sqlite", "t3/userdata/statev2.sqlite"]});
+    std::fs::write(home.join("trial.json"), trial.to_string()).unwrap();
     std::fs::remove_file(folders[1].join("server-runtime.json")).expect("a killed T3 leaves it");
     let back = launched("the way back").await;
     assert_eq!(back.current, "1.1.0_1");
@@ -1066,6 +1069,8 @@ async fn a_t3_is_stopped_after_its_meta_was_killed_whatever_it_published() {
         let in_the_way = published.join("in the way");
         if publishes {
             std::fs::remove_dir_all(&published).unwrap();
+            let state = installation.versions().join("state.json");
+            std::fs::write(state, r#"{"current": "1.0.0_1"}"#).unwrap();
         } else {
             std::fs::create_dir_all(in_the_way).unwrap();
         }

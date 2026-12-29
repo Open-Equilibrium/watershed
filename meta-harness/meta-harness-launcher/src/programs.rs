@@ -5,7 +5,7 @@ mod publication;
 
 use crate::files::{Step, entries, there, unless_missing};
 use crate::installation::{Held, Installation, LOCK, STATE};
-pub(crate) use publication::Checked;
+pub(crate) use publication::{Checked, could_not_install};
 
 const PROGRAMS: [&str; 2] = ["liq", "meta"];
 const LAUNCHER: &str = "launcher";
@@ -20,21 +20,21 @@ pub struct TaskPrograms {
 }
 
 impl Installation {
-    pub fn task_programs(&self) -> Result<Option<TaskPrograms>, String> {
+    pub fn task_programs(&self) -> Result<TaskPrograms, String> {
         let versions = self.versions();
         let launcher = self.launcher();
         let liq = self.beside_launcher("liq");
-        let refused = "The previous installation is incomplete.";
-        if !is_free(&versions.join(NEW_LAUNCHER))? {
-            return Err(refused.to_owned());
-        }
-        let Some(state) = self.state()? else {
-            return if is_free(&launcher)? && is_free(&liq)? && is_free(&versions.join(LAUNCHER))? {
-                Ok(None)
-            } else {
-                Err(refused.to_owned())
-            };
+        let refused = || {
+            format!(
+                "The installation in {} that the login task starts is incomplete, so nothing was \
+                 stopped. Delete the task Meta-Harness in Task Scheduler, then install again.",
+                self.prefix().display()
+            )
         };
+        if !is_free(&versions.join(NEW_LAUNCHER))? {
+            return Err(refused());
+        }
+        let state = self.state()?.ok_or_else(refused)?;
         let executable = |path: &Path| {
             read_program(path)?
                 .filter(|_| crate::is_program(path))
@@ -44,12 +44,12 @@ impl Installation {
         if executable(&liq)? != launcher
             || read_program(&versions.join(LAUNCHER))?.as_ref() != Some(&launcher)
         {
-            return Err(refused.to_owned());
+            return Err(refused());
         }
-        Ok(Some(TaskPrograms {
+        Ok(TaskPrograms {
             launcher,
             selected: executable(&self.program(&state.current, "meta")?)?,
-        }))
+        })
     }
 }
 
