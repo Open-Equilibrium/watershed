@@ -6,13 +6,13 @@ use std::time::{Duration, Instant};
 
 use crate::files::{
     BUNDLE_INFO, Step, copy_tree, entries, flush_tree, is_placed, is_program, real_place,
-    remove_tree, rename_durably, there,
+    remove_tree, rename_durably, there, unless_missing,
 };
 use crate::installation::{Held, Installation, Locked, State, program_in, version_of};
 use crate::programs::{Checked, could_not_install};
 
 const INSTALLING: &str = ".installing-";
-const REMOVING: &str = ".removing-";
+const REMOVING: &str = "removing";
 
 pub fn bundle_info(bundle: &Path) -> Result<(String, String), String> {
     let text = std::fs::read_to_string(bundle.join(BUNDLE_INFO)).map_err(|_| {
@@ -301,10 +301,11 @@ impl Held {
         if is_temporary(name) {
             return remove_tree(folder, BUNDLE_INFO);
         }
-        let removing = self.vacant(&format!("{REMOVING}{}", version_of(name)))?;
-        let removing = folder.with_file_name(removing);
-        rename_durably(folder, &removing)?;
-        remove_tree(&removing, BUNDLE_INFO)
+        unless_missing(rename_durably(
+            &folder.join(BUNDLE_INFO),
+            &folder.join(REMOVING),
+        ))?;
+        remove_tree(folder, REMOVING)
     }
 
     pub(crate) fn check_version(&self, folder: &str) -> Result<(), String> {
@@ -354,7 +355,11 @@ impl Held {
                 is_folder_name(name) || include_temporary && is_temporary(name)
             });
             let folder = entry.path();
-            if named && entry.file_type()?.is_dir() && is_placed(&folder, BUNDLE_INFO)? {
+            if named
+                && entry.file_type()?.is_dir()
+                && (folder.join(BUNDLE_INFO).is_file()
+                    || include_temporary && is_placed(&folder, REMOVING)?)
+            {
                 placed.push(folder);
             }
         }
@@ -374,9 +379,7 @@ fn is_running(folder: &Path) -> bool {
 }
 
 fn is_temporary(name: &str) -> bool {
-    [INSTALLING, REMOVING]
-        .into_iter()
-        .any(|prefix| name.strip_prefix(prefix).is_some_and(is_folder_name))
+    name.strip_prefix(INSTALLING).is_some_and(is_folder_name)
 }
 
 pub(crate) fn is_folder_name(name: &str) -> bool {

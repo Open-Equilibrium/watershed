@@ -104,6 +104,30 @@ async fn an_update_that_does_not_start_puts_the_databases_and_the_version_back()
     }
 }
 
+#[tokio::test]
+async fn a_version_that_was_taken_back_goes_though_a_program_in_it_still_runs() {
+    let root = updating("", "fails");
+    let left = root.installation().program("1.5.0_1", "meta").unwrap();
+    fs::copy(std::env::current_exe().unwrap(), &left).unwrap();
+    root.does("left", "hangs on undo");
+    let mut left = std::process::Command::new(left)
+        .args(["--exact", "tests::fake::a_version", "--nocapture"])
+        .env(super::fake::VERB, "undo")
+        .env(super::fake::VERSION, "left")
+        .env(super::fake::ROOT, root.path(""))
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    root.noted("left undo", 1).await;
+    let stop = root.said("1.5.0 try", "1.4.0 serve");
+    assert_eq!(root.launch(stop).await, Ok(0));
+    assert!(left.try_wait().unwrap().is_none());
+    assert!(!root.path("prefix/versions/1.5.0_1").exists());
+    assert_put_back(&root, "before");
+    left.kill().unwrap();
+    left.wait().unwrap();
+}
+
 const ENDS: &str = "FAKE_ENDS_WITH_A_REASON";
 
 #[test]
