@@ -1,7 +1,5 @@
 import 'package:flutter/foundation.dart';
 
-import 'browser_profiles.dart';
-
 const browserHistoryMax = 50;
 const browserHistoryProjects = 20;
 const browserRecentShown = 8;
@@ -75,15 +73,12 @@ class BrowserHistory() extends ChangeNotifier {
         final String text => DateTime.tryParse(text),
         _ => null,
       };
-      if (url == null || at == null) continue;
+      final profile = visit['profile'];
+      if (url == null || at == null || profile is! String) continue;
       if (_visits.length >= browserHistoryMax) break;
       final title = switch (visit['title']) {
         final String text when text.length <= _maxTitle => text,
         _ => null,
-      };
-      final profile = switch (visit['profile']) {
-        final String id => id,
-        _ => BrowserProfile.standard.id,
       };
       _visits.add((url: url, title: title, at: at, profile: profile));
     }
