@@ -9,13 +9,11 @@ use super::Dir;
 #[cfg(unix)]
 use super::{executable, read};
 use crate::platform::{image, process, same_file};
-#[cfg(unix)]
-use crate::t3::left_behind::note_started;
-use crate::t3::left_behind::{ends, starting, stop_left_behind};
+use crate::t3::left_behind::{ends, note_started, starting, stop_left_behind};
 #[cfg(unix)]
 use crate::t3::server::Server;
 use crate::t3::server::listening_origin;
-use crate::t3::t3_version;
+use crate::t3::{running_t3, t3_version};
 
 #[cfg(unix)]
 const PYTHON: &str = "/usr/bin/python3";
@@ -360,6 +358,20 @@ fn a_process_is_known_by_its_start_until_it_has_ended() {
         assert!(same_file(&image(pid).unwrap().unwrap(), &test));
     }
     child.end();
+}
+
+#[test]
+fn the_t3_of_a_data_folder_is_found_without_its_service() {
+    let home = Dir::new();
+    let t3 = home.join("t3");
+    std::fs::create_dir(&t3).unwrap();
+    assert_eq!(running_t3(&home), None);
+    let test = std::env::current_exe().unwrap();
+    let child = Waiting::start(&test, home.join("until"), Stdio::null());
+    note_started(&t3, child.child.id()).unwrap();
+    assert_eq!(running_t3(&home), Some(child.child.id()));
+    child.end();
+    assert_eq!(running_t3(&home), None);
 }
 
 #[test]

@@ -87,6 +87,19 @@ class Distribution(unittest.TestCase):
         shutil.unpack_archive(archive, self.root / "by-hand")
         return {p: data and data[0] for p, data in snapshot(self.root / "by-hand" / name).items()}
 
+    def test_a_program_built_for_tests_is_never_packaged(self):
+        folder = self.root / f"t3-{T3}-linux-x64"
+        folder.mkdir()
+        (folder / "t3").write_bytes(b"program")
+        for program in [self.meta, self.launcher, self.liq]:
+            built = program.read_bytes()
+            program.write_bytes(built + b"\0META_HARNESS_TEST_RELEASES\0")
+            refused = self.package("linux-x64", folder)
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertIn(f"{program} was built for tests", refused.stderr)
+            self.assertFalse(self.out.exists())
+            program.write_bytes(built)
+
     def test_a_file_that_an_update_would_refuse_stops_the_packaging(self):
         folder = self.root / f"t3-{T3}-linux-x64"
         folder.mkdir()

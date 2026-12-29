@@ -137,6 +137,7 @@ pub(crate) enum Stream {
     DeviceCalls,
     TakeDeviceCall(String),
     CallDevice(String),
+    Update(UpdateTo),
     ProviderSetup(String),
     ScheduledTasks,
     Servers {
@@ -193,6 +194,21 @@ pub(crate) enum Stream {
         width: u16,
         height: u16,
     },
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdateTo {
+    Newest,
+    Version(String),
+    BackFrom(String),
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdateStep {
+    Says(String),
+    Refused(String),
 }
 
 #[derive(Serialize, Deserialize, Debug)]

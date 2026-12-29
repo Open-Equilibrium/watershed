@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use meta_harness_core::{relay, remote};
+use meta_harness_core::{relay, remote, running_t3};
 
 const REFUSED: &str = "This command acts for a person, so it does not run inside an agent's \
      session or a thread's terminal. An agent uses its T3 Code tools, which keep to its \
@@ -11,7 +11,12 @@ pub(crate) async fn person(home: &Path) -> Result<remote::Host, String> {
     if thread.is_some_and(|thread| !thread.is_empty()) {
         return Err(REFUSED.to_owned());
     }
-    let host = crate::connect(home).await?;
+    let host = match crate::connect(home).await {
+        Err(_) if running_t3(home).map_or(Ok(false), started_by)? => {
+            return Err(REFUSED.to_owned());
+        }
+        connected => connected?,
+    };
     if started_by(host.status().await?.pid)? {
         return Err(REFUSED.to_owned());
     }
@@ -19,14 +24,14 @@ pub(crate) async fn person(home: &Path) -> Result<remote::Host, String> {
 }
 
 #[cfg(unix)]
-fn started_by(service: u32) -> Result<bool, String> {
+fn started_by(ancestor: u32) -> Result<bool, String> {
     let parents = parents();
     let mut process = std::process::id();
     let mut parent = *parents
         .get(&process)
         .ok_or("Could not read which program started this command.")?;
     for _ in 0..parents.len() {
-        if parent == service {
+        if parent == ancestor {
             return Ok(true);
         }
         match parents.get(&parent) {
@@ -38,7 +43,7 @@ fn started_by(service: u32) -> Result<bool, String> {
 }
 
 #[cfg(windows)]
-fn started_by(_service: u32) -> Result<bool, String> {
+fn started_by(_ancestor: u32) -> Result<bool, String> {
     Ok(false)
 }
 

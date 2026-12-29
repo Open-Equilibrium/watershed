@@ -104,7 +104,6 @@ pub(crate) fn trial_copies(home: &Path) -> Vec<PathBuf> {
             }
         }
     }
-    std::fs::create_dir_all(home.join("before-update/checking")).unwrap();
     copied
 }
 

@@ -1,11 +1,13 @@
 use std::io::{BufRead, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use meta_harness_core::{Service, Trial, settle, undo};
 use meta_harness_launcher::{
     COPIES, DATABASES, FromVersion, Installation, ToVersion, this_program,
 };
-use tokio::sync::watch;
+use tokio::sync::{mpsc, watch};
+
+use crate::update::Refusals;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Order {
@@ -19,27 +21,30 @@ pub(crate) async fn serve(home: PathBuf) -> Result<(), String> {
         let home = home.clone();
         move || crate::install::may_serve(&home)
     };
-    let config = crate::service_config(home)?;
+    let config = crate::service_config(home.clone())?;
     let started = Service::start_if(config, may_serve);
-    until_stopped(started, orders()).await
+    let (orders, refusals) = orders();
+    until_stopped(started, home, orders, refusals).await
 }
 
 pub(crate) async fn try_out(home: PathBuf) -> Result<(), String> {
-    let orders = orders();
+    let (orders, refusals) = orders();
     let trial = Trial {
         verify_backup: |home| {
             let program = this_program()?;
             let installation = Installation::of_version(&program).map_err(
                 |_| "A database change needs a backup and trial by the running launcher.",
             )?;
-            let databases = [home, &home.join("t3/userdata")];
+            let databases = databases(home);
+            let databases = databases.each_ref().map(PathBuf::as_path);
             installation.check_trial(&program, home, &databases, &DATABASES)
         },
         prepared: Box::pin(opened(orders.clone())),
         started: Box::new(|| say(&FromVersion::Ready)),
     };
-    let tried = async { Service::start_on_trial(crate::service_config(home)?, trial).await };
-    let ended = until_stopped(tried, orders).await;
+    let config = crate::service_config(home.clone())?;
+    let tried = Service::start_on_trial(config, trial);
+    let ended = until_stopped(tried, home, orders, refusals).await;
     if let Err(reason) = &ended {
         say(&FromVersion::Failed {
             reason: reason.clone(),
@@ -58,7 +63,9 @@ pub(crate) async fn undone(home: PathBuf) -> Result<(), String> {
 
 async fn until_stopped(
     start: impl Future<Output = Result<Service, String>>,
+    home: PathBuf,
     orders: watch::Receiver<Order>,
+    refusals: Refusals,
 ) -> Result<(), String> {
     let stopped = async {
         tokio::select! {
@@ -71,6 +78,9 @@ async fn until_stopped(
         started = start => started?,
         () = &mut stopped => return Ok(()),
     };
+    if let Ok(updates) = crate::update::updates(home, refusals) {
+        service.allow_updates(updates);
+    }
     crate::serve_until(service, stopped).await;
     Ok(())
 }
@@ -87,20 +97,27 @@ async fn stop(mut orders: watch::Receiver<Order>) {
     let _ = orders.wait_for(|order| *order == Order::Stop).await;
 }
 
-fn orders() -> watch::Receiver<Order> {
+pub(crate) fn databases(home: &Path) -> [PathBuf; 2] {
+    [home.to_owned(), home.join("t3/userdata")]
+}
+
+fn orders() -> (watch::Receiver<Order>, Refusals) {
     let (order, orders) = watch::channel(Order::Wait);
+    let (refusal, refusals) = mpsc::unbounded_channel();
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines().map_while(Result::ok) {
-            if let Ok(ToVersion::Open) = serde_json::from_str(&line) {
-                order.send_replace(Order::Open);
+            match serde_json::from_str(&line) {
+                Ok(ToVersion::Open) => drop(order.send_replace(Order::Open)),
+                Ok(ToVersion::Refused { reason }) => drop(refusal.send(reason)),
+                _ => {}
             }
         }
         order.send_replace(Order::Stop);
     });
-    orders
+    (orders, refusals)
 }
 
-fn say(message: &FromVersion) {
+pub(crate) fn say(message: &FromVersion) {
     let line = serde_json::to_string(message).expect("messages serialize");
     let mut out = std::io::stdout().lock();
     let _ = writeln!(out, "{line}").and_then(|()| out.flush());
