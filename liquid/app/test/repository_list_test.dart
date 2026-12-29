@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/issue_views.dart';
 import 'package:liquid/src/agent/pull_request_checks.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/device_views.dart';
 import 'package:liquid/src/workspace/list_place.dart';
 import 'package:liquid/src/workspace/repository_columns.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
@@ -1116,17 +1116,21 @@ void main() {
 
   listTest('+ on Issues offers the issue views saved on this device, each '
       'becoming a View tab once', (h) async {
-    issueViews.value = [
-      (
-        name: 'Mine',
-        filters: const IssueFilters(
-          state: 'all',
-          involvement: 'assigned',
-          assignee: 'akim',
-        ),
-      ),
-    ];
-    addTearDown(() => issueViews.value = const []);
+    issueViews.restore({
+      'seeded': true,
+      'views': [
+        {
+          'name': 'Mine',
+          'filters': {
+            'state': 'all',
+            'involvement': 'assigned',
+            'assignee': 'akim',
+            'query': 'stays here',
+          },
+        },
+      ],
+    });
+    addTearDown(() => issueViews.restore(null));
     await h.mount(
       list: .issues,
       tabs: [

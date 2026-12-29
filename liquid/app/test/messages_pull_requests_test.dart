@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/pull_request_order.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
-import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -199,7 +198,7 @@ void main() {
       ],
     );
     List<String> titles() => shownRows(tester, git.listed);
-    expect(git.measured, [1, 2, 3]);
+    expect(git.measured, [1, 2, 3, 4, 5, 6]);
     expect(titles(), [
       'mine ready',
       'mine failing',

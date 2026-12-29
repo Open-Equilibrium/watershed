@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../agent/issue_views.dart';
 import '../controls.dart';
 import '../rust/api/source.dart';
 import '../session/github_remote.dart';
@@ -128,31 +127,22 @@ class SourcePlace({
 
   @override
   List<ViewCopies> copiesFor(List<BridgeSourceTab> views) => [
-    if (kind == .pullRequests)
+    if (switch (kind) {
+          .pullRequests => pullRequestViews,
+          .issues => issueViews,
+          .branches => null,
+        }
+        case final device?)
       (
         from: 'Saved on this device',
         views: [
-          for (final view in pullRequestViews.saved)
+          for (final view in device.saved)
             if (views.every((held) => held.name != view.name))
               BridgeSourceTab(
                 id: view.id,
                 list: kind,
                 name: view.name,
                 setup: setupForSource(kind, view.setup),
-              ),
-        ],
-      ),
-    if (kind == .issues)
-      (
-        from: 'Saved on this device',
-        views: [
-          for (final view in issueViews.value)
-            if (views.every((held) => held.name != view.name))
-              BridgeSourceTab(
-                id: view.name,
-                list: kind,
-                name: view.name,
-                setup: sourceTabSetupOf(view.filters),
               ),
         ],
       ),

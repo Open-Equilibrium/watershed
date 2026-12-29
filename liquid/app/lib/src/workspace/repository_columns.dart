@@ -28,6 +28,7 @@ RepositoryColumn _column(
 List<RepositoryColumn> columnsOf(
   BridgeSourceList list, {
   bool several = false,
+  bool mixed = false,
 }) => switch (list) {
   .pullRequests => [
     _column('title', 'Title', 0, sortable: true),
@@ -47,6 +48,7 @@ List<RepositoryColumn> columnsOf(
   .issues => [
     _column('title', 'Title', 0, sortable: true),
     _column('number', '#', 72, sortable: true),
+    if (mixed) _column('status', 'Status', 110),
     if (several) _column('project', 'Project', 140),
     _column('labels', 'Labels', 160),
     _column('assignees', 'Assignees', 140),
@@ -174,6 +176,7 @@ Widget repositoryCell(
       compactStyle(faint),
     ),
     (IssueRow issue, 'number') => text(issue.summary.displayKey),
+    (IssueRow issue, 'status') => text(issue.summary.stateName),
     (IssueRow issue, 'labels') => text(issue.summary.labels.join(', ')),
     (IssueRow issue, 'assignees') => text(issue.summary.assignees.join(', ')),
     (IssueRow issue, 'author') => text(issue.summary.author ?? '—'),
@@ -205,13 +208,13 @@ Widget repositoryCell(
 
 String projectNameOf(RepositoryRow row) => switch (row) {
   PullRequestRow(:final summary) =>
-    summary.project?.split(RegExp(r'[/\\]')).last ?? summary.repository ?? '—',
+    summary.project?.split(RegExp(r'[/\\]')).last ?? summary.repository,
   IssueRow(:final summary) => summary.projectTitle,
   RemoteBranchRow() => '—',
 };
 
 List<String> _labelsOf(RepositoryRow row) => switch (row) {
-  PullRequestRow(:final summary) => summary.labels ?? const [],
+  PullRequestRow(:final summary) => summary.labels,
   IssueRow(:final summary) => summary.labels,
   RemoteBranchRow() => const [],
 };
@@ -305,7 +308,7 @@ String spokenRow(RepositoryRow row, DateTime now) => switch (row) {
   IssueRow(:final summary) => [
     'Issue ${summary.displayKey}',
     summary.title,
-    summary.state,
+    summary.stateName,
     ?(summary.author == null ? null : 'by ${summary.author}'),
     ?_spokenUpdate(summary.updated, now),
   ].join(', '),

@@ -1,3 +1,5 @@
+import '../rust/third_party/meta_harness_core.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -11,6 +13,8 @@ import '../controls.dart';
 import '../diff/diff_settings.dart';
 import '../format.dart';
 import '../menu.dart';
+import '../hidden_characters.dart';
+import '../rust/api/git.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
 import '../theme/icons.dart';
@@ -50,16 +54,24 @@ const _tallRowHeight = 52.0;
 const _menuWidth = 32.0;
 const _titleRoom = 240.0 + WsMetrics.iconSm + WsMetrics.space2;
 const _pullRequestLimit = 500;
+const _candidateScopes = 10;
 const _overWidth = 820.0;
 const _tallWidth = 480.0;
 const _roomyWidth = 640.0;
 const _narrowColumns = {'title', 'number'};
 const _besideColumns = {..._narrowColumns, 'status'};
-const _aside = {'hidden', 'host', 'group', 'query'};
+const _aside = {'labels', 'hidden', 'host', 'group', 'query'};
 
 const _fixed = {'state', 'involvement', 'group'};
 
-typedef _Entry = ({ListSection section, RepositoryRow? row, double height});
+const _many = {'labels', 'hidden'};
+
+typedef _Entry = ({
+  ListSection section,
+  RepositoryRow? row,
+  bool foot,
+  double height,
+});
 
 class _RepositoryListPageState() extends State<RepositoryListPage> {
   late final _place = widget.place();
@@ -73,6 +85,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
   final _search = TextEditingController();
   final _searchFocus = FocusNode(debugLabel: 'repository search');
   final _changes = ValueNotifier<int>(0);
+  BridgeIssueCandidates? _candidates;
   var _loaded = false;
   String? _focusKey;
   RepositoryRow? _peek;
@@ -103,12 +116,24 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
       ? _value('group') ?? 'involvement'
       : null;
 
-  List<FilterSection> get _filters => filtersOf(_kind, _list?.rows ?? const []);
+  List<String> _values(String field) => [
+    for (final filter in _held)
+      if (filter.field == field) filter.value,
+  ];
+
+  List<FilterSection> get _filters => filtersOf(
+    _kind,
+    _list?.rows ?? const [],
+    listing: _list?.issues,
+    candidates: _candidates,
+    projects: _place.onDevice,
+  );
 
   @override
   void initState() {
     super.initState();
     _place.addListener(_reread);
+    _search.text = _place.searchOf(_place.chosen);
     _sizes.addListener(() => setState(() {}));
     _front = AppLifecycleListener(
       onHide: () => _list?.watch(false),
@@ -142,6 +167,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     if (scope != _scope) {
       _setPeek(null);
       _threads = const [];
+      _candidates = null;
     }
     setState(() {
       _loaded = true;
@@ -231,9 +257,6 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
       _tab = tab;
       _list = list;
     });
-    if (_place.onDevice && !_searchFocus.hasFocus) {
-      _search.text = _value('query') ?? '';
-    }
     _refresh();
   }
 
@@ -287,6 +310,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     _searchDelay?.cancel();
     _searchFocus.unfocus();
     _place.choose(view);
+    if (_place.onDevice) _search.text = _place.searchOf(view.id);
     unawaited(_reloadTabs(view.id));
   }
 
@@ -320,7 +344,49 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
         if (!_aside.contains(filter.field)) filter.field: filter.value,
     },
     search: _search.text.trim(),
+    labels: _values('labels'),
+    hidden: _values('hidden'),
+    tracker: _value('host'),
+    sort: _kind == .issues && _sort == 'created' ? _sort : null,
   );
+
+  Future<void> _readCandidates() async {
+    final scopes = _list?.issues?.scopes ?? const <IssueScope>[];
+    final git = _list?.checkout?.git;
+    if (scopes.isEmpty || git == null) return;
+    Object? failed;
+    final answers = await Future.wait([
+      for (final scope in scopes.take(_candidateScopes))
+        git
+            .issueCandidates(scope)
+            .then<BridgeIssueCandidates?>(
+              (read) => read,
+              onError: (Object error) {
+                failed = error;
+                return null;
+              },
+            ),
+    ]);
+    if (!mounted) return;
+    final read = answers.nonNulls.toList();
+    if (read.isEmpty) {
+      return _place.report('The labels could not be read. $failed');
+    }
+    List<BridgeIssueChoice> merged(
+      List<BridgeIssueChoice> Function(BridgeIssueCandidates) of,
+    ) => {
+      for (final answer in read)
+        for (final choice in of(answer)) choice.value: choice,
+    }.values.toList();
+    setState(
+      () => _candidates = BridgeIssueCandidates(
+        labels: merged((read) => read.labels),
+        assignees: merged((read) => read.assignees),
+        truncated: read.any((read) => read.truncated),
+      ),
+    );
+    _changes.value++;
+  }
 
   void _refresh() {
     if (_list == null) return;
@@ -349,21 +415,27 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
 
   void _setFilter(String field, String? value) => unawaited(
     _edit(
-      (setup) => setupWith(
-        setup,
-        filters: [
-          for (final filter in setup.filters)
-            if (filter.field != field) filter,
-          if (value != null &&
-              (_fixed.contains(field) ||
-                  setup.filters.every(
-                    (one) => one.field != field || one.value != value,
-                  )))
-            BridgeSourceFilter(field: field, value: value),
-        ],
-      ),
+      (setup) =>
+          setupWith(setup, filters: _toggled(setup.filters, field, value)),
     ),
   );
+
+  static List<BridgeSourceFilter> _toggled(
+    List<BridgeSourceFilter> held,
+    String field,
+    String? value,
+  ) {
+    final many = _many.contains(field);
+    final on = held.any((one) => one.field == field && one.value == value);
+    final off = on && !_fixed.contains(field);
+    return [
+      for (final filter in held)
+        if (filter.field != field ||
+            (many && value != null && filter.value != value))
+          filter,
+      if (value != null && !off) BridgeSourceFilter(field: field, value: value),
+    ];
+  }
 
   void _clearFilters() {
     _searchDelay?.cancel();
@@ -409,8 +481,15 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
   bool get _filtered =>
       _search.text.isNotEmpty || chipsOf(_filters, _held).isNotEmpty;
 
-  List<RepositoryColumn> get _columns =>
-      columnsOf(_kind, several: _scope?.several ?? false);
+  bool get _narrowed =>
+      (_value('state') ?? 'open') != 'open' ||
+      (_value('involvement') ?? 'all') != 'all';
+
+  List<RepositoryColumn> get _columns => columnsOf(
+    _kind,
+    several: _scope?.several ?? false,
+    mixed: _scope?.mixed ?? false,
+  );
 
   List<RepositoryColumn> _shownColumns(double width) {
     bool kept(RepositoryColumn column) =>
@@ -440,21 +519,51 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
         _place.onDevice &&
         _search.text.isNotEmpty &&
         (by == .ready || by == .blocked);
-    return sectionsOf(
-      list.rows,
-      kind: _kind,
-      sort: searched ? null : _sort,
-      group: _group,
-      size: _sizes.of,
-    );
+    final parts = list.parts;
+    return [
+      for (final part in parts)
+        for (final section in sectionsOf(
+          parts.length == 1
+              ? list.rows
+              : [
+                  for (final row in list.rows)
+                    if (list.partOf(row) == part) row,
+                ],
+          kind: _kind,
+          sort: searched ? null : _sort,
+          group: _group,
+          size: _sizes.of,
+        ))
+          parts.length == 1
+              ? section
+              : (
+                  heading: _partName(list, part),
+                  count: null,
+                  part: part,
+                  rows: section.rows,
+                ),
+    ];
+  }
+
+  String _partName(RepositoryList list, String host) {
+    final tracker = list.issues?.trackers
+        .where((tracker) => tracker.host == host)
+        .firstOrNull;
+    return [
+      if (tracker != null) trackerNameOf(tracker.tracker),
+      escapeHidden(host),
+      if (tracker != null) plural(tracker.projects, 'project'),
+    ].join(' · ');
   }
 
   List<_Entry> _entries(RepositoryList list, double rowHeight) => [
     for (final section in _sections(list)) ...[
       if (section.heading != null)
-        (section: section, row: null, height: _rowHeight),
+        (section: section, row: null, foot: false, height: _rowHeight),
       for (final row in section.rows)
-        (section: section, row: row, height: rowHeight),
+        (section: section, row: row, foot: false, height: rowHeight),
+      if (section.part case final part? when list.hasMoreOf(part))
+        (section: section, row: null, foot: true, height: 48),
     ],
   ];
 
@@ -801,7 +910,10 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
             onCopyLink: _place.linkOf(tab) == null ? null : _copyLink,
             onDelete: _deleteTab,
             onMove: _moveTab,
-            onAddView: (view) => unawaited(_addView(view)),
+            onAddView: (view) {
+              if (_place.onDevice) _search.clear();
+              unawaited(_addView(view));
+            },
           ),
         RepositoryToolbar(
           kind: _kind,
@@ -827,6 +939,9 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
           onSearch: _searchFor,
           onFilter: _setFilter,
           onClear: _clearFilters,
+          onFilters: _kind == .issues
+              ? () => unawaited(_readCandidates())
+              : null,
           onSort: (sort) =>
               unawaited(_edit((setup) => setupWith(setup, sort: () => sort))),
           onGroup: (group) => _setFilter('group', group),
@@ -854,7 +969,8 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
                   tall ? null : _shownColumns(width),
                 ),
         ),
-        if (list != null) ?_foot(ws, list, '', whole: true),
+        if (list != null)
+          if (list.parts case [final part]) ?_foot(ws, list, part, whole: true),
       ],
     );
   }
@@ -1001,11 +1117,13 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
   void _deleteTab(BridgeSourceTab tab) {
     final at = _tabs.indexOf(tab);
     final next = at > 0 ? _tabs[at - 1] : _tabs.elementAtOrNull(at + 1);
+    final shown = identical(tab, _tab);
+    if (shown && _place.onDevice) _search.text = _place.searchOf(next?.id);
     unawaited(
       _tabWrite(
         'delete',
         () => _place.remove(tab),
-        select: identical(tab, _tab) ? next : null,
+        select: shown ? next : null,
       ),
     );
   }
@@ -1121,7 +1239,16 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
                               entries.elementAtOrNull(index)?.height,
                           itemCount: entries.length,
                           itemBuilder: (context, index) {
-                            final (:section, :row, height: _) = entries[index];
+                            final (:section, :row, :foot, height: _) =
+                                entries[index];
+                            if (foot) {
+                              return _foot(
+                                ws,
+                                list,
+                                section.part!,
+                                whole: false,
+                              );
+                            }
                             return row == null
                                 ? _heading(ws, section)
                                 : _row(
@@ -1157,24 +1284,37 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     );
   }
 
-  Widget _emptyBody(WsPalette ws, RepositoryList list) => Center(
-    child: Column(
-      mainAxisSize: .min,
-      spacing: WsMetrics.space2,
-      children: [
-        Text(
-          list.loading
-              ? 'Loading…'
-              : _filtered
-              ? 'No results'
-              : 'No $_nouns yet.',
-          style: TextStyle(color: ws.textMuted),
-        ),
-        if (_filtered && !list.loading)
-          SecondaryButton(label: 'Clear filters', onPressed: _clearFilters),
-      ],
-    ),
-  );
+  Widget _emptyBody(WsPalette ws, RepositoryList list) {
+    final hidden = _values('hidden');
+    final projects = list.issues?.projects ?? const <BridgeIssueProject>[];
+    final (text, action) = list.loading
+        ? ('Loading…', null)
+        : projects.isNotEmpty &&
+              projects.every((project) => hidden.contains(project.id))
+        ? (
+            'Every project is hidden',
+            SecondaryButton(
+              label: 'Show all projects',
+              onPressed: () => _setFilter('hidden', null),
+            ),
+          )
+        : _filtered
+        ? (
+            'No results',
+            SecondaryButton(label: 'Clear filters', onPressed: _clearFilters),
+          )
+        : (_narrowed ? 'No results' : 'No $_nouns yet.', null);
+    return Center(
+      child: Column(
+        mainAxisSize: .min,
+        spacing: WsMetrics.space2,
+        children: [
+          Text(text, style: TextStyle(color: ws.textMuted)),
+          ?action,
+        ],
+      ),
+    );
+  }
 
   Widget _columnHeads(WsPalette ws, List<RepositoryColumn> columns) =>
       Container(

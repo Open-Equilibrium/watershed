@@ -14,6 +14,7 @@ import '../session/session_state.dart';
 import '../theme/tokens.g.dart';
 import 'device_views.dart';
 import 'list_place.dart';
+import 'lookup.dart';
 import 'repository_rows.dart';
 import 'repository_source_actions.dart';
 import 'workspace_state.dart';
@@ -314,6 +315,17 @@ class MessagesPlace({
 
   @override
   String get chosen => device.chosen;
+
+  @override
+  String searchOf(String? view) =>
+      device.views
+          .byId(view)
+          ?.setup
+          .filters
+          .where((filter) => filter.field == 'query')
+          .firstOrNull
+          ?.value ??
+      '';
 
   @override
   void choose(BridgeSourceTab view) => unawaited(device.choose(view.id));

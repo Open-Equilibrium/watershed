@@ -8,7 +8,6 @@ import '../workspace/device_views.dart';
 import '../workspace/messages_place.dart';
 import '../workspace/repository_list.dart';
 import '../workspace/workspace_state.dart';
-import 'issues_page.dart';
 import 'usage_page.dart';
 import 'workflows_page.dart';
 
@@ -48,7 +47,7 @@ class const SidePage({
   @override
   Widget build(BuildContext context) => switch (page) {
     .pullRequests => _list(pullRequestViews),
-    .issues => IssuesPage(state: state, onClose: onClose),
+    .issues => _list(issueViews),
     .workflows => WorkflowsPage(
       state: state,
       onClose: onClose,

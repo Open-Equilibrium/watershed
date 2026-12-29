@@ -95,6 +95,7 @@ abstract class ListPlace() extends ChangeNotifier {
 
   Future<List<BridgeSourceTab>> views();
   String? get chosen => null;
+  String searchOf(String? view) => '';
   void choose(BridgeSourceTab view) {}
   bool drifted(BridgeSourceTab view) => false;
   Future<void> keep(BridgeSourceTab view) async {}

@@ -22,6 +22,9 @@ enum RepositoryProblem() {
 String _keyIn(String? origin, String key) =>
     origin == null ? key : '$origin#$key';
 
+String _originOf(IssueRef issue) =>
+    '${issue.projectId} ${issue.host}/${issue.scope}';
+
 sealed class const RepositoryRow() {
   String get key;
   String get title;
@@ -40,10 +43,8 @@ final class const PullRequestRow(
   String get url => summary.url;
 }
 
-final class const IssueRow(
-  final IssueSummary summary, {
-  final String? origin,
-}) extends RepositoryRow {
+final class const IssueRow(final IssueSummary summary, {final String? origin})
+    extends RepositoryRow {
   @override
   String get key => _keyIn(origin, summary.reference.key);
   @override
@@ -76,6 +77,10 @@ class const RepositoryQuery({
   required final BridgeSourceList list,
   final Map<String, String> filters = const {},
   final String search = '',
+  final List<String> labels = const [],
+  final List<String> hidden = const [],
+  final String? tracker,
+  final String? sort,
 }) {
   String? filter(String field) => filters[field];
 
@@ -84,11 +89,22 @@ class const RepositoryQuery({
       other is RepositoryQuery &&
       list == other.list &&
       search == other.search &&
+      tracker == other.tracker &&
+      sort == other.sort &&
+      listEquals(labels, other.labels) &&
+      listEquals(hidden, other.hidden) &&
       mapEquals(filters, other.filters);
 
   @override
-  int get hashCode =>
-      Object.hash(list, search, Object.hashAllUnordered(filters.entries));
+  int get hashCode => Object.hash(
+    list,
+    search,
+    tracker,
+    sort,
+    Object.hashAll(labels),
+    Object.hashAll(hidden),
+    Object.hashAllUnordered(filters.keys),
+  );
 }
 
 typedef _Cursor = ({String key, Object cursor});
@@ -99,6 +115,7 @@ final class const _Read({
   final RepositoryProblem? problem,
   final String? text,
   final List<String> notes = const [],
+  final BridgeIssueListing? issues,
 });
 
 class RepositoryList({
@@ -131,6 +148,7 @@ class RepositoryList({
   String? problemText;
   DateTime? refreshedAt;
   List<String> notes = const [];
+  BridgeIssueListing? issues;
   String? loadingMore;
   final moreFailed = <String, String>{};
 
@@ -157,6 +175,7 @@ class RepositoryList({
       _next = const [];
       _checkout = null;
       notes = const [];
+      issues = null;
       loading = false;
       problem = null;
       problemText = null;
@@ -221,7 +240,23 @@ class RepositoryList({
     notifyListeners();
   }
 
-  String _partOf(_Cursor cursor) => '';
+  bool get _parted => _scope!.mixed && _query?.list == .issues;
+
+  String _partOf(_Cursor cursor) => _parted ? cursor.key.split(' ').first : '';
+
+  List<String> get parts => _parted
+      ? {
+          for (final tracker in issues?.trackers ?? const <IssueTracker>[])
+            if (_rows.any((row) => partOf(row) == tracker.host) ||
+                hasMoreOf(tracker.host))
+              tracker.host,
+          for (final row in _rows) partOf(row),
+          for (final cursor in _next) _partOf(cursor),
+        }.toList()
+      : const [''];
+
+  String partOf(RepositoryRow row) =>
+      _parted && row is IssueRow ? row.summary.reference.host : '';
 
   List<_Cursor> _asked(String part, [List<_Cursor>? next]) => [
     for (final cursor in next ?? _next)
@@ -314,7 +349,12 @@ class RepositoryList({
         next = _left(next, part, read);
       }
     }
-    return _Read(rows: rows, next: next, notes: [...notes]);
+    return _Read(
+      rows: rows,
+      next: next,
+      notes: [...notes],
+      issues: first.issues,
+    );
   }
 
   Future<_Read> _readFrom(RepositoryQuery query, List<_Cursor> cursors) async {
@@ -330,7 +370,7 @@ class RepositoryList({
       _checkout = checkout;
       final read = switch (query.list) {
         .pullRequests => await _pulls(scope, checkout, query, cursors),
-        .issues => await _issues(checkout, query, cursors),
+        .issues => await _issues(scope, checkout, query, cursors),
         .branches => await _branches(checkout, query, cursors),
       };
       if (read.problem != .other || scope.forge != 'GitHub') return read;
@@ -378,6 +418,7 @@ class RepositoryList({
   }
 
   Future<_Read> _issues(
+    ListScope scope,
     RepositoryCheckout checkout,
     RepositoryQuery query,
     List<_Cursor> cursors,
@@ -387,20 +428,29 @@ class RepositoryList({
         state: query.filter('state') ?? 'open',
         involvement: query.filter('involvement') ?? 'all',
         query: query.search.isEmpty ? null : query.search,
-        labels: [?query.filter('labels')],
+        labels: query.labels,
         assignee: query.filter('assignee'),
-        hiddenProjects: const [],
+        sort: query.sort,
+        hiddenProjects: query.hidden,
+        host: query.tracker,
         cursors: [
           for (final (:key, :cursor) in cursors)
             BridgeIssueCursor(key: key, cursor: cursor as String),
         ],
-        project: checkout.root,
+        project: scope.projectOf(checkout),
       ),
     );
     return _result(
       listing.reason,
       listing.problems,
-      rows: [for (final issue in listing.issues) IssueRow(issue)],
+      issues: listing,
+      rows: [
+        for (final issue in listing.issues)
+          IssueRow(
+            issue,
+            origin: scope.several ? _originOf(issue.reference) : null,
+          ),
+      ],
       next: [
         for (final next in listing.nextCursors)
           (key: next.key, cursor: next.cursor),
@@ -437,10 +487,11 @@ class RepositoryList({
     List<String> problems, {
     required List<RepositoryRow> rows,
     required List<_Cursor> next,
+    BridgeIssueListing? issues,
   }) {
     if (_scope!.mixed &&
         (rows.isNotEmpty || reason == null || _scope!.several)) {
-      return _Read(rows: rows, next: next, notes: problems);
+      return _Read(rows: rows, next: next, notes: problems, issues: issues);
     }
     final text = problems.isEmpty ? null : problems.join('\n');
     final problem = switch (reason) {
@@ -452,7 +503,13 @@ class RepositoryList({
       .unreachable => RepositoryProblem.unreachable,
       .other => RepositoryProblem.other,
     };
-    return _Read(rows: rows, next: next, problem: problem, text: text);
+    return _Read(
+      rows: rows,
+      next: next,
+      problem: problem,
+      text: text,
+      issues: issues,
+    );
   }
 
   Future<RepositoryProblem> _authProblem(ListScope scope) async {
@@ -505,6 +562,7 @@ class RepositoryList({
     if (_query != _shown) _depth.clear();
     moreFailed.clear();
     notes = read.notes;
+    issues = read.issues;
     _shown = _query;
     _next = read.next;
     refreshedAt = .now();

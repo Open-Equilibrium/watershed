@@ -1,6 +1,5 @@
 import '../rust/third_party/meta_harness_core.dart';
 import '../agent/pull_request_order.dart';
-import '../rust/api/git.dart';
 import '../rust/api/source.dart';
 import 'repository_columns.dart';
 import 'repository_rows.dart';

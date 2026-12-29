@@ -13,7 +13,7 @@ import 'package:liquid/src/system_open.dart';
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'issues_page_test.dart' show crash, detailOf;
+import 'messages_issues_test.dart' show crash, detailOf;
 
 LinkedPullRequest linkOf(
   int number, {

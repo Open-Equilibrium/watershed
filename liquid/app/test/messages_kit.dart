@@ -2,7 +2,6 @@ import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
-import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/device_views.dart';
 import 'package:liquid/src/workspace/messages_place.dart';
@@ -36,10 +35,12 @@ Future<void> mountMessagesList(
   size: size,
 );
 
+Finder inMenu(String label) => inside(find.byType(Menu), find.text(label)).last;
+
 Future<void> pickIn(WidgetTester tester, String menu, List<String> path) async {
   await tap(tester, find.byKey(Key(menu)));
   for (final label in path) {
-    await tap(tester, inside(find.byType(Menu), find.text(label)).last);
+    await tap(tester, inMenu(label));
   }
 }
 
@@ -49,10 +50,7 @@ Future<void> closeMenu(WidgetTester tester) async {
   }
 }
 
-List<String> shownRows(
-  WidgetTester tester,
-  List<PullRequestSummary> pulls,
-) {
+List<String> shownRows(WidgetTester tester, List<PullRequestSummary> pulls) {
   double top(PullRequestSummary pull) =>
       tester.getTopLeft(find.text(pull.title)).dy;
   final shown = [

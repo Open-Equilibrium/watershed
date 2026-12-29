@@ -30,7 +30,7 @@ import 'package:liquid/src/workspace/repository_rows.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'issues_page_test.dart' show detailOf, issueOf;
+import 'messages_issues_test.dart' show detailOf, issueOf;
 import 'core_kit.dart';
 import 'repository_kit.dart';
 

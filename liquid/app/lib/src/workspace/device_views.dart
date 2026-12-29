@@ -279,6 +279,7 @@ class DeviceViews(final BridgeSourceList kind) extends ChangeNotifier {
 }
 
 final pullRequestViews = DeviceViews(.pullRequests);
+final issueViews = DeviceViews(.issues);
 
 String? viewNameProblem(
   String name,
