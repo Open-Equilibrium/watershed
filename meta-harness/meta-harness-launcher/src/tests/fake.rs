@@ -341,7 +341,8 @@ fn a_version() {
         .filter(|_| fs::rename(fake.root.path("ask"), fake.root.path("asked")).is_ok());
     let asked = asks.is_some();
     if let Some(to) = asks {
-        fake.say(&FromVersion::Update {
+        let back = to == "back";
+        let update = FromVersion::Update {
             to,
             home: if does("names no whole folder") {
                 HOME.into()
@@ -349,7 +350,8 @@ fn a_version() {
                 fake.root.path(HOME)
             },
             databases: fake.root.databases(),
-        });
+        };
+        fake.say(if back { &FromVersion::Back } else { &update });
         if let Some(ToVersion::Refused { reason }) = heard() {
             fake.note(&format!("refused: {reason}"));
             std::process::exit(7);

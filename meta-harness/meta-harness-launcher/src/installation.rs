@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::copies;
 use crate::files::{BUNDLE_INFO, create_folders, entries, is_missing, write_record};
 
 pub const LAUNCH: &str = "launch";
@@ -45,6 +46,16 @@ pub struct State {
     pub(crate) update: Option<Update>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last: Option<Outcome>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) before: Option<Before>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(crate) struct Before {
+    pub home: PathBuf,
+    pub databases: Vec<PathBuf>,
+    pub copied: Vec<PathBuf>,
+    pub makes: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -76,6 +87,27 @@ pub struct Outcome {
     pub kept: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failed: Option<String>,
+}
+
+impl State {
+    pub fn is_updating(&self) -> bool {
+        self.update.is_some()
+    }
+
+    pub fn version(&self) -> &str {
+        version_of(&self.current)
+    }
+
+    pub fn way_back(&self) -> Result<&str, String> {
+        match (&self.before, &self.previous) {
+            (Some(_), Some(previous)) => Ok(version_of(previous)),
+            _ => Err(format!(
+                "Nothing was changed: Meta-Harness {} has no update to go back from. An \
+                 installation by hand and a return end that way.",
+                self.version()
+            )),
+        }
+    }
 }
 
 impl Installation {
@@ -230,6 +262,21 @@ impl Installation {
         Ok(())
     }
 
+    pub fn go_back_at_the_next_start(&self) -> Result<(), String> {
+        let held = self.hold()?;
+        let state = self.settled()?;
+        state.way_back()?;
+        let before = state.before.as_ref().ok_or("No copies are known.")?;
+        let _alone = crate::home::hold(&before.home)?.ok_or_else(|| {
+            format!(
+                "Nothing was changed: a Meta-Harness service runs on {}, but it does not answer. \
+                 Try again in a minute, or stop it first.",
+                before.home.display()
+            )
+        })?;
+        held.begin_back().map(drop)
+    }
+
     pub(crate) fn running(&self, folder: &str) -> Result<Locked, String> {
         let info = self.versions().join(folder).join(BUNDLE_INFO);
         let failed = |e: String| format!("Could not hold {}: {e}", info.display());
@@ -240,6 +287,31 @@ impl Installation {
 }
 
 impl Held {
+    pub(crate) fn begin_back(&self) -> Result<State, String> {
+        let mut state = self.installation.settled()?;
+        state.way_back()?;
+        let (Some(before), Some(previous)) = (state.before.take(), state.previous.take()) else {
+            return Ok(state);
+        };
+        self.check_version(&previous)?;
+        copies::check_whole(&before.copied, 0)?;
+        crate::home::check_home(&before.home)?;
+        let makes: Vec<&str> = before.makes.iter().map(String::as_str).collect();
+        self.installation.reserve(&before.home, &makes)?;
+        state.update = Some(Update {
+            to: std::mem::replace(&mut state.current, previous),
+            home: before.home,
+            databases: before.databases,
+            phase: Phase::GoingBack,
+            copied: before.copied,
+            returning: 0,
+            failed: Some("A person went back.".to_owned()),
+        });
+        state.last = None;
+        self.record(&state)?;
+        Ok(state)
+    }
+
     pub(crate) fn record(&self, state: &State) -> Result<(), String> {
         let path = self.installation.versions().join(STATE);
         let failed = |e: String| format!("Could not write {}: {e}", path.display());

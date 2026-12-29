@@ -10,7 +10,9 @@ use tokio::time::timeout;
 
 use crate::copies;
 use crate::home;
-use crate::installation::{Held, Installation, Locked, Outcome, Phase, State, Update, version_of};
+use crate::installation::{
+    Before, Held, Installation, Locked, Outcome, Phase, State, Update, version_of,
+};
 use crate::message::{FromVersion, ToVersion};
 
 const INTERRUPTED: &str = "The update was interrupted.";
@@ -55,23 +57,25 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
                 }
                 heard = version.next() => heard,
             };
-            match heard {
+            let begun = match heard {
                 Heard::Said(FromVersion::Update {
                     to,
                     home,
                     databases,
-                }) => match self.begin(to, home, databases) {
-                    Err(reason) => version.say(&ToVersion::Refused { reason }).await,
-                    Ok((held, state)) => {
-                        version.stop(self.limits.stop).await;
-                        version = match self.update(&held, state, stop.as_mut()).await? {
-                            Some(version) => version,
-                            None => return Ok(0),
-                        };
-                    }
-                },
-                Heard::Said(_) => {}
+                }) => self.begin(to, home, databases),
+                Heard::Said(FromVersion::Back) => self.begin_back(),
+                Heard::Said(_) => continue,
                 Heard::Ended(code) => return Ok(code),
+            };
+            match begun {
+                Err(reason) => version.say(&ToVersion::Refused { reason }).await,
+                Ok((held, state)) => {
+                    version.stop(self.limits.stop).await;
+                    version = match self.change(&held, state, stop.as_mut()).await? {
+                        Some(version) => version,
+                        None => return Ok(0),
+                    };
+                }
             }
         }
     }
@@ -130,11 +134,18 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
             failed: None,
         });
         state.last = None;
+        state.before = None;
         held.record(&state)?;
         Ok((Arc::new(held), state))
     }
 
-    async fn update(
+    fn begin_back(&self) -> Result<(Arc<Held>, State), String> {
+        let held = self.installation.hold()?;
+        let state = held.begin_back()?;
+        Ok((Arc::new(held), state))
+    }
+
+    async fn change(
         &self,
         held: &Arc<Held>,
         mut state: State,
@@ -149,7 +160,7 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
             held.clear("");
             return Ok(trial);
         }
-        if let Some(mut version) = trial {
+        if let Some(version) = trial {
             version.stop(self.limits.stop).await;
         }
         let Some(Err(failed)) = tried else {
@@ -174,6 +185,9 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
         state: &mut State,
         trial: &mut Option<Running>,
     ) -> Result<(), String> {
+        let new = state.update.as_ref();
+        new.filter(|update| update.phase == Phase::Copying)
+            .ok_or(INTERRUPTED)?;
         self.settle(state).await?;
         let update = state.update.as_mut().ok_or(INTERRUPTED)?;
         let folders = update.databases.clone();
@@ -188,11 +202,13 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
         held.record(state)?;
         drop(home_lock);
         let version = trial.insert(self.start(&to, "try")?);
+        let mut makes = Vec::new();
         let tried = async {
             version.until(&FromVersion::Prepared).await?;
             let update = state.update.as_ref().ok_or(INTERRUPTED)?;
             let reservation = self.installation.reserved(&update.home)?;
-            if reservation.is_none_or(|reservation| reservation.makes.is_empty()) {
+            makes = reservation.map_or_else(Vec::new, |reservation| reservation.makes);
+            if makes.is_empty() {
                 return Err("it did not say which databases it changes.".to_owned());
             }
             enter(held, state, Phase::Begun)?;
@@ -205,7 +221,7 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
             .map_err(|_| format!("Meta-Harness {named} did not start in time."))?
             .map_err(|reason| format!("Meta-Harness {named} did not start: {reason}"))?;
         let home = state.update.as_ref().ok_or(INTERRUPTED)?.home.clone();
-        end(held, state, true, None)?;
+        end(held, state, Some(makes), None)?;
         let _ = home::release(&home);
         Ok(())
     }
@@ -228,7 +244,7 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
                     copies::COPIES
                 ),
             });
-            return end(held, state, false, failed);
+            return end(held, state, None, failed);
         };
         let update = update.clone();
         let mut opened = update.phase != Phase::Copying;
@@ -246,12 +262,12 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
                 let _ = copies::discard(folder);
             }
             home::release(&update.home)?;
-            return end(held, state, false, failed);
+            return end(held, state, None, failed);
         }
         if update.phase == Phase::Begun {
             held.record(state)?;
             if self.ask(&update.to, "undo", &update.home).await.is_err() {
-                return end(held, state, true, failed);
+                return end(held, state, Some(reservation.makes), failed);
             }
         }
         let mut copied = update.copied.clone();
@@ -280,7 +296,7 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
             .map(|()| home_lock)
         })
         .await?;
-        end(held, state, false, failed)?;
+        end(held, state, None, failed)?;
         home::release(&home)
     }
 
@@ -332,16 +348,27 @@ fn enter(held: &Held, state: &mut State, phase: Phase) -> Result<(), String> {
     held.record(state)
 }
 
-fn end(held: &Held, state: &mut State, kept: bool, failed: Option<String>) -> Result<(), String> {
+fn end(
+    held: &Held,
+    state: &mut State,
+    kept: Option<Vec<String>>,
+    failed: Option<String>,
+) -> Result<(), String> {
     let mut ended = state.clone();
-    let to = ended.update.take().ok_or(INTERRUPTED)?.to;
+    let update = ended.update.take().ok_or(INTERRUPTED)?;
     ended.last = Some(Outcome {
-        to: version_of(&to).to_owned(),
-        kept,
+        to: version_of(&update.to).to_owned(),
+        kept: kept.is_some(),
         failed,
     });
-    if kept {
-        ended.previous = Some(std::mem::replace(&mut ended.current, to));
+    if let Some(makes) = kept {
+        ended.previous = Some(std::mem::replace(&mut ended.current, update.to));
+        ended.before = Some(Before {
+            home: update.home,
+            databases: update.databases,
+            copied: update.copied,
+            makes,
+        });
     }
     held.record(&ended)?;
     *state = ended;
@@ -433,7 +460,7 @@ impl Running {
         }
     }
 
-    async fn stop(&mut self, limit: Duration) {
+    async fn stop(mut self, limit: Duration) {
         self.input = None;
         if timeout(limit, self.child.wait()).await.is_err() {
             let _ = self.child.kill().await;

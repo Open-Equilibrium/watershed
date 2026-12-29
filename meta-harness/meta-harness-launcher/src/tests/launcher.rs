@@ -128,6 +128,47 @@ async fn a_version_that_was_taken_back_goes_though_a_program_in_it_still_runs() 
     left.wait().unwrap();
 }
 
+#[tokio::test]
+async fn a_person_goes_back_from_an_update_that_was_kept_once() {
+    for asks_the_service in [true, false] {
+        let root = updating("", "changes the databases\nends");
+        assert_eq!(root.run().await, Ok(7));
+        assert_eq!(root.state().way_back(), Ok("1.4.0"));
+        root.put(DATABASE, "work since the update");
+        root.does("1.4.0", "ends");
+        root.does("1.5.0", "");
+        if asks_the_service {
+            root.put("ask", "back");
+        } else {
+            let service = crate::home::hold(&root.path(HOME)).unwrap().unwrap();
+            let refused = root.installation().go_back_at_the_next_start();
+            assert!(refused.unwrap_err().contains("does not answer"));
+            drop(service);
+            assert_eq!(root.installation().go_back_at_the_next_start(), Ok(()));
+        }
+        assert_eq!(root.run().await, Ok(7));
+        assert_put_back(&root, "before");
+        assert_eq!(failure(&root), "A person went back.");
+        assert!(!root.path("prefix/versions/1.5.0_1").exists());
+        let again = root.installation().go_back_at_the_next_start();
+        assert!(again.unwrap_err().contains("no update to go back from"));
+    }
+}
+
+#[tokio::test]
+async fn going_back_is_refused_without_every_copy_and_changes_nothing() {
+    let root = updating("", "changes the databases\nends");
+    assert_eq!(root.run().await, Ok(7));
+    fs::remove_file(root.path("home/before-update/meta-harness.sqlite")).unwrap();
+    let before = root.state();
+    root.does("1.5.0", "");
+    root.put("ask", "back");
+    assert_eq!(root.run().await, Ok(7));
+    assert!(root.log().last().unwrap().contains("is missing"));
+    assert_eq!(root.state(), before);
+    assert_eq!(root.read(DATABASE).as_deref(), Some("after"));
+}
+
 const ENDS: &str = "FAKE_ENDS_WITH_A_REASON";
 
 #[test]

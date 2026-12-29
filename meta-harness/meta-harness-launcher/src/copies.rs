@@ -139,7 +139,8 @@ pub(crate) fn check_whole(copied: &[PathBuf], returning: usize) -> Result<(), St
         let is_back = index < returning && is_file(file).map_err(failed)?;
         if !is_back && !is_file(&copy).map_err(failed)? {
             return Err(format!(
-                "The copy {} from before the update is missing, so nothing was started.",
+                "The copy {} from before the update is missing, so its data \
+                 cannot be put back and nothing was changed.",
                 copy.display()
             ));
         }
