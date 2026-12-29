@@ -1,63 +1,12 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
-import '../browser/browser_engine.dart';
 import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'browser_pill.dart';
 
 String zoomPercent(double zoom) => '${(zoom * 100).round()}%';
-
-class const ZoomIndicator({super.key, required final double zoom})
-    extends StatefulWidget {
-  @override
-  State<ZoomIndicator> createState() => _ZoomIndicatorState();
-}
-
-class _ZoomIndicatorState() extends State<ZoomIndicator> {
-  Timer? _hide;
-  var _shown = false;
-
-  @override
-  void didUpdateWidget(ZoomIndicator old) {
-    super.didUpdateWidget(old);
-    if (old.zoom == widget.zoom) return;
-    _hide?.cancel();
-    _shown = true;
-    _hide = Timer(
-      const Duration(milliseconds: 1500),
-      () => setState(() => _shown = false),
-    );
-  }
-
-  @override
-  void dispose() {
-    _hide?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final still = MediaQuery.disableAnimationsOf(context);
-    return IgnorePointer(
-      child: AnimatedSwitcher(
-        duration: still ? .zero : WsMetrics.motionPanel,
-        child: _shown
-            ? BrowserPill(
-                key: const Key('zoom indicator'),
-                text: zoomPercent(widget.zoom),
-                fontSize: WsMetrics.fsSmall,
-                radius: WsMetrics.radiusRound,
-              )
-            : const SizedBox.shrink(),
-      ),
-    );
-  }
-}
 
 class const ZoomRow({
   super.key,
@@ -65,18 +14,6 @@ class const ZoomRow({
   required final ValueChanged<int> onZoom,
   required final bool enabled,
 }) extends StatelessWidget {
-  ZoomRow.page({Key? key, required BrowserPage page, required bool enabled})
-    : this(
-        key: key,
-        zoom: page.zoom,
-        onZoom: (by) => unawaited(switch (by) {
-          > 0 => page.zoomIn(),
-          < 0 => page.zoomOut(),
-          _ => page.resetZoom(),
-        }),
-        enabled: enabled,
-      );
-
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;

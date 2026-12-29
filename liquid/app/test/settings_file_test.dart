@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/browser/browser_history.dart';
 import 'package:liquid/src/settings_file.dart';
 
 void main() {
@@ -58,19 +57,13 @@ void main() {
   });
 
   test('what was saved is read again, and too much is not saved', () async {
-    final histories = BrowserHistories();
-    for (var project = 0; project < browserHistoryProjects; project++) {
-      final history = histories.of('/work/project-$project');
-      for (var page = 0; page < browserHistoryMax; page++) {
-        history.visit(
-          Uri.parse('https://docs.example/project-$project/guide/$page'),
-          'Guide $page',
-          DateTime(2026),
-          profile: 'standard',
-        );
-      }
-    }
-    final many = histories.toJson();
+    final many = <String, Object?>{
+      for (var project = 0; project < 20; project++)
+        '/work/project-$project': [
+          for (var page = 0; page < 50; page++)
+            {'url': 'https://docs.example/guide/$page', 'title': 'Guide $page'},
+        ],
+    };
     await settings().save(many);
     expect(await settings().load(), many);
 

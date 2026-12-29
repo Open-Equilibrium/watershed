@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../browser/browser_defaults.dart';
-import '../browser/browser_engine.dart';
 import '../browser/browser_failure.dart';
 import '../browser/browser_files.dart';
 import '../browser/select_menu_keys.dart';
@@ -16,21 +16,22 @@ import '../browser/server_view.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/browser.dart';
+import '../rust/api/details.dart';
 import '../session/backend.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'browser_device_frame.dart';
 import 'browser_device_toolbar.dart';
 import 'browser_page_cards.dart';
-import 'browser_tab.dart' show FocusBrowserAddressIntent;
+import 'browser_empty.dart';
 import 'browser_toolbar.dart';
 import 'browser_unreachable.dart';
 import 'browser_zoom.dart';
 
 const serverTakeControl = 'Take control to use the page.';
-const openOnThisComputer = 'Open on this computer';
+
+class const FocusBrowserAddressIntent() extends Intent;
 
 typedef PageOpener = VoidCallback? Function(Uri url);
 
@@ -44,7 +45,7 @@ class const ServerBrowserTab({
   super.key,
   required final SessionBackend session,
   required final BridgeServerBrowserTab tab,
-  required final VoidCallback onMoveHere,
+  required final ValueListenable<List<BridgeLocalServer>> servers,
   required final ValueChanged<String> onError,
   required final ValueChanged<String> onInfo,
   required final ValueChanged<String> onPopup,
@@ -118,6 +119,14 @@ class _ServerBrowserTabState() extends State<ServerBrowserTab> {
     return .handled;
   }
 
+  void _navigate(Uri url) {
+    if (_view.send({'type': 'navigate', 'url': url.toString()})) {
+      _pageFocus.requestFocus();
+    } else {
+      widget.onInfo(serverTakeControl);
+    }
+  }
+
   void _zoom(int by) =>
       _adjust(zoomFactor: zoomStep(widget.tab.zoomFactor ?? 1.0, by));
 
@@ -171,6 +180,7 @@ class _ServerBrowserTabState() extends State<ServerBrowserTab> {
     final viewport = deviceViewport(tab.viewport);
     final loading = tab.state == .loading;
     final zoom = tab.zoomFactor ?? 1.0;
+    final url = Uri.tryParse(tab.url ?? '');
     final appearance = BrowserAppearance.values.asNameMap()[tab.colorScheme];
     return ListenableBuilder(
       listenable: _view,
@@ -213,11 +223,17 @@ class _ServerBrowserTabState() extends State<ServerBrowserTab> {
                     onError: widget.onError,
                     search: widget.defaults.searchTemplate,
                     onKeyEvent: _leaveAddress,
-                    navigate: (url, {required guessed}) {
-                      _view.send({'type': 'navigate', 'url': url.toString()});
-                      _pageFocus.requestFocus();
-                    },
+                    navigate: _navigate,
                     actions: [
+                      LiquidIconButton(
+                        key: const Key('server browser open'),
+                        icon: LucideIcons.externalLink,
+                        tooltip: 'Open in system browser',
+                        disabledReason: url == null
+                            ? openPageFirst
+                            : 'This address is on another computer.',
+                        onPressed: url == null ? null : widget.opener(url),
+                      ),
                       if (widget.onFloat case final float?)
                         LiquidIconButton(
                           key: const Key('server browser float'),
@@ -230,14 +246,6 @@ class _ServerBrowserTabState() extends State<ServerBrowserTab> {
                       MenuRow(
                         label: 'Hard reload',
                         onTap: () => choose(() => _adjust(hardReload: true)),
-                      ),
-                      MenuRow(
-                        key: const Key('server browser move here'),
-                        label: openOnThisComputer,
-                        disabledReason: openPageFirst,
-                        onTap: tab.url == null
-                            ? null
-                            : () => choose(widget.onMoveHere),
                       ),
                       ...browserDisplayMenu(
                         choose,
@@ -273,6 +281,12 @@ class _ServerBrowserTabState() extends State<ServerBrowserTab> {
                       onError: widget.onError,
                       onInfo: widget.onInfo,
                       opener: widget.opener,
+                      empty: tab.state == .idle
+                          ? BrowserEmpty(
+                              servers: widget.servers,
+                              onOpen: _navigate,
+                            )
+                          : null,
                     ),
                   ),
                 ],
@@ -408,6 +422,7 @@ class const ServerPageView({
   required final ValueChanged<String> onError,
   required final ValueChanged<String> onInfo,
   required final PageOpener opener,
+  final Widget? empty,
 }) extends StatefulWidget {
   @override
   State<ServerPageView> createState() => _ServerPageViewState();
@@ -564,7 +579,8 @@ class _ServerPageViewState() extends State<ServerPageView> {
               : _view.boxOffset(pointer.at, size);
           final failure = _failure();
           final problem = switch (_view.problem) {
-            ServerNotDrawing() when failure != null => null,
+            ServerNotDrawing() when failure != null || widget.empty != null =>
+              null,
             final problem => problem,
           };
           final chooser = _view.inControl ? _view.chooser : null;
@@ -603,7 +619,8 @@ class _ServerPageViewState() extends State<ServerPageView> {
                   sequence: pointer!.sequence,
                   click: pointer.click,
                 ),
-              if (failure != null) Positioned.fill(child: failure),
+              if (failure ?? widget.empty case final cover?)
+                Positioned.fill(child: cover),
               if (problem != null && problem is! ServerGone)
                 Positioned.fill(
                   child: ColoredBox(
@@ -679,6 +696,10 @@ class _ServerPageViewState() extends State<ServerPageView> {
           ServerRefused() => [
             Text('Browser connection was refused.', style: muted),
             SecondaryButton(label: 'Reconnect', onPressed: _view.retry),
+          ],
+          ServerUnavailable(:final text) => [
+            Text(text, textAlign: .center, style: muted),
+            SecondaryButton(label: 'Try again', onPressed: _view.retry),
           ],
           ServerHostSetup(:final text, :final command) => [
             Text(text, textAlign: .center, style: muted),

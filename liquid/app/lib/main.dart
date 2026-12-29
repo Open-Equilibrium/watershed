@@ -7,9 +7,6 @@ import 'package:flutter/widgets.dart';
 
 import 'src/agent/layout_settings.dart';
 import 'src/agent/usage_preferences.dart';
-import 'src/browser/browser_capture.dart';
-import 'src/browser/browser_history.dart';
-import 'src/browser/browser_profiles.dart';
 import 'src/whiteboard/board_controller.dart';
 import 'src/workspace/device_views.dart';
 import 'src/workspace/render/render_app.dart';
@@ -124,23 +121,7 @@ Future<void> main(List<String> args) async {
   usagePreferences
     ..restore(usageSaved.value)
     ..saveTo = usageSaved.change;
-  final browserSaved = await savedMap(
-    'browser_history',
-    'the recently used pages',
-  );
-  chatSettings.keepBrowserPermissions();
-  unawaited(
-    BrowserProfileData.start(
-      chatSettings.value.browser.profiles,
-      (id) =>
-          chatSettings.changeBrowserProfiles((profiles) => profiles.gone(id)),
-    ),
-  );
-  browserHistories
-    ..restore(browserSaved.value)
-    ..saveTo = browserSaved.change;
   unawaited(privateText.load());
-  browserArtifactsDir = '$settings/browser-artifacts';
   final surface = ValueNotifier(launch);
   late final AgentHostsController hosts;
   hosts = AgentHostsController(
@@ -174,7 +155,6 @@ Future<void> main(List<String> args) async {
         issueViewsSaved,
         pullRequestViewsSaved,
         usageSaved,
-        browserSaved,
         ...privateText.settings,
         gitHosts,
         sidebar,

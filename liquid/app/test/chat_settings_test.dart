@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/browser/browser_defaults.dart';
-import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/settings/client_pages.dart';
 
@@ -104,8 +103,8 @@ void main() {
     );
   });
 
-  testWidgets('the Browser section sets size, zoom, search engine and where '
-      'links open', (tester) async {
+  testWidgets('the Browser section sets size, zoom, appearance and search '
+      'engine', (tester) async {
     final settings = ChatSettingsController(const ChatSettings());
     await pumpApp(
       tester,
@@ -163,8 +162,5 @@ void main() {
     await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expect(browser().searchTemplate, 'https://find.example/%s');
-
-    await tap(tester, find.text('Liquid'));
-    expect(browser().openLinksInApp, isTrue);
   });
 }

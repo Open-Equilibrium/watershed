@@ -9,8 +9,6 @@ import '../after_build.dart';
 import '../agent_hosts/agent_hosts.dart';
 import '../agent_hosts/agent_hosts_pane.dart';
 import '../appearance.dart';
-import '../browser/browser_engine.dart';
-import '../browser/browser_webkit.dart';
 import '../capabilities/area_state.dart';
 import '../capabilities/area_view.dart';
 import '../capabilities/command_finds.dart';
@@ -71,7 +69,6 @@ import '../workspace/workspaces.dart';
 import 'action_area.dart';
 import 'agent_cards.dart';
 import 'archive_pane.dart';
-import 'browser_tab.dart';
 import 'chat_drop.dart';
 import 'chat_settings.dart';
 import 'chat_view.dart';
@@ -99,6 +96,7 @@ import 'rail.dart';
 import 'recent_threads.dart';
 import 'right_panels.dart';
 import 'scheduled_tasks_pane.dart';
+import 'server_browser_tab.dart' show FocusBrowserAddressIntent;
 import 'session_card_area.dart';
 import 'session_card_settings.dart';
 import 'session_header.dart';
@@ -138,7 +136,6 @@ class const AgentShell({
   final AgentHostsController? agentHosts,
   final CapabilitiesState? capabilities,
   final ValueNotifier<SettingsSection?>? settings,
-  final BrowserEngineFactory? browserEngine,
 }) extends StatefulWidget {
   @override
   State<AgentShell> createState() => _AgentShellState();
@@ -175,7 +172,6 @@ class _AgentShellState() extends State<AgentShell> with Listening {
   late final _panels = switch (widget.state) {
     final state? => RightPanels(
       state: state,
-      engine: widget.browserEngine ?? webKitBrowserEngine,
       chatSettings: _chatSettings,
       onShowThread: _showThread,
       showsThread: _threadShows,
@@ -2004,7 +2000,6 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                 ),
               ),
               FloatingServerBrowser(panels: panels),
-              FloatingBrowser(panels: panels),
             ],
           ),
         ),

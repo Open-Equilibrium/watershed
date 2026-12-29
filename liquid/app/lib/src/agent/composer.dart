@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../browser/browser_pick.dart';
 import '../controls.dart';
 import '../diff/review_comments.dart';
 import '../editing/line_field.dart';
@@ -59,9 +58,6 @@ const double composerFieldMaxHeight = 208;
 
 const queuedStaysHere =
     "A queued message can't move to a side chat. Remove /side or /btw to save it.";
-
-const browserAnnotationsWhileEditing =
-    'Finish editing the queued message before sending a Browser annotation.';
 
 class const Composer({
   super.key,
@@ -139,7 +135,6 @@ class _ComposerState() extends State<Composer> with Listening {
       _attachments.idle &&
       _keys.isEmpty &&
       _thread.diff.comments.value.isEmpty &&
-      widget.state.annotations.value.isEmpty &&
       _thread.intent.threads.value.isEmpty &&
       widget.state.composerDrafts.reply == null;
 
@@ -165,7 +160,6 @@ class _ComposerState() extends State<Composer> with Listening {
     listen(_thread.request, _usage.follow);
     listen(widget.state.agents.list, _offer);
     listen(widget.state.toolsChanged, _toolsChanged);
-    listen(widget.state.annotationSend, _sendAnnotated);
     listen(widget.state.attachPaths, _intake.takeRequested);
     listen(widget.state.lastCitation, _citeAdded);
     listen(widget.state.composerMenu, _toggleMenu);
@@ -318,7 +312,6 @@ class _ComposerState() extends State<Composer> with Listening {
         _keys.isNotEmpty ||
         _editing != null ||
         _thread.diff.comments.value.isNotEmpty ||
-        widget.state.annotations.value.isNotEmpty ||
         _thread.intent.threads.value.isNotEmpty ||
         !caretOnEdgeLine(widget.focusNode, first: back)) {
       return false;
@@ -369,14 +362,6 @@ class _ComposerState() extends State<Composer> with Listening {
     if (identical(widget.controller, widget.state.composerDrafts.composer)) {
       _mentions.offer();
     }
-  }
-
-  void _sendAnnotated() {
-    if (_editing != null) {
-      widget.state.notify(.error, browserAnnotationsWhileEditing);
-      return;
-    }
-    _send(steer: _steers);
   }
 
   Future<void> _sendAndMoveOn({bool newThread = false}) async {
@@ -445,7 +430,6 @@ class _ComposerState() extends State<Composer> with Listening {
         _attachments.idle &&
         _keys.isEmpty &&
         _thread.diff.comments.value.isEmpty &&
-        widget.state.annotations.value.isEmpty &&
         _thread.intent.threads.value.isEmpty) {
       _sendQueuedNow();
       return;
@@ -485,16 +469,11 @@ class _ComposerState() extends State<Composer> with Listening {
     }
     final files = _attachments.ready;
     final reviews = _thread.diff.comments.value;
-    final annotations = widget.state.annotations.value;
     final threads = _thread.intent.threads.value;
     final issued = _thread.issue.value != null;
     if ((typed.isEmpty &&
             (_editing == null
-                ? files.isEmpty &&
-                      reviews.isEmpty &&
-                      annotations.isEmpty &&
-                      threads.isEmpty &&
-                      !issued
+                ? files.isEmpty && reviews.isEmpty && threads.isEmpty && !issued
                 : !_holdsFiles(_editing))) ||
         !_attachmentsCanSend()) {
       return false;
@@ -503,7 +482,6 @@ class _ComposerState() extends State<Composer> with Listening {
         _waitingApprovals.isEmpty &&
         files.isEmpty &&
         reviews.isEmpty &&
-        annotations.isEmpty &&
         threads.isEmpty &&
         isForkCommand(typed)) {
       forkLatest(widget.state, clear: () => drafts.replace(''));
@@ -533,7 +511,6 @@ class _ComposerState() extends State<Composer> with Listening {
         text: text,
         attachments: files,
         reviewComments: reviews,
-        previewAnnotations: annotations,
         threads: threads,
       ),
       aside: aside != null,
@@ -575,18 +552,11 @@ class _ComposerState() extends State<Composer> with Listening {
     required ComposerAttachments from,
     VoidCallback? openFailed,
   }) async {
-    final (
-      :text,
-      :attachments,
-      :reviewComments,
-      :previewAnnotations,
-      :threads,
-    ) = message;
+    final (:text, :attachments, :reviewComments, :threads) = message;
     final typedIn = taken.key == draftOfThread(owner.key);
     final keptHistory = owner.intent.keepHistory;
     if (fresh) owner.intent.keepSession();
     if (!aside) owner.intent.keepHistory = false;
-    final restoreAnnotations = owner.takeAnnotations(previewAnnotations);
     _keepReviews(owner, owner.diff.comments.value, sent: reviewComments);
     owner.intent.threads.value = const [];
     from.hold(attachments);
@@ -598,7 +568,6 @@ class _ComposerState() extends State<Composer> with Listening {
             steer: steer,
             attachments: attachments,
             reviewComments: reviewComments,
-            previewAnnotations: previewAnnotations,
             threads: threads,
             decline: decline,
             fresh: fresh,
@@ -623,7 +592,6 @@ class _ComposerState() extends State<Composer> with Listening {
         ...owner.diff.comments.value,
       ];
     }
-    restoreAnnotations();
     if (fresh) owner.intent.startFresh();
     if (keptHistory) owner.intent.keepHistory = true;
     widget.state.composerDrafts.giveBack(
@@ -788,7 +756,6 @@ class _ComposerState() extends State<Composer> with Listening {
             _thread.turns,
             _thread.request,
             state.agents.open,
-            state.annotations,
             _thread.intent.threads,
             _thread.diff.comments,
             _thread.starting,
@@ -829,7 +796,6 @@ class _ComposerState() extends State<Composer> with Listening {
                     (editing == null
                         ? _attachments.ready.isNotEmpty ||
                               _thread.diff.comments.value.isNotEmpty ||
-                              state.annotations.value.isNotEmpty ||
                               _thread.intent.threads.value.isNotEmpty ||
                               _thread.issue.value != null
                         : _holdsFiles(editing))) &&
@@ -906,12 +872,6 @@ class _ComposerState() extends State<Composer> with Listening {
                                     _thread.diff.comments.value,
                                     removing: comment,
                                   ),
-                                ),
-                                _Chips(
-                                  items: state.annotations,
-                                  label: browserAnnotationLabel,
-                                  removeTooltip: 'Remove annotation',
-                                  onRemove: _thread.removeAnnotation,
                                 ),
                                 _Chips(
                                   items: _thread.intent.threads,

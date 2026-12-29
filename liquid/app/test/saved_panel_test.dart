@@ -4,13 +4,8 @@ import 'dart:convert';
 import 'package:flterm/flterm.dart' show TerminalView;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/files_panel.dart';
-import 'package:liquid/src/agent/right_panels.dart' show popupLimit;
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
-import 'package:liquid/src/browser/browser_defaults.dart';
-import 'package:liquid/src/browser/browser_engine.dart';
-import 'package:liquid/src/browser/browser_profiles.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/private_text.dart';
 import 'package:liquid/src/session/private_text.dart';
@@ -50,12 +45,10 @@ void main() {
     List<String> threads = const ['thread-1', 'thread-2'],
     void Function(FakeSession session)? prepare,
     FutureOr<LiquidPrivateText> Function()? opened,
-    ChatSettingsController? chat,
   }) async {
     final texts = PrivateText(() async => (await opened?.call()) ?? store);
     final bench = await showChat(
       tester,
-      chat: chat,
       privateText: texts,
       open: thread,
       threads: [for (final id in threads) threadOf(id, title: id)],
@@ -66,157 +59,56 @@ void main() {
     return bench;
   }
 
-  Future<ChatBench> far(WidgetTester tester) async {
-    final chat = await start(tester);
-    await chat.state.addHost(
-      'build-box',
-      FakeAgentHost()
-        ..environment = 'env-box'
-        ..threadList = [threadOf('far', title: 'far')],
-    );
-    await chat.state.openThread('far', address: 'build-box', root: acmeRoot);
-    await tester.pumpAndSettle();
-    return chat;
-  }
-
   String written() => [
     for (final MapEntry(:key, :value) in store.files.entries)
       if (key == _name) utf8.decode(value),
   ].join();
 
   testWidgets('panel tabs come back after a restart with their order, the '
-      'shown one and the size, and a hidden page loads once it is shown', (
-    tester,
-  ) async {
+      'shown one and the size', (tester) async {
     final before = await start(tester);
-    await before.openPanel('Browser');
-    await before.browseTo('example.com/a');
-    before.engines.single.finished(
-      BrowserStatus(
-        url: Uri.parse('https://example.com/a'),
-        title: 'Private inbox',
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(tabs(tester), ['[Private inbox]']);
-    expect(
-      written(),
-      allOf(contains('example.com/a'), isNot(contains('Private inbox'))),
-    );
     await before.openPanel('Diff');
     await before.openPanel('Files');
     await tap(tester, find.byTooltip('Maximize panel'));
 
-    final chat = await start(tester);
-    expect(tabs(tester), ['example.com', 'Diff', '[Files]']);
+    await start(tester);
+    expect(tabs(tester), ['Diff', '[Files]']);
     expectOne(find.byType(FilesPanel));
     expectOne(find.byTooltip('Restore panel size'));
-    expect(chat.engines, isEmpty);
-    await tap(tester, chat.tab('example.com'));
-    expect(chat.addressText, contains('example.com/a'));
-    expect(chat.engines.single.loads, [Uri.parse('https://example.com/a')]);
   });
 
-  testWidgets('a tab comes back in its profile, an Incognito tab is never '
-      'written, and a tab of a removed profile stays away', (tester) async {
-    const work = 'aaaaaaaa-0000-4000-8000-000000000001';
-    const home = 'aaaaaaaa-0000-4000-8000-000000000002';
-    ChatSettingsController settings(List<BrowserProfile> own) =>
-        ChatSettingsController(
-          ChatSettings(
-            browser: BrowserDefaults(profiles: BrowserProfiles(own: own)),
-          ),
-        );
-    const kept = BrowserProfile(work, 'Work');
-    final before = await start(
-      tester,
-      chat: settings(const [kept, BrowserProfile(home, 'Home')]),
+  testWidgets('a tab of Liquid’s own former Browser is dropped with its '
+      'address, also in a thread that is never opened', (tester) async {
+    Map<String, Object?> panel(String thread, String url) => {
+      'environment': fakeEnvironment,
+      'thread': thread,
+      'panel': {
+        'shown': true,
+        'active': 0,
+        'tabs': [
+          {'kind': 'browser', 'url': url, 'zoom': 1, 'profile': 'default'},
+          if (thread == 'thread-1') {'kind': 'diff'},
+        ],
+      },
+    };
+    store.files[_name] = utf8.encode(
+      jsonEncode({
+        'panels': [
+          panel('thread-1', 'https://one.example/'),
+          panel('thread-2', 'https://two.example/'),
+        ],
+      }),
     );
-    for (final (name, url) in [
-      ('Work', 'work.dev'),
-      ('Home', 'home.dev'),
-      ('Incognito', 'secret.dev'),
-    ]) {
-      await before.openBrowserIn(name);
-      await before.browseTo(url);
-    }
+    await start(tester);
+    expect(tabs(tester), ['[Diff]']);
     expect(
-      [for (final engine in before.engines) engine.profile],
-      [work, home, 'incognito'],
+      written(),
+      allOf(
+        contains('thread-1'),
+        isNot(contains('.example')),
+        isNot(contains('thread-2')),
+      ),
     );
-    expect(tabs(tester), ['work.dev', 'home.dev', '[secret.dev]']);
-    expect(written(), allOf(contains('work.dev'), isNot(contains('secret'))));
-
-    final chat = await start(tester, chat: settings(const [kept]));
-    expect(tabs(tester), ['[work.dev]']);
-    expect(chat.engines.single.profile, work);
-  });
-
-  testWidgets('tabs a page opened come back as the person’s own: they load '
-      'when shown and leave a page its full number of new ones', (
-    tester,
-  ) async {
-    final before = await start(tester);
-    await before.openPanel('Browser');
-    await before.browseTo('a.dev');
-    final opener = before.engines.single;
-    for (var number = 1; number <= popupLimit; number++) {
-      opener.popup('https://b$number.dev/');
-    }
-    await tester.pumpAndSettle();
-
-    final chat = await start(tester);
-    expect(tabs(tester), [
-      'a.dev',
-      for (var number = 1; number < popupLimit; number++) 'b$number.dev',
-      '[b$popupLimit.dev]',
-    ]);
-    final page = chat.engines.single;
-    expect(page.loads, [Uri.parse('https://b$popupLimit.dev/')]);
-    page.popup('https://c.dev/');
-    await tester.pumpAndSettle();
-    expect(tabs(tester).last, '[c.dev]');
-    expect(chat.engines.last.loads, [Uri.parse('https://c.dev/')]);
-  });
-
-  testWidgets('a tab on an agent host’s port comes back with its address and '
-      'connects only on Open', (tester) async {
-    List<String> relays(ChatBench chat) => [
-      for (final call in (chat.state.thread.session! as FakeSession).calls)
-        if (call.startsWith('preview open')) call,
-    ];
-
-    final before = await far(tester);
-    await before.openPanel('Browser');
-    await before.browseTo('localhost:3000');
-    expect(relays(before), ['preview open 3000']);
-
-    final chat = await far(tester);
-    expect(chat.addressText, contains('localhost:3000'));
-    expect(relays(chat), isEmpty);
-    expect(chat.engines.single.loads, isEmpty);
-    await tap(tester, find.text('Open'));
-    expect(relays(chat), ['preview open 3000']);
-    expect(chat.engines.single.loads, hasLength(1));
-  });
-
-  testWidgets('a tab that a page of an agent host opened stays limited after '
-      'a restart', (tester) async {
-    final before = await far(tester);
-    await before.openPanel('Browser');
-    await before.browseTo('a.dev');
-    before.engines.single.popup('https://b.dev/');
-    await tester.pumpAndSettle();
-    before.engines.last
-      ..reach = (port: null)
-      ..navigated(BrowserStatus(url: Uri.parse('https://b.dev/')));
-    await tester.pumpAndSettle();
-
-    final chat = await far(tester);
-    expect(chat.engines.single.loads, [Uri.parse('https://b.dev/')]);
-    expect(chat.engines.single.reach, (port: null));
-    await tap(tester, chat.tab('a.dev'));
-    expect(chat.engines.last.reach, isNull);
   });
 
   testWidgets('each thread gets back its own tabs, and a hidden panel stays '

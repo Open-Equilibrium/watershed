@@ -32,14 +32,6 @@ final class const SinglePanelTab(@override final PanelKind kind)
   String get id => kind.name;
 }
 
-final class const BrowserPanelTab(final String page) extends PanelTab {
-  @override
-  PanelKind get kind => .browser;
-
-  @override
-  String get id => 'browser/$page';
-}
-
 final class const ServerPanelTab(final String tab) extends PanelTab {
   @override
   PanelKind get kind => .browser;

@@ -32,6 +32,7 @@ const FROM_T3: &[&str] = &[
     "selectMenuClosed",
     "popup",
     "hostSetup",
+    "unavailable",
 ];
 
 const TO_T3: &[&str] = &[
@@ -231,6 +232,7 @@ mod tests {
                 Message::Text(r#"{"type":"pointer","x":4,"y":5,"phase":"move"}"#.into()),
                 Message::Text(r#"{"type":"evaluate"}"#.into()),
                 Message::Text("not json".into()),
+                Message::Text(r#"{"type":"unavailable","message":"Installing"}"#.into()),
             ] {
                 socket.send(message).await.unwrap();
             }
@@ -274,6 +276,7 @@ mod tests {
             vec![
                 BrowserViewItem::Frame("AQID".to_owned()),
                 BrowserViewItem::Message(json!({"type":"pointer","x":4,"y":5,"phase":"move"})),
+                BrowserViewItem::Message(json!({"type":"unavailable","message":"Installing"})),
                 BrowserViewItem::Closed {
                     code: 4503,
                     reason: r#"{"need":"sandbox"}"#.to_owned(),

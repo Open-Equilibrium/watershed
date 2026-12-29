@@ -116,7 +116,6 @@ abstract final class Links() {
     return uri != null &&
         (uri.isScheme('http') || uri.isScheme('https')) &&
         uri.host.isNotEmpty &&
-        !linkModifierHeld &&
         (inApp?.call(uri) ?? false);
   }
 

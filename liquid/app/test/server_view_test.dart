@@ -228,10 +228,36 @@ void main() {
     },
   );
 
+  testWidgets('a host whose browser is still installing says so in T3’s words '
+      'and is asked again only by the person', (tester) async {
+    const installing =
+        'T3 is installing its headless browser (50 of 106 MB downloaded). Try '
+        'again in a minute.';
+    view.show(box, 1);
+    await tester.pump(const Duration(seconds: 45));
+    expect(view.problem, isNull);
+    session.browserViews[connection()]!
+      ..add(message({'type': 'unavailable', 'message': installing}))
+      ..add(closed(4500));
+    await tester.pump();
+    expect((view.problem! as ServerUnavailable).text, installing);
+    await tester.pump(const Duration(minutes: 1));
+    expect(session.browserViews, hasLength(1));
+
+    view.retry();
+    await tester.pump();
+    expect(view.problem, isNull);
+    expect(session.browserViews, hasLength(2));
+    view.dispose();
+    view = viewOf();
+  });
+
   testWidgets('a page that sends no frame for 10 seconds is not drawing', (
     tester,
   ) async {
     view.show(box, 1);
+    await tester.pump();
+    session.browserViews[connection()]!.add(message(control('agent')));
     await tester.pump(const Duration(seconds: 10));
     expect(view.problem, isA<ServerNotDrawing>());
     session.browserViews[connection()]!.add(frame(1));

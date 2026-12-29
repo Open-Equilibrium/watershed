@@ -68,6 +68,8 @@ class const ServerRefused() extends ServerProblem;
 
 class const ServerNotDrawing() extends ServerProblem;
 
+class const ServerUnavailable(final String text) extends ServerProblem;
+
 class const ServerHostSetup(final String text, final String command)
     extends ServerProblem {
   factory ServerHostSetup.parse(String reason) {
@@ -319,7 +321,6 @@ class ServerView(
     _heard = false;
     _setup = null;
     _drawTimer?.cancel();
-    _drawTimer = Timer(_drawWait, _notDrawing);
     _items = _session
         .browserView(
           connection,
@@ -349,6 +350,7 @@ class ServerView(
 
   void _item(String connection, BridgeBrowserViewItem item) {
     if (connection != _connection) return;
+    if (!_heard) _drawTimer = Timer(_drawWait, _notDrawing);
     _heard = true;
     _refusals = 0;
     if (problem is ServerRefused || problem is ServerHostSetup) {
@@ -398,7 +400,7 @@ class ServerView(
     );
   }
 
-  ServerHostSetup? _setup;
+  ServerProblem? _setup;
 
   void _message(String text) {
     final Object? json;
@@ -409,7 +411,9 @@ class ServerView(
     }
     switch (json) {
       case {'type': 'hostSetup'}:
-        _setup = .parse(text);
+        _setup = ServerHostSetup.parse(text);
+      case {'type': 'unavailable', 'message': final String message}:
+        _setup = ServerUnavailable(message);
       case {
         'type': 'viewport',
         'width': final num width,
@@ -535,6 +539,8 @@ class ServerView(
     switch (code) {
       case 4404:
         problem = const ServerGone();
+      case 4500:
+        problem = _setup ?? ServerUnavailable(reason);
       case 4503:
         problem = _setup ?? ServerHostSetup.parse(reason);
       case 1008 || 4401:

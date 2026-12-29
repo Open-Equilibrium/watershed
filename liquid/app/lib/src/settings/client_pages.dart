@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../agent/browser_profiles_row.dart';
 import '../agent/browser_rows.dart';
 import '../agent/chat_settings.dart';
 import '../agent/model_picker.dart' show ModelMenu;
@@ -195,10 +194,6 @@ class const ChatPane({
                 settings.change(chat.copyWith(confirmTerminalClose: on)),
           ),
           const SettingsSectionTitle('Browser'),
-          BrowserProfilesRow(
-            settings: settings,
-            tell: (level, text) => state?.notify(level, text),
-          ),
           ...browserRows(
             chat.browser,
             (browser) => settings.change(chat.copyWith(browser: browser)),
@@ -412,7 +407,6 @@ const chatTexts = [
   confirmArchiveText,
   confirmDeleteText,
   confirmTerminalCloseText,
-  browserProfilesText,
   ...browserTexts,
   autoShowFloatingPreviewText,
 ];

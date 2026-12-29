@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../browser/keep_download.dart';
+import '../downloads_folder.dart';
 import '../controls.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -127,7 +127,7 @@ class _DiagramPictureState() extends State<DiagramPicture> {
                 picture: picture,
                 onDraw: null,
                 onDownload: () =>
-                    unawaited(saveToDownloads('Mermaid diagram.png', image)),
+                    unawaited(Downloads.save('Mermaid diagram.png', image)),
               ),
             ],
           ),

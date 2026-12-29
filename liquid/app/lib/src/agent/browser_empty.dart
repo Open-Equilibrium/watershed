@@ -1,9 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../browser/browser_history.dart';
 import '../controls.dart';
-import '../format.dart';
 import '../rust/api/details.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -13,18 +11,14 @@ import 'page_notice.dart';
 
 class const BrowserEmpty({
   super.key,
-  required final BrowserHistory history,
-  required final String profile,
   required final ValueListenable<List<BridgeLocalServer>> servers,
   required final ValueChanged<Uri> onOpen,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: .merge([history, servers]),
-    builder: (context, _) {
-      final recent = history.recent(profile);
-      final live = servers.value;
-      if (recent.isEmpty && live.isEmpty) {
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: servers,
+    builder: (context, live, _) {
+      if (live.isEmpty) {
         return const TitledNotice(
           icon: LucideIcons.globe,
           title: 'No preview yet',
@@ -33,7 +27,6 @@ class const BrowserEmpty({
               'thread starts will show up here automatically.',
         );
       }
-      final now = DateTime.now();
       return SingleChildScrollView(
         padding: const .symmetric(
           horizontal: WsMetrics.space6,
@@ -42,42 +35,17 @@ class const BrowserEmpty({
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 576),
-            child: Column(
-              crossAxisAlignment: .stretch,
-              spacing: WsMetrics.space7,
-              children: [
-                if (recent.isNotEmpty)
-                  _Section(
-                    icon: LucideIcons.history,
-                    title: 'Recently used',
-                    rows: [
-                      for (final visit in recent)
-                        _Row(
-                          title: visit.title,
-                          address: _label(visit.url),
-                          note: formatAgo(visit.at.millisecondsSinceEpoch, now),
-                          onOpen: () => onOpen(visit.url),
-                          removeTooltip:
-                              'Remove ${_label(visit.url)} from history',
-                          onRemove: () => history.remove(visit),
-                        ),
-                    ],
-                  ),
-                if (live.isNotEmpty)
-                  _Section(
-                    icon: LucideIcons.radioTower,
-                    title: 'Local servers',
-                    footer:
-                        'Select a live local server to open it in this '
-                        'browser tab.',
-                    rows: [
-                      for (final server in live)
-                        _Row(
-                          title: server.process ?? 'Listening',
-                          address: '${server.host}:${server.port}',
-                          onOpen: () => onOpen(Uri.parse(server.url)),
-                        ),
-                    ],
+            child: _Section(
+              icon: LucideIcons.radioTower,
+              title: 'Local servers',
+              footer:
+                  'Select a live local server to open it in this browser tab.',
+              rows: [
+                for (final server in live)
+                  _Row(
+                    title: server.process ?? 'Listening',
+                    address: '${server.host}:${server.port}',
+                    onOpen: () => onOpen(Uri.parse(server.url)),
                   ),
               ],
             ),
@@ -86,14 +54,6 @@ class const BrowserEmpty({
       );
     },
   );
-}
-
-String _label(Uri url) {
-  final path = url.path == '/' ? '' : url.path;
-  final query = url.hasQuery ? '?${url.query}' : '';
-  final fragment = url.hasFragment ? '#${url.fragment}' : '';
-  final host = url.hasPort ? '${url.host}:${url.port}' : url.host;
-  return '$host$path$query$fragment';
 }
 
 class const _Section({
@@ -147,97 +107,44 @@ class const _Section({
 }
 
 class const _Row({
-  required final String? title,
+  required final String title,
   required final String address,
   required final VoidCallback onOpen,
-  final String? note,
-  final String? removeTooltip,
-  final VoidCallback? onRemove,
-}) extends StatefulWidget {
-  @override
-  State<_Row> createState() => _RowState();
-}
-
-class _RowState() extends State<_Row> {
-  var _hovered = false;
-
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final onRemove = widget.onRemove;
-    final strong = TextStyle(color: ws.text, fontWeight: WsMetrics.fwMedium);
-    final weak = smallStyle(ws.textMuted);
-    final note = widget.note;
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Stack(
-        alignment: .centerRight,
-        children: [
-          Material(
-            type: .transparency,
-            child: InkWell(
-              hoverColor: ws.hover,
-              highlightColor: Colors.transparent,
-              splashColor: Colors.transparent,
-              onTap: widget.onOpen,
-              child: Padding(
-                padding: .fromLTRB(
-                  WsMetrics.space4,
-                  WsMetrics.space4,
-                  onRemove == null ? WsMetrics.space4 : 40,
-                  WsMetrics.space4,
-                ),
-                child: Row(
-                  spacing: WsMetrics.space4,
+    return Material(
+      type: .transparency,
+      child: InkWell(
+        hoverColor: ws.hover,
+        highlightColor: Colors.transparent,
+        splashColor: Colors.transparent,
+        onTap: onOpen,
+        child: Padding(
+          padding: const .all(WsMetrics.space4),
+          child: Row(
+            spacing: WsMetrics.space4,
+            children: [
+              Icon(LucideIcons.globe, size: 16, color: ws.textFaint),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: .start,
                   children: [
-                    Icon(LucideIcons.globe, size: 16, color: ws.textFaint),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: .start,
-                        children: [
-                          if (widget.title case final title?)
-                            OneLine(title, strong)
-                          else
-                            BrowserAddressText(widget.address, style: strong),
-                          if (widget.title != null || note != null)
-                            Row(
-                              children: [
-                                if (widget.title != null)
-                                  Flexible(
-                                    child: BrowserAddressText(
-                                      widget.address,
-                                      style: weak,
-                                    ),
-                                  ),
-                                if (note != null)
-                                  Text(
-                                    widget.title == null ? note : ' · $note',
-                                    style: weak,
-                                  ),
-                              ],
-                            ),
-                        ],
-                      ),
+                    OneLine(
+                      title,
+                      TextStyle(color: ws.text, fontWeight: WsMetrics.fwMedium),
+                    ),
+                    BrowserAddressText(
+                      address,
+                      style: smallStyle(ws.textMuted),
                     ),
                   ],
                 ),
               ),
-            ),
+            ],
           ),
-          if (onRemove != null)
-            Padding(
-              padding: const .only(right: WsMetrics.space4),
-              child: Opacity(
-                opacity: _hovered ? 1 : 0,
-                child: LiquidIconButton(
-                  icon: LucideIcons.x,
-                  tooltip: widget.removeTooltip!,
-                  onPressed: onRemove,
-                ),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }

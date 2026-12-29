@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../rust/api/browser.dart';
 import '../session/backend.dart';
-import 'browser_engine.dart' show BrowserAppearance;
+import 'browser_defaults.dart' show BrowserAppearance;
 import 'browser_viewport.dart';
 
 const serverMoveFailed = 'Unable to move the browser tab';
