@@ -736,6 +736,7 @@ impl Index {
             let gone = self.rows.remove(index);
             self.values -= gone.values();
             self.reposition(index);
+            self.unlinked.retain(|_, known| !known.rows.contains(row));
             self.members = self.stamp;
             let shared = gone.shares_id();
             if !gone.sort.is_empty() {

@@ -636,7 +636,7 @@ impl<S: Store> Workspace<S> {
         Ok(named)
     }
 
-    fn totals_filled(
+    pub(crate) fn totals_filled(
         &mut self,
         reader: &Permission,
         table: &BlockId,

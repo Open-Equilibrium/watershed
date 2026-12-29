@@ -560,3 +560,35 @@ fn the_table_a_call_is_about_stays_and_not_the_one_it_links_to() {
     }
     assert!(wrong.is_empty(), "{wrong:?}");
 }
+
+#[test]
+fn a_joined_total_does_not_count_a_link_whose_row_is_gone() {
+    let mut t = tasks();
+    let (page, view) = t.workspace.table_views(&t.tasks).unwrap()[0].clone();
+    let filled = FieldTotal {
+        field: t.who.clone(),
+        total: Total::Filled,
+    };
+    let query = RowQuery {
+        totals: vec![filled],
+        ..row_query()
+    };
+    let both = |w: &mut Workspace<MemoryStore>| {
+        let one = w.rows(&t.tasks, &query).unwrap().totals;
+        let joined = w.joined_rows(&Permission::Owner, &page, &view, &query);
+        assert_eq!(joined.unwrap().totals, one);
+        one[0].1.clone()
+    };
+    let w = &mut t.workspace;
+    let all = crate::Value::Number(ROWS as f64);
+    assert_eq!(both(w), all);
+    let row = w.row_ids(&t.people, &row_query()).unwrap()[0].clone();
+    let remove = Mutation::RemoveRow {
+        block: t.people.clone(),
+        row,
+    };
+    apply(w, remove).unwrap();
+    assert_eq!(both(w), crate::Value::Number((ROWS - 1) as f64));
+    w.undo(&Actor::Person(PersonId::new("benni"))).unwrap();
+    assert_eq!(both(w), all);
+}

@@ -494,14 +494,22 @@ impl<S: Store> Workspace<S> {
             return Ok((vec![Vec::new(); split.len()], Vec::new()));
         }
         let mut versions = Vec::new();
+        let mut filled = Vec::new();
+        let reader = &plan.from.reader;
         for member in &plan.members {
+            let shown = totals.iter().filter(|it| !member.withholds(&it.field));
+            let native = shown.filter_map(|it| {
+                Some(FieldTotal {
+                    field: member.native(&it.field)?.clone(),
+                    total: it.total.clone(),
+                })
+            });
+            let native: Vec<FieldTotal> = native.collect();
+            filled.push(self.totals_filled(reader, &member.id, &member.database, &native)?);
             let (_, index) = self.table_index(&member.id)?;
-            let mut read = totals.iter().map(|total| &total.field);
-            if !read.clone().any(|column| member.computes(column)) {
-                versions.push(index.version(read.by_ref().filter_map(|it| member.native(it))));
-            }
+            versions.push(index.version(native.iter().map(|total| &total.field)));
         }
-        let keeps = versions.len() == plan.members.len();
+        let keeps = !filled.contains(&true);
         let asked = (totals, versions, split);
         let held = &self.joined[at];
         if let Some((known, found)) = &held.totals
@@ -522,10 +530,7 @@ impl<S: Store> Workspace<S> {
         let mut uses = Vec::new();
         for (at, member) in plan.members.iter().enumerate() {
             self.table_index(&member.id)?;
-            if totals
-                .iter()
-                .any(|total| member.computes(&total.field) && !member.withholds(&total.field))
-            {
+            if filled[at] {
                 let (rows, read) = self.valued_rows(&plan.from.reader, &member.id)?;
                 valued.insert(at, rows);
                 uses.extend(read);
