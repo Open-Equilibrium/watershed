@@ -147,7 +147,7 @@ pub use service::{
     CONNECTION_FILE, Service, ServiceConfig, Trial, UpdateSteps, Updates, default_home,
 };
 pub use statistics::{ModelUsage, Statistics, ToolCalls, TurnStatistics};
-pub use t3::{Watch, t3_version};
+pub use t3::{Watch, running_t3, t3_version};
 pub(crate) use thread::Thread;
 pub(crate) use thread::files;
 pub use thread::files::{

@@ -68,6 +68,12 @@ pub(crate) fn note_started(home: &Path, pid: u32) -> Result<(), String> {
     crate::store::write_private(&home.join(STARTED), &text)
 }
 
+pub fn running_t3(home: &Path) -> Option<u32> {
+    let Started { pid, started } = read_json(&home.join("t3").join(STARTED))?;
+    let there = crate::platform::process(pid).ok()??;
+    (there.mark == started).then_some(pid)
+}
+
 pub(crate) fn stop_left_behind(home: &Path) -> Result<(), String> {
     const LOOKS: u32 = 20;
     let record = home.join(STARTED);
