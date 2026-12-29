@@ -118,7 +118,7 @@ final class SvgPainter(
       case 'svg':
         _nested(canvas, box);
       default:
-        if (box.style.visible) {
+        if (box.visible) {
           _path(canvas, box, shapeOf(box, view.size), alpha);
         }
     }

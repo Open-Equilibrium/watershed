@@ -295,6 +295,6 @@ final class _GridPainter(
 void paintBehind(GridCell cell, void Function(Box box, Rect rect) paint) {
   final away = cell.box.global;
   for (final box in cell.behind) {
-    if (box.style.visible) paint(box, (box.global - away) & box.size);
+    if (box.visible) paint(box, (box.global - away) & box.size);
   }
 }

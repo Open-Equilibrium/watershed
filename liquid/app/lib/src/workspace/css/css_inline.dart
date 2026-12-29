@@ -151,13 +151,23 @@ final class Line(
       Line(units, width, forced: forced, left: left, room: room, back: back);
 }
 
+bool _spaced(Piece? before, Piece piece) =>
+    piece.text.startsWith(' ') &&
+    !piece.style.preserves(0x20) &&
+    (before == null ||
+        !before.atomic &&
+            !before.style.preserves(0x20) &&
+            (before.text.endsWith(' ') || before.text.endsWith('\n')));
+
 List<Unit> unitsOf(List<Piece> pieces, TextShaper shaper, CssStyle base) {
   final levels = Levels.of(pieces, base);
   final chars = <(int, int, int)>[];
+  Piece? before;
   for (final (index, piece) in pieces.indexed) {
-    if (piece.kind != .text && !piece.atomic) continue;
-    var at = 0;
-    for (final char in piece.text.runes) {
+    if (!piece.fills) continue;
+    var at = _spaced(before, piece) ? 1 : 0;
+    before = piece;
+    for (final char in piece.text.runes.skip(at)) {
       chars.add((index, at, char));
       at += char > 0xffff ? 2 : 1;
     }
@@ -185,6 +195,10 @@ List<Unit> unitsOf(List<Piece> pieces, TextShaper shaper, CssStyle base) {
           back: levels?.back(index, 0) ?? false,
         ),
       );
+      continue;
+    }
+    if (first == next && piece.text.isNotEmpty) {
+      units.add(Unit(index));
       continue;
     }
     lead = _split(text, index, first, next, shaper, units, levels, lead);
@@ -360,6 +374,7 @@ double _split(
 
 Piece? _joined(List<Piece> pieces, int index) {
   for (final piece in pieces.skip(index + 1)) {
+    if (piece.absent) continue;
     if (piece.atomic) return null;
     if (piece.kind == .text) return piece.text.isEmpty ? null : piece;
     if (!piece.edge) continue;
@@ -548,7 +563,7 @@ final class LineBreaker(
 
   bool _tears(Unit unit, {required bool least}) {
     final piece = pieces[unit.piece];
-    if (piece.kind != .text || unit.tab || unit.forced) return false;
+    if (!piece.fills || piece.atomic || unit.tab || unit.forced) return false;
     if (piece.style.nowrap) return false;
     return piece.style.str('overflow-wrap') == 'anywhere' ||
         piece.style.str('word-break') == 'break-word' ||

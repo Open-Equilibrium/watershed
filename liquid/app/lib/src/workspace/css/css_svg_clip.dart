@@ -71,7 +71,7 @@ SvgOutline? _part(Box child, Rect view, ClipBudget budget) {
     made = inner == null || inner.tag == 'svg' || inner.tag == 'g'
         ? null
         : _part(inner, view, budget);
-  } else if (!child.style.visible) {
+  } else if (!child.visible) {
     return null;
   } else if (child.tag == 'text') {
     made = (path: Path(), worded: true);

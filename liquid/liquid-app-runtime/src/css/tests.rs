@@ -1354,3 +1354,45 @@ fn an_item_put_in_first_leaves_the_others_as_they_were() {
         );
     }
 }
+
+#[test]
+fn a_child_of_a_box_that_moves_its_visibility_is_told_apart_only_where_it_sets_its_own() {
+    let css = "
+        @keyframes hide { to { visibility: hidden } } @keyframes fade { to { opacity: 0 } }
+        @layer low { .low { visibility: visible } .back { visibility: visible } }
+        @layer high { .back { visibility: revert-layer } .out { visibility: visible } }
+        @layer top { .out { visibility: revert-layer } }
+        .hide { animation: hide 1s; } .fade { animation: fade 1s; }
+        .glide { transition: visibility 1s; } .every { transition: all 1s; }
+        .other { transition: opacity 1s; } .shown { visibility: visible } .gone { visibility: hidden }
+        .first { visibility: initial } .same { visibility: inherit } .unset { visibility: unset }
+        .none { visibility: var(--none) } .revert { visibility: revert } .all { all: unset }
+        .empty { visibility: revert-layer }
+    ";
+    let own = ["shown", "gone", "first", "low", "back", "out"];
+    let passed = ["", "same", "unset", "none", "revert", "all", "empty"];
+    for (outer, around) in [
+        ("hide", Some(Value::Null)),
+        ("glide", Some(Value::Null)),
+        ("every", Some(Value::Null)),
+        ("hide shown", Some(json!("visible"))),
+        ("hide gone", Some(json!("hidden"))),
+        ("fade", None),
+        ("other gone", None),
+    ] {
+        for inner in own.into_iter().chain(passed) {
+            let deep = node("i", "", json!(["x"]));
+            let tree = node("div", outer, json!([node("p", inner, json!([deep]))]));
+            let tree = styled(css, &tree, &Surroundings::default()).unwrap();
+            let marks =
+                [&[][..], &[0], &[0, 0]].map(|path| at(&tree, path)["own-visibility"] == true);
+            let told = own.contains(&inner) && around.is_some();
+            assert_eq!(marks, [false, told, false], "{outer} {inner}");
+            let Some(around) = &around else { continue };
+            let child = at(&tree, &[0]);
+            if passed.contains(&inner) {
+                assert_eq!(child["visibility"], *around, "{outer} {inner}");
+            }
+        }
+    }
+}

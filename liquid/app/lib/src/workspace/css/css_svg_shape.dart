@@ -87,8 +87,7 @@ const undrawnShapes = {
   'mask',
 };
 
-bool undrawn(Box box) =>
-    undrawnShapes.contains(box.tag) || box.style.display == 'none';
+bool undrawn(Box box) => undrawnShapes.contains(box.tag) || box.style.hidden;
 
 const wordedShapes = {'text', 'tspan', 'textPath'};
 

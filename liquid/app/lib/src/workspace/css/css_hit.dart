@@ -71,7 +71,7 @@ Box? _space(Box root, Box space, Offset at) {
 bool _covers(Box box, Offset at) =>
     !box.flat &&
     box.style.touchable &&
-    box.style.visible &&
+    box.visible &&
     box.style.shape(box.rect).contains(at);
 
 Box? _flow(Box box, Offset at, Box owner) =>
@@ -134,7 +134,7 @@ Box? _text(Box box, Offset at, Box owner) {
       if (_covers(host, local)) return host;
     } else if (part.place.contains(at) &&
         host.style.touchable &&
-        host.style.visible) {
+        host.visible) {
       return host;
     }
   }
