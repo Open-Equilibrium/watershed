@@ -335,7 +335,7 @@ double? baselineOf(
     return top + textBaseline(line, shaper.strut(box.style));
   }
   final control = controlOf(box);
-  const inner = {Control.push, Control.moment, Control.file};
+  const inner = {Control.push, Control.moment, Control.file, Control.tick};
   if (control != null && !inner.contains(control)) {
     return controlBaseline(box, control, shaper);
   }

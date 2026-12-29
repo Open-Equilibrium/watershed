@@ -164,7 +164,7 @@ class Path2D {
   addPath(path, by) {
     if (!(path instanceof Path2D)) throw new Error("addPath() takes a Path2D");
     const turn = ["a", "b", "c", "d", "e", "f"].map((name, at) => exact(Number(by?.[name] ?? SAME[at])));
-    const more = path.#parts.map(([held, out]) => [by ? joined(turn, held) : [...held], [...out]]);
+    const more = path.#parts.map(([held, out]) => [by ? joined(turn, held) : held, [...out]]);
     this.#parts.push(...more);
   }
   sent() {

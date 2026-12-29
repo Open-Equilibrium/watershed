@@ -531,8 +531,12 @@ impl Pass<'_, '_> {
     }
 
     fn generates(&self, (index, which): Part) -> bool {
-        let tag = self.elements.nodes[index].tag;
-        !matches!(tag, "input" | "textarea" | "img" | "canvas")
+        let node = &self.elements.nodes[index];
+        let ticks = matches!(
+            node.json["props"]["type"].as_str(),
+            Some("checkbox" | "radio")
+        );
+        (ticks || !matches!(node.tag, "input" | "textarea" | "img" | "canvas"))
             && !self.matched(index, which).is_empty()
     }
 
