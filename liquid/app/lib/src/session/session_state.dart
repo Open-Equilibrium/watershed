@@ -442,6 +442,8 @@ class SessionState {
   void tellUsageAccess(UsageAccessChange change) => _usageAccess.add(change);
   late final ValueNotifier<List<BridgeSnoozePreset>?> snoozePresets =
       main?.snoozePresets ?? ValueNotifier(null);
+  late final ValueNotifier<int> sourceControlSaved =
+      main?.sourceControlSaved ?? ValueNotifier(0);
 
   late final ValueNotifier<Map<(ThreadKey, String), int>> mcpSignedIn =
       main?.mcpSignedIn ?? ValueNotifier(const {});

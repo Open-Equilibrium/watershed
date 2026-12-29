@@ -55,6 +55,7 @@ class BridgeHostSettings {
   final bool continueAfterRestarts;
   final bool keepAwake;
   final bool suggestPrompts;
+  final bool reviewGuides;
 
   const BridgeHostSettings({
     required this.settleOnMerge,
@@ -90,6 +91,7 @@ class BridgeHostSettings {
     required this.continueAfterRestarts,
     required this.keepAwake,
     this.suggestPrompts = false,
+    this.reviewGuides = false,
   });
 
   @override
@@ -126,7 +128,8 @@ class BridgeHostSettings {
       gitFetchSeconds.hashCode ^
       continueAfterRestarts.hashCode ^
       keepAwake.hashCode ^
-      suggestPrompts.hashCode;
+      suggestPrompts.hashCode ^
+      reviewGuides.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -165,7 +168,8 @@ class BridgeHostSettings {
           gitFetchSeconds == other.gitFetchSeconds &&
           continueAfterRestarts == other.continueAfterRestarts &&
           keepAwake == other.keepAwake &&
-          suggestPrompts == other.suggestPrompts;
+          suggestPrompts == other.suggestPrompts &&
+          reviewGuides == other.reviewGuides;
 }
 
 class BridgeHostSettingsPatch {
@@ -202,6 +206,7 @@ class BridgeHostSettingsPatch {
   final bool? continueAfterRestarts;
   final bool? keepAwake;
   final bool? suggestPrompts;
+  final bool? reviewGuides;
 
   const BridgeHostSettingsPatch({
     this.settleOnMerge,
@@ -237,6 +242,7 @@ class BridgeHostSettingsPatch {
     this.continueAfterRestarts,
     this.keepAwake,
     this.suggestPrompts,
+    this.reviewGuides,
   });
 
   static Future<BridgeHostSettingsPatch> default_() =>
@@ -276,7 +282,8 @@ class BridgeHostSettingsPatch {
       gitFetchSeconds.hashCode ^
       continueAfterRestarts.hashCode ^
       keepAwake.hashCode ^
-      suggestPrompts.hashCode;
+      suggestPrompts.hashCode ^
+      reviewGuides.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -315,7 +322,8 @@ class BridgeHostSettingsPatch {
           gitFetchSeconds == other.gitFetchSeconds &&
           continueAfterRestarts == other.continueAfterRestarts &&
           keepAwake == other.keepAwake &&
-          suggestPrompts == other.suggestPrompts;
+          suggestPrompts == other.suggestPrompts &&
+          reviewGuides == other.reviewGuides;
 }
 
 class BridgeRetention {

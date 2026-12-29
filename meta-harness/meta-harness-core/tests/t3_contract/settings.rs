@@ -308,7 +308,7 @@ async fn settings(host: &remote::Host, home: &Path) {
         "worktree_on_delete":false,"worktree_on_merge":false,"worktree_unchanged":false,
         "worktree_policy_overrides":false,"workflows":false,"auto_update_providers":false,"merge_method":"last_selected",
         "remove_agent_credits":false,"git_fetch_seconds":30,"continue_after_restarts":true,
-        "keep_awake":true,"suggest_prompts":true
+        "keep_awake":true,"suggest_prompts":true,"review_guides":false
     });
     assert_eq!(json!(host.host_settings().await.unwrap()), expected);
     let patch = json!({
@@ -324,7 +324,7 @@ async fn settings(host: &remote::Host, home: &Path) {
         "worktree_on_delete":true,"worktree_on_merge":true,"worktree_unchanged":true,
         "auto_update_providers":true,
         "merge_method":"squash","remove_agent_credits":true,"git_fetch_seconds":45,
-        "continue_after_restarts":false,"keep_awake":false
+        "continue_after_restarts":false,"keep_awake":false,"review_guides":true
     });
     host.update_host_settings(&serde_json::from_value(patch.clone()).unwrap())
         .await

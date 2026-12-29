@@ -14,6 +14,7 @@ import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/diff/file_tile.dart';
 import 'package:liquid/src/diff/review_comments.dart';
 import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -83,6 +84,7 @@ void main() {
   });
 
   late SessionState shown;
+  late FakeAgentHost agent;
 
   Future<void> openMore(WidgetTester tester) =>
       tap(tester, find.byKey(const Key('pull request menu')));
@@ -100,6 +102,7 @@ void main() {
     List<BridgeReviewThread> threads = const [],
     List<BridgeFileViewed> viewed = const [],
     bool inThread = false,
+    bool guides = true,
     FakeGit? git,
     DiffSettings diff = const DiffSettings(),
   }) async {
@@ -110,7 +113,14 @@ void main() {
       ..threads = [...threads]
       ..viewed = [...viewed]
       ..detail ??= detail;
-    final host = FakeAgentHost(git: git)..session.gitBackend = git;
+    final host = agent = FakeAgentHost(git: git)..session.gitBackend = git;
+    host.hostSettingsValue = patchedHostSettings(
+      settings: host.hostSettingsValue,
+      patch: BridgeHostSettingsPatch(
+        settleAfterOff: false,
+        reviewGuides: guides,
+      ),
+    );
     final state = SessionState(host)..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
     await tester.pump();
@@ -453,6 +463,30 @@ void main() {
         notes: const [],
         questions: const ['Is the old path still reached?'],
       );
+
+  testWidgets('the Guide tab and Write guide show only while the host has '
+      'Review guides switched on', (tester) async {
+    final git = await pump(tester, files: [aFile], guides: false);
+    expectNone(find.text('Guide'));
+    await openMore(tester);
+    expectNone(find.text('Write guide'));
+    await key(tester, .escape);
+    Future<void> switched(bool on) async {
+      await agent.updateHostSettings(
+        BridgeHostSettingsPatch(settleAfterOff: false, reviewGuides: on),
+      );
+      shown.sourceControlSaved.value++;
+      await tester.pumpAndSettle();
+    }
+
+    await switched(true);
+    await tap(tester, find.text('Guide'));
+    expectOne(find.text('No review guide yet'));
+    await switched(false);
+    expectNone(find.text('Guide'));
+    expectNone(find.text('No review guide yet'));
+    expect(git.calls, isEmpty);
+  });
 
   testWidgets('the Guide tab tours the stops and writes a guide on the host', (
     tester,

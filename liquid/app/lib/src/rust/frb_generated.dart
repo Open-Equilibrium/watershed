@@ -29582,8 +29582,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeHostSettings dco_decode_bridge_host_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 33)
-      throw Exception('unexpected arr length: expect 33 but see ${arr.length}');
+    if (arr.length != 34)
+      throw Exception('unexpected arr length: expect 34 but see ${arr.length}');
     return BridgeHostSettings(
       settleOnMerge: dco_decode_bool(arr[0]),
       settleAfterDays: dco_decode_opt_box_autoadd_u_32(arr[1]),
@@ -29618,6 +29618,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       continueAfterRestarts: dco_decode_bool(arr[30]),
       keepAwake: dco_decode_bool(arr[31]),
       suggestPrompts: dco_decode_bool(arr[32]),
+      reviewGuides: dco_decode_bool(arr[33]),
     );
   }
 
@@ -29625,8 +29626,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeHostSettingsPatch dco_decode_bridge_host_settings_patch(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 33)
-      throw Exception('unexpected arr length: expect 33 but see ${arr.length}');
+    if (arr.length != 34)
+      throw Exception('unexpected arr length: expect 34 but see ${arr.length}');
     return BridgeHostSettingsPatch(
       settleOnMerge: dco_decode_opt_box_autoadd_bool(arr[0]),
       settleAfterDays: dco_decode_opt_box_autoadd_u_32(arr[1]),
@@ -29665,6 +29666,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       continueAfterRestarts: dco_decode_opt_box_autoadd_bool(arr[30]),
       keepAwake: dco_decode_opt_box_autoadd_bool(arr[31]),
       suggestPrompts: dco_decode_opt_box_autoadd_bool(arr[32]),
+      reviewGuides: dco_decode_opt_box_autoadd_bool(arr[33]),
     );
   }
 
@@ -45482,6 +45484,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_continueAfterRestarts = sse_decode_bool(deserializer);
     var var_keepAwake = sse_decode_bool(deserializer);
     var var_suggestPrompts = sse_decode_bool(deserializer);
+    var var_reviewGuides = sse_decode_bool(deserializer);
     return BridgeHostSettings(
       settleOnMerge: var_settleOnMerge,
       settleAfterDays: var_settleAfterDays,
@@ -45516,6 +45519,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       continueAfterRestarts: var_continueAfterRestarts,
       keepAwake: var_keepAwake,
       suggestPrompts: var_suggestPrompts,
+      reviewGuides: var_reviewGuides,
     );
   }
 
@@ -45577,6 +45581,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
     var var_keepAwake = sse_decode_opt_box_autoadd_bool(deserializer);
     var var_suggestPrompts = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_reviewGuides = sse_decode_opt_box_autoadd_bool(deserializer);
     return BridgeHostSettingsPatch(
       settleOnMerge: var_settleOnMerge,
       settleAfterDays: var_settleAfterDays,
@@ -45611,6 +45616,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       continueAfterRestarts: var_continueAfterRestarts,
       keepAwake: var_keepAwake,
       suggestPrompts: var_suggestPrompts,
+      reviewGuides: var_reviewGuides,
     );
   }
 
@@ -65503,6 +65509,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.continueAfterRestarts, serializer);
     sse_encode_bool(self.keepAwake, serializer);
     sse_encode_bool(self.suggestPrompts, serializer);
+    sse_encode_bool(self.reviewGuides, serializer);
   }
 
   @protected
@@ -65556,6 +65563,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_bool(self.continueAfterRestarts, serializer);
     sse_encode_opt_box_autoadd_bool(self.keepAwake, serializer);
     sse_encode_opt_box_autoadd_bool(self.suggestPrompts, serializer);
+    sse_encode_opt_box_autoadd_bool(self.reviewGuides, serializer);
   }
 
   @protected

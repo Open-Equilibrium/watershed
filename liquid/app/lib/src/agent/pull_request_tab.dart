@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../diff/diff_settings.dart';
 import '../format.dart';
+import '../listening.dart';
 import '../rust/api/git.dart';
 import '../rust/third_party/meta_harness_core.dart' as core;
 import '../session/backend.dart';
@@ -100,7 +101,7 @@ class const PullRequestView({
   State<PullRequestView> createState() => _PullRequestViewState();
 }
 
-class _PullRequestViewState() extends State<PullRequestView> {
+class _PullRequestViewState() extends State<PullRequestView> with Listening {
   var _tab = _PullRequestTab.code;
   String? _reveal;
   late Future<_ReadFiles> _whole = _readFiles();
@@ -119,6 +120,7 @@ class _PullRequestViewState() extends State<PullRequestView> {
   String? _shownHead;
   var _stack = const StackRead.of(null);
   int _stackReads = 0;
+  var _guidesOn = false;
   BridgeReviewGuide? _guide;
   Timer? _guidePoll;
   var _guideWatch = 0;
@@ -142,7 +144,8 @@ class _PullRequestViewState() extends State<PullRequestView> {
     super.initState();
     _reading = _readActivity()..ignore();
     unawaited(_readThreads());
-    unawaited(_readGuide(watch: true));
+    listen(widget.state.sourceControlSaved, () => unawaited(_readGuides()));
+    unawaited(_readGuides());
     _show(widget.detail);
     _followHead();
   }
@@ -212,6 +215,31 @@ class _PullRequestViewState() extends State<PullRequestView> {
     return activity;
   }
 
+  Future<void> _readGuides({bool watch = true}) async {
+    final PullRequestView(:state, :environment, :project) = widget;
+    final host = state.hostOf(
+      project == null ? state.thread.viewAddress : project.address,
+      environment,
+    );
+    final bool on;
+    try {
+      on = (await host?.hostSettings())?.reviewGuides ?? false;
+    } on Object {
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _guidesOn = on;
+      if (!on && _tab == .guide) _tab = .summary;
+    });
+    if (on) {
+      await _readGuide(watch: watch);
+    } else {
+      _guidePoll?.cancel();
+      _guideWatch++;
+    }
+  }
+
   Future<BridgeReviewGuide?> _readGuide({bool watch = false}) async {
     try {
       final guide = await widget.git.reviewGuide(widget.pr.number);
@@ -278,7 +306,7 @@ class _PullRequestViewState() extends State<PullRequestView> {
   }
 
   void _openGuide() {
-    if (mounted) setState(() => _tab = _PullRequestTab.guide);
+    if (mounted && _guidesOn) setState(() => _tab = _PullRequestTab.guide);
   }
 
   Future<void> _readThreads() async {
@@ -297,7 +325,7 @@ class _PullRequestViewState() extends State<PullRequestView> {
   Future<void> _refresh() async {
     if (!mounted) return;
     unawaited(_readThreads());
-    unawaited(_readGuide(watch: _guidePoll?.isActive != true));
+    unawaited(_readGuides(watch: _guidePoll?.isActive != true));
     setState(() {
       _reading = _readActivity()..ignore();
       _artifactRefreshes++;
@@ -476,7 +504,9 @@ class _PullRequestViewState() extends State<PullRequestView> {
                       threads: _threads,
                       timeline: _events,
                       guide: _guide,
-                      onWriteGuide: () => unawaited(_writeGuide()),
+                      onWriteGuide: _guidesOn
+                          ? () => unawaited(_writeGuide())
+                          : null,
                     ),
                 ],
               ),
@@ -550,7 +580,7 @@ class _PullRequestViewState() extends State<PullRequestView> {
                 wrap: true,
                 options: [
                   (.summary, 'Summary'),
-                  (.guide, 'Guide'),
+                  if (_guidesOn) (.guide, 'Guide'),
                   (.timeline, 'Timeline'),
                   (.code, 'Code'),
                   if (detail?.may.artifacts ?? false) (.artifacts, 'Artifacts'),

@@ -34226,6 +34226,7 @@ impl SseDecode for crate::api::host_settings::BridgeHostSettings {
         let mut var_continueAfterRestarts = <bool>::sse_decode(deserializer);
         let mut var_keepAwake = <bool>::sse_decode(deserializer);
         let mut var_suggestPrompts = <bool>::sse_decode(deserializer);
+        let mut var_reviewGuides = <bool>::sse_decode(deserializer);
         return crate::api::host_settings::BridgeHostSettings {
             settle_on_merge: var_settleOnMerge,
             settle_after_days: var_settleAfterDays,
@@ -34260,6 +34261,7 @@ impl SseDecode for crate::api::host_settings::BridgeHostSettings {
             continue_after_restarts: var_continueAfterRestarts,
             keep_awake: var_keepAwake,
             suggest_prompts: var_suggestPrompts,
+            review_guides: var_reviewGuides,
         };
     }
 }
@@ -34308,6 +34310,7 @@ impl SseDecode for crate::api::host_settings::BridgeHostSettingsPatch {
         let mut var_continueAfterRestarts = <Option<bool>>::sse_decode(deserializer);
         let mut var_keepAwake = <Option<bool>>::sse_decode(deserializer);
         let mut var_suggestPrompts = <Option<bool>>::sse_decode(deserializer);
+        let mut var_reviewGuides = <Option<bool>>::sse_decode(deserializer);
         return crate::api::host_settings::BridgeHostSettingsPatch {
             settle_on_merge: var_settleOnMerge,
             settle_after_days: var_settleAfterDays,
@@ -34342,6 +34345,7 @@ impl SseDecode for crate::api::host_settings::BridgeHostSettingsPatch {
             continue_after_restarts: var_continueAfterRestarts,
             keep_awake: var_keepAwake,
             suggest_prompts: var_suggestPrompts,
+            review_guides: var_reviewGuides,
         };
     }
 }
@@ -58256,6 +58260,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::host_settings::BridgeHostSett
             self.continue_after_restarts.into_into_dart().into_dart(),
             self.keep_awake.into_into_dart().into_dart(),
             self.suggest_prompts.into_into_dart().into_dart(),
+            self.review_guides.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -58310,6 +58315,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::host_settings::BridgeHostSett
             self.continue_after_restarts.into_into_dart().into_dart(),
             self.keep_awake.into_into_dart().into_dart(),
             self.suggest_prompts.into_into_dart().into_dart(),
+            self.review_guides.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -73398,6 +73404,7 @@ impl SseEncode for crate::api::host_settings::BridgeHostSettings {
         <bool>::sse_encode(self.continue_after_restarts, serializer);
         <bool>::sse_encode(self.keep_awake, serializer);
         <bool>::sse_encode(self.suggest_prompts, serializer);
+        <bool>::sse_encode(self.review_guides, serializer);
     }
 }
 
@@ -73452,6 +73459,7 @@ impl SseEncode for crate::api::host_settings::BridgeHostSettingsPatch {
         <Option<bool>>::sse_encode(self.continue_after_restarts, serializer);
         <Option<bool>>::sse_encode(self.keep_awake, serializer);
         <Option<bool>>::sse_encode(self.suggest_prompts, serializer);
+        <Option<bool>>::sse_encode(self.review_guides, serializer);
     }
 }
 
