@@ -69,7 +69,7 @@ class BridgeChart {
 class BridgeChartAxis {
   final BridgeGroupUnit unit;
   final List<String> steps;
-  final PlatformInt64 undated;
+  final int undated;
   final bool cut;
   final double? even;
 
@@ -123,7 +123,7 @@ enum BridgeChartKind { bar, line, pie }
 
 class BridgeChartMoves {
   final List<BridgeMovedRow> rows;
-  final PlatformInt64 more;
+  final int more;
   final BridgeDrawnAt? drawnAt;
 
   const BridgeChartMoves({
@@ -237,8 +237,8 @@ class BridgeChartSetup {
 enum BridgeChartValue { count, sum, average }
 
 class BridgeDrawnAt {
-  final PlatformInt64 days;
-  final PlatformInt64 lastChange;
+  final int days;
+  final int lastChange;
 
   const BridgeDrawnAt({required this.days, required this.lastChange});
 

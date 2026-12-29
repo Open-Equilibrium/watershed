@@ -1,3 +1,4 @@
+use crate::shown::ShownName;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -8,7 +9,7 @@ use crate::host::each;
 pub struct Reaction {
     pub content: String,
     pub count: u32,
-    pub actors: Vec<String>,
+    pub actors: Vec<ShownName>,
     pub mine: bool,
 }
 

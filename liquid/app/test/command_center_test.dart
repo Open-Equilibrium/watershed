@@ -9,6 +9,7 @@ import 'package:liquid/src/agent/workflows_page.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
@@ -19,7 +20,7 @@ import 'focus_kit.dart';
 import 'core_kit.dart';
 import 'core_workspace.dart';
 
-const _pullRequest = BridgeBranchPullRequest(
+const _pullRequest = BranchPullRequest(
   number: 7,
   title: 'Add a feature',
   url: 'https://github.com/o/r/pull/7',

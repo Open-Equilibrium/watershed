@@ -1,3 +1,4 @@
+use crate::shown::{ShownLines, ShownName, ShownText};
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -5,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::project::{github_repository_of, project_at};
 use super::reaction::Reaction;
-use super::read::{list, names, optional, searched, text, with};
+use super::read::{list, names, optional, searched, shown, text, with};
 use super::repository::repository_lookup;
 use super::{Git, ReadProblem};
 use crate::host::{each, shell_snapshot};
@@ -41,9 +42,9 @@ pub struct IssueRef {
 pub struct LinkedIssue {
     pub reference: IssueRef,
     pub source: String,
-    pub url: String,
-    pub display_key: String,
-    pub title: String,
+    pub url: ShownName,
+    pub display_key: ShownName,
+    pub title: ShownName,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -66,9 +67,9 @@ pub(crate) fn linked_to(thread: &Value) -> Vec<LinkedIssue> {
                 key: text(&link["key"]),
             },
             source: text(&link["source"]),
-            url: text(&link["url"]),
-            display_key: text(&link["displayKey"]),
-            title: text(&link["title"]),
+            url: shown(&link["url"]),
+            display_key: shown(&link["displayKey"]),
+            title: shown(&link["title"]),
         })
         .collect()
 }
@@ -102,18 +103,18 @@ impl IssueScope {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct IssueSummary {
     pub reference: IssueRef,
-    pub project_title: String,
-    pub display_key: String,
-    pub title: String,
-    pub url: String,
-    pub state: String,
-    pub state_name: String,
-    pub author: Option<String>,
-    pub created: String,
-    pub updated: String,
-    pub closed: Option<String>,
-    pub labels: Vec<String>,
-    pub assignees: Vec<String>,
+    pub project_title: ShownName,
+    pub display_key: ShownName,
+    pub title: ShownText,
+    pub url: ShownName,
+    pub state: ShownName,
+    pub state_name: ShownName,
+    pub author: Option<ShownName>,
+    pub created: ShownName,
+    pub updated: ShownName,
+    pub closed: Option<ShownName>,
+    pub labels: Vec<ShownName>,
+    pub assignees: Vec<ShownName>,
     pub comments: u32,
 }
 
@@ -123,7 +124,7 @@ pub struct IssueTracker {
     pub host: String,
     pub projects: u32,
     pub configured: bool,
-    pub detail: Option<String>,
+    pub detail: Option<ShownText>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -140,8 +141,8 @@ pub struct IssueListing {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct IssueComment {
     pub id: String,
-    pub author: Option<String>,
-    pub body: String,
+    pub author: Option<ShownName>,
+    pub body: ShownLines,
     pub at: String,
     pub internal: bool,
     pub reactions: Vec<Reaction>,
@@ -151,7 +152,7 @@ pub struct IssueComment {
 pub struct IssueThread {
     pub id: String,
     pub project_id: String,
-    pub title: String,
+    pub title: ShownName,
     pub archived: bool,
     pub settled: bool,
 }
@@ -160,17 +161,17 @@ pub struct IssueThread {
 pub struct IssueEvent {
     pub id: String,
     pub kind: String,
-    pub actor: Option<String>,
+    pub actor: Option<ShownName>,
     pub at: String,
-    pub detail: Option<String>,
+    pub detail: Option<ShownName>,
     pub reference_url: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct IssueLinkedPullRequest {
-    pub repository: String,
+    pub repository: ShownName,
     pub number: u64,
-    pub title: String,
+    pub title: ShownName,
     pub url: String,
     pub state: String,
     pub draft: bool,
@@ -342,7 +343,7 @@ impl Git {
         Ok(list(&result["threads"], |thread| IssueThread {
             id: text(&thread["id"]),
             project_id: text(&thread["projectId"]),
-            title: text(&thread["title"]),
+            title: shown(&thread["title"]),
             archived: !thread["archivedAt"].is_null(),
             settled: thread["settled"] == true,
         }))

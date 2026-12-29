@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../rust/api/details.dart';
 import '../rust/api/usage.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import 'usage_providers.dart';
 import 'usage_sources.dart';
 
@@ -35,7 +36,7 @@ class LimitAccount({
   required final String? workspace,
   required final List<BridgeUsageWindow> windows,
   required final int checkedAt,
-  required final BridgeResetCredits? credits,
+  required final ResetCredits? credits,
   required final bool zeroSpendCap,
   required final String? usageUrl,
 }) {
@@ -43,7 +44,7 @@ class LimitAccount({
 
   LimitAccount redeemedBy(
     LimitAccount by, {
-    required BridgeResetCredits? credits,
+    required ResetCredits? credits,
     required String? plan,
   }) => LimitAccount(
     key: key,
@@ -87,7 +88,7 @@ class LimitAccount({
               workspace == other.workspace));
 }
 
-String _identity(BridgeLimitsAccount account) {
+String _identity(LimitsAccount account) {
   final email = account.email?.trim().toLowerCase();
   if (email != null && email.isNotEmpty) return '${account.driver}:$email';
   final print = account.credentialFingerprint;
@@ -775,7 +776,7 @@ typedef ResetChoice = ({
 });
 
 List<ResetChoice> resetCreditChoices(
-  BridgeResetCredits credits,
+  ResetCredits credits,
   int now, {
   bool compact = false,
   bool single = false,
@@ -824,7 +825,7 @@ List<ResetChoice> resetCreditChoices(
   ];
 }
 
-String resetOutcome(BridgeResetCreditUse used) =>
+String resetOutcome(ResetCreditUse used) =>
     used.warning ??
     switch (used.outcome) {
       'reset' => 'Reset applied. Your windows have cleared.',

@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/host_settings.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -17,28 +18,28 @@ final defaultSnoozePresets = snoozeDefaults();
 BridgeSnoozePreset _after(int minutes) =>
     BridgeSnoozePreset(kind: .after, minutes: minutes, day: .today, time: '');
 
-BridgeSnoozePreset _at(BridgeSnoozeDay day, String time) =>
+BridgeSnoozePreset _at(SnoozeDay day, String time) =>
     BridgeSnoozePreset(kind: .at, minutes: 0, day: day, time: time);
 
 const _maxPresets = 8;
 const _maxMinutes = 30 * 24 * 60;
 const _weekdays = [
-  BridgeSnoozeDay.sunday,
-  BridgeSnoozeDay.monday,
-  BridgeSnoozeDay.tuesday,
-  BridgeSnoozeDay.wednesday,
-  BridgeSnoozeDay.thursday,
-  BridgeSnoozeDay.friday,
-  BridgeSnoozeDay.saturday,
+  SnoozeDay.sunday,
+  SnoozeDay.monday,
+  SnoozeDay.tuesday,
+  SnoozeDay.wednesday,
+  SnoozeDay.thursday,
+  SnoozeDay.friday,
+  SnoozeDay.saturday,
 ];
 const _weekdayNames = {
-  BridgeSnoozeDay.sunday: 'Sunday',
-  BridgeSnoozeDay.monday: 'Monday',
-  BridgeSnoozeDay.tuesday: 'Tuesday',
-  BridgeSnoozeDay.wednesday: 'Wednesday',
-  BridgeSnoozeDay.thursday: 'Thursday',
-  BridgeSnoozeDay.friday: 'Friday',
-  BridgeSnoozeDay.saturday: 'Saturday',
+  SnoozeDay.sunday: 'Sunday',
+  SnoozeDay.monday: 'Monday',
+  SnoozeDay.tuesday: 'Tuesday',
+  SnoozeDay.wednesday: 'Wednesday',
+  SnoozeDay.thursday: 'Thursday',
+  SnoozeDay.friday: 'Friday',
+  SnoozeDay.saturday: 'Saturday',
 };
 
 class const SnoozeMenuItem({
@@ -165,7 +166,7 @@ String _durationLabel(int minutes) {
 String _plural(int count, String unit) =>
     'In $count $unit${count == 1 ? '' : 's'}';
 
-String _atLabel(BridgeSnoozeDay day, int daysAhead, int hour) {
+String _atLabel(SnoozeDay day, int daysAhead, int hour) {
   if (daysAhead == 0) {
     return hour < 12
         ? 'This morning'
@@ -179,7 +180,7 @@ String _atLabel(BridgeSnoozeDay day, int daysAhead, int hour) {
   return daysAhead == 7 ? 'Next $name' : name;
 }
 
-int _weekdayDaysAhead(BridgeSnoozeDay day, DateTime now) {
+int _weekdayDaysAhead(SnoozeDay day, DateTime now) {
   final ahead = (_weekdays.indexOf(day) - now.weekday % 7 + 7) % 7;
   return ahead == 0 ? 7 : ahead;
 }
@@ -340,16 +341,16 @@ class const _WhenMenu({
   required final ValueChanged<BridgeSnoozePreset> onChanged,
 }) extends StatelessWidget {
   static const _choices = [
-    (BridgeSnoozeKind.after, BridgeSnoozeDay.today, 'In'),
-    (BridgeSnoozeKind.at, BridgeSnoozeDay.today, 'Today'),
-    (BridgeSnoozeKind.at, BridgeSnoozeDay.tomorrow, 'Tomorrow'),
-    (BridgeSnoozeKind.at, BridgeSnoozeDay.monday, 'Monday'),
-    (BridgeSnoozeKind.at, BridgeSnoozeDay.tuesday, 'Tuesday'),
-    (BridgeSnoozeKind.at, BridgeSnoozeDay.wednesday, 'Wednesday'),
-    (BridgeSnoozeKind.at, BridgeSnoozeDay.thursday, 'Thursday'),
-    (BridgeSnoozeKind.at, BridgeSnoozeDay.friday, 'Friday'),
-    (BridgeSnoozeKind.at, BridgeSnoozeDay.saturday, 'Saturday'),
-    (BridgeSnoozeKind.at, BridgeSnoozeDay.sunday, 'Sunday'),
+    (BridgeSnoozeKind.after, SnoozeDay.today, 'In'),
+    (BridgeSnoozeKind.at, SnoozeDay.today, 'Today'),
+    (BridgeSnoozeKind.at, SnoozeDay.tomorrow, 'Tomorrow'),
+    (BridgeSnoozeKind.at, SnoozeDay.monday, 'Monday'),
+    (BridgeSnoozeKind.at, SnoozeDay.tuesday, 'Tuesday'),
+    (BridgeSnoozeKind.at, SnoozeDay.wednesday, 'Wednesday'),
+    (BridgeSnoozeKind.at, SnoozeDay.thursday, 'Thursday'),
+    (BridgeSnoozeKind.at, SnoozeDay.friday, 'Friday'),
+    (BridgeSnoozeKind.at, SnoozeDay.saturday, 'Saturday'),
+    (BridgeSnoozeKind.at, SnoozeDay.sunday, 'Sunday'),
   ];
 
   String get _current => preset.kind == .after
@@ -363,7 +364,7 @@ class const _WhenMenu({
 
   @override
   Widget build(BuildContext context) =>
-      MenuButton<(BridgeSnoozeKind, BridgeSnoozeDay, String)>(
+      MenuButton<(BridgeSnoozeKind, SnoozeDay, String)>(
         entries: (choose) => [
           for (final choice in _choices)
             MenuRow(

@@ -1,4 +1,4 @@
-use meta_harness_core::{InstanceChange, NewInstance, from_visible};
+use meta_harness_core::{InstanceChange, NewInstance, ProviderInstall, from_visible};
 use tokio::sync::watch;
 
 use crate::api::session::{AgentHost, RUNTIME, run};
@@ -6,45 +6,6 @@ use crate::frb_generated::StreamSink;
 use crate::mirror::Mirror;
 use crate::state::locked;
 use crate::stream::{attach_results, follow_watch, reconnect};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeSetupNeed {
-    Install,
-    SignIn,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeSetupOffer {
-    pub installed: bool,
-    pub signed_in: bool,
-    pub can_install: bool,
-    pub can_sign_in: bool,
-    pub missing: Option<BridgeSetupNeed>,
-    pub install_command: Option<String>,
-    pub sign_in_command: Option<String>,
-    pub docs: Option<String>,
-    pub can_sign_out: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeInstallPhase {
-    Idle,
-    Downloading,
-    Extracting,
-    Verifying,
-    Succeeded,
-    Failed,
-    Cancelled,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeProviderInstall {
-    pub phase: BridgeInstallPhase,
-    pub operation: Option<String>,
-    pub downloaded_bytes: i64,
-    pub total_bytes: Option<i64>,
-    pub message: Option<String>,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeSignInPhase {
@@ -107,7 +68,7 @@ pub struct BridgeProviderSignIn {
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct BridgeProviderSetup {
-    pub install: Option<BridgeProviderInstall>,
+    pub install: Option<ProviderInstall>,
     pub sign_in: Option<BridgeProviderSignIn>,
 }
 

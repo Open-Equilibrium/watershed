@@ -6,6 +6,7 @@ import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/source.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -21,18 +22,16 @@ const watershedRepository = BridgeSourceRepository(
   owner: 'Open-Equilibrium',
   name: 'watershed',
 );
-BridgeIssueListing issuesOf(
-  List<BridgeIssueSummary> issues, {
-  BridgeReadProblem? reason,
-}) => BridgeIssueListing(
-  issues: issues,
-  reason: reason,
-  problems: const [],
-  projects: const [],
-  scopes: const [],
-  trackers: const [],
-  nextCursors: const [],
-);
+BridgeIssueListing issuesOf(List<IssueSummary> issues, {ReadProblem? reason}) =>
+    BridgeIssueListing(
+      issues: issues,
+      reason: reason,
+      problems: const [],
+      projects: const [],
+      scopes: const [],
+      trackers: const [],
+      nextCursors: const [],
+    );
 
 BridgeSourceTab sourceTabOf(
   BridgeSourceList list,
@@ -52,12 +51,17 @@ BridgeSourceTab sourceTabOf(
   ),
 );
 
-BridgePullRequestSummary prOf(
+PullRequestSummary prOf(
   int number,
   String title, {
-  String? repository,
+  String repository = 'Open-Equilibrium/watershed',
   String checksState = 'passing',
-}) => BridgePullRequestSummary(
+}) => PullRequestSummary(
+  authored: false,
+  conflicting: false,
+  created: '',
+  labels: const [],
+  reviewRequested: false,
   number: number,
   title: title,
   url: 'https://github.com/Open-Equilibrium/watershed/pull/$number',
@@ -155,7 +159,7 @@ class FakeReads(final FakeGit git, {var bool hasCheckout = true})
   final checkedAt = <String?>[];
   final checkedNames = <String>[];
   final hosts = {'env-mac': 'This Mac', 'env-build': 'Build box'};
-  final lookups = <String, BridgeGitHubRepositoryLookup>{};
+  final lookups = <String, GitHubRepositoryLookup>{};
   Completer<void>? lookupGate;
   Completer<void>? checkoutGate;
   Completer<void>? threadsGate;
@@ -169,13 +173,13 @@ class FakeReads(final FakeGit git, {var bool hasCheckout = true})
   String? get threadsEnvironment => 'env-mac';
 
   @override
-  Future<BridgeGitHubRepositoryLookup> lookup(
+  Future<GitHubRepositoryLookup> lookup(
     BridgeSourceRepository repository,
     String? environment,
   ) async {
     await lookupGate?.future;
     return lookups['${repository.owner}/${repository.name}'] ??
-        const BridgeGitHubRepositoryLookup(reason: .notFound);
+        const GitHubRepositoryLookup(reason: .notFound);
   }
 
   @override

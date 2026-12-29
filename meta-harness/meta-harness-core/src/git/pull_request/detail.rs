@@ -1,19 +1,22 @@
+use crate::shown::ShownName;
 use serde_json::Value;
 
 use crate::git::LineCount;
-use crate::git::read::{count, list, names, number, optional, optional_count, strings, text};
+use crate::git::read::{
+    count, list, names, number, optional, optional_count, shown, strings, text,
+};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct PullRequestCheck {
-    pub name: String,
+    pub name: ShownName,
     pub status: String,
-    pub description: Option<String>,
+    pub description: Option<ShownName>,
     pub url: Option<String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct PullRequestLabel {
-    pub name: String,
+    pub name: ShownName,
     pub color: Option<String>,
 }
 
@@ -141,7 +144,7 @@ impl PullRequestDetail {
             viewer: optional(&pull["viewer"]),
             reviewers: names(&pull["reviewers"], "login"),
             labels: list(&pull["labels"], |label| PullRequestLabel {
-                name: text(&label["name"]),
+                name: shown(&label["name"]),
                 color: optional(&label["color"]),
             }),
             review_decision: optional(&pull["reviewDecision"]),
@@ -218,24 +221,28 @@ impl PullRequestAbilities {
 
 fn may_edit(pull: &Value) -> bool {
     let viewer = &pull["viewerPermissions"];
-    let login = |value: &Value| optional(value).map(|login| login.trim().to_lowercase());
+    let login = |value: &Value| optional(value).map(|login: String| login.trim().to_lowercase());
     viewer["editChangeRequest"].as_bool().unwrap_or_else(|| {
         let author = login(&pull["author"]["login"]);
         (author.is_some() && author == login(&pull["viewer"]))
-            || strings(&viewer["actions"]).iter().any(|a| a == "merge")
+            || strings::<String>(&viewer["actions"])
+                .iter()
+                .any(|a| a == "merge")
     })
 }
 
 fn permits(pull: &Value, action: &str) -> bool {
-    ["capabilities", "viewerPermissions"]
-        .iter()
-        .all(|side| strings(&pull[side]["actions"]).iter().any(|a| a == action))
+    ["capabilities", "viewerPermissions"].iter().all(|side| {
+        strings::<String>(&pull[side]["actions"])
+            .iter()
+            .any(|a| a == action)
+    })
 }
 
 impl PullRequestCheck {
     fn of(check: &Value) -> Self {
         Self {
-            name: text(&check["name"]),
+            name: shown(&check["name"]),
             status: text(&check["status"]),
             description: optional(&check["description"]),
             url: optional(&check["url"]),

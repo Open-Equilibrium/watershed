@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'git_list.dart';
@@ -8,8 +8,8 @@ import 'pull_request_checks.dart';
 
 class const PullRequestSummaryRow({
   super.key,
-  required final BridgePullRequestSummary summary,
-  required final BridgeLineCount? lines,
+  required final PullRequestSummary summary,
+  required final LineCount? lines,
   final String? repository,
   required final VoidCallback onTap,
 }) extends StatelessWidget {

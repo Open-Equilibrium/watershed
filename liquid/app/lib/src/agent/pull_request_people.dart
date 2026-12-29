@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -63,7 +64,7 @@ class const PullRequestPeople({
   required final SessionState state,
   required final GitBackend git,
   required final BridgePullRequestDetail detail,
-  required final BridgePullRequestActivity? activity,
+  required final PullRequestActivity? activity,
   required final Future<void> Function() onChanged,
 }) extends StatelessWidget {
   String _names(List<Candidate> people) =>
@@ -144,7 +145,7 @@ class const PullRequestPeople({
       for (final login in detail.reviewers ?? const <String>[])
         if (!answered.contains(login.toLowerCase())) login,
     ];
-    final labels = detail.labels ?? const <BridgePullRequestLabel>[];
+    final labels = detail.labels ?? const <PullRequestLabel>[];
     final decision = detail.reviewDecision;
     Widget row(String name, List<Widget> children) => Row(
       crossAxisAlignment: .start,
@@ -250,7 +251,7 @@ class const _Reviewer({required final ReviewerOutcome entry})
   }
 }
 
-class const _Label({required final BridgePullRequestLabel label})
+class const _Label({required final PullRequestLabel label})
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) {

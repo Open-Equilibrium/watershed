@@ -67,8 +67,7 @@ pub(crate) fn news_bot(root: &Path) -> NewAgent {
 }
 
 pub(crate) async fn rename(host: &remote::Host, title: &str) -> Result<Agent, String> {
-    let title = Some(title.to_owned());
-    host.agent_update("news-bot", title, None, None, None, None)
+    host.agent_update("news-bot", Some(title), None, None, None, None)
         .await
 }
 
@@ -203,6 +202,21 @@ pub(crate) fn upgrade(
     request
 }
 
+pub(crate) async fn assert_version_checked(url: &str, token: &str) {
+    use tokio_tungstenite::tungstenite::{Error, http::StatusCode};
+    let cases: [&[(&str, &str)]; 2] = [&[], &[("meta-harness-api", "1")]];
+    for headers in cases {
+        let refused = match tokio_tungstenite::connect_async(upgrade(url, token, headers)).await {
+            Err(Error::Http(response)) => response,
+            Ok(_) => panic!("the service admits a client with {headers:?}"),
+            Err(other) => panic!("{other}"),
+        };
+        assert_eq!(refused.status(), StatusCode::UPGRADE_REQUIRED);
+        let version = meta_harness_core::api::API_VERSION.to_string();
+        assert_eq!(refused.headers()["meta-harness-api"], version.as_str());
+    }
+}
+
 pub(crate) async fn assert_handshake_cap(address: &str) {
     let idle =
         futures_util::future::join_all((0..32).map(|_| tokio::net::TcpStream::connect(address)))
@@ -230,7 +244,7 @@ pub(crate) async fn invite(host: &remote::Host, kind: ClientKind, access: Access
 pub(crate) async fn propose_rules(host: &remote::Host) -> u64 {
     host.propose(
         "Test first",
-        vec![Change::Instruction {
+        &[Change::Instruction {
             name: "rules".to_owned(),
             text: Some("Run the tests.".to_owned()),
         }],
@@ -317,7 +331,7 @@ pub(crate) async fn apply_sets(host: &remote::Host, workspace: &str, sets: Vec<C
         sets,
         ..Sets::default()
     };
-    host.apply(follows, blocks, Some(sets), Choices::default())
+    host.apply(follows, blocks, Some(&sets), Choices::default())
         .await
         .unwrap();
 }

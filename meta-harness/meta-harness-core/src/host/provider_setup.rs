@@ -10,10 +10,11 @@ use tokio::time::Instant;
 
 use super::provider_instances::provider_of;
 use super::{Host, each, text};
-use crate::Secret;
+use crate::git::trimmed;
 use crate::t3::{Client, Failure, Subscription, Watch};
 use crate::util::lock;
 use crate::visible_name;
+use crate::{Secret, ShownLines};
 
 const INSTALL: &str = "provider.install.subscribe";
 const AUTH: &str = "provider.auth.subscribe";
@@ -48,7 +49,7 @@ pub struct ProviderInstall {
     pub operation: Option<String>,
     pub downloaded_bytes: u64,
     pub total_bytes: Option<u64>,
-    pub message: Option<String>,
+    pub message: Option<ShownLines>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -626,18 +627,13 @@ pub(crate) async fn follow(
     Ok(Watch::of(latest, task))
 }
 
-fn filled(value: &Value) -> Option<String> {
-    let text = value.as_str().map(str::trim);
-    text.filter(|text| !text.is_empty()).map(str::to_owned)
-}
-
 fn install_of(state: &Value) -> ProviderInstall {
     ProviderInstall {
         phase: serde_json::from_value(state["phase"].clone()).unwrap_or_default(),
-        operation: filled(&state["operationId"]),
+        operation: trimmed(&state["operationId"]),
         downloaded_bytes: state["downloadedBytes"].as_u64().unwrap_or_default(),
         total_bytes: state["totalBytes"].as_u64(),
-        message: filled(&state["message"]),
+        message: trimmed(&state["message"]),
     }
 }
 
@@ -645,14 +641,14 @@ fn sign_in_of(state: &Value) -> ProviderSignIn {
     let phase: SignInPhase = serde_json::from_value(state["phase"].clone()).unwrap_or_default();
     ProviderSignIn {
         phase,
-        flow: filled(&state["flowId"]),
-        message: filled(&state["message"]),
+        flow: trimmed(&state["flowId"]),
+        message: trimmed(&state["message"]),
         methods: each(&state["methods"])
             .filter(|method| method["type"] == "agent")
             .map(|method| SignInMethod {
                 id: text(&method["id"]),
                 name: text(&method["name"]),
-                description: filled(&method["description"]),
+                description: trimmed(&method["description"]),
             })
             .collect(),
         step: (phase == SignInPhase::Waiting)

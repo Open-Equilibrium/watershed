@@ -42,7 +42,7 @@ class BridgeAnswers {
 class BridgeCellFill {
   final BridgeCellRange from;
   final List<BridgeRangeRow> onto;
-  final PlatformInt64 added;
+  final int added;
   final bool up;
   final bool repeat;
   final List<BridgeFieldCell> values;
@@ -136,7 +136,7 @@ class BridgeFilledCell {
 
 class BridgeLinkedCount {
   final String table;
-  final PlatformInt64 rows;
+  final int rows;
 
   const BridgeLinkedCount({required this.table, required this.rows});
 
@@ -154,7 +154,7 @@ class BridgeLinkedCount {
 
 class BridgeMadeTable {
   final BridgeApplied applied;
-  final PlatformInt64 rows;
+  final int rows;
 
   const BridgeMadeTable({required this.applied, required this.rows});
 
@@ -229,9 +229,9 @@ enum BridgePasteAnswerKind { empty, asText, addRows, row }
 class BridgePasteAsked {
   final String asked;
   final List<BridgePasteQuestion> questions;
-  final PlatformInt64 rows;
-  final PlatformInt64 columns;
-  final PlatformInt64 fitting;
+  final int rows;
+  final int columns;
+  final int fitting;
 
   const BridgePasteAsked({
     required this.asked,
@@ -281,7 +281,7 @@ class BridgePasteQuestion {
   final String? table;
   final bool mayAdd;
   final List<BridgeNamedRow> rows;
-  final PlatformInt64 count;
+  final int count;
   final List<String> examples;
   final String? asText;
 
@@ -324,16 +324,16 @@ class BridgePasteQuestion {
 
 class BridgePasteReport {
   final BridgeApplied? applied;
-  final PlatformInt64 rows;
-  final PlatformInt64 columns;
-  final PlatformInt64 changed;
-  final PlatformInt64 added;
+  final int rows;
+  final int columns;
+  final int changed;
+  final int added;
   final List<String> fields;
   final List<String> options;
   final List<BridgeLinkedCount> linked;
   final bool namesSkipped;
-  final PlatformInt64 columnsLeft;
-  final PlatformInt64 rowsLeft;
+  final int columnsLeft;
+  final int rowsLeft;
 
   const BridgePasteReport({
     this.applied,
@@ -383,8 +383,8 @@ class BridgePasteReport {
 
 class BridgePasteTarget {
   final BridgeCellRange range;
-  final PlatformInt64 height;
-  final PlatformInt64 width;
+  final int height;
+  final int width;
   final bool grows;
   final List<BridgeFieldCell> fill;
 
@@ -437,7 +437,7 @@ class BridgePastedCells {
 }
 
 class BridgeRangeRow {
-  final PlatformInt64 table;
+  final int table;
   final String row;
 
   const BridgeRangeRow({required this.table, required this.row});
@@ -455,7 +455,7 @@ class BridgeRangeRow {
 }
 
 class BridgeRangeSummary {
-  final PlatformInt64 cells;
+  final int cells;
   final double? sum;
   final double? average;
   final BridgeNumberFormat? format;

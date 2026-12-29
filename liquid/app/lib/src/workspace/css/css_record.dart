@@ -193,7 +193,9 @@ final class _Recorder(
     _front(at, box);
     _inside(at, box, _inline);
     if (box.clips && !box.layered) _content.bars(_surface, at, box);
-    if (box.layered && !box.flat) _outlined.add((box, at, const []));
+    if (box.layered && !box.flat && box.visible) {
+      _outlined.add((box, at, const []));
+    }
     _outline(0);
   }
 
@@ -231,7 +233,7 @@ final class _Recorder(
       _back(at, child);
       _blocks(at, child);
     });
-    if (box.grid != null) {
+    if (box.grid != null && box.visible) {
       if (box.clips) _push(box, at);
       _sliced(box, () => _content.grid(_surface, at, box));
       if (box.clips) _pop();

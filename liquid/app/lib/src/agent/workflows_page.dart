@@ -7,6 +7,7 @@ import '../controls.dart';
 import '../listening.dart';
 import '../format.dart';
 import '../rust/api/workflows.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -204,7 +205,7 @@ class _WorkflowsPageState() extends State<WorkflowsPage> with Listening {
     if (_open == open) unawaited(_readDetail(open));
   }
 
-  Future<void> _cancel(BridgeWorkflowRun run) async {
+  Future<void> _cancel(WorkflowRunSummary run) async {
     if (_busy) return;
     setState(() => _busy = true);
     final confirmed =
@@ -227,7 +228,7 @@ class _WorkflowsPageState() extends State<WorkflowsPage> with Listening {
     );
   }
 
-  bool _shown(BridgeWorkflowRun run) => switch (_filter) {
+  bool _shown(WorkflowRunSummary run) => switch (_filter) {
     'active' => _active.contains(run.status),
     'ended' => !_active.contains(run.status),
     _ => true,
@@ -498,7 +499,7 @@ class _WorkflowsPageState() extends State<WorkflowsPage> with Listening {
   }
 }
 
-String _meta(BridgeWorkflowRun run, {bool withDetail = true}) {
+String _meta(WorkflowRunSummary run, {bool withDetail = true}) {
   final updated = DateTime.tryParse(run.updated);
   return [
     run.workflow,

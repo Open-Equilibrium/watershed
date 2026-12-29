@@ -7,10 +7,11 @@ use serde_json::{Value, json};
 use super::Host;
 use super::limit_sources::{self, LimitSource};
 use super::provider_instances::{provider_of, save_instance, stored_instance};
-use crate::git::text;
+use crate::git::{shown, text, trimmed};
 use crate::store::now_ms;
 use crate::t3::{Client, iso, millis};
 use crate::thread::details::{UsageLimits, usage_limits};
+use crate::{ShownName, ShownText};
 
 const DAY_MS: u64 = 86_400_000;
 const MINUTE_MS: u64 = 60_000;
@@ -86,8 +87,8 @@ pub struct CategoryCost {
 pub struct UsageBucket {
     pub day: String,
     pub hour_start: Option<String>,
-    pub provider: String,
-    pub model: String,
+    pub provider: ShownName,
+    pub model: ShownName,
     pub source_path: Option<String>,
     pub split: TokenSplit,
     pub reasoning: u64,
@@ -156,7 +157,7 @@ pub enum UsagePriceChange {
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct ResetCreditUse {
     pub outcome: String,
-    pub warning: Option<String>,
+    pub warning: Option<ShownText>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq)]
@@ -179,10 +180,10 @@ impl std::fmt::Debug for ProviderLimits {
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq)]
 pub struct LimitsAccount {
     pub instance: String,
-    pub driver: String,
-    pub name: Option<String>,
-    pub email: Option<String>,
-    pub plan: Option<String>,
+    pub driver: ShownName,
+    pub name: Option<ShownName>,
+    pub email: Option<ShownName>,
+    pub plan: Option<ShownName>,
     pub workspace_id: Option<String>,
     pub accent_color: Option<String>,
     pub credential_fingerprint: Option<String>,
@@ -196,9 +197,9 @@ pub struct LimitsAccount {
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct ExternalUsage {
-    pub label: String,
+    pub label: ShownName,
     pub url: String,
-    pub message: Option<String>,
+    pub message: Option<ShownText>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
@@ -212,8 +213,8 @@ pub struct ResetCredits {
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct ResetCreditOption {
     pub credit_id: String,
-    pub label: String,
-    pub description: String,
+    pub label: ShownName,
+    pub description: ShownText,
     pub available: u64,
     pub expires_at_ms: Option<u64>,
 }
@@ -299,14 +300,6 @@ pub(crate) fn host_limits(config: &Value, now_ms: u64) -> Vec<ProviderLimits> {
         .collect()
 }
 
-pub(crate) fn owned(value: &Value) -> Option<String> {
-    value
-        .as_str()
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
-        .map(str::to_owned)
-}
-
 fn account(provider: &Value, instance: &str) -> LimitsAccount {
     let auth = &provider["auth"];
     let limits = &provider["usageLimits"];
@@ -315,21 +308,21 @@ fn account(provider: &Value, instance: &str) -> LimitsAccount {
         .then(|| &limits["externalUsage"])
         .and_then(|external| {
             Some(ExternalUsage {
-                label: owned(&external["label"])?,
-                url: owned(&external["url"])?,
-                message: owned(&unavailable["message"]),
+                label: trimmed(&external["label"])?,
+                url: trimmed(&external["url"])?,
+                message: trimmed(&unavailable["message"]),
             })
         });
     LimitsAccount {
         instance: instance.to_owned(),
-        driver: owned(&provider["driver"]).unwrap_or_default(),
-        name: owned(&provider["displayName"]),
-        email: owned(&auth["email"]),
-        plan: owned(&auth["label"]),
-        workspace_id: owned(&auth["workspaceId"]),
-        accent_color: owned(&provider["accentColor"]),
-        credential_fingerprint: owned(&limits["credentialFingerprint"]),
-        endpoint: owned(&auth["endpoint"]),
+        driver: trimmed(&provider["driver"]).unwrap_or_default(),
+        name: trimmed(&provider["displayName"]),
+        email: trimmed(&auth["email"]),
+        plan: trimmed(&auth["label"]),
+        workspace_id: trimmed(&auth["workspaceId"]),
+        accent_color: trimmed(&provider["accentColor"]),
+        credential_fingerprint: trimmed(&limits["credentialFingerprint"]),
+        endpoint: trimmed(&auth["endpoint"]),
         checked_at_ms: millis(&limits["checkedAt"]),
         quiet: unavailable["reason"] == "unsupported"
             && (unavailable["message"].is_null() || !limits["externalUsage"].is_null()),
@@ -343,15 +336,15 @@ pub(crate) fn reset_credits(credits: &Value) -> Option<ResetCredits> {
     Some(ResetCredits {
         available: credits["availableCount"].as_u64()?,
         next_expires_at_ms: millis(&credits["nextExpiresAt"]),
-        next_credit_id: owned(&credits["nextCreditId"]),
+        next_credit_id: trimmed(&credits["nextCreditId"]),
         options: credits["options"].as_array().map(|options| {
             options
                 .iter()
                 .filter_map(|option| {
                     Some(ResetCreditOption {
-                        credit_id: owned(&option["creditId"])?,
-                        label: owned(&option["label"])?,
-                        description: owned(&option["description"])?,
+                        credit_id: trimmed(&option["creditId"])?,
+                        label: trimmed(&option["label"])?,
+                        description: trimmed(&option["description"])?,
                         available: option["availableCount"].as_u64()?,
                         expires_at_ms: millis(&option["expiresAt"]),
                     })
@@ -426,7 +419,7 @@ fn unanswered(requests: &Value, config: &Value) -> Vec<UsageAccessRequest> {
             (!answered && provider["enabled"] != false).then(|| UsageAccessRequest {
                 instance: instance.to_owned(),
                 driver: text(&provider["driver"]),
-                name: owned(&provider["displayName"]),
+                name: trimmed(&provider["displayName"]),
             })
         })
         .collect()
@@ -541,8 +534,8 @@ pub(crate) async fn use_reset_credit(
     }
     let answer = client.call("provider.consumeResetCredit", input).await?;
     Ok(ResetCreditUse {
-        outcome: owned(&answer["outcome"]).ok_or("T3 did not say what the reset did.")?,
-        warning: owned(&answer["warning"]),
+        outcome: trimmed(&answer["outcome"]).ok_or("T3 did not say what the reset did.")?,
+        warning: trimmed(&answer["warning"]),
     })
 }
 
@@ -598,10 +591,10 @@ fn summary(reply: &Value) -> UsageSummary {
             let part = |key: &str| category[key].as_f64().unwrap_or_default();
             UsageBucket {
                 day: text(&bucket["day"]),
-                hour_start: owned(&bucket["hourStart"]),
-                provider: text(&bucket["provider"]),
-                model: text(&bucket["model"]),
-                source_path: owned(&bucket["sourcePath"]),
+                hour_start: trimmed(&bucket["hourStart"]),
+                provider: shown(&bucket["provider"]),
+                model: shown(&bucket["model"]),
+                source_path: trimmed(&bucket["sourcePath"]),
                 split: TokenSplit {
                     uncached: count("uncachedInputTokens"),
                     cached: count("cachedInputTokens"),
@@ -634,11 +627,11 @@ fn summary(reply: &Value) -> UsageSummary {
                 provider: text(&print["provider"]),
                 home_path: text(&print["resolvedHomePath"]),
                 volume_id: text(&print["volumeId"]),
-                physical_source_id: owned(&print["physicalSourceId"]),
+                physical_source_id: trimmed(&print["physicalSourceId"]),
                 status: text(&source["status"]),
                 malformed_records: source["malformedRecords"].as_u64().unwrap_or_default(),
                 distinct_sessions: source["distinctSessions"].as_u64().unwrap_or_default(),
-                message: owned(&source["message"]),
+                message: trimmed(&source["message"]),
                 refreshing: source["refreshing"] == true,
             }
         })
@@ -648,7 +641,7 @@ fn summary(reply: &Value) -> UsageSummary {
         read_at_ms: millis(&reply["readAt"]).unwrap_or_default(),
         buckets,
         sources,
-        pricing_source: owned(&pricing["source"]),
+        pricing_source: trimmed(&pricing["source"]),
         priced_at_ms: millis(&pricing["fetchedAt"]),
         chatgpt_sharing: false,
         access_requests: Vec::new(),

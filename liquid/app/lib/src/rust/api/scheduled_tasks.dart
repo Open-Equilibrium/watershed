@@ -4,17 +4,16 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/meta_harness_core.dart';
 import 'details.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'session.dart';
 
-// These functions are ignored because they are not marked as `pub`: `change_task`, `enters_secret`, `filters`, `into_core`, `into_core`, `to_core`, `to_core`, `to_core`, `to_core`, `told_if_lost`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `change_task`, `enters_secret`, `filters`, `into_core`, `into_core`, `to_core`, `to_core`, `to_core`, `told_if_lost`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `scheduled_tasks_with`
-
-enum BridgeFilterTest { equals, notEquals, in_, startsWith, exists }
 
 class BridgeNewTask {
   final String id;
@@ -22,7 +21,7 @@ class BridgeNewTask {
   final String prompt;
   final BridgeSchedule schedule;
   final BridgeDelivery delivery;
-  final List<BridgeWebhookFilter> filters;
+  final List<WebhookFilter> filters;
   final BridgeSignatureEdit? signature;
   final BridgeTaskSetup setup;
 
@@ -120,17 +119,15 @@ class BridgeSignatureEdit {
           secret == other.secret;
 }
 
-enum BridgeTaskDestination { newThread, continue_, freshSession }
-
 class BridgeTaskEdit {
   final String? title;
   final String? prompt;
   final BridgeSchedule? schedule;
   final BridgeDelivery? delivery;
-  final List<BridgeWebhookFilter>? filters;
+  final List<WebhookFilter>? filters;
   final BridgeSignatureEdit? signature;
   final String? project;
-  final BridgeTaskDestination? destination;
+  final TaskDestination? destination;
   final BridgeTaskWorkspace? workspace;
   final BridgeModelChoice? model;
   final BridgePermissions? permissions;
@@ -181,37 +178,9 @@ class BridgeTaskEdit {
           permissions == other.permissions;
 }
 
-class BridgeTaskProject {
-  final String id;
-  final String root;
-  final String title;
-  final List<String> switchedOff;
-
-  const BridgeTaskProject({
-    required this.id,
-    required this.root,
-    required this.title,
-    required this.switchedOff,
-  });
-
-  @override
-  int get hashCode =>
-      id.hashCode ^ root.hashCode ^ title.hashCode ^ switchedOff.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeTaskProject &&
-          runtimeType == other.runtimeType &&
-          id == other.id &&
-          root == other.root &&
-          title == other.title &&
-          switchedOff == other.switchedOff;
-}
-
 class BridgeTaskSetup {
   final String project;
-  final BridgeTaskDestination destination;
+  final TaskDestination destination;
   final BridgeTaskWorkspace workspace;
   final BridgeModelChoice model;
   final BridgePermissions permissions;
@@ -264,77 +233,6 @@ class BridgeTaskWorkspace {
           path == other.path;
 }
 
-class BridgeWebhookDelivery {
-  final String id;
-  final PlatformInt64? receivedMs;
-  final String method;
-  final String outcome;
-  final bool signatureVerified;
-  final bool pending;
-  final List<String> missing;
-  final String? error;
-
-  const BridgeWebhookDelivery({
-    required this.id,
-    this.receivedMs,
-    required this.method,
-    required this.outcome,
-    required this.signatureVerified,
-    required this.pending,
-    required this.missing,
-    this.error,
-  });
-
-  @override
-  int get hashCode =>
-      id.hashCode ^
-      receivedMs.hashCode ^
-      method.hashCode ^
-      outcome.hashCode ^
-      signatureVerified.hashCode ^
-      pending.hashCode ^
-      missing.hashCode ^
-      error.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeWebhookDelivery &&
-          runtimeType == other.runtimeType &&
-          id == other.id &&
-          receivedMs == other.receivedMs &&
-          method == other.method &&
-          outcome == other.outcome &&
-          signatureVerified == other.signatureVerified &&
-          pending == other.pending &&
-          missing == other.missing &&
-          error == other.error;
-}
-
-class BridgeWebhookFilter {
-  final String path;
-  final BridgeFilterTest test;
-  final List<String> values;
-
-  const BridgeWebhookFilter({
-    required this.path,
-    required this.test,
-    required this.values,
-  });
-
-  @override
-  int get hashCode => path.hashCode ^ test.hashCode ^ values.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeWebhookFilter &&
-          runtimeType == other.runtimeType &&
-          path == other.path &&
-          test == other.test &&
-          values == other.values;
-}
-
 class BridgeWebhookHeader {
   final String name;
   final String value;
@@ -354,7 +252,7 @@ class BridgeWebhookHeader {
 }
 
 class BridgeWebhookRequest {
-  final BridgeWebhookDelivery delivery;
+  final WebhookDelivery delivery;
   final String query;
   final List<BridgeWebhookHeader> headers;
   final String body;
@@ -394,7 +292,7 @@ class BridgeWebhookRequest {
 
 class BridgeWebhookSettings {
   final BridgeWebhookSignature? signature;
-  final List<BridgeWebhookFilter> filters;
+  final List<WebhookFilter> filters;
 
   const BridgeWebhookSettings({this.signature, required this.filters});
 

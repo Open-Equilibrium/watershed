@@ -1,3 +1,4 @@
+use crate::git::optional;
 use crate::host::each;
 use std::collections::HashSet;
 use std::path::Path;
@@ -129,9 +130,7 @@ fn projects_of(shell: &Value) -> Vec<HostProject> {
         .map(|project| HostProject {
             root: text(&project["workspaceRoot"]),
             title: text(&project["title"]),
-            remote_url: project["repositoryIdentity"]["locator"]["remoteUrl"]
-                .as_str()
-                .map(str::to_owned),
+            remote_url: optional(&project["repositoryIdentity"]["locator"]["remoteUrl"]),
         })
         .collect()
 }

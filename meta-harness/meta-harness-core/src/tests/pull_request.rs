@@ -593,7 +593,7 @@ async fn each_pull_request_command_names_its_pull_request_and_sends_only_what_wa
         .await
         .unwrap();
     let marks = vec![("a.rs".to_owned(), false), ("b.rs".to_owned(), true)];
-    git.set_pull_request_viewed(42, marks).await.unwrap();
+    git.set_pull_request_viewed(42, &marks).await.unwrap();
     git.reply_to_thread(42, "t1", "Done").await.unwrap();
     git.resolve_thread(42, "t1", true).await.unwrap();
     git.update_comment(42, "c1", "Renamed").await.unwrap();
@@ -636,8 +636,8 @@ async fn more_marks_than_one_call_takes_all_go_to_the_pull_request_looked_up_onc
         (VIEWED, Reply::Value(Value::Null)),
     ])
     .await;
-    let marks = (0..501).map(|n| (format!("{n}.rs"), true)).collect();
-    git.set_pull_request_viewed(42, marks).await.unwrap();
+    let marks: Vec<_> = (0..501).map(|n| (format!("{n}.rs"), true)).collect();
+    git.set_pull_request_viewed(42, &marks).await.unwrap();
     assert_eq!(fake.payloads(SHELL).len(), 1);
     let sent: Vec<_> = fake
         .payloads(VIEWED)
@@ -978,12 +978,7 @@ fn a_thread_lists_its_pull_requests_newest_first_without_the_dismissed_ones() {
     );
     let pull = &links[0].pull_request;
     assert_eq!(
-        (
-            pull.title.as_str(),
-            pull.base.as_str(),
-            pull.draft,
-            pull.lines.is_some()
-        ),
+        (&*pull.title, &*pull.base, pull.draft, pull.lines.is_some()),
         ("Add it", "one", true, true)
     );
     assert_eq!(links[1].pull_request.number, 1);
@@ -1005,8 +1000,8 @@ fn a_thread_lists_its_linked_issues_newest_first() {
         .map(|issue| {
             (
                 issue.reference.key.as_str(),
-                issue.display_key.as_str(),
-                issue.title.as_str(),
+                &*issue.display_key,
+                &*issue.title,
                 issue.source.as_str(),
             )
         })

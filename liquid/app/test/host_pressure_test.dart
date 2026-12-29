@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/host_pressure_text.dart';
 import 'package:liquid/src/controls.dart' show DangerDialog;
 import 'package:liquid/src/rust/api/host_notices.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/sidebar_settings.dart';
 
@@ -14,11 +15,11 @@ import 'focus_kit.dart';
 
 const _mb = 1024 * 1024;
 
-BridgePressureWarning _warning(BridgePressureKind kind, [int? since]) =>
-    BridgePressureWarning(kind: kind, sinceMs: since);
+PressureWarning _warning(PressureKind kind, [int? since]) =>
+    PressureWarning(kind: kind, sinceMs: since);
 
 BridgeHostNotices _strained(
-  List<BridgePressureWarning> warnings, {
+  List<PressureWarning> warnings, {
   List<BridgePressureAgent> agents = const [],
   bool byCpu = false,
   int? diskFree,
@@ -176,10 +177,7 @@ void main() {
         );
       }
 
-      bench.host.forceStopped = const BridgeForceStop(
-        end: .shared,
-        sharedWith: 1,
-      );
+      bench.host.forceStopped = const ForceStop(end: .shared, sharedWith: 1);
       await stop();
       expectOne(
         find.text(
@@ -187,7 +185,7 @@ void main() {
           'working thread. Stop that thread to free it.',
         ),
       );
-      bench.host.forceStopped = const BridgeForceStop(
+      bench.host.forceStopped = const ForceStop(
         end: .shuttingDown,
         sharedWith: 0,
       );

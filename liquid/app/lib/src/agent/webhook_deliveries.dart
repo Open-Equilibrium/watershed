@@ -6,25 +6,25 @@ import '../agent_hosts/agent_hosts.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../rust/api/scheduled_tasks.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-String deliveryLabel(BridgeWebhookDelivery delivery) =>
-    switch (delivery.outcome) {
-      'accepted' => delivery.pending ? 'Opened window' : 'Ran',
-      'dispatch_failed' => 'Run failed',
-      'duplicate' => 'Duplicate',
-      'coalesced' => 'Coalesced',
-      'filtered' => 'Filtered',
-      'rejected_signature' => 'Bad signature',
-      'disabled' => 'Task paused',
-      'rate_limited' => 'Rate limited',
-      'expired' => 'Too old',
-      final newer => newer.replaceAll('_', ' '),
-    };
+String deliveryLabel(WebhookDelivery delivery) => switch (delivery.outcome) {
+  'accepted' => delivery.pending ? 'Opened window' : 'Ran',
+  'dispatch_failed' => 'Run failed',
+  'duplicate' => 'Duplicate',
+  'coalesced' => 'Coalesced',
+  'filtered' => 'Filtered',
+  'rejected_signature' => 'Bad signature',
+  'disabled' => 'Task paused',
+  'rate_limited' => 'Rate limited',
+  'expired' => 'Too old',
+  final newer => newer.replaceAll('_', ' '),
+};
 
-Color _color(WsPalette ws, BridgeWebhookDelivery delivery) =>
+Color _color(WsPalette ws, WebhookDelivery delivery) =>
     switch (delivery.outcome) {
       'accepted' => delivery.pending ? ws.warning : ws.success,
       'dispatch_failed' || 'rejected_signature' => ws.danger,
@@ -55,7 +55,7 @@ class _WebhookDeliveriesDialogState() extends State<WebhookDeliveriesDialog> {
     _listed = widget.host.taskDeliveries(widget.task)..ignore();
   });
 
-  void _open(BridgeWebhookDelivery delivery) => setState(() {
+  void _open(WebhookDelivery delivery) => setState(() {
     _opened = widget.host.taskRequest(widget.task, delivery.id)..ignore();
   });
 
@@ -102,7 +102,7 @@ class _WebhookDeliveriesDialogState() extends State<WebhookDeliveriesDialog> {
 
   TextStyle get _muted => compactStyle(context.ws.textMuted);
 
-  Widget _list(List<BridgeWebhookDelivery> deliveries) => deliveries.isEmpty
+  Widget _list(List<WebhookDelivery> deliveries) => deliveries.isEmpty
       ? Text('No requests yet.', style: _muted)
       : Column(
           crossAxisAlignment: .stretch,
@@ -123,7 +123,7 @@ class _WebhookDeliveriesDialogState() extends State<WebhookDeliveriesDialog> {
           ],
         );
 
-  Widget _summary(BridgeWebhookDelivery delivery, List<String> more) => Wrap(
+  Widget _summary(WebhookDelivery delivery, List<String> more) => Wrap(
     spacing: WsMetrics.space3,
     children: [
       Text(

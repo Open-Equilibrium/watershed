@@ -1,0 +1,139 @@
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use serde_json::Value;
+
+use crate::requests::Begins::{self, *};
+use crate::{
+    AssetPart, BrowserAdjust, BrowserFile, BrowserLook, BrowserViewport, CommandOutputFrame,
+    ContentQuery, ContentSearch, Context, Delivery, EarlierItems, FileAsset, FileContents,
+    FilePatch, FileShell, Handoff, HandoffOption, HostResources, ItemId, Lineage, Listing,
+    McpSignInPage, Media, ModelChoice, Outgoing, PendingRequest, Permissions, ProjectScript,
+    ProviderLimits, Reach, Repository, RequestId, Secret, ServerBrowserTab, SetChoice, Snapshot,
+    Statistics, ToolChanges, Turn, TurnDiff, TurnFile, UsageLimits,
+};
+
+requests! {
+    ThreadCall of Thread answered by crate::Thread as thread {
+        [Nothing] Title => title -> String, at_once;
+        [Nothing] Worktree => worktree -> Option<PathBuf>, at_once;
+        [Nothing] Ended => ended -> bool, at_once;
+        [Nothing] Snapshot { reach: Reach } => snapshot_through -> Snapshot, by_service;
+        [Nothing] Earlier(cursor: String) => earlier -> EarlierItems, by_service;
+        [Nothing] Requests => requests -> Vec<PendingRequest>, at_once;
+        [Nothing] Turns => turns -> Vec<Turn>, at_once;
+        [Nothing] Statistics => statistics -> Statistics;
+        [Nothing] Context => context -> Option<Context>, at_once;
+        [Nothing] Model => model -> Option<ModelChoice>, at_once;
+        [Nothing] Permissions => permissions -> Option<Permissions>, at_once;
+        [Nothing] Record => record -> Value;
+        [Nothing] TurnFiles => turn_files -> Vec<(u64, Vec<TurnFile>)>, at_once;
+        [Turn(thread.id())] Send { text: String, steer: bool, #[serde(flatten)] outgoing: Outgoing }
+            => send_with -> ();
+        [Nothing] Stop => stop -> ();
+        [Nothing] Diff { from: u64, to: u64, ignore_whitespace: bool } => diff -> TurnDiff;
+        [Nothing] FilePatch { from: u64, to: u64, path: String, ignore_whitespace: bool }
+            => file_patch -> FilePatch;
+        [Nothing] Revert { turn: u64, restore_files: bool } => revert -> String;
+        [Nothing] Fork { turn: u64, thread: Option<String> };
+        [Nothing] SideChat(thread: Option<String>);
+        [Nothing] SetPermissions(permissions: Permissions) => set_permissions -> ();
+        [Nothing] SetModel(model: ModelChoice) => set_model -> ();
+        [Nothing] SetTools {
+            set: SetChoice,
+            changes: ToolChanges,
+            turned: BTreeMap<String, bool>,
+        } => set_tools -> (), by_service;
+        [Turn(thread.id())] SendQueuedNow(turn: u64) => send_queued_now -> ();
+        [Nothing] EditQueued { turn: u64, text: String } => edit_queued -> ();
+        [Nothing] CancelQueued(turn: u64) => cancel_queued -> ();
+        [Nothing] Respond { request: RequestId, decision: String } => respond -> (), forwarded;
+        [if thread.answers_live(&request.0) { Nothing } else { Answer(thread.id()) }]
+        Answer { request: RequestId, answers: Vec<(String, Vec<String>)> } => answer -> ();
+        [Nothing] Dismiss(request: RequestId) => dismiss -> (), forwarded;
+        [Nothing] AnswerSecret { request: RequestId, values: Vec<(String, Secret)> }
+            => answer_secret -> ();
+        [Nothing] DeclineSecret(request: RequestId) => decline_secret -> ();
+        [Nothing] StartMcpSignIn(server: String) => start_mcp_sign_in -> McpSignInPage;
+        [Nothing] FinishMcpSignIn { server: String, provider_thread: String, address: Secret }
+            => finish_mcp_sign_in -> u64;
+        [Nothing] SetBranch { branch: String, worktree: Option<PathBuf> } => set_branch -> ();
+        [Nothing] LinkedThreadEarlier { environment: String, thread: String }
+            => linked_thread_earlier -> (), forwarded;
+        [Nothing] LinkedCommandOutput { environment: String, thread: String, item: ItemId }
+            => linked_command_output -> CommandOutputFrame;
+        [Nothing] StopServer { pid: u32, port: u16 } => stop_server -> (), forwarded;
+        [Nothing] Terminals => terminals -> Vec<String>;
+        [Nothing] TerminalOpen { terminal: String, cols: u16, rows: u16 }
+            => terminal_open -> (), forwarded;
+        [Nothing] TerminalWrite { terminal: String, data: String }
+            => terminal_write -> (), forwarded;
+        [Nothing] TerminalResize { terminal: String, cols: u16, rows: u16 }
+            => terminal_resize -> (), forwarded;
+        [Nothing] TerminalClear(terminal: String) => terminal_clear -> (), forwarded;
+        [Nothing] TerminalClose(terminal: String) => terminal_close -> (), forwarded;
+        [Nothing] PreviewOpen(port: u16) => preview_open -> (), by_service;
+        [Nothing] PreviewWrite { connection: String, data: String };
+        [Nothing] PreviewClose => preview_close -> (), by_service;
+        [Nothing] BrowserOpen {
+            url: Option<String>,
+            viewport: Option<BrowserViewport>,
+            look: BrowserLook,
+        } => browser_open -> ServerBrowserTab;
+        [Nothing] BrowserClose(tab: String) => browser_close -> (), forwarded;
+        [Nothing] BrowserAdjust { tab: String, adjust: BrowserAdjust }
+            => browser_adjust -> (), forwarded;
+        [Nothing] BrowserResize { tab: String, viewport: BrowserViewport }
+            => browser_resize -> (), forwarded;
+        [Nothing] BrowserInput { connection: String, message: Value }
+            => browser_input -> (), by_service;
+        [Nothing] BrowserDownload { tab: String, id: String } => browser_download -> FileAsset;
+        [Nothing] BrowserUpload { tab: String, chooser: String, files: Vec<BrowserFile> }
+            => browser_upload -> ();
+        [Nothing] ListFiles(directory: Option<String>) => list_files -> Listing;
+        [Nothing] ReadFile(path: String) => read_file -> FileContents;
+        [Nothing] WriteFile { path: String, contents: String } => write_file -> ();
+        [Nothing] FileShell => file_shell -> FileShell;
+        [Nothing] HtmlRenderPage { attachment: String, title: String }
+            => html_render_page -> String;
+        [Nothing] OpenPath { path: String, editor: String, reveal: bool } => open_path -> ();
+        [Nothing] ReadAsset(path: String) => read_asset -> FileAsset;
+        [Nothing] ReadAssetPart { path: String, offset: u64, length: u32 }
+            => read_asset_part -> AssetPart;
+        [Nothing] ReadMedia(media: Media) => read_media -> FileAsset;
+        [if *resume == Some(true) { Turn(thread.id()) } else { Nothing }]
+        RecoverFromLimit { resume: Option<bool>, snooze: Option<bool> } => recover_from_limit -> ();
+        [Nothing] SearchFiles(query: ContentQuery) => search_files -> ContentSearch;
+        [Nothing] SetAutomationEnabled { id: String, enabled: bool }
+            => set_automation_enabled -> (), by_service;
+        [Nothing] SetAutomationDelivery { id: String, delivery: Delivery }
+            => set_automation_delivery -> (), by_service;
+        [Routine(id)] RunAutomationNow(id: String) => run_automation_now -> (), forwarded;
+        [Nothing] Visit => visit -> (), forwarded;
+        [Nothing] RestartSession => restart_session -> ();
+        [Nothing] UsageLimits => usage_limits -> Option<UsageLimits>;
+        [Nothing] SourceLimits => source_limits -> Vec<ProviderLimits>;
+        [Nothing] Editors => editors -> Vec<String>, forwarded;
+        [Nothing] OpenInEditor(editor: String) => open_in_editor -> (), forwarded;
+        [Nothing] HostResources => host_resources -> HostResources, forwarded;
+        [Nothing] Repositories => repositories -> Vec<Repository>;
+        [Nothing] ProjectScripts => project_scripts -> Vec<ProjectScript>;
+        [Nothing] Lineage => lineage -> Lineage;
+        [Nothing] MergeBack => merge_back -> ();
+        [Nothing] Disconnect => disconnect -> ();
+        [Nothing] StopSubagent(subagent: String) => stop_subagent -> ();
+        [Nothing] HandoffOptions => handoff_options -> Vec<HandoffOption>, forwarded;
+        [Turn(thread.id())] HandoffStart {
+            environment_id: String,
+            project_id: Option<String>,
+            request: Option<String>,
+        } => handoff_start -> Handoff, by_service;
+        [Nothing] HandoffCancel => handoff_cancel -> (), forwarded;
+        [Nothing] HandoffDecline(request: String) => handoff_decline -> (), forwarded;
+        [Turn(thread.id())] LinkDecline(request: String) => link_decline -> (), forwarded;
+        [Nothing] HandoffAdopt => handoff_adopt -> (), forwarded;
+        [Nothing] CancelSetup => cancel_setup -> bool;
+        [Turn(thread.id())] RetrySetup(turn: u64) => retry_setup -> ();
+        [Nothing] MoveQueued { turn: u64, before: Option<u64> } => move_queued -> ();
+    }
+}

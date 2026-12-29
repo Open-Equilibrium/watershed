@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -16,7 +17,7 @@ class const PullRequestApprove({
   required final SessionState state,
   required final GitBackend git,
   required final BridgePullRequestDetail detail,
-  required final BridgePullRequestActivity? activity,
+  required final PullRequestActivity? activity,
   required final String? head,
   required final bool drafting,
   required final VoidCallback onFinish,
@@ -27,7 +28,7 @@ class const PullRequestApprove({
 }
 
 class _PullRequestApproveState() extends State<PullRequestApprove> {
-  ({String? head, BridgePullRequestActivity? read})? _approved;
+  ({String? head, PullRequestActivity? read})? _approved;
 
   Future<void> _approve(String? head) async {
     final PullRequestApprove(:state, :git, :detail, :refresh) = widget;

@@ -7,7 +7,10 @@ use taffy::tree::{
     Baselines, LayoutInput, LayoutOutput, OofCandidates, RequestedAxis, RunMode,
     ScrollableOverflow, SizingMode,
 };
-use taffy::{Direction, LayoutPartialTree, MaybeResolve, Point, ResolveOrZero, compute_oof_layout};
+use taffy::{
+    Direction, LayoutPartialTree, MaybeResolve, Point, ResolveOrZero, compute_hidden_layout,
+    compute_oof_layout,
+};
 
 const MAX_COLUMNS: usize = 1_000;
 
@@ -222,6 +225,19 @@ impl Pass<'_, '_, '_> {
         }
     }
 
+    fn shown(&mut self, id: NodeId) -> Vec<NodeId> {
+        let children = self.node(id).children.iter().copied();
+        let mut children: Vec<NodeId> = children.map(NodeId::from).collect();
+        children.retain(|child| {
+            let shown = self.node(*child).style.display != Display::None;
+            if !shown {
+                compute_hidden_layout(self, *child);
+            }
+            shown
+        });
+        children
+    }
+
     fn built(&mut self, id: NodeId, grid: &Grid) -> Built {
         let mut built = Built {
             cells: Vec::new(),
@@ -231,18 +247,16 @@ impl Pass<'_, '_, '_> {
             columns: grid.columns.clone(),
             tall: false,
         };
-        for child in self.node(id).children.clone() {
-            let child = NodeId::from(child);
+        for child in self.shown(id) {
             if let Some(Part::Caption { low }) = self.node(child).part {
                 built.captions.push((child, low));
                 continue;
             }
             let body = matches!(self.node(child).part, Some(Part::Section { body: true }));
-            for row in self.node(child).children.clone() {
-                let row = NodeId::from(row);
-                for cell in self.node(row).children.clone() {
-                    if let Some(Part::Cell(place)) = self.node(cell.into()).part {
-                        let cell = self.cell(cell.into(), built.rows.len(), place);
+            for row in self.shown(child) {
+                for cell in self.shown(row) {
+                    if let Some(Part::Cell(place)) = self.node(cell).part {
+                        let cell = self.cell(cell, built.rows.len(), place);
                         built.cells.push(cell);
                     }
                 }

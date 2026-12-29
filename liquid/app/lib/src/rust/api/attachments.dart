@@ -15,7 +15,7 @@ class BridgeAttachment {
   final String name;
   final String shown;
   final String mimeType;
-  final PlatformInt64 sizeBytes;
+  final int sizeBytes;
 
   const BridgeAttachment({
     required this.kind,

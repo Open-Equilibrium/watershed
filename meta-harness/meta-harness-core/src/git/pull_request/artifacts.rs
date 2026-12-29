@@ -1,7 +1,8 @@
+use crate::shown::{ShownLines, ShownName};
 use serde_json::{Value, json};
 
 use crate::git::Git;
-use crate::git::read::{list, number, optional, text, with};
+use crate::git::read::{list, number, optional, shown, with};
 
 const MARKDOWN_CHARS: usize = 65_536;
 const HTML_BYTES: usize = 2 * 1024 * 1024;
@@ -9,10 +10,10 @@ const HTML_BYTES: usize = 2 * 1024 * 1024;
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct PullRequestArtifact {
     pub number: u64,
-    pub name: String,
-    pub author: Option<String>,
+    pub name: ShownName,
+    pub author: Option<ShownName>,
     pub commit: Option<String>,
-    pub markdown: Option<String>,
+    pub markdown: Option<ShownLines>,
     pub html_updated: Option<String>,
 }
 
@@ -39,13 +40,13 @@ impl PullRequestArtifact {
     fn of(item: &Value) -> Self {
         Self {
             number: number(&item["number"]),
-            name: text(&item["name"]),
+            name: shown(&item["name"]),
             author: optional(&item["author"]),
             commit: optional(&item["commitSha"]),
             markdown: item["markdown"]
                 .as_str()
                 .filter(|markdown| markdown.chars().count() <= MARKDOWN_CHARS)
-                .map(str::to_owned),
+                .map(Into::into),
             html_updated: optional(&item["htmlUpdatedAt"]),
         }
     }

@@ -5,13 +5,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::sync::Mutex;
 
-use super::usage::{LimitsAccount, ProviderLimits, owned, reset_credits};
+use super::usage::{LimitsAccount, ProviderLimits, reset_credits};
 use super::{Host, each};
 use crate::event::Secret;
-use crate::git::text;
+use crate::git::{shown, text, trimmed};
 use crate::t3::{Client, millis};
 use crate::thread::details::limits_of;
 use crate::util::echoes;
+use crate::{ShownName, ShownText};
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum LimitSourceKind {
@@ -41,7 +42,7 @@ impl LimitSourceKind {
 pub struct LimitSource {
     pub id: String,
     pub kind: LimitSourceKind,
-    pub label: String,
+    pub label: ShownName,
     pub origin: Option<String>,
     pub endpoint: Option<String>,
     pub failed: bool,
@@ -54,8 +55,8 @@ pub struct LimitSource {
 pub struct SavedLimitSource {
     pub id: String,
     pub kind: LimitSourceKind,
-    pub label: Option<String>,
-    pub url: String,
+    pub label: Option<ShownName>,
+    pub url: ShownText,
     pub enabled: bool,
 }
 
@@ -108,8 +109,8 @@ pub(crate) async fn saved(client: &Client) -> Result<Vec<SavedLimitSource>, Stri
         .map(|(id, source)| SavedLimitSource {
             id: id.clone(),
             kind: LimitSourceKind::of(&source["kind"]),
-            label: owned(&source["label"]),
-            url: text(&source["url"]),
+            label: trimmed(&source["label"]),
+            url: shown(&source["url"]),
             enabled: source["enabled"] != false,
         })
         .collect())
@@ -234,12 +235,12 @@ pub(crate) async fn limits(client: &Client, config: &Value, now_ms: u64) -> Vec<
 
 fn unread(id: &str, source: &Value, error: &str) -> ProviderLimits {
     let label =
-        owned(&source["label"]).or_else(|| host_of(&Url::parse(source["url"].as_str()?).ok()?));
+        trimmed(&source["label"]).or_else(|| host_of(&Url::parse(source["url"].as_str()?).ok()?));
     failure(
         LimitSource {
             id: id.to_owned(),
             kind: LimitSourceKind::of(&source["kind"]),
-            label: label.unwrap_or_else(|| id.to_owned()),
+            label: label.unwrap_or_else(|| id.to_owned()).into(),
             failed: true,
             ..LimitSource::default()
         },
@@ -249,7 +250,7 @@ fn unread(id: &str, source: &Value, error: &str) -> ProviderLimits {
 
 fn failure(source: LimitSource, notice: String) -> ProviderLimits {
     let mut entry = ProviderLimits {
-        provider: source.label.clone(),
+        provider: source.label.clone().into(),
         source: Some(source),
         ..ProviderLimits::default()
     };
@@ -263,10 +264,10 @@ pub(crate) fn source_limits(sources: &Value, now_ms: u64) -> Vec<ProviderLimits>
             let from = LimitSource {
                 id: text(&source["id"]),
                 kind: LimitSourceKind::of(&source["kind"]),
-                label: text(&source["label"]),
-                origin: owned(&source["origin"]),
-                endpoint: owned(&source["endpoint"]),
-                failed: owned(&source["error"]).is_some(),
+                label: shown(&source["label"]),
+                origin: trimmed(&source["origin"]),
+                endpoint: trimmed(&source["endpoint"]),
+                failed: trimmed::<String>(&source["error"]).is_some(),
                 account: None,
                 instance: None,
                 models: None,
@@ -286,7 +287,7 @@ pub(crate) fn source_limits(sources: &Value, now_ms: u64) -> Vec<ProviderLimits>
 }
 
 fn problem(source: &Value) -> Option<String> {
-    if let Some(error) = owned(&source["error"]) {
+    if let Some(error) = trimmed(&source["error"]) {
         return Some(error);
     }
     if ["accounts", "quotaAccounts"]
@@ -311,7 +312,7 @@ fn problem(source: &Value) -> Option<String> {
 fn hub_account(from: &LimitSource, account: &Value, now_ms: u64) -> ProviderLimits {
     let limits = &account["usageLimits"];
     let id = text(&account["id"]);
-    let email = owned(&account["email"]);
+    let email: Option<String> = trimmed(&account["email"]);
     let file = id.len().saturating_sub(".json".len());
     let name = match id.get(file..) {
         Some(end) if end.eq_ignore_ascii_case(".json") => &id[..file],
@@ -322,11 +323,11 @@ fn hub_account(from: &LimitSource, account: &Value, now_ms: u64) -> ProviderLimi
         limits: limits_of(limits, now_ms),
         account: LimitsAccount {
             instance: id.clone(),
-            driver: text(&account["driver"]),
-            email,
-            plan: owned(&account["plan"]),
-            workspace_id: owned(&account["workspaceId"]),
-            credential_fingerprint: owned(&limits["credentialFingerprint"]),
+            driver: shown(&account["driver"]),
+            email: email.map(ShownName::from),
+            plan: trimmed(&account["plan"]),
+            workspace_id: trimmed(&account["workspaceId"]),
+            credential_fingerprint: trimmed(&limits["credentialFingerprint"]),
             checked_at_ms: millis(&limits["checkedAt"]),
             quiet: limits["unavailable"]["reason"] != "probeFailed",
             zero_spend_cap: limits["zeroSpendCap"] == true,
@@ -360,7 +361,7 @@ fn quota(from: &LimitSource, source: &Value, account: &Value, now_ms: u64) -> Pr
         },
         source: Some(LimitSource {
             account: Some(id),
-            instance: owned(&account["providerInstanceId"]),
+            instance: trimmed(&account["providerInstanceId"]),
             ..from.clone()
         }),
     }

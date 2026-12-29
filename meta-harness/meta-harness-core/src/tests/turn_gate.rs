@@ -14,11 +14,11 @@ use super::thread_sets::{
 };
 use super::within;
 use crate::api::{HostCall, ThreadCall};
-use crate::service::calls::{Begins, in_thread, on_host};
+use crate::requests::Begins;
 use crate::service::sets::ThreadSets;
 use crate::store::Store;
 use crate::thread_sets;
-use crate::{SetChoice, Sets, ToolChanges, ToolChoice};
+use crate::{RequestId, SetChoice, Sets, ToolChanges, ToolChoice};
 
 fn everyday(skills: &[&str], servers: &[&str]) -> Sets {
     sets(None, &[("everyday", skills, servers)])
@@ -591,19 +591,29 @@ async fn an_answer_that_starts_a_turn_is_checked_like_a_message() {
     })
     .await;
     let answer = |request: &str| ThreadCall::Answer {
-        request: request.to_owned(),
+        request: RequestId(request.to_owned()),
         answers: Vec::new(),
     };
     let turn = Begins::Turn(thread.id());
+    let limit = |resume| ThreadCall::RecoverFromLimit {
+        resume,
+        snooze: Some(true),
+    };
     let cases = [
+        (limit(Some(true)), Begins::Turn(thread.id())),
+        (limit(Some(false)), Begins::Nothing),
+        (limit(None), Begins::Nothing),
         (answer("running"), Begins::Nothing),
         (answer("ended"), Begins::Answer(thread.id())),
         (answer("not listed"), Begins::Answer(thread.id())),
         (ThreadCall::LinkDecline("card".to_owned()), turn),
-        (ThreadCall::Dismiss("ended".to_owned()), Begins::Nothing),
+        (
+            ThreadCall::Dismiss(RequestId("ended".to_owned())),
+            Begins::Nothing,
+        ),
     ];
     for (call, begins) in &cases {
-        assert_eq!(in_thread(&thread, call), *begins);
+        assert_eq!(call.begins(&thread), *begins);
     }
 
     let (_dir, store) = opened();
@@ -620,7 +630,7 @@ async fn an_answer_that_starts_a_turn_is_checked_like_a_message() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_workflow_waits_for_every_thread_here_that_it_or_a_parent_used() {
     let run = HostCall::ResumeWorkflow("child".to_owned());
-    assert_eq!(on_host(&run), Begins::Workflow("child"));
+    assert_eq!(run.begins(), Begins::Workflow("child"));
     let elsewhere = json!({"name": "far", "threadId": "own", "environmentId": "e2"});
     let step = json!({"name": "draft", "threadId": "own", "environmentId": null});
     let asks = json!({"name": "ship", "thread": step});

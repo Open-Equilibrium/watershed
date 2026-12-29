@@ -49,7 +49,7 @@ async fn the_servers_of_a_thread_are_watched_and_one_can_be_stopped() {
     );
 
     thread
-        .forward(StopServer {
+        .forward(&StopServer {
             pid: 4242,
             port: 5173,
         })
@@ -100,14 +100,14 @@ async fn the_automations_of_a_thread_show_their_schedule_and_state_and_can_be_ru
         ])
     );
     thread
-        .forward(SetAutomationEnabled {
+        .forward(&SetAutomationEnabled {
             id: "task-2".into(),
             enabled: true,
         })
         .await
         .unwrap();
     thread
-        .forward(RunAutomationNow("task-1".into()))
+        .forward(&RunAutomationNow("task-1".into()))
         .await
         .unwrap();
     assert_eq!(
@@ -162,7 +162,7 @@ async fn a_new_delivery_is_saved_with_the_automation_as_it_stands_and_only_on_it
         id: id.into(),
         delivery: Delivery::SteerOrStart,
     };
-    thread.forward(deliver("task-2")).await.unwrap();
+    thread.forward(&deliver("task-2")).await.unwrap();
     let saved = fake.payloads("scheduledTasks.upsert").remove(0);
     let kept = [
         "id",
@@ -185,7 +185,10 @@ async fn a_new_delivery_is_saved_with_the_automation_as_it_stands_and_only_on_it
             "approval-required", "project-1", "thread-1", "continue", "mcp", "auto", true])
     );
     for refused in ["task-3", "task-4"] {
-        assert!(thread.forward(deliver(refused)).await.is_err(), "{refused}");
+        assert!(
+            thread.forward(&deliver(refused)).await.is_err(),
+            "{refused}"
+        );
     }
     assert_eq!(fake.payloads("scheduledTasks.upsert").len(), 1);
 }
@@ -288,12 +291,15 @@ async fn a_checkout_file_is_written_opened_and_revealed_through_t3_inside_its_fo
     .await;
     let shell = thread.file_shell().await.unwrap();
     assert_eq!(
-        thread.forward(Editors).await.unwrap(),
+        thread.forward(&Editors).await.unwrap(),
         json!(["vscode", "file-manager"])
     );
-    thread.forward(OpenInEditor("vscode".into())).await.unwrap();
+    thread
+        .forward(&OpenInEditor("vscode".into()))
+        .await
+        .unwrap();
     assert_eq!(
-        thread.forward(HostResources).await.unwrap(),
+        thread.forward(&HostResources).await.unwrap(),
         json!({
             "cpu_utilization":0.25,"cpu_count":8,"available_memory_bytes":4,"total_memory_bytes":16,
             "disk_free_bytes":100,"disk_total_bytes":400

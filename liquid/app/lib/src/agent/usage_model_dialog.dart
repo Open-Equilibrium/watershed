@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../owned_subtree.dart';
-import '../rust/api/usage.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'usage_chart.dart';
@@ -17,7 +17,7 @@ Future<bool> showUsageModel(
   BuildContext context, {
   required ModelUsage model,
   required UsageMetric metric,
-  required BridgeUsagePeriod period,
+  required UsagePeriod period,
   required MergedUsage usage,
   required double? share,
 }) async =>
@@ -36,7 +36,7 @@ Future<bool> showUsageModel(
 class const _ModelDialog({
   required final ModelUsage model,
   required final UsageMetric metric,
-  required final BridgeUsagePeriod period,
+  required final UsagePeriod period,
   required final MergedUsage usage,
   required final double? share,
 }) extends StatelessWidget {

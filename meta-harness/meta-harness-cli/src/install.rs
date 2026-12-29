@@ -79,6 +79,25 @@ pub(crate) fn may_serve(home: &Path) -> Result<(), String> {
     open_home(home)
 }
 
+pub(crate) fn check_served(
+    manager: &login::Manager,
+    installation: &Installation,
+    home: &Path,
+) -> Result<(), String> {
+    let launcher = manager.launcher()?;
+    let ours = launcher.is_some_and(|program| login::starts(&program, &installation.launcher()));
+    match manager.recorded_home()?.filter(|_| ours) {
+        Some(served) if real_place(&served) != real_place(home) => Err(format!(
+            "Nothing was changed: the login service of this installation uses the data in {}, but \
+             this is about {}. A change of version reaches both, but backs up only one. Set \
+             META_HARNESS_HOME to the first.",
+            served.display(),
+            home.display()
+        )),
+        _ => Ok(()),
+    }
+}
+
 pub(crate) fn lasting_liq(program: &Path) -> PathBuf {
     Installation::of_version(program).map_or_else(
         |_| program.with_file_name(format!("liq{}", std::env::consts::EXE_SUFFIX)),
@@ -88,6 +107,19 @@ pub(crate) fn lasting_liq(program: &Path) -> PathBuf {
 
 fn installation() -> Result<Installation, String> {
     Installation::of_version(&this_program()?)
+}
+
+pub(crate) fn version() -> Result<String, String> {
+    let program = this_program()?;
+    let installed = program.ancestors().nth(2).map(bundle_info);
+    Ok(match installed {
+        Some(Ok((version, _))) => version,
+        _ => env!("CARGO_PKG_VERSION").to_owned(),
+    })
+}
+
+pub(crate) fn this_platform() -> Result<&'static str, String> {
+    t3_platform(std::env::consts::OS, std::env::consts::ARCH)
 }
 
 fn t3_platform(os: &str, arch: &str) -> Result<&'static str, String> {
@@ -107,7 +139,7 @@ fn t3_in(version: &Path, platform: &str) -> PathBuf {
 }
 
 pub(crate) fn installed_t3() -> Result<PathBuf, String> {
-    let platform = t3_platform(std::env::consts::OS, std::env::consts::ARCH)?;
+    let platform = this_platform()?;
     let program = this_program()?;
     let version = program
         .ancestors()
@@ -154,7 +186,7 @@ fn usual_prefix() -> Result<PathBuf, String> {
 
 pub(crate) fn install_download(args: &[&str]) -> Result<(), String> {
     let (prefix, service) = download_options(args, usual_prefix())?;
-    let platform = t3_platform(std::env::consts::OS, std::env::consts::ARCH)?;
+    let platform = this_platform()?;
     let bundle = std::env::current_exe()
         .map_err(|e| format!("Could not find this program: {e}"))?
         .parent()
@@ -225,11 +257,10 @@ fn install_with(
     let installation = Installation::at(prefix);
     let before = installation.state()?;
     let has_task = || login::task_at(&installation.launcher(), task()?);
-    let previous = if platform == "win32-x64" && has_task()? {
-        Some(prepared.task_programs()?)
-    } else {
-        None
-    };
+    let runs = platform == "win32-x64" && has_task()?;
+    if runs {
+        prepared.check_task_programs()?;
+    }
     let restart = |run: &mut _| {
         if !has_task()? {
             return Err("The previous login task is missing.".to_owned());
@@ -237,14 +268,14 @@ fn install_with(
         restart_task(run)
     };
     let check_previous = || {
-        if installation.state()? != before || Some(installation.task_programs()?) != previous {
+        if installation.state()? != before {
             return Err("The previous installation changed.".to_owned());
         }
+        installation.check_task_programs()?;
         check_homes(prefix, &homes()?)
     };
     let schtasks = Path::new("schtasks");
-    let ended = previous.is_some()
-        && run(schtasks, &["/End", "/TN", "Meta-Harness"], true).unwrap_or(false);
+    let ended = runs && run(schtasks, &["/End", "/TN", "Meta-Harness"], true).unwrap_or(false);
     let replaced = before.as_ref().map(|state| state.current.as_str());
     let staged = replaced.filter(|current| service && !current.is_empty());
     let installed = if staged.is_some() {
@@ -757,6 +788,28 @@ mod tests {
             .unwrap();
         assert!(!prefix.exists() && !manager.file.exists());
         assert!(outside.join("meta-harness.sqlite").exists());
+    }
+
+    #[test]
+    fn a_change_of_version_keeps_to_the_data_folder_of_its_login_service() {
+        let root = Dir::new();
+        let installation = Installation::at(root.join("prefix"));
+        let manager = login::Manager::systemd(&root.join("config"));
+        let check = |home: &str| check_served(&manager, &installation, &root.join(home));
+        assert_eq!(check("other"), Ok(()));
+        let install = |launcher: PathBuf| {
+            let plan = login::Plan::new(launcher, root.join("data"), |_| None).unwrap();
+            manager.install(&plan, |_| Ok(())).unwrap();
+        };
+        install(root.join("elsewhere/bin/meta"));
+        assert_eq!(check("other"), Ok(()));
+        install(installation.launcher());
+        assert_eq!(check("data"), Ok(()));
+        let refused = check("other").unwrap_err();
+        for folder in ["data", "other"] {
+            let named = root.join(folder).display().to_string();
+            assert!(refused.contains(&named), "{refused}");
+        }
     }
 
     #[tokio::test]

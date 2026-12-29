@@ -6,6 +6,7 @@ import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/text_figures.dart';
@@ -38,9 +39,9 @@ class const PullRequestRows({
   required final SessionState state,
   required final VoidCallback onOpen,
 }) extends StatelessWidget {
-  static BridgeLinkedPullRequest? _watchOf(
+  static LinkedPullRequest? _watchOf(
     HostThread? listed,
-    BridgeBranchPullRequest pr,
+    BranchPullRequest pr,
   ) => listed?.thread.links
       ?.where((link) => link.watching && link.pullRequest.url == pr.url)
       .firstOrNull;
@@ -75,8 +76,8 @@ class const _PullRequestRow({
   required final SessionState state,
   required final GitState git,
   required final Terminology terms,
-  required final BridgeBranchPullRequest pr,
-  required final BridgeLinkedPullRequest? watch,
+  required final BranchPullRequest pr,
+  required final LinkedPullRequest? watch,
   required final VoidCallback onOpen,
 }) extends StatefulWidget {
   @override
@@ -393,7 +394,7 @@ class _ChecksBodyState() extends State<_ChecksBody> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final detail = widget.detail;
-    bool finished(BridgePullRequestCheck check) =>
+    bool finished(PullRequestCheck check) =>
         check.status == 'success' ||
         check.status == 'skipped' ||
         check.status == 'neutral';

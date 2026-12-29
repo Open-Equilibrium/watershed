@@ -31,7 +31,7 @@ pub use pull_request::{
     ThreadComment, ThreadPullRequest, TimelineEvent,
 };
 pub use reaction::Reaction;
-pub(crate) use read::{count, text};
+pub(crate) use read::{count, filled, optional, shown, text, trimmed};
 pub use repository::{GitHubRepository, GitHubRepositoryLookup, GitHubStatus, ReadProblem};
 pub use review_guide::{
     GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, ReviewGuide,

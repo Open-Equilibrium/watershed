@@ -168,7 +168,7 @@ class _RoutineDialogState() extends State<RoutineDialog> {
       kind: kind,
       everyMs: everyMs,
       timeOfDay: time,
-      weekdays: .fromList(weekdays),
+      weekdays: weekdays,
       runAt: runAt,
     );
     switch (_runs) {

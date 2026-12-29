@@ -15,6 +15,7 @@ import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/workspace_state.dart' show SourcePlatform;
 
@@ -25,7 +26,7 @@ import 'focus_kit.dart';
 import 'issues_page_test.dart' show detailOf, issueOf;
 
 BridgeIssueListing tracked(
-  List<BridgeIssueSummary> issues, {
+  List<IssueSummary> issues, {
   bool configured = true,
 }) => BridgeIssueListing(
   issues: issues,
@@ -33,7 +34,7 @@ BridgeIssueListing tracked(
   projects: const [],
   scopes: const [],
   trackers: [
-    BridgeIssueTracker(
+    IssueTracker(
       tracker: 'github',
       host: 'github.com',
       projects: 1,
@@ -80,8 +81,8 @@ void main() {
     Size size = const Size(1600, 900),
     ChatSettings? chat,
     bool repository = true,
-    List<BridgeIssueSummary>? assigned,
-    List<BridgeIssueSummary> all = const [],
+    List<IssueSummary>? assigned,
+    List<IssueSummary> all = const [],
     bool tracker = true,
   }) => showChat(
     tester,

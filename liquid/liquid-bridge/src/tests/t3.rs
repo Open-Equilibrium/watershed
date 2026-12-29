@@ -3,7 +3,10 @@ use std::time::{Duration, Instant};
 
 use meta_harness_core::{AcpAgent, Service, ServiceConfig};
 
-use crate::api::session::{AgentHost, BridgeModelChoice, RUNTIME};
+use crate::api::session::{
+    AgentHost, BridgeModelChoice, BridgeNewSession, BridgeOutgoing, BridgePermissions, RUNTIME,
+};
+use crate::api::thread_tools::{BridgeSetChoice, BridgeToolChanges};
 
 #[path = "../../../../meta-harness/meta-harness-core/tests/common/running.rs"]
 #[allow(dead_code)]
@@ -85,5 +88,22 @@ pub(super) fn until(ready: impl Fn() -> bool) {
     while !ready() {
         assert!(Instant::now() < deadline, "T3 did not apply the change");
         std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+pub(super) fn new_session(thread: impl Into<String>, text: impl Into<String>) -> BridgeNewSession {
+    BridgeNewSession {
+        thread: thread.into(),
+        text: text.into(),
+        title: None,
+        model: scripted(),
+        base: None,
+        branch: None,
+        worktree: None,
+        permissions: BridgePermissions::FullAccess,
+        outgoing: BridgeOutgoing::default(),
+        choice: BridgeSetChoice::no_set(),
+        changes: BridgeToolChanges::default(),
+        passes_calls: false,
     }
 }

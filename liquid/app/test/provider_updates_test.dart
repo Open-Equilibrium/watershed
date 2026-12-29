@@ -6,6 +6,7 @@ import 'package:liquid/src/agent/provider_update_pill.dart';
 import 'package:liquid/src/agent/update_all_dialog.dart';
 import 'package:liquid/src/rust/api/host_notices.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/host_notices.dart';
 import 'package:liquid/src/settings/providers_pane.dart';
 
@@ -13,14 +14,14 @@ import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-BridgeProviderUpdate _update(
-  BridgeUpdateState state, {
+ProviderUpdate _update(
+  UpdateState state, {
   String driver = 'codex',
   String? instance,
   String name = 'Codex',
   int? at,
   String? message,
-}) => BridgeProviderUpdate(
+}) => ProviderUpdate(
   instance: instance ?? driver,
   driver: driver,
   name: name,
@@ -32,22 +33,21 @@ BridgeProviderUpdate _update(
   message: message,
 );
 
-BridgeProviderStatus _status(BridgeProviderUpdate update) =>
-    BridgeProviderStatus(
-      instance: update.instance,
-      name: update.name,
-      driver: 'codex',
-      enabled: true,
-      status: .ready,
-      headline: 'Ready',
-      version: update.version,
-      update: update,
-    );
+BridgeProviderStatus _status(ProviderUpdate update) => BridgeProviderStatus(
+  instance: update.instance,
+  name: update.name,
+  driver: 'codex',
+  enabled: true,
+  status: .ready,
+  headline: 'Ready',
+  version: update.version,
+  update: update,
+);
 
-const _idle = BridgeUpdateState.idle;
-const _running = BridgeUpdateState.running;
-const _done = BridgeUpdateState.succeeded;
-const _failed = BridgeUpdateState.failed;
+const _idle = UpdateState.idle;
+const _running = UpdateState.running;
+const _done = UpdateState.succeeded;
+const _failed = UpdateState.failed;
 
 String _name(String? address) => address ?? 'This Mac';
 
@@ -57,7 +57,7 @@ void main() {
   Future<void> tell(
     WidgetTester tester,
     FakeAgentHost host,
-    List<BridgeProviderUpdate> updates,
+    List<ProviderUpdate> updates,
   ) async {
     host.noticeNews.add(BridgeHostNotices(updates: updates));
     await tester.pump();
@@ -171,7 +171,7 @@ void main() {
     late FakeAgentHost host;
     late HostNotices notices;
 
-    Future<void> show(WidgetTester tester, BridgeProviderUpdate update) {
+    Future<void> show(WidgetTester tester, ProviderUpdate update) {
       host = FakeAgentHost()..providerStatusList = [_status(update)];
       notices = HostNotices()..put(null, BridgeHostNotices(updates: [update]));
       return pumpApp(
@@ -183,7 +183,7 @@ void main() {
       );
     }
 
-    void tellNow(BridgeProviderUpdate update) {
+    void tellNow(ProviderUpdate update) {
       host.providerStatusList = [_status(update)];
       notices.put(null, BridgeHostNotices(updates: [update]));
     }

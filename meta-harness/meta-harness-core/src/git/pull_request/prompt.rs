@@ -34,7 +34,7 @@ impl PullRequestDetail {
                 let detail = described
                     .map(|text| format!(": {text}"))
                     .unwrap_or_default();
-                format!("> {}", bounded_field(&format!("{}{detail}", check.name)))
+                format!("> {}", bounded_field(&format!("{}{detail}", &*check.name)))
             }));
         }
         if omitted > 0 {

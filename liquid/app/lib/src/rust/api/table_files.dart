@@ -40,8 +40,8 @@ class BridgeColumnCheck {
   final List<String> options;
   final bool dayFirst;
   final String decimal;
-  final PlatformInt64 errors;
-  final PlatformInt64 times;
+  final int errors;
+  final int times;
   final BridgeColumnMisfit? misfit;
   final bool fillsItself;
 
@@ -170,7 +170,7 @@ class BridgeColumnMisfit {
   final BridgePasteMisfit problem;
   final String? table;
   final bool mayAdd;
-  final PlatformInt64 count;
+  final int count;
   final List<String> examples;
   final String? asText;
   final BridgeImportMisfit answer;
@@ -214,7 +214,7 @@ enum BridgeColumnTo { leaveOut, new_, field }
 class BridgeImportCheck {
   final String digest;
   final List<BridgeSheetCheck> sheets;
-  final PlatformInt64 rows;
+  final int rows;
   final bool fits;
   final List<BridgeWouldStart> automations;
 
@@ -287,8 +287,8 @@ class BridgeImportPlace {
 }
 
 class BridgeImportProgress {
-  final PlatformInt64 done;
-  final PlatformInt64 total;
+  final int done;
+  final int total;
 
   const BridgeImportProgress({required this.done, required this.total});
 
@@ -353,8 +353,8 @@ class BridgeImportedChange {
 class BridgeImportedTable {
   final String table;
   final String name;
-  final PlatformInt64 added;
-  final PlatformInt64 changed;
+  final int added;
+  final int changed;
 
   const BridgeImportedTable({
     required this.table,
@@ -423,8 +423,8 @@ class BridgeNamedRange {
 class BridgeSheetCheck {
   final String name;
   final String file;
-  final PlatformInt64 total;
-  final PlatformInt64 rows;
+  final int total;
+  final int rows;
   final bool skip;
   final bool named;
   final String? separator;
@@ -434,11 +434,11 @@ class BridgeSheetCheck {
   final String table;
   final List<BridgeColumnCheck> columns;
   final String? sameBy;
-  final PlatformInt64 added;
-  final PlatformInt64 changed;
-  final PlatformInt64 same;
-  final PlatformInt64 unnamed;
-  final PlatformInt64 left;
+  final int added;
+  final int changed;
+  final int same;
+  final int unnamed;
+  final int left;
   final List<String> twice;
   final List<String> several;
   final List<String> clashes;
@@ -568,10 +568,10 @@ class BridgeSheetChoices {
 
 class BridgeTableExport {
   final Uint8List bytes;
-  final PlatformInt64 rows;
-  final PlatformInt64 fields;
-  final PlatformInt64 pages;
-  final PlatformInt64 files;
+  final int rows;
+  final int fields;
+  final int pages;
+  final int files;
 
   const BridgeTableExport({
     required this.bytes,
@@ -603,7 +603,7 @@ class BridgeTableExport {
 
 class BridgeWouldStart {
   final String name;
-  final PlatformInt64 rows;
+  final int rows;
   final bool atMost;
 
   const BridgeWouldStart({

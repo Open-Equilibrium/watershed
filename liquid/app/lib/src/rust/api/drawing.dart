@@ -109,12 +109,12 @@ class BridgeElement {
   final double h;
   final double rotation;
   final String color;
-  final PlatformInt64 width;
-  final PlatformInt64 docPage;
+  final int width;
+  final int docPage;
   final BridgePen pen;
   final Uint8List points;
   final BridgeShape shape;
-  final PlatformInt64 seed;
+  final int seed;
   final bool arrowhead;
   final Float64List corners;
   final String text;
@@ -203,7 +203,7 @@ class BridgeElementChange {
   final double h;
   final double rotation;
   final String color;
-  final PlatformInt64 width;
+  final int width;
   final String? text;
   final bool? arrowhead;
   final BridgeBinding binding;

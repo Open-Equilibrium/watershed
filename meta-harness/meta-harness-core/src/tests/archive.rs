@@ -7,9 +7,9 @@ use flate2::write::GzEncoder;
 use serde_json::{Value, json};
 use sha2::Digest;
 
-use super::release::Keys;
 use super::{Dir, put};
 use crate::release::archive::{self, Contents};
+use crate::release::testing::Keys;
 use crate::util::hex;
 
 const PLATFORM: &str = "linux-x64";

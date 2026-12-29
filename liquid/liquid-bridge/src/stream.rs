@@ -2,11 +2,12 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use meta_harness_core::remote::{connection_lost, may_pass};
+use meta_harness_core::remote::{Thread, connection_lost, may_pass};
 use meta_harness_core::{AgentEvent, Reach, StreamPoint, ThreadEvent, Watch};
 use tokio::sync::{Notify, mpsc, watch};
 
 use crate::api::events::{BridgeEvent, BridgeEventKind};
+use crate::api::session::RUNTIME;
 use crate::api::thread::BridgeSnapshot;
 use crate::frb_generated::{SseEncode, StreamSink};
 use crate::state::locked;
@@ -363,6 +364,47 @@ pub(crate) async fn follow_items<S, T, I: Items<T>, Fut: Future<Output = Result<
             return;
         }
         pause = (pause * 2).min(RETRY_MAX);
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Subscribed<T> {
+    held: Mutex<Option<Watch<T>>>,
+    generation: Generation,
+}
+
+impl<T: Clone + Send + Sync + 'static> Subscribed<T> {
+    pub(crate) fn hold(&self, watch: Watch<T>) -> T {
+        let current = watch.current();
+        *locked(&self.held) = Some(watch);
+        current
+    }
+
+    pub(crate) fn follow<Fut: Future<Output = Result<Watch<T>, String>> + Send + 'static>(
+        &self,
+        name: &str,
+        thread: &Thread,
+        open: fn(Thread) -> Fut,
+        deliver: impl FnMut(T) -> bool + Send + 'static,
+    ) -> Result<(), String> {
+        let watch = locked(&self.held)
+            .take()
+            .ok_or_else(|| format!("Subscribe to the {name} before streaming them."))?;
+        let thread = thread.clone();
+        let mut ended = self.generation.replace();
+        RUNTIME.spawn(async move {
+            follow_watch(watch, &mut ended, || open(thread.clone()), deliver).await;
+        });
+        Ok(())
+    }
+
+    pub(crate) fn stop(&self) {
+        self.generation.stop();
+    }
+
+    pub(crate) fn forget(&self) {
+        self.stop();
+        locked(&self.held).take();
     }
 }
 

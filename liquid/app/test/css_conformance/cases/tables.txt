@@ -329,3 +329,8 @@ td { padding: 0; vertical-align: baseline; }
 .tiny { height: 12px; }
 ---
 <div className="page"><table><tbody><tr><td className="held">x</td><td className="down">x</td><td className="big">x</td></tr><tr><td className="tiny">x</td><td className="down">x</td></tr></tbody></table></div>
+
+=== parts-that-hide at=500 paint=4
+@keyframes gone { 0%, 30% { opacity: 1; } 31%, 100% { display: none; } } .gone { animation: gone 1s linear infinite; } table { border-spacing: 4px; margin: 4px; } td { padding: 0; background: #0a0; } .wide { width: 70px; } .joint { border-collapse: collapse; } .joint td { border: 4px solid red; }
+---
+<div className="page"><table><colgroup><col /><col className="wide gone" /></colgroup><thead className="gone"><tr><td>xxxx</td></tr></thead><tbody><tr><td>x</td><td>xx</td></tr></tbody></table><table className="joint"><tbody><tr><td rowSpan={2}>xxx</td><td className="gone">x</td><td>xx</td></tr><tr className="gone"><td>x</td></tr><tr><td>x</td><td>x</td><td>x</td></tr></tbody></table></div>

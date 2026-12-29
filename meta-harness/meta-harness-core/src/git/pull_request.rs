@@ -1,10 +1,11 @@
+use crate::shown::ShownName;
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
 use super::Git;
 use super::project::repository_of;
-use super::read::{number, text, with};
+use super::read::{number, shown, text, with};
 use crate::host::{each, shell_snapshot};
 
 mod artifacts;
@@ -61,10 +62,10 @@ pub struct ThreadPullRequest {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedPullRequest {
     pub number: u64,
-    pub title: String,
+    pub title: ShownName,
     pub url: String,
-    pub base: String,
-    pub head: String,
+    pub base: ShownName,
+    pub head: ShownName,
     pub state: String,
 }
 
@@ -173,10 +174,10 @@ impl Git {
         let pull = &result["pullRequest"];
         Ok(ResolvedPullRequest {
             number: number(&pull["number"]),
-            title: text(&pull["title"]),
+            title: shown(&pull["title"]),
             url: text(&pull["url"]),
-            base: text(&pull["baseBranch"]),
-            head: text(&pull["headBranch"]),
+            base: shown(&pull["baseBranch"]),
+            head: shown(&pull["headBranch"]),
             state: text(&pull["state"]),
         })
     }

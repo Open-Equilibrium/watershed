@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../agent_hosts/agent_hosts.dart';
 import '../controls.dart';
-import '../rust/api/host_notices.dart';
 import '../rust/api/hosts.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/host_notices.dart';
 import '../session/session_state.dart';
@@ -94,7 +94,7 @@ class _UpdateAllDialogState() extends State<UpdateAllDialog> {
     }
   }
 
-  List<BridgeProviderUpdate>? _reported(String? address) =>
+  List<ProviderUpdate>? _reported(String? address) =>
       _hostOf(address) == null ? null : _notices.updatesAt(address);
 
   HostBackend? _hostOf(String? address) =>

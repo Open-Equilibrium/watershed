@@ -1,23 +1,9 @@
-use meta_harness_core::HostNotices;
+use meta_harness_core::{ForceStop, HostNotices, PressureWarning, ProviderLabel, ProviderUpdate};
 
 use crate::api::session::{AgentHost, RUNTIME, run};
 use crate::frb_generated::StreamSink;
 use crate::mirror::Mirror;
 use crate::stream::{attach, reconnect, until_ended};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgePressureKind {
-    Memory,
-    Disk,
-    Cpu,
-    Io,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgePressureWarning {
-    pub kind: BridgePressureKind,
-    pub since_ms: Option<i64>,
-}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgePressureAgent {
@@ -29,7 +15,7 @@ pub struct BridgePressureAgent {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeHostPressure {
-    pub warnings: Vec<BridgePressureWarning>,
+    pub warnings: Vec<PressureWarning>,
     pub disk_free_bytes: Option<i64>,
     pub mac_memory: bool,
     pub mac_agent_bytes: Option<i64>,
@@ -37,64 +23,13 @@ pub struct BridgeHostPressure {
     pub agents: Vec<BridgePressureAgent>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeForceStopEnd {
-    Stopped,
-    ShuttingDown,
-    Shared,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BridgeForceStop {
-    pub end: BridgeForceStopEnd,
-    pub shared_with: u32,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeUpdateState {
-    Idle,
-    Queued,
-    Running,
-    Succeeded,
-    Failed,
-    Unchanged,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeProviderUpdate {
-    pub instance: String,
-    pub driver: String,
-    pub name: String,
-    pub version: Option<String>,
-    pub latest: Option<String>,
-    pub can_update: bool,
-    pub state: BridgeUpdateState,
-    pub finished_ms: Option<i64>,
-    pub message: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeProviderLabel {
-    pub instance: String,
-    pub driver: String,
-    pub name: String,
-    pub told_apart: bool,
-    pub models: Vec<BridgeModelLabel>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeModelLabel {
-    pub id: String,
-    pub name: String,
-}
-
 #[flutter_rust_bridge::frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeHostNotices {
     pub pressure: Option<BridgeHostPressure>,
-    pub updates: Vec<BridgeProviderUpdate>,
+    pub updates: Vec<ProviderUpdate>,
     #[frb(default = "const []")]
-    pub providers: Vec<BridgeProviderLabel>,
+    pub providers: Vec<ProviderLabel>,
 }
 
 impl AgentHost {
@@ -102,8 +37,8 @@ impl AgentHost {
         run(self.host.update_provider(&instance))
     }
 
-    pub fn force_stop(&self, thread: String) -> Result<BridgeForceStop, String> {
-        run(self.host.force_stop(&thread)).map(Mirror::mirror)
+    pub fn force_stop(&self, thread: String) -> Result<ForceStop, String> {
+        run(self.host.force_stop(&thread))
     }
 
     pub fn notices(&self, sink: StreamSink<BridgeHostNotices>) -> Result<(), String> {

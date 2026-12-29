@@ -4,28 +4,29 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{Host, each};
-use crate::git::text;
+use crate::git::{optional, shown, text};
 use crate::t3::Client;
+use crate::{ShownName, ShownText};
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct WorkflowRunSummary {
     pub run_id: String,
-    pub workflow: String,
-    pub title: String,
-    pub status: String,
-    pub detail: Option<String>,
-    pub started: String,
-    pub updated: String,
-    pub ended: Option<String>,
+    pub workflow: ShownName,
+    pub title: ShownText,
+    pub status: ShownName,
+    pub detail: Option<ShownText>,
+    pub started: ShownName,
+    pub updated: ShownName,
+    pub ended: Option<ShownName>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct WorkflowStepEntry {
-    pub name: String,
-    pub kind: String,
-    pub status: String,
+    pub name: ShownText,
+    pub kind: ShownName,
+    pub status: ShownName,
     pub attempts: u32,
-    pub detail: Option<String>,
+    pub detail: Option<ShownText>,
     pub ahead: Option<u32>,
 }
 
@@ -62,7 +63,7 @@ pub struct WorkflowRunDetail {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct WorkflowProblem {
-    pub message: String,
+    pub message: ShownText,
     pub line: Option<u32>,
 }
 
@@ -132,28 +133,24 @@ impl Host {
     }
 }
 
-fn optional(value: &Value) -> Option<String> {
-    value.as_str().map(str::to_owned)
-}
-
 fn run_of(value: &Value) -> WorkflowRunSummary {
     WorkflowRunSummary {
         run_id: text(&value["runId"]),
-        workflow: text(&value["workflow"]),
-        title: text(&value["title"]),
-        status: text(&value["status"]),
+        workflow: shown(&value["workflow"]),
+        title: shown(&value["title"]),
+        status: shown(&value["status"]),
         detail: optional(&value["detail"]),
-        started: text(&value["startedAt"]),
-        updated: text(&value["updatedAt"]),
+        started: shown(&value["startedAt"]),
+        updated: shown(&value["updatedAt"]),
         ended: optional(&value["endedAt"]),
     }
 }
 
 fn step_of(value: &Value) -> WorkflowStepEntry {
     WorkflowStepEntry {
-        name: text(&value["name"]),
-        kind: text(&value["kind"]),
-        status: text(&value["status"]),
+        name: shown(&value["name"]),
+        kind: shown(&value["kind"]),
+        status: shown(&value["status"]),
         attempts: u32::try_from(value["attempts"].as_u64().unwrap_or_default()).unwrap_or(u32::MAX),
         detail: optional(&value["detail"]),
         ahead: value["ahead"]
@@ -190,7 +187,7 @@ fn questions_of(value: &Value) -> Vec<WorkflowQuestion> {
 fn problems_of(value: &Value) -> Vec<WorkflowProblem> {
     each(value)
         .map(|problem| WorkflowProblem {
-            message: text(&problem["message"]),
+            message: shown(&problem["message"]),
             line: problem["line"].as_u64().and_then(|n| u32::try_from(n).ok()),
         })
         .collect()

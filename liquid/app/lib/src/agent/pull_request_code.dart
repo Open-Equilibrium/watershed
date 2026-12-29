@@ -14,6 +14,7 @@ import '../menu.dart';
 import '../rust/api/events.dart';
 import '../rust/api/git.dart';
 import '../rust/api/session.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/review_drafts.dart';
 import '../session/session_state.dart';
@@ -81,7 +82,7 @@ class const PullRequestCode({
   required final DateTime readAt,
   required final VoidCallback onThreadsChanged,
   required final DiffSettingsController settings,
-  final List<BridgeTimelineEvent> commits = const [],
+  final List<TimelineEvent> commits = const [],
   final String? commit,
   final String? reveal,
   final ValueChanged<String?>? onCommit,

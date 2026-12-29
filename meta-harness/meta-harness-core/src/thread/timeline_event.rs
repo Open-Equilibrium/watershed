@@ -1,14 +1,7 @@
 use serde_json::Value;
 
 use crate::event::{ChatEvent, ChatEventKind, ChatEventState, HandoffRequest};
-
-fn text(value: &Value) -> Option<String> {
-    value
-        .as_str()
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
-        .map(str::to_owned)
-}
+use crate::git::trimmed;
 
 fn state(status: &Value) -> ChatEventState {
     match status.as_str() {
@@ -25,14 +18,14 @@ fn state(status: &Value) -> ChatEventState {
 pub(super) fn chat_event(item: &Value) -> Option<ChatEvent> {
     let plain = ChatEvent {
         state: state(&item["status"]),
-        title: text(&item["title"]),
+        title: trimmed(&item["title"]),
         ..ChatEvent::default()
     };
     Some(match item["type"].as_str()? {
         "checkpoint" | "run_interrupt_request" | "secret_request" => return None,
         "compaction" => ChatEvent {
             kind: ChatEventKind::Compaction,
-            note: text(&item["summary"]),
+            note: trimmed(&item["summary"]),
             tokens: item["beforeTokenCount"]
                 .as_u64()
                 .zip(item["afterTokenCount"].as_u64()),
@@ -40,28 +33,28 @@ pub(super) fn chat_event(item: &Value) -> Option<ChatEvent> {
         },
         "run_interrupt_result" => ChatEvent {
             kind: ChatEventKind::Interrupted,
-            note: text(&item["message"]),
+            note: trimmed(&item["message"]),
             ..plain
         },
         "handoff" => ChatEvent {
             kind: ChatEventKind::Handoff,
             from: models(item),
-            to: text(&item["toModel"]).or_else(|| text(&item["toProviderInstanceId"])),
+            to: trimmed(&item["toModel"]).or_else(|| trimmed(&item["toProviderInstanceId"])),
             ..plain
         },
         "fork" if item["source"]["type"] == "run" => ChatEvent {
             kind: ChatEventKind::ForkedFrom,
-            thread: text(&item["source"]["threadId"]),
+            thread: trimmed(&item["source"]["threadId"]),
             ..plain
         },
         "fork" => ChatEvent {
             kind: ChatEventKind::Fork,
-            thread: text(&item["targetThreadId"]),
+            thread: trimmed(&item["targetThreadId"]),
             ..plain
         },
         "thread_created" => ChatEvent {
             kind: ChatEventKind::ThreadCreated,
-            thread: text(&item["targetThreadId"]),
+            thread: trimmed(&item["targetThreadId"]),
             ..plain
         },
         "subagent" => subagent(item, plain),
@@ -74,22 +67,22 @@ pub(super) fn chat_event(item: &Value) -> Option<ChatEvent> {
                 .title
                 .clone()
                 .or_else(|| Some(unknown.replace('_', " "))),
-            note: text(&item["message"]).or_else(|| text(&item["summary"])),
+            note: trimmed(&item["message"]).or_else(|| trimmed(&item["summary"])),
             ..plain
         },
     })
 }
 
 fn handoff_request(item: &Value, plain: ChatEvent) -> ChatEvent {
-    let status = text(&item["handoffStatus"]);
-    let failure = text(&item["failure"]);
+    let status = trimmed(&item["handoffStatus"]);
+    let failure = trimmed(&item["failure"]);
     let request = (status.as_deref() == Some("pending") && item["inherited"] != true)
-        .then(|| text(&item["id"]))
+        .then(|| trimmed(&item["id"]))
         .flatten()
         .map(|id| HandoffRequest {
             id,
-            environment: text(&item["environmentId"]),
-            project: text(&item["projectId"]),
+            environment: trimmed(&item["environmentId"]),
+            project: trimmed(&item["projectId"]),
         });
     let asked = request.as_ref();
     ChatEvent {
@@ -100,10 +93,10 @@ fn handoff_request(item: &Value, plain: ChatEvent) -> ChatEvent {
             plain.state
         },
         to: asked
-            .and_then(|_| text(&item["label"]))
-            .or_else(|| text(&item["acceptedLabel"])),
+            .and_then(|_| trimmed(&item["label"]))
+            .or_else(|| trimmed(&item["acceptedLabel"])),
         note: asked
-            .and_then(|_| text(&item["continuationPrompt"]))
+            .and_then(|_| trimmed(&item["continuationPrompt"]))
             .or(failure),
         source: status,
         request,
@@ -112,12 +105,12 @@ fn handoff_request(item: &Value, plain: ChatEvent) -> ChatEvent {
 }
 
 fn link_request(item: &Value, plain: ChatEvent) -> ChatEvent {
-    let status = text(&item["linkStatus"]);
+    let status = trimmed(&item["linkStatus"]);
     let pending = status.as_deref() == Some("pending");
     let named = || {
         ["url", "hint", "environmentId"]
             .into_iter()
-            .find_map(|key| text(&item[key]))
+            .find_map(|key| trimmed::<String>(&item[key]))
             .map(|named| {
                 named
                     .split(['?', '#'])
@@ -128,12 +121,12 @@ fn link_request(item: &Value, plain: ChatEvent) -> ChatEvent {
     };
     ChatEvent {
         kind: ChatEventKind::LinkRequest,
-        to: text(&item["linkedLabel"]).or_else(named),
-        note: text(&item[if pending { "reason" } else { "failure" }])
-            .map(|note| note.split_whitespace().collect::<Vec<_>>().join(" ")),
+        to: trimmed(&item["linkedLabel"]).or_else(named),
+        note: trimmed(&item[if pending { "reason" } else { "failure" }])
+            .map(|note: String| note.split_whitespace().collect::<Vec<_>>().join(" ")),
         source: status,
         link: (pending && item["inherited"] != true)
-            .then(|| text(&item["id"]))
+            .then(|| trimmed(&item["id"]))
             .flatten(),
         ..plain
     }
@@ -144,14 +137,14 @@ fn models(item: &Value) -> Vec<String> {
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|selection| text(&selection["model"]))
+        .filter_map(|selection| trimmed(&selection["model"]))
         .collect();
     if known.is_empty() {
         item["fromProviderInstanceIds"]
             .as_array()
             .into_iter()
             .flatten()
-            .filter_map(text)
+            .filter_map(trimmed)
             .collect()
     } else {
         known
@@ -171,8 +164,8 @@ fn subagent(item: &Value, plain: ChatEvent) -> ChatEvent {
     ChatEvent {
         kind: ChatEventKind::Subagent,
         title: plain.title.as_deref().map(subagent_title),
-        note: text(first).or_else(|| text(second)),
-        thread: text(&item["childThreadId"]),
+        note: trimmed(first).or_else(|| trimmed(second)),
+        thread: trimmed(&item["childThreadId"]),
         ..plain
     }
 }
@@ -212,10 +205,10 @@ fn notification(item: &Value, plain: ChatEvent) -> Option<ChatEvent> {
             Some("cancelled") => ChatEventState::Stopped,
             _ => ChatEventState::Completed,
         },
-        title: Some(text(&item["summary"])?),
-        note: text(&item["detail"]),
-        thread: text(&item["source"]["childThreadId"]),
-        source: text(&item["source"]["kind"]),
+        title: Some(trimmed(&item["summary"])?),
+        note: trimmed(&item["detail"]),
+        thread: trimmed(&item["source"]["childThreadId"]),
+        source: trimmed(&item["source"]["kind"]),
         ..plain
     })
 }
@@ -248,7 +241,7 @@ fn answer(value: &Value, question: &Value) -> Option<String> {
                 .into_iter()
                 .flatten()
                 .find(|option| option["value"] == *value)
-                .and_then(|option| text(&option["label"]))
+                .and_then(|option| trimmed(&option["label"]))
                 .unwrap_or_else(|| given.trim().to_owned()),
         ),
         Value::Array(entries) => Some(

@@ -1,10 +1,12 @@
+use crate::shown::ShownName;
 use std::collections::{BTreeMap, HashMap};
 
 use serde_json::{Value, json};
 
 use crate::git::project::{project_at, projects_of};
 use crate::git::read::{
-    cursors, failure_of, filled, list, names, number, optional, problem_of, searched, text, with,
+    cursors, failure_of, filled, list, names, number, optional, problem_of, searched, shown, text,
+    with,
 };
 use crate::git::{Git, LineCount, ReadProblem};
 use crate::host::{each, shell_snapshot};
@@ -28,20 +30,20 @@ pub struct PullRequestQuery {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct PullRequestSummary {
     pub number: u64,
-    pub title: String,
+    pub title: ShownName,
     pub url: String,
     pub state: String,
     pub draft: bool,
-    pub base: String,
-    pub head: String,
-    pub author: Option<String>,
+    pub base: ShownName,
+    pub head: ShownName,
+    pub author: Option<ShownName>,
     pub updated: String,
     pub checks_state: Option<String>,
     pub review_decision: Option<String>,
     pub project: Option<String>,
-    pub repository: String,
+    pub repository: ShownName,
     pub created: String,
-    pub labels: Vec<String>,
+    pub labels: Vec<ShownName>,
     pub review_requested: bool,
     pub conflicting: bool,
     pub authored: bool,
@@ -83,15 +85,16 @@ impl PullRequestSummary {
             projects_of(shell).find(|p| p["id"] == entry["projectId"] && p["deletedAt"].is_null());
         let author = optional(&entry["author"]["login"]);
         let host = text(&entry["host"]);
-        let viewer = optional(&entry["viewer"]).or_else(|| optional(&viewers[host.as_str()]));
+        let viewer: Option<ShownName> =
+            optional(&entry["viewer"]).or_else(|| optional(&viewers[host.as_str()]));
         Self {
             number: number(&entry["number"]),
-            title: text(&entry["title"]),
+            title: shown(&entry["title"]),
             url: text(&entry["url"]),
             state: text(&entry["state"]),
             draft: entry["isDraft"] == true,
-            base: text(&entry["baseBranch"]),
-            head: text(&entry["headBranch"]),
+            base: shown(&entry["baseBranch"]),
+            head: shown(&entry["headBranch"]),
             authored: author.is_some()
                 && author.as_deref().map(str::to_lowercase)
                     == viewer.as_deref().map(str::to_lowercase),
@@ -100,7 +103,7 @@ impl PullRequestSummary {
             checks_state: optional(&entry["checksState"]),
             review_decision: optional(&entry["reviewDecision"]),
             project: project.and_then(|p| optional(&p["workspaceRoot"])),
-            repository: text(&entry["repository"]),
+            repository: shown(&entry["repository"]),
             created: text(&entry["createdAt"]),
             labels: names(&entry["labels"], "name"),
             review_requested: entry["viewerReviewRequested"] == true,

@@ -338,3 +338,31 @@ fn a_descriptor_inherited_during_spawn_does_not_extend_a_lock() {
     drop(prepared);
     assert_eq!(root.held().runs(Duration::ZERO), Ok(false));
 }
+
+#[test]
+fn missing_space_is_named_for_everything_on_one_disk() {
+    let root = Root::new();
+    let (home, data) = (root.path("home"), root.path("home/t3/userdata"));
+    assert_eq!(crate::size_of_databases(&home), Ok(12));
+    assert_eq!(crate::check_space(&[(&home, 12), (&data, 12)]), Ok(()));
+    let exabyte = 1_000_000_000_000_000_000;
+    let missing = crate::check_space(&[(&home, exabyte), (&data, exabyte)]).unwrap_err();
+    assert!(missing.contains("needs 2000000000000 MB"), "{missing}");
+    assert!(missing.contains("Nothing was"), "{missing}");
+}
+
+#[cfg(unix)]
+#[test]
+fn an_installation_that_only_others_may_write_is_managed_by_them() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = Root::new();
+    root.install("1.0.0", "").unwrap();
+    let installation = root.installation();
+    let lock = installation.versions().join(".lock");
+    fs::set_permissions(&lock, fs::Permissions::from_mode(0o444)).unwrap();
+    if let Err(refused) = fs::File::options().write(true).open(&lock) {
+        assert_eq!(refused.kind(), std::io::ErrorKind::PermissionDenied);
+        let refused = installation.hold().err().unwrap();
+        assert!(refused.contains("your organization"), "{refused}");
+    }
+}

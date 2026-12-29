@@ -402,6 +402,34 @@ async fn an_idle_preview_relay_ends_its_tunnel_and_an_active_one_stays_open() {
     drop(preview);
 }
 
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_that_cannot_be_written_is_an_error_of_that_call_alone() {
+    use std::os::unix::ffi::OsStrExt;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        let (socket, _) = listener.accept().await.unwrap();
+        let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
+        while let Some(Ok(Message::Text(text))) = socket.next().await {
+            let api::Request::Call { id, .. } = serde_json::from_str(&text).unwrap() else {
+                continue;
+            };
+            let reply = json!({"id": id, "ok": null}).to_string();
+            socket.send(Message::Text(reply.into())).await.unwrap();
+        }
+    });
+    let host = Host::connect_to(&url, "token", "test").await.unwrap();
+    let project = host.project(Path::new("/work/app")).await.unwrap();
+    let thread = project.open("thread-1").await.unwrap();
+    let folder = Path::new(std::ffi::OsStr::from_bytes(b"/tmp/\xff"));
+    let refused = thread.set_branch("main", Some(folder)).await.unwrap_err();
+    assert!(refused.contains("invalid UTF-8"), "{refused}");
+    assert_eq!(host.waiting().await, 0);
+    let sent = thread.set_branch("main", Some(Path::new("/tmp")));
+    within("the next request", sent).await.unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_host_that_starts_a_requested_thread_under_another_id_is_refused() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

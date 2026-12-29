@@ -11,6 +11,7 @@ mod client;
 mod command_output;
 mod composer;
 mod config;
+mod database;
 mod details;
 mod device_threads;
 mod diff;
@@ -45,9 +46,12 @@ mod queue;
 #[cfg(unix)]
 mod relay;
 mod release;
+#[cfg(unix)]
+mod release_source;
 mod remote;
 mod repositories;
 mod repository;
+mod requests;
 mod revert;
 mod scheduled_tasks;
 mod secrets;

@@ -25,7 +25,7 @@ pub(crate) mod usage;
 pub(crate) mod workflows;
 
 use crate::ToolChanges;
-use crate::git::text;
+use crate::git::{optional, text};
 use crate::host_settings::{HostSettings, HostSettingsPatch};
 use crate::t3::{Client, Server, Using};
 use crate::thread::Thread;
@@ -201,10 +201,7 @@ impl Host {
 
     pub async fn environment_name(&self) -> Result<String, String> {
         let config = self.config().await?;
-        Ok(config["environment"]["label"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned())
+        Ok(text(&config["environment"]["label"]))
     }
 
     pub(crate) async fn scheduled_tasks(&self) -> Result<Value, String> {
@@ -368,10 +365,6 @@ fn provider_name(provider: &Value) -> String {
 fn short_model_name(model: &Value, provider: &Value) -> Option<String> {
     optional(&model["shortName"])
         .or_else(|| short_name(model["name"].as_str()?, provider["driver"].as_str()?))
-}
-
-fn optional(value: &Value) -> Option<String> {
-    value.as_str().map(str::to_owned)
 }
 
 fn model_option(option: &Value) -> ModelOption {

@@ -31,6 +31,7 @@ import '../rust/api/thread_tools.dart';
 import '../rust/api/tool_approvals.dart';
 import '../rust/api/usage.dart';
 import '../rust/api/workflows.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import 'live.dart';
 import 'project_handles.dart';
 
@@ -130,9 +131,8 @@ class HostBackend(AgentHost host) implements HostCapabilities {
   ) => _host.cloneHostProject(remoteUrl: remoteUrl, path: path);
   @override
   Future<BridgeGitHubStatus> githubStatus() => _host.githubStatus();
-  Future<BridgeGitHubRepositoryLookup> lookupGithubRepository(
-    String repository,
-  ) => _host.lookupGithubRepository(repository: repository);
+  Future<GitHubRepositoryLookup> lookupGithubRepository(String repository) =>
+      _host.lookupGithubRepository(repository: repository);
   Future<ConfigurationChanges> configurationChanges(HostBackend from) async {
     final plan = await _host.configurationChanges(from: from._host);
     return ConfigurationChanges(plan, await plan.changes());
@@ -310,15 +310,14 @@ class HostBackend(AgentHost host) implements HostCapabilities {
   Future<BridgeAddedRoutine> addScheduledTask(BridgeNewTask task) =>
       _host.addScheduledTask(task: task);
 
-  Future<List<BridgeTaskProject>> taskProjects() =>
-      _host.scheduledTaskProjects();
+  Future<List<TaskProject>> taskProjects() => _host.scheduledTaskProjects();
 
   Future<String> taskWebhook(String id) => _host.scheduledTaskWebhook(id: id);
 
   Future<String> renewTaskWebhook(String id) =>
       _host.renewScheduledTaskWebhook(id: id);
 
-  Future<List<BridgeWebhookDelivery>> taskDeliveries(String id) =>
+  Future<List<WebhookDelivery>> taskDeliveries(String id) =>
       _host.scheduledTaskDeliveries(id: id);
 
   Future<BridgeWebhookRequest> taskRequest(String id, String delivery) =>
@@ -370,8 +369,7 @@ class HostBackend(AgentHost host) implements HostCapabilities {
   Future<void> unusedHomeRead(String instance) =>
       _host.unusedHomeRead(instance: instance);
 
-  Future<BridgeForceStop> forceStop(String thread) =>
-      _host.forceStop(thread: thread);
+  Future<ForceStop> forceStop(String thread) => _host.forceStop(thread: thread);
 
   Future<List<BridgeToolApproval>> toolApprovals() => _host.toolApprovals();
 
@@ -420,42 +418,36 @@ class HostBackend(AgentHost host) implements HostCapabilities {
     BridgeSetChoice choice = defaultSet,
     BridgeToolChanges changes = noToolChanges,
     bool passesCalls = false,
-  }) async => SessionBackend._of(
-    _live,
-    await _projects.use(
-      root,
-      (project) => builtIn
-          ? project.startBuiltIn(
-              thread: thread,
-              text: text,
-              model: model,
-              base: base,
-              worktree: worktree,
-              permissions: permissions,
-              attachments: attachments,
-              reviewComments: reviewComments,
-              previewAnnotations: previewAnnotations,
-              threads: threads,
-            )
-          : project.start(
-              thread: thread,
-              text: text,
-              title: title,
-              model: model,
-              base: base,
-              branch: branch,
-              worktree: worktree,
-              permissions: permissions,
-              attachments: attachments,
-              reviewComments: reviewComments,
-              previewAnnotations: previewAnnotations,
-              threads: threads,
-              choice: choice,
-              changes: changes,
-              passesCalls: passesCalls,
-            ),
-    ),
-  );
+  }) async {
+    final session = BridgeNewSession(
+      thread: thread,
+      text: text,
+      title: title,
+      model: model,
+      base: base,
+      branch: branch,
+      worktree: worktree,
+      permissions: permissions,
+      outgoing: BridgeOutgoing(
+        attachments: attachments,
+        reviewComments: reviewComments,
+        previewAnnotations: previewAnnotations,
+        threads: threads,
+      ),
+      choice: choice,
+      changes: changes,
+      passesCalls: passesCalls,
+    );
+    return SessionBackend._of(
+      _live,
+      await _projects.use(
+        root,
+        (project) => builtIn
+            ? project.startBuiltIn(session: session)
+            : project.start(session: session),
+      ),
+    );
+  }
 
   Future<BridgeAttachment> uploadAttachment(
     BridgeAttachmentKind kind,
@@ -513,7 +505,7 @@ class HostBackend(AgentHost host) implements HostCapabilities {
   Future<void> linkIssue(
     String root,
     String id,
-    BridgeIssueRef reference, {
+    IssueRef reference, {
     required String url,
     required String displayKey,
     required String title,
@@ -527,25 +519,22 @@ class HostBackend(AgentHost host) implements HostCapabilities {
       title: title,
     ),
   );
-  Future<void> unlinkIssue(String root, String id, BridgeIssueRef reference) =>
+  Future<void> unlinkIssue(String root, String id, IssueRef reference) =>
       _projects.use(
         root,
         (project) => project.unlinkIssue(id: id, reference: reference),
       );
   Future<void> linkPullRequest(String root, String id, String url) => _projects
       .use(root, (project) => project.linkPullRequest(id: id, url: url));
-  Future<void> unlinkPullRequest(
-    String root,
-    String id,
-    BridgePullRequestKey key,
-  ) => _projects.use(
-    root,
-    (project) => project.unlinkPullRequest(id: id, key: key),
-  );
+  Future<void> unlinkPullRequest(String root, String id, PullRequestKey key) =>
+      _projects.use(
+        root,
+        (project) => project.unlinkPullRequest(id: id, key: key),
+      );
   Future<void> watchPullRequest(
     String root,
     String id,
-    BridgePullRequestKey key, {
+    PullRequestKey key, {
     required bool watching,
   }) => _projects.use(
     root,
@@ -582,21 +571,19 @@ class HostBackend(AgentHost host) implements HostCapabilities {
       _host.providerStatuses();
   Future<void> refreshProvider(String instance) =>
       _host.refreshProvider(instance: instance);
-  BridgeUsagePeriod usagePeriod(int days) => _host.usagePeriod(days: days);
-  Future<BridgeUsageSummary> usage(
-    BridgeUsagePeriod period,
-    BridgeUsageRead how,
-  ) => _host.usage(period: period, how: how);
+  UsagePeriod usagePeriod(int days) => _host.usagePeriod(days: days);
+  Future<BridgeUsageSummary> usage(UsagePeriod period, UsageRead how) =>
+      _host.usage(period: period, how: how);
   Future<List<BridgeProviderLimits>> usageLimits({required bool fresh}) =>
       _host.usageLimitsOfHost(fresh: fresh);
-  Future<BridgeUsagePrices> usagePrices() => _host.usagePrices();
+  Future<UsagePrices> usagePrices() => _host.usagePrices();
   Future<void> setUsagePrices(BridgeUsagePriceChanges changes) =>
       _host.setUsagePrices(changes: changes);
   Future<bool> answerUsageAccess(String instance, {required bool allowed}) =>
       _host.answerUsageAccess(instance: instance, allowed: allowed);
   Future<void> changeUsageAccess(String instance, {required bool allowed}) =>
       _host.changeUsageAccess(instance: instance, allowed: allowed);
-  Future<BridgeResetCreditUse> useResetCredit(
+  Future<ResetCreditUse> useResetCredit(
     String instance,
     String? creditId, {
     String? source,
@@ -605,9 +592,9 @@ class HostBackend(AgentHost host) implements HostCapabilities {
     creditId: creditId,
     source: source,
   );
-  Future<List<BridgeSavedLimitSource>> limitSources() => _host.limitSources();
+  Future<List<SavedLimitSource>> limitSources() => _host.limitSources();
   Future<void> addLimitSource({
-    required BridgeLimitSourceKind kind,
+    required LimitSourceKind kind,
     required String? label,
     required String url,
     required String key,
@@ -633,11 +620,9 @@ class HostBackend(AgentHost host) implements HostCapabilities {
       _host.cancelWorkflow(runId: runId);
   Future<BridgeWorkflowDefinitions> workflowDefinitions() =>
       _host.workflowDefinitions();
-  Future<BridgeWorkflowWrite> saveWorkflowDefinition(
-    String name,
-    String source,
-  ) => _host.saveWorkflowDefinition(name: name, source: source);
-  Future<BridgeWorkflowWrite> deleteWorkflowDefinition(String name) =>
+  Future<WorkflowWrite> saveWorkflowDefinition(String name, String source) =>
+      _host.saveWorkflowDefinition(name: name, source: source);
+  Future<WorkflowWrite> deleteWorkflowDefinition(String name) =>
       _host.deleteWorkflowDefinition(name: name);
   Future<BridgeModelChoice?> textGenerationModel() =>
       _host.textGenerationModel();
@@ -738,10 +723,12 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
   }) => _session.send(
     text: text,
     steer: steer,
-    attachments: attachments,
-    reviewComments: reviewComments,
-    previewAnnotations: previewAnnotations,
-    threads: threads,
+    outgoing: BridgeOutgoing(
+      attachments: attachments,
+      reviewComments: reviewComments,
+      previewAnnotations: previewAnnotations,
+      threads: threads,
+    ),
     fresh: fresh,
     compact: compact,
   );
@@ -1069,7 +1056,7 @@ class GitBackend._(Future<GitCheckout> git, {Live<Object>? within}) {
     int limit = 50,
   }) async =>
       (await _git).remoteBranches(query: query, cursor: cursor, limit: limit);
-  Future<List<BridgePathEntry>> searchEntries(String query, int limit) async =>
+  Future<List<FileEntry>> searchEntries(String query, int limit) async =>
       (await _git).searchEntries(query: query, limit: limit);
   Future<void> switchTo(String name) async => (await _git).switch_(name: name);
   Future<void> createBranch(String name) async =>
@@ -1081,7 +1068,7 @@ class GitBackend._(Future<GitCheckout> git, {Live<Object>? within}) {
   }
 
   Stream<BridgeGitProgress> run(
-    BridgeGitAction action, {
+    GitAction action, {
     String? message,
     List<String>? files,
     bool featureBranch = false,
@@ -1107,9 +1094,8 @@ class GitBackend._(Future<GitCheckout> git, {Live<Object>? within}) {
     file: file,
     hideWhitespace: hideWhitespace,
   );
-  Future<BridgeResolvedPullRequest> resolvePullRequest(
-    String reference,
-  ) async => (await _git).resolvePullRequest(reference: reference);
+  Future<ResolvedPullRequest> resolvePullRequest(String reference) async =>
+      (await _git).resolvePullRequest(reference: reference);
   Future<BridgeCheckedOut> checkOutPullRequest(
     String reference, {
     required bool worktree,
@@ -1126,7 +1112,7 @@ class GitBackend._(Future<GitCheckout> git, {Live<Object>? within}) {
     repository: repository,
     public: public,
   );
-  Future<BridgeBranchCommits> branchCommits(String? baseRef) async =>
+  Future<BranchCommits> branchCommits(String? baseRef) async =>
       (await _git).branchCommits(baseRef: baseRef);
   Future<BridgePullRequestDetail> pullRequest(int number) async =>
       (await _git).pullRequest(number: number);
@@ -1135,14 +1121,14 @@ class GitBackend._(Future<GitCheckout> git, {Live<Object>? within}) {
   ) async => (await _git).pullRequests(filter: filter);
   Future<BridgeIssueListing> issues(BridgeIssueQuery query) async =>
       (await _git).issues(query: query);
-  Future<BridgeIssueDetail> issue(BridgeIssueRef reference) async =>
+  Future<BridgeIssueDetail> issue(IssueRef reference) async =>
       (await _git).issue(reference: reference);
   Future<BridgeIssueCommentPage> issueComments(
-    BridgeIssueRef reference,
+    IssueRef reference,
     String cursor,
   ) async => (await _git).issueComments(reference: reference, cursor: cursor);
   Future<void> commentOnIssue(
-    BridgeIssueRef reference,
+    IssueRef reference,
     String body, {
     String? audience,
   }) async => (await _git).commentOnIssue(
@@ -1151,7 +1137,7 @@ class GitBackend._(Future<GitCheckout> git, {Live<Object>? within}) {
     audience: audience,
   );
   Future<void> reactToIssue(
-    BridgeIssueRef reference, {
+    IssueRef reference, {
     String? subject,
     required String content,
     required bool reacted,
@@ -1161,17 +1147,14 @@ class GitBackend._(Future<GitCheckout> git, {Live<Object>? within}) {
     content: content,
     reacted: reacted,
   );
-  Future<List<BridgeIssueThread>> issueThreads(
-    BridgeIssueRef reference,
-  ) async => (await _git).issueThreads(reference: reference);
-  Future<void> updateIssue(
-    BridgeIssueRef reference,
-    BridgeIssueEdit edit,
-  ) async => (await _git).updateIssue(reference: reference, edit: edit);
-  Future<void> setIssueState(BridgeIssueRef reference, String state) async =>
+  Future<List<IssueThread>> issueThreads(IssueRef reference) async =>
+      (await _git).issueThreads(reference: reference);
+  Future<void> updateIssue(IssueRef reference, IssueEdit edit) async =>
+      (await _git).updateIssue(reference: reference, edit: edit);
+  Future<void> setIssueState(IssueRef reference, String state) async =>
       (await _git).setIssueState(reference: reference, state: state);
   Future<BridgeIssueCandidates> issueCandidates(
-    BridgeIssueScope scope, {
+    IssueScope scope, {
     String? query,
   }) async => (await _git).issueCandidates(scope: scope, query: query);
   Future<void> runPullRequestAction(
@@ -1206,13 +1189,12 @@ class GitBackend._(Future<GitCheckout> git, {Live<Object>? within}) {
       (await _git).reviewGuide(number: number);
   Future<void> generateReviewGuide(int number) async =>
       (await _git).generateReviewGuide(number: number);
-  Future<BridgePullRequestActivity> pullRequestActivity(int number) async =>
+  Future<PullRequestActivity> pullRequestActivity(int number) async =>
       (await _git).pullRequestActivity(number: number);
-  Future<BridgePullRequestArtifacts> pullRequestArtifacts(
-    BridgeArtifactPage at,
-  ) async => (await _git).pullRequestArtifacts(at: at);
+  Future<PullRequestArtifacts> pullRequestArtifacts(ArtifactPage at) async =>
+      (await _git).pullRequestArtifacts(at: at);
   Future<BridgeArtifactHtml?> pullRequestArtifactHtml(
-    BridgeArtifactPage at,
+    ArtifactPage at,
     int artifact,
     String updated,
   ) async => (await _git).pullRequestArtifactHtml(
@@ -1220,17 +1202,14 @@ class GitBackend._(Future<GitCheckout> git, {Live<Object>? within}) {
     artifact: artifact,
     updated: updated,
   );
-  Future<List<BridgeLineCount?>> pullRequestSizes(
-    List<BridgePullRequestAt> pulls,
-  ) async => (await _git).pullRequestSizes(pulls: pulls);
+  Future<List<LineCount?>> pullRequestSizes(List<PullRequestAt> pulls) async =>
+      (await _git).pullRequestSizes(pulls: pulls);
   Future<void> forgetPullRequest(int number) async =>
       (await _git).forgetPullRequest(number: number);
-  Future<BridgePullRequestStack?> pullRequestStack(int number) async =>
+  Future<PullRequestStack?> pullRequestStack(int number) async =>
       (await _git).pullRequestStack(number: number);
-  Future<void> updatePullRequest(
-    int number,
-    BridgePullRequestEdit edit,
-  ) async => (await _git).updatePullRequest(number: number, edit: edit);
+  Future<void> updatePullRequest(int number, PullRequestEdit edit) async =>
+      (await _git).updatePullRequest(number: number, edit: edit);
   Future<void> reactToPullRequest(
     int number, {
     String? subject,
@@ -1268,7 +1247,7 @@ class GitBackend._(Future<GitCheckout> git, {Live<Object>? within}) {
   );
   Future<void> submitPullRequestReview(
     int number,
-    BridgeReviewVerdict verdict,
+    ReviewVerdict verdict,
     String body, {
     List<BridgeLineComment> comments = const [],
     String? expectedHeadSha,

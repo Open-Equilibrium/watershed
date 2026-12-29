@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../format.dart';
-import '../rust/api/git.dart';
 import '../rust/api/thread.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -22,7 +22,7 @@ class const TurnHeader({
   required final VoidCallback? onRevert,
   final Widget? baseRef,
   final Widget? repositories,
-  required final ValueGetter<BridgeBranchCommits?> commits,
+  required final ValueGetter<BranchCommits?> commits,
   required final ValueGetter<String?> commitsProblem,
   required final String? commitUrl,
   required final ValueChanged<String> onOpenUrl,

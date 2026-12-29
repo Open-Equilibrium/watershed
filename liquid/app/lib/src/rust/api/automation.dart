@@ -15,7 +15,7 @@ import 'templates.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
-PlatformInt64 mostRowsTogether() =>
+int mostRowsTogether() =>
     RustLib.instance.api.crateApiAutomationMostRowsTogether();
 
 class BridgeAssign {
@@ -57,7 +57,7 @@ class BridgeAssignedRow {
   final String table;
   final String row;
   final String automation;
-  final PlatformInt64 at;
+  final int at;
   final String title;
   final List<BridgeOtherRow> others;
 
@@ -210,18 +210,18 @@ class BridgeFill {
 }
 
 class BridgeLastRun {
-  final PlatformInt64 at;
-  final PlatformInt64 set_;
-  final PlatformInt64 added;
-  final PlatformInt64 pages;
-  final PlatformInt64 notified;
-  final PlatformInt64 kept;
-  final PlatformInt64 assigned;
-  final PlatformInt64 skipped;
-  final PlatformInt64 filled;
-  final PlatformInt64 unsure;
-  final PlatformInt64 changed;
-  final PlatformInt64 threads;
+  final int at;
+  final int set_;
+  final int added;
+  final int pages;
+  final int notified;
+  final int kept;
+  final int assigned;
+  final int skipped;
+  final int filled;
+  final int unsure;
+  final int changed;
+  final int threads;
   final String? stopped;
 
   const BridgeLastRun({
@@ -490,7 +490,7 @@ class BridgePlannedStep {
   final String? waits;
   final List<BridgeField> fields;
   final List<BridgePlannedRow> rows;
-  final PlatformInt64 more;
+  final int more;
 
   const BridgePlannedStep({
     required this.what,
@@ -939,7 +939,7 @@ class BridgeWorker {
   final BridgeNamedAgent? agent;
   final String assignment;
   final bool shared;
-  final PlatformInt64 rows;
+  final int rows;
 
   const BridgeWorker({
     required this.host,

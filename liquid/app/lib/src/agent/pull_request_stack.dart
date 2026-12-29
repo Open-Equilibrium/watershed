@@ -7,6 +7,7 @@ import '../format.dart';
 import '../menu.dart';
 import '../owned_subtree.dart';
 import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -22,7 +23,7 @@ final class StackRead {
   const StackRead.failed([this.stack]) : checking = false, failed = true;
   const StackRead.of(this.stack) : checking = false, failed = false;
 
-  final BridgePullRequestStack? stack;
+  final PullRequestStack? stack;
   final bool checking;
   final bool failed;
 
@@ -41,11 +42,11 @@ final class StackRead {
   }
 }
 
-final class StackScope(final BridgePullRequestStack stack, final int number) {
+final class StackScope(final PullRequestStack stack, final int number) {
   late final int position =
       stack.layers.indexWhere((layer) => layer.number == number) + 1;
 
-  late final BridgeStackLayer? selected = position == 0
+  late final StackLayer? selected = position == 0
       ? null
       : stack.layers[position - 1];
 
@@ -72,7 +73,7 @@ final class StackScope(final BridgePullRequestStack stack, final int number) {
       unmerged.isNotEmpty &&
       unmerged.every((layer) => layer.state == 'open' && layer.headSha != null);
 
-  BridgeStackHeads headsOf(List<BridgeStackLayer> layers) => BridgeStackHeads(
+  BridgeStackHeads headsOf(List<StackLayer> layers) => BridgeStackHeads(
     number: stack.number,
     heads: [
       for (final layer in layers)
@@ -351,7 +352,7 @@ class _PullRequestStackMenuState() extends State<PullRequestStackMenu> {
   }
 }
 
-class const _Layer(final BridgeStackLayer layer) extends StatelessWidget {
+class const _Layer(final StackLayer layer) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;

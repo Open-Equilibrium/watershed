@@ -17,6 +17,7 @@ NOT_ON_WINDOWS = re.compile(
 MOST_ENTRIES = 20_000
 LARGEST_ARCHIVE = 1024 ** 3
 LARGEST_UNPACKED = 2 * LARGEST_ARCHIVE
+TEST_ENTRY = b"META_HARNESS_TEST_RELEASES"
 LIMITS = ["MOST_ENTRIES", "LARGEST_ARCHIVE", "LARGEST_UNPACKED"]
 
 
@@ -79,6 +80,8 @@ def package(args):
         for program, source_file in [("meta", args.meta), ("meta-launcher", args.launcher), ("liq", args.liq)]:
             binary = stage / "bin" / (program + (".exe" if windows else ""))
             shutil.copyfile(source_file, binary)
+            if TEST_ENTRY in binary.read_bytes():
+                raise ValueError(f"{source_file} was built for tests: it trusts keys and releases from its environment")
             binary.chmod(0o755)
         (stage / "bundle-info").write_bytes(f"{version}\n{platform}\n".encode())
         shutil.copytree(source, stage / "lib/meta-harness" / args.t3.name, symlinks=True)

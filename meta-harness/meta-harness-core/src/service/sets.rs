@@ -8,10 +8,11 @@ use serde_json::{Value, json};
 use tokio::sync::{Notify, OwnedMutexGuard, oneshot};
 use tokio::time::Instant;
 
-use super::{Shared, agents, calls::Begins, carry, carry::LAST_RETRY, to, tools};
+use super::{Shared, agents, carry, carry::LAST_RETRY, to, tools};
 use crate::device_threads::{Pairing, Starting};
 use crate::host::{HostThread, scheduled_tasks, workflows};
 use crate::instruction_sources::{self, Found};
+use crate::requests::Begins;
 use crate::store::Store;
 use crate::t3::{Client, Using};
 use crate::thread_sets::{self, Binding, Offered};
@@ -767,26 +768,32 @@ pub(super) async fn switch(
     switched.await
 }
 
-pub(super) async fn before(shared: &Shared, begins: Begins<'_>) -> Result<(), String> {
+pub(crate) struct Asked(());
+
+pub(super) async fn before(shared: &Shared, begins: Begins<'_>) -> Result<Asked, String> {
     match begins {
-        Begins::Nothing | Begins::Checked => Ok(()),
-        Begins::Turn(thread) => before_turn(shared, thread).await,
+        Begins::Nothing | Begins::Checked => {}
+        Begins::Turn(thread) => before_turn(shared, thread).await?,
         Begins::Answer(thread) => {
             let (client, store) = (&shared.host.client, &shared.store);
             shared
                 .thread_sets
                 .before_answer(client, store, thread)
-                .await
+                .await?;
         }
         Begins::Workflow(run) => {
             let (client, store) = (&shared.host.client, &shared.store);
-            shared.thread_sets.before_workflow(client, store, run).await
+            shared
+                .thread_sets
+                .before_workflow(client, store, run)
+                .await?;
         }
         Begins::Routine(id) => {
             let tasks = shared.host.scheduled_tasks().await?;
-            before_run(shared, &scheduled_tasks::find(&tasks, id)?).await
+            before_run(shared, &scheduled_tasks::find(&tasks, id)?).await?;
         }
     }
+    Ok(Asked(()))
 }
 
 pub(super) async fn before_turn(shared: &Shared, thread: &str) -> Result<(), String> {

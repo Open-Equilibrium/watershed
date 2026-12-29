@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use tokio::sync::watch;
 
 use super::Thread;
+use crate::git::optional;
 use crate::t3::{Projection, millis};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -346,7 +347,7 @@ fn span(
         return (None, None, None);
     }
     let stop = stoppable(record, active)
-        .then(|| str_of(&record["id"]))
+        .then(|| optional(&record["id"]))
         .flatten();
     (started, completed.filter(|_| !active), stop)
 }
@@ -524,10 +525,6 @@ pub(super) fn status_of(thread: &Value) -> Option<&str> {
         .or_else(|| thread["status"].as_str())
 }
 
-pub(super) fn str_of(value: &Value) -> Option<String> {
-    value.as_str().map(str::to_owned)
-}
-
 impl Thread {
     pub async fn lineage(&self) -> Result<Lineage, String> {
         let family = self
@@ -553,7 +550,7 @@ impl Thread {
             .as_object()
             .into_iter()
             .flatten()
-            .filter_map(|(id, title)| Some((id.clone(), str_of(title)?)))
+            .filter_map(|(id, title)| Some((id.clone(), optional(title)?)))
             .collect();
         Ok(derive(&self.state().projection, shells, &titles).lineage)
     }
@@ -615,7 +612,7 @@ impl Thread {
             .projection
             .provider_sessions
             .iter()
-            .filter_map(|session| str_of(&session["id"]))
+            .filter_map(|session| optional(&session["id"]))
             .collect();
         for session in sessions {
             self.client
@@ -686,7 +683,7 @@ impl Thread {
                 "subagentId": subagent,
             })
         };
-        match (record["origin"].as_str(), str_of(&record["childThreadId"])) {
+        match (record["origin"].as_str(), record["childThreadId"].as_str()) {
             (Some("app_owned"), Some(child)) => {
                 if !record["runId"].is_null() {
                     let _ = self.client.dispatch(stop(&record["runId"])).await;

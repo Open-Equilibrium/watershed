@@ -16,9 +16,9 @@ import 'package:liquid/src/diff/stacked_diff.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
-import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'fake_backend.dart';
@@ -296,10 +296,10 @@ void main() {
     await show(tester, turns: twoTurns);
     project.session.gitBackend
       ..branchFiles = [fileOf('feature.txt')]
-      ..commits = BridgeBranchCommits(
+      ..commits = BranchCommits(
         commits: [
-          BridgeBranchCommit(sha: 'abcdef1234567890', subject: 'Add the form'),
-          BridgeBranchCommit(sha: '1234567abcdef890', subject: 'Start it'),
+          BranchCommit(sha: 'abcdef1234567890', subject: 'Add the form'),
+          BranchCommit(sha: '1234567abcdef890', subject: 'Start it'),
         ],
         truncated: true,
       );

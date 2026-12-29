@@ -167,7 +167,7 @@ async fn remote_branches_carry_the_pull_request_that_is_open_on_them_from_any_pa
         ("pullRequests.list", Reply::Fail(unavailable)),
     ])
     .await;
-    let mut page = git.remote_branches(" ", 0, 50).await.unwrap();
+    let mut page = git.remote_branch_page(" ", 0, 50).await.unwrap();
     let pulls = git.branch_pull_requests().await.unwrap();
     pulls.attach(&mut page);
     let shown: Vec<_> = page

@@ -254,3 +254,9 @@
 .deep { width: 40px; height: 90px; background: #00f; transform: translateZ(-20px) rotateY(-50deg); } .near { width: 90px; height: 20px; background: #0a0; transform: translateZ(25px); }
 ---
 <div className="page"><div className="scene"><div className="outer"><div className="inner"><div className="deep" /><div className="near" /></div></div></div></div>
+
+=== a-group-with-a-clip paint=5
+.group { position: relative; height: 90px; } .group > div { position: absolute; left: 20px; top: 10px; width: 80px; height: 60px; transform-style: preserve-3d; transform: rotateY(30deg); } .group + .group > div { clip: rect(0, 50px, 40px, 0); }
+.a { width: 80px; height: 60px; background: #00f; transform: rotateY(40deg); } .b { width: 80px; height: 30px; margin-top: -60px; background: #0a0; transform: rotateY(-40deg); }
+---
+<div className="page"><div className="group"><div><div className="a" /><div className="b" /></div></div><div className="group"><div><div className="a" /><div className="b" /></div></div></div>

@@ -96,8 +96,8 @@ class BridgeRun {
 
 class BridgeSectionEdit {
   final BridgeSectionEditKind kind;
-  final PlatformInt64 at;
-  final PlatformInt64 end;
+  final int at;
+  final int end;
   final String text;
   final BridgeTextStyle style;
   final List<BridgeMark> marks;

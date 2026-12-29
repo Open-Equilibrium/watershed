@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../rust/api/workflows.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../theme/icons.dart';
 import '../theme/text_figures.dart';
@@ -32,7 +33,7 @@ class _WorkflowDefinitionsViewState() extends State<WorkflowDefinitionsView> {
   int _reads = 0;
   final _name = TextEditingController();
   bool _naming = false;
-  ({String? at, bool deleted, List<BridgeWorkflowProblem> problems})? _refusal;
+  ({String? at, bool deleted, List<WorkflowProblem> problems})? _refusal;
 
   @override
   void initState() {
@@ -73,7 +74,7 @@ class _WorkflowDefinitionsViewState() extends State<WorkflowDefinitionsView> {
     _open(_script.hasMatch(wanted) ? wanted : '$wanted.ts');
   }
 
-  Future<BridgeWorkflowWrite> _save(String name, String source) async {
+  Future<WorkflowWrite> _save(String name, String source) async {
     final saved = await widget.host.saveWorkflowDefinition(name, source);
     if (saved.changed) unawaited(_read());
     return saved;
@@ -115,7 +116,7 @@ class _WorkflowDefinitionsViewState() extends State<WorkflowDefinitionsView> {
           () => _refusal = (
             at: file.name,
             deleted: false,
-            problems: [BridgeWorkflowProblem(message: '$error')],
+            problems: [WorkflowProblem(message: '$error')],
           ),
         );
       }
@@ -141,7 +142,7 @@ class _WorkflowDefinitionsViewState() extends State<WorkflowDefinitionsView> {
       if (_error case final error?)
         ProblemList(
           title: 'Could not read the workflow files',
-          problems: [BridgeWorkflowProblem(message: error)],
+          problems: [WorkflowProblem(message: error)],
         ),
       if (refusal != null)
         ProblemList(
@@ -320,8 +321,8 @@ class const _Editor({
   super.key,
   required final String name,
   required final String source,
-  required final List<BridgeWorkflowProblem> onDisk,
-  required final Future<BridgeWorkflowWrite> Function(String source) onSave,
+  required final List<WorkflowProblem> onDisk,
+  required final Future<WorkflowWrite> Function(String source) onSave,
   required final Future<void> Function()? onDelete,
   required final Map<String, String> drafts,
 }) extends StatefulWidget {
@@ -338,7 +339,7 @@ class _EditorState() extends State<_Editor> {
   bool _deleting = false;
   bool _savedOnce = false;
   bool _written = false;
-  List<BridgeWorkflowProblem> _problems = const [];
+  List<WorkflowProblem> _problems = const [];
   String? _failure;
 
   @override
@@ -462,7 +463,7 @@ class _EditorState() extends State<_Editor> {
           if (_failure case final failure?)
             ProblemList(
               title: 'Could not save',
-              problems: [BridgeWorkflowProblem(message: failure)],
+              problems: [WorkflowProblem(message: failure)],
             ),
           Expanded(
             child: Padding(
@@ -490,7 +491,7 @@ class _EditorState() extends State<_Editor> {
 class const ProblemList({
   super.key,
   required final String title,
-  required final List<BridgeWorkflowProblem> problems,
+  required final List<WorkflowProblem> problems,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
