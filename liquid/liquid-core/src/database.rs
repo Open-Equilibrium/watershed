@@ -277,7 +277,7 @@ pub(crate) struct Index {
     pub(crate) changed: HashMap<String, u64>,
     pub(crate) orders: Remembered<Arc<[usize]>>,
     pub(crate) totals: Remembered<Vec<Totalled>>,
-    pub(crate) distinct: Vec<(String, Arc<Distinct>)>,
+    pub(crate) distinct: Vec<(String, Option<Arc<Distinct>>)>,
 }
 
 pub(crate) struct Away {
@@ -324,8 +324,9 @@ impl Index {
         let step = self.rows.len().div_ceil(SAMPLED_ROWS).max(1);
         let sampled = self.rows.iter().step_by(step).map(Indexed::memory);
         let (count, bytes) = sampled.fold((0, 0), |(count, all), row| (count + 1, all + row));
-        let distinct = self.distinct.iter().map(|(_, known)| known.memory());
-        let kept = self.orders.memory() + distinct.sum::<usize>();
+        let distinct = self.distinct.iter().filter_map(|(_, known)| known.as_ref());
+        let distinct: usize = distinct.map(|known| known.memory()).sum();
+        let kept = self.orders.memory() + self.totals.memory() + distinct;
         self.rows.len() * bytes / count.max(1) + self.values + kept
     }
 
@@ -570,15 +571,31 @@ impl Index {
         }
         for (field, known) in &mut self.distinct {
             let cells = self.rows[from..].iter().map(|row| row.cells.get(field));
-            Arc::make_mut(known).place(from, was.iter().copied().zip(cells));
+            if let Some(known) = known {
+                Arc::make_mut(known).place(from, was.iter().copied().zip(cells));
+            }
         }
-        self.distinct.retain(|(_, known)| known.repeats());
+        self.keep_lasting();
+    }
+
+    fn keep_lasting(&mut self) {
+        let lasts = |known: &Arc<Distinct>| known.lasts();
+        self.distinct
+            .retain(|(_, known)| known.as_ref().is_none_or(lasts));
+        self.drop_outdated();
     }
 
     fn renew(&mut self, field: &str) {
         self.stamp = stamp();
         self.changed.insert(field.to_owned(), self.stamp);
         self.distinct.retain(|(known, _)| known != field);
+        self.drop_outdated();
+    }
+
+    pub(crate) fn forget(&mut self, field: &FieldId) {
+        self.renew(field.as_str());
+        self.changed.remove(field.as_str());
+        self.placed = self.stamp;
     }
 
     fn touch(&mut self, at: usize, field: &str) {
@@ -587,10 +604,10 @@ impl Index {
             None => drop(self.changed.insert(field.to_owned(), self.stamp)),
         }
         let mut known = self.distinct.iter_mut();
-        if let Some((_, known)) = known.find(|(known, _)| known == field) {
+        if let Some((_, Some(known))) = known.find(|(known, _)| known == field) {
             Arc::make_mut(known).set(at, self.rows[at].cells.get(field));
         }
-        self.distinct.retain(|(_, known)| known.repeats());
+        self.keep_lasting();
     }
 
     fn replace(&mut self, at: usize, read: Indexed) {

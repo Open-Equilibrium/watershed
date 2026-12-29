@@ -6,7 +6,8 @@ use crate::distinct::NUMBERED;
 use crate::row_order::KEYED;
 use crate::total::SUMMED;
 use crate::{
-    Cell, FieldTotal, GroupUnit, NumberFormat, NumberStyle, RowQuery, SubGrouping, TabSetup, Total,
+    Cell, FieldTotal, Filter, GroupUnit, Match, NumberFormat, NumberStyle, RowQuery, SubGrouping,
+    TabSetup, Total,
 };
 
 fn visited<T>(run: impl FnOnce() -> T) -> [usize; 4] {
@@ -111,6 +112,90 @@ fn a_large_table_visits_only_the_rows_a_change_touches() {
     change(w, hours, Cell::Number(0.0));
     let [.., added] = visited(|| assert_ne!(summed(w, 0), known));
     assert!(added > all, "{added}");
+}
+
+#[test]
+fn a_filtered_board_reads_the_cells_it_shows() {
+    let mut tasks = tasks();
+    let (table, title) = (&tasks.tasks, &tasks.title);
+    let w = &mut tasks.workspace;
+    let files = field(w, table, "Files", FieldKind::File);
+    for (matches, first, found) in [
+        (Match::Is(Cell::Text("Task 7".into())), 1, 1),
+        (Match::IsNot(Cell::Text("Task 7".into())), 120, 119),
+    ] {
+        let mut query = RowQuery {
+            filters: vec![Filter {
+                field: title.clone(),
+                matches,
+            }],
+            limit: 1,
+            ..every_row()
+        };
+        let mut read = |start| {
+            query.start = start;
+            let [numbered, ..] = visited(|| w.groups(table, &query, title).unwrap());
+            numbered
+        };
+        assert_eq!([read(0), read(1), read(0)], [first, found, found]);
+    }
+    let refused = visited(|| assert!(w.groups(table, &every_row(), &files).is_err()));
+    assert_eq!(refused, [0; 4]);
+}
+
+#[test]
+fn what_is_remembered_goes_with_the_text_and_fields_it_was_read_from() {
+    let mut tasks = tasks();
+    let table = tasks.tasks.clone();
+    let w = &mut tasks.workspace;
+    let row = w.row_ids(&table, &every_row()).unwrap()[0].clone();
+    let query = RowQuery {
+        totals: vec![FieldTotal {
+            field: tasks.hours.clone(),
+            total: Total::Sum,
+        }],
+        ..every_row()
+    };
+    let mut lasting = None;
+    for at in 0..10 {
+        let note = field(w, &table, "Note", FieldKind::Text);
+        let mut write = |text: String| {
+            let set = Mutation::SetCell {
+                block: table.clone(),
+                row: row.clone(),
+                field: note.clone(),
+                value: Cell::Text(text),
+            };
+            apply(w, set).unwrap();
+            w.groups(&table, &query, &note).unwrap();
+            w.table_index(&table).unwrap().1.memory()
+        };
+        let short = write("a".into());
+        let long = write(format!("{at}{}", "b".repeat(30_000)));
+        assert!(long >= short + 30_000, "{long} after {short}");
+        let cleared = write("c".into());
+        assert!(cleared < short + 5_000, "{cleared} after {short}");
+        let remove = Mutation::RemoveField {
+            block: table.clone(),
+            field: note,
+        };
+        apply(w, remove).unwrap();
+        let (_, index) = w.table_index(&table).unwrap();
+        assert!(index.distinct.iter().all(|(_, known)| known.is_none()));
+        let kept = (index.changed.len(), index.distinct.len());
+        assert_eq!(*lasting.get_or_insert(kept), kept);
+    }
+    w.rows(&table, &query).unwrap();
+    let summed = w.table_index(&table).unwrap().1.totals.memory();
+    let set = Mutation::SetCell {
+        block: table.clone(),
+        row,
+        field: tasks.hours,
+        value: Cell::Number(1_000.0),
+    };
+    apply(w, set).unwrap();
+    let left = w.table_index(&table).unwrap().1.totals.memory();
+    assert!(left == 0 && summed > 0, "{left} of {summed}");
 }
 
 fn read_anew<T>(

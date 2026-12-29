@@ -77,6 +77,19 @@ pub(crate) struct Places<'a> {
     empty: bool,
 }
 
+pub(crate) fn groupable(field: &Field) -> Result<(), Error> {
+    match field.kind {
+        FieldKind::Checkbox
+        | FieldKind::Select
+        | FieldKind::Formula
+        | FieldKind::Text
+        | FieldKind::Number
+        | FieldKind::Date
+        | FieldKind::Link => Ok(()),
+        _ => Err(Error::WrongKind),
+    }
+}
+
 impl<'a> Places<'a> {
     pub(crate) fn new(
         field: &Field,
@@ -91,12 +104,10 @@ impl<'a> Places<'a> {
                 let options = options.map(|option| Cell::Select(option.id.clone()));
                 std::iter::once(Cell::Empty).chain(options).collect()
             }
-            FieldKind::Formula
-            | FieldKind::Text
-            | FieldKind::Number
-            | FieldKind::Date
-            | FieldKind::Link => vec![Cell::Empty],
-            _ => return Err(Error::WrongKind),
+            _ => {
+                groupable(field)?;
+                vec![Cell::Empty]
+            }
         };
         let options = field.options.iter().map(|option| option.id.to_string());
         Ok(Self {
@@ -214,6 +225,11 @@ impl Split {
 
     pub(crate) fn len(&self) -> usize {
         self.order.len()
+    }
+
+    pub(crate) fn memory(&self) -> usize {
+        let held = self.held.iter().map(|held| held.len() + 3).sum::<usize>();
+        (held + self.order.len()) * size_of::<usize>()
     }
 
     pub(crate) fn members<T: Copy>(&self, rows: impl Iterator<Item = (usize, T)>) -> Vec<Vec<T>> {

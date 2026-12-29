@@ -2,13 +2,14 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use crate::Cell;
-use crate::database::ID_BYTES;
 
 pub(crate) type Values<'a> = Vec<Option<&'a Cell>>;
 
 #[derive(Clone, Default)]
 pub(crate) struct Distinct {
     known: HashMap<Cell, u32>,
+    bytes: usize,
+    text: bool,
     rows: Vec<u32>,
 }
 
@@ -18,6 +19,13 @@ thread_local! {
 }
 
 impl Distinct {
+    pub(crate) fn blank(rows: usize) -> Self {
+        Self {
+            rows: vec![0; rows],
+            ..Self::default()
+        }
+    }
+
     fn number(&mut self, cell: Option<&Cell>) -> u32 {
         #[cfg(test)]
         NUMBERED.set(NUMBERED.get() + 1);
@@ -28,6 +36,8 @@ impl Distinct {
             return known;
         }
         let next = self.known.len() as u32 + 1;
+        self.bytes += size_of::<(Cell, u32)>() + cell.held_bytes();
+        self.text |= matches!(cell, Cell::Text(_));
         self.known.insert(cell.clone(), next);
         next
     }
@@ -80,13 +90,12 @@ impl Distinct {
         values
     }
 
-    pub(crate) fn repeats(&self) -> bool {
-        self.known.len() <= 16 + self.rows.len() / 8
+    pub(crate) fn lasts(&self) -> bool {
+        !self.text && self.known.len() <= 16 + self.rows.len() / 8
     }
 
     pub(crate) fn memory(&self) -> usize {
-        let value = size_of::<(Cell, u32)>() + ID_BYTES;
-        self.rows.len() * size_of::<u32>() + self.known.len() * value
+        self.rows.len() * size_of::<u32>() + self.bytes
     }
 }
 

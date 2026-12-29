@@ -384,6 +384,7 @@ impl<S: Store> Workspace<S> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let query = &database_query::checked(&database, query, self.today())?;
         let grouped = [database.field(field)?];
+        grouping::groupable(grouped[0])?;
         self.read_linked(&Permission::Owner, table, &grouped)?;
         let by_formula = database_query::computes(&database, query, &grouped);
         let (groups, rows, uses) = if by_formula
@@ -414,7 +415,7 @@ impl<S: Store> Workspace<S> {
             let gone = self.gone_links(&Permission::Owner, table, links)?;
             let (_, index) = self.database_index(table)?;
             let order = index.order(&database, query, gone.clone());
-            let cells = index.distinct(field);
+            let cells = index.distinct(field, &order);
             let places = self.places(table, grouped[0], query.unit, query.empty_groups)?;
             let rows = order.window(0, usize::MAX).map(|at| (cells.at(at), at));
             let (mut groups, split) = grouping::groups(places, query, cells.values(), rows);
@@ -447,6 +448,7 @@ impl<S: Store> Workspace<S> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let query = &database_query::checked(&database, query, self.today())?;
         let grouped = [database.field(field)?, database.field(&sub.field)?];
+        grouped.into_iter().try_for_each(grouping::groupable)?;
         self.read_linked(&Permission::Owner, table, &grouped)?;
         let limit = query.limit;
         let mut found = if database_query::computes(&database, query, &grouped) {
@@ -466,7 +468,7 @@ impl<S: Store> Workspace<S> {
             let gone = self.gone_links(&Permission::Owner, table, links)?;
             let (_, index) = self.database_index(table)?;
             let order = index.order(&database, query, gone);
-            let cells = [field, &sub.field].map(|field| index.distinct(field));
+            let cells = [field, &sub.field].map(|field| index.distinct(field, &order));
             let places = self.both_places(table, grouped, query.unit, query.empty_groups)?;
             let rows = order.window(0, usize::MAX);
             let rows = rows.map(|at| (cells.each_ref().map(|c| c.at(at)), at));

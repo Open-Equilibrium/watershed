@@ -174,9 +174,7 @@ impl std::hash::Hash for Cell {
             Self::Options(options) => options.hash(state),
             Self::Checkbox(ticked) => ticked.hash(state),
             Self::Links(rows) => rows.hash(state),
-            Self::Files(files) => files.iter().for_each(|file| file.name.hash(state)),
-            Self::Id(id) => id.number.hash(state),
-            Self::Empty | Self::Agent(_) => {}
+            Self::Empty | Self::Files(_) | Self::Agent(_) | Self::Id(_) => {}
         }
     }
 }

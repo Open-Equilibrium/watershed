@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::database::Database;
+use crate::database::{Database, ID_BYTES};
 use crate::database_query::{QueryRow, is_formula};
 use crate::mean::mean;
 use crate::{
@@ -72,6 +72,14 @@ pub(crate) fn over_formula(database: &Database, totals: &[FieldTotal]) -> bool {
     fields(totals)
         .iter()
         .any(|field| is_formula(database, field))
+}
+
+pub(crate) fn memory((_, value): &(FieldId, Value)) -> usize {
+    let text = match value {
+        Value::Text(text) => text.len(),
+        _ => 0,
+    };
+    size_of::<(FieldId, Value)>() + ID_BYTES + text
 }
 
 pub(crate) fn compute<R: QueryRow>(

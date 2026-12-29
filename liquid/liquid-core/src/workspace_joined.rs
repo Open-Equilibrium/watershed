@@ -289,6 +289,7 @@ impl<S: Store> Workspace<S> {
         groups: &[&FieldId],
     ) -> Result<usize, Error> {
         for column in groups {
+            grouping::groupable(plan.database.field(column)?)?;
             for (table, field) in plan.linking(column) {
                 self.read_target(&plan.from.reader, table, field)?;
             }

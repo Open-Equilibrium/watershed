@@ -4,6 +4,7 @@ use automerge::{ActorId, AutoCommit, ObjId, ObjType, ReadDoc};
 use super::wander::Dice;
 use super::*;
 use crate::database::{self, Index, ROWS_SOUGHT};
+use crate::row_order::Order;
 use crate::values::MAX_VALUES;
 use crate::{Cell, RowId};
 
@@ -125,7 +126,8 @@ fn change(doc: &mut AutoCommit, dice: &mut Dice) {
 
 fn stands(index: &mut Index, field: &str) -> (u64, Vec<(String, Option<Cell>)>) {
     let field = crate::FieldId::stored(field);
-    let cells = index.distinct(&field);
+    let all = Order::Stored(index.rows.len());
+    let cells = index.distinct(&field, &all);
     let values = cells.values();
     let cells = cells.rows().map(|(value, _)| values[value].cloned());
     let rows = index.row_ids().into_iter().map(|row| row.to_string());

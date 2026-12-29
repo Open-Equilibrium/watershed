@@ -204,6 +204,16 @@ impl<T: Clone> Remembered<T> {
     }
 }
 
+impl Remembered<Vec<Totalled>> {
+    pub(crate) fn memory(&self) -> usize {
+        let held = |(asked, _, totals): &(Asked, u64, Vec<Totalled>)| {
+            let totals = totals.iter().flatten();
+            asked.split.memory() + totals.map(total::memory).sum::<usize>()
+        };
+        self.0.iter().map(held).sum()
+    }
+}
+
 impl Remembered<Arc<[usize]>> {
     pub(crate) fn memory(&self) -> usize {
         let rows: usize = self.0.iter().map(|(.., rows)| rows.len()).sum();
@@ -253,6 +263,14 @@ impl Index {
         }
     }
 
+    pub(crate) fn drop_outdated(&mut self) {
+        let mut totals = std::mem::take(&mut self.totals);
+        totals
+            .0
+            .retain(|(asked, read, _)| self.version_for(asked) == *read);
+        self.totals = totals;
+    }
+
     pub(crate) fn order(&mut self, database: &Database, query: &RowQuery, gone: Gone) -> Order {
         let asked = Asked::new(database, query, gone);
         if asked.filters.is_empty() && asked.sorts.is_empty() && asked.search.is_none() {
@@ -265,17 +283,26 @@ impl Index {
         }))
     }
 
-    pub(crate) fn distinct(&mut self, field: &FieldId) -> Arc<Distinct> {
+    pub(crate) fn distinct(&mut self, field: &FieldId, order: &Order) -> Arc<Distinct> {
         let mut known = self.distinct.iter();
-        if let Some((_, known)) = known.find(|(known, _)| known == field.as_str()) {
+        let known = known.position(|(known, _)| known == field.as_str());
+        if let Some((_, Some(known))) = known.map(|at| &self.distinct[at]) {
             return known.clone();
         }
-        let cells = self.rows.iter().map(|row| row.value(field));
-        let made: Arc<Distinct> = Arc::new(cells.collect());
+        let all = Order::Stored(self.rows.len());
+        let few = order.len() * 2 < all.len();
+        let read = if few || known.is_some() { order } else { &all };
+        let mut made = Distinct::blank(all.len());
+        for at in read.window(0, usize::MAX) {
+            made.set(at, self.rows[at].value(field).as_deref());
+        }
+        let made = Arc::new(made);
         let totals = &mut self.totals.0;
         totals.retain(|(asked, ..)| asked.grouped.as_ref() != Some(field));
-        if made.repeats() {
-            self.distinct.insert(0, (field.to_string(), made.clone()));
+        if read.len() == all.len() {
+            known.map(|at| self.distinct.remove(at));
+            let kept = made.lasts().then(|| made.clone());
+            self.distinct.insert(0, (field.to_string(), kept));
             self.distinct.truncate(KEPT);
         }
         made
@@ -309,7 +336,7 @@ impl Index {
             });
             members.collect()
         };
-        match grouped.is_none_or(|(_, cells)| cells.repeats()) {
+        match grouped.is_none_or(|(_, cells)| cells.lasts()) {
             true => self.totals.recall(asked, version, read),
             false => read(&asked),
         }
