@@ -15,7 +15,8 @@ mod views;
 
 use std::collections::BTreeSet;
 
-use allocated::{Counting, asked};
+use allocated::{ASKED, Counting, asked};
+use common::change::{change, change_of, made, pair, same};
 use common::*;
 use liquid_core::{
     AreaId, BlockId, CommentId, Created, Error, FieldId, FieldKind, Mutation as M, OptionId,
@@ -285,7 +286,9 @@ impl Repeated {
             let mut made = None;
             let mut kinds = BTreeSet::new();
             self.run(&mut w, name, &mut |w, at| {
+                let before = ASKED.get();
                 let mutation = turn(at, made.as_ref());
+                ASKED.set(before);
                 if at < 2 {
                     kinds.insert(kind(&mutation));
                 }

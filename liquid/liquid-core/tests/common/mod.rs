@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+pub mod change;
 pub mod desk;
 mod worker;
 
