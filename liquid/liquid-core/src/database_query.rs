@@ -5,7 +5,6 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::database::{self, Database, Index, Indexed, Row, valid_date};
-use crate::grouping::{self, Group, Places, SubGrouping, SubGroups};
 use crate::moving_date::{self, MovingDate, Today};
 use crate::row_order::{Key, Keys, Order, arranged, positions};
 use crate::shown_id;
@@ -163,12 +162,19 @@ pub struct Rows {
     pub uses: Vec<crate::Used>,
 }
 
+impl Index {
+    pub(crate) fn shown(&self, database: &Database, rows: &[usize]) -> Vec<Row> {
+        let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
+        let rows = rows.iter().map(|&at| shown(&live, &self.rows[at]));
+        rows.collect()
+    }
+}
+
 pub(crate) fn rows(index: &Index, database: &Database, query: &RowQuery, order: &Order) -> Rows {
-    let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
-    let window = order.window(query.start, query.limit);
+    let window: Vec<usize> = order.window(query.start, query.limit).collect();
     Rows {
         count: order.len(),
-        rows: window.map(|at| shown(&live, &index.rows[at])).collect(),
+        rows: index.shown(database, &window),
         totals: Vec::new(),
         uses: Vec::new(),
     }
@@ -232,10 +238,29 @@ pub(crate) trait QueryRow {
     fn number(&self, field: &FieldId) -> Option<f64> {
         database::number(self.stored(field), self.computed(field))
     }
-    fn into_row(self, live: &[&FieldId]) -> Row;
 }
 
-impl QueryRow for &Indexed {
+impl<R: QueryRow> QueryRow for &R {
+    const COMPUTED: bool = R::COMPUTED;
+
+    fn id(&self) -> &RowId {
+        (**self).id()
+    }
+
+    fn stored(&self, field: &FieldId) -> Option<&Cell> {
+        (**self).stored(field)
+    }
+
+    fn computed(&self, field: &FieldId) -> Option<&crate::Value> {
+        (**self).computed(field)
+    }
+
+    fn value(&self, field: &FieldId) -> Option<Cow<'_, Cell>> {
+        (**self).value(field)
+    }
+}
+
+impl QueryRow for Indexed {
     const COMPUTED: bool = false;
 
     fn id(&self) -> &RowId {
@@ -252,10 +277,6 @@ impl QueryRow for &Indexed {
 
     fn value(&self, field: &FieldId) -> Option<Cow<'_, Cell>> {
         self.stored(field).map(Cow::Borrowed)
-    }
-
-    fn into_row(self, live: &[&FieldId]) -> Row {
-        shown(live, self)
     }
 }
 
@@ -280,67 +301,22 @@ impl QueryRow for Row {
             None => self.cell(field).map(Cow::Borrowed),
         }
     }
-
-    fn into_row(self, _: &[&FieldId]) -> Row {
-        self
-    }
 }
 
-pub(crate) fn groups<R: QueryRow + Clone>(
-    database: &Database,
-    query: &RowQuery,
-    field: &FieldId,
-    places: Places,
-    rows: Vec<R>,
-) -> Vec<Group> {
-    let live: Vec<_> = database.fields.iter().map(|field| &field.id).collect();
-    let found = rows
-        .iter()
-        .enumerate()
-        .map(|(at, row)| (row.value(field), at));
-    let found = grouping::groups(places, query, found);
+pub(crate) fn taken(rows: Vec<Row>, picks: &[usize]) -> Vec<Row> {
     let mut left = vec![0_usize; rows.len()];
-    for &at in found.iter().flat_map(|group| &group.rows) {
+    for &at in picks {
         left[at] += 1;
     }
     let mut rows: Vec<_> = rows.into_iter().map(Some).collect();
-    let mut picked = |at: usize| {
+    let picks = picks.iter().filter_map(|&at| {
         left[at] -= 1;
-        if left[at] == 0 {
-            rows[at].take()
-        } else {
-            rows[at].clone()
+        match left[at] {
+            0 => rows[at].take(),
+            _ => rows[at].clone(),
         }
-    };
-    let before = if query.totals.is_empty() {
-        0
-    } else {
-        query.start
-    };
-    let found = found.into_iter().map(|mut group| {
-        let picks = std::mem::take(&mut group.rows).into_iter();
-        let members: Vec<R> = picks.filter_map(&mut picked).collect();
-        group.totals = crate::total::compute(&members, &database.fields, &query.totals);
-        let shown = members.into_iter().skip(before).take(query.limit);
-        group.filled(shown.map(|row| row.into_row(&live)).collect())
     });
-    found.collect()
-}
-
-pub(crate) fn sub_groups<R: QueryRow + Clone>(
-    database: &Database,
-    limit: usize,
-    (field, sub): (&FieldId, &SubGrouping),
-    places: (Places, Places),
-    rows: &[R],
-) -> (SubGroups<usize>, Vec<Row>) {
-    let live: Vec<_> = database.fields.iter().map(|field| &field.id).collect();
-    let cells = rows.iter().enumerate();
-    let cells = cells.map(|(at, row)| ([row.value(field), row.value(&sub.field)], at));
-    let found = grouping::sub_groups(places, limit, sub, cells);
-    let picks = found.picks().into_iter();
-    let shown = picks.map(|at| rows[at].clone().into_row(&live)).collect();
-    (found, shown)
+    picks.collect()
 }
 
 fn id_field<'a>(database: &'a Database, filter: &Filter) -> Option<&'a Field> {

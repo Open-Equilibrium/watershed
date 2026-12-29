@@ -164,6 +164,23 @@ impl PartialEq for Cell {
 
 impl Eq for Cell {}
 
+impl std::hash::Hash for Cell {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        std::mem::discriminant(self).hash(state);
+        match self {
+            Self::Text(text) | Self::Date(text) => text.hash(state),
+            Self::Number(number) => number.to_bits().hash(state),
+            Self::Select(option) => option.hash(state),
+            Self::Options(options) => options.hash(state),
+            Self::Checkbox(ticked) => ticked.hash(state),
+            Self::Links(rows) => rows.hash(state),
+            Self::Files(files) => files.iter().for_each(|file| file.name.hash(state)),
+            Self::Id(id) => id.number.hash(state),
+            Self::Empty | Self::Agent(_) => {}
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ValueChange {
     pub field: FieldId,

@@ -7,11 +7,11 @@ use crate::database_query::{SOUGHT, checked, matches, value_cell};
 use crate::moving_date::Today;
 use crate::row_order::KEYED;
 use crate::{
-    Cell, Database, FieldId, FieldTotal, Filter, GroupUnit, Match, Row, RowId, RowQuery, Sort,
-    Total,
+    Cell, Database, FieldId, FieldTotal, Filter, GroupUnit, Match, NumberFormat, NumberStyle, Row,
+    RowId, RowQuery, Sort, Total,
 };
 
-fn every_row() -> RowQuery {
+pub(super) fn every_row() -> RowQuery {
     RowQuery {
         sorts: Vec::new(),
         filters: Vec::new(),
@@ -25,7 +25,7 @@ fn every_row() -> RowQuery {
     }
 }
 
-fn by(field: &FieldId, descending: bool) -> Sort {
+pub(super) fn by(field: &FieldId, descending: bool) -> Sort {
     Sort {
         field: field.clone(),
         descending,
@@ -196,7 +196,7 @@ fn read_anew(database: &Database, all: &[Row], query: &RowQuery) -> Vec<Row> {
     rows
 }
 
-fn asks(dice: &mut Dice, database: &Database, all: &[Row]) -> RowQuery {
+pub(super) fn asks(dice: &mut Dice, database: &Database, all: &[Row]) -> RowQuery {
     let sortable: Vec<&FieldId> = database
         .fields
         .iter()
@@ -320,15 +320,15 @@ impl Reader {
     }
 }
 
-struct Model {
-    workspace: Workspace<MemoryStore>,
-    dice: Dice,
-    table: BlockId,
-    people: BlockId,
+pub(super) struct Model {
+    pub(super) workspace: Workspace<MemoryStore>,
+    pub(super) dice: Dice,
+    pub(super) table: BlockId,
+    pub(super) people: BlockId,
 }
 
 impl Model {
-    fn new(seed: u64) -> Self {
+    pub(super) fn new(seed: u64) -> Self {
         let mut workspace =
             Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
         let (_, page) = new_page(&mut workspace);
@@ -367,16 +367,23 @@ impl Model {
         }
         let who = field(&mut workspace, &rows, "Who", FieldKind::Link);
         let cost = field(&mut workspace, &rows, "Cost", FieldKind::Formula);
+        let care = field(&mut workspace, &rows, "Care", FieldKind::Formula);
+        let age = field(&mut workspace, &people, "Age", FieldKind::Number);
         for mutation in [
             Mutation::SetFieldLink {
                 block: rows.clone(),
-                field: who,
+                field: who.clone(),
                 table: Some(people.clone()),
             },
             Mutation::SetFieldFormula {
                 block: rows.clone(),
                 field: cost,
                 formula: format!("{{{hours}}} * -2"),
+            },
+            Mutation::SetFieldFormula {
+                block: rows.clone(),
+                field: care,
+                formula: format!("SUM({{{who}}}.{{{age}}})"),
             },
             Mutation::AddIdField {
                 block: rows.clone(),
@@ -461,7 +468,7 @@ impl Model {
         apply(&mut self.workspace, add).unwrap();
     }
 
-    fn step(&mut self) -> Option<()> {
+    pub(super) fn step(&mut self) -> Option<()> {
         let block = self.table.clone();
         let rows = self.rows(&block);
         let fields = self.fields();
@@ -470,7 +477,7 @@ impl Model {
             .filter(|field| field.kind == FieldKind::Select)
             .collect();
         let field = self.dice.one_of(&fields)?.clone();
-        let mutation = match self.dice.below(24) {
+        let mutation = match self.dice.below(30) {
             0..=8 => Mutation::SetCell {
                 block,
                 row: self.dice.one_of(&rows)?.clone(),
@@ -535,6 +542,37 @@ impl Model {
                 field: field.id,
                 kind: [FieldKind::Text, FieldKind::Number, FieldKind::Select][self.dice.below(3)],
                 several: self.dice.below(2) == 0,
+            },
+            20 | 21 => {
+                let block = self.people.clone();
+                let database = self.workspace.database(&block).unwrap()?;
+                let field = self.dice.one_of(&database.fields)?;
+                let rows = self.rows(&block);
+                Mutation::SetCell {
+                    row: self.dice.one_of(&rows)?.clone(),
+                    value: self.value(field),
+                    field: field.id.clone(),
+                    block,
+                }
+            }
+            22 => Mutation::MoveRows {
+                from: block,
+                rows: vec![self.dice.one_of(&rows)?.clone()],
+                to: self.people.clone(),
+                fields: Vec::new(),
+                apart: false,
+            },
+            23 if self.dice.below(3) == 0 => Mutation::RemoveField {
+                block,
+                field: field.id,
+            },
+            24 => Mutation::SetFieldFormat {
+                block,
+                field: field.id,
+                format: NumberFormat {
+                    style: NumberStyle::Currency(["EUR", "USD"][self.dice.below(2)].into()),
+                    ..NumberFormat::default()
+                },
             },
             _ => {
                 let person = Actor::Person(PersonId::new("benni"));

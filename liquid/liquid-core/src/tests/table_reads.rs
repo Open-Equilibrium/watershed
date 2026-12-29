@@ -12,7 +12,7 @@ pub(super) struct Tasks {
     people: BlockId,
     pub(super) tasks: BlockId,
     pub(super) title: FieldId,
-    hours: FieldId,
+    pub(super) hours: FieldId,
     who: FieldId,
     cost: FieldId,
 }

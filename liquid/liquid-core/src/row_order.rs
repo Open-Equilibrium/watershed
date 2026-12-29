@@ -3,8 +3,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::database::{Database, Index, Indexed};
-use crate::database_query::{Gone, matching};
-use crate::{Cell, Field, FieldId, Filter, RowQuery, Sort};
+use crate::database_query::{Gone, QueryRow, matching};
+use crate::distinct::Distinct;
+use crate::grouping::Split;
+use crate::total::{self, Totalled};
+use crate::{Cell, Field, FieldId, FieldTotal, Filter, RowQuery, Sort};
 
 const KEPT: usize = 4;
 
@@ -31,17 +34,16 @@ pub(crate) enum Order {
     Found(Arc<[usize]>),
 }
 
-#[derive(Default)]
-pub(crate) struct Orders {
-    stamp: u64,
-    kept: Vec<(Asked, Arc<[usize]>)>,
-}
+pub(crate) struct Remembered<T>(Vec<(Asked, u64, T)>);
 
 #[derive(PartialEq)]
-struct Asked {
+pub(crate) struct Asked {
     filters: Vec<Filter>,
     sorts: Vec<Sort>,
     search: Option<String>,
+    totals: Vec<FieldTotal>,
+    grouped: Option<FieldId>,
+    split: Split,
     fields: Vec<Field>,
     gone: Gone,
 }
@@ -180,52 +182,137 @@ impl Order {
             Self::Found(rows) => rows[at],
         })
     }
+}
 
-    pub(crate) fn every<'a>(&self, index: &'a Index) -> Vec<&'a Indexed> {
-        let rows = self.window(0, usize::MAX);
-        rows.map(|at| &index.rows[at]).collect()
+impl<T> Default for Remembered<T> {
+    fn default() -> Self {
+        Self(Vec::new())
     }
 }
 
-impl Orders {
+impl<T: Clone> Remembered<T> {
+    fn recall(&mut self, asked: Asked, version: u64, read: impl FnOnce(&Asked) -> T) -> T {
+        let known = self.0.iter().position(|(known, ..)| *known == asked);
+        let known = known.map(|at| self.0.remove(at));
+        let found = match known.filter(|(_, read, _)| *read == version) {
+            Some((.., found)) => found,
+            None => read(&asked),
+        };
+        self.0.insert(0, (asked, version, found.clone()));
+        self.0.truncate(KEPT);
+        found
+    }
+}
+
+impl Remembered<Arc<[usize]>> {
     pub(crate) fn memory(&self) -> usize {
-        let rows: usize = self.kept.iter().map(|(_, rows)| rows.len()).sum();
+        let rows: usize = self.0.iter().map(|(.., rows)| rows.len()).sum();
         rows * size_of::<usize>()
     }
 }
 
-impl Index {
-    pub(crate) fn order(&mut self, database: &Database, query: &RowQuery, gone: Gone) -> Order {
-        let asked = Asked {
+impl Asked {
+    fn new(database: &Database, query: &RowQuery, gone: Gone) -> Self {
+        let mut asked = Self {
             filters: query.asked().cloned().collect(),
             sorts: match query.limit {
                 0 => Vec::new(),
                 _ => query.sorts.clone(),
             },
             search: query.search.clone().filter(|text| !text.is_empty()),
-            fields: database.fields.clone(),
+            totals: Vec::new(),
+            grouped: None,
+            split: Split::default(),
+            fields: Vec::new(),
             gone,
         };
+        asked.fields = asked.read(database, &[]);
+        asked
+    }
+
+    fn read(&self, database: &Database, more: &[FieldId]) -> Vec<Field> {
+        let filters = self.filters.iter().map(|filter| &filter.field);
+        let sorts = self.sorts.iter().map(|sort| &sort.field);
+        let read: Vec<&FieldId> = filters.chain(sorts).chain(more).collect();
+        let fields = database.fields.iter();
+        let read = fields.filter(|field| self.search.is_some() || read.contains(&&field.id));
+        read.cloned().collect()
+    }
+}
+
+impl Index {
+    pub(crate) fn version<'a>(&self, read: impl Iterator<Item = &'a FieldId>) -> u64 {
+        let changed = read.filter_map(|field| self.changed.get(field.as_str()));
+        changed.copied().fold(self.placed, u64::max)
+    }
+
+    fn version_for(&self, asked: &Asked) -> u64 {
+        match asked.search {
+            Some(_) => self.stamp,
+            None => self.version(asked.fields.iter().map(|field| &field.id)),
+        }
+    }
+
+    pub(crate) fn order(&mut self, database: &Database, query: &RowQuery, gone: Gone) -> Order {
+        let asked = Asked::new(database, query, gone);
         if asked.filters.is_empty() && asked.sorts.is_empty() && asked.search.is_none() {
             return Order::Stored(self.rows.len());
         }
-        if self.orders.stamp != self.stamp {
-            self.orders.stamp = self.stamp;
-            self.orders.kept.clear();
+        let version = self.version_for(&asked);
+        Order::Found(self.orders.recall(asked, version, |asked| {
+            let found = matching(database, query, &asked.gone, self.rows.iter());
+            found.into_iter().map(|(at, _)| at).collect()
+        }))
+    }
+
+    pub(crate) fn distinct(&mut self, field: &FieldId) -> Arc<Distinct> {
+        let mut known = self.distinct.iter();
+        if let Some((_, known)) = known.find(|(known, _)| known == field.as_str()) {
+            return known.clone();
         }
-        let kept = &mut self.orders.kept;
-        let known = kept.iter().position(|(known, _)| *known == asked);
-        let answer = match known {
-            Some(at) => kept.remove(at),
-            None => {
-                let found = matching(database, query, &asked.gone, self.rows.iter());
-                (asked, found.into_iter().map(|(at, _)| at).collect())
-            }
+        let cells = self.rows.iter().map(|row| row.value(field));
+        let made: Arc<Distinct> = Arc::new(cells.collect());
+        let totals = &mut self.totals.0;
+        totals.retain(|(asked, ..)| asked.grouped.as_ref() != Some(field));
+        if made.repeats() {
+            self.distinct.insert(0, (field.to_string(), made.clone()));
+            self.distinct.truncate(KEPT);
+        }
+        made
+    }
+
+    pub(crate) fn totals(
+        &mut self,
+        database: &Database,
+        query: &RowQuery,
+        gone: Gone,
+        (grouped, split): (Option<(&FieldId, &Distinct)>, Split),
+    ) -> Vec<Totalled> {
+        if query.totals.is_empty() {
+            return Vec::new();
+        }
+        let order = self.order(database, query, gone.clone());
+        let mut asked = Asked::new(database, query, gone);
+        let mut read = total::fields(&query.totals);
+        read.extend(grouped.map(|(field, _)| field.clone()));
+        asked.fields = asked.read(database, &read);
+        asked.totals.clone_from(&query.totals);
+        asked.grouped = grouped.map(|(field, _)| field.clone());
+        asked.split = split;
+        let version = self.version_for(&asked);
+        let read = |asked: &Asked| {
+            let rows = order.window(0, usize::MAX);
+            let rows = rows.map(|at| (grouped.map_or(0, |(_, cells)| cells.at(at)), at));
+            let members = asked.split.members(rows).into_iter().map(|rows| {
+                let rows: Vec<&Indexed> = rows.into_iter().map(|at| &self.rows[at]).collect();
+                total::compute(&rows, &database.fields, &query.totals)
+            });
+            members.collect()
         };
-        let rows = answer.1.clone();
-        kept.insert(0, answer);
-        kept.truncate(KEPT);
-        Order::Found(rows)
+        match grouped.is_none_or(|(_, cells)| cells.repeats()) {
+            true => self.totals.recall(asked, version, read),
+            false => read(&asked),
+        }
     }
 }
 
