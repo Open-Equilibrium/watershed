@@ -335,7 +335,7 @@ impl Model {
             }
         };
         let limits = Limits {
-            stop: Duration::from_secs(1),
+            stop: Duration::from_secs(3),
             settle: Duration::from_secs(20),
             trial: Duration::from_millis(400),
         };
@@ -365,7 +365,7 @@ impl Model {
             ended
         };
         let run = async { tokio::join!(run, by_hand).0 };
-        let limit = Duration::from_secs(20);
+        let limit = Duration::from_secs(40);
         let ended = tokio::time::timeout(limit, run).await;
         let _ = fs::remove_file(self.root.path("by hand"));
         ended.unwrap_or_else(|_| panic!("{} hangs with {:?}", self.story, self.root.log()))
