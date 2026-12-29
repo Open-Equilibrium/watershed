@@ -192,7 +192,9 @@ final class BoxLayout(
         ..border = edges(7)
         ..inset = edged(.only(top: f(15), bottom: f(16)))
         ..padding = edges(11);
-      if (!box.crosses) {
+      if (box.scroll != .zero &&
+          !box.crosses &&
+          !box.chain.any((up) => up.hidden)) {
         box.scroll = box.bounded(box.scroll);
       }
       for (final inline in box.inlines) {

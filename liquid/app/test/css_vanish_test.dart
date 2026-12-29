@@ -267,6 +267,31 @@ void main() {
     }
   });
 
+  testWidgets('a box in a row that hides keeps its scroll place', (
+    tester,
+  ) async {
+    final item = hides(
+      '<table><tbody><tr className="move"><td><div className="port"><p className="deep" /></div></td></tr></tbody></table>',
+      'table-row',
+    );
+    final app = await apps.open(
+      tester,
+      item.view,
+      css:
+          '.port { width: 60px; height: 30px; overflow: auto; } .deep { height: 200px; }'
+          ' .move { animation: gone 1s linear infinite; }'
+          ' @keyframes gone { 0%, 30% { display: table-row; } 31%, 70% { display: none; } 71%, 100% { display: table-row; } }',
+    );
+    app.page.input.scrolls.to(app.box('port'), null, 80, smooth: false);
+    final scene = sceneOf(tester);
+    final start = scene.now;
+    for (final time in times) {
+      scene.step(start + time);
+      await tester.pump();
+    }
+    expect(app.box('port').scroll.dy, 80);
+  });
+
   testWidgets('an inline block in a hidden span has no size', (tester) async {
     final app = await apps.open(
       tester,

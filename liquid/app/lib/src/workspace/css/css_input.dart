@@ -43,10 +43,6 @@ abstract interface class CssTextControl() {
   void shut();
 }
 
-final class _Turn(final FocusNode from, final FocusNode to) {
-  final keys = <KeyEvent>[];
-}
-
 final class CssInput({
   required final Scene scene,
   required final CssEvents events,
@@ -80,7 +76,8 @@ final class CssInput({
   var _held = false;
   DateTime? _touchedAt;
   VoidCallback? _move;
-  _Turn? _turn;
+  var _tabbing = false;
+  final _ignored = <PhysicalKeyboardKey>{};
   var _moving = false;
   MouseCursor cursor = .defer;
 
@@ -149,7 +146,7 @@ final class CssInput({
     touch.stop();
     menus.stop();
     note.dispose();
-    _move = _turn = null;
+    _move = null;
     FocusManager.instance.removeListener(_refocused);
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_touched);
     for (final node in _nodes.values) {
@@ -160,7 +157,6 @@ final class CssInput({
   void _refocused() {
     final now = FocusManager.instance.primaryFocus;
     if (now == null || now is FocusScopeNode) return;
-    if (!identical(now, _turn?.from)) _turn = null;
     _held = _nodes.containsValue(now);
     if (!_held) _touchedAt = null;
   }
@@ -169,7 +165,6 @@ final class CssInput({
 
   void _touched(PointerEvent event) {
     if (event is! PointerDownEvent) return;
-    _turn = null;
     if (!owns(event)) {
       _held = false;
       _touchedAt = null;
@@ -502,10 +497,7 @@ final class CssInput({
     if (used && focusable(box)) focusOf(box).requestFocus();
   }
 
-  void blur(Box box) {
-    _turn = null;
-    _nodes[box.token]?.unfocus();
-  }
+  void blur(Box box) => _nodes[box.token]?.unfocus();
 
   void focused(Box given, {required bool on}) {
     final box = now(given);
@@ -532,22 +524,9 @@ final class CssInput({
   void _reach(FocusNode node) =>
       FocusTraversalPolicy.defaultTraversalRequestFocusCallback(node);
 
-  void _ended(_Turn turn) {
-    if (!identical(turn, _turn)) return;
-    _turn = null;
-    if (!_built(turn.to)) return;
-    _reach(turn.to);
-    for (final event in turn.keys) {
-      FocusManager.instance.applyFocusChangesIfNeeded();
-      final node = FocusManager.instance.primaryFocus;
-      if (!_nodes.containsValue(node)) return;
-      node!.onKeyEvent!(node, event);
-    }
-  }
-
   void leave(Box given, {required bool back}) {
     final box = now(given);
-    if (_turn != null || !focusOf(box).hasFocus) return;
+    if (_tabbing || !focusOf(box).hasFocus) return;
     final modal = box.layer;
     final id = box.id ?? 0;
     final stops = [
@@ -570,10 +549,16 @@ final class CssInput({
     if (to != null) {
       final node = focusOf(to);
       if (_built(node)) return _reach(node);
-      final turn = _turn = _Turn(focusOf(box), node);
+      final from = focusOf(box);
+      _tabbing = true;
       SchedulerBinding.instance
         ..ensureVisualUpdate()
-        ..addPostFrameCallback((_) => _ended(turn));
+        ..addPostFrameCallback((_) {
+          _tabbing = false;
+          final now = FocusManager.instance.primaryFocus;
+          final left = now is FocusScopeNode? || identical(now, from);
+          if (left && _built(node) && node.canRequestFocus) _reach(node);
+        });
     } else if (back) {
       focusOf(box).previousFocus();
     } else {
@@ -582,10 +567,12 @@ final class CssInput({
   }
 
   KeyEventResult key(Box box, KeyEvent event) {
-    if (_turn case final turn?) {
-      turn.keys.add(event);
+    final pressed = event.physicalKey;
+    if (_tabbing && event is! KeyUpEvent) {
+      if (event is KeyDownEvent) _ignored.add(pressed);
       return .handled;
     }
+    if (_ignored.remove(pressed) && event is KeyUpEvent) return .handled;
     _flushMove();
     return keyed(this, box, event);
   }

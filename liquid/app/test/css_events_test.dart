@@ -70,43 +70,55 @@ Future<_Ends?> _pasted(CssKit kit, _Ends answers) async {
 }
 
 void main() {
-  for (final moves in [false, true]) {
-    testWidgets('keys after Tab to what only just shows '
-        '${moves ? 'end with a new focus' : 'wait for it'}', (tester) async {
+  for (final (name, from, to, focus) in const [
+    ('shows', 0, 0, 3),
+    ('replaces the old one', 1, 0, 3),
+    ('hides again', 0, 2, 2),
+    ('loses to another', 0, 0, 4),
+  ]) {
+    testWidgets('no key counts while Tab waits for a field that $name', (
+      tester,
+    ) async {
       final kit = CssKit(tester);
-      Map<String, Object?> tree(int to) => el('div', 1, 0, [
-        el('button', 2, 0, [], _on({'onKeyDown': 1, 'onClick': 2})),
-        el('button', 3, to, [], {
-          'key': 'late',
-          ..._on({'onClick': 3}),
-        }),
-        el('button', 4, 0),
+      Map<String, Object?> tree(int from, int to) => el('div', 1, 0, [
+        for (final (id, tag, style) in [
+          (2, 'button', from),
+          (3, 'input', to),
+          (4, 'button', 0),
+        ])
+          el(tag, id, style, [], {
+            'key': '$id',
+            ..._on({'onKeyDown': id, 'onKeyUp': id, 'onClick': id}),
+          }),
       ]);
       const styles = [
         {'display': 'block', 'height': 20},
         {'display': 'none'},
+        {'display': 'block', 'height': 20, 'visibility': 'hidden'},
       ];
-      await kit.show(tree(1), styles);
+      await kit.show(tree(0, 1), styles);
       FocusNode node(int id) => kit.state.input.focusOf(
         kit.state.scene.root!.all.singleWhere((box) => box.id == id),
       );
+      List<Object?> told(String key) => [
+        for (final (_, value) in kit.workspace.sent)
+          if (value case {'key': final said} when said == key) key,
+      ];
       node(2).requestFocus();
       await tester.pump();
       await tester.sendKeyEvent(.tab);
       final seq = _sent(kit.events('onKeyDown').last)['seq'];
-      kit.answer(tree(0), styles, state: {'heard': seq});
-      await tester.sendKeyEvent(.enter);
-      if (moves) node(4).requestFocus();
+      kit.answer(tree(from, 0), styles, state: {'heard': seq});
+      await tester.sendKeyDownEvent(.enter);
+      if (to != 0) kit.answer(tree(from, to), styles);
+      if (focus == 4) node(4).requestFocus();
       await tester.pump();
       await tester.pump();
-      expect(node(moves ? 4 : 3).hasPrimaryFocus, isTrue);
-      expect(
-        [
-          for (final (handler, _) in kit.workspace.sent)
-            if (handler > 0) handler,
-        ],
-        [1, if (!moves) 3],
-      );
+      await tester.sendKeyUpEvent(.enter);
+      expect(node(focus).hasPrimaryFocus, isTrue);
+      expect([...told('Enter'), ...kit.events('onClick')], isEmpty);
+      await tester.sendKeyEvent(.keyX);
+      expect(told('x'), hasLength(2));
     });
   }
 

@@ -130,11 +130,14 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     }
     kept.hold(all);
     final numbers = numbersOf(tree);
-    for (final bare in all.expand((box) => box.unboxed)) {
-      bare.id = numbers[bare.origin];
-      _move(bare..direct = []);
-      if (bare.parent!.tag == unboxedTag) bare.parent!.direct.add(bare);
-      _unboxed.add(bare);
+    for (final box in all) {
+      if (box.unboxed.isEmpty) continue;
+      for (final bare in box.unboxed) {
+        bare.id = numbers[bare.origin];
+        _move(bare..direct = []);
+        if (bare.parent!.tag == unboxedTag) bare.parent!.direct.add(bare);
+        _unboxed.add(bare);
+      }
     }
     for (final box in all) {
       box.id = numbers[box.origin];
@@ -375,8 +378,11 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
       for (final box in grid.crowd) {
         box.style = box.style.away;
       }
-      final cells = [for (final cell in grid.cells) cell.box];
-      for (final box in [grid.table, ...cells, ...grid.crowd]) {
+      for (final box in [
+        grid.table,
+        for (final cell in grid.cells) cell.box,
+        ...grid.crowd,
+      ]) {
         box.layout?.restyle(box);
       }
       _unsettle(grid.table);
