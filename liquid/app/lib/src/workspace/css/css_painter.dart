@@ -157,6 +157,7 @@ final class ScenePainter(final ContentPainter content) {
       return;
     }
     if (style.blend == null &&
+        box.visible &&
         !box.flat &&
         box.children.isEmpty &&
         box.drawing == null &&
@@ -320,7 +321,7 @@ final class ScenePainter(final ContentPainter content) {
 
   void _backed(PaintingContext context, Offset at, Box box) {
     final filters = box.style.backdrop;
-    if (!changes(filters)) {
+    if (!changes(filters) || !box.visible) {
       final grouped = box.layers.any((layer) => layer.style.blend != null);
       return _group(context, at, box, grouped);
     }
@@ -481,7 +482,7 @@ final class ScenePainter(final ContentPainter content) {
     Box strip,
     ColumnStrip columns,
   ) {
-    paintRules(context.canvas, ink, at, strip);
+    if (strip.visible) paintRules(context.canvas, ink, at, strip);
     final outside = _inColumn;
     try {
       for (var column = 0; column < columns.used; column++) {

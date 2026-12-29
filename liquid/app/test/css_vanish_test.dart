@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -123,11 +125,114 @@ const _hiding =
     ' @keyframes gone { 0%, 30% { display: block; } 31%, 70% { display: none; } 71%, 100% { display: block; } }'
     ' .gone { animation: gone 1s linear infinite; }';
 
+const _random =
+    ' .page { width: 300px; } .c0 { background: #fcc; } .c1 { background: #cfc; } .c2 { background: #ccf; }'
+    ' .cols { column-count: 3; column-gap: 6px; } .gaps { border-spacing: 5px 3px; } .joint { border-collapse: collapse; }'
+    ' .joint td { border: 2px solid red; } .brk { break-after: column; } .avoid { break-inside: avoid; }'
+    ' .open { display: contents; } .tall { height: 35px; } .flex { display: flex; gap: 4px; }';
+
+final class _Page(int seed, final int hidden) {
+  final _chance = Random(seed);
+  var boxes = 0;
+  late String display;
+
+  String _pick(List<String> looks) => looks[_chance.nextInt(looks.length)];
+
+  bool _once(int often) => _chance.nextInt(often) == 0;
+
+  String _box(
+    String tag,
+    String shown,
+    String inside, {
+    String look = '',
+    String more = '',
+  }) {
+    final hides = boxes++ == hidden;
+    if (hides) display = shown;
+    return '<$tag className="$look c${_chance.nextInt(4)}${hides ? ' move' : ''}"$more>$inside</$tag>';
+  }
+
+  String _some(int most, String Function() one) =>
+      [for (var n = _chance.nextInt(most); n >= 0; n--) one()].join();
+
+  String _words() => _some(9, () => 'word ');
+
+  String _cell(int depth) => _box(
+    'td',
+    'table-cell',
+    _once(5) ? _block(depth) : 'ab',
+    more: ' colSpan={${_once(6) ? 2 : 1}} rowSpan={${_once(6) ? 2 : 1}}',
+  );
+
+  String _row(int depth) =>
+      _box('tr', 'table-row', _some(4, () => _cell(depth)));
+
+  String _col(int width) =>
+      _box('col', 'table-column', '', more: ' style={{ width: $width }}');
+
+  String _table(int depth) => _box(
+    'table',
+    'table',
+    [
+      if (_once(4)) _box('caption', 'table-caption', 'cap'),
+      if (_once(3)) '<colgroup>${_col(50)}${_col(20)}</colgroup>',
+      if (_once(3)) _box('thead', 'table-header-group', _row(depth)),
+      _box('tbody', 'table-row-group', _some(4, () => _row(depth))),
+    ].join(),
+    look: _pick(['', 'gaps', 'joint']),
+  );
+
+  String _block(int depth) {
+    if (depth == 0) return _box('p', 'block', _words());
+    String some([int most = 3]) => _some(most, () => _block(depth - 1));
+    return switch (_chance.nextInt(9)) {
+      0 || 1 => _box('div', 'block', some(5), look: 'cols'),
+      2 || 3 => _table(depth - 1),
+      4 => _box('div', 'flex', some(), look: 'flex'),
+      5 => _box('div', 'contents', '${_words()}${some()}', look: 'open'),
+      6 => _box(
+        'p',
+        'block',
+        [
+          _words(),
+          _box('span', 'inline', _words(), look: 'edged'),
+          _words(),
+          _box('i', 'inline-block', '', look: 'bar'),
+          _words(),
+        ].join(),
+      ),
+      _ => _box(
+        'div',
+        'block',
+        some(),
+        look: _pick(['', 'tall', 'brk', 'avoid']),
+      ),
+    };
+  }
+
+  late final view =
+      '<div className="${_once(3) ? 'cols' : ''}">${_block(2)}${_block(1)}</div>';
+}
+
+Restyle _randomly(int seed) {
+  final boxes = (_Page(seed, -1)..view).boxes;
+  final page = _Page(seed, Random(seed).nextInt(boxes));
+  return hides(page.view, page.display);
+}
+
 void main() {
   final apps = LiveApps()..start();
   for (final MapEntry(key: name, value: item) in _restyles.entries) {
     testWidgets('a $name looks as if it never moved', (tester) async {
       await looksUnmoved(apps, tester, item, more: _hiding);
+    });
+  }
+
+  for (var seed = 0; seed < 12; seed++) {
+    testWidgets('a random box that hides looks as if it never moved: $seed', (
+      tester,
+    ) async {
+      await looksUnmoved(apps, tester, _randomly(seed), more: _random);
     });
   }
 

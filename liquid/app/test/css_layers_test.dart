@@ -44,15 +44,18 @@ void main() {
       '<form onSubmit={(event) => { event.preventDefault(); say("sent"); }}>'
       '<button className="c"><span>send it</span></button></form>'
       '<p className="d" onClick={(event) => say(event.target.id)}><span id="own">who</span></p>'
+      '<p className="e" onClick={(event) => say(event.target.id)}><div><div id="inner">who</div></div></p>'
       '<p className="said">{said}</p></main>',
-      css: 'span { display: contents; transition: all 1s; color: red; }',
+      css: 'span, .e div { display: contents; } span { transition: all 1s; color: red; }',
     );
     await app.press('b');
     expect(app.prop('more', 'open'), isTrue);
     await app.press('c');
     expect(app.text('said'), 'sent');
-    await app.tapAt(app.rect(app.box('d')).centerLeft + const Offset(5, 0));
-    expect(app.text('said'), 'own');
+    for (final (name, id) in [('d', 'own'), ('e', 'inner')]) {
+      await app.tapAt(app.rect(app.box(name)).centerLeft + const Offset(5, 0));
+      expect(app.text('said'), id);
+    }
   });
 
   testWidgets('a modal dialog shows in a hidden box unless it inherits', (

@@ -99,19 +99,18 @@ final class Fragments._(final Box strip, final double height) {
       _forces(before, 'break-after', (kids) => kids.last) ||
       _forces(after, 'break-before', (kids) => kids.first);
 
-  static double least(Box strip) => strip.all
-      .where((box) => !identical(box, strip) && box.node >= 0)
-      .fold(
-        0,
-        (most, box) => box.isText
+  static double least(Box around) =>
+      around.children.where((box) => !box.hidden).fold(0, (most, box) {
+        final own = box.isText
             ? (box.lines?.rows ?? const []).fold(
-                most,
+                0.0,
                 (most, row) => math.max(most, row.bottom - row.top),
               )
             : _whole(box)
-            ? math.max(most, box.size.height)
-            : most,
-      );
+            ? box.size.height
+            : 0.0;
+        return [most, if (box.node >= 0) own, least(box)].reduce(math.max);
+      });
 
   static const _open = {'visible', 'clip'};
 
@@ -144,7 +143,11 @@ final class Fragments._(final Box strip, final double height) {
 
   static List<Box> _kids(Box box) => [
     for (final child in box.children)
-      if (!child.shape && !child.style.loose && !child.style.floats) child,
+      if (!child.shape &&
+          !child.style.hidden &&
+          !child.style.loose &&
+          !child.style.floats)
+        child,
   ];
 
   double _below(double y) => (((y + _slack) / height).floor() + 1) * height;

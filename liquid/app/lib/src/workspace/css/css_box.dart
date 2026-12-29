@@ -130,6 +130,7 @@ final class Box(
   Box? parent;
   Box? through;
   List<Box> unboxed = const [];
+  List<Box> direct = const [];
   List<Box> children = [];
   List<Box> inlines = const [];
   bool shape = false;
@@ -280,6 +281,11 @@ final class Box(
   bool get hidden => style.hidden || (parent?.flat ?? false) && parent!.hidden;
 
   Box? get giver => through ?? parent;
+
+  bool get vanishes =>
+      base.vanishes ||
+      (through?.vanishes ?? false) ||
+      parent?.tag == unboxedTag && parent!.vanishes;
 
   bool get visible =>
       given == null || (motion?.touched.contains('visibility') ?? false)

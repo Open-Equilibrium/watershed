@@ -111,7 +111,7 @@ final class CssInput({
     if (gone.isEmpty) return;
     SchedulerBinding.instance.addPostFrameCallback((_) {
       _nodes.removeWhere((token, node) {
-        if (_boxes.containsKey(token) || node.context != null) return false;
+        if (_boxes.containsKey(token) || _built(node)) return false;
         node.dispose();
         return true;
       });
@@ -517,6 +517,11 @@ final class CssInput({
     return (turn == 0 ? _lastTurn + 1 : turn) * (maxNodes + 1) + (box.id ?? 0);
   }
 
+  bool _built(FocusNode node) => node.context?.mounted ?? false;
+
+  void _reach(FocusNode node) =>
+      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(node);
+
   void leave(Box given, {required bool back}) {
     final box = now(given);
     if (!focusOf(box).hasFocus) return;
@@ -540,7 +545,13 @@ final class CssInput({
     final edge = back ? stops.lastOrNull : stops.firstOrNull;
     final to = next ?? (modal == null ? null : edge ?? modal);
     if (to != null) {
-      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(focusOf(to));
+      final node = focusOf(to);
+      if (_built(node)) return _reach(node);
+      SchedulerBinding.instance
+        ..ensureVisualUpdate()
+        ..addPostFrameCallback((_) {
+          if (_built(node) && focusOf(box).hasFocus) _reach(node);
+        });
     } else if (back) {
       focusOf(box).previousFocus();
     } else {

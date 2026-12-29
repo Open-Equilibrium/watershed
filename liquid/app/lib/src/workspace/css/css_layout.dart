@@ -75,7 +75,12 @@ final class BoxLayout(
   };
 
   Json _styled(Box box) {
-    if (box.isText) return const {};
+    if (box.isText) {
+      final gone =
+          box.parent!.base.lays &&
+          box.pieces!.every((piece) => piece.host.hidden);
+      return gone ? const {'display': 'none'} : const {};
+    }
     if (box.hidden && !box.style.hidden) return const {'display': 'none'};
     if (controlOf(box) case final control?) {
       final style = controlStyle(box, control);

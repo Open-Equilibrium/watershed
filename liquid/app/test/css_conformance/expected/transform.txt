@@ -1166,3 +1166,38 @@ div.page 0 40 400 120
 1x fff*11 00f*4 - 0a0*18 -
 1x fff*11 - fff*4 0a0*17 -*2
 1x fff*16 - 0a0 -*5
+=== a-group-with-a-clip 5cd1060b
+# 400
+div.page 0 0 400 180
+ div.group 0 0 400 90
+  div 25.36 10 69.28 60
+   div.a 46.32 10 27.36 60
+   div.b 20.61 10 78.78 30
+ div.group 0 90 400 90
+  div 25.36 100 69.28 60
+   div.a 33.46 100 53.07 60
+   div.b 33.46 100 53.07 30
+:
+2x fff
+6x fff*4 0a0*5 - 00f*2 0a0*8
+6x fff*9 - 00f*4 -
+6x fff
+6x fff*6 - 0a0*7
+2x fff*6 - 00f*7
+# 400 2x
+div.page 0 0 400 180
+ div.group 0 0 400 90
+  div 25.36 10 69.28 60
+   div.a 46.32 10 27.36 60
+   div.b 20.61 10 78.78 30
+ div.group 0 90 400 90
+  div 25.36 100 69.28 60
+   div.a 33.46 100 53.07 60
+   div.b 33.46 100 53.07 30
+:
+2x fff
+6x fff*4 0a0*5 00f*3 0a0*8
+6x fff*9 00f*6
+6x fff
+6x fff*6 - 0a0*7
+2x fff*7 00f*7

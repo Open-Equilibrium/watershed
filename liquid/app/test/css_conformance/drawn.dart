@@ -6,6 +6,7 @@ import 'package:liquid/src/workspace/css/css_box.dart';
 import 'package:liquid/src/workspace/css/css_control.dart';
 import 'package:liquid/src/workspace/css/css_crossed.dart';
 import 'package:liquid/src/workspace/css/css_geometry.dart';
+import 'package:liquid/src/workspace/css/css_kinds.dart';
 import 'package:liquid/src/workspace/css/css_lines.dart';
 import 'package:liquid/src/workspace/css/css_ruby.dart';
 import 'package:liquid/src/workspace/css/css_scene.dart';
@@ -107,7 +108,9 @@ List<Drawn> drawnOf(Scene scene, Map<String, Object?> tree) {
     for (final (:tag, :box) in shownOf(scene, tree))
       (
         name: tag,
-        box: box == null ? null : boundsOf(scene, box),
+        box: box?.chain.any((up) => up.style.hidden) ?? true
+            ? null
+            : boundsOf(scene, box!),
         lines: box != null && _writes(box.props)
             ? _written(scene, box)
             : words.lines[box] ?? const [],
@@ -120,6 +123,7 @@ final class _Words(final Rect Function(Box box, [Rect? inner]) bounds) {
 
   void read(Box text, TextShaper shaper) {
     final pieces = text.drawn;
+    if (text.lines == null) return;
     final parts = text.lines!.placed.whereType<TextPart>();
     final count = text.pieces!.length;
     final order = [
@@ -131,7 +135,7 @@ final class _Words(final Rect Function(Box box, [Rect? inner]) bounds) {
     for (final index in order) {
       final piece = pieces[index];
       final own = [...parts.where((part) => part.piece == index)];
-      if (own.isEmpty) continue;
+      if (own.isEmpty || piece.host.tag == wordsTag) continue;
       var host = piece.host;
       while ((host.tag.startsWith('#') || host.tag == '::first-letter') &&
           host.parent != null) {
