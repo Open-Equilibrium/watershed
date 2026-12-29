@@ -4,6 +4,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+      day: monday
+      time: "02:00"
     cooldown:
       default-days: 3
     groups:
@@ -16,6 +18,8 @@ updates:
     directory: /liquid/app
     schedule:
       interval: weekly
+      day: tuesday
+      time: "02:00"
     cooldown:
       default-days: 3
     groups:
@@ -28,6 +32,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+      day: wednesday
+      time: "02:00"
     cooldown:
       default-days: 3
     groups:
@@ -40,6 +46,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+      day: thursday
+      time: "02:00"
     cooldown:
       default-days: 3
     groups:
