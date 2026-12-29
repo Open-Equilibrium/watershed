@@ -2,8 +2,8 @@ use super::*;
 use std::os::unix::fs::PermissionsExt;
 
 use meta_harness_core::{
-    ArtifactPage, DiffFile, DiffFiles, DiffSource, FileChange, GitHubStatus, PullRequestAction,
-    PullRequestAt, PullRequestEdit, ReadProblem, StackHeads, Turn,
+    ArtifactPage, DiffFile, DiffFiles, DiffSource, FileChange, GitHubStatus, HostSettingsPatch,
+    PullRequestAction, PullRequestAt, PullRequestEdit, ReadProblem, StackHeads, Turn,
 };
 
 async fn commit_and_push(git: &remote::Git, message: &str) -> GitProgress {
@@ -317,7 +317,18 @@ exec "$META_HARNESS_T3" "$@"
     assert_refused(checkout.update_comment(42, "c", "Renamed").await, refused);
     assert_refused(checkout.comment_on_pull_request(42, "Good").await, refused);
     assert_refused(checkout.review_guide(42).await, refused);
-    assert_refused(checkout.generate_review_guide(42).await, refused);
+    let guides_off = "Review guides are off";
+    assert_refused(checkout.generate_review_guide(42).await, guides_off);
+    host.update_host_settings(&HostSettingsPatch {
+        review_guides: Some(true),
+        ..HostSettingsPatch::default()
+    })
+    .await
+    .unwrap();
+    assert!(host.host_settings().await.unwrap().review_guides);
+    let past_the_switch = checkout.generate_review_guide(42).await.unwrap_err();
+    assert!(!past_the_switch.contains(guides_off), "{past_the_switch}");
+    assert!(past_the_switch.contains(refused), "{past_the_switch}");
     let merge = PullRequestAction {
         action: "merge".to_owned(),
         merge_method: Some("squash".to_owned()),

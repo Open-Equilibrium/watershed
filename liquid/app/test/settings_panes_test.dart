@@ -80,7 +80,12 @@ void main() {
   testWidgets('Source control sets how pull requests merge and how often '
       'branches are fetched', (tester) async {
     final host = FakeAgentHost();
-    await show(tester, SourceControlPane(host: host));
+    var saves = 0;
+    await show(tester, SourceControlPane(host: host, onSaved: () => saves++));
+    expectOne(find.text('Review guides (beta)'));
+    await tap(tester, find.byKey(const Key('review-guides')));
+    expect(host.hostSettingsValue.reviewGuides, isTrue);
+    expect(saves, 1);
     await tap(tester, find.text('Squash and merge'));
     await tap(tester, find.byKey(const Key('remove-agent-credits')));
     final seconds = find.byKey(const Key('git-fetch-seconds'));
