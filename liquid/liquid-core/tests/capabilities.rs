@@ -6,7 +6,7 @@ use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
     Actor, AreaId, BlockId, Capability, CapabilityRef, CapabilityTree, Changed, Created, Error,
-    Grant, McpConnects, Mutation, Origin, PageId, Request, Target, Template,
+    Grant, ImportPlace, McpConnects, Mutation, Origin, PageId, Request, Target, Template,
 };
 use serde_json::{Value, json};
 
@@ -166,10 +166,20 @@ fn the_capabilities_area_is_one_fixed_area_outside_the_library() {
         },
         Mutation::CreatePage {
             table: None,
-            area: fixed,
+            area: fixed.clone(),
             parent: None,
             title: "Loose".into(),
             id: None,
+        },
+        Mutation::ImportTables {
+            file: "costs.csv".into(),
+            place: Some(ImportPlace::Area {
+                area: fixed,
+                parent: Some(page.clone()),
+            }),
+            made: vec![(BlockId::new().unwrap(), "costs".into())],
+            tables: Vec::new(),
+            starts: false,
         },
         Mutation::DeletePage { page: page.clone() },
         Mutation::RenamePage {

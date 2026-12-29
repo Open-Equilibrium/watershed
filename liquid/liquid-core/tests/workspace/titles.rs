@@ -32,7 +32,7 @@ fn each_change_is_recorded_under_a_title_naming_what_it_changed() {
         Mutation::SetWorkspaceIcon {
             icon: "🏠".into()
         },
-        "Renamed the Workspace",
+        "Changed the icon of the Workspace",
     );
     assert_eq!(
         apply(

@@ -437,7 +437,11 @@ impl<S: Store> Workspace<S> {
             | Mutation::CreateTable { area, .. }
             | Mutation::EditTemplate { area, .. }
             | Mutation::AddSource { area, .. }
-            | Mutation::AddRepositories { area, .. } => *area == fixed,
+            | Mutation::AddRepositories { area, .. }
+            | Mutation::ImportTables {
+                place: Some(crate::ImportPlace::Area { area, .. }),
+                ..
+            } => *area == fixed,
             Mutation::RenamePage { page, .. }
             | Mutation::DeletePage { page }
             | Mutation::MovePage { page, .. }

@@ -1462,6 +1462,7 @@ impl Mutation {
             | Self::SetFirstCell { block, row, .. }
             | Self::MoveRow { block, row, .. }
             | Self::MoveViewRow { block, row, .. }
+            | Self::SetOutsideRow { block, row, .. }
             | Self::RemoveRow { block, row } => Some((block, vec![row])),
             Self::SetRows {
                 block,
