@@ -75,7 +75,12 @@ final class BoxLayout(
   };
 
   Json _styled(Box box) {
-    if (box.isText) return const {};
+    if (box.isText) {
+      final gone =
+          box.parent!.base.lays &&
+          box.pieces!.every((piece) => piece.host.hidden);
+      return gone ? const {'display': 'none'} : const {};
+    }
     if (box.hidden && !box.style.hidden) return const {'display': 'none'};
     if (controlOf(box) case final control?) {
       final style = controlStyle(box, control);
@@ -187,7 +192,9 @@ final class BoxLayout(
         ..border = edges(7)
         ..inset = edged(.only(top: f(15), bottom: f(16)))
         ..padding = edges(11);
-      if (!box.crosses) {
+      if (box.scroll != .zero &&
+          !box.crosses &&
+          !box.chain.any((up) => up.hidden)) {
         box.scroll = box.bounded(box.scroll);
       }
       for (final inline in box.inlines) {

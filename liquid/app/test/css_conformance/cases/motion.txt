@@ -530,3 +530,9 @@
 <div className="page">
 <p className="a end">a</p><p className="a start">b</p><p className="a">c</p>
 </div>
+
+=== without-a-box at=500 paint=5
+.page span { display: contents; } .big { animation: big 1s linear infinite; } @keyframes big { from { color: #f00; font-size: 10px; letter-spacing: 0; } to { color: #00f; font-size: 30px; letter-spacing: 10px; } }
+.page .gone { animation: gone 1s linear infinite; } @keyframes gone { 0%, 30% { opacity: 1; } 31%, 70% { display: none; } 71%, 100% { opacity: 1; } } .flex { display: flex; gap: 10px; }
+---
+<div className="page"><p>xx<span className="big">xx</span>xx</p><p>xx<span className="gone">xx<b>xx</b></span>xx</p><div className="flex"><span className="gone">xx</span><i>xx</i><span className="big">xx</span></div><div><span className="gone"><p>xx</p></span><p>xx</p></div></div>

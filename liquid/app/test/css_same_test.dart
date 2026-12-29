@@ -71,7 +71,42 @@ final _styles = <Map<String, Object?>>[
   },
   {'display': 'block', 'width': 90, 'line-clamp': 1},
   {'display': 'block', 'width': 70, 'line-clamp': 2, 'padding-left': 4},
+  for (var twice = 0; twice < 2; twice++) ...[
+    for (final display in ['contents', 'block']) ...[
+      {'display': display, ..._veil},
+      {'display': display, ..._veil, 'visibility': 'hidden'},
+      {'display': display, ..._blinking},
+    ],
+    {'display': 'inline', ..._veil, 'visibility': 'hidden'},
+    {'display': 'contents', 'own-visibility': true, 'visibility': 'hidden'},
+    for (final display in ['inline', 'block'])
+      {'display': display, 'own-visibility': true, 'visibility': 'visible'},
+    for (final display in ['inline', 'inline-block', 'block'])
+      {'display': display, ..._vanishing},
+  ],
 ];
+
+final _veil = {
+  ..._fading,
+  'transition-property': ['all'],
+};
+
+Map<String, Object?> _halves(
+  Map<String, Object?> one,
+  Map<String, Object?> two,
+) => {
+  ..._growing,
+  'animation-frames': [
+    [
+      [0, one, null],
+      [0.5, two, null],
+      [1, two, null],
+    ],
+  ],
+};
+
+final _vanishing = _halves({'display': 'inline'}, {'display': 'none'});
+final _blinking = _halves({'visibility': 'visible'}, {'visibility': 'hidden'});
 
 const _scrolling = {
   'animation-iteration-count': [1],
@@ -293,6 +328,8 @@ List<String> _shown(CssKit kit) {
         box.border,
         box.scroll,
         box.gone,
+        box.visible,
+        box.hidden,
         jsonEncode(box.style.map),
         box.tabled,
         box.lines?.parts.map((part) => part.place),
@@ -460,6 +497,7 @@ void main() {
       }
       await tester.pump(const Duration(milliseconds: 20));
       final bytes = turn % 6 == 5 ? await _painted(tester) : null;
+      await tester.pump();
       final follows = all.any(
         (box) => box.base.list('animation-timeline').isNotEmpty,
       );
@@ -1030,7 +1068,7 @@ void main() {
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-    for (var seed = 0; seed < 30; seed++) {
+    for (var seed = 0; seed < 32; seed++) {
       final whole = await play(tester, seed, whole: true);
       final parts = await play(tester, seed, whole: false);
       for (final (turn, wanted) in whole.indexed) {

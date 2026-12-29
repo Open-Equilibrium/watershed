@@ -204,6 +204,7 @@ final class CssStyle(final Json map) {
       blend == null &&
       !masked &&
       clip.isEmpty &&
+      !cut &&
       str('isolation') != 'isolate';
   late final List<Object?> filters = list('filter');
   late final List<Object?> backdrop = list('backdrop-filter');
@@ -385,12 +386,9 @@ final class CssStyle(final Json map) {
 
   late final bool vanishes = _frames.any((step) => step['display'] == 'none');
 
-  late final bool lends =
-      _frames.any((step) => step.containsKey('visibility')) ||
-      list('transition-property').any(
-        (entry) =>
-            entry == 'all' || entry is List && entry.contains('visibility'),
-      );
+  late final CssStyle bare = CssStyle(inherited);
+
+  late final CssStyle away = CssStyle({...map, 'display': 'none'});
 
   bool get owns => map['own-visibility'] == true;
 

@@ -63,6 +63,7 @@ final class TableGrid(final Box table) {
   var columns = <Box?>[];
   final rows = <Box>[];
   final cells = <GridCell>[];
+  final crowd = <Box>[];
   final slots = <(int, int), GridCell>{};
   int across = 0;
   int held = 0;
@@ -72,7 +73,109 @@ final class TableGrid(final Box table) {
 
   bool get turned => table.base.rtl;
 
-  void turn() {
+  void seat() {
+    rows.clear();
+    cells.clear();
+    crowd.clear();
+    slots.clear();
+    held = 0;
+    columns = [];
+    for (final part in _shown(table.inlines)) {
+      if (!identical(part.parent, table)) continue;
+      final alone = part.base.display == 'table-column';
+      for (final column in alone ? [part] : _shown(part.children)) {
+        final span = _count(column.props['span'], _most);
+        final room = math.min(span, _most - columns.length);
+        columns.addAll(Iterable.generate(room, (_) => column));
+      }
+    }
+    for (final section in _shown(table.children)) {
+      if (section.tabled?['caption'] != null) continue;
+      final own = _shown(section.children).toList();
+      final end = rows.length + own.length;
+      for (final row in own) {
+        rows.add(row);
+        _seat(row, end);
+      }
+    }
+    across = cells.fold(
+      columns.length,
+      (most, cell) => math.max(most, cell.column + cell.across),
+    );
+    if (across * rows.length > maxTablePlaces) throw _wide;
+    if (turned) _turn();
+    _tell();
+    if (collapsed) collapse(this);
+  }
+
+  static Iterable<Box> _shown(List<Box> boxes) =>
+      boxes.where((box) => !box.style.hidden);
+
+  void _seat(Box row, int end) {
+    final at = rows.length - 1;
+    var column = 0;
+    for (final box in _shown(row.children)) {
+      while (slots.containsKey((at, column))) {
+        column++;
+      }
+      if (box.crowded = column >= _most) {
+        box.tabled = box.cell = null;
+        crowd.add(box);
+        continue;
+      }
+      final across = _count(box.props['colSpan'], _most - column);
+      final asked = _count(box.props['rowSpan'], end - at, 0);
+      final down = asked == 0 ? end - at : asked;
+      held += across * down;
+      if (held > maxTablePlaces) throw _wide;
+      final cell = box.cell = GridCell(box, this, at, column, across, down);
+      cells.add(cell);
+      for (var below = 0; below < down; below++) {
+        for (var right = 0; right < across; right++) {
+          slots[(at + below, column + right)] ??= cell;
+        }
+      }
+      column += across;
+    }
+  }
+
+  static List<Object?> _width(Box? column) {
+    if (column == null) return const [null, null];
+    final own = column.base.map['width'];
+    final width = own ?? column.parent!.base.map['width'];
+    final given = identical(column.parent, column.parent?.grid?.table)
+        ? own
+        : width;
+    return switch (given) {
+      final num px => [px, null],
+      [num(), final num share] => [null, share / 100],
+      _ => const [null, null],
+    };
+  }
+
+  void _tell() {
+    final style = table.base;
+    final gap = style.list('border-spacing');
+    for (final cell in cells) {
+      final align = switch (cell.box.base.map['vertical-align']) {
+        {'middle': _} => 'middle',
+        final Object set when set == 'top' || set == 'bottom' => set,
+        _ => 'baseline',
+      };
+      cell.box.tabled = {
+        'cell': [cell.column, cell.across, cell.down, align],
+      };
+    }
+    table.tabled = {
+      'table': {
+        'fixed': style.str('table-layout') == 'fixed',
+        'gap': collapsed || gap.length != 2 ? const [0, 0] : gap,
+        'columns': [for (final column in columns) _width(column)],
+      },
+    };
+  }
+
+  void _turn() {
     columns = [
       for (var at = across - 1; at >= 0; at--) columns.elementAtOrNull(at),
     ];
@@ -126,12 +229,10 @@ final class TableGrid(final Box table) {
       final last = columns.lastIndexOf(column);
       if (first == index) put(column, first, last);
       final group = column.parent!;
-      if (identical(group, table) || group.children.firstOrNull != column) {
-        continue;
-      }
-      bool within(Box? other) =>
-          other != null && identical(other.parent, group);
-      put(group, columns.indexWhere(within), columns.lastIndexWhere(within));
+      if (identical(group, table)) continue;
+      bool within(Box? other) => identical(other?.parent, group);
+      if (columns.indexWhere(within) != index) continue;
+      put(group, index, columns.lastIndexWhere(within));
       for (final inner in group.children) {
         inner.anchor = table;
       }
@@ -152,11 +253,12 @@ final class TableMaker(final BoxMaker maker) {
     return table;
   }
 
-  static Box _plain(CssStyle from, String display) => Box(
-    '#$display',
-    const {},
-    CssStyle({...from.inherited, 'display': display}),
-  );
+  static Box _plain(CssStyle from, String display, [Json props = const {}]) =>
+      Box(
+        '#$display',
+        props,
+        CssStyle({...from.inherited, 'display': display}),
+      );
 
   static void _adopt(Box parent, Box child) {
     child.parent = parent;
@@ -193,31 +295,21 @@ final class TableMaker(final BoxMaker maker) {
       box.tabled = {'caption': box.base.str('caption-side', 'top')};
       _adopt(table, box);
     }
-    _columned(grid, columns);
-    if (head != null) _section(grid, head);
+    _columned(table, columns);
+    if (head != null) _section(table, head);
     for (final run in _runs(rest, _sections.contains)) {
       switch (run) {
         case [final Json section] when _sections.contains(_kind(section)):
-          _section(grid, section, body: true);
+          _section(table, section, body: true);
         default:
           final section = _plain(table.base, 'table-row-group')
             ..tabled = const {'section': true};
           _adopt(table, section);
-          _filled(grid, section, run);
+          _filled(section, run);
       }
     }
-    if (foot != null) _section(grid, foot);
-    grid.across = math.max(
-      grid.columns.length,
-      grid.cells.fold(
-        0,
-        (most, cell) => math.max(most, cell.column + cell.across),
-      ),
-    );
-    if (grid.across * grid.rows.length > maxTablePlaces) throw _wide;
-    if (table.base.rtl) grid.turn();
-    _laid(grid);
-    if (grid.collapsed) collapse(grid);
+    if (foot != null) _section(table, foot);
+    grid.seat();
   }
 
   Iterable<List<Object?>> _runs(
@@ -238,20 +330,17 @@ final class TableMaker(final BoxMaker maker) {
     if (run.any((child) => !blank(child))) yield run;
   }
 
-  void _section(TableGrid grid, Json node, {bool body = false}) {
+  void _section(Box table, Json node, {bool body = false}) {
     final section = maker.bare(node)..tabled = {'section': body};
-    _adopt(grid.table, section);
+    _adopt(table, section);
     _filled(
-      grid,
       section,
       maker.flat(section, (node['children'] as List?) ?? const []).toList(),
     );
   }
 
-  void _filled(TableGrid grid, Box section, List<Object?> children) {
-    final runs = _runs(children, (kind) => kind == 'table-row').toList();
-    final end = grid.rows.length + runs.length;
-    for (final run in runs) {
+  void _filled(Box section, List<Object?> children) {
+    for (final run in _runs(children, (kind) => kind == 'table-row')) {
       final Box row;
       final List<Object?> inside;
       if (run case [final Json node] when _kind(node) == 'table-row') {
@@ -265,116 +354,38 @@ final class TableMaker(final BoxMaker maker) {
       }
       row.tabled = const {'row': true};
       _adopt(section, row);
-      grid.rows.add(row);
-      _celled(grid, row, inside, end);
+      _celled(row, inside);
     }
   }
 
-  void _celled(TableGrid grid, Box row, List<Object?> children, int end) {
-    final at = grid.rows.length - 1;
-    var column = 0;
+  void _celled(Box row, List<Object?> children) {
     for (final run in _runs(children, (kind) => kind == 'table-cell')) {
-      final Box box;
       if (run case [final Json node] when _kind(node) == 'table-cell') {
-        box = maker.whole(node);
+        _adopt(row, maker.whole(node));
       } else {
-        box = _plain(row.base, 'table-cell');
+        final box = _plain(row.base, 'table-cell');
         maker.fill(box, run);
+        _adopt(row, box);
       }
-      _adopt(row, box);
-      while (grid.slots.containsKey((at, column))) {
-        column++;
-      }
-      if (column >= _most) {
-        row.children.removeLast();
-        return;
-      }
-      final across = _count(box.props['colSpan'], _most - column);
-      final asked = _count(box.props['rowSpan'], end - at, 0);
-      final down = asked == 0 ? end - at : asked;
-      grid.held += across * down;
-      if (grid.held > maxTablePlaces) throw _wide;
-      final cell = GridCell(box, grid, at, column, across, down);
-      box.cell = cell;
-      grid.cells.add(cell);
-      for (var below = 0; below < down; below++) {
-        for (var right = 0; right < across; right++) {
-          grid.slots[(at + below, column + right)] ??= cell;
-        }
-      }
-      column += across;
     }
   }
 
-  void _columned(TableGrid grid, List<Json> nodes) {
-    void columns(Box box, Json node) {
-      final span = _count((node['props']! as Json)['span'], _most);
-      for (var at = 0; at < span && grid.columns.length < _most; at++) {
-        grid.columns.add(box);
-      }
-    }
-
-    final table = grid.table;
+  void _columned(Box table, List<Json> nodes) {
     for (final node in nodes) {
       final box = maker.bare(node)..parent = table;
       table.inlines = [...table.inlines, box];
-      if (_kind(node) == 'table-column') {
-        columns(box, node);
-        continue;
-      }
-      final inside = [
-        for (final child in maker.flat(
-          box,
-          (node['children'] as List?) ?? const [],
-        ))
-          if (_kind(child) == 'table-column') child! as Json,
-      ];
-      for (final inner in inside) {
-        final column = maker.bare(inner);
+      if (_kind(node) == 'table-column') continue;
+      for (final child in maker.flat(
+        box,
+        (node['children'] as List?) ?? const [],
+      )) {
+        if (_kind(child) != 'table-column') continue;
+        final column = maker.bare(child! as Json);
         _adopt(box, column);
-        columns(column, inner);
         table.inlines = [...table.inlines, column];
       }
-      if (inside.isNotEmpty) continue;
-      final column = _plain(box.base, 'table-column');
-      _adopt(box, column);
-      columns(column, node);
+      if (box.children.isNotEmpty) continue;
+      _adopt(box, _plain(box.base, 'table-column', box.props));
     }
-  }
-
-  static List<Object?> _width(Box? column) {
-    if (column == null) return const [null, null];
-    final own = column.base.map['width'];
-    final width = own ?? column.parent!.base.map['width'];
-    final given = identical(column.parent, column.parent?.grid?.table)
-        ? own
-        : width;
-    return switch (given) {
-      final num px => [px, null],
-      [num(), final num share] => [null, share / 100],
-      _ => const [null, null],
-    };
-  }
-
-  void _laid(TableGrid grid) {
-    final style = grid.table.base;
-    final gap = style.list('border-spacing');
-    for (final cell in grid.cells) {
-      final align = switch (cell.box.base.map['vertical-align']) {
-        {'middle': _} => 'middle',
-        final Object set when set == 'top' || set == 'bottom' => set,
-        _ => 'baseline',
-      };
-      cell.box.tabled = {
-        'cell': [cell.column, cell.across, cell.down, align],
-      };
-    }
-    grid.table.tabled = {
-      'table': {
-        'fixed': style.str('table-layout') == 'fixed',
-        'gap': grid.collapsed || gap.length != 2 ? const [0, 0] : gap,
-        'columns': [for (final column in grid.columns) _width(column)],
-      },
-    };
   }
 }
