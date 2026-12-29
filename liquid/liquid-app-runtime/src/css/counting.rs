@@ -1,4 +1,4 @@
-use super::property::STYLES;
+use super::property::styles;
 use crate::{MAX_CSS_LIST, MAX_WORKER_RESPONSE_BYTES};
 use serde_json::Value as Json;
 use std::collections::BTreeMap;
@@ -236,7 +236,7 @@ fn roman(number: i64) -> String {
 }
 
 fn counted(style: &str, amount: f64) -> String {
-    debug_assert!(STYLES.split(' ').any(|known| known == style));
+    debug_assert!(styles().split(' ').any(|known| known == style));
     let number = amount as i64;
     let small = (1..4000).contains(&number);
     match style {

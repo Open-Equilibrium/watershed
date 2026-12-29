@@ -1,9 +1,12 @@
+use super::names::{Row, built};
 use super::{Outcome, Props, bounded, misplaced};
 use crate::css::tokens::{Token, split, trimmed, words};
 use crate::css::value::{Context, Quantity, evaluate};
 use serde_json::{Value as Json, json};
 
-pub const STYLES: &str = "none disc circle square disclosure-open disclosure-closed decimal decimal-leading-zero lower-alpha lower-latin upper-alpha upper-latin lower-roman upper-roman lower-greek arabic-indic bengali cambodian devanagari gujarati gurmukhi kannada khmer lao malayalam mongolian myanmar oriya persian tamil telugu thai tibetan urdu";
+pub fn styles() -> &'static str {
+    built("list-style-type").map_or("", Row::words)
+}
 
 pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     let json = match name {
@@ -84,10 +87,15 @@ fn counter(args: &[Token], nested: bool) -> Outcome<Json> {
     };
     let style = match style {
         None => "decimal".to_owned(),
-        Some([Token::Ident(style)]) if STYLES.split(' ').any(|known| known == style) => {
+        Some([Token::Ident(style)]) if styles().split(' ').any(|known| known == style) => {
             style.clone()
         }
-        Some(_) => return Err(format!("a counter is one of {}", STYLES.replace(' ', ", "))),
+        Some(_) => {
+            return Err(format!(
+                "a counter is one of {}",
+                styles().replace(' ', ", ")
+            ));
+        }
     };
     Ok(json!({"count": name, "between": between, "style": style}))
 }

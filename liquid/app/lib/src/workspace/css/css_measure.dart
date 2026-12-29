@@ -31,18 +31,21 @@ final class BoxMeasure(final AppInk ink) implements LayoutHost {
       ? (width: symbolWidth(box.style, shaper), height: 0, ratio: null)
       : naturalOf(box, ink.images);
 
-  TextFlow _flow(Box box, [double? basis, double? knownWidth]) {
-    final flow = box.flow?.shaper == shaper ? box.flow : null;
-    if (flow != null && (basis == null || flow.basis == basis)) return flow;
+  TextFlow _flow(Box box, [double? basis]) {
     final height = box.basis = basis ?? box.basis ?? maxContent;
+    if (box.flow case final flow? when flow.shaper == shaper) {
+      return flow..basis = height;
+    }
     return box.flow = TextFlow(
       box,
       shaper,
-      (width) =>
-          _Around(this, width, height, standing: box.layout?.standing ?? false),
+      (width) => _Around(
+        this,
+        width,
+        box.basis!,
+        standing: box.layout?.standing ?? false,
+      ),
       height,
-      previous: flow,
-      knownWidth: knownWidth,
     );
   }
 
@@ -92,7 +95,7 @@ final class BoxMeasure(final AppInk ink) implements LayoutHost {
       );
     }
     if (!box.isText) return _widget(box, knownWidth, knownHeight, width);
-    final flow = _flow(box, basis, knownWidth);
+    final flow = _flow(box, basis);
     if (widthOnly &&
         knownWidth < 0 &&
         width == minContent &&

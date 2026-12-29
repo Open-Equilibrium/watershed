@@ -608,13 +608,15 @@ fn never_opens(loaded: &str) {
         .unwrap();
     let seen = watch(&workspace, 18, &page, &app, None);
     let over = |item: &ViewOutcome| matches!(item, ViewOutcome::Crashed(told) if told.contains("3 times in a row"));
+    let begun = || std::fs::read(&starts).map_or(0, |starts| starts.len());
     let mut progress = Progress::from(0);
     while !seen.lock().unwrap().iter().any(over) {
-        assert!(!progress.stopped(|| 0), "{seen:?}");
+        assert!(!progress.stopped(begun), "{seen:?}");
         let ended = || std::thread::sleep(Duration::from_millis(20));
         workspace.with_core(|_| ended()).unwrap();
+        ended();
     }
-    let started = std::fs::read(&starts).unwrap().len();
+    let started = begun();
     assert!((3..=6).contains(&started), "{started} for {loaded:?}");
     workspace.close_app_view(18);
 }

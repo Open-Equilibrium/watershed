@@ -16,14 +16,13 @@ def find(pattern, text):
     return found[1]
 
 
-def table(name, source=RUST):
-    body = find(rf"\bconst {name}: &\[.*?\] = &\[\n(.*?)\n\];", source)
-    entry = re.compile(r'^    (?:\((.*?)\)|("[^"]*"))(?:,$|\Z)\n?', re.M | re.S)
-    entries, left = entry.findall(body), entry.sub("", body)
-    if left.strip():
-        raise AssertionError(f"{name} holds what this test cannot read: {left[:80]}")
-    rows = [re.findall(r'"([^"]*)"', "".join(entry)) for entry in entries]
-    return [row for row in rows if row[0] != "font-size-kind"]
+def rows():
+    kinds = {}
+    for line in (RUNTIME / "css/property/properties.txt").read_text().splitlines():
+        name, _, kind, *cells = line.split(" | ")
+        if kind not in ("ignored", "only", "unbuilt", "alias") and name != "font-size-kind":
+            kinds.setdefault(kind.rstrip("%-"), {})[name] = cells[0].split() if cells and cells[0] not in ("-", "!") else []
+    return kinds
 
 
 def arms(function):
@@ -57,9 +56,6 @@ def recorded(text, blocks):
     return marks
 
 
-STYLES = find(r'const STYLES: &str =\s*"([^"]*)"', RUST)
-
-
 class Cases:
     def __init__(self):
         self.marks, self.blocks, self.css, self.views = {}, {}, "", ""
@@ -87,11 +83,10 @@ class CssConformance(unittest.TestCase):
         self.assertEqual(sorted(word for word in wanted if not used(word)), [], "write a case in " + str(FOLDER / "cases"))
 
     def test_every_property_has_a_case(self):
-        tables = [table(name) for name in ["KEYWORDS", "LENGTHS", "COLOURS", "NUMBERS", "OTHERS"]]
-        self.missing({entry[0] for rows in tables for entry in rows} | arms("canonical"), lambda name: {name, "-webkit-" + name} & set(CASES.values))
+        self.missing({name for kind in rows().values() for name in kind}, lambda name: {name, "-webkit-" + name} & set(CASES.values))
 
     def test_every_keyword_has_a_case(self):
-        words = {(name, word) for rows in [table("KEYWORDS"), table("LENGTHS")] for name, *words in rows for word in (words[0] if words else STYLES).split()}
+        words = {(name, word) for kind in ["word", "length"] for name, words in rows()[kind].items() for word in words}
         self.missing(words, lambda pair: any(pair[1] in CASES.values.get(name, ()) for name in families(pair[0])))
 
     def test_every_value_form_has_a_case(self):
@@ -130,13 +125,6 @@ class CssConformance(unittest.TestCase):
         css = plain('a { /* float: left; */ content: "gap: 1px;"; width: 1px; } @media (min-width: 9px) { }')
         self.assertNotRegex(css, "float|gap")
         self.assertEqual(queries(css).split(), ["(min-width:", "9px)"])
-
-    def test_every_entry_of_a_rust_table_is_read(self):
-        rust = 'const T: &[(&str, &str)] = &[\n    ("a", "b"),\n    (\n        "c",\n        "d",\n    )%s\n];'
-        for comma in ["", ","]:
-            self.assertEqual(table("T", rust % comma), [["a", "b"], ["c", "d"]])
-        with self.assertRaises(AssertionError):
-            table("T", 'const T: &[X] = &[\n    ("a", "b"),\n    X::new("c"),\n];')
 
 
 if __name__ == "__main__":

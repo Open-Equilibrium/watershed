@@ -6,7 +6,7 @@ use super::faces::{Face, Faces, Wish};
 use super::letter;
 use super::opening;
 use super::property::{
-    INHERITED, Props, declare, is_flow, is_inline_flow, is_invalid, is_shorthand, longhands,
+    Props, declare, is_flow, is_inherited, is_inline_flow, is_invalid, is_shorthand, longhands,
     mirrored, standing,
 };
 use super::selector::{Element, Generated};
@@ -612,7 +612,7 @@ impl Pass<'_, '_> {
         let mut lost = self.held_by_font(&declared, parent, &settled, &mut kept)?;
         let inherited = parent.values.iter();
         let mut values: Values = inherited
-            .filter(|(name, _)| INHERITED.contains(name))
+            .filter(|(name, _)| is_inherited(name))
             .map(|(name, value)| (*name, value.clone()))
             .collect();
         let usual = self.usual(matched, parent)?;
@@ -808,7 +808,7 @@ impl Pass<'_, '_> {
             let Some(props) = self.read(held, base.variables, context)? else {
                 names.for_each(|name| {
                     let inherited = base.parent.values.get(name);
-                    match inherited.filter(|_| INHERITED.contains(&name)) {
+                    match inherited.filter(|_| is_inherited(name)) {
                         Some(value) => values.insert(name, value.clone()),
                         None => values.remove(name),
                     };
@@ -833,7 +833,7 @@ impl Pass<'_, '_> {
         };
         let by = context.zoom / base.parent.zoom;
         for name in names {
-            let inherits = word == "inherit" || (word == "unset" && INHERITED.contains(&name));
+            let inherits = word == "inherit" || (word == "unset" && is_inherited(name));
             let found = match word {
                 "revert" => base.usual.get(name),
                 _ => base.parent.values.get(name).filter(|_| inherits),

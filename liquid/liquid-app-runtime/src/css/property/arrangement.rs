@@ -1,5 +1,4 @@
-use super::names::{MOST_FLEX, PERCENT, SIDES};
-use super::text::each;
+use super::names::{MOST_FLEX, PERCENT};
 use super::{MISSING, Outcome, Props, at_most, declare_known, is_invalid, length, misplaced, once};
 use crate::css::tokens::{Token, print, split, trimmed, words};
 use crate::css::value::{Context, Quantity, evaluate, unbounded};
@@ -53,31 +52,6 @@ fn touch(value: &[Token]) -> Outcome<String> {
 pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     let mut one = |name: &str, value: &[Token]| declare_known(name, value, context, out);
     match name {
-        "margin" | "padding" => {
-            for (side, part) in SIDES.iter().zip(four(value)?) {
-                one(&format!("{name}-{side}"), &part)?;
-            }
-        }
-        "inset" => {
-            for (side, part) in SIDES.iter().zip(four(value)?) {
-                one(side, &part)?;
-            }
-        }
-        "margin-inline" | "margin-block" | "padding-inline" | "padding-block" | "inset-inline"
-        | "inset-block" => {
-            let [first, second] = two(value)?;
-            let (what, axis) = name.split_once('-').unwrap_or((name, ""));
-            let sides = match axis {
-                "inline" => ["left", "right"],
-                _ => ["top", "bottom"],
-            };
-            for (side, part) in sides.iter().zip([first, second]) {
-                match what {
-                    "inset" => one(side, &part)?,
-                    what => one(&format!("{what}-{side}"), &part)?,
-                }
-            }
-        }
         "touch-action" => out.push((name, json!(touch(value)?))),
         "place-items" | "place-content" | "place-self" => {
             let what = name.trim_start_matches("place-");
@@ -96,18 +70,6 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
                 }
                 one(&name, part)?;
             }
-        }
-        "gap" | "overflow" => {
-            let names = match name {
-                "gap" => ["row-gap", "column-gap"],
-                _ => ["overflow-x", "overflow-y"],
-            };
-            let [first, second] = two(value)?;
-            one(names[0], &first)?;
-            one(names[1], &second)?;
-        }
-        "flex-flow" => {
-            each(value, &["flex-direction", "flex-wrap"], context, out)?;
         }
         "aspect-ratio" => out.push((name, ratio(value, context)?)),
         _ => flex(value, context, out)?,

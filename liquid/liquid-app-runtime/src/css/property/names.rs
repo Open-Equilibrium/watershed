@@ -1,570 +1,96 @@
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
 pub const MOST_FLEX: f64 = 1e24;
+pub const SIDES: [&str; 4] = ["top", "right", "bottom", "left"];
 
 pub const PERCENT: u8 = 1;
 pub const NEGATIVE: u8 = 2;
 
-pub const INHERITED: &[&str] = &[
-    "color",
-    "font-family",
-    "font-size",
-    "font-size-kind",
-    "font-locale",
-    "font-style",
-    "font-weight",
-    "font-stretch",
-    "font-synthesis-weight",
-    "font-synthesis-style",
-    "font-variant-numeric",
-    "font-variant-caps",
-    "font-variant-emoji",
-    "font-feature-settings",
-    "font-variation-settings",
-    "line-height",
-    "letter-spacing",
-    "word-spacing",
-    "text-align",
-    "text-transform",
-    "text-shadow",
-    "overflow-wrap",
-    "word-break",
-    "line-break",
-    "ruby-align",
-    "ruby-position",
-    "ruby-overhang",
-    "visibility",
-    "cursor",
-    "pointer-events",
-    "list-style-type",
-    "list-style-position",
-    "border-collapse",
-    "border-spacing",
-    "caption-side",
-    "orphans",
-    "widows",
-    "caret-color",
-    "accent-color",
-    "fill",
-    "stroke",
-    "stroke-width",
-    "stroke-linecap",
-    "stroke-linejoin",
-    "stroke-dasharray",
-    "stroke-dashoffset",
-    "fill-opacity",
-    "stroke-opacity",
-    "fill-rule",
-    "text-anchor",
-    "marker-start",
-    "marker-mid",
-    "marker-end",
-    "direction",
-    "writing-mode",
-    "text-orientation",
-    "hyphens",
-    "text-align-last",
-    "text-indent",
-    "text-wrap-mode",
-    "text-wrap-style",
-    "white-space-collapse",
-    "tab-size",
-    "text-underline-offset",
-    "text-decoration-skip-ink",
-    "text-rendering",
-    "color-scheme",
-    "image-rendering",
-    "font-variant-ligatures",
-    "font-variant-east-asian",
-    "font-kerning",
-    "font-optical-sizing",
-    "font-synthesis-small-caps",
-    "stroke-miterlimit",
-    "clip-rule",
-    "shape-rendering",
-    "dominant-baseline",
-    "paint-order",
-    "quotes",
-    "-webkit-text-fill-color",
-    "-webkit-text-stroke-width",
-    "-webkit-text-stroke-color",
-    "scrollbar-color",
-];
+pub struct Row {
+    pub name: &'static str,
+    pub flags: &'static str,
+    pub kind: &'static str,
+    pub words: Option<&'static str>,
+    pub more: &'static str,
+}
 
-pub const KEYWORDS: &[(&str, &str)] = &[
-    (
-        "display",
-        "none block inline inline-block flex inline-flex grid inline-grid flow-root contents list-item table inline-table table-caption table-row-group table-header-group table-footer-group table-row table-cell table-column table-column-group -webkit-box -webkit-inline-box ruby ruby-text",
-    ),
-    ("table-layout", "auto fixed"),
-    ("float", "none left right inline-start inline-end"),
-    ("column-fill", "balance auto"),
-    ("column-span", "none all"),
-    (
-        "column-rule-style",
-        "none hidden solid dashed dotted double groove ridge inset outset",
-    ),
-    ("scroll-behavior", "auto smooth"),
-    ("scroll-snap-stop", "normal always"),
-    ("box-decoration-break", "slice clone"),
-    ("break-inside", "auto avoid avoid-column avoid-page"),
-    (
-        "break-before",
-        "auto avoid avoid-column avoid-page column page left right",
-    ),
-    (
-        "break-after",
-        "auto avoid avoid-column avoid-page column page left right",
-    ),
-    ("clear", "none left right both inline-start inline-end"),
-    ("border-collapse", "separate collapse"),
-    ("caption-side", "top bottom"),
-    ("position", "static relative absolute fixed sticky"),
-    ("box-sizing", "content-box border-box"),
-    ("overflow-x", "visible hidden clip auto scroll overlay"),
-    ("overflow-y", "visible hidden clip auto scroll overlay"),
-    ("flex-direction", "row row-reverse column column-reverse"),
-    ("flex-wrap", "nowrap wrap wrap-reverse"),
-    (
-        "justify-content",
-        "normal start end left right flex-start flex-end center stretch space-between space-around space-evenly",
-    ),
-    (
-        "align-content",
-        "normal start end flex-start flex-end center stretch space-between space-around space-evenly baseline",
-    ),
-    (
-        "align-items",
-        "normal start end self-start self-end flex-start flex-end center baseline stretch",
-    ),
-    (
-        "justify-items",
-        "normal start end left right self-start self-end flex-start flex-end center baseline stretch legacy",
-    ),
-    (
-        "align-self",
-        "auto normal start end self-start self-end flex-start flex-end center baseline stretch anchor-center",
-    ),
-    (
-        "justify-self",
-        "auto normal start end left right self-start self-end flex-start flex-end center baseline stretch anchor-center",
-    ),
-    (
-        "border-top-style",
-        "none hidden solid dashed dotted double groove ridge inset outset",
-    ),
-    (
-        "border-right-style",
-        "none hidden solid dashed dotted double groove ridge inset outset",
-    ),
-    (
-        "border-bottom-style",
-        "none hidden solid dashed dotted double groove ridge inset outset",
-    ),
-    (
-        "border-left-style",
-        "none hidden solid dashed dotted double groove ridge inset outset",
-    ),
-    (
-        "outline-style",
-        "none solid dashed dotted double groove ridge inset outset auto",
-    ),
-    ("font-synthesis-weight", "auto none"),
-    ("font-synthesis-style", "auto none"),
-    (
-        "font-variant-numeric",
-        "normal tabular-nums lining-nums oldstyle-nums proportional-nums slashed-zero ordinal diagonal-fractions stacked-fractions",
-    ),
-    (
-        "font-variant-caps",
-        "normal small-caps all-small-caps petite-caps all-petite-caps unicase titling-caps",
-    ),
-    ("font-variant-emoji", "normal text emoji unicode"),
-    ("text-align", "start end left right center justify"),
-    ("text-transform", "none uppercase lowercase capitalize"),
-    (
-        "text-decoration-line",
-        "none underline overline line-through blink",
-    ),
-    ("text-decoration-style", "solid double dotted dashed wavy"),
-    ("text-overflow", "clip ellipsis"),
-    ("white-space-collapse", "collapse preserve preserve-breaks"),
-    ("overflow-wrap", "normal break-word anywhere"),
-    ("word-break", "normal break-word break-all keep-all"),
-    ("line-break", "auto normal strict anywhere"),
-    ("ruby-align", "space-around space-between center start"),
-    ("ruby-position", "over under"),
-    ("ruby-overhang", "auto none"),
-    ("visibility", "visible hidden"),
-    ("pointer-events", "auto none"),
-    (
-        "cursor",
-        "auto default pointer text move grab grabbing crosshair not-allowed wait progress help zoom-in zoom-out none ew-resize ns-resize col-resize row-resize alias copy cell context-menu vertical-text no-drop all-scroll e-resize w-resize n-resize s-resize ne-resize nw-resize se-resize sw-resize nesw-resize nwse-resize -webkit-grab -webkit-grabbing -webkit-zoom-in -webkit-zoom-out",
-    ),
-    ("list-style-type", super::STYLES),
-    ("list-style-position", "outside inside"),
-    ("object-fit", "fill contain cover none scale-down"),
-    (
-        "mix-blend-mode",
-        "normal multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference exclusion hue saturation color luminosity plus-lighter",
-    ),
-    ("isolation", "auto isolate"),
-    ("direction", "ltr rtl"),
-    ("writing-mode", "horizontal-tb vertical-rl vertical-lr"),
-    ("text-orientation", "mixed upright"),
-    ("unicode-bidi", "normal embed isolate plaintext"),
-    (
-        "font-variant-ligatures",
-        "normal none common-ligatures no-common-ligatures discretionary-ligatures no-discretionary-ligatures historical-ligatures no-historical-ligatures contextual no-contextual",
-    ),
-    (
-        "font-variant-east-asian",
-        "normal jis78 jis83 jis90 jis04 simplified traditional full-width proportional-width ruby",
-    ),
-    ("font-kerning", "auto normal none"),
-    ("font-optical-sizing", "auto none"),
-    (
-        "text-align-last",
-        "auto start end left right center justify",
-    ),
-    ("text-wrap-mode", "wrap nowrap"),
-    ("text-wrap-style", "auto balance pretty stable"),
-    ("text-decoration-skip-ink", "auto none all"),
-    (
-        "text-rendering",
-        "auto optimizespeed optimizelegibility geometricprecision",
-    ),
-    ("hyphens", "manual none auto"),
-    ("color-scheme", "normal light dark only"),
-    (
-        "image-rendering",
-        "auto pixelated crisp-edges -webkit-optimize-contrast",
-    ),
-    ("vector-effect", "none non-scaling-stroke"),
-    ("mask-type", "luminance alpha"),
-    ("field-sizing", "fixed content"),
-    ("transform-box", "content-box fill-box view-box"),
-    (
-        "dominant-baseline",
-        "auto alphabetic middle central hanging mathematical ideographic text-before-edge text-after-edge use-script no-change reset-size",
-    ),
-    (
-        "shape-rendering",
-        "auto optimizespeed crispedges geometricprecision",
-    ),
-    ("clip-rule", "nonzero evenodd"),
-    (
-        "-webkit-box-orient",
-        "horizontal vertical inline-axis block-axis",
-    ),
-    ("-webkit-box-direction", "normal reverse"),
-    ("-webkit-box-align", "stretch start end center baseline"),
-    ("-webkit-box-pack", "start end center justify"),
-    ("font-synthesis-small-caps", "auto none"),
-    ("transform-style", "flat preserve-3d"),
-    ("backface-visibility", "visible hidden"),
-    ("scrollbar-width", "auto thin none"),
-    ("resize", "none both horizontal vertical"),
-    ("stroke-linecap", "butt round square"),
-    ("stroke-linejoin", "miter round bevel"),
-    ("fill-rule", "nonzero evenodd"),
-    ("text-anchor", "start middle end"),
-    ("grid-auto-flow", "row column dense"),
-    ("user-select", "none auto text all"),
-    (
-        "appearance",
-        "none auto button checkbox listbox menulist meter progress-bar radio searchfield textarea textfield",
-    ),
-];
+struct Table {
+    rows: Vec<Row>,
+    places: HashMap<&'static str, usize>,
+}
 
-pub const LENGTHS: &[(&str, u8, &str)] = &[
-    (
-        "width",
-        PERCENT,
-        "auto min-content max-content fit-content stretch -webkit-fill-available",
-    ),
-    (
-        "height",
-        PERCENT,
-        "auto min-content max-content fit-content stretch -webkit-fill-available",
-    ),
-    (
-        "min-width",
-        PERCENT,
-        "auto min-content max-content fit-content stretch -webkit-fill-available",
-    ),
-    (
-        "min-height",
-        PERCENT,
-        "auto min-content max-content fit-content stretch -webkit-fill-available",
-    ),
-    (
-        "max-width",
-        PERCENT,
-        "none min-content max-content fit-content stretch -webkit-fill-available",
-    ),
-    (
-        "max-height",
-        PERCENT,
-        "none min-content max-content fit-content stretch -webkit-fill-available",
-    ),
-    ("margin-top", PERCENT | NEGATIVE, "auto"),
-    ("margin-right", PERCENT | NEGATIVE, "auto"),
-    ("margin-bottom", PERCENT | NEGATIVE, "auto"),
-    ("margin-left", PERCENT | NEGATIVE, "auto"),
-    ("padding-top", PERCENT, ""),
-    ("padding-right", PERCENT, ""),
-    ("padding-bottom", PERCENT, ""),
-    ("padding-left", PERCENT, ""),
-    ("scroll-margin-top", NEGATIVE, ""),
-    ("scroll-margin-right", NEGATIVE, ""),
-    ("scroll-margin-bottom", NEGATIVE, ""),
-    ("scroll-margin-left", NEGATIVE, ""),
-    ("scroll-padding-top", PERCENT, "auto"),
-    ("scroll-padding-right", PERCENT, "auto"),
-    ("scroll-padding-bottom", PERCENT, "auto"),
-    ("scroll-padding-left", PERCENT, "auto"),
-    ("top", PERCENT | NEGATIVE, "auto"),
-    ("right", PERCENT | NEGATIVE, "auto"),
-    ("bottom", PERCENT | NEGATIVE, "auto"),
-    ("left", PERCENT | NEGATIVE, "auto"),
-    ("row-gap", PERCENT, "normal"),
-    ("column-gap", PERCENT, "normal"),
-    (
-        "flex-basis",
-        PERCENT,
-        "auto content min-content max-content fit-content stretch",
-    ),
-    ("border-top-width", 0, "thin medium thick"),
-    ("border-right-width", 0, "thin medium thick"),
-    ("border-bottom-width", 0, "thin medium thick"),
-    ("border-left-width", 0, "thin medium thick"),
-    ("outline-width", 0, "thin medium thick"),
-    ("outline-offset", NEGATIVE, ""),
-    ("letter-spacing", PERCENT | NEGATIVE, "normal"),
-    ("word-spacing", PERCENT | NEGATIVE, "normal"),
-    ("text-decoration-thickness", PERCENT, "auto from-font"),
-    ("text-underline-offset", PERCENT | NEGATIVE, "auto"),
-    ("perspective", 0, "none"),
-    ("column-width", 0, "auto"),
-    ("column-rule-width", 0, "thin medium thick"),
-    ("text-indent", PERCENT | NEGATIVE, ""),
-    ("-webkit-text-stroke-width", 0, "thin medium thick"),
-];
+static TABLE: LazyLock<Table> = LazyLock::new(|| {
+    let rows: Vec<Row> = include_str!("properties.txt").lines().map(read).collect();
+    let places = rows.iter().enumerate();
+    let places = places.map(|(place, row)| (row.name, place)).collect();
+    Table { rows, places }
+});
 
-pub const COLOURS: &[&str] = &[
-    "color",
-    "background-color",
-    "border-top-color",
-    "border-right-color",
-    "border-bottom-color",
-    "border-left-color",
-    "outline-color",
-    "text-decoration-color",
-    "caret-color",
-    "accent-color",
-    "fill",
-    "stroke",
-    "stop-color",
-    "-webkit-text-fill-color",
-    "-webkit-text-stroke-color",
-    "flood-color",
-    "column-rule-color",
-];
+fn read(line: &'static str) -> Row {
+    let mut cells = line.split(" | ");
+    let mut next = || cells.next().unwrap_or("-");
+    Row {
+        name: next(),
+        flags: next(),
+        kind: next(),
+        words: match next() {
+            "-" => None,
+            "!" => Some(""),
+            words => Some(words),
+        },
+        more: match next() {
+            "-" => "",
+            more => more,
+        },
+    }
+}
 
-pub const NUMBERS: &[(&str, f64, f64)] = &[
-    ("opacity", 0.0, 1.0),
-    ("flex-grow", 0.0, MOST_FLEX),
-    ("flex-shrink", 0.0, MOST_FLEX),
-    ("order", -1e4, 1e4),
-    ("z-index", -1e6, 1e6),
-    ("fill-opacity", 0.0, 1.0),
-    ("stroke-opacity", 0.0, 1.0),
-    ("stop-opacity", 0.0, 1.0),
-    ("flood-opacity", 0.0, 1.0),
-    ("line-clamp", 1.0, 1000.0),
-    ("column-count", 1.0, 1000.0),
-    ("orphans", 1.0, 1000.0),
-    ("widows", 1.0, 1000.0),
-    ("-webkit-line-clamp", 1.0, 1000.0),
-    ("stroke-miterlimit", 1.0, 1000.0),
-];
+impl Row {
+    pub fn is_built(&self) -> bool {
+        !matches!(self.kind, "ignored" | "only" | "unbuilt" | "alias")
+    }
 
-pub const OTHERS: &[&str] = &[
-    "scroll-snap-type",
-    "scroll-snap-align",
-    "scroll-margin",
-    "scroll-margin-inline",
-    "scroll-margin-block",
-    "scroll-padding",
-    "scroll-padding-inline",
-    "scroll-padding-block",
-    "margin",
-    "padding",
-    "inset",
-    "gap",
-    "overflow",
-    "border",
-    "border-width",
-    "border-style",
-    "border-color",
-    "border-top",
-    "border-right",
-    "border-bottom",
-    "border-left",
-    "border-radius",
-    "border-image",
-    "border-image-source",
-    "border-image-slice",
-    "border-image-width",
-    "border-image-outset",
-    "border-image-repeat",
-    "border-spacing",
-    "columns",
-    "column-rule",
-    "border-top-left-radius",
-    "border-top-right-radius",
-    "border-bottom-right-radius",
-    "border-bottom-left-radius",
-    "outline",
-    "flex",
-    "flex-flow",
-    "place-items",
-    "place-content",
-    "place-self",
-    "touch-action",
-    "grid-template-columns",
-    "grid-template-rows",
-    "grid-template-areas",
-    "grid-auto-columns",
-    "grid-auto-rows",
-    "grid-template",
-    "grid-row",
-    "grid-column",
-    "grid-area",
-    "grid-row-start",
-    "grid-row-end",
-    "grid-column-start",
-    "grid-column-end",
-    "aspect-ratio",
-    "font",
-    "font-variant",
-    "font-family",
-    "font-size",
-    "font-size-kind",
-    "font-weight",
-    "font-style",
-    "font-stretch",
-    "font-synthesis",
-    "line-height",
-    "vertical-align",
-    "font-feature-settings",
-    "font-variation-settings",
-    "text-decoration",
-    "text-shadow",
-    "background",
-    "background-image",
-    "background-size",
-    "background-position",
-    "background-repeat",
-    "background-clip",
-    "background-blend-mode",
-    "box-shadow",
-    "filter",
-    "backdrop-filter",
-    "clip-path",
-    "mask-image",
-    "transform",
-    "transform-origin",
-    "perspective-origin",
-    "translate",
-    "rotate",
-    "scale",
-    "object-position",
-    "list-style",
-    "content",
-    "transition",
-    "transition-property",
-    "transition-duration",
-    "transition-timing-function",
-    "transition-delay",
-    "animation",
-    "animation-name",
-    "animation-duration",
-    "animation-timing-function",
-    "animation-delay",
-    "animation-iteration-count",
-    "animation-direction",
-    "animation-fill-mode",
-    "animation-play-state",
-    "animation-timeline",
-    "animation-range",
-    "animation-range-start",
-    "animation-range-end",
-    "stroke-width",
-    "stroke-dasharray",
-    "stroke-dashoffset",
-    "marker",
-    "marker-start",
-    "marker-mid",
-    "marker-end",
-    "margin-inline",
-    "margin-block",
-    "padding-inline",
-    "padding-block",
-    "inset-inline",
-    "inset-block",
-    "border-block",
-    "border-inline",
-    "border-block-width",
-    "border-block-style",
-    "border-block-color",
-    "border-inline-width",
-    "border-inline-style",
-    "border-inline-color",
-    "background-origin",
-    "background-attachment",
-    "background-position-x",
-    "background-position-y",
-    "mask",
-    "mask-size",
-    "mask-position",
-    "mask-position-x",
-    "mask-position-y",
-    "mask-repeat",
-    "mask-clip",
-    "mask-origin",
-    "mask-composite",
-    "mask-mode",
-    "grid",
-    "text-wrap",
-    "white-space",
-    "tab-size",
-    "zoom",
-    "container",
-    "container-type",
-    "container-name",
-    "will-change",
-    "contain",
-    "content-visibility",
-    "contain-intrinsic-size",
-    "contain-intrinsic-width",
-    "contain-intrinsic-height",
-    "counter-reset",
-    "counter-increment",
-    "counter-set",
-    "quotes",
-    "-webkit-text-stroke",
-    "paint-order",
-    "clip",
-    "x",
-    "y",
-    "cx",
-    "cy",
-    "r",
-    "rx",
-    "ry",
-    "d",
-    "scrollbar-color",
-];
+    pub fn is_idle(&self) -> bool {
+        matches!(self.kind, "ignored" | "only")
+    }
+
+    pub fn words(&self) -> &'static str {
+        self.words.unwrap_or("")
+    }
+
+    pub fn sizes(&self) -> u8 {
+        let percent = u8::from(self.kind.contains('%')) * PERCENT;
+        percent + u8::from(self.kind.ends_with('-')) * NEGATIVE
+    }
+
+    pub fn range(&self) -> (f64, f64) {
+        let mut ends = self
+            .words()
+            .split(' ')
+            .map(|end| end.parse().unwrap_or(0.0));
+        (ends.next().unwrap_or(0.0), ends.next().unwrap_or(0.0))
+    }
+
+    pub fn longhands(&self) -> Option<&'static str> {
+        let is_shorthand = !self.more.is_empty() && !matches!(self.kind, "word" | "only");
+        is_shorthand.then_some(self.more)
+    }
+}
+
+pub fn row(name: &str) -> Option<&'static Row> {
+    let table = &*TABLE;
+    table.places.get(name).map(|place| &table.rows[*place])
+}
+
+pub fn built(name: &str) -> Option<&'static Row> {
+    row(name).filter(|row| row.is_built())
+}
+
+pub fn is_inherited(name: &str) -> bool {
+    matches!(name, "font-size-kind" | "font-locale")
+        || row(name).is_some_and(|row| row.flags.contains('i'))
+}
 
 const HINTS: &[(&str, &str)] = &[
     (
@@ -575,33 +101,13 @@ const HINTS: &[(&str, &str)] = &[
     ("size", "it belongs in @page"),
 ];
 
-pub const fn listed<const COUNT: usize>(text: &'static str) -> [&'static str; COUNT] {
-    let (mut words, mut rest) = ([""; COUNT], text);
-    let (mut word, mut end) = (0, 0);
-    while end < rest.len() {
-        if rest.as_bytes()[end] == b' ' {
-            (words[word], rest) = rest.split_at(end);
-            rest = rest.split_at(1).1;
-            (word, end) = (word + 1, 0);
-        } else {
-            end += 1;
-        }
-    }
-    words[word] = rest;
-    assert!(word + 1 == COUNT);
-    words
-}
-
 pub fn all_names() -> impl Iterator<Item = &'static str> {
-    let listed = OTHERS.iter().chain(COLOURS).copied();
-    listed
-        .chain(KEYWORDS.iter().map(|(name, _)| *name))
-        .chain(LENGTHS.iter().map(|(name, ..)| *name))
-        .chain(NUMBERS.iter().map(|(name, ..)| *name))
+    let built = TABLE.rows.iter().filter(|row| row.is_built());
+    built.map(|row| row.name)
 }
 
 pub fn known(name: &str) -> Option<&'static str> {
-    all_names().find(|known| *known == name)
+    built(name).map(|row| row.name)
 }
 
 pub fn unknown(name: &str) -> String {
@@ -631,4 +137,38 @@ fn distance(a: &str, b: &str) -> usize {
     row[b.len()]
 }
 
-pub const SIDES: [&str; 4] = ["top", "right", "bottom", "left"];
+#[cfg(test)]
+mod tests {
+    use super::{TABLE, row};
+
+    #[test]
+    fn every_row_of_the_property_table_is_whole() {
+        assert_eq!(TABLE.rows.len(), TABLE.places.len());
+        for found in &TABLE.rows {
+            let name = found.name;
+            let flags = found.flags.chars().all(|flag| "ipu-".contains(flag));
+            assert!(flags && !name.contains('|'), "{name}: {}", found.flags);
+            let has_words = found.words.is_some_and(|words| !words.is_empty());
+            let is_whole = match found.kind {
+                "alias" => row(found.words()).is_some(),
+                "word" | "length" | "length%" | "length-" | "length%-" => found.words.is_some(),
+                "only" => has_words && !found.more.is_empty(),
+                "sides" | "each" => !found.more.is_empty(),
+                "number" => {
+                    let ends = found.words().split(' ').map(str::parse::<f64>);
+                    let ends: Vec<f64> = ends.map(Result::unwrap).collect();
+                    ends.len() == 2 && ends[0] < ends[1]
+                }
+                "colour" | "ignored" | "unbuilt" => !has_words,
+                "arrangement" | "background" | "border" | "border-image" | "counter" | "effect"
+                | "grid" | "motion" | "scroll" | "scrollbar" | "shape" | "stroke" | "text"
+                | "transform" => true,
+                _ => false,
+            };
+            assert!(is_whole, "{name}: {}", found.kind);
+            for part in found.longhands().unwrap_or("").split_whitespace() {
+                assert!(row(part).is_some(), "{name}: {part}");
+            }
+        }
+    }
+}
