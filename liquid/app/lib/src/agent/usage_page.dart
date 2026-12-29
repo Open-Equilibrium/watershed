@@ -23,7 +23,6 @@ import 'usage_merge.dart';
 import 'usage_model_dialog.dart';
 import 'usage_overview.dart';
 import 'usage_preferences.dart';
-import 'usage_price_dialog.dart';
 import 'usage_providers.dart';
 
 const _windowLabels = {
@@ -383,7 +382,7 @@ class _UsagePageState() extends State<UsagePage> with Listening {
   Future<void> _openModel(ModelUsage model, int days) async {
     final period = _data.period(days);
     if (period == null) return;
-    final price = await showUsageModel(
+    await showUsageModel(
       context,
       model: model,
       metric: _preferences.metric,
@@ -400,20 +399,6 @@ class _UsagePageState() extends State<UsagePage> with Listening {
               hidden: _preferences.hidden,
             ).costShare(model),
     );
-    if (price && mounted) await _openPrices(model.model);
-  }
-
-  Future<void> _openPrices([String? model]) async {
-    final changed = await showUsagePrices(
-      context,
-      data: _data,
-      selected: _selected,
-      days: _preferences.days,
-      model: model,
-    );
-    if (changed && mounted) {
-      unawaited(_data.load(_preferences.days, refresh: true));
-    }
   }
 
   Widget _trigger(String label, VoidCallback? open) => GhostButton(
@@ -508,8 +493,6 @@ class _UsagePageState() extends State<UsagePage> with Listening {
           'Totals are partial while selected agent hosts scan.',
         ),
       for (final problem in problems) MenuRow(label: problem, wrap: true),
-      const MenuDivider(),
-      MenuRow(label: 'Model prices', onTap: () => unawaited(_openPrices())),
     ];
   }
 

@@ -78,10 +78,9 @@ class _ShortcutsPaneState() extends State<ShortcutsPane> {
 
   void _reset(Command command) {
     final restored = _shortcuts.value.reset(command);
-    final all = restored.withLiquidKey(true);
     final conflicts = [
-      for (final keys in all.bindings(command))
-        if (all.conflicts(command, keys) case final owners
+      for (final keys in restored.bindings(command))
+        if (restored.conflicts(command, keys) case final owners
             when owners.isNotEmpty)
           (keys: keys, owners: owners),
     ];
@@ -155,7 +154,6 @@ class _ShortcutsPaneState() extends State<ShortcutsPane> {
     LogicalKeyboardKey.controlRight,
     LogicalKeyboardKey.capsLock,
     LogicalKeyboardKey.fn,
-    liquidKey,
   };
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -176,9 +174,7 @@ class _ShortcutsPaneState() extends State<ShortcutsPane> {
       return .handled;
     }
     final use = reserved(command, keys);
-    final owners = _shortcuts.value
-        .withLiquidKey(true)
-        .conflicts(command, keys);
+    final owners = _shortcuts.value.conflicts(command, keys);
     if (use == null && owners.isEmpty) {
       _change(command, keys);
     } else {
@@ -208,11 +204,7 @@ class _ShortcutsPaneState() extends State<ShortcutsPane> {
   Widget _main(BuildContext context, ShortcutSettings settings, Widget? _) {
     final ws = context.ws;
     final small = smallStyle(ws.textFaint);
-    final left = matchingGroups(
-      [if (settings.liquidKey) liquidKeyGroup, ...leftGroups],
-      settings,
-      _search.text,
-    );
+    final left = matchingGroups(leftGroups, settings, _search.text);
     final right = matchingGroups(rightGroups, settings, _search.text);
     final changed = settings.changes.length;
     return SingleChildScrollView(
@@ -261,20 +253,6 @@ class _ShortcutsPaneState() extends State<ShortcutsPane> {
           ),
           const SizedBox(height: WsMetrics.space3),
           _ProfileRow(shortcuts: _shortcuts, settings: settings),
-          if (settings.liquidKey)
-            Padding(
-              padding: const .fromLTRB(
-                WsMetrics.space3,
-                0,
-                WsMetrics.space3,
-                WsMetrics.space2,
-              ),
-              child: Text(
-                'Caps Lock is the Liquid key. Liquid commands use it; their ⌘ shortcuts keep '
-                'working and show in the menu bar.',
-                style: smallStyle(ws.textMuted),
-              ),
-            ),
           LayoutBuilder(
             builder: (context, constraints) {
               Widget column(List<ShortcutGroup> groups) => Column(
@@ -329,7 +307,7 @@ class _ShortcutsPaneState() extends State<ShortcutsPane> {
     ShortcutGroup group,
   ) {
     final ws = context.ws;
-    final (title, note, entries) = group;
+    final (title, entries) = group;
     return Column(
       crossAxisAlignment: .stretch,
       children: [
@@ -340,20 +318,8 @@ class _ShortcutsPaneState() extends State<ShortcutsPane> {
             WsMetrics.space3,
             WsMetrics.space1,
           ),
-          child: Text.rich(
-            TextSpan(
-              text: title,
-              children: [
-                if (note != null)
-                  TextSpan(
-                    text: '  $note',
-                    style: TextStyle(
-                      color: ws.textFaint,
-                      fontWeight: WsMetrics.fwRegular,
-                    ),
-                  ),
-              ],
-            ),
+          child: Text(
+            title,
             style: smallStyle(ws.textMuted, WsMetrics.fwSemibold),
           ),
         ),
@@ -443,61 +409,25 @@ class const _ProfileRow({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final available = shortcuts.liquidKeyAvailable;
-    return Column(
-      crossAxisAlignment: .stretch,
-      children: [
-        Padding(
-          padding: const .symmetric(
-            horizontal: WsMetrics.space3,
-            vertical: WsMetrics.space2,
-          ),
-          child: Wrap(
-            spacing: WsMetrics.space4,
-            crossAxisAlignment: .center,
-            children: [
-              Text('Profile', style: TextStyle(color: ws.textMuted)),
-              Segments(
-                options: [
-                  for (final profile in Profile.values)
-                    if (available || profile != Profile.liquidKey)
-                      (profile, profile.label),
-                ],
-                selected: settings.profile,
-                onSelect: (profile) =>
-                    shortcuts.change(settings.choose(profile)),
-              ),
-              if (settings.profile == .custom)
-                Text(
-                  'based on ${settings.base.label}',
-                  style: smallStyle(ws.textFaint),
-                ),
+    return Padding(
+      padding: const .symmetric(
+        horizontal: WsMetrics.space3,
+        vertical: WsMetrics.space2,
+      ),
+      child: Wrap(
+        spacing: WsMetrics.space4,
+        crossAxisAlignment: .center,
+        children: [
+          Text('Profile', style: TextStyle(color: ws.textMuted)),
+          Segments(
+            options: [
+              for (final profile in Profile.values) (profile, profile.label),
             ],
+            selected: settings.profile,
+            onSelect: (profile) => shortcuts.change(settings.choose(profile)),
           ),
-        ),
-        ValueListenableBuilder(
-          valueListenable: shortcuts.liquidKeyProblem,
-          builder: (context, problem, _) => problem == null
-              ? const SizedBox.shrink()
-              : WarningNotice(problem),
-        ),
-        if (available && settings.profile == .custom)
-          _Row(
-            label: 'Use Caps Lock as the Liquid key',
-            keys: [
-              SizedBox(
-                height: 20,
-                child: FittedBox(
-                  child: Switch(
-                    value: settings.liquidKey,
-                    onChanged: (on) =>
-                        shortcuts.change(settings.withLiquidKey(on)),
-                  ),
-                ),
-              ),
-            ],
-          ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -622,11 +552,7 @@ class const _ReplaceCustom({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final kept = settings.replaced!;
-    final changed = kept.changes.length;
-    final lost = changed > 0
-        ? '$changed changed shortcut${changed == 1 ? '' : 's'}'
-        : 'the Liquid key turned ${kept.liquidKey ? 'on' : 'off'}';
+    final changed = settings.replaced!.length;
     return CallbackShortcuts(
       bindings: {escapeKey: onKeep},
       child: Focus(
@@ -665,7 +591,8 @@ class const _ReplaceCustom({
                 Text(
                   'Changing ${change.command.label} to ${change.keys.label} starts a '
                   'new Custom profile from ${settings.profile.label}. This '
-                  'replaces your current Custom profile, which has $lost.',
+                  'replaces your current Custom profile, which has $changed changed '
+                  'shortcut${changed == 1 ? '' : 's'}.',
                 ),
                 Text(
                   'To change that profile instead, cancel and choose Custom.',

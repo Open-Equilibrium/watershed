@@ -16,14 +16,6 @@ Agents require [Meta-Harness](../meta-harness/README.md) and a signed-in provide
 - Choosing **No project** starts a thread on This Mac in a fresh timestamped `Threads/` folder under Liquid's support directory. See Environment for its path. Permissions default to Supervised unless changed in Settings → Chat → New threads.
 - At a turn boundary use ··· to move a Claude Code or Codex session through its project's Git remote between responding hosts. The target shows the transcript above a handoff marker. The source becomes read-only. See [moves and risks](../SECURITY.md#meta-harness-agent-sessions).
 
-## Liquid key
-
-Opt into Caps Lock on first launch or in Settings → Shortcuts. On macOS 13+ the [login helper](app/macos/LiquidKey/main.swift) maps it to F18 system-wide on all keyboards. Tap to open Liquid, Shift+Caps Lock to toggle Caps Lock. Without extra permissions a chord within 50 ms may count as a tap.
-
-Standard profile, helper exit or account switch restores Caps Lock. On failure Liquid reports why and retains the profile. Fast user switching can briefly undo the incoming mapping, retried after 1 and 5 seconds. Disabling the login item stops the key. Liquid reports that on launch and continues without it. Restart Liquid or re-enable the key to relaunch a stopped helper.
-
-For shortcut diagnostics `LIQUID_KEY_LOG=1` logs [filtered key events](app/lib/src/shortcuts/key_log.dart) to stderr at native and Flutter delivery for the Liquid key or ⌘/⌃ without ⌥. Run [helper checks](app/macos/LiquidKey/test.sh) to compile and test it.
-
 ## Dart syntax
 
 Write primary constructors with declaring parameters, and dot shorthands for values and named constructors where the context type is clear (`.center`). Unnamed constructors, static methods and `dart:async` types keep their name. The [lints](app/analysis_options.yaml) reject the older constructor form. No lint exists for shorthands.

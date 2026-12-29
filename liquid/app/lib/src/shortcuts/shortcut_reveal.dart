@@ -3,15 +3,10 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import 'keymap.dart';
-
 const revealDelay = Duration(milliseconds: 600);
 
-class const ShortcutReveal({
-  super.key,
-  required final bool liquid,
-  required final Widget child,
-}) extends StatefulWidget {
+class const ShortcutReveal({super.key, required final Widget child})
+    extends StatefulWidget {
   static bool shown(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_Shown>()?.notifier?.value ??
       false;
@@ -31,15 +26,6 @@ class _ShortcutRevealState() extends State<ShortcutReveal> {
   }
 
   @override
-  void didUpdateWidget(ShortcutReveal old) {
-    super.didUpdateWidget(old);
-    if (old.liquid != widget.liquid) {
-      _timer?.cancel();
-      _shown.value = false;
-    }
-  }
-
-  @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_key);
     _timer?.cancel();
@@ -49,20 +35,16 @@ class _ShortcutRevealState() extends State<ShortcutReveal> {
 
   bool _key(KeyEvent event) {
     final key = event.logicalKey;
-    final reveals = widget.liquid
-        ? key == liquidKey
-        : key == .metaLeft || key == .metaRight;
-    final handled = widget.liquid && key == liquidKey;
-    if (event is KeyRepeatEvent) return handled;
+    if (event is KeyRepeatEvent) return false;
     _timer?.cancel();
     if (event is KeyDownEvent &&
-        reveals &&
+        (key == .metaLeft || key == .metaRight) &&
         HardwareKeyboard.instance.logicalKeysPressed.length == 1) {
       _timer = Timer(revealDelay, () => _shown.value = true);
     } else {
       _shown.value = false;
     }
-    return handled;
+    return false;
   }
 
   @override
