@@ -234,9 +234,10 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
   bool get _straying => movers.any((box) => box.lent != null);
 
   void _handDown() {
+    final boxes = _unboxed.followedBy(root!.all);
     for (var turned = true; turned;) {
       turned = false;
-      for (final box in [..._unboxed, ...root!.all]) {
+      for (final box in boxes) {
         final given = box.base.owns ? null : box.giver?.lent;
         if (box.isText || given == box.given) continue;
         final seen = box.visible;
@@ -281,16 +282,17 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
   }
 
   void _sample(List<Box> movers) {
-    var (arranged, seen) = (false, true);
+    var (arranged, handed) = (false, false);
     for (final box in movers) {
-      final before = box.style;
+      final (before, seen) = (box.style, box.visible);
       final next = _next(box, _along(box));
       if (identical(before, next)) continue;
-      seen &= before.visible == next.visible;
       box.style = next;
+      final shifted = box.visible != seen;
+      handed |= shifted;
       if (box.tag == unboxedTag) continue;
       final turned = before.hidden != next.hidden;
-      _hiding |= turned || before.visible != next.visible;
+      _hiding |= turned || shifted;
       for (final child in box.children) {
         if (child.isText) child.style = next;
       }
@@ -320,7 +322,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
       }
       if (deep && !box.shape && !same(before.words, next.words)) _reword(box);
     }
-    if (!seen) _handDown();
+    if (handed) _handDown();
     if (arranged) arrange(root!);
   }
 

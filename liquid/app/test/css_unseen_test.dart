@@ -112,6 +112,51 @@ void main() {
     });
   }
 
+  for (final (name, inner, own) in const [
+    ('box around it', 'late', ''),
+    ('button itself', '', 'late'),
+  ]) {
+    testWidgets('a hidden button shows while a later animation of the $name '
+        'shows it', (tester) async {
+      final speech = tester.ensureSemantics();
+      final app = await apps.open(
+        tester,
+        '<main className="page"><div className="dark"><div className="$inner">'
+        '<button className="line $own" onClick={() => say("ok")}>go</button></div></div>'
+        '<p className="said">{said}</p></main>',
+        css:
+            '$_css .line { outline: none; } .dark { animation: dark 5s infinite; } @keyframes dark { from, to { visibility: hidden; } }'
+            ' .late { animation: late 1s linear 300ms, dim 9s; } @keyframes late { from, to { visibility: visible; } }'
+            ' @keyframes dim { from, to { opacity: 0.9; } }',
+      );
+      final scene = sceneOf(tester);
+      final place = app.rect(app.box('line'));
+      final start = scene.now;
+      Future<(bool, bool, bool, bool)> at(int tenths) async {
+        scene.step(start + tenths / 10);
+        await tester.pump();
+        await tester.pump();
+        final pixels = await pixelsOf(tester);
+        final row = place.center.dy.floor() * 600 * 4;
+        return (
+          pixels.sublist(row, row + place.right.ceil() * 4).toSet().length > 1,
+          scene.hit(place.center)?.within(app.box('line')) ?? false,
+          tester.semantics.simulatedAccessibilityTraversal().any(
+            (node) => node.label == 'go',
+          ),
+          inputOf(tester).focusOf(app.box('line')).hasPrimaryFocus,
+        );
+      }
+
+      expect(await at(2), (false, false, false, false));
+      expect(await at(4), (true, true, true, false));
+      inputOf(tester).focusOf(app.box('line')).requestFocus();
+      expect(await at(12), (true, true, true, true));
+      expect(await at(15), (false, false, false, false));
+      speech.dispose();
+    });
+  }
+
   testWidgets('a button hidden by a wheel loses the focus', (tester) async {
     final app = await apps.open(
       tester,
