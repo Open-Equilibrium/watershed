@@ -26,26 +26,11 @@ class ShortcutEntry {
   }
 }
 
-typedef ShortcutGroup = (
-  String title,
-  String? note,
-  List<ShortcutEntry> entries,
-);
-
-const liquidKeyGroup = (
-  'Liquid key',
-  'every app',
-  [
-    ShortcutEntry.system('Open Liquid', 'tap ⇪'),
-    ShortcutEntry.system('Caps Lock on or off', '⇧⇪'),
-    ShortcutEntry.system('Show shortcuts in Liquid', 'hold ⇪'),
-  ],
-);
+typedef ShortcutGroup = (String title, List<ShortcutEntry> entries);
 
 const List<ShortcutGroup> leftGroups = [
   (
     'App',
-    'menu bar shows ⌘',
     [
       ShortcutEntry(.newSession),
       ShortcutEntry(.newBuiltInThread),
@@ -88,7 +73,6 @@ const List<ShortcutGroup> leftGroups = [
   ),
   (
     'Input area',
-    null,
     [
       ShortcutEntry(.send),
       ShortcutEntry(.queue),
@@ -109,7 +93,6 @@ const List<ShortcutGroup> leftGroups = [
   ),
   (
     'Page',
-    null,
     [
       ShortcutEntry(.toggleToDo),
       .fixed(.newBlockOrLine),
@@ -123,7 +106,6 @@ const List<ShortcutGroup> leftGroups = [
   ),
   (
     'Table',
-    null,
     [
       ShortcutEntry(.openRow),
       ShortcutEntry(.openRowInNewTab),
@@ -142,7 +124,6 @@ const List<ShortcutGroup> leftGroups = [
 const List<ShortcutGroup> rightGroups = [
   (
     'Terminal',
-    null,
     [
       ShortcutEntry(.splitTerminal),
       ShortcutEntry(.splitTerminalVertically),
@@ -150,10 +131,9 @@ const List<ShortcutGroup> rightGroups = [
       .fixed(.findInTerminal),
     ],
   ),
-  ('Files', null, [.fixed(.findInFile)]),
+  ('Files', [.fixed(.findInFile)]),
   (
     'Agent questions',
-    null,
     [
       ShortcutEntry(.answer),
       ShortcutEntry(.answerEditor),
@@ -163,7 +143,6 @@ const List<ShortcutGroup> rightGroups = [
   ),
   (
     'Diff',
-    null,
     [
       .fixed(.previousOrNextFile),
       .fixed(.foldFolder),
@@ -175,7 +154,6 @@ const List<ShortcutGroup> rightGroups = [
   ),
   (
     'Browser',
-    null,
     [
       .fixed(.browserFind),
       .fixed(.browserReload),
@@ -194,9 +172,9 @@ List<ShortcutGroup> matchingGroups(
   final query = search.trim().toLowerCase();
   if (query.isEmpty) return groups;
   return [
-    for (final (title, note, entries) in groups)
+    for (final (title, entries) in groups)
       if (entries.where((entry) => entry.matches(settings, query)).toList()
           case final shown when shown.isNotEmpty)
-        (title, note, shown),
+        (title, shown),
   ];
 }

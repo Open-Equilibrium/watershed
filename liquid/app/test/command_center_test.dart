@@ -11,7 +11,6 @@ import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -403,38 +402,11 @@ void _search() {
     },
   );
 
-  testWidgets('a tap of the Liquid key opens it, and the sidebar does too', (
-    tester,
-  ) async {
-    await kit.show(tester, [
-      TablePart(expenses),
-    ], shortcuts: .memory(.liquidKey()));
-    expect(find.text('⇪K'), findsOneWidget, reason: 'the hint follows keys');
-    await tester.sendKeyDownEvent(liquidKey, platform: 'macos');
-    await tester.sendKeyUpEvent(liquidKey, platform: 'macos');
-    await tester.pumpAndSettle();
-    expectOne(bar());
-    await tester.sendKeyEvent(.escape, platform: 'macos');
-    await tester.pumpAndSettle();
-    await tester.sendKeyDownEvent(liquidKey, platform: 'macos');
-    await tester.sendKeyEvent(.keyL, platform: 'macos');
-    await tester.sendKeyUpEvent(liquidKey, platform: 'macos');
-    await tester.pumpAndSettle();
-    expect(bar(), findsNothing, reason: 'the Liquid key held with another');
-    await tester.sendKeyDownEvent(liquidKey, platform: 'macos');
-    await tester.pump(const Duration(seconds: 1));
-    await tester.sendKeyUpEvent(liquidKey, platform: 'macos');
-    await tester.pumpAndSettle();
-    expect(bar(), findsNothing, reason: 'a hold shows the shortcuts instead');
+  testWidgets('the sidebar opens it', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    expect(find.text('⌘K'), findsOneWidget, reason: 'the hint shows its keys');
     await tap(tester, find.text('Search, run or ask'));
     expectOne(bar());
-    await type(tester, '/table');
-    await enter(tester);
-    expectOne(find.byType(Dialog));
-    await tester.sendKeyDownEvent(liquidKey, platform: 'macos');
-    await tester.sendKeyUpEvent(liquidKey, platform: 'macos');
-    await tester.pumpAndSettle();
-    expect(bar(), findsNothing, reason: 'a dialog keeps the keys');
   });
 
   testWidgets('a text hit far down a long Page is scrolled to and focused', (

@@ -11,7 +11,6 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 
 import 'fake_backend.dart';
-import 'fake_host.dart';
 import 'focus_kit.dart';
 
 const _studio = 'ws://studio.local:3774';
@@ -354,10 +353,7 @@ void main() {
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(1400, 1000));
-    final shortcuts = await ShortcutController.load(
-      MemoryStore(.standard()),
-      FakeHost(),
-    );
+    final shortcuts = ShortcutController();
     for (var seed = 0; seed < 6; seed++) {
       final world = _World(tester, seed)..log.add('seed $seed');
       world.state = SessionState(world.mac.host);

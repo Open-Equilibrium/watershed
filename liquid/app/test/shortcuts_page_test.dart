@@ -9,27 +9,19 @@ import 'package:liquid/src/shortcuts/shortcut_store.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'fake_host.dart';
 
-const metaD = Keys(.keyD, meta: true);
 const metaE = Keys(.keyE, meta: true);
 const metaN = Keys(.keyN, meta: true);
 const replaceAsk = 'Replace the Custom profile?';
 const clearNew = 'Use anyway, clear New thread';
 
 void main() {
-  late FakeHost host;
-  late MemoryStore store;
   late ShortcutController shortcuts;
-  late FakeAgentHost project;
 
-  Future<void> show(WidgetTester tester, ShortcutSettings? stored) async {
+  Future<void> show(WidgetTester tester, ShortcutSettings stored) async {
     await tester.binding.setSurfaceSize(const Size(1600, 1000));
-    project = FakeAgentHost();
-    host = FakeHost();
-    store = MemoryStore(stored);
-    shortcuts = await ShortcutController.load(store, host);
-    final state = SessionState(project);
+    shortcuts = ShortcutController(stored);
+    final state = SessionState(FakeAgentHost());
     await tester.pump();
     await state.openThread('thread-1', root: acmeRoot);
     await pumpApp(tester, AgentShell(state: state, shortcuts: shortcuts));
@@ -70,13 +62,13 @@ void main() {
     await pressMeta(tester, key);
   }
 
-  Future<void> recordDiff(WidgetTester tester) async {
+  Future<void> recordDiff(WidgetTester tester, LogicalKeyboardKey key) async {
     await openSettings(tester);
     final diff = find.text('⌘D').first;
     await tester.ensureVisible(diff);
     await tester.tap(diff);
     await tester.pumpAndSettle();
-    await pressMeta(tester, .keyE);
+    await pressMeta(tester, key);
   }
 
   testWidgets('keys another action in the area ask first', (tester) async {
@@ -98,43 +90,23 @@ void main() {
   testWidgets(
     'resetting a command whose keys another command took asks first',
     (tester) async {
-      await show(tester, .liquidKey());
-      await openSettings(tester);
-      await tapText(tester, '⇪D');
-      await press(tester, .keyN, holding: liquidKey);
+      await show(tester, .standard());
+      await recordDiff(tester, .keyN);
       await tapText(tester, clearNew);
 
-      await tapText(tester, 'Reset to ⇪N');
+      await tapText(tester, 'Reset to ⌘N');
       expectOne(find.textContaining('already runs Diff'));
-      expect(shortcuts.value.bindings(.newSession), [
-        metaN,
-      ], reason: 'nothing changes before the user agrees');
+      expect(
+        shortcuts.value.bindings(.newSession),
+        isEmpty,
+        reason: 'nothing changes before the user agrees',
+      );
 
       await tapText(tester, 'Use anyway, clear Diff');
-      expect(shortcuts.value.bindings(.newSession), [
-        const Keys(.keyN, liquid: true),
-        metaN,
-      ]);
-      expect(shortcuts.value.bindings(.diff), [metaD]);
+      expect(shortcuts.value.bindings(.newSession), [metaN]);
+      expect(shortcuts.value.bindings(.diff), isEmpty);
     },
   );
-
-  testWidgets('choosing a profile applies it at once', (tester) async {
-    await show(tester, .liquidKey());
-    await openSettings(tester);
-    expect(host.calls, [true], reason: 'a stored Liquid key is turned on');
-
-    await tapText(tester, 'Standard');
-    expect(store.saved, ShortcutSettings.standard());
-    expect(host.calls, [true, false]);
-    expectNone(find.text('tap ⇪'));
-
-    await tapText(tester, 'Custom');
-    await tester.tap(find.byType(Switch));
-    await tester.pumpAndSettle();
-    expect(shortcuts.value.liquidKey, isTrue);
-    expect(host.calls, [true, false, true]);
-  });
 
   testWidgets('the Page group lists the Block shortcuts', (tester) async {
     await show(tester, .standard());
@@ -157,49 +129,15 @@ void main() {
     expectNone(find.text('Delete the selected Block'));
   });
 
-  testWidgets(
-    'the first-start profile choice survives an intervening question',
-    (tester) async {
-      await show(tester, null);
-      const asks = 'How do you want to use the keyboard?';
-      expectOne(find.text(asks));
-      project.session.emit(
-        event(
-          .requestOpened,
-          901,
-          request: questionsOf('q1', [questionOf('q1', 'Sure?')]),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.text(asks),
-        findsOneWidget,
-        reason: 'a question does not pop it',
-      );
-      expect(store.saved, isNull, reason: 'nobody chose a profile');
-
-      project.session.emit(event(.requestResolved, 900, requestId: 'q1'));
-      await tester.pumpAndSettle();
-      expectOne(find.text(asks));
-      await tapText(tester, 'Use Liquid key');
-      expectNone(find.text(asks));
-      expect(store.saved, ShortcutSettings.liquidKey());
-      expect(host.calls, [true]);
-    },
-  );
-
   group('a change that would replace a kept Custom profile', () {
-    final kept = ShortcutSettings.liquidKey().change(
-      Command.diff,
-      const Keys(.keyE, liquid: true),
-    );
+    final kept = ShortcutSettings.standard().change(Command.usage, metaN);
 
     for (final byKeyboard in [false, true]) {
       testWidgets(
         'replaces it ${byKeyboard ? 'with Tab and ⏎' : 'on a click'}',
         (tester) async {
           await show(tester, kept.choose(Profile.standard));
-          await recordDiff(tester);
+          await recordDiff(tester, .keyE);
           expectOne(find.text(replaceAsk));
           if (byKeyboard) {
             await press(tester, .tab);
@@ -208,7 +146,6 @@ void main() {
             await tapText(tester, 'Replace Custom');
           }
           expect(shortcuts.value.profile, Profile.custom);
-          expect(shortcuts.value.base, Profile.standard);
           expect(shortcuts.value.bindings(.diff), [metaE]);
           expect(shortcuts.value.changes.length, 1);
         },

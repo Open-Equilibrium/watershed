@@ -586,10 +586,6 @@ jobs:
         if: needs.scope.outputs.flutter == 'true' || github.event_name == 'push'
         run: node scripts/gate.mjs --ci flutter-platform
 
-      - name: Check the Liquid key helper
-        if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
-        run: sh liquid/app/macos/LiquidKey/test.sh
-
       - name: Install the pinned viewers
         if: needs.scope.outputs.macos_app == 'true' || github.event_name == 'push'
         run: node scripts/install-viewers.mjs
