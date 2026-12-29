@@ -244,7 +244,6 @@ double _split(
   final piece = pieces[index];
   final kept = piece.style.preserves(0x20);
   final shaped = shaper.shape(piece.text, piece.style);
-  final ruler = shaped.ruler(piece.style);
   final clusters = _Clusters(piece.text);
   var start = first;
   int offset(int at) => at < last ? chars[at].$2 : piece.text.length;
@@ -259,7 +258,7 @@ double _split(
       }
     }
     final (from, to, end) = (offset(start), offset(at), offset(solid));
-    final (width, space) = ruler.next(from, end, to);
+    final width = shaped.between(from, end);
     final opens = from > 0 && (units.last.ends || units.last.forced);
     final begun = opens ? clusters.begun(from, to) : 0;
     units.add(
@@ -268,7 +267,9 @@ double _split(
         from: from,
         to: to,
         width: width,
-        space: space + (start == first && solid == first ? led : 0),
+        space:
+            shaped.between(end, to) +
+            (start == first && solid == first ? led : 0),
         ends: ends,
         dash: dash,
         guessed: guessed,

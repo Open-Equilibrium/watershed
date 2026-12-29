@@ -36,7 +36,7 @@ const _styles = <String, Json>{
 
 void main() {
   for (final MapEntry(key: name, value: text) in _texts.entries) {
-    test('$name break and measure alike in passing and alone', () {
+    test('$name break where the rules for lines say', () {
       for (final MapEntry(key: way, value: style) in _styles.entries) {
         final ink = AppInk(fonts: const CssFonts(), images: (_) => null);
         final scene = Scene(ink)
@@ -52,7 +52,6 @@ void main() {
         final box = scene.root!.all.firstWhere((box) => box.isText);
         final piece = box.pieces!.single;
         final units = unitsOf(box.pieces!, TextShaper(ink), box.parent!.style);
-        final shaped = TextShaper(ink).shape(piece.text, piece.style);
         final by = (
           all: way == 'break-all',
           any: way == 'anywhere',
@@ -75,17 +74,6 @@ void main() {
             );
           }
           at += code > 0xffff ? 2 : 1;
-        }
-        for (final unit in units) {
-          if (unit.tab || unit.forced) continue;
-          final own = piece.text.substring(unit.from, unit.to);
-          final word = own.replaceFirst(RegExp(r'[ \t]+$'), '');
-          final solid = unit.from + word.length;
-          expect(
-            (unit.width, unit.space),
-            (shaped.between(unit.from, solid), shaped.between(solid, unit.to)),
-            reason: '$way: "$own"',
-          );
         }
       }
     });

@@ -81,8 +81,11 @@ pub fn declare(name: &str, value: &[Token], context: &Context, out: &mut Props) 
     let value = &broken(name, value);
     let name = canonical(name);
     if let Some(row) = row(name).filter(|row| row.is_idle()) {
+        if row.kind == "ignored" {
+            return Ok(());
+        }
         let given = print(value).to_ascii_lowercase();
-        return match row.kind == "ignored" || row.words().split(' ').any(|word| word == given) {
+        return match row.words().split(' ').any(|word| word == given) {
             true => Ok(()),
             false => Err(format!("{name}: {given} is not supported; {}", row.more)),
         };

@@ -136,3 +136,39 @@ fn distance(a: &str, b: &str) -> usize {
     }
     row[b.len()]
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{TABLE, row};
+
+    #[test]
+    fn every_row_of_the_property_table_is_whole() {
+        assert_eq!(TABLE.rows.len(), TABLE.places.len());
+        for found in &TABLE.rows {
+            let name = found.name;
+            let flags = found.flags.chars().all(|flag| "ipu-".contains(flag));
+            assert!(flags && !name.contains('|'), "{name}: {}", found.flags);
+            let has_words = found.words.is_some_and(|words| !words.is_empty());
+            let is_whole = match found.kind {
+                "alias" => row(found.words()).is_some(),
+                "word" | "length" | "length%" | "length-" | "length%-" => found.words.is_some(),
+                "only" => has_words && !found.more.is_empty(),
+                "sides" | "each" => !found.more.is_empty(),
+                "number" => {
+                    let ends = found.words().split(' ').map(str::parse::<f64>);
+                    let ends: Vec<f64> = ends.map(Result::unwrap).collect();
+                    ends.len() == 2 && ends[0] < ends[1]
+                }
+                "colour" | "ignored" | "unbuilt" => !has_words,
+                "arrangement" | "background" | "border" | "border-image" | "counter" | "effect"
+                | "grid" | "motion" | "scroll" | "scrollbar" | "shape" | "stroke" | "text"
+                | "transform" => true,
+                _ => false,
+            };
+            assert!(is_whole, "{name}: {}", found.kind);
+            for part in found.longhands().unwrap_or("").split_whitespace() {
+                assert!(row(part).is_some(), "{name}: {part}");
+            }
+        }
+    }
+}

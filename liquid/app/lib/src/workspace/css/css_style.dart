@@ -179,8 +179,6 @@ final class CssStyle(final Json map) {
   static final _tag = RegExp(r'^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$');
 
   late final double tracking = resolve(map['letter-spacing'], fontSize);
-  late final bool narrows =
-      tracking < 0 || resolve(map['word-spacing'], fontSize) < 0;
   late final bool visible = str('visibility', 'visible') == 'visible';
   late final bool touchable = str('pointer-events', 'auto') != 'none';
   late final int? z = switch (map['z-index']) {
