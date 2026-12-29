@@ -275,33 +275,32 @@ fn page_of(action: &Action) -> Option<PageId> {
         })
 }
 
+const PURGED: [(&str, &str); 13] = [
+    ("Source|Repositor", "Changed a Source"),
+    ("Comment", "Changed a comment"),
+    ("Automation", "Changed an Automation"),
+    ("Role", "Changed a Role"),
+    ("App", "Changed an App"),
+    (
+        "Capabilit|Skill|Instruction|TakeOver",
+        "Changed Capabilities",
+    ),
+    ("Import", "Imported a file"),
+    (
+        "Text|Section|EditPage|Markdown|TurnInto|CodeLanguage",
+        "Edited text",
+    ),
+    ("Row|Cell|ChangeValues|ChangeTables", "Changed rows"),
+    ("Field|Option|Prefix|AddColumn", "Changed fields"),
+    ("Table|Database", "Changed a Table"),
+    ("Page|Template", "Changed a Page"),
+    ("Proposed|Denied", "Proposal"),
+];
+
 fn purged_title(kind: &str) -> &'static str {
-    match kind {
-        "EditText" | "AddSection" | "EditSection" | "BreakSection" | "JoinSection" | "EditPage" => {
-            "Edited text"
-        }
-        "SetCell" | "SetCells" | "SetRows" | "ChangeValues" | "AddRow" | "AddRows"
-        | "RemoveRow" | "RemoveRows" | "MoveRow" | "AddViewRow" | "MoveViewRow"
-        | "ChangeTables" => "Changed rows",
-        "ImportTables" => "Imported a file",
-        "AddSource"
-        | "RenameSource"
-        | "RemoveSource"
-        | "MoveSource"
-        | "AddRepositories"
-        | "ChangeRepository"
-        | "FollowRepositoryRename"
-        | "AddSourceTab"
-        | "UpdateSourceTab"
-        | "MoveSourceTab"
-        | "RemoveSourceTab" => "Changed a Source",
-        "AddField" | "AddFields" | "AddIdField" | "SetPrefix" | "RenameField" | "RemoveField"
-        | "SetFieldFormula" | "AddOption" | "SetOption" | "RemoveOption" | "SetFieldSeveral"
-        | "SetFieldKind" | "SetFieldAddress" | "SetFieldFormat" => "Changed fields",
-        "AddComment" | "EditComment" | "ResolveComment" | "DeleteComment" => "Changed a comment",
-        "Proposed" | "Denied" => "Proposal",
-        _ => "Changed a Block",
-    }
+    let mut titles = PURGED.iter();
+    let title = titles.find(|(parts, _)| parts.split('|').any(|part| kind.contains(part)));
+    title.map_or("Changed a Block", |(_, title)| title)
 }
 
 struct Listing<'a> {
@@ -830,9 +829,8 @@ impl<S: Store> Workspace<S> {
                 | Mutation::RemoveAppDraftConnection { .. } => {
                     "Changed an App draft's connections".into()
                 }
-                Mutation::RenameWorkspace { .. } | Mutation::SetWorkspaceIcon { .. } => {
-                    "Renamed the Workspace".into()
-                }
+                Mutation::RenameWorkspace { .. } => "Renamed the Workspace".into(),
+                Mutation::SetWorkspaceIcon { .. } => "Changed the icon of the Workspace".into(),
                 Mutation::CreatePage { title, .. } => format!("Created the Page {}", quoted(title)),
                 Mutation::DuplicatePage {
                     page: on, template, ..

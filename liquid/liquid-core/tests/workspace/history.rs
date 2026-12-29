@@ -443,6 +443,69 @@ fn deleting_for_good_drops_what_only_earlier_versions_held() {
 }
 
 #[test]
+fn a_change_deleted_for_good_still_tells_what_kind_it_was() {
+    let mut budget = Budget::new();
+    let (page, costs) = (budget.page.clone(), budget.table.clone());
+    let (others, view) = table(&mut budget.workspace, &page, "Income");
+    let row = row(&mut budget.workspace, &costs);
+    let (_, text) = section(&mut budget.workspace, &page, None, "");
+    let changes = [
+        Mutation::MoveRows {
+            from: costs.clone(),
+            rows: vec![row],
+            to: others.clone(),
+            fields: Vec::new(),
+            apart: false,
+        },
+        Mutation::SetViewTables {
+            page: page.clone(),
+            view: view.clone(),
+            tables: vec![others.clone(), costs],
+        },
+        Mutation::AddColumn {
+            page: page.clone(),
+            view: view.clone(),
+            tables: vec![others.clone()],
+            name: "Note".into(),
+            kind: FieldKind::Text,
+            column: None,
+        },
+        Mutation::PasteMarkdown {
+            page: page.clone(),
+            view: text,
+            at: 1,
+            delete: 0,
+            text: "Rent".into(),
+        },
+        Mutation::RenameView {
+            page: page.clone(),
+            view,
+            title: "All".into(),
+        },
+    ];
+    let made = changes.map(|change| apply(&mut budget.workspace, change).unwrap().action);
+    for target in [Purge::Table(others), Purge::Page(page)] {
+        budget.workspace.purge(&owner(), &target).unwrap();
+    }
+    let listed = entries(&mut budget.workspace);
+    let told = made.map(|action| {
+        let entry = listed.iter().find(|entry| entry.actions.contains(&action));
+        entry.unwrap().title.clone()
+    });
+    let kinds = [
+        "Changed rows",
+        "Changed a Table",
+        "Changed fields",
+        "Edited text",
+        "Changed a Block",
+    ];
+    assert_eq!(
+        told,
+        kinds.map(|kind| format!("{kind} · content deleted for good"))
+    );
+}
+
+#[test]
 fn an_agents_changes_wait_for_review_until_the_person_keeps_them() {
     let mut budget = Budget::new();
     let travel = row(&mut budget.workspace, &budget.table);
