@@ -8,6 +8,7 @@ mod launched;
 mod login;
 mod metrics;
 mod pairing;
+mod prices;
 mod runs;
 mod schedule;
 mod sessions;
@@ -89,6 +90,13 @@ usage: meta <command>
                             days and --days the time
   schedule pause | resume | run | remove TASK
                             run starts it now
+  price list                print this host's own model prices and mappings as JSON
+  price set MODEL --input USD --output USD [--cache-read USD] [--cache-write USD]
+                            set what a million tokens of a model cost; 0 is free, and a cache
+                            price left out is the input price
+  price map MODEL OTHER     count a model as another one
+  price reset MODEL         go back to the automatic price; price works on this host only, also
+                            for past usage and for every provider with that model name
   metrics [--days N]        print the tokens, cost and limits of the last 30 or N days
   install [--prefix PATH] [--no-service]
                             install this download and start the login service
@@ -206,6 +214,7 @@ async fn run(args: &[&str]) -> Result<ExitCode, sessions::Refused> {
         ["invite", rest @ ..] => hosts::invite(&connect(&home).await?, rest).await,
         ["host", rest @ ..] => hosts::host(&connect(&home).await?, rest).await,
         ["agent", rest @ ..] => agents::agent(&connect(&home).await?, rest).await,
+        ["price", rest @ ..] => say(&prices::price(&connect(&home).await?, rest).await?),
         ["service", "install"] => {
             install::install_service(home, None)?;
             Ok(())
