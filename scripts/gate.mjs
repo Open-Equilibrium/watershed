@@ -2,7 +2,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { cpSync, existsSync, globSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
-import { classify } from "./ci-product-scope.mjs";
+import { classify, readers } from "./ci-product-scope.mjs";
 
 const root = join(import.meta.dirname, "..");
 const app = "liquid/app/";
@@ -22,25 +22,21 @@ function dartTests(paths) {
 }
 
 export function select(paths) {
-  const skill = p => p.startsWith("liquid/liquid-cli/skills/");
-  const code = paths.filter(p => skill(p) || !/\.(?:md|html)$/.test(p) || /^(?:liquid\/app|[^/]+\/[^/]+\/(?:src|tests))\//.test(p));
-  const sources = code.filter(p => !p.startsWith(app) && classify([p]).rust);
+  const sources = paths.filter(p => classify([p]).rust);
   const selected = new Set();
   if (sources.length) {
     const { packages } = JSON.parse(cargo("metadata", "--locked", "--format-version=1", "--no-deps"));
     for (const path of sources) {
       const owner = packages.find(pkg => path.startsWith(relative(root, dirname(pkg.manifest_path)).split(sep).join("/") + "/"));
-      if (owner) selected.add(owner.name);
-      else if (path === "meta-harness/t3.lock") selected.add("meta-harness-core");
-      else for (const pkg of packages) selected.add(pkg.name);
-      if (skill(path)) selected.add("liquid_bridge");
+      const found = [...(owner ? [owner.name] : []), ...readers(path)];
+      for (const name of found.length ? found : packages.map(pkg => pkg.name)) selected.add(name);
     }
     for (const name of selected) {
       for (const pkg of packages) if (pkg.dependencies.some(dep => dep.name === name)) selected.add(pkg.name);
     }
   }
-  const flutter = selected.has("liquid_bridge") || code.some(p => /^scripts\/(check-dart-coverage|merge-dart-coverage|css-reference)\.mjs$/.test(p))
-    ? ["test"] : dartTests(code.filter(p => p.startsWith(app)));
+  const flutter = selected.has("liquid_bridge") || paths.some(p => /^scripts\/(check-dart-coverage|merge-dart-coverage|css-reference)\.mjs$/.test(p))
+    ? ["test"] : dartTests(paths.filter(p => p.startsWith(app)));
   return { rust: [...selected].sort(), flutter, python: classify(paths).tooling };
 }
 

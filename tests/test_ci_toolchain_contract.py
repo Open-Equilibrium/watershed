@@ -79,7 +79,8 @@ GATES = {
     "Run repository tooling tests": ("checks", None, "node scripts/gate.mjs --ci python"),
     "Run a shard of the Rust tests": ("test", None, "node scripts/gate.mjs --ci rust-shard"),
     "Check Rust coverage": ("test-coverage", None, "node scripts/gate.mjs --ci rust-coverage"),
-    "Check Rust coverage on macOS": ("macos-rust", MAC_RUST, "node scripts/gate.mjs --ci coverage"),
+    "Run the affected Rust tests on macOS": ("macos-rust", f"{RUST} && github.event_name != 'push'", "node scripts/gate.mjs --ci rust"),
+    "Check Rust coverage on macOS": ("macos-rust", "github.event_name == 'push'", "node scripts/gate.mjs --ci coverage"),
     "Check the Meta-Harness installer on macOS": (
         "macos-rust", MAC_INSTALLER, "node scripts/run-python.mjs -m unittest discover -s tests -p test_meta_harness_install.py"),
     "Run Meta-Harness tests on Windows": ("windows", None, "node scripts/gate.mjs --ci windows"),
@@ -266,6 +267,31 @@ class CiWorkflowContractTest(unittest.TestCase):
                 archived |= {str(file.relative_to(home)) for file in (home / path.removeprefix("~/")).rglob("*") if file.is_file()}
             self.assertEqual(archived, set(outputs))
 
+    def test_rust_caches_drop_what_the_next_run_cleans_after_the_coverage_is_judged_or_kept(self) -> None:
+        workflow, name = workflow_text(), "Remove workspace builds before saving"
+        self.assertEqual({job: list(steps)[list(steps).index(name) - 1:] for job, steps in all_steps(workflow).items() if name in steps},
+                         {"test": ["Keep the shard's Rust coverage", name, "Save Rust build"],
+                          "macos-rust": ["Check Rust coverage on macOS", name, "Save Rust build"]})
+        self.assertEqual(field(step_lines(workflow, name), "if"), field(step_lines(workflow, "Save Rust build"), "if"))
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            for path, body in (("bin/cargo", STUB_CARGO), ("target/shards/1-of-3.profraw", "kept\n"), ("target/debug/deps/tests-1", "object\n"),
+                               ("target/CACHEDIR.TAG", "Signature: 8a477f597d28d172789f06886806bc55\n"), ("target/tmp/other", "other\n")):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / path).write_text(body)
+            (root / "bin/cargo").chmod(0o755)
+
+            def trim(fail: str) -> int:
+                return subprocess.run(["bash", "-eo", "pipefail", "-c", step_run(workflow, name)], cwd=root, env={
+                    **os.environ, "PATH": f"{root / 'bin'}:{os.environ['PATH']}", "STUB_LOG": str(root / "log"), "STUB_FAIL": fail}).returncode
+
+            self.assertNotEqual(trim("clean"), 0)
+            (root / "log").write_text("")
+            self.assertEqual(trim(""), 0)
+            self.assertEqual((root / "log").read_text().splitlines(), ["|llvm-cov show-env --sh", "1|llvm-cov clean --workspace"])
+            self.assertEqual({str(file.relative_to(root / "target")) for file in (root / "target").rglob("*") if file.is_file()},
+                             {"CACHEDIR.TAG", "tmp/other"})
+
     def test_cached_or_stale_toolchains_never_skip_their_checksums(self) -> None:
         workflow = workflow_text()
         for step, stale in (("Install pinned Flutter", "flutter/bin/flutter"), ("Install pinned Zig and Ghostty source", "zig/zig")):
@@ -328,14 +354,14 @@ class CiWorkflowContractTest(unittest.TestCase):
                 "|llvm-cov show-env --sh", "1|llvm-cov clean --workspace",
                 f"1|{nextest} --workspace --all-features",
                 f"1|llvm-cov report --failure-mode all --fail-under-lines 85 --ignore-filename-regex {EXCLUSIONS} --show-missing-lines"]))
-            liq = "|build --locked -p liquid-cli"
             worker = "|build --locked --workspace --all-features --bin liquid-app-worker"
+            liq = "|build --locked -p liquid-cli"
             self.assertEqual(gate("windows"), (0, [liq, f"|{nextest} -p meta-harness-core"]))
             self.assertEqual(gate("rust"), (0, [worker, f"|{nextest} -p liquid_bridge -p meta-harness-core --all-features"]))
             runtime = {"name": "liquid-app-runtime", "manifest_path": str(root / "liquid/liquid-app-runtime/Cargo.toml"), "dependencies": []}
             self.assertEqual(gate("rust", STUB_METADATA=json.dumps({"packages": [*packages, runtime]})),
                              (0, [f"|{nextest} -p liquid-app-runtime -p liquid_bridge -p meta-harness-core --all-features"]))
-            for suite in ("coverage", "windows"):
+            for suite in ("coverage", "windows", "rust"):
                 self.assertNotEqual(gate(suite, STUB_FAIL="nextest")[0], 0)
             shards = root / "target/shards"
             kept = {}

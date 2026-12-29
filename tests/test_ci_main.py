@@ -62,10 +62,14 @@ def names(group):
 
 
 def answers(ran, caches, *, push=PUSH, base=BASE, pr=PR, run=RUN, request=REQUEST, requests=None, asked=None, tree=TREE, asked_tree=None,
-            ancestor=BASE, count=1, job_delta=0, cache_delta=0, run_delta=0):
+            ancestor=BASE, count=1, job_delta=0, cache_delta=0, run_delta=0, on_main=((BASE, "success"),)):
     on_request = [job if "xcode" not in job["name"] else job | {"conclusion": "skipped"} for job in ran] if asked is None else asked
     jobs_of = "actions/runs/{id}/attempts/{run_attempt}/jobs?per_page=100".format_map
+    before = [{"id": number, "head_sha": sha, "run_attempt": 1} for number, (sha, *_) in enumerate(on_main)]
+    listed = [[{"name": "Tests (xcode-27)", "conclusion": mac}, {"name": "Classify changes", "conclusion": (*scope, "success")[0]}] for _, mac, *scope in on_main]
     return {
+        "actions/workflows/ci.yml/runs?event=push&branch=main&per_page=100": {"total_count": 345, "workflow_runs": before},
+        **{jobs_of(run): {"total_count": len(jobs), "jobs": jobs} for run, jobs in zip(before, listed)},
         f"commits/{push}/pulls": [pr],
         f"git/commits/{HEAD}": {"tree": {"sha": tree}},
         f"git/commits/{CHECK}": {"tree": {"sha": asked_tree or request["head_commit"]["tree_id"]}},
@@ -88,7 +92,7 @@ def reused(cases, **given):
         return api[path];
       }))));
     """
-    data = {"input": dict(repo=REPO, base=BASE, sha=PUSH, tree=TREE, selected=ALL, paths=[], rust="rust", native="native", now=NOW) | given,
+    data = {"input": dict(repo=REPO, base=BASE, sha=PUSH, tree=TREE, history=[BASE], selected=ALL, paths=[], rust="rust", native="native", now=NOW) | given,
             "cases": cases}
     return json.loads(subprocess.run(["node", "--input-type=module", "-e", program], cwd=ROOT, text=True, input=json.dumps(data),
                                      capture_output=True, check=True).stdout)
@@ -202,6 +206,19 @@ class MainReuseTest(unittest.TestCase):
         reused_there = [job if "ubuntu-24.04, " not in job["name"] else job | {"conclusion": "skipped"} for job in ran]
         case(NONE, ran=reused_there, requests=None, asked=ran)
         case(NONE | {"linux_rust": True, "linux_flutter": True}, ran=reused_there)
+        full, line = NONE | {"macos_rust": True}, {"history": [BASE, HEAD, CHECK]}
+        for want, *on_main in (
+            (NONE, (BASE, "success"), (HEAD, "cancelled")),
+            (NONE, (BASE, "skipped"), (HEAD, "skipped"), (CHECK, "success")),
+            (full, (BASE, "cancelled"), (HEAD, "success")),
+            (full, (BASE, "skipped"), (HEAD, "failure"), (CHECK, "success")),
+            (full, (BASE, None), (HEAD, "success")),
+            (full, (BASE, "skipped"), (CHECK, "success")),
+            (full, (BASE, "skipped"), (BASE, "skipped"), (HEAD, "success")),
+            (full, (BASE, "skipped", "failure"), (HEAD, "success")),
+            (full, (BASE, "skipped"), (HEAD, "skipped"), (CHECK, "skipped")),
+            (full, (PUSH, "success"))):
+            case(want, changes=line, on_main=on_main)
         cases.append([{}, {}])
         expected.append(ALL)
         for i, (result, want) in enumerate(zip(reused(cases, event="push"), expected, strict=True)):

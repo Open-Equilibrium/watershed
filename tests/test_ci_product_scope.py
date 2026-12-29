@@ -26,13 +26,13 @@ CASES = (
     ({"tooling", "flutter"}, "liquid/app/test/main_test.dart liquid/app/integration_test/app_test.dart"),
     ({"tooling", "macos_app"}, "liquid/app/macos/Runner/AppDelegate.swift tests/test_macos_app_worker.py scripts/check_release_bundle.py"),
     ({"tooling", "flutter", "macos_app"}, "liquid/app/lib/main.dart liquid/app/pubspec.lock liquid/app/hook/build.dart"),
-    ({"tooling", "installer"}, "meta-harness/install.sh scripts/package-meta-harness.mjs scripts/package_meta_harness.py "
-                               "tests/test_meta_harness_install.py"),
-    (LIQUID, "liquid/liquid-core/src/lib.rs liquid/liquid-core/README.md liquid/liquid-bridge/rust-toolchain.toml "
-             "liquid/liquid-cli/skills/liquid-apps/SKILL.md"),
+    ({"tooling", "installer"}, "meta-harness/install.sh tests/test_meta_harness_install.py"),
+    ({"tooling", "installer", "rust", "meta_harness"}, "scripts/package-meta-harness.mjs scripts/package_meta_harness.py"),
+    (LIQUID, "liquid/liquid-core/src/lib.rs liquid/liquid-core/README.md liquid/liquid-bridge/rust-toolchain.toml"),
     ({"tooling", "rust", "macos_app", "meta_harness"}, "liquid/liquid-cli/src/main.rs"),
     ({"tooling", "rust", "meta_harness"}, "meta-harness/meta-harness-cli/src/main.rs meta-harness/meta-harness-launcher/src/main.rs"),
-    (LIQUID | {"meta_harness"}, "meta-harness/meta-harness-core/src/lib.rs shared/visible-text/src/lib.rs "
+    ({"tooling", "rust"}, "tests/fixtures/small.sqlite"),
+    (LIQUID | {"meta_harness"}, "liquid/liquid-cli/skills/liquid-apps/SKILL.md meta-harness/meta-harness-core/src/lib.rs shared/visible-text/src/lib.rs "
                                "liquid/liquid-channel/src/lib.rs liquid/liquid-app-runtime/src/sdk/view.js"),
     (EVERY, "meta-harness/t3.lock Cargo.lock rust-toolchain.toml package.json .github/workflows/ci.yml "
             "scripts/run-python.mjs scripts/ci-product-scope.mjs scripts/gate.mjs scripts/new.py scripts/check-new.mjs "
@@ -148,7 +148,7 @@ class CiProductScopeTest(unittest.TestCase):
             run, request = (found | {"created_at": now, "run_started_at": now, "head_commit": {"tree_id": tree}} for found in (main.RUN, main.REQUEST))
 
             def answer(**options) -> None:
-                api = main.answers(*main.workflow_results(), tree=tree, run=run, request=request, **options)
+                api = main.answers(*main.workflow_results(), on_main=[(before, "skipped"), (tip, "success")], tree=tree, run=run, request=request, **options)
                 (root / "api").write_text(json.dumps({f"repos/{main.REPO}/{key}": value for key, value in api.items()}))
 
             pr = main.PR | {"merge_commit_sha": push, "base": {"sha": before, "ref": "main"}}
