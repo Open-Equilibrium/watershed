@@ -49,8 +49,10 @@ impl T3 {
                     server => held["mcpServers"][name] = server.clone(),
                 }
             }
-            if patch["disabledSkills"].is_array() {
-                held["disabledSkills"] = patch["disabledSkills"].clone();
+            for key in ["disabledSkills", "eagerMcpServers"] {
+                if patch[key].is_array() {
+                    held[key] = patch[key].clone();
+                }
             }
             vec![answer(id, json!({}))]
         })
@@ -187,7 +189,7 @@ async fn only_a_server_some_set_limits_starts_through_the_relay() {
         program: "/opt/meta".into(),
         home: "/data".into(),
     };
-    let t3 = T3::empty().await;
+    let t3 = T3::start(json!({"mcpServers": {}, "eagerMcpServers": ["own"]})).await;
     let (client, homes, tools) = (
         t3.fake.client().await,
         homes(&fixture),
@@ -212,6 +214,7 @@ async fn only_a_server_some_set_limits_starts_through_the_relay() {
     tools.push(store, &homes, &client).await;
     let plain = t3.held()["mcpServers"].clone();
     assert_eq!(direct(&plain, "docs")["command"], "docs-mcp");
+    assert_eq!(t3.held()["eagerMcpServers"], json!(["own", "docs", "wiki"]));
 
     take(
         &fixture,
@@ -228,6 +231,10 @@ async fn only_a_server_some_set_limits_starts_through_the_relay() {
         keys(&["docs", "m"])
     );
     let held = t3.held()["mcpServers"].clone();
+    assert_eq!(
+        t3.held()["eagerMcpServers"],
+        json!(["own", "docs", "m", "wiki"])
+    );
     assert_eq!(direct(&held, "wiki"), direct(&plain, "wiki"));
     let value = |name: &str, server: &str| {
         let given = asked(store, server);
@@ -249,7 +256,11 @@ async fn only_a_server_some_set_limits_starts_through_the_relay() {
     take(&fixture, &blocks(changes), Some(&set(&[])));
     tools.push(store, &homes, &client).await;
     assert_eq!(t3.held()["mcpServers"], plain);
+    assert_eq!(t3.held()["eagerMcpServers"], json!(["own", "docs", "wiki"]));
     assert_eq!(store.catalog().unwrap().managed.relayed, keys(&[]));
+    take(&fixture, &Blocks::default(), None);
+    tools.push(store, &homes, &client).await;
+    assert_eq!(t3.held()["eagerMcpServers"], json!(["own"]));
 }
 
 #[test]
@@ -459,7 +470,8 @@ async fn t3_keeps_a_stored_value_for_a_new_version_of_the_same_package_only() {
 async fn a_persons_own_server_and_disabled_skill_survive_every_apply_and_removal() {
     let fixture = Fixture::new();
     let own = json!({"enabled": true, "transport": {"type": "stdio", "command": "mine"}});
-    let settings = json!({"mcpServers": {"docs": own}, "disabledSkills": ["Review", "mine"]});
+    let settings = json!({"mcpServers": {"docs": own}, "eagerMcpServers": ["docs"],
+        "disabledSkills": ["Review", "mine"]});
     let t3 = T3::start(settings.clone()).await;
     let (client, homes, tools) = (t3.fake.client().await, homes(&fixture), Tools::default());
     let wanted = blocks(vec![
@@ -480,6 +492,7 @@ async fn a_persons_own_server_and_disabled_skill_survive_every_apply_and_removal
     let held = t3.held();
     assert_eq!(held["mcpServers"]["docs"], own);
     assert_eq!(held["mcpServers"]["wiki"]["enabled"], false);
+    assert_eq!(held["eagerMcpServers"], json!(["docs", "wiki"]));
     assert_eq!(
         held["disabledSkills"],
         json!(["Review", "mine", "review-x", "screen", "screen-x"])

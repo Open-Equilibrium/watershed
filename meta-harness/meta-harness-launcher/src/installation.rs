@@ -18,7 +18,22 @@ pub struct Installation {
 
 pub struct Held {
     pub(crate) installation: Installation,
-    pub(crate) lock: File,
+    pub(crate) lock: Locked,
+}
+
+pub struct Locked(pub(crate) File);
+
+impl Drop for Locked {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
+impl Locked {
+    pub(crate) fn exclusive(file: File) -> Result<Self, TryLockError> {
+        file.try_lock()?;
+        Ok(Self(file))
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -109,6 +124,7 @@ impl Installation {
         let versions = self.versions();
         entries(&versions)
             .ok()
+            .filter(|_| crate::versions::is_folder_name(folder))
             .filter(|entries| entries.iter().any(|entry| entry.file_name() == folder))
             .map(|_| program_in(&versions.join(folder), name))
             .filter(|program| program.is_file())
@@ -124,12 +140,12 @@ impl Installation {
         #[cfg(windows)]
         std::os::windows::fs::OpenOptionsExt::share_mode(&mut options, 3);
         let lock = options.open(&path).map_err(failed)?;
-        match lock.try_lock() {
-            Ok(()) if is_at(&lock, &path) => Ok(Held {
+        match Locked::exclusive(lock) {
+            Ok(lock) if is_at(&lock.0, &path) => Ok(Held {
                 installation: self.clone(),
                 lock,
             }),
-            Ok(()) | Err(TryLockError::WouldBlock) => Err(format!(
+            Ok(_) | Err(TryLockError::WouldBlock) => Err(format!(
                 "Another installation or update runs in {}.",
                 self.prefix.display()
             )),
@@ -138,6 +154,10 @@ impl Installation {
     }
 
     pub fn state(&self) -> Result<Option<State>, String> {
+        Ok(self.state_file()?.map(|(state, _)| state))
+    }
+
+    fn state_file(&self) -> Result<Option<(State, Vec<u8>)>, String> {
         let path = self.versions().join(STATE);
         let text = match fs::read(&path) {
             Ok(text) => text,
@@ -145,12 +165,17 @@ impl Installation {
             Err(e) => return Err(format!("Could not read {}: {e}", path.display())),
         };
         serde_json::from_slice(&text)
-            .map(Some)
+            .map(|state| Some((state, text)))
             .map_err(|e| format!("{} is damaged: {e}", path.display()))
     }
 
     pub(crate) fn settled(&self) -> Result<State, String> {
-        let state = self.state()?.unwrap_or_default();
+        Ok(self.settled_file()?.0)
+    }
+
+    pub(crate) fn settled_file(&self) -> Result<(State, Option<Vec<u8>>), String> {
+        let (state, bytes) = self.state_file()?.unzip();
+        let state = state.unwrap_or_default();
         if state.update.is_some() {
             return Err(
                 "An update was interrupted, so nothing was changed. Start the login service or run \
@@ -158,7 +183,40 @@ impl Installation {
                     .to_owned(),
             );
         }
-        Ok(state)
+        Ok((state, bytes))
+    }
+
+    pub fn check_trial(
+        &self,
+        program: &Path,
+        home: &Path,
+        databases: &[&Path],
+    ) -> Result<(), String> {
+        let refused = "A database change needs a backup and trial by the running launcher.";
+        let lock = File::open(self.versions().join(LOCK)).map_err(|_| refused)?;
+        if !matches!(Locked::exclusive(lock), Err(TryLockError::WouldBlock)) {
+            return Err(refused.to_owned());
+        }
+        let update = self
+            .state()?
+            .and_then(|state| state.update)
+            .ok_or(refused)?;
+        if update.phase != Phase::Trying
+            || update.home != home
+            || !databases.contains(&home)
+            || update.databases.len() != databases.len()
+            || self.program(&update.to, "meta")? != program
+        {
+            return Err(refused.to_owned());
+        }
+        for folder in &update.databases {
+            if !databases.contains(&folder.as_path())
+                || !crate::copies::covered(folder, &update.copied)
+            {
+                return Err(refused.to_owned());
+            }
+        }
+        crate::copies::verify(home, &update.databases, &update.copied)
     }
 
     pub fn may_serve(&self, program: &Path) -> Result<(), String> {
@@ -174,12 +232,12 @@ impl Installation {
         Ok(())
     }
 
-    pub(crate) fn running(&self, folder: &str) -> Result<File, String> {
+    pub(crate) fn running(&self, folder: &str) -> Result<Locked, String> {
         let info = self.versions().join(folder).join(BUNDLE_INFO);
         let failed = |e: String| format!("Could not hold {}: {e}", info.display());
         let lock = File::open(&info).map_err(|e| failed(e.to_string()))?;
         lock.lock_shared().map_err(|e| failed(e.to_string()))?;
-        Ok(lock)
+        Ok(Locked(lock))
     }
 }
 
@@ -188,7 +246,7 @@ impl Held {
         let path = self.installation.versions().join(STATE);
         let failed = |e: String| format!("Could not write {}: {e}", path.display());
         let text = serde_json::to_vec(state).map_err(|e| failed(e.to_string()))?;
-        write_durably(&path, &text).map_err(|e| failed(e.to_string()))
+        write_durably(&path, &text, |_| Ok(()), || {}).map_err(|e| failed(e.to_string()))
     }
 }
 

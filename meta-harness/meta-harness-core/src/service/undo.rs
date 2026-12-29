@@ -3,12 +3,76 @@ use std::path::Path;
 use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags};
+use sha2::{Digest, Sha256};
 
 const TRIES: u32 = 300;
 const WAIT: Duration = Duration::from_millis(100);
 const DATABASE: &str = "statev2.sqlite";
 
 const BEGUN: &str = "T3 may have gone on with threads.";
+
+pub fn check_databases(home: &Path) -> Result<(), String> {
+    retained_meta(home, None).map(drop)
+}
+
+pub(super) fn retained_meta(home: &Path, lock: Option<&File>) -> Result<bool, String> {
+    let retained = check_database(home, "meta-harness.sqlite", lock, crate::store::compatible)?;
+    retained_t3(&home.join("t3"), lock)?;
+    Ok(retained)
+}
+
+pub(super) fn retained_t3(t3_home: &Path, lock: Option<&File>) -> Result<bool, String> {
+    check_database(&t3_home.join("userdata"), DATABASE, lock, |db| {
+        let mut query = db.prepare(
+            "SELECT migration_id, name FROM effect_sql_migrations ORDER BY migration_id",
+        )?;
+        let mut rows = query.query([])?;
+        let mut digest = Sha256::new();
+        while let Some(row) = rows.next()? {
+            let id: i64 = row.get(0)?;
+            let name: String = row.get(1)?;
+            digest.update(id.to_be_bytes());
+            digest.update((name.len() as u64).to_be_bytes());
+            digest.update(name.as_bytes());
+        }
+        Ok(crate::t3_version() == "0.1.18"
+            && crate::util::hex(&digest.finalize())
+                == "899499ea5977271d669419c08a7302f10f7111d8f3a754235f9654ef5982e3e7")
+    })
+}
+
+fn check_database(
+    folder: &Path,
+    name: &str,
+    lock: Option<&File>,
+    matches: impl FnOnce(&Connection) -> rusqlite::Result<bool>,
+) -> Result<bool, String> {
+    let path = folder.join(name);
+    let absent = |file: &Path| matches!(file.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound);
+    if absent(&path)
+        && ["-wal", "-shm", "-journal"]
+            .iter()
+            .all(|suffix| absent(&folder.join(format!("{name}{suffix}"))))
+        && absent(&folder.join("before-update").join(name))
+        && (name != DATABASE || absent(&folder.join("server-owner.sqlite")))
+    {
+        return Ok(false);
+    }
+    let flags = if lock.is_some() && folder.join(format!("{name}-journal")).is_file() {
+        OpenFlags::SQLITE_OPEN_READ_WRITE
+    } else {
+        OpenFlags::SQLITE_OPEN_READ_ONLY
+    };
+    if Connection::open_with_flags(&path, flags).and_then(|db| matches(&db)) == Ok(true) {
+        return Ok(true);
+    }
+    Err(format!(
+        "Cannot verify {} for Meta-Harness with T3 {}. Keep the existing installation. \
+         A database change needs a backup and trial.",
+        path.display(),
+        crate::t3_version()
+    ))
+}
 
 pub async fn settle(home: &Path) -> Result<(), String> {
     let alone = alone(home).await?;

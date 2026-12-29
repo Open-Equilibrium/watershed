@@ -8,8 +8,11 @@ use crate::files::Step;
 
 static DISKS: Mutex<BTreeMap<PathBuf, Disk>> = Mutex::new(BTreeMap::new());
 
+type Fault = Box<dyn FnMut(&Step) -> bool + Send>;
+
 #[derive(Default)]
 struct Disk {
+    fault: Option<Fault>,
     cut: Option<Cut>,
     lost: Vec<Undo>,
     unwritten: Vec<PathBuf>,
@@ -43,6 +46,10 @@ fn disk<T>(root: &Path, change: impl FnOnce(&mut Disk) -> T) -> T {
 
 pub(super) fn cut_after(root: &Path, cut: Option<Cut>) {
     disk(root, |disk| disk.cut = cut);
+}
+
+pub(super) fn fail_once(root: &Path, fault: impl FnMut(&Step) -> bool + Send + 'static) {
+    disk(root, |disk| disk.fault = Some(Box::new(fault)));
 }
 
 pub(super) fn cannot_copy(root: &Path, file: PathBuf) {
@@ -85,6 +92,13 @@ pub(crate) fn before(step: &Step) -> io::Result<()> {
     let Some((_, disk)) = disks.iter_mut().find(|(root, _)| path.starts_with(root)) else {
         return Ok(());
     };
+    if disk.fault.as_mut().is_some_and(|fault| fault(step)) {
+        disk.fault = None;
+        return Err(io::Error::other(format!(
+            "injected failure at {}",
+            path.display()
+        )));
+    }
     if disk.cut.is_some_and(Cut::is_now) {
         return Err(io::Error::other("the power is off"));
     }

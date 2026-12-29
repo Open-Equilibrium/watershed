@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
 
-use super::Choices;
+use super::{ANSWER, Choices, Link, Server, look};
 use crate::config::{ServerTools, ToolChoice};
 
 const REFUSED: i64 = -32000;
@@ -19,7 +19,9 @@ pub(super) enum Step {
 
 pub(super) struct Filter {
     server: String,
-    runs: bool,
+    pub(super) link: Option<Link>,
+    waiting: Option<Server>,
+    hello: Option<Value>,
     lists: HashMap<String, bool>,
     seen: ServerTools,
     told: Option<ServerTools>,
@@ -47,13 +49,66 @@ fn error(id: &Value, code: i64, message: &str) -> Step {
 }
 
 impl Filter {
-    pub(super) fn new(server: &str, runs: bool) -> Self {
-        Self {
-            server: server.to_owned(),
-            runs,
+    pub(super) async fn new(
+        name: &str,
+        server: Server,
+        choices: &impl Choices,
+    ) -> Result<Self, String> {
+        let (link, waiting) = match choices.choice().await {
+            Ok(Some(_)) => (Some(server.start(false)?), None),
+            Ok(None) => (None, None),
+            Err(_) => (None, Some(server)),
+        };
+        Ok(Self {
+            server: name.to_owned(),
+            link,
+            waiting,
+            hello: None,
             lists: HashMap::new(),
             seen: ServerTools::default(),
             told: None,
+        })
+    }
+
+    async fn resume(&mut self, message: &Value, choices: &impl Choices) -> Option<Step> {
+        let id = message.get("id")?;
+        self.hello.as_ref()?;
+        let choice = choices.choice().await;
+        if !matches!(choice, Ok(Some(_))) {
+            if choice.is_ok() {
+                self.waiting = None;
+                self.hello = None;
+            }
+            return if message["method"] == "tools/call" {
+                self.refusal(message, choice)
+            } else {
+                Some(answer(id, &json!({"tools": []})))
+            };
+        }
+        let hello = self.hello.take()?;
+        let failed = || error(id, REFUSED, "The MCP server could not start.");
+        let Ok(mut link) = self.waiting.take()?.start(false) else {
+            return Some(failed());
+        };
+        let version = hello["protocolVersion"].clone();
+        let begun = tokio::time::timeout(ANSWER, look::initialize(&mut link, hello)).await;
+        match begun {
+            Ok(Ok(Some(reply)))
+                if version.is_string()
+                    && reply["protocolVersion"] == version
+                    && look::initialized(&link).is_ok() =>
+            {
+                self.link = Some(link);
+                None
+            }
+            other => {
+                link.end(true).await;
+                Some(if matches!(other, Ok(Ok(None))) {
+                    self.refused_sign_in(Some(id.clone()), choices).await
+                } else {
+                    failed()
+                })
+            }
         }
     }
 
@@ -70,16 +125,17 @@ impl Filter {
         }
         let id = message.get("id").cloned();
         let method = message["method"].as_str().unwrap_or_default().to_owned();
+        if matches!(method.as_str(), "tools/list" | "tools/call")
+            && let Some(step) = self.resume(&message, choices).await
+        {
+            return step;
+        }
         match (method.as_str(), id) {
             ("tools/call", None) => Step::Nothing,
-            ("tools/call", Some(id)) => match self.refusal(&message, choices).await {
-                Some(reason) => {
-                    let content = json!([{"type": "text", "text": reason}]);
-                    answer(&id, &json!({"content": content, "isError": true}))
-                }
-                None => Step::Send(message),
-            },
-            (_, id) if !self.runs => self.alone(&method, id, &message),
+            ("tools/call", Some(_)) => self
+                .refusal(&message, choices.choice().await)
+                .unwrap_or(Step::Send(message)),
+            (_, id) if self.link.is_none() => self.alone(&method, id, &message),
             ("tools/list", Some(id)) => {
                 let first = message["params"]["cursor"].is_null();
                 self.lists.insert(id.to_string(), first);
@@ -93,12 +149,15 @@ impl Filter {
         }
     }
 
-    fn alone(&self, method: &str, id: Option<Value>, message: &Value) -> Step {
+    fn alone(&mut self, method: &str, id: Option<Value>, message: &Value) -> Step {
         let Some(id) = id else {
             return Step::Nothing;
         };
         match method {
             "initialize" => {
+                if self.waiting.is_some() {
+                    self.hello = Some(message["params"].clone());
+                }
                 let result = json!({
                     "protocolVersion": message["params"]["protocolVersion"],
                     "capabilities": {"tools": {}},
@@ -112,28 +171,33 @@ impl Filter {
         }
     }
 
-    async fn refusal(&self, message: &Value, choices: &impl Choices) -> Option<String> {
+    fn refusal(&self, message: &Value, choice: Result<Option<ToolChoice>, String>) -> Option<Step> {
         let server = &self.server;
         let name = message["params"]["name"].as_str().unwrap_or_default();
         let tool = crate::util::clamp(&crate::visible_name(name), 128);
-        match choices.choice().await {
-            Err(_) => Some(format!(
+        let reason = match choice {
+            Err(_) => format!(
                 "Meta-Harness refused {tool} because it could not read which tools of {server} \
                  this thread may use."
-            )),
-            Ok(None) => Some(format!(
-                "Meta-Harness refused {tool} because {server} is off for this thread."
-            )),
-            Ok(Some(_)) if !self.runs => Some(format!(
+            ),
+            Ok(None) => {
+                format!("Meta-Harness refused {tool} because {server} is off for this thread.")
+            }
+            Ok(Some(_)) if self.link.is_none() => format!(
                 "Meta-Harness refused {tool} because {server} was off when this session began; \
                  it is there from the next session on."
-            )),
-            Ok(Some(choice)) if choice.gives(name, self.seen.reads(name)) => None,
-            Ok(Some(_)) => Some(format!(
+            ),
+            Ok(Some(choice)) if choice.gives(name, self.seen.reads(name)) => return None,
+            Ok(Some(_)) => format!(
                 "Meta-Harness refused {tool} because this thread's capability set does not \
                  include it; the list of tools can be older than the set."
-            )),
-        }
+            ),
+        };
+        let content = json!([{"type": "text", "text": reason}]);
+        Some(answer(
+            &message["id"],
+            &json!({"content": content, "isError": true}),
+        ))
     }
 
     pub(super) async fn answered(&mut self, text: &str, choices: &impl Choices) -> Step {

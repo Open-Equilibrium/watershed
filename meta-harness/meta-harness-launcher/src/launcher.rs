@@ -1,4 +1,3 @@
-use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::Stdio;
@@ -10,7 +9,7 @@ use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::time::timeout;
 
 use crate::copies;
-use crate::installation::{Held, Installation, Outcome, Phase, State, Update, version_of};
+use crate::installation::{Held, Installation, Locked, Outcome, Phase, State, Update, version_of};
 use crate::message::{FromVersion, ToVersion};
 
 const INTERRUPTED: &str = "The update was interrupted.";
@@ -114,10 +113,14 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
         for folder in databases.iter().chain([&home]) {
             copies::check(folder)?;
         }
+        let databases = copies::once_each(databases);
+        if !databases.contains(&home) {
+            return Err("The backup must include the service home.".to_owned());
+        }
         state.update = Some(Update {
             to,
             home,
-            databases: copies::once_each(databases),
+            databases,
             phase: Phase::Copying,
             copied: Vec::new(),
             returning: 0,
@@ -171,13 +174,18 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
         self.settle(state).await?;
         let update = state.update.as_mut().ok_or(INTERRUPTED)?;
         let folders = update.databases.clone();
-        update.copied = holding(held, move || copies::copy(&folders)).await?;
+        let home = update.home.clone();
+        update.copied = holding(held, move || copies::copy(&home, &folders)).await?;
         update.phase = Phase::Trying;
         let to = update.to.clone();
         held.record(state)?;
         let version = trial.insert(self.start(&to, "try")?);
         let tried = async {
             version.until(&FromVersion::Prepared).await?;
+            let update = state.update.as_ref().ok_or(INTERRUPTED)?;
+            if copies::cancel_unverified(&update.home)? {
+                return Err("The trial did not verify its database backup.".to_owned());
+            }
             enter(held, state, Phase::Begun)?;
             version.say(&ToVersion::Open).await;
             version.until(&FromVersion::Ready).await
@@ -198,7 +206,10 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
     ) -> Result<(), String> {
         let update = state.update.as_mut().ok_or(INTERRUPTED)?;
         let failed = Some(update.failed.get_or_insert(failed).clone());
-        let update = update.clone();
+        if update.phase == Phase::Trying && copies::cancel_unverified(&update.home)? {
+            enter(held, state, Phase::Copying)?;
+        }
+        let update = state.update.clone().ok_or(INTERRUPTED)?;
         if update.phase == Phase::Copying {
             for folder in &update.databases {
                 let _ = copies::discard(folder);
@@ -303,11 +314,11 @@ pub(crate) struct Running {
     child: Child,
     input: Option<ChildStdin>,
     output: Lines<BufReader<ChildStdout>>,
-    _folder: File,
+    _folder: Locked,
 }
 
 impl Running {
-    pub(crate) fn start(mut command: Command, folder: File) -> std::io::Result<Self> {
+    pub(crate) fn start(mut command: Command, folder: Locked) -> std::io::Result<Self> {
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

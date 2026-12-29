@@ -148,9 +148,8 @@ async fn a_start_ends_the_agents_an_earlier_t3_left_and_nothing_else() {
     }
     pids.insert("shell", vec![pids["wrapped"][1]]);
 
-    let binary = dir.join("t3");
-    executable(&binary, "#!/bin/sh\nexit 1\n");
-    assert!(Server::start(&binary, &home).await.is_err());
+    let binary = super::fake_t3(&dir.join("t3"), "exit 1").await;
+    assert!(Server::start(&binary, &home, || Ok(())).await.is_err());
     let still: Vec<&str> = pids
         .iter()
         .filter(|(_, pids)| runs(pids[0]))
@@ -168,6 +167,9 @@ async fn a_start_ends_the_agents_an_earlier_t3_left_and_nothing_else() {
 #[cfg(unix)]
 const T3: &str = r#"#!/usr/bin/python3
 import json, os, subprocess, sys, time
+if sys.argv[1:] == ["--version"]:
+    print("t3 vVERSION")
+    sys.exit(0)
 home = os.environ["T3CODE_HOME"]
 null = subprocess.DEVNULL
 launcher = """
@@ -192,7 +194,10 @@ async fn serving(dir: &Dir) -> (Server, i32, i32) {
     std::fs::create_dir_all(home.join("userdata")).unwrap();
     let binary = dir.join("t3");
     executable(&binary, &T3.replace("VERSION", t3_version()));
-    let server = Server::start(&binary, &home).await.expect("T3 serves");
+    let binary = crate::t3::verified(&binary).await.unwrap();
+    let server = Server::start(&binary, &home, || Ok(()))
+        .await
+        .expect("T3 serves");
     let runtime = read(&home.join("userdata/server-runtime.json"));
     let runtime: serde_json::Value = serde_json::from_str(&runtime).unwrap();
     let t3 = i32::try_from(runtime["pid"].as_i64().unwrap()).unwrap();
@@ -250,12 +255,10 @@ async fn a_server_that_ends_during_its_start_is_started_again() {
     let dir = Dir::new();
     let home = dir.join("home");
     std::fs::create_dir_all(home.join("userdata")).unwrap();
-    let binary = dir.join("t3");
-    executable(
-        &binary,
+    let binary = super::fake_t3(
+        &dir.join("t3"),
         &format!(
-            "#!/bin/sh\n\
-             [ \"$1\" = serve ] || exit 1\n\
+            "[ \"$1\" = serve ] || exit 1\n\
              echo start >> \"$T3CODE_HOME/../starts\"\n\
              if [ ! -e \"$T3CODE_HOME/../started\" ]; then : > \"$T3CODE_HOME/../started\"; exit 1; fi\n\
              printf '{{\"pid\":%s,\"serverVersion\":\"{version}\",\"origin\":\"http://127.0.0.1:1\"}}' $$ \
@@ -263,10 +266,10 @@ async fn a_server_that_ends_during_its_start_is_started_again() {
              exec sleep 30\n",
             version = t3_version(),
         ),
-    );
+    ).await;
 
     let started = std::time::Instant::now();
-    let mut server = Server::start(&binary, &home)
+    let mut server = Server::start(&binary, &home, || Ok(()))
         .await
         .expect("the second start serves");
     assert_eq!(server.origin, "http://127.0.0.1:1");
@@ -281,9 +284,9 @@ async fn a_server_that_ends_during_its_start_is_started_again() {
         "started again once"
     );
     server.stop().await;
-    executable(&binary, "#!/bin/sh\nexit 1\n");
+    let binary = super::fake_t3(&dir.join("t3"), "exit 1").await;
     assert!(
-        Server::start(&binary, &home)
+        Server::start(&binary, &home, || Ok(()))
             .await
             .is_err_and(|e| e.contains("ended 3 times"))
     );

@@ -126,6 +126,24 @@ impl Catalog {
                 patch.insert(name.clone(), Value::Null);
             }
         }
+        let before: Vec<_> = crate::host::each(&settings["eagerMcpServers"])
+            .filter_map(Value::as_str)
+            .collect();
+        let mut eager: Vec<_> = before
+            .iter()
+            .copied()
+            .filter(|name| !self.managed.servers.contains(*name) && !patch.contains_key(*name))
+            .collect();
+        for (name, server) in &patch {
+            if server["transport"]["type"] == "stdio" {
+                eager.push(name.as_str());
+            }
+        }
+        if eager != before {
+            placement
+                .patch
+                .insert("eagerMcpServers".to_owned(), json!(eager));
+        }
         if !patch.is_empty() {
             placement
                 .patch

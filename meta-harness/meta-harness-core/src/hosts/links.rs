@@ -95,17 +95,17 @@ fn pairing_name(host: &str) -> String {
 
 pub(crate) struct Links {
     name: String,
-    t3: PathBuf,
+    t3: t3::Verified,
     t3_home: PathBuf,
     serial: tokio::sync::Mutex<()>,
     pairing: tokio::sync::Semaphore,
 }
 
 impl Links {
-    pub(crate) fn new(name: String, t3: PathBuf, t3_home: PathBuf) -> Self {
+    pub(crate) fn new(name: String, t3: &t3::Verified, t3_home: PathBuf) -> Self {
         Self {
             name,
-            t3,
+            t3: t3.clone(),
             t3_home,
             serial: tokio::sync::Mutex::default(),
             pairing: tokio::sync::Semaphore::new(1),

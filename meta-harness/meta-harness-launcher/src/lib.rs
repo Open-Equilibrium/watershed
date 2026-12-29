@@ -11,7 +11,7 @@ pub use files::{is_program, real_place, this_program};
 pub use installation::{Held, Installation, LAUNCH, Outcome, State};
 pub use launcher::{Launcher, Limits};
 pub use message::{FromVersion, ToVersion};
-pub use versions::bundle_info;
+pub use versions::{Prepared, bundle_info};
 
 #[cfg(test)]
 mod tests;

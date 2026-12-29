@@ -140,12 +140,26 @@ class Distribution(unittest.TestCase):
             self.assertEqual([file.name for file in update if file.mode & 0o7000], [])
 
     def test_bad_download_never_reaches_extraction(self):
-        script = """globalThis.fetch = async () => new Response('corrupt');
-            await import('./scripts/install-t3.mjs');"""
+        script = """globalThis.fetch = async url => {
+                const platform = process.platform + '-' + process.arch;
+                const ext = process.platform === 'win32' ? 'zip' : 'tar.gz';
+                if (!url.endsWith('/vVERSION/t3-VERSION-' + platform + '.' + ext)) throw new Error('wrong pin');
+                return new Response('corrupt');
+            };
+            await import('./scripts/install-t3.mjs');""".replace("VERSION", T3)
         result = subprocess.run(["node", "--input-type=module", "-e", script, "--", "install", self.out],
                                 text=True, capture_output=True)
         self.assertTrue(result.returncode and "SHA-256" in result.stderr, result.stderr)
         self.assertEqual(snapshot(self.out), {})
+
+    def test_installer_rejects_pin_selection_before_download(self):
+        script = """globalThis.fetch = () => { throw new Error('unexpected download'); };
+            await import('./scripts/install-t3.mjs');"""
+        result = subprocess.run(["node", "--input-type=module", "-e", script, "--", "install", self.out,
+                                 "--previous-test-pin"], text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("usage: install-t3.mjs <folder>", result.stderr)
+        self.assertFalse(self.out.exists())
 
     def test_archives_and_refusals(self):
         for target in ["linux-x64", "darwin-arm64", "win32-x64"]:

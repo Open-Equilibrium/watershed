@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -63,17 +63,28 @@ pub(crate) fn each(value: &Value) -> impl Iterator<Item = &Value> {
 
 impl Host {
     pub async fn start(config: HostConfig) -> Result<Self, String> {
-        Self::start_then(config, || ()).await
+        let binary = crate::t3::verified(&config.binary).await?;
+        Self::start_then(
+            &binary,
+            &config.home,
+            &config.acp_agents,
+            &BTreeSet::new(),
+            || (),
+        )
+        .await
     }
 
     pub(crate) async fn start_then(
-        config: HostConfig,
+        binary: &crate::t3::Verified,
+        home: &Path,
+        agents: &[AcpAgent],
+        managed: &BTreeSet<String>,
         started: impl FnOnce(),
     ) -> Result<Self, String> {
-        std::fs::create_dir_all(&config.home)
+        std::fs::create_dir_all(home)
             .map_err(|e| format!("Could not create T3's data folder: {e}"))?;
-        write_settings(&config.home, &config.acp_agents)?;
-        let server = Server::start(&config.binary, &config.home).await?;
+        let prepare = || write_settings(home, agents, managed);
+        let server = Server::start(binary, home, prepare).await?;
         started();
         let client = Client::connect(&server.origin, server.issuer()).await?;
         Ok(Self {
@@ -1326,8 +1337,12 @@ impl Project {
     }
 }
 
-pub(crate) fn write_settings(home: &Path, agents: &[AcpAgent]) -> Result<(), String> {
-    if agents.is_empty() {
+pub(crate) fn write_settings(
+    home: &Path,
+    agents: &[AcpAgent],
+    managed: &BTreeSet<String>,
+) -> Result<(), String> {
+    if agents.is_empty() && managed.is_empty() {
         return Ok(());
     }
     let dir = home.join("userdata");
@@ -1351,6 +1366,29 @@ pub(crate) fn write_settings(home: &Path, agents: &[AcpAgent]) -> Result<(), Str
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => json!({}),
         Err(error) => return Err(format!("Could not read T3's settings: {error}")),
     };
+    let mut commands: BTreeSet<_> = managed
+        .iter()
+        .filter(|name| settings["mcpServers"][*name]["transport"]["type"] == "stdio")
+        .map(String::as_str)
+        .collect();
+    if !commands.is_empty()
+        && let Some(eager) = settings.get("eagerMcpServers")
+    {
+        let invalid =
+            "T3's eagerMcpServers setting must be a list of names. It was left unchanged.";
+        for entry in eager.as_array().ok_or(invalid)? {
+            commands.remove(entry.as_str().ok_or(invalid)?);
+        }
+    }
+    if !commands.is_empty() {
+        let mut eager = each(&settings["eagerMcpServers"])
+            .cloned()
+            .collect::<Vec<_>>();
+        eager.extend(commands.into_iter().map(Value::from));
+        settings["eagerMcpServers"] = eager.into();
+    } else if agents.is_empty() {
+        return Ok(());
+    }
     for agent in agents {
         settings["providerInstances"][&agent.id] = json!({
             "driver": "acpRegistry",

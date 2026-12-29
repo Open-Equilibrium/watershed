@@ -233,6 +233,85 @@ async fn an_agent_sees_and_calls_only_the_tools_its_set_gives() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_unanswered_choice_can_recover_but_an_off_server_waits_for_a_new_session() {
+    for initial in [Ok(None), Err("not ready".to_owned())] {
+        let dir = Dir::new();
+        let log = dir.join("log");
+        let mut agent = Agent::start(command("lines", &log), initial.clone());
+        agent.begin().await;
+        assert!(agent.tools().await.is_empty());
+        assert!(agent.call("write_thing").await.contains("refused"));
+        assert!(!log.exists());
+        *agent.told.choice.lock().unwrap() = Ok(Some(ToolChoice::ReadOnly));
+        if initial.is_ok() {
+            assert!(agent.tools().await.is_empty());
+            assert!(agent.call("read_thing").await.contains("next session"));
+            assert!(!log.exists());
+        } else {
+            assert_eq!(agent.tools().await, ["read_thing", "twin"]);
+            assert!(agent.call("write_thing").await.contains("refused"));
+            assert_eq!(agent.call("read_thing").await, "ran read_thing");
+            assert_eq!(
+                logged(&log),
+                [
+                    "initialize",
+                    "notifications/initialized",
+                    "tools/list",
+                    "tools/list",
+                    "tools/call read_thing",
+                ]
+            );
+        }
+        agent.leave().await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_a_new_call_can_run_after_the_service_answers() {
+    let web = Web::start().await;
+    let mut agent = Agent::start(web.at("/", None), Err("not ready".to_owned()));
+    agent.begin().await;
+    assert!(agent.call("write_thing").await.contains("refused"));
+    *agent.told.choice.lock().unwrap() = Ok(Some(selected(&[("read_thing", true)])));
+    assert_eq!(agent.call("read_thing").await, "ran read_thing");
+    agent.leave().await;
+    let calls = logged(&web.log)
+        .into_iter()
+        .filter(|line| line.starts_with("tools/call"));
+    assert_eq!(calls.collect::<Vec<_>>(), ["tools/call read_thing"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_late_refusal_or_sign_in_never_opens_the_server_to_calls() {
+    let web = Web::start().await;
+    for choice in [None, Some(ToolChoice::All)] {
+        let mut agent = Agent::start(web.at("/sign-in", None), Err("not ready".to_owned()));
+        agent.begin().await;
+        *agent.told.choice.lock().unwrap() = Ok(choice.clone());
+        let reply = agent.ask("tools/list", json!({})).await;
+        if choice.is_none() {
+            assert_eq!(reply["result"]["tools"], json!([]));
+        } else {
+            assert!(
+                reply["error"]["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("asks to sign in")
+            );
+            assert!(agent.told.saw.lock().unwrap().last().unwrap().signs_in);
+        }
+        *agent.told.choice.lock().unwrap() = Ok(Some(ToolChoice::All));
+        assert!(agent.call("write_thing").await.contains("refused"));
+        agent.leave().await;
+    }
+    assert!(
+        !logged(&web.log)
+            .iter()
+            .any(|line| line.starts_with("tools/call"))
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_changed_choice_holds_from_the_next_call_on() {
     let dir = Dir::new();
     let log = dir.join("log");

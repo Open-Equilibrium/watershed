@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::fs::{File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -5,9 +6,13 @@ use std::time::{Duration, Instant};
 
 use crate::files::{
     BUNDLE_INFO, Step, copy_tree, entries, flush_tree, is_placed, is_program, real_place,
-    remove_tree, there,
+    remove_tree, rename_durably, there,
 };
-use crate::installation::{Held, Installation, State, program_in, version_of};
+use crate::installation::{Held, Installation, Locked, State, program_in, version_of};
+use crate::programs::Checked;
+
+const INSTALLING: &str = ".installing-";
+const REMOVING: &str = ".removing-";
 
 pub fn bundle_info(bundle: &Path) -> Result<(String, String), String> {
     let text = std::fs::read_to_string(bundle.join(BUNDLE_INFO)).map_err(|_| {
@@ -26,8 +31,59 @@ fn is_version(version: &str) -> bool {
     version.starts_with(|first: char| first.is_ascii_digit()) && version.bytes().all(plain)
 }
 
+fn bundled_t3(bundle: &Path) -> Result<OsString, String> {
+    let unknown = || format!("Cannot identify the T3 pin in {}.", bundle.display());
+    let mut pins = entries(&bundle.join("lib/meta-harness")).map_err(|_| unknown())?;
+    pins.retain(|entry| entry.file_name().to_string_lossy().starts_with("t3-"));
+    let [pin] = pins.as_slice() else {
+        return Err(unknown());
+    };
+    let program = pin
+        .path()
+        .join(format!("t3{}", std::env::consts::EXE_SUFFIX));
+    if !pin.file_type().is_ok_and(|kind| kind.is_dir())
+        || !program.symlink_metadata().is_ok_and(|kind| kind.is_file())
+        || !is_program(&program)
+    {
+        return Err(unknown());
+    }
+    Ok(pin.file_name())
+}
+
+pub struct Prepared<'a> {
+    held: Held,
+    checked: Checked,
+    bundle: &'a Path,
+}
+
+impl Prepared<'_> {
+    pub fn stage(&self) -> Result<(PathBuf, Locked), String> {
+        let folder = self.held.place(self.bundle)?;
+        let installation = &self.held.installation;
+        let info = installation.versions().join(&folder).join(BUNDLE_INFO);
+        let lock = File::open(info).map_err(|e| e.to_string())?;
+        let lock = Locked::exclusive(lock).map_err(|e| e.to_string())?;
+        let program = installation.program(&folder, "meta")?;
+        self.checked.verify(installation)?;
+        Ok((program, lock))
+    }
+
+    pub fn install(&self) -> Result<PathBuf, String> {
+        self.held.install_checked(self.bundle, &self.checked)
+    }
+}
+
 impl Installation {
-    pub fn install(&self, bundle: &Path) -> Result<PathBuf, String> {
+    #[cfg(test)]
+    pub(crate) fn install(&self, bundle: &Path) -> Result<PathBuf, String> {
+        self.prepare_install(bundle, || Ok(()))?.install()
+    }
+
+    pub fn prepare_install<'a>(
+        &self,
+        bundle: &'a Path,
+        check: impl FnOnce() -> Result<(), String>,
+    ) -> Result<Prepared<'a>, String> {
         let download = real_place(bundle);
         for place in [self.prefix(), &self.versions()] {
             if real_place(place).starts_with(&download) {
@@ -38,71 +94,172 @@ impl Installation {
                 ));
             }
         }
-        self.hold()?.install(bundle)
+        let new = matches!(there(self.prefix()), Ok(None));
+        let held = self.hold()?;
+        let checked = held.check_install(bundle)?;
+        if let Err(error) = check() {
+            if new {
+                held.discard_empty_prefix();
+            }
+            return Err(error);
+        }
+        Ok(Prepared {
+            held,
+            bundle,
+            checked,
+        })
     }
 }
 
 impl Held {
+    #[cfg(test)]
     pub(crate) fn install(&self, bundle: &Path) -> Result<PathBuf, String> {
-        self.installation.settled()?;
-        self.check_programs()?;
-        let folder = self.place(bundle)?;
-        let launcher = program_in(&self.installation.versions().join(&folder), "meta-launcher");
-        let installed = self
-            .place_programs(&launcher)
-            .and_then(|()| self.select(&folder));
-        if installed.is_err() {
-            self.clear("");
+        self.install_checked(bundle, &self.check_install(bundle)?)
+    }
+
+    fn check_install(&self, bundle: &Path) -> Result<Checked, String> {
+        let checked = self.check_programs()?;
+        let current = &checked.before.current;
+        let installed = if current.is_empty() {
+            self.placed(false)
+                .map_err(|e| format!("Cannot identify the installed T3 pin: {e}"))?
+        } else if is_folder_name(current) {
+            vec![self.installation.versions().join(current)]
+        } else {
+            return Err("Cannot identify the installed T3 pin.".to_owned());
+        };
+        let incoming = bundled_t3(bundle)?;
+        for version in installed {
+            let pin = bundled_t3(&version)?;
+            if pin != incoming {
+                return Err(
+                    "Reinstall cannot change T3 without a database backup and trial. \
+                     Keep the installed version."
+                        .to_owned(),
+                );
+            }
         }
-        installed.map(|()| self.installation.launcher())
+        Ok(checked)
+    }
+
+    fn install_checked(&self, bundle: &Path, checked: &Checked) -> Result<PathBuf, String> {
+        let folder = self.place(bundle)?;
+        self.activate(&folder, checked)
+    }
+
+    pub fn staged_install(
+        &self,
+        program: &Path,
+        expected: &str,
+    ) -> Result<impl FnOnce() -> Result<(), String>, String> {
+        let bundle = program
+            .ancestors()
+            .nth(2)
+            .ok_or("Missing staged version.")?;
+        let folder = bundle
+            .file_name()
+            .and_then(|name| name.to_str())
+            .filter(|name| is_folder_name(name))
+            .ok_or("Invalid staged version.")?;
+        if self.installation.program(folder, "meta")? != program {
+            return Err("The installation changed before the service started.".to_owned());
+        }
+        let info = File::open(bundle.join(BUNDLE_INFO)).map_err(|e| e.to_string())?;
+        if !matches!(
+            info.try_lock_shared().map(|()| Locked(info)),
+            Err(TryLockError::WouldBlock)
+        ) {
+            return Err("The download no longer holds the staged version.".to_owned());
+        }
+        let checked = self.check_install(bundle)?;
+        if checked.before.current != expected {
+            return Err("The installation changed before the service started.".to_owned());
+        }
+        self.check_version(folder)?;
+        Ok(move || self.activate(folder, &checked).map(drop))
+    }
+
+    fn activate(&self, folder: &str, checked: &Checked) -> Result<PathBuf, String> {
+        let launcher = program_in(&self.installation.versions().join(folder), "meta-launcher");
+        let before = &checked.before;
+        let previous = if version_of(&before.current) == version_of(folder) {
+            before.previous.clone()
+        } else {
+            Some(before.current.clone()).filter(|folder| !folder.is_empty())
+        };
+        let selection = State {
+            current: folder.to_owned(),
+            previous,
+            ..State::default()
+        };
+        if let Err(error) = checked.place_programs(&self.installation, &launcher, &selection) {
+            let candidate = self.installation.versions().join(folder);
+            if folder != before.current
+                && before.previous.as_deref() != Some(folder)
+                && !is_running(&candidate)
+                && self.installation.settled().as_ref() == Ok(before)
+            {
+                let _ = self.retire(&candidate);
+            }
+            return Err(error);
+        }
+        self.clear(&before.current);
+        Ok(self.installation.launcher())
     }
 
     pub fn place(&self, bundle: &Path) -> Result<String, String> {
         let (version, _) = bundle_info(bundle)?;
         let versions = self.installation.versions();
         let failed = |e: io::Error| format!("Could not install into {}: {e}", versions.display());
-        let mut number = 1;
-        let folder = loop {
-            let folder = format!("{version}_{number}");
-            if there(&versions.join(&folder)).map_err(failed)?.is_none() {
-                break folder;
-            }
-            number += 1;
-        };
-        let place = versions.join(&folder);
+        let folder = self.vacant(&version).map_err(failed)?;
+        let place = versions.join(
+            self.vacant(&format!("{INSTALLING}{version}"))
+                .map_err(failed)?,
+        );
+        Step::CreateFolder(&place).take().map_err(failed)?;
+        let mut published = false;
         let placed = copy_bundle(bundle, &place)
             .map_err(failed)
-            .and_then(|()| self.check_version(&folder));
-        if placed.is_err() {
+            .and_then(|()| check_executables(&place))
+            .and_then(|()| bundled_t3(&place))
+            .and_then(|_| {
+                rename_durably(&place, &versions.join(&folder), || published = true).map_err(failed)
+            });
+        if !published {
             let _ = remove_tree(&place, BUNDLE_INFO);
         }
         placed.map(|()| folder)
     }
 
-    pub(crate) fn check_version(&self, folder: &str) -> Result<(), String> {
-        for name in ["meta", "liq", "meta-launcher"] {
-            let program = self.installation.program(folder, name)?;
-            if !is_program(&program) {
-                return Err(format!("{} cannot be run.", program.display()));
+    fn vacant(&self, version: &str) -> io::Result<String> {
+        let versions = self.installation.versions();
+        let mut number = 1;
+        loop {
+            let folder = format!("{version}_{number}");
+            if there(&versions.join(&folder))?.is_none() {
+                return Ok(folder);
             }
+            number += 1;
         }
-        Ok(())
     }
 
-    fn select(&self, folder: &str) -> Result<(), String> {
-        let before = self.installation.settled()?;
-        let previous = if version_of(&before.current) == version_of(folder) {
-            before.previous
-        } else {
-            Some(before.current.clone()).filter(|folder| !folder.is_empty())
-        };
-        self.record(&State {
-            current: folder.to_owned(),
-            previous,
-            ..State::default()
-        })?;
-        self.clear(&before.current);
-        Ok(())
+    pub(crate) fn retire(&self, folder: &Path) -> io::Result<()> {
+        let name = folder
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("a placed version has a plain name");
+        if is_temporary(name) {
+            return remove_tree(folder, BUNDLE_INFO);
+        }
+        let removing = self.vacant(&format!("{REMOVING}{}", version_of(name)))?;
+        let removing = folder.with_file_name(removing);
+        rename_durably(folder, &removing, || {})?;
+        remove_tree(&removing, BUNDLE_INFO)
+    }
+
+    pub(crate) fn check_version(&self, folder: &str) -> Result<(), String> {
+        self.installation.program(folder, "meta")?;
+        check_executables(&self.installation.versions().join(folder))
     }
 
     pub(crate) fn clear(&self, replaced: &str) {
@@ -117,18 +274,18 @@ impl Held {
             to,
             Some(replaced),
         ];
-        for folder in self.placed().unwrap_or_default() {
+        for folder in self.placed(true).unwrap_or_default() {
             let name = folder.file_name();
             let mut kept = kept.iter().flatten();
             if !kept.any(|kept| name == Some(kept.as_ref())) && !is_running(&folder) {
-                let _ = remove_tree(&folder, BUNDLE_INFO);
+                let _ = self.retire(&folder);
             }
         }
     }
 
     pub fn runs(&self, limit: Duration) -> Result<bool, String> {
         let versions = self.installation.versions();
-        let placed = self.placed();
+        let placed = self.placed(true);
         let placed = placed.map_err(|e| format!("Could not read {}: {e}", versions.display()))?;
         let limit = Instant::now() + limit;
         while placed.iter().any(|folder| is_running(folder)) {
@@ -140,10 +297,12 @@ impl Held {
         Ok(false)
     }
 
-    pub(crate) fn placed(&self) -> io::Result<Vec<PathBuf>> {
+    pub(crate) fn placed(&self, include_temporary: bool) -> io::Result<Vec<PathBuf>> {
         let mut placed = Vec::new();
         for entry in entries(&self.installation.versions())? {
-            let named = entry.file_name().to_str().is_some_and(is_folder_name);
+            let named = entry.file_name().to_str().is_some_and(|name| {
+                is_folder_name(name) || include_temporary && is_temporary(name)
+            });
             let folder = entry.path();
             if named && entry.file_type()?.is_dir() && is_placed(&folder, BUNDLE_INFO)? {
                 placed.push(folder);
@@ -155,10 +314,16 @@ impl Held {
 
 fn is_running(folder: &Path) -> bool {
     let info = File::open(folder.join(BUNDLE_INFO));
-    info.is_ok_and(|info| matches!(info.try_lock(), Err(TryLockError::WouldBlock)))
+    info.is_ok_and(|info| matches!(Locked::exclusive(info), Err(TryLockError::WouldBlock)))
 }
 
-fn is_folder_name(name: &str) -> bool {
+fn is_temporary(name: &str) -> bool {
+    [INSTALLING, REMOVING]
+        .into_iter()
+        .any(|prefix| name.strip_prefix(prefix).is_some_and(is_folder_name))
+}
+
+pub(crate) fn is_folder_name(name: &str) -> bool {
     name.split_once('_').is_some_and(|(version, number)| {
         is_version(version)
             && !number.is_empty()
@@ -166,9 +331,18 @@ fn is_folder_name(name: &str) -> bool {
     })
 }
 
+fn check_executables(folder: &Path) -> Result<(), String> {
+    for name in ["meta", "liq", "meta-launcher"] {
+        let program = program_in(folder, name);
+        if !is_program(&program) {
+            return Err(format!("{} cannot be run.", program.display()));
+        }
+    }
+    Ok(())
+}
+
 fn copy_bundle(bundle: &Path, place: &Path) -> io::Result<()> {
     let info = place.join(BUNDLE_INFO);
-    Step::CreateFolder(place).take()?;
     Step::Copy {
         from: &bundle.join(BUNDLE_INFO),
         to: &info,
@@ -177,6 +351,5 @@ fn copy_bundle(bundle: &Path, place: &Path) -> io::Result<()> {
     Step::Flush(&info).take()?;
     Step::Flush(place).take()?;
     copy_tree(bundle, place)?;
-    flush_tree(place)?;
-    Step::Flush(place.parent().unwrap_or(place)).take()
+    flush_tree(place)
 }

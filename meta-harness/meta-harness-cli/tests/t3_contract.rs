@@ -19,6 +19,9 @@ use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
 mod common;
 use common::*;
 
+#[path = "t3_contract/upgrade.rs"]
+mod upgrade;
+
 type Tools = (&'static [&'static str], &'static [&'static str]);
 
 const EVERY: Tools = (
@@ -297,6 +300,162 @@ async fn a_thread_and_its_copies_use_only_the_tools_their_set_gives() {
     let error = host.look_up_tools("leaky").await.unwrap_err();
     assert!(error.contains("repeats a stored value"), "{error}");
     assert!(!error.contains("tok-"), "{error}");
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn interrupted_threads_keep_their_own_tools_before_configuration_lands() {
+    resume_tools(false).await;
+    resume_tools(true).await;
+}
+
+async fn resume_tools(refuse: bool) {
+    use meta_harness_core::{BlockState, Trial};
+
+    let (dir, repo, home) = fixture();
+    let config = ServiceConfig {
+        relay: env!("CARGO_BIN_EXE_meta").into(),
+        ..service_config(&home)
+    };
+    std::fs::write(home.join("resumes-sessions"), "").unwrap();
+    let service = Service::start(config.clone()).await.unwrap();
+    let mut contract = Contract {
+        host: remote::Host::connect(&home, "contract").await.unwrap(),
+        blocks: docs(&dir.path().join("log"), "http://127.0.0.1:9/".to_owned()),
+        used: repo.join("used.jsonl"),
+        read: 0,
+    };
+    contract.limit(ToolChoice::ReadOnly).await;
+    let project = contract.host.project(&repo).await.unwrap();
+    let mut threads = Vec::new();
+    for (set, tools) in [("everyday", EVERY), ("hiring", READING)] {
+        let begun = StartThread {
+            set: SetChoice::Id(set.to_owned()),
+            ..start("say-wait", Workspace::Checkout, Permissions::FullAccess)
+        };
+        let thread = project.start(begun).await.unwrap();
+        wait(&thread, |s| {
+            s.transcript.iter().any(|item| item.text == "Waiting.")
+        })
+        .await;
+        threads.push((thread.id().to_owned(), tools));
+    }
+    service.stop().await;
+
+    let file = home.join("t3/userdata/settings.json");
+    let mut settings: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    settings.as_object_mut().unwrap().remove("eagerMcpServers");
+    std::fs::write(&file, settings.to_string()).unwrap();
+    if refuse {
+        rusqlite::Connection::open(home.join("meta-harness.sqlite"))
+            .unwrap()
+            .execute_batch(
+                "CREATE TRIGGER refuse BEFORE DELETE ON managed_tool
+                            BEGIN SELECT RAISE(ABORT, 'placement refused'); END;",
+            )
+            .unwrap();
+    }
+    let probe = repo.join("tools-on-load");
+    std::fs::write(&probe, "").unwrap();
+    let used = contract.used.clone();
+    let trial = Trial {
+        verify_backup: |home| {
+            trial_copies(home);
+            Ok(())
+        },
+        prepared: Box::pin(async { Ok(()) }),
+        started: Box::new(move || {
+            for _ in 0..600 {
+                let text = std::fs::read_to_string(&used).unwrap_or_default();
+                if text.lines().count() >= 2 && text.ends_with('\n') {
+                    std::fs::remove_file(probe).unwrap();
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            panic!("the two interrupted sessions did not resume");
+        }),
+    };
+    let service = Service::start_on_trial(config, trial).await.unwrap();
+    contract.host = remote::Host::connect(&home, "contract").await.unwrap();
+    let state = async |contract: &Contract| {
+        let report = contract
+            .host
+            .compare("w1", contract.blocks.clone())
+            .await
+            .unwrap();
+        report
+            .blocks
+            .into_iter()
+            .find(|entry| entry.block.name == "docs")
+            .unwrap()
+            .state
+    };
+    if refuse {
+        use std::os::unix::fs::PermissionsExt;
+        assert!(
+            matches!(state(&contract).await, BlockState::Failed(reason) if reason.contains("placement refused"))
+        );
+        rusqlite::Connection::open(home.join("meta-harness.sqlite"))
+            .unwrap()
+            .execute_batch("DROP TRIGGER refuse")
+            .unwrap();
+
+        contract.blocks.mcp_servers.remove("leaky");
+        let folder = file.parent().unwrap();
+        let prior = std::fs::metadata(folder).unwrap().permissions();
+        let old_file = std::fs::metadata(&file).unwrap().permissions();
+        std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o500)).unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o400)).unwrap();
+        contract.limit(ToolChoice::ReadOnly).await;
+        std::fs::set_permissions(&file, old_file).unwrap();
+        std::fs::set_permissions(folder, prior).unwrap();
+        assert!(matches!(state(&contract).await, BlockState::Failed(reason)
+            if reason.contains("EACCES") && reason.contains("settings")));
+    } else {
+        assert_eq!(state(&contract).await, BlockState::Applied);
+    }
+    let mut resumed = std::collections::HashMap::new();
+    for _ in &threads {
+        let used = contract.used().await;
+        assert_eq!(used["relayed"], true);
+        assert_eq!(used["ran"], json!([]));
+        assert_eq!(used["listed"], json!([]));
+        let pid = used["pid"].as_u64().unwrap();
+        assert!(!resumed.values().any(|other| *other == pid));
+        resumed.insert(used["thread"].as_str().unwrap().to_owned(), pid);
+    }
+    assert!(!dir.path().join("log").exists());
+    let project = contract.host.project(&repo).await.unwrap();
+    for (id, tools) in threads {
+        let pid = resumed[&id];
+        let thread = project.open(&id).await.unwrap();
+        thread
+            .send_with("tools", false, Default::default())
+            .await
+            .unwrap();
+        let used = contract.used().await;
+        assert_eq!(used["thread"], id);
+        assert_eq!(used["relayed"], true);
+        assert_eq!(
+            used["pid"], pid,
+            "T3 reopened the session (refuse={refuse})"
+        );
+        assert_eq!(used["ran"], json!(tools.0));
+        assert_eq!(used["listed"], json!(tools.1));
+    }
+    let log = std::fs::read_to_string(dir.path().join("log")).unwrap();
+    let calls = log
+        .lines()
+        .filter_map(|line| line.strip_prefix("tools/call "));
+    assert_eq!(
+        calls.collect::<Vec<_>>(),
+        ["read_thing", "write_thing", "unmarked", "read_thing"]
+    );
+    if refuse {
+        contract.limit(ToolChoice::ReadOnly).await;
+        assert_eq!(state(&contract).await, BlockState::Applied);
+    }
     service.stop().await;
 }
 
@@ -742,7 +901,12 @@ async fn the_launcher_tries_a_version_keeps_it_and_goes_back_from_one_cut_off() 
         std::fs::create_dir_all(folder.join("bin")).unwrap();
         std::fs::write(folder.join("bundle-info"), "").unwrap();
         for name in ["meta", "liq", "meta-launcher"] {
-            std::fs::copy("/bin/sh", folder.join("bin").join(name)).unwrap();
+            let source = if name == "meta" {
+                env!("CARGO_BIN_EXE_meta")
+            } else {
+                "/bin/sh"
+            };
+            std::fs::copy(source, folder.join("bin").join(name)).unwrap();
         }
     }
     let state = installation.versions().join("state.json");
@@ -761,7 +925,7 @@ async fn the_launcher_tries_a_version_keeps_it_and_goes_back_from_one_cut_off() 
                 command = tokio::process::Command::new("/bin/sh");
                 command.args(["-c", "echo \"$0\"; cat", &asks.to_string()]);
             } else {
-                command = tokio::process::Command::new(env!("CARGO_BIN_EXE_meta"));
+                command = tokio::process::Command::new(installation.program(folder, "meta")?);
                 command.args(["launch", verb]);
             }
             command
@@ -834,8 +998,9 @@ fn t3_started(home: &Path, wanted: &str) -> Option<rustix::process::Pid> {
         .output()
         .unwrap();
     let command = String::from_utf8(command.stdout).unwrap();
-    let arguments = command.trim().strip_prefix(&*t3().to_string_lossy())?;
-    let ours = arguments.trim_start().starts_with(wanted);
+    let expected = format!("{} {wanted}", t3().canonicalize().unwrap().display());
+    let rest = command.trim().strip_prefix(&expected)?;
+    let ours = rest.is_empty() || rest.starts_with(' ');
     ours.then(|| rustix::process::Pid::from_raw(pid.try_into().unwrap()))?
 }
 
@@ -851,20 +1016,39 @@ fn is_alive(process: rustix::process::Pid) -> bool {
     !state.trim().is_empty() && !state.trim().starts_with('Z')
 }
 
+const RUNNER_HOME: &str = "WATERSHED_TEST_USER_HOME";
+
+fn isolated_command(binary: &Path, home: &Path) -> std::process::Command {
+    let mut command = std::process::Command::new(binary);
+    command
+        .env_clear()
+        .env(RUNNER_HOME, std::env::var_os(RUNNER_HOME).unwrap())
+        .env("HOME", home)
+        .env("TMPDIR", home);
+    if let Some(profile) = std::env::var_os("LLVM_PROFILE_FILE") {
+        command.env("LLVM_PROFILE_FILE", profile);
+    }
+    command
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_t3_is_stopped_after_its_meta_was_killed_whatever_it_published() {
     let (dir, _repo, _) = fixture();
     let home = dir.path().join("jürgen");
     let t3 = service_config(&home).t3;
-    let coverage = "LLVM_PROFILE_FILE";
-    let coverage = std::env::var_os(coverage).map(|place| (coverage, place));
+    let installation = Installation::at(dir.path().join("prefix"));
+    let target = installation.versions().join("1.1.0_1/bin/meta");
+    std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+    std::fs::copy(env!("CARGO_BIN_EXE_meta"), &target).unwrap();
     let meta = |verb: &str| {
-        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_meta"));
+        let binary = if verb == "try" {
+            &target
+        } else {
+            Path::new(env!("CARGO_BIN_EXE_meta"))
+        };
+        let mut command = isolated_command(binary, dir.path());
         command
             .args(["launch", verb])
-            .env_clear()
-            .envs(coverage.clone())
-            .env("HOME", dir.path())
             .env("META_HARNESS_T3", &t3)
             .env("META_HARNESS_HOME", &home)
             .stdin(std::process::Stdio::piped())
@@ -885,6 +1069,18 @@ async fn a_t3_is_stopped_after_its_meta_was_killed_whatever_it_published() {
         } else {
             std::fs::create_dir_all(in_the_way).unwrap();
         }
+        let _held = (verb == "try").then(|| {
+            let held = installation.hold().unwrap();
+            let update = json!({"current": "1.0.0_1", "update": {
+                "to": "1.1.0_1", "home": home, "databases": [home, home.join("t3/userdata")],
+                "copied": trial_copies(&home), "phase": "trying"}});
+            std::fs::write(
+                installation.versions().join("state.json"),
+                update.to_string(),
+            )
+            .unwrap();
+            held
+        });
         let mut version = meta(verb).spawn().unwrap();
         let started = async {
             loop {

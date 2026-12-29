@@ -206,7 +206,14 @@ async fn run(args: &[&str]) -> Result<ExitCode, sessions::Refused> {
         ["invite", rest @ ..] => hosts::invite(&connect(&home).await?, rest).await,
         ["host", rest @ ..] => hosts::host(&connect(&home).await?, rest).await,
         ["agent", rest @ ..] => agents::agent(&connect(&home).await?, rest).await,
-        ["service", "install"] => install::install_service(home),
+        ["service", "install"] => {
+            install::install_service(home, None)?;
+            Ok(())
+        }
+        ["service", "install", "--from", current] if cfg!(windows) => {
+            install::install_service(home, Some(current))?;
+            Ok(())
+        }
         ["service", "uninstall"] => install::remove_login_service(),
         ["uninstall"] => install::uninstall().await,
         _ => Err(format!("unknown command \"{}\"\n{USAGE}", args.join(" "))),

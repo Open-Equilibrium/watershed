@@ -165,8 +165,9 @@ pub(crate) fn routines(db: &Connection, agent: &str) -> Result<Vec<RoutineCopy>,
 
 pub(crate) fn begin_routine(db: &Connection, agent: &str, written: &Value) -> Result<(), String> {
     db.run(
-        "INSERT OR REPLACE INTO agent_arrival_routine (agent, routine, written, settled)
-         VALUES (?1, ?2, ?3, 0)",
+        "INSERT INTO agent_arrival_routine (agent, routine, written, settled)
+         VALUES (?1, ?2, ?3, 0)
+         ON CONFLICT(agent, routine) DO UPDATE SET written = excluded.written, settled = 0",
         params![agent, written["id"].as_str(), written.to_string()],
     )
 }

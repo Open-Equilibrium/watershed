@@ -102,16 +102,23 @@ pub(crate) fn create_folders(folder: &Path) -> io::Result<()> {
     Step::Flush(parent).take()
 }
 
-pub(crate) fn write_durably(file: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write_durably(
+    file: &Path,
+    bytes: &[u8],
+    check: impl FnOnce(&Path) -> io::Result<()>,
+    renamed: impl FnOnce(),
+) -> io::Result<()> {
     let next = file.with_extension("next");
-    let folder = file.parent().ok_or(io::ErrorKind::NotFound)?;
     Step::Write { file: &next, bytes }.take()?;
     Step::Commit(&next).take()?;
-    Step::Rename {
-        from: &next,
-        to: file,
-    }
-    .take()?;
+    check(&next)?;
+    rename_durably(&next, file, renamed)
+}
+
+pub(crate) fn rename_durably(from: &Path, to: &Path, renamed: impl FnOnce()) -> io::Result<()> {
+    let folder = to.parent().ok_or(io::ErrorKind::NotFound)?;
+    Step::Rename { from, to }.take()?;
+    renamed();
     Step::Commit(folder).take()
 }
 

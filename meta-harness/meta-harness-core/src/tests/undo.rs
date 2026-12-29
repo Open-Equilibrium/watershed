@@ -74,3 +74,43 @@ fn databases_that_cannot_be_compared_are_no_reason_to_go_back() {
     assert!(began(&home, &home.join("before-update")).is_err());
     assert!(!home.join("before-update").exists());
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_successful_migration_must_leave_the_pinned_database_before_preparation() {
+    use crate::{Service, ServiceConfig, Trial};
+
+    for retained in [true, false] {
+        let home = super::Dir::new();
+        if retained {
+            write(
+                &home.join("t3/userdata"),
+                "CREATE TABLE effect_sql_migrations (migration_id INTEGER, name TEXT);
+                 INSERT INTO effect_sql_migrations VALUES (1, 'unknown');",
+            );
+        }
+        let t3 = home.join("t3-command");
+        super::executable(
+            &t3,
+            &format!(
+                "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 't3 v{}'; exit 0; fi\ntouch \"$T3CODE_HOME/migrated\"\n",
+                crate::t3_version()
+            ),
+        );
+        let config = ServiceConfig {
+            home: home.to_path_buf(),
+            t3,
+            relay: Default::default(),
+            liq: Default::default(),
+            acp_agents: vec![],
+        };
+        let trial = Trial {
+            verify_backup: |_| Ok(()),
+            prepared: Box::pin(async { panic!("the launcher must still be able to roll back") }),
+            started: Box::new(|| panic!("no work may start")),
+        };
+        let error = Service::start_on_trial(config, trial).await.err().unwrap();
+        assert!(home.join("t3/migrated").exists());
+        assert!(error.contains("statev2.sqlite"), "{error}");
+    }
+}

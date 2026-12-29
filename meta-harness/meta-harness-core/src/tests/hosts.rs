@@ -130,3 +130,87 @@ fn a_store_with_duplicate_labels_is_made_unique_once_on_open() {
         "Work 4"
     );
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn host_listing_uses_the_verified_t3_even_when_path_differs() {
+    if std::env::var_os("RUN_T3_PATH_TEST").is_none() {
+        let dir = Dir::new();
+        let other = Dir::new();
+        super::executable(
+            &dir.join("t3"),
+            &format!(
+                "#!/bin/sh\ncase \"$*\" in\n--version) echo 't3 v{}';;\n'environment list --json') echo '[]'; : > listed;;\n*) exit 1;;\nesac\n",
+                crate::t3_version()
+            ),
+        );
+        super::executable(
+            &other.join("t3"),
+            "#!/bin/sh\necho 'PATH selected the wrong T3' >&2\nexit 1\n",
+        );
+        assert!(
+            std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "tests::hosts::host_listing_uses_the_verified_t3_even_when_path_differs"
+                ])
+                .current_dir(&*dir)
+                .env("RUN_T3_PATH_TEST", "1")
+                .env("PATH", &*other)
+                .status()
+                .unwrap()
+                .success()
+        );
+        assert!(dir.join("listed").exists());
+        return;
+    }
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let binary = std::path::PathBuf::from("t3");
+    let verified = crate::t3::verified(&binary).await.unwrap();
+    let links = hosts::Links::new("local".into(), &verified, home.to_path_buf());
+    links.list(&store).await.unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn retargeting_the_t3_link_cannot_redirect_verified_commands() {
+    use std::os::unix::fs::symlink;
+
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let binary = home.join("t3");
+    let pinned = home.join("pinned");
+    let other = home.join("other");
+    super::executable(
+        &pinned,
+        &format!(
+            r#"#!/bin/sh
+case "$*" in
+    --version) echo 't3 v{}';;
+    'environment list --json') echo '[]';;
+    'auth session list --json') : > "$T3CODE_HOME/migrated";;
+    *) exit 1;;
+esac
+"#,
+            crate::t3_version()
+        ),
+    );
+    super::executable(
+        &other,
+        "#!/bin/sh\n: > \"$T3CODE_HOME/redirected\"\nexit 1\n",
+    );
+    symlink(&pinned, &binary).unwrap();
+    let verified = crate::t3::verified(&binary).await.unwrap();
+    let links = hosts::Links::new("local".into(), &verified, home.to_path_buf());
+    std::fs::remove_file(&binary).unwrap();
+    symlink(&other, &binary).unwrap();
+    links.list(&store).await.unwrap();
+    crate::t3::migrate(&verified, &home).await.unwrap();
+    assert!(home.join("migrated").exists());
+    verified.recheck().await.unwrap();
+    std::fs::rename(&pinned, home.join("original")).unwrap();
+    symlink(&other, &pinned).unwrap();
+    assert!(links.list(&store).await.is_err());
+    assert!(!home.join("redirected").exists());
+}

@@ -217,9 +217,12 @@ pub(crate) fn junction(path: &Path, target: &Path) -> std::io::Result<()> {
     Err(std::io::Error::other(reason))
 }
 
+pub(crate) fn file_identity(path: &Path) -> Option<(u64, u64)> {
+    file_id(path).map(|(file, _)| file)
+}
+
 pub(crate) fn same_file(one: &Path, other: &Path) -> bool {
-    let (one, other) = (file_id(one), file_id(other));
-    one.is_some_and(|(file, _)| other.is_some_and(|(other, _)| file == other))
+    file_identity(one).is_some_and(|file| file_identity(other) == Some(file))
 }
 
 pub(crate) fn hard_linked(path: &Path) -> bool {

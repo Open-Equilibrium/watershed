@@ -4,13 +4,16 @@ import { mkdirSync, mkdtempDisposableSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { downloadLocked, lockLines } from "./locked-download.mjs";
 
-const [folder] = process.argv.slice(2);
-if (!folder) throw new Error("usage: install-t3.mjs <folder>");
-const lock = new Map(lockLines(new URL("../meta-harness/t3.lock", import.meta.url)));
+const [folder, ...extra] = process.argv.slice(2);
+if (!folder || extra.length) {
+  throw new Error("usage: install-t3.mjs <folder>");
+}
+const pin = "../meta-harness/t3.lock";
+const lock = new Map(lockLines(new URL(pin, import.meta.url)));
 const version = lock.get("version");
 const platform = `${process.platform}-${process.arch}`;
 const expected = lock.get(platform);
-if (!version || !expected) throw new Error(`t3.lock pins no archive for ${platform}`);
+if (!version || !expected) throw new Error(`${pin} pins no archive for ${platform}`);
 const name = `t3-${version}-${platform}`;
 const extension = process.platform === "win32" ? "zip" : "tar.gz";
 const url = `https://github.com/pingdotgg/t3code/releases/download/v${version}/${name}.${extension}`;

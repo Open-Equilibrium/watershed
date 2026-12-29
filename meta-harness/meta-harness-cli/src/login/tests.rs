@@ -74,7 +74,10 @@ fn every_service_file_names_its_data_folder_and_one_that_does_not_is_refused() {
             Manager::systemd(&dir.join("config")),
             "data $ \"q\" 100% & <x>",
         ),
-        (Manager::task_scheduler(&dir), "data 100% & <x>\\"),
+        (
+            Manager::task_scheduler(&dir, || Ok(None)),
+            "data 100% & <x>\\",
+        ),
     ] {
         let escaped = plan(&dir, odd);
         assert_eq!(
@@ -123,7 +126,7 @@ fn each_login_service_starts_the_installed_program_with_its_data_folder() {
     );
     assert!(task_of(&plan).contains(&action), "{}", task_of(&plan));
 
-    let task = Manager::task_scheduler(&dir);
+    let task = Manager::existing_task(&dir, &plan);
     let xml = task.file.display().to_string();
     let mut ran = Vec::new();
     task.install(&plan, |step| {
@@ -194,11 +197,11 @@ fn a_failed_replacement_restores_and_restarts_the_previous_service() {
 #[test]
 fn uninstall_keeps_the_service_file_unless_the_service_stopped_or_was_not_loaded() {
     let dir = Dir::new();
-    let task = Manager::task_scheduler(&dir);
     let plan = plan(&dir, "data");
-    task.install(&plan, |_| Ok(())).unwrap();
+    let task = Manager::existing_task(&dir, &plan);
+    let launcher = || Ok(plan.program.clone());
     let mut ran = Vec::new();
-    let refused = task.uninstall(|step| {
+    let refused = task.uninstall(launcher, |step| {
         ran.push(step.args[0].clone());
         Err("Operation not permitted".to_owned())
     });
@@ -206,22 +209,40 @@ fn uninstall_keeps_the_service_file_unless_the_service_stopped_or_was_not_loaded
     assert_eq!(ran, ["/End"]);
     assert!(task.file.exists());
     let not_running = "ERROR: The task is not currently running.";
-    assert_eq!(
-        task.uninstall(|_| Err(not_running.to_owned()))
-            .unwrap()
-            .len(),
-        2
-    );
+    let saved = std::fs::read(&task.file).unwrap();
+    let failed = task.uninstall(launcher, |_| Err(not_running.to_owned()));
+    assert!(failed.unwrap_err().contains("still registered"));
+    assert_eq!(std::fs::read(&task.file).unwrap(), saved);
+    let args = task_arguments(&plan);
+    let deleted = dir.join("deleted");
+    let task = Manager::task_scheduler(&dir, move || Ok((!deleted.exists()).then(|| args.clone())));
+    let warnings = task
+        .uninstall(launcher, |step| {
+            if step.args[0] == "/Delete" {
+                put(dir.join("deleted"), "");
+            }
+            Err(not_running.to_owned())
+        })
+        .unwrap();
+    assert_eq!(warnings, [not_running, not_running]);
     assert!(!task.file.exists());
     put(plan.home.join("meta-harness.sqlite"), "");
-    assert!(task.uninstall(|_| Ok(())).is_ok());
+    let absent = Manager::task_scheduler(&dir, || Ok(None));
+    assert!(
+        absent
+            .uninstall(launcher, |_| panic!("no task remains"))
+            .is_ok()
+    );
     assert!(plan.home.join("meta-harness.sqlite").exists());
     let mut ran = Vec::new();
     Manager::systemd(&dir.join("config"))
-        .uninstall(|step| {
-            ran.push((step.program, step.args.join(" ")));
-            Ok(())
-        })
+        .uninstall(
+            || panic!("systemd does not use a task"),
+            |step| {
+                ran.push((step.program, step.args.join(" ")));
+                Ok(())
+            },
+        )
         .unwrap();
     assert_eq!(
         ran,
@@ -281,4 +302,174 @@ fn a_stop_of_the_launcher_ends_before_launchd_kills_it() {
     let limit: u64 = limit.split_once('<').unwrap().0.parse().unwrap();
     let stops = meta_harness_launcher::Limits::default().stop;
     assert!(stops + Duration::from_secs(5) <= Duration::from_secs(limit));
+}
+
+#[test]
+fn the_registered_task_must_match_the_recorded_action_and_installation() {
+    let dir = Dir::new();
+    let plan = plan(&dir, "data & log");
+    let manager = Manager::task_scheduler(&dir, || Ok(None));
+    let args = format!(
+        "--headless \"{}\" launch --home \"{}\" --log \"{}\"",
+        plan.program.display(),
+        plan.home.display(),
+        plan.log().display()
+    );
+    let live = || manager.checked_task(Some(&args));
+    assert!(live().is_err());
+    manager.install(&plan, |_| Ok(())).unwrap();
+    assert_eq!(live().unwrap(), Some(plan.program.clone()));
+    assert!(
+        manager
+            .checked_task(Some(&args.replace("data", "other")))
+            .is_err()
+    );
+    assert!(manager.checked_task(None).is_err());
+    let other = Plan::new(dir.join("elsewhere/meta"), plan.home, |_| None).unwrap();
+    let saved = std::fs::read(&manager.file).unwrap();
+    let manager = Manager::task_scheduler(&dir, move || Ok(Some(args.clone())));
+    assert!(
+        manager
+            .install(&other, |_| panic!("the task stays"))
+            .is_err()
+    );
+    assert_eq!(std::fs::read(&manager.file).unwrap(), saved);
+}
+
+#[test]
+fn only_an_explicit_successful_absence_allows_a_fresh_task() {
+    assert_eq!(task_reply(true, b"null"), Ok(None));
+    assert!(task_reply(false, b"null").is_err());
+    for reply in [b"".as_slice(), &[0xff], b"unexpected", b"false"] {
+        assert!(task_reply(true, reply).is_err());
+    }
+    let args = task_arguments(&plan(&Dir::new(), "data"));
+    let reply = serde_json::to_vec(&args).unwrap();
+    assert_eq!(task_reply(true, &reply), Ok(Some(args)));
+}
+
+#[test]
+fn task_removal_rechecks_the_registration_before_deleting() {
+    for (change, expected) in [
+        ("foreign", &[][..]),
+        ("missing file", &[]),
+        ("query failed", &[]),
+        ("second query failed", &["/End"]),
+        ("retargeted", &["/End"]),
+        ("disappeared", &["/End"]),
+        ("file changed", &["/End"]),
+        ("delete refused", &["/End", "/Delete"]),
+        ("file replaced", &["/End", "/Delete"]),
+        ("unchanged", &["/End", "/Delete"]),
+    ] {
+        let dir = Dir::new();
+        let plan = plan(&dir, "data");
+        let args = task_arguments(&plan);
+        let original = Manager::existing_task(&dir, &plan);
+        let saved = std::fs::read(&original.file).unwrap();
+        if change == "missing file" {
+            std::fs::remove_file(&original.file).unwrap();
+        }
+        let stopped = dir.join("stopped");
+        let manager = Manager::task_scheduler(&dir, move || match (change, stopped.exists()) {
+            ("query failed", _) | ("second query failed", true) => Err("unavailable".to_owned()),
+            ("foreign", _) | ("retargeted", true) => Ok(Some(args.replace("data", "elsewhere"))),
+            ("disappeared", true) => Ok(None),
+            _ => Ok(Some(args.clone())),
+        });
+        let mut ran = Vec::new();
+        let result = manager.uninstall(
+            || Ok(plan.program.clone()),
+            |step| {
+                let action = &step.args[0];
+                ran.push(action.clone());
+                if action == "/End" {
+                    put(dir.join("stopped"), "");
+                }
+                match (change, action.as_str()) {
+                    ("file changed", "/End") | ("file replaced", "/Delete") => {
+                        put(&manager.file, "replacement")
+                    }
+                    ("delete refused", "/Delete") => return Err("denied".to_owned()),
+                    _ => {}
+                }
+                Ok(())
+            },
+        );
+        assert_eq!(ran, expected, "{change}");
+        assert_eq!(
+            result.is_ok(),
+            matches!(change, "unchanged" | "disappeared"),
+            "{change}"
+        );
+        match change {
+            "file changed" | "file replaced" => assert_eq!(read(&manager.file), "replacement"),
+            "missing file" | "unchanged" | "disappeared" => assert!(!manager.file.exists()),
+            _ => assert_eq!(std::fs::read(&manager.file).unwrap(), saved),
+        }
+    }
+}
+
+#[test]
+fn an_absent_task_leaves_only_its_own_saved_file_to_remove() {
+    let dir = Dir::new();
+    let plan = plan(&dir, "data & log");
+    Manager::existing_task(&dir, &plan);
+    let absent = Manager::task_scheduler(&dir, || Ok(None));
+    let no_task = |_: &Step| panic!("there is no registered task");
+    assert!(
+        absent
+            .uninstall(|| Ok(dir.join("foreign")), no_task)
+            .is_err()
+    );
+    assert!(absent.file.exists());
+    absent
+        .uninstall(|| Ok(plan.program.clone()), no_task)
+        .unwrap();
+    assert!(!absent.file.exists());
+    absent
+        .uninstall(|| panic!("nothing left"), no_task)
+        .unwrap();
+}
+
+#[test]
+fn an_unconfirmed_task_deletion_keeps_the_ownership_record() {
+    for confirmed in [false, true] {
+        let dir = Dir::new();
+        let plan = plan(&dir, "data");
+        let args = task_arguments(&plan);
+        let original = Manager::existing_task(&dir, &plan);
+        let saved = std::fs::read(&original.file).unwrap();
+        let attempted = dir.join("attempted");
+        let manager = Manager::task_scheduler(&dir, move || {
+            if !attempted.exists() {
+                return Ok(Some(args.clone()));
+            }
+            if confirmed {
+                Ok(None)
+            } else {
+                Err("scheduler unavailable".to_owned())
+            }
+        });
+        let result = manager.uninstall(
+            || Ok(plan.program.clone()),
+            |step| {
+                if step.args[0] == "/Delete" {
+                    put(dir.join("attempted"), "");
+                    return Err("delete reply lost".to_owned());
+                }
+                Ok(())
+            },
+        );
+        if confirmed {
+            assert_eq!(result.unwrap(), ["delete reply lost"]);
+            assert!(!manager.file.exists());
+        } else {
+            let failure = result.unwrap_err();
+            assert!(
+                failure.contains("scheduler unavailable") && failure.contains("delete reply lost")
+            );
+            assert_eq!(std::fs::read(&manager.file).unwrap(), saved);
+        }
+    }
 }

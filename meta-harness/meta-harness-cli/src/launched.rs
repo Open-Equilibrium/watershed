@@ -2,7 +2,7 @@ use std::io::{BufRead, Write};
 use std::path::PathBuf;
 
 use meta_harness_core::{Service, Trial, settle, undo};
-use meta_harness_launcher::{COPIES, FromVersion, ToVersion};
+use meta_harness_launcher::{COPIES, FromVersion, Installation, ToVersion, this_program};
 use tokio::sync::watch;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -21,6 +21,13 @@ pub(crate) async fn serve(home: PathBuf) -> Result<(), String> {
 pub(crate) async fn try_out(home: PathBuf) -> Result<(), String> {
     let orders = orders();
     let trial = Trial {
+        verify_backup: |home| {
+            let program = this_program()?;
+            let installation = Installation::of_version(&program).map_err(
+                |_| "A database change needs a backup and trial by the running launcher.",
+            )?;
+            installation.check_trial(&program, home, &[home, &home.join("t3/userdata")])
+        },
         prepared: Box::pin(opened(orders.clone())),
         started: Box::new(|| say(&FromVersion::Ready)),
     };

@@ -37,19 +37,25 @@ pub(crate) struct Server {
     process: Process,
     pub origin: String,
     home: PathBuf,
-    binary: PathBuf,
+    binary: super::Verified,
 }
 
 impl Server {
-    pub async fn start(binary: &Path, home: &Path) -> Result<Self, String> {
+    pub async fn start(
+        binary: &super::Verified,
+        home: &Path,
+        prepare: impl Fn() -> Result<(), String>,
+    ) -> Result<Self, String> {
         let runtime = runtime_file(home);
         let base = home.to_owned();
         tokio::task::spawn_blocking(move || stop_left_behind(&base))
             .await
             .map_err(|e| e.to_string())??;
         for attempt in 1..=START_ATTEMPTS {
+            prepare()?;
             let _ = tokio::fs::remove_file(&runtime).await;
-            let mut command = std::process::Command::new(binary);
+            let path = binary.path()?;
+            let mut command = std::process::Command::new(path);
             command
                 .args(serve_args())
                 .arg("--base-dir")
@@ -66,7 +72,7 @@ impl Server {
             let keeper = Keeper::ready(home)
                 .map_err(|e| format!("Could not start a thread to watch T3: {e}"))?;
             let mut child = crate::spawn_alone(|| command.spawn())
-                .map_err(|e| format!("Could not start T3 at {}: {e}", binary.display()))?;
+                .map_err(|e| format!("Could not start T3 at {}: {e}", path.display()))?;
             let held = note_started(home, child.id()).and_then(|()| {
                 crate::platform::hold_tree(child.id())
                     .ok_or_else(|| "Could not hold T3 and its agents in one job".to_owned())
@@ -86,7 +92,7 @@ impl Server {
                         process,
                         origin,
                         home: home.to_owned(),
-                        binary: binary.to_owned(),
+                        binary: binary.clone(),
                     });
                 }
                 None if attempt < START_ATTEMPTS => continue,

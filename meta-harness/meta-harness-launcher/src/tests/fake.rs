@@ -20,9 +20,10 @@ pub(super) const FOLDER: &str = "FAKE_FOLDER";
 pub(super) const HOME: &str = "home";
 pub(super) const DATABASE: &str = "home/meta-harness.sqlite";
 pub(super) const LOG: &str = "home/meta-harness.sqlite-wal";
-pub(super) const T3_DATABASE: &str = "home/t3/statev2.sqlite";
-pub(super) const T3_LOG: &str = "home/t3/statev2.sqlite-wal";
-pub(super) const NEW_DATABASE: &str = "home/t3/statev3.sqlite";
+pub(super) const T3_DATABASE: &str = "home/t3/userdata/statev2.sqlite";
+pub(super) const T3_LOG: &str = "home/t3/userdata/statev2.sqlite-wal";
+pub(super) const OWNER: &str = "home/t3/userdata/server-owner.sqlite";
+pub(super) const NEW_DATABASE: &str = "home/t3/userdata/statev3.sqlite";
 
 pub(super) struct Root(pub PathBuf);
 
@@ -95,6 +96,13 @@ impl Root {
             }
         }
         fs::write(bundle.join("bundle-info"), format!("{version}\nany\n")).unwrap();
+        let t3 = bundle.join("lib/meta-harness/t3-0.1.18-any");
+        fs::create_dir_all(&t3).unwrap();
+        fs::copy(
+            program_in(&bundle, "meta"),
+            t3.join(format!("t3{}", std::env::consts::EXE_SUFFIX)),
+        )
+        .unwrap();
         bundle
     }
 
@@ -112,18 +120,37 @@ impl Root {
         self.installation().state().unwrap().unwrap()
     }
 
+    pub fn check_trial(&self) -> Result<(), String> {
+        let installation = self.installation();
+        let program = installation.program(&std::env::var(FOLDER).unwrap(), "meta")?;
+        let home = self.path(HOME);
+        installation.check_trial(&program, &home, &[&home, &home.join("t3/userdata")])
+    }
+
     pub fn databases(&self) -> Vec<PathBuf> {
         vec![
             self.path(HOME),
-            self.path("home/t3"),
-            self.path("home/../home/t3"),
+            self.path("home/t3/userdata"),
+            self.path("home/../home/t3/userdata"),
             self.path(HOME),
         ]
     }
 
     pub fn log(&self) -> Vec<String> {
-        let log = self.read("log").unwrap_or_default();
-        log.lines().map(str::to_owned).collect()
+        let log = match fs::read(self.path("log")) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+            Err(error) => panic!("Could not read the fake log: {error}"),
+        };
+        let end = log
+            .iter()
+            .rposition(|&byte| byte == b'\n')
+            .map_or(0, |i| i + 1);
+        std::str::from_utf8(&log[..end])
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect()
     }
 
     pub async fn launch(&self, stop: impl Future<Output = ()>) -> Result<i32, String> {
@@ -188,7 +215,8 @@ impl Fake {
             .append(true)
             .open(self.root.path("log"))
             .unwrap();
-        writeln!(log, "{} {what}", self.version).unwrap();
+        let record = format!("{} {what}\n", self.version);
+        log.write_all(record.as_bytes()).unwrap();
     }
 
     fn say(&self, message: &FromVersion) {
@@ -238,11 +266,36 @@ fn a_version() {
         assert!(was_given_its_home(&fake.root));
         let compares = fake
             .root
-            .read("home/t3/before-update/statev2.sqlite")
+            .read("home/t3/userdata/before-update/statev2.sqlite")
             .is_some();
         let refuses =
             does("never settles") || (verb == "undo" && (does("has begun threads") || !compares));
         std::process::exit(i32::from(refuses));
+    }
+    if verb == "try" {
+        if does("backup mismatch") {
+            fake.root.put(OWNER, "new database");
+            fake.root.put(T3_LOG, "new work");
+        }
+        if does("changes existing WAL") {
+            fake.root.put(T3_LOG, "latest");
+            fake.note("changed WAL");
+        }
+        if does("skips verification") {
+            fake.say(&FromVersion::Prepared);
+            if heard() == Some(ToVersion::Open) {
+                fake.note("opened");
+            }
+            std::process::exit(1);
+        }
+        if let Err(reason) = fake.root.check_trial() {
+            fake.note("refused backup");
+            if does("hangs") {
+                while heard().is_some() {}
+            }
+            fake.say(&FromVersion::Failed { reason });
+            std::process::exit(1);
+        }
     }
     if does("changes the databases") {
         fake.root.put(DATABASE, "after");
@@ -321,4 +374,22 @@ pub(super) fn files(folder: &Path) -> Vec<String> {
         .collect();
     names.sort();
     names
+}
+
+#[test]
+fn the_log_exposes_only_finished_records() {
+    let root = Root::new();
+    assert!(root.log().is_empty());
+    root.put("log", "1 serve\n2 tr");
+    assert_eq!(root.log(), ["1 serve"]);
+    root.put("log", "1 serve\n2 try\n");
+    assert_eq!(root.log(), ["1 serve", "2 try"]);
+}
+
+#[test]
+#[should_panic(expected = "Could not read the fake log")]
+fn an_unreadable_log_is_not_an_empty_log() {
+    let root = Root::new();
+    fs::create_dir(root.path("log")).unwrap();
+    root.log();
 }

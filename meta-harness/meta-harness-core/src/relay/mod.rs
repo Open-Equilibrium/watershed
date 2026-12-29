@@ -117,7 +117,8 @@ pub(crate) trait Choices {
 }
 
 struct Asking {
-    host: Option<remote::Host>,
+    home: PathBuf,
+    host: tokio::sync::OnceCell<remote::Host>,
     server: String,
     given: String,
     thread: Option<String>,
@@ -131,7 +132,8 @@ impl Asking {
             None => None,
         };
         Self {
-            host,
+            home: home.to_owned(),
+            host: tokio::sync::OnceCell::new_with(host),
             server: server.to_owned(),
             given: std::env::var(GIVEN).unwrap_or_default(),
             thread,
@@ -157,14 +159,20 @@ impl Choices for Asking {
         let Some(thread) = &self.thread else {
             return Ok(None);
         };
-        let host = self.host.as_ref().ok_or("Meta-Harness does not answer.")?;
-        tokio::time::timeout(ANSWER, host.tool_choice(&self.server, thread))
+        let ask = async {
+            let host = self
+                .host
+                .get_or_try_init(|| remote::Host::connect(&self.home, "relay"))
+                .await?;
+            host.tool_choice(&self.server, thread).await
+        };
+        tokio::time::timeout(ANSWER, ask)
             .await
             .map_err(|_| "Meta-Harness did not answer in time.".to_owned())?
     }
 
     async fn saw(&self, tools: ServerTools) {
-        if let Some(host) = &self.host {
+        if let Some(host) = self.host.get() {
             let told = host.saw_tools(&self.server, &self.given, tools);
             if let Ok(Err(error)) = tokio::time::timeout(ANSWER, told).await {
                 eprintln!("meta: {error}");
@@ -213,11 +221,7 @@ pub(crate) async fn serve(
     choices: &impl Choices,
     stopped: impl Future<Output = ()>,
 ) -> Result<(), String> {
-    let mut link = match choices.choice().await {
-        Ok(Some(_)) => Some(server.start(false)?),
-        _ => None,
-    };
-    let mut filter = Filter::new(name, link.is_some());
+    let mut filter = Filter::new(name, server, choices).await?;
     let mut lines = Lines::of(agent);
     let mut stopped = std::pin::pin!(stopped);
     let ended = loop {
@@ -227,7 +231,7 @@ pub(crate) async fn serve(
                 Ok(None) => break Ok(false),
                 Err(error) => break Err(error),
             },
-            said = heard(&mut link) => match said {
+            said = heard(&mut filter.link) => match said {
                 Some(Said::Message(text)) => filter.answered(&text, choices).await,
                 Some(Said::SignIn(id)) => filter.refused_sign_in(id, choices).await,
                 None => break Ok(false),
@@ -236,7 +240,7 @@ pub(crate) async fn serve(
         };
         match step {
             Step::Send(message) => {
-                if let Some(link) = &link {
+                if let Some(link) = &filter.link {
                     let _ = link.to.send(message);
                 }
             }
@@ -253,7 +257,7 @@ pub(crate) async fn serve(
             Step::Nothing => {}
         }
     };
-    if let Some(link) = link {
+    if let Some(link) = filter.link {
         link.end(ended == Ok(true)).await;
     }
     ended.map(drop)

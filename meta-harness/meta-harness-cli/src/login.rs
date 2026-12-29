@@ -128,10 +128,12 @@ fn until_failure(step: Step) -> Step {
     }
 }
 
+type TaskQuery = Box<dyn Fn() -> Result<Option<String>, String> + Send + Sync>;
+
 pub struct Manager {
     pub file: PathBuf,
     render: fn(&Plan) -> String,
-    wide: bool,
+    task: Option<TaskQuery>,
     home_of: fn(&str) -> Option<String>,
     start: Vec<Step>,
     stop: Vec<Step>,
@@ -150,7 +152,7 @@ impl Manager {
         let plist = file.to_string_lossy().into_owned();
         Self {
             render: plist_of,
-            wide: false,
+            task: None,
             home_of: plist_home,
             start: vec![
                 step("launchctl", &["bootout", &target], false),
@@ -170,7 +172,7 @@ impl Manager {
         Self {
             file: config.join("systemd/user").join(UNIT),
             render: unit_of,
-            wide: false,
+            task: None,
             home_of: unit_home,
             start: vec![
                 step("systemctl", &["--user", "daemon-reload"], true),
@@ -188,7 +190,10 @@ impl Manager {
         }
     }
 
-    pub fn task_scheduler(local: &Path) -> Self {
+    pub fn task_scheduler(
+        local: &Path,
+        query: impl Fn() -> Result<Option<String>, String> + Send + Sync + 'static,
+    ) -> Self {
         let file = local.join("Meta-Harness").join("meta-harness-task.xml");
         let xml = file.to_string_lossy().into_owned();
         let end = || step("schtasks", &["/End", "/TN", TASK], false);
@@ -205,7 +210,7 @@ impl Manager {
         };
         Self {
             render: task_of,
-            wide: true,
+            task: Some(Box::new(query)),
             home_of: task_home,
             start: std::iter::once(end()).chain(restart()).collect(),
             stop: vec![end(), delete()],
@@ -216,8 +221,41 @@ impl Manager {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn existing_task(local: &Path, plan: &Plan) -> Self {
+        let arguments = task_arguments(plan);
+        let manager = Self::task_scheduler(local, move || Ok(Some(arguments.clone())));
+        crate::testing::put(&manager.file, manager.encode(&task_of(plan)));
+        manager
+    }
+
+    pub fn task_launcher(&self) -> Result<Option<PathBuf>, String> {
+        match &self.task {
+            Some(query) => self.checked_task(query()?.as_deref()),
+            None => Ok(None),
+        }
+    }
+
+    fn checked_task(&self, arguments: Option<&str>) -> Result<Option<PathBuf>, String> {
+        let saved = self.read_service()?;
+        match (saved, arguments) {
+            (None, None) => Ok(None),
+            (Some(bytes), Some(args)) if bytes == self.encode(&task_xml(args)) => {
+                let (program, rest) = args
+                    .strip_prefix("--headless \"")
+                    .and_then(|line| line.split_once('"'))
+                    .ok_or("The login task does not name its launcher.")?;
+                if !rest.starts_with(&format!(" {LAUNCH} --home \"")) {
+                    return Err("The login task does not launch Meta-Harness.".to_owned());
+                }
+                Ok(Some(PathBuf::from(program)))
+            }
+            _ => Err("The registered login task does not match the saved task.".to_owned()),
+        }
+    }
+
     fn encode(&self, text: &str) -> Vec<u8> {
-        if self.wide {
+        if self.task.is_some() {
             [0xFF, 0xFE]
                 .into_iter()
                 .chain(text.encode_utf16().flat_map(u16::to_le_bytes))
@@ -228,7 +266,7 @@ impl Manager {
     }
 
     fn decode(&self, bytes: &[u8]) -> Option<String> {
-        if self.wide {
+        if self.task.is_some() {
             let units: Vec<u16> = bytes
                 .strip_prefix(&[0xFF, 0xFE])?
                 .as_chunks::<2>()
@@ -265,6 +303,7 @@ impl Manager {
             ("windows", _) => Ok(Self::task_scheduler(
                 &absolute("LOCALAPPDATA")
                     .ok_or("LOCALAPPDATA is not set, so the login task has no place.")?,
+                registered_task,
             )),
             ("linux", _) => Ok(Self::systemd(
                 &absolute("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config")),
@@ -273,11 +312,27 @@ impl Manager {
         }
     }
 
+    #[cfg(test)]
     pub fn install(
         &self,
         plan: &Plan,
+        run: impl FnMut(&Step) -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.install_with(plan, || Ok(()), run)
+    }
+
+    pub fn install_with(
+        &self,
+        plan: &Plan,
+        activate: impl FnOnce() -> Result<(), String>,
         mut run: impl FnMut(&Step) -> Result<(), String>,
     ) -> Result<(), String> {
+        let existing = task_at(&plan.program, self.task_launcher()?)?;
+        let start = if self.task.is_some() && !existing {
+            &self.restart
+        } else {
+            &self.start
+        };
         std::fs::create_dir_all(&plan.home)
             .map_err(|e| format!("Could not create {}: {e}", plan.home.display()))?;
         let folder = self.file.parent().expect("a service file has a folder");
@@ -286,7 +341,9 @@ impl Manager {
         let previous = self.read_service()?;
         write_atomic(&self.file, &self.encode(&(self.render)(plan)), false)
             .map_err(|e| format!("Could not write {}: {e}", self.file.display()))?;
-        let Err(error) = run_all(&self.start, &mut run) else {
+        let activated = activate();
+        let untouched = activated.is_err();
+        let Err(error) = activated.and_then(|()| run_all(start, &mut run)) else {
             return Ok(());
         };
         let restored = match &previous {
@@ -294,6 +351,7 @@ impl Manager {
             None => ignore_missing(std::fs::remove_file(&self.file)),
         };
         Err(match restored {
+            Ok(()) if untouched => error,
             Ok(()) => {
                 let mut message = error;
                 for failure in run_all(&self.restore, &mut run)
@@ -341,22 +399,67 @@ impl Manager {
 
     pub fn uninstall(
         &self,
+        launcher: impl FnOnce() -> Result<PathBuf, String>,
         mut run: impl FnMut(&Step) -> Result<(), String>,
     ) -> Result<Vec<String>, String> {
+        let task = if let Some(query) = &self.task {
+            let Some(saved) = self.read_service()? else {
+                if query()?.is_some() {
+                    return Err("The registered login task has no saved task.".to_owned());
+                }
+                return Ok(Vec::new());
+            };
+            let args = self
+                .decode(&saved)
+                .and_then(|text| {
+                    let arguments = text
+                        .split_once("<Arguments>")?
+                        .1
+                        .split_once("</Arguments>")?
+                        .0;
+                    Some(unxml(arguments))
+                })
+                .ok_or("Could not read the saved login task.")?;
+            Some((query, args, launcher()?))
+        } else {
+            None
+        };
         let stop = match &self.stop_without_file {
             Some(steps) if !self.file.exists() => steps,
             _ => &self.stop,
         };
         let mut failures = Vec::new();
         for step in stop {
+            if let Some((query, args, launcher)) = &task {
+                let registered = query()?;
+                task_at(launcher, self.checked_task(Some(args))?)?;
+                let Some(registered) = registered else { break };
+                if &registered != args {
+                    return Err(
+                        "The registered login task does not match the saved task.".to_owned()
+                    );
+                }
+            }
             if let Err(failure) = run(step) {
-                if !not_loaded(&failure) {
+                if let Some((query, _, _)) = &task
+                    && step.args[0] == "/Delete"
+                {
+                    let registered = query().map_err(|error| {
+                        format!("Could not confirm removal of the login task ({failure}): {error}")
+                    })?;
+                    if registered.is_some() {
+                        return Err(format!("The login task is still registered ({failure})."));
+                    }
+                } else if !not_loaded(&failure) {
                     return Err(format!(
                         "The login service could not be stopped ({failure}), so nothing was removed. Stop it, then run uninstall again."
                     ));
                 }
                 failures.push(failure);
             }
+        }
+        if let Some((_, args, _)) = &task {
+            self.checked_task(Some(args))?;
         }
         ignore_missing(std::fs::remove_file(&self.file))
             .map_err(|e| format!("Could not remove {}: {e}", self.file.display()))?;
@@ -469,6 +572,52 @@ fn plist_of(plan: &Plan) -> String {
     )
 }
 
+pub fn task_at(launcher: &Path, task: Option<PathBuf>) -> Result<bool, String> {
+    let Some(program) = task else {
+        return Ok(false);
+    };
+    if !program.is_absolute()
+        || meta_harness_launcher::real_place(&program)
+            != meta_harness_launcher::real_place(launcher)
+    {
+        return Err("The login task belongs to another installation.".to_owned());
+    }
+    Ok(true)
+}
+
+fn registered_task() -> Result<Option<String>, String> {
+    let query = r#"
+$ErrorActionPreference = 'Stop'
+$scheduler = New-Object -ComObject Schedule.Service
+$scheduler.Connect()
+$root = $scheduler.GetFolder('\')
+try { $task = $root.GetTask('Meta-Harness') }
+catch {
+    if ($_.Exception.GetBaseException().HResult -eq -2147024894) {
+        [Console]::Write('null')
+        exit 0
+    }
+    throw
+}
+$actions = $task.Definition.Actions
+if ($actions.Count -ne 1 -or $actions.Item(1).Path -ne 'conhost.exe') { exit 1 }
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+[Console]::Write((ConvertTo-Json -Compress -InputObject ([string]$actions.Item(1).Arguments)))
+"#;
+    let output = std::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", query])
+        .output()
+        .map_err(|e| format!("Could not query the login task: {e}"))?;
+    task_reply(output.status.success(), &output.stdout)
+}
+
+fn task_reply(success: bool, stdout: &[u8]) -> Result<Option<String>, String> {
+    if !success {
+        return Err("Could not verify the registered login task.".to_owned());
+    }
+    serde_json::from_slice(stdout).map_err(|_| "Could not read the login task.".to_owned())
+}
+
 fn task_user() -> String {
     let user = std::env::var("USERNAME").unwrap_or_default();
     match std::env::var("USERDOMAIN") {
@@ -478,15 +627,24 @@ fn task_user() -> String {
 }
 
 fn task_of(plan: &Plan) -> String {
-    let program = xml(&argument(&plan.program.to_string_lossy()));
-    let home = xml(&argument(&plan.home.to_string_lossy()));
-    let log = xml(&argument(&plan.log().to_string_lossy()));
+    task_xml(&task_arguments(plan))
+}
+
+fn task_arguments(plan: &Plan) -> String {
+    let program = argument(&plan.program.to_string_lossy());
+    let home = argument(&plan.home.to_string_lossy());
+    let log = argument(&plan.log().to_string_lossy());
     let environment: String = plan
         .environment
         .iter()
         .filter(|(name, _)| PASSED.contains(name))
-        .map(|(name, value)| format!(" --env {}", xml(&argument(&format!("{name}={value}")))))
+        .map(|(name, value)| format!(" --env {}", argument(&format!("{name}={value}"))))
         .collect();
+    format!("--headless {program} {LAUNCH} --home {home} --log {log}{environment}")
+}
+
+fn task_xml(arguments: &str) -> String {
+    let arguments = xml(arguments);
     let user = xml(&task_user());
     format!(
         r#"<?xml version="1.0" encoding="UTF-16"?>
@@ -522,7 +680,7 @@ fn task_of(plan: &Plan) -> String {
   <Actions Context="Author">
     <Exec>
       <Command>conhost.exe</Command>
-      <Arguments>--headless {program} {LAUNCH} --home {home} --log {log}{environment}</Arguments>
+      <Arguments>{arguments}</Arguments>
     </Exec>
   </Actions>
 </Task>
