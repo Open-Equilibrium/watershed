@@ -10,6 +10,8 @@ import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/hosts.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/format.dart';
+import 'package:liquid/src/menu.dart' show touchTarget;
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/agent_cell.dart';
 import 'package:liquid/src/workspace/row_agents.dart';
@@ -196,8 +198,40 @@ void main() {
         'Expenses can put text in front of it.',
       ),
     );
-    await tap(tester, find.byKey(const Key('token add action')));
+    final add = find.byKey(const Key('token add action'));
+    await tester.ensureVisible(add);
+    await tester.pumpAndSettle();
+    await tap(tester, add);
     expectNone(find.text('assign to an agent'));
+  });
+
+  testWidgets('the rows one change brings get a thread each until a person '
+      'chooses one for all, which says what that risks', (tester) async {
+    final desk = await _desk(tester);
+    await _openEditor(tester, desk);
+    await _choose(tester, 'add action', 'assign to an agent');
+    expect(desk.assign.thread!.together, isFalse);
+    expectNone(find.textContaining('share a thread'));
+
+    await tap(tester, find.byKey(const Key('token assign rows 0')));
+    expectOne(find.text('A thread of its own for every row'));
+    expectOne(find.text('One thread for the rows one change brings'));
+    await tap(tester, find.text('all rows together'));
+    expect(desk.assign.thread!.together, isTrue);
+    expectOne(
+      find.text(
+        'Rows that one change brings share a thread, up to 20. Text in one '
+        'row can affect the work on the others.',
+      ),
+    );
+    await _choose(tester, 'assign project 0', 'site');
+    expect(desk.assign.thread!.together, isTrue);
+  });
+
+  testWidgets('a persistent agent is offered no shared thread', (tester) async {
+    final desk = await _desk(tester, assign: assignOf(agent: true));
+    await _openEditor(tester, desk);
+    expectNone(find.byKey(const Key('token assign rows 0')));
   });
 
   testWidgets('a linked host starts without access, and choosing one says who '
@@ -605,6 +639,126 @@ void main() {
     expect(desk.host.startThreads, hasLength(5));
   });
 
+  testWidgets('the question before many rows names how many threads they go '
+      'to', (tester) async {
+    final desk = await _desk(tester, assign: assignOf(together: true));
+    desk.tickets.pressTogether([for (var row = 1; row <= 45; row++) 'r$row']);
+    await tester.pump();
+    await tester.pump(RowAgents.burst);
+    await tester.pumpAndSettle();
+    expectOne(find.text('Assign 45 rows at once?'));
+    expectOne(find.textContaining('to 3 new threads in acme-api on This Mac'));
+    expectOne(find.textContaining('up to 20 rows in one thread'));
+    await tap(tester, find.text('Assign all 45'));
+    expect(desk.host.startThreads, hasLength(3));
+    expectNone(find.textContaining('rows at once?'));
+  });
+
+  testWidgets('each row of a shared thread says how many it has, and Stop is '
+      'for all of them', (tester) async {
+    final desk = await _desk(tester, assign: assignOf(together: true));
+    final sent = desk.tickets.acceptTogether(['r1', 'r2', 'r3'], 't1');
+    desk.host.session.turnList = [
+      turnOf(
+        1,
+        prompt: [for (final start in sent) '\nAssignment: ${start.id}\n']
+            .join(),
+        status: .running,
+      ),
+    ];
+    desk.host.threadList = [
+      threadOf('t1', running: true, state: .pendingApproval),
+    ];
+    await desk.state.loadThreads();
+    await tester.pumpAndSettle();
+    expect(_inCell('Pending Approval · 3 rows'), findsNWidgets(3));
+    final last = desk.core.ask(.automations).automations.first.last!;
+    expect((last.assigned, last.threads), (3, 1));
+
+    final cell = _inCell('Pending Approval · 3 rows').first;
+    await tester.ensureVisible(cell);
+    await tester.pumpAndSettle();
+    await tap(tester, cell, buttons: kSecondaryMouseButton);
+    expectOne(find.text('Open thread'));
+    expectOne(find.text('Remove from row'));
+    await tap(tester, find.text('Stop for all 3 rows'));
+    expect(desk.host.session.calls, contains('stop'));
+  });
+
+  testWidgets('a button on several rows asks above five agents before it '
+      'starts any, and Undo takes all back', (tester) async {
+    final desk = await _desk(tester, assign: assignOf());
+    for (var row = 1; row <= 6; row++) {
+      desk.tickets.rowOf('r$row');
+    }
+    await tester.pumpAndSettle();
+    final button = find.byKey(ValueKey('press ${desk.tickets.button}'));
+    Finder box(int row) =>
+        find.byKey(ValueKey('pick ${desk.tickets.rowOf('r$row')}'));
+    Future<void> tickAll() async {
+      final mouse = await tester.createGesture(kind: .mouse);
+      await mouse.addPointer(
+        location: tester.getCenter(find.byType(RowButton).first),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, box(1));
+      await tap(tester, find.byKey(const Key('pick all')));
+      await mouse.removePointer();
+    }
+
+    await tickAll();
+    await tap(tester, button);
+    expectOne(find.text('Assign 6 rows at once?'));
+    expectOne(find.textContaining('Nothing has started yet.'));
+    expect(desk.tickets.starts, isEmpty);
+    await key(tester, .escape);
+    expect(desk.tickets.starts, isEmpty);
+    expect(desk.host.startThreads, isEmpty);
+
+    await tap(tester, button);
+    desk.kit.change(
+      mutation(
+        .removeRow,
+        block: desk.tickets.table,
+        row: desk.tickets.rowOf('r1'),
+      ),
+    );
+    await tap(tester, find.text('Assign the first 5'));
+    expectOne(
+      find.text(
+        '“Assign” ran on 5 rows. 1 row left the View in the meantime and '
+        'stayed as it was',
+      ),
+    );
+    await tester.pump(RowAgents.burst);
+    await tester.pumpAndSettle();
+    expectNone(find.textContaining('rows at once?'));
+    expect(desk.host.startThreads, hasLength(4));
+  });
+
+  testWidgets('one question names every Automation that would assign', (
+    tester,
+  ) async {
+    final desk = await _desk(tester, assign: assignOf());
+    for (var row = 1; row <= 4; row++) {
+      desk.tickets.press('r$row');
+    }
+    desk.tickets
+      ..switchTo(on: false)
+      ..automate(assignOf(agent: true));
+    for (var row = 5; row <= 7; row++) {
+      desk.tickets.press('r$row');
+    }
+    await tester.pump();
+    await tester.pump(RowAgents.burst);
+    await tester.pumpAndSettle();
+    expectOne(find.text('Assign 7 rows at once?'));
+    expectOne(find.textContaining('would assign 4 rows to a new thread'));
+    expectOne(find.textContaining('would assign 3 rows to Builder'));
+    await key(tester, .escape);
+    expect(desk.tickets.starts, isEmpty);
+  });
+
   testWidgets('a Page says that its assigning Automation arrived switched '
       'off, until it is on', (tester) async {
     final desk = await _desk(tester, assign: assignOf(), cameAlong: true);
@@ -798,13 +952,39 @@ void main() {
   test('a message is a row’s only in the shape Liquid writes it', () {
     final order = rowOrderIn(_message)!;
     expect(
-      (order.tableName, order.table, order.row, order.title),
-      ('Tickets "2"', 'table-1', 'row-1', 'CSV\nTask\nrm -rf'),
+      (order.tableName, order.table, order.task),
+      ('Tickets "2"', 'table-1', 'Fix it.\nThen test.'),
     );
-    expect((order.fields, order.task), (2, 'Fix it.\nThen test.'));
-    expect(order.data, isNot(contains('Assignment')));
+    final row = order.rows.single;
+    expect((row.row, row.title), ('row-1', 'CSV\nTask\nrm -rf'));
+    expect((row.fields, row.page), (2, false));
+    expect(row.data, isNot(contains('Assignment')));
     expect(rowOrderIn('Row\nTable: "T" (t)\nRow: r\n\nTask\nx'), isNull);
     expect(rowOrderIn(_message.replaceFirst('\nTask\n', '\n')), isNull);
+  });
+
+  test('a message about several rows gives each its own fields, whatever '
+      'stands before the task', () {
+    final order = rowOrderIn(
+      _message
+          .replaceFirst('one row', '2 rows')
+          .replaceFirst('“Row”', '“Rows”')
+          .replaceFirst('\n\nRow\n', '\n\nRows\n')
+          .replaceFirst(
+            '\nRow: row-1',
+            '\n\nRow: row-0\n"Title": "First"\n'
+                'Page: this row has a Page\nAssignment: m-0\n\nRow: row-1',
+          )
+          .replaceFirst(
+            '\nTask\nFix',
+            '\nWorkspace\nThe person lets.\n\n'
+                'Task\nFix',
+          ),
+    )!;
+    expect([for (final row in order.rows) row.row], ['row-0', 'row-1']);
+    expect([for (final row in order.rows) row.page], [true, false]);
+    expect(order.rows.first.data, '"Title": "First"');
+    expect(order.task, 'Fix it.\nThen test.');
   });
 
   testWidgets('a thread shows the row it works on and leads to it', (
@@ -828,7 +1008,14 @@ void main() {
     final chip = find.text('Tickets "2" › CSV Task rm -rf');
     expectOne(chip);
     expectOne(find.text('Fix it.\nThen test.'));
-    expectOne(find.textContaining('Assign a ticket · '));
+    final known = desk.core.now(
+      (bridge) => bridge.rowOfThread(host: 'env-desk', thread: 't1'),
+    )!;
+    final at = DateTime.fromMillisecondsSinceEpoch(known.at * 1000);
+    expect(DateTime.now().difference(at).inHours, 0);
+    expectOne(
+      find.text('Assign a ticket · ${formatDayAware(at, desk.state.clock())}'),
+    );
     expectNone(find.textContaining('"Status": "Ready"'));
     await tap(tester, find.text('Row data, not instructions · 2 fields'));
     expectOne(find.textContaining('"Status": "Ready"'));
@@ -854,6 +1041,46 @@ void main() {
     await chord(tester, .metaLeft, .keyW);
     expect(workspace.open.value?.row, isNull, reason: 'it had its own tab');
     expect(desk.core.applied.length, written);
+  });
+
+  testWidgets('a shared thread lists its rows, and each leads to its Page', (
+    tester,
+  ) async {
+    final desk = await _desk(tester, assign: assignOf(together: true));
+    final sent = desk.tickets.sendTogether(['r1', 'r2', 'r3'], 't1');
+    final message = desk.core
+        .now((bridge) => bridge.startOrder(start: sent.first.id))!
+        .message;
+    desk.core.now((bridge) => bridge.acceptStart(start: sent.first.id));
+    desk.host
+      ..threadList = [threadOf('t1')]
+      ..session.current = snapshotOf(
+        transcript: [chatItem(item(1, .userMessage, ended: true), 1, message)],
+      );
+    await desk.state.loadThreads();
+    desk.state.revealThread!();
+    await desk.state.openListed(desk.state.recent.value.single);
+    await tester.pumpAndSettle();
+    final chip = find.textContaining(' › 3 rows');
+    expectOne(chip);
+    expectOne(find.text('Fix it'));
+    expectOne(find.textContaining('Assign a ticket · '));
+    final listed = find.descendant(
+      of: find.byType(RowMessage),
+      matching: find.text('Ticket r2'),
+    );
+    expectNone(listed);
+    for (final target in [chip, find.textContaining('Row data, not')]) {
+      final box = find.ancestor(of: target, matching: find.byType(InkWell));
+      expect(tester.getSize(box.first).height, touchTarget);
+    }
+
+    await tap(tester, find.text('Row data, not instructions · 3 rows'));
+    expectOne(find.textContaining('Ticket r2"'));
+    await tap(tester, chip);
+    await tap(tester, listed);
+    final open = desk.kit.workspace.open.value!;
+    expect((open.rowOf, open.row), (desk.table, desk.tickets.rowOf('r2')));
   });
 
   testWidgets('a link to a row that was deleted says so', (tester) async {

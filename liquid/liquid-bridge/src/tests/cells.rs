@@ -44,7 +44,7 @@ fn a_range_is_pasted_filled_copied_and_cleared_through_one_call_each() {
         fill: Vec::new(),
     };
     let paste = |text: &str, answers| {
-        let pasted = space.paste_cells(copied(text), target(), region(), answers);
+        let pasted = space.paste_cells(copied(text), target(), region(), answers, false);
         pasted.unwrap()
     };
     let held = || {
@@ -228,7 +228,7 @@ fn a_call_about_cells_ends_typing_first() {
             grows: true,
             fill: Vec::new(),
         };
-        let pasted = space.paste_cells(copied(text), target, region(), None);
+        let pasted = space.paste_cells(copied(text), target, region(), None, false);
         pasted.unwrap()
     };
     let fill = || BridgeCellFill {

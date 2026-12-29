@@ -119,6 +119,7 @@ fn desk() -> Desk {
                 area: None,
             }),
             ask_access: false,
+            together: false,
         })),
         task: "Work on it.".into(),
         field: None,
@@ -170,6 +171,8 @@ fn desk() -> Desk {
         thread: private("worker-thread"),
         agent: None,
         message: private("message"),
+        shared: false,
+        rows: 0,
     };
     let row = desk.row.clone();
     let (doc, index) = desk.w.database_index(&table).unwrap();

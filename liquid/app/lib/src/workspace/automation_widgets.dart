@@ -11,7 +11,14 @@ String lastRun(BridgeLastRun? last) {
           '${last.unsure > 0 ? ', ${last.unsure} not sure' : ''}'
     else if (last.unsure > 0)
       'AI was not sure in ${plural(last.unsure.toInt(), 'row')}',
-    if (last.assigned > 0) rows(last.assigned.toInt(), 'assigned'),
+    if (last.assigned > 0)
+      [
+        rows(last.assigned.toInt(), 'assigned'),
+        if (last.threads == 1)
+          'to one thread'
+        else if (last.threads > 1)
+          'to ${last.threads} threads',
+      ].join(' '),
     if (last.set_ > 0) rows(last.set_.toInt(), 'set'),
     if (last.changed > 0) rows(last.changed.toInt(), 'changed'),
     if (last.added > 0) rows(last.added.toInt(), 'added'),
@@ -94,7 +101,10 @@ class const _Facts({required final List<(String, Widget)> facts})
 class const _Within(final List<Widget> lines) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const .only(left: _Line.keywordWidth, top: WsMetrics.space2),
+    padding: .only(
+      left: narrowWindow(context) ? 0 : _Line.keywordWidth,
+      top: WsMetrics.space2,
+    ),
     child: Column(
       crossAxisAlignment: .stretch,
       spacing: WsMetrics.space2,
@@ -114,14 +124,17 @@ class const _Line({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final narrow = narrowWindow(context);
     return DefaultTextStyle.merge(
       style: TextStyle(fontSize: WsMetrics.fsProse, color: ws.text),
-      child: Row(
+      child: Flex(
+        direction: narrow ? .vertical : .horizontal,
+        mainAxisSize: narrow ? .min : .max,
         crossAxisAlignment: .start,
         children: [
           SizedBox(
             width: keywordWidth,
-            height: 30,
+            height: narrow ? (keyword.isEmpty ? 0 : 24) : tokenHeight,
             child: Align(
               alignment: .centerLeft,
               child: Text(
@@ -133,7 +146,8 @@ class const _Line({
               ),
             ),
           ),
-          Expanded(
+          Flexible(
+            fit: narrow ? .loose : .tight,
             child: Wrap(
               spacing: WsMetrics.space2,
               runSpacing: WsMetrics.space2,
@@ -148,7 +162,7 @@ class const _Line({
                       borderRadius: .circular(WsMetrics.radius),
                       onTap: remove,
                       child: SizedBox.square(
-                        dimension: 30,
+                        dimension: tokenHeight,
                         child: Icon(
                           LucideIcons.x,
                           size: 14,

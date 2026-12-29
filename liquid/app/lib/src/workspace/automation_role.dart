@@ -106,8 +106,9 @@ class const RunsAs({
       (:final capability, :final table) => 'allows no $capability on $table',
       null => null,
     };
-    return Row(
+    return Wrap(
       spacing: WsMetrics.space3,
+      crossAxisAlignment: .center,
       children: [
         Token(
           name: 'runs as',
@@ -139,10 +140,12 @@ class const RunsAs({
                 size: 14,
                 color: missing == null ? ws.success : ws.danger,
               ),
-              Text(
-                missing ?? 'allows every step',
-                style: TextStyle(
-                  color: missing == null ? ws.success : ws.danger,
+              Flexible(
+                child: Text(
+                  missing ?? 'allows every step',
+                  style: TextStyle(
+                    color: missing == null ? ws.success : ws.danger,
+                  ),
                 ),
               ),
             ],

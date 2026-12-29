@@ -8,6 +8,7 @@ import '../agent/model_picker.dart';
 import '../agent/permissions_menu.dart' show permissionsText;
 import '../controls.dart';
 import '../text.dart';
+import '../menu.dart' show narrowWindow;
 import '../rust/api/agents.dart' show BridgeAgent;
 import '../rust/api/automation.dart';
 import '../rust/api/database.dart';
@@ -287,14 +288,16 @@ class _AutomationEditorState() extends State<AutomationEditor> {
           onClose: widget.onClose,
           title: Row(
             children: [
-              Text(
-                'Automations ›',
-                style: TextStyle(
-                  fontWeight: WsMetrics.fwRegular,
-                  color: ws.textMuted,
+              if (!narrowWindow(context)) ...[
+                Text(
+                  'Automations ›',
+                  style: TextStyle(
+                    fontWeight: WsMetrics.fwRegular,
+                    color: ws.textMuted,
+                  ),
                 ),
-              ),
-              const SizedBox(width: WsMetrics.space2),
+                const SizedBox(width: WsMetrics.space2),
+              ],
               Expanded(
                 child: Focus(
                   onFocusChange: (focused) {

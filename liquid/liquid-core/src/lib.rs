@@ -141,16 +141,20 @@ mod revision_undo;
 mod role;
 mod root_map;
 mod row_json;
+mod row_message;
 mod row_move;
 mod row_move_offer;
 mod row_move_reads;
 mod row_move_undo;
 mod row_order;
 mod row_page;
+mod rows_deed;
 mod run_history;
 mod search;
 mod section;
 mod section_value;
+mod several_rows;
+mod shared_start;
 mod shown_id;
 mod skill_file;
 mod skipped_step;
@@ -183,6 +187,7 @@ mod text_diff;
 mod tidy;
 mod told_name;
 mod total;
+mod trial;
 mod typed_text;
 mod typing;
 mod value_link;
@@ -321,7 +326,7 @@ pub use mutation::{
 };
 pub use new_row::values_that_stay;
 pub use numbering::IdOffer;
-pub use outside_row::{HeldRow, Misfit, OutsideState};
+pub use outside_row::{HeldRow, Misfit, Outside, OutsideState};
 pub use page_edit::{MAX_PASSAGES, Passage, PassageError};
 pub use page_told::Heard;
 pub use pasted_table::MadeTable;
@@ -345,12 +350,18 @@ pub use row_move::{FieldMove, MAX_MOVED_ROWS};
 pub use row_move_offer::{Landing, MoveOffer, OfferedField, OfferedTitle, StaysBehind};
 pub use row_move_undo::{MoveBack, MovedSince, Since};
 pub use row_page::RowPlace;
+pub use rows_deed::{
+    AgentsAgreed, AgentsAnswer, AgentsAsked, AskedBy, GroupsShown, NamedStart, RowsDeed, RowsDone,
+    RowsShown,
+};
 pub use search::{
     Found, Hit, INDEX_VERSION, IndexEntry, IndexMatch, IndexWrite, block_of, is_chunk_of,
     search_words,
 };
 pub use section::{Paragraph, Run, SectionEdit, TextMark};
 pub use section_value::NOT_COMPUTED;
+pub use several_rows::{HeldInField, HeldInRows, HeldPart, RowsEdit};
+pub use shared_start::{LeftRow, MAX_ROWS_TOGETHER, OrderRow, OtherRow, SharedThreads, TakenOut};
 pub use shown_id::{MAX_PREFIX, NumberedId};
 pub use skipped_step::{SkipReason, Skipped, SkippedStep, StepKind};
 pub use source::{SourceEntry, SourceKind, SourceUser};

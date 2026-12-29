@@ -1,19 +1,21 @@
 use liquid_core::{
     Access, Assign, AssignedRow, Assignee, Attention, Automation, AutomationSetup, AutomationStep,
-    CellChange, CellInput, ChangeRows, ChosenPairing, FieldId, Fill, LastRun, ModelPick,
-    NamedAgent, NewThread, Order, PlannedRow, PlannedStep, Ran, Start, StartFor, StartState, Step,
-    TestPlan, ThreadPermissions, Trigger, Unsure, Worker,
+    CellChange, CellInput, ChangeRows, ChosenPairing, FieldId, Fill, LastRun, LeftRow, ModelPick,
+    NamedAgent, NewThread, Order, OrderRow, OtherRow, PlannedRow, PlannedStep, Ran, SharedThreads,
+    Start, StartFor, StartState, Step, TakenOut, TestPlan, ThreadPermissions, Trigger, Unsure,
+    Worker,
 };
 
 use super::database::filters;
 use super::{Mirror, mirrors, same_fields, same_kinds};
 use crate::api::automation::{
     BridgeAssign, BridgeAssignedRow, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup,
-    BridgeCellChange, BridgeChosenPairing, BridgeFill, BridgeLastRun, BridgeNamedAgent,
-    BridgeNewThread, BridgeOrder, BridgePlannedRow, BridgePlannedStep, BridgeRan, BridgeStart,
+    BridgeCellChange, BridgeChosenPairing, BridgeFill, BridgeLastRun, BridgeLeftRow,
+    BridgeNamedAgent, BridgeNewThread, BridgeOrder, BridgeOrderRow, BridgeOtherRow,
+    BridgePlannedRow, BridgePlannedStep, BridgeRan, BridgeSharedThreads, BridgeStart,
     BridgeStartComment, BridgeStartRow, BridgeStartState, BridgeStep, BridgeStepCell,
-    BridgeStepKind, BridgeTestPlan, BridgeTrigger, BridgeTriggerKind, BridgeUnsure, BridgeWorker,
-    BridgeWorkspaceAutomation,
+    BridgeStepKind, BridgeTakenOut, BridgeTestPlan, BridgeTrigger, BridgeTriggerKind, BridgeUnsure,
+    BridgeWorker, BridgeWorkspaceAutomation,
 };
 use crate::api::session::{BridgeModelChoice, BridgePermissions};
 use crate::given::{each, each_given, given, needed};
@@ -29,6 +31,7 @@ mirrors! {
     }
     (last: LastRun) -> BridgeLastRun {
         at, set, added, pages, notified, kept, assigned, skipped, filled, unsure, changed,
+        threads,
         stopped: None,
     }
     (step: PlannedStep) -> BridgePlannedStep { what, skipped, waits, fields, rows, more }
@@ -42,11 +45,18 @@ mirrors! {
         failure: ran.outcome.err().map(message),
     }
     (worker: Worker) -> BridgeWorker {
-        host, host_name, thread, agent, assignment: worker.message,
+        host, host_name, thread, agent, assignment: worker.message, shared, rows,
     }
     (fill: Fill) -> BridgeFill { read, fill, instruction, like, unsure }
-    (order: Order) -> BridgeOrder { title, message, previous, calls, fresh, stale }
-    (row: AssignedRow) -> BridgeAssignedRow { table, row, automation, at, title }
+    (order: Order) -> BridgeOrder {
+        title, message, previous, calls, fresh, stale, rows, left,
+    }
+    (row: OrderRow) -> BridgeOrderRow { start: row.id, title, previous }
+    (row: LeftRow) -> BridgeLeftRow { start: row.id, title, reason }
+    (row: AssignedRow) -> BridgeAssignedRow { table, row, automation, at, title, others }
+    (other: OtherRow) -> BridgeOtherRow { table, row, title }
+    (shared: SharedThreads) -> BridgeSharedThreads { tables, taken_out }
+    (taken: TakenOut) -> BridgeTakenOut { host, thread, rows, message }
     (start: Start) -> BridgeStart {
         id,
         row: match &start.what {
@@ -82,6 +92,10 @@ mirrors! {
             _ => None,
         },
         outside: start.outside,
+        shows: start.shows,
+        unread: start.unread,
+        together: start.together,
+        gathers: start.gathers,
     }
 }
 
@@ -138,6 +152,7 @@ impl Mirror<BridgeNewThread> for NewThread {
             role,
             area,
             ask_access: self.ask_access,
+            together: self.together,
         }
     }
 }
@@ -198,6 +213,7 @@ impl BridgeNewThread {
             },
             permissions: self.permissions.mirror(),
             ask_access: self.ask_access && access.is_none(),
+            together: self.together,
             access,
         })
     }

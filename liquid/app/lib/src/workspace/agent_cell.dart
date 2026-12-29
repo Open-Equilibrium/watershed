@@ -11,6 +11,7 @@ import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'assign_dialogs.dart';
 import 'lookup.dart';
 import 'row_agents.dart';
 import 'table_cells.dart';
@@ -32,6 +33,8 @@ bool assignsRows(BridgeAutomationSetup setup) =>
   return switch (work) {
     RowWork(stage: .asks) => ('Waits for you', ws.textMuted),
     RowWork(stage: .starting) => ('Starting', ws.textMuted),
+    RowWork(pairingRemoved: true) => ('Pairing removed', ws.warning),
+    RowWork(stage: .untracked) => ('Outcome unknown', ws.textMuted),
     RowWork(stage: .waiting) => ('Waiting for ${work.hostName}', ws.textMuted),
     RowWork(stage: .canceling) => ('Canceling', ws.textMuted),
     RowWork(stage: .refused) => (RowNews.refused.word, ws.danger),
@@ -62,6 +65,8 @@ String _tip(RowWork work) => switch (work) {
     '${work.hostName} has taken it. The agent is about to begin.',
   RowWork(stage: .starting) =>
     '${work.hostName} has not answered yet. Nothing is written until it does.',
+  RowWork(pairingRemoved: true) =>
+    'The original pairing with ${work.hostName} was permanently removed.',
   RowWork(stage: .waiting) =>
     '${work.hostName} is not connected. The agent starts by itself once it '
         'answers${work.start?.row == null ? '' : ', if the row still meets the conditions'}.',
@@ -80,6 +85,9 @@ String _tip(RowWork work) => switch (work) {
     'Open the thread “${titled(listed.thread.title)}” on ${work.hostName}',
   _ => 'Open the thread on ${work.hostName}',
 };
+
+String _forAll(String label, int rows) =>
+    rows > 1 ? '$label for all $rows rows' : label;
 
 class const AgentCell({
   super.key,
@@ -143,9 +151,27 @@ class const AgentCell({
     spacing: WsMetrics.space2,
     children: [
       Flexible(
-        child: cellText(
-          'Waits for you',
-          style: TextStyle(color: context.ws.textMuted),
+        child: Tooltip(
+          message: switch (start.shows) {
+            final field? when start.unread =>
+              'A Source used by “${titled(field)}” cannot be read.',
+            null when start.unread => 'A Source this row uses cannot be read.',
+            null => 'This row comes from outside.',
+            final field =>
+              'The agent would read text from outside in “${titled(field)}”.',
+          },
+          child: cellText(
+            [
+              'Waits for you',
+              if (start.shows case final field?)
+                start.unread
+                    ? 'cannot read Source: ${titled(field)}'
+                    : 'shows text from outside: ${titled(field)}'
+              else if (start.unread)
+                'cannot read Source',
+            ].join(' · '),
+            style: TextStyle(color: context.ws.textMuted),
+          ),
         ),
       ),
       CellButton(
@@ -164,7 +190,14 @@ class const AgentCell({
         since: work.listed?.thread.placement.workingSinceMs,
         clock: agents.session.clock,
         builder: (context) {
-          final (label, color) = rowWorkLabel(context, agents, work);
+          final (state, color) = rowWorkLabel(context, agents, work);
+          final label = [
+            if (state.isNotEmpty) state,
+            if (work.rows > 1) '${work.rows} rows',
+          ].join(' · ');
+          if (work.stage == .untracked) {
+            return _face(context, work.agent, label, color);
+          }
           return Tooltip(
             message: _tip(work),
             child: Semantics(
@@ -206,13 +239,29 @@ class const AgentCell({
         final chosen = await showContextMenu<VoidCallback>(context, at, (
           choose,
         ) {
+          if (work case RowWork(pairingRemoved: true, :final start?)) {
+            return [
+              MenuRow(
+                label: 'Stop local tracking…',
+                danger: true,
+                onTap: () => choose(() {
+                  if (context.mounted) {
+                    unawaited(askStopTracking(context, agents, start));
+                  }
+                }),
+              ),
+            ];
+          }
           MenuRow entry(String label, VoidCallback run) =>
               MenuRow(label: label, onTap: () => choose(run));
           return [
             if (work.worker case final worker?)
               entry('Open thread', () => unawaited(agents.openWorker(worker))),
             if (work case RowWork(stage: .refused, :final start?))
-              entry('Try again', () => agents.retry(start)),
+              entry(
+                _forAll('Try again', agents.startsWith(start).length),
+                () => agents.retry(start),
+              ),
             if (work case RowWork(stage: .starting || .waiting, :final start?))
               entry('Cancel start', () => unawaited(agents.cancel(start))),
             if (work case RowWork(stage: .queued, :final worker?))
@@ -220,7 +269,10 @@ class const AgentCell({
             if (work
                 case RowWork(stage: .working, :final worker?, :final listed?)
                 when listed.thread.running)
-              entry('Stop', () => unawaited(agents.stop(worker))),
+              entry(
+                _forAll('Stop', work.rows),
+                () => unawaited(agents.stop(worker)),
+              ),
             if (work case RowWork(stage: .refused || .canceling, :final start?))
               entry('Dismiss', () => agents.dismiss(start)),
             if ((work.worker, onRemove) case (_?, final remove?))

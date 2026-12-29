@@ -430,6 +430,7 @@ class const ActionDialog({
   final bool dismissible = true,
   final String? dismissReason,
   final FocusNode? dismissFocus,
+  final bool primaryDismiss = false,
   final double width = 520,
 }) extends StatelessWidget {
   VoidCallback? get _main => switch (actions.firstOrNull) {
@@ -503,16 +504,23 @@ class const ActionDialog({
                     overflowSpacing: WsMetrics.space3,
                     overflowDirection: .up,
                     children: [
-                      SecondaryButton(
-                        label:
-                            dismiss ?? (actions.isEmpty ? 'Close' : 'Cancel'),
-                        shortcut: 'esc',
-                        onPressed: dismissible
-                            ? () => Navigator.of(context).pop(cancelled)
-                            : null,
-                        disabledReason: dismissReason,
-                        focusNode: dismissFocus,
-                      ),
+                      if (primaryDismiss && dismissible)
+                        PrimaryButton(
+                          label: dismiss ?? 'Cancel',
+                          focusNode: dismissFocus,
+                          onPressed: () => Navigator.of(context).pop(cancelled),
+                        )
+                      else
+                        SecondaryButton(
+                          label:
+                              dismiss ?? (actions.isEmpty ? 'Close' : 'Cancel'),
+                          shortcut: 'esc',
+                          onPressed: dismissible
+                              ? () => Navigator.of(context).pop(cancelled)
+                              : null,
+                          disabledReason: dismissReason,
+                          focusNode: dismissFocus,
+                        ),
                       for (final action in actions.reversed)
                         ShortcutReveal.shown(context) &&
                                 _main != null &&

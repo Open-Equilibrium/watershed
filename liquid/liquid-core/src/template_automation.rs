@@ -64,6 +64,7 @@ impl Assign {
                 permissions: ThreadPermissions::Supervised,
                 access: None,
                 ask_access: true,
+                together: false,
             })),
             task: task.to_owned(),
             field: None,
@@ -83,7 +84,10 @@ impl Assign {
     }
 
     fn without_place(&self) -> Self {
-        let open = Self::open(&self.task);
+        let mut open = Self::open(&self.task);
+        if let Assignee::Thread(thread) = &mut open.to {
+            thread.together = self.shares();
+        }
         let to = match &self.to {
             Assignee::Agent(_) => Assignee::Agent(NamedAgent {
                 id: String::new(),

@@ -854,3 +854,33 @@ fn what_an_agent_may_not_read_changes_neither_the_order_nor_the_text_of_its_hits
     assert_eq!(beside_gold, found_beside("silver "));
     assert_eq!(beside_gold, found_beside("lead "));
 }
+
+#[test]
+fn what_a_trial_wrote_is_kept_or_taken_back_as_a_whole() {
+    drop(create(&path()));
+    let mut store = store();
+    let steps = |store: &mut Sqlite, value: &str| {
+        store.remember("draft", Some(value), 10).unwrap();
+        let kept = Write::Keep {
+            kind: KeptKind::Start,
+            id: "row".into(),
+            value: Some(value.into()),
+        };
+        store.migrate(&[kept]).unwrap();
+    };
+    let held = |store: &mut Sqlite| {
+        let draft = store.remembered("draft").unwrap();
+        (draft, store.kept(KeptKind::Start, "row").unwrap())
+    };
+    let both = |value: &str| (Some(value.to_owned()), Some(value.to_owned()));
+    store.begin_trial().unwrap();
+    steps(&mut store, "first");
+    assert_eq!(held(&mut store), both("first"));
+    store.end_trial(false).unwrap();
+    assert_eq!(held(&mut store), (None, None));
+    store.begin_trial().unwrap();
+    steps(&mut store, "second");
+    store.end_trial(true).unwrap();
+    drop(store);
+    assert_eq!(held(&mut self::store()), both("second"));
+}

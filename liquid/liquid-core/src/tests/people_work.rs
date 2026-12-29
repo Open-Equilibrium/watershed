@@ -727,6 +727,8 @@ impl Crew {
                 thread: (self.next + PEOPLE).to_string(),
                 agent: None,
                 message: String::new(),
+                shared: false,
+                rows: 0,
             };
             let (doc, index) = self.here.database_index(&table).unwrap();
             crate::database::set_worker(doc, index, &table, &row.id, &field.id, &worker).unwrap();

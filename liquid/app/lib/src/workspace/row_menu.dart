@@ -15,7 +15,7 @@ const rowHandleWidth = 46.0;
 class const RowHandle({
   super.key,
   required final double height,
-  required final ValueChanged<bool> onInsert,
+  required final Widget? box,
   required final LayerLink menu,
   required final bool menuOpen,
   required final VoidCallback onMenu,
@@ -52,12 +52,6 @@ class const RowHandle({
         mainAxisSize: .min,
         spacing: 2,
         children: [
-          button(
-            const Key('insert row'),
-            LucideIcons.plus,
-            () => onInsert(HardwareKeyboard.instance.isAltPressed),
-            false,
-          ),
           CompositedTransformTarget(
             link: menu,
             child: Draggable<String>(
@@ -84,6 +78,7 @@ class const RowHandle({
               ),
             ),
           ),
+          ?box,
         ],
       ),
     );
@@ -181,6 +176,7 @@ class RowHandles({
   required final Future<void> Function(String row) remove,
   required final void Function(String row, {bool aside}) open,
   required final void Function(String row) select,
+  required final Widget? Function(String row) box,
 }) extends ChangeNotifier {
   final handle = OverlayPortalController();
   final handleAnchor = LayerLink();
@@ -311,8 +307,7 @@ class RowHandles({
             groupId: menu,
             child: RowHandle(
               height: WsMetrics.rowTable,
-              onInsert: (above) =>
-                  unawaited(insertNext(handleRow, above: above)),
+              box: box(row),
               menu: menuAnchor,
               menuOpen: menuRow != null,
               onMenu: toggleMenu,

@@ -897,7 +897,11 @@ impl<S: Store> Workspace<S> {
                 }
             }
             _ if !values.is_empty() => return Err(usage(ONE_ROW)),
-            _ => Mutation::SetRows { block, sets },
+            _ => Mutation::SetRows {
+                block,
+                sets,
+                placed: None,
+            },
         };
         Ok(answer(&self.write_as(call, set)?))
     }

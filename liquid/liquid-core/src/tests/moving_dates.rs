@@ -7,9 +7,9 @@ use crate::moving_date::Today;
 use crate::new_row::{values_on, values_that_stay};
 use crate::section_value::RECALCULATED;
 use crate::{
-    AutomationSetup, AutomationStep, Cell, Changed, ChartSetup, ChartSource, FieldId, Filter,
-    GroupUnit, LineSetup, Match, MovingDate, OptionId, Permission, RowId, RowQuery, SectionEdit,
-    Sort, Step, Trigger, Used,
+    AgentsAnswer, AutomationSetup, AutomationStep, Cell, Changed, ChartSetup, ChartSource, FieldId,
+    Filter, GroupUnit, GroupsShown, LineSetup, Match, MovingDate, OptionId, Permission, RowId,
+    RowQuery, RowsDeed, RowsEdit, RowsShown, SectionEdit, Sort, Step, Trigger, Used,
 };
 
 const HOUR: i64 = 3_600;
@@ -485,6 +485,42 @@ fn one_read_stays_on_the_day_it_began_although_midnight_passes_meanwhile() {
         let drawn = plans.shown.workspace.chart(&page, &chart).unwrap().unwrap();
         assert_eq!(drawn.points[0].label, drawn.dates[0].from);
         fixed::pass_at_each_look(0);
+    }
+}
+
+#[test]
+fn a_change_of_many_rows_judges_the_view_by_one_day() {
+    now("2027-01-01", 0);
+    let mut plans = Plans::new();
+    let dated = Filter {
+        field: plans.due.clone(),
+        matches: Match::NotEmpty,
+    };
+    let shown = RowsShown {
+        query: asking(vec![moving(&plans.due, MovingDate::Today)]),
+        groups: vec![GroupsShown {
+            shown: vec![dated.clone()],
+            hidden: vec![dated],
+        }],
+    };
+    let around = |day: &str| ["2026-12-31", "2027-01-01"].contains(&day);
+    let rows = plans.rows.iter().filter(|(day, _)| around(day));
+    let rows: Vec<RowId> = rows.map(|(_, row)| row.clone()).collect();
+    let owner = Actor::Person(PersonId::new("benni"));
+    for last in 1..10 {
+        let edit = RowsDeed::Edit(RowsEdit {
+            table: plans.table(),
+            rows: vec![(rows.clone(), Vec::new())],
+            place: Some(Place::First),
+            carried: false,
+        });
+        fixed::set(day_of("2026-12-31") * 24 * HOUR + 23 * HOUR - last);
+        fixed::pass_at_each_look(1);
+        let w = &mut plans.shown.workspace;
+        let agents = AgentsAnswer::default();
+        let done = w.change_together(&owner, Origin::Ui, edit, &shown, &agents);
+        fixed::pass_at_each_look(0);
+        assert_eq!(done.unwrap().left_out, 1, "{last}");
     }
 }
 

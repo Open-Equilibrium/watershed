@@ -1,9 +1,12 @@
 use liquid_channel::Failure;
-use liquid_core::{Actor, AgentGrant, ChosenPairing, HeldLink};
+use liquid_core::{
+    Actor, AgentGrant, AgentsAgreed, AgentsAnswer, AgentsAsked, ChosenPairing, HeldLink, Origin,
+    RowsDeed, RowsShown,
+};
 
 use super::*;
 
-const LINK: &str = "link-of-this-device";
+pub(super) const LINK: &str = "link-of-this-device";
 const OTHER_LINK: &str = "link-of-another-host";
 const LIQ: Option<&str> = Some("/home/build/.local/bin/liq");
 const WEEK: i64 = 7 * 24 * 60 * 60 * 1000;
@@ -22,7 +25,7 @@ fn linked() -> Tickets {
     t
 }
 
-fn pair(t: &mut Tickets, host: &str, link: &'static str) {
+pub(super) fn pair(t: &mut Tickets, host: &str, link: &'static str) {
     let known = t.w.link_host(host, &held(link), "Build server", LIQ);
     assert!(known.unwrap());
     t.over = Some(link);
@@ -127,6 +130,42 @@ fn each_device_keeps_the_pairing_it_chose_to_itself() {
     adds_a_row(&mut t, OTHER_LINK, "t1").unwrap();
     let known = t.w.linked_agent_actor(LINK, "t1").unwrap_err();
     assert_eq!(known.code, "no_access");
+}
+
+#[test]
+fn an_answer_does_not_cover_a_host_that_was_paired_anew() {
+    let mut t = linked();
+    let press = RowsDeed::Press {
+        table: t.table.clone(),
+        rows: vec![t.row.clone()],
+        field: t.button.clone(),
+    };
+    let shown = RowsShown {
+        query: all(),
+        groups: Vec::new(),
+    };
+    let act = |t: &mut Tickets, asked: Option<AgentsAsked>| {
+        let agents = AgentsAnswer {
+            ask_above: 0,
+            agreed: asked.map(|asked| AgentsAgreed {
+                starts: asked.starts,
+                confirmed: 1,
+            }),
+        };
+        let press = press.clone();
+        let done =
+            t.w.change_together(&owner(), Origin::Ui, press, &shown, &agents);
+        done.unwrap().asked
+    };
+    let first = act(&mut t, None);
+    another_pairing(&mut t);
+    let second = act(&mut t, first);
+    assert!(second.is_some(), "the thread would lose its access");
+    t.w.choose_pairing(&t.automation.clone()).unwrap();
+    let third = act(&mut t, second);
+    assert!(third.is_some(), "and now it would get it");
+    assert_eq!(act(&mut t, third), None);
+    assert_eq!(t.w.starts().unwrap()[0].state, StartState::Ready);
 }
 
 #[test]
@@ -332,6 +371,23 @@ fn a_start_under_way_while_its_host_is_unlinked_gives_no_access() {
     for link in [LINK, OTHER_LINK] {
         assert_eq!(adds_a_row(&mut t, link, "t1").unwrap_err(), refused);
     }
+}
+
+#[test]
+fn checking_a_message_cannot_move_it_to_another_pairing() {
+    let mut t = linked();
+    without_access(&mut t);
+    let id = t.asked();
+    let ids = std::slice::from_ref(&id);
+    t.w.confirm_starts(ids, &[]).unwrap();
+    let order = t.w.start_order(&id, t.over).unwrap().unwrap();
+    let sent =
+        t.w.send_order(ids, "t1", Some(OTHER_LINK), Some(&order.message));
+    assert_ne!(sent, Ok(true));
+    assert!(
+        t.w.send_order(ids, "t1", t.over, Some(&order.message))
+            .unwrap()
+    );
 }
 
 #[test]

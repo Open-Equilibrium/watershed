@@ -83,6 +83,14 @@ impl Store for Replica {
         }
     }
 
+    fn begin_trial(&mut self) -> Result<(), Error> {
+        each!(self, store => store.begin_trial())
+    }
+
+    fn end_trial(&mut self, keeps: bool) -> Result<(), Error> {
+        each!(self, store => store.end_trial(keeps))
+    }
+
     fn clear_log(&mut self) -> Result<(), Error> {
         each!(self, store => store.clear_log())
     }

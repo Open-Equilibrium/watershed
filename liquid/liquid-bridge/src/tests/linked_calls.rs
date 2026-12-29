@@ -325,7 +325,9 @@ impl Desk {
         let (start, calls) = self.ordered(id, over);
         assert!(calls);
         let over = || Some(over.to_owned());
-        let sent = self.open().send_start(start.clone(), thread.into(), over());
+        let sent = self
+            .open()
+            .send_starts(vec![start.clone()], thread.into(), over(), None);
         assert_eq!(sent, Ok(true));
         self.open().accept_start(start, over()).unwrap().unwrap();
     }
@@ -542,14 +544,17 @@ impl World {
         let (start, known) = (under.start.clone(), under.thread);
         let link = Some(under.link.clone());
         if let Some(other) = self.other(under) {
-            let sent = self
-                .desk
-                .open()
-                .send_start(start.clone(), thread.into(), Some(other));
+            let sent =
+                self.desk
+                    .open()
+                    .send_starts(vec![start.clone()], thread.into(), Some(other), None);
             assert_ne!(sent, Ok(true), "over a pairing it was not ordered for");
         }
         let thread = known.unwrap_or(thread);
-        let sent = self.desk.open().send_start(start, thread.into(), link);
+        let sent = self
+            .desk
+            .open()
+            .send_starts(vec![start], thread.into(), link, None);
         assert_eq!(sent, Ok(true));
         self.under.last_mut().unwrap().thread = Some(thread);
     }

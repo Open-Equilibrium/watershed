@@ -86,15 +86,20 @@ pub(crate) fn read_as(
 struct Read {
     format: NumberFormat,
     options: Vec<NewOption>,
-    cells: Vec<(RowId, Cell)>,
+    rows: Vec<RowChange>,
 }
 
-fn rows_of(field: &FieldId, cells: impl IntoIterator<Item = (RowId, Cell)>) -> Vec<RowChange> {
-    let cells = cells.into_iter().map(|(row, cell)| RowChange {
+fn converted(
+    field: &FieldId,
+    row: RowId,
+    cell: Cell,
+    outside: Option<crate::Outside>,
+) -> RowChange {
+    RowChange {
         kept: true,
+        outside: outside.filter(|_| cell.keeps_copied_text()),
         ..RowChange::of(row, vec![(field.clone(), cell)])
-    });
-    cells.collect()
+    }
 }
 
 fn starts_with(text: &[char], name: &str) -> Option<usize> {
@@ -217,13 +222,13 @@ impl<S: Store> Workspace<S> {
         let Read {
             format,
             options,
-            cells,
+            rows,
         } = match convertible(kind) && field.kind != FieldKind::File && !same {
             true => self.read_found(table, field, (kind, several), region)?,
             false => Read {
                 format: field.format.clone(),
                 options: Vec::new(),
-                cells: Vec::new(),
+                rows: Vec::new(),
             },
         };
         let change = FieldChange {
@@ -247,7 +252,7 @@ impl<S: Store> Workspace<S> {
         let tables = vec![TableChange {
             fields: vec![change],
             options,
-            rows: rows_of(&field.id, cells),
+            rows,
             ..TableChange::of(table.clone())
         }];
         self.change_tables(actor, origin, tables)
@@ -282,7 +287,7 @@ impl<S: Store> Workspace<S> {
         let tables = vec![TableChange {
             fields: vec![change],
             options: read.options,
-            rows: rows_of(&field.id, read.cells),
+            rows: read.rows,
             count: Some(RowCount::default()),
             ..TableChange::of(table.clone())
         }];
@@ -331,7 +336,7 @@ impl<S: Store> Workspace<S> {
         let field = self.converting(table, field, to)?;
         let read = self.read_found(table, &field, to, region)?;
         let mut told = Conversion::default();
-        for (_, cell) in read.cells {
+        for (_, cell) in read.rows.into_iter().flat_map(|row| row.cells) {
             told.values += usize::from(cell != Cell::Empty);
             match cell {
                 Cell::Empty => {}
@@ -369,11 +374,18 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Vec<(RowId, Given)>, Error> {
         let (_, index) = self.table_index(table)?;
         let mut rows = search_rows(index, &[&field.id], None);
-        if matches!(field.kind, FieldKind::Link | FieldKind::Formula) {
-            self.fill_rows(&Permission::Owner, table, &mut rows)?;
-        }
+        let origins = match field.kind {
+            FieldKind::Link | FieldKind::Formula => self.shown_origins(
+                &Permission::Owner,
+                table,
+                &mut rows,
+                std::slice::from_ref(&field.id),
+            )?,
+            _ => Default::default(),
+        };
         let said = rows.into_iter().filter_map(|row| {
             let mut given = own_given(field, &row, region);
+            given.outside = origins.displayed(&row.id, &field.id);
             if let Some(number) = given.own_number() {
                 let number = match field.kind {
                     FieldKind::Formula if number.fract() != 0.0 => crate::formula::round15(number),
@@ -431,10 +443,15 @@ impl<S: Store> Workspace<S> {
                 _ if text.filled().is_none() => Some(Cell::Empty),
                 _ => read_as(text, (to, &format), &orders, region),
             };
-            (row, own.unwrap_or(Cell::Text(given.text)))
+            converted(
+                &field.id,
+                row,
+                own.unwrap_or(Cell::Text(given.text)),
+                given.outside,
+            )
         });
         Ok(Read {
-            cells: cells.collect(),
+            rows: cells.collect(),
             options: Vec::new(),
             format,
         })
@@ -457,14 +474,14 @@ impl<S: Store> Workspace<S> {
         let mut cells = Vec::with_capacity(said.len());
         for (row, given) in said {
             match column.select(&given)? {
-                Fit::Cell(cell) => cells.push((row, cell)),
+                Fit::Cell(cell) => cells.push(converted(&field.id, row, cell, given.outside)),
                 _ => return Err(Error::TooMany),
             }
         }
         Ok(Read {
             format: column.field.format,
             options: column.options,
-            cells,
+            rows: cells,
         })
     }
 
@@ -537,10 +554,10 @@ impl<S: Store> Workspace<S> {
             false => Vec::new(),
         };
         cells.retain(|(other, given)| other != row && !given.text.is_empty());
-        let kept = cells
+        let mut rows: Vec<_> = cells
             .into_iter()
-            .map(|(row, given)| (row, Cell::Text(given.text)));
-        let mut rows = rows_of(&field.id, kept);
+            .map(|(row, given)| converted(&field.id, row, Cell::Text(given.text), given.outside))
+            .collect();
         rows.extend(own);
         let change = TableChange {
             rows,

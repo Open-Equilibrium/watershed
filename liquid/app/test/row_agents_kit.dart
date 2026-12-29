@@ -1,8 +1,12 @@
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/api/several_rows.dart';
 import 'package:liquid/src/rust/api/templates.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+
+import 'package:liquid/src/workspace/cell_values.dart' show emptyValue;
+import 'package:liquid/src/workspace/workspace_state.dart' show query;
 
 import 'core_kit.dart';
 import 'core_workspace.dart';
@@ -22,6 +26,7 @@ BridgeAssign assignOf({
   String? effort,
   bool askAccess = false,
   String root = '/work/acme-api',
+  bool together = false,
 }) => BridgeAssign(
   host: host,
   hostName: hostName,
@@ -42,6 +47,7 @@ BridgeAssign assignOf({
           role: role,
           area: area,
           askAccess: askAccess,
+          together: together,
         ),
   task: task,
 );
@@ -62,6 +68,8 @@ BridgeWorker workerIn(String thread, {String host = desk}) => BridgeWorker(
   hostName: 'This Mac',
   thread: thread,
   assignment: 'start-$thread',
+  shared: false,
+  rows: 1,
 );
 
 class AssigningTable(final CoreWorkspace core, final String table) {
@@ -73,6 +81,8 @@ class AssigningTable(final CoreWorkspace core, final String table) {
 
   String _field(BridgeFieldKind kind) =>
       core.database(table).fields.firstWhere((field) => field.kind == kind).id;
+
+  String get button => _field(.button);
 
   void automate(
     BridgeAssign? assign, {
@@ -160,6 +170,49 @@ class AssigningTable(final CoreWorkspace core, final String table) {
 
   List<BridgeStart> get starts => core.now((bridge) => bridge.starts());
 
+  void pressTogether(Iterable<String> names) => core.now(
+    (bridge) => bridge.pressRows(
+      press: BridgeRowsPress(
+        table: table,
+        rows: [for (final name in names) rowOf(name)],
+        field: _field(.button),
+      ),
+      shown: BridgeRowsShown(
+        query: query(.rows, block: table),
+        groups: const [],
+      ),
+      agents: const BridgeAgentsAnswer(askAbove: 1000, confirmed: 0),
+    ),
+  );
+
+  List<BridgeStart> sendTogether(Iterable<String> names, String thread) {
+    pressTogether(names);
+    final ids = [for (final start in starts) start.id];
+    core
+      ..now(
+        (bridge) => bridge.confirmStarts(confirmed: ids, declined: const []),
+      )
+      ..now((bridge) => bridge.startOrder(start: ids.first))
+      ..now((bridge) => bridge.sendStarts(starts: ids, thread: thread));
+    return starts;
+  }
+
+  List<BridgeStart> acceptTogether(Iterable<String> names, String thread) {
+    final sent = sendTogether(names, thread);
+    core.now((bridge) => bridge.acceptStart(start: sent.first.id));
+    return sent;
+  }
+
+  void takeOut(String name) => _change(
+    mutation(
+      .setCell,
+      block: table,
+      row: rowOf(name),
+      field: _field(.agent),
+      cell: emptyValue,
+    ),
+  );
+
   BridgeStart confirm(String name) {
     final start = press(name);
     core.now(
@@ -175,7 +228,7 @@ class AssigningTable(final CoreWorkspace core, final String table) {
       ..now((bridge) => bridge.startOrder(start: start.id, over: over))
       ..now(
         (bridge) =>
-            bridge.sendStart(start: start.id, thread: thread, over: over),
+            bridge.sendStarts(starts: [start.id], thread: thread, over: over),
       );
     return start;
   }

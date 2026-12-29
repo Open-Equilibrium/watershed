@@ -115,6 +115,7 @@ fn liquids_own_cells_come_first_when_they_can_be_read() {
         exact: None,
         own: Some(Cell::Number(5.25)),
         currency: None,
+        outside: None,
     };
     assert_eq!(read_cells(&clipboard).unwrap(), [[own]]);
     clipboard.own = Some("{\"rows\":3}".into());

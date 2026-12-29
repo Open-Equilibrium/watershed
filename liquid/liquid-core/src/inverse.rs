@@ -18,7 +18,7 @@ use crate::{
     BlockId, CopiedRun, Document, Error, FieldId, FieldKind, automation, connection, database,
     link_index, model, numbering, row_move, section_value, values,
 };
-use crate::{app_draft, entry_map, root_map};
+use crate::{app_draft, entry_map, outside_row, root_map};
 
 pub(crate) type Settled<T> = Result<Result<T, Open>, Error>;
 
@@ -442,6 +442,39 @@ struct Left {
     shown_again: HashSet<(ObjId, String)>,
 }
 
+impl Left {
+    fn writes_on(&self, row: &[Step]) -> bool {
+        let [
+            Step::Key(blocks),
+            Step::Key(_),
+            Step::Key(rows),
+            Step::Key(row),
+        ] = row
+        else {
+            return false;
+        };
+        blocks == model::BLOCKS
+            && rows == database::ROWS
+            && (self.changed.iter())
+                .chain(self.cells.keys())
+                .any(|(at, _)| at == row)
+    }
+}
+
+fn keeps_mark([was, made, now]: [&Option<Held>; 3], writes: bool) -> bool {
+    let state = |held: &Option<Held>| match held {
+        Some(Held::Scalar(value)) => outside_row::state_in(value.as_str()?),
+        _ => None,
+    };
+    let (Some(made_as), Some(_)) = (state(made), state(now)) else {
+        return false;
+    };
+    match state(was) {
+        None => writes || now != made,
+        Some(was) => was == made_as && now != made,
+    }
+}
+
 fn cell(path: &[Step], key: &str) -> Option<Cell> {
     let (field, row) = match path {
         [row @ .., Step::Key(cells)] if row.len() == 4 && cells == database::CELLS => (key, row),
@@ -814,6 +847,12 @@ impl Inverse {
                     continue;
                 }
                 let now = shown(current, (&here, &found.path), key);
+                if !found.made
+                    && (key == database::OUTSIDE || key.starts_with(database::COPY_ORIGIN))
+                    && keeps_mark([&was, &made, &now], left.writes_on(&found.path))
+                {
+                    continue;
+                }
                 let hides = |obj, heads| held(doc, obj, model::DELETED, heads) == Some(HIDDEN);
                 let ended = key == model::LOST && was.is_some() && now.is_none();
                 if ended && hides(id, Some(&after[..])) != hides(&here, None) {

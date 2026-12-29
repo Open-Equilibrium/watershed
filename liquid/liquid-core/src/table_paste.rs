@@ -9,8 +9,8 @@ use crate::store::Store;
 use crate::table_range::{unique_name, writable};
 use crate::{
     Actor, Applied, BlockId, Cell, CellRange, Clipboard, Error, Field, FieldChange, FieldId,
-    FieldKind, FoundKind, Given, Origin, RangeRow, Region, RowChange, RowId, RowNames, TableChange,
-    Workspace, find_kind, values,
+    FieldKind, FoundKind, Given, Origin, Outside, RangeRow, Region, RowChange, RowId, RowNames,
+    TableChange, Workspace, find_kind, values,
 };
 
 pub(crate) const FIRST_FIELD: &str = "Name";
@@ -203,13 +203,23 @@ impl<S: Store> Workspace<S> {
         origin: Origin,
         paste: &Paste,
     ) -> Result<Pasted, Error> {
+        self.paste_cells_as(actor, origin, paste, false)
+    }
+
+    pub fn paste_cells_as(
+        &mut self,
+        actor: Actor,
+        origin: Origin,
+        paste: &Paste,
+        plain: bool,
+    ) -> Result<Pasted, Error> {
         let Paste {
             clipboard,
             target,
             region,
             answers,
         } = paste;
-        let copied = copied(clipboard)?;
+        let copied = copied(clipboard, plain)?;
         self.place_cells(actor, origin, copied, target, region, answers.as_ref())
     }
 
@@ -287,7 +297,7 @@ impl<S: Store> Workspace<S> {
         let empty = grows && self.table_index(&range.tables[0].table)?.1.rows.is_empty();
         let mut names: Option<Vec<Given>> = None;
         let mut counts = PasteReport::default();
-        if rows.len() > 1 {
+        if rows.len() > 1 && rows[0].iter().all(|cell| cell.outside.is_none()) {
             let named = named.unwrap_or_else(|| {
                 names_the_fields(&rows[0], &shown_fields(0))
                     || empty && looks_like_names(&rows, region)
@@ -416,6 +426,7 @@ impl<S: Store> Workspace<S> {
                     row,
                     fit,
                     text: given.text.clone(),
+                    outside: given.outside.clone(),
                 });
             }
         }
@@ -471,6 +482,16 @@ impl<S: Store> Workspace<S> {
         let mut chosen: HashMap<(usize, String), Option<RowId>> = HashMap::new();
         let mut others: BTreeMap<BlockId, Vec<RowChange>> = BTreeMap::new();
         let mut made: HashMap<(BlockId, String), RowId> = HashMap::new();
+        let mut foreign: HashMap<(usize, &str), &Outside> = HashMap::new();
+        for placed in &placed {
+            if let (Fit::Rows(linked), Some(outside)) = (&placed.fit, &placed.outside) {
+                let names = linked.iter().filter_map(|linked| match linked {
+                    Linked::Missing(name) => Some(name.as_str()),
+                    Linked::Row(_) | Linked::Several(_) => None,
+                });
+                foreign.extend(names.map(|name| ((placed.column, name), outside)));
+            }
+        }
         for ((miss, question), answer) in misses.iter().zip(questions).zip(answers) {
             let column = &columns[miss.column];
             match (answer, &miss.problem) {
@@ -506,13 +527,15 @@ impl<S: Store> Workspace<S> {
                             Entry::Occupied(made) => made.get().clone(),
                             Entry::Vacant(new) => {
                                 let row = new.insert(RowId::new()?).clone();
-                                others
-                                    .entry(table.clone())
-                                    .or_default()
-                                    .push(RowChange::new(
+                                others.entry(table.clone()).or_default().push(RowChange {
+                                    outside: foreign
+                                        .get(&(miss.column, name.as_str()))
+                                        .map(|outside| (*outside).clone()),
+                                    ..RowChange::new(
                                         row.clone(),
                                         vec![(title.clone(), Cell::Text(name.clone()))],
-                                    ));
+                                    )
+                                });
                                 row
                             }
                         };
@@ -529,11 +552,13 @@ impl<S: Store> Workspace<S> {
             }
         }
         let mut cells: Vec<Vec<(FieldId, Cell)>> = targets.iter().map(|_| Vec::new()).collect();
+        let mut origins: Vec<Option<Outside>> = vec![None; targets.len()];
         for Placed {
             column: at,
             row,
             fit,
             text,
+            outside,
         } in placed
         {
             let column = &columns[at];
@@ -556,6 +581,9 @@ impl<S: Store> Workspace<S> {
                     if !empty.contains(&(at, problem)) {
                         let field = texts.get(&at).ok_or(Error::OutOfRange)?;
                         cells[row].push((field.clone(), Cell::Text(text)));
+                        if outside.is_some() {
+                            origins[row].clone_from(&outside);
+                        }
                     }
                     if stays {
                         continue;
@@ -570,23 +598,32 @@ impl<S: Store> Workspace<S> {
             let ends = known.is_some_and(|known| known.is_marked(id))
                 && (now.is_some() || value != Cell::Empty);
             if ends || !same(now, &value, column.field.found) {
+                if outside.is_some() && value.keeps_copied_text() {
+                    origins[row] = outside;
+                }
                 cells[row].push((id.clone(), value));
             }
         }
         report.rows = targets.len();
         let pasted: HashSet<&FieldId> = columns.iter().map(|column| &column.field.id).collect();
-        for (place, mut cells) in targets.into_iter().zip(cells) {
+        for ((place, mut cells), outside) in targets.into_iter().zip(cells).zip(origins) {
             match place {
                 Some(RangeRow { table, row }) if !cells.is_empty() => {
                     report.changed += 1;
-                    changes[table].rows.push(RowChange::of(row, cells));
+                    changes[table].rows.push(RowChange {
+                        outside,
+                        ..RowChange::of(row, cells)
+                    });
                 }
                 Some(_) => {}
                 None => {
                     report.added += 1;
                     let fill = target.fill.iter();
                     cells.extend(fill.filter(|(field, _)| !pasted.contains(field)).cloned());
-                    changes[0].rows.push(RowChange::new(RowId::new()?, cells));
+                    changes[0].rows.push(RowChange {
+                        outside,
+                        ..RowChange::new(RowId::new()?, cells)
+                    });
                 }
             }
         }

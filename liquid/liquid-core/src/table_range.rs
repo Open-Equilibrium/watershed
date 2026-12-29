@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -7,8 +7,8 @@ use crate::store::Store;
 use crate::typed_text::serial;
 use crate::{
     Actor, Applied, BlockId, Cell, Database, Dependent, Error, Field, FieldId, FieldKind, Given,
-    NumberFormat, Origin, Permission, Region, Row, RowChange, RowId, TableChange, Value, Workspace,
-    database, database_query,
+    NumberFormat, Origin, Outside, Permission, Region, Row, RowChange, RowId, TableChange, Value,
+    Workspace, database, database_query,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,6 +44,8 @@ pub(crate) struct OwnCells {
     #[serde(default)]
     pub(crate) columns: Vec<OwnColumn>,
     pub(crate) rows: Vec<Vec<OwnCell>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) outside: BTreeMap<usize, Outside>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -78,6 +80,8 @@ pub(crate) struct OwnCell {
     pub(crate) cell: Option<Cell>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) currency: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) outside: Option<Outside>,
 }
 
 pub(crate) fn writable(kind: FieldKind) -> bool {
@@ -100,12 +104,23 @@ impl CellRange {
 
     pub(crate) fn whole(&self) -> Result<(), Error> {
         let width = self.width();
-        let known = |row: &RangeRow| row.table < self.tables.len();
         let even = self.tables.iter().all(|it| it.fields.len() == width);
-        if width == 0 || !even || !self.rows.iter().all(known) {
-            return Err(Error::OutOfRange);
+        match width > 0 && even && self.names_tables() {
+            true => Ok(()),
+            false => Err(Error::OutOfRange),
         }
-        Ok(())
+    }
+
+    fn check_rows(&self) -> Result<(), Error> {
+        one_change(self.rows.len(), 0)?;
+        match self.names_tables() {
+            true => Ok(()),
+            false => Err(Error::OutOfRange),
+        }
+    }
+
+    fn names_tables(&self) -> bool {
+        self.rows.iter().all(|row| row.table < self.tables.len())
     }
 
     pub(crate) fn width(&self) -> usize {
@@ -113,9 +128,31 @@ impl CellRange {
     }
 }
 
+enum Read<'a> {
+    Stored,
+    Shown(&'a Permission),
+    Copy,
+}
+
 pub(crate) struct Shown {
     pub(crate) database: Database,
     pub(crate) rows: HashMap<RowId, Row>,
+    origins: crate::calculation::Origins,
+    stored: HashMap<RowId, Outside>,
+}
+
+impl Shown {
+    pub(crate) fn given(&self, field: &Field, row: &RowId, region: &Region) -> Given {
+        let mut given = own_given(field, &self.rows[row], region);
+        if matches!(field.kind, FieldKind::Formula | FieldKind::Link) {
+            given.outside = self.origins.displayed(row, &field.id);
+        } else if !given.text.is_empty()
+            && !matches!(given.own, Some(Cell::Number(_) | Cell::Checkbox(_)))
+        {
+            given.outside = self.stored.get(row).cloned();
+        }
+        given
+    }
 }
 
 impl<S: Store> Workspace<S> {
@@ -124,6 +161,14 @@ impl<S: Store> Workspace<S> {
         range: &CellRange,
         reader: Option<&Permission>,
     ) -> Result<Vec<Shown>, Error> {
+        self.read_range(range, reader.map_or(Read::Stored, Read::Shown))
+    }
+
+    pub(crate) fn copied_range(&mut self, range: &CellRange) -> Result<Vec<Shown>, Error> {
+        self.read_range(range, Read::Copy)
+    }
+
+    fn read_range(&mut self, range: &CellRange, read: Read<'_>) -> Result<Vec<Shown>, Error> {
         let mut shown = Vec::with_capacity(range.tables.len());
         for (at, RangeTable { table, .. }) in range.tables.iter().enumerate() {
             let database = self.database(table)?.ok_or(Error::NotFound)?;
@@ -136,7 +181,17 @@ impl<S: Store> Workspace<S> {
             let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
             let (_, index) = self.table_index(table)?;
             let mut rows = database_query::search_rows(index, &live, Some(&ids));
-            if let Some(reader) = reader {
+            let mut origins = crate::calculation::Origins::default();
+            let mut stored = HashMap::new();
+            if matches!(read, Read::Copy) {
+                let fields: Vec<_> = range.tables[at].fields.iter().flatten().cloned().collect();
+                origins = self.shown_origins(&Permission::Owner, table, &mut rows, &fields)?;
+                for row in rows.iter().filter(|row| row.outside.is_some()) {
+                    if let Some(origin) = self.origin_of(table, &row.id)? {
+                        stored.insert(row.id.clone(), origin);
+                    }
+                }
+            } else if let Read::Shown(reader) = read {
                 self.fill_rows(reader, table, &mut rows)?;
             }
             let rows: HashMap<RowId, Row> =
@@ -144,7 +199,12 @@ impl<S: Store> Workspace<S> {
             if ids.iter().any(|row| !rows.contains_key(row)) {
                 return Err(Error::NotFound);
             }
-            shown.push(Shown { database, rows });
+            shown.push(Shown {
+                database,
+                rows,
+                origins,
+                stored,
+            });
         }
         Ok(shown)
     }
@@ -213,7 +273,7 @@ impl<S: Store> Workspace<S> {
         origin: Origin,
         range: &CellRange,
     ) -> Result<Applied, Error> {
-        range.check()?;
+        range.check_rows()?;
         let distinct = range.distinct();
         let tables = range.tables.iter().enumerate().map(|(at, it)| {
             let rows = distinct.iter().filter(|row| row.table == at);
@@ -227,7 +287,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn rows_dependents(&mut self, range: &CellRange) -> Result<Vec<Dependent>, Error> {
-        range.check()?;
+        range.check_rows()?;
         let mut found = Vec::new();
         for (at, RangeTable { table, .. }) in range.tables.iter().enumerate() {
             let (_, index) = self.table_index(table)?;
@@ -252,7 +312,7 @@ impl<S: Store> Workspace<S> {
         let mut formats: Vec<&NumberFormat> = Vec::new();
         let mut numbers: Vec<f64> = Vec::new();
         for RangeRow { table, row } in &rows {
-            let Shown { database, rows } = &shown[*table];
+            let Shown { database, rows, .. } = &shown[*table];
             for id in range.tables[*table].fields.iter().flatten() {
                 let Some(number) = rows[row].number(id) else {
                     continue;
@@ -284,7 +344,7 @@ impl<S: Store> Workspace<S> {
         region: &Region,
     ) -> Result<Clipboard, Error> {
         range.check()?;
-        let shown = self.range_shown(range, Some(&Permission::Owner))?;
+        let shown = self.copied_range(range)?;
         let columns: Vec<OwnColumn> = (0..range.width())
             .map(|at| {
                 let mut fields = range
@@ -306,13 +366,14 @@ impl<S: Store> Workspace<S> {
                 text: column.name.clone(),
                 cell: None,
                 currency: None,
+                outside: None,
             });
             let row: Vec<OwnCell> = texts.collect();
             written.row(row.iter().map(|cell| (cell.text.as_str(), Exact::Text)));
             own.push(row);
         }
         for RangeRow { table, row } in range.distinct() {
-            let Shown { database, rows } = &shown[*table];
+            let Shown { database, rows, .. } = &shown[*table];
             let mut cells = Vec::with_capacity(range.width());
             let mut texts = Vec::with_capacity(range.width());
             for id in &range.tables[*table].fields {
@@ -322,7 +383,7 @@ impl<S: Store> Workspace<S> {
                     texts.push((String::new(), Exact::Text));
                     continue;
                 };
-                cells.push(own_given(field, &rows[row], region).into());
+                cells.push(shown[*table].given(field, row, region).into());
                 texts.push(told(field, &rows[row], region));
             }
             let texts = texts.iter();
@@ -333,6 +394,7 @@ impl<S: Store> Workspace<S> {
             named: names.is_some(),
             columns,
             rows: own,
+            outside: BTreeMap::new(),
         };
         let own = serde_json::to_string(&own).map_err(|_| Error::WrongKind)?;
         few_bytes(&own)?;
@@ -359,6 +421,7 @@ impl From<Given> for OwnCell {
             text: given.text,
             cell: given.own,
             currency: given.currency,
+            outside: given.outside,
         }
     }
 }

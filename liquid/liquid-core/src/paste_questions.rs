@@ -5,8 +5,8 @@ use sha2::{Digest, Sha256};
 use crate::paste_fit::{Column, Fit, Linked, Names};
 use crate::store::Store;
 use crate::{
-    BlockId, Error, FieldId, PasteMisfit, PasteQuestion, PasteReport, Permission, RangeRow, Region,
-    RowId, Workspace, database,
+    BlockId, Error, FieldId, Outside, PasteMisfit, PasteQuestion, PasteReport, Permission,
+    RangeRow, Region, RowId, Workspace, database,
 };
 
 const EXAMPLES: usize = 3;
@@ -26,6 +26,7 @@ pub(crate) struct Placed {
     pub(crate) row: usize,
     pub(crate) fit: Fit,
     pub(crate) text: String,
+    pub(crate) outside: Option<Outside>,
 }
 
 pub(crate) struct Misses {
