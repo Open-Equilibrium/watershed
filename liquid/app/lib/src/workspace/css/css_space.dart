@@ -165,7 +165,7 @@ Vector4 _deepPoint(Matrix4 matrix, Offset at) {
 List<Plane> planesOf(Box root) {
   final found = <Plane>[];
   void visit(Box box) {
-    if (box.style.deepens || !turnedAway(box)) {
+    if (!turnedAway(box)) {
       final plane = Plane.of(box);
       if (inverts(plane.matrix)) found.add(plane);
     }

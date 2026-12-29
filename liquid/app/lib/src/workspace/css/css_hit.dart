@@ -14,17 +14,16 @@ Box? hitBox(Box root, Offset at, Rect whole) {
 }
 
 Box? _owned(Box root, Box box, Offset at) {
-  var local = at;
+  if (identical(box, root)) return _held(root, box, at);
+  if (box.style.deepens) return _space(root, box, at);
+  if (turnedAway(box)) return null;
+  final matrix = boxMatrix(box);
+  final local = matrix == null ? at : unmapped(matrix, at);
+  return local == null ? null : _held(root, box, local);
+}
+
+Box? _held(Box root, Box box, Offset local) {
   if (!identical(box, root)) {
-    if (box.style.deepens && !inSpace(box)) return _space(root, box, at);
-    if (!inSpace(box)) {
-      if (turnedAway(box)) return null;
-      if (boxMatrix(box) case final matrix?) {
-        final found = unmapped(matrix, at);
-        if (found == null) return null;
-        local = found;
-      }
-    }
     final path = clipPath(box, box.rect);
     if (path != null && !path.contains(local)) return null;
   }
@@ -64,7 +63,7 @@ Box? _space(Box root, Box space, Offset at) {
     final local = unmapped(plane.matrix, at);
     if (local == null) continue;
     if (!(plane.shape(.zero)?.contains(local) ?? true)) continue;
-    if (_owned(root, plane.box, local) case final found?) return found;
+    if (_held(root, plane.box, local) case final found?) return found;
   }
   return null;
 }
