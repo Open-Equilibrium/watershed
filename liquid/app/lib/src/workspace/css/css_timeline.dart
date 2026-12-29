@@ -18,7 +18,7 @@ Along alongOf(Box box, PageScroll page) => (timeline, from, to) {
   final seen = who == 'view';
   Box? up = who == 'self' ? box : null;
   if (who == 'nearest' || seen) {
-    up = box.anchor;
+    up = box.tag == unboxedTag ? box.parent : box.anchor;
     while (up != null && !up.style.scrolls) {
       up = up.anchor;
     }

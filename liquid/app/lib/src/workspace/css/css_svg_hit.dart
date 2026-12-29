@@ -52,7 +52,7 @@ Box? _hit(List<Box> shapes, Offset at, Rect view) {
       if (found != null) return found;
       continue;
     }
-    if (!outlinedShapes.contains(box.tag) || !box.style.visible) continue;
+    if (!outlinedShapes.contains(box.tag) || !box.visible) continue;
     final path = pathOf(box, view.size);
     if (fills(box) && path.contains(local)) return box;
     final reach = math.max(3, strokeOf(box, view.size) / 2 + 1);

@@ -76,6 +76,7 @@ final class BoxLayout(
 
   Json _styled(Box box) {
     if (box.isText) return const {};
+    if (box.hidden && !box.style.hidden) return const {'display': 'none'};
     if (controlOf(box) case final control?) {
       final style = controlStyle(box, control);
       return box.crosses ? aroundCrossed(box, style) : style;

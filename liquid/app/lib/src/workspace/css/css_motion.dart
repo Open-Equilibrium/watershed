@@ -65,6 +65,7 @@ const _starts = <String, Object?>{
   'outline-offset': 0,
   'fill-opacity': 1,
   'stroke-opacity': 1,
+  'visibility': 'visible',
 };
 
 const _turns = {'transform', 'translate', 'rotate', 'scale'};
@@ -73,6 +74,8 @@ Object? _mixed(String name, Object? a, Object? b, double t) =>
     _turns.contains(name) && a is List<Object?> && b is List<Object?>
     ? lerpTurns(a, b, t)
     : lerpNamed(name, a, b, t);
+
+String _seen(bool visible) => visible ? 'visible' : 'hidden';
 
 Object? _startOf(CssStyle style, String name) {
   if (_starts.containsKey(name)) return _starts[name];
@@ -134,6 +137,7 @@ final class Motion() {
   final _turns = <String, int>{};
   final happened = <Milestone>[];
   CssStyle? _shown;
+  bool? _given;
 
   Glide? _glide;
   Set<String> _gliding = const {};
@@ -223,7 +227,9 @@ final class Motion() {
     double now, {
     bool still = false,
     Along? along,
+    bool? given,
   }) {
+    _given = given;
     final over = <String, Object?>{};
     _running = false;
     if (_glide case final glide?) _glided(glide, base, now, over, still);
@@ -383,7 +389,10 @@ final class Motion() {
     };
     for (final name in names) {
       var (from, to) = (0.0, 1.0);
-      Object? before = base.map[name] ?? _startOf(base, name);
+      final given = name == 'visibility' ? _given : null;
+      Object? before = given == null
+          ? base.map[name] ?? _startOf(base, name)
+          : _seen(given);
       Object? after = before;
       Object? own;
       for (final raw in frames) {

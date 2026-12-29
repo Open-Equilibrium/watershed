@@ -86,7 +86,8 @@ final class Piece {
   bool get holds => atomic || kind == .float;
 
   bool get leans => kind == .spot && (host.base.inlined || host.parent!.flat);
-  bool get fills => atomic || kind == .text;
+  bool get absent => (host.atomic || host.flat) && host.hidden;
+  bool get fills => (atomic || kind == .text) && !absent;
 
   CssStyle get style => look ?? (atomic ? host.parent!.style : host.style);
 }
@@ -96,6 +97,8 @@ typedef Window = ({double from, double view, double tall});
 typedef CrossedRoom = ({double? along, double? across, EdgeInsets padding});
 
 const rubyTag = '#ruby';
+const unboxedTag = '#unboxed';
+const wordsTag = '#words';
 
 final class Box(
   final String tag,
@@ -107,6 +110,7 @@ final class Box(
   this : style = base;
 
   CssStyle style;
+  bool? given;
   CssStyle? placeholder;
   int? id;
   int sensitive = 0;
@@ -124,6 +128,8 @@ final class Box(
 
   Object token = Object();
   Box? parent;
+  Box? through;
+  List<Box> unboxed = const [];
   List<Box> children = [];
   List<Box> inlines = const [];
   bool shape = false;
@@ -271,6 +277,17 @@ final class Box(
   bool flat = false;
   Box? held;
 
+  bool get hidden => style.hidden || (parent?.flat ?? false) && parent!.hidden;
+
+  Box? get giver => through ?? parent;
+
+  bool get visible =>
+      given == null || (motion?.touched.contains('visibility') ?? false)
+      ? style.visible
+      : given!;
+
+  bool? get lent => visible == base.visible ? null : visible;
+
   bool? _within;
 
   bool get _item => _within ??= const {
@@ -330,6 +347,14 @@ final class Box(
       props[name] is String ? props[name]! as String : null;
 
   bool get disabled => props['disabled'] == true;
+
+  void unlay() {
+    flow = null;
+    basis = null;
+    lines = null;
+    layout = null;
+    record = null;
+  }
 
   List<Box> get all {
     final found = <Box>[];

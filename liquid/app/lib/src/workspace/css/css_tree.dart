@@ -97,7 +97,10 @@ final class _Builder(
 ) implements BoxMaker {
   late final _tables = TableMaker(this);
   final _top = TopLayer();
+  final _through = Map<Json, Box>.identity();
   var _standing = false;
+
+  Box? _via(Json node) => _through.isEmpty ? null : _through[node];
 
   CssStyle _style(Json node) => styles[node['s']! as int];
 
@@ -119,6 +122,7 @@ final class _Builder(
           _style(node),
           origin: node,
         )
+        ..through = _via(node)
         ..sensitive = (node['d'] as int?) ?? 0
         ..leading = _leading(node)
         ..glide = _glide(node)
@@ -151,7 +155,7 @@ final class _Builder(
   Box _element(Json node) {
     final number = _items?[node] ?? 1;
     final known = _kept?._take(node, number, _standing);
-    if (known != null) return known;
+    if (known != null) return known..through = _via(node);
     final lifted = _top.length;
     final box = _built(node, number);
     if (_kept != null && lifted == _top.length) {
@@ -309,8 +313,20 @@ final class _Builder(
     parent.children.add(child);
   }
 
-  Iterable<Object?> _flat(Box owner, List<Object?> children) sync* {
+  Iterable<Object?> _flat(
+    Box owner,
+    List<Object?> children, [
+    Box? through,
+  ]) sync* {
     for (final child in children) {
+      if (through != null && child is Json) _through[child] = through;
+      if (through != null &&
+          child is! Json &&
+          '$child'.trim().isNotEmpty &&
+          !_alike(owner, through)) {
+        yield _worded('$child', through);
+        continue;
+      }
       if (child is Json && child['s'] != null) {
         final display = _style(child).display;
         if (display == 'none' || child['off'] == true) continue;
@@ -319,12 +335,46 @@ final class _Builder(
           continue;
         }
         if (display == 'contents') {
-          yield* _flat(owner, (child['children'] as List?) ?? const []);
+          yield* _flat(
+            owner,
+            (child['children'] as List?) ?? const [],
+            _unboxed(owner, child, through),
+          );
           continue;
         }
       }
       yield child;
     }
+  }
+
+  Box _unboxed(Box owner, Json node, Box? through) {
+    final box = Box(
+      unboxedTag,
+      node['props']! as Json,
+      _style(node),
+      origin: node,
+    )..parent = through ?? owner;
+    if (owner.unboxed.isEmpty) owner.unboxed = [];
+    owner.unboxed.add(box);
+    return box;
+  }
+
+  static bool _alike(Box owner, Box through) =>
+      same(through.base.inherited, owner.base.inherited) &&
+      !through.chain
+          .takeWhile((up) => !identical(up, owner))
+          .any((up) => up.base.owns || up.base.lends);
+
+  Json _worded(String text, Box through) {
+    final node = <String, Object?>{
+      'type': wordsTag,
+      'props': const <String, Object?>{},
+      's': styles.length,
+      'children': [text],
+    };
+    styles.add(CssStyle(through.base.inherited));
+    _through[node] = through;
+    return node;
   }
 
   void _lift(Box owner, Json node, CssStyle backdrop) {
@@ -382,7 +432,8 @@ final class _Builder(
       }
       final style = _style(child);
       if (!items && style.floats && run.float(child, box)) continue;
-      if (!items && !style.loose && !style.floats && style.inlined) {
+      final among = !items && !style.loose && !style.floats && style.inlined;
+      if (among || child['type'] == wordsTag) {
         run.element(child, style, box);
         continue;
       }
@@ -413,6 +464,7 @@ final class _Run(final _Builder builder, final Box box) {
   final open = <Box>[];
   final _leads = <int, String>{};
   var spaced = true;
+  Box? _spacer;
   String? last;
 
   void text(String raw, Box host) {
@@ -427,9 +479,12 @@ final class _Run(final _Builder builder, final Box box) {
                 .replaceAll(RegExp('[ \t]+'), ' ')
                 .replaceAll(RegExp(' ?\n ?'), '\n')
           : text.replaceAll(RegExp('[ \t\n\r]+'), ' ');
-      if (spaced && text.startsWith(' ')) text = text.substring(1);
+      if (spaced && text.startsWith(' ') && !_mayPart(host)) {
+        text = text.substring(1);
+      }
       if (text.isEmpty) return;
       spaced = text.endsWith(' ') || text.endsWith('\n');
+      _spacer = spaced ? host : null;
     }
     final given = text;
     final before = last;
@@ -446,6 +501,12 @@ final class _Run(final _Builder builder, final Box box) {
     final at = pieces.length - 1;
     _leads[at] = (_leads[at] ?? '') + (led.length == text.length ? led : text);
   }
+
+  bool _mayPart(Box host) =>
+      _spacer?.chain
+          .takeWhile((up) => !host.within(up))
+          .any((up) => up.base.vanishes) ??
+      false;
 
   void marker() {
     final made = Box(markerTag, const {}, markerStyle(box, box.base))
@@ -498,6 +559,7 @@ final class _Run(final _Builder builder, final Box box) {
       return;
     }
     final made = Box(tag, node['props']! as Json, style.flat, origin: node)
+      ..through = builder._via(node)
       ..flat = true
       ..sensitive = (node['d'] as int?) ?? 0
       ..leading = builder._leading(node)?.flat
@@ -604,6 +666,7 @@ final class _Run(final _Builder builder, final Box box) {
     pieces = [];
     inlines = [];
     spaced = true;
+    _spacer = null;
     last = null;
     if (!list.any((piece) => piece.fills || piece.edge || piece.leans)) return;
     final made = Box('#text', const {}, box.base, pieces: list)

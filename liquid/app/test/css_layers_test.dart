@@ -35,6 +35,62 @@ void main() {
     expect((app.prop('a', 'open'), shown()), (false, false));
   });
 
+  testWidgets('a press on words of an element without a box reaches it', (
+    tester,
+  ) async {
+    final app = await apps.open(
+      tester,
+      '<main><details className="more"><summary className="b"><span>open it</span></summary>xx</details>'
+      '<form onSubmit={(event) => { event.preventDefault(); say("sent"); }}>'
+      '<button className="c"><span>send it</span></button></form>'
+      '<p className="d" onClick={(event) => say(event.target.id)}><span id="own">who</span></p>'
+      '<p className="said">{said}</p></main>',
+      css: 'span { display: contents; transition: all 1s; color: red; }',
+    );
+    await app.press('b');
+    expect(app.prop('more', 'open'), isTrue);
+    await app.press('c');
+    expect(app.text('said'), 'sent');
+    await app.tapAt(app.rect(app.box('d')).centerLeft + const Offset(5, 0));
+    expect(app.text('said'), 'own');
+  });
+
+  testWidgets('a modal dialog shows in a hidden box unless it inherits', (
+    tester,
+  ) async {
+    for (final (around, own, shown) in const [
+      ('visibility: hidden;', '', true),
+      ('animation: hide 1s infinite;', '', true),
+      ('animation: hide 1s infinite;', 'visibility: revert;', true),
+      ('animation: hide 1s infinite;', 'visibility: inherit;', false),
+      ('animation: hide 1s infinite;', 'visibility: unset;', false),
+    ]) {
+      final app = await apps.open(
+        tester,
+        _page,
+        css:
+            '$_css @keyframes hide { from, to { visibility: hidden; } }'
+            ' .over { $around } .a { $own }',
+      );
+      final (:scene, :focusable) = (
+        scene: app.page.input.scene,
+        focusable: app.page.input.focusable,
+      );
+      scene.step(scene.now + 0.5);
+      await tester.pump();
+      final button = app.box('two');
+      expect(
+        (
+          button.visible,
+          focusable(button),
+          scene.hit(app.rect(button).center) == button,
+        ),
+        (shown, shown, shown),
+        reason: '$around $own',
+      );
+    }
+  });
+
   testWidgets('what a closed details held does not glide when it opens', (
     tester,
   ) async {

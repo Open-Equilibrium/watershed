@@ -33,7 +33,7 @@ String wordsOf(Box box) {
 String spokenOf(Piece piece, [Box? within]) {
   if (unspoken(piece.host, within)) return ' ';
   if (piece.holds) return wordsOf(piece.host);
-  return piece.text.isEmpty || piece.host.style.visible ? piece.text : ' ';
+  return piece.text.isEmpty || piece.host.visible ? piece.text : ' ';
 }
 
 bool unspoken(Box box, [Box? within]) => box.chain

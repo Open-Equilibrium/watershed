@@ -302,8 +302,10 @@ final class LinePlacer(
     final piece = pieces[unit.piece];
     return switch (piece.kind) {
       .text =>
-        unit.to > unit.from || unit.forced || piece.style.preserves(0x20),
-      .atomic => true,
+        unit.to > unit.from ||
+            unit.forced ||
+            piece.fills && piece.style.preserves(0x20),
+      .atomic => piece.fills,
       _ => piece.edge && host.sides(piece.host).solid,
     };
   });
@@ -547,8 +549,9 @@ final class LinePlacer(
       _x,
       shift + strut.descent + edge.bottom,
     );
+    if (box.hidden) part.rect = .fromLTWH(_x, shift, 0, 0);
     _keep(part, group);
-    group.hold(shift - above, shift + below);
+    if (!box.hidden) group.hold(shift - above, shift + below);
     if (first) _x += edge.left;
     _open.add(_Open(piece, style, strut, shift, group, part));
   }
@@ -588,7 +591,7 @@ final class LinePlacer(
         final (above, below) = ruby == null
             ? (rise, size.height - rise)
             : (ruby.above, ruby.below);
-        group.hold(shift - above, shift + below);
+        if (piece.fills) group.hold(shift - above, shift + below);
         _x += size.width;
       case .text:
         _text(unit, piece, spread);

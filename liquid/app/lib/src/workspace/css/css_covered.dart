@@ -32,7 +32,7 @@ bool _filled(Box box, Rect area, int depth) {
 
 bool _plain(Box box) {
   final style = box.style;
-  return style.visible &&
+  return box.visible &&
       !style.positioned &&
       !box.stacks &&
       !style.rounded &&

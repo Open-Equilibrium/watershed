@@ -171,9 +171,9 @@ final class Levels._(final List<Piece> _pieces) {
           if (styles.isEmpty) continue;
           styles.removeLast();
           open.removeLast();
-        case .atomic:
+        case .atomic when piece.fills:
           add(_Item(.on, piece: index));
-        case .text:
+        case .text when piece.fills:
           var at = 0;
           for (final code in piece.text.runes) {
             add(_Item(_kindOf(code), code: code, piece: index, at: at));

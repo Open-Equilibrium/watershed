@@ -131,7 +131,7 @@ final class ContentPainter(final BoxMeasure measure) {
       case markerTag:
         paintSymbol(canvas, at, box.style, measure.shaper);
     }
-    if (!box.style.visible) return;
+    if (!box.visible) return;
     if (box.handle != null) paintHandle(canvas, box, box.inner.shift(at));
     if (box.marked) _marker(canvas, at, box);
   }

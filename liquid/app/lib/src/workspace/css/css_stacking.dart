@@ -12,11 +12,10 @@ void arrange(Box top) {
   bool visit(Box box, Box above, Box beyond) {
     seen.add(box);
     final (owner, context) = around(box, above, beyond);
-    final layered =
-        identical(box, top) ||
-        !box.shape && !box.isText && (box.stacks || box.style.positioned);
-    final stacks =
-        identical(box, top) || !box.shape && !box.isText && box.stacks;
+    final own = !box.shape && !box.isText;
+    final hidden = own && box.style.hidden;
+    final stacks = identical(box, top) || hidden || own && box.stacks;
+    final layered = stacks || own && box.style.positioned;
     box
       ..layered = layered
       ..owner = layered ? box : owner
@@ -24,7 +23,7 @@ void arrange(Box top) {
       ..reach = null
       ..record = null;
     final inner = stacks ? box : context;
-    if (layered && !identical(box, top)) context.layers.add(box);
+    if (layered && !hidden && !identical(box, top)) context.layers.add(box);
     var heavy = box.isField || box.style.backdrop.isNotEmpty;
     if (box.flat) {
       contexts[box] = inner;
