@@ -266,12 +266,20 @@ fn install_with(
             });
         }
     }
-    let (program, _staged) = installed?;
+    let (program, lock) = installed?;
     if service {
         let mut args = vec!["service", "install"];
         args.extend(staged.iter().flat_map(|from| ["--from", from]));
         drop(prepared);
-        match run(&program, &args, false) {
+        let started = run(&program, &args, false);
+        drop(lock);
+        if staged.is_some()
+            && !matches!(started, Ok(true))
+            && let (Some(version), Ok(held)) = (program.ancestors().nth(2), installation.hold())
+        {
+            held.discard(version);
+        }
+        match started {
             Ok(true) => {}
             Ok(false) if staged.is_some() && installation.state()? == before => {
                 return Err(format!(

@@ -112,9 +112,7 @@ impl Staged<'_> {
         self.held
             .check_programs()
             .and_then(|now| now.place_programs(&self.held.installation, owner, before))
-            .map_err(failed)?;
-        let _ = self.held.retire(&versions.join(self.folder));
-        Ok(())
+            .map_err(failed)
     }
 }
 
@@ -243,17 +241,24 @@ impl Held {
             .map_err(|e| could_not_install(&launcher, &e))
             .and_then(|new| checked.place_programs(&self.installation, &new, &selection));
         if let Err(error) = placed {
-            let candidate = self.installation.versions().join(folder);
-            if folder != before.current
-                && before.previous.as_deref() != Some(folder)
-                && !is_running(&candidate)
-                && self.installation.settled().as_ref() == Ok(before)
-            {
-                let _ = self.retire(&candidate);
+            if self.installation.settled().as_ref() == Ok(before) {
+                self.discard(&self.installation.versions().join(folder));
             }
             return Err(error);
         }
         Ok(())
+    }
+
+    pub fn discard(&self, version: &Path) {
+        let Ok(state) = self.installation.settled() else {
+            return;
+        };
+        let mut kept = [Some(&state.current), state.previous.as_ref()]
+            .into_iter()
+            .flatten();
+        if !kept.any(|kept| version.file_name() == Some(kept.as_ref())) && !is_running(version) {
+            let _ = self.retire(version);
+        }
     }
 
     pub fn place(&self, bundle: &Path) -> Result<String, String> {
