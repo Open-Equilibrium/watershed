@@ -1,9 +1,9 @@
 use super::computed::{Computed, MemoKey};
 use super::container::Held;
-use super::counting::Counting;
+use super::counting::{Counting, Own, items};
 use super::elements::{At, Elements, Guise};
 use super::font_face::Descriptors;
-use super::gliding::{Gliding, Moves, glide};
+use super::gliding::{Gliding, Moves, Part, glide};
 use super::letter::out_of_flow;
 use super::media::Screen;
 use super::open::Open;
@@ -22,6 +22,7 @@ use crate::{AppError, MAX_CSS_EFFECTS, MAX_VIEW_DEPTH, MAX_VIEW_NODES, MAX_WORKE
 use serde::Deserialize;
 use serde_json::{Map, Value as Json, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::iter::once;
 use std::rc::Rc;
 
 const THEME: &[(&str, &str, &str)] = &[
@@ -125,6 +126,7 @@ pub struct Pass<'s, 't> {
     pub part: Option<Generated>,
     pub copying: Vec<usize>,
     pub counting: Counting,
+    ahead: HashMap<usize, (usize, Rc<Computed>)>,
     sizes: &'t BTreeMap<u32, (f64, f64)>,
     canvases: Canvases,
     depth: usize,
@@ -189,6 +191,7 @@ fn passed(
         part: None,
         copying: Vec::new(),
         counting: Counting::default(),
+        ahead: HashMap::new(),
         sizes: &around.containers,
         canvases: Canvases::default(),
         depth: 0,
@@ -263,6 +266,7 @@ impl Pass<'_, '_> {
         self.canvases = Canvases::default();
         self.containers.clear();
         self.counting = Counting::default();
+        self.ahead.clear();
         self.opening = Opening::default();
         self.letter = None;
         (self.copied, self.live) = (0, 0);
@@ -337,13 +341,16 @@ impl Pass<'_, '_> {
         let letter = self.heads(index, &computed);
         let mut opening = self.opens(index, &computed)?;
         self.contain(index, &computed);
-        let gone = computed
-            .values
-            .get("display")
-            .is_some_and(|display| display == "none");
+        let gone = computed.word("display") == "none";
         self.counting.hidden += usize::from(gone);
-        self.count(index, &computed);
-        self.counting.enter();
+        let mut own = self.own((index, None), &computed);
+        if own.list.is_some() && own.first.is_none() {
+            let mut total = (-1.0, 0.0);
+            self.total((index, None), &computed, &mut total)?;
+            own.first = Some(total.0 + total.1);
+        }
+        let number = self.counting.count(&computed.values, &own);
+        let told = is_list(node.tag).then(|| std::mem::take(&mut self.counting.told));
         let marker = if self.matched(index, Some(Generated::Marker)).is_empty() {
             None
         } else {
@@ -405,6 +412,7 @@ impl Pass<'_, '_> {
             self.letter = letter;
         }
         self.counting.leave();
+        self.counting.told = told.unwrap_or(self.counting.told);
         self.counting.hidden -= usize::from(gone);
         let mut made = json!({"type": node.tag, "id": index, "s": computed.id, "props": props, "children": children});
         if let Some(line) = opening.line {
@@ -434,6 +442,9 @@ impl Pass<'_, '_> {
         if let Some(marker) = marker {
             made["mk"] = marker;
         }
+        if let Some(number) = number {
+            made["n"] = json!(number);
+        }
         if node.json["now"]["modal"].is_number() {
             let backdrop = self.styled(index, Some(Generated::Backdrop), &computed)?;
             made["bd"] = json!(backdrop.id);
@@ -447,34 +458,82 @@ impl Pass<'_, '_> {
         Ok(made)
     }
 
-    fn count(&mut self, index: usize, computed: &Computed) {
+    fn own(&self, (index, which): Part, computed: &Computed) -> Own {
+        if self.gliding.shut + self.counting.hidden > 0 {
+            return Own::default();
+        }
         let node = &self.elements.nodes[index];
-        let props = &node.json["props"];
-        let whole = |value: &Json| match value {
-            Json::String(text) => text.trim().parse::<f64>().ok(),
-            value => value.as_f64(),
-        };
-        let back = props["reversed"] == true;
-        let list = matches!(node.tag, "ol" | "ul" | "menu").then(|| {
-            let items = node.children.iter();
-            let items = items
-                .filter(|child| self.elements.nodes[**child].tag == "li")
-                .count();
-            let first = whole(&props["start"]).unwrap_or(if back { items as f64 } else { 1.0 });
-            if back { first + 1.0 } else { first - 1.0 }
-        });
-        let item = computed
-            .values
-            .get("display")
-            .is_some_and(|display| display == "list-item");
-        let falls = || {
-            let parent = At(self.elements, index).parent();
-            parent.is_some_and(|parent| {
-                self.elements.nodes[parent.1].json["props"]["reversed"] == true
-            })
-        };
-        let item = item.then(|| (if falls() { -1.0 } else { 1.0 }, whole(&props["value"])));
-        self.counting.count(&computed.values, list, item);
+        let prop = |name: &str| &node.json["props"][name];
+        let display = computed.word("display");
+        let real = which.is_none();
+        let list = real && is_list(node.tag) && display != "contents";
+        let item = real && node.tag == "li";
+        let back = node.tag == "ol" && *prop("reversed") == true;
+        let known = !back || items(&computed.values, "counter-reset").next().is_some();
+        let start = list.then(|| prop("start")).and_then(whole);
+        Own {
+            seen: true,
+            list: list.then_some(if back { -1.0 } else { 1.0 }),
+            first: start.or(known.then_some(1.0)),
+            item: display == "list-item",
+            value: item.then(|| prop("value")).and_then(whole),
+        }
+    }
+
+    fn total(
+        &mut self,
+        at: Part,
+        computed: &Computed,
+        total: &mut (f64, f64),
+    ) -> Result<bool, AppError> {
+        let own = self.own(at, computed);
+        let to = items(&computed.values, "counter-set")
+            .next_back()
+            .or(own.value);
+        let by = items(&computed.values, "counter-increment").reduce(|sum, by| sum + by);
+        let by = by.map_or(f64::from(u8::from(own.item)), |by| -by);
+        total.0 += to.unwrap_or(by);
+        total.1 = if by == 0.0 { total.1 } else { by };
+        let node = &self.elements.nodes[at.0];
+        if to.is_some() || at.1.is_some() || node.tag == "svg" {
+            return Ok(to.is_some());
+        }
+        let shut = node.tag == "details" && node.json["now"]["open"] != true;
+        let summary = |child: &&usize| self.elements.nodes[**child].tag == "summary";
+        let first = node.children.iter().find(summary);
+        let shown = node.children.iter().map(|child| (*child, None));
+        let shown = shown.filter(|(child, _)| !shut || Some(child) == first);
+        let around = [Generated::Before, Generated::After].map(|which| (at.0, Some(which)));
+        for at in once(around[0]).chain(shown).chain(once(around[1])) {
+            if at.1.is_some() && !self.generates(at) {
+                continue;
+            }
+            let child = self.computed(at.0, at.1, computed)?;
+            if at.1.is_none() {
+                self.ahead.insert(at.0, (computed.id, child.clone()));
+            }
+            let written = at.1.is_none() || child.values.get("content").is_some_and(Json::is_array);
+            if !written || child.word("display") == "none" || self.own(at, &child).list.is_some() {
+                continue;
+            }
+            if items(&child.values, "counter-reset").next().is_some() {
+                break;
+            }
+            let held = self.containers.len();
+            self.contain(at.0, &child);
+            let ended = self.total(at, &child, total)?;
+            self.containers.truncate(held);
+            if ended {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn generates(&self, (index, which): Part) -> bool {
+        let tag = self.elements.nodes[index].tag;
+        !matches!(tag, "input" | "textarea" | "img" | "canvas")
+            && !self.matched(index, which).is_empty()
     }
 
     fn contain(&mut self, index: usize, computed: &Computed) {
@@ -511,7 +570,11 @@ impl Pass<'_, '_> {
         generated: Option<Generated>,
         parent: &Computed,
     ) -> Result<Rc<Computed>, AppError> {
-        let computed = self.computed(index, generated, parent)?;
+        let ahead = generated.is_none().then(|| self.ahead.remove(&index));
+        let computed = match ahead.flatten() {
+            Some((by, computed)) if by == parent.id => computed,
+            _ => self.computed(index, generated, parent)?,
+        };
         let costly = computed.costly()
             || self.elements.around.everywhere
                 && self.matched(index, generated).iter().any(may_cost);
@@ -610,25 +673,22 @@ impl Pass<'_, '_> {
         name: &str,
         parent: &Computed,
     ) -> Result<Option<Json>, AppError> {
-        if matches!(
-            self.elements.nodes[index].tag,
-            "input" | "textarea" | "img" | "canvas"
-        ) {
-            return Ok(None);
-        }
-        let matched = self.matched(index, Some(which));
-        if matched.is_empty() {
+        let at = (index, Some(which));
+        if !self.generates(at) {
             return Ok(None);
         }
         let line = std::mem::take(&mut self.opening).line;
         let computed = self.styled(index, Some(which), parent)?;
-        self.watch((index, Some(which)), &computed);
+        self.watch(at, &computed);
         let written = computed.values.get("content").is_some_and(Json::is_array);
         if !written || computed.word("display") == "none" || self.counting.hidden > 0 {
             return Ok(None);
         }
-        self.counting.count(&computed.values, None, None);
-        let Some(text) = self.words(index, &computed)? else {
+        let own = self.own(at, &computed);
+        let number = self.counting.count(&computed.values, &own);
+        let text = self.words(index, &computed)?;
+        self.counting.leave();
+        let Some(text) = text else {
             return Ok(None);
         };
         let children = match which {
@@ -639,6 +699,9 @@ impl Pass<'_, '_> {
             _ => vec![json!(text)],
         };
         let mut made = json!({"type": name, "s": computed.id, "props": {}, "children": children});
+        if let Some(number) = number {
+            made["n"] = json!(number);
+        }
         if let Some(line) = line.filter(|_| matches!(computed.word("display"), "" | "inline")) {
             made["f"] = json!(self.computed(index, Some(which), &line)?.id);
         }
@@ -685,6 +748,18 @@ impl Pass<'_, '_> {
             });
         outer.chain(body).collect()
     }
+}
+
+fn is_list(tag: &str) -> bool {
+    matches!(tag, "ol" | "ul" | "menu")
+}
+
+fn whole(value: &Json) -> Option<f64> {
+    let number = match value {
+        Json::String(text) => text.trim().parse().ok(),
+        value => value.as_f64(),
+    };
+    number.map(f64::trunc)
 }
 
 fn may_cost(held: &Match) -> bool {

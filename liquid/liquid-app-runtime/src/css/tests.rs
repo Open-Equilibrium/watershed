@@ -1241,3 +1241,116 @@ fn a_property_name_sets_what_it_stands_for_and_an_idle_one_sets_nothing() {
     assert_eq!(notes(css).len(), 2);
     assert!(refused(".a { rule: 3px }").contains("use borders on the elements"));
 }
+
+fn numbered(css: &str, children: Value, list: Value) -> (String, Value) {
+    fn read(node: &Value, last: &mut i64, found: &mut Vec<String>) {
+        if let Some(by) = node["n"].as_i64() {
+            *last += by;
+            found.push(last.to_string());
+        }
+        let mut own = 0;
+        let list = ["ol", "ul", "menu"].iter().any(|tag| node["type"] == *tag);
+        let last = if list { &mut own } else { last };
+        for child in node["children"].as_array().into_iter().flatten() {
+            read(child, last, found);
+        }
+    }
+    let page = json!({"type": "ol", "props": list, "children": children});
+    let made = styled(css, &page, &Surroundings::default()).unwrap();
+    let mut found = Vec::new();
+    read(&made, &mut 0, &mut found);
+    (found.join(" "), made)
+}
+
+#[test]
+fn an_item_carries_the_step_to_its_list_item_counter() {
+    let css = ".n { display: none } .b { display: block } .c { display: contents }
+        .i, .q::before { display: list-item; content: 'x' } .up { counter-increment: list-item 3 }
+        .to { counter-set: list-item 7 } .five { counter-reset: list-item 5 }
+        input::before { display: list-item; content: 'x' }";
+    let item = |class: &str| node("li", class, json!(["x"]));
+    let nine = |class: &str| json!({"type": "li", "props": {"className": class, "value": " 9 "}, "children": []});
+    let list = |tag: &str| node(tag, "", json!([item(""), item("")]));
+    let ends = |inner: Value| json!([item(""), inner, item("")]);
+    let summary = node("summary", "", json!(["x"]));
+    let details = |open: bool| {
+        let children = json!([summary, node("p", "i up to five", json!([item("")]))]);
+        json!({"type": "details", "props": {}, "now": {"open": open}, "children": children})
+    };
+    for (inner, up, down) in [
+        (item("n"), "1 2", "2 1"),
+        (item("b"), "1 2", "2 1"),
+        (list("div"), "1 2 3 4", "4 3 2 1"),
+        (list("ul"), "1 1 2 2", "2 1 2 1"),
+        (
+            node("ol", "c", list("ol")["children"].clone()),
+            "1 2 3 4",
+            "4 3 2 1",
+        ),
+        (node("p", "i", json!([])), "1 2 3", "3 2 1"),
+        (node("p", "q", json!([])), "1 2 3", "3 2 1"),
+        (node("ol", "i", json!([item("")])), "1 1 2 2", "2 1 2 1"),
+        (details(false), "1 1 2", "2 2 1"),
+        (details(true), "1 1 7 8 2", "2 2 7 8 1"),
+        (node("input", "", json!([])), "1 2", "2 1"),
+        (item("up"), "1 4 5", "-1 2 1"),
+        (node("p", "up", json!([])), "1 5", "-1 1"),
+        (item("to"), "1 7 8", "8 7 6"),
+        (nine(""), "1 9 10", "10 9 8"),
+        (nine("up"), "1 9 10", "6 9 8"),
+        (nine("to"), "1 7 8", "8 7 6"),
+        (nine("b"), "1 10", "10 8"),
+        (item("five"), "1 6 7", "1 6 7"),
+        (node("div", "five", json!([item("")])), "1 6 7", "1 6 7"),
+    ] {
+        let given = ends(inner);
+        assert_eq!(numbered(css, given.clone(), json!({})).0, up, "{given}");
+        assert_eq!(
+            numbered(css, given.clone(), json!({"reversed": true})).0,
+            down,
+            "{given}"
+        );
+    }
+    let start = |list: Value| numbered(css, ends(item("")), list).0;
+    assert_eq!(start(json!({"start": 2.5})), "2 3 4");
+    let least = "-2147483647 -2147483646 -2147483645";
+    assert_eq!(start(json!({"start": -2147483647})), least);
+    let most = "2147483647 2147483646 2147483645";
+    assert_eq!(start(json!({"start": 2147483647, "reversed": true})), most);
+    assert_eq!(start(json!({"start": "-1", "reversed": true})), "-1 -2 -3");
+    assert_eq!(
+        start(json!({"start": 9e99})),
+        "2147483647 2147483647 2147483647"
+    );
+    assert_eq!(
+        start(json!({"className": "five", "start": 9, "reversed": true})),
+        "6 7 8"
+    );
+    let plain = json!([{"type": "div", "props": {}, "children": [
+        node("p", "i", json!([])),
+        node("section", "", json!([node("p", "i", json!([]))])),
+        node("p", "i", json!([]))]}]);
+    assert_eq!(numbered(css, plain, json!({"className": "c"})).0, "1 2 3");
+    let css = "ol { counter-reset: h } h2 { counter-reset: h 7 } p { counter-increment: h }
+        p::before { content: counters(h, '.') }";
+    let nested = json!([node("h2", "", json!([])), node("p", "", json!([]))]);
+    let made = numbered(css, nested, json!({})).1.to_string();
+    assert!(made.contains(r#""0.8""#), "{made}");
+}
+
+#[test]
+fn an_item_put_in_first_leaves_the_others_as_they_were() {
+    let items = |from: usize| {
+        (from..200).map(|key| json!({"type": "li", "props": {"key": key}, "children": ["x"]}))
+    };
+    for list in [json!({}), json!({"reversed": true}), json!({"start": 7})] {
+        let made = |from| std::sync::Arc::new(numbered("", items(from).collect(), list.clone()).1);
+        let mut sent = crate::SentTree::default();
+        sent.text(&made(1));
+        let next = sent.text(&made(0));
+        assert!(
+            next.contains(r#"{"same":[1,198]}"#) || next.contains(r#"{"same":[0,199]}"#),
+            "{next}"
+        );
+    }
+}

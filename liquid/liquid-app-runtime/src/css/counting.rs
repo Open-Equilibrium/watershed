@@ -4,6 +4,7 @@ use serde_json::Value as Json;
 use std::collections::BTreeMap;
 
 const MOST: f64 = 2_147_483_647.0;
+const ITEM: &str = "list-item";
 const GREEK: &str = "αβγδεζηθικλμνξοπρστυφχψω";
 const LATIN: &str = "abcdefghijklmnopqrstuvwxyz";
 const ROMAN: [(i64, &str); 13] = [
@@ -46,9 +47,26 @@ const DIGITS: [(&str, u32); 19] = [
 
 type Values = BTreeMap<&'static str, Json>;
 
+#[derive(Debug)]
+struct Counter {
+    name: String,
+    amount: f64,
+    step: f64,
+}
+
+#[derive(Default)]
+pub struct Own {
+    pub seen: bool,
+    pub list: Option<f64>,
+    pub first: Option<f64>,
+    pub item: bool,
+    pub value: Option<f64>,
+}
+
 #[derive(Debug, Default)]
 pub struct Counting {
-    scopes: Vec<Vec<(String, f64)>>,
+    scopes: Vec<Vec<Counter>>,
+    pub told: i64,
     quotes: usize,
     pub hidden: usize,
 }
@@ -59,61 +77,82 @@ fn pairs(values: &Values, name: &str) -> Vec<(String, f64)> {
     list.into_iter().flatten().filter_map(pair).collect()
 }
 
-impl Counting {
-    pub fn enter(&mut self) {
-        self.scopes.push(Vec::new());
-    }
+pub fn items(values: &Values, name: &str) -> impl DoubleEndedIterator<Item = f64> {
+    let pairs = pairs(values, name).into_iter();
+    pairs.filter(|(name, _)| name == ITEM).map(|(_, by)| by)
+}
 
+impl Counting {
     pub fn leave(&mut self) {
         self.scopes.pop();
     }
 
-    fn start(&mut self, name: String, amount: f64) {
-        if self.scopes.is_empty() {
-            self.enter();
-        }
-        let Some(scope) = self.scopes.last_mut() else {
-            return;
-        };
-        match scope.iter().position(|(known, _)| *known == name) {
-            Some(at) => scope[at].1 = amount,
-            None if scope.len() < MAX_CSS_LIST => scope.push((name, amount)),
+    fn start(&mut self, at: usize, name: String, amount: f64, step: f64) {
+        let scope = &mut self.scopes[at];
+        let known = scope.iter().position(|held| held.name == name);
+        let made = Counter { name, amount, step };
+        match known {
+            Some(at) => scope[at] = made,
+            None if scope.len() < MAX_CSS_LIST => scope.push(made),
             None => {}
         }
     }
 
+    fn held(&mut self, name: &str) -> Option<&mut Counter> {
+        let mut all = self.scopes.iter_mut().rev().flatten();
+        all.find(|held| held.name == name)
+    }
+
     fn change(&mut self, name: String, change: impl Fn(f64) -> f64) {
-        let mut scopes = self.scopes.iter_mut().rev();
-        let held = scopes.find_map(|scope| scope.iter_mut().find(|(known, _)| *known == name));
-        match held {
-            Some(held) => held.1 = change(held.1).clamp(-MOST, MOST),
-            None => self.start(name, change(0.0).clamp(-MOST, MOST)),
+        match self.held(&name) {
+            Some(held) => held.amount = change(held.amount).clamp(-MOST, MOST),
+            None => {
+                let amount = change(0.0).clamp(-MOST, MOST);
+                self.start(self.scopes.len() - 2, name, amount, 1.0);
+            }
         }
     }
 
-    pub fn count(&mut self, values: &Values, list: Option<f64>, item: Option<(f64, Option<f64>)>) {
-        if self.hidden > 0 {
-            return;
+    pub fn count(&mut self, values: &Values, own: &Own) -> Option<i64> {
+        let named = || values.range("counter-increment"..="counter-set").next();
+        let still = !own.item && own.list.is_none() && own.value.is_none();
+        if self.hidden > 0 || still && named().is_none() {
+            self.scopes.push(Vec::new());
+            return None;
         }
-        if let Some(first) = list {
-            self.start("list-item".into(), first);
+        let around = self.scopes.len().max(1) - 1;
+        self.scopes.resize_with(around + 2, Vec::new);
+        let pairs = |name: &str| {
+            let named = pairs(values, name).into_iter();
+            named.filter(|(name, _)| own.seen || name != ITEM)
+        };
+        let mut outer = self.scopes[..around].iter().flatten();
+        let within = around + usize::from(own.list.is_some() && outer.any(|it| it.name == ITEM));
+        if let Some((step, first)) = own.list.zip(own.first) {
+            let first = first.clamp(-MOST, MOST);
+            self.start(within, ITEM.into(), first - step, step);
         }
-        for (name, amount) in pairs(values, "counter-reset") {
-            self.start(name, amount.clamp(-MOST, MOST));
+        for (name, amount) in pairs("counter-reset") {
+            let at = if name == ITEM { within } else { around };
+            self.start(at, name, amount.clamp(-MOST, MOST), 1.0);
         }
-        let steps = pairs(values, "counter-increment");
-        if let Some((step, value)) = item {
-            let named = steps.iter().any(|(name, _)| name == "list-item");
-            if !named {
-                self.change("list-item".into(), |held| value.unwrap_or(held + step));
-            }
+        let steps: Vec<_> = pairs("counter-increment").collect();
+        if own.item && steps.iter().all(|(name, _)| name != ITEM) {
+            let step = self.held(ITEM).map_or(1.0, |held| held.step);
+            self.change(ITEM.into(), |held| held + step);
         }
         for (name, amount) in steps {
             self.change(name, |held| held + amount);
         }
-        for (name, amount) in pairs(values, "counter-set") {
+        if let Some(value) = own.value {
+            self.change(ITEM.into(), |_| value);
+        }
+        for (name, amount) in pairs("counter-set") {
             self.change(name, |_| amount);
         }
+        let number = self.held(ITEM).filter(|_| own.item)?.amount;
+        let number = number.clamp(-MOST, MOST) as i64;
+        Some(number - std::mem::replace(&mut self.told, number))
     }
 
     pub fn words(
@@ -132,8 +171,8 @@ impl Counting {
             } else if let Some(name) = part["count"].as_str() {
                 let style = part["style"].as_str().unwrap_or("decimal");
                 let scopes = self.scopes.iter().flatten();
-                let held = scopes.filter(|(known, _)| known == name);
-                let mut held: Vec<f64> = held.map(|(_, amount)| *amount).collect();
+                let held = scopes.filter(|held| held.name == name);
+                let mut held: Vec<f64> = held.map(|held| held.amount.max(-MOST)).collect();
                 if held.is_empty() {
                     held.push(0.0);
                 }
@@ -246,7 +285,6 @@ fn counted(style: &str, amount: f64) -> String {
         "square" => "▪".into(),
         "disclosure-open" => "▾".into(),
         "disclosure-closed" => "▸".into(),
-        "decimal-leading-zero" if number < 0 => format!("-{:02}", -number),
         "decimal-leading-zero" => format!("{number:02}"),
         "lower-alpha" | "lower-latin" if number > 0 => lettered(number, LATIN),
         "upper-alpha" | "upper-latin" if number > 0 => lettered(number, LATIN).to_ascii_uppercase(),
