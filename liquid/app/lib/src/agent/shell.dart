@@ -1689,7 +1689,10 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                   ),
                   projects: _hostPane((host) => ProjectsPane(host: host)),
                   sourceControl: _hostPane(
-                    (host) => SourceControlPane(host: host),
+                    (host) => SourceControlPane(
+                      host: host,
+                      onSaved: () => widget.state?.sourceControlSaved.value++,
+                    ),
                   ),
                   worktrees: _hostPane((host) => WorktreesPane(host: host)),
                   labs: _hostPane((host) => LabsPane(host: host)),
