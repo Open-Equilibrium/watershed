@@ -9,7 +9,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'comments_kit.dart';
 import 'fake_backend.dart' hide threadOf;
 import 'focus_kit.dart';
-import 'issues_page_test.dart' show detailOf;
+import 'messages_issues_test.dart' show detailOf;
 import 'pull_request_detail_test.dart' show threadOf;
 
 typedef CommentCase = ({

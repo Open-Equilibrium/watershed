@@ -156,7 +156,7 @@ List<CommandAction> threadActions(
         'Restart agent session',
         thread.restartSession,
       ),
-    if (state.otherGitHosts.any) ...[
+    if (state.gitHosts.any) ...[
       page(LucideIcons.gitPullRequest, 'Pull requests', .pullRequests),
       page(LucideIcons.circleDot, 'Issues', .issues),
     ],

@@ -27,12 +27,20 @@ pub(super) fn github_repository_of(project: &Value) -> Option<String> {
         .and_then(|_| repository_of(project))
 }
 
+const MOVED: &str = "The Git remote of this project changed since the list was read. Refresh the list and try again.";
+
 impl Git {
-    pub(super) fn project_in<'a>(&self, shell: &'a Value) -> Option<&'a Value> {
-        let Some(thread) = &self.thread else {
-            return project_at(shell, &self.cwd);
+    pub(super) fn project_in<'a>(&self, shell: &'a Value) -> Result<Option<&'a Value>, String> {
+        let project = match &self.thread {
+            None => project_at(shell, &self.cwd),
+            Some(thread) => each(&shell["snapshot"]["threads"])
+                .find(|t| t["id"] == thread.as_str())
+                .and_then(|t| projects_of(shell).find(|p| p["id"] == t["projectId"])),
         };
-        let thread = each(&shell["snapshot"]["threads"]).find(|t| t["id"] == thread.as_str())?;
-        projects_of(shell).find(|p| p["id"] == thread["projectId"])
+        let now = project.map(|p| &p["repositoryIdentity"]["locator"]["remoteUrl"]);
+        match &self.remote {
+            Some(listed) if now.is_none_or(|now| now != listed) => Err(MOVED.to_owned()),
+            _ => Ok(project),
+        }
     }
 }

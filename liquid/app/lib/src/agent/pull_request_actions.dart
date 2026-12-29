@@ -268,6 +268,11 @@ class _PullRequestMoreMenuState() extends State<PullRequestMoreMenu> {
 
   bool _can(String action) => widget.detail.actions.contains(action);
 
+  MenuRow? _denied(String action, String label, IconData icon) =>
+      widget.detail.state == 'open' && widget.detail.may.denied.contains(action)
+      ? MenuRow(label: label, icon: icon, disabledReason: 'No write access')
+      : null;
+
   Future<void> _run(String action, {String? mergeMethod}) =>
       runPullRequestActionFor(
         widget.state,
@@ -476,6 +481,7 @@ class _PullRequestMoreMenuState() extends State<PullRequestMoreMenu> {
             icon: LucideIcons.gitMerge,
             mergeMethod: method,
           ),
+        ?_denied('merge', 'Merge', LucideIcons.gitMerge),
         if (methods) ...[
           if (draftToggle || mergeNow || enableAutoMerge) const MenuDivider(),
           for (final allowed in detail.mergeMethods)
@@ -536,6 +542,15 @@ class _PullRequestMoreMenuState() extends State<PullRequestMoreMenu> {
             icon: LucideIcons.undo2,
             danger: true,
           ),
+        ],
+        if (_denied(
+              'close',
+              'Close ${terms.singular}',
+              LucideIcons.gitPullRequestClosed,
+            )
+            case final close?) ...[
+          const MenuDivider(),
+          close,
         ],
         if (!open && _can('delete-branch')) ...[
           const MenuDivider(),

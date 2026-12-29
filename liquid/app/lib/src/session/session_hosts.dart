@@ -7,47 +7,42 @@ typedef GitScope = ({
   String? environment,
   String? project,
   List<String> projects,
-  GitBackend? own,
+  String? forge,
+  Map<String, String> remotes,
 });
 
 class GitPages(final SessionState _state) {
-  final _opened = <(String?, String), (HostBackend, GitBackend)>{};
-  var _fresh = true;
+  final _opened = <(String?, String, String), (HostBackend, GitBackend)>{};
 
-  Future<GitScope?> scope() {
-    final fresh = _fresh;
-    _fresh = false;
-    return _state._gitScope(fresh: fresh);
-  }
+  Future<GitScope?> scope() => _state._gitScope();
 
-  GitBackend checkout(GitScope scope, [String? root]) {
-    if (scope.own case final own? when own.open) return own;
-    final at = root ?? scope.project ?? scope.projects.first;
+  GitBackend checkout(GitScope scope, String at) {
     final host = _state._agents.at(scope.address, scope.environment);
     if (host == null) return .unanswered();
-    final key = (scope.address, at);
+    final remote = scope.remotes[at] ?? '';
+    final key = (scope.address, at, remote);
     if (_opened[key] case (final from, final git) when identical(from, host)) {
       return git;
     }
     _opened[key]?.$2.close();
-    final git = host.listedGit(at);
+    final git = host.listedGit(at, remote: remote);
     _opened[key] = (host, git);
     return git;
   }
 
-  Future<List<String>> rootsOf(
+  Future<Map<String, String>> remotesOf(
     BridgeSourceRepository repository,
     String? address,
   ) async {
     final wanted = keyOf(repository);
-    return [
+    return {
       for (final project
           in await _state._agents[address]?.gitProjects() ??
               const <BridgeHostProject>[])
         if (githubRemoteOf(project.remoteUrl) case final remote?
             when keyOf(remote) == wanted)
-          project.root,
-    ];
+          project.root: project.remoteUrl!,
+    };
   }
 
   Future<RepositoryCheckout?> repository(
@@ -55,14 +50,16 @@ class GitPages(final SessionState _state) {
     String? address,
   ) async {
     final environment = _state.environmentOf(address);
-    final root = (await rootsOf(repository, address)).firstOrNull;
+    final remotes = await remotesOf(repository, address);
+    final root = remotes.keys.firstOrNull;
     if (root == null) return null;
     final git = checkout((
       address: address,
       environment: environment,
       project: root,
       projects: [root],
-      own: null,
+      forge: 'github',
+      remotes: remotes,
     ), root);
     return (git: git, address: address, environment: environment, root: root);
   }
@@ -390,57 +387,55 @@ extension SessionHosts on SessionState {
       if (known == null) rethrow;
       return known;
     }
-    if (projects.any((project) => githubRemoteOf(project.remoteUrl) != null)) {
-      githubProjects.value = true;
-    }
-    final roots = [
-      for (final project in projects)
-        if (githubRemoteOf(project.remoteUrl) == null) project.root,
-    ];
+    final roots = [for (final project in projects) project.root];
     if (!current()) return roots;
+    _gitRemotes[address] = {
+      for (final project in projects) project.root: ?project.remoteUrl,
+    };
     _gitProjects[address] = roots;
-    await otherGitHosts.mark(address, roots.isNotEmpty);
+    await gitHosts.mark(address, roots.isNotEmpty);
     return roots;
   }
 
   GitPages gitPages() => GitPages(this);
 
-  Future<GitScope?> _gitScope({required bool fresh}) async {
+  Future<GitScope?> _gitScope() async {
     final git = thread.git.value;
     final root = composerRoot;
     final address = viewAddress;
     final host = thread.viewHost;
     if (host == null) return null;
     final environment = _agents.environmentAt(host);
-    if (root != null && await inGitRepository(git) && !await _onGitHub(git)) {
+    final single = root != null && await inGitRepository(git);
+    final roots = await _readGitProjects(address, host);
+    final remotes = {...?_gitRemotes[address]};
+    if (single) {
       return (
         address: address,
         environment: environment,
         project: root,
         projects: const <String>[],
-        own: git.backend,
+        forge: await _forgeOf(git),
+        remotes: remotes,
       );
     }
-    final known = _gitProjects[address];
-    final roots = fresh || known == null
-        ? await _readGitProjects(address, host)
-        : known;
     if (roots.isEmpty) return null;
     return (
       address: address,
       environment: environment,
       project: null,
       projects: roots,
-      own: null,
+      forge: null,
+      remotes: remotes,
     );
   }
 
-  Future<bool> _onGitHub(GitState git) async {
+  Future<String?> _forgeOf(GitState git) async {
     try {
       final status = git.status.value ?? await git.backend.status();
-      return status.provider?.toLowerCase() == 'github';
+      return status.provider;
     } on Object {
-      return false;
+      return null;
     }
   }
 
@@ -476,7 +471,8 @@ extension SessionHosts on SessionState {
     _setProblem(address, null);
     unawaited(sidebar.forgetHost(address, hostAddresses));
     _gitProjects.remove(address);
-    unawaited(otherGitHosts.mark(address, false));
+    _gitRemotes.remove(address);
+    unawaited(gitHosts.mark(address, false));
     for (final state in together) {
       state._checkoutIfIdle(address);
     }

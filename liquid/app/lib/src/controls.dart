@@ -761,6 +761,7 @@ class const LiquidIconButton({
   final bool spinning = false,
   final String? disabledReason,
   final FocusNode? focusNode,
+  final double size = WsMetrics.sizeButton,
 }) extends StatelessWidget {
   this
     : assert(
@@ -793,7 +794,7 @@ class const LiquidIconButton({
         shape: const CircleBorder(),
         fill: on && enabled ? ws.accentSubtle : null,
         child: SizedBox.square(
-          dimension: WsMetrics.sizeButton,
+          dimension: size,
           child: Stack(
             alignment: .center,
             children: [

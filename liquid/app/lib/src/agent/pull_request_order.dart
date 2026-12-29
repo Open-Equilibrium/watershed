@@ -9,10 +9,10 @@ enum PullRequestSort(final String label) {
   ready('Merge readiness'),
   blocked('Blocked on me'),
   updated('Recently updated'),
-  newest('Newest shown'),
-  oldest('Oldest shown'),
-  largest('Largest shown'),
-  smallest('Smallest shown');
+  newest('Newest'),
+  oldest('Oldest'),
+  largest('Largest'),
+  smallest('Smallest');
 
   bool get measures => this == ready || this == largest || this == smallest;
 
@@ -72,16 +72,17 @@ int _knownFirst(int? a, int? b, int Function(int a, int b) compare) =>
 int _first(Iterable<int> comparisons) =>
     comparisons.firstWhere((compared) => compared != 0, orElse: () => 0);
 
-List<PullRequestSummary> sortPullRequests(
-  List<PullRequestSummary> pulls,
-  PullRequestSort sort, {
-  required PullRequestSize size,
-  PullRequestGroup group = .others,
-}) {
-  int Function(PullRequestSummary, PullRequestSummary) tiered(
-    int Function(PullRequestSummary pull) tier,
-  ) =>
-      (a, b) => _first([tier(a).compareTo(tier(b)), _recency(a, b)]);
+int _blockedRank(PullRequestSummary pull) =>
+    switch (PullRequestGroup.of(pull)) {
+      .authored => authorPriority(pull),
+      .reviewRequested => pull.state == 'open' ? 10 : 11,
+      .others => 20,
+    };
+
+Comparator<PullRequestSummary> pullRequestOrder(
+  PullRequestSort sort,
+  PullRequestSize size,
+) {
   int measured(
     PullRequestSummary a,
     PullRequestSummary b,
@@ -92,36 +93,21 @@ List<PullRequestSummary> sortPullRequests(
     _recency(a, b),
   ]);
   int? created(PullRequestSummary pull) => _time(pull.created);
-  final compare = switch (sort) {
-    .ready => (PullRequestSummary a, PullRequestSummary b) => _first([
+  return switch (sort) {
+    .ready => (a, b) => _first([
       mergeReadiness(a).compareTo(mergeReadiness(b)),
       measured(a, b, size, 1),
     ]),
-    .blocked => switch (group) {
-      .authored => tiered(authorPriority),
-      .reviewRequested => tiered((pull) => pull.state == 'open' ? 0 : 1),
-      .others => null,
-    },
-    .updated => null,
+    .blocked => (a, b) => _first([
+      _blockedRank(a).compareTo(_blockedRank(b)),
+      _recency(a, b),
+    ]),
+    .updated => _recency,
     .newest => (a, b) => measured(a, b, created, -1),
     .oldest => (a, b) => measured(a, b, created, 1),
     .largest => (a, b) => measured(a, b, size, -1),
     .smallest => (a, b) => measured(a, b, size, 1),
   };
-  if (compare == null) return pulls;
-  final sorted = [...pulls];
-  mergeSort(sorted, compare: compare);
-  return sorted;
-}
-
-Map<PullRequestGroup, List<PullRequestSummary>> groupPullRequests(
-  List<PullRequestSummary> pulls,
-) {
-  final groups = <PullRequestGroup, List<PullRequestSummary>>{};
-  for (final pull in pulls) {
-    (groups[PullRequestGroup.of(pull)] ??= []).add(pull);
-  }
-  return {for (final group in PullRequestGroup.values) group: ?groups[group]};
 }
 
 typedef _Measured = ({String updated, LineCount? lines});

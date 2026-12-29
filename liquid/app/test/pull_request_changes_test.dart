@@ -464,6 +464,22 @@ void main() {
     expect(shown.notice.value?.text, 'Workflows approved');
   });
 
+  testWidgets('Merge and Close are dimmed with the reason when the person may '
+      'not do them', (tester) async {
+    await pump(
+      tester,
+      pullRequestDetailOf(can: abilitiesOf(denied: const ['merge', 'close'])),
+    );
+    await tap(tester, find.byKey(const Key('pull request menu')));
+    for (final label in ['Merge', 'Close pull request']) {
+      final row = find.ancestor(
+        of: find.text(label),
+        matching: find.byTooltip('No write access'),
+      );
+      expectOne(row);
+    }
+  });
+
   testWidgets('Close with comment posts the comment first and closes only '
       'after it, once', (tester) async {
     final git = await pump(

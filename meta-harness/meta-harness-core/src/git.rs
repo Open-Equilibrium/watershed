@@ -54,6 +54,7 @@ pub struct Git {
     client: Client,
     cwd: String,
     thread: Option<String>,
+    remote: Option<String>,
 }
 
 impl Git {
@@ -62,6 +63,14 @@ impl Git {
             client,
             cwd,
             thread,
+            remote: None,
+        }
+    }
+
+    pub(crate) fn listed(self, remote: String) -> Self {
+        Self {
+            remote: Some(remote),
+            ..self
         }
     }
 
@@ -80,6 +89,9 @@ impl Git {
     }
 
     async fn call(&self, tag: &str, fields: Value) -> Result<Value, String> {
+        if self.remote.is_some() {
+            self.project_in(&*crate::host::shell_snapshot(&self.client).await?)?;
+        }
         self.client.call(tag, self.payload(fields)).await
     }
 }

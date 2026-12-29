@@ -12,11 +12,13 @@ import 'package:liquid/src/system_open.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/repository_list.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
+import 'package:liquid/src/workspace/source_place.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'issues_page_test.dart' show detailOf, issueOf;
+import 'messages_kit.dart' show pickIn;
+import 'messages_issues_test.dart' show detailOf, issueOf;
 import 'repository_kit.dart';
 
 const _root = '/work/watershed';
@@ -83,12 +85,15 @@ void main() {
       tester,
       Scaffold(
         body: RepositoryListPage(
-          state: workspace,
           open: core.page(list: list, peek: peek),
-          session: session,
-          reads: reads,
-          onChangeRepository: () {},
-          onRemoveSource: () {},
+          place: () => SourcePlace(
+            state: workspace,
+            open: core.page(list: list, peek: peek),
+            session: session,
+            reads: reads,
+            onChangeRepository: () {},
+            onRemoveSource: () {},
+          ),
         ),
       ),
     );
@@ -99,9 +104,9 @@ void main() {
       'readable', (tester) async {
     await pump(tester, tabs: [sourceTabOf(.pullRequests, 'Open')]);
     for (final (width, last, left) in [
-      (1700.0, 'Created', null),
+      (1900.0, 'Created', null),
       (1100.0, 'Checks', 'Created'),
-      (420.0, '#', 'Status'),
+      (500.0, '#', 'Status'),
     ]) {
       await tester.binding.setSurfaceSize(Size(width, 900));
       await tester.pumpAndSettle();
@@ -129,7 +134,13 @@ void main() {
 
   testWidgets('a list opened for a row shows it in the peek, which stays '
       'closed when the sidebar refreshes the list', (tester) async {
-    await pump(tester, peek: PullRequestRow(prOf(218, 'Rate limit headers')));
+    await pump(
+      tester,
+      peek: PullRequestRow(
+        prOf(218, 'Rate limit headers'),
+        environment: 'env-mac',
+      ),
+    );
     expect(_peekHeader('#218'), findsOne);
     await tap(tester, find.byTooltip('Close'));
     workspace.reread(core.source);
@@ -151,7 +162,7 @@ void main() {
       'a row menu',
       (WidgetTester tester) async {
         await _hover(tester, 'Rate limit headers');
-        await tap(tester, find.byKey(const Key('row menu 218')));
+        await tap(tester, rowMenuOf(218));
         await tap(tester, find.text('Fix findings'));
       },
     ),
@@ -186,15 +197,31 @@ void main() {
     });
   }
 
+  testWidgets('an open row menu stays with its row when another repository’s '
+      'row with the same number takes its place', (tester) async {
+    PullRequestSummary seventh(String repository) =>
+        prOf(7, repository, repository: 'acme/$repository');
+    git.listed = [seventh('api'), seventh('web')];
+    await pump(tester);
+    await tester.binding.setSurfaceSize(const Size(400, 900));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('More').first);
+    git.listed = [seventh('web'), seventh('api')];
+    workspace.reread(core.source);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Open in browser'));
+    expect(opened, ['https://github.com/acme/api/pull/7']);
+  });
+
   testWidgets('a prompt from a row menu goes to the thread it was asked in, '
       'although another one was opened meanwhile', (tester) async {
     await pump(tester);
     await session.loadStart();
     await session.openThread('thread-1', root: _root);
     await tester.pumpAndSettle();
-    final gate = reads.checkoutGate = Completer<void>();
+    final gate = git.gates['pullRequest'] = Completer<void>();
     await _hover(tester, 'Fix login timeout');
-    await tap(tester, find.byKey(const Key('row menu 212')));
+    await tap(tester, rowMenuOf(212));
     await tap(tester, find.text('Explain this PR'));
 
     await session.openThread('thread-2', root: _root);
@@ -237,10 +264,10 @@ void main() {
     final mouse = await tester.createGesture(kind: .mouse);
     addTearDown(mouse.removePointer);
     await mouse.addPointer(location: .zero);
-    Future<double> fixIn(String title, String number) async {
+    Future<double> fixIn(String title, int number) async {
       await mouse.moveTo(tester.getCenter(find.text(title)));
       await tester.pumpAndSettle();
-      await tap(tester, find.byKey(Key('row menu $number')));
+      await tap(tester, rowMenuOf(number));
       final opacity = tester
           .widget<Opacity>(
             find
@@ -255,8 +282,8 @@ void main() {
       return opacity;
     }
 
-    expect(await fixIn('Fix login timeout', '212'), lessThan(1));
-    expect(await fixIn('Rate limit headers', '218'), 1);
+    expect(await fixIn('Fix login timeout', 212), lessThan(1));
+    expect(await fixIn('Rate limit headers', 218), 1);
   });
 
   testWidgets(
@@ -281,11 +308,7 @@ void main() {
     await pump(tester);
     await tap(tester, find.text('Fix login timeout'));
     final listed = git.calls.where((call) => call.startsWith('list')).length;
-    await tap(tester, find.text('Columns'));
-    await tap(
-      tester,
-      inside(find.byKey(const Key('table query menu')), find.text('Checks')),
-    );
+    await pickIn(tester, 'columns', ['Checks']);
     expect(_peek, findsOne);
     expect(
       git.calls.where((call) => call.startsWith('list')),
@@ -446,7 +469,7 @@ void main() {
     hostGit.issueDetails['97'] = detailOf(summary: csv);
     await pump(tester, list: .issues, tabs: [sourceTabOf(.issues, 'All')]);
     await _hover(tester, 'CSV export breaks on commas');
-    await tap(tester, find.byKey(const Key('row menu 97')));
+    await tap(tester, rowMenuOf(97));
     await tap(tester, find.text('Start thread from this issue'));
     expect(session.thread.draft, isTrue);
     expect(session.thread.startRoot.value, _root);
@@ -477,7 +500,7 @@ void main() {
   ) async {
     await pump(tester);
     await _hover(tester, 'Fix login timeout');
-    await tap(tester, find.byKey(const Key('row menu 212')));
+    await tap(tester, rowMenuOf(212));
     await tester.tap(find.text('Checkout…'));
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();

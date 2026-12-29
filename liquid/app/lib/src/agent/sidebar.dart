@@ -207,11 +207,11 @@ class const Sidebar({
       ],
       [
         ValueListenableBuilder(
-          valueListenable: state.otherGitHosts,
+          valueListenable: state.gitHosts,
           builder: (context, _, _) => Column(
             crossAxisAlignment: .stretch,
             children: [
-              if (state.otherGitHosts.any) ...[
+              if (state.gitHosts.any) ...[
                 page(
                   LucideIcons.gitPullRequest,
                   'Pull requests',

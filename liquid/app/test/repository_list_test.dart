@@ -3,19 +3,23 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/issue_views.dart';
 import 'package:liquid/src/agent/pull_request_checks.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/device_views.dart';
+import 'package:liquid/src/workspace/list_place.dart';
 import 'package:liquid/src/workspace/repository_columns.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
+import 'package:liquid/src/workspace/repository_sections.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'messages_kit.dart' show closeMenu, pickIn;
+import 'messages_pull_requests_test.dart' show summaryOf;
 import 'repository_kit.dart';
 
 List<BridgeSourceTab> _pullTabs() => [
@@ -50,9 +54,6 @@ IssueSummary _issue(
   assignees: assignees,
   comments: 0,
 );
-
-Finder _inMenu(String text) =>
-    inside(find.byKey(const Key('table query menu')), find.text(text));
 
 List<BridgeSourceTab> _issueTabs() => [
   sourceTabOf(.issues, 'Open', [('state', 'open')]),
@@ -141,7 +142,7 @@ void main() {
       'above them, without moving the focused row', (h) async {
     await h.mount();
     await h.tap(find.text('Fix login timeout'));
-    final before = h.tester.getTopLeft(find.byKey(const Key('row 212')));
+    final before = h.tester.getTopLeft(rowOf(212));
     git.listed = [
       prOf(215, 'Add CSV export'),
       prOf(212, 'Fix login timeout'),
@@ -150,7 +151,7 @@ void main() {
     await h.refresh();
     expectNone(find.text('Add CSV export'));
     expectOne(find.text('1 new pull request'));
-    expect(h.tester.getTopLeft(find.byKey(const Key('row 212'))), before);
+    expect(h.tester.getTopLeft(rowOf(212)), before);
     await h.tap(find.text('1 new pull request'));
     expectOne(find.text('Add CSV export'));
     expectNone(find.text('1 new pull request'));
@@ -193,7 +194,7 @@ void main() {
       ReadProblem.unreachable,
       null,
       null,
-      'Can’t reach This Mac.',
+      'Can’t reach This Mac. Showing the last pull requests loaded.',
       ['Retry'],
       true,
     ),
@@ -335,7 +336,7 @@ void main() {
     await h.mount();
     await h.tap(find.text('Load more pull requests'));
     expectOne(find.text('Older work'));
-    expectOne(find.byKey(const Key('row 212')));
+    expectOne(rowOf(212));
   });
 
   listTest('a refresh after Load more keeps the loaded rows and their '
@@ -373,16 +374,137 @@ void main() {
     final list = RepositoryList();
     addTearDown(list.dispose);
     return list..bind(
-      reads: reads,
-      repository: watershedRepository,
-      environment: 'env-mac',
+      RepositoryScope(reads, watershedRepository, 'env-mac'),
       onNotFound: () {},
     );
   }
 
   List<String> keysOf(RepositoryList list) => [
-    for (final row in list.rows) row.key,
+    for (final row in list.rows) row.target.item,
   ];
+
+  test('a checkout that answers after the host changed is dropped with its '
+      'rows', () async {
+    final list = boundList();
+    final late = reads.checkoutGate = Completer<void>();
+    final old = list.refresh(query);
+    reads.checkoutGate = null;
+    list.bind(
+      RepositoryScope(reads, watershedRepository, 'env-build'),
+      onNotFound: () {},
+    );
+    await list.refresh(query);
+    late.complete();
+    await old;
+    expect(list.checkout?.environment, 'env-build');
+  });
+
+  test('rows keep the checkout they were read from, and nothing opens in '
+      'another one', () async {
+    git
+      ..listNext = [const BridgeListCursor(key: 'page', cursor: 'next')]
+      ..listedNext = [prOf(190, 'Older work')];
+    final list = boundList();
+    await list.refresh(query);
+    final read = list.checkout!.root;
+    reads.root = '/work/clone';
+    await list.loadMore();
+    expect({for (final row in list.rows) row.target.project}, {read});
+    git.listProblems = ['GitHub is down'];
+    await list.refresh(query);
+    expect(list.rows, hasLength(3));
+    expect(list.checkout?.root, read);
+
+    final scope = RepositoryScope(reads, watershedRepository, 'env-mac');
+    final elsewhere = await scope.checkout();
+    expect((await scope.opening(list.rows.first, list.checkout)())?.root, read);
+    expect(await scope.opening(list.rows.first, elsewhere)(), isNull);
+  });
+
+  test('a refresh shows the rows in the order they were read', () async {
+    git.listed = [prOf(1, 'A'), prOf(2, 'B')];
+    final list = boundList();
+    await list.refresh(query);
+    git.listed = [prOf(2, 'B'), prOf(1, 'A')];
+    await list.refresh(query);
+    expect(keysOf(list), ['2', '1']);
+  });
+
+  test('Blocked on me sorts inside each project when projects are grouped, '
+      'and dates sort by themselves', () {
+    PullRequestSummary at(int number, String day, {String project = 'x'}) =>
+        summaryOf(
+          number: number,
+          title: '$number',
+          project: '/work/$project',
+          updated: '2026-11-${day}T10:00:00.000Z',
+        );
+    final rows = [
+      for (final summary in [
+        at(1, '01'),
+        at(2, '03', project: 'y'),
+        at(3, '02'),
+      ])
+        PullRequestRow(summary),
+    ];
+    List<String> shown(String? sort, String group) => [
+      for (final section in sectionsOf(
+        rows,
+        kind: .pullRequests,
+        sort: sort,
+        group: group,
+        size: (_) => null,
+      ))
+        [?section.heading, for (final row in section.rows) row.title].join(' '),
+    ];
+    expect(shown('blocked', 'project'), ['x 3 1', 'y 2']);
+    expect(shown(null, 'none'), ['2 3 1']);
+  });
+
+  listTest('a View tab saved before the column Changes existed does not show '
+      'it and reads no sizes', (h) async {
+    await h.mount();
+    expectNone(find.text('Changes'));
+    expect(git.measured, isEmpty);
+    await pickIn(h.tester, 'columns', ['Changes']);
+    expectOne(find.text('Changes'));
+    expect(git.measured, [212, 218]);
+  });
+
+  listTest('filters picked one after another stay, and a late save selects no '
+      'View tab', (h) async {
+    await h.mount();
+    final slow = h.core.holds['update_source_tab'] = Completer<void>();
+    await pickIn(h.tester, 'filter', ['Review', 'Approved']);
+    await pickIn(h.tester, 'filter', ['Checks', 'Failing']);
+    await h.tap(find.text('Closed'));
+    h.core.holds.clear();
+    slow.complete();
+    await h.tester.pumpAndSettle();
+    expect(git.calls.last, 'list closed all');
+    expect(h.core.tabsOf(.pullRequests).first.setup.filters, hasLength(3));
+  });
+
+  listTest(
+    'a read of the View tabs that waited for one save does not take back '
+    'the next one',
+    (h) async {
+      await h.mount();
+      final first = h.core.holds['update_source_tab'] = Completer<void>();
+      await pickIn(h.tester, 'filter', ['Review', 'Approved']);
+      h.workspace.reread(h.core.source);
+      await h.tester.pumpAndSettle();
+      await pickIn(h.tester, 'filter', ['Checks', 'Failing']);
+      final second = h.core.holds['update_source_tab'] = Completer<void>();
+      first.complete();
+      await h.tester.pumpAndSettle();
+      await pickIn(h.tester, 'filter', ['State', 'Closed']);
+      h.core.holds.clear();
+      second.complete();
+      await h.tester.pumpAndSettle();
+      expect(h.core.tabsOf(.pullRequests).first.setup.filters, hasLength(3));
+    },
+  );
 
   test('a row closed while a new one arrives leaves the list', () async {
     git.listed = [prOf(1, 'A'), prOf(2, 'B'), prOf(3, 'C')];
@@ -418,7 +540,7 @@ void main() {
           0,
         ),
         ('6 opened', [f, a], [b, c, e], ['1', '2', '3', '5'], 1),
-        ('5 moved up, 6 opened', [f, e], [a, b, c], ['1', '2', '3', '5'], 1),
+        ('5 moved up, 6 opened', [f, e], [a, b, c], ['5', '1', '2', '3'], 1),
         ('6 and 7 opened', [g, f], [a, b, c, e], ['1', '2', '3', '5'], 2),
         (
           '2 read twice while moving',
@@ -553,9 +675,11 @@ void main() {
     final list = RepositoryList();
     addTearDown(list.dispose);
     void bindTo(String name) => list.bind(
-      reads: reads,
-      repository: BridgeSourceRepository(owner: 'acme', name: name),
-      environment: 'env-mac',
+      RepositoryScope(
+        reads,
+        BridgeSourceRepository(owner: 'acme', name: name),
+        'env-mac',
+      ),
       onNotFound: () {},
     );
     bindTo('api');
@@ -574,9 +698,7 @@ void main() {
       final list = RepositoryList(limitWait: const Duration(milliseconds: 1));
       addTearDown(list.dispose);
       list.bind(
-        reads: reads,
-        repository: watershedRepository,
-        environment: 'env-mac',
+        RepositoryScope(reads, watershedRepository, 'env-mac'),
         onNotFound: () {},
       );
       await list.refresh(query);
@@ -594,9 +716,7 @@ void main() {
     cache.stuckSources.addListener(() => changes++);
     final list = cache.of('source-1/pullRequests/open')
       ..bind(
-        reads: reads,
-        repository: watershedRepository,
-        environment: 'env-mac',
+        RepositoryScope(reads, watershedRepository, 'env-mac'),
         onNotFound: () {},
       );
     await list.refresh(query);
@@ -723,8 +843,7 @@ void main() {
     h,
   ) async {
     await h.mount();
-    await h.tap(find.text('Filter'));
-    await h.tap(_inMenu('Approved'));
+    await pickIn(h.tester, 'filter', ['Review', 'Approved']);
 
     expect(h.core.savedSetups, hasLength(1));
     final open = h.core.tabsOf(.pullRequests).first;
@@ -754,15 +873,27 @@ void main() {
       ]
       ..sizes[1] = const LineCount(added: 90, removed: 10)
       ..sizes[3] = const LineCount(added: 1, removed: 0);
-    await h.mount();
+    await h.mount(
+      tabs: [
+        const BridgeSourceTab(
+          id: '',
+          list: .pullRequests,
+          name: 'Open',
+          setup: BridgeSourceTabSetup(
+            filters: [],
+            hidden: ['changes'],
+            order: [],
+          ),
+        ),
+      ],
+    );
     expect(git.measured, isEmpty);
     await h.tap(find.byKey(const Key('sort')));
     await h.tap(find.text('Merge readiness'));
     expect(h.core.savedSetups.single.sort, 'ready');
     expect(git.measured, [1, 2, 3]);
     final tops = [
-      for (final number in [3, 1, 2])
-        h.tester.getTopLeft(find.byKey(Key('row $number'))).dy,
+      for (final number in [3, 1, 2]) h.tester.getTopLeft(rowOf(number)).dy,
     ];
     expect(tops, [...tops]..sort());
     expectOne(find.text('Checks failing'));
@@ -773,13 +904,12 @@ void main() {
     final rows = [
       for (final number in [100, 9, 10]) IssueRow(_issue(number, 'Issue')),
     ]..sort((a, b) => compareRows('number', a, b));
-    expect([for (final row in rows) row.key], ['9', '10', '100']);
+    expect([for (final row in rows) row.target.item], ['9', '10', '100']);
   });
 
   listTest('a column hidden on a View tab is saved on that tab', (h) async {
     await h.mount();
-    await h.tap(find.text('Columns'));
-    await h.tap(_inMenu('Checks'));
+    await pickIn(h.tester, 'columns', ['Checks']);
 
     expect(h.core.savedSetups.single.hidden, ['checks']);
     expectNone(find.text('Checks'));
@@ -821,11 +951,11 @@ void main() {
       ),
     ]);
     await h.mount(list: .issues, tabs: _issueTabs());
-    await h.tap(find.text('Filter'));
-
-    expectOne(_inMenu('bug'));
-    expectOne(_inMenu('ana'));
-    expectOne(_inMenu('Mentioning me'));
+    await pickIn(h.tester, 'filter', ['Labels']);
+    expect(find.text('bug'), findsNWidgets(2));
+    await closeMenu(h.tester);
+    await pickIn(h.tester, 'filter', ['Assignee']);
+    expect(find.text('ana'), findsNWidgets(2));
   });
 
   listTest('a label chosen for an Issues View tab is saved on it and sent '
@@ -834,8 +964,7 @@ void main() {
       _issue(97, 'Export breaks on commas', labels: ['bug']),
     ]);
     await h.mount(list: .issues, tabs: _issueTabs());
-    await h.tap(find.text('Filter'));
-    await h.tap(_inMenu('bug'));
+    await pickIn(h.tester, 'filter', ['Labels', 'bug']);
 
     expect(h.core.savedSetups.single.filters, [
       const BridgeSourceFilter(field: 'state', value: 'open'),
@@ -848,8 +977,7 @@ void main() {
     h,
   ) async {
     await h.mount(list: .issues, tabs: _issueTabs());
-    await h.tap(find.text('Filter'));
-    await h.tap(_inMenu('Mentioning me'));
+    await pickIn(h.tester, 'filter', ['Involvement', 'Mentioning me']);
 
     expect(git.calls.last, 'issues open mentioned');
   });
@@ -906,7 +1034,7 @@ void main() {
   listTest('the Branches list names its rows branches', (h) async {
     git.remoteBranchList = const [];
     await h.mount(list: .branches, tabs: [sourceTabOf(.branches, 'All')]);
-    expectOne(find.text('Search branches…'));
+    expectOne(find.text('Search branches'));
     expectOne(find.text('No branches yet.'));
   });
 
@@ -1045,7 +1173,7 @@ void main() {
     git.listed = [prOf(230, 'Slow tests', checksState: 'pending')];
     await h.mount();
     final (icon, _) = rollupIcon('pending', .light);
-    final row = find.byKey(const Key('row 230'));
+    final row = rowOf(230);
     expect(
       inside(row, find.byIcon(icon)),
       findsNWidgets(2),
@@ -1103,7 +1231,7 @@ void main() {
       await h.tester.pump();
       final focus = FocusManager.instance.primaryFocus?.context;
       final stop = focus?.findAncestorWidgetOfExactType<InkWell>()?.key;
-      if (stop == const Key('new rows') || stop == const Key('row 212')) {
+      if (stop == const Key('new rows') || stop is ValueKey<RowTarget>) {
         reached.add(stop);
       }
     }
@@ -1112,17 +1240,21 @@ void main() {
 
   listTest('+ on Issues offers the issue views saved on this device, each '
       'becoming a View tab once', (h) async {
-    issueViews.value = [
-      (
-        name: 'Mine',
-        filters: const IssueFilters(
-          state: 'all',
-          involvement: 'assigned',
-          assignee: 'akim',
-        ),
-      ),
-    ];
-    addTearDown(() => issueViews.value = const []);
+    issueViews.restore({
+      'seeded': true,
+      'views': [
+        {
+          'name': 'Mine',
+          'filters': {
+            'state': 'all',
+            'involvement': 'assigned',
+            'assignee': 'akim',
+            'query': 'stays here',
+          },
+        },
+      ],
+    });
+    addTearDown(() => issueViews.restore(null));
     await h.mount(
       list: .issues,
       tabs: [
@@ -1140,7 +1272,8 @@ void main() {
       {for (final filter in added.setup.filters) filter.field: filter.value},
       {'state': 'all', 'involvement': 'assigned', 'assignee': 'akim'},
     );
-    expectNone(find.byKey(const Key('view add')));
+    await h.tap(find.byKey(const Key('view add')));
+    expectNone(find.text('Saved on this device'));
     expect(git.calls.where((call) => call.startsWith('issues')), hasLength(2));
   });
   testWidgets('a repository that is gone or not visible offers Change '

@@ -841,6 +841,10 @@ impl AgentHost {
         Ok(GitCheckout::new(self.host.git(Path::new(&root))?))
     }
 
+    pub fn listed_git(&self, root: String, remote: String) -> GitCheckout {
+        GitCheckout::new(self.host.listed_git(root, remote))
+    }
+
     pub fn project(&self, root: String) -> Result<AgentProject, String> {
         let project = run(self.host.project(Path::new(&root)))?;
         Ok(AgentProject {

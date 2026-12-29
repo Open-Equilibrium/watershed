@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flterm/flterm.dart' show TerminalView;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/workspace/repository_list.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/files_panel.dart';
-import 'package:liquid/src/agent/issues_page.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/agent/usage_page.dart';
 import 'package:liquid/src/diff/diff_view.dart';
@@ -147,9 +147,9 @@ void main() {
     expectOne(find.byType(UsagePage));
     await tap(tester, find.byKey(const Key('sidebar issues')));
     expectNone(find.byType(UsagePage));
-    expectOne(find.byType(IssuesPage));
-    await tap(tester, find.byTooltip('Close'));
-    expectNone(find.byType(IssuesPage));
+    expectOne(find.byType(RepositoryListPage));
+    await tap(tester, find.byTooltip('Close issues'));
+    expectNone(find.byType(RepositoryListPage));
     await tap(tester, usage);
     await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();

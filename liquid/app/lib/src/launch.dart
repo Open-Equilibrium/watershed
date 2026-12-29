@@ -12,7 +12,7 @@ import 'rust/api/replica.dart';
 import 'settings_file.dart';
 import 'rust/api/session.dart';
 import 'session/backend.dart';
-import 'session/other_git_hosts.dart';
+import 'session/git_hosts.dart';
 import 'session/private_text.dart';
 import 'session/projects.dart';
 import 'session/session_state.dart';
@@ -35,7 +35,7 @@ Launch launchFromEnvironment(
   String? startAddress,
   ProjectList? projects,
   ChatSettingsController? chatSettings,
-  OtherGitHosts? otherGitHosts,
+  GitHosts? gitHosts,
   SidebarSettingsController? sidebar,
   PrivateText? privateText,
 }) {
@@ -49,7 +49,7 @@ Launch launchFromEnvironment(
       projects: projects ?? ProjectList(first: first),
       privateText: privateText,
       chatSettings: chatSettings,
-      otherGitHosts: otherGitHosts,
+      gitHosts: gitHosts,
       sidebar: sidebar,
       folders: home == null
           ? null

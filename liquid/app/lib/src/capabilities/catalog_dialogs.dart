@@ -6,7 +6,7 @@ import '../rust/api/capability_sets.dart';
 import '../session/agents_state.dart' show HostAgent;
 import 'area_state.dart';
 import 'catalog_changes.dart';
-import 'dialog_form.dart';
+import '../dialog_form.dart';
 import 'dialogs.dart';
 import 'sync_report.dart' show listed;
 

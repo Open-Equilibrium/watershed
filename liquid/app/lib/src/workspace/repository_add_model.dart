@@ -72,7 +72,6 @@ class RepositoryAddModel({
   required final String area,
   final String? parent,
   final bool Function()? here,
-  final bool checkGitHub = false,
   final String? source,
 }) extends ChangeNotifier {
   List<RepositoryHost> hosts = const [];
@@ -273,12 +272,6 @@ class RepositoryAddModel({
     if (_gone) return;
     hosts = [for (final host in read) ?host];
     environment = _initialHost(readThrough);
-    if (checkGitHub) {
-      checked.addAll([
-        for (final project in projects)
-          if (!isAdded(project.key)) project.key,
-      ]);
-    }
     loaded = true;
     _changed();
   }

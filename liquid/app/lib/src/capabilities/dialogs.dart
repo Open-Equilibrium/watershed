@@ -6,7 +6,7 @@ import '../controls.dart';
 import '../rust/api/capabilities_area.dart';
 import '../theme/tokens.g.dart';
 import 'area_state.dart';
-import 'dialog_form.dart';
+import '../dialog_form.dart';
 import 'how_used.dart';
 import 'sync_report.dart';
 

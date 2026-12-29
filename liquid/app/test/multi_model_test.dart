@@ -10,7 +10,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'issues_page_test.dart' show detailOf, issueOf;
+import 'messages_issues_test.dart' show detailOf, issueOf;
 import 'sets_kit.dart' show hostSetsOf;
 
 const _opus = Key('model claudeAgent claude-opus-5-5');
