@@ -10,7 +10,7 @@ import 'package:liquid/src/agent/thread_card.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
-import 'package:liquid/src/session/other_git_hosts.dart';
+import 'package:liquid/src/session/git_hosts.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_file.dart';
 
@@ -128,9 +128,7 @@ void main() {
   });
 
   testWidgets('the Pull requests and Issues rows show only while an agent '
-      'host has a Git project outside GitHub; Usage and Workflows always', (
-    tester,
-  ) async {
+      'host has a Git project; Usage and Workflows always', (tester) async {
     final bench = await showChat(
       tester,
       open: null,
@@ -138,13 +136,13 @@ void main() {
       gitProjects: [],
     );
     _expectGitRows(false);
-    for (final (project, shown) in [
-      (acmeGitProject, false),
-      (acmeGitLabProject, true),
+    for (final (projects, shown) in [
+      (const <BridgeHostProject>[], false),
+      (const [acmeGitProject], true),
     ]) {
       await bench.state.addHost(
         'build-box',
-        FakeAgentHost()..gitProjectList = [project],
+        FakeAgentHost()..gitProjectList = projects,
       );
       await tester.pumpAndSettle();
       _expectGitRows(shown);
@@ -166,10 +164,7 @@ void main() {
     final disk = _Disk({
       'hosts': ['build-box'],
     });
-    final state = SessionState(
-      null,
-      otherGitHosts: await OtherGitHosts.load(disk),
-    );
+    final state = SessionState(null, gitHosts: await GitHosts.load(disk));
     await pumpApp(tester, AgentShell(state: state), size: window);
     _expectGitRows(true);
 

@@ -774,7 +774,11 @@ void main() {
               settled: false,
             ),
         ];
-      return FakeAgentHost(git: git)
+      return FakeAgentHost(
+          session: FakeSession()
+            ..gitBackend = FakeGit(status: gitStatusOf(repository: false)),
+          git: git,
+        )
         ..environment = environment
         ..gitProjectList = [acmeGitLabProject]
         ..threadList = [

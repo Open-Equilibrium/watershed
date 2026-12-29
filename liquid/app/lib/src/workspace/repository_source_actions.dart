@@ -47,19 +47,16 @@ typedef CheckoutHost = ({String environment, String name});
 
 Future<List<CheckoutHost>> checkoutHostsOf(
   SessionState sessions,
-  BridgeSourceRepository repository,
+  String? remote,
 ) async {
-  final wanted = keyOf(repository);
+  if (remote == null) return const [];
   Future<CheckoutHost?> holding(String? address) async {
     final environment = sessions.environmentOf(address);
     if (environment == null) return null;
     try {
       final projects = await sessions.gitProjectsOf(address);
       final holds = projects.any(
-        (project) => switch (githubRemoteOf(project.remoteUrl)) {
-          final remote? => keyOf(remote) == wanted,
-          null => false,
-        },
+        (project) => remoteKeyOf(project.remoteUrl) == remote,
       );
       return holds
           ? (environment: environment, name: sessions.hostNameOf(address))

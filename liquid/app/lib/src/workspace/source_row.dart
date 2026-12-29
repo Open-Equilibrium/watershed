@@ -133,7 +133,7 @@ class _RepositorySourceRowState() extends State<_RepositorySourceRow> {
     if (_loading || sessions == null || repository == null) return;
     _loading = true;
     final (hosts, readThrough) = await (
-      checkoutHostsOf(sessions, repository),
+      checkoutHostsOf(sessions, githubKeyOf(repository)),
       widget.state.workspace.readThrough(sourceId: widget.source.id),
     ).wait;
     if (!mounted) return;

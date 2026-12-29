@@ -5,9 +5,12 @@ import '../rust/api/session.dart';
 import '../rust/api/source.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
+import 'device_views.dart' show viewNameProblem;
 import 'repository_reads.dart';
 import 'repository_rows.dart';
 import 'repository_source_actions.dart' show CheckoutHost;
+
+typedef OpenCheckout = Future<RepositoryCheckout?> Function();
 
 @immutable
 abstract class const ListScope() {
@@ -16,10 +19,23 @@ abstract class const ListScope() {
   String get host;
   String? get environment;
   bool get connected;
+  String? get forge => 'GitHub';
+  bool get several => false;
+  bool get mixed => false;
 
   Future<RepositoryCheckout?> checkout();
   Future<BridgeGitHubStatus> githubStatus();
   Future<List<BridgeHostThread>> threads();
+
+  List<String> projectsOf(RepositoryCheckout checkout) => [checkout.root];
+  String? projectOf(RepositoryCheckout checkout) => checkout.root;
+
+  String? unopenable(RepositoryRow row) => null;
+
+  OpenCheckout opening(RepositoryRow row, RepositoryCheckout? known) {
+    final once = known == null ? checkout() : Future.value(known);
+    return () => once;
+  }
 
   @override
   bool operator ==(Object other) => other is ListScope && other.id == id;
@@ -64,17 +80,30 @@ abstract class ListPlace() extends ChangeNotifier {
   SessionState get session;
   String get name;
   RepositoryCache get lists;
+  bool get onDevice => false;
   List<ViewCopies> copiesFor(List<BridgeSourceTab> views);
 
   Future<ListScope?> scope();
+  Widget? missing(VoidCallback retry) => null;
   String listKey(BridgeSourceTab view);
   void lost();
   Future<List<CheckoutHost>> hosts(ListScope scope);
   Future<void> readThrough(CheckoutHost host);
   List<Widget> goneActions(VoidCallback retry);
+  VoidCallback? get onSettings => null;
   void report(String problem);
 
   Future<List<BridgeSourceTab>> views();
+  String? get chosen => null;
+  void choose(BridgeSourceTab view) {}
+  bool drifted(BridgeSourceTab view) => false;
+  Future<void> keep(BridgeSourceTab view) async {}
+  String? nameProblem(
+    String name,
+    List<BridgeSourceTab> views, {
+    String? renaming,
+  }) => viewNameProblem(name, views, renaming: renaming);
+
   Future<String> add(
     String name,
     BridgeSourceTabSetup setup, {
@@ -87,5 +116,5 @@ abstract class ListPlace() extends ChangeNotifier {
   });
   Future<void> remove(BridgeSourceTab view);
   Future<void> move(String view, String? after);
-  String linkOf(BridgeSourceTab view);
+  String? linkOf(BridgeSourceTab view);
 }

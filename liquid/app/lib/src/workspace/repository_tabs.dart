@@ -17,9 +17,12 @@ class const RepositoryTabStrip({
   required final List<BridgeSourceTab> tabs,
   required final BridgeSourceTab? selected,
   required final List<ViewCopies> copies,
+  required final bool Function(BridgeSourceTab tab) drifted,
   required final ValueChanged<BridgeSourceTab> onSelect,
+  required final ValueChanged<BridgeSourceTab> onKeep,
+  required final VoidCallback onSaveCurrent,
   required final void Function(BridgeSourceTab tab, String name) onRename,
-  required final ValueChanged<BridgeSourceTab> onCopyLink,
+  required final ValueChanged<BridgeSourceTab>? onCopyLink,
   required final ValueChanged<BridgeSourceTab> onDelete,
   required final void Function(String moved, String? after) onMove,
   required final ValueChanged<BridgeSourceTab> onAddView,
@@ -44,6 +47,7 @@ class _RepositoryTabStripState()
     final tabs = widget.tabs;
     final on = identical(tab, widget.selected);
     final editing = renaming == tab.id;
+    final drifted = widget.drifted(tab);
     return QueryAnchor(
       anchor: (toggle, open) {
         void activate() =>
@@ -63,7 +67,7 @@ class _RepositoryTabStripState()
           child: editing
               ? nameEditor(const Key('view name'), TextStyle(color: ws.text))
               : Text(
-                  tab.name,
+                  drifted ? '${tab.name} *' : tab.name,
                   style: TextStyle(
                     color: on ? ws.text : ws.textMuted,
                     fontWeight: on ? WsMetrics.fwMedium : null,
@@ -77,7 +81,7 @@ class _RepositoryTabStripState()
           shown: shown,
           child: Semantics(
             label:
-                '${tab.name}, View tab ${index + 1} of ${tabs.length}${on ? ', selected' : ''}',
+                '${tab.name}, View tab ${index + 1} of ${tabs.length}${on ? ', selected' : ''}${drifted ? ', changed' : ''}',
             button: true,
             selected: on,
             excludeSemantics: !editing,
@@ -97,18 +101,29 @@ class _RepositoryTabStripState()
         );
       },
       menu: (close) => queryMenu([
+        if (drifted) ...[
+          queryChoice(
+            close,
+            LucideIcons.check,
+            'Update saved view',
+            () => widget.onKeep(tab),
+          ),
+          queryChoice(
+            close,
+            LucideIcons.rotateCcw,
+            'Discard changes',
+            () => widget.onSelect(tab),
+          ),
+          const MenuDivider(),
+        ],
         queryChoice(
           close,
           LucideIcons.pencil,
           'Rename',
           () => startRename(tab.id, tab.name),
         ),
-        queryChoice(
-          close,
-          LucideIcons.link,
-          'Copy link',
-          () => widget.onCopyLink(tab),
-        ),
+        if (widget.onCopyLink case final copy?)
+          queryChoice(close, LucideIcons.link, 'Copy link', () => copy(tab)),
         if (tabs.length > 1) ...[
           const MenuDivider(),
           queryChoice(
@@ -134,16 +149,22 @@ class _RepositoryTabStripState()
         children: [
           for (final (index, tab) in widget.tabs.indexed)
             _viewTab(ws, index, tab),
-          if (widget.copies.any((copies) => copies.views.isNotEmpty))
-            QueryAnchor(
-              anchor: (toggle, open) => LiquidIconButton(
-                key: const Key('view add'),
-                icon: LucideIcons.plus,
-                tooltip: 'Add a View tab',
-                onPressed: toggle,
+          QueryAnchor(
+            anchor: (toggle, open) => LiquidIconButton(
+              key: const Key('view add'),
+              icon: LucideIcons.plus,
+              tooltip: 'Add a View tab',
+              onPressed: toggle,
+            ),
+            menu: (close) => queryMenu([
+              queryChoice(
+                close,
+                LucideIcons.plus,
+                'Save current view…',
+                widget.onSaveCurrent,
               ),
-              menu: (close) => queryMenu([
-                for (final (:from, :views) in widget.copies) ...[
+              for (final (:from, :views) in widget.copies)
+                if (views.isNotEmpty) ...[
                   MenuHeading(from),
                   for (final view in views)
                     queryChoice(
@@ -153,8 +174,8 @@ class _RepositoryTabStripState()
                       () => widget.onAddView(view),
                     ),
                 ],
-              ]),
-            ),
+            ]),
+          ),
         ],
       ),
     );

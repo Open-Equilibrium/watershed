@@ -7,6 +7,7 @@ import '../controls.dart';
 import '../rust/api/source.dart';
 import '../session/github_remote.dart';
 import '../session/session_state.dart';
+import 'device_views.dart';
 import 'list_place.dart';
 import 'lookup.dart';
 import 'repository_reads.dart';
@@ -101,8 +102,10 @@ class SourcePlace({
   void lost() => lists.forget(_id);
 
   @override
-  Future<List<CheckoutHost>> hosts(ListScope scope) =>
-      checkoutHostsOf(session, (scope as RepositoryScope).repository);
+  Future<List<CheckoutHost>> hosts(ListScope scope) => checkoutHostsOf(
+    session,
+    githubKeyOf((scope as RepositoryScope).repository),
+  );
 
   @override
   Future<void> readThrough(CheckoutHost host) =>
@@ -125,6 +128,20 @@ class SourcePlace({
 
   @override
   List<ViewCopies> copiesFor(List<BridgeSourceTab> views) => [
+    if (kind == .pullRequests)
+      (
+        from: 'Saved on this device',
+        views: [
+          for (final view in pullRequestViews.saved)
+            if (views.every((held) => held.name != view.name))
+              BridgeSourceTab(
+                id: view.id,
+                list: kind,
+                name: view.name,
+                setup: setupForSource(kind, view.setup),
+              ),
+        ],
+      ),
     if (kind == .issues)
       (
         from: 'Saved on this device',

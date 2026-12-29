@@ -2,17 +2,18 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/git_list.dart';
 import 'package:liquid/src/agent/pull_request_order.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
-import 'package:liquid/src/agent/pull_requests_page.dart';
+import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/device_views.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'messages_kit.dart';
 
 PullRequestSummary summaryOf({
   required int number,
@@ -60,17 +61,14 @@ const siteGitProject = BridgeHostProject(
 
 void main() {
   setUp(() {
+    pullRequestViews.restore(null);
     ChatMarkdown.read = (text) => plainMarkdown(text, true);
   });
 
   late SessionState state;
 
-  Future<void> show(WidgetTester tester) => pumpApp(
-    tester,
-    Scaffold(
-      body: PullRequestsPage(state: state, onClose: () {}),
-    ),
-  );
+  Future<void> show(WidgetTester tester) =>
+      mountMessagesList(tester, state, pullRequestViews);
 
   Future<FakeGit> pumpPage(
     WidgetTester tester, {
@@ -111,17 +109,17 @@ void main() {
       );
       expect(git.calls, ['list open all']);
       expect(find.text('Add a feature'), findsOneWidget);
-      await tap(tester, find.text('Merged'));
+      await pickIn(tester, 'filter', ['State', 'Merged']);
       expect(git.calls.last, 'list merged all');
-      await tap(tester, find.text('Authored'));
+      await pickIn(tester, 'filter', ['Involvement', 'Authored']);
       expect(git.calls.last, 'list merged authored');
-      await tap(tester, find.text('Failing'));
+      await pickIn(tester, 'filter', ['Checks', 'Failing']);
       expect(git.calls.last, 'list merged authored failing');
-      await tap(tester, find.text('All').last);
+      await tap(tester, find.text('Checks: Failing'));
       expect(git.calls.last, 'list merged authored');
       await tap(tester, find.text('Refactor the parser'));
       expectOne(find.byType(PullRequestView));
-      expectOne(find.text('#9'));
+      expect(find.text('#9'), findsNWidgets(2));
       await tap(tester, find.byTooltip('Back to the list'));
       expectOne(find.text('Refactor the parser'));
     },
@@ -173,12 +171,7 @@ void main() {
       'Approved',
       'Checks passing',
     ]) {
-      final row = find.descendant(
-        of: find.byType(GitSummaryRow, skipOffstage: false),
-        matching: find.text(status, skipOffstage: false),
-        skipOffstage: false,
-      );
-      expect(row, findsOneWidget, reason: status);
+      expect(find.text(status), findsOneWidget, reason: status);
     }
   });
 
@@ -205,13 +198,8 @@ void main() {
         summaryOf(number: 6, title: 'asked', reviewRequested: true),
       ],
     );
-    List<String> titles() => [
-      for (final row in tester.widgetList<GitSummaryRow>(
-        find.byType(GitSummaryRow),
-      ))
-        row.title,
-    ];
-    expect(git.measured, [1, 2, 3, 4, 5, 6]);
+    List<String> titles() => shownRows(tester, git.listed);
+    expect(git.measured, [1, 2, 3]);
     expect(titles(), [
       'mine ready',
       'mine failing',
@@ -220,16 +208,18 @@ void main() {
       'big',
       'conflicts',
     ]);
-    expectOne(find.text('Review requested'));
-    expectOne(find.text('Others'));
-    expectOne(find.textContaining('+3 −1'));
+    expectOne(find.text('Authored  2'));
+    expectOne(find.text('Review requested  1'));
+    expectOne(find.text('Others  3'));
+    expectOne(find.text('+3'));
+    expectOne(find.text('−1'));
 
     await tap(tester, find.byKey(const Key('sort')));
     await tap(tester, find.text('Blocked on me'));
     expect(titles().take(3), ['mine failing', 'mine ready', 'asked']);
 
     await tap(tester, find.byKey(const Key('sort')));
-    await tap(tester, find.text('Largest shown'));
+    await tap(tester, find.text('Largest'));
     expect(titles().skip(3), ['big', 'small', 'conflicts']);
   });
 
@@ -271,22 +261,26 @@ void main() {
     expectOne(find.text('Could not read this pull request.'));
   });
 
-  for (final githubThread in [false, true]) {
-    testWidgets(
-      'GitHub Sources stay out of project listings (GitHub thread: $githubThread)',
-      (tester) async {
-        final git = await pumpPage(
-          tester,
-          repository: githubThread,
-          provider: githubThread ? 'github' : null,
-          gitProjects: const [acmeGitProject, siteGitProject],
-        );
-        expect(git.pullRequestProjects, [
-          [siteRoot],
-        ]);
-      },
+  testWidgets('a project on GitHub is listed without a Source, also beside '
+      'other projects of its agent host', (tester) async {
+    final inGit = await pumpPage(
+      tester,
+      provider: 'github',
+      gitProjects: const [acmeGitProject],
     );
-  }
+    expect(inGit.pullRequestProjects, [<String>[]]);
+    expectOne(find.text('acme-api on GitHub · read through This Mac'));
+    await tester.pumpWidget(const SizedBox.shrink());
+    final outside = await pumpPage(
+      tester,
+      repository: false,
+      gitProjects: const [acmeGitProject, siteGitProject],
+    );
+    expect(outside.pullRequestProjects, [
+      [acmeRoot, siteRoot],
+    ]);
+    expectOne(find.text('2 projects · read through This Mac'));
+  });
 
   testWidgets('opening the page reads the host\'s Git projects again, so a '
       'project added meanwhile is listed', (tester) async {
@@ -368,7 +362,7 @@ void main() {
       final git = await pumpPage(tester);
       expectOne(find.text('No pull requests yet.'));
       await tester.enterText(
-        find.byKey(const Key('pull requests search')),
+        find.byKey(const Key('repository search')),
         'parser',
       );
       await tester.pumpAndSettle();
@@ -486,7 +480,6 @@ void main() {
     );
     expectNone(find.text('No pull requests yet.'));
     state.failHost(null, _problem);
-    await tester.enterText(find.byKey(const Key('pull requests search')), 'a');
     await tester.pumpAndSettle();
     expectOne(find.text("Can’t reach This Mac"));
     expectOne(find.text(_problem));
@@ -507,7 +500,7 @@ void main() {
       null,
       FakeAgentHost(git: fresh)..gitProjectList = const [acmeGitLabProject],
     );
-    await tester.enterText(find.byKey(const Key('pull requests search')), 'a');
+    await tester.enterText(find.byKey(const Key('repository search')), 'a');
     await tester.pumpAndSettle();
     expectOne(find.text('After'));
   });

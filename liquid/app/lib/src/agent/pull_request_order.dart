@@ -9,10 +9,10 @@ enum PullRequestSort(final String label) {
   ready('Merge readiness'),
   blocked('Blocked on me'),
   updated('Recently updated'),
-  newest('Newest shown'),
-  oldest('Oldest shown'),
-  largest('Largest shown'),
-  smallest('Smallest shown');
+  newest('Newest'),
+  oldest('Oldest'),
+  largest('Largest'),
+  smallest('Smallest');
 
   bool get measures => this == ready || this == largest || this == smallest;
 

@@ -12,7 +12,7 @@ import 'src/browser/browser_capture.dart';
 import 'src/browser/browser_history.dart';
 import 'src/browser/browser_profiles.dart';
 import 'src/whiteboard/board_controller.dart';
-import 'src/workspace/moved_rows_notice.dart';
+import 'src/workspace/device_views.dart';
 import 'src/workspace/render/render_app.dart';
 import 'src/workspace/workspaces.dart';
 import 'src/agent_hosts/agent_hosts.dart';
@@ -25,7 +25,7 @@ import 'src/launch.dart';
 import 'src/links/incoming_links.dart';
 import 'src/notifications/notification_settings.dart';
 import 'src/notifications/system_notifications.dart';
-import 'src/session/other_git_hosts.dart';
+import 'src/session/git_hosts.dart';
 import 'src/session/private_text.dart';
 import 'src/session/projects.dart';
 import 'src/session/sidebar_settings.dart';
@@ -61,7 +61,7 @@ Future<void> main(List<String> args) async {
     first: launchProject(Platform.environment),
   );
   final chatSettings = await ChatSettingsController.load(kept('chat'));
-  final otherGitHosts = await OtherGitHosts.load(kept('git_hosts'));
+  final gitHosts = await GitHosts.load(kept('git_hosts'));
   final sidebar = await SidebarSettingsController.load(kept('sidebar'));
   final notifications = await NotificationSettingsController.load(
     kept('notifications'),
@@ -76,7 +76,7 @@ Future<void> main(List<String> args) async {
     startAddress: agentHosts.activeAddress,
     projects: projects,
     chatSettings: chatSettings,
-    otherGitHosts: otherGitHosts,
+    gitHosts: gitHosts,
     sidebar: sidebar,
     privateText: privateText,
   );
@@ -113,6 +113,15 @@ Future<void> main(List<String> args) async {
   issueViews
     ..restore(issueViewsSaved.value)
     ..saveTo = issueViewsSaved.change;
+  final pullRequestViewsFile = kept('pull_request_views');
+  final pullRequestViewsSaved = SavedSettings<Map<String, Object?>>(
+    await pullRequestViewsFile.load() ?? const {},
+    pullRequestViewsFile.save,
+    'the saved pull request views',
+  );
+  pullRequestViews
+    ..restore(pullRequestViewsSaved.value)
+    ..saveTo = pullRequestViewsSaved.change;
   final usageFile = kept('usage');
   final usageSaved = SavedSettings<Map<String, Object?>>(
     await usageFile.load() ?? const {},
@@ -122,15 +131,6 @@ Future<void> main(List<String> args) async {
   usagePreferences
     ..restore(usageSaved.value)
     ..saveTo = usageSaved.change;
-  final movedRowsFile = kept('moved_rows');
-  final movedRowsSaved = SavedSettings<Map<String, Object?>>(
-    await movedRowsFile.load() ?? const {},
-    movedRowsFile.save,
-    'the repository notice',
-  );
-  movedRowsNotice
-    ..restore(movedRowsSaved.value)
-    ..saveTo = movedRowsSaved.change;
   final browserFile = kept('browser_history');
   final browserSaved = SavedSettings<Map<String, Object?>>(
     await browserFile.load() ?? const {},
@@ -181,11 +181,11 @@ Future<void> main(List<String> args) async {
         unread,
         inks,
         issueViewsSaved,
+        pullRequestViewsSaved,
         usageSaved,
         browserSaved,
         ...privateText.settings,
-        movedRowsSaved,
-        otherGitHosts,
+        gitHosts,
         sidebar,
       ],
       agentHosts: hosts,

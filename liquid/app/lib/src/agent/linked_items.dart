@@ -14,6 +14,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/list_place.dart' show OpenCheckout;
 import '../workspace/repository_peek.dart';
 import '../workspace/repository_rows.dart';
 import 'git_list.dart';
@@ -33,7 +34,7 @@ const _sources = {
 
 final _sort = ValueNotifier(LinkedSort.updated);
 
-typedef _Open = ({RepositoryRow row, Future<RepositoryCheckout?> checkout});
+typedef _Open = ({RepositoryRow row, OpenCheckout checkout});
 
 class const LinkedItemsTab({super.key, required final SessionState state})
     extends StatefulWidget {
@@ -124,7 +125,7 @@ class _LinkedItemsTabState() extends State<LinkedItemsTab> {
   }
 
   void _show(RepositoryRow row, RepositoryCheckout checkout) =>
-      setState(() => _open = (row: row, checkout: Future.value(checkout)));
+      setState(() => _open = (row: row, checkout: () async => checkout));
 
   Future<void> _unlink(HostThread listed, LinkedPullRequest link) async {
     final HostThread(:host, :root, :thread) = listed;

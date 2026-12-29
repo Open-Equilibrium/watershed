@@ -17,6 +17,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'messages_kit.dart' show pickIn;
 import 'issues_page_test.dart' show detailOf, issueOf;
 import 'repository_kit.dart';
 
@@ -103,9 +104,9 @@ void main() {
       'readable', (tester) async {
     await pump(tester, tabs: [sourceTabOf(.pullRequests, 'Open')]);
     for (final (width, last, left) in [
-      (1700.0, 'Created', null),
+      (1900.0, 'Created', null),
       (1100.0, 'Checks', 'Created'),
-      (420.0, '#', 'Status'),
+      (500.0, '#', 'Status'),
     ]) {
       await tester.binding.setSurfaceSize(Size(width, 900));
       await tester.pumpAndSettle();
@@ -285,11 +286,7 @@ void main() {
     await pump(tester);
     await tap(tester, find.text('Fix login timeout'));
     final listed = git.calls.where((call) => call.startsWith('list')).length;
-    await tap(tester, find.text('Columns'));
-    await tap(
-      tester,
-      inside(find.byKey(const Key('table query menu')), find.text('Checks')),
-    );
+    await pickIn(tester, 'columns', ['Checks']);
     expect(_peek, findsOne);
     expect(
       git.calls.where((call) => call.startsWith('list')),

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/linked_items.dart';
 import 'package:liquid/src/agent/linked_pull_request_order.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
@@ -131,7 +132,7 @@ void main() {
         linkOf(6, head: 'six', review: 'approved'),
       ],
     );
-    expectOne(find.text('Issues'));
+    expectOne(inside(find.byType(LinkedItemsTab), find.text('Issues')));
     expectOne(find.text('Crash on start'));
     expectOne(find.text('3 linked · 2 open'));
     expectOne(find.text('Checks failing'));

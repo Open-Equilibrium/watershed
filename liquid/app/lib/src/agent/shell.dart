@@ -56,12 +56,11 @@ import '../workspace/automations.dart';
 import '../workspace/chat_code.dart';
 import '../workspace/command_center.dart';
 import '../workspace/history_dialog.dart';
+import '../workspace/messages_place.dart';
 import '../workspace/fill_dialogs.dart';
 import '../workspace/moved_rows.dart' show offerMoveBack;
-import '../workspace/moved_rows_notice.dart';
 import '../workspace/open_aside.dart';
 import '../workspace/page_history.dart';
-import '../workspace/repository_add_dialog.dart';
 import '../workspace/repository_list.dart' show SwitchPartIntent;
 import '../workspace/roles.dart';
 import '../workspace/row_agents.dart';
@@ -340,8 +339,6 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     _areas;
     _recent?.visited();
     _tabs.onLeave = _leaveTab;
-    listen(widget.state?.githubProjects, _offerRepositories);
-    afterBuild(_offerRepositories);
     HardwareKeyboard.instance.addHandler(_keyDown);
     FocusManager.instance.addEarlyKeyEventHandler(_tabKeys);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_pointer);
@@ -494,38 +491,6 @@ class _AgentShellState() extends State<AgentShell> with Listening {
   void _hideWhitespace() => widget.state?.thread.diff.hideWhitespace.value =
       _diffSettings.value.hideWhitespace;
 
-  void _offerRepositories() {
-    final state = widget.state;
-    final workspace = widget.workspace;
-    if (state == null ||
-        workspace == null ||
-        !state.githubProjects.value ||
-        movedRowsNotice.noticed) {
-      return;
-    }
-    final area =
-        workspace.open.value?.area ?? workspace.areas.value.firstOrNull?.id;
-    if (area == null || area.isEmpty) return;
-    unawaited(movedRowsNotice.markNoticed());
-    state.notify(
-      .info,
-      'Pull requests and Issues now open from GitHub repository Sources in the Library.',
-      openLabel: 'Add repositories…',
-      open: () {
-        if (!mounted) return;
-        unawaited(
-          showRepositoryAddDialog(
-            context,
-            sessions: state,
-            workspace: workspace,
-            area: area,
-            checkGitHub: true,
-          ),
-        );
-      },
-    );
-  }
-
   @override
   void dispose() {
     _conversations?.dispose();
@@ -558,6 +523,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     unawaited(_moves?.cancel());
     _composerFocus.dispose();
     _page.dispose();
+    _lists.dispose();
     _stripFocus.dispose();
     _keptScroll.stop();
     _recent?.dispose();
@@ -816,6 +782,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
 
   final _page = ValueNotifier<AgentPage?>(null);
   final _sidePage = GlobalKey();
+  final _lists = MessagesLists();
 
   void _showPage(AgentPage page) {
     _showThread();
@@ -2033,6 +2000,9 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                             onClose: _closePage,
                             onSettings: (section) => _settings.value = section,
                             settings: _settings,
+                            lists: _lists,
+                            onAddProject: () => _addProject(state),
+                            workspace: widget.workspace,
                             diffSettings: _diffSettings,
                           ),
                         ),

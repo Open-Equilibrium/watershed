@@ -7,6 +7,7 @@ typedef GitScope = ({
   String? environment,
   String? project,
   List<String> projects,
+  String? forge,
   GitBackend? own,
 });
 
@@ -62,6 +63,7 @@ class GitPages(final SessionState _state) {
       environment: environment,
       project: root,
       projects: [root],
+      forge: 'github',
       own: null,
     ), root);
     return (git: git, address: address, environment: environment, root: root);
@@ -390,16 +392,13 @@ extension SessionHosts on SessionState {
       if (known == null) rethrow;
       return known;
     }
-    if (projects.any((project) => githubRemoteOf(project.remoteUrl) != null)) {
-      githubProjects.value = true;
-    }
-    final roots = [
-      for (final project in projects)
-        if (githubRemoteOf(project.remoteUrl) == null) project.root,
-    ];
+    final roots = [for (final project in projects) project.root];
     if (!current()) return roots;
+    _gitRemotes[address] = {
+      for (final project in projects) project.root: ?project.remoteUrl,
+    };
     _gitProjects[address] = roots;
-    await otherGitHosts.mark(address, roots.isNotEmpty);
+    await gitHosts.mark(address, roots.isNotEmpty);
     return roots;
   }
 
@@ -412,12 +411,13 @@ extension SessionHosts on SessionState {
     final host = thread.viewHost;
     if (host == null) return null;
     final environment = _agents.environmentAt(host);
-    if (root != null && await inGitRepository(git) && !await _onGitHub(git)) {
+    if (root != null && await inGitRepository(git)) {
       return (
         address: address,
         environment: environment,
         project: root,
         projects: const <String>[],
+        forge: await _forgeOf(git),
         own: git.backend,
       );
     }
@@ -431,18 +431,22 @@ extension SessionHosts on SessionState {
       environment: environment,
       project: null,
       projects: roots,
+      forge: null,
       own: null,
     );
   }
 
-  Future<bool> _onGitHub(GitState git) async {
+  Future<String?> _forgeOf(GitState git) async {
     try {
       final status = git.status.value ?? await git.backend.status();
-      return status.provider?.toLowerCase() == 'github';
+      return status.provider;
     } on Object {
-      return false;
+      return null;
     }
   }
+
+  String? gitRemoteOf(String? address, String? root) =>
+      _gitRemotes[address]?[root];
 
   void failHost(String? address, String problem) {
     if (main case final main?) return main.failHost(address, problem);
@@ -476,7 +480,8 @@ extension SessionHosts on SessionState {
     _setProblem(address, null);
     unawaited(sidebar.forgetHost(address, hostAddresses));
     _gitProjects.remove(address);
-    unawaited(otherGitHosts.mark(address, false));
+    _gitRemotes.remove(address);
+    unawaited(gitHosts.mark(address, false));
     for (final state in together) {
       state._checkoutIfIdle(address);
     }

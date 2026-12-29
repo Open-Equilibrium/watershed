@@ -17,6 +17,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'messages_kit.dart' show closeMenu, pickIn;
 import 'repository_kit.dart';
 
 List<BridgeSourceTab> _pullTabs() => [
@@ -51,9 +52,6 @@ IssueSummary _issue(
   assignees: assignees,
   comments: 0,
 );
-
-Finder _inMenu(String text) =>
-    inside(find.byKey(const Key('table query menu')), find.text(text));
 
 List<BridgeSourceTab> _issueTabs() => [
   sourceTabOf(.issues, 'Open', [('state', 'open')]),
@@ -194,7 +192,7 @@ void main() {
       ReadProblem.unreachable,
       null,
       null,
-      'Can’t reach This Mac.',
+      'Can’t reach This Mac. Showing the last pull requests loaded.',
       ['Retry'],
       true,
     ),
@@ -720,8 +718,7 @@ void main() {
     h,
   ) async {
     await h.mount();
-    await h.tap(find.text('Filter'));
-    await h.tap(_inMenu('Approved'));
+    await pickIn(h.tester, 'filter', ['Review', 'Approved']);
 
     expect(h.core.savedSetups, hasLength(1));
     final open = h.core.tabsOf(.pullRequests).first;
@@ -751,7 +748,20 @@ void main() {
       ]
       ..sizes[1] = const LineCount(added: 90, removed: 10)
       ..sizes[3] = const LineCount(added: 1, removed: 0);
-    await h.mount();
+    await h.mount(
+      tabs: [
+        const BridgeSourceTab(
+          id: '',
+          list: .pullRequests,
+          name: 'Open',
+          setup: BridgeSourceTabSetup(
+            filters: [],
+            hidden: ['changes'],
+            order: [],
+          ),
+        ),
+      ],
+    );
     expect(git.measured, isEmpty);
     await h.tap(find.byKey(const Key('sort')));
     await h.tap(find.text('Merge readiness'));
@@ -775,8 +785,7 @@ void main() {
 
   listTest('a column hidden on a View tab is saved on that tab', (h) async {
     await h.mount();
-    await h.tap(find.text('Columns'));
-    await h.tap(_inMenu('Checks'));
+    await pickIn(h.tester, 'columns', ['Checks']);
 
     expect(h.core.savedSetups.single.hidden, ['checks']);
     expectNone(find.text('Checks'));
@@ -818,11 +827,11 @@ void main() {
       ),
     ]);
     await h.mount(list: .issues, tabs: _issueTabs());
-    await h.tap(find.text('Filter'));
-
-    expectOne(_inMenu('bug'));
-    expectOne(_inMenu('ana'));
-    expectOne(_inMenu('Mentioning me'));
+    await pickIn(h.tester, 'filter', ['Labels']);
+    expect(find.text('bug'), findsNWidgets(2));
+    await closeMenu(h.tester);
+    await pickIn(h.tester, 'filter', ['Assignee']);
+    expect(find.text('ana'), findsNWidgets(2));
   });
 
   listTest('a label chosen for an Issues View tab is saved on it and sent '
@@ -831,8 +840,7 @@ void main() {
       _issue(97, 'Export breaks on commas', labels: ['bug']),
     ]);
     await h.mount(list: .issues, tabs: _issueTabs());
-    await h.tap(find.text('Filter'));
-    await h.tap(_inMenu('bug'));
+    await pickIn(h.tester, 'filter', ['Labels', 'bug']);
 
     expect(h.core.savedSetups.single.filters, [
       const BridgeSourceFilter(field: 'state', value: 'open'),
@@ -845,8 +853,7 @@ void main() {
     h,
   ) async {
     await h.mount(list: .issues, tabs: _issueTabs());
-    await h.tap(find.text('Filter'));
-    await h.tap(_inMenu('Mentioning me'));
+    await pickIn(h.tester, 'filter', ['Involvement', 'Mentioning me']);
 
     expect(git.calls.last, 'issues open mentioned');
   });
@@ -903,7 +910,7 @@ void main() {
   listTest('the Branches list names its rows branches', (h) async {
     git.remoteBranchList = const [];
     await h.mount(list: .branches, tabs: [sourceTabOf(.branches, 'All')]);
-    expectOne(find.text('Search branches…'));
+    expectOne(find.text('Search branches'));
     expectOne(find.text('No branches yet.'));
   });
 
@@ -1137,7 +1144,8 @@ void main() {
       {for (final filter in added.setup.filters) filter.field: filter.value},
       {'state': 'all', 'involvement': 'assigned', 'assignee': 'akim'},
     );
-    expectNone(find.byKey(const Key('view add')));
+    await h.tap(find.byKey(const Key('view add')));
+    expectNone(find.text('Saved on this device'));
     expect(git.calls.where((call) => call.startsWith('issues')), hasLength(2));
   });
   testWidgets('a repository that is gone or not visible offers Change '

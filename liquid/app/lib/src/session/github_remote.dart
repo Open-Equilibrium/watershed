@@ -19,3 +19,19 @@ BridgeSourceRepository? repositoryOf(String text) =>
 
 String keyOf(BridgeSourceRepository repository) =>
     '${repository.owner}/${repository.name}'.toLowerCase();
+
+final _anyRemote = RegExp(
+  r'^(?:[a-z][a-z0-9+.-]*://)?(?:[^@/\s]+@)?([^:/\s]+)(?::\d+)?[:/](.+?)(?:\.git)?/?$',
+  caseSensitive: false,
+);
+
+String githubKeyOf(BridgeSourceRepository repository) =>
+    'github.com/${keyOf(repository)}';
+
+String? remoteKeyOf(String? remote) {
+  if (githubRemoteOf(remote) case final repository?) {
+    return githubKeyOf(repository);
+  }
+  final match = _anyRemote.firstMatch(remote?.trim() ?? '');
+  return match == null ? null : '${match[1]}/${match[2]}'.toLowerCase();
+}
