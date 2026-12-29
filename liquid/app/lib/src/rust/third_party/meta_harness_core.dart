@@ -840,24 +840,6 @@ class LinkedPullRequest {
           watching == other.watching;
 }
 
-class ModelAlias {
-  final String model;
-  final String countedAs;
-
-  const ModelAlias({required this.model, required this.countedAs});
-
-  @override
-  int get hashCode => model.hashCode ^ countedAs.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is ModelAlias &&
-          runtimeType == other.runtimeType &&
-          model == other.model &&
-          countedAs == other.countedAs;
-}
-
 class ModelLabel {
   final String id;
   final String name;
@@ -874,41 +856,6 @@ class ModelLabel {
           runtimeType == other.runtimeType &&
           id == other.id &&
           name == other.name;
-}
-
-class ModelPrice {
-  final String model;
-  final double input;
-  final double output;
-  final double? cacheRead;
-  final double? cacheWrite;
-
-  const ModelPrice({
-    required this.model,
-    required this.input,
-    required this.output,
-    this.cacheRead,
-    this.cacheWrite,
-  });
-
-  @override
-  int get hashCode =>
-      model.hashCode ^
-      input.hashCode ^
-      output.hashCode ^
-      cacheRead.hashCode ^
-      cacheWrite.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is ModelPrice &&
-          runtimeType == other.runtimeType &&
-          model == other.model &&
-          input == other.input &&
-          output == other.output &&
-          cacheRead == other.cacheRead &&
-          cacheWrite == other.cacheWrite;
 }
 
 enum PressureKind { memory, disk, cpu, io }
@@ -2093,24 +2040,6 @@ class UsagePeriod {
           timeZone == other.timeZone &&
           sinceTime == other.sinceTime &&
           untilTime == other.untilTime;
-}
-
-class UsagePrices {
-  final List<ModelPrice> models;
-  final List<ModelAlias> aliases;
-
-  const UsagePrices({required this.models, required this.aliases});
-
-  @override
-  int get hashCode => models.hashCode ^ aliases.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is UsagePrices &&
-          runtimeType == other.runtimeType &&
-          models == other.models &&
-          aliases == other.aliases;
 }
 
 enum UsageRead { provisional, complete, refresh }

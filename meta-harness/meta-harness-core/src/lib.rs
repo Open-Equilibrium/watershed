@@ -215,8 +215,8 @@ pub mod shared_types {
         FilterTest, TaskDestination, TaskProject, WebhookDelivery, WebhookFilter,
     };
     pub use crate::host::usage::{
-        CategoryCost, ExternalUsage, LimitsAccount, ModelAlias, ModelPrice, ResetCreditOption,
-        ResetCreditUse, ResetCredits, TokenSplit, UsageBucket, UsagePeriod, UsagePrices, UsageRead,
+        CategoryCost, ExternalUsage, LimitsAccount, ResetCreditOption, ResetCreditUse,
+        ResetCredits, TokenSplit, UsageBucket, UsagePeriod, UsageRead,
     };
     pub use crate::host::workflows::{
         WorkflowProblem, WorkflowRunSummary, WorkflowStepEntry, WorkflowWrite,

@@ -1,8 +1,8 @@
-use std::borrow::Cow;
 use std::collections::HashMap;
 
 use crate::chart_axis::Stride;
 use crate::database::Row;
+use crate::distinct::Values;
 use crate::row_order::{Key, arranged};
 use crate::{Cell, Error, Field, FieldId, FieldKind, LinkedRow, RowId, RowQuery, values};
 
@@ -77,6 +77,19 @@ pub(crate) struct Places<'a> {
     empty: bool,
 }
 
+pub(crate) fn groupable(field: &Field) -> Result<(), Error> {
+    match field.kind {
+        FieldKind::Checkbox
+        | FieldKind::Select
+        | FieldKind::Formula
+        | FieldKind::Text
+        | FieldKind::Number
+        | FieldKind::Date
+        | FieldKind::Link => Ok(()),
+        _ => Err(Error::WrongKind),
+    }
+}
+
 impl<'a> Places<'a> {
     pub(crate) fn new(
         field: &Field,
@@ -91,12 +104,10 @@ impl<'a> Places<'a> {
                 let options = options.map(|option| Cell::Select(option.id.clone()));
                 std::iter::once(Cell::Empty).chain(options).collect()
             }
-            FieldKind::Formula
-            | FieldKind::Text
-            | FieldKind::Number
-            | FieldKind::Date
-            | FieldKind::Link => vec![Cell::Empty],
-            _ => return Err(Error::WrongKind),
+            _ => {
+                groupable(field)?;
+                vec![Cell::Empty]
+            }
         };
         let options = field.options.iter().map(|option| option.id.to_string());
         Ok(Self {
@@ -117,8 +128,8 @@ impl<'a> Places<'a> {
         }
     }
 
-    fn hold(&mut self, cell: Option<&Cell>, held: &mut Vec<usize>) {
-        held.clear();
+    fn hold(&mut self, cell: Option<&Cell>) -> Vec<usize> {
+        let mut held = Vec::new();
         match self.kind {
             FieldKind::Checkbox => held.push(usize::from(cell == Some(&Cell::Checkbox(true)))),
             FieldKind::Select => {
@@ -127,7 +138,7 @@ impl<'a> Places<'a> {
             }
             FieldKind::Link => {
                 let Some(Cell::Links(rows)) = cell else {
-                    return held.push(0);
+                    return vec![0];
                 };
                 for row in rows {
                     if self.linked.iter().any(|rows| rows.contains_key(row)) {
@@ -145,6 +156,7 @@ impl<'a> Places<'a> {
         if held.is_empty() {
             held.push(0);
         }
+        held
     }
 
     fn place(&mut self, key: &str, value: impl FnOnce() -> Cell) -> usize {
@@ -197,28 +209,82 @@ fn member(kind: FieldKind, cell: Option<&Cell>, stride: Stride) -> Option<Cell> 
     }
 }
 
-struct Tallies<'a, T> {
+#[derive(Clone, Default, PartialEq)]
+pub(crate) struct Split {
+    held: Vec<Vec<usize>>,
+    order: Vec<usize>,
+}
+
+impl Split {
+    pub(crate) fn whole() -> Self {
+        Self {
+            held: vec![vec![0]],
+            order: vec![0],
+        }
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.order.len()
+    }
+
+    pub(crate) fn memory(&self) -> usize {
+        let held = self.held.iter().map(|held| held.len() + 3).sum::<usize>();
+        (held + self.order.len()) * size_of::<usize>()
+    }
+
+    pub(crate) fn members<T: Copy>(&self, rows: impl Iterator<Item = (usize, T)>) -> Vec<Vec<T>> {
+        let groups = self.order.iter().max().map_or(0, |last| last + 1);
+        let mut found = vec![Vec::new(); groups];
+        for (value, row) in rows {
+            for &at in &self.held[value] {
+                found[at].push(row);
+            }
+        }
+        arranged(found, &self.order)
+    }
+}
+
+pub(crate) fn filled<T, R>(groups: Vec<Group<T>>, rows: Vec<R>) -> Vec<Group<R>> {
+    let mut rows = rows.into_iter();
+    let groups = groups.into_iter().map(|group| Group {
+        rows: rows.by_ref().take(group.rows.len()).collect(),
+        ..emptied(group)
+    });
+    groups.collect()
+}
+
+pub(crate) fn picks<T: Copy>(groups: &[Group<T>]) -> Vec<T> {
+    let rows = groups.iter().flat_map(|group| &group.rows);
+    rows.copied().collect()
+}
+
+struct Tallies<'a, 'c, T> {
     places: Places<'a>,
-    held: Vec<usize>,
+    values: Values<'c>,
+    held: Vec<Vec<usize>>,
     groups: Vec<Group<T>>,
 }
 
-impl<'a, T> Tallies<'a, T> {
-    fn new(places: Places<'a>) -> Self {
+impl<'a, 'c, T> Tallies<'a, 'c, T> {
+    fn new(places: Places<'a>, values: Values<'c>) -> Self {
         Self {
             groups: places.values.iter().cloned().map(Group::new).collect(),
-            held: Vec::new(),
+            held: vec![Vec::new(); values.len()],
+            values,
             places,
         }
     }
 
-    fn add(&mut self, cell: Option<&Cell>) {
-        self.places.hold(cell, &mut self.held);
-        self.begin_groups();
-        for (nth, &at) in self.held.iter().enumerate() {
+    fn add(&mut self, value: usize) {
+        if self.held[value].is_empty() {
+            self.held[value] = self.places.hold(self.values[value]);
+            self.begin_groups();
+        }
+        let held = &self.held[value];
+        for (nth, &at) in held.iter().enumerate() {
             let group = &mut self.groups[at];
             group.count += 1;
-            group.spread += usize::from(nth == 0 && self.held.len() > 1);
+            group.spread += usize::from(nth == 0 && held.len() > 1);
             group.again += usize::from(nth > 0);
         }
     }
@@ -240,42 +306,44 @@ impl<'a, T> Tallies<'a, T> {
     }
 }
 
-pub(crate) fn groups<'c, T: Copy>(
+pub(crate) fn groups<T: Copy>(
     places: Places,
     query: &RowQuery,
-    rows: impl Iterator<Item = (Option<Cow<'c, Cell>>, T)>,
-) -> Vec<Group<T>> {
-    let mut tallies = Tallies::new(places);
-    for (cell, row) in rows {
-        tallies.add(cell.as_deref());
-        for &at in &tallies.held {
+    values: Values,
+    rows: impl Iterator<Item = (usize, T)>,
+) -> (Vec<Group<T>>, Split) {
+    let mut tallies = Tallies::new(places, values);
+    for (value, row) in rows {
+        tallies.add(value);
+        for &at in &tallies.held[value] {
             let group = &mut tallies.groups[at];
-            if !query.totals.is_empty()
-                || (group.count > query.start && group.rows.len() < query.limit)
-            {
+            if group.count > query.start && group.rows.len() < query.limit {
                 group.rows.push(row);
             }
         }
     }
     let order = tallies.finish();
-    arranged(tallies.groups, &order)
+    let groups = arranged(tallies.groups, &order);
+    let held = tallies.held;
+    (groups, Split { held, order })
 }
 
-pub(crate) fn sub_groups<'c, T: Copy>(
+pub(crate) fn sub_groups<T: Copy>(
     (groups, subs): (Places, Places),
     limit: usize,
     asked: &SubGrouping,
-    rows: impl Iterator<Item = ([Option<Cow<'c, Cell>>; 2], T)>,
+    [values, sub_values]: [Values; 2],
+    rows: impl Iterator<Item = ([usize; 2], T)>,
 ) -> SubGroups<T> {
-    let mut groups = Tallies::<T>::new(groups);
-    let mut subs = Tallies::<T>::new(subs);
+    let mut groups = Tallies::<T>::new(groups, values);
+    let mut subs = Tallies::<T>::new(subs, sub_values);
     let mut cells: Vec<Vec<(usize, Vec<T>)>> = Vec::new();
     for ([group, sub], row) in rows {
-        groups.add(group.as_deref());
-        subs.add(sub.as_deref());
+        groups.add(group);
+        subs.add(sub);
         cells.resize_with(subs.groups.len(), Vec::new);
-        for &sub in &subs.held {
-            for &group in &groups.held {
+        for &sub in &subs.held[sub] {
+            for &group in &groups.held[group] {
                 let cells = &mut cells[sub];
                 if cells.len() <= group {
                     cells.resize_with(group + 1, || (0, Vec::new()));
@@ -339,15 +407,6 @@ fn emptied<T, R>(group: Group<T>) -> Group<R> {
         spread: group.spread,
         rows: Vec::new(),
         totals: group.totals,
-    }
-}
-
-impl<T> Group<T> {
-    pub(crate) fn filled<R>(self, rows: Vec<R>) -> Group<R> {
-        Group {
-            rows,
-            ..emptied(self)
-        }
     }
 }
 

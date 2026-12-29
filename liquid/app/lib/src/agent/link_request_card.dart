@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../copied.dart';
 import '../rust/api/timeline.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -73,12 +73,12 @@ class _LinkRequestCardState() extends State<LinkRequestCard> {
               'unless you add --access. On the other host, run meta remote on '
               'and then:',
             ),
-            const _Command(_inviteCommand),
+            const CommandLine(_inviteCommand),
             _text(
               'It prints an address and a pairing code. Then run this on '
               '$here and enter the code when asked:',
             ),
-            const _Command(_addCommand),
+            const CommandLine(_addCommand),
             _text(
               'In place of ADDRESS, put the address meta invite printed on '
               'the other host, never one the agent names: the pairing code '
@@ -97,20 +97,4 @@ class _LinkRequestCardState() extends State<LinkRequestCard> {
 
   Widget _text(String text) =>
       Text(text, style: smallStyle(context.ws.textMuted));
-}
-
-class const _Command(final String command) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Flexible(child: SelectableText(command, style: monoStyle(context))),
-      LiquidIconButton(
-        icon: LucideIcons.copy,
-        tooltip: 'Copy command',
-        semanticsLabel: 'Copy $command',
-        onPressed: () =>
-            unawaited(Clipboard.setData(ClipboardData(text: command))),
-      ),
-    ],
-  );
 }

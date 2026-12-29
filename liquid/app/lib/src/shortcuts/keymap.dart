@@ -2,14 +2,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-const liquidKey = LogicalKeyboardKey.f18;
-
 final ShortcutActivator escapeKey = const Keys(.escape).activator;
 
 @immutable
 class const Keys(
   final LogicalKeyboardKey key, {
-  final bool liquid = false,
   final bool meta = false,
   final bool alt = false,
   final bool shift = false,
@@ -19,23 +16,17 @@ class const Keys(
 
   ShortcutActivator get repeating => _KeysActivator(this, repeats: true);
 
-  Keys get withoutLiquid =>
-      Keys(key, meta: meta, alt: alt, shift: shift, control: control);
-
-  SingleActivator? get menuShortcut => liquid
-      ? null
-      : SingleActivator(
-          key,
-          meta: meta,
-          alt: alt,
-          shift: shift,
-          control: control,
-        );
+  SingleActivator get menuShortcut => SingleActivator(
+    key,
+    meta: meta,
+    alt: alt,
+    shift: shift,
+    control: control,
+  );
 
   bool get types =>
-      !liquid &&
-      (_editing.contains(key) ||
-          (!meta && (key.keyLabel.runes.length == 1 || _numpad.contains(key))));
+      _editing.contains(key) ||
+      (!meta && (key.keyLabel.runes.length == 1 || _numpad.contains(key)));
 
   static final _numpad = {
     LogicalKeyboardKey.numpad0,
@@ -77,7 +68,6 @@ class const Keys(
     if (control) '⌃',
     if (alt) '⌥',
     if (shift) '⇧',
-    if (liquid) '⇪',
     if (meta) '⌘',
     _names[key] ?? key.keyLabel.toUpperCase(),
   ].join();
@@ -97,7 +87,6 @@ class const Keys(
   factory Keys.pressed(LogicalKeyboardKey key, HardwareKeyboard keyboard) =>
       Keys(
         key,
-        liquid: keyboard.logicalKeysPressed.contains(liquidKey),
         meta: keyboard.isMetaPressed,
         alt: keyboard.isAltPressed,
         shift: keyboard.isShiftPressed,
@@ -105,7 +94,6 @@ class const Keys(
       );
 
   String encode() => [
-    if (liquid) 'liquid',
     if (meta) 'meta',
     if (alt) 'alt',
     if (shift) 'shift',
@@ -127,7 +115,6 @@ class const Keys(
     }
     return Keys(
       LogicalKeyboardKey.findKeyByKeyId(value) ?? LogicalKeyboardKey(value),
-      liquid: parts.contains('liquid'),
       meta: parts.contains('meta'),
       alt: parts.contains('alt'),
       shift: parts.contains('shift'),
@@ -135,20 +122,19 @@ class const Keys(
     );
   }
 
-  static const _modifiers = {'liquid', 'meta', 'alt', 'shift', 'control'};
+  static const _modifiers = {'meta', 'alt', 'shift', 'control'};
 
   @override
   bool operator ==(Object other) =>
       other is Keys &&
       other.key == key &&
-      other.liquid == liquid &&
       other.meta == meta &&
       other.alt == alt &&
       other.shift == shift &&
       other.control == control;
 
   @override
-  int get hashCode => Object.hash(key, liquid, meta, alt, shift, control);
+  int get hashCode => Object.hash(key, meta, alt, shift, control);
 
   @override
   String toString() => label;
@@ -166,7 +152,6 @@ class const _KeysActivator(
   bool accepts(KeyEvent event, HardwareKeyboard state) =>
       (event is KeyDownEvent || (repeats && event is KeyRepeatEvent)) &&
       event.logicalKey == keys.key &&
-      state.logicalKeysPressed.contains(liquidKey) == keys.liquid &&
       state.isMetaPressed == keys.meta &&
       state.isAltPressed == keys.alt &&
       state.isShiftPressed == keys.shift &&
@@ -323,15 +308,14 @@ enum Fixed(
 }
 
 enum Command {
-  newSession('New thread', .app, Keys(.keyN, meta: true), liquid: true),
+  newSession('New thread', .app, Keys(.keyN, meta: true)),
   newBuiltInThread(
     'New thread with Tide',
     .app,
     Keys(.keyN, meta: true, alt: true),
-    liquid: true,
   ),
   newPage('New Page', .app, Keys(.keyN, meta: true, shift: true)),
-  newTab('New tab', .app, Keys(.keyT, meta: true), liquid: true),
+  newTab('New tab', .app, Keys(.keyT, meta: true)),
   closeTab('Close tab', .app, Keys(.keyW, meta: true)),
   reopenTab('Reopen closed tab', .app, Keys(.keyT, meta: true, shift: true)),
   nextTab('Next tab', .app, Keys(.arrowRight, meta: true, alt: true)),
@@ -353,11 +337,11 @@ enum Command {
   previousArea('Focus the previous area', .app, Keys(.f6, shift: true)),
   openInEditor('Open in your editor', .app, Keys(.keyO, meta: true)),
   settings('Settings…', .app, Keys(.comma, meta: true)),
-  commandCenter('Command Center', .app, Keys(.keyK, meta: true), liquid: true),
-  diff('Diff', .app, Keys(.keyD, meta: true), liquid: true),
-  terminal('Terminal', .app, Keys(.keyJ, meta: true), liquid: true),
+  commandCenter('Command Center', .app, Keys(.keyK, meta: true)),
+  diff('Diff', .app, Keys(.keyD, meta: true)),
+  terminal('Terminal', .app, Keys(.keyJ, meta: true)),
   browser('Browser', .app, Keys(.keyJ, meta: true, shift: true)),
-  usage('Usage', .app, Keys(.keyU, meta: true), liquid: true),
+  usage('Usage', .app, Keys(.keyU, meta: true)),
   sessionDetails('Thread details', .app, Keys(.keyB, meta: true, shift: true)),
   pinThread(
     'Pin or unpin the thread',
@@ -378,14 +362,8 @@ enum Command {
     'Show or hide the sidebar',
     .app,
     Keys(.keyS, meta: true, control: true),
-    liquid: true,
   ),
-  rightPanel(
-    'Right panel',
-    .app,
-    Keys(.keyB, meta: true, alt: true),
-    liquid: true,
-  ),
+  rightPanel('Right panel', .app, Keys(.keyB, meta: true, alt: true)),
   splitTerminal(
     'Split terminal horizontally',
     .terminal,
@@ -403,14 +381,9 @@ enum Command {
     .app,
     Keys(.keyE, meta: true, alt: true),
   ),
-  focusInput('Focus input', .app, Keys(.keyL, meta: true), liquid: true),
-  findInThread(
-    'Find in the thread',
-    .app,
-    Keys(.keyF, meta: true),
-    liquid: true,
-  ),
-  filePicker('File picker', .app, Keys(.keyP, meta: true), liquid: true),
+  focusInput('Focus input', .app, Keys(.keyL, meta: true)),
+  findInThread('Find in the thread', .app, Keys(.keyF, meta: true)),
+  filePicker('File picker', .app, Keys(.keyP, meta: true)),
   projectSearch('Project search', .app, Keys(.keyF, meta: true, shift: true)),
   chooseModel('Choose the model', .app, Keys(.keyM, meta: true, shift: true)),
   chooseEffort('Choose the effort', .app, Keys(.keyE, meta: true, shift: true)),
@@ -445,12 +418,7 @@ enum Command {
     Keys(.enter, meta: true, shift: true),
   ),
   editQueued('Edit the last queued message', .input, Keys(.arrowUp, alt: true)),
-  toggleToDo(
-    'Tick or untick a to-do',
-    .page,
-    Keys(.enter, meta: true),
-    liquid: true,
-  ),
+  toggleToDo('Tick or untick a to-do', .page, Keys(.enter, meta: true)),
   insertRowBelow('Insert a row below', .table, Keys(.enter, shift: true)),
   fillDown('Fill down', .table, Keys(.keyD, meta: true)),
   openRow('Open the selected row as a Page', .table, Keys(.space)),
@@ -459,12 +427,7 @@ enum Command {
     .table,
     Keys(.enter, meta: true),
   ),
-  deleteRow(
-    'Delete the selected row',
-    .table,
-    Keys(.backspace, meta: true),
-    liquid: true,
-  ),
+  deleteRow('Delete the selected row', .table, Keys(.backspace, meta: true)),
   moveBlockUp(
     'Move the selected Block up',
     .page,
@@ -481,24 +444,20 @@ enum Command {
     'Answer an editor question',
     .question,
     Keys(.enter, meta: true),
-    liquid: true,
   ),
   dismissQuestion('Dismiss', .question, Keys(.escape));
 
-  const Command(this.label, this.area, this.keys, {this.liquid = false});
+  const Command(this.label, this.area, this.keys);
 
-  const Command.unbound(this.label, this.area) : keys = null, liquid = false;
+  const Command.unbound(this.label, this.area) : keys = null;
 
   final String label;
   final Area area;
 
   final Keys? keys;
-
-  final bool liquid;
 }
 
 enum Profile(final String label) {
-  liquidKey('Liquid key'),
   standard('Standard'),
   custom('Custom'),
 }
@@ -521,16 +480,14 @@ const _menuCommands = {
 };
 
 String? reserved(Command command, Keys keys) {
-  final menu = keys.withoutLiquid;
   final inMenu = keys.meta && _menuCommands.contains(command);
   for (final (area, reserved, use) in _reserved) {
     if (area == null
-        ? reserved == menu
+        ? reserved == keys
         : (inMenu || area == command.area) && reserved == keys) {
       return use;
     }
   }
-  if (keys.liquid && keys.shift) return 'capitals';
   final typing = {
     Area.app,
     Area.input,
@@ -560,66 +517,19 @@ final _reserved = <(Area?, Keys, String)>[
 ];
 
 @immutable
-class const CustomProfile(
-  final Profile base,
-  final bool liquidKey,
-  final Map<Command, List<Keys>> changes,
-) {
-  Map<Command, String> get _encoded => changes.map(
-    (command, keys) =>
-        MapEntry(command, keys.map((keys) => keys.encode()).join(' ')),
-  );
-
-  @override
-  bool operator ==(Object other) =>
-      other is CustomProfile &&
-      other.base == base &&
-      other.liquidKey == liquidKey &&
-      mapEquals(other._encoded, _encoded);
-
-  @override
-  int get hashCode => Object.hash(base, liquidKey, changes.length);
-}
-
-@immutable
 class const ShortcutSettings._(
   final Profile profile,
-  final CustomProfile? custom,
+  final Map<Command, List<Keys>>? custom,
 ) {
-  factory ShortcutSettings.liquidKey() => const ._(.liquidKey, null);
-
   factory ShortcutSettings.standard() => const ._(.standard, null);
 
-  CustomProfile? get _active => profile == .custom ? custom : null;
+  Map<Command, List<Keys>> get changes =>
+      profile == .custom ? custom! : const {};
 
-  Profile get base => _active?.base ?? profile;
+  static List<Keys> _defaults(Command command) => [?command.keys];
 
-  bool get liquidKey => _active?.liquidKey ?? profile == .liquidKey;
-
-  Map<Command, List<Keys>> get changes => _active?.changes ?? const {};
-
-  List<Keys> _defaults(Command command) =>
-      _defaultKeys(command, liquidKey: liquidKey);
-
-  static List<Keys> _defaultKeys(Command command, {required bool liquidKey}) =>
-      [
-        if (command.keys case final keys?) ...[
-          if (command.liquid && liquidKey)
-            Keys(
-              keys.key,
-              liquid: true,
-              alt: keys.alt,
-              shift: keys.shift,
-              control: keys.control,
-            ),
-          keys,
-        ],
-      ];
-
-  List<Keys> bindings(Command command) => [
-    for (final keys in changes[command] ?? _defaults(command))
-      if (liquidKey || !keys.liquid) keys,
-  ];
+  List<Keys> bindings(Command command) =>
+      changes[command] ?? _defaults(command);
 
   bool pressed(KeyEvent event, Command command) =>
       bindings(command).any((keys) => keys.activator.accepts(event, .instance));
@@ -634,7 +544,7 @@ class const ShortcutSettings._(
   String label(Command command) => bindings(command).firstOrNull?.label ?? '';
 
   Keys? menu(Command command) =>
-      bindings(command).where((keys) => keys.meta && !keys.liquid).firstOrNull;
+      bindings(command).where((keys) => keys.meta).firstOrNull;
 
   bool changed(Command command) => changes.containsKey(command);
 
@@ -647,12 +557,12 @@ class const ShortcutSettings._(
     Command other,
     Keys bound,
   ) =>
-      (command.area == other.area && bound == keys) ||
-      ((command.area == .app || other.area == .app) &&
-          command.area != .terminal &&
-          other.area != .terminal &&
-          bound.meta &&
-          bound.withoutLiquid == keys.withoutLiquid);
+      bound == keys &&
+      (command.area == other.area ||
+          (command.area == .app || other.area == .app) &&
+              command.area != .terminal &&
+              other.area != .terminal &&
+              bound.meta);
 
   List<Command> conflicts(Command command, Keys keys) => [
     for (final other in Command.values)
@@ -662,73 +572,48 @@ class const ShortcutSettings._(
         other,
   ];
 
-  CustomProfile? get replaced => switch (custom) {
-    final kept?
-        when profile != .custom &&
-            (kept.changes.isNotEmpty ||
-                kept.liquidKey != (kept.base == .liquidKey)) =>
-      kept,
-    _ => null,
-  };
-
-  CustomProfile get _editable =>
-      _active ?? CustomProfile(profile, liquidKey, const {});
+  Map<Command, List<Keys>>? get replaced =>
+      profile != .custom && (custom?.isNotEmpty ?? false) ? custom : null;
 
   ShortcutSettings change(
     Command command,
     Keys? keys, {
     Iterable<Command> clear = const [],
   }) {
-    final custom = _editable;
-    final from = ShortcutSettings._(.custom, custom);
-    final next = {...custom.changes};
+    final next = {...changes};
     void put(Command command, List<Keys> list) {
-      if (listEquals(list, from._defaults(command))) {
+      if (listEquals(list, _defaults(command))) {
         next.remove(command);
       } else {
         next[command] = list;
       }
     }
 
-    final on = from.withLiquidKey(true);
-    final shown = from.bindings(command).firstOrNull;
-    final rest = on
-        .bindings(command)
-        .where((other) => other != shown && other != keys);
-    put(command, [?keys, ...rest]);
+    put(command, [
+      ?keys,
+      ...bindings(command).skip(1).where((other) => other != keys),
+    ]);
     if (keys != null) {
       for (final owner in clear) {
         put(owner, [
-          ...on
-              .bindings(owner)
+          ...bindings(owner)
               .where((bound) => !_runsSame(command, keys, owner, bound)),
         ]);
       }
     }
-    return ._(.custom, CustomProfile(custom.base, custom.liquidKey, next));
+    return ._(.custom, next);
   }
 
-  ShortcutSettings reset(Command command) => switch (_active) {
-    final custom? => ._(
-      .custom,
-      CustomProfile(
-        custom.base,
-        custom.liquidKey,
-        {...custom.changes}..remove(command),
-      ),
-    ),
-    null => this,
-  };
+  ShortcutSettings reset(Command command) =>
+      profile == .custom ? ._(.custom, {...changes}..remove(command)) : this;
 
   ShortcutSettings resetTaking(Command command) {
-    final custom = _active;
-    if (custom == null) return this;
-    final on = withLiquidKey(true);
-    final defaults = on._defaults(command);
-    final changes = {...custom.changes}..remove(command);
+    if (profile != .custom) return this;
+    final defaults = _defaults(command);
+    final next = {...changes}..remove(command);
     for (final other in Command.values) {
       if (other == command) continue;
-      final bound = on.bindings(other);
+      final bound = bindings(other);
       final kept = [
         for (final keys in bound)
           if (!defaults.any(
@@ -737,40 +622,19 @@ class const ShortcutSettings._(
             keys,
       ];
       if (kept.length == bound.length) continue;
-      if (listEquals(kept, on._defaults(other))) {
-        changes.remove(other);
+      if (listEquals(kept, _defaults(other))) {
+        next.remove(other);
       } else {
-        changes[other] = kept;
+        next[other] = kept;
       }
     }
-    return ._(.custom, CustomProfile(custom.base, custom.liquidKey, changes));
+    return ._(.custom, next);
   }
 
-  ShortcutSettings resetAll() => switch (_active) {
-    final custom? when custom.liquidKey == (custom.base == .liquidKey) => ._(
-      custom.base,
-      null,
-    ),
-    final custom? => ._(
-      .custom,
-      CustomProfile(custom.base, custom.liquidKey, const {}),
-    ),
-    null => this,
-  };
-
-  ShortcutSettings withLiquidKey(bool on) {
-    final custom = _editable;
-    return ._(.custom, CustomProfile(custom.base, on, custom.changes));
-  }
-
-  ShortcutSettings withoutLiquidKey() => switch (profile) {
-    _ when !liquidKey => this,
-    .liquidKey => ._(.standard, custom),
-    _ => withLiquidKey(false),
-  };
+  ShortcutSettings resetAll() => profile == .custom ? .standard() : this;
 
   ShortcutSettings choose(Profile profile) => switch (profile) {
-    .custom => ._(.custom, custom ?? _editable),
+    .custom => ._(.custom, custom ?? const {}),
     _ => ._(profile, custom),
   };
 
@@ -779,42 +643,46 @@ class const ShortcutSettings._(
     'profile': profile.name,
     if (custom case final custom?)
       'custom': {
-        'base': custom.base.name,
-        'liquidKey': custom.liquidKey,
         'changes': {
-          for (final entry in custom.changes.entries)
+          for (final entry in custom.entries)
             entry.key.name: [for (final keys in entry.value) keys.encode()],
         },
       },
   };
 
   static ShortcutSettings? fromJson(Map<String, Object?> json) {
-    final profile = Profile.values.asNameMap()[json['profile']];
+    final stored = json['profile'];
+    final profile = stored == 'liquidKey'
+        ? Profile.standard
+        : Profile.values.asNameMap()[stored];
     if (json['version'] != 1 || profile == null) return null;
     final custom = _custom(json['custom']);
     if (profile == Profile.custom && custom == null) return null;
     return ._(profile, custom);
   }
 
-  static CustomProfile? _custom(Object? json) {
+  static Map<Command, List<Keys>>? _custom(Object? json) {
     if (json is! Map<String, Object?>) return null;
-    final base = Profile.values.asNameMap()[json['base']];
-    final liquidKey = json['liquidKey'];
-    if (base == null || base == Profile.custom || liquidKey is! bool) {
-      return null;
-    }
     final commands = Command.values.asNameMap();
     final changes = <Command, List<Keys>>{};
     if (json['changes'] case final Map<String, Object?> stored) {
       for (final MapEntry(:key, :value) in stored.entries) {
         final command = commands[key];
         if (command == null || value is! List) continue;
-        final keys = value.map(Keys.decode).toList();
+        final ordinary = [
+          for (final keys in value)
+            if (keys is! String || !keys.startsWith('liquid+')) keys,
+        ];
+        final keys = ordinary.map(Keys.decode).toList();
         if (keys.contains(null)) continue;
+        final had = ordinary.length < value.length;
+        if (had && (keys.isEmpty || listEquals(keys, _defaults(command)))) {
+          continue;
+        }
         changes[command] = keys.nonNulls.toSet().toList();
       }
     }
-    return CustomProfile(base, liquidKey, _leaveTakenDefaultsUnbound(changes));
+    return _leaveTakenDefaultsUnbound(changes);
   }
 
   static Map<Command, List<Keys>> _leaveTakenDefaultsUnbound(
@@ -829,7 +697,7 @@ class const ShortcutSettings._(
     final result = {...changes};
     for (final command in Command.values) {
       if (changes.containsKey(command)) continue;
-      final defaults = _defaultKeys(command, liquidKey: true);
+      final defaults = _defaults(command);
       if (defaults.any((keys) => taken(command, keys))) {
         result[command] = [
           for (final keys in defaults)
@@ -844,10 +712,15 @@ class const ShortcutSettings._(
   bool operator ==(Object other) =>
       other is ShortcutSettings &&
       other.profile == profile &&
-      other.custom == custom;
+      mapEquals(other._encoded, _encoded);
+
+  Map<Command, String>? get _encoded => custom?.map(
+    (command, keys) =>
+        MapEntry(command, keys.map((keys) => keys.encode()).join(' ')),
+  );
 
   @override
-  int get hashCode => Object.hash(profile, custom);
+  int get hashCode => Object.hash(profile, custom?.length);
 }
 
 class const Keymap({super.key, required super.notifier, required super.child})

@@ -88,7 +88,6 @@ GATES = {
     "Run a shard of the Liquid app tests": ("liquid", None, "node scripts/gate.mjs --ci dart-shard"),
     "Check the Liquid app coverage": ("liquid-coverage", None, "node scripts/gate.mjs --ci dart-coverage"),
     "Run the platform-dependent Liquid app tests": ("macos-liquid", MAC_FLUTTER, "node scripts/gate.mjs --ci flutter-platform"),
-    "Check the Liquid key helper": ("macos-liquid", MAC_APP, "sh liquid/app/macos/LiquidKey/test.sh"),
     "Build the Liquid macOS app": ("macos-liquid", MAC_APP, "flutter build macos --debug"),
     "Check the Liquid app worker": (
         "macos-liquid", MAC_APP, "node scripts/run-python.mjs -m unittest discover -s tests -p test_macos_app_worker.py"),

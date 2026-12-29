@@ -584,33 +584,49 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(read["text"] as? String, "Aster\t10")
   }
 
-  func testRefusedHelperShowsItsOwnMessage() {
-    let refusal = helperRefusal(status: 1, said: Data("  Caps Lock is still held by Liquid\n".utf8))
-    XCTAssertEqual(refusal.localizedDescription, "Caps Lock is still held by Liquid")
-
-    let silent = helperRefusal(status: 3, said: Data())
-    XCTAssertEqual(silent.localizedDescription, "the Liquid key helper failed with status 3")
-  }
-
-  func testHelperWritingMoreThanAPipeHoldsIsReportedNotTimedOut() throws {
-    let directory = FileManager.default.temporaryDirectory
-      .appendingPathComponent(UUID().uuidString)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: directory) }
-    let helper = directory.appendingPathComponent("helper")
-    try """
-    #!/bin/sh
-    echo 'Caps Lock is still held by Liquid' >&2
-    yes e | head -c 1048576 >&2
-    exit 1
-
-    """.write(to: helper, atomically: true, encoding: .utf8)
-    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: helper.path)
-
-    XCTAssertThrowsError(try runHelper("--remove", at: helper)) { error in
-      XCTAssertTrue(
-        error.localizedDescription.hasPrefix("Caps Lock is still held by Liquid"),
-        error.localizedDescription)
+  func testTheLiquidKeyGoesOnceAlsoFromAHelperThatRunsOrCrashed() {
+    let capsLock: UInt64 = 0x7_0000_0039
+    let f18: UInt64 = 0x7_0000_006D
+    let escape: UInt64 = 0x7_0000_0029
+    func entry(_ from: UInt64, _ to: UInt64) -> [String: Any] {
+      [
+        "HIDKeyboardModifierMappingSrc": NSNumber(value: from),
+        "HIDKeyboardModifierMappingDst": NSNumber(value: to),
+      ]
+    }
+    let liquidKey = entry(capsLock, f18)
+    let others = [entry(escape, capsLock), entry(f18, escape)]
+    struct Refused: Error {}
+    for (helper, stops, refused) in [
+      ("runs", true, false), ("crashed", true, false), ("hangs", false, false), ("runs", true, true),
+    ] {
+      var keyboards = [others + [liquidKey], [liquidKey], [entry(capsLock, escape)]]
+      var (registered, running, writes, waits) = (true, helper != "crashed", 0, 0)
+      func start() {
+        removeLiquidKey(
+          registered: registered, running: { running },
+          unregister: {
+            if running { keyboards[1] = [liquidKey] }
+            if refused { throw Refused() }
+            registered = false
+          }, stop: { if stops { running = false } },
+          giveBack: {
+            giveCapsLockBack(on: Array(keyboards.indices), read: { keyboards[$0] }) {
+              keyboards[$0] = $1
+              writes += 1
+            }
+          }, wait: { waits += 1 })
+      }
+      start()
+      XCTAssertEqual(
+        keyboards as NSArray, [others, [], [entry(capsLock, escape)]] as NSArray, helper)
+      XCTAssertEqual(registered, refused, helper)
+      XCTAssertEqual(waits, stops ? 0 : 50, helper)
+      running = false
+      keyboards[1] = [liquidKey]
+      let before = writes
+      start()
+      XCTAssertEqual(writes, before + (refused ? 1 : 0), "\(helper): a person's own mapping stays")
     }
   }
 

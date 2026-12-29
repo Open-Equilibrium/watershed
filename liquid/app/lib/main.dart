@@ -32,14 +32,12 @@ import 'src/session/sidebar_settings.dart';
 import 'src/rust/api/private_text.dart';
 import 'src/rust/frb_generated.dart';
 import 'src/settings_file.dart';
-import 'src/shortcuts/key_log.dart';
 import 'src/shortcuts/shortcut_store.dart';
 import 'src/theme/glass.dart';
 
 Future<void> main(List<String> args) async {
   if (args.contains(renderFlag)) return renderApp();
   WidgetsFlutterBinding.ensureInitialized();
-  logKeysIfAsked(Platform.environment);
   unawaited(watchAccessibility());
   final stem = RustLib.kDefaultExternalLibraryLoaderConfig.stem;
   await RustLib.init(
@@ -170,7 +168,6 @@ Future<void> main(List<String> args) async {
       workspaces: workspaces,
       shortcuts: await ShortcutController.load(
         ShortcutStore(kept('shortcuts')),
-        const ChannelLiquidKeyHost(),
       ),
       chatSettings: chatSettings,
       notifications: notifications,

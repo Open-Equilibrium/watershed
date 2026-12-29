@@ -7,6 +7,7 @@ import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/rust/api/workflows.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/theme/theme.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -320,6 +321,7 @@ void main() {
   });
 
   group('Definitions', () {
+    final source = find.byKey(const ValueKey('workflow source'));
     const files = BridgeWorkflowDefinitions(
       directory: '/home/.t3/workflows',
       single: false,
@@ -360,6 +362,11 @@ void main() {
           ),
         );
         expectOne(find.text('Line 3: Unexpected token'));
+        final field = linesIn(tester, source);
+        expect(
+          field.widget.look!(0, field.lines).pieces.first.style?.color,
+          tester.element(source).ws.synKw,
+        );
       },
     );
 
@@ -376,10 +383,7 @@ void main() {
         );
         await tap(tester, find.text('Create'));
         expectOne(find.text('deploy.ts'));
-        await tester.enterText(
-          find.byKey(const ValueKey('workflow source')),
-          'export default deploy;\n',
-        );
+        await enterCode(tester, source, 'export default deploy;\n');
         await tester.pumpAndSettle();
         expectOne(find.text('Unsaved changes'));
         host.workflowWrite = const WorkflowWrite(
@@ -392,7 +396,7 @@ void main() {
         expectOne(find.text('Line 1: Bad'));
         expectOne(find.text('Unsaved changes'));
         host.workflowWrite = const WorkflowWrite(changed: true, problems: []);
-        await tap(tester, find.text('Save'));
+        await chord(tester, .metaLeft, .keyS);
         expect(host.calls.sublist(host.calls.length - 2), [
           'save workflow deploy.ts',
           'workflow files',
@@ -411,7 +415,7 @@ void main() {
         );
       await tap(tester, find.text('Definitions'));
       await tap(tester, find.text('ship.ts'));
-      expectOne(find.text('export default ship;\n'));
+      expect(codeIn(tester, source).text, 'export default ship;\n');
       await tap(tester, find.text('Delete'));
       expectOne(
         find.text(
@@ -437,10 +441,7 @@ void main() {
           .state;
       await tap(tester, find.text('Definitions'));
       await tap(tester, find.text('ship.ts'));
-      await tester.enterText(
-        find.byKey(const ValueKey('workflow source')),
-        'export default draft;\n',
-      );
+      await enterCode(tester, source, 'export default draft;\n');
       await tester.pumpAndSettle();
       final other = FakeAgentHost()..workflowFiles = files;
       await state.addHost('other', other);
@@ -458,9 +459,74 @@ void main() {
       );
       await tap(tester, find.text('Definitions'));
       await tap(tester, find.text('ship.ts'));
-      expectOne(find.text('export default ship;\n'));
+      expect(codeIn(tester, source).text, 'export default ship;\n');
       expectNone(find.text('Unsaved changes'));
     });
+
+    testWidgets(
+      'a file that changed on disk is neither overwritten nor deleted '
+      'until a person chose one of the two',
+      (tester) async {
+        final host = await pumpPage(tester)
+          ..workflowFiles = files;
+        void onDisk(String? text) =>
+            host.workflowFiles = BridgeWorkflowDefinitions(
+              directory: files.directory,
+              single: false,
+              files: [
+                if (text != null)
+                  BridgeWorkflowFile(
+                    name: 'ship.ts',
+                    shownName: 'ship.ts',
+                    source: text,
+                    workflows: const [],
+                    problems: const [],
+                  ),
+              ],
+              problems: const [],
+            );
+        void refused(String state) {
+          expectOne(find.textContaining('The file $state on disk'));
+          expect(host.calls.join(), isNot(contains(RegExp('(save|delete) '))));
+        }
+
+        await tap(tester, find.text('Definitions'));
+        await tap(tester, find.text('ship.ts'));
+        await enterCode(tester, source, 'mine');
+        await tester.pumpAndSettle();
+        onDisk('theirs');
+        await tap(tester, find.text('Save'));
+        refused('changed');
+        await tap(tester, find.text('Definitions'));
+        await tap(tester, find.text('ship.ts'));
+        expect(codeIn(tester, source).text, 'mine');
+        await tap(tester, find.text('Save'));
+        refused('changed');
+        await tap(tester, find.text('Keep mine'));
+        await tap(tester, find.text('Save'));
+        expect(host.calls, contains('save workflow ship.ts'));
+        expectOne(find.text('Saved and running'));
+
+        host.calls.clear();
+        onDisk('newer');
+        await tap(tester, find.text('Delete'));
+        await tap(tester, find.text('Delete file'));
+        refused('changed');
+        expect(codeIn(tester, source).text, 'mine');
+        await tap(tester, find.text('Show new version'));
+        expect(codeIn(tester, source).text, 'newer');
+        expectNone(find.text('Unsaved changes'));
+
+        await enterCode(tester, source, 'mine');
+        await tester.pumpAndSettle();
+        onDisk(null);
+        await tap(tester, find.text('Save'));
+        refused('was deleted');
+        expect(codeIn(tester, source).text, 'mine');
+        await tap(tester, find.text('Discard mine'));
+        expectOne(find.text('New file'));
+      },
+    );
 
     testWidgets('an edited file keeps its draft after leaving it', (
       tester,
@@ -469,21 +535,18 @@ void main() {
         ..workflowFiles = files;
       await tap(tester, find.text('Definitions'));
       await tap(tester, find.text('ship.ts'));
-      await tester.enterText(
-        find.byKey(const ValueKey('workflow source')),
-        'export default draft;\n',
-      );
+      await enterCode(tester, source, 'export default draft;\n');
       await tester.pumpAndSettle();
       await tap(tester, find.text('Workflows'));
       await tap(tester, find.text('Definitions'));
       await tap(tester, find.text('ship.ts'));
-      expectOne(find.text('export default draft;\n'));
+      expect(codeIn(tester, source).text, 'export default draft;\n');
       expectOne(find.text('Unsaved changes'));
       await tap(tester, find.text('Save'));
       expect(host.calls, contains('save workflow ship.ts'));
       await tap(tester, find.text('Definitions'));
       await tap(tester, find.text('ship.ts'));
-      expectOne(find.text('export default ship;\n'));
+      expect(codeIn(tester, source).text, 'export default ship;\n');
     });
   });
 

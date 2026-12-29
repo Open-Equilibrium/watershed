@@ -4,18 +4,18 @@ use std::sync::Arc;
 use crate::agent::unreadable;
 use crate::database;
 use crate::database_query::{self, Gone, GroupUnit, QueryRow};
-use crate::grouping::{self, Group, Groups, Places, SubGrouping, SubGroups};
+use crate::grouping::{self, Group, Groups, Places, Split, SubGrouping, SubGroups};
 use crate::joined::{self, Member};
 use crate::joined_query::{self, HELD, Held, Moved, Plan, Sources};
 use crate::role::Scope;
 use crate::store::Store;
+use crate::total::Totalled;
 use crate::{
     BlockId, BlockKind, Cell, Error, FieldId, FieldTotal, JoinedRow, JoinedRows, JoinedTables,
     PageId, Permission, Row, RowId, RowQuery, Total, Used, Value, View, ViewId, Workspace,
 };
 
 type Pick = (usize, usize);
-type Totalled = Vec<(FieldId, Value)>;
 
 impl<S: Store> Workspace<S> {
     pub fn joined_tables(
@@ -84,16 +84,11 @@ impl<S: Store> Workspace<S> {
     ) -> Result<JoinedRows, Error> {
         let at = self.held_answer(plan, page, query, &[])?;
         let held = &self.joined[at];
-        let every: Vec<Pick> = if query.totals.is_empty() {
-            Vec::new()
-        } else {
-            held.picks().collect()
-        };
         let count = held.merged.len();
         let read = held.uses.clone();
         let window: Vec<Pick> = held.picks().skip(query.start).take(query.limit).collect();
+        let (mut totals, summed) = self.joined_totals(plan, at, &query.totals, Split::whole())?;
         let (rows, mut uses) = self.picked(plan, &window)?;
-        let (mut totals, summed) = self.joined_totals(plan, &query.totals, &[every])?;
         uses.extend(read.into_iter().chain(summed));
         uses.sort();
         uses.dedup();
@@ -131,42 +126,20 @@ impl<S: Store> Workspace<S> {
         let at = self.held_answer(plan, page, query, &[field])?;
         let held = &self.joined[at];
         let places = self.joined_places(plan, field, query.unit, query.empty_groups)?;
-        let cells = held.grouped().map(|([cell], pick)| (cell, pick));
-        let buckets = grouping::groups(places, query, cells);
+        let ([values], cells) = held.grouped();
+        let cells = cells.map(|([cell], pick)| (cell, pick));
+        let (mut groups, split) = grouping::groups(places, query, values, cells);
         let read = held.uses.clone();
-        let every: Vec<Vec<Pick>> = if query.totals.is_empty() {
-            vec![Vec::new(); buckets.len()]
-        } else {
-            buckets.iter().map(|bucket| bucket.rows.clone()).collect()
-        };
-        let (totals, summed) = self.joined_totals(plan, &query.totals, &every)?;
-        let skipped = if query.totals.is_empty() {
-            0
-        } else {
-            query.start
-        };
-        let mut windows = Vec::new();
-        let mut sizes = Vec::new();
-        for bucket in &buckets {
-            let before = windows.len();
-            windows.extend(bucket.rows.iter().skip(skipped).take(query.limit));
-            sizes.push(windows.len() - before);
+        let (totals, summed) = self.joined_totals(plan, at, &query.totals, split)?;
+        for (group, totals) in groups.iter_mut().zip(totals) {
+            group.totals = totals;
         }
-        let (rows, mut uses) = self.picked(plan, &windows)?;
+        let (rows, mut uses) = self.picked(plan, &grouping::picks(&groups))?;
         uses.extend(read.into_iter().chain(summed));
         uses.extend(linked(plan, &[field]));
         uses.sort();
         uses.dedup();
-        let mut rows = rows.into_iter();
-        let groups = buckets
-            .into_iter()
-            .zip(totals)
-            .zip(sizes)
-            .map(|((bucket, totals), size)| Group {
-                totals,
-                ..bucket.filled(rows.by_ref().take(size).collect())
-            });
-        let mut groups: Vec<_> = groups.collect();
+        let mut groups = grouping::filled(groups, rows);
         self.name_joined(plan, &[field], groups.iter_mut())?;
         self.was_about_first(plan);
         Ok(Groups { groups, uses })
@@ -188,7 +161,8 @@ impl<S: Store> Workspace<S> {
             self.joined_places(&plan, field, query.unit, query.empty_groups)?,
             self.joined_places(&plan, &sub.field, query.unit, Some(false))?,
         );
-        let found = grouping::sub_groups(places, query.limit, sub, held.grouped());
+        let (values, cells) = held.grouped();
+        let found = grouping::sub_groups(places, query.limit, sub, values, cells);
         let read = held.uses.clone();
         let (rows, mut uses) = self.picked(&plan, &found.picks())?;
         uses.extend(read.into_iter().chain(linked(&plan, &[field, &sub.field])));
@@ -315,6 +289,7 @@ impl<S: Store> Workspace<S> {
         groups: &[&FieldId],
     ) -> Result<usize, Error> {
         for column in groups {
+            grouping::groupable(plan.database.field(column)?)?;
             for (table, field) in plan.linking(column) {
                 self.read_target(&plan.from.reader, table, field)?;
             }
@@ -335,7 +310,8 @@ impl<S: Store> Workspace<S> {
                 let filters = member.own_filters(&asked);
                 let links = database_query::asked_links(&member.database, &filters);
                 let gone = self.gone_links(&plan.from.reader, &member.id, links)?;
-                Some((self.table_index(&member.id)?.1.stamp, gone))
+                let (_, index) = self.table_index(&member.id)?;
+                Some((member.version(&asked, index), gone))
             });
         }
         let known = self
@@ -391,6 +367,7 @@ impl<S: Store> Workspace<S> {
             lists,
             merged,
             uses,
+            totals: None,
         });
         Ok(self.joined.len() - 1)
     }
@@ -501,8 +478,9 @@ impl<S: Store> Workspace<S> {
     fn joined_totals(
         &mut self,
         plan: &Plan,
+        at: usize,
         totals: &[FieldTotal],
-        groups: &[Vec<Pick>],
+        split: Split,
     ) -> Result<(Vec<Totalled>, Vec<Used>), Error> {
         let totals: Vec<FieldTotal> = totals
             .iter()
@@ -513,16 +491,46 @@ impl<S: Store> Workspace<S> {
             .cloned()
             .collect();
         if totals.is_empty() {
-            return Ok((vec![Vec::new(); groups.len()], Vec::new()));
+            return Ok((vec![Vec::new(); split.len()], Vec::new()));
         }
+        let mut versions = Vec::new();
+        let mut filled = Vec::new();
+        let reader = &plan.from.reader;
+        for member in &plan.members {
+            let shown = totals.iter().filter(|it| !member.withholds(&it.field));
+            let native = shown.filter_map(|it| {
+                Some(FieldTotal {
+                    field: member.native(&it.field)?.clone(),
+                    total: it.total.clone(),
+                })
+            });
+            let native: Vec<FieldTotal> = native.collect();
+            filled.push(self.totals_filled(reader, &member.id, &member.database, &native)?);
+            let (_, index) = self.table_index(&member.id)?;
+            versions.push(index.version(native.iter().map(|total| &total.field)));
+        }
+        let keeps = !filled.contains(&true);
+        let asked = (totals, versions, split);
+        let held = &self.joined[at];
+        if let Some((known, found)) = &held.totals
+            && keeps
+            && *known == asked
+        {
+            return Ok((found.clone(), Vec::new()));
+        }
+        let groups = match held.asked.is_grouped() {
+            true => {
+                let (_, rows) = held.grouped::<1>();
+                asked.2.members(rows.map(|([value], pick)| (value, pick)))
+            }
+            false => asked.2.members(held.picks().map(|pick| (0, pick))),
+        };
+        let totals = &asked.0;
         let mut valued: HashMap<usize, Vec<Row>> = HashMap::new();
         let mut uses = Vec::new();
         for (at, member) in plan.members.iter().enumerate() {
             self.table_index(&member.id)?;
-            if totals
-                .iter()
-                .any(|total| member.computes(&total.field) && !member.withholds(&total.field))
-            {
+            if filled[at] {
                 let (rows, read) = self.valued_rows(&plan.from.reader, &member.id)?;
                 valued.insert(at, rows);
                 uses.extend(read);
@@ -551,7 +559,7 @@ impl<S: Store> Workspace<S> {
             }
         };
         let blank = |total: &FieldTotal| total.total.numeric() && plan.currencies(&total.field) > 1;
-        let summed = groups
+        let summed: Vec<Totalled> = groups
             .iter()
             .map(|group| {
                 let rows: Vec<Row> = group
@@ -573,15 +581,18 @@ impl<S: Store> Workspace<S> {
                         comments: 0,
                     })
                     .collect();
-                crate::total::compute(&rows, &plan.database.fields, &totals)
+                crate::total::compute(&rows, &plan.database.fields, totals)
                     .into_iter()
-                    .zip(&totals)
+                    .zip(totals)
                     .map(|((field, shown), total)| {
                         (field, if blank(total) { Value::Blank } else { shown })
                     })
                     .collect()
             })
             .collect();
+        if keeps {
+            self.joined[at].totals = Some((asked, Vec::clone(&summed)));
+        }
         Ok((summed, uses))
     }
 

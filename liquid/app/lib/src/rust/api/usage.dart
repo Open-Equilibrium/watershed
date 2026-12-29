@@ -9,8 +9,7 @@ import 'details.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `changes`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 List<BridgeUsageProvider> providersWithUsage() =>
     RustLib.instance.api.crateApiUsageProvidersWithUsage();
@@ -102,37 +101,6 @@ class BridgeUsageAccessRequest {
           instance == other.instance &&
           driver == other.driver &&
           name == other.name;
-}
-
-class BridgeUsagePriceChanges {
-  final List<ModelPrice> prices;
-  final List<String> removedPrices;
-  final List<ModelAlias> aliases;
-  final List<String> removedAliases;
-
-  const BridgeUsagePriceChanges({
-    required this.prices,
-    required this.removedPrices,
-    required this.aliases,
-    required this.removedAliases,
-  });
-
-  @override
-  int get hashCode =>
-      prices.hashCode ^
-      removedPrices.hashCode ^
-      aliases.hashCode ^
-      removedAliases.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeUsagePriceChanges &&
-          runtimeType == other.runtimeType &&
-          prices == other.prices &&
-          removedPrices == other.removedPrices &&
-          aliases == other.aliases &&
-          removedAliases == other.removedAliases;
 }
 
 class BridgeUsageProvider {

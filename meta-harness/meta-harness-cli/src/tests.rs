@@ -1,13 +1,16 @@
 use std::path::PathBuf;
 
-use meta_harness_core::{Access, AcpAgent, ClientKind, Service, ServiceConfig, TurnStatus, remote};
+use meta_harness_core::{
+    Access, AcpAgent, ClientKind, Service, ServiceConfig, TurnStatus, current_period, remote,
+};
 use serde_json::{Value, json};
 
 use crate::metrics::metrics;
+use crate::prices::price;
 use crate::runs::{End, attach, run};
 use crate::schedule::schedule;
 use crate::sessions::{open, sessions};
-use crate::testing::Dir;
+use crate::testing::{Dir, put};
 use crate::{agents, hosts, value_from};
 
 #[test]
@@ -87,7 +90,9 @@ async fn service(home: &std::path::Path) -> (Service, remote::Host) {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_host_and_agent_commands_reach_the_service_and_report_its_refusals() {
     let dir = Dir::new();
+    used_model(&dir);
     let (service, host) = service(&dir.join("home")).await;
+    prices(&host).await;
 
     hosts::remote(&host, &["status"]).await.unwrap();
     let off = hosts::invite(&host, &["--device"]).await.unwrap_err();
@@ -203,6 +208,58 @@ async fn the_host_and_agent_commands_reach_the_service_and_report_its_refusals()
     let nobody = ["add", "nobody", "--every", "1h", "--prompt", "Check."];
     assert!(schedule(&host, &nobody).await.is_err());
     service.stop().await;
+}
+
+#[cfg(unix)]
+fn used_model(dir: &std::path::Path) {
+    let claude = dir.join("claude");
+    let now = current_period(1).unwrap().until_time;
+    let line = json!({
+        "type": "assistant", "timestamp": now,
+        "requestId": "one", "sessionId": "one",
+        "message": {"id": "one", "model": "own-model",
+            "usage": {"input_tokens": 1_000_000, "output_tokens": 500_000}},
+    });
+    put(claude.join("projects/p/one.jsonl"), format!("{line}\n"));
+    let settings = json!({"providerInstances": {"own": {
+        "driver": "claudeAgent", "usageAccess": "allowed", "config": {"homePath": claude},
+    }}});
+    put(
+        dir.join("home/t3/userdata/settings.json"),
+        settings.to_string(),
+    );
+}
+
+#[cfg(unix)]
+async fn prices(host: &remote::Host) {
+    let used = async || {
+        let used = metrics(host, &["--days", "2", "--json"]).await.unwrap();
+        let used: Value = serde_json::from_str(&used).unwrap();
+        let used = &used["models"][0];
+        (
+            used["model"].clone(),
+            used["cost_usd"].clone(),
+            used["unpriced_records"].clone(),
+        )
+    };
+    let unknown = (json!("own-model"), json!(0.0), json!(1));
+    assert_eq!(used().await, unknown);
+    let other = ["set", "other", "--input", "3", "--output", "0"];
+    price(host, &other).await.unwrap();
+    let own = ["set", "own-model", "--input", "2", "--output", "8"];
+    price(host, &own).await.unwrap();
+    assert_eq!(used().await, (json!("own-model"), json!(6.0), json!(0)));
+    price(host, &["map", "own-model", "other"]).await.unwrap();
+    assert_eq!(used().await, (json!("other"), json!(3.0), json!(0)));
+    let circle = price(host, &["map", "other", "own-model"]).await;
+    assert!(circle.unwrap_err().contains("circle"));
+    price(host, &["reset", "own-model"]).await.unwrap();
+    assert_eq!(used().await, unknown);
+    let left = price(host, &["list"]).await.unwrap();
+    let left: Value = serde_json::from_str(&left).unwrap();
+    let other = json!({"model": "other", "input": 3.0, "output": 0.0,
+        "cache_read": null, "cache_write": null});
+    assert_eq!(left, json!({"models": [other], "aliases": []}));
 }
 
 #[cfg(unix)]

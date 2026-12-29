@@ -1,8 +1,8 @@
 use super::*;
 use meta_harness_core::{
     AccountRule, AccountRuleKind, BlockState, ForceStopEnd, HostSettingsPatch, LimitSourceKind,
-    ModelAlias, ModelChoice, ModelPrice, NewLimitSource, ProjectScriptConfig, ProjectSettingsPatch,
-    UsageAnswer, UsagePriceChange, UsageRead, current_period, default_snooze_presets,
+    ModelChoice, NewLimitSource, ProjectScriptConfig, ProjectSettingsPatch, UsageAnswer, UsageRead,
+    current_period, default_snooze_presets,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -32,7 +32,6 @@ async fn a_host_without_usage_answers_empty_and_asks_before_it_reads() {
             assert!(summary.buckets.is_empty(), "{summary:?}");
         }
     }
-    custom_prices(host).await;
     limit_sources(host).await;
     usage_access(host, dir.path()).await;
     assert!(host.use_reset_credit("missing", None, None).await.is_err());
@@ -85,37 +84,6 @@ async fn limit_sources(host: &remote::Host) {
     host.remove_limit_source(&saved[0].id).await.unwrap();
     assert!(host.limit_sources().await.unwrap().is_empty());
     quota.abort();
-}
-
-async fn custom_prices(host: &remote::Host) {
-    let price = ModelPrice {
-        model: "contract-model".into(),
-        input: 1.5,
-        output: 6.0,
-        cache_read: Some(0.0),
-        cache_write: None,
-    };
-    let alias = ModelAlias {
-        model: "contract-alias".into(),
-        counted_as: "contract-model".into(),
-    };
-    host.set_usage_prices(&[
-        UsagePriceChange::Price(price.clone()),
-        UsagePriceChange::Alias(alias.clone()),
-    ])
-    .await
-    .unwrap();
-    let prices = host.usage_prices().await.unwrap();
-    assert!(prices.models == [price], "the price came back changed");
-    assert_eq!(prices.aliases, [alias]);
-    host.set_usage_prices(&[
-        UsagePriceChange::RemovePrice("contract-model".into()),
-        UsagePriceChange::RemoveAlias("contract-alias".into()),
-    ])
-    .await
-    .unwrap();
-    let prices = host.usage_prices().await.unwrap();
-    assert!(prices.models.is_empty() && prices.aliases.is_empty());
 }
 
 async fn usage_access(host: &remote::Host, home: &Path) {

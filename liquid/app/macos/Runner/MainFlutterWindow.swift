@@ -1,9 +1,7 @@
-import Carbon.HIToolbox
 import Cocoa
 import FlutterMacOS
 import Network
 import PDFKit
-import ServiceManagement
 import Vision
 
 class MainFlutterWindow: NSWindow {
@@ -25,9 +23,6 @@ class MainFlutterWindow: NSWindow {
     self.styleMask.insert(.fullSizeContentView)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
-    FlutterMethodChannel(
-      name: "liquid/liquid_key", binaryMessenger: flutterViewController.engine.binaryMessenger
-    ).setMethodCallHandler(liquidKey)
     FlutterMethodChannel(
       name: "liquid/clipboard", binaryMessenger: flutterViewController.engine.binaryMessenger
     ).setMethodCallHandler(clipboardCall)
@@ -71,7 +66,7 @@ class MainFlutterWindow: NSWindow {
     notifications = ThreadNotifications(
       messenger: flutterViewController.engine.binaryMessenger, window: self)
     incomingLinks.attach(flutterViewController.engine.binaryMessenger)
-    logKeysIfAsked()
+    removeLiquidKey()
 
     super.awakeFromNib()
     placeWindowButtons()
@@ -172,46 +167,6 @@ private func watchNetwork(_ channel: FlutterMethodChannel) -> NWPathMonitor {
   }
   monitor.start(queue: .main)
   return monitor
-}
-
-private func logKeysIfAsked() {
-  guard ProcessInfo.processInfo.environment["LIQUID_KEY_LOG"] == "1" else { return }
-  let f18 = UInt16(kVK_F18)
-  var liquidKeyDown = false
-  var loggedKeys = Set<UInt16>()
-  NotificationCenter.default.addObserver(
-    forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
-  ) { _ in liquidKeyDown = false }
-  NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { event in
-    if event.type != .flagsChanged && event.keyCode == f18 {
-      liquidKeyDown = event.type == .keyDown
-    }
-    let code = event.keyCode
-    let chord =
-      !event.modifierFlags.intersection([.command, .control]).isEmpty
-      && !event.modifierFlags.contains(.option)
-    let logged: Bool
-    switch event.type {
-    case .flagsChanged:
-      logged = liquidKeyDown || code == f18 || code == UInt16(kVK_CapsLock)
-    case .keyDown where !event.isARepeat:
-      logged = liquidKeyDown || code == f18 || chord
-      if logged { loggedKeys.insert(code) } else { loggedKeys.remove(code) }
-    case .keyDown:
-      logged = code == f18 || loggedKeys.contains(code)
-    default:
-      logged = code == f18 || loggedKeys.remove(code) != nil
-    }
-    guard logged else { return event }
-    let characters = event.type == .flagsChanged ? "-" : (event.characters ?? "-")
-    let plain = event.type == .flagsChanged ? "-" : (event.charactersIgnoringModifiers ?? "-")
-    FileHandle.standardError.write(
-      Data(
-        ("native key: \(event.type.rawValue) code \(event.keyCode) chars \"\(characters)\" "
-          + "plain \"\(plain)\" flags 0x\(String(event.modifierFlags.rawValue, radix: 16)) "
-          + "liquid \(liquidKeyDown) repeat \(event.type == .keyDown && event.isARepeat)\n").utf8))
-    return event
-  }
 }
 
 private func clipboardCall(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -546,114 +501,6 @@ private func recognizeInk(_ call: FlutterMethodCall, result: @escaping FlutterRe
         result(FlutterError(code: "recognize", message: error.localizedDescription, details: nil))
       }
     }
-  }
-}
-
-private let liquidKeyQueue = DispatchQueue(label: "liquid.key")
-
-private func liquidKey(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
-  guard call.method == "enable" || call.method == "disable" else {
-    return result(FlutterMethodNotImplemented)
-  }
-  guard #available(macOS 13, *) else {
-    return result(
-      FlutterError(code: "unsupported", message: "the Liquid key needs macOS 13", details: nil))
-  }
-  let enable = call.method == "enable"
-  liquidKeyQueue.async {
-    let error = enable ? enableLiquidKey() : disableLiquidKey()
-    DispatchQueue.main.async { result(error) }
-  }
-}
-
-private let helperIdentifier = Bundle.main.bundleIdentifier! + ".key"
-
-@available(macOS 13, *)
-private var loginItem: SMAppService {
-  SMAppService.loginItem(identifier: helperIdentifier)
-}
-
-private var helperRunning: Bool {
-  !NSRunningApplication.runningApplications(withBundleIdentifier: helperIdentifier).isEmpty
-}
-
-@available(macOS 13, *)
-private func enableLiquidKey() -> FlutterError? {
-  let item = loginItem
-  let approval = FlutterError(
-    code: "approval", message: "allow Liquid Key in System Settings → General → Login Items",
-    details: nil)
-  do {
-    if item.status == .requiresApproval { return approval }
-    if item.status == .enabled && !helperRunning { try item.unregister() }
-    if item.status != .enabled { try item.register() }
-    return item.status == .requiresApproval ? approval : nil
-  } catch {
-    return FlutterError(code: "enable", message: error.localizedDescription, details: nil)
-  }
-}
-
-@available(macOS 13, *)
-private func disableLiquidKey() -> FlutterError? {
-  let item = loginItem
-  var failure: Error?
-  if item.status == .enabled || item.status == .requiresApproval {
-    do { try item.unregister() } catch { failure = error }
-  }
-  if failure != nil {
-    for helper in NSRunningApplication.runningApplications(withBundleIdentifier: helperIdentifier) {
-      kill(helper.processIdentifier, SIGTERM)
-    }
-  }
-  do { try runHelper("--remove") } catch { failure = failure ?? error }
-  return failure.map {
-    FlutterError(code: "disable", message: $0.localizedDescription, details: nil)
-  }
-}
-
-struct HelperFailed: LocalizedError {
-  let errorDescription: String?
-}
-
-func helperRefusal(status: Int32, said: Data) -> HelperFailed {
-  let message = String(decoding: said, as: UTF8.self).trimmingCharacters(
-    in: .whitespacesAndNewlines)
-  return HelperFailed(
-    errorDescription: message.isEmpty
-      ? "the Liquid key helper failed with status \(status)" : message)
-}
-
-func runHelper(
-  _ argument: String,
-  at helper: URL = Bundle.main.bundleURL.appendingPathComponent(
-    "Contents/Library/LoginItems/LiquidKey.app/Contents/MacOS/LiquidKey")
-) throws {
-  let finished = DispatchSemaphore(value: 0)
-  let run = Process()
-  let said = Pipe()
-  run.executableURL = helper
-  run.arguments = [argument]
-  run.standardError = said
-  run.terminationHandler = { _ in finished.signal() }
-  var diagnostic = Data()
-  let drained = DispatchSemaphore(value: 0)
-  try run.run()
-  DispatchQueue.global(qos: .userInitiated).async {
-    let reading = said.fileHandleForReading
-    while true {
-      let chunk = reading.availableData
-      if chunk.isEmpty { break }
-      if diagnostic.count < 4096 { diagnostic.append(chunk.prefix(4096 - diagnostic.count)) }
-    }
-    drained.signal()
-  }
-  if finished.wait(timeout: .now() + 10) == .timedOut {
-    run.terminate()
-    throw HelperFailed(errorDescription: "the Liquid key helper did not finish")
-  }
-  drained.wait()
-  if run.terminationStatus != 0 {
-    throw helperRefusal(status: run.terminationStatus, said: diagnostic)
   }
 }
 

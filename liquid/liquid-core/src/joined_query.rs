@@ -4,13 +4,16 @@ use std::sync::Arc;
 
 use crate::database::{Database, Field, Index, NumberStyle};
 use crate::database_query::{self, Gone, QueryRow, fulfils, matches};
+use crate::distinct::{Distinct, Values};
+use crate::grouping::Split;
 use crate::joined::{self, Joined, JoinedTables, Member, Rank, table_column};
 use crate::row_move::{self, RowAt};
 use crate::row_order::{Key, Keys, positions};
 use crate::sort_key::{self, Ordered};
+use crate::total::Totalled;
 use crate::{
-    BlockId, Cell, FieldId, FieldKind, Filter, Match, OptionId, Permission, Row, RowId, RowQuery,
-    Sort,
+    BlockId, Cell, FieldId, FieldKind, FieldTotal, Filter, Match, OptionId, Permission, Row, RowId,
+    RowQuery, Sort,
 };
 
 pub(crate) const HELD: usize = 4;
@@ -69,7 +72,7 @@ pub(crate) struct Asked {
 #[derive(Default)]
 pub(crate) struct Matched {
     pub(crate) rows: Vec<usize>,
-    pub(crate) groups: Vec<Vec<Option<Cell>>>,
+    pub(crate) groups: Vec<Distinct>,
     keys: Keys,
 }
 
@@ -80,7 +83,12 @@ pub(crate) struct Held {
     pub(crate) lists: Vec<Arc<Matched>>,
     pub(crate) merged: Vec<(usize, usize)>,
     pub(crate) uses: Vec<crate::Used>,
+    pub(crate) totals: Option<(TotalsAsked, Vec<Totalled>)>,
 }
+
+type Numbered<const N: usize> = ([usize; N], (usize, usize));
+
+pub(crate) type TotalsAsked = (Vec<FieldTotal>, Vec<u64>, Split);
 
 enum Test<'a> {
     Always(bool),
@@ -232,6 +240,10 @@ impl Asked {
     pub(crate) fn sorted(&self) -> bool {
         !self.sorts.is_empty()
     }
+
+    pub(crate) fn is_grouped(&self) -> bool {
+        !self.groups.is_empty()
+    }
 }
 
 impl Source {
@@ -257,6 +269,16 @@ impl Source {
             .chain(asked.sorts.iter().map(|sort| &sort.field))
             .chain(&asked.groups)
             .any(|column| self.computes(column) && !self.withholds(column))
+    }
+
+    pub(crate) fn version(&self, asked: &Asked, index: &Index) -> u64 {
+        let filters = asked.filters.iter().map(|filter| &filter.field);
+        let sorts = asked.sorts.iter().map(|sort| &sort.field);
+        let read = filters.chain(sorts).chain(&asked.groups);
+        match asked.search {
+            Some(_) => index.stamp,
+            None => index.version(read.filter_map(|column| self.native(column))),
+        }
     }
 
     pub(crate) fn own_filters(&self, asked: &Asked) -> Vec<Filter> {
@@ -394,7 +416,7 @@ impl Source {
             .collect();
         let mut kept = Matched {
             keys: Keys::new(asked.sorts.iter()),
-            groups: vec![Vec::new(); asked.groups.len()],
+            groups: vec![Distinct::default(); asked.groups.len()],
             ..Matched::default()
         };
         for (at, row) in rows.enumerate() {
@@ -411,7 +433,7 @@ impl Source {
                 });
             }
             for (group, cells) in asked.groups.iter().zip(&mut kept.groups) {
-                cells.push(self.cell(group, &row).map(Cow::into_owned));
+                cells.push(self.cell(group, &row).as_deref());
             }
             kept.rows.push(at);
         }
@@ -495,7 +517,7 @@ impl Matched {
         };
         self.rows = order.iter().map(|at| self.rows[*at]).collect();
         for cells in &mut self.groups {
-            *cells = order.iter().map(|at| cells[*at].take()).collect();
+            cells.arrange(&order);
         }
     }
 }
@@ -579,11 +601,20 @@ impl Held {
 
     pub(crate) fn grouped<const N: usize>(
         &self,
-    ) -> impl Iterator<Item = ([Option<Cow<'_, Cell>>; N], (usize, usize))> {
-        self.merged.iter().map(|&(table, at)| {
+    ) -> ([Values<'_>; N], impl Iterator<Item = Numbered<N>>) {
+        let mut values = std::array::from_fn(|_| Vec::new());
+        let mut before = Vec::new();
+        for list in &self.lists {
+            before.push(values.each_ref().map(Vec::len));
+            for (values, cells) in values.iter_mut().zip(&list.groups) {
+                values.extend(cells.values());
+            }
+        }
+        let rows = self.merged.iter().map(move |&(table, at)| {
             let list = &self.lists[table];
-            let cells = std::array::from_fn(|nth| list.groups[nth][at].as_ref().map(Cow::Borrowed));
+            let cells = std::array::from_fn(|nth| before[table][nth] + list.groups[nth].at(at));
             (cells, (table, list.rows[at]))
-        })
+        });
+        (values, rows)
     }
 }

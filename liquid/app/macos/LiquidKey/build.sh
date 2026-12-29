@@ -1,19 +1,14 @@
 #!/bin/sh
 set -eu
-here="$PROJECT_DIR/LiquidKey"
 app="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Library/LoginItems/LiquidKey.app"
-work="$DERIVED_FILE_DIR/LiquidKey"
-rm -rf "$app" "$work"
-mkdir -p "$app/Contents/MacOS" "$work"
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS"
 
 set --
-for arch in $ARCHS; do
-    xcrun --sdk macosx swiftc -O -swift-version 5 \
-        -target "$arch-apple-macos$MACOSX_DEPLOYMENT_TARGET" \
-        -o "$work/LiquidKey-$arch" "$here/Mapping.swift" "$here/main.swift"
-    set -- "$@" "$work/LiquidKey-$arch"
-done
-lipo -create "$@" -output "$app/Contents/MacOS/LiquidKey"
+for arch in $ARCHS; do set -- "$@" -arch "$arch"; done
+echo 'int main(void) { return 0; }' > "$DERIVED_FILE_DIR/LiquidKey.c"
+xcrun --sdk macosx clang "$@" "-mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET" \
+    -o "$app/Contents/MacOS/LiquidKey" "$DERIVED_FILE_DIR/LiquidKey.c"
 
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

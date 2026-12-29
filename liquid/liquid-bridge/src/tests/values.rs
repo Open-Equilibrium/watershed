@@ -3,12 +3,12 @@ use std::fmt::Debug;
 use meta_harness_core::{
     Agent, AgentChange, AgentChangeKind, BrowserDownload, BrowserViewport, CategoryCost, ChatItem,
     ChecksState, GitHubStatus, Group, HostResources, ItemDetail, ItemId, ItemKind, LimitSource,
-    LimitsAccount, Lineage, LineageRow, ModelAlias, ModelChoice, ModelPrice, Pace, Permissions,
-    Placement, PreviewAnnotation, ProjectScript, ProviderLimits, PullRequestState, Refs, Relation,
+    LimitsAccount, Lineage, LineageRow, ModelChoice, Pace, Permissions, Placement,
+    PreviewAnnotation, ProjectScript, ProviderLimits, PullRequestState, Refs, Relation,
     RemoteBranches, Repository, SavedLimitSource, ServerBrowserTab, ServerBrowserTabState, Signals,
     SubagentAsk, SubagentRow, SubagentState, ThreadChange, ThreadPullRequest, ThreadState,
     ThreadSummary, TokenSplit, TurnId, Undoable, UsageAccessRequest, UsageBucket, UsageLimits,
-    UsagePriceChange, UsageSource, UsageSummary, UsageWindow,
+    UsageSource, UsageSummary, UsageWindow,
 };
 use serde_json::json;
 
@@ -20,7 +20,7 @@ use crate::api::session::{
     BridgePreviewAnnotation, BridgePreviewElement, BridgePreviewRect, BridgeStyleChange,
     BridgeThreadChange, BridgeThreadUndo,
 };
-use crate::api::usage::{BridgeProviderLimits, BridgeUsagePriceChanges, BridgeUsageSummary};
+use crate::api::usage::{BridgeProviderLimits, BridgeUsageSummary};
 use crate::convert;
 use crate::mirror::Mirror;
 
@@ -488,45 +488,6 @@ fn account_names_and_prices_stay_out_of_the_bridges_debug_output() {
     ] {
         assert!(!logged.contains(private), "{private} is in {logged}");
     }
-
-    let price = ModelPrice {
-        model: "gpt".into(),
-        input: 1.25,
-        output: 10.0,
-        cache_read: Some(0.625),
-        cache_write: Some(3.75),
-    };
-    let changes = BridgeUsagePriceChanges {
-        prices: vec![price.clone()],
-        removed_prices: vec!["old".into()],
-        aliases: vec![ModelAlias {
-            model: "fable".into(),
-            counted_as: "gpt".into(),
-        }],
-        removed_aliases: vec!["gone".into()],
-    };
-    let logged = format!("{changes:?}");
-    for amount in ["1.25", "10.0", "0.625", "3.75"] {
-        assert!(!logged.contains(amount), "{amount} is in {logged}");
-    }
-    assert_eq!(
-        changes.changes(),
-        [
-            UsagePriceChange::Price(ModelPrice {
-                model: "gpt".into(),
-                input: 1.25,
-                output: 10.0,
-                cache_read: Some(0.625),
-                cache_write: Some(3.75),
-            }),
-            UsagePriceChange::RemovePrice("old".into()),
-            UsagePriceChange::Alias(ModelAlias {
-                model: "fable".into(),
-                counted_as: "gpt".into(),
-            }),
-            UsagePriceChange::RemoveAlias("gone".into()),
-        ]
-    );
 }
 
 #[test]

@@ -12,7 +12,6 @@ import '../editing/lines.dart';
 import '../line_colours.dart';
 import '../menu.dart';
 import '../rust/api/workspace.dart';
-import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -161,10 +160,7 @@ class _CodeBlockState() extends TextBlockState<CodeBlock> {
     }
     if (!widget.views.ready.value) return .handled;
     final keys = HardwareKeyboard.instance;
-    if (keys.isMetaPressed ||
-        keys.isControlPressed ||
-        keys.isAltPressed ||
-        keys.logicalKeysPressed.contains(liquidKey)) {
+    if (keys.isMetaPressed || keys.isControlPressed || keys.isAltPressed) {
       return .ignored;
     }
     final value = controller.value;

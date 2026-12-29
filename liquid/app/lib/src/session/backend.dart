@@ -576,9 +576,6 @@ class HostBackend(AgentHost host) implements HostCapabilities {
       _host.usage(period: period, how: how);
   Future<List<BridgeProviderLimits>> usageLimits({required bool fresh}) =>
       _host.usageLimitsOfHost(fresh: fresh);
-  Future<UsagePrices> usagePrices() => _host.usagePrices();
-  Future<void> setUsagePrices(BridgeUsagePriceChanges changes) =>
-      _host.setUsagePrices(changes: changes);
   Future<bool> answerUsageAccess(String instance, {required bool allowed}) =>
       _host.answerUsageAccess(instance: instance, allowed: allowed);
   Future<void> changeUsageAccess(String instance, {required bool allowed}) =>

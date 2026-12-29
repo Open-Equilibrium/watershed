@@ -35,7 +35,6 @@ import '../session/update_rows.dart';
 import '../session/turn_scope.dart';
 import 'local_model_pane.dart';
 import '../settings/client_pages.dart';
-import '../settings/first_start.dart';
 import '../settings/host_pages.dart';
 import '../settings/host_settings_pane.dart' show LiveHost, SettingsPane;
 import '../settings/projects_pane.dart';
@@ -267,7 +266,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     ),
     null => null,
   };
-  late final _shortcuts = widget.shortcuts ?? .memory();
+  late final _shortcuts = widget.shortcuts ?? ShortcutController();
   late final _diffSettings = widget.diffSettings ?? DiffSettingsController();
   late final _chatSettings = widget.chatSettings ?? ChatSettingsController();
   late final _cardSettings =
@@ -343,7 +342,6 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     _tabs.onLeave = _leaveTab;
     listen(widget.state?.githubProjects, _offerRepositories);
     afterBuild(_offerRepositories);
-    HardwareKeyboard.instance.addHandler(_liquidTap);
     HardwareKeyboard.instance.addHandler(_keyDown);
     FocusManager.instance.addEarlyKeyEventHandler(_tabKeys);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_pointer);
@@ -418,9 +416,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
           if (!stays) _focus.requestFocus();
         },
       );
-      listen(state.current, _bindThread);
       listen(state.current, _closeOtherFind);
-      _bindThread();
       state.composerDrafts.createWith(
         (value) => CitationText.fromValue(value, onOpen: _openCitation),
       );
@@ -449,16 +445,6 @@ class _AgentShellState() extends State<AgentShell> with Listening {
       settings.saveOutcome = outcome;
       _hooks.add((settings, report, outcome));
     }
-    if (_shortcuts.firstStart) {
-      afterBuild(_askProfile);
-    }
-  }
-
-  Future<void> _askProfile() async {
-    if (widget.state?.thread.request.value != null) return;
-    final profile = await askProfile(context);
-    if (profile == null) return;
-    await _shortcuts.change(_shortcuts.value.choose(profile));
   }
 
   void _saveOutcome(Object settings, String? failure) {
@@ -489,24 +475,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
   SettingsSection get _firstSection =>
       widget.appearance != null ? .appearance : .shortcuts;
 
-  void _requestChanged() {
-    if (widget.state!.thread.request.value == null &&
-        _shortcuts.firstStart &&
-        ModalRoute.of(context)!.isCurrent) {
-      unawaited(_askProfile());
-    }
-  }
-
   void _composerChanged() => setState(() {});
-
-  ThreadSession? _bound;
-
-  void _bindThread() {
-    _bound?.request.removeListener(_requestChanged);
-    final thread = widget.state?.thread;
-    thread?.request.addListener(_requestChanged);
-    _bound = thread;
-  }
 
   void _closeOtherFind() {
     final state = widget.state!;
@@ -576,11 +545,9 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     _notifications?.dispose();
     _links?.dispose();
     widget.workspaces?.shellUnmounted();
-    HardwareKeyboard.instance.removeHandler(_liquidTap);
     HardwareKeyboard.instance.removeHandler(_keyDown);
     FocusManager.instance.removeEarlyKeyEventHandler(_tabKeys);
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_pointer);
-    _liquidAlone?.cancel();
     widget.workspace?.askLiquid = null;
     widget.workspace?.askTide = null;
     _commandCenter.dispose();
@@ -588,7 +555,6 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     _filePicker.dispose();
     _projectSearch.dispose();
     _lifecycle.dispose();
-    _bound?.request.removeListener(_requestChanged);
     unawaited(_moves?.cancel());
     _composerFocus.dispose();
     _page.dispose();
@@ -1250,26 +1216,6 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     _automations.value = true;
   }
 
-  Timer? _liquidAlone;
-
-  bool _liquidTap(KeyEvent event) {
-    if (widget.workspace == null || !_shortcuts.value.liquidKey) return false;
-    if (event.logicalKey != liquidKey) {
-      if (event is KeyDownEvent) _liquidAlone?.cancel();
-      return false;
-    }
-    if (event is KeyDownEvent) {
-      _liquidAlone?.cancel();
-      _liquidAlone = Timer(revealDelay, () {});
-    } else if (event is KeyUpEvent && (_liquidAlone?.isActive ?? false)) {
-      _liquidAlone?.cancel();
-      if (ModalRoute.of(context)?.isCurrent ?? true) {
-        _toggleCommandCenter();
-      }
-    }
-    return false;
-  }
-
   bool _keyDown(KeyEvent event) {
     if (event is KeyDownEvent || event is KeyRepeatEvent) {
       _dropPendingPlacements();
@@ -1305,7 +1251,6 @@ class _AgentShellState() extends State<AgentShell> with Listening {
       keys: keys,
       actions: _actions,
       child: ShortcutReveal(
-        liquid: keys.liquidKey,
         child: CallbackShortcuts(
           bindings: {
             ...keys.bind(_actions),

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'controls.dart';
 import 'theme/icons.dart';
+import 'theme/theme.dart';
 
 mixin Copied<T extends StatefulWidget> on State<T> {
   Timer? _shown;
@@ -54,5 +55,22 @@ class _CopyButtonState() extends State<CopyButton> with Copied {
     icon: copied ? LucideIcons.check : LucideIcons.copy,
     tooltip: copied ? 'Copied' : widget.label,
     onPressed: () => unawaited(copying(widget.copy(), onError: widget.onError)),
+  );
+}
+
+class const CommandLine(final String command, {super.key})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Flexible(child: SelectableText(command, style: monoStyle(context))),
+      LiquidIconButton(
+        icon: LucideIcons.copy,
+        tooltip: 'Copy command',
+        semanticsLabel: 'Copy $command',
+        onPressed: () =>
+            unawaited(Clipboard.setData(ClipboardData(text: command))),
+      ),
+    ],
   );
 }
