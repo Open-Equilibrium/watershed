@@ -707,15 +707,6 @@ fn liq_lists_the_columns_with_rows_or_a_limit_before_empty_ones() {
     assert_eq!([&listed[98], &listed[99]], [&held[2], &held[3]]);
 }
 
-struct Dice(u64);
-
-impl Dice {
-    fn below(&mut self, end: usize) -> usize {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005) + 1;
-        (self.0 >> 33) as usize % end
-    }
-}
-
 #[derive(Clone, Default)]
 struct Model {
     rows: Vec<(Option<usize>, Vec<usize>)>,
@@ -830,7 +821,7 @@ impl Model {
         b.tab = views[0].tabs[0].id.clone();
     }
 
-    fn arrange(&mut self, b: &mut Board, dice: &mut Dice, odd: Option<usize>) {
+    fn arrange(&mut self, b: &mut Board, dice: &mut Random, odd: Option<usize>) {
         let status = dice.below(2) == 0;
         let known = if status { 3 } else { self.themes.len() };
         let at = dice.below(known);
@@ -880,7 +871,7 @@ impl Model {
         }
     }
 
-    fn change(&mut self, b: &mut Board, dice: &mut Dice) {
+    fn change(&mut self, b: &mut Board, dice: &mut Random) {
         match dice.below(12) {
             0..=2 => {
                 let status = Some(dice.below(4)).filter(|at| *at < 3);
@@ -977,7 +968,7 @@ impl Model {
 #[test]
 fn groups_follow_their_tables_and_what_two_devices_hide_and_fold() {
     for seed in 1..=12 {
-        let mut dice = Dice(seed);
+        let mut dice = Random::of(seed);
         let mut b = board();
         let themes = ["Import and export", "Sign-in", "Unused"];
         let mut model = Model {

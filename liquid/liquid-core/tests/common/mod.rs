@@ -580,7 +580,7 @@ pub struct Random(u64);
 
 impl Random {
     pub fn of(seed: u64) -> Self {
-        Self(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15))
+        Self(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15).max(1))
     }
 
     pub fn below(&mut self, end: usize) -> usize {

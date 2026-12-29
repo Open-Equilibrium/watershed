@@ -321,20 +321,11 @@ fn joined(parts: Vec<Copied>, pages: bool) -> Copied {
     whole
 }
 
-struct Dice(u64);
-
-impl Dice {
-    fn below(&mut self, end: usize) -> usize {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005) + 1;
-        (self.0 >> 33) as usize % end
-    }
-}
-
 #[test]
 fn choosing_copies_later_gives_what_choosing_them_at_once_gives() {
     let mut world = World::new();
     let known = world.known();
-    let mut dice = Dice(7);
+    let mut dice = Random::of(7);
     for round in 0..12 {
         let mut chosen = Vec::new();
         for part in 0..4 {
