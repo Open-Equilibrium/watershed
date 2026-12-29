@@ -15,8 +15,7 @@ Widget? repositoryNoticeOf(
   required CheckoutHost? other,
   required VoidCallback onRetry,
   required ValueChanged<CheckoutHost> onReadThrough,
-  required VoidCallback onChangeRepository,
-  required VoidCallback onRemoveSource,
+  required List<Widget> gone,
 }) {
   Widget notice(String text, [List<Widget> actions = const []]) => Semantics(
     key: const Key('repository notice'),
@@ -57,13 +56,7 @@ Widget? repositoryNoticeOf(
     .rateLimited => notice(
       'GitHub’s rate limit is reached on $host. Refresh is available again in a minute.',
     ),
-    .notFound => notice('Not found or no access', [
-      SecondaryButton(
-        label: 'Change repository…',
-        onPressed: onChangeRepository,
-      ),
-      SecondaryButton(label: 'Remove Source…', onPressed: onRemoveSource),
-    ]),
+    .notFound => notice('Not found or no access', gone),
     .unreachable => notice('Can’t reach $host.', elsewhere),
     .noCheckout => notice(
       'No checkout here. No project on $host has this repository as a remote.',

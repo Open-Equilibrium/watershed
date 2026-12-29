@@ -7,43 +7,35 @@ import 'package:flutter/semantics.dart';
 import '../agent/pull_request_order.dart';
 import '../agent/right_panel.dart';
 import '../agent/session_menus.dart';
-import '../agent/issue_views.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
 import '../session/backend.dart';
-import '../session/github_remote.dart';
-import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'list_place.dart';
 import 'lookup.dart';
 import 'paste.dart' show writeClipboard;
 import 'repository_columns.dart';
 import 'repository_menus.dart';
 import 'repository_notice.dart';
 import 'repository_peek.dart';
-import 'repository_reads.dart';
 import 'repository_rows.dart';
 import 'repository_source_actions.dart';
 import 'repository_tabs.dart';
 import 'repository_toolbar.dart';
-import 'section/section_links.dart' show sourceLinkOf;
 import 'source_kind.dart' show sourceListName;
-import 'workspace_state.dart';
+import 'workspace_state.dart' show OpenPage;
 
 class const SwitchPartIntent() extends Intent;
 
 class const RepositoryListPage({
   super.key,
-  required final WorkspaceState state,
-  required final OpenPage open,
-  required final SessionState session,
-  final RepositoryReads? reads,
-  required final VoidCallback onChangeRepository,
-  required final VoidCallback onRemoveSource,
+  required final ListPlace Function() place,
+  required final OpenPage? open,
 }) extends StatefulWidget {
   @override
   State<RepositoryListPage> createState() => _RepositoryListPageState();
@@ -67,7 +59,7 @@ BridgeSourceTabSetup _setup(
 );
 
 class _RepositoryListPageState() extends State<RepositoryListPage> {
-  late final RepositoryReads _reads;
+  late final _place = widget.place();
   final _grid = FocusNode(debugLabel: 'repository grid');
   final _scroll = ScrollController();
   List<BridgeSourceTab> _tabs = const [];
@@ -85,13 +77,11 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
   final _hover = ValueNotifier<String?>(null);
   final _sizes = PullRequestSizes();
 
-  BridgeSource? _source;
-  String? _environment;
+  ListScope? _scope;
   List<CheckoutHost>? _checkoutHosts;
-  late final StreamSubscription<String> _rereads;
   late final AppLifecycleListener _front;
 
-  BridgeSourceList get _kind => widget.open.list!;
+  BridgeSourceList get _kind => _place.kind;
 
   String? get _sort => _tab?.setup.sort;
 
@@ -107,12 +97,8 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
   @override
   void initState() {
     super.initState();
-    _reads = widget.reads ?? SessionRepositoryReads(widget.session);
-    widget.state.sources(widget.open.area).addListener(_sourcesChanged);
+    _place.addListener(_reread);
     _sizes.addListener(() => setState(() {}));
-    _rereads = widget.state.rereads.listen((source) {
-      if (source == widget.open.source) unawaited(_reread());
-    });
     _front = AppLifecycleListener(
       onHide: () => _list?.watch(false),
       onShow: _shown,
@@ -122,8 +108,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
 
   @override
   void dispose() {
-    widget.state.sources(widget.open.area).removeListener(_sourcesChanged);
-    unawaited(_rereads.cancel());
+    _place.dispose();
     _front.dispose();
     _list?.watch(false);
     _list?.removeListener(_changed);
@@ -136,66 +121,48 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     super.dispose();
   }
 
-  BridgeSource? _sourceIn(List<BridgeSource> sources) =>
-      sources.where((source) => !source.gone).byId(widget.open.source);
-
-  Future<BridgeSource?> _readSource() async =>
-      _sourceIn(await widget.state.workspace.sources(area: widget.open.area));
-
   Future<void> _load() async {
-    final source = await _readSource();
-    final readThrough = await widget.state.workspace.readThrough(
-      sourceId: widget.open.source!,
-    );
-    final environment = readThrough ?? _reads.threadsEnvironment;
+    final scope = await _place.scope();
     if (!mounted) return;
     final shown = _tab?.id;
-    if (environment != _environment ||
-        source?.repository != _source?.repository) {
+    if (scope != _scope) {
       _setPeek(null);
       _threads = const [];
     }
     setState(() {
-      _source = source;
-      _environment = environment;
+      _scope = scope;
       _checkoutHosts = null;
     });
     unawaited(_readThreads());
-    unawaited(_followRename());
     await _reloadTabs(shown);
-    if (widget.open.peek case final row? when mounted && shown == null) {
+    if (widget.open?.peek case final row? when mounted && shown == null) {
       _showFound(row);
     }
   }
 
   Future<void> _readThreads() async {
-    final repository = _source?.repository;
-    final environment = _environment;
-    if (repository == null) return;
+    final scope = _scope;
+    if (scope == null) return;
     final List<BridgeHostThread> threads;
     try {
-      threads = await _reads.threads(repository, environment);
+      threads = await scope.threads();
     } on Object {
       return;
     }
-    if (mounted &&
-        repository == _source?.repository &&
-        environment == _environment) {
-      setState(() => _threads = threads);
-    }
+    if (mounted && scope == _scope) setState(() => _threads = threads);
   }
 
   @override
   void didUpdateWidget(RepositoryListPage old) {
     super.didUpdateWidget(old);
-    final want = widget.open.tab;
+    final want = widget.open?.tab;
     if (want != null && !identical(widget.open, old.open) && want != _tab?.id) {
       if (_tabs.byId(want) case final tab?) {
         _select(tab);
       }
     }
-    final row = widget.open.peek;
-    if (row != null && !identical(row, old.open.peek) && _tab != null) {
+    final row = widget.open?.peek;
+    if (row != null && !identical(row, old.open?.peek) && _tab != null) {
       _showFound(row);
     }
   }
@@ -205,45 +172,12 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     _setPeek(row);
   }
 
-  Future<void> _followRename() async {
-    final source = _source;
-    final repository = source?.repository;
-    if (source == null || repository == null) return;
-    final lookup = await _reads.lookup(repository, _environment);
-    final now = lookup.repository;
-    final to = now == null ? null : repositoryOf(now.nameWithOwner);
-    if (!mounted || now == null || !now.renamed || to == null) return;
-    try {
-      await widget.state.workspace.followRepositoryRename(
-        sourceId: source.id,
-        repositoryTo: to,
-      );
-    } on Object catch (error) {
-      widget.state.report('Liquid did not follow GitHub’s rename: $error');
-      return;
-    }
-    widget.state.inform('Followed GitHub’s rename of the repository.');
-    await _reloadSource();
-    unawaited(_readThreads());
-    final list = _list;
-    final renamed = _source;
-    if (list == null || renamed == null || !mounted) return;
-    _bind(list, renamed);
-    _refresh();
-  }
-
   Future<void> _reloadTabs(String? select, {bool keep = false}) async {
-    final all = await widget.state.workspace.sourceTabs(
-      sourceId: widget.open.source!,
-    );
+    final tabs = await _place.views();
     if (!mounted) return;
-    final tabs = [
-      for (final tab in all)
-        if (tab.list == _kind) tab,
-    ];
     setState(() => _tabs = tabs);
     if (tabs.isEmpty) return;
-    final want = select ?? widget.open.tab;
+    final want = select ?? widget.open?.tab;
     final chosen = tabs.byId(want) ?? tabs.first;
     if (!keep || chosen.id != _tab?.id) return _select(chosen);
     final before = _query();
@@ -258,30 +192,22 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     final tab = _tab;
     if (tab == null) return;
     try {
-      await widget.state.workspace.updateSourceTab(
-        sourceId: widget.open.source!,
-        tabId: tab.id,
-        name: tab.name,
-        tabSetup: change(tab.setup),
-      );
+      await _place.save(tab, setup: change(tab.setup));
     } on Object catch (error) {
-      widget.state.report('Liquid did not save this View tab: $error');
+      _place.report('Liquid did not save this View tab: $error');
       return;
     }
     await _reloadTabs(tab.id, keep: true);
   }
 
   void _select(BridgeSourceTab tab) {
-    final source = _source;
-    final repository = source?.repository;
-    if (source == null || repository == null) return;
+    final scope = _scope;
+    if (scope == null) return;
     _list?.watch(false);
     _list?.removeListener(_changed);
-    final list = widget.state.repositoryLists.of(
-      '${source.id}/${_kind.name}/${tab.id}',
-    );
-    _bind(list, source);
-    list.addListener(_changed);
+    final list = _place.lists.of(_place.listKey(tab))
+      ..bind(scope, onNotFound: _place.lost)
+      ..addListener(_changed);
     list.watch(true);
     if (tab.id != _tab?.id) _setPeek(null);
     setState(() {
@@ -301,30 +227,18 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     }
   }
 
-  void _bind(RepositoryList list, BridgeSource source) => list.bind(
-    reads: _reads,
-    repository: source.repository!,
-    environment: _environment,
-    onNotFound: () => widget.state.repositoryLists.forget(source.id),
-  );
-
-  Future<void> _reloadSource() async {
-    final source = await _readSource();
-    if (mounted) setState(() => _source = source);
-  }
-
   void _changed() {
     if (!mounted) return;
     setState(() {});
     _measure();
     final problem = _list?.problem;
-    final repository = _source?.repository;
+    final scope = _scope;
     if (_checkoutHosts == null &&
-        repository != null &&
+        scope != null &&
         (problem == .unreachable || problem == .noCheckout)) {
       _checkoutHosts = const [];
       unawaited(
-        checkoutHostsOf(widget.session, repository).then((hosts) {
+        _place.hosts(scope).then((hosts) {
           if (mounted) setState(() => _checkoutHosts = hosts);
         }),
       );
@@ -336,38 +250,16 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     await _load();
   }
 
-  void _sourcesChanged() {
-    final before = _source?.repository;
-    final after = _sourceIn(widget.state.sources(widget.open.area).value)
-        ?.repository;
-    if (after == null) return;
-    if (before != null &&
-        before.owner == after.owner &&
-        before.name == after.name) {
-      return;
-    }
-    unawaited(_load());
-  }
-
-  List<IssueView> get _savedViews => _kind != .issues
-      ? const []
-      : [
-          for (final view in issueViews.value)
-            if (_tabs.every((tab) => tab.name != view.name)) view,
-        ];
-
-  Future<void> _addView(IssueView view) async {
+  Future<void> _addView(BridgeSourceTab view) async {
     try {
-      final id = await widget.state.workspace.addSourceTab(
-        sourceId: widget.open.source!,
-        after: _tabs.isEmpty ? null : _tabs.last.id,
-        list: _kind,
-        name: view.name,
-        tabSetup: sourceTabSetupOf(view.filters),
+      final id = await _place.add(
+        view.name,
+        view.setup,
+        after: _tabs.lastOrNull?.id,
       );
       await _reloadTabs(id);
     } on Object catch (error) {
-      widget.state.report('Liquid did not add this View tab: $error');
+      _place.report('Liquid did not add this View tab: $error');
     }
   }
 
@@ -560,17 +452,17 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
   }
 
   void _openOnGitHub(RepositoryRow row) {
-    if (row.url.isNotEmpty) unawaited(openInBrowser(widget.session, row.url));
+    if (row.url.isNotEmpty) unawaited(openInBrowser(_place.session, row.url));
   }
 
   void _setPeek(RepositoryRow? row) {
-    final repository = _source?.repository;
-    final shown = row == null || repository == null ? null : peekRowOf(row);
-    final checkout = repository == null || shown == null
+    final scope = _scope;
+    final shown = row == null || scope == null ? null : peekRowOf(row);
+    final checkout = scope == null || shown == null
         ? null
         : switch (_list?.checkout) {
             final known? => Future.value(known),
-            null => _reads.checkout(repository, _environment),
+            null => scope.checkout(),
           };
     setState(() {
       _peek = shown;
@@ -617,7 +509,6 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
   }
 
   Widget _peekPanel(
-    SessionState session,
     RepositoryRow row,
     Future<RepositoryCheckout?> checkout, {
     required bool expanded,
@@ -625,7 +516,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     final panel = RepositoryPeek(
       key: ValueKey('peek ${row.key}'),
       focusNode: _peekFocus,
-      state: session,
+      state: _place.session,
       row: row,
       checkout: checkout,
       expanded: expanded,
@@ -637,11 +528,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
         : SizedBox(width: RightPanel.defaultWidth, child: panel);
   }
 
-  Widget _menuSlot(
-    BuildContext context,
-    RepositoryRow row,
-    BridgeSourceRepository repository,
-  ) {
+  Widget _menuSlot(BuildContext context, RepositoryRow row, ListScope scope) {
     return SizedBox(
       width: _menuWidth,
       child: ValueListenableBuilder<String?>(
@@ -661,10 +548,8 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
               width: 240,
               onSelected: (run) => run(),
               entries: (choose) => RepositoryActions(
-                state: widget.session,
-                reads: _reads,
-                repository: repository,
-                environment: _environment,
+                state: _place.session,
+                scope: scope,
               ).entries(context, row, choose),
             ),
           );
@@ -676,39 +561,29 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final source = _source;
+    final scope = _scope;
     final list = _list;
-    if (source == null || source.repository == null) {
-      return const SizedBox.shrink();
-    }
-    final repository = source.repository!;
+    if (scope == null) return const SizedBox.shrink();
     final tab = _tab;
     final notice = list == null
         ? null
         : repositoryNoticeOf(
             ws,
             list,
-            host: _reads.hostName(_environment),
+            host: scope.host,
             nouns: _nouns,
             other: _checkoutHosts
-                ?.where((other) => other.environment != _environment)
+                ?.where((other) => other.environment != scope.environment)
                 .firstOrNull,
             onRetry: _askRefresh,
-            onReadThrough: (other) => unawaited(
-              widget.state.setReadThrough(
-                widget.open.source!,
-                other.environment,
-              ),
-            ),
-            onChangeRepository: widget.onChangeRepository,
-            onRemoveSource: widget.onRemoveSource,
+            onReadThrough: (other) => unawaited(_place.readThrough(other)),
+            gone: _place.goneActions(_askRefresh),
           );
-    final session = widget.session;
     final peek = _peek;
     final checkout = _peekCheckout;
     final peekPanel = peek == null || checkout == null
         ? null
-        : _peekPanel(session, peek, checkout, expanded: _expanded);
+        : _peekPanel(peek, checkout, expanded: _expanded);
     final expanded = _expanded && peekPanel != null;
     final page = CallbackShortcuts(
       bindings: {
@@ -723,7 +598,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
           child: Column(
             crossAxisAlignment: .stretch,
             children: [
-              _header(ws, source.name),
+              _header(ws, _place.name),
               Expanded(
                 child: Row(
                   crossAxisAlignment: .stretch,
@@ -734,12 +609,12 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
                           key: const Key('repository list'),
                           crossAxisAlignment: .stretch,
                           children: [
-                            _titleBlock(context, ws, repository),
+                            _titleBlock(context, ws, scope),
                             if (tab != null)
                               RepositoryTabStrip(
                                 tabs: _tabs,
                                 selected: tab,
-                                savedViews: _savedViews,
+                                copies: _place.copiesFor(_tabs),
                                 onSelect: _select,
                                 onRename: _renameTab,
                                 onCopyLink: _copyLink,
@@ -779,7 +654,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
                             Expanded(
                               child: list == null
                                   ? const SizedBox.shrink()
-                                  : _body(context, ws, repository, list),
+                                  : _body(context, ws, scope, list),
                             ),
                             if (list != null && list.hasMore)
                               Padding(
@@ -836,12 +711,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     ),
   );
 
-  Widget _titleBlock(
-    BuildContext context,
-    WsPalette ws,
-    BridgeSourceRepository repository,
-  ) {
-    final host = _reads.hostName(_environment);
+  Widget _titleBlock(BuildContext context, WsPalette ws, ListScope scope) {
     return Padding(
       padding: const .fromLTRB(
         WsMetrics.space7,
@@ -863,7 +733,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
             ),
           ),
           Text(
-            '${repository.owner}/${repository.name} on GitHub · read through $host',
+            '${scope.label} · read through ${scope.host}',
             style: compactStyle(ws.textMuted),
           ),
         ],
@@ -871,23 +741,11 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     );
   }
 
-  void _copyLink(BridgeSourceTab tab) => unawaited(
-    writeClipboard(
-      '[${tab.name}](${sourceLinkOf(widget.open.source!, tab.list, tab.id)})',
-    ),
-  );
+  void _copyLink(BridgeSourceTab tab) =>
+      unawaited(writeClipboard(_place.linkOf(tab)));
 
-  void _renameTab(BridgeSourceTab tab, String name) => unawaited(
-    _tabWrite(
-      'rename',
-      () => widget.state.workspace.updateSourceTab(
-        sourceId: widget.open.source!,
-        tabId: tab.id,
-        name: name,
-        tabSetup: tab.setup,
-      ),
-    ),
-  );
+  void _renameTab(BridgeSourceTab tab, String name) =>
+      unawaited(_tabWrite('rename', () => _place.save(tab, name: name)));
 
   void _deleteTab(BridgeSourceTab tab) {
     final at = _tabs.indexOf(tab);
@@ -895,25 +753,14 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     unawaited(
       _tabWrite(
         'delete',
-        () => widget.state.workspace.removeSourceTab(
-          sourceId: widget.open.source!,
-          tabId: tab.id,
-        ),
+        () => _place.remove(tab),
         select: identical(tab, _tab) ? next : null,
       ),
     );
   }
 
-  void _moveTab(String moved, String? after) => unawaited(
-    _tabWrite(
-      'move',
-      () => widget.state.workspace.moveSourceTab(
-        sourceId: widget.open.source!,
-        tabId: moved,
-        after: after,
-      ),
-    ),
-  );
+  void _moveTab(String moved, String? after) =>
+      unawaited(_tabWrite('move', () => _place.move(moved, after)));
 
   Future<void> _tabWrite(
     String verb,
@@ -923,18 +770,12 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     try {
       await write();
     } on Object catch (error) {
-      widget.state.report('Liquid did not $verb this View tab: $error');
+      _place.report('Liquid did not $verb this View tab: $error');
       return;
     }
     if (select != null) return _reloadTabs(select.id);
-    final all = await widget.state.workspace.sourceTabs(
-      sourceId: widget.open.source!,
-    );
+    final tabs = await _place.views();
     if (!mounted) return;
-    final tabs = [
-      for (final tab in all)
-        if (tab.list == _kind) tab,
-    ];
     setState(() {
       _tabs = tabs;
       _tab = tabs.byId(_tab?.id) ?? _tab;
@@ -954,17 +795,17 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
   Widget _body(
     BuildContext context,
     WsPalette ws,
-    BridgeSourceRepository repository,
+    ListScope scope,
     RepositoryList list,
   ) => LayoutBuilder(
     builder: (context, box) =>
-        _table(context, ws, repository, list, _shownColumns(box.maxWidth)),
+        _table(context, ws, scope, list, _shownColumns(box.maxWidth)),
   );
 
   Widget _table(
     BuildContext context,
     WsPalette ws,
-    BridgeSourceRepository repository,
+    ListScope scope,
     RepositoryList list,
     List<RepositoryColumn> columns,
   ) {
@@ -1058,7 +899,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
                                               ),
                                             ),
                                           ),
-                                        _menuSlot(context, row, repository),
+                                        _menuSlot(context, row, scope),
                                       ],
                                     ),
                                   ),

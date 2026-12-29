@@ -1,4 +1,5 @@
 import '../rust/api/source.dart';
+import 'list_place.dart';
 import 'repository_reads.dart';
 import 'repository_rows.dart';
 
@@ -57,9 +58,11 @@ Future<List<RepositoryFind>> findNumberedRows({
       if (!current()) return found;
       final rows = RepositoryList()
         ..bind(
-          reads: reads,
-          repository: repository,
-          environment: readThrough ?? reads.threadsEnvironment,
+          RepositoryScope(
+            reads,
+            repository,
+            readThrough ?? reads.threadsEnvironment,
+          ),
           onNotFound: () {},
         );
       final hit = <RepositoryRow>[];

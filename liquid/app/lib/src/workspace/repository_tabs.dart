@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../agent/issue_views.dart';
 import '../controls.dart';
 import '../rust/api/source.dart';
 import '../theme/icons.dart';
@@ -8,6 +7,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../menu.dart';
 import 'choice_anchor.dart';
+import 'list_place.dart';
 import 'lookup.dart';
 import 'tab_name.dart';
 import 'table_query.dart';
@@ -16,13 +16,13 @@ class const RepositoryTabStrip({
   super.key,
   required final List<BridgeSourceTab> tabs,
   required final BridgeSourceTab? selected,
-  required final List<IssueView> savedViews,
+  required final List<ViewCopies> copies,
   required final ValueChanged<BridgeSourceTab> onSelect,
   required final void Function(BridgeSourceTab tab, String name) onRename,
   required final ValueChanged<BridgeSourceTab> onCopyLink,
   required final ValueChanged<BridgeSourceTab> onDelete,
   required final void Function(String moved, String? after) onMove,
-  required final ValueChanged<IssueView> onAddView,
+  required final ValueChanged<BridgeSourceTab> onAddView,
 }) extends StatefulWidget {
   @override
   State<RepositoryTabStrip> createState() => _RepositoryTabStripState();
@@ -134,7 +134,7 @@ class _RepositoryTabStripState()
         children: [
           for (final (index, tab) in widget.tabs.indexed)
             _viewTab(ws, index, tab),
-          if (widget.savedViews.isNotEmpty)
+          if (widget.copies.any((copies) => copies.views.isNotEmpty))
             QueryAnchor(
               anchor: (toggle, open) => LiquidIconButton(
                 key: const Key('view add'),
@@ -143,14 +143,16 @@ class _RepositoryTabStripState()
                 onPressed: toggle,
               ),
               menu: (close) => queryMenu([
-                const MenuHeading('Saved on this device'),
-                for (final view in widget.savedViews)
-                  queryChoice(
-                    close,
-                    LucideIcons.listFilter,
-                    view.name,
-                    () => widget.onAddView(view),
-                  ),
+                for (final (:from, :views) in widget.copies) ...[
+                  MenuHeading(from),
+                  for (final view in views)
+                    queryChoice(
+                      close,
+                      LucideIcons.listFilter,
+                      view.name,
+                      () => widget.onAddView(view),
+                    ),
+                ],
               ]),
             ),
         ],

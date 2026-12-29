@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/workspace/list_place.dart';
 import 'package:liquid/src/workspace/command_center.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -95,9 +96,7 @@ void main() {
       'GitHub', (tester) async {
     final list =
         workspace.repositoryLists.of('${core.source}/pullRequests/open')..bind(
-          reads: reads,
-          repository: watershedRepository,
-          environment: 'env-mac',
+          RepositoryScope(reads, watershedRepository, 'env-mac'),
           onNotFound: () {},
         );
     await list.refresh(const RepositoryQuery(list: .pullRequests));

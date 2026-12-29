@@ -10,6 +10,7 @@ import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/list_place.dart';
 import 'package:liquid/src/workspace/repository_columns.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -373,9 +374,7 @@ void main() {
     final list = RepositoryList();
     addTearDown(list.dispose);
     return list..bind(
-      reads: reads,
-      repository: watershedRepository,
-      environment: 'env-mac',
+      RepositoryScope(reads, watershedRepository, 'env-mac'),
       onNotFound: () {},
     );
   }
@@ -553,9 +552,11 @@ void main() {
     final list = RepositoryList();
     addTearDown(list.dispose);
     void bindTo(String name) => list.bind(
-      reads: reads,
-      repository: BridgeSourceRepository(owner: 'acme', name: name),
-      environment: 'env-mac',
+      RepositoryScope(
+        reads,
+        BridgeSourceRepository(owner: 'acme', name: name),
+        'env-mac',
+      ),
       onNotFound: () {},
     );
     bindTo('api');
@@ -574,9 +575,7 @@ void main() {
       final list = RepositoryList(limitWait: const Duration(milliseconds: 1));
       addTearDown(list.dispose);
       list.bind(
-        reads: reads,
-        repository: watershedRepository,
-        environment: 'env-mac',
+        RepositoryScope(reads, watershedRepository, 'env-mac'),
         onNotFound: () {},
       );
       await list.refresh(query);
@@ -594,9 +593,7 @@ void main() {
     cache.stuckSources.addListener(() => changes++);
     final list = cache.of('source-1/pullRequests/open')
       ..bind(
-        reads: reads,
-        repository: watershedRepository,
-        environment: 'env-mac',
+        RepositoryScope(reads, watershedRepository, 'env-mac'),
         onNotFound: () {},
       );
     await list.refresh(query);

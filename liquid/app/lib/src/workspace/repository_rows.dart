@@ -6,7 +6,7 @@ import '../rust/api/git.dart';
 import '../rust/api/source.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
-import 'repository_reads.dart';
+import 'list_place.dart';
 
 enum RepositoryProblem() {
   noCheckout,
@@ -94,9 +94,7 @@ class RepositoryList({
   final Duration interval = const Duration(minutes: 5),
   final Duration limitWait = const Duration(minutes: 1),
 }) extends ChangeNotifier {
-  RepositoryReads? _reads;
-  BridgeSourceRepository? _repository;
-  String? _environment;
+  ListScope? _scope;
   void Function()? _onNotFound;
 
   RepositoryCheckout? _checkout;
@@ -125,7 +123,6 @@ class RepositoryList({
   List<RepositoryRow> get rows => _rows;
   bool get hasMore => _next != null && _query == _shown;
   bool get rateLimited => _limitedUntil?.isAfter(.now()) ?? false;
-  BridgeSourceRepository? get repository => _repository;
   RepositoryCheckout? get checkout => _checkout;
 
   int get waitingCount {
@@ -135,13 +132,8 @@ class RepositoryList({
     return waiting.where((row) => !known.contains(row.key)).length;
   }
 
-  void bind({
-    required RepositoryReads reads,
-    required BridgeSourceRepository repository,
-    required String? environment,
-    required void Function() onNotFound,
-  }) {
-    if (repository != _repository || environment != _environment) {
+  void bind(ListScope scope, {required void Function() onNotFound}) {
+    if (scope != _scope) {
       _generation++;
       _query = null;
       _shown = null;
@@ -154,9 +146,7 @@ class RepositoryList({
       problemText = null;
       forgetThreads();
     }
-    _reads = reads;
-    _repository = repository;
-    _environment = environment;
+    _scope = scope;
     _onNotFound = onNotFound;
   }
 
@@ -202,7 +192,7 @@ class RepositoryList({
   }
 
   Future<void> refresh(RepositoryQuery query) async {
-    if (_reads == null || rateLimited) return;
+    if (_scope == null || rateLimited) return;
     _query = query;
     final generation = ++_generation;
     loading = true;
@@ -288,12 +278,12 @@ class RepositoryList({
   }
 
   Future<_Read> _readFrom(RepositoryQuery query, Object? cursor) async {
-    final environment = _environment;
-    if (!_reads!.connected(environment)) {
+    final scope = _scope!;
+    if (!scope.connected) {
       return const _Read(problem: .unreachable);
     }
     try {
-      final checkout = await _reads!.checkout(_repository!, environment);
+      final checkout = await scope.checkout();
       if (checkout == null) {
         return const _Read(problem: .noCheckout);
       }
@@ -409,7 +399,7 @@ class RepositoryList({
   }
 
   Future<RepositoryProblem> _authProblem() async {
-    final status = await _reads!.githubStatus(_environment);
+    final status = await _scope!.githubStatus();
     return switch (status.state) {
       .signedIn => .other,
       .signedOut => .signedOut,

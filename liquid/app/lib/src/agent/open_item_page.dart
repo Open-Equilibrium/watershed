@@ -7,6 +7,7 @@ import '../rust/api/workspace.dart';
 import '../workspace/page_view.dart';
 import '../workspace/page_views.dart';
 import '../workspace/repository_list.dart';
+import '../workspace/source_place.dart';
 import '../workspace/repository_source_actions.dart';
 import '../workspace/row_page.dart';
 import '../workspace/source_page.dart';
@@ -51,16 +52,20 @@ class const OpenItemPage({
     if (open.list case final list?) {
       return RepositoryListPage(
         key: ValueKey((open.source, list)),
-        state: workspace,
         open: open,
-        session: sessions!,
-        onChangeRepository: () => changeRepositoryOf(
-          context,
-          sessions: sessions!,
-          workspace: workspace,
+        place: () => SourcePlace(
+          state: workspace,
           open: open,
+          session: sessions!,
+          onChangeRepository: () => changeRepositoryOf(
+            context,
+            sessions: sessions!,
+            workspace: workspace,
+            open: open,
+          ),
+          onRemoveSource: () =>
+              removeRepositorySource(context, workspace, open),
         ),
-        onRemoveSource: () => removeRepositorySource(context, workspace, open),
       );
     }
     if (open.source case final source?) {

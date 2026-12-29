@@ -13,6 +13,7 @@ import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/repository_list.dart';
 import 'package:liquid/src/workspace/repository_reads.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
+import 'package:liquid/src/workspace/source_place.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
@@ -141,12 +142,15 @@ Future<void> mountRepositoryList(
       theme: liquidTheme(.light),
       home: Scaffold(
         body: RepositoryListPage(
-          state: workspace,
           open: open,
-          session: session,
-          reads: reads,
-          onChangeRepository: onChangeRepository ?? () {},
-          onRemoveSource: onRemoveSource ?? () {},
+          place: () => SourcePlace(
+            state: workspace,
+            open: open,
+            session: session,
+            reads: reads,
+            onChangeRepository: onChangeRepository ?? () {},
+            onRemoveSource: onRemoveSource ?? () {},
+          ),
         ),
       ),
     ),

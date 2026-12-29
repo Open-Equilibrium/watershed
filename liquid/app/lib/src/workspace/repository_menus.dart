@@ -8,19 +8,16 @@ import '../agent/pull_request_actions.dart';
 import '../agent/pull_request_prompts.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
-import '../rust/api/source.dart';
-import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
-import 'repository_reads.dart';
+import 'list_place.dart';
+import 'repository_reads.dart' show placeOf;
 import 'repository_rows.dart';
 
 class RepositoryActions({
   required final SessionState state,
-  required final RepositoryReads reads,
-  required final BridgeSourceRepository repository,
-  required final String? environment,
+  required final ListScope scope,
 }) {
   List<MenuEntry> entries(
     BuildContext context,
@@ -149,7 +146,7 @@ class RepositoryActions({
       summary.reviewDecision == 'changes-requested';
 
   Future<RepositoryCheckout> _checkout() async {
-    final checkout = await reads.checkout(repository, environment);
+    final checkout = await scope.checkout();
     if (checkout == null) {
       throw StateError('No checkout of this repository here.');
     }

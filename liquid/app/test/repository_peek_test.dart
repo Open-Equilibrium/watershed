@@ -12,6 +12,7 @@ import 'package:liquid/src/system_open.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/repository_list.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
+import 'package:liquid/src/workspace/source_place.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
@@ -83,12 +84,15 @@ void main() {
       tester,
       Scaffold(
         body: RepositoryListPage(
-          state: workspace,
           open: core.page(list: list, peek: peek),
-          session: session,
-          reads: reads,
-          onChangeRepository: () {},
-          onRemoveSource: () {},
+          place: () => SourcePlace(
+            state: workspace,
+            open: core.page(list: list, peek: peek),
+            session: session,
+            reads: reads,
+            onChangeRepository: () {},
+            onRemoveSource: () {},
+          ),
         ),
       ),
     );

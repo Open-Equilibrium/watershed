@@ -22,6 +22,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
+import 'package:liquid/src/workspace/list_place.dart';
 import 'package:liquid/src/workspace/command_center.dart';
 import 'package:liquid/src/workspace/page_view.dart';
 import 'package:liquid/src/workspace/repository_menus.dart';
@@ -148,9 +149,11 @@ void main() {
   ) async {
     RepositoryActions(
           state: session,
-          reads: FakeReads(git),
-          repository: watershedRepository,
-          environment: 'env-mac',
+          scope: RepositoryScope(
+            FakeReads(git),
+            watershedRepository,
+            'env-mac',
+          ),
         )
         .entries(tester.element(find.byType(TabStrip)), row, (run) => run())
         .whereType<MenuRow>()
