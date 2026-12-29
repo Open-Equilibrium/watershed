@@ -338,3 +338,15 @@ fn a_descriptor_inherited_during_spawn_does_not_extend_a_lock() {
     drop(prepared);
     assert_eq!(root.held().runs(Duration::ZERO), Ok(false));
 }
+
+#[test]
+fn missing_space_is_named_for_everything_on_one_disk() {
+    let root = Root::new();
+    let (home, data) = (root.path("home"), root.path("home/t3/userdata"));
+    assert_eq!(crate::size_of_databases(&home), Ok(12));
+    assert_eq!(crate::check_space(&[(&home, 12), (&data, 12)]), Ok(()));
+    let exabyte = 1_000_000_000_000_000_000;
+    let missing = crate::check_space(&[(&home, exabyte), (&data, exabyte)]).unwrap_err();
+    assert!(missing.contains("needs 2000000000000 MB"), "{missing}");
+    assert!(missing.contains("Nothing was"), "{missing}");
+}

@@ -262,23 +262,41 @@ impl Held {
 
     pub fn place(&self, bundle: &Path) -> Result<String, String> {
         let (version, _) = bundle_info(bundle)?;
+        self.place_with(&version, |place| {
+            let whole = place.join("copy");
+            Step::CreateFolder(&whole)
+                .take()
+                .and_then(|()| copy_tree(bundle, &whole))
+                .map_err(|e| format!("Could not copy the download: {e}"))?;
+            Ok(whole)
+        })
+    }
+
+    pub fn place_with(
+        &self,
+        version: &str,
+        fill: impl FnOnce(&Path) -> Result<PathBuf, String>,
+    ) -> Result<String, String> {
         let versions = self.installation.versions();
         let failed = |e: io::Error| format!("Could not install into {}: {e}", versions.display());
-        let folder = self.vacant(&version).map_err(failed)?;
+        let folder = self.vacant(version).map_err(failed)?;
         let place = versions.join(
             self.vacant(&format!("{INSTALLING}{version}"))
                 .map_err(failed)?,
         );
         Step::CreateFolder(&place).take().map_err(failed)?;
-        copy_bundle(bundle, &place)
+        let placed = mark(&place)
             .map_err(failed)
-            .and_then(|()| check_executables(&place))
-            .and_then(|()| bundled_t3(&place))
-            .and_then(|_| rename_durably(&place, &versions.join(&folder)).map_err(failed))
-            .inspect_err(|_| {
-                let _ = remove_tree(&place, BUNDLE_INFO);
-            })?;
-        Ok(folder)
+            .and_then(|()| fill(&place))
+            .and_then(|whole| {
+                check_executables(&whole)?;
+                bundled_t3(&whole)?;
+                flush_tree(&whole)
+                    .and_then(|()| rename_durably(&whole, &versions.join(&folder)))
+                    .map_err(failed)
+            });
+        let _ = remove_tree(&place, BUNDLE_INFO);
+        placed.map(|()| folder)
     }
 
     fn vacant(&self, version: &str) -> io::Result<String> {
@@ -400,15 +418,13 @@ fn check_executables(folder: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn copy_bundle(bundle: &Path, place: &Path) -> io::Result<()> {
-    let info = place.join(BUNDLE_INFO);
-    Step::Copy {
-        from: &bundle.join(BUNDLE_INFO),
-        to: &info,
+fn mark(place: &Path) -> io::Result<()> {
+    let file = place.join(BUNDLE_INFO);
+    Step::Write {
+        file: &file,
+        bytes: b"",
     }
     .take()?;
-    Step::Flush(&info).take()?;
-    Step::Flush(place).take()?;
-    copy_tree(bundle, place)?;
-    flush_tree(place)
+    Step::Flush(&file).take()?;
+    Step::Flush(place).take()
 }

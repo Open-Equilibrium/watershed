@@ -169,7 +169,6 @@ pub(crate) fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
         if kind.is_dir() {
             Step::CreateFolder(&to).take()?;
             copy_tree(&from, &to)?;
-        } else if kind.is_file() && entry.file_name() == BUNDLE_INFO && to.is_file() {
         } else if kind.is_file() {
             Step::Copy {
                 from: &from,

@@ -5,6 +5,7 @@ mod installation;
 mod launcher;
 mod message;
 mod programs;
+mod space;
 mod versions;
 
 pub use copies::{COPIES, DATABASES};
@@ -13,6 +14,7 @@ pub use home::{check_home, open_home, release_home};
 pub use installation::{Held, Installation, LAUNCH, Outcome, State};
 pub use launcher::{Launcher, Limits};
 pub use message::{FromVersion, ToVersion};
+pub use space::{check_space, size_of_databases};
 pub use versions::{Prepared, Staged, bundle_info};
 
 #[cfg(test)]
