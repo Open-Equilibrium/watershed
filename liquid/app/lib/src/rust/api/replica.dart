@@ -87,7 +87,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String profile,
     required String role,
     String? area,
-    PlatformInt64? expires,
+    int? expires,
   });
 
   Future<BridgeHostAccess> answerHost({
@@ -98,7 +98,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<List<String>> appDrops({
     required String page,
     required String block,
-    PlatformInt64? version,
+    int? version,
   });
 
   Future<String> appFiles({required String page, required String block});
@@ -293,16 +293,13 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<BridgeApplied?> clearCells({required BridgeCellRange range});
 
-  Future<void> close({required PlatformInt64 subscription});
+  Future<void> close({required int subscription});
 
-  Future<void> closeAppView({required PlatformInt64 view});
+  Future<void> closeAppView({required int view});
 
   Future<void> closeModel();
 
-  Future<void> confirmAppView({
-    required PlatformInt64 view,
-    required PlatformInt64 applied,
-  });
+  Future<void> confirmAppView({required int view, required int applied});
 
   Future<void> confirmAsks({
     required List<String> confirmed,
@@ -377,13 +374,13 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     BridgeAnswers? answers,
   });
 
-  Future<PlatformInt64> fillEmptyRows({required String automation});
+  Future<int> fillEmptyRows({required String automation});
 
   Future<List<List<BridgeFilledCell?>>> fillShown({
     required BridgeCellFill fill,
     required BridgeRegion region,
-    required PlatformInt64 start,
-    required PlatformInt64 limit,
+    required int start,
+    required int limit,
   });
 
   Future<void> followRepositoryRename({
@@ -476,14 +473,14 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   static Future<LiquidWorkspace> open({
     required String dir,
-    required PlatformInt64 weekBegins,
+    required int weekBegins,
   }) => RustLib.instance.api.crateApiReplicaLiquidWorkspaceOpen(
     dir: dir,
     weekBegins: weekBegins,
   );
 
   Stream<BridgeAppView> openAppView({
-    required PlatformInt64 view,
+    required int view,
     required String page,
     required String block,
     String? role,
@@ -546,8 +543,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<Uint8List> readAttachmentRange({
     required String attachment,
-    required PlatformInt64 start,
-    required PlatformInt64 length,
+    required int start,
+    required int length,
   });
 
   Future<String?> readThrough({required String sourceId});
@@ -624,8 +621,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   BridgeReader sectionReader({required String page, required String block});
 
   Future<void> sendAppEvent({
-    required PlatformInt64 view,
-    required PlatformInt64 handlerId,
+    required int view,
+    required int handlerId,
     required String value,
   });
 
@@ -671,7 +668,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<List<BridgeStaysBehind>> staysBehind({required String table});
 
   Stream<BridgeChange> subscribe({
-    required PlatformInt64 subscription,
+    required int subscription,
     required BridgeResource resource,
   });
 

@@ -1,14 +1,16 @@
 use liquid_core::{CapabilityExport, ExportedSet, MAX_TOOLS, ToolChoice};
 
 use super::space::{Space, all_of};
-use super::t3::{Home, scripted, start, stop, until};
+use super::t3::{Home, new_session, scripted, start, stop, until};
 use crate::api::capabilities::{
     BridgeCapabilities, BridgeCapabilityText, BridgeFollows, BridgeSkill,
 };
 use crate::api::capability_sets::{
     BridgeFolderKind, BridgeSetLeft, BridgeToolChoice, BridgeToolMode,
 };
-use crate::api::session::{AgentHost, AgentProject, AgentSession, BridgePermissions};
+use crate::api::session::{
+    AgentHost, AgentProject, AgentSession, BridgeNewSession, BridgePermissions,
+};
 use crate::api::thread_tools::{
     BridgeHostSet, BridgeHostSets, BridgeSetChoice, BridgeSetChoiceKind, BridgeThreadSetKind,
     BridgeToolChanges, BridgeToolSwitch,
@@ -62,23 +64,11 @@ fn send(
     choice: BridgeSetChoice,
     changes: BridgeToolChanges,
 ) -> AgentSession {
-    let session = project.start(
-        thread(number),
-        prompt.into(),
-        None,
-        scripted(),
-        None,
-        None,
-        None,
-        FULL,
-        Vec::new(),
-        Vec::new(),
-        Vec::new(),
-        Vec::new(),
+    let session = project.start(BridgeNewSession {
         choice,
         changes,
-        false,
-    );
+        ..new_session(thread(number), prompt)
+    });
     session.unwrap()
 }
 
@@ -218,19 +208,12 @@ fn liquids_own_agent_never_carries_a_set_even_while_it_works_when_the_first_sets
     let without = (BridgeThreadSetKind::NoSet, None, Vec::new());
     assert_eq!(shown(&working), without);
     assert!(turns().all(|turn| turn.ended_ms.is_none()));
-    let later = project.start_built_in_in(
-        folder,
-        thread(3),
-        "hello".into(),
-        scripted(),
-        None,
-        None,
-        FULL,
-        Vec::new(),
-        Vec::new(),
-        Vec::new(),
-        Vec::new(),
-    );
+    let asked = BridgeNewSession {
+        choice: one(&shared.set),
+        changes: servers(&[("mail", true)]),
+        ..new_session(thread(3), "hello")
+    };
+    let later = project.start_built_in_in(folder, asked);
     let later = later.unwrap();
     assert_eq!(shown(&later), without);
     stop(service);

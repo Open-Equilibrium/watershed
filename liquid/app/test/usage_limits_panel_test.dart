@@ -9,6 +9,7 @@ import 'package:liquid/src/agent/usage_limits_panel.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/usage.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/assistant_citation.dart';
 import 'package:liquid/src/session/session_state.dart';
 
@@ -183,7 +184,7 @@ void main() {
           instance: 'work',
           name: 'work@example.com',
           notice: 'Could not read limits.',
-          external: const BridgeExternalUsage(
+          external: const ExternalUsage(
             label: 'Claude',
             url: 'https://example.com/usage',
           ),
@@ -206,7 +207,7 @@ void main() {
       limits: [
         limitsOf(
           windows: [_window],
-          external: const BridgeExternalUsage(
+          external: const ExternalUsage(
             label: 'Claude',
             url: 'https://example.com/usage',
           ),

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../diff/diff_settings.dart';
 import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../menu.dart';
 import '../session/session_state.dart';
@@ -59,14 +60,14 @@ class _PullRequestsPageState() extends GitListState<PullRequestsPage> {
   final _filters = <_Filter, String>{};
   final _sizes = PullRequestSizes();
   var _sort = PullRequestSort.ready;
-  var _listed = const <BridgePullRequestSummary>[];
+  var _listed = const <PullRequestSummary>[];
   String _query = '';
   @override
   SessionState get session => widget.state;
   late Future<BridgePullRequestListing?> _listing = _read();
   GitScope? _scope;
   GitScope? _openScope;
-  BridgeBranchPullRequest? _open;
+  BranchPullRequest? _open;
   String? _openProject;
   late GitBackend _openGit;
   Future<BridgePullRequestDetail?>? _detail;
@@ -118,7 +119,7 @@ class _PullRequestsPageState() extends GitListState<PullRequestsPage> {
     });
   }
 
-  void _openPullRequest(BridgePullRequestSummary summary) {
+  void _openPullRequest(PullRequestSummary summary) {
     final scope = _scope;
     if (scope == null) return;
     final project = summary.project ?? scope.project;
@@ -133,7 +134,7 @@ class _PullRequestsPageState() extends GitListState<PullRequestsPage> {
       _openScope = scope;
       _openProject = project;
       _openGit = pages.checkout(scope, project);
-      _open = BridgeBranchPullRequest(
+      _open = BranchPullRequest(
         number: summary.number,
         title: summary.title,
         url: summary.url,
@@ -245,7 +246,7 @@ class _PullRequestsPageState() extends GitListState<PullRequestsPage> {
     );
   });
 
-  List<Widget> _rows(List<BridgePullRequestSummary> pulls) {
+  List<Widget> _rows(List<PullRequestSummary> pulls) {
     final involvement = _filters[_Filter.involvement];
     final sort =
         _query.isNotEmpty &&
@@ -291,7 +292,7 @@ class _PullRequestsPageState() extends GitListState<PullRequestsPage> {
     ];
   }
 
-  Widget _detailView(BridgeBranchPullRequest pr) =>
+  Widget _detailView(BranchPullRequest pr) =>
       FutureBuilder<BridgePullRequestDetail?>(
         future: _detail,
         builder: (context, snapshot) {

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -16,7 +16,7 @@ class const RemoteComment({
   required final String at,
   required final String body,
   final bool internal = false,
-  required final List<BridgeReaction> reactions,
+  required final List<Reaction> reactions,
   final VoidCallback? onEdit,
   required final Future<bool> Function(String content, bool reacted)? onReact,
 }) extends StatelessWidget {

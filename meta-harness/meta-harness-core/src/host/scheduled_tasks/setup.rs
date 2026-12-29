@@ -2,8 +2,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::webhook::{SignatureEdit, WebhookFilter};
+use crate::git::shown;
 use crate::host::{Host, each, text};
-use crate::{Delivery, ModelChoice, Permissions, Schedule};
+use crate::{Delivery, ModelChoice, Permissions, Schedule, ShownName};
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -129,7 +130,7 @@ impl NewTask {
 pub struct TaskProject {
     pub id: String,
     pub root: String,
-    pub title: String,
+    pub title: ShownName,
     pub switched_off: Vec<String>,
 }
 
@@ -142,7 +143,7 @@ pub(crate) fn projects(shell: &Value, settings: &Value) -> Vec<TaskProject> {
             Some(TaskProject {
                 id: id.to_owned(),
                 root: text(&project["workspaceRoot"]),
-                title: text(&project["title"]),
+                title: shown(&project["title"]),
                 switched_off: providers
                     .as_object()
                     .into_iter()

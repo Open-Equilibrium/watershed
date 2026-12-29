@@ -303,7 +303,7 @@ async fn config(host: &remote::Host, args: &[&str]) -> Result<(), String> {
             let changes: Vec<Change> = serde_json::from_str(&text)
                 .map_err(|e| format!("{file} holds no list of changes: {e}"))?;
             let summary = summary.join(" ");
-            print(&host.propose(&summary, changes).await?)
+            print(&host.propose(&summary, &changes).await?)
         }
         ["revert", revision] => print(&host.propose_revert(number(revision)?).await?),
         ["pending"] => print(&host.pending().await?),

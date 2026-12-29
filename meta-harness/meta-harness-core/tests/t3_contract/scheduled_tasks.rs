@@ -34,9 +34,9 @@ fn webhook(project: String) -> NewTask {
 
 fn action(value: &str) -> WebhookFilter {
     WebhookFilter {
-        path: "body.action".to_owned(),
+        path: "body.action".into(),
         test: FilterTest::Equals,
-        values: vec![value.to_owned()],
+        values: vec![value.into()],
     }
 }
 

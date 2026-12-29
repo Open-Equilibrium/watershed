@@ -51,7 +51,7 @@ async fn a_secret_an_agent_asks_for_is_answered_or_declined() {
     thread
         .answer_secret(
             &pending.id,
-            vec![(String::new(), Secret::from(value.to_owned()))],
+            &[(String::new(), Secret::from(value.to_owned()))],
         )
         .await
         .unwrap();
@@ -93,9 +93,7 @@ async fn a_secret_an_agent_asks_for_is_answered_or_declined() {
     thread
         .answer_secret(
             &pending.id,
-            entered
-                .map(|(name, value)| (name.to_owned(), Secret::from(value.to_owned())))
-                .to_vec(),
+            &entered.map(|(name, value)| (name.to_owned(), Secret::from(value.to_owned()))),
         )
         .await
         .unwrap();

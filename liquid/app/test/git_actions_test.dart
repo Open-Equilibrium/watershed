@@ -9,19 +9,17 @@ import 'package:liquid/src/agent/pull_request_rows.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/owned_subtree.dart';
 import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-FakeGit _prGit(
-  String action, {
-  List<BridgePullRequestCheck> checks = const [],
-}) =>
+FakeGit _prGit(String action, {List<PullRequestCheck> checks = const []}) =>
     FakeGit(
         status: gitStatusOf(
-          pullRequest: const BridgeBranchPullRequest(
+          pullRequest: const BranchPullRequest(
             number: 7,
             title: 'Add a feature',
             url: 'https://github.com/o/r/pull/7',
@@ -237,7 +235,7 @@ void main() {
     (tester) async {
       final git = _prGit(
         'fix',
-        checks: const [BridgePullRequestCheck(name: 'lint', status: 'failure')],
+        checks: const [PullRequestCheck(name: 'lint', status: 'failure')],
       );
       final state = await pumpGit(tester, git);
       await tap(tester, find.text('Fix'));
@@ -261,7 +259,7 @@ void main() {
     ) async {
       final git = _prGit(
         'fix',
-        checks: const [BridgePullRequestCheck(name: 'lint', status: 'failure')],
+        checks: const [PullRequestCheck(name: 'lint', status: 'failure')],
       );
       final state = await pumpIn(
         tester,

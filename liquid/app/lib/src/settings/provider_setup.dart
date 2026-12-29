@@ -8,6 +8,7 @@ import '../copied.dart';
 import '../menu.dart';
 import '../rust/api/provider_setup.dart';
 import '../rust/api/session.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../sign_in_page.dart';
 import '../theme/theme.dart';
@@ -18,7 +19,7 @@ class const ProviderSetupLines({
   super.key,
   required final HostBackend host,
   required final BridgeProviderStatus status,
-  required final BridgeSetupOffer offer,
+  required final SetupOffer offer,
   required final String place,
   required final Future<void> Function() onFinished,
 }) extends StatefulWidget {
@@ -38,7 +39,7 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
 
   String get _instance => widget.status.instance;
   String get _name => widget.status.name;
-  BridgeSetupOffer get _offer => widget.offer;
+  SetupOffer get _offer => widget.offer;
   bool get _offered => _offer.canInstall || _offer.canSignIn;
 
   @override
@@ -219,16 +220,16 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
     ],
   );
 
-  List<Widget> _installation(BridgeProviderInstall? install) {
+  List<Widget> _installation(ProviderInstall? install) {
     final phase = switch (install?.phase) {
-      null => BridgeInstallPhase.idle,
-      .succeeded when !_finishing => BridgeInstallPhase.idle,
+      null => InstallPhase.idle,
+      .succeeded when !_finishing => InstallPhase.idle,
       final phase => phase,
     };
     final running = switch (phase) {
-      BridgeInstallPhase.downloading ||
-      BridgeInstallPhase.extracting ||
-      BridgeInstallPhase.verifying => true,
+      InstallPhase.downloading ||
+      InstallPhase.extracting ||
+      InstallPhase.verifying => true,
       _ => false,
     };
     final offered = _offer.canInstall;
@@ -238,10 +239,10 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
         title: 'Installation',
         text: offered || running
             ? switch (phase) {
-                BridgeInstallPhase.downloading => _downloading(install!),
-                BridgeInstallPhase.extracting => 'Extracting $_name.',
-                BridgeInstallPhase.verifying => 'Checking $_name.',
-                BridgeInstallPhase.succeeded => 'Installed.',
+                InstallPhase.downloading => _downloading(install!),
+                InstallPhase.extracting => 'Extracting $_name.',
+                InstallPhase.verifying => 'Checking $_name.',
+                InstallPhase.succeeded => 'Installed.',
                 _ => 'Not installed.',
               }
             : 'Automatic installation unavailable. Install $_name on '
@@ -262,12 +263,12 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
                     ),
               disabledReason: _waiting,
             ),
-          if (offered && !running && phase != BridgeInstallPhase.succeeded)
+          if (offered && !running && phase != InstallPhase.succeeded)
             SecondaryButton(
               focusable: true,
               label: switch (phase) {
-                BridgeInstallPhase.failed ||
-                BridgeInstallPhase.cancelled => 'Retry installation',
+                InstallPhase.failed ||
+                InstallPhase.cancelled => 'Retry installation',
                 _ => 'Install $_name',
               },
               semanticsLabel: 'Install $_name on ${widget.place}',
@@ -284,7 +285,7 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
           if (!offered) ..._docs(),
         ],
       ),
-      if (offered && phase != BridgeInstallPhase.succeeded)
+      if (offered && phase != InstallPhase.succeeded)
         _OnHost(
           lead: _offer.installCommand == null
               ? 'T3 Code downloads $_name to ${widget.place}.'
@@ -293,7 +294,7 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
           onError: _copyFailed,
         ),
       if (install?.message case final message?
-          when phase == BridgeInstallPhase.failed)
+          when phase == InstallPhase.failed)
         WarningNotice(message, danger: true),
     ];
   }
@@ -501,7 +502,7 @@ const _waiting = 'Wait until the agent host answers';
   return (signIn?.flow, signIn?.step?.id, signIn?.step?.paste);
 }
 
-String _downloading(BridgeProviderInstall install) {
+String _downloading(ProviderInstall install) {
   String megabytes(int bytes) => '${(bytes / 1000000).toStringAsFixed(1)} MB';
   final done = megabytes(install.downloadedBytes);
   return switch (install.totalBytes) {

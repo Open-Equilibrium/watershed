@@ -7,10 +7,10 @@ use serde_json::{Value, json};
 use super::fake_t3::{Fake, chunk, ok};
 use super::thread::{COMMAND, SUBSCRIBE, command, run};
 use super::within;
-use crate::Thread;
 use crate::api::ThreadCall;
 use crate::host::scheduled_tasks;
 use crate::t3::{Client, SHELL};
+use crate::{Outgoing, Thread};
 
 const RUN_NOW: &str = "scheduledTasks.runNow";
 
@@ -147,11 +147,12 @@ async fn a_thread_starts_nothing_on_its_instance_while_the_home_moves() {
         options: vec![],
     };
     let task = json!({"id": "task", "modelSelection": {"instanceId": "work"}});
+    let plain = Outgoing::default();
     let run_now = ThreadCall::RunAutomationNow("task".to_owned());
     let calls: [(_, BoxFuture<Result<(), String>>); 7] = [
         (
             "message.dispatch",
-            thread.send_with("hello", false, Default::default()).boxed(),
+            thread.send_with("hello", false, &plain).boxed(),
         ),
         ("queued-run.start", thread.send_queued_now(6).boxed()),
         (
@@ -166,7 +167,7 @@ async fn a_thread_starts_nothing_on_its_instance_while_the_home_moves() {
         (RUN_NOW, scheduled_tasks::run_now(&client, &task).boxed()),
         (
             RUN_NOW,
-            thread.forward(run_now).map(|done| done.map(drop)).boxed(),
+            thread.forward(&run_now).map(|done| done.map(drop)).boxed(),
         ),
     ];
     let mut runs = 0;

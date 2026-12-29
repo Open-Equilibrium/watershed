@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
-import '../rust/api/git.dart';
 import '../rust/api/session.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../session/thread_search.dart';
@@ -271,7 +271,7 @@ class const ThreadCard({
           TextSpan(text: '\n$line', style: faint),
         if (thread.pullRequest case final pr?)
           TextSpan(text: '\n${_pullRequestLine(pr)}', style: faint),
-        for (final issue in thread.issues ?? const <BridgeLinkedIssue>[])
+        for (final issue in thread.issues ?? const <LinkedIssue>[])
           TextSpan(text: '\n${issueLine(issue)}', style: faint),
         if (thread.signals.terminals case final count when count > 0)
           TextSpan(text: '\n${terminalLine(count)}', style: faint),

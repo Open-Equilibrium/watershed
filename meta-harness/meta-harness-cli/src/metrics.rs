@@ -47,7 +47,7 @@ fn by_model(buckets: &[UsageBucket]) -> BTreeMap<(&str, &str), Used> {
     let mut models: BTreeMap<_, Used> = BTreeMap::new();
     for bucket in buckets {
         let used = models
-            .entry((bucket.provider.as_str(), bucket.model.as_str()))
+            .entry((&*bucket.provider, &*bucket.model))
             .or_default();
         used.tokens.uncached += bucket.split.uncached;
         used.tokens.cached += bucket.split.cached;
@@ -182,8 +182,8 @@ mod tests {
     fn bucket(day: &str, cost_usd: f64) -> UsageBucket {
         UsageBucket {
             day: day.to_owned(),
-            provider: "codex".to_owned(),
-            model: "gpt-6.1".to_owned(),
+            provider: "codex".into(),
+            model: "gpt-6.1".into(),
             split: TokenSplit {
                 uncached: 100,
                 cached: 50,
@@ -215,7 +215,7 @@ mod tests {
             },
             account: LimitsAccount {
                 instance: "codex".to_owned(),
-                email: Some("person@example.invalid".to_owned()),
+                email: Some("person@example.invalid".into()),
                 credential_fingerprint: Some("f1ngerprint".to_owned()),
                 ..LimitsAccount::default()
             },

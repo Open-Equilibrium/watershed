@@ -7,6 +7,7 @@ import '../controls.dart';
 import '../diff/diff_settings.dart';
 import '../format.dart';
 import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart' as core;
 import '../session/backend.dart';
 import '../session/review_drafts.dart';
 import '../session/session_state.dart';
@@ -90,7 +91,7 @@ class const PullRequestView({
   required final GitBackend git,
   required final String? environment,
   final StartPlace? project,
-  required final BridgeBranchPullRequest pr,
+  required final core.BranchPullRequest pr,
   required final BridgePullRequestDetail? detail,
   required final Future<void> Function() onRefresh,
   final DiffSettingsController? diffSettings,
@@ -107,8 +108,8 @@ class _PullRequestViewState() extends State<PullRequestView> {
   late Future<_ReadFiles?> _guideFiles = _orNull(_whole);
   var _threads = const <BridgeReviewThread>[];
   var _threadReads = 0;
-  late Future<BridgePullRequestActivity> _reading;
-  BridgePullRequestActivity? _activity;
+  late Future<core.PullRequestActivity> _reading;
+  core.PullRequestActivity? _activity;
   final _text = TextEditingController();
   final _title = PullRequestEdit();
   final _description = PullRequestEdit();
@@ -128,7 +129,7 @@ class _PullRequestViewState() extends State<PullRequestView> {
 
   BridgePullRequestDetail? get _detail => _newer ?? widget.detail;
 
-  List<BridgeTimelineEvent> get _events => _activity?.events ?? const [];
+  List<core.TimelineEvent> get _events => _activity?.events ?? const [];
 
   PullRequestPlace get _place =>
       (environment: widget.environment, url: widget.pr.url);
@@ -205,7 +206,7 @@ class _PullRequestViewState() extends State<PullRequestView> {
     super.dispose();
   }
 
-  Future<BridgePullRequestActivity> _readActivity() async {
+  Future<core.PullRequestActivity> _readActivity() async {
     final activity = await widget.git.pullRequestActivity(widget.pr.number);
     if (mounted) setState(() => _activity = activity);
     return activity;
@@ -447,7 +448,7 @@ class _PullRequestViewState() extends State<PullRequestView> {
                       failure: 'The title could not be saved',
                       write: (title) => widget.git.updatePullRequest(
                         pr.number,
-                        BridgePullRequestEdit(title: title),
+                        core.PullRequestEdit(title: title),
                       ),
                       onSaved: widget.onRefresh,
                       shown: Text(

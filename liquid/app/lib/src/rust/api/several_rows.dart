@@ -18,9 +18,9 @@ import 'workspace.dart';
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeAgentsAnswer {
-  final PlatformInt64 askAbove;
+  final int askAbove;
   final List<BridgeNamedStart>? agreed;
-  final PlatformInt64 confirmed;
+  final int confirmed;
 
   const BridgeAgentsAnswer({
     required this.askAbove,
@@ -63,7 +63,7 @@ class BridgeAskedBy {
   final String automation;
   final String name;
   final BridgeAssign to;
-  final PlatformInt64 rows;
+  final int rows;
 
   const BridgeAskedBy({
     required this.automation,
@@ -107,7 +107,7 @@ class BridgeGroupsShown {
 
 class BridgeHeldInField {
   final String field;
-  final PlatformInt64 values;
+  final int values;
   final BridgeCell? same;
   final List<BridgeHeldPart> parts;
 
@@ -135,8 +135,8 @@ class BridgeHeldInField {
 
 class BridgeHeldInRows {
   final List<String> rows;
-  final PlatformInt64 pages;
-  final PlatformInt64 withheld;
+  final int pages;
+  final int withheld;
   final List<BridgeRowWorker> workers;
   final List<BridgeHeldInField> fields;
 
@@ -170,7 +170,7 @@ class BridgeHeldInRows {
 
 class BridgeHeldPart {
   final String id;
-  final PlatformInt64 rows;
+  final int rows;
   final BridgeLinkedRow? linked;
 
   const BridgeHeldPart({required this.id, required this.rows, this.linked});
@@ -255,8 +255,8 @@ class BridgeRowsChange {
 class BridgeRowsDone {
   final BridgeApplied? applied;
   final List<BridgeRan> ran;
-  final PlatformInt64 ranOn;
-  final PlatformInt64 leftOut;
+  final int ranOn;
+  final int leftOut;
   final BridgeAgentsAsked? asked;
 
   const BridgeRowsDone({

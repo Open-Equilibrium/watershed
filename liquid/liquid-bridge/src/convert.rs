@@ -3,13 +3,12 @@ use meta_harness_core::{
     AgentEvent, Attached, Automation, ChatItem, ChecksState, Context, DiffFile, DiffSource,
     EarlierItems, FileAsset, FilePatch, GitStatus, Group, GuideRun, GuideStop, HostResources,
     ItemDetail, ItemKind, ItemStatus, Lineage, LineageRow, LocalServer, ModelChoice, OptionValue,
-    Pace, PendingRequest, Placement, ProjectScript, Provider, PullRequestCheck, PullRequestDetail,
-    PullRequestFile, PullRequestState, PullRequestSummary, Question, QueuedMessage, QueuedSource,
-    Relation, Repository, Request, Revertible, ReviewGuideState, ReviewThread, RunStatus,
-    ScheduleKind, Signals, Snapshot, Statistics, StepStatus, SubagentAsk, SubagentRow,
-    SubagentState, ThreadChange, ThreadComment, ThreadEvent, ThreadPullRequest, ThreadState,
-    ThreadSummary, TimelineEvent, Turn, TurnDiff, TurnStatus, Undoable, Usage, UsageLimits,
-    visible, visible_lines, visible_name,
+    Pace, PendingRequest, Placement, ProjectScript, Provider, PullRequestDetail, PullRequestFile,
+    PullRequestState, Question, QueuedMessage, QueuedSource, Relation, Repository, Request,
+    Revertible, ReviewGuideState, ReviewThread, RunStatus, ScheduleKind, Signals, Snapshot,
+    Statistics, StepStatus, SubagentAsk, SubagentRow, SubagentState, ThreadChange, ThreadEvent,
+    ThreadPullRequest, ThreadState, ThreadSummary, Turn, TurnDiff, TurnStatus, Undoable, Usage,
+    UsageLimits, visible, visible_lines, visible_name,
 };
 
 use crate::api::details::{
@@ -28,10 +27,9 @@ use crate::api::events::{
 };
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
-    BridgeArtifactHtml, BridgeBranchPullRequest, BridgeGitStatus, BridgeGuide, BridgeGuideExcerpt,
-    BridgeGuideFile, BridgeGuideNote, BridgeGuideRun, BridgeGuideStop, BridgePullRequestCheck,
-    BridgePullRequestDetail, BridgePullRequestFile, BridgePullRequestSummary, BridgeReviewGuide,
-    BridgeReviewThread, BridgeThreadComment, BridgeTimelineEvent,
+    BridgeArtifactHtml, BridgeGitStatus, BridgeGuide, BridgeGuideExcerpt, BridgeGuideFile,
+    BridgeGuideNote, BridgeGuideRun, BridgeGuideStop, BridgePullRequestDetail,
+    BridgePullRequestFile, BridgeReviewGuide, BridgeReviewThread,
 };
 use crate::api::session::{
     BridgeChecksState, BridgeModel, BridgeModelChoice, BridgeModelOption, BridgeProvider,
@@ -864,14 +862,7 @@ pub(crate) fn git_status(status: GitStatus) -> BridgeGitStatus {
         ahead: int(status.ahead),
         behind: int(status.behind),
         ahead_of_default: status.ahead_of_default.map(int),
-        pull_request: status.pull_request.map(|p| BridgeBranchPullRequest {
-            number: int(p.number),
-            title: visible_name(&p.title),
-            url: p.url,
-            state: p.state,
-            draft: p.draft,
-            base: visible_name(&p.base),
-        }),
+        pull_request: status.pull_request,
     }
 }
 
@@ -900,7 +891,7 @@ pub(crate) fn pull_request_detail(detail: PullRequestDetail) -> BridgePullReques
         files: int(detail.files),
         added: int(detail.lines.added),
         removed: int(detail.lines.removed),
-        checks: detail.checks.into_iter().map(pull_request_check).collect(),
+        checks: detail.checks,
         checks_state: detail.checks_state,
         checks_summary: detail.checks_summary,
         action: detail.action,
@@ -921,17 +912,6 @@ pub(crate) fn pull_request_detail(detail: PullRequestDetail) -> BridgePullReques
         range_comment: detail.abilities.range_comment,
         reply: detail.abilities.reply,
         resolve: detail.abilities.resolve,
-    }
-}
-
-pub(crate) fn thread_comment(comment: ThreadComment) -> BridgeThreadComment {
-    BridgeThreadComment {
-        id: comment.id,
-        author: comment.author.as_deref().map(visible_name),
-        body: visible_lines(&comment.body),
-        at: comment.at,
-        can_edit: comment.can_edit,
-        reactions: Some(comment.reactions.mirror()),
     }
 }
 
@@ -1028,7 +1008,7 @@ pub(crate) fn review_thread(thread: ReviewThread) -> BridgeReviewThread {
         side: thread.side,
         resolved: thread.resolved,
         outdated: thread.outdated,
-        comments: thread.comments.into_iter().map(thread_comment).collect(),
+        comments: thread.comments,
         comment_count: int(thread.comment_count),
         more: thread.more,
         can_resolve: thread.can_resolve,
@@ -1055,58 +1035,6 @@ pub(crate) fn pull_request_file(file: PullRequestFile) -> BridgePullRequestFile 
             added: int(file.added),
             removed: int(file.removed),
         },
-    }
-}
-
-pub(crate) fn timeline_event(event: TimelineEvent) -> BridgeTimelineEvent {
-    BridgeTimelineEvent {
-        oid: event.oid,
-        at: event.at,
-        kind: event.kind,
-        author: event.author.map(|author| visible_name(&author)),
-        text: visible(&event.text),
-        state: event.state,
-        id: event.id,
-        reactions: Some(event.reactions.mirror()),
-    }
-}
-
-pub(crate) fn pull_request_summary(summary: PullRequestSummary) -> BridgePullRequestSummary {
-    BridgePullRequestSummary {
-        number: int(summary.number),
-        title: visible_name(&summary.title),
-        url: summary.url,
-        state: summary.state,
-        draft: summary.draft,
-        base: visible_name(&summary.base),
-        head: visible_name(&summary.head),
-        author: summary.author.map(|author| visible_name(&author)),
-        updated: summary.updated,
-        checks_state: summary.checks_state,
-        review_decision: summary.review_decision,
-        project: summary.project,
-        repository: Some(visible_name(&summary.repository)),
-        created: Some(summary.created),
-        labels: Some(
-            summary
-                .labels
-                .iter()
-                .map(|label| visible_name(label))
-                .collect(),
-        ),
-        review_requested: Some(summary.review_requested),
-        conflicting: Some(summary.conflicting),
-        authored: Some(summary.authored),
-        lines: summary.lines.mirror(),
-    }
-}
-
-fn pull_request_check(check: PullRequestCheck) -> BridgePullRequestCheck {
-    BridgePullRequestCheck {
-        name: visible_name(&check.name),
-        status: check.status,
-        description: check.description.map(|d| visible_name(&d)),
-        url: check.url,
     }
 }
 

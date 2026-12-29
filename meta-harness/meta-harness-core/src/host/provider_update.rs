@@ -2,8 +2,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{Host, each, text};
+use crate::git::optional;
 use crate::providers::driver_name;
 use crate::t3::millis;
+use crate::{ShownName, ShownText};
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -21,13 +23,13 @@ pub enum UpdateState {
 pub struct ProviderUpdate {
     pub instance: String,
     pub driver: String,
-    pub name: String,
-    pub version: Option<String>,
-    pub latest: Option<String>,
+    pub name: ShownName,
+    pub version: Option<ShownName>,
+    pub latest: Option<ShownName>,
     pub can_update: bool,
     pub state: UpdateState,
     pub finished_ms: Option<u64>,
-    pub message: Option<String>,
+    pub message: Option<ShownText>,
 }
 
 impl Host {
@@ -63,16 +65,15 @@ pub(super) fn update_of(provider: &Value) -> Option<ProviderUpdate> {
         return None;
     }
     let driver = text(&provider["driver"]);
-    let text_of = |value: &Value| value.as_str().map(str::to_owned);
     Some(ProviderUpdate {
         instance: text(&provider["instanceId"]),
-        name: driver_name(&driver).to_owned(),
+        name: driver_name(&driver).into(),
         driver,
-        version: text_of(&provider["installedVersion"]).or_else(|| text_of(&provider["version"])),
-        latest: text_of(&advisory["latestVersion"]),
+        version: optional(&provider["installedVersion"]).or_else(|| optional(&provider["version"])),
+        latest: optional(&advisory["latestVersion"]),
         can_update: behind && advisory["canUpdate"] == true,
         state,
         finished_ms: millis(&update["finishedAt"]),
-        message: text_of(&update["message"]),
+        message: optional(&update["message"]),
     })
 }

@@ -223,7 +223,7 @@ pub(crate) async fn serve(
 ) -> Result<(), String> {
     let mut filter = Filter::new(name, server, choices).await?;
     let mut lines = Lines::of(agent);
-    let mut stopped = std::pin::pin!(stopped);
+    tokio::pin!(stopped);
     let ended = loop {
         let step = tokio::select! {
             line = lines.next() => match line {

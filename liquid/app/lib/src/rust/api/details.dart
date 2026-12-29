@@ -14,7 +14,7 @@ class BridgeAutomation {
   final String title;
   final BridgeSchedule schedule;
   final bool enabled;
-  final PlatformInt64? nextRunMs;
+  final int? nextRunMs;
   final BridgeRunStatus lastRun;
   final String? blockedByPolicy;
   final BridgeDelivery? delivery;
@@ -60,11 +60,11 @@ enum BridgeDelivery { queue, steerOrStart }
 
 class BridgeHostResources {
   final double? cpuUtilization;
-  final PlatformInt64 cpuCount;
-  final PlatformInt64 availableMemoryBytes;
-  final PlatformInt64 totalMemoryBytes;
-  final PlatformInt64? diskFreeBytes;
-  final PlatformInt64? diskTotalBytes;
+  final int cpuCount;
+  final int availableMemoryBytes;
+  final int totalMemoryBytes;
+  final int? diskFreeBytes;
+  final int? diskTotalBytes;
 
   const BridgeHostResources({
     this.cpuUtilization,
@@ -99,8 +99,8 @@ class BridgeHostResources {
 
 class BridgeLineage {
   final List<BridgeLineageRow> rows;
-  final PlatformInt64 running;
-  final PlatformInt64 sideChatsRunning;
+  final int running;
+  final int sideChatsRunning;
   final bool canDisconnect;
   final String? mergeTargetTitle;
   final bool mergeReady;
@@ -163,8 +163,8 @@ class BridgeLineageRow {
   final String? status;
   final String statusLabel;
   final bool failed;
-  final PlatformInt64? startedMs;
-  final PlatformInt64? endedMs;
+  final int? startedMs;
+  final int? endedMs;
   final bool mergeTarget;
   final String? stopSubagent;
 
@@ -216,10 +216,10 @@ class BridgeLineageRow {
 
 class BridgeLocalServer {
   final String host;
-  final PlatformInt64 port;
+  final int port;
   final String url;
   final String? process;
-  final PlatformInt64? pid;
+  final int? pid;
   final bool terminal;
 
   const BridgeLocalServer({
@@ -289,10 +289,10 @@ class BridgeRepository {
   final String cwd;
   final String? branch;
   final bool isRepository;
-  final PlatformInt64 changedFiles;
-  final PlatformInt64 insertions;
-  final PlatformInt64 deletions;
-  final PlatformInt64? pullRequest;
+  final int changedFiles;
+  final int insertions;
+  final int deletions;
+  final int? pullRequest;
 
   const BridgeRepository({
     required this.name,
@@ -338,9 +338,9 @@ enum BridgeRunStatus { never, queued, running, succeeded, failed }
 
 class BridgeSchedule {
   final BridgeScheduleKind kind;
-  final PlatformInt64? everyMs;
+  final int? everyMs;
   final String? timeOfDay;
-  final Int64List weekdays;
+  final List<int> weekdays;
   final String? runAt;
 
   const BridgeSchedule({
@@ -375,12 +375,12 @@ enum BridgeScheduleKind { interval, fixedTime, once, webhook }
 
 class BridgeSubagent {
   final String key;
-  final PlatformInt64 depth;
+  final int depth;
   final String? threadId;
   final String title;
   final BridgeSubagentState state;
   final BridgeSubagentAsk? ask;
-  final PlatformInt64 children;
+  final int children;
   final bool workflow;
   final String? phase;
   final bool cached;
@@ -390,9 +390,9 @@ class BridgeSubagent {
   final String? model;
   final String? branch;
   final String? detail;
-  final PlatformInt64? startedMs;
-  final PlatformInt64? endedMs;
-  final PlatformInt64? updatedMs;
+  final int? startedMs;
+  final int? endedMs;
+  final int? updatedMs;
   final String? stop;
 
   const BridgeSubagent({
@@ -508,13 +508,13 @@ class BridgeUsageWindow {
   final String id;
   final String kind;
   final double usedPercent;
-  final PlatformInt64? durationMins;
-  final PlatformInt64? windowEndMs;
+  final int? durationMins;
+  final int? windowEndMs;
   final String label;
-  final PlatformInt64 remainingPercent;
-  final PlatformInt64? resetsAtMs;
+  final int remainingPercent;
+  final int? resetsAtMs;
   final BridgePace? pace;
-  final PlatformInt64? windowLeftPercent;
+  final int? windowLeftPercent;
 
   const BridgeUsageWindow({
     this.id = r"",

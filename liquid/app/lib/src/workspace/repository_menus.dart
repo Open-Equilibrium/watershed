@@ -9,6 +9,7 @@ import '../agent/pull_request_prompts.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
 import '../rust/api/source.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -143,7 +144,7 @@ class RepositoryActions({
     ],
   };
 
-  static bool _hasFindings(BridgePullRequestSummary summary) =>
+  static bool _hasFindings(PullRequestSummary summary) =>
       summary.checksState == 'failing' ||
       summary.reviewDecision == 'changes-requested';
 
@@ -177,7 +178,7 @@ class RepositoryActions({
     await run(checkout, await checkout.git.pullRequest(number), from);
   });
 
-  Future<void> _checkOut(BuildContext context, BridgePullRequestSummary pr) =>
+  Future<void> _checkOut(BuildContext context, PullRequestSummary pr) =>
       _guard('check out the pull request', () async {
         final checkout = await _checkout();
         if (!context.mounted) return;
@@ -191,7 +192,7 @@ class RepositoryActions({
         );
       });
 
-  Future<void> _startFromIssue(BridgeIssueSummary issue) =>
+  Future<void> _startFromIssue(IssueSummary issue) =>
       _guard('start the thread', () async {
         final checkout = await _checkout();
         startSession(state, placeOf(checkout));

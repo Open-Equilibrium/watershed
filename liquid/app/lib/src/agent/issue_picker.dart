@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -30,8 +31,8 @@ class _IssueMenuState() extends State<IssueMenu> {
   Timer? _typing;
   var _reads = 0;
   var _tracked = false;
-  List<BridgeIssueSummary> _assigned = const [];
-  List<BridgeIssueSummary>? _open;
+  List<IssueSummary> _assigned = const [];
+  List<IssueSummary>? _open;
   var _failed = false;
 
   @override
@@ -121,7 +122,7 @@ class _IssueMenuState() extends State<IssueMenu> {
     });
   }
 
-  void _pick(BridgeIssueSummary issue) {
+  void _pick(IssueSummary issue) {
     _hide();
     unawaited(widget.state.thread.pickIssue(issue));
   }
@@ -171,7 +172,7 @@ class _IssueMenuState() extends State<IssueMenu> {
     final ws = context.ws;
     final known = {for (final issue in _assigned) issue.url};
     final open = [
-      for (final issue in _open ?? const <BridgeIssueSummary>[])
+      for (final issue in _open ?? const <IssueSummary>[])
         if (!known.contains(issue.url)) issue,
     ];
     final shown = [..._assigned, ...open];

@@ -9,6 +9,7 @@ APP = "liquid/app/lib/"
 GENERATED = "liquid/app/lib/src/rust/"
 RUST_TESTS = re.compile(r"(?:^|/)tests?(?:/|\.rs$)|_tests?\.rs$|(?:^|/)frb_generated")
 BRIDGE_FUNCTION = re.compile(r"((?:^[ \t]*#\[.*\]\n)*)^[ \t]*pub (?:async )?fn (\w+)", re.M)
+CALLED_BY_GENERATED_CODE = re.compile(r"\b(?:ignore|rust2dart|dart2rust)\b")
 RUST_TEXT = re.compile(r'"((?:[^"\\]|\\.)*)"', re.S)
 DART_TEXT = re.compile(r"'((?:[^'\\\n]|\\.)*)'")
 WRAPPED = re.compile(r"\\\n\s*")
@@ -31,7 +32,7 @@ def unused_bridge_functions(sources: dict[str, str], to_come: frozenset[str] = f
         for function in BRIDGE_FUNCTION.finditer(text):
             first, *rest = function[2].split("_")
             name = first + "".join(word.capitalize() for word in rest)
-            if "ignore" in function[1] or name in named:
+            if CALLED_BY_GENERATED_CODE.search(function[1]) or name in named:
                 continue
             if function[2] in to_come:
                 waiting.add(function[2])

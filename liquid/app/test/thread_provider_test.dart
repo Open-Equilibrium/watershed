@@ -2,22 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/provider_mark.dart';
 import 'package:liquid/src/rust/api/host_notices.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-BridgeProviderLabel _label(
+ProviderLabel _label(
   String instance,
   String name, {
   String driver = 'codex',
   bool toldApart = false,
-}) => BridgeProviderLabel(
+}) => ProviderLabel(
   instance: instance,
   driver: driver,
   name: name,
   toldApart: toldApart,
-  models: const [BridgeModelLabel(id: 'gpt-6.3', name: 'GPT-6.3')],
+  models: const [ModelLabel(id: 'gpt-6.3', name: 'GPT-6.3')],
 );
 
 void main() {

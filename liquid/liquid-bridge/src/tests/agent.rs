@@ -3,23 +3,23 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use meta_harness_core::Service;
+use meta_harness_core::{GitAction, ProjectScriptConfig, ReviewVerdict, Service};
 
-use super::t3::{Home, scripted, start, stop, until};
+use super::t3::{Home, new_session, scripted, start, stop, until};
 use crate::api::attachments::BridgeAttachmentKind;
 use crate::api::details::BridgeLineageRelation;
 use crate::api::events::{
     BridgeChangeStatus, BridgeDiffKind, BridgeDiffSource, BridgeEvent, BridgeEventKind,
     BridgeItemKind,
 };
-use crate::api::git::{BridgeGitAction, BridgeGitProgressKind, BridgeReviewVerdict};
+use crate::api::git::BridgeGitProgressKind;
 use crate::api::host_settings::BridgeHostSettingsPatch;
-use crate::api::project_settings::{BridgeProjectAction, BridgeProjectSettingsPatch};
+use crate::api::project_settings::BridgeProjectSettingsPatch;
 use crate::api::provider_setup::BridgeSignInPhase;
 use crate::api::session::{
-    AgentHost, AgentProject, AgentSession, BridgeModelFavorite, BridgePermissions,
-    BridgePreviewAnnotation, BridgeReviewComment, BridgeThreadChange, BridgeThreadReference,
-    BridgeThreadSummary,
+    AgentHost, AgentProject, AgentSession, BridgeModelFavorite, BridgeNewSession, BridgeOutgoing,
+    BridgePermissions, BridgePreviewAnnotation, BridgeReviewComment, BridgeThreadChange,
+    BridgeThreadReference, BridgeThreadSummary,
 };
 use crate::api::thread::{BridgeSnapshot, BridgeTurnStatus};
 use crate::api::thread_tools::{BridgeSetChoice, BridgeToolChanges};
@@ -86,23 +86,10 @@ fn fresh_thread() -> String {
 
 fn begin(project: &AgentProject, prompt: &str) -> AgentSession {
     project
-        .start(
-            fresh_thread(),
-            prompt.to_owned(),
-            None,
-            scripted(),
-            Some("main".to_owned()),
-            None,
-            None,
-            BridgePermissions::FullAccess,
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            BridgeSetChoice::no_set(),
-            BridgeToolChanges::default(),
-            false,
-        )
+        .start(BridgeNewSession {
+            base: Some("main".to_owned()),
+            ..new_session(fresh_thread(), prompt)
+        })
         .expect("session starts")
 }
 
@@ -111,10 +98,7 @@ fn send(session: &AgentSession, prompt: &str) {
         .send(
             prompt.to_owned(),
             false,
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
+            BridgeOutgoing::default(),
             false,
             false,
         )
@@ -230,16 +214,12 @@ fn a_session_starts_under_its_given_id_branch_and_title_and_only_a_built_in_one_
     let built_in = |folder: &Path, thread: String| {
         project.start_built_in_in(
             folder,
-            thread,
-            "built".to_owned(),
-            scripted(),
-            Some("main".to_owned()),
-            None,
-            BridgePermissions::FullAccess,
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
+            BridgeNewSession {
+                title: Some("Own title".to_owned()),
+                base: Some("main".to_owned()),
+                branch: Some("8-own".to_owned()),
+                ..new_session(thread, "built")
+            },
         )
     };
     let blocked = fixture.0.0.join("blocked");
@@ -253,32 +233,26 @@ fn a_session_starts_under_its_given_id_branch_and_title_and_only_a_built_in_one_
     let built = built_in(&folder, fresh_thread()).expect("session starts");
     let given = "thread-0123456789abcdef01234567".to_owned();
     let ordinary = project
-        .start(
-            given.clone(),
-            "given".to_owned(),
-            Some("Given title".to_owned()),
-            scripted(),
-            Some("main".to_owned()),
-            Some("7-given".to_owned()),
-            None,
-            BridgePermissions::FullAccess,
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            BridgeSetChoice::no_set(),
-            BridgeToolChanges::default(),
-            false,
-        )
+        .start(BridgeNewSession {
+            title: Some("Given title".to_owned()),
+            base: Some("main".to_owned()),
+            branch: Some("7-given".to_owned()),
+            ..new_session(given.clone(), "given")
+        })
         .expect("session starts");
     assert_eq!(ordinary.id(), given);
-    until(|| {
-        host.threads().unwrap().iter().any(|listed| {
-            listed.thread.id == given
-                && listed.thread.title == "Given title"
-                && listed.thread.branch.as_deref() == Some("7-given")
-        })
-    });
+    let named = |id: &str, title: &str, branch: &str| {
+        let threads = host.threads().unwrap();
+        let listed = threads.iter().find(|listed| listed.thread.id == id)?;
+        let thread = &listed.thread;
+        Some([thread.title == title, thread.branch.as_ref()? == branch])
+    };
+    until(|| named(&given, "Given title", "7-given") == Some([true, true]));
+    until(|| named(&built.id(), "Own title", "8-own").is_some());
+    assert_eq!(
+        named(&built.id(), "Own title", "8-own"),
+        Some([false, false])
+    );
     assert!(built.built_in_in(&folder).unwrap());
     assert!(!ordinary.built_in_in(&folder).unwrap());
     stop(service);
@@ -530,23 +504,10 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
             .expect("its own worktree"),
     );
     let second = project
-        .start(
-            fresh_thread(),
-            "append second".to_owned(),
-            None,
-            scripted(),
-            None,
-            None,
-            Some(worktree.to_string_lossy().into_owned()),
-            BridgePermissions::FullAccess,
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            BridgeSetChoice::no_set(),
-            BridgeToolChanges::default(),
-            false,
-        )
+        .start(BridgeNewSession {
+            worktree: Some(worktree.to_string_lossy().into_owned()),
+            ..new_session(fresh_thread(), "append second")
+        })
         .expect("session starts in the existing worktree");
     follow_turns(&second, 1);
     assert_eq!(
@@ -569,23 +530,7 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
     until(|| !worktree.exists());
 
     let checkout = project
-        .start(
-            fresh_thread(),
-            "Done.".to_owned(),
-            None,
-            scripted(),
-            None,
-            None,
-            None,
-            BridgePermissions::FullAccess,
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            BridgeSetChoice::no_set(),
-            BridgeToolChanges::default(),
-            false,
-        )
+        .start(new_session(fresh_thread(), "Done."))
         .expect("session starts in the project folder");
     follow_turns(&checkout, 1);
     assert_eq!(checkout.worktree().expect("the worktree"), None);
@@ -630,27 +575,20 @@ fn a_draft_start_carries_its_annotations_and_diff_comments_into_the_first_messag
         style_changes: Vec::new(),
     };
     let session = project
-        .start(
-            fresh_thread(),
-            "Please fix it".to_owned(),
-            None,
-            scripted(),
-            Some("main".to_owned()),
-            None,
-            None,
-            BridgePermissions::FullAccess,
-            Vec::new(),
-            vec![comment],
-            vec![annotation],
-            vec![BridgeThreadReference {
-                environment: "env-1".to_owned(),
-                thread: "thread-2".to_owned(),
-                title: "Side chat".to_owned(),
-            }],
-            BridgeSetChoice::no_set(),
-            BridgeToolChanges::default(),
-            false,
-        )
+        .start(BridgeNewSession {
+            base: Some("main".to_owned()),
+            outgoing: BridgeOutgoing {
+                review_comments: vec![comment],
+                preview_annotations: vec![annotation],
+                threads: vec![BridgeThreadReference {
+                    environment: "env-1".to_owned(),
+                    thread: "thread-2".to_owned(),
+                    title: "Side chat".to_owned(),
+                }],
+                ..BridgeOutgoing::default()
+            },
+            ..new_session(fresh_thread(), "Please fix it")
+        })
         .expect("session starts");
     follow_turns(&session, 1);
 
@@ -709,10 +647,7 @@ fn the_details_card_reads_and_acts_on_a_session_through_the_bridge() {
     fork.send(
         "append in fork".to_owned(),
         false,
-        Vec::new(),
-        Vec::new(),
-        Vec::new(),
-        Vec::new(),
+        BridgeOutgoing::default(),
         false,
         false,
     )
@@ -762,10 +697,7 @@ fn a_side_chat_hangs_on_its_thread_and_goes_only_while_nothing_was_asked_in_it()
     side.send(
         "append aside".to_owned(),
         false,
-        Vec::new(),
-        Vec::new(),
-        Vec::new(),
-        Vec::new(),
+        BridgeOutgoing::default(),
         false,
         false,
     )
@@ -782,14 +714,14 @@ fn a_side_chat_hangs_on_its_thread_and_goes_only_while_nothing_was_asked_in_it()
         .send(
             "append after".to_owned(),
             false,
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            vec![BridgeThreadReference {
-                environment: host.environment_id().expect("the environment"),
-                thread: asked,
-                title: "Side chat".to_owned(),
-            }],
+            BridgeOutgoing {
+                threads: vec![BridgeThreadReference {
+                    environment: host.environment_id().expect("the environment"),
+                    thread: asked,
+                    title: "Side chat".to_owned(),
+                }],
+                ..BridgeOutgoing::default()
+            },
             false,
             false,
         )
@@ -909,10 +841,7 @@ fn queued_behind_a_running_turn(project: &AgentProject, prompt: &str) -> AgentSe
         .send(
             prompt.to_owned(),
             false,
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
+            BridgeOutgoing::default(),
             false,
             false,
         )
@@ -976,23 +905,11 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
     );
 
     let asked = project
-        .start(
-            fresh_thread(),
-            "ask".to_owned(),
-            None,
-            scripted(),
-            Some("main".to_owned()),
-            None,
-            None,
-            BridgePermissions::Supervised,
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            BridgeSetChoice::no_set(),
-            BridgeToolChanges::default(),
-            false,
-        )
+        .start(BridgeNewSession {
+            base: Some("main".to_owned()),
+            permissions: BridgePermissions::Supervised,
+            ..new_session(fresh_thread(), "ask")
+        })
         .expect("session starts");
     follow(&asked, |s| {
         !s.snapshot().expect("the snapshot").requests.is_empty()
@@ -1071,7 +988,7 @@ fn git_switches_commits_pulls_pushes_and_initializes_through_the_bridge() {
 
     let (sender, receiver) = mpsc::channel();
     git.run_with(
-        BridgeGitAction::CommitPush,
+        GitAction::CommitPush,
         Some("Change the readme".to_owned()),
         None,
         false,
@@ -1099,7 +1016,7 @@ fn git_switches_commits_pulls_pushes_and_initializes_through_the_bridge() {
 
     let (sender, receiver) = mpsc::channel();
     git.run_with(
-        BridgeGitAction::CreatePullRequest,
+        GitAction::CreatePullRequest,
         None,
         None,
         false,
@@ -1118,9 +1035,9 @@ fn git_switches_commits_pulls_pushes_and_initializes_through_the_bridge() {
     assert!(git.pull_request_files(1, None).is_err());
     assert!(git.pull_request_activity(1).is_err());
     for verdict in [
-        BridgeReviewVerdict::Comment,
-        BridgeReviewVerdict::Approve,
-        BridgeReviewVerdict::RequestChanges,
+        ReviewVerdict::Comment,
+        ReviewVerdict::Approve,
+        ReviewVerdict::RequestChanges,
     ] {
         assert!(
             git.submit_pull_request_review(1, verdict, "Hi".to_owned(), Vec::new(), None)
@@ -1586,7 +1503,7 @@ fn a_host_adds_clones_compares_and_configures_its_projects_through_the_bridge() 
     host.update_project_settings(
         repo.clone(),
         BridgeProjectSettingsPatch {
-            actions: Some(vec![BridgeProjectAction {
+            actions: Some(vec![ProjectScriptConfig {
                 id: "lint".to_owned(),
                 name: "Lint".to_owned(),
                 command: "make lint".to_owned(),

@@ -37,6 +37,7 @@ import 'package:liquid/src/rust/api/tool_approvals.dart';
 import 'package:liquid/src/rust/api/usage.dart';
 import 'package:liquid/src/rust/api/workflows.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/live.dart';
 import 'package:liquid/src/session/chat_items.dart' show idleActivity;
@@ -368,7 +369,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     state: .signedIn,
     login: 'akim',
   );
-  final lookups = <String, BridgeGitHubRepositoryLookup>{};
+  final lookups = <String, GitHubRepositoryLookup>{};
 
   @override
   Future<BridgeGitHubStatus> githubStatus() async {
@@ -378,13 +379,13 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   @override
-  Future<BridgeGitHubRepositoryLookup> lookupGithubRepository(
+  Future<GitHubRepositoryLookup> lookupGithubRepository(
     String repository,
   ) async {
     await hook('lookupGithubRepository');
     calls.add('lookup $repository');
     return lookups[repository] ??
-        const BridgeGitHubRepositoryLookup(
+        const GitHubRepositoryLookup(
           reason: .notFound,
           detail: 'HTTP 404: Not Found',
         );
@@ -514,7 +515,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   Future<void> linkIssue(
     String root,
     String id,
-    BridgeIssueRef reference, {
+    IssueRef reference, {
     required String url,
     required String displayKey,
     required String title,
@@ -524,11 +525,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   @override
-  Future<void> unlinkIssue(
-    String root,
-    String id,
-    BridgeIssueRef reference,
-  ) async {
+  Future<void> unlinkIssue(String root, String id, IssueRef reference) async {
     await hook('unlinkIssue');
     calls.add('unlink $id ${reference.key}');
   }
@@ -543,7 +540,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   Future<void> unlinkPullRequest(
     String root,
     String id,
-    BridgePullRequestKey key,
+    PullRequestKey key,
   ) async {
     await hook('unlinkPullRequest');
     calls.add('unlink $id ${key.host}/${key.repository}#${key.number}');
@@ -553,7 +550,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   Future<void> watchPullRequest(
     String root,
     String id,
-    BridgePullRequestKey key, {
+    PullRequestKey key, {
     required bool watching,
   }) async => calls.add(
     '${watching ? 'watch' : 'unwatch'} $id '
@@ -597,17 +594,15 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
 
   BridgeUsageSummary usageSummary = summaryOf();
   BridgeUsageSummary? usageFollowUp;
-  BridgeUsagePrices prices = const BridgeUsagePrices(models: [], aliases: []);
+  UsagePrices prices = const UsagePrices(models: [], aliases: []);
   final priceChanges = <BridgeUsagePriceChanges>[];
-  BridgeResetCreditUse resetCreditUse = const BridgeResetCreditUse(
-    outcome: 'reset',
-  );
+  ResetCreditUse resetCreditUse = const ResetCreditUse(outcome: 'reset');
 
   @override
-  BridgeUsagePeriod usagePeriod(int days) => usagePeriodOf(days);
+  UsagePeriod usagePeriod(int days) => usagePeriodOf(days);
 
   @override
-  Future<BridgeUsagePrices> usagePrices() async {
+  Future<UsagePrices> usagePrices() async {
     calls.add('prices');
     await hook('usagePrices');
     return prices;
@@ -660,7 +655,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   @override
-  Future<BridgeResetCreditUse> useResetCredit(
+  Future<ResetCreditUse> useResetCredit(
     String instance,
     String? creditId, {
     String? source,
@@ -672,17 +667,17 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     return resetCreditUse;
   }
 
-  final savedLimitSources = <BridgeSavedLimitSource>[];
+  final savedLimitSources = <SavedLimitSource>[];
 
   @override
-  Future<List<BridgeSavedLimitSource>> limitSources() async {
+  Future<List<SavedLimitSource>> limitSources() async {
     await hook('limitSources');
     return [...savedLimitSources];
   }
 
   @override
   Future<void> addLimitSource({
-    required BridgeLimitSourceKind kind,
+    required LimitSourceKind kind,
     required String? label,
     required String url,
     required String key,
@@ -690,7 +685,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     calls.add('add source ${kind.name} $label $url $key');
     await hook('addLimitSource');
     savedLimitSources.add(
-      BridgeSavedLimitSource(
+      SavedLimitSource(
         id: url,
         kind: kind,
         label: label,
@@ -727,7 +722,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     files: [],
     problems: [],
   );
-  BridgeWorkflowWrite workflowWrite = const BridgeWorkflowWrite(
+  WorkflowWrite workflowWrite = const WorkflowWrite(
     changed: true,
     problems: [],
   );
@@ -779,7 +774,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   @override
-  Future<BridgeWorkflowWrite> saveWorkflowDefinition(
+  Future<WorkflowWrite> saveWorkflowDefinition(
     String name,
     String source,
   ) async {
@@ -789,17 +784,14 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   @override
-  Future<BridgeWorkflowWrite> deleteWorkflowDefinition(String name) async {
+  Future<WorkflowWrite> deleteWorkflowDefinition(String name) async {
     calls.add('delete workflow $name');
     if (workflowError case final error?) throw error;
     return workflowWrite;
   }
 
   @override
-  Future<BridgeUsageSummary> usage(
-    BridgeUsagePeriod period,
-    BridgeUsageRead how,
-  ) async {
+  Future<BridgeUsageSummary> usage(UsagePeriod period, UsageRead how) async {
     calls.add('usage ${daysOf(period)} ${how.name}');
     await hook('usage');
     return how == .provisional ? usageSummary : usageFollowUp ?? usageSummary;
@@ -993,10 +985,10 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     );
   }
 
-  List<BridgeTaskProject> taskProjectList = [];
+  List<TaskProject> taskProjectList = [];
 
   @override
-  Future<List<BridgeTaskProject>> taskProjects() async {
+  Future<List<TaskProject>> taskProjects() async {
     await hook('taskProjects');
     return taskProjectList;
   }
@@ -1018,7 +1010,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   List<BridgeWebhookRequest> requestList = [];
 
   @override
-  Future<List<BridgeWebhookDelivery>> taskDeliveries(String id) async {
+  Future<List<WebhookDelivery>> taskDeliveries(String id) async {
     await hook('taskDeliveries');
     return [for (final request in requestList) request.delivery];
   }
@@ -1123,13 +1115,10 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   Future<void> unusedHomeRead(String instance) =>
       _asked('unusedHomeRead', 'read unused home $instance');
 
-  BridgeForceStop forceStopped = const BridgeForceStop(
-    end: .stopped,
-    sharedWith: 0,
-  );
+  ForceStop forceStopped = const ForceStop(end: .stopped, sharedWith: 0);
 
   @override
-  Future<BridgeForceStop> forceStop(String thread) async {
+  Future<ForceStop> forceStop(String thread) async {
     calls.add('force stop $thread');
     await hook('forceStop');
     return forceStopped;
@@ -2291,11 +2280,7 @@ class FakeSession({@override var String id = 'thread-1'})
     return BridgeFileListing(
       entries: [
         for (final child in children.entries)
-          BridgePathEntry(
-            path: child.key,
-            directory: child.value,
-            ignored: false,
-          ),
+          FileEntry(path: child.key, directory: child.value, ignored: false),
       ],
       truncated: false,
     );
@@ -2485,11 +2470,8 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
   String? mergeBase;
   bool incomplete = false;
   Set<String> cut = {};
-  BridgeBranchCommits commits = const BridgeBranchCommits(
-    commits: [],
-    truncated: false,
-  );
-  List<BridgePathEntry> pathList = [];
+  BranchCommits commits = const BranchCommits(commits: [], truncated: false);
+  List<FileEntry> pathList = [];
   BridgePullRequestDetail? detail;
   bool closed = false;
   CallHooks? _within;
@@ -2560,7 +2542,7 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
   }
 
   @override
-  Future<List<BridgePathEntry>> searchEntries(String query, int limit) async {
+  Future<List<FileEntry>> searchEntries(String query, int limit) async {
     final found = [
       for (final entry in pathList)
         if (entry.path.contains(query)) entry,
@@ -2596,7 +2578,7 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
 
   @override
   Stream<BridgeGitProgress> run(
-    BridgeGitAction action, {
+    GitAction action, {
     String? message,
     List<String>? files,
     bool featureBranch = false,
@@ -2635,10 +2617,10 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
   }
 
   @override
-  Future<BridgeResolvedPullRequest> resolvePullRequest(String reference) async {
+  Future<ResolvedPullRequest> resolvePullRequest(String reference) async {
     await hook('resolvePullRequest');
     calls.add('resolve $reference');
-    return const BridgeResolvedPullRequest(
+    return const ResolvedPullRequest(
       number: 42,
       title: 'Add a feature',
       url: 'https://github.com/o/r/pull/42',
@@ -2672,7 +2654,7 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
   }
 
   @override
-  Future<BridgeBranchCommits> branchCommits(String? baseRef) async {
+  Future<BranchCommits> branchCommits(String? baseRef) async {
     await hook('commits');
     return commits;
   }
@@ -2683,7 +2665,7 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
     return detail ?? pullRequestDetailOf(number: number);
   }
 
-  List<BridgePullRequestSummary> listed = [];
+  List<PullRequestSummary> listed = [];
   List<String> listProblems = [];
 
   final pullRequestProjects = <List<String>>[];
@@ -2721,9 +2703,9 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
     );
   }
 
-  List<BridgePullRequestSummary> listedNext = [];
+  List<PullRequestSummary> listedNext = [];
   List<BridgeListCursor>? listNext;
-  BridgeReadProblem? listReason;
+  ReadProblem? listReason;
 
   BridgeIssueListing issueListing = const BridgeIssueListing(
     issues: [],
@@ -2735,7 +2717,7 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
   );
   final issuePages = <String, BridgeIssueListing>{};
   final issueListings = <String, BridgeIssueListing>{};
-  List<BridgeIssueThread> issueThreadList = [];
+  List<IssueThread> issueThreadList = [];
   BridgeIssueDetail? issueDetail;
   final issueDetails = <String, BridgeIssueDetail>{};
   BridgeIssueCommentPage issuePage = const BridgeIssueCommentPage(comments: []);
@@ -2747,7 +2729,7 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
 
   @override
   Future<BridgeIssueCommentPage> issueComments(
-    BridgeIssueRef reference,
+    IssueRef reference,
     String cursor,
   ) async {
     calls.add('issue ${reference.key} older $cursor');
@@ -2756,7 +2738,7 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
 
   @override
   Future<void> commentOnIssue(
-    BridgeIssueRef reference,
+    IssueRef reference,
     String body, {
     String? audience,
   }) async {
@@ -2768,7 +2750,7 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
 
   @override
   Future<void> reactToIssue(
-    BridgeIssueRef reference, {
+    IssueRef reference, {
     String? subject,
     required String content,
     required bool reacted,
@@ -2780,17 +2762,14 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
   }
 
   @override
-  Future<List<BridgeIssueThread>> issueThreads(BridgeIssueRef reference) async {
+  Future<List<IssueThread>> issueThreads(IssueRef reference) async {
     calls.add('issue ${reference.key} threads');
     await hook('issueThreads');
     return issueThreadList;
   }
 
   @override
-  Future<void> updateIssue(
-    BridgeIssueRef reference,
-    BridgeIssueEdit edit,
-  ) async {
+  Future<void> updateIssue(IssueRef reference, IssueEdit edit) async {
     await hook('updateIssue');
     calls.add(
       [
@@ -2804,14 +2783,14 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
   }
 
   @override
-  Future<void> setIssueState(BridgeIssueRef reference, String state) async {
+  Future<void> setIssueState(IssueRef reference, String state) async {
     await hook('setIssueState');
     calls.add('issue ${reference.key} state $state');
   }
 
   @override
   Future<BridgeIssueCandidates> issueCandidates(
-    BridgeIssueScope scope, {
+    IssueScope scope, {
     String? query,
   }) async {
     calls.add('candidates ${scope.scope}');
@@ -2847,7 +2826,7 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
   }
 
   @override
-  Future<BridgeIssueDetail> issue(BridgeIssueRef reference) async {
+  Future<BridgeIssueDetail> issue(IssueRef reference) async {
     calls.add('issue ${reference.key}');
     final read = issueDetails[reference.key] ?? issueDetail!;
     await hook('issue');
@@ -2883,7 +2862,7 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
   }
 
   List<BridgePullRequestFile> changedFiles = [];
-  List<BridgeTimelineEvent> timeline = [];
+  List<TimelineEvent> timeline = [];
 
   @override
   Future<BridgePullRequestDiff> pullRequestFiles(
@@ -2926,17 +2905,15 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
   }
 
   @override
-  Future<BridgePullRequestActivity> pullRequestActivity(int number) async =>
-      BridgePullRequestActivity(
+  Future<PullRequestActivity> pullRequestActivity(int number) async =>
+      PullRequestActivity(
         events: timeline,
         reactions: bodyReactions,
         truncated: activityTruncated,
       );
 
   @override
-  Future<BridgePullRequestArtifacts> pullRequestArtifacts(
-    BridgeArtifactPage at,
-  ) async {
+  Future<PullRequestArtifacts> pullRequestArtifacts(ArtifactPage at) async {
     calls.add('artifacts ${at.page} of ${at.head}');
     await hook('pullRequestArtifacts');
     return artifacts[at.page - 1];
@@ -2944,7 +2921,7 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
 
   @override
   Future<BridgeArtifactHtml?> pullRequestArtifactHtml(
-    BridgeArtifactPage at,
+    ArtifactPage at,
     int artifact,
     String updated,
   ) async {
@@ -2953,15 +2930,15 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
     return artifactHtml;
   }
 
-  List<BridgePullRequestArtifacts> artifacts = const [
-    BridgePullRequestArtifacts(items: [], more: false),
+  List<PullRequestArtifacts> artifacts = const [
+    PullRequestArtifacts(items: [], more: false),
   ];
   BridgeArtifactHtml? artifactHtml;
-  List<BridgeReaction> bodyReactions = [];
+  List<Reaction> bodyReactions = [];
   bool activityTruncated = false;
-  final sizes = <int, BridgeLineCount>{};
+  final sizes = <int, LineCount>{};
   final measured = <int>[];
-  BridgePullRequestStack? stack;
+  PullRequestStack? stack;
   BridgeReviewerCandidates reviewerChoices = const BridgeReviewerCandidates(
     candidates: [],
     truncated: false,
@@ -2973,9 +2950,7 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
   );
 
   @override
-  Future<List<BridgeLineCount?>> pullRequestSizes(
-    List<BridgePullRequestAt> pulls,
-  ) async {
+  Future<List<LineCount?>> pullRequestSizes(List<PullRequestAt> pulls) async {
     await hook('pullRequestSizes');
     measured.addAll(pulls.map((pull) => pull.number));
     return [for (final pull in pulls) sizes[pull.number]];
@@ -2988,13 +2963,13 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
   }
 
   @override
-  Future<BridgePullRequestStack?> pullRequestStack(int number) async {
+  Future<PullRequestStack?> pullRequestStack(int number) async {
     await hook('pullRequestStack');
     return stack;
   }
 
   @override
-  Future<void> updatePullRequest(int number, BridgePullRequestEdit edit) async {
+  Future<void> updatePullRequest(int number, PullRequestEdit edit) async {
     await hook('updatePullRequest');
     calls.add(
       [
@@ -3060,7 +3035,7 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
   @override
   Future<void> submitPullRequestReview(
     int number,
-    BridgeReviewVerdict verdict,
+    ReviewVerdict verdict,
     String body, {
     List<BridgeLineComment> comments = const [],
     String? expectedHeadSha,
@@ -3195,8 +3170,8 @@ BridgeThreadSummary threadOf(
   bool regeneratingTitle = false,
   String? branch,
   BridgeThreadPullRequest? pullRequest,
-  List<BridgeLinkedPullRequest>? links,
-  List<BridgeLinkedIssue>? issues,
+  List<LinkedPullRequest>? links,
+  List<LinkedIssue>? issues,
   BridgeThreadSignals? signals,
   String? provider,
   String? model,
@@ -3563,7 +3538,7 @@ BridgeGitStatus gitStatusOf({
   int ahead = 0,
   int behind = 0,
   int? aheadOfDefault,
-  BridgeBranchPullRequest? pullRequest,
+  BranchPullRequest? pullRequest,
 }) => BridgeGitStatus(
   repository: repository,
   branch: branch,
@@ -3583,7 +3558,7 @@ BridgeGitStatus gitStatusOf({
   pullRequest: pullRequest,
 );
 
-BridgeBranchPullRequest pullRequestOf() => BridgeBranchPullRequest(
+BranchPullRequest pullRequestOf() => BranchPullRequest(
   number: 7,
   title: 'Add a feature',
   url: 'https://github.com/o/r/pull/7',
@@ -3632,7 +3607,7 @@ BridgeLineage lineageOf({
   subagents: subagents,
 );
 
-BridgePullRequestAbilities abilitiesOf({
+PullRequestAbilities abilitiesOf({
   bool edit = false,
   bool? maintainerEdits,
   bool? label,
@@ -3647,7 +3622,14 @@ BridgePullRequestAbilities abilitiesOf({
   bool stackAutoMerge = false,
   bool stackRebase = false,
   bool artifacts = false,
-}) => BridgePullRequestAbilities(
+}) => PullRequestAbilities(
+  actions: const [],
+  editComment: false,
+  inlineComment: false,
+  rangeComment: false,
+  reply: false,
+  resolve: false,
+  updateMethods: const [],
   edit: edit,
   maintainerEdits: maintainerEdits,
   label: label,
@@ -3705,7 +3687,7 @@ BridgePullRequestDetail pullRequestDetailOf({
   String? autoMergeMethod,
   String? checksState,
   bool editComment = false,
-  List<BridgePullRequestCheck> checks = const [],
+  List<PullRequestCheck> checks = const [],
   String body = '',
   String base = 'main',
   bool conflicting = false,
@@ -3713,9 +3695,9 @@ BridgePullRequestDetail pullRequestDetailOf({
   String? author,
   String? viewer,
   List<String>? reviewers,
-  List<BridgePullRequestLabel>? labels,
+  List<PullRequestLabel>? labels,
   String? reviewDecision,
-  BridgePullRequestAbilities? can,
+  PullRequestAbilities? can,
 }) => BridgePullRequestDetail(
   author: author,
   viewer: viewer,
@@ -3882,12 +3864,12 @@ String impliedActiveKey(int ms) {
   return '0${digits.join()}n';
 }
 
-BridgeUsagePeriod usagePeriodOf(int days) {
+UsagePeriod usagePeriodOf(int days) {
   final now = DateTime.now();
   String day(DateTime at) => DateFormat('yyyy-MM-dd', 'en_US').format(at);
   final until = now.toUtc();
   final since = until.subtract(const Duration(hours: 24));
-  return BridgeUsagePeriod(
+  return UsagePeriod(
     sinceDay: day(
       days <= 1
           ? since.toLocal()
@@ -3900,7 +3882,7 @@ BridgeUsagePeriod usagePeriodOf(int days) {
   );
 }
 
-int daysOf(BridgeUsagePeriod period) => period.sinceTime != null
+int daysOf(UsagePeriod period) => period.sinceTime != null
     ? 1
     : DateTime.parse('${period.untilDay}T00:00:00Z')
               .difference(DateTime.parse('${period.sinceDay}T00:00:00Z'))

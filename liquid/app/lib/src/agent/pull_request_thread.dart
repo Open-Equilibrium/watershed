@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../comment_field.dart';
 import '../controls.dart';
 import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/review_drafts.dart';
 import '../session/session_state.dart';
@@ -37,7 +38,7 @@ class const PullRequestThreadView({
 
 class _PullRequestThreadViewState() extends State<PullRequestThreadView> {
   late final _draft = (widget.place, widget.thread.id);
-  final _more = <BridgeThreadComment>[];
+  final _more = <ThreadComment>[];
   final _edited = <String, String>{};
   final _edit = TextEditingController();
   String? _editing;
@@ -68,10 +69,11 @@ class _PullRequestThreadViewState() extends State<PullRequestThreadView> {
     super.dispose();
   }
 
-  List<BridgeThreadComment> get _comments => [
+  List<ThreadComment> get _comments => [
     for (final comment in [...widget.thread.comments, ..._more])
       if (_edited[comment.id] case final body?)
-        BridgeThreadComment(
+        ThreadComment(
+          reactions: comment.reactions,
           id: comment.id,
           author: comment.author,
           body: body,
@@ -116,7 +118,7 @@ class _PullRequestThreadViewState() extends State<PullRequestThreadView> {
     widget.state.notify(.info, 'Added to the composer');
   }
 
-  void _startEdit(BridgeThreadComment comment) => setState(() {
+  void _startEdit(ThreadComment comment) => setState(() {
     _editing = comment.id;
     _edit.text = comment.body;
   });
@@ -164,21 +166,18 @@ class _PullRequestThreadViewState() extends State<PullRequestThreadView> {
     if (mounted) widget.onChanged();
   }, 'Could not reply');
 
-  Future<bool> _react(
-    BridgeThreadComment comment,
-    String content,
-    bool reacted,
-  ) => reactToPullRequest(
-    widget.state,
-    _git,
-    widget.number,
-    comment.id,
-    content,
-    reacted,
-    () async {
-      if (mounted) widget.onChanged();
-    },
-  );
+  Future<bool> _react(ThreadComment comment, String content, bool reacted) =>
+      reactToPullRequest(
+        widget.state,
+        _git,
+        widget.number,
+        comment.id,
+        content,
+        reacted,
+        () async {
+          if (mounted) widget.onChanged();
+        },
+      );
 
   Future<void> _resolve() => _run(() async {
     await _git.resolvePullRequestThread(
@@ -290,7 +289,7 @@ class _PullRequestThreadViewState() extends State<PullRequestThreadView> {
                   author: comment.author,
                   at: comment.at,
                   body: comment.body,
-                  reactions: comment.reactions ?? const [],
+                  reactions: comment.reactions,
                   onEdit: canEdit && comment.canEdit
                       ? () => _startEdit(comment)
                       : null,

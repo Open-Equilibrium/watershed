@@ -407,7 +407,7 @@ async fn deliver(
                 set,
                 ..agent
             };
-            let adopted = other.adopt_agent(&departed.arrived_as, agent).await;
+            let adopted = other.adopt_agent(&departed.arrived_as, &agent).await;
             adopted.map_err(|error| match answered(error) {
                 Failure::Lasting(refused) => {
                     let db = shared.store.db();

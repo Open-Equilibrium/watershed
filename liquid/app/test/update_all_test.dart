@@ -8,6 +8,7 @@ import 'package:liquid/src/agent/update_all_dialog.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/host_notices.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/sidebar_settings.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
@@ -22,16 +23,16 @@ const _build = 'ws://build.local:3774';
 const _office = 'ws://office.local:3774';
 const _lab = 'ws://lab.local:3774';
 
-BridgeProviderUpdate _update(
+ProviderUpdate _update(
   String driver, {
   String version = '1.0.0',
   String? latest = '1.1.0',
   String? instance,
-  BridgeUpdateState state = .idle,
+  UpdateState state = .idle,
   bool canUpdate = true,
   int? at,
   String? message,
-}) => BridgeProviderUpdate(
+}) => ProviderUpdate(
   instance: instance ?? driver,
   driver: driver,
   name: switch (driver) {
@@ -60,7 +61,7 @@ void main() {
   late FakeAgentHosts reach;
   late SessionState state;
 
-  void tell(FakeAgentHost host, List<BridgeProviderUpdate> updates) =>
+  void tell(FakeAgentHost host, List<ProviderUpdate> updates) =>
       host.noticeNews.add(BridgeHostNotices(updates: updates));
 
   Future<void> press(WidgetTester tester, Finder target) async {
@@ -363,7 +364,7 @@ void main() {
   testWidgets('one provider with two accounts starts once and is dismissed '
       'for both', (tester) async {
     await show(tester);
-    BridgeProviderUpdate work([BridgeUpdateState state = .idle]) =>
+    ProviderUpdate work([UpdateState state = .idle]) =>
         _update('claudeAgent', instance: 'claude-work', state: state);
     tell(mac, [_update('claudeAgent'), work()]);
     await tester.pumpAndSettle();

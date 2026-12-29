@@ -10,6 +10,7 @@ import '../agent/session_menus.dart';
 import '../controls.dart';
 import '../editing/line_field.dart' show textFieldFocused;
 import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -129,7 +130,7 @@ class _RepositoryPeekState() extends State<RepositoryPeek> {
                       git: opened.checkout.git,
                       environment: opened.checkout.environment,
                       project: placeOf(opened.checkout),
-                      pr: BridgeBranchPullRequest(
+                      pr: BranchPullRequest(
                         number: summary.number,
                         title: summary.title,
                         url: summary.url,

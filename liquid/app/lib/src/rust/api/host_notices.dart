@@ -4,36 +4,17 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/meta_harness_core.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `notices_with`
-
-class BridgeForceStop {
-  final BridgeForceStopEnd end;
-  final int sharedWith;
-
-  const BridgeForceStop({required this.end, required this.sharedWith});
-
-  @override
-  int get hashCode => end.hashCode ^ sharedWith.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeForceStop &&
-          runtimeType == other.runtimeType &&
-          end == other.end &&
-          sharedWith == other.sharedWith;
-}
-
-enum BridgeForceStopEnd { stopped, shuttingDown, shared }
 
 class BridgeHostNotices {
   final BridgeHostPressure? pressure;
-  final List<BridgeProviderUpdate> updates;
-  final List<BridgeProviderLabel> providers;
+  final List<ProviderUpdate> updates;
+  final List<ProviderLabel> providers;
 
   const BridgeHostNotices({
     this.pressure,
@@ -55,10 +36,10 @@ class BridgeHostNotices {
 }
 
 class BridgeHostPressure {
-  final List<BridgePressureWarning> warnings;
-  final PlatformInt64? diskFreeBytes;
+  final List<PressureWarning> warnings;
+  final int? diskFreeBytes;
   final bool macMemory;
-  final PlatformInt64? macAgentBytes;
+  final int? macAgentBytes;
   final bool byCpu;
   final List<BridgePressureAgent> agents;
 
@@ -93,28 +74,10 @@ class BridgeHostPressure {
           agents == other.agents;
 }
 
-class BridgeModelLabel {
-  final String id;
-  final String name;
-
-  const BridgeModelLabel({required this.id, required this.name});
-
-  @override
-  int get hashCode => id.hashCode ^ name.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeModelLabel &&
-          runtimeType == other.runtimeType &&
-          id == other.id &&
-          name == other.name;
-}
-
 class BridgePressureAgent {
   final String? threadId;
   final String agent;
-  final PlatformInt64 memoryBytes;
+  final int memoryBytes;
   final double? cpuCores;
 
   const BridgePressureAgent({
@@ -141,111 +104,3 @@ class BridgePressureAgent {
           memoryBytes == other.memoryBytes &&
           cpuCores == other.cpuCores;
 }
-
-enum BridgePressureKind { memory, disk, cpu, io }
-
-class BridgePressureWarning {
-  final BridgePressureKind kind;
-  final PlatformInt64? sinceMs;
-
-  const BridgePressureWarning({required this.kind, this.sinceMs});
-
-  @override
-  int get hashCode => kind.hashCode ^ sinceMs.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgePressureWarning &&
-          runtimeType == other.runtimeType &&
-          kind == other.kind &&
-          sinceMs == other.sinceMs;
-}
-
-class BridgeProviderLabel {
-  final String instance;
-  final String driver;
-  final String name;
-  final bool toldApart;
-  final List<BridgeModelLabel> models;
-
-  const BridgeProviderLabel({
-    required this.instance,
-    required this.driver,
-    required this.name,
-    required this.toldApart,
-    required this.models,
-  });
-
-  @override
-  int get hashCode =>
-      instance.hashCode ^
-      driver.hashCode ^
-      name.hashCode ^
-      toldApart.hashCode ^
-      models.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeProviderLabel &&
-          runtimeType == other.runtimeType &&
-          instance == other.instance &&
-          driver == other.driver &&
-          name == other.name &&
-          toldApart == other.toldApart &&
-          models == other.models;
-}
-
-class BridgeProviderUpdate {
-  final String instance;
-  final String driver;
-  final String name;
-  final String? version;
-  final String? latest;
-  final bool canUpdate;
-  final BridgeUpdateState state;
-  final PlatformInt64? finishedMs;
-  final String? message;
-
-  const BridgeProviderUpdate({
-    required this.instance,
-    required this.driver,
-    required this.name,
-    this.version,
-    this.latest,
-    required this.canUpdate,
-    required this.state,
-    this.finishedMs,
-    this.message,
-  });
-
-  @override
-  int get hashCode =>
-      instance.hashCode ^
-      driver.hashCode ^
-      name.hashCode ^
-      version.hashCode ^
-      latest.hashCode ^
-      canUpdate.hashCode ^
-      state.hashCode ^
-      finishedMs.hashCode ^
-      message.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeProviderUpdate &&
-          runtimeType == other.runtimeType &&
-          instance == other.instance &&
-          driver == other.driver &&
-          name == other.name &&
-          version == other.version &&
-          latest == other.latest &&
-          canUpdate == other.canUpdate &&
-          state == other.state &&
-          finishedMs == other.finishedMs &&
-          message == other.message;
-}
-
-enum BridgeUpdateState { idle, queued, running, succeeded, failed, unchanged }

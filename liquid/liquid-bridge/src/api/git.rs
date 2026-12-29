@@ -1,7 +1,11 @@
-use flutter_rust_bridge::frb;
 use meta_harness_core::remote::Git;
 use meta_harness_core::{
-    GitActionRequest, IssueRef, PullRequestAction, PullRequestAt, from_visible,
+    ArtifactPage, BranchCommits, BranchPullRequest, FileEntry, GitAction, GitActionRequest,
+    IssueComment, IssueEdit, IssueEvent, IssueLinkedPullRequest, IssueRef, IssueScope,
+    IssueSummary, IssueThread, IssueTracker, LineCount, PullRequestAbilities, PullRequestAction,
+    PullRequestActivity, PullRequestArtifacts, PullRequestAt, PullRequestCheck, PullRequestEdit,
+    PullRequestLabel, PullRequestStack, PullRequestSummary, Reaction, ReadProblem,
+    ResolvedPullRequest, ReviewVerdict, ThreadComment, from_visible,
 };
 
 use crate::api::diff_lines::BridgeDiffLines;
@@ -12,16 +16,6 @@ use crate::frb_generated::StreamSink;
 use crate::given::each;
 use crate::mirror::Mirror;
 use crate::stream::{Generation, attach_results, next_item};
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeBranchPullRequest {
-    pub number: i64,
-    pub title: String,
-    pub url: String,
-    pub state: String,
-    pub draft: bool,
-    pub base: String,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeIssueQuery {
@@ -44,88 +38,15 @@ pub struct BridgeIssueCursor {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeIssueTracker {
-    pub tracker: String,
-    pub host: String,
-    pub projects: i64,
-    pub configured: bool,
-    pub detail: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeReaction {
-    pub content: String,
-    pub count: i64,
-    pub actors: Vec<String>,
-    pub mine: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeIssueThread {
-    pub id: String,
-    pub project_id: String,
-    pub title: String,
-    pub archived: bool,
-    pub settled: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeIssueScope {
-    pub project_id: String,
-    pub tracker: String,
-    pub host: String,
-    pub scope: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeIssueProject {
     pub id: String,
     pub title: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeIssueComment {
-    pub id: String,
-    pub author: Option<String>,
-    pub body: String,
-    pub at: String,
-    pub internal: bool,
-    pub reactions: Vec<BridgeReaction>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeIssueCommentPage {
-    pub comments: Vec<BridgeIssueComment>,
+    pub comments: Vec<IssueComment>,
     pub more: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeIssueEvent {
-    pub id: String,
-    pub kind: String,
-    pub actor: Option<String>,
-    pub at: String,
-    pub detail: Option<String>,
-    pub reference_url: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeIssueLinkedPullRequest {
-    pub repository: String,
-    pub number: i64,
-    pub title: String,
-    pub url: String,
-    pub state: String,
-    pub draft: bool,
-    pub closes: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeIssueEdit {
-    pub title: Option<String>,
-    pub body: Option<String>,
-    pub labels: Option<Vec<String>>,
-    pub assignees: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -142,54 +63,27 @@ pub struct BridgeIssueCandidates {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeIssueRef {
-    pub project_id: String,
-    pub tracker: String,
-    pub host: String,
-    pub scope: String,
-    pub key: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeIssueSummary {
-    pub reference: BridgeIssueRef,
-    pub project_title: String,
-    pub display_key: String,
-    pub title: String,
-    pub url: String,
-    pub state: String,
-    pub state_name: String,
-    pub author: Option<String>,
-    pub created: Option<String>,
-    pub updated: String,
-    pub closed: Option<String>,
-    pub labels: Vec<String>,
-    pub assignees: Vec<String>,
-    pub comments: i64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeIssueListing {
-    pub issues: Vec<BridgeIssueSummary>,
+    pub issues: Vec<IssueSummary>,
     pub problems: Vec<String>,
     pub projects: Vec<BridgeIssueProject>,
-    pub scopes: Vec<BridgeIssueScope>,
-    pub trackers: Vec<BridgeIssueTracker>,
+    pub scopes: Vec<IssueScope>,
+    pub trackers: Vec<IssueTracker>,
     pub next_cursors: Vec<BridgeIssueCursor>,
-    pub reason: Option<BridgeReadProblem>,
+    pub reason: Option<ReadProblem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeIssueDetail {
-    pub summary: BridgeIssueSummary,
+    pub summary: IssueSummary,
     pub body: String,
-    pub reactions: Option<Vec<BridgeReaction>>,
-    pub comments: Vec<BridgeIssueComment>,
+    pub reactions: Option<Vec<Reaction>>,
+    pub comments: Vec<IssueComment>,
     pub comments_cursor: Option<String>,
     pub comments_unavailable: bool,
     pub comment_audiences: bool,
-    pub events: Vec<BridgeIssueEvent>,
-    pub linked: Vec<BridgeIssueLinkedPullRequest>,
+    pub events: Vec<IssueEvent>,
+    pub linked: Vec<IssueLinkedPullRequest>,
     pub states: Vec<BridgeIssueChoice>,
     pub raw_title: String,
     pub raw_body: String,
@@ -209,17 +103,6 @@ pub struct BridgeListCursor {
     pub cursor: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeReadProblem {
-    SignedOut,
-    CliMissing,
-    RateLimited,
-    NotFound,
-    NoAccess,
-    Unreachable,
-    Other,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgePullRequestFilter {
     pub state: String,
@@ -233,74 +116,11 @@ pub struct BridgePullRequestFilter {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgePullRequestSummary {
-    pub number: i64,
-    pub title: String,
-    pub url: String,
-    pub state: String,
-    pub draft: bool,
-    pub base: String,
-    pub head: String,
-    pub author: Option<String>,
-    pub updated: String,
-    pub checks_state: Option<String>,
-    pub review_decision: Option<String>,
-    pub project: Option<String>,
-    pub repository: Option<String>,
-    pub created: Option<String>,
-    pub labels: Option<Vec<String>>,
-    pub review_requested: Option<bool>,
-    pub conflicting: Option<bool>,
-    pub authored: Option<bool>,
-    pub lines: Option<BridgeLineCount>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BridgeLineCount {
-    pub added: i64,
-    pub removed: i64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgePullRequestAt {
-    pub project: String,
-    pub repository: String,
-    pub number: i64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgePullRequestKey {
-    pub host: String,
-    pub repository: String,
-    pub number: i64,
-}
-
-#[frb]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeLinkedPullRequest {
-    pub key: BridgePullRequestKey,
-    pub source: String,
-    pub read: bool,
-    pub pull_request: BridgePullRequestSummary,
-    #[frb(default = false)]
-    pub watching: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeLinkedIssue {
-    pub reference: BridgeIssueRef,
-    pub source: String,
-    pub url: String,
-    pub display_key: String,
-    pub title: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgePullRequestListing {
-    pub pull_requests: Vec<BridgePullRequestSummary>,
+    pub pull_requests: Vec<PullRequestSummary>,
     pub problems: Vec<String>,
     pub next_cursors: Option<Vec<BridgeListCursor>>,
-    pub reason: Option<BridgeReadProblem>,
+    pub reason: Option<ReadProblem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -320,15 +140,7 @@ pub struct BridgeGitStatus {
     pub ahead: i64,
     pub behind: i64,
     pub ahead_of_default: Option<i64>,
-    pub pull_request: Option<BridgeBranchPullRequest>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgePullRequestCheck {
-    pub name: String,
-    pub status: String,
-    pub description: Option<String>,
-    pub url: Option<String>,
+    pub pull_request: Option<BranchPullRequest>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -345,7 +157,7 @@ pub struct BridgePullRequestDetail {
     pub files: i64,
     pub added: i64,
     pub removed: i64,
-    pub checks: Vec<BridgePullRequestCheck>,
+    pub checks: Vec<PullRequestCheck>,
     pub checks_state: String,
     pub checks_summary: String,
     pub action: Option<String>,
@@ -369,74 +181,17 @@ pub struct BridgePullRequestDetail {
     pub author: Option<String>,
     pub viewer: Option<String>,
     pub reviewers: Option<Vec<String>>,
-    pub labels: Option<Vec<BridgePullRequestLabel>>,
+    pub labels: Option<Vec<PullRequestLabel>>,
     pub review_decision: Option<String>,
     pub raw_title: Option<String>,
     pub raw_body: Option<String>,
-    pub can: Option<BridgePullRequestAbilities>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgePullRequestLabel {
-    pub name: String,
-    pub color: Option<String>,
-}
-
-#[flutter_rust_bridge::frb]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgePullRequestAbilities {
-    pub edit: bool,
-    pub maintainer_edits: Option<bool>,
-    pub label: Option<bool>,
-    pub request_reviewers: Option<bool>,
-    pub search_reviewers: bool,
-    pub react: bool,
-    pub comment: bool,
-    pub verdicts: Vec<String>,
-    pub approval_advisory: bool,
-    pub workflow_approvals: i64,
-    pub stacks: bool,
-    pub stack_actions: bool,
-    pub stack_auto_merge: bool,
-    pub stack_rebase: bool,
-    #[frb(default = false)]
-    pub artifacts: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgePullRequestArtifact {
-    pub number: i64,
-    pub name: String,
-    pub author: Option<String>,
-    pub commit: Option<String>,
-    pub markdown: Option<String>,
-    pub html_updated: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgePullRequestArtifacts {
-    pub items: Vec<BridgePullRequestArtifact>,
-    pub more: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeArtifactPage {
-    pub number: i64,
-    pub head: Option<String>,
-    pub page: i64,
+    pub can: Option<PullRequestAbilities>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeArtifactHtml {
     pub source: String,
     pub page: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgePullRequestEdit {
-    pub title: Option<String>,
-    pub body: Option<String>,
-    pub maintainer_edits: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -475,23 +230,6 @@ pub struct BridgeLabelCandidates {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgePullRequestStack {
-    pub number: i64,
-    pub base: String,
-    pub layers: Vec<BridgeStackLayer>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeStackLayer {
-    pub number: i64,
-    pub title: Option<String>,
-    pub head: String,
-    pub head_sha: Option<String>,
-    pub state: String,
-    pub draft: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeStackHeads {
     pub number: i64,
     pub heads: Vec<BridgeStackHead>,
@@ -513,16 +251,6 @@ pub struct BridgeFileViewed {
 pub struct BridgeViewedChange {
     pub key: String,
     pub viewed: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeThreadComment {
-    pub id: String,
-    pub author: Option<String>,
-    pub body: String,
-    pub at: String,
-    pub can_edit: bool,
-    pub reactions: Option<Vec<BridgeReaction>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -594,7 +322,7 @@ pub struct BridgeReviewThread {
     pub side: String,
     pub resolved: bool,
     pub outdated: bool,
-    pub comments: Vec<BridgeThreadComment>,
+    pub comments: Vec<ThreadComment>,
     pub comment_count: i64,
     pub more: Option<String>,
     pub can_resolve: bool,
@@ -602,7 +330,7 @@ pub struct BridgeReviewThread {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeThreadPage {
-    pub comments: Vec<BridgeThreadComment>,
+    pub comments: Vec<ThreadComment>,
     pub more: Option<String>,
 }
 
@@ -641,41 +369,6 @@ pub struct BridgePullRequestDiff {
     pub more: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeTimelineEvent {
-    pub oid: Option<String>,
-    pub at: String,
-    pub kind: String,
-    pub author: Option<String>,
-    pub text: String,
-    pub state: Option<String>,
-    pub id: Option<String>,
-    pub reactions: Option<Vec<BridgeReaction>>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgePullRequestActivity {
-    pub events: Vec<BridgeTimelineEvent>,
-    pub reactions: Vec<BridgeReaction>,
-    pub truncated: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeReviewVerdict {
-    Comment,
-    Approve,
-    RequestChanges,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeGitAction {
-    Commit,
-    Push,
-    CreatePullRequest,
-    CommitPush,
-    CommitPushPullRequest,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeGitProgressKind {
     Phase,
@@ -704,19 +397,6 @@ pub struct BridgeRef {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeBranchCommit {
-    pub sha: String,
-    pub subject: String,
-    pub committed_ms: Option<i64>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeBranchCommits {
-    pub commits: Vec<BridgeBranchCommit>,
-    pub truncated: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeRefs {
     pub refs: Vec<BridgeRef>,
     pub next: Option<i64>,
@@ -729,7 +409,7 @@ pub struct BridgeRemoteBranch {
     pub shown: String,
     pub remote: String,
     pub default: bool,
-    pub pull_request: Option<BridgePullRequestSummary>,
+    pub pull_request: Option<PullRequestSummary>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -738,24 +418,7 @@ pub struct BridgeRemoteBranches {
     pub next: Option<i64>,
     pub total: i64,
     pub problems: Vec<String>,
-    pub reason: Option<BridgeReadProblem>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgePathEntry {
-    pub path: String,
-    pub directory: bool,
-    pub ignored: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeResolvedPullRequest {
-    pub number: i64,
-    pub title: String,
-    pub url: String,
-    pub base: String,
-    pub head: String,
-    pub state: String,
+    pub reason: Option<ReadProblem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -807,11 +470,7 @@ impl GitCheckout {
         self.status.stop();
     }
 
-    pub fn search_entries(
-        &self,
-        query: String,
-        limit: i64,
-    ) -> Result<Vec<BridgePathEntry>, String> {
+    pub fn search_entries(&self, query: String, limit: i64) -> Result<Vec<FileEntry>, String> {
         run(self.git.search_entries(&query, unsigned(limit, 8))).map(Mirror::mirror)
     }
 
@@ -853,7 +512,7 @@ impl GitCheckout {
 
     pub fn run(
         &self,
-        action: BridgeGitAction,
+        action: GitAction,
         message: Option<String>,
         files: Option<Vec<String>>,
         feature_branch: bool,
@@ -867,7 +526,7 @@ impl GitCheckout {
     #[flutter_rust_bridge::frb(ignore)]
     pub fn run_with(
         &self,
-        action: BridgeGitAction,
+        action: GitAction,
         message: Option<String>,
         files: Option<Vec<String>>,
         feature_branch: bool,
@@ -922,7 +581,7 @@ impl GitCheckout {
         .map(convert::file_patch)
     }
 
-    pub fn branch_commits(&self, base_ref: Option<String>) -> Result<BridgeBranchCommits, String> {
+    pub fn branch_commits(&self, base_ref: Option<String>) -> Result<BranchCommits, String> {
         run(self.git.branch_commits(base_ref.as_deref())).map(Mirror::mirror)
     }
 
@@ -937,13 +596,13 @@ impl GitCheckout {
         run(self.git.issues(&query.mirror())).map(Mirror::mirror)
     }
 
-    pub fn issue(&self, reference: BridgeIssueRef) -> Result<BridgeIssueDetail, String> {
+    pub fn issue(&self, reference: IssueRef) -> Result<BridgeIssueDetail, String> {
         run(self.git.issue(&reference.mirror())).map(Mirror::mirror)
     }
 
     pub fn issue_comments(
         &self,
-        reference: BridgeIssueRef,
+        reference: IssueRef,
         cursor: String,
     ) -> Result<BridgeIssueCommentPage, String> {
         run(self.git.issue_comments(&reference.mirror(), &cursor)).map(Mirror::mirror)
@@ -951,7 +610,7 @@ impl GitCheckout {
 
     pub fn comment_on_issue(
         &self,
-        reference: BridgeIssueRef,
+        reference: IssueRef,
         body: String,
         audience: Option<String>,
     ) -> Result<(), String> {
@@ -962,7 +621,7 @@ impl GitCheckout {
 
     pub fn react_to_issue(
         &self,
-        reference: BridgeIssueRef,
+        reference: IssueRef,
         subject: Option<String>,
         content: String,
         reacted: bool,
@@ -972,28 +631,21 @@ impl GitCheckout {
             .react_to_issue(&reference.mirror(), subject.as_deref(), &content, reacted))
     }
 
-    pub fn issue_threads(
-        &self,
-        reference: BridgeIssueRef,
-    ) -> Result<Vec<BridgeIssueThread>, String> {
+    pub fn issue_threads(&self, reference: IssueRef) -> Result<Vec<IssueThread>, String> {
         run(self.git.issue_threads(&reference.mirror())).map(Mirror::mirror)
     }
 
-    pub fn update_issue(
-        &self,
-        reference: BridgeIssueRef,
-        edit: BridgeIssueEdit,
-    ) -> Result<(), String> {
+    pub fn update_issue(&self, reference: IssueRef, edit: IssueEdit) -> Result<(), String> {
         run(self.git.update_issue(&reference.mirror(), &edit.mirror()))
     }
 
-    pub fn set_issue_state(&self, reference: BridgeIssueRef, state: String) -> Result<(), String> {
+    pub fn set_issue_state(&self, reference: IssueRef, state: String) -> Result<(), String> {
         run(self.git.set_issue_state(&reference.mirror(), &state))
     }
 
     pub fn issue_candidates(
         &self,
-        scope: BridgeIssueScope,
+        scope: IssueScope,
         query: Option<String>,
     ) -> Result<BridgeIssueCandidates, String> {
         run(self.git.issue_candidates(&scope.mirror(), query.as_deref())).map(Mirror::mirror)
@@ -1014,21 +666,18 @@ impl GitCheckout {
         .map(Mirror::mirror)
     }
 
-    pub fn pull_request_activity(&self, number: i64) -> Result<BridgePullRequestActivity, String> {
+    pub fn pull_request_activity(&self, number: i64) -> Result<PullRequestActivity, String> {
         run(self.git.pull_request_activity(count(number))).map(Mirror::mirror)
     }
 
-    pub fn pull_request_artifacts(
-        &self,
-        at: BridgeArtifactPage,
-    ) -> Result<BridgePullRequestArtifacts, String> {
+    pub fn pull_request_artifacts(&self, at: ArtifactPage) -> Result<PullRequestArtifacts, String> {
         let at = at.mirror();
         run(self.git.pull_request_artifacts(&at)).map(Mirror::mirror)
     }
 
     pub fn pull_request_artifact_html(
         &self,
-        at: BridgeArtifactPage,
+        at: ArtifactPage,
         artifact: i64,
         updated: String,
     ) -> Result<Option<BridgeArtifactHtml>, String> {
@@ -1041,8 +690,8 @@ impl GitCheckout {
 
     pub fn pull_request_sizes(
         &self,
-        pulls: Vec<BridgePullRequestAt>,
-    ) -> Result<Vec<Option<BridgeLineCount>>, String> {
+        pulls: Vec<PullRequestAt>,
+    ) -> Result<Vec<Option<LineCount>>, String> {
         let pulls: Vec<PullRequestAt> = pulls.mirror();
         run(self.git.pull_request_sizes(&pulls)).map(Mirror::mirror)
     }
@@ -1051,11 +700,7 @@ impl GitCheckout {
         run(self.git.forget_pull_request(count(number)))
     }
 
-    pub fn update_pull_request(
-        &self,
-        number: i64,
-        edit: BridgePullRequestEdit,
-    ) -> Result<(), String> {
+    pub fn update_pull_request(&self, number: i64, edit: PullRequestEdit) -> Result<(), String> {
         run(self.git.update_pull_request(count(number), &edit.mirror()))
     }
 
@@ -1112,17 +757,14 @@ impl GitCheckout {
             .set_pull_request_labels(count(number), &labels, applied))
     }
 
-    pub fn pull_request_stack(
-        &self,
-        number: i64,
-    ) -> Result<Option<BridgePullRequestStack>, String> {
+    pub fn pull_request_stack(&self, number: i64) -> Result<Option<PullRequestStack>, String> {
         run(self.git.pull_request_stack(count(number))).map(Mirror::mirror)
     }
 
     pub fn submit_pull_request_review(
         &self,
         number: i64,
-        verdict: BridgeReviewVerdict,
+        verdict: ReviewVerdict,
         body: String,
         comments: Vec<BridgeLineComment>,
         expected_head_sha: Option<String>,
@@ -1200,13 +842,11 @@ impl GitCheckout {
         number: i64,
         changes: Vec<BridgeViewedChange>,
     ) -> Result<(), String> {
-        run(self.git.set_pull_request_viewed(
-            count(number),
-            changes
-                .into_iter()
-                .map(|change| (change.key, change.viewed))
-                .collect(),
-        ))
+        let files: Vec<_> = changes
+            .into_iter()
+            .map(|change| (change.key, change.viewed))
+            .collect();
+        run(self.git.set_pull_request_viewed(count(number), &files))
     }
 
     pub fn comment_on_pull_request(&self, number: i64, body: String) -> Result<(), String> {
@@ -1236,10 +876,7 @@ impl GitCheckout {
         run(self.git.pull_request_worktree(&url)).map(Mirror::mirror)
     }
 
-    pub fn resolve_pull_request(
-        &self,
-        reference: String,
-    ) -> Result<BridgeResolvedPullRequest, String> {
+    pub fn resolve_pull_request(&self, reference: String) -> Result<ResolvedPullRequest, String> {
         run(self.git.resolve_pull_request(&reference)).map(Mirror::mirror)
     }
 
@@ -1269,6 +906,6 @@ fn count(value: i64) -> u64 {
     unsigned(value, 0)
 }
 
-pub(crate) fn core_ref(reference: BridgeIssueRef) -> IssueRef {
+pub(crate) fn core_ref(reference: IssueRef) -> IssueRef {
     reference.mirror()
 }

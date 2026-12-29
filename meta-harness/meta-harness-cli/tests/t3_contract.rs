@@ -103,7 +103,7 @@ impl Contract {
         };
         let applied = self
             .host
-            .apply(north, self.blocks.clone(), Some(sets), Choices::default());
+            .apply(north, self.blocks.clone(), Some(&sets), Choices::default());
         applied.await.unwrap();
     }
 
@@ -645,7 +645,7 @@ async fn a_thread_from_before_the_sets_keeps_no_server_its_first_set_leaves_out(
             workspace: "w1".to_owned(),
             name: "North".to_owned(),
         };
-        let applied = host.apply(north, blocks.clone(), sets, Choices::default());
+        let applied = host.apply(north, blocks.clone(), sets.as_ref(), Choices::default());
         applied.await.unwrap();
     };
     follow(None).await;

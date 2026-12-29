@@ -3,9 +3,9 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use meta_harness_core::remote::Thread;
 use meta_harness_core::{
-    BrowserAdjust, BrowserFile, BrowserLook, MAX_BROWSER_FILE_BYTES, ServerBrowserTab, Watch,
-    visible_name,
+    BrowserAdjust, BrowserFile, BrowserLook, MAX_BROWSER_FILE_BYTES, ServerBrowserTab, visible_name,
 };
 
 use super::files::{download_name, save_download};
@@ -15,7 +15,7 @@ use crate::frb_generated::StreamSink;
 use crate::mirror::Mirror;
 use crate::mirror::browser::view_item;
 use crate::state::locked;
-use crate::stream::{self, Generation, attach, attach_results, next_item};
+use crate::stream::{Generation, Subscribed, attach, attach_results, next_item};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BridgeServerBrowserTabState {
@@ -91,8 +91,7 @@ pub struct BridgeBrowserViewItem {
 #[flutter_rust_bridge::frb(ignore)]
 #[derive(Default)]
 pub(crate) struct BrowserState {
-    tabs: Mutex<Option<Watch<Vec<ServerBrowserTab>>>>,
-    tabs_generation: Generation,
+    pub(crate) tabs: Subscribed<Vec<ServerBrowserTab>>,
     views: Mutex<HashMap<String, Generation>>,
 }
 
@@ -162,9 +161,7 @@ fn keep(downloads: &Path, name: &str, contents: impl Read) -> Result<String, Str
 impl AgentSession {
     pub fn browser_tabs_subscribe(&self) -> Result<Vec<BridgeServerBrowserTab>, String> {
         let watch = run(self.thread.browser_tabs())?;
-        let current = watch.current().mirror();
-        *locked(&self.browser.tabs) = Some(watch);
-        Ok(current)
+        Ok(self.browser.tabs.hold(watch).mirror())
     }
 
     pub fn browser_tabs_events(
@@ -172,27 +169,16 @@ impl AgentSession {
         sink: StreamSink<Vec<BridgeServerBrowserTab>>,
     ) -> Result<(), String> {
         attach(sink, |mut deliver| {
-            let watch = locked(&self.browser.tabs)
-                .take()
-                .ok_or_else(|| "Subscribe to the browser tabs before streaming them.".to_owned())?;
-            let thread = self.thread.clone();
-            let mut ended = self.browser.tabs_generation.replace();
-            RUNTIME.spawn(async move {
-                stream::follow_watch(
-                    watch,
-                    &mut ended,
-                    || thread.browser_tabs(),
-                    |list| deliver(list.mirror()),
-                )
-                .await;
-            });
-            Ok(())
+            let open = |thread: Thread| async move { thread.browser_tabs().await };
+            let show = move |list: Vec<_>| deliver(list.mirror());
+            self.browser
+                .tabs
+                .follow("browser tabs", &self.thread, open, show)
         })
     }
 
     pub fn browser_tabs_stop(&self) {
-        self.browser.tabs_generation.stop();
-        locked(&self.browser.tabs).take();
+        self.browser.tabs.forget();
     }
 
     pub fn browser_open(
@@ -269,7 +255,9 @@ impl AgentSession {
         chooser: String,
         files: Vec<BridgeBrowserUpload>,
     ) -> Result<(), String> {
-        run(self.thread.browser_upload(&tab, &chooser, uploads(&files)?))
+        run(self
+            .thread
+            .browser_upload(&tab, &chooser, &uploads(&files)?))
     }
 
     pub fn browser_input(&self, connection: String, message: String) -> Result<(), String> {

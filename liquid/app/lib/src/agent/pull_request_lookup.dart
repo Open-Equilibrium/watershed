@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../format.dart';
-import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -39,7 +39,7 @@ class PullRequestLookup(
 
   bool dirty = false;
   String? reference;
-  BridgeResolvedPullRequest? found;
+  ResolvedPullRequest? found;
   bool resolving = false;
   String? error;
 
@@ -64,7 +64,7 @@ class PullRequestLookup(
   }
 
   Future<void> _resolve(String wanted, int attempt) async {
-    BridgeResolvedPullRequest? read;
+    ResolvedPullRequest? read;
     String? failure;
     try {
       read = await git.resolvePullRequest(wanted);
@@ -129,7 +129,7 @@ class const PullRequestLookupField({
   );
 }
 
-class const _Found({required final BridgeResolvedPullRequest pr})
+class const _Found({required final ResolvedPullRequest pr})
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) {

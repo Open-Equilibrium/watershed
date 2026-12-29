@@ -2,10 +2,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::event::Secret;
+use crate::git::{optional, shown};
 use crate::host::{Host, each, text};
 use crate::t3::millis;
 use crate::thread::details::schedule_json;
-use crate::{Schedule, ScheduleKind};
+use crate::{Schedule, ScheduleKind, ShownName, ShownText};
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -19,9 +20,9 @@ pub enum FilterTest {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct WebhookFilter {
-    pub path: String,
+    pub path: ShownName,
     pub test: FilterTest,
-    pub values: Vec<String>,
+    pub values: Vec<ShownName>,
 }
 
 impl WebhookFilter {
@@ -30,18 +31,18 @@ impl WebhookFilter {
         match self.test {
             FilterTest::Exists => {}
             FilterTest::In => filter["value"] = json!(self.values),
-            _ => filter["value"] = json!(self.values.first().map_or("", String::as_str)),
+            _ => filter["value"] = json!(self.values.first().map_or("", |value| value)),
         }
         filter
     }
 
     fn from_t3(filter: &Value) -> Option<Self> {
         Some(Self {
-            path: filter["path"].as_str()?.to_owned(),
+            path: filter["path"].as_str()?.into(),
             test: serde_json::from_value(filter["op"].clone()).ok()?,
             values: match &filter["value"] {
-                Value::String(value) => vec![value.clone()],
-                values => each(values).map(text).collect(),
+                Value::String(value) => vec![value.clone().into()],
+                values => each(values).map(shown).collect(),
             },
         })
     }
@@ -119,12 +120,12 @@ pub(super) fn filters(filters: &[WebhookFilter]) -> Value {
 pub struct WebhookDelivery {
     pub id: String,
     pub received_ms: Option<u64>,
-    pub method: String,
-    pub outcome: String,
+    pub method: ShownName,
+    pub outcome: ShownName,
     pub signature_verified: bool,
     pub pending: bool,
-    pub missing: Vec<String>,
-    pub error: Option<String>,
+    pub missing: Vec<ShownName>,
+    pub error: Option<ShownText>,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
@@ -149,12 +150,12 @@ pub(crate) fn delivery(sent: &Value) -> Option<WebhookDelivery> {
     Some(WebhookDelivery {
         id: sent["id"].as_str()?.to_owned(),
         received_ms: millis(&sent["receivedAt"]),
-        method: text(&sent["method"]),
-        outcome: text(&sent["outcome"]),
+        method: shown(&sent["method"]),
+        outcome: shown(&sent["outcome"]),
         signature_verified: sent["signatureVerified"] == true,
         pending: sent["pendingWindow"] == true,
-        missing: each(&sent["missingFields"]).map(text).collect(),
-        error: sent["error"].as_str().map(str::to_owned),
+        missing: each(&sent["missingFields"]).map(shown).collect(),
+        error: optional(&sent["error"]),
     })
 }
 

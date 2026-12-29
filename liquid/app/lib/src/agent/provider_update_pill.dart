@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../rust/api/host_notices.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../session/sidebar_settings.dart';
 import '../session/update_rows.dart';
@@ -118,7 +118,7 @@ UpdateNotice _severalHosts(
 }
 
 UpdateNotice _oneHost(List<LiveUpdate> going) {
-  final active = <String, BridgeProviderUpdate>{};
+  final active = <String, ProviderUpdate>{};
   final finished = <String, LiveUpdate>{};
   for (final live in going) {
     final (:stage, :update, open: _) = live.status;
@@ -147,14 +147,14 @@ UpdateNotice _oneHost(List<LiveUpdate> going) {
   ], _endings(group));
 }
 
-bool _outranks(BridgeProviderUpdate next, BridgeProviderUpdate known) =>
+bool _outranks(ProviderUpdate next, ProviderUpdate known) =>
     isDefault(next) == isDefault(known)
     ? _at(next) > _at(known)
     : isDefault(next);
 
-int _at(BridgeProviderUpdate update) => update.finishedMs ?? 0;
+int _at(ProviderUpdate update) => update.finishedMs ?? 0;
 
-String _names(List<BridgeProviderUpdate> updates) {
+String _names(List<ProviderUpdate> updates) {
   final names = [for (final update in updates) update.name];
   return switch (names) {
     [final only] => only,
@@ -163,7 +163,7 @@ String _names(List<BridgeProviderUpdate> updates) {
   };
 }
 
-UpdateNotice _loading(List<BridgeProviderUpdate> updates) {
+UpdateNotice _loading(List<ProviderUpdate> updates) {
   final one = updates.length == 1;
   return (
     tone: .loading,
@@ -177,8 +177,8 @@ UpdateNotice _loading(List<BridgeProviderUpdate> updates) {
 }
 
 UpdateNotice _ended(
-  BridgeUpdateState state,
-  List<BridgeProviderUpdate> updates,
+  UpdateState state,
+  List<ProviderUpdate> updates,
   Set<UpdateKey> keys,
 ) {
   final first = updates.first;

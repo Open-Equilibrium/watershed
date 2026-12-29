@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../listening.dart';
-import '../rust/api/provider_setup.dart';
 import '../rust/api/session.dart';
 import '../rust/api/timeline.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -105,9 +105,7 @@ class _ThreadProblemsState() extends State<ThreadProblems> with Listening {
         .firstOrNull;
     final notices = [
       if (_thread.tools.reachesLost) _lost(),
-      if (status case BridgeProviderStatus(
-        setup: BridgeSetupOffer(:final missing?),
-      ))
+      if (status case BridgeProviderStatus(setup: SetupOffer(:final missing?)))
         _setup(status, missing)
       else if (status case BridgeProviderStatus(:final problem?))
         _provider(status, problem),
@@ -150,7 +148,7 @@ class _ThreadProblemsState() extends State<ThreadProblems> with Listening {
     ],
   );
 
-  Widget? _setup(BridgeProviderStatus status, BridgeSetupNeed missing) {
+  Widget? _setup(BridgeProviderStatus status, SetupNeed missing) {
     final key = _key([status.instance, missing.name]);
     if (_dismissed.value.contains(key)) return null;
     final install = missing == .install;

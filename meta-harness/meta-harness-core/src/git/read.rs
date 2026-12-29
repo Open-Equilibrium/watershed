@@ -8,12 +8,24 @@ pub(crate) fn text(value: &Value) -> String {
     value.as_str().unwrap_or_default().to_owned()
 }
 
-pub(super) fn optional(value: &Value) -> Option<String> {
-    value.as_str().map(str::to_owned)
+pub(crate) fn shown<T: From<String>>(value: &Value) -> T {
+    text(value).into()
 }
 
-pub(super) fn filled(value: &Value) -> Option<String> {
-    optional(value).filter(|text| !text.is_empty())
+pub(crate) fn optional<T: From<String>>(value: &Value) -> Option<T> {
+    value.as_str().map(|text| text.to_owned().into())
+}
+
+pub(crate) fn trimmed<T: From<String>>(value: &Value) -> Option<T> {
+    value
+        .as_str()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(|text| text.to_owned().into())
+}
+
+pub(crate) fn filled(value: &Value) -> Option<String> {
+    optional(value).filter(|text: &String| !text.is_empty())
 }
 
 pub(super) fn searched(query: Option<&str>) -> Option<&str> {
@@ -36,11 +48,11 @@ pub(super) fn list<T>(value: &Value, read: impl Fn(&Value) -> T) -> Vec<T> {
     each(value).map(read).collect()
 }
 
-pub(super) fn names(value: &Value, field: &str) -> Vec<String> {
-    list(value, |item| text(&item[field]))
+pub(super) fn names<T: From<String>>(value: &Value, field: &str) -> Vec<T> {
+    list(value, |item| shown(&item[field]))
 }
 
-pub(super) fn strings(value: &Value) -> Vec<String> {
+pub(super) fn strings<T: From<String>>(value: &Value) -> Vec<T> {
     each(value).filter_map(optional).collect()
 }
 

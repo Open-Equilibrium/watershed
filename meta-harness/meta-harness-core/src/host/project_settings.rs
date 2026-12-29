@@ -1,3 +1,4 @@
+use crate::git::filled;
 use crate::host::each;
 use std::collections::HashSet;
 use std::path::Path;
@@ -67,10 +68,7 @@ impl ProjectScriptConfig {
             wait_for_setup: run_on_worktree_create && value["async"] == false,
             run_on_settle: value["runOnSettle"].as_bool().unwrap_or(false),
             stop_on_settle: value["stopOnSettle"].as_bool().unwrap_or(false),
-            preview_url: value["previewUrl"]
-                .as_str()
-                .filter(|url| !url.is_empty())
-                .map(str::to_owned),
+            preview_url: filled(&value["previewUrl"]),
             auto_open_preview: value["autoOpenPreview"].as_bool().unwrap_or(false),
         })
     }

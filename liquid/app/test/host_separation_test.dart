@@ -13,6 +13,7 @@ import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'card_automations_test.dart' show taskOf;
@@ -201,7 +202,7 @@ void main() {
     ]),
   );
 
-  const pullRequest = BridgeBranchPullRequest(
+  const pullRequest = BranchPullRequest(
     number: 7,
     title: 'Add a feature',
     url: 'https://github.com/o/r/pull/7',
@@ -211,7 +212,7 @@ void main() {
   );
   BridgeGitStatus onFeature({
     List<BridgeFileChange> changes = const [],
-    BridgeBranchPullRequest? pullRequest,
+    BranchPullRequest? pullRequest,
   }) => gitStatusOf(
     branch: 'feature',
     defaultBranch: false,

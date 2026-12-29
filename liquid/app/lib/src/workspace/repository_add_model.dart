@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../rust/api/github.dart';
 import '../rust/api/handoff.dart';
 import '../rust/api/source.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/github_remote.dart';
 import '../session/session_state.dart';
@@ -79,7 +80,7 @@ class RepositoryAddModel({
   String? environment;
   String? _cloneEnvironment;
   String query = '';
-  BridgeGitHubRepositoryLookup? found;
+  GitHubRepositoryLookup? found;
   bool searching = false;
   final checked = <String>{};
   final cloning = <String>{};
@@ -156,7 +157,7 @@ class RepositoryAddModel({
       !hasProject(keyOf(typed!)) &&
       (searching || found != null);
 
-  BridgeGitHubRepository? get clonePick {
+  GitHubRepository? get clonePick {
     final repository = found?.repository;
     final name = repository == null
         ? null
@@ -348,13 +349,13 @@ class RepositoryAddModel({
     BridgeSourceRepository repository,
     RepositoryHost host,
   ) async {
-    BridgeGitHubRepositoryLookup result;
+    GitHubRepositoryLookup result;
     try {
       result = await host.backend.lookupGithubRepository(
         '${repository.owner}/${repository.name}',
       );
     } on Object catch (error) {
-      result = BridgeGitHubRepositoryLookup(reason: .other, detail: '$error');
+      result = GitHubRepositoryLookup(reason: .other, detail: '$error');
     }
     if (_gone || !identical(token, _lookupToken)) return;
     found = result;
@@ -433,7 +434,7 @@ class RepositoryAddModel({
     _changed();
   }
 
-  void _startClone(BridgeGitHubRepository repository, RepositoryHost host) {
+  void _startClone(GitHubRepository repository, RepositoryHost host) {
     final name = repositoryOf(repository.nameWithOwner);
     if (name == null) return;
     final key = keyOf(name);

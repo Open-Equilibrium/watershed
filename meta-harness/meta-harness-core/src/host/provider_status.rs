@@ -1,3 +1,4 @@
+use crate::git::trimmed;
 use crate::host::each;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -6,6 +7,7 @@ use super::Host;
 use super::provider_instances::{custom_models, removable, takes_models};
 use super::provider_setup::safe_address;
 use super::provider_update::{ProviderUpdate, update_of};
+use crate::ShownName;
 use crate::config::UnusedHome;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,7 +56,7 @@ pub struct SetupOffer {
     pub missing: Option<SetupNeed>,
     pub install_command: Option<String>,
     pub sign_in_command: Option<String>,
-    pub docs: Option<String>,
+    pub docs: Option<ShownName>,
     pub can_sign_out: bool,
 }
 
@@ -126,7 +128,7 @@ fn offer_of(
             .filter(|_| can_install)
             .map(str::to_owned),
         sign_in_command: sign_in_command(provider, stored, own_login).map(str::to_owned),
-        docs: docs.and_then(safe_address),
+        docs: docs.and_then(safe_address).map(ShownName::from),
         can_sign_out: provider["auth"]["canLogout"]
             .as_bool()
             .unwrap_or(can_sign_in),
@@ -291,14 +293,7 @@ fn problem(provider: &Value) -> Option<ProviderProblem> {
     if switched_off(provider) {
         return None;
     }
-    let text = |value: &Value| {
-        value
-            .as_str()
-            .map(str::trim)
-            .filter(|text| !text.is_empty())
-            .map(str::to_owned)
-    };
-    let name = text(&provider["displayName"])
+    let name = trimmed(&provider["displayName"])
         .unwrap_or_else(|| driver_label(provider["driver"].as_str().unwrap_or_default()));
     let version = provider["version"].as_str().unwrap_or_default();
     let signed_out = provider["auth"]["status"] == "unauthenticated";
@@ -313,7 +308,7 @@ fn problem(provider: &Value) -> Option<ProviderProblem> {
                 } else {
                     format!("{name} {version} is unsupported")
                 },
-                message: text(&advisory["message"]).unwrap_or_else(|| words(provider, &name)),
+                message: trimmed(&advisory["message"]).unwrap_or_else(|| words(provider, &name)),
                 warning: !broken,
             });
         }

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../rust/api/host_notices.dart';
 import '../rust/api/session.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -9,14 +9,14 @@ import 'provider_mark.dart';
 
 const _earlierShown = 2;
 
-BridgeProviderLabel? _labelOf(
+ProviderLabel? _labelOf(
   SessionState state,
   HostThread listed,
   String? instance,
 ) {
   for (final label
       in state.hostNotices.providers.value[listed.address] ??
-          const <BridgeProviderLabel>[]) {
+          const <ProviderLabel>[]) {
     if (label.instance == instance) return label;
   }
   return null;
@@ -54,7 +54,7 @@ class const ThreadProviderMarks({
       ))
         ?_labelOf(state, listed, instance),
     ];
-    Widget mark(BridgeProviderLabel label, double opacity) => Opacity(
+    Widget mark(ProviderLabel label, double opacity) => Opacity(
       opacity: opacity,
       child: ProviderMark(
         instance: label.driver,

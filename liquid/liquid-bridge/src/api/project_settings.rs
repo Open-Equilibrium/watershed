@@ -1,43 +1,23 @@
 use super::session::{AgentHost, run};
 use crate::mirror::Mirror;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeProjectAction {
-    pub id: String,
-    pub name: String,
-    pub command: String,
-    pub icon: String,
-    pub run_on_worktree_create: bool,
-    pub wait_for_setup: bool,
-    pub run_on_settle: bool,
-    pub stop_on_settle: bool,
-    pub preview_url: Option<String>,
-    pub auto_open_preview: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeProjectFileStatus {
-    Missing,
-    Invalid,
-    Valid,
-}
+use meta_harness_core::{ProjectFileStatus, ProjectScriptConfig};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeProjectFile {
-    pub status: BridgeProjectFileStatus,
-    pub actions: Vec<BridgeProjectAction>,
+    pub status: ProjectFileStatus,
+    pub actions: Vec<ProjectScriptConfig>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeProjectSettings {
-    pub actions: Vec<BridgeProjectAction>,
+    pub actions: Vec<ProjectScriptConfig>,
     pub auto_pull: bool,
     pub file: BridgeProjectFile,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BridgeProjectSettingsPatch {
-    pub actions: Option<Vec<BridgeProjectAction>>,
+    pub actions: Option<Vec<ProjectScriptConfig>>,
     pub auto_pull: Option<bool>,
 }
 

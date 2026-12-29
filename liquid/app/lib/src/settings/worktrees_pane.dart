@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../rust/api/host_settings.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../theme/theme.dart';
 import 'host_settings_pane.dart';
@@ -47,7 +48,7 @@ class const WorktreesPane({super.key, required final HostBackend host})
               control: Row(
                 mainAxisSize: .min,
                 children: [
-                  Segments<BridgeWorktreeSubmodules>(
+                  Segments<WorktreeSubmodules>(
                     dense: true,
                     options: const [
                       (.inherit, 'Inherit'),
@@ -95,7 +96,7 @@ class const WorktreesPane({super.key, required final HostBackend host})
           below: Column(
             crossAxisAlignment: .start,
             children: [
-              Segments<BridgeBranchNamingMode>(
+              Segments<BranchNamingMode>(
                 dense: true,
                 options: const [
                   (.static_, 'Static prefix'),
@@ -266,7 +267,7 @@ class const WorktreesPane({super.key, required final HostBackend host})
                         )
                         .$2,
                   )
-                : Segments<BridgeKeepWhen>(
+                : Segments<KeepWhen>(
                     dense: true,
                     options: keepWhenOptions,
                     selected: settings.worktreeKeepWhen,
@@ -329,9 +330,9 @@ class const RetentionField({
 }
 
 const keepWhenOptions = [
-  (BridgeKeepWhen.anyLocalFiles, 'Any local files'),
-  (BridgeKeepWhen.uncommittedChanges, 'Uncommitted changes'),
-  (BridgeKeepWhen.trackedChanges, 'Edited tracked files'),
+  (KeepWhen.anyLocalFiles, 'Any local files'),
+  (KeepWhen.uncommittedChanges, 'Uncommitted changes'),
+  (KeepWhen.trackedChanges, 'Edited tracked files'),
 ];
 
 String onOff(bool on) => on ? 'On' : 'Off';

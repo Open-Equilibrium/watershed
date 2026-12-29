@@ -5,6 +5,7 @@ use crate::host::model_fallback::{ModelFallback, fallback_for, switched_off_in};
 use crate::host::project_settings::is_at;
 use crate::host_settings::{
     DefaultMergeMethod, HostSettings, HostSettingsPatch, KeepWhen, Retention, SettleAfter,
+    SnoozePreset,
 };
 
 #[test]
@@ -55,6 +56,125 @@ fn a_settings_patch_writes_only_the_fields_it_names_into_t3s_shape() {
             "promptSuggestionsEnabled": false, "storageCleanup": {
             "worktreeKeepWhen": "uncommitted-changes", "worktreeAfterDays": null,
             "worktreeOnDelete": true}})
+    );
+}
+
+const SWITCHES: [&str; 11] = [
+    "sidebarAutoSettleOnMerge",
+    "sidebarAutoSettleKeepPullRequests",
+    "newWorktreesStartFromOrigin",
+    "autoResumeLimitedThreads",
+    "snoozeLimitedThreads",
+    "ghqCloneLayout",
+    "workflowsEnabled",
+    "autoUpdateProviders",
+    "removeAgentCreditsOnMerge",
+    "continueThreadsAfterServerUpdate",
+    "keepAwakeWhileAgentsWork",
+];
+const TEXTS: [&str; 5] = [
+    "addProjectBaseDirectory",
+    "threadTitleInstructions",
+    "worktreesDirectory",
+    "branchNamePrefix",
+    "branchNameInstructions",
+];
+
+#[test]
+fn a_setting_of_the_wrong_kind_counts_as_not_set() {
+    let usual = HostSettings::from_t3(&json!({}));
+    let mut wrong = json!({"worktreeSubmodules": 1.5, "branchNamingMode": 1.5,
+        "pullRequestMergeMethod": 1.5, "sidebarAutoSettleAfterDays": 1.5,
+        "snoozePresets": 1.5, "promptSuggestionsEnabled": 1.5,
+        "automaticGitFetchInterval": "often",
+        "sourceControlWritingStyle": {"mode": 1.5, "customInstructions": 1.5,
+            "followChangeRequestTemplates": 1.5},
+        "storageCleanup": {"worktreeKeepWhen": 1.5, "worktreeAfterDays": 1.5,
+            "worktreeSettledAfterDays": 1.5, "worktreeOnDelete": 1.5,
+            "worktreeOnMerge": 1.5, "worktreeUnchanged": 1.5}});
+    for key in SWITCHES.into_iter().chain(TEXTS) {
+        wrong[key] = json!(1.5);
+    }
+    assert_eq!(HostSettings::from_t3(&wrong), usual);
+
+    for key in [
+        "worktreeSubmodules",
+        "branchNamingMode",
+        "pullRequestMergeMethod",
+        "sidebarAutoSettleAfterDays",
+        "snoozePresets",
+        "sourceControlWritingStyle",
+        "storageCleanup",
+    ] {
+        wrong[key] = json!("unheard of");
+    }
+    for key in SWITCHES {
+        wrong[key] = json!("true");
+    }
+    assert_eq!(HostSettings::from_t3(&wrong), usual);
+    for nothing in [json!(null), json!("text"), json!([1])] {
+        assert_eq!(HostSettings::from_t3(&nothing), usual);
+    }
+
+    let some = json!({"sidebarAutoSettleAfterDays": -1,
+        "snoozePresets": [1, {"kind": "after", "minutes": 5}, {"kind": "sometime"}]});
+    let read = HostSettings::from_t3(&some);
+    assert_eq!(read.settle_after, SettleAfter::Off);
+    assert_eq!(read.snooze_presets, [SnoozePreset::After { minutes: 5 }]);
+}
+
+#[test]
+fn every_setting_is_read_from_the_place_a_patch_writes_it_to() {
+    let mut patch = HostSettingsPatch::default();
+    let mut expected = json!(HostSettings::from_t3(&json!({})));
+    assert_eq!(patch.to_t3(), json!({}));
+    let changed = json!({"settle_on_merge": false, "settle_after": {"days": 3},
+        "keep_pull_requests": true, "start_from_remote": false,
+        "writing": {"mode": "custom", "custom_instructions": "Short.", "follow_templates": false},
+        "snooze_presets": [{"kind": "after", "minutes": 5}], "auto_resume_limited_threads": true,
+        "snooze_limited_threads": true, "add_project_base_directory": "~/Code",
+        "ghq_clone_layout": true, "thread_title_instructions": "Titles.",
+        "worktrees_directory": "~/trees", "worktree_submodules": "top_level",
+        "branch_naming_mode": "semantic", "branch_name_prefix": "me",
+        "branch_name_instructions": "Names.", "worktree_keep_when": "any-local-files",
+        "worktree_after": {"days": 1}, "worktree_settled_after": {"days": 2},
+        "worktree_on_delete": true, "worktree_on_merge": true, "worktree_unchanged": true,
+        "workflows": true, "auto_update_providers": true, "merge_method": "rebase",
+        "remove_agent_credits": true, "git_fetch_seconds": 7, "continue_after_restarts": false,
+        "keep_awake": false, "suggest_prompts": true});
+    for (name, value) in changed.as_object().unwrap() {
+        let mut one = json!({"writing": {}});
+        one[name] = value.clone();
+        patch = serde_json::from_value(one).unwrap();
+        let read = json!(HostSettings::from_t3(&patch.to_t3()));
+        expected[name] = value.clone();
+        assert_eq!(read[name], *value, "{name}");
+        for (other, kept) in read.as_object().unwrap() {
+            let usual = &json!(HostSettings::from_t3(&json!({})))[other];
+            assert!(other == name || kept == usual, "{name} changed {other}");
+        }
+    }
+    patch = serde_json::from_value(changed).unwrap();
+    assert_eq!(json!(HostSettings::from_t3(&patch.to_t3())), expected);
+    assert_eq!(
+        patch.to_t3(),
+        json!({"sidebarAutoSettleOnMerge": false, "sidebarAutoSettleAfterDays": 3,
+            "sidebarAutoSettleKeepPullRequests": true, "newWorktreesStartFromOrigin": false,
+            "sourceControlWritingStyle": {"mode": "custom", "customInstructions": "Short.",
+                "followChangeRequestTemplates": false},
+            "snoozePresets": [{"kind": "after", "minutes": 5}], "autoResumeLimitedThreads": true,
+            "snoozeLimitedThreads": true, "addProjectBaseDirectory": "~/Code",
+            "ghqCloneLayout": true, "threadTitleInstructions": "Titles.",
+            "worktreesDirectory": "~/trees", "worktreeSubmodules": "top-level",
+            "branchNamingMode": "semantic", "branchNamePrefix": "me",
+            "branchNameInstructions": "Names.",
+            "storageCleanup": {"worktreeKeepWhen": "any-local-files", "worktreeAfterDays": 1,
+                "worktreeSettledAfterDays": 2, "worktreeOnDelete": true, "worktreeOnMerge": true,
+                "worktreeUnchanged": true},
+            "workflowsEnabled": true, "autoUpdateProviders": true,
+            "pullRequestMergeMethod": "rebase", "removeAgentCreditsOnMerge": true,
+            "automaticGitFetchInterval": 7000, "continueThreadsAfterServerUpdate": false,
+            "keepAwakeWhileAgentsWork": false, "promptSuggestionsEnabled": true})
     );
 }
 
