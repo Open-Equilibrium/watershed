@@ -194,6 +194,10 @@ async fn the_card_offers_the_action_its_state_checks_and_permissions_allow() {
             "{pull}"
         );
     }
+    let silent = json!({"viewerPermissions": {"actions": null}});
+    let abilities = read(detail(silent), checks(&[])).await.1.abilities;
+    assert!(abilities.actions.contains(&"close".to_owned()));
+    assert!(abilities.denied.is_empty());
 }
 
 fn entry(number: u64, extra: Value) -> Value {
@@ -480,13 +484,14 @@ async fn the_prompts_bound_what_the_pull_request_says_and_count_the_checks_they_
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_pull_request_of_a_project_with_another_remote_is_read_but_not_changed() {
+async fn a_pull_request_of_a_project_with_another_remote_is_neither_read_nor_changed() {
     let nothing = || Reply::Value(json!({}));
     let answers = vec![
         (SHELL, shell()),
-        ("pullRequests.activity", nothing()),
         ("pullRequests.comment", nothing()),
-        ("pullRequests.setFilesViewed", nothing()),
+        ("pullRequests.detail", nothing()),
+        ("pullRequests.checks", nothing()),
+        ("git.preparePullRequestThread", nothing()),
     ];
     let (fake, git) = checkout(answers).await;
     let same = git
@@ -494,16 +499,20 @@ async fn a_pull_request_of_a_project_with_another_remote_is_read_but_not_changed
         .listed("https://github.com/owner/repo.git".to_owned());
     same.comment_on_pull_request(42, "Thanks").await.unwrap();
     let respelled = git.listed("git@github.com:owner/repo.git".to_owned());
-    respelled.pull_request_activity(42).await.unwrap();
-    let marks = vec![("a.rs".to_owned(), true)];
     for refused in [
         respelled.comment_on_pull_request(42, "Thanks").await,
-        respelled.set_pull_request_viewed(42, &marks).await,
+        respelled.pull_request(42).await.map(drop),
+        respelled
+            .check_out_pull_request("42", false)
+            .await
+            .map(drop),
+        respelled.pull_request_worktree("42").await.map(drop),
     ] {
         assert!(refused.unwrap_err().contains("Refresh the list"));
     }
     assert_eq!(fake.payloads("pullRequests.comment").len(), 1);
-    assert!(fake.payloads("pullRequests.setFilesViewed").is_empty());
+    assert!(fake.payloads("pullRequests.detail").is_empty());
+    assert!(fake.payloads("git.preparePullRequestThread").is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]

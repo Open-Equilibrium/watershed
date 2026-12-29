@@ -177,11 +177,11 @@ impl PullRequestAbilities {
             .find_map(|read| optional_count(&read["workflowApprovalsRequired"]))
             .unwrap_or_default();
         let mut actions = granted("actions");
+        let mut denied = strings(&offered["actions"]);
+        denied.retain(|action| !actions.contains(action));
         if offered["deleteBranch"] != true {
             actions.retain(|action| action != "delete-branch");
         }
-        let mut denied: Vec<String> = strings(&offered["actions"]);
-        denied.retain(|action| !strings(&viewer["actions"]).contains(action));
         Self {
             actions,
             denied,

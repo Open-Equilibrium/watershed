@@ -89,6 +89,9 @@ impl Git {
     }
 
     async fn call(&self, tag: &str, fields: Value) -> Result<Value, String> {
+        if self.remote.is_some() {
+            self.project_in(&*crate::host::shell_snapshot(&self.client).await?)?;
+        }
         self.client.call(tag, self.payload(fields)).await
     }
 }
