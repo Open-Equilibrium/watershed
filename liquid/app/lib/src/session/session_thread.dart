@@ -55,7 +55,6 @@ class ThreadSession._(
       unawaited(_statisticsRead.again());
     },
   );
-  final statisticsProblem = ValueNotifier<({String title, String text})?>(null);
   final contextWindow = ValueNotifier<BridgeContext?>(null);
   final servers = ValueNotifier<List<BridgeLocalServer>>(const []);
   final repositories = ValueNotifier<List<BridgeRepository>>(const []);

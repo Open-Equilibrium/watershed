@@ -16,7 +16,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'host_pressure.dart';
 import 'side_row.dart';
-import 'statistics_chart.dart';
+import 'session_card_statistics.dart';
 import 'session_menus.dart';
 import 'thread_marks.dart';
 import 'thread_menu.dart';

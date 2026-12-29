@@ -108,7 +108,6 @@ import 'shell_menus.dart';
 import 'side_pages.dart';
 import 'sidebar.dart';
 import 'start_page.dart';
-import 'statistics_panel.dart';
 import 'status_bar.dart';
 import 'thread_list.dart';
 import 'thread_link_opener.dart';
@@ -656,9 +655,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     _page.value = null;
     _followTab();
     final thread = tab.place is ThreadPlace;
-    final asked = thread
-        ? widget.state?.scrollChatTo.value
-        : widget.workspace?.reveal.value;
+    final asked = thread ? null : widget.workspace?.reveal.value;
     if (tab.scroll case final place? when asked == null) {
       _keptScroll.restore(
         place,
@@ -2047,31 +2044,6 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                       ),
                     );
                   },
-                ),
-              ),
-              Positioned(
-                top: WsMetrics.space4,
-                right: WsMetrics.space4,
-                bottom: WsMetrics.space4,
-                left: WsMetrics.space4,
-                child: ListenableBuilder(
-                  listenable: state.statisticsOpen,
-                  builder: (context, _) => state.statisticsOpen.value
-                      ? Align(
-                          alignment: .topRight,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 660),
-                            child: StatisticsPanel(
-                              state: state,
-                              onClose: () => state.statisticsOpen.value = false,
-                              onAsk: () {
-                                state.statisticsOpen.value = false;
-                                _composerFocus.requestFocus();
-                              },
-                            ),
-                          ),
-                        )
-                      : const SizedBox.shrink(),
                 ),
               ),
               Positioned.fill(

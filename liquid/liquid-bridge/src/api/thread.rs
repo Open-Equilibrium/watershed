@@ -1,7 +1,7 @@
 use flutter_rust_bridge::frb;
 
 use crate::api::attachments::BridgeAttachment;
-use crate::api::events::{BridgeItem, BridgeRequest, BridgeUsage};
+use crate::api::events::{BridgeItem, BridgeRequest};
 use crate::api::thread_tools::{BridgeInstructionSource, BridgeThreadTools};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,41 +89,13 @@ pub struct BridgeTranscriptItem {
     pub text: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeModelUsage {
-    pub model: String,
-    pub usage: BridgeUsage,
-    pub responses: i64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeToolCalls {
-    pub name: String,
-    pub succeeded: i64,
-    pub failed: i64,
-    pub cancelled: i64,
-    pub open: i64,
-    pub duration_ms: Option<i64>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeTurnStatistics {
-    pub number: i64,
-    pub prompt: String,
-    pub started_ms: Option<i64>,
-    pub ended_ms: Option<i64>,
-    pub models: Vec<BridgeModelUsage>,
-    pub tool_ms: Option<i64>,
-    pub failed: i64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BridgeStatistics {
-    pub models: Vec<BridgeModelUsage>,
-    pub tools: Vec<BridgeToolCalls>,
-    pub turns: Vec<BridgeTurnStatistics>,
-    pub started_ms: Option<i64>,
-    pub ended_ms: Option<i64>,
+    pub turns: i64,
+    pub input: i64,
+    pub output: i64,
+    pub working_ms: i64,
+    pub failed: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

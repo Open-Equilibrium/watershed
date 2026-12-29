@@ -30759,19 +30759,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  BridgeModelUsage dco_decode_bridge_model_usage(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
-    return BridgeModelUsage(
-      model: dco_decode_String(arr[0]),
-      usage: dco_decode_bridge_usage(arr[1]),
-      responses: dco_decode_CastedPrimitive_i_64(arr[2]),
-    );
-  }
-
-  @protected
   BridgeMoveBack dco_decode_bridge_move_back(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -33535,11 +33522,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     if (arr.length != 5)
       throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return BridgeStatistics(
-      models: dco_decode_list_bridge_model_usage(arr[0]),
-      tools: dco_decode_list_bridge_tool_calls(arr[1]),
-      turns: dco_decode_list_bridge_turn_statistics(arr[2]),
-      startedMs: dco_decode_opt_CastedPrimitive_i_64(arr[3]),
-      endedMs: dco_decode_opt_CastedPrimitive_i_64(arr[4]),
+      turns: dco_decode_CastedPrimitive_i_64(arr[0]),
+      input: dco_decode_CastedPrimitive_i_64(arr[1]),
+      output: dco_decode_CastedPrimitive_i_64(arr[2]),
+      workingMs: dco_decode_CastedPrimitive_i_64(arr[3]),
+      failed: dco_decode_CastedPrimitive_i_64(arr[4]),
     );
   }
 
@@ -34303,22 +34290,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  BridgeToolCalls dco_decode_bridge_tool_calls(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
-    return BridgeToolCalls(
-      name: dco_decode_String(arr[0]),
-      succeeded: dco_decode_CastedPrimitive_i_64(arr[1]),
-      failed: dco_decode_CastedPrimitive_i_64(arr[2]),
-      cancelled: dco_decode_CastedPrimitive_i_64(arr[3]),
-      open: dco_decode_CastedPrimitive_i_64(arr[4]),
-      durationMs: dco_decode_opt_CastedPrimitive_i_64(arr[5]),
-    );
-  }
-
-  @protected
   BridgeToolChanges dco_decode_bridge_tool_changes(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -34476,23 +34447,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return BridgeTurnDiff(
       sections: dco_decode_list_bridge_diff_section(arr[0]),
       incomplete: dco_decode_bool(arr[1]),
-    );
-  }
-
-  @protected
-  BridgeTurnStatistics dco_decode_bridge_turn_statistics(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
-    return BridgeTurnStatistics(
-      number: dco_decode_CastedPrimitive_i_64(arr[0]),
-      prompt: dco_decode_String(arr[1]),
-      startedMs: dco_decode_opt_CastedPrimitive_i_64(arr[2]),
-      endedMs: dco_decode_opt_CastedPrimitive_i_64(arr[3]),
-      models: dco_decode_list_bridge_model_usage(arr[4]),
-      toolMs: dco_decode_opt_CastedPrimitive_i_64(arr[5]),
-      failed: dco_decode_CastedPrimitive_i_64(arr[6]),
     );
   }
 
@@ -36351,12 +36305,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  List<BridgeModelUsage> dco_decode_list_bridge_model_usage(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>).map(dco_decode_bridge_model_usage).toList();
-  }
-
-  @protected
   List<BridgeMovedCell> dco_decode_list_bridge_moved_cell(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_moved_cell).toList();
@@ -37121,12 +37069,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  List<BridgeToolCalls> dco_decode_list_bridge_tool_calls(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>).map(dco_decode_bridge_tool_calls).toList();
-  }
-
-  @protected
   List<BridgeToolChoice> dco_decode_list_bridge_tool_choice(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_tool_choice).toList();
@@ -37158,16 +37100,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<BridgeTurn> dco_decode_list_bridge_turn(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_turn).toList();
-  }
-
-  @protected
-  List<BridgeTurnStatistics> dco_decode_list_bridge_turn_statistics(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>)
-        .map(dco_decode_bridge_turn_statistics)
-        .toList();
   }
 
   @protected
@@ -46870,19 +46802,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  BridgeModelUsage sse_decode_bridge_model_usage(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_model = sse_decode_String(deserializer);
-    var var_usage = sse_decode_bridge_usage(deserializer);
-    var var_responses = sse_decode_CastedPrimitive_i_64(deserializer);
-    return BridgeModelUsage(
-      model: var_model,
-      usage: var_usage,
-      responses: var_responses,
-    );
-  }
-
-  @protected
   BridgeMoveBack sse_decode_bridge_move_back(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_from = sse_decode_String(deserializer);
@@ -50145,17 +50064,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   BridgeStatistics sse_decode_bridge_statistics(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_models = sse_decode_list_bridge_model_usage(deserializer);
-    var var_tools = sse_decode_list_bridge_tool_calls(deserializer);
-    var var_turns = sse_decode_list_bridge_turn_statistics(deserializer);
-    var var_startedMs = sse_decode_opt_CastedPrimitive_i_64(deserializer);
-    var var_endedMs = sse_decode_opt_CastedPrimitive_i_64(deserializer);
+    var var_turns = sse_decode_CastedPrimitive_i_64(deserializer);
+    var var_input = sse_decode_CastedPrimitive_i_64(deserializer);
+    var var_output = sse_decode_CastedPrimitive_i_64(deserializer);
+    var var_workingMs = sse_decode_CastedPrimitive_i_64(deserializer);
+    var var_failed = sse_decode_CastedPrimitive_i_64(deserializer);
     return BridgeStatistics(
-      models: var_models,
-      tools: var_tools,
       turns: var_turns,
-      startedMs: var_startedMs,
-      endedMs: var_endedMs,
+      input: var_input,
+      output: var_output,
+      workingMs: var_workingMs,
+      failed: var_failed,
     );
   }
 
@@ -51103,25 +51022,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  BridgeToolCalls sse_decode_bridge_tool_calls(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_name = sse_decode_String(deserializer);
-    var var_succeeded = sse_decode_CastedPrimitive_i_64(deserializer);
-    var var_failed = sse_decode_CastedPrimitive_i_64(deserializer);
-    var var_cancelled = sse_decode_CastedPrimitive_i_64(deserializer);
-    var var_open = sse_decode_CastedPrimitive_i_64(deserializer);
-    var var_durationMs = sse_decode_opt_CastedPrimitive_i_64(deserializer);
-    return BridgeToolCalls(
-      name: var_name,
-      succeeded: var_succeeded,
-      failed: var_failed,
-      cancelled: var_cancelled,
-      open: var_open,
-      durationMs: var_durationMs,
-    );
-  }
-
-  @protected
   BridgeToolChanges sse_decode_bridge_tool_changes(
     SseDeserializer deserializer,
   ) {
@@ -51288,29 +51188,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_sections = sse_decode_list_bridge_diff_section(deserializer);
     var var_incomplete = sse_decode_bool(deserializer);
     return BridgeTurnDiff(sections: var_sections, incomplete: var_incomplete);
-  }
-
-  @protected
-  BridgeTurnStatistics sse_decode_bridge_turn_statistics(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_number = sse_decode_CastedPrimitive_i_64(deserializer);
-    var var_prompt = sse_decode_String(deserializer);
-    var var_startedMs = sse_decode_opt_CastedPrimitive_i_64(deserializer);
-    var var_endedMs = sse_decode_opt_CastedPrimitive_i_64(deserializer);
-    var var_models = sse_decode_list_bridge_model_usage(deserializer);
-    var var_toolMs = sse_decode_opt_CastedPrimitive_i_64(deserializer);
-    var var_failed = sse_decode_CastedPrimitive_i_64(deserializer);
-    return BridgeTurnStatistics(
-      number: var_number,
-      prompt: var_prompt,
-      startedMs: var_startedMs,
-      endedMs: var_endedMs,
-      models: var_models,
-      toolMs: var_toolMs,
-      failed: var_failed,
-    );
   }
 
   @protected
@@ -54169,20 +54046,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  List<BridgeModelUsage> sse_decode_list_bridge_model_usage(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <BridgeModelUsage>[];
-    for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_bridge_model_usage(deserializer));
-    }
-    return ans_;
-  }
-
-  @protected
   List<BridgeMovedCell> sse_decode_list_bridge_moved_cell(
     SseDeserializer deserializer,
   ) {
@@ -55753,20 +55616,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  List<BridgeToolCalls> sse_decode_list_bridge_tool_calls(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <BridgeToolCalls>[];
-    for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_bridge_tool_calls(deserializer));
-    }
-    return ans_;
-  }
-
-  @protected
   List<BridgeToolChoice> sse_decode_list_bridge_tool_choice(
     SseDeserializer deserializer,
   ) {
@@ -55830,20 +55679,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <BridgeTurn>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_bridge_turn(deserializer));
-    }
-    return ans_;
-  }
-
-  @protected
-  List<BridgeTurnStatistics> sse_decode_list_bridge_turn_statistics(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <BridgeTurnStatistics>[];
-    for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_bridge_turn_statistics(deserializer));
     }
     return ans_;
   }
@@ -66514,17 +66349,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_bridge_model_usage(
-    BridgeModelUsage self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.model, serializer);
-    sse_encode_bridge_usage(self.usage, serializer);
-    sse_encode_CastedPrimitive_i_64(self.responses, serializer);
-  }
-
-  @protected
   void sse_encode_bridge_move_back(
     BridgeMoveBack self,
     SseSerializer serializer,
@@ -69013,11 +68837,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_list_bridge_model_usage(self.models, serializer);
-    sse_encode_list_bridge_tool_calls(self.tools, serializer);
-    sse_encode_list_bridge_turn_statistics(self.turns, serializer);
-    sse_encode_opt_CastedPrimitive_i_64(self.startedMs, serializer);
-    sse_encode_opt_CastedPrimitive_i_64(self.endedMs, serializer);
+    sse_encode_CastedPrimitive_i_64(self.turns, serializer);
+    sse_encode_CastedPrimitive_i_64(self.input, serializer);
+    sse_encode_CastedPrimitive_i_64(self.output, serializer);
+    sse_encode_CastedPrimitive_i_64(self.workingMs, serializer);
+    sse_encode_CastedPrimitive_i_64(self.failed, serializer);
   }
 
   @protected
@@ -69731,20 +69555,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_bridge_tool_calls(
-    BridgeToolCalls self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.name, serializer);
-    sse_encode_CastedPrimitive_i_64(self.succeeded, serializer);
-    sse_encode_CastedPrimitive_i_64(self.failed, serializer);
-    sse_encode_CastedPrimitive_i_64(self.cancelled, serializer);
-    sse_encode_CastedPrimitive_i_64(self.open, serializer);
-    sse_encode_opt_CastedPrimitive_i_64(self.durationMs, serializer);
-  }
-
-  @protected
   void sse_encode_bridge_tool_changes(
     BridgeToolChanges self,
     SseSerializer serializer,
@@ -69883,21 +69693,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_bridge_diff_section(self.sections, serializer);
     sse_encode_bool(self.incomplete, serializer);
-  }
-
-  @protected
-  void sse_encode_bridge_turn_statistics(
-    BridgeTurnStatistics self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_CastedPrimitive_i_64(self.number, serializer);
-    sse_encode_String(self.prompt, serializer);
-    sse_encode_opt_CastedPrimitive_i_64(self.startedMs, serializer);
-    sse_encode_opt_CastedPrimitive_i_64(self.endedMs, serializer);
-    sse_encode_list_bridge_model_usage(self.models, serializer);
-    sse_encode_opt_CastedPrimitive_i_64(self.toolMs, serializer);
-    sse_encode_CastedPrimitive_i_64(self.failed, serializer);
   }
 
   @protected
@@ -72217,18 +72012,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_list_bridge_model_usage(
-    List<BridgeModelUsage> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    for (final item in self) {
-      sse_encode_bridge_model_usage(item, serializer);
-    }
-  }
-
-  @protected
   void sse_encode_list_bridge_moved_cell(
     List<BridgeMovedCell> self,
     SseSerializer serializer,
@@ -73597,18 +73380,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_list_bridge_tool_calls(
-    List<BridgeToolCalls> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    for (final item in self) {
-      sse_encode_bridge_tool_calls(item, serializer);
-    }
-  }
-
-  @protected
   void sse_encode_list_bridge_tool_choice(
     List<BridgeToolChoice> self,
     SseSerializer serializer,
@@ -73665,18 +73436,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_bridge_turn(item, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_list_bridge_turn_statistics(
-    List<BridgeTurnStatistics> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    for (final item in self) {
-      sse_encode_bridge_turn_statistics(item, serializer);
     }
   }
 
