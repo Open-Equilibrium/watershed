@@ -3,14 +3,22 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../rust/api/thread.dart';
-import '../session/session_state.dart';
+import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/row_menu.dart';
 import 'fill_bar.dart';
-import 'statistics_chart.dart';
 
 const _valueWidth = 110.0;
+
+BoxDecoration statisticsTipDecoration(WsPalette ws) => roundedBox(ws.text);
+
+const statisticsTipPadding = EdgeInsets.symmetric(
+  horizontal: 10,
+  vertical: WsMetrics.space2,
+);
+
+TextStyle statisticsTipStyle(WsPalette ws) => smallStyle(ws.card).tabular;
 
 class const StatisticsRow({
   super.key,
@@ -88,6 +96,7 @@ class _StatisticsRowState() extends State<StatisticsRow> {
       onFocusChange: _focusChanged,
       child: Tooltip(
         key: _tip,
+        triggerMode: .tap,
         richMessage: _tipSpan(ws, tip),
         decoration: statisticsTipDecoration(ws),
         padding: statisticsTipPadding,
@@ -157,5 +166,33 @@ class const ContextRow({super.key, required final BridgeContext window})
   }
 }
 
-bool turnRuns(SessionState state) =>
-    state.thread.turns.value.any((turn) => turn.status == .running);
+class const ThreadStatisticsRow({
+  super.key,
+  required final BridgeStatistics? statistics,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final read = statistics;
+    if (read == null) {
+      return const StatisticsRow(
+        label: 'Statistics',
+        value: Text('—'),
+        tip: ['Statistics', 'Not read yet'],
+      );
+    }
+    final turns = plural(read.turns, 'turn');
+    return StatisticsRow(
+      label: 'Statistics',
+      value: Text(turns),
+      tip: [
+        turns,
+        read.input + read.output == 0
+            ? 'No tokens reported'
+            : '${formatTokens(read.input)} tokens in · '
+                  '${formatTokens(read.output)} out',
+        '${formatDuration(read.workingMs)} working time',
+        plural(read.failed, 'failed tool'),
+      ],
+    );
+  }
+}

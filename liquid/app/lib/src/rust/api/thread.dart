@@ -13,7 +13,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'thread_tools.dart';
 import 'timeline.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeContext {
   final int? tokens;
@@ -64,30 +64,6 @@ class BridgeEarlierItems {
           earlier == other.earlier &&
           start == other.start &&
           sequence == other.sequence;
-}
-
-class BridgeModelUsage {
-  final String model;
-  final BridgeUsage usage;
-  final int responses;
-
-  const BridgeModelUsage({
-    required this.model,
-    required this.usage,
-    required this.responses,
-  });
-
-  @override
-  int get hashCode => model.hashCode ^ usage.hashCode ^ responses.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeModelUsage &&
-          runtimeType == other.runtimeType &&
-          model == other.model &&
-          usage == other.usage &&
-          responses == other.responses;
 }
 
 class BridgeQueuedMessage {
@@ -193,77 +169,38 @@ class BridgeSnapshot {
 }
 
 class BridgeStatistics {
-  final List<BridgeModelUsage> models;
-  final List<BridgeToolCalls> tools;
-  final List<BridgeTurnStatistics> turns;
-  final int? startedMs;
-  final int? endedMs;
+  final int turns;
+  final int input;
+  final int output;
+  final int workingMs;
+  final int failed;
 
   const BridgeStatistics({
-    required this.models,
-    required this.tools,
     required this.turns,
-    this.startedMs,
-    this.endedMs,
+    required this.input,
+    required this.output,
+    required this.workingMs,
+    required this.failed,
   });
 
   @override
   int get hashCode =>
-      models.hashCode ^
-      tools.hashCode ^
       turns.hashCode ^
-      startedMs.hashCode ^
-      endedMs.hashCode;
+      input.hashCode ^
+      output.hashCode ^
+      workingMs.hashCode ^
+      failed.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is BridgeStatistics &&
           runtimeType == other.runtimeType &&
-          models == other.models &&
-          tools == other.tools &&
           turns == other.turns &&
-          startedMs == other.startedMs &&
-          endedMs == other.endedMs;
-}
-
-class BridgeToolCalls {
-  final String name;
-  final int succeeded;
-  final int failed;
-  final int cancelled;
-  final int open;
-  final int? durationMs;
-
-  const BridgeToolCalls({
-    required this.name,
-    required this.succeeded,
-    required this.failed,
-    required this.cancelled,
-    required this.open,
-    this.durationMs,
-  });
-
-  @override
-  int get hashCode =>
-      name.hashCode ^
-      succeeded.hashCode ^
-      failed.hashCode ^
-      cancelled.hashCode ^
-      open.hashCode ^
-      durationMs.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeToolCalls &&
-          runtimeType == other.runtimeType &&
-          name == other.name &&
-          succeeded == other.succeeded &&
-          failed == other.failed &&
-          cancelled == other.cancelled &&
-          open == other.open &&
-          durationMs == other.durationMs;
+          input == other.input &&
+          output == other.output &&
+          workingMs == other.workingMs &&
+          failed == other.failed;
 }
 
 class BridgeTranscriptItem {
@@ -359,49 +296,6 @@ class BridgeTurn {
           repositoriesChanged == other.repositoriesChanged &&
           retryable == other.retryable &&
           queued == other.queued;
-}
-
-class BridgeTurnStatistics {
-  final int number;
-  final String prompt;
-  final int? startedMs;
-  final int? endedMs;
-  final List<BridgeModelUsage> models;
-  final int? toolMs;
-  final int failed;
-
-  const BridgeTurnStatistics({
-    required this.number,
-    required this.prompt,
-    this.startedMs,
-    this.endedMs,
-    required this.models,
-    this.toolMs,
-    required this.failed,
-  });
-
-  @override
-  int get hashCode =>
-      number.hashCode ^
-      prompt.hashCode ^
-      startedMs.hashCode ^
-      endedMs.hashCode ^
-      models.hashCode ^
-      toolMs.hashCode ^
-      failed.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeTurnStatistics &&
-          runtimeType == other.runtimeType &&
-          number == other.number &&
-          prompt == other.prompt &&
-          startedMs == other.startedMs &&
-          endedMs == other.endedMs &&
-          models == other.models &&
-          toolMs == other.toolMs &&
-          failed == other.failed;
 }
 
 enum BridgeTurnStatus { queued, running, completed, aborted }

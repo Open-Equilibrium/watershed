@@ -3490,8 +3490,13 @@ BridgeQuestion questionOf(
   custom: true,
 );
 
-BridgeStatistics statisticsOf({List<BridgeTurnStatistics> turns = const []}) =>
-    BridgeStatistics(models: const [], tools: const [], turns: turns);
+BridgeStatistics statisticsOf({int turns = 0}) => BridgeStatistics(
+  turns: turns,
+  input: 0,
+  output: 0,
+  workingMs: 0,
+  failed: 0,
+);
 
 BridgeFileChange fileOf(
   String path, {

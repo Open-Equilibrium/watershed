@@ -182,14 +182,14 @@ class _Host(final Random dice) extends FakeSession {
         removed: 0,
       ),
     ];
-    stats = .new(models: [], tools: [], turns: [], endedMs: sequence);
+    stats = statisticsOf(turns: sequence);
     say(turnsChanged(++sequence, turnList.skip(number - 1).toList()));
     say(event(.turnCompleted, sequence, turn: number));
   }
 
   void spend() {
     contextWindow = .new(tokens: dice.nextInt(1000), window: 1000);
-    stats = .new(models: [], tools: [], turns: [], endedMs: ++sequence);
+    stats = statisticsOf(turns: ++sequence);
     say(event(.modelRequestCompleted, sequence, usage: usage(1, 1)));
   }
 

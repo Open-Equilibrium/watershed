@@ -325,8 +325,7 @@ fn a_session_streams_diffs_reverts_and_exports_through_the_bridge() {
         .lines;
     assert!(patch.text.ends_with("firstsecond") && patch.before.ends_with(&[0, 0]));
     let statistics = session.statistics().expect("statistics");
-    assert_eq!(statistics.turns.len(), 2);
-    assert!(statistics.tools.iter().any(|t| t.succeeded >= 1));
+    assert_eq!(statistics.turns, 2);
 
     let downloads = fixture.0.0.join("Downloads");
     std::fs::create_dir_all(&downloads).expect("downloads");

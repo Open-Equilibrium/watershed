@@ -300,7 +300,6 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
   @override
   void initState() {
     super.initState();
-    listen(widget.state.scrollChatTo, _scrollRequested);
     listen(widget.state.scrollChatToEnd, _scrollToEnd);
     listen(widget.state.stepChat, _stepRequested);
     listen(widget.state.thread.items, _itemsChanged);
@@ -392,14 +391,6 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
         _scroll.position.maxScrollExtent,
       ),
     );
-  }
-
-  void _scrollRequested() {
-    final turn = widget.state.scrollChatTo.value;
-    if (turn == null) return;
-    _opened = true;
-    widget.state.scrollChatTo.value = null;
-    unawaited(_scrollToTurn(turn));
   }
 
   void _stepRequested() {

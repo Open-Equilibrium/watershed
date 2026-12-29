@@ -2039,9 +2039,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeModelTurnKind dco_decode_bridge_model_turn_kind(dynamic raw);
 
   @protected
-  BridgeModelUsage dco_decode_bridge_model_usage(dynamic raw);
-
-  @protected
   BridgeMoveBack dco_decode_bridge_move_back(dynamic raw);
 
   @protected
@@ -2832,9 +2829,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeToolApproval dco_decode_bridge_tool_approval(dynamic raw);
 
   @protected
-  BridgeToolCalls dco_decode_bridge_tool_calls(dynamic raw);
-
-  @protected
   BridgeToolChanges dco_decode_bridge_tool_changes(dynamic raw);
 
   @protected
@@ -2872,9 +2866,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeTurnDiff dco_decode_bridge_turn_diff(dynamic raw);
-
-  @protected
-  BridgeTurnStatistics dco_decode_bridge_turn_statistics(dynamic raw);
 
   @protected
   BridgeTurnStatus dco_decode_bridge_turn_status(dynamic raw);
@@ -3476,9 +3467,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeModelOption> dco_decode_list_bridge_model_option(dynamic raw);
 
   @protected
-  List<BridgeModelUsage> dco_decode_list_bridge_model_usage(dynamic raw);
-
-  @protected
   List<BridgeMovedCell> dco_decode_list_bridge_moved_cell(dynamic raw);
 
   @protected
@@ -3849,9 +3837,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeToolApproval> dco_decode_list_bridge_tool_approval(dynamic raw);
 
   @protected
-  List<BridgeToolCalls> dco_decode_list_bridge_tool_calls(dynamic raw);
-
-  @protected
   List<BridgeToolChoice> dco_decode_list_bridge_tool_choice(dynamic raw);
 
   @protected
@@ -3867,11 +3852,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeTurn> dco_decode_list_bridge_turn(dynamic raw);
-
-  @protected
-  List<BridgeTurnStatistics> dco_decode_list_bridge_turn_statistics(
-    dynamic raw,
-  );
 
   @protected
   List<BridgeUnfinishedMove> dco_decode_list_bridge_unfinished_move(
@@ -7442,9 +7422,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeModelUsage sse_decode_bridge_model_usage(SseDeserializer deserializer);
-
-  @protected
   BridgeMoveBack sse_decode_bridge_move_back(SseDeserializer deserializer);
 
   @protected
@@ -8483,9 +8460,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeToolCalls sse_decode_bridge_tool_calls(SseDeserializer deserializer);
-
-  @protected
   BridgeToolChanges sse_decode_bridge_tool_changes(
     SseDeserializer deserializer,
   );
@@ -8529,11 +8503,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeTurnDiff sse_decode_bridge_turn_diff(SseDeserializer deserializer);
-
-  @protected
-  BridgeTurnStatistics sse_decode_bridge_turn_statistics(
-    SseDeserializer deserializer,
-  );
 
   @protected
   BridgeTurnStatus sse_decode_bridge_turn_status(SseDeserializer deserializer);
@@ -9363,11 +9332,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<BridgeModelUsage> sse_decode_list_bridge_model_usage(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<BridgeMovedCell> sse_decode_list_bridge_moved_cell(
     SseDeserializer deserializer,
   );
@@ -9910,11 +9874,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<BridgeToolCalls> sse_decode_list_bridge_tool_calls(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<BridgeToolChoice> sse_decode_list_bridge_tool_choice(
     SseDeserializer deserializer,
   );
@@ -9936,11 +9895,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeTurn> sse_decode_list_bridge_turn(SseDeserializer deserializer);
-
-  @protected
-  List<BridgeTurnStatistics> sse_decode_list_bridge_turn_statistics(
-    SseDeserializer deserializer,
-  );
 
   @protected
   List<BridgeUnfinishedMove> sse_decode_list_bridge_unfinished_move(
@@ -14611,12 +14565,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_model_usage(
-    BridgeModelUsage self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_move_back(
     BridgeMoveBack self,
     SseSerializer serializer,
@@ -16054,12 +16002,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_tool_calls(
-    BridgeToolCalls self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_tool_changes(
     BridgeToolChanges self,
     SseSerializer serializer,
@@ -16119,12 +16061,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_turn_diff(
     BridgeTurnDiff self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_turn_statistics(
-    BridgeTurnStatistics self,
     SseSerializer serializer,
   );
 
@@ -17168,12 +17104,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_bridge_model_usage(
-    List<BridgeModelUsage> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_bridge_moved_cell(
     List<BridgeMovedCell> self,
     SseSerializer serializer,
@@ -17858,12 +17788,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_bridge_tool_calls(
-    List<BridgeToolCalls> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_bridge_tool_choice(
     List<BridgeToolChoice> self,
     SseSerializer serializer,
@@ -17890,12 +17814,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_turn(
     List<BridgeTurn> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_turn_statistics(
-    List<BridgeTurnStatistics> self,
     SseSerializer serializer,
   );
 

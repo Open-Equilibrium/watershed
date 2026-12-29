@@ -35682,20 +35682,6 @@ impl SseDecode for crate::api::local_model::BridgeModelTurnKind {
     }
 }
 
-impl SseDecode for crate::api::thread::BridgeModelUsage {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_model = <String>::sse_decode(deserializer);
-        let mut var_usage = <crate::api::events::BridgeUsage>::sse_decode(deserializer);
-        let mut var_responses = <i64>::sse_decode(deserializer);
-        return crate::api::thread::BridgeModelUsage {
-            model: var_model,
-            usage: var_usage,
-            responses: var_responses,
-        };
-    }
-}
-
 impl SseDecode for crate::api::moving::BridgeMoveBack {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -39626,18 +39612,17 @@ impl SseDecode for crate::api::automation::BridgeStartState {
 impl SseDecode for crate::api::thread::BridgeStatistics {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_models = <Vec<crate::api::thread::BridgeModelUsage>>::sse_decode(deserializer);
-        let mut var_tools = <Vec<crate::api::thread::BridgeToolCalls>>::sse_decode(deserializer);
-        let mut var_turns =
-            <Vec<crate::api::thread::BridgeTurnStatistics>>::sse_decode(deserializer);
-        let mut var_startedMs = <Option<i64>>::sse_decode(deserializer);
-        let mut var_endedMs = <Option<i64>>::sse_decode(deserializer);
+        let mut var_turns = <i64>::sse_decode(deserializer);
+        let mut var_input = <i64>::sse_decode(deserializer);
+        let mut var_output = <i64>::sse_decode(deserializer);
+        let mut var_workingMs = <i64>::sse_decode(deserializer);
+        let mut var_failed = <i64>::sse_decode(deserializer);
         return crate::api::thread::BridgeStatistics {
-            models: var_models,
-            tools: var_tools,
             turns: var_turns,
-            started_ms: var_startedMs,
-            ended_ms: var_endedMs,
+            input: var_input,
+            output: var_output,
+            working_ms: var_workingMs,
+            failed: var_failed,
         };
     }
 }
@@ -40737,26 +40722,6 @@ impl SseDecode for crate::api::tool_approvals::BridgeToolApproval {
     }
 }
 
-impl SseDecode for crate::api::thread::BridgeToolCalls {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_name = <String>::sse_decode(deserializer);
-        let mut var_succeeded = <i64>::sse_decode(deserializer);
-        let mut var_failed = <i64>::sse_decode(deserializer);
-        let mut var_cancelled = <i64>::sse_decode(deserializer);
-        let mut var_open = <i64>::sse_decode(deserializer);
-        let mut var_durationMs = <Option<i64>>::sse_decode(deserializer);
-        return crate::api::thread::BridgeToolCalls {
-            name: var_name,
-            succeeded: var_succeeded,
-            failed: var_failed,
-            cancelled: var_cancelled,
-            open: var_open,
-            duration_ms: var_durationMs,
-        };
-    }
-}
-
 impl SseDecode for crate::api::thread_tools::BridgeToolChanges {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -40971,28 +40936,6 @@ impl SseDecode for crate::api::events::BridgeTurnDiff {
         return crate::api::events::BridgeTurnDiff {
             sections: var_sections,
             incomplete: var_incomplete,
-        };
-    }
-}
-
-impl SseDecode for crate::api::thread::BridgeTurnStatistics {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_number = <i64>::sse_decode(deserializer);
-        let mut var_prompt = <String>::sse_decode(deserializer);
-        let mut var_startedMs = <Option<i64>>::sse_decode(deserializer);
-        let mut var_endedMs = <Option<i64>>::sse_decode(deserializer);
-        let mut var_models = <Vec<crate::api::thread::BridgeModelUsage>>::sse_decode(deserializer);
-        let mut var_toolMs = <Option<i64>>::sse_decode(deserializer);
-        let mut var_failed = <i64>::sse_decode(deserializer);
-        return crate::api::thread::BridgeTurnStatistics {
-            number: var_number,
-            prompt: var_prompt,
-            started_ms: var_startedMs,
-            ended_ms: var_endedMs,
-            models: var_models,
-            tool_ms: var_toolMs,
-            failed: var_failed,
         };
     }
 }
@@ -43856,20 +43799,6 @@ impl SseDecode for Vec<crate::api::session::BridgeModelOption> {
     }
 }
 
-impl SseDecode for Vec<crate::api::thread::BridgeModelUsage> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut len_ = <i32>::sse_decode(deserializer);
-        let mut ans_ = Vec::with_capacity(len_ as usize);
-        for idx_ in 0..len_ {
-            ans_.push(<crate::api::thread::BridgeModelUsage>::sse_decode(
-                deserializer,
-            ));
-        }
-        return ans_;
-    }
-}
-
 impl SseDecode for Vec<crate::api::chart::BridgeMovedCell> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -45434,20 +45363,6 @@ impl SseDecode for Vec<crate::api::tool_approvals::BridgeToolApproval> {
     }
 }
 
-impl SseDecode for Vec<crate::api::thread::BridgeToolCalls> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut len_ = <i32>::sse_decode(deserializer);
-        let mut ans_ = Vec::with_capacity(len_ as usize);
-        for idx_ in 0..len_ {
-            ans_.push(<crate::api::thread::BridgeToolCalls>::sse_decode(
-                deserializer,
-            ));
-        }
-        return ans_;
-    }
-}
-
 impl SseDecode for Vec<crate::api::capability_sets::BridgeToolChoice> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -45511,20 +45426,6 @@ impl SseDecode for Vec<crate::api::thread::BridgeTurn> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::thread::BridgeTurn>::sse_decode(deserializer));
-        }
-        return ans_;
-    }
-}
-
-impl SseDecode for Vec<crate::api::thread::BridgeTurnStatistics> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut len_ = <i32>::sse_decode(deserializer);
-        let mut ans_ = Vec::with_capacity(len_ as usize);
-        for idx_ in 0..len_ {
-            ans_.push(<crate::api::thread::BridgeTurnStatistics>::sse_decode(
-                deserializer,
-            ));
         }
         return ans_;
     }
@@ -60082,28 +59983,6 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::local_model::BridgeModelTurnK
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::thread::BridgeModelUsage {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.model.into_into_dart().into_dart(),
-            self.usage.into_into_dart().into_dart(),
-            self.responses.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::thread::BridgeModelUsage
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::thread::BridgeModelUsage>
-    for crate::api::thread::BridgeModelUsage
-{
-    fn into_into_dart(self) -> crate::api::thread::BridgeModelUsage {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::moving::BridgeMoveBack {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -65228,11 +65107,11 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::automation::BridgeStartState>
 impl flutter_rust_bridge::IntoDart for crate::api::thread::BridgeStatistics {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
-            self.models.into_into_dart().into_dart(),
-            self.tools.into_into_dart().into_dart(),
             self.turns.into_into_dart().into_dart(),
-            self.started_ms.into_into_dart().into_dart(),
-            self.ended_ms.into_into_dart().into_dart(),
+            self.input.into_into_dart().into_dart(),
+            self.output.into_into_dart().into_dart(),
+            self.working_ms.into_into_dart().into_dart(),
+            self.failed.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -66645,31 +66524,6 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::tool_approvals::BridgeToolApp
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::thread::BridgeToolCalls {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.name.into_into_dart().into_dart(),
-            self.succeeded.into_into_dart().into_dart(),
-            self.failed.into_into_dart().into_dart(),
-            self.cancelled.into_into_dart().into_dart(),
-            self.open.into_into_dart().into_dart(),
-            self.duration_ms.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::thread::BridgeToolCalls
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::thread::BridgeToolCalls>
-    for crate::api::thread::BridgeToolCalls
-{
-    fn into_into_dart(self) -> crate::api::thread::BridgeToolCalls {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::thread_tools::BridgeToolChanges {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -66970,32 +66824,6 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::events::BridgeTurnDiff>
     for crate::api::events::BridgeTurnDiff
 {
     fn into_into_dart(self) -> crate::api::events::BridgeTurnDiff {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::thread::BridgeTurnStatistics {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.number.into_into_dart().into_dart(),
-            self.prompt.into_into_dart().into_dart(),
-            self.started_ms.into_into_dart().into_dart(),
-            self.ended_ms.into_into_dart().into_dart(),
-            self.models.into_into_dart().into_dart(),
-            self.tool_ms.into_into_dart().into_dart(),
-            self.failed.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::thread::BridgeTurnStatistics
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::thread::BridgeTurnStatistics>
-    for crate::api::thread::BridgeTurnStatistics
-{
-    fn into_into_dart(self) -> crate::api::thread::BridgeTurnStatistics {
         self
     }
 }
@@ -74187,15 +74015,6 @@ impl SseEncode for crate::api::local_model::BridgeModelTurnKind {
     }
 }
 
-impl SseEncode for crate::api::thread::BridgeModelUsage {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <String>::sse_encode(self.model, serializer);
-        <crate::api::events::BridgeUsage>::sse_encode(self.usage, serializer);
-        <i64>::sse_encode(self.responses, serializer);
-    }
-}
-
 impl SseEncode for crate::api::moving::BridgeMoveBack {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -77039,11 +76858,11 @@ impl SseEncode for crate::api::automation::BridgeStartState {
 impl SseEncode for crate::api::thread::BridgeStatistics {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <Vec<crate::api::thread::BridgeModelUsage>>::sse_encode(self.models, serializer);
-        <Vec<crate::api::thread::BridgeToolCalls>>::sse_encode(self.tools, serializer);
-        <Vec<crate::api::thread::BridgeTurnStatistics>>::sse_encode(self.turns, serializer);
-        <Option<i64>>::sse_encode(self.started_ms, serializer);
-        <Option<i64>>::sse_encode(self.ended_ms, serializer);
+        <i64>::sse_encode(self.turns, serializer);
+        <i64>::sse_encode(self.input, serializer);
+        <i64>::sse_encode(self.output, serializer);
+        <i64>::sse_encode(self.working_ms, serializer);
+        <i64>::sse_encode(self.failed, serializer);
     }
 }
 
@@ -77840,18 +77659,6 @@ impl SseEncode for crate::api::tool_approvals::BridgeToolApproval {
     }
 }
 
-impl SseEncode for crate::api::thread::BridgeToolCalls {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <String>::sse_encode(self.name, serializer);
-        <i64>::sse_encode(self.succeeded, serializer);
-        <i64>::sse_encode(self.failed, serializer);
-        <i64>::sse_encode(self.cancelled, serializer);
-        <i64>::sse_encode(self.open, serializer);
-        <Option<i64>>::sse_encode(self.duration_ms, serializer);
-    }
-}
-
 impl SseEncode for crate::api::thread_tools::BridgeToolChanges {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -78008,19 +77815,6 @@ impl SseEncode for crate::api::events::BridgeTurnDiff {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<crate::api::events::BridgeDiffSection>>::sse_encode(self.sections, serializer);
         <bool>::sse_encode(self.incomplete, serializer);
-    }
-}
-
-impl SseEncode for crate::api::thread::BridgeTurnStatistics {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i64>::sse_encode(self.number, serializer);
-        <String>::sse_encode(self.prompt, serializer);
-        <Option<i64>>::sse_encode(self.started_ms, serializer);
-        <Option<i64>>::sse_encode(self.ended_ms, serializer);
-        <Vec<crate::api::thread::BridgeModelUsage>>::sse_encode(self.models, serializer);
-        <Option<i64>>::sse_encode(self.tool_ms, serializer);
-        <i64>::sse_encode(self.failed, serializer);
     }
 }
 
@@ -80095,16 +79889,6 @@ impl SseEncode for Vec<crate::api::session::BridgeModelOption> {
     }
 }
 
-impl SseEncode for Vec<crate::api::thread::BridgeModelUsage> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(self.len() as _, serializer);
-        for item in self {
-            <crate::api::thread::BridgeModelUsage>::sse_encode(item, serializer);
-        }
-    }
-}
-
 impl SseEncode for Vec<crate::api::chart::BridgeMovedCell> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -81245,16 +81029,6 @@ impl SseEncode for Vec<crate::api::tool_approvals::BridgeToolApproval> {
     }
 }
 
-impl SseEncode for Vec<crate::api::thread::BridgeToolCalls> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(self.len() as _, serializer);
-        for item in self {
-            <crate::api::thread::BridgeToolCalls>::sse_encode(item, serializer);
-        }
-    }
-}
-
 impl SseEncode for Vec<crate::api::capability_sets::BridgeToolChoice> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -81301,16 +81075,6 @@ impl SseEncode for Vec<crate::api::thread::BridgeTurn> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::thread::BridgeTurn>::sse_encode(item, serializer);
-        }
-    }
-}
-
-impl SseEncode for Vec<crate::api::thread::BridgeTurnStatistics> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(self.len() as _, serializer);
-        for item in self {
-            <crate::api::thread::BridgeTurnStatistics>::sse_encode(item, serializer);
         }
     }
 }

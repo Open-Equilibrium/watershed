@@ -17,7 +17,7 @@ use crate::api::diff_lines::BridgeDiffLines;
 use crate::api::events::{
     BridgeChangeStatus, BridgeEvent, BridgeEventKind, BridgeFileChange, BridgeHtmlRender,
     BridgeItemKind, BridgeRenderHeight, BridgeSecretField, BridgeSecretRequest, BridgeStepStatus,
-    BridgeTaskStep, BridgeUsage,
+    BridgeTaskStep,
 };
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
@@ -25,9 +25,7 @@ use crate::api::git::{
     BridgeReviewPosition,
 };
 use crate::api::session::BridgeSecretValue;
-use crate::api::thread::{
-    BridgeContext, BridgeModelUsage, BridgeRevertible, BridgeToolCalls, BridgeTurnStatistics,
-};
+use crate::api::thread::{BridgeContext, BridgeRevertible, BridgeStatistics};
 use crate::api::timeline::{BridgeChatEventKind, BridgeFileOperation, BridgeToolAction};
 use crate::convert;
 
@@ -249,83 +247,47 @@ fn a_secret_request_crosses_with_its_fields_and_hidden_characters_written_out() 
 }
 
 #[test]
-fn statistics_and_the_context_window_cross_with_each_model_tool_and_turn() {
-    let usage = Usage {
-        input: 5,
-        output: 6,
-        cache_read: 7,
-        cache_write: 8,
-        reasoning: 9,
+fn statistics_cross_as_totals_and_the_context_window_as_reported() {
+    let model = |input, output| ModelUsage {
+        usage: Usage {
+            input,
+            output,
+            cache_read: 7,
+            cache_write: 8,
+            reasoning: 9,
+        },
+        ..ModelUsage::default()
     };
-    let statistics = convert::statistics(Statistics {
-        models: vec![ModelUsage {
-            model: "gpt\u{200b}".to_owned(),
-            usage,
-            responses: 2,
-        }],
-        tools: vec![ToolCalls {
-            name: "Bash".to_owned(),
-            succeeded: 3,
-            failed: 1,
-            cancelled: 0,
-            open: 1,
-            duration_ms: Some(40),
-        }],
-        turns: vec![TurnStatistics {
-            entry: "4".to_owned(),
-            prompt: "First line".to_owned(),
+    let tool = |failed| ToolCalls {
+        succeeded: 3,
+        failed,
+        cancelled: 1,
+        ..ToolCalls::default()
+    };
+    let turn = |started_ms, ended_ms| TurnStatistics {
+        started_ms,
+        ended_ms,
+        ..TurnStatistics::default()
+    };
+    assert_eq!(
+        convert::statistics(&Statistics {
+            models: vec![model(5, 6), model(1, 2)],
+            tools: vec![tool(1), tool(2)],
+            turns: vec![
+                turn(Some(100), Some(200)),
+                turn(Some(500), Some(530)),
+                turn(Some(600), None),
+            ],
             started_ms: Some(100),
-            ended_ms: Some(200),
-            models: vec![ModelUsage {
-                model: "m".to_owned(),
-                usage,
-                responses: 1,
-            }],
-            tool_ms: Some(30),
-            failed: 1,
-        }],
-        started_ms: Some(100),
-        ended_ms: Some(200),
-    });
-    assert_eq!(statistics.models[0].model, "gpt<U+200B>");
-    assert_eq!(statistics.models[0].responses, 2);
-    assert_eq!(statistics.models[0].usage.reasoning, 9);
-    assert_eq!(
-        statistics.tools,
-        [BridgeToolCalls {
-            name: "Bash".to_owned(),
-            succeeded: 3,
-            failed: 1,
-            cancelled: 0,
-            open: 1,
-            duration_ms: Some(40),
-        }]
-    );
-    assert_eq!(
-        statistics.turns,
-        [BridgeTurnStatistics {
-            number: 4,
-            prompt: "First line".to_owned(),
-            started_ms: Some(100),
-            ended_ms: Some(200),
-            models: vec![BridgeModelUsage {
-                model: "m".to_owned(),
-                usage: BridgeUsage {
-                    input: 5,
-                    output: 6,
-                    cache_read: 7,
-                    cache_write: 8,
-                    reasoning: 9,
-                },
-                responses: 1,
-            }],
-            tool_ms: Some(30),
-            failed: 1,
-        }]
-    );
-    assert_eq!(
-        (statistics.started_ms, statistics.ended_ms),
-        (Some(100), Some(200))
+            ended_ms: Some(600),
+        }),
+        BridgeStatistics {
+            turns: 3,
+            input: 36,
+            output: 8,
+            working_ms: 130,
+            failed: 3,
+        }
     );
 
     assert_eq!(
